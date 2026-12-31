@@ -118,7 +118,6 @@ export class BoxPrototypeClass extends PrototypeClass {
     this.Definition = box
   }
   Get_Name(): string { return this.Definition.Name }
-  Get_Class_ID(): number { return this.Definition.Attributes & F.W3D_BOX_ATTRIBUTE_ORIENTED ? RenderObjClass_CLASSID_OBBOX : RenderObjClass_CLASSID_AABOX }
   Create(): RenderObjClass {
     return this.Definition.Attributes & F.W3D_BOX_ATTRIBUTE_ORIENTED ? new OBBoxRenderObjClass(this.Definition) : new AABoxRenderObjClass(this.Definition)
   }

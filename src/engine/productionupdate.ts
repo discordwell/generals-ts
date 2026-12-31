@@ -173,7 +173,6 @@ export abstract class ProductionUpdateInterface {
 
   abstract queueCreateUnit(unitType: ThingTemplate | null, productionID: ProductionID): boolean
   abstract cancelUnitCreate(productionID: ProductionID): void
-  abstract cancelAllUnitsOfType(unitType: ThingTemplate | null): void
 
   abstract cancelAndRefundAllProduction(): void
 
@@ -463,26 +462,6 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
         production.destroy()
 
         return
-      }
-    }
-  }
-
-  /** Cancel all production of type unitType */
-  cancelAllUnitsOfType(unitType: ThingTemplate | null): void {
-    // search for the production entry in our queue
-    for (let production = this.m_productionQueue; production; ) {
-      // are we at the one we want get rid of it
-      if (production.getProductionType() === PRODUCTION_UNIT && production.getProductionObject() === unitType) {
-        const temp: ProductionEntry | null = production.m_next
-
-        // cancel the production
-        this.cancelUnitCreate(production.getProductionID())
-
-        // advance
-        production = temp
-      } else {
-        // advance
-        production = production.m_next
       }
     }
   }

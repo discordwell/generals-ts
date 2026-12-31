@@ -23,7 +23,6 @@ import {
   Coord3D, DamageType, DamageTypeFlags, DeathType, G, ObjectID, ObjectStatusTypes, Snapshot, type ThingTemplate, type Xfer, XferMode, XferType, ref, refTo, RTS,
 } from './all.ts'
 
-export const DAMAGE_TYPE_FLAGS_NONE = new DamageTypeFlags()
 /**
  * Empty until GameEngine::init is done. A module data that takes it as its default while the INI files are read gets no kind of damage, and only one from a map.ini gets all.
  * In the reference it is full from the start.

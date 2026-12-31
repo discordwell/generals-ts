@@ -43,28 +43,6 @@ const S = GameLogicDispatchFile
 
 const nameKeyClientUpdate = new StaticNameKey('BeaconClientUpdate')
 
-/** Issue the movement command to the object. Nothing in the C++ calls it. */
-function doMoveTo(obj: Object, pos: Coord3D): void {
-  const ai = obj.getAIUpdateInterface()
-  if (ai) {
-    if (S.theBuildPlan) {
-      let i: number
-
-      // if this object isn't in the buildPlan set, add it
-      for (i = 0; i < S.thePlanSubjectCount; i++) if (S.thePlanSubject[i] === obj) break
-
-      if (i === S.thePlanSubjectCount) S.thePlanSubject[S.thePlanSubjectCount++] = obj
-
-      ai.queueWaypoint(pos)
-    } else {
-      ai.clearWaypointQueue()
-      obj.leaveGroup()
-      obj.releaseWeaponLock(WeaponLockType.LOCKED_TEMPORARILY)
-      ai.aiMoveToPosition(pos, CommandSourceType.CMD_FROM_PLAYER)
-    }
-  }
-}
-
 function doSetRallyPoint(obj: Object, pos: Coord3D): void {
   const isLocalPlayer = obj.isLocallyControlled()
 

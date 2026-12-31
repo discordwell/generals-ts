@@ -84,19 +84,6 @@ export class W3DMouse extends Win32Mouse {
     super.destroy()
   }
 
-  /** load images for cursor polygon. */
-  initPolygonAssets(): void {
-    // Check if texture assets already loaded
-    if (this.m_currentRedrawMode !== RM_POLYGON || W3DMouseFile.cursorImages[1] !== null) return
-    this.m_currentPolygonCursor = this.m_currentCursor
-    this.m_cursorInfo.forEach(({ imageName }, i) => {
-      if (imageName !== '') W3DMouseFile.cursorImages[i] = G.TheMappedImageCollection!.findImageByName(imageName)
-    })
-  }
-
-  /** free images for cursor polygon. */
-  freePolygonAssets(): void { W3DMouseFile.cursorImages.fill(null) }
-
   /** Release the textures required to display the selected cursor */
   releaseD3DCursorTextures(cursor: Mouse_MouseCursor): boolean {
     const textures = W3DMouseFile.cursorTextures[cursor]!
@@ -136,12 +123,6 @@ export class W3DMouse extends Win32Mouse {
       }
     }
     return true
-  }
-
-  /** load textures for mouse cursors, etc. */
-  initD3DAssets(): void {
-    // Nothing to do here unless we want to preload all possible cursors which would probably not be practical for memory reasons.
-    // The C++ asks whether the array of cursor 1 is null, which it never is.
   }
 
   /** unload textures used by mouse cursors. */
@@ -383,55 +364,6 @@ export class W3DMouse extends Win32Mouse {
     model.Set_Transform(tm)
 
     WW3D.Render_SceneClass_CameraClass_bool_bool_Vector3(W3DDisplay.m_3DInterfaceScene, m_camera)
-  }
-
-  /** set cursor drawing method. */
-  override setRedrawMode(mode: Mouse_RedrawMode): void {
-    const cursor = this.getMouseCursor()
-
-    // Turn off the previous cursor mode
-    this.setCursor(NONE)
-
-    this.m_currentRedrawMode = mode
-
-    switch (mode) {
-      case RM_WINDOWS:
-        this.freeD3DAssets() // using Windows resources
-        this.freeW3DAssets()
-        this.freePolygonAssets()
-        this.m_currentD3DCursor = NONE
-        this.m_currentW3DCursor = NONE
-        this.m_currentPolygonCursor = NONE
-        break
-
-      case RM_W3D:
-        this.freeD3DAssets() // using packed Image data, not textures.
-        this.freePolygonAssets()
-        this.m_currentD3DCursor = NONE
-        this.m_currentPolygonCursor = NONE
-        this.initW3DAssets()
-        break
-
-      case RM_POLYGON:
-        this.freeD3DAssets() // using packed Image data, not textures.
-        this.freeW3DAssets()
-        this.m_currentD3DCursor = NONE
-        this.m_currentW3DCursor = NONE
-        this.m_currentPolygonCursor = NONE
-        this.initPolygonAssets()
-        break
-
-      case RM_DX8:
-        this.initD3DAssets() // make sure textures loaded.
-        this.freeW3DAssets()
-        this.freePolygonAssets()
-        this.m_currentW3DCursor = NONE
-        this.m_currentPolygonCursor = NONE
-        break
-    }
-
-    this.setCursor(NONE)
-    this.setCursor(cursor)
   }
 
   /** figure out direction for oriented 2D cursors. */

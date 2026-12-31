@@ -151,8 +151,6 @@ export class W3DShroud {
 
   /** shroud projection texture. */
   getShroudTexture(): TextureClass | null { return this.m_pDstTexture }
-  getNumShroudCellsX(): number { return this.m_numCellsX }
-  getNumShroudCellsY(): number { return this.m_numCellsY }
   /** world-space width (x) of each shroud cell. */
   getCellWidth(): number { return this.m_cellWidth }
   /** world-space height (y) of each shroud cell. */
@@ -164,12 +162,6 @@ export class W3DShroud {
   getDrawOriginX(): number { return 0 }
   getDrawOriginY(): number { return 0 }
 
-  getShroudLevel(x: number, y: number): number {
-    if (!this.m_shroudData || x < 0 || y < 0 || x >= this.m_numCellsX || y >= this.m_numCellsY) return 0
-    // green has the best precision at 6 bits.
-    return Math.trunc(fround(fround(((this.m_shroudData[x + y * this.m_numCellsX]! >> 5) & 0x3f) / 63) * 255))
-  }
-
   setShroudLevel(x: number, y: number, level: number): void {
     if (!this.m_shroudData || x >= this.m_numCellsX || y >= this.m_numCellsY) return
     const pixel = shroudPixel(level)
@@ -179,20 +171,11 @@ export class W3DShroud {
     this.m_shroudDirty = true
   }
 
-  /** Quickly sets the shroud level of entire map to a single value */
-  fillShroudData(level: number): void {
-    this.m_shroudData?.fill(shroudPixel(level))
-    this.m_shroudDirty = true
-  }
-
   /** Set the shroud color within the border area of the map */
   setBorderShroudLevel(level: number): void {
     this.m_boderShroudLevel = level
     this.m_clearDstTexture = true
   }
-
-  /** turns on bilinear filtering of shroud cells. */
-  setShroudFilter(enable: boolean): void { this.m_shroudFilter = enable ? TextureFilterClass_FILTER_TYPE_DEFAULT : TextureFilterClass_FILTER_TYPE_NONE }
 
   /** Updates video memory surface with currently visible shroud data */
   render(_cam: CameraClass | null): void {

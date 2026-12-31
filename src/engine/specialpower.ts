@@ -27,22 +27,9 @@ const DEFAULT_DEFECTION_DETECTION_PROTECTION_TIME_LIMIT = LOGICFRAMES_PER_SECOND
 
 export function TEST_SPECIALPOWERMASK(m: SpecialPowerMaskType, t: SpecialPowerType): boolean { return m.test(t) }
 
-export function TEST_SPECIALPOWERMASK_ANY(m: SpecialPowerMaskType, mask: SpecialPowerMaskType): boolean { return m.anyIntersectionWith(mask) }
-
-export function TEST_SPECIALPOWERMASK_MULTI(m: SpecialPowerMaskType, mustBeSet: SpecialPowerMaskType, mustBeClear: SpecialPowerMaskType): boolean { return m.testSetAndClear(mustBeSet, mustBeClear) }
-
 export function SPECIALPOWERMASK_ANY_SET(m: SpecialPowerMaskType): boolean { return m.any() }
 
-export function CLEAR_SPECIALPOWERMASK(m: SpecialPowerMaskType): void { m.clear() }
-
 export function SET_SPECIALPOWERMASK(m: SpecialPowerMaskType, t: SpecialPowerType, val: number = 1): void { m.set(t, val) }
-
-export function SET_ALL_SPECIALPOWERMASK_BITS(m: SpecialPowerMaskType): void {
-  m.clear()
-  m.flip()
-}
-
-export function FLIP_SPECIALPOWERMASK(m: SpecialPowerMaskType): void { m.flip() }
 
 export class SpecialPowerTemplate extends Overridable {
   m_name: string = ''
@@ -215,16 +202,6 @@ export class SpecialPowerStore extends SubsystemInterface {
 
     return null // not found
   }
-
-  /** Find a special power template given index (WB) */
-  getSpecialPowerTemplateByIndex(index: number): SpecialPowerTemplate | null {
-    if (index >= 0 && index < this.m_specialPowerTemplates.length) return this.m_specialPowerTemplates[index]!
-
-    return null // not found
-  }
-
-  /** Return the size of the store (WB) */
-  getNumSpecialPowers(): number { return this.m_specialPowerTemplates.length }
 
   /** does the object (and therefore the player) meet all the requirements to use this power */
   canUseSpecialPower(obj: Object | null, specialPowerTemplate: SpecialPowerTemplate | null): boolean {

@@ -53,11 +53,6 @@ export class Version {
   }
 
   /** Return a human-readable version number */
-  getAsciiVersion(): string {
-    return format('%d.%d', this.m_major, this.m_minor)
-  }
-
-  /** Return a human-readable version number */
   getUnicodeVersion(): string {
     return format(G.TheGameText!.fetch('Version:Format2'), this.m_major, this.m_minor)
   }
@@ -72,36 +67,10 @@ export class Version {
   }
 
   /** Return a formated date/time string for build time */
-  getAsciiBuildTime(): string {
-    return format('%s %s', this.m_buildDate, this.m_buildTime)
-  }
-
-  /** Return a formated date/time string for build time */
   getUnicodeBuildTime(): string {
     const dateStr = translate_AsciiString(this.m_buildDate)
     const timeStr = translate_AsciiString(this.m_buildTime)
     return format(G.TheGameText!.fetch('Version:BuildTime'), dateStr, timeStr)
   }
 
-  /** Return a string with the build location */
-  getAsciiBuildLocation(): string {
-    return this.m_buildLocation
-  }
-
-  /** Return a string with the build location */
-  getUnicodeBuildLocation(): string {
-    const machine = translate_AsciiString(this.m_buildLocation)
-    return format(G.TheGameText!.fetch('Version:BuildMachine'), machine)
-  }
-
-  /** Return a string with the build user */
-  getAsciiBuildUser(): string {
-    return this.m_buildUser
-  }
-
-  /** Return a string with the build user */
-  getUnicodeBuildUser(): string {
-    const user = translate_AsciiString(this.m_buildUser)
-    return format(G.TheGameText!.fetch('Version:BuildUser'), user)
-  }
 }

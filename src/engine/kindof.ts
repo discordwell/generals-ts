@@ -20,14 +20,6 @@
 
 import { KINDOFMASK_FS, type KindOfMaskType, KindOfType } from './all.ts'
 
-export function TEST_KINDOFMASK(m: KindOfMaskType, t: KindOfType): boolean {
-  return m.test(t)
-}
-
-export function TEST_KINDOFMASK_ANY(m: KindOfMaskType, mask: KindOfMaskType): boolean {
-  return m.anyIntersectionWith(mask)
-}
-
 export function TEST_KINDOFMASK_MULTI(m: KindOfMaskType, mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): boolean {
   return m.testSetAndClear(mustBeSet, mustBeClear)
 }
@@ -42,10 +34,6 @@ export function CLEAR_KINDOFMASK(m: KindOfMaskType): void {
 
 export function SET_ALL_KINDOFMASK_BITS(m: KindOfMaskType): void {
   m.clear()
-  m.flip()
-}
-
-export function FLIP_KINDOFMASK(m: KindOfMaskType): void {
   m.flip()
 }
 

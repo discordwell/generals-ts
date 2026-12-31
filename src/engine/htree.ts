@@ -319,7 +319,6 @@ export class HTreeClass {
   /** The matrix is the tree's own and changes with the next update. */
   Get_Transform(pivot: number): Matrix3D { return this.Pivot[pivot]!.Transform }
   Get_Visibility(pivot: number): boolean { return this.Pivot[pivot]!.IsVisible }
-  Get_Root_Transform(): Matrix3D { return this.Pivot[0]!.Transform }
 
   /** 0, the root, if no bone has that name. Upper and lower case are the same. */
   Get_Bone_Index(name: string): number {
@@ -343,8 +342,6 @@ export class HTreeClass {
 
   // User control over a bone. While a bone is captured, you can over-ride the animation transform used by the bone.
   Capture_Bone(boneindex: number): void { this.Pivot[boneindex]!.IsCaptured = true }
-  Release_Bone(boneindex: number): void { this.Pivot[boneindex]!.IsCaptured = false }
-  Is_Bone_Captured(boneindex: number): boolean { return this.Pivot[boneindex]!.Is_Captured() }
   Control_Bone(boneindex: number, relative_tm: Matrix3D, world_space_translation = false): void {
     this.Pivot[boneindex]!.WorldSpaceTranslation = world_space_translation
     this.Pivot[boneindex]!.CapTransform.set(relative_tm)

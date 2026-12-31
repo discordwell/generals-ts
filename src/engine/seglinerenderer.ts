@@ -57,8 +57,6 @@ const MERGE_INTERSECTIONS = 1
 const FREEZE_RANDOM = 2
 /** Disable sorting (even if shader has alpha-blending) */
 const DISABLE_SORTING = 4
-/** Draw end caps on the line */
-const END_CAPS = 8
 const TEXTURE_MAP_MODE_MASK = 0xff000000
 const DEFAULT_BITS = MERGE_INTERSECTIONS | (UNIFORM_WIDTH_TEXTURE_MAP << TEXTURE_MAP_MODE_OFFSET)
 
@@ -587,25 +585,14 @@ export class SegLineRendererClass {
   }
   destroy(): void { this.Set_Texture(null) }
 
-  Get_Texture(): TextureClass | null {
-    this.Texture?.Add_Ref()
-    return this.Texture
-  }
-  Peek_Texture(): TextureClass | null { return this.Texture }
   Get_Shader(): ShaderClass { return this.Shader }
   Get_Width(): number { return this.Width }
-  Get_Color(): Vector3 { return this.Color }
-  Get_Opacity(): number { return this.Opacity }
   Get_Noise_Amplitude(): number { return this.NoiseAmplitude }
-  Get_Merge_Abort_Factor(): number { return this.MergeAbortFactor }
   Get_Current_Subdivision_Level(): number { return this.SubdivisionLevel }
   Get_Texture_Mapping_Mode(): SegLineRendererClass_TextureMapMode { return ((this.Bits & TEXTURE_MAP_MODE_MASK) >>> TEXTURE_MAP_MODE_OFFSET) as SegLineRendererClass_TextureMapMode }
-  Get_Texture_Tile_Factor(): number { return this.TextureTileFactor }
-  Get_UV_Offset_Rate(): Vector2 { return this.UVOffsetDeltaPerMS.times(1000) }
   Is_Merge_Intersections(): number { return this.Bits & MERGE_INTERSECTIONS }
   Is_Freeze_Random(): number { return this.Bits & FREEZE_RANDOM }
   Is_Sorting_Disabled(): number { return this.Bits & DISABLE_SORTING }
-  Are_End_Caps_Enabled(): number { return this.Bits & END_CAPS }
 
   Set_Texture(texture: TextureClass | null): void {
     texture?.Add_Ref()
@@ -615,25 +602,16 @@ export class SegLineRendererClass {
   Set_Shader(shader: ShaderClass): void { this.Shader.set(shader) }
   Set_Width(width: number): void { this.Width = width }
   Set_Color(color: Vector3): void { this.Color.set(color) }
-  Set_Opacity(opacity: number): void { this.Opacity = opacity }
-  Set_Noise_Amplitude(amplitude: number): void { this.NoiseAmplitude = amplitude }
-  Set_Merge_Abort_Factor(factor: number): void { this.MergeAbortFactor = factor }
   Set_Current_Subdivision_Level(lv: number): void { this.SubdivisionLevel = lv }
   Set_Texture_Mapping_Mode(mode: SegLineRendererClass_TextureMapMode): void {
     this.Bits = (this.Bits & ~TEXTURE_MAP_MODE_MASK) | (mode << TEXTURE_MAP_MODE_OFFSET)
   }
   /** Tiling a texture too many times over a single polygon may be slow, so there is a limit. */
   Set_Texture_Tile_Factor(factor: number): void { this.TextureTileFactor = factor > 50 ? 50 : factor > 0 ? factor : 0 }
-  Set_Current_UV_Offset(offset: Vector2): void { this.CurrentUVOffset.set(offset) }
   Set_UV_Offset_Rate(rate: Vector2): void {
     this.UVOffsetDeltaPerMS.X = fround(rate.X * fround(0.001))
     this.UVOffsetDeltaPerMS.Y = fround(rate.Y * fround(0.001))
   }
-  private Set_Bit(bit: number, onoff: number): void { this.Bits = onoff ? this.Bits | bit : this.Bits & ~bit }
-  Set_Merge_Intersections(onoff: number): void { this.Set_Bit(MERGE_INTERSECTIONS, onoff) }
-  Set_Freeze_Random(onoff: number): void { this.Set_Bit(FREEZE_RANDOM, onoff) }
-  Set_Disable_Sorting(onoff: number): void { this.Set_Bit(DISABLE_SORTING, onoff) }
-  Set_End_Caps(onoff: number): void { this.Set_Bit(END_CAPS, onoff) }
 
   Reset_Line(): void {
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()

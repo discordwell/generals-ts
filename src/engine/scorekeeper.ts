@@ -254,13 +254,10 @@ export class ScoreKeeper extends Snapshot {
   }
 
   getTotalMoneyEarned(): number { return this.m_totalMoneyEarned }
-  getTotalMoneySpent(): number { return this.m_totalMoneySpent }
   getTotalUnitsBuilt(): number { return this.m_totalUnitsBuilt }
   getTotalUnitsLost(): number { return this.m_totalUnitsLost }
   getTotalBuildingsBuilt(): number { return this.m_totalBuildingsBuilt }
   getTotalBuildingsLost(): number { return this.m_totalBuildingsLost }
-  getTotalTechBuildingsCaptured(): number { return this.m_totalTechBuildingsCaptured }
-  getTotalFactionBuildingsCaptured(): number { return this.m_totalFactionBuildingsCaptured }
 
   /** Design change, display even if we killed our own */
   getTotalBuildingsDestroyed(): number {

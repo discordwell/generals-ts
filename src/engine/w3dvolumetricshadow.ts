@@ -796,10 +796,6 @@ export class W3DVolumetricShadow extends Shadow {
   setOptimalExtrusionPadding(value: Real): void { this.m_extraExtrusionPadding = value }
   setRenderObject(robj: RenderObjClass): void { this.m_robj = robj }
   setRenderObjExtent(extent: Real): void { this.m_robjExtent = extent }
-  /** Forgets where the light was. */
-  invalidateLightPosHistory(): void {
-    for (const meshes of this.m_lightPosHistory) for (const history of meshes) history.Set(0, 0, 0)
-  }
 
   /** The mesh of the render object, which can have changed its model since. */
   private Peek_Mesh(meshIndex: Int): MeshClass | null {
@@ -1130,7 +1126,6 @@ export class W3DVolumetricShadow extends Shadow {
       const geomMesh = this.m_geometry!.getMesh(meshIndex)
       buildSilhouette(geomMesh, lightPosObject)
 
-
       //
       // construct the shadow volume at this light position in the
       // passed shadow volume geometry index
@@ -1341,12 +1336,6 @@ export class W3DVolumetricShadowManager {
     DX8Wrapper.Invalidate_Cached_Render_States()
   }
 
-  /** forces shadow volumes to update regardless of last lightposition */
-  invalidateCachedLightPositions(): void {
-    // step through each of our shadows and update previous light position.
-    for (let shadow = this.m_shadowList; shadow; shadow = shadow.m_next) shadow.invalidateLightPosHistory()
-  }
-
   /** Releases all W3D/D3D assets before a reset.. */
   ReleaseResources(): void {
     V.shadowIndexBufferD3D?.Release()
@@ -1422,19 +1411,6 @@ export class W3DVolumetricShadowManager {
 
       shadow.destroy()
       break
-    }
-  }
-
-  /** Removes all shadows from the shadow manger.  No further shadows will be rendered. */
-  removeAllShadows(): void {
-    let cur_shadow = this.m_shadowList
-    this.m_shadowList = null
-
-    while (cur_shadow) {
-      const next_shadow: W3DVolumetricShadow | null = cur_shadow.m_next
-      cur_shadow.m_next = null
-      cur_shadow.destroy()
-      cur_shadow = next_shadow
     }
   }
 }

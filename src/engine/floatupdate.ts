@@ -62,7 +62,6 @@ export class FloatUpdate extends UpdateModule {
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FloatUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getFloatUpdateModuleData(): FloatUpdateModuleData { return this.getModuleData() as FloatUpdateModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new FloatUpdateModuleData()
     if (ini) ini.initFromINIMultiProc(data, FloatUpdateModuleData.buildFieldParse)

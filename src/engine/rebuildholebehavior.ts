@@ -56,7 +56,6 @@ export abstract class RebuildHoleBehaviorInterface {
   abstract startRebuildProcess(rebuild: ThingTemplate | null, spawnerID: ObjectID): void
   abstract getSpawnerID(): ObjectID
   abstract getReconstructedBuildingID(): ObjectID
-  abstract getRebuildTemplate(): ThingTemplate | null
 }
 
 /** GLA Hole behavior that reconstructs a building after death */
@@ -108,7 +107,6 @@ export class RebuildHoleBehavior extends UpdateModule implements DieModuleInterf
 
   getSpawnerID(): ObjectID { return this.m_spawnerObjectID }
   getReconstructedBuildingID(): ObjectID { return this.m_reconstructingID }
-  getRebuildTemplate(): ThingTemplate | null { return this.m_rebuildTemplate }
 
   /** we need to start all the timers and ID ties to make a new worker at the correct time */
   newWorkerRespawnProcess(existingWorker: Object | null): void {

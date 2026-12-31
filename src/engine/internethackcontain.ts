@@ -49,8 +49,6 @@ export class InternetHackContain extends TransportContain {
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
-  getInternetHackContainModuleData(): InternetHackContainModuleData | null { return this.getModuleData() as InternetHackContainModuleData | null }
-
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new InternetHackContainModuleData()
     if (ini) ini.initFromINIMultiProc(data, InternetHackContainModuleData.buildFieldParse)

@@ -75,18 +75,15 @@ export class AnimateWindow {
   setStartPos(startPos: ICoord2D): void { this.m_startPos.set(startPos) }
   setCurPos(curPos: ICoord2D): void { this.m_curPos.set(curPos) }
   setEndPos(endPos: ICoord2D): void { this.m_endPos.set(endPos) }
-  setRestPos(restPos: ICoord2D): void { this.m_restPos.set(restPos) }
   setGameWindow(win: GameWindow | null): void { this.m_win = win }
   setAnimType(animType: AnimTypes): void { this.m_animType = animType }
   setDelay(delay: number): void { this.m_delay = delay }
   setVel(vel: Coord2D): void { this.m_vel.set(vel) }
   setStartTime(t: number): void { this.m_startTime = t }
-  setEndTime(t: number): void { this.m_endTime = t }
 
   setFinished(finished: boolean): void { this.m_isFinished = finished }
   isFinished(): boolean { return this.m_isFinished }
   setNeedsToFinish(needsToFinish: boolean): void { this.m_needsToFinish = needsToFinish }
-  needsToFinish(): boolean { return this.m_needsToFinish }
 }
 
 function clearWinList(winList: AnimateWindow[]): void {
@@ -269,5 +266,4 @@ export class AnimateWindowManager extends SubsystemInterface {
   isFinished(): boolean { return !this.m_needsUpdate }
   /** Returns whether or not we're in our reversed state. */
   isReversed(): boolean { return this.m_reverse }
-  isEmpty(): boolean { return this.m_winList.length === 0 && this.m_winMustFinishList.length === 0 }
 }

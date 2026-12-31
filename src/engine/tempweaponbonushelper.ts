@@ -45,9 +45,6 @@ export class TempWeaponBonusHelper extends ObjectHelper {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getTempWeaponBonusHelperModuleData(): TempWeaponBonusHelperModuleData {
-    return this.getModuleData() as TempWeaponBonusHelperModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new TempWeaponBonusHelperModuleData()
     if (ini) ini.initFromINIMultiProc(data, TempWeaponBonusHelperModuleData.buildFieldParse)

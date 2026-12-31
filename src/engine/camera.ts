@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: camera.h and camera.cpp.
 
 import {
-  AABoxClass, CollisionMath, CollisionMath_OverlapType, D3DTS_VIEW, D3DVIEWPORT8, DEG_TO_RADF, DX8Wrapper, FrustumClass, Matrix3D, Matrix4x4, OBBoxClass, type PlaneClass, type Ref,
-  RenderInfoClass, RenderObjClass, RenderObjClass_CLASSID_CAMERA, SphereClass, Vector2, Vector3, Vector4, WW3D, WWMATH_EPSILON, WWMath, ref,
+  AABoxClass, CollisionMath, CollisionMath_OverlapType, D3DTS_VIEW, D3DVIEWPORT8, DEG_TO_RADF, DX8Wrapper, FrustumClass, Matrix3D, Matrix4x4, OBBoxClass, type Ref, RenderInfoClass,
+  RenderObjClass, RenderObjClass_CLASSID_CAMERA, SphereClass, Vector2, Vector3, Vector4, WW3D, WWMath, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -95,18 +95,6 @@ export class CameraClass extends RenderObjClass {
       this.Set_View_Plane_float_float(DEG_TO_RADF(50))
     }
   }
-  /** Without the transform, as RenderObjClass. The C++ forgets AspectRatio, ZBufferMin and ZBufferMax. */
-  set_CameraClass(that: CameraClass): this {
-    if (this !== that) {
-      const { AspectRatio, ZBufferMin, ZBufferMax } = this
-      super.set(that)
-      this.copy(that)
-      this.AspectRatio = AspectRatio
-      this.ZBufferMin = ZBufferMin
-      this.ZBufferMax = ZBufferMax
-    }
-    return this
-  }
   /** What follows from these is made anew when somebody asks. */
   private copy(src: CameraClass): void {
     this.Projection = src.Projection
@@ -149,15 +137,10 @@ export class CameraClass extends RenderObjClass {
     this.FrustumValid = false
     this.Projection = ptype
   }
-  Get_Projection_Type(): CameraClass_ProjectionType { return this.Projection }
   Set_Clip_Planes(znear: number, zfar: number): void {
     this.FrustumValid = false
     this.ZNear = znear
     this.ZFar = zfar
-  }
-  Get_Clip_Planes(znear: Ref<number>, zfar: Ref<number>): void {
-    znear.value = this.ZNear
-    zfar.value = this.ZFar
   }
   /** Added to allow subdividing the z-buffer. */
   Set_Zbuffer_Range(znear: number, zfar: number): void {
@@ -198,9 +181,6 @@ export class CameraClass extends RenderObjClass {
     set_min.set(this.ViewPlane.Min)
     set_max.set(this.ViewPlane.Max)
   }
-  Get_Horizontal_FOV(): number { return fround(2 * WWMath.Atan2_double(this.ViewPlane.Width(), 2)) }
-  Get_Vertical_FOV(): number { return fround(2 * WWMath.Atan2_double(this.ViewPlane.Height(), 2)) }
-  Get_Aspect_Ratio(): number { return this.AspectRatio }
 
   /** Depths from -1 to 1, as in OpenGL. */
   Get_Projection_Matrix(set_tm: Matrix4x4): void {
@@ -224,26 +204,12 @@ export class CameraClass extends RenderObjClass {
     this.Update_Frustum()
     set_tm.set(this.CameraInvTransform)
   }
-  /** The matrix is the camera's own. */
-  Get_Projection_Matrix_void(): Matrix4x4 {
-    this.Update_Frustum()
-    return this.ProjectionTransform
-  }
-  /** The matrix is the camera's own. */
-  Get_View_Matrix_void(): Matrix3D {
-    this.Update_Frustum()
-    return this.CameraInvTransform
-  }
 
   /** x, y and z of the result go from -1 to 1. A point before the near clip plane gives 0,0,0. */
   Project(dest: Vector3, ws_point: Vector3): CameraClass_ProjectionResType {
     this.Update_Frustum()
     Matrix3D.Transform_Vector(this.CameraInvTransform, ws_point, view)
     return this.project(dest, view, -this.ZNear)
-  }
-  Project_Camera_Space_Point(dest: Vector3, cam_point: Vector3): CameraClass_ProjectionResType {
-    this.Update_Frustum()
-    return this.project(dest, cam_point, fround(-this.ZNear + WWMATH_EPSILON))
   }
   private project(dest: Vector3, cam_point: Vector3, near: number): CameraClass_ProjectionResType {
     if (cam_point.Z > near) {
@@ -266,14 +232,6 @@ export class CameraClass extends RenderObjClass {
     point.Z = -1
     Matrix3D.Transform_Vector(this.Transform, point, dest)
   }
-  Transform_To_View_Space(dest: Vector3, ws_point: Vector3): void {
-    this.Update_Frustum()
-    Matrix3D.Transform_Vector(this.CameraInvTransform, ws_point, dest)
-  }
-  Rotate_To_View_Space(dest: Vector3, ws_vector: Vector3): void {
-    this.Update_Frustum()
-    Matrix3D.Rotate_Vector(this.CameraInvTransform, ws_vector, dest)
-  }
 
   Set_Viewport(min: Vector2, max: Vector2): void {
     this.Viewport.Min.set(min)
@@ -285,26 +243,10 @@ export class CameraClass extends RenderObjClass {
     set_max.set(this.Viewport.Max)
   }
   Get_Viewport_void(): ViewportClass { return this.Viewport }
-  Set_Depth_Range(zstart = 0, zend = 1): void {
-    this.ZBufferMin = zstart
-    this.ZBufferMax = zend
-  }
-  Get_Depth_Range(set_zstart: Ref<number> | null, set_zend: Ref<number> | null): void {
-    if (set_zstart) set_zstart.value = this.ZBufferMin
-    if (set_zend) set_zend.value = this.ZBufferMax
-  }
 
   /** True if the sphere is outside of what the camera sees. */
   Cull_Sphere(sphere: SphereClass): boolean {
     return CollisionMath.Overlap_Test_FrustumClass_SphereClass(this.Get_Frustum(), sphere) === CollisionMath_OverlapType.OUTSIDE
-  }
-  Cull_Sphere_On_Frustum_Sides(sphere: SphereClass): boolean {
-    const { Planes } = this.Get_Frustum()
-    let is_visible = true
-    for (let i = 1; i < 5; i++) {
-      is_visible = is_visible && (CollisionMath.Overlap_Test_PlaneClass_SphereClass(Planes[i]!, sphere) & (CollisionMath_OverlapType.INSIDE | CollisionMath_OverlapType.BOTH)) !== 0
-    }
-    return !is_visible
   }
   Cull_Box(box: AABoxClass): boolean {
     return CollisionMath.Overlap_Test_FrustumClass_AABoxClass(this.Get_Frustum(), box) === CollisionMath_OverlapType.OUTSIDE
@@ -313,20 +255,6 @@ export class CameraClass extends RenderObjClass {
   Get_Frustum(): FrustumClass {
     this.Update_Frustum()
     return this.Frustum
-  }
-  /** Six. */
-  Get_Frustum_Planes(): readonly PlaneClass[] { return this.Get_Frustum().Planes }
-  /** Upper left, upper right, lower left and lower right of the near plane, then those of the far one. */
-  Get_Frustum_Corners(): readonly Vector3[] { return this.Get_Frustum().Corners }
-  Get_View_Space_Frustum(): FrustumClass {
-    this.Update_Frustum()
-    return this.ViewSpaceFrustum
-  }
-  Get_View_Space_Frustum_Planes(): readonly PlaneClass[] { return this.Get_View_Space_Frustum().Planes }
-  Get_View_Space_Frustum_Corners(): readonly Vector3[] { return this.Get_View_Space_Frustum().Corners }
-  Get_Near_Clip_Bounding_Box(): OBBoxClass {
-    this.Update_Frustum()
-    return this.NearClipBBox
   }
 
   /** From pixels to the view plane at z=-1. */
@@ -346,11 +274,6 @@ export class CameraClass extends RenderObjClass {
   Device_To_World_Space(device_coord: Vector2, world_coord: Vector3): void {
     this.Device_To_View_Space(device_coord, point)
     Matrix3D.Transform_Vector(this.Transform, point, world_coord)
-  }
-  Compute_Projected_Sphere_Radius(dist: number, radius: number): number {
-    view_point4.Set(radius, 0, dist, 1)
-    Matrix4x4.Transform_Vector_Matrix4x4_Vector4_Vector4(this.ProjectionTransform, view_point4, view_point4)
-    return fround(view_point4.X / view_point4.W)
   }
 
   /** apply this camera's settings into d3d. */
@@ -372,12 +295,6 @@ export class CameraClass extends RenderObjClass {
     this.Get_D3D_Projection_Matrix(d3dprojection)
     DX8Wrapper.Set_Projection_Transform_With_Z_Bias(d3dprojection, this.ZNear, this.ZFar)
     DX8Wrapper.Set_Transform_D3DTRANSFORMSTATETYPE_Matrix3D(D3DTS_VIEW, this.CameraInvTransform)
-  }
-
-  /** utility class to convert to old space of 0..1 */
-  static Convert_Old(pos: Vector3): void {
-    pos.X = fround(fround(pos.X + 1) / 2)
-    pos.Y = fround(fround(pos.Y + 1) / 2)
   }
 
   protected Update_Frustum(): void {

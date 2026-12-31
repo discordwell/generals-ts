@@ -50,16 +50,6 @@ export class StreakRendererClass {
   }
   destroy(): void { this.Set_Texture(null) }
 
-  Get_Texture(): TextureClass | null {
-    this.Texture?.Add_Ref()
-    return this.Texture
-  }
-  Peek_Texture(): TextureClass | null { return this.Texture }
-  Get_Shader(): ShaderClass { return this.Shader }
-  Get_Width(): number { return this.Width }
-  Get_Color(): Vector3 { return this.Color }
-  Get_Opacity(): number { return this.Opacity }
-
   Set_Texture(texture: TextureClass | null): void {
     texture?.Add_Ref()
     this.Texture?.Release_Ref()
@@ -68,7 +58,6 @@ export class StreakRendererClass {
   Set_Shader(shader: ShaderClass): void { this.Shader.set(shader) }
   Set_Width(width: number): void { this.Width = width }
   Set_Color(color: Vector3): void { this.Color.set(color) }
-  Set_Opacity(opacity: number): void { this.Opacity = opacity }
 
   /**
    * Three numbers for each point, four for each colour, one for each width. An odd personality turns the texture of its point over.

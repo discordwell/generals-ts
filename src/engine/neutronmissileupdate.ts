@@ -192,7 +192,6 @@ export class NeutronMissileUpdate extends UpdateModule implements DieModuleInter
   projectileIsArmed(): boolean { return this.m_isArmed }
   /** Return firer of missile. Returns 0 if not yet fired. */
   projectileGetLauncherID(): ObjectID { return this.m_launcherID }
-  getVelocity(): Coord3D { return this.m_vel }
   setFramesTillCountermeasureDiversionOccurs(_frames: number): void {}
   projectileNowJammed(): void {}
 

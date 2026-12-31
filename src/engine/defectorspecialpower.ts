@@ -52,7 +52,6 @@ export class DefectorSpecialPower extends SpecialPowerModule {
 
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DefectorSpecialPower(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getDefectorSpecialPowerModuleData(): DefectorSpecialPowerModuleData { return this.getModuleData() as DefectorSpecialPowerModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new DefectorSpecialPowerModuleData()
     if (ini) ini.initFromINIMultiProc(data, DefectorSpecialPowerModuleData.buildFieldParse)

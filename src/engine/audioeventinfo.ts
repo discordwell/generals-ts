@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AudioEventInfo.h and INIAudioEventInfo.cpp.
 
-import { AudioControl, AudioPriority, AudioType, type DynamicAudioEventInfo, type FieldParse, INI, type Ref, theAudioControlNames, theAudioPriorityNames, theSoundTypeNames } from './all.ts'
+import { AudioControl, AudioPriority, AudioType, type FieldParse, INI, type Ref, theAudioControlNames, theAudioPriorityNames, theSoundTypeNames } from './all.ts'
 
 const fround = Math.fround
 
@@ -129,10 +129,6 @@ export class AudioEventInfo {
   /** If true, this sound is only defined on the current level and can be deleted when that level ends */
   isLevelSpecific(): boolean {
     return false
-  }
-  /** If this object is REALLY a DynamicAudioEventInfo, return a pointer to the derived class */
-  getDynamicAudioEventInfo(): DynamicAudioEventInfo | null {
-    return null
   }
 
   /**

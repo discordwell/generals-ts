@@ -58,9 +58,6 @@ export class RadiusDecalUpdate extends UpdateModule {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getRadiusDecalUpdateModuleData(): RadiusDecalUpdateModuleData {
-    return this.getModuleData() as RadiusDecalUpdateModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new RadiusDecalUpdateModuleData()
     if (ini) ini.initFromINIMultiProc(data, RadiusDecalUpdateModuleData.buildFieldParse)
@@ -74,11 +71,6 @@ export class RadiusDecalUpdate extends UpdateModule {
   }
 
   killWhenNoLongerAttacking(v: boolean): void { this.m_killWhenNoLongerAttacking = v }
-
-  killRadiusDecal(): void {
-    this.m_deliveryDecal.clear()
-    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
-  }
 
   override update(): UpdateSleepTime {
     if (this.m_killWhenNoLongerAttacking && !this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_ATTACKING)) {

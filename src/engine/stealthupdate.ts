@@ -19,12 +19,13 @@
 // Translated to TypeScript and changed: StealthUpdate.cpp and StealthUpdate.h.
 
 import {
-  AudioEventRTS, CommandSourceType, Coord3D, DamageType, type DisabledMaskType, DisabledType, DistanceCalculationType, Eva, EvaMessage, FOREVER, FXList, type FieldParse, G, GameClientRandomValueReal, GameLogicRandomValue,
-  INI, type INIFieldParseProc, KindOfType, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectScriptStatusBit,
-  ObjectStatusMaskType, ObjectStatusTypes, PI, type Player, type Ref, Relationship, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_FIRING_PRIMARY, STEALTH_NOT_WHILE_FIRING_SECONDARY, STEALTH_NOT_WHILE_FIRING_TERTIARY,
-  STEALTH_NOT_WHILE_FIRING_WEAPON, STEALTH_NOT_WHILE_MOVING, STEALTH_NOT_WHILE_RIDERS_ATTACKING, STEALTH_NOT_WHILE_TAKING_DAMAGE, STEALTH_NOT_WHILE_USING_ABILITY, STEALTH_ONLY_WITH_BLACK_MARKET, Sin, StaticNameKey,
-  StealthLookType, TheStealthLevelNames, type Thing, type ThingTemplate, TimeOfDay, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, XferMode, ref, refTo,
-  RTS,
+  AudioEventRTS, CommandSourceType, Coord3D, DamageType, type DisabledMaskType, DisabledType, DistanceCalculationType, Eva, EvaMessage, FOREVER, FXList, type FieldParse, G,
+  GameClientRandomValueReal, GameLogicRandomValue, INI, type INIFieldParseProc, KindOfType, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module,
+  type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectScriptStatusBit, ObjectStatusMaskType, ObjectStatusTypes, PI, type Player, type Ref, Relationship,
+  STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_FIRING_PRIMARY, STEALTH_NOT_WHILE_FIRING_SECONDARY, STEALTH_NOT_WHILE_FIRING_TERTIARY, STEALTH_NOT_WHILE_FIRING_WEAPON,
+  STEALTH_NOT_WHILE_MOVING, STEALTH_NOT_WHILE_RIDERS_ATTACKING, STEALTH_NOT_WHILE_TAKING_DAMAGE, STEALTH_NOT_WHILE_USING_ABILITY, STEALTH_ONLY_WITH_BLACK_MARKET, Sin,
+  StaticNameKey, StealthLookType, TheStealthLevelNames, type Thing, type ThingTemplate, TimeOfDay, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponSlotType, type Xfer,
+  XferMode, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -148,8 +149,6 @@ export class StealthUpdate extends UpdateModule {
   m_framesGranted = 0
   /** Not saved: the disguise has to come back after loading. */
   m_xferRestoreDisguise = false
-  /** Nobody uses it. */
-  m_requiresWeaponSetType: WeaponSetType = 0 as WeaponSetType
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

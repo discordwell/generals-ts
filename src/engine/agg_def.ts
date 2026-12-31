@@ -33,7 +33,6 @@ export class AggregatePrototypeClass extends PrototypeClass {
     this.m_pDefinition = pdef
   }
   Get_Name(): string { return this.m_pDefinition.Name }
-  Get_Class_ID(): number { return this.m_pDefinition.MiscInfo.OriginalClassID }
 
   /** AggregateDefClass::Create. If the asset manager has no such object, the C++ looks into the current folder too. */
   Create(): RenderObjClass | null {

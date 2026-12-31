@@ -81,14 +81,6 @@ export class Image {
     return prevStatus
   }
 
-  /** Clear a status bit from the existing status, return the previous status bit collection from before the clear */
-  clearStatus(bit: number): number {
-    const prevStatus = this.m_status
-
-    this.m_status = (this.m_status & ~bit) >>> 0
-    return prevStatus
-  }
-
   getStatus(): number { return this.m_status }
 
   getFieldParse(): readonly FieldParse<Image>[] { return Image.m_imageFieldParseTable }

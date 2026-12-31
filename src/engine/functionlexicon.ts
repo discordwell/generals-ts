@@ -192,10 +192,6 @@ export class FunctionLexicon extends SubsystemInterface {
     return valid
   }
 
-  getTable(index: FunctionLexicon_TableIndex): FunctionLexicon_TableEntry[] | null {
-    return this.m_tables[index]!
-  }
-
   gameWinSystemFunc(key: NameKeyType, index: FunctionLexicon_TableIndex = FunctionLexicon_TableIndex.TABLE_GAME_WIN_SYSTEM): Callback {
     return this.findFunction(key, index)
   }

@@ -189,7 +189,6 @@ export class MissileLauncherBuildingUpdate extends SpecialPowerUpdateModule {
   }
 
   override isSpecialAbility(): boolean { return false }
-  override isSpecialPower(): boolean { return true }
   override isActive(): boolean { return this.m_doorState !== this.m_timeoutState }
   override doesSpecialPowerHaveOverridableDestinationActive(): boolean { return false }
   override doesSpecialPowerHaveOverridableDestination(): boolean { return false }
@@ -225,11 +224,6 @@ export class MissileLauncherBuildingUpdate extends SpecialPowerUpdateModule {
       }
     }
     return UpdateSleepTime.UPDATE_SLEEP_NONE
-  }
-
-  getTemplate(): SpecialPowerTemplate | null {
-    const data = this.getMissileLauncherBuildingUpdateModuleData()
-    return data.m_specialPowerTemplate
   }
 
   // These three pass over SpecialPowerUpdateModule, as in the C++.

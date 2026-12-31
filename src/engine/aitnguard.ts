@@ -110,7 +110,6 @@ export class AITNGuardMachine extends StateMachine {
     this.defineState(AI_TN_GUARD_ATTACK_AGGRESSOR, new AITNGuardAttackAggressorState(this), AI_TN_GUARD_RETURN, AI_TN_GUARD_RETURN)
   }
 
-  getPositionToGuard(): Coord3D { return this.m_positionToGuard }
   setTargetPositionToGuard(pos: Coord3D | null): void { this.m_positionToGuard.set(pos!) }
 
   setNemesisID(id: ObjectID): void { this.m_nemesisToAttack = id }
@@ -317,8 +316,6 @@ export class AITNGuardInnerState extends State {
 
 export class AITNGuardIdleState extends State {
   m_nextEnemyScanTime: number = 0
-  /** Where the object we are guarding was last. */
-  m_guardeePos: Coord3D = new Coord3D()
 
   constructor(machine: StateMachine | null) { super(machine, 'AITNGuardIdleState') }
 

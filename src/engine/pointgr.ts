@@ -124,17 +124,10 @@ export class PointGroupClass {
   }
 
   Set_Point_Size(size: number): void { this.DefaultPointSize = size }
-  Get_Point_Size(): number { return this.DefaultPointSize }
   Set_Point_Color(color: Vector3): void { this.DefaultPointColor.set(color) }
-  Get_Point_Color(): Vector3 { return this.DefaultPointColor }
   Set_Point_Alpha(alpha: number): void { this.DefaultPointAlpha = alpha }
-  Get_Point_Alpha(): number { return this.DefaultPointAlpha }
-  Set_Point_Orientation(orientation: number): void { this.DefaultPointOrientation = orientation }
-  Get_Point_Orientation(): number { return this.DefaultPointOrientation }
   Set_Point_Frame(frame: number): void { this.DefaultPointFrame = frame }
-  Get_Point_Frame(): number { return this.DefaultPointFrame }
   Set_Point_Mode(mode: PointGroupClass_PointModeEnum): void { this.PointMode = mode }
-  Get_Point_Mode(): PointGroupClass_PointModeEnum { return this.PointMode }
   Set_Flag(flag: PointGroupClass_FlagsType, onoff: boolean): void { this.Flags = onoff ? this.Flags | (1 << flag) : this.Flags & ~(1 << flag) }
   Get_Flag(flag: PointGroupClass_FlagsType): number { return (this.Flags >> flag) & 1 }
   Set_Texture(texture: TextureClass | null): void {
@@ -142,19 +135,10 @@ export class PointGroupClass {
     this.Texture?.Release_Ref()
     this.Texture = texture
   }
-  Get_Texture(): TextureClass | null {
-    this.Texture?.Add_Ref()
-    return this.Texture
-  }
-  Peek_Texture(): TextureClass | null { return this.Texture }
   Set_Shader(shader: ShaderClass): void { this.Shader.set(shader) }
   Get_Shader(): ShaderClass { return this.Shader }
   Set_Billboard(shouldBillboard: boolean): void { this.Billboard = shouldBillboard }
-  Get_Billboard(): boolean { return this.Billboard }
-  Get_Frame_Row_Column_Count_Log2(): number { return this.FrameRowColumnCountLog2 }
   Set_Frame_Row_Column_Count_Log2(frccl2: number): void { this.FrameRowColumnCountLog2 = Math.min(frccl2, 4) }
-
-  Get_Polygon_Count(): number { return this.PointCount * 2 }
 
   Render(rinfo: RenderInfoClass): void { this.RenderVolumeParticle(rinfo, 1) }
 

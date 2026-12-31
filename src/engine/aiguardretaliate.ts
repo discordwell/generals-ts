@@ -293,8 +293,6 @@ export class AIGuardRetaliateInnerState extends State {
 /** Wait till something shows up to attack. */
 export class AIGuardRetaliateIdleState extends State {
   m_nextEnemyScanTime: number = 0
-  /** Where the object we are guarding was last. */
-  m_guardeePos: Coord3D = new Coord3D()
 
   constructor(machine: StateMachine | null) { super(machine, 'AIGuardRetaliateIdleState') }
 

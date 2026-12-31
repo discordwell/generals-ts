@@ -227,9 +227,6 @@ export function KeyboardOptionsMenuShutdown(layout: WindowLayout | null, userDat
   G.TheShell!.shutdownComplete(layout)
 }
 
-/** options menu update method */
-export function KeyboardOptionsMenuUpdate(layout: WindowLayout | null, userData: unknown): void {}
-
 /** Options menu input callback */
 export function KeyboardOptionsMenuInput(window: GameWindow, msg: number, mData1: WindowMsgData, mData2: WindowMsgData): WindowMsgHandledType {
   if (msg === GameWindowMessage.GWM_CHAR && ((mData1 as number) & 0xff) === KeyDefType.KEY_ESC) {

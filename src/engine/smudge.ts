@@ -80,8 +80,6 @@ export class SmudgeManager {
     return set
   }
 
-  /** return number of smudges submitted last frame. */
-  getSmudgeCountLastFrame(): number { return this.m_smudgeCountLastFrame }
   setSmudgeCountLastFrame(count: number): void { this.m_smudgeCountLastFrame = count }
   getHardwareSupport(): boolean { return this.m_hardwareSupportStatus !== SmudgeManager_HardwareSmudgeSupport.SMUDGE_SUPPORT_NO }
 }

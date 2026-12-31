@@ -363,8 +363,6 @@ export class LaserUpdate extends ClientUpdateModule {
     return 0
   }
 
-  getCurrentLaserRadius(): number { return fround(this.getTemplateLaserRadius() * this.getWidthScale()) }
-
   setDirty(dirty: boolean): void { this.m_dirty = dirty }
   isDirty(): boolean { return this.m_dirty }
 

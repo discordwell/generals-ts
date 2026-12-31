@@ -50,12 +50,9 @@ export class HTreeManagerClass {
     this.TreeHash.set(toLower(newtree.Get_Name()), newtree)
     return 0
   }
-  Num_Trees(): number { return this.TreePtr.length }
   Get_Tree_ID(name: string): number {
     const tree = this.Get_Tree(name)
     return tree ? this.TreePtr.indexOf(tree) : -1
   }
-  Get_Tree_Name(idx: number): string | null { return this.Get_Tree_int(idx)?.Get_Name() ?? null }
   Get_Tree(name: string): HTreeClass | null { return this.TreeHash.get(toLower(name)) ?? null }
-  Get_Tree_int(id: number): HTreeClass | null { return this.TreePtr[id] ?? null }
 }

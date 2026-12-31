@@ -23,7 +23,6 @@
 // and Get_Date_Time, which nothing needs; the copy of volume textures, which does nothing in the C++ either; Copy_CubeMap_Level_To_Surface, since
 // the reference draws no cube maps.
 
-
 export const WW3DFormat = {
   WW3D_FORMAT_UNKNOWN: 0,
   WW3D_FORMAT_R8G8B8: 1,
@@ -342,19 +341,6 @@ function Combine_Colors(col1: number, col2: number, rel: number): number {
   const r_b = (((col1 & R_B_MASK) * rel + (col2 & R_B_MASK) * rel2) >>> 8) & R_B_MASK
   const g = (((col1 & G_MASK) * rel + (col2 & G_MASK) * rel2) >>> 8) & G_MASK
   return r_b | g
-}
-
-/**
- * The constant of WEBGL_compressed_texture_s3tc with which WebGL takes these blocks as they are, or 0. Then, without that extension, and for a
- * picture whose sides are no multiples of 4, decodeDXT unpacks them. DXT2 and DXT4 are 0: their colours are multiplied with alpha.
- */
-export function toCompressedGfxFormat(format: WW3DFormat): number {
-  switch (format) {
-    case WW3D_FORMAT_DXT1: return 0x83f1 // COMPRESSED_RGBA_S3TC_DXT1_EXT
-    case WW3D_FORMAT_DXT3: return 0x83f2 // COMPRESSED_RGBA_S3TC_DXT3_EXT
-    case WW3D_FORMAT_DXT5: return 0x83f3 // COMPRESSED_RGBA_S3TC_DXT5_EXT
-    default: return 0
-  }
 }
 
 /** From the reference's D3D8FormatUtils.cpp, where it stands in for a card without compressed textures. Gives bytes in the order red, green, blue, alpha. */

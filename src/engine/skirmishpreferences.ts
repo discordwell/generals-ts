@@ -79,13 +79,6 @@ export class SkirmishPreferences extends UserPreferences {
     return ret
   }
 
-  usesSystemMapDir(): boolean {
-    const it = this.get('UseSystemMapDir')
-    if (it === undefined) return true
-
-    return compareNoCase(it, 'yes') === 0
-  }
-
   getPreferredMap(): string {
     const it = this.get('Map')
     if (it === undefined) return getDefaultMap(true)

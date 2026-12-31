@@ -39,13 +39,6 @@ export class SoundManager extends SubsystemInterface {
     this.m_numPlaying3DSamples = 0
   }
 
-  loseFocus(): void {}
-  regainFocus(): void {}
-  setListenerPosition(position: Coord3D | null): void {}
-  setViewRadius(viewRadius: number): void {}
-  setCameraAudibleDistance(audibleDistance: number): void {}
-  getCameraAudibleDistance(): number { return 1 }
-
   /** Gives false when the event is not played and is gone, as in the reference. Electronic Arts' code does not say so. */
   addAudioEvent(eventToAdd: AudioEventRTS | null): boolean {
     if (this.m_num2DSamples === 0 && this.m_num3DSamples === 0) {
@@ -69,11 +62,6 @@ export class SoundManager extends SubsystemInterface {
   notifyOf3DSampleStart(): void { ++this.m_numPlaying3DSamples }
   notifyOf2DSampleCompletion(): void { if (this.m_numPlaying2DSamples > 0) --this.m_numPlaying2DSamples }
   notifyOf3DSampleCompletion(): void { if (this.m_numPlaying3DSamples > 0) --this.m_numPlaying3DSamples }
-  getAvailableSamples(): number { return (this.m_num2DSamples - this.m_numPlaying2DSamples) | 0 }
-  getAvailable3DSamples(): number { return (this.m_num3DSamples - this.m_numPlaying3DSamples) | 0 }
-
-  /** empty string means that this sound wasn't found or some error occurred. CHECK FOR EMPTY STRING. */
-  getFilenameForPlayFromAudioEvent(eventToGetFrom: AudioEventRTS | null): string { return '' }
 
   /** called by this class and MilesAudioManager to determine if a sound can still be played */
   canPlayNow(event: AudioEventRTS | null): boolean {

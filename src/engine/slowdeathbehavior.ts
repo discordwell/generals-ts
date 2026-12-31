@@ -176,7 +176,6 @@ export class SlowDeathBehavior extends UpdateModule implements DieModuleInterfac
   isDieApplicable(damageInfo: DamageInfo | null): boolean { return this.getSlowDeathBehaviorModuleData().m_dieMuxData.isDieApplicable(this.getObject(), damageInfo) }
 
   isSlowDeathActivated(): boolean { return (this.m_flags & (1 << SlowDeathBehavior_SLOW_DEATH_ACTIVATED)) !== 0 }
-  getDestructionFrame(): number { return this.m_destructionFrame }
 
   getProbabilityModifier(damageInfo: DamageInfo | null): number {
     // Calculating how far past dead we were allows us to pick more spectacular deaths when

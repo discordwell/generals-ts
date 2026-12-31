@@ -19,7 +19,7 @@
 // Translated to TypeScript from GameLogic/Map/PolygonTrigger.cpp and GameLogic/PolygonTrigger.h, and changed.
 
 import {
-  type Coord3D, type DataChunkInfo, type DataChunkInput, type DataChunkOutput, G, ICoord3D, IRegion2D, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,
+  type Coord3D, type DataChunkInfo, type DataChunkInput, G, ICoord3D, IRegion2D, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,
   MAP_XY_FACTOR, Snapshot, type Xfer, ref, refTo, toInt, RTS,
 } from './all.ts'
 
@@ -45,12 +45,9 @@ export class PolygonTrigger extends Snapshot {
   m_radius = 0
   m_riverStart = 0 // Identifies the start point of the river.
   m_boundsNeedsUpdate = false
-  m_exportWithScripts = false
   m_isWaterArea = false // Used to specify water areas in the map.
   m_isRiver = false // Used to specify that a water area is a river.
   m_layerName = '' // Used to specify the layer in the World Builder.
-  m_shouldRender = true
-  m_selected = false
 
   static ThePolygonTriggerListPtr: PolygonTrigger | null = null
   static s_currentID = 1 // Current id for new triggers.
@@ -170,32 +167,6 @@ export class PolygonTrigger extends Snapshot {
     return true
   }
 
-  /** Writes a Polygon triggers chunk. */
-  static WritePolygonTriggersDataChunk(chunkWriter: DataChunkOutput): void {
-    chunkWriter.openDataChunk('PolygonTriggers', K_TRIGGERS_VERSION_4)
-
-    let count = 0
-    for (let pTrig = PolygonTrigger.getFirstPolygonTrigger(); pTrig; pTrig = pTrig.getNext()) count++
-    chunkWriter.writeInt(count)
-    for (let pTrig = PolygonTrigger.getFirstPolygonTrigger(); pTrig; pTrig = pTrig.getNext()) {
-      chunkWriter.writeAsciiString(pTrig.getTriggerName())
-      chunkWriter.writeAsciiString(pTrig.getLayerName())
-      chunkWriter.writeInt(pTrig.getID())
-      chunkWriter.writeByte(pTrig.isWaterArea() ? 1 : 0)
-      chunkWriter.writeByte(pTrig.isRiver() ? 1 : 0)
-      chunkWriter.writeInt(pTrig.getRiverStart())
-      chunkWriter.writeInt(pTrig.getNumPoints())
-      for (let i = 0; i < pTrig.getNumPoints(); i++) {
-        const loc = pTrig.getPoint(i)!
-        chunkWriter.writeInt(loc.x)
-        chunkWriter.writeInt(loc.y)
-        chunkWriter.writeInt(loc.z)
-      }
-    }
-
-    chunkWriter.closeDataChunk()
-  }
-
   /** Updates the bounds. */
   updateBounds(): void {
     const BIG_INT = 0x7ffff0
@@ -223,21 +194,6 @@ export class PolygonTrigger extends Snapshot {
     PolygonTrigger.ThePolygonTriggerListPtr = pTrigger
   }
 
-  /** removes a trigger from the list of triggers. note - does NOT delete pTrigger. */
-  static removePolygonTrigger(pTrigger: PolygonTrigger | null): void {
-    let pPrev: PolygonTrigger | null = null
-    let pTrig = PolygonTrigger.getFirstPolygonTrigger()
-    for (; pTrig; pTrig = pTrig.getNext()) {
-      if (pTrig === pTrigger) break
-      pPrev = pTrig
-    }
-    if (pTrig) {
-      if (pPrev) pPrev.m_nextPolygonTrigger = pTrig.m_nextPolygonTrigger
-      else PolygonTrigger.ThePolygonTriggerListPtr = pTrig.m_nextPolygonTrigger
-    }
-    pTrigger!.m_nextPolygonTrigger = null
-  }
-
   /** Deletes list of triggers. */
   static deleteTriggers(): void {
     const pList = PolygonTrigger.ThePolygonTriggerListPtr
@@ -263,26 +219,6 @@ export class PolygonTrigger extends Snapshot {
     }
     if (ndx > this.m_numPoints) return // Can't skip points.
     this.m_points![ndx]!.set(point)
-    this.m_boundsNeedsUpdate = true
-  }
-
-  insertPoint(point: ICoord3D, ndx: number): void {
-    if (ndx < 0) return
-    if (ndx === this.m_numPoints) { // we are setting first available unused point
-      this.addPoint(point)
-      return
-    }
-    if (this.m_numPoints === this.m_sizePoints) this.reallocate()
-    for (let i = this.m_numPoints; i > ndx; i--) this.m_points![i]!.set(this.m_points![i - 1]!)
-    this.m_points![ndx]!.set(point)
-    this.m_numPoints++
-    this.m_boundsNeedsUpdate = true
-  }
-
-  deletePoint(ndx: number): void {
-    if (ndx < 0 || ndx >= this.m_numPoints) return
-    for (let i = ndx; i < this.m_numPoints - 1; i++) this.m_points![i]!.set(this.m_points![i + 1]!)
-    this.m_numPoints--
     this.m_boundsNeedsUpdate = true
   }
 
@@ -373,13 +309,6 @@ export class PolygonTrigger extends Snapshot {
   setTriggerName(name: string): void { this.m_triggerName = name }
 
   setLayerName(name: string): void { this.m_layerName = name }
-  getLayerName(): string { return this.m_layerName }
-
-  setShouldRender(toggle: boolean): void { this.m_shouldRender = toggle }
-  getShouldRender(): boolean { return this.m_shouldRender }
-
-  setSelected(toggle: boolean): void { this.m_selected = toggle }
-  getSelected(): boolean { return this.m_selected }
 
   /** Get a point. */
   getPoint(ndx: number): ICoord3D | null {
@@ -391,8 +320,6 @@ export class PolygonTrigger extends Snapshot {
   getID(): number { return this.m_triggerID }
   getNext(): PolygonTrigger | null { return this.m_nextPolygonTrigger }
   getTriggerName(): string { return this.m_triggerName } // Gets the trigger name.
-  doExportWithScripts(): boolean { return this.m_exportWithScripts }
-  setDoExportWithScripts(val: boolean): void { this.m_exportWithScripts = val }
   isWaterArea(): boolean { return this.m_isWaterArea }
   setWaterArea(val: boolean): void { this.m_isWaterArea = val }
   isRiver(): boolean { return this.m_isRiver }

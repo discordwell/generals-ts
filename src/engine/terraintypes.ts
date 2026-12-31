@@ -56,8 +56,6 @@ export class TerrainType {
   }
 
   getName(): string { return this.m_name }
-  isBlendEdge(): boolean { return this.m_blendEdgeTexture }
-  getClass(): TerrainClass { return this.m_class }
   getRestrictConstruction(): boolean { return this.m_restrictConstruction }
   getTexture(): string { return this.m_texture }
 
@@ -65,10 +63,6 @@ export class TerrainType {
   friend_getNext(): TerrainType | null { return this.m_next }
   friend_setName(name: string): void { this.m_name = name }
   friend_setNext(next: TerrainType | null): void { this.m_next = next }
-  friend_setTexture(texture: string): void { this.m_texture = texture }
-  friend_setClass(terrainClass: TerrainClass): void { this.m_class = terrainClass }
-  friend_setRestrictConstruction(restrict: boolean): void { this.m_restrictConstruction = restrict }
-  friend_setBlendEdge(isBlend: boolean): void { this.m_blendEdgeTexture = isBlend }
 
   getFieldParse(): readonly FieldParse<TerrainType>[] { return TerrainType.m_terrainTypeFieldParseTable }
 }
@@ -127,6 +121,4 @@ export class TerrainTypeCollection extends SubsystemInterface {
     return terrain
   }
 
-  firstTerrain(): TerrainType | null { return this.m_terrainList }
-  nextTerrain(terrainType: TerrainType): TerrainType | null { return terrainType.friend_getNext() }
 }

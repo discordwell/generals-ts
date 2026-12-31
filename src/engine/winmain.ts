@@ -30,7 +30,6 @@ export const WM_CLOSE = 0x0010
 export const WM_QUERYENDSESSION = 0x0011
 export const WM_ACTIVATEAPP = 0x001c
 export const WM_CHAR = 0x0102
-export const WM_IME_CHAR = 0x0286
 export const WM_MOUSEMOVE = 0x0200
 export const WM_LBUTTONDOWN = 0x0201
 export const WM_LBUTTONUP = 0x0202

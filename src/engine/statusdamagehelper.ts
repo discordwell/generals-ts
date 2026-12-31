@@ -45,9 +45,6 @@ export class StatusDamageHelper extends ObjectHelper {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getStatusDamageHelperModuleData(): StatusDamageHelperModuleData {
-    return this.getModuleData() as StatusDamageHelperModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new StatusDamageHelperModuleData()
     if (ini) ini.initFromINIMultiProc(data, StatusDamageHelperModuleData.buildFieldParse)

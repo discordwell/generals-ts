@@ -88,13 +88,6 @@ export class UserPreferences extends Map<string, string> {
     return val === '1' || val === 't' || val === 'true' || val === 'y' || val === 'yes' || val === 'ok'
   }
 
-  getReal(key: string, defaultValue: number): number {
-    const val = this.getAsciiString(key, '')
-    if (val === '') return defaultValue
-
-    return Math.fround(atof(val))
-  }
-
   getInt(key: string, defaultValue: number): number {
     const val = this.getAsciiString(key, '')
     if (val === '') return defaultValue
@@ -158,12 +151,6 @@ export class OptionPreferences extends UserPreferences {
   setCampaignDifficulty(diff: number): void { this.set('CampaignDifficulty', format('%d', diff)) }
 
   getLANIPAddress(): number { return this.address('IPAddress') }
-  setLANIPAddress(IP: string): void { this.set('IPAddress', IP) }
-  setLANIPAddress_UnsignedInt(IP: number): void { this.set('IPAddress', format('%d.%d.%d.%d', IP >>> 24, (IP >> 16) & 255, (IP >> 8) & 255, IP & 255)) }
-
-  getOnlineIPAddress(): number { return this.address('GameSpyIPAddress') }
-  setOnlineIPAddress(IP: string): void { this.set('GameSpyIPAddress', IP) }
-  setOnlineIPAddress_UnsignedInt(IP: number): void { this.set('GameSpyIPAddress', format('%d.%d.%d.%d', IP >>> 24, (IP >> 16) & 255, (IP >> 8) & 255, IP & 255)) }
 
   getAlternateMouseModeEnabled(): boolean { return this.isYes('UseAlternateMouse', G.TheWritableGlobalData!.m_useAlternateMouse) }
   getRetaliationModeEnabled(): boolean { return this.isYes('Retaliation', G.TheWritableGlobalData!.m_clientRetaliationModeEnabled) }
@@ -223,13 +210,6 @@ export class OptionPreferences extends UserPreferences {
 
     const override = atoi(it)
     return override < 0 || override > 65535 ? 0 : override
-  }
-
-  getFirewallNeedToRefresh(): boolean {
-    const it = this.get('FirewallNeedToRefresh')
-    if (it === undefined) return false
-
-    return compareNoCase(it, 'TRUE') === 0
   }
 
   getPreferred3DProvider(): string {

@@ -79,7 +79,6 @@ export class SpectreGunshipDeploymentUpdate extends SpecialPowerUpdateModule {
   }
 
   override isSpecialAbility(): boolean { return false }
-  override isSpecialPower(): boolean { return true }
   override isActive(): boolean { return false }
   override getSpecialPowerUpdateInterface(): SpecialPowerUpdateInterface | null { return this }
   override getCommandOption(): CommandOption { return 0 as CommandOption }

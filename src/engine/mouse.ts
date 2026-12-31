@@ -326,8 +326,6 @@ export abstract class Mouse extends SubsystemInterface {
   abstract capture(): void
   abstract releaseCapture(): void
   getMouseStatus(): MouseIO { return this.m_currMouse }
-  getCursorTooltipDelay(): number { return this.m_tooltipDelay }
-  setCursorTooltipDelay(delay: number): void { this.m_tooltipDelay = delay }
   /** Set the string to display at the cursor for the tooltip */
   setCursorTooltip(tooltip: string, tooltipDelay: number = -1, color: RGBColor | null = null, width: number = 1): void {
     this.m_isTooltipEmpty = tooltip === ''
@@ -399,8 +397,6 @@ export abstract class Mouse extends SubsystemInterface {
     }
   }
   getMouseCursor(): Mouse_MouseCursor { return this.m_currentCursor }
-  setRedrawMode(mode: Mouse_RedrawMode): void { this.m_currentRedrawMode = mode }
-  getRedrawMode(): Mouse_RedrawMode { return this.m_currentRedrawMode }
   setVisibility(visible: boolean): void { this.m_visible = visible }
   getVisibility(): boolean { return this.m_visible }
   /** Draw the mouse tooltip if one is set */

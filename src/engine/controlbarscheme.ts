@@ -486,21 +486,6 @@ export class ControlBarSchemeManager {
     if (this.m_currentScheme) this.m_currentScheme.init()
   }
 
-  /**
-   * only recommended to use if you know what you're doing, cause you could actually load in
-   * a control bar built for 16x12 into an 8x6 screen which would use a lot more memory then it should
-   */
-  setControlBarScheme(schemeName: string): void {
-    const tempScheme = this.findControlBarScheme(schemeName)
-    if (tempScheme) {
-      // setup the multiplyer value. A fault of the C++: it divides whole numbers here, and cuts off.
-      this.m_multiplyer.x = fround(Math.trunc(G.TheDisplay!.getWidth() / tempScheme.m_ScreenCreationRes.x))
-      this.m_multiplyer.y = fround(Math.trunc(G.TheDisplay!.getHeight() / tempScheme.m_ScreenCreationRes.y))
-      this.m_currentScheme = tempScheme
-    } else this.m_currentScheme = null
-    if (this.m_currentScheme) this.m_currentScheme.init()
-  }
-
   getFieldParse(): readonly FieldParse<ControlBarScheme>[] { return ControlBarSchemeManager.m_controlBarSchemeFieldParseTable }
 
   /** Parse the Image Part of the command bar */

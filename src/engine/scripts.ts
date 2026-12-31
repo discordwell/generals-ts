@@ -19,25 +19,20 @@
 // Translated to TypeScript and changed: Scripts.h and Scripts.cpp. The lists of names of Scripts.cpp are in enums.ts, SignalUIInteraction is in shellhooks.ts.
 
 import {
-  AttitudeType, BORDER_COLORS, BORDER_COLORS_SIZE, BuildableStatus, BuildableStatusNames, Condition_ConditionType, Coord3D, type DataChunkInfo,
-  type DataChunkInput, type DataChunkOutput, EvacDisposition, G, KindOfMaskType, KindOfType, MAKE_OBJECT_STATUS_MASK, MAX_PARMS, MAX_PLAYER_COUNT, NAMEKEY, NameKeyType,
-  ObjectStatusMaskType, ObjectStatusTypes, PI, Parameter_EQUAL, Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN,
-  Parameter_NOT_EQUAL, Parameter_ParameterType, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL, RadarEventType,
-  ScriptAction_ScriptActionType, ShakeIntensities, Snapshot, Surfaces, THIS_PLAYER, THIS_TEAM, TScriptListReadInfo, View_CameraShakeType, type Xfer,
-  compareNoCase, format, ref, refTo, RTS,
+  AttitudeType, BORDER_COLORS, BORDER_COLORS_SIZE, BuildableStatus, BuildableStatusNames, Condition_ConditionType, Coord3D, type DataChunkInfo, type DataChunkInput,
+  EvacDisposition, G, KindOfMaskType, KindOfType, MAKE_OBJECT_STATUS_MASK, MAX_PARMS, MAX_PLAYER_COUNT, NameKeyType, ObjectStatusMaskType, ObjectStatusTypes, PI, Parameter_EQUAL,
+  Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Parameter_REL_ENEMY, Parameter_REL_FRIEND,
+  Parameter_REL_NEUTRAL, RadarEventType, ScriptAction_ScriptActionType, ShakeIntensities, Snapshot, Surfaces, THIS_PLAYER, THIS_TEAM, TScriptListReadInfo, View_CameraShakeType,
+  type Xfer, compareNoCase, format, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
 
-const K_SCRIPT_LIST_DATA_VERSION_1 = 1
 const K_SCRIPT_GROUP_DATA_VERSION_2 = 2
 const K_SCRIPT_DATA_VERSION_2 = 2
-const K_SCRIPT_OR_CONDITION_DATA_VERSION_1 = 1
 const K_SCRIPT_ACTION_VERSION_2 = 2
 const K_SCRIPT_CONDITION_VERSION_2 = 2
 const K_SCRIPT_CONDITION_VERSION_4 = 4
-/** Without a value in the C++, so it counts on from the one before. */
-const K_SCRIPTS_DATA_VERSION_1 = 5
 
 const ParameterChangesVer2: readonly Condition_ConditionType[] = [
   // Seven Changed from version 1.
@@ -65,7 +60,6 @@ export class ScriptGroup extends Snapshot {
   m_isGroupActive = true
   m_isGroupSubroutine = false
   m_nextGroup: ScriptGroup | null = null
-  m_hasWarnings = false // Runtime flag used by the editor only.
 
   override destroy(): void {
     if (this.m_firstScript) {
@@ -176,14 +170,11 @@ export class ScriptGroup extends Snapshot {
 
   setName(name: string): void { this.m_groupName = name }
   setActive(active: boolean): void { this.m_isGroupActive = active }
-  setSubroutine(subr: boolean): void { this.m_isGroupSubroutine = subr }
-  setWarnings(warnings: boolean): void { this.m_hasWarnings = warnings }
   setNextGroup(pGr: ScriptGroup | null): void { this.m_nextGroup = pGr }
 
   getName(): string { return this.m_groupName }
   isActive(): boolean { return this.m_isGroupActive }
   isSubroutine(): boolean { return this.m_isGroupSubroutine }
-  hasWarnings(): boolean { return this.m_hasWarnings }
   getNext(): ScriptGroup | null { return this.m_nextGroup }
   getScript(): Script | null { return this.m_firstScript }
 
@@ -204,34 +195,6 @@ export class ScriptGroup extends Snapshot {
       // add to head of list.
       pScr.setNextScript(this.m_firstScript)
       this.m_firstScript = pScr
-    }
-  }
-
-  /** Delete a script from the current list of scripts. */
-  deleteScript(pScr: Script | null): void {
-    let pPrev: Script | null = null
-    let pCur = this.m_firstScript
-    while (pScr !== pCur) {
-      pPrev = pCur
-      pCur = pCur!.getNext()
-    }
-    if (pCur === null) return
-    if (pPrev) pPrev.setNextScript(pCur.getNext())
-    else this.m_firstScript = pCur.getNext()
-    // Clear link & delete.
-    pCur.setNextScript(null)
-    pCur.destroy()
-  }
-
-  static WriteGroupDataChunk(chunkWriter: DataChunkOutput, pGroup: ScriptGroup | null): void {
-    while (pGroup) {
-      chunkWriter.openDataChunk('ScriptGroup', K_SCRIPT_GROUP_DATA_VERSION_2)
-      chunkWriter.writeAsciiString(pGroup.m_groupName)
-      chunkWriter.writeByte(pGroup.m_isGroupActive ? 1 : 0)
-      chunkWriter.writeByte(pGroup.m_isGroupSubroutine ? 1 : 0)
-      if (pGroup.m_firstScript) Script.WriteScriptDataChunk(chunkWriter, pGroup.m_firstScript)
-      chunkWriter.closeDataChunk()
-      pGroup = pGroup.getNext()
     }
   }
 
@@ -305,37 +268,6 @@ export class OrCondition {
   getNextOrCondition(): OrCondition | null { return this.m_nextOr }
   getFirstAndCondition(): Condition | null { return this.m_firstAnd }
 
-  removeCondition(pCond: Condition | null): Condition | null {
-    let pPrev: Condition | null = null
-    let pCur = this.m_firstAnd
-    while (pCond !== pCur) {
-      pPrev = pCur
-      pCur = pCur!.getNext()
-    }
-
-    if (pCur === null) return null
-    if (pPrev) pPrev.setNextCondition(pCur.getNext())
-    else this.m_firstAnd = pCur.getNext()
-
-    pCur.setNextCondition(null)
-    return pCur
-  }
-
-  deleteCondition(pCond: Condition | null): void {
-    const pCur = this.removeCondition(pCond)
-    if (pCur === null) return
-    pCur.destroy()
-  }
-
-  static WriteOrConditionDataChunk(chunkWriter: DataChunkOutput, pOrCondition: OrCondition | null): void {
-    while (pOrCondition) {
-      chunkWriter.openDataChunk('OrCondition', K_SCRIPT_OR_CONDITION_DATA_VERSION_1)
-      if (pOrCondition.m_firstAnd) Condition.WriteConditionDataChunk(chunkWriter, pOrCondition.m_firstAnd)
-      chunkWriter.closeDataChunk()
-      pOrCondition = pOrCondition.getNextOrCondition()
-    }
-  }
-
   static ParseOrConditionDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
     const pScript = userData as Script
     const pOrCondition = new OrCondition()
@@ -345,19 +277,6 @@ export class OrCondition {
     else pScript.setOrCondition(pOrCondition)
     file.registerParser('Condition', info.label, Condition.ParseConditionDataChunk)
     return file.parse(pOrCondition)
-  }
-
-  /** Utility for moving scripts upwards: the condition that immediately precedes curCond. */
-  findPreviousCondition(curCond: Condition | null): Condition | null {
-    let myConditions = this.getFirstAndCondition()
-    if (myConditions === curCond) return null
-
-    while (myConditions) {
-      if (myConditions.getNext() === curCond) return myConditions
-      myConditions = myConditions.getNext()
-    }
-
-    return null
   }
 }
 
@@ -452,7 +371,6 @@ export class ScriptAction {
   }
 
   setNextAction(pAct: ScriptAction | null): void { this.m_nextAction = pAct }
-  setWarnings(warnings: boolean): void { this.m_hasWarnings = warnings }
 
   getActionType(): ScriptAction_ScriptActionType { return this.m_actionType }
   getNext(): ScriptAction | null { return this.m_nextAction }
@@ -477,26 +395,11 @@ export class ScriptAction {
     return null
   }
 
-  hasWarnings(): boolean { return this.m_hasWarnings }
   getNumParameters(): number { return this.m_numParms }
 
   getUiStrings(strings: string[]): number {
     const pTemplate = G.TheScriptEngine!.getActionTemplate(this.m_actionType)!
     return pTemplate.getUiStrings(strings)
-  }
-
-  static WriteActionDataChunk(chunkWriter: DataChunkOutput, pScriptAction: ScriptAction | null): void {
-    while (pScriptAction) {
-      chunkWriter.openDataChunk('ScriptAction', K_SCRIPT_ACTION_VERSION_2)
-      chunkWriter.writeInt(pScriptAction.m_actionType)
-      const at = G.TheScriptEngine!.getActionTemplate(pScriptAction.m_actionType)
-      if (at) chunkWriter.writeNameKey(at.m_internalNameKey)
-      else chunkWriter.writeNameKey(NAMEKEY('Bogus'))
-      chunkWriter.writeInt(pScriptAction.m_numParms)
-      for (let i = 0; i < pScriptAction.m_numParms; i++) pScriptAction.m_parms[i]!.WriteParameter(chunkWriter)
-      chunkWriter.closeDataChunk()
-      pScriptAction = pScriptAction.getNext()
-    }
   }
 
   static ParseActionDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
@@ -510,20 +413,6 @@ export class ScriptAction {
     if (pLast) pLast.setNextAction(pScriptAction)
     else pScript.setAction(pScriptAction)
     return true
-  }
-
-  static WriteActionFalseDataChunk(chunkWriter: DataChunkOutput, pScriptAction: ScriptAction | null): void {
-    while (pScriptAction) {
-      chunkWriter.openDataChunk('ScriptActionFalse', K_SCRIPT_ACTION_VERSION_2)
-      chunkWriter.writeInt(pScriptAction.m_actionType)
-      const at = G.TheScriptEngine!.getActionTemplate(pScriptAction.m_actionType)
-      if (at) chunkWriter.writeNameKey(at.m_internalNameKey)
-      else chunkWriter.writeNameKey(NAMEKEY('Bogus'))
-      chunkWriter.writeInt(pScriptAction.m_numParms)
-      for (let i = 0; i < pScriptAction.m_numParms; i++) pScriptAction.m_parms[i]!.WriteParameter(chunkWriter)
-      chunkWriter.closeDataChunk()
-      pScriptAction = pScriptAction.getNext()
-    }
   }
 
   static ParseActionFalseDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
@@ -693,11 +582,8 @@ export class Script extends Snapshot {
 
   // Runtime fields - not saved or read.
   m_frameToEvaluateAt = 0 // When to evaluate the conditions next, if m_delayEvaluationSeconds>0.
-  m_hasWarnings = false // Runtime flag used by the editor only.
   m_conditionTeamName = '' // Runtime name used by ScriptEngine only.
-  m_conditionTime = 0 // Amount of time to evaluate conditions. Only for looking for slow scripts, as the two behind it.
   m_curTime = 0
-  m_conditionExecutedCount = 0
 
   override destroy(): void {
     if (this.m_nextScript) {
@@ -778,62 +664,19 @@ export class Script extends Snapshot {
   }
 
   setName(name: string): void { this.m_scriptName = name }
-  setWarnings(warnings: boolean): void { this.m_hasWarnings = warnings }
-  setComment(comment: string): void { this.m_comment = comment }
-  setActionComment(comment: string): void { this.m_actionComment = comment }
-  setConditionComment(comment: string): void { this.m_conditionComment = comment }
   setActive(active: boolean): void { this.m_isActive = active }
-  setOneShot(one: boolean): void { this.m_isOneShot = one }
-  setEasy(easy: boolean): void { this.m_easy = easy }
-  setNormal(normal: boolean): void { this.m_normal = normal }
-  setHard(hard: boolean): void { this.m_hard = hard }
-  setSubroutine(subr: boolean): void { this.m_isSubroutine = subr }
   setNextScript(pScr: Script | null): void { this.m_nextScript = pScr }
   setOrCondition(pCond: OrCondition | null): void { this.m_condition = pCond }
   setAction(pAction: ScriptAction | null): void { this.m_action = pAction }
   setFalseAction(pAction: ScriptAction | null): void { this.m_actionFalse = pAction }
 
-  /** Copies all the data from pSrc into this. pSrc IS MODIFIED: its conditions and actions are taken out of it. For the dialog of the editor. */
-  updateFrom(pSrc: Script): void {
-    this.m_scriptName = pSrc.m_scriptName
-    this.m_comment = pSrc.m_comment
-    this.m_conditionComment = pSrc.m_conditionComment
-    this.m_actionComment = pSrc.m_actionComment
-    this.m_isActive = pSrc.m_isActive
-    this.m_isSubroutine = pSrc.m_isSubroutine
-    this.m_delayEvaluationSeconds = pSrc.m_delayEvaluationSeconds
-    this.m_isOneShot = pSrc.m_isOneShot
-    this.m_easy = pSrc.m_easy
-    this.m_normal = pSrc.m_normal
-    this.m_hard = pSrc.m_hard
-    this.m_condition?.destroy()
-    this.m_condition = pSrc.m_condition
-    pSrc.m_condition = null
-    this.m_action?.destroy()
-    this.m_action = pSrc.m_action
-    pSrc.m_action = null
-    this.m_actionFalse?.destroy()
-    this.m_actionFalse = pSrc.m_actionFalse
-    pSrc.m_actionFalse = null
-  }
-
   setFrameToEvaluate(frame: number): void { this.m_frameToEvaluateAt = frame }
-  incrementConditionCount(): void { this.m_conditionExecutedCount++ }
-  addToConditionTime(time: number): void { this.m_conditionTime = fround(this.m_conditionTime + time) }
   setCurTime(time: number): void { this.m_curTime = time }
-  setDelayEvalSeconds(delay: number): void { this.m_delayEvaluationSeconds = delay }
 
   getFrameToEvaluate(): number { return this.m_frameToEvaluateAt }
-  getConditionCount(): number { return this.m_conditionExecutedCount }
-  getConditionTime(): number { return this.m_conditionTime }
-  getCurTime(): number { return this.m_curTime }
   getDelayEvalSeconds(): number { return this.m_delayEvaluationSeconds }
 
   getName(): string { return this.m_scriptName }
-  getComment(): string { return this.m_comment }
-  getActionComment(): string { return this.m_actionComment }
-  getConditionComment(): string { return this.m_conditionComment }
-  hasWarnings(): boolean { return this.m_hasWarnings }
   isActive(): boolean { return this.m_isActive }
   isOneShot(): boolean { return this.m_isOneShot }
   isEasy(): boolean { return this.m_easy }
@@ -844,115 +687,6 @@ export class Script extends Snapshot {
   getOrCondition(): OrCondition | null { return this.m_condition }
   getAction(): ScriptAction | null { return this.m_action }
   getFalseAction(): ScriptAction | null { return this.m_actionFalse }
-
-  /** Creates the string to display in the scripts dialog box. */
-  getUiText(): string {
-    let uiText = '*** IF ***\r\n'
-    let pOr = this.m_condition
-    let count = 0
-
-    while (pOr) {
-      let pCond = pOr.getFirstAndCondition()
-      if (count > 0) uiText += '  *** OR ***\r\n'
-      count = 0
-      while (pCond) {
-        if (count > 0) uiText += '    *AND* '
-        else uiText += '    '
-        uiText += pCond.getUiText()
-        uiText += '\r\n'
-        pCond = pCond.getNext()
-        count++
-      }
-      pOr = pOr.getNextOrCondition()
-    }
-    uiText += '*** THEN ***\r\n'
-    let pAction = this.m_action
-    while (pAction) {
-      uiText += '  '
-      uiText += pAction.getUiText()
-      uiText += '\r\n'
-      pAction = pAction.getNext()
-    }
-    pAction = this.m_actionFalse
-    if (pAction) {
-      uiText += '*** ELSE ***\r\n'
-      while (pAction) {
-        uiText += '  '
-        uiText += pAction.getUiText()
-        uiText += '\r\n'
-        pAction = pAction.getNext()
-      }
-    }
-    return uiText
-  }
-
-  /** Delete pCond from the or condition list. */
-  deleteOrCondition(pCond: OrCondition | null): void {
-    let pPrev: OrCondition | null = null
-    let pCur = this.m_condition
-    while (pCond !== pCur) {
-      pPrev = pCur
-      pCur = pCur!.getNextOrCondition()
-    }
-    if (pCur === null) return
-    if (pPrev) pPrev.setNextOrCondition(pCur.getNextOrCondition())
-    else this.m_condition = pCur.getNextOrCondition()
-    pCur.setNextOrCondition(null)
-    pCur.destroy()
-  }
-
-  /** Delete pAct from the action list. */
-  deleteAction(pAct: ScriptAction | null): void {
-    let pPrev: ScriptAction | null = null
-    let pCur = this.m_action
-    while (pAct !== pCur) {
-      pPrev = pCur
-      pCur = pCur!.getNext()
-    }
-    if (pCur === null) return
-    if (pPrev) pPrev.setNextAction(pCur.getNext())
-    else this.m_action = pCur.getNext()
-    pCur.setNextAction(null)
-    pCur.destroy()
-  }
-
-  /** Delete pAct from the false action list. */
-  deleteFalseAction(pAct: ScriptAction | null): void {
-    let pPrev: ScriptAction | null = null
-    let pCur = this.m_actionFalse
-    while (pAct !== pCur) {
-      pPrev = pCur
-      pCur = pCur!.getNext()
-    }
-    if (pCur === null) return
-    if (pPrev) pPrev.setNextAction(pCur.getNext())
-    else this.m_actionFalse = pCur.getNext()
-    pCur.setNextAction(null)
-    pCur.destroy()
-  }
-
-  static WriteScriptDataChunk(chunkWriter: DataChunkOutput, pScript: Script | null): void {
-    while (pScript) {
-      chunkWriter.openDataChunk('Script', K_SCRIPT_DATA_VERSION_2)
-      chunkWriter.writeAsciiString(pScript.m_scriptName)
-      chunkWriter.writeAsciiString(pScript.m_comment)
-      chunkWriter.writeAsciiString(pScript.m_conditionComment)
-      chunkWriter.writeAsciiString(pScript.m_actionComment)
-
-      chunkWriter.writeByte(pScript.m_isActive ? 1 : 0)
-      chunkWriter.writeByte(pScript.m_isOneShot ? 1 : 0)
-      chunkWriter.writeByte(pScript.m_easy ? 1 : 0)
-      chunkWriter.writeByte(pScript.m_normal ? 1 : 0)
-      chunkWriter.writeByte(pScript.m_hard ? 1 : 0)
-      chunkWriter.writeByte(pScript.m_isSubroutine ? 1 : 0)
-      chunkWriter.writeInt(pScript.m_delayEvaluationSeconds)
-      if (pScript.m_condition) OrCondition.WriteOrConditionDataChunk(chunkWriter, pScript.m_condition)
-      if (pScript.m_action) ScriptAction.WriteActionDataChunk(chunkWriter, pScript.m_action)
-      if (pScript.m_actionFalse) ScriptAction.WriteActionFalseDataChunk(chunkWriter, pScript.m_actionFalse)
-      chunkWriter.closeDataChunk()
-      pScript = pScript.getNext()
-    }
-  }
 
   static ParseScript(file: DataChunkInput, version: number): Script | null {
     const pScript = new Script()
@@ -990,19 +724,6 @@ export class Script extends Snapshot {
     const pScript = Script.ParseScript(file, info.version)
     pGroup.addScript(pScript!, AT_END)
     return true
-  }
-
-  /** Support routine for moving conditions around: the OrCondition that immediately precedes curOr. */
-  findPreviousOrCondition(curOr: OrCondition | null): OrCondition | null {
-    let myConditions = this.getOrCondition()
-    if (myConditions === curOr) return null
-
-    while (myConditions) {
-      if (myConditions.getNextOrCondition() === curOr) return myConditions
-      myConditions = myConditions.getNextOrCondition()
-    }
-
-    return null
   }
 
   // Support routines for ScriptEngine -
@@ -1044,7 +765,6 @@ export class Parameter {
   setCoord3D(pLoc: Coord3D): void {
     if (this.m_paramType === Parameter_ParameterType.COORD3D) this.m_coord.set(pLoc)
   }
-  setString(s: string): void { this.m_string = s }
   setStatus(objectStatus: ObjectStatusMaskType): void { this.m_objectStatus.set_BitFlags(objectStatus) }
 
   getInt(): number { return this.m_int }
@@ -1058,8 +778,6 @@ export class Parameter {
   getStatus(): ObjectStatusMaskType { return this.m_objectStatus }
 
   friend_setInt(i: number): void { this.m_int = i }
-  friend_setReal(r: number): void { this.m_real = r }
-  friend_setCoord3D(pLoc: Coord3D): void { this.setCoord3D(pLoc) }
   friend_setString(s: string): void { this.m_string = s }
 
   qualify(qualifier: string, playerTemplateName: string, newPlayerName: string): void {
@@ -1191,21 +909,6 @@ export class Parameter {
     return ''
   }
 
-  WriteParameter(chunkWriter: DataChunkOutput): void {
-    chunkWriter.writeInt(this.m_paramType)
-    // To get the proper kindof string stored.
-    if (this.m_paramType === Parameter_ParameterType.KIND_OF_PARAM) this.m_string = KindOfMaskType.getNameFromSingleBit(this.m_int) ?? ''
-    if (this.m_paramType === Parameter_ParameterType.COORD3D) {
-      chunkWriter.writeReal(this.m_coord.x)
-      chunkWriter.writeReal(this.m_coord.y)
-      chunkWriter.writeReal(this.m_coord.z)
-    } else {
-      chunkWriter.writeInt(this.m_int)
-      chunkWriter.writeReal(this.m_real)
-      chunkWriter.writeAsciiString(this.m_string)
-    }
-  }
-
   static ReadParameter(file: DataChunkInput): Parameter {
     const pParm = new Parameter(file.readInt() as Parameter_ParameterType)
     pParm.m_initialized = true
@@ -1304,7 +1007,6 @@ export class Condition {
   m_parms: (Parameter | null)[] = new Array(MAX_PARMS).fill(null)
   m_nextAndCondition: Condition | null = null
 
-  m_hasWarnings = 0 // Runtime flag used by the editor only.
   m_customData = 0 // Custom data for cacheing.
   m_customFrame = 0 // Custom frame count for cacheing.
 
@@ -1376,24 +1078,8 @@ export class Condition {
   }
 
   setNextCondition(pScr: Condition | null): void { this.m_nextAndCondition = pScr }
-  setWarnings(warnings: boolean): void { this.m_hasWarnings = warnings ? 1 : 0 }
   getConditionType(): Condition_ConditionType { return this.m_conditionType }
   getNext(): Condition | null { return this.m_nextAndCondition }
-
-  getUiText(): string {
-    let uiText = ''
-    const strings: string[] = new Array(MAX_PARMS).fill('')
-    const numStrings = this.getUiStrings(strings)
-
-    if (this.m_hasWarnings) uiText = '[???]'
-
-    for (let i = 0; i < MAX_PARMS; i++) {
-      if (i < numStrings) uiText += strings[i]!
-      if (i < this.m_numParms) uiText += this.m_parms[i]!.getUiText()
-    }
-
-    return uiText
-  }
 
   getParameter(ndx: number): Parameter | null {
     if (ndx >= 0 && ndx < this.m_numParms) return this.m_parms[ndx]!
@@ -1402,32 +1088,12 @@ export class Condition {
 
   getNumParameters(): number { return this.m_numParms }
 
-  getUiStrings(strings: string[]): number {
-    const pTemplate = G.TheScriptEngine!.getConditionTemplate(this.m_conditionType)!
-    return pTemplate.getUiStrings(strings)
-  }
-
-  hasWarnings(): boolean { return this.m_hasWarnings !== 0 }
   getCustomData(): number { return this.m_customData }
   setCustomData(val: number): void { this.m_customData = val }
 
   /** The field is unsigned, what goes in and comes out is not. */
   getCustomFrame(): number { return this.m_customFrame | 0 }
   setCustomFrame(val: number): void { this.m_customFrame = val >>> 0 }
-
-  static WriteConditionDataChunk(chunkWriter: DataChunkOutput, pCondition: Condition | null): void {
-    while (pCondition) {
-      chunkWriter.openDataChunk('Condition', K_SCRIPT_CONDITION_VERSION_4)
-      chunkWriter.writeInt(pCondition.m_conditionType)
-      const ct = G.TheScriptEngine!.getConditionTemplate(pCondition.m_conditionType)
-      if (ct) chunkWriter.writeNameKey(ct.m_internalNameKey)
-      else chunkWriter.writeNameKey(NAMEKEY('Bogus'))
-      chunkWriter.writeInt(pCondition.m_numParms)
-      for (let i = 0; i < pCondition.m_numParms; i++) pCondition.m_parms[i]!.WriteParameter(chunkWriter)
-      chunkWriter.closeDataChunk()
-      pCondition = pCondition.getNext()
-    }
-  }
 
   static ParseConditionDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
     const pCondition = new Condition()
@@ -1508,7 +1174,6 @@ export class Template {
   destroy(): void {}
 
   getName(): string { return this.m_uiName }
-  getName2(): string { return this.m_uiName2 }
 
   getUiStrings(strings: string[]): number {
     for (let i = 0; i < this.m_numUiStrings; i++) strings[i] = this.m_uiStrings[i]!
@@ -1606,17 +1271,6 @@ export class ScriptList extends Snapshot {
 
   override loadPostProcess(): void {}
 
-  /** Checks for empty script lists, and adds some default stuff so you don't get a totally blank screen in the editor. */
-  static updateDefaults(): void {
-    for (let i = 0; i < G.TheSidesList!.getNumSides(); i++) {
-      let pList = G.TheSidesList!.getSideInfo(i)!.getScriptList()
-      if (pList === null) {
-        pList = new ScriptList()
-        G.TheSidesList!.getSideInfo(i)!.setScriptList(pList)
-      }
-    }
-  }
-
   /** Deletes any script lists attached to sides.  Used for editor cleanup. */
   static reset(): void {
     if (G.TheSidesList === null) return
@@ -1634,11 +1288,6 @@ export class ScriptList extends Snapshot {
 
   getScriptGroup(): ScriptGroup | null { return this.m_firstGroup }
   getScript(): Script | null { return this.m_firstScript }
-
-  WriteScriptListDataChunk(chunkWriter: DataChunkOutput): void {
-    if (this.m_firstScript) Script.WriteScriptDataChunk(chunkWriter, this.m_firstScript)
-    if (this.m_firstGroup) ScriptGroup.WriteGroupDataChunk(chunkWriter, this.m_firstGroup)
-  }
 
   static ParseScriptListDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
     const pInfo = userData as TScriptListReadInfo
@@ -1687,39 +1336,6 @@ export class ScriptList extends Snapshot {
       pScr.setNextScript(this.m_firstScript)
       this.m_firstScript = pScr
     }
-  }
-
-  /** Delete a script from the current list of scripts. */
-  deleteScript(pScr: Script | null): void {
-    let pPrev: Script | null = null
-    let pCur = this.m_firstScript
-    while (pCur !== pScr) {
-      pPrev = pCur
-      pCur = pCur!.getNext()
-    }
-    if (pCur === null) return
-
-    if (pPrev) pPrev.setNextScript(pCur.getNext()) // unlink from previous script.
-    else this.m_firstScript = pCur.getNext() // Unlink from head of list.
-    // Clear the link & delete.
-    pCur.setNextScript(null)
-    pCur.destroy()
-  }
-
-  /** Delete a group from the current list of groups. */
-  deleteGroup(pGrp: ScriptGroup | null): void {
-    let pPrev: ScriptGroup | null = null
-    let pCur = this.m_firstGroup
-    while (pCur !== pGrp) {
-      pPrev = pCur
-      pCur = pCur!.getNext()
-    }
-    if (pCur === null) return
-    if (pPrev) pPrev.setNextGroup(pCur.getNext()) // unlink from previous group.
-    else this.m_firstGroup = pCur.getNext() // Unlink from head of list.
-    // Clear the link & delete.
-    pCur.setNextGroup(null)
-    pCur.destroy()
   }
 
   /** Deletes a script list, but not any children. */
@@ -1815,17 +1431,6 @@ export class ScriptList extends Snapshot {
       return true
     }
     return false
-  }
-
-  static WriteScriptsDataChunk(chunkWriter: DataChunkOutput, scriptLists: (ScriptList | null)[], numLists: number): void {
-    chunkWriter.openDataChunk('PlayerScriptsList', K_SCRIPTS_DATA_VERSION_1)
-    for (let i = 0; i < numLists; i++) {
-      chunkWriter.openDataChunk('ScriptList', K_SCRIPT_LIST_DATA_VERSION_1)
-      const scriptList = scriptLists[i]
-      if (scriptList) scriptList.WriteScriptListDataChunk(chunkWriter)
-      chunkWriter.closeDataChunk()
-    }
-    chunkWriter.closeDataChunk()
   }
 
   /** Fills an array of script lists. This can only be called once after scripts are read, and the caller is responsible for deleting the scripts. */

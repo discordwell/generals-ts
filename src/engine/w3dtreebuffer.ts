@@ -296,7 +296,6 @@ export class W3DTreeBuffer extends Snapshot {
   doFullUpdate(): void { this.m_updateAllKeys = true }
   /** Terrain calls this to tell trees to draw. */
   setIsTerrain(): void { this.m_isTerrainPass = true }
-  needToDraw(): boolean { return this.m_isTerrainPass }
   getNumTiles(): number { return this.m_numTiles }
   getSourceTile(ndx: number): TileData | null { return this.m_sourceTiles[ndx]! }
 
@@ -779,21 +778,6 @@ export class W3DTreeBuffer extends Snapshot {
     this.m_numTreeTypes = 0
   }
 
-  /** Removes a tree. */
-  removeTree(id: DrawableID): void {
-    for (let i = 0; i < this.m_numTrees; i++) {
-      const tree = this.m_trees[i]!
-      if (tree.drawableID === id) {
-        tree.location.Set(0, 0, 0)
-        tree.treeType = DELETED_TREE_TYPE
-        // Translate the bounding sphere of the model.
-        tree.bounds.Center.Set(0, 0, 0)
-        tree.bounds.Radius = 1
-        this.m_anythingChanged = true
-      }
-    }
-  }
-
   /** Removes any trees that would be under a building. */
   removeTreesForConstruction(pos: Coord3D, geom: GeometryInfo, angle: number): void {
     // Just iterate all trees, as even non-collidable ones get removed.
@@ -907,22 +891,6 @@ export class W3DTreeBuffer extends Snapshot {
     tree.bounds.Center.timesEquals(tree.scale)
     tree.bounds.Radius = fround(tree.bounds.Radius * tree.scale)
     tree.bounds.Center.plusEquals(tree.location)
-  }
-
-  /** Updates a tree's position */
-  updateTreePosition(id: DrawableID, location: Coord3D, angle: number): boolean {
-    for (let i = 0; i < this.m_numTrees; i++) {
-      const tree = this.m_trees[i]!
-      if (tree.drawableID === id) {
-        tree.location.Set(location.x, location.y, location.z)
-        tree.sin = WWMath.Sin(angle)
-        tree.cos = WWMath.Cos(angle)
-        if (tree.treeType >= 0) this.setBoundsOfTree(tree)
-        this.m_anythingChanged = true
-        return true
-      }
-    }
-    return false
   }
 
   /** Push sideways tree or grass. */

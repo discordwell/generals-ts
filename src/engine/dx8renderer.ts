@@ -365,13 +365,6 @@ export abstract class DX8FVFCategoryContainer {
       src => this.Find_Or_Make_Texture_Category(src.Peek_Textures().map((tex, s) => (s === stage ? new_texture : tex)), src.Peek_Material(), src.Get_Shader(), pass),
     )
   }
-  Change_Polygon_Renderer_Material(polygon_renderer_list: readonly DX8PolygonRendererClass[], vmat: VertexMaterialClass | null, new_vmat: VertexMaterialClass | null, pass: number): void {
-    if (vmat === new_vmat) return
-    this.Move_Polygon_Renderers(
-      polygon_renderer_list, pass, src => src.Peek_Material() === vmat,
-      src => this.Find_Or_Make_Texture_Category(src.Peek_Textures(), new_vmat, src.Get_Shader(), pass),
-    )
-  }
   /** Moves all polygon renderers of the list that belong to a category of this pass which is to be left. */
   private Move_Polygon_Renderers(
     polygon_renderer_list: readonly DX8PolygonRendererClass[], pass: number, leaves: (src: DX8TextureCategoryClass) => boolean, destination: (src: DX8TextureCategoryClass) => DX8TextureCategoryClass,

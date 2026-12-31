@@ -10,7 +10,7 @@ import { formatInfo, packRow, unpackDXT, unpackRow } from './d3dformat.ts'
 import type { Ref } from './ref.ts'
 
 export const D3DX_DEFAULT = 0xffffffff
-export const D3DX_FILTER_NONE = 1, D3DX_FILTER_POINT = 2, D3DX_FILTER_LINEAR = 3, D3DX_FILTER_TRIANGLE = 4, D3DX_FILTER_BOX = 5
+export const D3DX_FILTER_NONE = 1, D3DX_FILTER_BOX = 5
 
 // ---- matrices and vectors: a D3DXMATRIX is a D3DMATRIX, a D3DXVECTOR4 a Float32Array of four, as the constants of shaders take it
 

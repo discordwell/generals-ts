@@ -67,17 +67,6 @@ export class BezierSegment {
   ) {
     this.m_controlPoints = [new Coord3D(x0, y0, z0), new Coord3D(x1, y1, z1), new Coord3D(x2, y2, z2), new Coord3D(x3, y3, z3)]
   }
-  /** The constructor with an array of twelve numbers. */
-  static of_Real(cp: ArrayLike<Real>): BezierSegment {
-    return new BezierSegment(cp[0], cp[1], cp[2], cp[3], cp[4], cp[5], cp[6], cp[7], cp[8], cp[9], cp[10], cp[11])
-  }
-  static of_Coord3D_Coord3D_Coord3D_Coord3D(cp0: Coord3D, cp1: Coord3D, cp2: Coord3D, cp3: Coord3D): BezierSegment {
-    return new BezierSegment(cp0.x, cp0.y, cp0.z, cp1.x, cp1.y, cp1.z, cp2.x, cp2.y, cp2.z, cp3.x, cp3.y, cp3.z)
-  }
-  /** The constructor with an array of four points. */
-  static of_Coord3D(cp: readonly Coord3D[]): BezierSegment {
-    return BezierSegment.of_Coord3D_Coord3D_Coord3D_Coord3D(cp[0]!, cp[1]!, cp[2]!, cp[3]!)
-  }
   clone(): BezierSegment { return new BezierSegment().set(this) }
   set(that: BezierSegment): this {
     for (let i = 0; i < 4; i++) this.m_controlPoints[i]!.set(that.m_controlPoints[i]!)

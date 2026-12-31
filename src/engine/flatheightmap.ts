@@ -79,10 +79,6 @@ export class FlatHeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     super.ReAcquireResources()
   }
 
-  override doPartialUpdate(partialRange: IRegion2D, htMap: WorldHeightMap, pLights: readonly LightClass[] | null): void {
-    if (htMap) this.setMap(htMap)
-    for (const tile of this.m_tiles) tile.doPartialUpdate(partialRange, htMap, true)
-  }
   override updateBlock(x0: number, y0: number, x1: number, y1: number, pMap: WorldHeightMap | null, pLights: readonly LightClass[] | null): number { return 0 }
 
   releaseTiles(): void {

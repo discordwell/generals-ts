@@ -20,7 +20,7 @@
 //
 // The C++ has some of these functions twice, or copies a Coord3D into a Coord2D first. A point that is only read is anything with x and y here, so nothing is copied.
 
-import { Coord2D, type Coord3D, type ICoord2D, type IRegion2D, type Ref, ref, sqr } from './all.ts'
+import { Coord2D, type Coord3D, type ICoord2D, type IRegion2D } from './all.ts'
 
 const fround = Math.fround
 
@@ -160,25 +160,6 @@ export function IntersectLine2D(a: Point | null, b: Point | null, c: Point | nul
   return false
 }
 
-const uVal = ref(0)
-/** determines whether a point lies within a rectangle. Doesn't determine whether the shape is actually a rectangle or not. */
-export function PointInsideRect2D(bl: Point | null, tl: Point | null, br: Point | null, tr: Point | null, inputPoint: Point | null): boolean {
-  if (!(bl && br && tl && tr && inputPoint)) return false
-
-  // we're actually only interested in if the U value is (0,1)
-  ShortestDistancePointToSegment2D(bl, tl, inputPoint, null, null, uVal)
-  if (uVal.value <= 0 || uVal.value >= 1) return false
-
-  ShortestDistancePointToSegment2D(bl, br, inputPoint, null, null, uVal)
-
-  return uVal.value > 0 && uVal.value < 1
-}
-
-/** convenience. Just prunes out the Z coordinate for a call to PointInsideRect2D, which gets br for tl and tl for br. */
-export function PointInsideRect3D(bl: Coord3D | null, tl: Coord3D | null, br: Coord3D | null, tr: Coord3D | null, inputPoint: Coord3D | null): boolean {
-  return PointInsideRect2D(bl, br, tl, tr, inputPoint)
-}
-
 /** This function uses even-odd winding to determine whether a point is inside an area. If the area is not closed, it will be closed for this check. */
 export function PointInsideArea2D(ptToTest: Point | null, area: readonly Point[] | null, numPointsInArea: number): boolean {
   let numIntersections = 0
@@ -212,44 +193,4 @@ export function ScaleRect2D(tl: Coord2D | null, br: Coord2D | null, scaleFactor:
 
   br!.x = fround(br!.x + deltaWidth)
   br!.y = fround(br!.y + deltaHeight)
-}
-
-const segment = new Coord2D()
-/**
- * The point on the segment ab next to pt, and its place on it: U is 0 at a and 1 at b. The line goes on beyond both.
- * A fault of the C++: outDistance is the distance of that point from the origin and not from pt.
- * http://astronomy.swin.edu.au/~pbourke/geometry/pointline/
- */
-export function ShortestDistancePointToSegment2D(a: Point | null, b: Point | null, pt: Point | null, outDistance: Ref<number> | null, outPosition: Coord2D | null, outU: Ref<number> | null): void {
-  if (!a || !b || !pt) return
-
-  if (a.x === b.x && a.y === b.y) {
-    // special case, its simply pt to pt.
-    segment.x = fround(pt.x - a.x)
-    segment.y = fround(pt.y - a.y)
-    if (outDistance) outDistance.value = segment.length()
-
-    if (outPosition) {
-      outPosition.x = a.x
-      outPosition.y = a.y
-    }
-
-    if (outU) outU.value = 0.5
-    return
-  }
-
-  segment.x = fround(b.x - a.x)
-  segment.y = fround(b.y - a.y)
-
-  // General case
-  const u = fround(fround(fround(fround(pt.x - a.x) * fround(b.x - a.x)) + fround(fround(pt.y - a.y) * fround(b.y - a.y))) / sqr(segment.length()))
-
-  segment.x = fround(a.x + fround(u * fround(b.x - a.x)))
-  segment.y = fround(a.y + fround(u * fround(b.y - a.y)))
-
-  if (outPosition) outPosition.set(segment)
-
-  if (outDistance) outDistance.value = segment.length()
-
-  if (outU) outU.value = u
 }

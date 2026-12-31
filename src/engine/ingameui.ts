@@ -20,16 +20,16 @@
 
 import {
   AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType,
-  CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, Comfort, type CommandButton, CommandOption, CommandSourceType, ControlBar, Coord2D,
-  Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText,
+  CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, Comfort, type CommandButton, CommandOption, CommandSourceType, ControlBar,
+  Coord2D, Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText,
   GadgetGameMessage, GadgetStaticTextSetText, type GameFont, GameGetColorComponents, GameMakeColor, type GameMessage, GameMessage_Type, type GameWindow, GameWindowMessage,
   GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType, InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES, InGameUI_MouseMode, InGameUI_SelectionRules,
-  INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAX_BUILD_PROGRESS, MAX_PLAYER_COUNT,
-  MAX_SUBTITLE_LINES, type MobMemberSlavedUpdate, Mouse_MouseCursor, NAMEKEY, type Object, ObjectID, ObjectShroudStatus, ObjectStatusTypes, type Player, RadiusCursorType,
-  RadiusDecal, RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, RGBAColorInt, RGBColor, ScienceType,
-  SECONDS_PER_LOGICFRAME_REAL, type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable,
-  type ThingTemplate, TimeOfDay, UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType,
-  WIN_STATUS_SEE_THRU, type WindowLayout, WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS,
+  INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAX_PLAYER_COUNT, MAX_SUBTITLE_LINES,
+  type MobMemberSlavedUpdate, Mouse_MouseCursor, NAMEKEY, type Object, ObjectID, ObjectShroudStatus, ObjectStatusTypes, type Player, RadiusCursorType, RadiusDecal,
+  RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL,
+  type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable, type ThingTemplate, TimeOfDay,
+  UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
+  WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -187,18 +187,11 @@ export function toggleReplayControls(): void {
   }
 }
 
-export class BuildProgress {
-  m_thingTemplate: ThingTemplate | null = null
-  m_percentComplete: number = 0
-  m_control: GameWindow | null = null
-}
-
 export class SuperweaponInfo {
   m_nameDisplayString: DisplayString | null = null
   m_timeDisplayString: DisplayString | null = null
   m_color: number = 0
   m_powerTemplate: SpecialPowerTemplate | null = null
-  m_powerName: string = ''
   m_id: ObjectID = 0 as ObjectID
   m_timestamp: number = 0
   m_hiddenByScript: boolean = false
@@ -319,7 +312,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_moveHint: InGameUI_MoveHintStruct[] = Array.from({ length: InGameUI_MAX_MOVE_HINTS }, () => new InGameUI_MoveHintStruct())
   m_nextMoveHint: number = 0
   m_pendingGUICommand: CommandButton | null = null
-  m_buildProgress: BuildProgress[] = Array.from({ length: MAX_BUILD_PROGRESS }, () => new BuildProgress())
   m_pendingPlaceType: ThingTemplate | null = null
   m_pendingPlaceSourceObjectID: ObjectID = ObjectID.INVALID_ID
   m_preventLeftClickDeselectionInAlternateMouseModeForOneClick: boolean = false
@@ -937,11 +929,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     this.m_popupMessageData = null
   }
 
-  /** Interface for display text messages to the user. `text` is the C++'s `format`. */
-  messageColor(rgbColor: RGBColor | null, text: string, ...args: FormatArgument[]): void {
-    this.addMessageText(format(text, ...args), rgbColor)
-  }
-
   /** Interface for display text messages to the user. `text` is the C++'s `format`: a % in it begins a conversion. */
   message(text: string, ...args: FormatArgument[]): void {
     this.addMessageText(format(text, ...args))
@@ -958,10 +945,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     // construct the final text after formatting, and add it to the ui
     this.addMessageText(format(stringManagerString, ...args))
   }
-
-  /** toggle messages on/off */
-  toggleMessages(): void { this.m_messagesOn = !this.m_messagesOn }
-  isMessagesOn(): boolean { return this.m_messagesOn }
 
   /** Free any resources we used for our messages */
   freeMessageResources(): void {
@@ -1556,9 +1539,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   /** Set the superweapon display enabled or disabled */
   setSuperweaponDisplayEnabledByScript(enable: boolean): void { this.m_superweaponHiddenByScript = !enable }
 
-  /** A fault of the C++: it says whether the display is hidden. Nobody asks. */
-  getSuperweaponDisplayEnabledByScript(): boolean { return this.m_superweaponHiddenByScript }
-
   hideObjectSuperweaponDisplayByScript(obj: Object | null): void {
     const objID = obj!.getID()
     for (const superweapons of this.m_superweapons) for (const swList of superweapons.values()) for (const info of swList) if (info.m_id === objID) info.m_hiddenByScript = true
@@ -1897,27 +1877,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
   /** Return the one drawable of the nexus if only 1 angry mob is selected */
   getSoloNexusSelectedDrawableID(): DrawableID { return this.m_soloNexusSelectedDrawableID }
-
-  /** Return true if the selected ID is in the drawable list */
-  isDrawableSelected(idToCheck: DrawableID): boolean {
-    for (const it of this.m_selectedDrawables) if (it.getID() === idToCheck) return true
-
-    return false
-  }
-
-  /** is any selected object a kind of */
-  isAnySelectedKindOf(kindOf: KindOfType): boolean {
-    for (const draw of this.m_selectedDrawables) if (draw && draw.isKindOf(kindOf)) return true
-
-    return false // no selected objects are of the kind of type
-  }
-
-  /** are all selected objects a kind of */
-  isAllSelectedKindOf(kindOf: KindOfType): boolean {
-    for (const draw of this.m_selectedDrawables) if (draw && draw.isKindOf(kindOf) === false) return false // not all objects are of the kind of type
-
-    return true // all objects have this kindof bit set in them
-  }
 
   setRadiusCursor(cursorType: RadiusCursorType, specPowTempl: SpecialPowerTemplate | null, weaponSlot: WeaponSlotType): void {
     if (cursorType === this.m_curRcType) return
@@ -2299,26 +2258,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
   videoBuffer(): VideoBuffer | null { return this.m_videoBuffer }
 
-  playCameoMovie(movieName: string): void {
-    // As in the reference: nobody sees it.
-    if (G.TheWritableGlobalData!.m_headless) return
-
-    this.stopCameoMovie()
-
-    this.m_cameoVideoStream = G.TheVideoPlayer!.open(movieName)
-
-    if (this.m_cameoVideoStream === null) return
-
-    this.m_cameoVideoBuffer = G.TheDisplay!.createVideoBuffer()
-
-    if (this.m_cameoVideoBuffer === null || !this.m_cameoVideoBuffer.allocate(this.m_cameoVideoStream.width(), this.m_cameoVideoStream.height())) {
-      this.stopCameoMovie()
-      return
-    }
-    const window = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:RightHUD'))!
-    window.winGetInstanceData()!.setVideoBuffer(this.m_cameoVideoBuffer)
-  }
-
   stopCameoMovie(): void {
     const window = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:RightHUD'))!
     window.winGetInstanceData()!.setVideoBuffer(null)
@@ -2349,20 +2288,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     for (const draw of this.m_selectedDrawables) return draw.getObject()!.isLocallyControlled()
 
     // Nothing selected...
-    return false
-  }
-
-  /**
-   * Wrapper function that includes any non-attack canSelectedObjectsXXX checks. This is currently used by the selection
-   * translator to determine whether to do something to an object or select it instead based on the context of what is currently
-   * selected.
-   */
-  canSelectedObjectsNonAttackInteractWithObject(objectToInteractWith: Object | null, rule: InGameUI_SelectionRules): boolean {
-    for (let i = 1; i < InGameUI_ActionType.NUM_ACTIONTYPES; i++) {
-      if (i !== InGameUI_ActionType.ACTIONTYPE_ATTACK_OBJECT) {
-        if (this.canSelectedObjectsDoAction(i as InGameUI_ActionType, objectToInteractWith, rule)) return true
-      }
-    }
     return false
   }
 
@@ -2865,10 +2790,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   setCameraZoomIn(set: boolean): void { this.m_cameraZoomingIn = set }
   setCameraZoomOut(set: boolean): void { this.m_cameraZoomingOut = set }
   setCameraTrackingDrawable(set: boolean): void { this.m_cameraTrackingDrawable = set }
-  isCameraRotatingLeft(): boolean { return this.m_cameraRotatingLeft }
-  isCameraRotatingRight(): boolean { return this.m_cameraRotatingRight }
-  isCameraZoomingIn(): boolean { return this.m_cameraZoomingIn }
-  isCameraZoomingOut(): boolean { return this.m_cameraZoomingOut }
   isCameraTrackingDrawable(): boolean { return this.m_cameraTrackingDrawable }
 
   /** Resets the camera to default zoom and orientation. */

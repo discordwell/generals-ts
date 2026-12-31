@@ -30,9 +30,6 @@ const lastReplayFileName = '00000000' // a name the user is unlikely to ever typ
 const startTimeOffset = 6
 const endTimeOffset = startTimeOffset + 4
 const framesOffset = endTimeOffset + 4
-const desyncOffset = framesOffset + 4
-const quitEarlyOffset = desyncOffset + 1
-const disconOffset = quitEarlyOffset + 1
 
 /** The -1 of m_nextFrame, which is unsigned. */
 const NO_FRAME = 0xffffffff
@@ -112,7 +109,6 @@ export class ReplayGameInfo extends GameInfo {
 
 export class CRCInfo {
   m_sawCRCMismatch: boolean = false
-  m_skippedOne: boolean = false
   m_data: number[] = []
   m_localPlayer: number = 0xffffffff
 
@@ -198,22 +194,6 @@ export class RecorderClass extends SubsystemInterface {
 
     // save off start time
     writeAtOffset(this.m_file, startTimeOffset, writeInt, time())
-  }
-
-  logPlayerDisconnect(player: string, slot: number): void {
-    if (!this.m_file) return
-
-    if (slot < 0 || slot >= MAX_SLOTS) return
-
-    // save off discon status
-    writeAtOffset(this.m_file, disconOffset + slot, writeByte, 1)
-  }
-
-  logCRCMismatch(): void {
-    if (!this.m_file) return
-
-    // save off desync status
-    writeAtOffset(this.m_file, desyncOffset, writeByte, 1)
   }
 
   logGameEnd(): void {

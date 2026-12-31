@@ -24,48 +24,7 @@ import {
 
 const fround = Math.fround
 
-// Scratch objects. No function here is entered again before it is done with them.
-const line = new Coord3D()
-const lineToPt = new Coord3D()
-const closest = new Coord3D()
 const thisCenter = new Coord3D()
-
-function calcDotProduct(a: Coord3D, b: Coord3D): Real {
-  return fround(fround(fround(a.x * b.x) + fround(a.y * b.y)) + fround(a.z * b.z))
-}
-
-function calcDistSquared(a: Coord3D, b: Coord3D): Real {
-  return fround(fround(sqr(fround(a.x - b.x)) + sqr(fround(a.y - b.y))) + sqr(fround(a.z - b.z)))
-}
-
-function calcPointToLineDistSquared(pt: Coord3D, lineStart: Coord3D, lineEnd: Coord3D): Real {
-  line.x = fround(lineEnd.x - lineStart.x)
-  line.y = fround(lineEnd.y - lineStart.y)
-  line.z = fround(lineEnd.z - lineStart.z)
-
-  lineToPt.x = fround(pt.x - lineStart.x)
-  lineToPt.y = fround(pt.y - lineStart.y)
-  lineToPt.z = fround(pt.z - lineStart.z)
-
-  const dot = calcDotProduct(lineToPt, line)
-  if (dot <= 0) {
-    // angle is obtuse
-    return calcDistSquared(pt, lineStart)
-  }
-
-  const lineLenSqr = calcDistSquared(lineStart, lineEnd)
-  if (lineLenSqr <= dot) {
-    return calcDistSquared(pt, lineEnd)
-  }
-
-  const tmp = fround(dot / lineLenSqr)
-
-  closest.x = fround(lineStart.x + fround(tmp * line.x))
-  closest.y = fround(lineStart.y + fround(tmp * line.y))
-  closest.z = fround(lineStart.z + fround(tmp * line.z))
-
-  return calcDistSquared(pt, closest)
-}
 
 const sqr_double = (x: number): number => x * x
 
@@ -174,12 +133,6 @@ export class GeometryInfo extends Snapshot {
 
   getBoundingCircleRadius(): Real { return this.m_boundingCircleRadius }
   getBoundingSphereRadius(): Real { return this.m_boundingSphereRadius }
-
-  /** Treats everything as a sphere. */
-  isIntersectedByLineSegment(loc: Coord3D, from: Coord3D, to: Coord3D): boolean {
-    const distSquared = calcPointToLineDistSquared(loc, from, to)
-    return distSquared <= sqr(this.getBoundingSphereRadius())
-  }
 
   /** given an object with this geom, located at 'pos', and another obj with the given pos & geom, calc the min and max pitches from this to that. */
   calcPitches(thisPos: Coord3D, that: GeometryInfo, thatPos: Coord3D, minPitch: Ref<number>, maxPitch: Ref<number>): void {

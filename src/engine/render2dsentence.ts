@@ -66,7 +66,6 @@ export class FontCharsClass {
   private readonly ASCIICharArray: (FontCharsClassCharDataStruct | null)[] = new Array(256).fill(null)
   private readonly UnicodeCharArray = new Map<number, FontCharsClassCharDataStruct>()
 
-  Get_Name(): string { return this.Name }
   Get_Char_Height(): number { return this.CharHeight }
   Get_Extra_Overlap(): number { return this.PixelOverlap }
 
@@ -269,8 +268,6 @@ export class Render2DSentenceClass {
     this.ClipRect.Set(left, top, right, bottom)
     this.IsClippedEnabled = true
   }
-  Is_Clipping_Enabled(): boolean { return this.IsClippedEnabled }
-  Enable_Clipping(onoff: boolean): void { this.IsClippedEnabled = onoff }
 
   /** Of the reference: is there anything to draw? */
   Has_Sentence_Data(): boolean { return this.SentenceData.length > 0 }

@@ -21,8 +21,8 @@
 // The conditions that defineState gets are a list without the C++'s last entry of NULLs.
 
 import {
-  Coord3D, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, G, GET_STATE_SLEEP_FRAMES, INVALID_STATE_ID, IS_STATE_SLEEP, MACHINE_DONE_STATE_ID, type Object,
-  ObjectID, STATE_SLEEP, STATE_SLEEP_FOREVER, Snapshot, StateExitType, StateReturnType, type Xfer, XferMode, ref, refTo,
+  Coord3D, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, G, GET_STATE_SLEEP_FRAMES, INVALID_STATE_ID, IS_STATE_SLEEP, MACHINE_DONE_STATE_ID, type Object, ObjectID,
+  STATE_SLEEP, Snapshot, StateExitType, StateReturnType, type Xfer, XferMode, ref, refTo,
 } from './all.ts'
 
 const { STATE_CONTINUE, STATE_SUCCESS, STATE_FAILURE } = StateReturnType
@@ -32,17 +32,6 @@ export type StateTransFuncPtr = (state: State, userData: any) => boolean
 /** For states that enclose other state machines, where the encloser has to run every frame even if the enclosed machine sleeps. */
 export function CONVERT_SLEEP_TO_CONTINUE(s: StateReturnType): StateReturnType {
   return IS_STATE_SLEEP(s) ? STATE_CONTINUE : s
-}
-
-/** For states that enclose other state machines, where both might sleep: the smaller time that satisfies both. */
-export function MIN_SLEEP(encloserSleep: number, encloseeResult: StateReturnType): StateReturnType {
-  if (IS_STATE_SLEEP(encloseeResult)) {
-    const encloseeSleep = GET_STATE_SLEEP_FRAMES(encloseeResult)
-    return STATE_SLEEP(Math.min(encloserSleep, encloseeSleep) | 0)
-  } else {
-    // if enclosee needs to stay awake, we better do so, regardless
-    return encloseeResult
-  }
 }
 
 export class StateConditionInfo {
@@ -458,8 +447,6 @@ export class StateMachine extends Snapshot {
   // stateless things are considered 'idle'
   isInIdleState(): boolean { return this.m_currentState ? this.m_currentState.isIdle() : true }
   isInAttackState(): boolean { return this.m_currentState ? this.m_currentState.isAttack() : true }
-  /** The C++ asks isIdle() here too. */
-  isInForceAttackState(): boolean { return this.m_currentState ? this.m_currentState.isIdle() : true }
   // stateless things aren't guard idle, and not considered 'busy'
   isInGuardIdleState(): boolean { return this.m_currentState ? this.m_currentState.isGuardIdle() : false }
   isInBusyState(): boolean { return this.m_currentState ? this.m_currentState.isBusy() : false }
@@ -473,9 +460,6 @@ export class StateMachine extends Snapshot {
   getOwner(): Object | null { return this.m_owner }
 
   getGoalPosition(): Coord3D | null { return this.m_goalPosition }
-
-  getWantsDebugOutput(): boolean { return false }
-  getCurrentStateName(): string { return '' }
 
   setGoalObject(obj: Object | null): void {
     if (this.m_locked) return
@@ -598,16 +582,6 @@ export class ContinueState extends State {
   constructor(machine: StateMachine | null) { super(machine, 'ContinueState') }
   override onEnter(): StateReturnType { return STATE_CONTINUE }
   override update(): StateReturnType { return STATE_CONTINUE }
-  override crc(xfer: Xfer): void {}
-  override xfer(xfer: Xfer): void { xferVersionOnly(xfer) }
-  override loadPostProcess(): void {}
-}
-
-/** A utility state that sleeps forever. */
-export class SleepState extends State {
-  constructor(machine: StateMachine | null) { super(machine, 'SleepState') }
-  override onEnter(): StateReturnType { return STATE_SLEEP_FOREVER }
-  override update(): StateReturnType { return STATE_SLEEP_FOREVER }
   override crc(xfer: Xfer): void {}
   override xfer(xfer: Xfer): void { xferVersionOnly(xfer) }
   override loadPostProcess(): void {}

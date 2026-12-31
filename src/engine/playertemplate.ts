@@ -104,10 +104,8 @@ export class PlayerTemplate {
   getLoadScreen(): string { return this.m_loadScreenImage }
   getBeaconTemplate(): string { return this.m_beaconTemplate }
 
-  getHeadWaterMarkImage(): Image | null { return G.TheMappedImageCollection!.findImageByName(this.m_headWaterMark) }
   getFlagWaterMarkImage(): Image | null { return G.TheMappedImageCollection!.findImageByName(this.m_flagWaterMark) }
   getSideIconImage(): Image | null { return G.TheMappedImageCollection!.findImageByName(this.m_sideIconImage) }
-  getGeneralImage(): Image | null { return G.TheMappedImageCollection!.findImageByName(this.m_generalImage) }
   getEnabledImage(): Image | null { return G.TheMappedImageCollection!.findImageByName(this.m_enabledImage) }
   getTooltip(): string { return this.m_tooltip }
   getGeneralFeatures(): string { return this.m_strGeneralFeatures }
@@ -275,24 +273,6 @@ export class PlayerTemplateStore extends SubsystemInterface {
     if (i >= 0 && i < this.m_playerTemplates.length) return this.m_playerTemplates[i]!
 
     return null
-  }
-
-  /** Adds all the sides found in all the templates to outStringList, each once. */
-  getAllSideStrings(outStringList: string[] | null): void {
-    if (!outStringList) return
-
-    const tmpList: string[] = []
-
-    const numTemplates = this.getPlayerTemplateCount()
-    for (let i = 0; i < numTemplates; ++i) {
-      const pt = this.getNthPlayerTemplate(i)
-      // Sanity
-      if (!pt) continue
-
-      if (!tmpList.includes(pt.getSide())) tmpList.push(pt.getSide())
-    }
-
-    outStringList.push(...tmpList)
   }
 
   /** Also INI::parsePlayerTemplateDefinition. */

@@ -22,14 +22,13 @@
 // The C++ keeps the state of the three modes in a union. Each mode sets all of its fields when it begins, so three objects do the same.
 
 import {
-  CompositeRenderObjClass, HRawAnimClass, HTreeClass, RenderObjClass_AnimMode, WW3D, WW3DAssetManager,
-  type HAnimClass, type HAnimComboClass, type Matrix3D, type Ref, type RenderInfoClass, type SpecialRenderInfoClass, type Vector3,
+  CompositeRenderObjClass, HRawAnimClass, HTreeClass, RenderObjClass_AnimMode, WW3D, WW3DAssetManager, type HAnimClass, type HAnimComboClass, type Matrix3D, type Ref,
+  type RenderInfoClass, type Vector3,
 } from './all.ts'
 
 const fround = Math.fround
 const turned: Ref<number> = { value: 0 }
 
-export const Animatable3DObjClass_NONE = 0
 export const Animatable3DObjClass_BASE_POSE = 1
 export const Animatable3DObjClass_SINGLE_ANIM = 2
 export const Animatable3DObjClass_DOUBLE_ANIM = 3
@@ -90,11 +89,6 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
     if (this.CurMotionMode === Animatable3DObjClass_SINGLE_ANIM && this.ModeAnim.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_MANUAL) this.Single_Anim_Progress()
     if (!this.Is_Hierarchy_Valid() || this.Are_Sub_Object_Transforms_Dirty()) this.Update_Sub_Object_Transforms()
   }
-  override Special_Render(_rinfo: SpecialRenderInfoClass): void {
-    if (this.HTree === null) return
-    if (this.CurMotionMode === Animatable3DObjClass_SINGLE_ANIM && this.ModeAnim.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_MANUAL) this.Single_Anim_Progress()
-    if (!this.Is_Hierarchy_Valid()) this.Update_Sub_Object_Transforms()
-  }
 
   override Set_Transform(m: Matrix3D): void {
     super.Set_Transform(m)
@@ -106,15 +100,8 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
   }
 
   override Get_Num_Bones(): number { return this.HTree ? this.HTree.Num_Pivots() : 1 }
-  override Get_Bone_Name(bone_index: number): string { return this.HTree ? this.HTree.Get_Bone_Name(bone_index) : 'RootTransform' }
   override Get_Bone_Index(bonename: string): number { return this.HTree ? this.HTree.Get_Bone_Index(bonename) : 0 }
 
-  /** set the animation state to "none" (base pose) */
-  override Set_Animation(): void {
-    this.Release()
-    this.CurMotionMode = Animatable3DObjClass_BASE_POSE
-    this.Set_Hierarchy_Valid(false)
-  }
   override Set_Animation_HAnimClass_float_int(motion: HAnimClass | null, frame: number, mode: number = RenderObjClass_AnimMode.ANIM_MODE_MANUAL): void {
     if (motion) {
       this.Release()
@@ -129,25 +116,6 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
       this.CurMotionMode = Animatable3DObjClass_BASE_POSE
       this.Release()
     }
-    this.Set_Hierarchy_Valid(false)
-  }
-  /** a blend of two anims */
-  override Set_Animation_HAnimClass_float_HAnimClass_float_float(
-    motion0: HAnimClass | null, frame0: number, motion1: HAnimClass | null, frame1: number, percentage: number,
-  ): void {
-    this.Release()
-    this.CurMotionMode = Animatable3DObjClass_DOUBLE_ANIM
-    this.ModeInterp.Motion0 = motion0
-    this.ModeInterp.Motion1 = motion1
-    this.ModeInterp.Frame0 = frame0
-    this.ModeInterp.Frame1 = frame1
-    this.ModeInterp.Percentage = percentage
-    this.Set_Hierarchy_Valid(false)
-  }
-  override Set_Animation_HAnimComboClass(anim_combo: HAnimComboClass | null): void {
-    this.Release()
-    this.CurMotionMode = Animatable3DObjClass_MULTIPLE_ANIM
-    this.ModeCombo.AnimCombo = anim_combo
     this.Set_Hierarchy_Valid(false)
   }
   Set_Animation_Frame_Rate_Multiplier(multiplier: number): void { this.ModeAnim.frameRateMultiplier = multiplier }
@@ -170,10 +138,6 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
     return false
   }
 
-  /** The matrix is the tree's own and changes with the next update. */
-  override Get_Bone_Transform(bonename: string): Matrix3D {
-    return this.HTree ? this.Get_Bone_Transform_int(this.HTree.Get_Bone_Index(bonename)) : this.Get_Transform()
-  }
   override Get_Bone_Transform_int(boneindex: number): Matrix3D {
     this.Validate_Transform()
     if (!this.HTree) return this.Transform
@@ -183,8 +147,6 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
   }
   /** Capture the specified bone (override animation) */
   override Capture_Bone(boneindex: number): void { this.HTree?.Capture_Bone(boneindex) }
-  override Release_Bone(boneindex: number): void { this.HTree?.Release_Bone(boneindex) }
-  override Is_Bone_Captured(boneindex: number): boolean { return this.HTree ? this.HTree.Is_Bone_Captured(boneindex) : false }
   override Control_Bone(bindex: number, objtm: Matrix3D, world_space_translation: boolean = false): void {
     if (!this.HTree) return
     this.HTree.Control_Bone(bindex, objtm, world_space_translation)
@@ -216,7 +178,6 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
     return false
   }
 
-  Set_HTree(new_htree: HTreeClass): void { this.HTree = new_htree.clone() }
   /** Generals change so we can set sub-object transforms directly without having them revert to base pose when marked dirty. DON'T USE THIS UNLESS YOU HAVE A GOOD REASON! -MW */
   Friend_Set_Hierarchy_Valid(onoff: boolean): void { this.IsTreeValid = onoff }
 

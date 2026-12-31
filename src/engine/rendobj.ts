@@ -24,14 +24,14 @@
 import { toLower } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
-import type { RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
+import type { RenderInfoClass, SceneClass } from './all.ts'
 import {
   COLL_TYPE_ALL, RenderObjClass_AnimMode, RenderObjClass_BOUNDING_VOLUMES_VALID, RenderObjClass_CLASSID_UNKNOWN, RenderObjClass_COLL_TYPE_MASK, RenderObjClass_DEFAULT_BITS,
   RenderObjClass_IS_ADDITIVE, RenderObjClass_IS_ALPHA, RenderObjClass_IS_FORCE_VISIBLE, RenderObjClass_IS_NOT_ANIMATION_HIDDEN, RenderObjClass_IS_NOT_HIDDEN,
-  RenderObjClass_IS_NOT_HIDDEN_AT_ALL, RenderObjClass_IS_REALLY_VISIBLE, RenderObjClass_IS_SELF_SHADOWED, RenderObjClass_IS_TRANSLUCENT, RenderObjClass_IS_VISIBLE,
-  RenderObjClass_SUBOBJS_MATCH_LOD, RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY,
+  RenderObjClass_IS_NOT_HIDDEN_AT_ALL, RenderObjClass_IS_REALLY_VISIBLE, RenderObjClass_IS_TRANSLUCENT, RenderObjClass_IS_VISIBLE, RenderObjClass_SUBOBJS_MATCH_LOD,
+  RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY,
 } from './enums.ts'
-import type { HAnimClass, HAnimComboClass } from './hanim.ts'
+import type { HAnimClass } from './hanim.ts'
 import type { HTreeClass } from './htree.ts'
 import type { MaterialInfoClass } from './matinfo.ts'
 import { Matrix3D } from './matrix3d.ts'
@@ -107,7 +107,6 @@ export abstract class RenderObjClass implements MultiListObject {
 
   // Rendering
   abstract Render(rinfo: RenderInfoClass): void
-  Special_Render(_rinfo: SpecialRenderInfoClass): void {}
   On_Frame_Update(): void {}
   /** Puts the object back into a state as if it has never been rendered. */
   Restart(): void {}
@@ -122,7 +121,6 @@ export abstract class RenderObjClass implements MultiListObject {
     if (this.Container === null) this.Scene?.Remove_Render_Object(this)
     else this.Container.Remove_Sub_Object(this)
   }
-  Get_Scene(): SceneClass | null { return this.Scene }
   Peek_Scene(): SceneClass | null { return this.Scene }
   Set_Container(con: RenderObjClass | null): void { this.Container = con }
   Get_Container(): RenderObjClass | null { return this.Container }
@@ -158,18 +156,6 @@ export abstract class RenderObjClass implements MultiListObject {
     this.Validate_Transform()
     return this.Transform
   }
-  Get_Transform_bool(is_transform_identity: Ref<boolean>): Matrix3D {
-    this.Validate_Transform()
-    is_transform_identity.value = this.IsTransformIdentity
-    return this.Transform
-  }
-  // Be sure to call these three only if the transform is known to be valid!
-  Get_Transform_No_Validity_Check(): Matrix3D { return this.Transform }
-  Get_Transform_No_Validity_Check_bool(is_transform_identity: Ref<boolean>): Matrix3D {
-    is_transform_identity.value = this.IsTransformIdentity
-    return this.Transform
-  }
-  Is_Transform_Identity_No_Validity_Check(): boolean { return this.IsTransformIdentity }
   Is_Transform_Identity(): boolean {
     this.Validate_Transform()
     return this.IsTransformIdentity
@@ -183,7 +169,6 @@ export abstract class RenderObjClass implements MultiListObject {
 
   Get_Num_Sub_Objects(): number { return 0 }
   Get_Sub_Object(_index: number): RenderObjClass | null { return null }
-  Add_Sub_Object(_subobj: RenderObjClass): number { return 0 }
   Remove_Sub_Object(_robj: RenderObjClass | null): number { return 0 }
   Get_Sub_Object_By_Name(name: string, index: Ref<number> | null = null): RenderObjClass | null {
     const wanted = toLower(name)
@@ -201,7 +186,6 @@ export abstract class RenderObjClass implements MultiListObject {
     }
     return null
   }
-  Get_Num_Sub_Objects_On_Bone(_boneindex: number): number { return 0 }
   Get_Sub_Object_On_Bone(_index: number, _boneindex: number): RenderObjClass | null { return null }
   Get_Sub_Object_Bone_Index(_subobj: RenderObjClass): number { return 0 }
   Get_Sub_Object_Bone_Index_int_int(_LodIndex: number, _ModelIndex: number): number { return 0 }
@@ -209,33 +193,15 @@ export abstract class RenderObjClass implements MultiListObject {
   Add_Sub_Object_To_Bone_RenderObjClass_char(subobj: RenderObjClass, bname: string): number {
     return this.Add_Sub_Object_To_Bone(subobj, this.Get_Bone_Index(bname))
   }
-  Remove_Sub_Objects_From_Bone(boneindex: number): number {
-    const count = this.Get_Num_Sub_Objects_On_Bone(boneindex)
-    let remove_count = 0
-    for (let i = count - 1; i >= 0; i--) {
-      const robj = this.Get_Sub_Object_On_Bone(i, boneindex)
-      if (robj) remove_count += this.Remove_Sub_Object(robj)
-    }
-    return remove_count
-  }
-  Remove_Sub_Objects_From_Bone_char(bname: string): number { return this.Remove_Sub_Objects_From_Bone(this.Get_Bone_Index(bname)) }
   /** This is public only so objects can recursively call this on their sub-objects */
   Update_Sub_Object_Transforms(): void {}
 
-  // Hierarchical Animation
-  Set_Animation(): void {}
   Set_Animation_HAnimClass_float_int(_motion: HAnimClass | null, _frame: number, _anim_mode: number = RenderObjClass_AnimMode.ANIM_MODE_MANUAL): void {}
-  Set_Animation_HAnimClass_float_HAnimClass_float_float(_motion0: HAnimClass | null, _frame0: number, _motion1: HAnimClass | null, _frame1: number, _percentage: number): void {}
-  Set_Animation_HAnimComboClass(_anim_combo: HAnimComboClass | null): void {}
   Peek_Animation(): HAnimClass | null { return null }
   Get_Num_Bones(): number { return 0 }
-  Get_Bone_Name(_bone_index: number): string | null { return null }
   Get_Bone_Index(_bonename: string): number { return 0 }
-  Get_Bone_Transform(_bonename: string): Matrix3D { return this.Get_Transform() }
   Get_Bone_Transform_int(_boneindex: number): Matrix3D { return this.Get_Transform() }
   Capture_Bone(_bindex: number): void {}
-  Release_Bone(_bindex: number): void {}
-  Is_Bone_Captured(_bindex: number): boolean { return false }
   Control_Bone(_bindex: number, _objtm: Matrix3D, _world_space_translation: boolean = false): void {}
   Get_HTree(): HTreeClass | null { return null }
 
@@ -278,14 +244,11 @@ export abstract class RenderObjClass implements MultiListObject {
     costs[0] = this.Get_Cost()
     return 0
   }
-  Get_Current_LOD(): RenderObjClass | null { return this }
 
   // Attributes, Options, Properties, etc
   Get_Material_Info(): MaterialInfoClass | null { return null }
   Set_User_Data(value: unknown, _recursive: boolean = false): void { this.User_Data = value }
   Get_User_Data(): unknown { return this.User_Data }
-  Get_Num_Snap_Points(): number { return 0 }
-  Get_Snap_Point(_index: number, _set: Vector3): void {}
   Scale(_scale: number): void {}
   Scale_float_float_float(_scalex: number, _scaley: number, _scalez: number): void {}
   /** set's a scale factor that's factored into transform matrix. */
@@ -303,7 +266,6 @@ export abstract class RenderObjClass implements MultiListObject {
   }
   Is_Really_Visible(): boolean { return (this.Bits & RenderObjClass_IS_REALLY_VISIBLE) === RenderObjClass_IS_REALLY_VISIBLE }
   Is_Not_Hidden_At_All(): boolean { return (this.Bits & RenderObjClass_IS_NOT_HIDDEN_AT_ALL) === RenderObjClass_IS_NOT_HIDDEN_AT_ALL }
-  Is_Visible(): boolean { return (this.Bits & RenderObjClass_IS_VISIBLE) !== 0 }
   Set_Visible(onoff: boolean): void { this.flag(RenderObjClass_IS_VISIBLE, onoff) }
   Is_Hidden(): boolean { return !(this.Bits & RenderObjClass_IS_NOT_HIDDEN) }
   Set_Hidden(onoff: boolean): void { this.flag(RenderObjClass_IS_NOT_HIDDEN, !onoff) }
@@ -330,9 +292,6 @@ export abstract class RenderObjClass implements MultiListObject {
   Is_Sub_Objects_Match_LOD_Enabled(): boolean { return (this.Bits & RenderObjClass_SUBOBJS_MATCH_LOD) !== 0 }
   Set_Sub_Object_Transforms_Dirty(onoff: boolean): void { this.flag(RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY, onoff) }
   Are_Sub_Object_Transforms_Dirty(): boolean { return (this.Bits & RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY) !== 0 }
-  Set_Is_Self_Shadowed(): void { this.flag(RenderObjClass_IS_SELF_SHADOWED, true) }
-  Unset_Is_Self_Shadowed(): void { this.flag(RenderObjClass_IS_SELF_SHADOWED, false) }
-  Is_Self_Shadowed(): boolean { return (this.Bits & RenderObjClass_IS_SELF_SHADOWED) !== 0 }
 
   protected Update_Cached_Bounding_Volumes(): void {
     this.Get_Obj_Space_Bounding_Box(this.CachedBoundingBox)
@@ -364,13 +323,6 @@ export abstract class RenderObjClass implements MultiListObject {
     // if we are a sub-object, tell our container to do this
     this.Container?.Update_Sub_Object_Bits()
   }
-  protected Bounding_Volumes_Valid(): boolean { return (this.Bits & RenderObjClass_BOUNDING_VOLUMES_VALID) !== 0 }
   protected Invalidate_Cached_Bounding_Volumes(): void { this.flag(RenderObjClass_BOUNDING_VOLUMES_VALID, false) }
   protected Validate_Cached_Bounding_Volumes(): void { this.flag(RenderObjClass_BOUNDING_VOLUMES_VALID, true) }
-}
-
-export function Bound_Degrees(angle: number): number {
-  while (angle > 359) angle = fround(angle - 360)
-  while (angle < 0) angle = fround(angle + 360)
-  return angle
 }

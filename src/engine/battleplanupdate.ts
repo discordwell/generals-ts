@@ -203,7 +203,6 @@ export class BattlePlanUpdate extends SpecialPowerUpdateModule {
   }
 
   override isSpecialAbility(): boolean { return false }
-  override isSpecialPower(): boolean { return true }
   override isActive(): boolean { return this.m_status !== TRANSITIONSTATUS_IDLE }
   override getSpecialPowerUpdateInterface(): SpecialPowerUpdateInterface | null { return this }
   override doesSpecialPowerHaveOverridableDestinationActive(): boolean { return false }

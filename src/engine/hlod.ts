@@ -24,12 +24,9 @@ import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_HLod, type SubObjectArray, type W3dHLod } from '../formats/w3d.ts'
 import { W3D_CHUNK_HLOD } from '../formats/w3d_file.ts'
 import {
-  AABoxClass, Animatable3DObjClass, MinMaxAABoxClass, OBBoxRenderObjClass, PrototypeClass, PrototypeLoaderClass, RENDER_SHADOW, RenderObjClass,
-  RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_HMODEL, RenderObjClass_CLASSID_NULL, RenderObjClass_CLASSID_OBBOX,
-  RenderObjClass_CLASSID_PARTICLEEMITTER, Matrix3D, SphereClass, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
-  type HAnimClass, type HAnimComboClass, type HModelDefClass,
-  type ProxyClass, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type SpecialRenderInfoClass,
-  type Vector3,
+  AABoxClass, Animatable3DObjClass, MinMaxAABoxClass, OBBoxRenderObjClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_AnimMode,
+  RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_HMODEL, RenderObjClass_CLASSID_OBBOX, RenderObjClass_CLASSID_PARTICLEEMITTER, Matrix3D, SphereClass, WW3DAssetManager,
+  WWMATH_FLOAT_MAX, toLower, type HAnimClass, type HModelDefClass, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Vector3,
 } from './all.ts'
 
 const fround = Math.fround
@@ -72,10 +69,7 @@ export class HLodPrototypeClass extends PrototypeClass {
     this.Definition = def
   }
   Get_Name(): string { return this.Definition.Get_Name() }
-  Get_Class_ID(): number { return RenderObjClass_CLASSID_HLOD }
   Create(): RenderObjClass { return new HLodClass(this.Definition) }
-  Get_Definition(): HLodDefClass { return this.Definition }
-
 }
 
 export class HLodLoaderClass extends PrototypeLoaderClass {
@@ -291,16 +285,6 @@ export class HLodClass extends Animatable3DObjClass {
     return this.CachedBoundingBox
   }
 
-  // Editing and information
-  Set_Max_Screen_Size(lod_index: number, size: number): void {
-    const lod = this.Lod[lod_index]
-    if (!lod) return
-    lod.MaxScreenSize = size
-    this.Recalculate_Static_LOD_Factors()
-    this.Choose_Lowest_Lod()
-  }
-  Get_Max_Screen_Size(lod_index: number): number { return this.Lod[lod_index]?.MaxScreenSize ?? NO_MAX_SCREEN_SIZE }
-  Get_Lod_Count(): number { return this.Lod.length }
   override Set_LOD_Bias(bias: number): void {
     bias = Math.max(bias, 0)
     this.LODBias = bias
@@ -308,50 +292,6 @@ export class HLodClass extends Animatable3DObjClass {
   }
   Get_Lod_Model_Count(lod_index: number): number { return this.Lod[lod_index]?.Nodes.length ?? 0 }
   Peek_Lod_Model(lod_index: number, model_index: number): RenderObjClass | null { return this.Lod[lod_index]?.Nodes[model_index]?.Model ?? null }
-  Get_Lod_Model(lod_index: number, model_index: number): RenderObjClass | null { return this.Peek_Lod_Model(lod_index, model_index) }
-  Get_Lod_Model_Bone(lod_index: number, model_index: number): number { return this.Lod[lod_index]?.Nodes[model_index]?.BoneIndex ?? 0 }
-  Get_Additional_Model_Count(): number { return this.AdditionalModels.Nodes.length }
-  Peek_Additional_Model(model_index: number): RenderObjClass | null { return this.AdditionalModels.Nodes[model_index]?.Model ?? null }
-  Get_Additional_Model(model_index: number): RenderObjClass | null { return this.Peek_Additional_Model(model_index) }
-  Get_Additional_Model_Bone(model_index: number): number { return this.AdditionalModels.Nodes[model_index]?.BoneIndex ?? 0 }
-
-  /** Determine if the lowest-level LOD is the null render object or not... */
-  Is_NULL_Lod_Included(): boolean { return this.Lod.length > 0 && this.Lod[0]!.Nodes[0]?.Model.Class_ID() === RenderObjClass_CLASSID_NULL }
-  Include_NULL_Lod(include: boolean = true): void {
-    if (!include && this.Is_NULL_Lod_Included()) {
-      // Free the 'NULL' object's stored information
-      for (const { Model } of this.Lod[0]!.Nodes) Model.Set_Container(null)
-      this.Lod.shift()
-      this.Value = this.Value.slice(1)
-      this.Cost = this.Cost.slice(1)
-      this.CurLod = this.CurLod >= this.Lod.length ? this.Lod.length - 1 : this.CurLod
-    } else if (include && !this.Is_NULL_Lod_Included()) {
-      const null_object = WW3DAssetManager.Get_Instance()!.Create_Render_Obj('NULL')
-      if (null_object !== null) {
-        // Add this NULL object to the start of the lod list. Both arrays are filled anew below.
-        this.Lod.unshift(new ModelArrayClass())
-        this.Cost = new Float32Array(this.Lod.length)
-        this.Value = new Float32Array(this.Lod.length + 1)
-        this.Add_Lod_Model(0, null_object, 0)
-      }
-    }
-    this.Choose_Lowest_Lod()
-  }
-
-  Get_Proxy_Count(): number { return this.ProxyArray?.length ?? 0 }
-  Get_Proxy(index: number, proxy: ProxyClass): boolean {
-    if (this.ProxyArray !== null) {
-      // Lookup the proxy's transform
-      this.HTree!.Base_Update(this.Get_Transform())
-      proxy.Set_Transform(this.HTree!.Get_Transform(this.ProxyArray[index]!.BoneIndex))
-      this.Set_Hierarchy_Valid(false)
-      proxy.Set_Name(this.ProxyArray[index]!.Name)
-      return true
-    }
-    proxy.Set_Name('')
-    proxy.Set_Transform(IDENTITY)
-    return false
-  }
 
   override Get_Num_Polys(): number {
     let polycount = 0
@@ -369,13 +309,6 @@ export class HLodClass extends Animatable3DObjClass {
       if (this.Is_Sub_Objects_Match_LOD_Enabled()) Model.Set_LOD_Level(this.Get_LOD_Level())
       Model.Render(rinfo)
     }
-  }
-  override Special_Render(rinfo: SpecialRenderInfoClass): void {
-    if (!this.Is_Not_Hidden_At_All()) return
-    super.Special_Render(rinfo)
-    const lod_index = rinfo.RenderType === RENDER_SHADOW ? this.Lod.length - 1 : this.CurLod
-    for (const { Model } of this.Lod[lod_index]!.Nodes) Model.Special_Render(rinfo)
-    for (const { Model } of this.AdditionalModels.Nodes) Model.Special_Render(rinfo)
   }
 
   override Set_Transform(m: Matrix3D): void {
@@ -410,7 +343,6 @@ export class HLodClass extends Animatable3DObjClass {
     }
     return this.AdditionalModels.Nodes[index]!.Model
   }
-  override Add_Sub_Object(subobj: RenderObjClass): number { return this.Add_Sub_Object_To_Bone(subobj, 0) }
   override Remove_Sub_Object(removeme: RenderObjClass | null): number {
     if (removeme === null) return 0
     // find the sub-object and remove the model from the array.
@@ -434,12 +366,6 @@ export class HLodClass extends Animatable3DObjClass {
     return 1
   }
 
-  override Get_Num_Sub_Objects_On_Bone(boneindex: number): number {
-    let count = 0
-    for (const lod of this.Lod) for (const node of lod.Nodes) if (node.BoneIndex === boneindex) count++
-    for (const node of this.AdditionalModels.Nodes) if (node.BoneIndex === boneindex) count++
-    return count
-  }
   override Get_Sub_Object_On_Bone(index: number, boneindex: number): RenderObjClass | null {
     let count = 0
     for (const lod of this.Lod) for (const node of lod.Nodes) if (node.BoneIndex === boneindex && count++ === index) return node.Model
@@ -468,22 +394,8 @@ export class HLodClass extends Animatable3DObjClass {
     return 1
   }
 
-  override Set_Animation(): void {
-    super.Set_Animation()
-    this.Set_Sub_Object_Transforms_Dirty(true)
-  }
   override Set_Animation_HAnimClass_float_int(motion: HAnimClass | null, frame: number, mode: number = RenderObjClass_AnimMode.ANIM_MODE_MANUAL): void {
     super.Set_Animation_HAnimClass_float_int(motion, frame, mode)
-    this.Set_Sub_Object_Transforms_Dirty(true)
-  }
-  override Set_Animation_HAnimClass_float_HAnimClass_float_float(
-    motion0: HAnimClass | null, frame0: number, motion1: HAnimClass | null, frame1: number, percentage: number,
-  ): void {
-    super.Set_Animation_HAnimClass_float_HAnimClass_float_float(motion0, frame0, motion1, frame1, percentage)
-    this.Set_Sub_Object_Transforms_Dirty(true)
-  }
-  override Set_Animation_HAnimComboClass(anim_combo: HAnimComboClass | null): void {
-    super.Set_Animation_HAnimComboClass(anim_combo)
     this.Set_Sub_Object_Transforms_Dirty(true)
   }
 
@@ -541,7 +453,6 @@ export class HLodClass extends Animatable3DObjClass {
     values[LodCount] = RenderObjClass.AT_MAX_LOD // Post-inc value will flag max LOD.
     return minlod
   }
-  override Get_Current_LOD(): RenderObjClass | null { return this.Get_Lod_Model(this.CurLod, 0) }
 
   override Scale(scale: number): void {
     if (scale === 1) return
@@ -551,12 +462,6 @@ export class HLodClass extends Animatable3DObjClass {
     this.Set_Hierarchy_Valid(false)
     // Now update the object space bounding volumes of this object's container:
     this.Get_Container()?.Update_Obj_Space_Bounding_Volumes()
-  }
-
-  override Get_Num_Snap_Points(): number { return this.SnapPoints?.length ?? 0 }
-  override Get_Snap_Point(index: number, set: Vector3): void {
-    if (this.SnapPoints) set.set(this.SnapPoints[index]!)
-    else set.Set(0, 0, 0)
   }
 
   override Update_Sub_Object_Transforms(): void {
@@ -635,7 +540,6 @@ export class HLodClass extends Animatable3DObjClass {
     if (this.Is_In_Scene() && lod === this.CurLod) robj.Notify_Added(this.Scene)
     this.Lod[lod]!.Nodes.push({ Model: robj, BoneIndex: boneindex })
   }
-
 
   /** Particle emitters hear of it too. */
   override Set_Hidden(onoff: boolean): void {

@@ -1086,18 +1086,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     return pClosestWay
   }
 
-  /** Return true if the waypoint path containing pWay is labeled with the label. */
-  isPurposeOfPath(pWay: Waypoint | null, label: string): boolean {
-    if (label === '' || pWay === null) return false
-
-    let match = false
-    if (label === pWay.getPathLabel1()) match = true
-    if (label === pWay.getPathLabel2()) match = true
-    if (label === pWay.getPathLabel3()) match = true
-
-    return match
-  }
-
   /** Given a name, return the associated trigger area, or null if one doesn't exist. */
   getTriggerAreaByName(name: string): PolygonTrigger | null {
     for (let pTrig = PolygonTrigger.getFirstPolygonTrigger(); pTrig; pTrig = pTrig.getNext()) {
@@ -1733,8 +1721,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
       }
     }
   }
-
-  getActiveBoundary(): number { return this.m_activeBoundary }
 
   setActiveBoundary(newActiveBoundary: number): void {
     if (newActiveBoundary < 0 || newActiveBoundary >= this.m_boundaries.length) return

@@ -94,10 +94,6 @@ export class StreakLineClass extends SegmentedLineClass {
     super.Set_Color(color)
     this.StreakRenderer.Set_Color(color)
   }
-  override Set_Opacity(opacity: number): void {
-    super.Set_Opacity(opacity)
-    this.StreakRenderer.Set_Opacity(opacity)
-  }
 
   protected override Render_Line(rinfo: RenderInfoClass): void {
     if (!this.NumColors || !this.NumWidths) this.Render_Seg_Line(rinfo)

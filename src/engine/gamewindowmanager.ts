@@ -79,14 +79,14 @@ import {
   GadgetTextEntrySetEnabledImageRight, GadgetTextEntrySetEnabledImageSmallCenter, GadgetTextEntrySetHiliteBorderColor, GadgetTextEntrySetHiliteColor,
   GadgetTextEntrySetHiliteImageCenter, GadgetTextEntrySetHiliteImageLeft, GadgetTextEntrySetHiliteImageRight, GadgetTextEntrySetHiliteImageSmallCenter, GadgetTextEntrySetText,
   GadgetTextEntrySystem, GadgetVerticalSliderInput, GadgetVerticalSliderSystem, type GameFont, GameIsAlNum, GameIsAscii, GameIsDigit, GameMakeColor, type GameWinDrawFunc,
-  GameWinDefaultDraw, GameWinDefaultInput, GameWinDefaultSystem, GameWinDefaultTooltip, type GameWinInputFunc, type GameWinMsgBoxFunc, type GameWinSystemFunc,
-  type GameWinTooltipFunc, type GameWindow, type GameWindowManager_Script, GameWindowMessage, GameWindowTransitionsHandler, HORIZONTAL_SLIDER_THUMB_HEIGHT,
-  HORIZONTAL_SLIDER_THUMB_POSITION, HORIZONTAL_SLIDER_THUMB_WIDTH, ENTRY_TEXT_LEN, type ICoord2D, IRegion2D, type Image, KeyDefType, LanguageFile, LanguageID, MOUSE_EVENT_NONE,
-  MSG_BOX_CANCEL, MSG_BOX_NO, MSG_BOX_OK, MSG_BOX_YES, ModalWindow, type Ref, SHORTTOLONG, SubsystemInterface, WIN_COLOR_UNDEFINED, WIN_ERR_GENERAL_FAILURE,
-  WIN_ERR_INVALID_PARAMETER, WIN_ERR_INVALID_WINDOW, WIN_ERR_MOUSE_CAPTURED, WIN_ERR_OK, WIN_STATUS_ABOVE, WIN_STATUS_ACTIVE, WIN_STATUS_BELOW, WIN_STATUS_BORDER,
-  WIN_STATUS_DESTROYED, WIN_STATUS_DRAGABLE, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_IMAGE, WIN_STATUS_NO_FOCUS, WIN_STATUS_NO_INPUT, WIN_STATUS_ONE_LINE,
-  WIN_STATUS_SEE_THRU, WIN_STATUS_TAB_STOP, WIN_STATUS_WRAP_CENTERED, WinInputReturnCode, WinInstanceData, WindowMessageBoxData, type WindowMsgData, WindowMsgHandledType,
-  _ComboBoxData, _EntryData, _ListboxData, _RadioButtonData, _SliderData, _TabControlData, _TextData, ref, toInt, translate_AsciiString,
+  GameWinDefaultDraw, GameWinDefaultInput, GameWinDefaultSystem, type GameWinInputFunc, type GameWinMsgBoxFunc, type GameWinSystemFunc, type GameWindow,
+  type GameWindowManager_Script, GameWindowMessage, GameWindowTransitionsHandler, HORIZONTAL_SLIDER_THUMB_HEIGHT, HORIZONTAL_SLIDER_THUMB_POSITION, HORIZONTAL_SLIDER_THUMB_WIDTH,
+  ENTRY_TEXT_LEN, type ICoord2D, IRegion2D, type Image, KeyDefType, LanguageFile, LanguageID, MOUSE_EVENT_NONE, MSG_BOX_CANCEL, MSG_BOX_NO, MSG_BOX_OK, MSG_BOX_YES, ModalWindow,
+  type Ref, SHORTTOLONG, SubsystemInterface, WIN_COLOR_UNDEFINED, WIN_ERR_GENERAL_FAILURE, WIN_ERR_INVALID_PARAMETER, WIN_ERR_INVALID_WINDOW, WIN_ERR_MOUSE_CAPTURED, WIN_ERR_OK,
+  WIN_STATUS_ABOVE, WIN_STATUS_ACTIVE, WIN_STATUS_BELOW, WIN_STATUS_BORDER, WIN_STATUS_DESTROYED, WIN_STATUS_DRAGABLE, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_IMAGE,
+  WIN_STATUS_NO_FOCUS, WIN_STATUS_NO_INPUT, WIN_STATUS_ONE_LINE, WIN_STATUS_SEE_THRU, WIN_STATUS_TAB_STOP, WIN_STATUS_WRAP_CENTERED, WinInputReturnCode, WinInstanceData,
+  WindowMessageBoxData, type WindowMsgData, WindowMsgHandledType, _ComboBoxData, _EntryData, _ListboxData, _RadioButtonData, _SliderData, _TabControlData, _TextData, ref, toInt,
+  translate_AsciiString,
 } from './all.ts'
 
 const { fround } = Math
@@ -107,8 +107,6 @@ export class WindowLayoutInfo {
 }
 
 export const GameWindowManagerFile = {
-  /** current version of our window layouts */
-  WindowLayoutCurrentVersion: 2,
   //
   // with this statis set to true, the window system will propogate mouse position
   // messages to windows. You may want to disable this if you feel the mouse position
@@ -205,8 +203,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
   m_loneWindow: GameWindow | null = null
   /** we have to register a tab list to make a tab list. */
   m_tabList: GameWindow[] = []
-  m_cursorBitmap: Image | null = null
-  m_captureFlags = 0
 
   override destroy(): void {
     // destroy all windows
@@ -268,7 +264,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
   getDefaultDraw(): GameWinDrawFunc { return GameWinDefaultDraw }
   getDefaultSystem(): GameWinSystemFunc { return GameWinDefaultSystem }
   getDefaultInput(): GameWinInputFunc { return GameWinDefaultInput }
-  getDefaultTooltip(): GameWinTooltipFunc { return GameWinDefaultTooltip }
 
   /** Process windows waiting to be destroyed */
   processDestroyList(): void {
@@ -333,45 +328,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
       window.m_next = lastModalWindow.m_next
       lastModalWindow.m_next = window
       if (window.m_next) window.m_next.m_prev = window
-    }
-  }
-
-  /** Insert the window ahead of the the 'aheadOf' window. 'aheadOf' can be a window in the master list or a child of any window in that master list */
-  insertWindowAheadOf(window: GameWindow | null, aheadOf: GameWindow | null): void {
-    // sanity
-    if (window === null) return
-
-    // we'll say that an aheadOf window means at the head of the list
-    if (aheadOf === null) {
-      this.linkWindow(window)
-      return
-    }
-
-    // get parent of aheadOf
-    const aheadOfParent = aheadOf.winGetParent()
-
-    //
-    // if ahead of has no parent insert it in the master list just before
-    // ahead of
-    //
-    if (aheadOfParent === null) {
-      window.m_prev = aheadOf.m_prev
-
-      if (aheadOf.m_prev) aheadOf.m_prev.m_next = window
-      else this.m_windowList = window
-
-      aheadOf.m_prev = window
-      window.m_next = aheadOf
-    } else {
-      window.m_prev = aheadOf.m_prev
-
-      if (aheadOf.m_prev) aheadOf.m_prev.m_next = window
-      else aheadOfParent.m_child = window
-
-      aheadOf.m_prev = window
-      window.m_next = aheadOf
-
-      window.m_parent = aheadOfParent
     }
   }
 
@@ -454,26 +410,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
     }
   }
 
-  /** Add a child window to the parent, put place it at the end of the parent window child list */
-  addWindowToParentAtEnd(window: GameWindow, parent: GameWindow | null): void {
-    if (parent) {
-      window.m_prev = null
-      window.m_next = null
-      if (parent.m_child) {
-        // wind down to last child in list
-        let last = parent.m_child
-        while (last.m_next !== null) last = last.m_next
-
-        // tie to list
-        last.m_next = window
-        window.m_prev = last
-      } else parent.m_child = window
-
-      // assign the parent to the window
-      window.m_parent = parent
-    }
-  }
-
   /** this gets called from winHide() when a window hides itself */
   windowHiding(window: GameWindow): void {
     // if this window has keyboard focus remove it
@@ -493,22 +429,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
     for (let child = window.winGetChild(); child; child = child.winGetNext()) this.windowHiding(child)
   }
 
-  /** Hide all windows in a certain range of id's (inclusive) */
-  hideWindowsInRange(baseWindow: GameWindow | null, first: number, last: number, hideFlag: boolean): void {
-    for (let i = first; i <= last; i++) {
-      const window = this.winGetWindowFromId(baseWindow, i)
-      if (window) window.winHide(hideFlag)
-    }
-  }
-
-  /** Enable all windows in a certain range of id's (inclusive) */
-  enableWindowsInRange(baseWindow: GameWindow | null, first: number, last: number, enableFlag: boolean): void {
-    for (let i = first; i <= last; i++) {
-      const window = this.winGetWindowFromId(baseWindow, i)
-      if (window) window.winEnable(enableFlag)
-    }
-  }
-
   /** Captures the mouse capture. */
   winCapture(window: GameWindow | null): number {
     if (this.m_mouseCaptor !== null) return WIN_ERR_MOUSE_CAPTURED
@@ -524,9 +444,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
 
     return WIN_ERR_OK
   }
-
-  /** Returns the current mouse captor. */
-  winGetCapture(): GameWindow | null { return this.m_mouseCaptor }
 
   /** get the window pointer from id, starting at 'window' and searching down the heirarchy. If 'window' is NULL then all windows will be searched */
   winGetWindowFromId(window: GameWindow | null, id: number): GameWindow | null {
@@ -936,9 +853,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
     if (G.TheTransitionHandler) G.TheTransitionHandler.draw()
   }
 
-  /** Dump information about all the windows for resource problems. It only writes a log, which a release build has not. */
-  dumpWindow(_window: GameWindow | null): void {}
-
   /** Create a new window by setting up its parameters and callbacks. */
   winCreate(parent: GameWindow | null, status: number, x: number, y: number, width: number, height: number, system: GameWinSystemFunc | null, instData: WinInstanceData | null = null): GameWindow | null {
     // allocate new window
@@ -1093,12 +1007,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
 
     return WIN_ERR_GENERAL_FAILURE
   }
-
-  /** Get the grabbed window */
-  winGetGrabWindow(): GameWindow | null { return this.m_grabWindow }
-
-  /** Explicitly set the grab window */
-  winSetGrabWindow(window: GameWindow | null): void { this.m_grabWindow = window }
 
   /** Explicitly set the open window */
   winSetLoneWindow(window: GameWindow | null): void {
@@ -2445,9 +2353,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
     return window
   }
 
-  /** Just for testing. The C++ returns here too: the windows for testing that stand behind it are never made. */
-  initTestGUI(): boolean { return true }
-
   /** give keyboard focus to the next window in the tab list */
   winNextTab(window: GameWindow | null): void {
     if (this.m_tabList.length === 0 || this.m_modalHead) return
@@ -2482,11 +2387,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
     this.winSetLoneWindow(null)
   }
 
-  /** we have to register a Tab List */
-  registerTabList(tabList: readonly GameWindow[]): void { this.m_tabList = tabList.slice() }
-
-  clearTabList(): void { this.m_tabList.length = 0 }
-
   // GameWindowGlobal.cpp: these are some global functions that every game using this window system must implement for their current technology
 
   /** draw image, coord are in screen and should be kepth within that box specified */
@@ -2510,9 +2410,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
 
   /** Given RGBA, make a color */
   winMakeColor(red: number, green: number, blue: number, alpha: number): number { return GameMakeColor(red, green, blue, alpha) }
-
-  /** draw text to the screen. The C++ has nothing here. */
-  winFormatText(_font: GameFont | null, _text: string, _color: number, _x: number, _y: number, _width: number, _height: number): void {}
 
   /** get the extent size of text. The C++ does no more. */
   winGetTextSize(_font: GameFont | null, _text: string, width: Ref<number> | null, height: Ref<number> | null, _maxWidth: number): void {

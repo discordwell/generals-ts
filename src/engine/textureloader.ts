@@ -318,9 +318,6 @@ export class TextureLoader {
   /** Whatever was asked for is there already. */
   static Flush_Pending_Load_Tasks(): void {}
   static Update(_network_callback: (() => void) | null = null): void {}
-  static Suspend_Texture_Load(): void {}
-  static Continue_Texture_Load(): void {}
-  static Set_Texture_Inactive_Override_Time(_time_ms: number): void {}
 
   /** Modify given texture size to nearest valid size on current hardware. */
   static Validate_Texture_Size(width: Ref<number>, height: Ref<number>, depth: Ref<number>): void {

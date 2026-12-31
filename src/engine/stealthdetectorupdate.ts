@@ -132,8 +132,6 @@ export class StealthDetectorUpdate extends UpdateModule {
     return data
   }
 
-  isSDEnabled(): boolean { return this.m_enabled }
-
   setSDEnabled(enabled: boolean): void {
     this.m_enabled = enabled
     this.setWakeFrame(this.getObject(), this.m_enabled ? UPDATE_SLEEP_NONE : UPDATE_SLEEP_FOREVER)

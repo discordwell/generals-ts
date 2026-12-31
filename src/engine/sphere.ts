@@ -92,18 +92,6 @@ export class SphereClass {
     this.Center.set(pos)
     this.Radius = radius
   }
-  Init_Matrix3D_Vector3_float(mtx: Matrix3D, pos: Vector3, radius: number): void {
-    mtx.mulVector3(pos, this.Center)
-    this.Radius = radius
-  }
-
-  /** Moves the center and grows until the old sphere is inside. */
-  Re_Center(center: Vector3): void {
-    Vector3.Subtract(this.Center, center, delta)
-    const dist = delta.Length()
-    this.Center.set(center)
-    this.Radius = fround(this.Radius + dist)
-  }
 
   Add_Sphere(s: SphereClass): void {
     if (s.Radius === 0) return

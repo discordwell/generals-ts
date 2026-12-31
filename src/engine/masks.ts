@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: macros with parameters, and masks, of KindOf.h, KindOf.cpp, DisabledTypes.h, DisabledTypes.cpp, ObjectStatusTypes.h, ObjectStatusTypes.cpp,
 // ModelState.h, Upgrade.h, SpecialPowerMaskType.h, StateMachine.h, UpdateModule.h, Damage.h and LocomotorSet.h.
 
-import { DisabledMaskType, KindOfMaskType, ModelConditionFlags, ObjectStatusMaskType, SpecialPowerMaskType, UpgradeMaskType } from './bitflags.ts'
+import { DisabledMaskType, KindOfMaskType, ModelConditionFlags, ObjectStatusMaskType } from './bitflags.ts'
 import { type BodyDamageType, KindOfType, type StateReturnType, type UpdateSleepTime } from './enums.ts'
 
 /** MAKE_KINDOF_MASK2 and the others with a number are the same function here. Each call makes an object: keep a mask that a loop needs. */
@@ -27,8 +27,6 @@ export const MAKE_KINDOF_MASK = (...bits: number[]): KindOfMaskType => new KindO
 export const MAKE_DISABLED_MASK = (...bits: number[]): DisabledMaskType => new DisabledMaskType(DisabledMaskType.kInit, ...bits)
 export const MAKE_OBJECT_STATUS_MASK = (...bits: number[]): ObjectStatusMaskType => new ObjectStatusMaskType(ObjectStatusMaskType.kInit, ...bits)
 export const MAKE_MODELCONDITION_MASK = (...bits: number[]): ModelConditionFlags => new ModelConditionFlags(ModelConditionFlags.kInit, ...bits)
-export const MAKE_UPGRADE_MASK = (...bits: number[]): UpgradeMaskType => new UpgradeMaskType(UpgradeMaskType.kInit, ...bits)
-export const MAKE_SPECIALPOWER_MASK = (...bits: number[]): SpecialPowerMaskType => new SpecialPowerMaskType(SpecialPowerMaskType.kInit, ...bits)
 
 // Nobody may change one of these. clone() first.
 export const KINDOFMASK_NONE = MAKE_KINDOF_MASK()
@@ -39,10 +37,8 @@ export const OBJECT_STATUS_MASK_NONE = MAKE_OBJECT_STATUS_MASK()
 
 export const UPDATE_SLEEP = (numFrames: number): UpdateSleepTime => numFrames as UpdateSleepTime
 export const STATE_SLEEP = (numFrames: number): StateReturnType => numFrames as StateReturnType
-export const STATE_SLEEP_FOREVER = STATE_SLEEP(0x3fffffff)
 export const IS_STATE_SLEEP = (ret: StateReturnType): boolean => ret > 0
 export const GET_STATE_SLEEP_FRAMES = (ret: StateReturnType): number => ret >>> 0
 export const IS_CONDITION_WORSE = (a: BodyDamageType, b: BodyDamageType): boolean => a > b
 export const IS_CONDITION_BETTER = (a: BodyDamageType, b: BodyDamageType): boolean => a < b
 export const NO_SURFACES = 0x0000
-export const ALL_SURFACES = 0xffff

@@ -324,14 +324,6 @@ export class Targa {
     }
   }
 
-  /** Gives back the buffer that the caller had set before. */
-  SetImage(buffer: Uint8Array | null): Uint8Array | null {
-    const oldbuffer = this.mFlags & TGAF_IMAGE ? null : this.mImage
-    this.mFlags &= ~TGAF_IMAGE
-    this.mImage = buffer
-    return oldbuffer
-  }
-
   GetImage(): Uint8Array | null {
     return this.mImage
   }

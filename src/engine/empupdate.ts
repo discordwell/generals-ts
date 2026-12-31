@@ -134,8 +134,6 @@ export class EMPUpdate extends UpdateModule {
     return data
   }
 
-  getDieFrame(): number { return this.m_dieFrame }
-
   override update(): UpdateSleepTime {
     const obj = this.getObject()!
 

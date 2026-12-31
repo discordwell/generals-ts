@@ -228,8 +228,6 @@ export class Anim2D extends Snapshot {
     super.destroy()
   }
 
-  getCurrentFrame(): number { return this.m_currentFrame }
-
   /** Set the current animation frame */
   setCurrentFrame(frame: number): void {
     // set the frame
@@ -323,11 +321,9 @@ export class Anim2D extends Snapshot {
   clearStatus(statusBits: number): void { this.m_status = this.m_status & ~statusBits & 0xff }
   getStatus(): number { return this.m_status }
   setAlpha(alpha: number): void { this.m_alpha = alpha }
-  getAlpha(): number { return this.m_alpha }
 
   //Allows you to play a segment of an animation.
   setMinFrame(frame: number): void { this.m_minFrame = frame & 0xffff }
-  setMaxFrame(frame: number): void { this.m_maxFrame = frame & 0xffff }
 
   /** Return the "natural" width of the image for our current frame */
   getCurrentFrameWidth(): number {
@@ -467,13 +463,6 @@ export class Anim2DCollection extends SubsystemInterface {
     }
 
     return null // template not found
-  }
-
-  getTemplateHead(): Anim2DTemplate | null { return this.m_templateList }
-
-  getNextTemplate(animTemplate: Anim2DTemplate | null): Anim2DTemplate | null {
-    if (animTemplate) return animTemplate.friend_getNextTemplate()
-    return null
   }
 
   /** Allocate a new template, assign name, and link to our internal list */

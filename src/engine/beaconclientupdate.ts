@@ -96,9 +96,6 @@ export class BeaconClientUpdate extends ClientUpdateModule {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getBeaconClientUpdateModuleData(): BeaconClientUpdateModuleData {
-    return this.getModuleData() as BeaconClientUpdateModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new BeaconClientUpdateModuleData()
     if (ini) ini.initFromINIMultiProc(data, BeaconClientUpdateModuleData.buildFieldParse)

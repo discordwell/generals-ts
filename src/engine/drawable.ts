@@ -19,16 +19,15 @@
 // Translated to TypeScript and changed: Drawable.cpp and Drawable.h.
 
 import {
-  Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BattlePlanStatus, BodyDamageType, type ClientUpdateModule,
-  Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES, DEF_SUSTAIN_FRAMES, DRAWABLE_FRAMES_PER_FLASH, DisabledType, type DisplayString, type DrawModule,
-  DrawableID, DrawableIconType, DrawableInfo, DrawableStatus, Drawable_FadingMode, DynamicAudioEventInfo, DynamicAudioEventRTS, FOREVER, type FXList,
-  FormationID, G, GameClientRandomValue, GameClientRandomValueReal, type GameFont, GameMakeColor, type GeometryInfo, ICoord2D, INVALID_OPACITY, IRegion2D,
-  type Image, KindOfType, LOGICFRAMES_PER_SECOND, type Locomotor, LocomotorAppearance, MAKE_MODELCONDITION_MASK, Matrix3D, ModelConditionFlagType,
-  ModelConditionFlags, type Module, ModuleType, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, type NameKeyType, type Object, ObjectID, ObjectScriptStatusBit,
-  ObjectStatusTypes, PI, PhysicsTurningType, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL,
-  SUSTAIN_INDEFINITELY, ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate,
-  TimeOfDay, TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType,
-  type WhichTurretType, type Xfer, XferMode, XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS,
+  Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BodyDamageType, type ClientUpdateModule, Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES,
+  DEF_SUSTAIN_FRAMES, DRAWABLE_FRAMES_PER_FLASH, DisabledType, type DisplayString, type DrawModule, DrawableID, DrawableIconType, DrawableInfo, DrawableStatus, Drawable_FadingMode,
+  DynamicAudioEventInfo, DynamicAudioEventRTS, FOREVER, type FXList, FormationID, G, GameClientRandomValue, GameClientRandomValueReal, type GameFont, GameMakeColor,
+  type GeometryInfo, ICoord2D, INVALID_OPACITY, IRegion2D, type Image, KindOfType, LOGICFRAMES_PER_SECOND, type Locomotor, LocomotorAppearance, MAKE_MODELCONDITION_MASK, Matrix3D,
+  ModelConditionFlagType, ModelConditionFlags, type Module, ModuleType, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, type NameKeyType, type Object, ObjectID, ObjectScriptStatusBit,
+  ObjectStatusTypes, PI, PhysicsTurningType, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL, SUSTAIN_INDEFINITELY,
+  ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
+  TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
+  XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -279,7 +278,6 @@ export class TintEnvelope extends Snapshot {
     if (delta.Length() <= FADE_RATE_EPSILON) this.m_envState = ENVELOPE_STATE_SUSTAIN // we are practically already at this color
   }
 
-  sustain(): void { this.m_envState = ENVELOPE_STATE_SUSTAIN }
   release(): void { this.m_envState = ENVELOPE_STATE_DECAY }
   /** goes away now! */
   rest(): void { this.m_envState = ENVELOPE_STATE_REST }
@@ -287,7 +285,6 @@ export class TintEnvelope extends Snapshot {
   getColor(): Vector3 { return this.m_currentColor }
 
   setPeakColor(peak: RGBColor | null): void { this.m_peakColor.Set(peak!.red, peak!.green, peak!.blue) }
-  setPeakColor_Real_Real_Real(r: number, g: number, b: number): void { this.m_peakColor.Set(r, g, b) }
 
   setAttackFrames(frames: number): void {
     const recipFrames = fround(1 / fround(1 > frames ? 1 : frames))
@@ -687,15 +684,6 @@ export class Drawable extends Thing implements Snapshot {
     color.blue = fround(color.blue - halfFactor)
   }
 
-  /** Run from GameClient::destroyDrawable */
-  onDestroy(): void {
-    // run the onDelete on all modules present so they each have an opportunity to cleanup
-    // anything they need to ... including talking to any other modules
-    for (let i = 0; i < NUM_DRAWABLE_MODULE_TYPES; i++) {
-      for (const m of this.m_modules[i] ?? []) m.onDelete()
-    }
-  }
-
   /** return the next drawable in the global list */
   getNextDrawable(): Drawable | null { return this.m_nextDrawable }
   getPrevDrawable(): Drawable | null { return this.m_prevDrawable }
@@ -724,7 +712,6 @@ export class Drawable extends Thing implements Snapshot {
   setShroudClearFrame(frame: number): void { this.m_shroudClearFrame = frame }
   getShroudClearFrame(): number { return this.m_shroudClearFrame }
 
-  getShadowsEnabled(): boolean { return (this.m_status & DRAWABLE_STATUS_SHADOWS) !== 0 }
   getFullyObscuredByShroud(): boolean { return this.m_drawableFullyObscuredByShroud }
   getDrawsInMirror(): boolean { return (this.m_status & DRAWABLE_STATUS_DRAWS_IN_MIRROR) !== 0 || this.isKindOf(KindOfType.KINDOF_CAN_CAST_REFLECTIONS) }
 
@@ -750,7 +737,6 @@ export class Drawable extends Thing implements Snapshot {
   setModelConditionFlags(set: ModelConditionFlags): void { this.clearAndSetModelConditionFlags(emptyFlags, set) }
 
   getWheelInfo(): TWheelInfo | null { return this.m_locoInfo ? this.m_locoInfo.m_wheelInfo : null }
-  getLocoInfo(): DrawableLocoInfo | null { return this.m_locoInfo }
 
   getExpirationDate(): number { return this.m_expirationDate }
   setExpirationDate(frame: number): void { this.m_expirationDate = frame }
@@ -766,7 +752,6 @@ export class Drawable extends Thing implements Snapshot {
   getSecondMaterialPassOpacity(): number { return this.m_secondMaterialPassOpacity }
   setSecondMaterialPassOpacity(op: number): void { this.m_secondMaterialPassOpacity = op }
 
-  getFlashCount(): number { return this.m_flashCount }
   setFlashCount(count: number): void { this.m_flashCount = count }
   setFlashColor(color: number): void { this.m_flashColor = color }
 
@@ -775,11 +760,6 @@ export class Drawable extends Thing implements Snapshot {
 
   getReceivesDynamicLights(): boolean { return this.m_receivesDynamicLights }
   setReceivesDynamicLights(set: boolean): void { this.m_receivesDynamicLights = set }
-
-  getAmbientSound(): AudioEventRTS | null { return this.m_ambientSound === null ? null : this.m_ambientSound.m_event }
-  /** Return to using defaults */
-  clearCustomSoundAmbient(): void { this.clearCustomSoundAmbient_bool(true) }
-  getAmbientSoundEnabled(): boolean { return this.m_ambientSoundEnabled }
 
   friend_getStealthOpacity(): number { return this.m_stealthOpacity }
   friend_getExplicitOpacity(): number { return this.m_explicitOpacity }
@@ -2493,58 +2473,6 @@ export class Drawable extends Thing implements Snapshot {
       if (i < numFull) G.TheDisplay!.drawImage(Drawable.s_fullContainer, posx, posy, posx + boxWidth, posy + boxHeight, i < numInfantry ? INFANTRY_COLOR : NON_INFANTRY_COLOR)
       else G.TheDisplay!.drawImage(Drawable.s_emptyContainer, posx, posy + 1, posx + boxWidth, posy + 1 + boxHeight)
       posx += boxWidth + SPACING
-    }
-  }
-
-  /** Icons rendering for active battle plan statii. Nobody calls it. */
-  drawBattlePlans(healthBarRegion: IRegion2D | null): void {
-    const obj = this.getObject()
-    if (!obj || !healthBarRegion) {
-      return
-    }
-
-    const player = obj.getControllingPlayer()
-    if (player && player.getNumBattlePlansActive() > 0 && player.doesObjectQualifyForBattlePlan(obj)) {
-      if (player.getBattlePlansActiveSpecific(BattlePlanStatus.PLANSTATUS_BOMBARDMENT)) {
-        const icon = this.makeIcon(ICON_BATTLEPLAN_BOMBARD)
-        const frameWidth = icon.getCurrentFrameWidth()
-        const frameHeight = icon.getCurrentFrameHeight()
-
-        // given our scaled width and height we need to find the top left point to draw the image at
-        screen.x = healthBarRegion.lo.x
-        screen.y = (healthBarRegion.lo.y + frameHeight) | 0
-        icon.draw_Int_Int_Int_Int(screen.x, screen.y, frameWidth, frameHeight)
-      } else {
-        this.killIcon(ICON_BATTLEPLAN_BOMBARD)
-      }
-
-      if (player.getBattlePlansActiveSpecific(BattlePlanStatus.PLANSTATUS_HOLDTHELINE)) {
-        // draw the icon
-        const icon = this.makeIcon(ICON_BATTLEPLAN_HOLDTHELINE)
-        const frameWidth = icon.getCurrentFrameWidth()
-        const frameHeight = icon.getCurrentFrameHeight()
-
-        // given our scaled width and height we need to find the top left point to draw the image at
-        screen.x = healthBarRegion.lo.x
-        screen.y = (healthBarRegion.lo.y + frameHeight) | 0
-        icon.draw_Int_Int_Int_Int((screen.x + frameWidth) | 0, screen.y, frameWidth, frameHeight)
-      } else {
-        this.killIcon(ICON_BATTLEPLAN_HOLDTHELINE)
-      }
-
-      if (player.getBattlePlansActiveSpecific(BattlePlanStatus.PLANSTATUS_SEARCHANDDESTROY)) {
-        // draw the icon
-        const icon = this.makeIcon(ICON_BATTLEPLAN_SEARCHANDDESTROY)
-        const frameWidth = icon.getCurrentFrameWidth()
-        const frameHeight = icon.getCurrentFrameHeight()
-
-        // given our scaled width and height we need to find the top left point to draw the image at
-        screen.x = healthBarRegion.lo.x
-        screen.y = (healthBarRegion.lo.y + frameHeight) | 0
-        icon.draw_Int_Int_Int_Int((screen.x + frameWidth * 2) | 0, screen.y, frameWidth, frameHeight)
-      } else {
-        this.killIcon(ICON_BATTLEPLAN_SEARCHANDDESTROY)
-      }
     }
   }
 

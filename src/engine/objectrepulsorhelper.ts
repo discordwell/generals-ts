@@ -40,9 +40,6 @@ export class ObjectRepulsorHelper extends ObjectHelper {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getObjectRepulsorHelperModuleData(): ObjectRepulsorHelperModuleData {
-    return this.getModuleData() as ObjectRepulsorHelperModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new ObjectRepulsorHelperModuleData()
     if (ini) ini.initFromINIMultiProc(data, ObjectRepulsorHelperModuleData.buildFieldParse)

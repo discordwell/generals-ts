@@ -176,7 +176,6 @@ export abstract class Radar extends Snapshot implements SubsystemInterface {
   abstract setShroudLevel(x: number, y: number, setting: CellShroudStatus): void
 
   getTerrainAverageZ(): number { return this.m_terrainAverageZ }
-  getWaterAverageZ(): number { return this.m_waterAverageZ }
   getObjectList(): RadarObject | null { return this.m_objectList }
   getLocalObjectList(): RadarObject | null { return this.m_localObjectList }
 
@@ -610,58 +609,6 @@ export abstract class Radar extends Snapshot implements SubsystemInterface {
 
     // translate radar to world
     return this.radarToWorld(radar, world)
-  }
-
-  /**
-   * Given the pixel coordinates, see if there is an object that is exactly in this
-   * spot represented on the radar
-   */
-  objectUnderRadarPixel(pixel: ICoord2D | null): Object | null {
-    // sanity
-    if (pixel === null) return null
-
-    // convert pixel location to radar logical radar location
-    const radar = new ICoord2D()
-    if (!this.localPixelToRadar(pixel, radar)) return null
-
-    //
-    // scan the objects on the radar list and return any object that maps its world location
-    // to the radar location
-    //
-
-    // search the local object list
-    let obj = this.searchListForRadarLocationMatch(this.m_localObjectList, radar)
-
-    // search all other objects if not found
-    if (obj === null) obj = this.searchListForRadarLocationMatch(this.m_objectList, radar)
-
-    // return the object found (if any)
-    return obj
-  }
-
-  /** Search the object list for an object that maps to the given logical radar coords */
-  searchListForRadarLocationMatch(listHead: RadarObject | null, radarMatch: ICoord2D | null): Object | null {
-    // sanity
-    if (listHead === null || radarMatch === null) return null
-
-    // scan the list
-    const radar = new ICoord2D()
-    for (let radarObject: RadarObject | null = listHead; radarObject; radarObject = radarObject.friend_getNext()) {
-      // get object
-      const obj = radarObject.friend_getObject()
-
-      // sanity
-      if (obj === null) continue
-
-      // convert object position to logical radar
-      this.worldToRadar(obj.getPosition(), radar)
-
-      // see if this matches our match radar location
-      if (radar.x >= radarMatch.x - 1 && radar.x <= radarMatch.x + 1 && radar.y >= radarMatch.y - 1 && radar.y <= radarMatch.y + 1) return obj
-    }
-
-    // no match found
-    return null
   }
 
   /**

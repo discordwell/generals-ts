@@ -56,9 +56,6 @@ export abstract class DamageModule extends BehaviorModule implements DamageModul
     super.destroy()
   }
 
-  getDamageModuleData(): DamageModuleData {
-    return this.getModuleData() as DamageModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new DamageModuleData()
     if (ini) ini.initFromINIMultiProc(data, DamageModuleData.buildFieldParse)

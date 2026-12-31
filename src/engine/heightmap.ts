@@ -22,13 +22,13 @@
 // textures of the ground, as in the reference.
 
 import {
-  BUFFER_TYPE_DYNAMIC_DX8, BaseHeightMapRenderObjClass, CollisionMath, CollisionMath_OverlapType, CustomScenePassModes, D3DPOINTER, D3DRS_TEXTUREFACTOR, D3DTA_TFACTOR, D3DTSS_COLORARG2,
-  D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV2, DX8_FVF_XYZNDUV2, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
-  DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, G, IndexBufferClass_WriteLockClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, Matrix3D, REAL_TO_INT,
-  SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_DepthMaskType, ShaderClass_PriGradientType, ShaderClass_TexturingType, TimeOfDay, Vector2, Vector3, VertexBufferClass_AppendLockClass,
-  VERTEX_FORMAT, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3D, WorldHeightMap, WorldHeightMap_NORMAL_DRAW_HEIGHT,
-  WorldHeightMap_NORMAL_DRAW_WIDTH, WWMath, ref,
-  type CameraClass, type FrustumClass, type IRegion2D, type LightClass, type RTS3DScene, type RenderInfoClass, type W3DDynamicLight,
+  BUFFER_TYPE_DYNAMIC_DX8, BaseHeightMapRenderObjClass, CollisionMath, CollisionMath_OverlapType, CustomScenePassModes, D3DPOINTER, D3DRS_TEXTUREFACTOR, D3DTA_TFACTOR,
+  D3DTSS_COLORARG2, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV2, DX8_FVF_XYZNDUV2, DynamicIBAccessClass,
+  DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, G, IndexBufferClass_WriteLockClass, LightClass_LightType, MAP_HEIGHT_SCALE,
+  MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, Matrix3D, REAL_TO_INT, SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_DepthMaskType, ShaderClass_PriGradientType,
+  ShaderClass_TexturingType, TimeOfDay, Vector2, Vector3, VertexBufferClass_AppendLockClass, VERTEX_FORMAT, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager,
+  W3DShaderManager_ShaderTypes, WW3D, WorldHeightMap, WorldHeightMap_NORMAL_DRAW_HEIGHT, WorldHeightMap_NORMAL_DRAW_WIDTH, WWMath, ref, type CameraClass, type FrustumClass,
+  type LightClass, type RTS3DScene, type RenderInfoClass, type W3DDynamicLight,
 } from './all.ts'
 
 const fround = Math.fround
@@ -434,59 +434,6 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     return 0 // success.
   }
 
-  /**
-   * Updates a partial block of vertices from [x0,y0 to x1,y1]
-   * The coordinates in partialRange are map cell coordinates, relative to the entire map.
-   * The vertex coordinates and texture coordinates, as well as static lighting are updated.
-   */
-  override doPartialUpdate(partialRange: IRegion2D, htMap: WorldHeightMap, pLights: readonly LightClass[] | null): void {
-    // Adjust range into the current drawn map range.
-    const { m_x, m_y, m_originX, m_originY } = this
-    const { lo, hi } = partialRange
-    let minX = lo.x - htMap.getDrawOrgX()
-    let maxX = hi.x - htMap.getDrawOrgX()
-    let minY = lo.y - htMap.getDrawOrgY()
-    let maxY = hi.y - htMap.getDrawOrgY()
-    if (minX < 0) minX = 0
-    if (minY < 0) minY = 0
-    if (maxX > m_x - 1) maxX = m_x - 1
-    if (maxY > m_y - 1) maxY = m_y - 1
-    if (maxX < minX) return
-    if (maxY < minY) return
-    if (m_originX === 0 && m_originY === 0) {
-      // simple case.
-      this.updateBlock(minX, minY, maxX, maxY, htMap, pLights)
-    } else {
-      minY += m_originY
-      maxY += m_originY
-
-      if (minY > m_y - 1) {
-        minY -= m_y - 1
-        maxY -= m_y - 1
-      }
-      if (maxY > m_y - 1) {
-        maxY -= m_y - 1
-        this.updateBlock(0, minY, m_x - 1, m_y - 1, htMap, pLights)
-        this.updateBlock(0, 0, m_x - 1, maxY, htMap, pLights)
-      } else {
-        this.updateBlock(0, minY, m_x - 1, maxY, htMap, pLights)
-      }
-    }
-
-    // Find list of all extra blend tiles used on map.  These are tiles with 3 materials/textures
-    // over the same tile and require an extra render pass.
-    // First remove any existing extra blend tiles within this partial region
-    this.m_extraBlendTilePositions = this.m_extraBlendTilePositions.filter((position) => {
-      const x = position & 0xffff
-      const y = position >> 16
-      return !(x >= lo.x && x < hi.x && y >= lo.y && y < hi.y)
-    })
-    this.addExtraBlendTiles(Math.max(lo.x, 0), Math.max(lo.y, 0), hi.x, hi.y, htMap)
-
-    this.updateShorelineTiles(lo.x, lo.y, hi.x, hi.y, htMap)
-
-    this.updateViewImpassableAreas(true, minX, maxX, minY, maxY)
-  }
   private addExtraBlendTiles(minX: number, minY: number, maxX: number, maxY: number, pMap: WorldHeightMap): void {
     for (let j = minY; j < maxY; j++) {
       for (let i = minX; i < maxX; i++) {
@@ -535,8 +482,6 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
 
     return 0
   }
-
-  override getNumExtraBlendTiles(visible: boolean): number { return visible ? this.m_numVisibleExtraBlendTiles : this.m_extraBlendTilePositions.length }
 
   /** Sets the terrain oversize amount. */
   override oversizeTerrain(tilesToOversize: number): void {

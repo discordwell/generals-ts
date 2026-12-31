@@ -526,13 +526,6 @@ export class AI extends SubsystemInterface implements Snapshot {
     group!.destroy()
   }
 
-  /** Given an ID, return the associated AIGroup */
-  findGroup(id: number): AIGroup | null {
-    for (const i of this.m_groupList) if (i!.getID() === id) return i
-
-    return null
-  }
-
   getNextFormationID(): FormationID {
     const nextVal = this.m_nextFormationID
     this.m_nextFormationID = nextVal + 1
@@ -1155,26 +1148,6 @@ export abstract class AICommandInterface {
     const parms = new AICommandParms(AICommandType.AICMD_COMBATDROP, cmdSource)
     parms.m_obj = target
     parms.m_pos.set(pos)
-    this.aiDoCommand(parms)
-  }
-
-  aiDoCommandButton(commandButton: CommandButton | null, cmdSource: CommandSourceType): void {
-    const parms = new AICommandParms(AICommandType.AICMD_COMMANDBUTTON, cmdSource)
-    parms.m_commandButton = commandButton
-    this.aiDoCommand(parms)
-  }
-
-  aiDoCommandButtonAtPosition(commandButton: CommandButton | null, pos: Coord3D | null, cmdSource: CommandSourceType): void {
-    const parms = new AICommandParms(AICommandType.AICMD_COMMANDBUTTON_POS, cmdSource)
-    parms.m_pos.set(pos!)
-    parms.m_commandButton = commandButton
-    this.aiDoCommand(parms)
-  }
-
-  aiDoCommandButtonAtObject(commandButton: CommandButton | null, obj: Object | null, cmdSource: CommandSourceType): void {
-    const parms = new AICommandParms(AICommandType.AICMD_COMMANDBUTTON_OBJ, cmdSource)
-    parms.m_obj = obj
-    parms.m_commandButton = commandButton
     this.aiDoCommand(parms)
   }
 

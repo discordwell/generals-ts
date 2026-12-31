@@ -495,7 +495,6 @@ export class Locomotor extends Snapshot {
   }
 
   getPreferredHeight(): number { return this.m_preferredHeight }
-  restorePreferredHeightFromTemplate(): void { this.m_preferredHeight = this.finalTemplate.m_preferredHeight }
   getPreferredHeightDamping(): number { return this.m_preferredHeightDamping }
   getAppearance(): LocomotorAppearance { return this.finalTemplate.m_appearance }
   getMovePriority(): LocomotorPriority { return this.finalTemplate.m_movePriority }
@@ -529,9 +528,7 @@ export class Locomotor extends Snapshot {
   getCloseEnoughDist(): number { return this.m_closeEnoughDist }
   isCloseEnoughDist3D(): boolean { return this.getFlag(Locomotor_LocoFlag.IS_CLOSE_ENOUGH_DIST_3D) }
   hasSuspension(): boolean { return this.finalTemplate.m_hasSuspension }
-  canMoveBackwards(): boolean { return this.finalTemplate.m_canMoveBackward }
   getMaxWheelExtension(): number { return this.finalTemplate.m_maximumWheelExtension }
-  getMaxWheelCompression(): number { return this.finalTemplate.m_maximumWheelCompression }
   getWheelTurnAngle(): number { return this.finalTemplate.m_wheelTurnAngle }
   getRudderCorrectionDegree(): number { return this.finalTemplate.m_rudderCorrectionDegree }
   getRudderCorrectionRate(): number { return this.finalTemplate.m_rudderCorrectionRate }

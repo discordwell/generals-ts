@@ -21,10 +21,9 @@
 // dazzles and sounds of animations.
 
 import {
-  type CameraClass, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DFILL_POINT, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DRS_FILLMODE, D3DVIEWPORT8, D3D_OK, DX8TextureManagerClass, DX8Wrapper,
-  Debug_Statistics, DefaultStaticSortListClass, DynamicIBAccessClass, DynamicVBAccessClass, type Ref, type RenderDeviceDescClass, RenderInfoClass, type RenderObjClass,
-  type SceneClass, SceneClass_PolyRenderType, SortingRendererClass, TextureFilterClass, TextureFilterClass_TextureFilterMode, TextureLoader, TheDX8MeshRenderer, Vector3,
-  WW3DAssetManager, WW3DErrorType, ref,
+  type CameraClass, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DFILL_POINT, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DRS_FILLMODE, D3DVIEWPORT8, D3D_OK, DX8TextureManagerClass,
+  DX8Wrapper, Debug_Statistics, DefaultStaticSortListClass, DynamicIBAccessClass, DynamicVBAccessClass, type Ref, type RenderDeviceDescClass, RenderInfoClass, type RenderObjClass,
+  type SceneClass, SceneClass_PolyRenderType, SortingRendererClass, TextureLoader, TheDX8MeshRenderer, Vector3, WW3DAssetManager, WW3DErrorType, ref,
 } from './all.ts'
 
 const { WW3D_ERROR_OK, WW3D_ERROR_GENERIC, WW3D_ERROR_INITIALIZATION_FAILED } = WW3DErrorType
@@ -81,7 +80,6 @@ export class WW3D {
     WW3D.IsInitted = false
     return WW3D_ERROR_OK
   }
-  static Is_Initted(): boolean { return WW3D.IsInitted }
 
   // ---- the graphics card
 
@@ -215,7 +213,6 @@ export class WW3D {
   }
   static Get_Sync_Time(): number { return WW3D.SyncTime }
   static Get_Frame_Time(): number { return (WW3D.SyncTime - WW3D.PreviousSyncTime) >>> 0 }
-  static Get_Frame_Count(): number { return WW3D.FrameCount }
 
   // ---- textures
 
@@ -227,11 +224,6 @@ export class WW3D {
     for (const tex of manager.Texture_Hash().values()) tex.Invalidate()
   }
 
-  /** 0 = bilinear, 1 = trilinear, 2 = anisotropic */
-  static Set_Texture_Filter(texture_filter: number): void {
-    WW3D.TextureFilter = Math.max(0, Math.min(TextureFilterClass_TextureFilterMode.TEXTURE_FILTER_ANISOTROPIC, texture_filter))
-    TextureFilterClass._Init_Filters(WW3D.TextureFilter)
-  }
   static Get_Texture_Filter(): number { return WW3D.TextureFilter }
 
   /** 1 makes all textures half as wide and high, 2 a quarter, and so on, down to min_dim. */
@@ -246,7 +238,6 @@ export class WW3D {
   static Set_Thumbnail_Enabled(b: boolean): void { WW3D.ThumbnailEnabled = b }
   static Get_Thumbnail_Enabled(): boolean { return WW3D.ThumbnailEnabled }
   static Set_Texture_Bitdepth(bitdepth: number): void { DX8Wrapper.Set_Texture_Bitdepth(bitdepth) }
-  static Get_Texture_Bitdepth(): number { return DX8Wrapper.Get_Texture_Bitdepth() }
 
   static Enable_Texturing(b: boolean): void { WW3D.IsTexturingEnabled = b }
   static Is_Texturing_Enabled(): boolean { return WW3D.IsTexturingEnabled }
@@ -256,12 +247,6 @@ export class WW3D {
 
   // ---- settings
 
-  static Enable_Sorting(onoff: boolean): void {
-    WW3D.IsSortingEnabled = onoff
-    // Have to invalidate mesh rendering system because
-    // meshes are put into different fvfs depending on their sort state
-    TheDX8MeshRenderer.Invalidate()
-  }
   static Is_Sorting_Enabled(): boolean { return WW3D.IsSortingEnabled }
 
   static Set_Screen_UV_Bias(onoff: boolean): void { WW3D.IsScreenUVBiased = onoff }

@@ -68,13 +68,10 @@ export function GadgetProgressBarGetEnabledBorderColor(g: GameWindow | null): nu
 export function GadgetProgressBarGetEnabledImageLeft(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(0) }
 export function GadgetProgressBarGetEnabledImageRight(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
 export function GadgetProgressBarGetEnabledImageCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(2) }
-export function GadgetProgressBarGetEnabledImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(3) }
 export function GadgetProgressBarGetEnabledBarColor(g: GameWindow | null): number { return g!.winGetEnabledColor(4) }
 export function GadgetProgressBarGetEnabledBarBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(4) }
-export function GadgetProgressBarGetEnabledBarImageLeft(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(4) }
 export function GadgetProgressBarGetEnabledBarImageRight(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(5) }
 export function GadgetProgressBarGetEnabledBarImageCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(6) }
-export function GadgetProgressBarGetEnabledBarImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(7) }
 export function GadgetProgressBarSetDisabledColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(0, color) }
 export function GadgetProgressBarSetDisabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(0, color) }
 export function GadgetProgressBarSetDisabledImageLeft(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(0, image) }
@@ -92,13 +89,10 @@ export function GadgetProgressBarGetDisabledBorderColor(g: GameWindow | null): n
 export function GadgetProgressBarGetDisabledImageLeft(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(0) }
 export function GadgetProgressBarGetDisabledImageRight(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(1) }
 export function GadgetProgressBarGetDisabledImageCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(2) }
-export function GadgetProgressBarGetDisabledImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(3) }
 export function GadgetProgressBarGetDisabledBarColor(g: GameWindow | null): number { return g!.winGetDisabledColor(4) }
 export function GadgetProgressBarGetDisabledBarBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(4) }
-export function GadgetProgressBarGetDisabledBarImageLeft(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(4) }
 export function GadgetProgressBarGetDisabledBarImageRight(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(5) }
 export function GadgetProgressBarGetDisabledBarImageCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(6) }
-export function GadgetProgressBarGetDisabledBarImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(7) }
 export function GadgetProgressBarSetHiliteColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(0, color) }
 export function GadgetProgressBarSetHiliteBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(0, color) }
 export function GadgetProgressBarSetHiliteImageLeft(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(0, image) }
@@ -116,10 +110,7 @@ export function GadgetProgressBarGetHiliteBorderColor(g: GameWindow | null): num
 export function GadgetProgressBarGetHiliteImageLeft(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(0) }
 export function GadgetProgressBarGetHiliteImageRight(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }
 export function GadgetProgressBarGetHiliteImageCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(2) }
-export function GadgetProgressBarGetHiliteImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(3) }
 export function GadgetProgressBarGetHiliteBarColor(g: GameWindow | null): number { return g!.winGetHiliteColor(4) }
 export function GadgetProgressBarGetHiliteBarBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(4) }
-export function GadgetProgressBarGetHiliteBarImageLeft(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(4) }
 export function GadgetProgressBarGetHiliteBarImageRight(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(5) }
 export function GadgetProgressBarGetHiliteBarImageCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(6) }
-export function GadgetProgressBarGetHiliteBarImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(7) }

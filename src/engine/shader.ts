@@ -34,13 +34,8 @@ import {
   D3DTSS_COLORARG2, D3DTSS_COLOROP,
 } from './d3d8.ts'
 import { DX8Wrapper } from './all.ts'
-import { SORT_LEVEL_BIN1, SORT_LEVEL_BIN2, SORT_LEVEL_BIN3, SORT_LEVEL_NONE, W3DMATERIAL_USE_ALPHA, type W3dMaterial3Struct } from '../formats/w3d_file.ts'
+import { SORT_LEVEL_BIN1, SORT_LEVEL_BIN2, SORT_LEVEL_BIN3, SORT_LEVEL_NONE } from '../formats/w3d_file.ts'
 
-export const ShaderShiftConstants = {
-  SHIFT_DEPTHCOMPARE: 0, SHIFT_DEPTHMASK: 3, SHIFT_COLORMASK: 4, SHIFT_DSTBLEND: 5, SHIFT_FOG: 8, SHIFT_PRIGRADIENT: 10, SHIFT_SECGRADIENT: 13, SHIFT_SRCBLEND: 14,
-  SHIFT_TEXTURING: 16, SHIFT_NPATCHENABLE: 17, SHIFT_ALPHATEST: 18, SHIFT_CULLMODE: 19, SHIFT_POSTDETAILCOLORFUNC: 20, SHIFT_POSTDETAILALPHAFUNC: 24,
-} as const
-export type ShaderShiftConstants = (typeof ShaderShiftConstants)[keyof typeof ShaderShiftConstants]
 export const ShaderClass_AlphaTestType = { ALPHATEST_DISABLE: 0, ALPHATEST_ENABLE: 1, ALPHATEST_MAX: 2 } as const
 export type ShaderClass_AlphaTestType = (typeof ShaderClass_AlphaTestType)[keyof typeof ShaderClass_AlphaTestType]
 export const ShaderClass_DepthCompareType = {
@@ -60,8 +55,6 @@ export const ShaderClass_DetailColorFuncType = {
 export type ShaderClass_DetailColorFuncType = (typeof ShaderClass_DetailColorFuncType)[keyof typeof ShaderClass_DetailColorFuncType]
 export const ShaderClass_CullModeType = { CULL_MODE_DISABLE: 0, CULL_MODE_ENABLE: 1, CULL_MODE_MAX: 2 } as const
 export type ShaderClass_CullModeType = (typeof ShaderClass_CullModeType)[keyof typeof ShaderClass_CullModeType]
-export const ShaderClass_NPatchEnableType = { NPATCH_DISABLE: 0, NPATCH_ENABLE: 1, NPATCH_TYPE_MAX: 2 } as const
-export type ShaderClass_NPatchEnableType = (typeof ShaderClass_NPatchEnableType)[keyof typeof ShaderClass_NPatchEnableType]
 export const ShaderClass_DstBlendFuncType = {
   DSTBLEND_ZERO: 0, DSTBLEND_ONE: 1, DSTBLEND_SRC_COLOR: 2, DSTBLEND_ONE_MINUS_SRC_COLOR: 3, DSTBLEND_SRC_ALPHA: 4, DSTBLEND_ONE_MINUS_SRC_ALPHA: 5, DSTBLEND_MAX: 6,
 } as const
@@ -115,7 +108,6 @@ const MASK_PRIGRADIENT = 7 << 10
 const MASK_SECGRADIENT = 1 << 13
 const MASK_SRCBLEND = 3 << 14
 const MASK_TEXTURING = 1 << 16
-const MASK_NPATCHENABLE = 1 << 17
 const MASK_ALPHATEST = 1 << 18
 const MASK_CULLMODE = 1 << 19
 const MASK_POSTDETAILCOLORFUNC = 15 << 20
@@ -142,20 +134,12 @@ export class ShaderClass {
   static readonly _PresetOpaqueShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_ENABLE, SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_MODULATE))
   /** Texturing, zbuffer, primary gradient, additive blending */
   static readonly _PresetAdditiveShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ONE, GRADIENT_MODULATE))
-  /** Texturing, zbuffer, primary gradient, additive blending, bumpenvmap */
-  static readonly _PresetBumpenvmapShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ONE, GRADIENT_BUMPENVMAP, TEXTURING_ENABLE, ALPHATEST_DISABLE, DETAILCOLOR_ADD))
   /** Texturing, zbuffer, primary gradient, alpha blending */
   static readonly _PresetAlphaShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_MODULATE))
   /** Texturing, zbuffer, primary gradient, multiplicative blending */
   static readonly _PresetMultiplicativeShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ZERO, DSTBLEND_SRC_COLOR, GRADIENT_MODULATE))
   /** Texturing, no zbuffer reading/writing, no gradients, no blending, no fogging - mostly for opaque 2D objects. */
   static readonly _PresetOpaque2DShader = new ShaderClass(preset(PASS_ALWAYS, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE))
-  /** Texturing, default zbuffer reading, no zbuffer writing, no gradients, no blending, no fogging - mostly for opaque sprites */
-  static readonly _PresetOpaqueSpriteShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE))
-  /** Texturing, no zbuffer reading/writing, no gradients, additive blending, no fogging - mostly for additive 2D objects. */
-  static readonly _PresetAdditive2DShader = new ShaderClass(preset(PASS_ALWAYS, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ONE, GRADIENT_DISABLE))
-  /** Texturing, no zbuffer reading/writing, no gradients, alpha blending, no fogging - mostly for alpha-blended 2D objects. */
-  static readonly _PresetAlpha2DShader = new ShaderClass(preset(PASS_ALWAYS, DEPTH_WRITE_DISABLE, SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_DISABLE))
   /** Texturing, default zbuffer reading, no zbuffer writing, no gradients, additive blending, no fogging - mostly for use in additive sprite objects. */
   static readonly _PresetAdditiveSpriteShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ONE, GRADIENT_DISABLE))
   /** Texturing, default zbuffer reading, no zbuffer writing, no gradients, alpha blending, no fogging - mostly for use in alpha-blended sprite objects. */
@@ -166,20 +150,8 @@ export class ShaderClass {
   static readonly _PresetAdditiveSolidShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ONE, GRADIENT_MODULATE, TEXTURING_DISABLE))
   /** No texturing, default zbuffer reading, no zbuffer writing, primary gradient, alpha blending, no fogging - mostly for use in solid-colored alpha-blended objects. */
   static readonly _PresetAlphaSolidShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_MODULATE, TEXTURING_DISABLE))
-  /** Texturing, no zbuffer reading/writing, no gradients, no blending, alpha testing, no fogging - mostly for "pure" alpha-tested 2D objects. */
-  static readonly _PresetATest2DShader = new ShaderClass(preset(PASS_ALWAYS, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, TEXTURING_ENABLE, ALPHATEST_ENABLE))
   /** Texturing, default zbuffer reading and writing, no gradients, no blending, alpha testing, no fogging - mostly for "pure" alpha-tested sprite objects. */
   static readonly _PresetATestSpriteShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_ENABLE, SRCBLEND_ONE, DSTBLEND_ZERO, GRADIENT_DISABLE, TEXTURING_ENABLE, ALPHATEST_ENABLE))
-  /** Texturing, no zbuffer reading/writing, no gradients, alpha blending AND alpha testing, no fogging - mostly for alpha-tested and blended 2D objects. */
-  static readonly _PresetATestBlend2DShader = new ShaderClass(preset(PASS_ALWAYS, DEPTH_WRITE_DISABLE, SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_DISABLE, TEXTURING_ENABLE, ALPHATEST_ENABLE))
-  /** Texturing, default zbuffer reading and writing, no gradients, alpha blending AND alpha testing, no fogging - mostly for use in alpha-tested and blended sprite objects. */
-  static readonly _PresetATestBlendSpriteShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_ENABLE, SRCBLEND_SRC_ALPHA, DSTBLEND_ONE_MINUS_SRC_ALPHA, GRADIENT_DISABLE, TEXTURING_ENABLE, ALPHATEST_ENABLE))
-  /** Texturing, no zbuffer reading/writing, no gradients, screen blending, no fogging - mostly for screen-blended 2D objects. */
-  static readonly _PresetScreen2DShader = new ShaderClass(preset(PASS_ALWAYS, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ONE_MINUS_SRC_COLOR, GRADIENT_DISABLE))
-  /** Texturing, default zbuffer reading, no zbuffer writing, no gradients, screen blending, no fogging - mostly for use in screen-blended sprite objects. */
-  static readonly _PresetScreenSpriteShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ONE, DSTBLEND_ONE_MINUS_SRC_COLOR, GRADIENT_DISABLE))
-  /** Texturing, no zbuffer reading/writing, no gradients, multiplicative blending, no fogging - mostly for multiplicatively blended 2D objects. */
-  static readonly _PresetMultiplicative2DShader = new ShaderClass(preset(PASS_ALWAYS, DEPTH_WRITE_DISABLE, SRCBLEND_ZERO, DSTBLEND_SRC_COLOR, GRADIENT_DISABLE))
   /** Texturing, default zbuffer reading, no zbuffer writing, no gradients, multiplicative blending, no fogging - mostly for use in multiplicatively blended sprite objects. */
   static readonly _PresetMultiplicativeSpriteShader = new ShaderClass(preset(PASS_LEQUAL, DEPTH_WRITE_DISABLE, SRCBLEND_ZERO, DSTBLEND_SRC_COLOR, GRADIENT_DISABLE))
 
@@ -199,31 +171,12 @@ export class ShaderClass {
   }
   clone(): ShaderClass { return new ShaderClass(this.ShaderBits) }
   equals(s: ShaderClass): boolean { return this.ShaderBits === s.ShaderBits }
-  notEquals(s: ShaderClass): boolean { return this.ShaderBits !== s.ShaderBits }
-  Get_Bits(): number { return this.ShaderBits }
 
   Reset(): void {
     this.ShaderBits = SHADE_CNST(
       PASS_LEQUAL, DEPTH_WRITE_ENABLE, COLOR_WRITE_ENABLE, SRCBLEND_ONE, DSTBLEND_ZERO, FOG_DISABLE, GRADIENT_MODULATE, SECONDARY_GRADIENT_DISABLE, TEXTURING_DISABLE, ALPHATEST_DISABLE,
       CULL_MODE_ENABLE, DETAILCOLOR_DISABLE, DETAILALPHA_DISABLE,
     )
-  }
-
-  Uses_Alpha(): boolean {
-    // check if alpha test is enabled
-    if (this.Get_Alpha_Test() !== ALPHATEST_DISABLE) return true
-    const dst = this.Get_Dst_Blend_Func()
-    if (dst === DSTBLEND_SRC_ALPHA || dst === DSTBLEND_ONE_MINUS_SRC_ALPHA) return true
-    const src = this.Get_Src_Blend_Func()
-    return src === SRCBLEND_SRC_ALPHA || src === SRCBLEND_ONE_MINUS_SRC_ALPHA
-  }
-  Uses_Fog(): boolean { return this.Get_Fog_Func() !== FOG_DISABLE }
-  Uses_Primary_Gradient(): boolean { return this.Get_Primary_Gradient() !== GRADIENT_DISABLE }
-  Uses_Secondary_Gradient(): boolean { return this.Get_Secondary_Gradient() !== SECONDARY_GRADIENT_DISABLE }
-  Uses_Texture(): boolean { return this.Get_Texturing() !== TEXTURING_DISABLE }
-  Uses_Post_Detail_Texture(): boolean {
-    if (this.Get_Texturing() === TEXTURING_DISABLE) return false
-    return this.Get_Post_Detail_Color_Func() !== DETAILCOLOR_DISABLE || this.Get_Post_Detail_Alpha_Func() !== DETAILALPHA_DISABLE
   }
 
   Get_Depth_Compare(): number { return this.ShaderBits & MASK_DEPTHCOMPARE }
@@ -239,7 +192,6 @@ export class ShaderClass {
   Get_Secondary_Gradient(): number { return (this.ShaderBits & MASK_SECGRADIENT) >> 13 }
   Get_Src_Blend_Func(): number { return (this.ShaderBits & MASK_SRCBLEND) >> 14 }
   Get_Texturing(): number { return (this.ShaderBits & MASK_TEXTURING) >> 16 }
-  Get_NPatch_Enable(): number { return (this.ShaderBits & MASK_NPATCHENABLE) >> 17 }
 
   Set_Depth_Compare(x: number): void { this.ShaderBits = (this.ShaderBits & ~MASK_DEPTHCOMPARE) | x }
   Set_Depth_Mask(x: number): void { this.ShaderBits = (this.ShaderBits & ~MASK_DEPTHMASK) | (x << 3) }
@@ -254,15 +206,6 @@ export class ShaderClass {
   Set_Secondary_Gradient(x: number): void { this.ShaderBits = (this.ShaderBits & ~MASK_SECGRADIENT) | (x << 13) }
   Set_Src_Blend_Func(x: number): void { this.ShaderBits = (this.ShaderBits & ~MASK_SRCBLEND) | (x << 14) }
   Set_Texturing(x: number): void { this.ShaderBits = (this.ShaderBits & ~MASK_TEXTURING) | (x << 16) }
-  Set_NPatch_Enable(x: number): void { this.ShaderBits = (this.ShaderBits & ~MASK_NPATCHENABLE) | (x << 17) }
-
-  Init_From_Material3(mat3: W3dMaterial3Struct): void {
-    if (mat3.Attributes & W3DMATERIAL_USE_ALPHA) {
-      this.Set_Depth_Mask(DEPTH_WRITE_DISABLE)
-      this.Set_Dst_Blend_Func(DSTBLEND_ONE_MINUS_SRC_ALPHA)
-      this.Set_Src_Blend_Func(SRCBLEND_SRC_ALPHA)
-    }
-  }
 
   /** Enables the fog mode that fits the source and destination blends of this shader. Others get no fog. */
   Enable_Fog(_source: string | null): void {

@@ -22,9 +22,8 @@
 //   [ 0 ] is the background image for the whole control
 //   [ 1 ] is the selected button graphic
 import {
-  AudioEventRTS, G, GWS_HORZ_SLIDER, GWS_MOUSE_TRACK, GadgetGameMessage, type GameWindow, GameWindowMessage, INVERSE_CLOCK, type Image, KEY_STATE_DOWN, KEY_STATE_UP,
-  KeyDefType, NORMAL_CLOCK, NO_CLOCK, type Ref, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_CHECK_LIKE, WIN_STATUS_ON_MOUSE_DOWN, WIN_STATUS_RIGHT_CLICK,
-  WindowMsgHandledType, _PushButtonData, ref,
+  AudioEventRTS, G, GWS_HORZ_SLIDER, GWS_MOUSE_TRACK, GadgetGameMessage, type GameWindow, GameWindowMessage, INVERSE_CLOCK, type Image, KEY_STATE_DOWN, KEY_STATE_UP, KeyDefType,
+  NO_CLOCK, type Ref, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_CHECK_LIKE, WIN_STATUS_ON_MOUSE_DOWN, WIN_STATUS_RIGHT_CLICK, WindowMsgHandledType, _PushButtonData, ref,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -258,18 +257,6 @@ export function GadgetCheckLikeButtonSetVisualCheck(g: GameWindow | null, checke
   else instData.m_state &= ~WIN_STATE_SELECTED
 }
 
-export function GadgetCheckLikeButtonIsChecked(g: GameWindow | null): boolean {
-  // sanity
-  if (g === null) return false
-
-  // get instance data
-  const instData = g.winGetInstanceData()
-  if (instData === null) return false
-
-  // we just hold this "check like dual state thingie" using the selected state
-  return BitTest(instData.m_state, WIN_STATE_SELECTED)
-}
-
 export function GadgetButtonEnableCheckLike(g: GameWindow | null, makeCheckLike: boolean, initiallyChecked: boolean): void {
   // sanity
   if (g === null) return
@@ -327,18 +314,6 @@ export function GadgetButtonSetBorder(g: GameWindow | null, color: number, drawB
 
   pData.drawBorder = drawBorder
   pData.colorBorder = color
-}
-
-/** Set to draw a rectClock on the button. Darkens the progress */
-export function GadgetButtonDrawClock(g: GameWindow | null, percent: number, color: number): void {
-  if (g === null) return
-
-  const pData = getOrCreatePushButtonData(g)
-  if (pData === null) return
-
-  pData.drawClock = NORMAL_CLOCK
-  pData.percentClock = percent
-  pData.colorClock = color
 }
 
 /** Set to draw an inversed rectClock on the button. Darkens the remaining portion. */
@@ -426,10 +401,6 @@ export function GadgetButtonGetEnabledColor(g: GameWindow | null): number {
 
 export function GadgetButtonGetEnabledBorderColor(g: GameWindow | null): number {
   return g!.winGetEnabledBorderColor(0)
-}
-
-export function GadgetButtonGetEnabledSelectedImage(g: GameWindow | null): Image | null {
-  return g!.winGetEnabledImage(1)
 }
 
 export function GadgetButtonGetEnabledSelectedColor(g: GameWindow | null): number {
@@ -568,30 +539,6 @@ export function GadgetButtonGetRightHiliteImage(g: GameWindow | null): Image | n
   return g!.winGetHiliteImage(6)
 }
 
-export function GadgetButtonSetLeftHiliteSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetHiliteImage(1, image)
-}
-
-export function GadgetButtonSetMiddleHiliteSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetHiliteImage(3, image)
-}
-
-export function GadgetButtonSetRightHiliteSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetHiliteImage(4, image)
-}
-
-export function GadgetButtonSetLeftHiliteImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetHiliteImage(0, image)
-}
-
-export function GadgetButtonSetMiddleHiliteImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetHiliteImage(5, image)
-}
-
-export function GadgetButtonSetRightHiliteImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetHiliteImage(6, image)
-}
-
 export function GadgetButtonGetLeftDisabledSelectedImage(g: GameWindow | null): Image | null {
   return g!.winGetDisabledImage(1)
 }
@@ -616,30 +563,6 @@ export function GadgetButtonGetRightDisabledImage(g: GameWindow | null): Image |
   return g!.winGetDisabledImage(6)
 }
 
-export function GadgetButtonSetLeftDisabledSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetDisabledImage(1, image)
-}
-
-export function GadgetButtonSetMiddleDisabledSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetDisabledImage(3, image)
-}
-
-export function GadgetButtonSetRightDisabledSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetDisabledImage(4, image)
-}
-
-export function GadgetButtonSetLeftDisabledImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetDisabledImage(0, image)
-}
-
-export function GadgetButtonSetMiddleDisabledImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetDisabledImage(5, image)
-}
-
-export function GadgetButtonSetRightDisabledImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetDisabledImage(6, image)
-}
-
 export function GadgetButtonGetLeftEnabledSelectedImage(g: GameWindow | null): Image | null {
   return g!.winGetEnabledImage(1)
 }
@@ -662,28 +585,4 @@ export function GadgetButtonGetMiddleEnabledImage(g: GameWindow | null): Image |
 
 export function GadgetButtonGetRightEnabledImage(g: GameWindow | null): Image | null {
   return g!.winGetEnabledImage(6)
-}
-
-export function GadgetButtonSetLeftEnabledSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetEnabledImage(1, image)
-}
-
-export function GadgetButtonSetMiddleEnabledSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetEnabledImage(3, image)
-}
-
-export function GadgetButtonSetRightEnabledSelectedImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetEnabledImage(4, image)
-}
-
-export function GadgetButtonSetLeftEnabledImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetEnabledImage(0, image)
-}
-
-export function GadgetButtonSetMiddleEnabledImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetEnabledImage(5, image)
-}
-
-export function GadgetButtonSetRightEnabledImage(g: GameWindow | null, image: Image | null): void {
-  g!.winSetEnabledImage(6, image)
 }

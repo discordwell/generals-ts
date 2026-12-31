@@ -54,10 +54,6 @@ export class CompressionManager {
     return t !== COMPRESSION_NONE
   }
 
-  static getPreferredCompression(): CompressionType {
-    return COMPRESSION_REFPACK
-  }
-
   static getCompressionType(mem: Uint8Array | null, len: number): CompressionType {
     if (mem === null || len < 8) return COMPRESSION_NONE
 
@@ -68,12 +64,6 @@ export class CompressionManager {
     if (tag === 'EAH\0') return COMPRESSION_HUFF
     if (tag === 'EAR\0') return COMPRESSION_REFPACK
     return COMPRESSION_NONE
-  }
-
-  static getMaxCompressedSize(uncompressedLen: number, compType: CompressionType): number {
-    if (compType === COMPRESSION_NONE) return 0
-    if (compType !== COMPRESSION_REFPACK) throw notRefPack(compType)
-    return uncompressedLen + 8 // guessing here
   }
 
   static getUncompressedSize(mem: Uint8Array | null, len: number): number {

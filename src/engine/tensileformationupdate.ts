@@ -82,7 +82,6 @@ export class TensileFormationUpdate extends UpdateModule {
   m_inertia = new Coord3D()
   m_enabled: boolean
   m_linksInited = false
-  m_motionlessCounter = 0
   m_life = 0
   m_lowestSlideElevation = 255
   m_crackSound = new AudioEventRTS()

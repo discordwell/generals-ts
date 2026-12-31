@@ -21,11 +21,10 @@
 import {
   ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType,
   DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL,
-  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectID, ObjectShroudStatus,
-  ObjectStatusMaskType, ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType,
-  PointInsideArea2D_Coord3D_Coord3D_Int, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref,
-  Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, ShroudLevel, SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, Team,
-  ThingTemplate, type UnsignedInt, ValueOrThreat, Vector3, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr, sum3,
+  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
+  ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
+  REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, ShroudLevel,
+  SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr,
 } from './all.ts'
 
 export class FindPositionOptions {
@@ -684,7 +683,6 @@ export class CellAndObjectIntersection {
 
   getCell(): PartitionCell | null { return this.m_cell }
   getModule(): PartitionData | null { return this.m_module }
-  getPrevCoi(): CellAndObjectIntersection | null { return this.m_prevCoi }
   getNextCoi(): CellAndObjectIntersection | null { return this.m_nextCoi }
 
   friend_addToCellList(pListHead: Ref<CellAndObjectIntersection | null>): void {
@@ -1383,13 +1381,6 @@ export class PartitionData {
     return i
   }
 
-  getControllingPlayerIndex(): number {
-    const p = this.getObject()!.getControllingPlayer()
-    if (p) return p.getPlayerIndex()
-
-    throw new Error('ERROR_BUG')
-  }
-
   addPossibleCollisions(ctList: PartitionContactList): void {
     for (let i = 0; i < this.m_coiInUseCount; ++i) {
       const cell = this.m_coiArray[i]!.getCell()!
@@ -1417,9 +1408,7 @@ export class PartitionData {
 
   friend_getShroudednessPrevious(playerIndex: number): ObjectShroudStatus { return this.m_shroudednessPrevious[playerIndex]! }
 
-  friend_removeAllTouchedCells(): void { this.removeAllTouchedCells() }
   friend_updateCellsTouched(): void { this.updateCellsTouched() }
-  friend_getCoiInUseCount(): number { return this.m_coiInUseCount }
   friend_collidesWith(that: PartitionData, cinfo: CollideLocAndNormal | null): boolean { return this.collidesWith(that, cinfo) }
 
   friend_getDoneFlag(): number { return this.m_doneFlag }
@@ -1456,8 +1445,6 @@ const distVec = new Coord3D()
 const foundVec = new Coord3D()
 const closestVec = new Coord3D()
 const angleVec = new Coord3D()
-const behindDir = new Vector3()
-const behindVec = new Coord3D()
 const lineOfSightFrom = new Coord3D()
 const lineOfSightTo = new Coord3D()
 const iPos = new ICoord3D()
@@ -1562,20 +1549,6 @@ export class PartitionFilterRelationship extends PartitionFilter {
   }
 }
 
-/** Reject any objects that aren't on the specific team. */
-export class PartitionFilterAcceptOnTeam extends PartitionFilter {
-  m_team: Team | null
-
-  constructor(team: Team | null) {
-    super()
-    this.m_team = team
-  }
-
-  override allow(objOther: Object): boolean {
-    return objOther.getTeam() === this.m_team
-  }
-}
-
 /** Reject any objects that aren't on the specific squad. */
 export class PartitionFilterAcceptOnSquad extends PartitionFilter {
   m_squad: Squad | null
@@ -1661,41 +1634,6 @@ export class PartitionFilterPossibleToHijack extends PartitionFilter {
     if (!objOther || !this.m_obj) return false
 
     return G.TheActionManager!.canHijackVehicle(this.m_obj, objOther, this.m_commandSource)
-  }
-}
-
-/** Accept only the last object who attacked me. Very fast. */
-export class PartitionFilterLastAttackedBy extends PartitionFilter {
-  m_lastAttackedBy: ObjectID
-
-  constructor(obj: Object | null) {
-    super()
-    if (obj && obj.getBodyModule()) {
-      this.m_lastAttackedBy = obj.getBodyModule()!.getLastDamageInfo()!.in.m_sourceID
-    } else {
-      this.m_lastAttackedBy = ObjectID.INVALID_ID
-    }
-  }
-
-  override allow(other: Object): boolean {
-    return other.getID() === this.m_lastAttackedBy
-  }
-}
-
-/** Only objects that match the given masks are accepted. */
-export class PartitionFilterAcceptByObjectStatus extends PartitionFilter {
-  m_mustBeSet: ObjectStatusMaskType
-  m_mustBeClear: ObjectStatusMaskType
-
-  constructor(mustBeSet: ObjectStatusMaskType, mustBeClear: ObjectStatusMaskType) {
-    super()
-    this.m_mustBeSet = mustBeSet
-    this.m_mustBeClear = mustBeClear
-  }
-
-  override allow(objOther: Object): boolean {
-    const status = objOther.getStatusBits()
-    return status.testForAll(this.m_mustBeSet) && status.testForNone(this.m_mustBeClear)
   }
 }
 
@@ -1814,28 +1752,6 @@ export class PartitionFilterRejectByKindOf extends PartitionFilter {
 
   override allow(objOther: Object): boolean {
     return !objOther.isKindOfMulti(this.m_mustBeSet, this.m_mustBeClear)
-  }
-}
-
-/** Reject any objects "behind" the given object. This is a 3D check. */
-export class PartitionFilterRejectBehind extends PartitionFilter {
-  m_obj: Object | null
-
-  constructor(obj: Object | null) {
-    super()
-    this.m_obj = obj
-  }
-
-  override allow(other: Object): boolean {
-    const dir = this.m_obj!.getTransformMatrix()!.Get_X_Vector(behindDir)
-    dir.Normalize()
-
-    const v = behindVec
-    G.ThePartitionManager!.getVectorTo(this.m_obj, other, DistanceCalculationType.FROM_CENTER_3D, v)
-
-    const dot = sum3(dir.X, v.x, dir.Y, v.y, dir.Z, v.z)
-
-    return dot > 0
   }
 }
 
@@ -2000,26 +1916,6 @@ export class PartitionFilterRepulsor extends PartitionFilter {
     if (other.isKindOf(KindOfType.KINDOF_INERT)) return false
 
     return other.isAbleToAttack()
-  }
-}
-
-/**
- * Reject all objects outside of the irregularly shaped area defined by the set of points
- * passed in at creation. This is done using the even-odd rule against the points, assuming
- * that the area is closed.
- */
-export class PartitionFilterIrregularArea extends PartitionFilter {
-  m_area: Coord3D[] | null
-  m_numPointsInArea: number
-
-  constructor(area: Coord3D[] | null, numPointsInArea: number) {
-    super()
-    this.m_area = area
-    this.m_numPointsInArea = numPointsInArea
-  }
-
-  override allow(other: Object): boolean {
-    return PointInsideArea2D_Coord3D_Coord3D_Int(other.getPosition(), this.m_area, this.m_numPointsInArea)
   }
 }
 
@@ -3120,24 +3016,6 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     return iter
   }
-  isColliding(a: Object | null, b: Object | null): boolean {
-    //Make sure we have objects
-    if (!a || !b) {
-      return false
-    }
-
-    //Get both object's partition data
-    const ad = a.friend_getConstPartitionData()
-    const bd = b.friend_getConstPartitionData()
-
-    //Make sure we got it
-    if (!ad || !bd) {
-      return false
-    }
-
-    //See if the partition data collides.
-    return ad.friend_collidesWith(bd, null)
-  }
   geomCollidesWithGeom(pos1: Coord3D, geom1: GeometryInfo, angle1: number, pos2: Coord3D, geom2: GeometryInfo, angle2: number): boolean {
     thisInfo.set(pos1, geom1, angle1)
     thatInfo.set(pos2, geom2, angle2)
@@ -3215,7 +3093,6 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     return false
   }
   getCellSize(): number { return this.m_cellSize }
-  getCellSizeInv(): number { return this.m_cellSizeInv }
   /**
    * return true iff there is clear line-of-sight between the two positions.
    * this only takes terrain into account; it does not consider objects, units,

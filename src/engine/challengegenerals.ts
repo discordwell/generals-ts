@@ -50,11 +50,8 @@ export class GeneralPersona {
 
   isStartingEnabled(): boolean { return this.m_bStartsEnabled }
   getBioName(): string { return this.m_strBioName }
-  getBioDOB(): string { return this.m_strBioDOB }
-  getBioBirthplace(): string { return this.m_strBioBirthplace }
   getBioStrategy(): string { return this.m_strBioStrategy }
   getBioRank(): string { return this.m_strBioRank }
-  getBioClassNumber(): string { return this.m_strBioClassNumber }
   getBioBranch(): string { return this.m_strBioBranch }
   getBioPortraitSmall(): Image | null { return this.m_imageBioPortraitSmall }
   getBioPortraitLarge(): Image | null { return this.m_imageBioPortraitLarge }
@@ -67,7 +64,6 @@ export class GeneralPersona {
   getImageVictorious(): Image | null { return this.m_imageVictorious }
   getStringDefeated(): string { return this.m_strDefeated }
   getStringVictorious(): string { return this.m_strVictorious }
-  getSelectionSound(): string { return this.m_strSelectionSound }
   getRandomTauntSound(): string {
     switch (rand() % 3) { // don't care about distribution or exactly how random this is
       case 0: return this.m_strTauntSound1

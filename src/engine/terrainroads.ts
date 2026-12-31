@@ -16,7 +16,6 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: GameClient/TerrainRoads.h and GameClient/Terrain/TerrainRoads.cpp. The parse tables and the functions of one line by a script.
 
 import { BodyDamageType, BridgeTowerType, type FieldParse, INI, MAX_BRIDGE_BODY_FX, RGBColor, type Ref, SubsystemInterface, TheBodyDamageTypeNames, stricmp } from './all.ts'
@@ -108,7 +107,6 @@ export class TerrainRoadType {
 
   getName(): string { return this.m_name }
   getTexture(): string { return this.m_texture }
-  isBridge(): boolean { return this.m_isBridge }
   getID(): number { return this.m_id }
   getRoadWidth(): number { return this.m_roadWidth }
   getRoadWidthInTexture(): number { return this.m_roadWidthInTexture }
@@ -143,8 +141,6 @@ export class TerrainRoadType {
   friend_setRoadWidth(width: number): void { this.m_roadWidth = width }
   friend_setRoadWidthInTexture(width: number): void { this.m_roadWidthInTexture = width }
   friend_setBridgeScale(scale: number): void { this.m_bridgeScale = scale }
-  friend_setScaffoldObjectName(name: string): void { this.m_scaffoldObjectName = name }
-  friend_setScaffoldSupportObjectName(name: string): void { this.m_scaffoldSupportObjectName = name }
   friend_setBridgeModelName(name: string): void { this.m_bridgeModelName = name }
   friend_setBridgeModelNameDamaged(name: string): void { this.m_bridgeModelNameDamaged = name }
   friend_setBridgeModelNameReallyDamaged(name: string): void { this.m_bridgeModelNameReallyDamaged = name }
@@ -152,7 +148,6 @@ export class TerrainRoadType {
   friend_setTextureDamaged(texture: string): void { this.m_textureDamaged = texture }
   friend_setTextureReallyDamaged(texture: string): void { this.m_textureReallyDamaged = texture }
   friend_setTextureBroken(texture: string): void { this.m_textureBroken = texture }
-  friend_setTowerObjectName(tower: BridgeTowerType, name: string): void { this.m_towerObjectName[tower] = name }
   friend_setDamageToSoundString(state: BodyDamageType, s: string): void { this.m_damageToSoundString[state] = s }
   friend_setDamageToOCLString(state: BodyDamageType, index: number, s: string): void { this.m_damageToOCLString[state]![index] = s }
   friend_setDamageToFXString(state: BodyDamageType, index: number, s: string): void { this.m_damageToFXString[state]![index] = s }
@@ -295,14 +290,6 @@ export class TerrainRoadCollection extends SubsystemInterface {
     return null
   }
 
-  /** Search the roads AND bridge lists for the name */
-  findRoadOrBridge(name: string): TerrainRoadType | null {
-    const road = this.findRoad(name)
-
-    if (road) return road
-    else return this.findBridge(name)
-  }
-
   /** Allocate a new road, set the name, and link to the road list */
   newRoad(name: string): TerrainRoadType {
     const road = new TerrainRoadType()
@@ -387,7 +374,6 @@ export class TerrainRoadCollection extends SubsystemInterface {
   /** Return next road in list */
   nextRoad(road: TerrainRoadType): TerrainRoadType | null { return road.friend_getNext() }
 
-  firstBridge(): TerrainRoadType | null { return this.m_bridgeList }
   /** Return next bridge in list */
   nextBridge(bridge: TerrainRoadType): TerrainRoadType | null { return bridge.friend_getNext() }
 }

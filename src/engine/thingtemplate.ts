@@ -20,11 +20,11 @@
 
 import {
   AIUpdateModuleData, type ArmorSetFlags, ArmorTemplateSet, AudioEventRTS, BuildableStatus, BuildableStatusNames, BuildCompletionNames, BuildCompletionType, compareNoCase,
-  DynamicAudioEventRTS, type EditorSortingType, EditorSortingNames, type FieldParse, type FXList, G, GeometryInfo, GeometryType, Handicap_HandicapType, type Image, INI,
-  type INIFieldParseProc, INILoadType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_UPGRADE_CAMEO_UPGRADES, type ModuleData,
-  ModuleInterfaceType, ModuleParseMode, ModuleType, NameKeyGenerator, NameKeyType, Overridable, type Player, ProductionPrerequisite, RadarPriorityNames, RadarPriorityType, type Ref,
-  ref, ShadowType, SparseMatchFinder, SparseMatchFinderFlags_NoCopy, stricmp, TheShadowNames, ThingTemplateAudioType, toInt, translate_AsciiString, VeterancyLevel,
-  type WeaponSetFlags, WeaponTemplateSet, RTS,
+  DynamicAudioEventRTS, EditorSortingNames, type FieldParse, type FXList, G, GeometryInfo, GeometryType, Handicap_HandicapType, type Image, INI, type INIFieldParseProc,
+  INILoadType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_UPGRADE_CAMEO_UPGRADES, type ModuleData, ModuleInterfaceType,
+  ModuleParseMode, ModuleType, NameKeyGenerator, NameKeyType, Overridable, type Player, ProductionPrerequisite, RadarPriorityNames, RadarPriorityType, type Ref, ref, ShadowType,
+  SparseMatchFinder, SparseMatchFinderFlags_NoCopy, stricmp, TheShadowNames, ThingTemplateAudioType, toInt, translate_AsciiString, VeterancyLevel, type WeaponSetFlags,
+  WeaponTemplateSet, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -108,17 +108,8 @@ export class ModuleInfo {
     this.m_info.push(new ModuleInfo_Nugget(name, moduleTag, data, interfaceMask, inheritable, overrideableByLikeKind))
   }
 
-  /** See if the tag string is present in any of the module info entries here */
-  getNuggetWithTag(tag: string): ModuleInfo_Nugget | null {
-    for (const it of this.m_info) if (it.m_moduleTag === tag) return it
-
-    // no match
-    return null
-  }
-
   getCount(): number { return this.m_info.length }
   getNthName(i: number): string { return i >= 0 && i < this.m_info.length ? this.m_info[i]!.first : '' }
-  getNthTag(i: number): string { return i >= 0 && i < this.m_info.length ? this.m_info[i]!.m_moduleTag : '' }
   getNthData(i: number): ModuleData | null { return i >= 0 && i < this.m_info.length ? this.m_info[i]!.second : null }
 
   /** for use only by ThingTemplate::friend_getAIModuleInfo */
@@ -610,8 +601,6 @@ export class ThingTemplate extends Overridable {
   /** The same for a template and its overrides, and 0 for none. To convert an id back to a ThingTemplate, use ThingFactory::findByID(). */
   getTemplateID(): number { return this.m_templateID }
   getName(): string { return this.m_nameString }
-  getDisplayColor(): number { return this.m_displayColor }
-  getEditorSorting(): EditorSortingType { return this.m_editorSorting as EditorSortingType }
   isKindOf(t: KindOfType): boolean { return this.m_kindof.test(t) }
   isKindOfMulti(mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): boolean { return this.m_kindof.testSetAndClear(mustBeSet, mustBeClear) }
   isAnyKindOf(anyKindOf: KindOfMaskType): boolean { return this.m_kindof.anyIntersectionWith(anyKindOf) }
@@ -664,20 +653,12 @@ export class ThingTemplate extends Overridable {
   isEnterGuard(): boolean { return this.m_enterGuard }
   isHijackGuard(): boolean { return this.m_hijackGuard }
   getVoiceSelect(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceSelect) }
-  getVoiceGroupSelect(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceGroupSelect) }
   getVoiceMove(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceMove) }
   getVoiceAttack(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceAttack) }
-  getVoiceEnter(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceEnter) }
   getVoiceFear(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceFear) }
-  getVoiceSelectElite(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceSelectElite) }
   getVoiceCreated(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceCreated) }
-  getVoiceNearEnemy(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceNearEnemy) }
-  getVoiceTaskUnable(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceTaskUnable) }
   getVoiceTaskComplete(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceTaskComplete) }
-  getVoiceMeetEnemy(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceMeetEnemy) }
-  getVoiceGarrison(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceGarrison) }
   getVoiceDefect(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceDefect) }
-  getVoiceAttackSpecial(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceAttackSpecial) }
   getVoiceAttackAir(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceAttackAir) }
   getVoiceGuard(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_voiceGuard) }
   getSoundMoveStart(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundMoveStart) }
@@ -690,7 +671,6 @@ export class ThingTemplate extends Overridable {
   getSoundAmbientRubble(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundAmbientRubble) }
   getSoundStealthOn(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundStealthOn) }
   getSoundStealthOff(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundStealthOff) }
-  getSoundCreated(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundCreated) }
   getSoundOnDamaged(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundOnDamaged) }
   getSoundOnReallyDamaged(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundOnReallyDamaged) }
   getSoundEnter(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundEnter) }
@@ -699,7 +679,6 @@ export class ThingTemplate extends Overridable {
   getSoundPromotedElite(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundPromotedElite) }
   getSoundPromotedHero(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundPromotedHero) }
   getSoundFalling(): AudioEventRTS { return this.getAudio(ThingTemplateAudioType.TTAUDIO_soundFalling) }
-  hasSoundAmbient(): boolean { return this.hasAudio(ThingTemplateAudioType.TTAUDIO_soundAmbient) }
 
   getPerUnitSound(soundName: string): AudioEventRTS {
     if (soundName === '') return ThingTemplate.s_audioEventNoSound
@@ -744,7 +723,6 @@ export class ThingTemplate extends Overridable {
   friend_getCommandSetString(): string { return this.m_commandSetString }
   getBuildVariations(): string[] { return this.m_buildVariations }
   getAssetScale(): number { return this.m_assetScale }
-  getInstanceScaleFuzziness(): number { return this.m_instanceScaleFuzziness }
   getStructureRubbleHeight(): number { return this.m_structureRubbleHeight }
   /** NOTE: if you have a Thing, don't call this function; call Thing::getGeometryInfo instead, since geometry can now vary on a per-object basis. */
   getTemplateGeometryInfo(): GeometryInfo { return this.m_geometryInfo }
@@ -847,7 +825,6 @@ export class ThingTemplate extends Overridable {
   }
 
   setReskinnedFrom(tt: ThingTemplate | null): void { this.m_reskinnedFrom = tt }
-  isPrerequisite(): boolean { return this.m_isPrerequisite }
 
   findWeaponTemplateSet(t: WeaponSetFlags): WeaponTemplateSet | null {
     return this.m_weaponTemplateSetFinder.findBestInfo(this.m_weaponTemplateSets, t)
@@ -899,14 +876,11 @@ export class ThingTemplate extends Overridable {
   getCrushableLevel(): number { return this.m_crushableLevel }
   getCrusherLevel(): number { return this.m_crusherLevel }
   getUpgradeCameoName(n: number): string { return this.m_upgradeCameoUpgradeNames[n]! }
-  getWeaponTemplateSets(): WeaponTemplateSet[] { return this.m_weaponTemplateSets }
   getBuildCost(): number { return this.m_buildCost }
   getBuildTime(): number { return this.m_buildTime }
-  getAllPerUnitSounds(): Map<string, AudioEventRTS> { return this.m_perUnitSounds }
   /** Only a debug build looks at the names of the sounds. */
   validateAudio(): void {}
   getAudio(t: number): AudioEventRTS { return this.m_audioarray.m_audio[t]?.m_event ?? ThingTemplate.s_audioEventNoSound }
-  hasAudio(t: ThingTemplateAudioType): boolean { return this.m_audioarray.m_audio[t] !== null }
 
   static parseArmorTemplateSet(ini: INI, self: ThingTemplate): void {
     if (self.m_armorCopiedFromDefault) {

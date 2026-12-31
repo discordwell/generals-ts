@@ -23,8 +23,6 @@ import { ArchiveFile, type File, type FileInfo, File_access, G, RAMFile, Streami
 export class Win32BIGFile extends ArchiveFile {
   /** BIG file name. Nobody sets it, nor the path. */
   m_name: string = ''
-  /** BIG file path */
-  m_path: string = ''
 
   /** Open the specified file within the BIG file */
   openFile(filename: string | null, access: number = 0): File | null {
@@ -53,21 +51,10 @@ export class Win32BIGFile extends ArchiveFile {
     return localFile
   }
 
-  /** Close all file opened in this BIG file */
-  closeAllFiles(): void {}
-
   /** Returns the name of the BIG file */
   getName(): string {
     return this.m_name
   }
-
-  /** Returns full path and name of BIG file */
-  getPath(): string {
-    return this.m_path
-  }
-
-  /** Set this BIG file's search priority */
-  setSearchPriority(_new_priority: number): void {}
 
   /** Close this BIG file */
   close(): void {}

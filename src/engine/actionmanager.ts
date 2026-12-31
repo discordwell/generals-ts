@@ -418,14 +418,6 @@ export class ActionManager extends SubsystemInterface {
     return true
   }
 
-  canBribeUnit(obj: Object | null, objectToBribe: Object | null, commandSource: CommandSourceType): boolean {
-    return false
-  }
-
-  canCutBuildingPower(obj: Object | null, building: Object | null, commandSource: CommandSourceType): boolean {
-    return false
-  }
-
   canSnipeVehicle(obj: Object | null, objectToSnipe: Object | null, commandSource: CommandSourceType): boolean {
     if (obj === null || objectToSnipe === null) return false
     if (objectToSnipe.isEffectivelyDead()) return false
@@ -763,20 +755,6 @@ export class ActionManager extends SubsystemInterface {
     const weapon = obj.getWeaponInWeaponSlot(slot)
     if (!weapon) return false
     return true
-  }
-
-  canGarrison(obj: Object | null, target: Object | null, commandSource: CommandSourceType): boolean {
-    if (!(obj && target)) return false
-    if (!obj.isKindOf(KindOfType.KINDOF_INFANTRY) || obj.isKindOf(KindOfType.KINDOF_NO_GARRISON)) return false
-    if (!target.isKindOf(KindOfType.KINDOF_STRUCTURE)) return false
-    const objCMI = obj.getContain()
-    if (!objCMI) return false
-    const cmi = target.getContain()
-    if (cmi === null) return false
-    if (!cmi.isGarrisonable()) return false
-    if (obj.getControllingPlayer() === target.getControllingPlayer()) return cmi.isValidContainerFor(obj, true)
-    if (obj.getControllingPlayer()!.getRelationship(target.getTeam()) === Relationship.NEUTRAL) return cmi.getContainCount() === 0 && cmi.isValidContainerFor(obj, true)
-    return false
   }
 
   canPlayerGarrison(player: Player | null, target: Object | null, commandSource: CommandSourceType): boolean {

@@ -12,7 +12,7 @@ import {
   D3DDEVCAPS_DRAWPRIMITIVES2EX, D3DDEVCAPS_DRAWPRIMTLVERTEX, D3DDEVCAPS_EXECUTESYSTEMMEMORY, D3DDEVCAPS_EXECUTEVIDEOMEMORY, D3DDEVCAPS_HWRASTERIZATION,
   D3DDEVCAPS_HWTRANSFORMANDLIGHT, D3DDEVCAPS_PUREDEVICE, D3DDEVCAPS_TEXTUREVIDEOMEMORY, D3DDEVCAPS_TLVERTEXSYSTEMMEMORY, D3DDEVCAPS_TLVERTEXVIDEOMEMORY, D3DDEVTYPE_HAL,
   type D3DDISPLAYMODE, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DFILL_POINT, D3DFILL_SOLID, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4,
-  D3DFMT_A8R8G8B8, D3DFMT_D16, D3DFMT_D24S8, D3DFMT_D24X8, D3DFMT_INDEX32, D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_X1R5G5B5, D3DFMT_X4R4G4B4, D3DFMT_X8R8G8B8, D3DFOG_NONE, type D3DFORMAT,
+  D3DFMT_A8R8G8B8, D3DFMT_D16, D3DFMT_D24S8, D3DFMT_D24X8, D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_X1R5G5B5, D3DFMT_X4R4G4B4, D3DFMT_X8R8G8B8, D3DFOG_NONE, type D3DFORMAT,
   D3DFVFCAPS_PSIZE, D3DFVF_DIFFUSE, D3DFVF_NORMAL, D3DFVF_POSITION_MASK, D3DFVF_PSIZE, D3DFVF_RESERVED0, D3DFVF_SPECULAR, D3DFVF_XYZ, D3DFVF_XYZRHW, type D3DADAPTER_IDENTIFIER8,
   type D3DGAMMARAMP, D3DLIGHT8, D3DLIGHT_DIRECTIONAL, D3DLIGHT_POINT, D3DLIGHT_SPOT, type D3DMATRIX, D3DMATERIAL8, D3DMCS_COLOR1, D3DMCS_COLOR2, D3DMCS_MATERIAL, D3DPOINTER,
   type D3DPOOL, D3DPOOL_DEFAULT, D3DPOOL_SYSTEMMEM, D3DPS_VERSION, D3DPT_LINELIST, D3DPT_LINESTRIP, D3DPT_POINTLIST, D3DPT_TRIANGLEFAN, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP,
@@ -29,8 +29,8 @@ import {
   D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTSS_MAGFILTER, D3DTSS_MAXANISOTROPY, D3DTSS_MAXMIPLEVEL, D3DTSS_MINFILTER, D3DTSS_MIPFILTER, D3DTSS_MIPMAPLODBIAS,
   D3DTSS_RESULTARG, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTS_PROJECTION, D3DTS_TEXTURE0, D3DTS_VIEW, D3DTS_WORLD, D3DTTFF_PROJECTED, D3DUSAGE_DEPTHSTENCIL,
   D3DUSAGE_RENDERTARGET, D3DVIEWPORT8, D3DVS_VERSION, D3D_OK, DWtoF, FtoDW, type HRESULT, type IDirect3D8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8,
-  type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DSwapChain8, type IDirect3DTexture8, type IDirect3DVertexBuffer8,
-  type IDirect3DVolumeTexture8, type POINT, type RECT,
+  type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8, type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, type POINT,
+  type RECT,
 } from '../engine/d3d8.ts'
 import { formatInfo, knownFormat } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
@@ -116,7 +116,6 @@ class Direct3D8 implements IDirect3D8 {
     // No graphics card had textures with three bytes for a pixel, and SurfaceClass::DrawPixel cannot write into one.
     return depth || CheckFormat === D3DFMT_R8G8B8 || !knownFormat(CheckFormat) ? D3DERR_NOTAVAILABLE : D3D_OK
   }
-  CheckDeviceMultiSampleType(_Adapter: number, _DeviceType: number, _SurfaceFormat: D3DFORMAT, _Windowed: BOOL, MultiSampleType: number): HRESULT { return MultiSampleType ? D3DERR_NOTAVAILABLE : D3D_OK }
   CheckDepthStencilMatch(_Adapter: number, _DeviceType: number, _AdapterFormat: D3DFORMAT, RenderTargetFormat: D3DFORMAT, DepthStencilFormat: D3DFORMAT): HRESULT {
     return TARGETS.includes(RenderTargetFormat) && (DepthStencilFormat === D3DFMT_D16 || DepthStencilFormat === D3DFMT_D24S8 || DepthStencilFormat === D3DFMT_D24X8) ? D3D_OK : D3DERR_NOTAVAILABLE
   }
@@ -488,7 +487,6 @@ export class Device implements IDirect3DDevice8 {
   // ---- the device as such
 
   TestCooperativeLevel(): HRESULT { return this.lost || this.gl.isContextLost() ? D3DERR_DEVICELOST : this.reset ? D3DERR_DEVICENOTRESET : D3D_OK }
-  GetAvailableTextureMem(): number { return 512 << 20 }
   ResourceManagerDiscardBytes(_Bytes: number): HRESULT { return D3D_OK }
   GetDeviceCaps(pCaps: D3DCAPS8): HRESULT { return this.d3d.GetDeviceCaps(0, D3DDEVTYPE_HAL, pCaps) }
   GetDisplayMode(pMode: D3DDISPLAYMODE): HRESULT {
@@ -501,11 +499,6 @@ export class Device implements IDirect3DDevice8 {
     if (this.lost) return D3DERR_DEVICELOST
     this.setUp(pPresentationParameters)
     this.reset = false
-    return D3D_OK
-  }
-  CreateAdditionalSwapChain(_pPresentationParameters: D3DPRESENT_PARAMETERS, _pSwapChain: Ref<IDirect3DSwapChain8 | null>): HRESULT { return D3DERR_NOTAVAILABLE }
-  ValidateDevice(pNumPasses: Ref<number>): HRESULT {
-    pNumPasses.value = 1
     return D3D_OK
   }
 
@@ -540,13 +533,6 @@ export class Device implements IDirect3DDevice8 {
     this.gammaSent = false
   }
   private gammaSent = false
-  GetGammaRamp(pRamp: D3DGAMMARAMP): void {
-    for (let i = 0; i < 256; i++) {
-      pRamp.red[i] = (this.gammaRamp?.[4 * i] ?? i) * 257
-      pRamp.green[i] = (this.gammaRamp?.[4 * i + 1] ?? i) * 257
-      pRamp.blue[i] = (this.gammaRamp?.[4 * i + 2] ?? i) * 257
-    }
-  }
 
   /** Shows the picture with each colour looked up in the ramp, as the screen's own ramp did it. */
   private showThrough(ramp: Uint8Array): void {
@@ -634,10 +620,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   CreateIndexBuffer(Length: number, Usage: number, Format: D3DFORMAT, Pool: D3DPOOL, ppIndexBuffer: Ref<IDirect3DIndexBuffer8 | null>): HRESULT {
     return this.made(ppIndexBuffer, () => new IndexBuffer(this.card, Length, Usage, Format, Pool))
   }
-  CreateRenderTarget(Width: number, Height: number, Format: D3DFORMAT, _MultiSample: number, _Lockable: BOOL, ppSurface: Ref<IDirect3DSurface8 | null>): HRESULT {
-    return TARGETS.includes(Format) ? this.made(ppSurface, () => this.makeTarget(Width, Height, Format)) : D3DERR_NOTAVAILABLE
-  }
-  CreateDepthStencilSurface(Width: number, Height: number, Format: D3DFORMAT, _MultiSample: number, ppSurface: Ref<IDirect3DSurface8 | null>): HRESULT { return this.made(ppSurface, () => this.makeDepth(Width, Height, Format)) }
   CreateImageSurface(Width: number, Height: number, Format: D3DFORMAT, ppSurface: Ref<IDirect3DSurface8 | null>): HRESULT {
     return this.made(ppSurface, () => new Surface(this.card, null, 0, 0, Width, Height, 1, Format, 0, D3DPOOL_SYSTEMMEM))
   }
@@ -672,23 +654,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     return D3D_OK
   }
 
-  UpdateTexture(pSourceTexture: IDirect3DBaseTexture8, pDestinationTexture: IDirect3DBaseTexture8): HRESULT {
-    const from = pSourceTexture as Texture, to = pDestinationTexture as Texture
-    if (from.format !== to.format || from.kind !== to.kind) return D3DERR_INVALIDCALL
-    // The destination can lack the largest levels.
-    const skip = from.levels - to.levels
-    for (let face = 0; face < to.faces; face++) {
-      for (let level = 0; level < to.levels; level++) {
-        const a = from.surfaces[face * from.levels + level + skip]!, b = to.surfaces[face * to.levels + level]!
-        if (a.width !== b.width || a.height !== b.height) return D3DERR_INVALIDCALL
-        b.drawn = false
-        b.bytes().u8.set(a.bytes().u8)
-        b.touch(0, 0, b.width, b.height)
-      }
-    }
-    return D3D_OK
-  }
-
   GetFrontBuffer(pDestSurface: IDirect3DSurface8): HRESULT {
     const to = pDestSurface as Surface, from = this.backBuffer
     if (to.format !== D3DFMT_A8R8G8B8) return D3DERR_INVALIDCALL
@@ -701,7 +666,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
 
   // ---- where it draws
 
-  GetBackBuffer(_BackBuffer: number, _Type: number, ppBackBuffer: Ref<IDirect3DSurface8 | null>): HRESULT { return this.lend(this.backBuffer, ppBackBuffer) }
   GetRenderTarget(ppRenderTarget: Ref<IDirect3DSurface8 | null>): HRESULT { return this.lend(this.target, ppRenderTarget) }
   GetDepthStencilSurface(ppZStencilSurface: Ref<IDirect3DSurface8 | null>): HRESULT { return this.depth ? this.lend(this.depth, ppZStencilSurface) : D3DERR_INVALIDCALL }
   private lend(surface: Surface, pp: Ref<IDirect3DSurface8 | null>): HRESULT {
@@ -732,10 +696,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     if (pViewport.X + pViewport.Width > target.width || pViewport.Y + pViewport.Height > target.height) return D3DERR_INVALIDCALL
     Object.assign(viewport, pViewport)
     this.dirty |= DIRTY_VIEWPORT
-    return D3D_OK
-  }
-  GetViewport(pViewport: D3DVIEWPORT8): HRESULT {
-    Object.assign(pViewport, this.viewport)
     return D3D_OK
   }
 
@@ -847,10 +807,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.versions[MATERIAL]!++
     return D3D_OK
   }
-  GetMaterial(pMaterial: D3DMATERIAL8): HRESULT {
-    pMaterial.set(this.material)
-    return D3D_OK
-  }
   private light(index: number): { light: D3DLIGHT8; on: boolean } {
     while (this.lights.length <= index) {
       const light = new D3DLIGHT8()
@@ -868,10 +824,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.versions[LIGHT]!++
     return D3D_OK
   }
-  GetLight(Index: number, pLight: D3DLIGHT8): HRESULT {
-    pLight.set(this.light(Index).light)
-    return D3D_OK
-  }
   LightEnable(Index: number, Enable: BOOL): HRESULT {
     const entry = this.light(Index), on = !!Enable
     if (entry.on !== on) {
@@ -881,12 +833,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     }
     return D3D_OK
   }
-  GetLightEnable(Index: number, pEnable: Ref<BOOL>): HRESULT {
-    pEnable.value = this.light(Index).on
-    return D3D_OK
-  }
-  /** The capabilities say that there are none. */
-  SetClipPlane(_Index: number, _pPlane: ArrayLike<number>): HRESULT { return D3D_OK }
 
   SetRenderState(State: number, Value: number): HRESULT {
     Value = Value >>> 0
@@ -912,12 +858,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     if (texture?.kind !== old?.kind) this.dirty |= DIRTY_KEY
     return D3D_OK
   }
-  GetTexture(Stage: number, ppTexture: Ref<IDirect3DBaseTexture8 | null>): HRESULT {
-    const texture = this.textures[Stage] ?? null
-    texture?.AddRef()
-    ppTexture.value = texture
-    return D3D_OK
-  }
   SetTextureStageState(Stage: number, Type: number, Value: number): HRESULT {
     if (Stage >= STAGES) return D3D_OK
     const at = 32 * Stage + Type
@@ -934,15 +874,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     else this.dirty |= DIRTY_KEY
     return D3D_OK
   }
-  GetTextureStageState(Stage: number, Type: number, pValue: Ref<number>): HRESULT {
-    pValue.value = this.tss[32 * Stage + Type] ?? 0
-    return D3D_OK
-  }
-  SetPaletteEntries(_PaletteNumber: number, pEntries: Uint32Array): HRESULT {
-    this.card.palette = pEntries.slice(0, 256)
-    return D3D_OK
-  }
-  SetCurrentTexturePalette(_PaletteNumber: number): HRESULT { return D3D_OK }
 
   // ---- shaders and buffers
 
@@ -972,10 +903,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     }
     this.shader = shader
     this.dirty |= DIRTY_KEY | DIRTY_LAYOUT
-    return D3D_OK
-  }
-  GetVertexShader(pHandle: Ref<number>): HRESULT {
-    pHandle.value = this.shader.handle
     return D3D_OK
   }
   DeleteVertexShader(Handle: number): HRESULT {
@@ -1045,12 +972,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.baseVertex = BaseVertexIndex
     return D3D_OK
   }
-  GetIndices(ppIndexData: Ref<IDirect3DIndexBuffer8 | null>, pBaseVertexIndex: Ref<number>): HRESULT {
-    this.indices?.AddRef()
-    ppIndexData.value = this.indices
-    pBaseVertexIndex.value = this.baseVertex
-    return D3D_OK
-  }
 
   // ---- drawing
 
@@ -1100,27 +1021,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.point(null, 0, count)
     if (this.outlined(PrimitiveType)) this.drawOutline()
     else this.gl.drawArrays(this.mode(PrimitiveType), 0, count)
-    this.count(PrimitiveType, PrimitiveCount)
-    return D3D_OK
-  }
-
-  DrawIndexedPrimitiveUP(PrimitiveType: number, MinVertexIndex: number, NumVertexIndices: number, PrimitiveCount: number, pIndexData: D3DPOINTER, IndexDataFormat: D3DFORMAT, pVertexStreamZeroData: D3DPOINTER, VertexStreamZeroStride: number): HRESULT {
-    if (!PrimitiveCount) return D3D_OK
-    const { gl } = this
-    this.given(VertexStreamZeroStride)
-    this.prepare(PrimitiveType)
-    const wide = IndexDataFormat === D3DFMT_INDEX32, size = wide ? 4 : 2, count = vertices(PrimitiveType, PrimitiveCount)
-    this.vertexStream.put(pVertexStreamZeroData.u8, pVertexStreamZeroData.offset, (MinVertexIndex + NumVertexIndices) * VertexStreamZeroStride)
-    if (this.outlined(PrimitiveType)) {
-      this.outline(PrimitiveType, PrimitiveCount, wide ? pIndexData.u32 : pIndexData.u16, pIndexData.offset / size)
-      this.point(null, 0, 0)
-      this.drawOutline()
-    } else {
-      this.indexStream.put(pIndexData.u8, pIndexData.offset, count * size)
-      this.point(null, 0, 0)
-      this.useIndices(this.indexStream.name!)
-      gl.drawElements(this.mode(PrimitiveType), count, wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0)
-    }
     this.count(PrimitiveType, PrimitiveCount)
     return D3D_OK
   }

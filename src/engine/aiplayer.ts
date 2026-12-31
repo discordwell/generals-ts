@@ -18,7 +18,15 @@
 
 // Translated to TypeScript and changed: AIPlayer.h and AIPlayer.cpp.
 
-import { AIPlayer_MAX_STRUCTURES_TO_REPAIR, AllowPlayerRelationship, BodyDamageType, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CommandSourceType, Coord2D, Coord3D, Dict, DistanceCalculationType, DLINK_ITERATOR, DozerTask, format, G, GameDifficulty, GameLogicRandomValue, GuardMode, INVALID_SKILLSET_SELECTION, KEYNAME, KINDOFMASK_NONE, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterInsignificantBuildings, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByKindOf, PartitionFilterRejectByObjectStatus, PATHFIND_CELL_SIZE_F, Player, REAL_TO_INT, REAL_TO_INT_CEIL, RebuildHoleBehavior, type Ref, ref, refTo, Region2D, Region3D, Relationship, RTS, Snapshot, SpecialPowerTemplate, SpecialPowerType, sqr, StaticNameKey, SupplyWarehouseDockUpdate, Team, TEAM_ID_INVALID, TeamPrototype, TheKey_objectInitialHealth, TheKey_objectName, TheKey_objectScriptAttachment, TheKey_objectUnsellable, ThingTemplate, TSkillSet, UpgradeType, Waypoint, Xfer, XferMode, XferType } from './all.ts'
+import {
+  AIPlayer_MAX_STRUCTURES_TO_REPAIR, AllowPlayerRelationship, BodyDamageType, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CommandSourceType, Coord2D, Coord3D, Dict,
+  DistanceCalculationType, DozerTask, format, G, GameDifficulty, GameLogicRandomValue, GuardMode, INVALID_SKILLSET_SELECTION, KEYNAME, KINDOFMASK_NONE, KindOfType, LegalBuildCode,
+  LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterAlive,
+  PartitionFilterInsignificantBuildings, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByKindOf,
+  PartitionFilterRejectByObjectStatus, PATHFIND_CELL_SIZE_F, Player, REAL_TO_INT, REAL_TO_INT_CEIL, RebuildHoleBehavior, type Ref, ref, refTo, Region2D, Region3D, Relationship,
+  RTS, Snapshot, SpecialPowerTemplate, SpecialPowerType, sqr, StaticNameKey, SupplyWarehouseDockUpdate, Team, TEAM_ID_INVALID, TeamPrototype, TheKey_objectInitialHealth,
+  TheKey_objectName, TheKey_objectScriptAttachment, TheKey_objectUnsellable, ThingTemplate, TSkillSet, UpgradeType, Waypoint, Xfer, XferMode, XferType,
+} from './all.ts'
 
 const fround = Math.fround
 const { INVALID_ID } = ObjectID
@@ -101,7 +109,6 @@ export class TeamInQueue extends Snapshot {
   m_priorityBuild: boolean = false
   /** the team that units built by the m_workOrders go into */
   m_team: Team | null = null
-  m_nextTeamInQueue: TeamInQueue | null = null
   /** Frame we started building. */
   m_frameStarted: number = 0
   /** Has it been sent to it's start location? */
@@ -124,7 +131,6 @@ export class TeamInQueue extends Snapshot {
     super.destroy()
   }
 
-  dlink_prev_TeamBuildQueue(): TeamInQueue | null { return this.m_dlink_TeamBuildQueue.m_prev }
   dlink_next_TeamBuildQueue(): TeamInQueue | null { return this.m_dlink_TeamBuildQueue.m_next }
   dlink_swapLinks_TeamBuildQueue(): void {
     const originalNext = this.m_dlink_TeamBuildQueue.m_next
@@ -147,7 +153,6 @@ export class TeamInQueue extends Snapshot {
     this.m_dlink_TeamBuildQueue.m_next = null
   }
 
-  dlink_prev_TeamReadyQueue(): TeamInQueue | null { return this.m_dlink_TeamReadyQueue.m_prev }
   dlink_next_TeamReadyQueue(): TeamInQueue | null { return this.m_dlink_TeamReadyQueue.m_next }
   dlink_swapLinks_TeamReadyQueue(): void {
     const originalNext = this.m_dlink_TeamReadyQueue.m_next
@@ -294,9 +299,6 @@ export class TeamInQueue extends Snapshot {
       this.m_team = null
     }
   }
-
-  /** Stops building new units, just finishes current. */
-  stopQueueing(): void { this.m_stopQueueing = true }
 }
 
 export class TeamInQueue_DLINK_TeamBuildQueue {
@@ -2848,7 +2850,6 @@ export class AIPlayer extends Snapshot {
     }
   }
 
-  iterate_TeamBuildQueue(): DLINK_ITERATOR<TeamInQueue> { return new DLINK_ITERATOR<TeamInQueue>(this.m_dlinkhead_TeamBuildQueue.m_head, TeamInQueue.prototype.dlink_next_TeamBuildQueue) }
   getFirstItemIn_TeamBuildQueue(): TeamInQueue | null { return this.m_dlinkhead_TeamBuildQueue.m_head }
   isInList_TeamBuildQueue(o: TeamInQueue): boolean { return o.dlink_isInList_TeamBuildQueue(this.m_dlinkhead_TeamBuildQueue) }
   prependTo_TeamBuildQueue(o: TeamInQueue): void { if (!this.isInList_TeamBuildQueue(o)) o.dlink_prependTo_TeamBuildQueue(this.m_dlinkhead_TeamBuildQueue) }
@@ -2872,7 +2873,6 @@ export class AIPlayer extends Snapshot {
     this.m_dlinkhead_TeamBuildQueue.m_head = prev
   }
 
-  iterate_TeamReadyQueue(): DLINK_ITERATOR<TeamInQueue> { return new DLINK_ITERATOR<TeamInQueue>(this.m_dlinkhead_TeamReadyQueue.m_head, TeamInQueue.prototype.dlink_next_TeamReadyQueue) }
   getFirstItemIn_TeamReadyQueue(): TeamInQueue | null { return this.m_dlinkhead_TeamReadyQueue.m_head }
   isInList_TeamReadyQueue(o: TeamInQueue): boolean { return o.dlink_isInList_TeamReadyQueue(this.m_dlinkhead_TeamReadyQueue) }
   prependTo_TeamReadyQueue(o: TeamInQueue): void { if (!this.isInList_TeamReadyQueue(o)) o.dlink_prependTo_TeamReadyQueue(this.m_dlinkhead_TeamReadyQueue) }

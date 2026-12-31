@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: hanim.cpp and hanim.h. References are not counted: Add_Ref and Release_Ref are left out, and Get_... is the same as Peek_...
 
-import type { HTreeClass } from './htree.ts'
 import type { Matrix3D } from './matrix3d.ts'
 import type { Quaternion } from './quat.ts'
 import type { Vector3 } from './vector3.ts'
@@ -26,15 +25,8 @@ import { WWMath, WWMATH_EPSILON } from './wwmath.ts'
 
 const fround = Math.fround
 
-export const EMBEDDED_SOUND_BONE_INDEX_NOT_SET = -1
-
 /** An animation of the bones of one HTree. */
 export abstract class HAnimClass {
-  static readonly CLASSID_UNKNOWNANIM = 0xffffffff
-  static readonly CLASSID_HRAWANIM = 0
-  static readonly CLASSID_LASTANIM = 0x0000ffff
-
-  EmbeddedSoundBoneIndex = EMBEDDED_SOUND_BONE_INDEX_NOT_SET
 
   abstract Get_Name(): string
   abstract Get_HName(): string
@@ -54,43 +46,12 @@ export abstract class HAnimClass {
   Has_Z_Translation(_pividx: number): boolean { return true }
   Has_Rotation(_pividx: number): boolean { return true }
   Has_Visibility(_pividx: number): boolean { return true }
-  Class_ID(): number { return HAnimClass.CLASSID_UNKNOWNANIM }
 
-  // Animated sound-triggering support
-  Has_Embedded_Sounds(): boolean { return this.EmbeddedSoundBoneIndex >= 0 }
-  Set_Embedded_Sound_Bone_Index(bone: number): void { this.EmbeddedSoundBoneIndex = bone }
-  Get_Embedded_Sound_Bone_Index(): number { return this.EmbeddedSoundBoneIndex }
 }
 
 /** A weight for each bone. The C++ inherits from a vector of floats: that is `Vector`. */
 export class PivotMapClass {
   Vector: number[] = []
-  As_Named_Pivot_Map(): NamedPivotMapClass | null { return null }
-}
-
-/** Weights for bones by their names, known before there is an HTree. */
-export class NamedPivotMapClass extends PivotMapClass {
-  private readonly WeightInfo: { Name: string; Weight: number }[] = []
-
-  override As_Named_Pivot_Map(): NamedPivotMapClass { return this }
-
-  /** add a name & weight to the arrays */
-  Add(Name: string, Weight: number): void {
-    this.WeightInfo.push({ Name, Weight })
-  }
-
-  /** configure the base pivot map using the specified tree */
-  Update_Pivot_Map(Tree: HTreeClass): void {
-    // first, reset all weights to 1 (the default)
-    this.Vector = new Array<number>(Tree.Num_Pivots()).fill(1)
-    // for each named pivot, find the correct index and set the weight if the indicated bone is present
-    // note: there is no check for redundant names
-    let count = this.WeightInfo.length
-    while (count--) {
-      const actualPivot = Tree.Get_Bone_Index(this.WeightInfo[count]!.Name)
-      if (actualPivot !== -1) this.Vector[actualPivot] = this.WeightInfo[count]!.Weight
-    }
-  }
 }
 
 export class HAnimComboDataClass {
@@ -123,16 +84,11 @@ export class HAnimComboDataClass {
     this.Copy(null)
   }
   Set_HAnim(motion: HAnimClass | null): void { this.HAnim = motion }
-  Give_HAnim(motion: HAnimClass | null): void { this.HAnim = motion }
   Set_Frame(frame: number): void { this.PrevFrame = this.Frame; this.Frame = frame }
-  Set_Prev_Frame(frame: number): void { this.PrevFrame = frame }
   Set_Weight(weight: number): void { this.Weight = weight }
-  Set_Pivot_Map(map: PivotMapClass | null): void { this.PivotMap = map }
 
   Peek_HAnim(): HAnimClass | null { return this.HAnim }
-  Get_HAnim(): HAnimClass | null { return this.HAnim }
   Get_Frame(): number { return this.Frame }
-  Get_Prev_Frame(): number { return this.PrevFrame }
   Get_Weight(): number { return this.Weight }
   Peek_Pivot_Map(): PivotMapClass | null { return this.PivotMap }
   Get_Pivot_Map(): PivotMapClass | null { return this.PivotMap }
@@ -218,18 +174,9 @@ export class HAnimComboClass {
   Peek_Motion(index: number): HAnimClass | null { return this.HAnimComboData[index]!.Peek_HAnim() }
   Set_Frame(index: number, frame: number): void { this.HAnimComboData[index]!.Set_Frame(frame) }
   Get_Frame(index: number): number { return this.HAnimComboData[index]!.Get_Frame() }
-  Set_Prev_Frame(index: number, frame: number): void { this.HAnimComboData[index]!.Set_Prev_Frame(frame) }
-  Get_Prev_Frame(index: number): number { return this.HAnimComboData[index]!.Get_Prev_Frame() }
   Set_Weight(index: number, weight: number): void { this.HAnimComboData[index]!.Set_Weight(weight) }
   Get_Weight(index: number): number { return this.HAnimComboData[index]!.Get_Weight() }
-  Set_Pivot_Weight_Map(index: number, map: PivotMapClass | null): void { this.HAnimComboData[index]!.Set_Pivot_Map(map) }
   Get_Pivot_Weight_Map(index: number): PivotMapClass | null { return this.HAnimComboData[index]!.Get_Pivot_Map() }
   Peek_Pivot_Weight_Map(index: number): PivotMapClass | null { return this.HAnimComboData[index]!.Peek_Pivot_Map() }
-  Append_Anim_Combo_Data(Data: HAnimComboDataClass): void { this.HAnimComboData.push(Data) }
-  /** DynamicVectorClass::Delete: the first that is the same. */
-  Remove_Anim_Combo_Data(Data: HAnimComboDataClass): void {
-    const at = this.HAnimComboData.indexOf(Data)
-    if (at >= 0) this.HAnimComboData.splice(at, 1)
-  }
   Peek_Anim_Combo_Data(index: number): HAnimComboDataClass { return this.HAnimComboData[index]! }
 }

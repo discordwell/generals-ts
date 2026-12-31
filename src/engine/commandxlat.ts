@@ -674,7 +674,6 @@ function issueObjectCommand(command: GameMessage_Type, hint: GameMessage_Type, o
 }
 
 export class CommandTranslator extends GameMessageTranslator {
-  m_objective: number = 0
   /** is there a currently selected "team"? */
   m_teamExists: boolean = false
   // these are for determining if a drag occurred or it wasjust a sloppy click

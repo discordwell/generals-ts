@@ -30,14 +30,6 @@ const key_centerUpdate = new StaticNameKey('SupplyCenterDockUpdate')
 
 const distanceSquared = ref(0)
 
-function erase(list: ObjectID[], targetID: ObjectID): void {
-  let iterator = 0
-  while (iterator !== list.length) {
-    if (targetID === list[iterator]) list.splice(iterator, 1)
-    else iterator++
-  }
-}
-
 /** A good score is a very small number. */
 function computeRelativeCost(queryObject: Object | null, destObject: Object | null, pureDistanceSquared: Ref<number> | null): number {
   if (queryObject === null || destObject === null) return FLT_MAX
@@ -74,25 +66,11 @@ export class ResourceGatheringManager extends Snapshot {
     this.m_supplyCenters.push(newCenter.getID())
   }
 
-  /** Lost a supply center */
-  removeSupplyCenter(oldCenter: Object | null): void {
-    if (oldCenter === null) return
-
-    erase(this.m_supplyCenters, oldCenter.getID())
-  }
-
   /** Warehouse created, or this is starrt of game recording */
   addSupplyWarehouse(newWarehouse: Object | null): void {
     if (newWarehouse === null) return
 
     this.m_supplyWarehouses.push(newWarehouse.getID())
-  }
-
-  /** Warehouse that doesn't replinish has run out of Supply */
-  removeSupplyWarehouse(oldWarehouse: Object | null): void {
-    if (oldWarehouse === null) return
-
-    erase(this.m_supplyWarehouses, oldWarehouse.getID())
   }
 
   /** What Warehouse should this truck go to? */

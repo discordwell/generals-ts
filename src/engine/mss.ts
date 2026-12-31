@@ -24,9 +24,7 @@ export const M3D_NOERR = 0
 export const WAVE_FORMAT_PCM = 1
 export const WAVE_FORMAT_IMA_ADPCM = 0x11
 
-export const DP_ASI_DECODER = 0
 export const DP_FILTER = 1
-export const DP_MERGE = 2
 
 export const AIL_3D_2_SPEAKER = 0
 export const AIL_3D_HEADPHONE = 1

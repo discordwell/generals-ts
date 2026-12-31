@@ -91,12 +91,6 @@ export abstract class ArchiveFileSystem extends SubsystemInterface {
 
   /** Create new or return existing Archive file from file name */
   abstract openArchiveFile(filename: string | null): ArchiveFile | null
-  /** Close the one specified big file. */
-  abstract closeArchiveFile(filename: string | null): void
-  /** Close all Archivefiles currently open */
-  abstract closeAllArchiveFiles(): void
-  /** Close all files associated with ArchiveFiles */
-  abstract closeAllFiles(): void
   abstract loadBigFilesFromDirectory(dir: string, fileMask: string, overwrite?: boolean): boolean
 
   /** load the archive file's header information and apply it to the global archive directory tree. */

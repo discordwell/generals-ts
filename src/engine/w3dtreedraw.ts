@@ -83,9 +83,6 @@ export class W3DTreeDrawModuleData extends ModuleData {
     ModuleData.buildFieldParse(p)
     p.add(dataFieldParse)
   }
-
-  // ugh, hack
-  override getAsW3DTreeDrawModuleData(): W3DTreeDrawModuleData | null { return this }
 }
 
 /** W3D tree draw: hands the tree over to the ground, which draws all of them. */

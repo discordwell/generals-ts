@@ -22,11 +22,11 @@
 // ParticleSystemManagerDummy is the reference's: a game without a screen has the templates and never a system.
 
 import {
-  ACos, Coord2D, Coord3D, Cos, DEFAULT_VOLUME_PARTICLE_DEPTH, type Drawable, DrawableID, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, G,
-  GameClientRandomValue, GameClientRandomValueReal, GameClientRandomVariable, INI, INILoadType, INT_TO_REAL, MAX_KEYFRAMES, Matrix3D, OPTIMUM_VOLUME_PARTICLE_DEPTH, type Object,
-  ObjectID, ObjectShroudStatus, PI, ParticlePriorityNames, ParticlePriorityType, ParticleShaderTypeNames, ParticleSystemID, ParticleSystemInfo_EmissionVelocityType,
-  ParticleSystemInfo_EmissionVolumeType, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, ParticleSystemInfo_WindMotion, ParticleTypeNames, REAL_TO_INT,
-  REAL_TO_UNSIGNEDINT, RGBColor, type Ref, Sin, Snapshot, SubsystemInterface, TWO_PI, type TimeOfDay, Vector3, WindMotionNames, type Xfer, XferMode, XferType, ref, refTo,
+  ACos, Coord2D, Coord3D, Cos, type Drawable, DrawableID, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, G, GameClientRandomValue, GameClientRandomValueReal,
+  GameClientRandomVariable, INI, INILoadType, INT_TO_REAL, MAX_KEYFRAMES, Matrix3D, OPTIMUM_VOLUME_PARTICLE_DEPTH, type Object, ObjectID, ObjectShroudStatus, PI,
+  ParticlePriorityNames, ParticlePriorityType, ParticleShaderTypeNames, ParticleSystemID, ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType,
+  ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, ParticleSystemInfo_WindMotion, ParticleTypeNames, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RGBColor, type Ref,
+  Sin, Snapshot, SubsystemInterface, TWO_PI, type TimeOfDay, Vector3, WindMotionNames, type Xfer, XferMode, XferType, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -705,8 +705,6 @@ export class ParticleSystemInfo extends Snapshot {
   m_sizeRate: GameClientRandomVariable = new GameClientRandomVariable()
   /** damping of size change */
   m_sizeRateDamping: GameClientRandomVariable = new GameClientRandomVariable()
-  /** how many layers deep to draw the particle, if >1 */
-  m_volumeParticleDepth: number = DEFAULT_VOLUME_PARTICLE_DEPTH
   m_alphaKey: ParticleSystemInfo_RandomKeyframe[] = keyframes(() => new ParticleSystemInfo_RandomKeyframe())
   /** color of particle */
   m_colorKey: RGBColorKeyframe[] = keyframes(() => new RGBColorKeyframe())
@@ -1022,9 +1020,6 @@ export class ParticleSystemTemplate extends ParticleSystemInfo {
     INI.parseUnsignedInt(ini, instance, refTo(key, 'frame'), null)
   }
 
-  /** The preprocessor takes everything out of it. */
-  static parseRandomRGBColor(_ini: INI, _instance: unknown, _store: unknown, _userData: unknown): void {}
-
   /**
    * If returns non-NULL, it is a slave system for use ... the create slaves parameter
    * tells *this* slave system whether or not it should create any slaves itself
@@ -1263,14 +1258,12 @@ export class ParticleSystem extends ParticleSystemInfo {
     this.m_masterSystem = master
     this.m_masterSystemID = master ? master.getSystemID() : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
   }
-  getMaster(): ParticleSystem | null { return this.m_masterSystem }
 
   /** set a slave system for us */
   setSlave(slave: ParticleSystem | null): void {
     this.m_slaveSystem = slave
     this.m_slaveSystemID = slave ? slave.getSystemID() : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
   }
-  getSlave(): ParticleSystem | null { return this.m_slaveSystem }
   getSlavePositionOffset(): Coord3D { return this.m_slavePosOffset }
 
   setSaveable(b: boolean): void {
@@ -1352,16 +1345,10 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** set the velocity multiplier coefficient */
   setVelocityMultiplier(value: Coord3D): void { this.m_velCoeff.set(value) }
-  getVelocityMultiplier(): Coord3D { return this.m_velCoeff }
 
   setBurstCountMultiplier(value: number): void { this.m_countCoeff = value }
-  getBurstCountMultiplier(): number { return this.m_countCoeff }
-
-  setBurstDelayMultiplier(value: number): void { this.m_delayCoeff = value }
-  getBurstDelayMultiplier(): number { return this.m_delayCoeff }
 
   setSizeMultiplier(value: number): void { this.m_sizeCoeff = value }
-  getSizeMultiplier(): number { return this.m_sizeCoeff }
 
   /** Force a burst of particles to be emitted immediately. */
   trigger(): void {
@@ -1375,7 +1362,6 @@ export class ParticleSystem extends ParticleSystemInfo {
   getParticleTypeName(): string { return this.m_particleTypeName }
   isUsingDrawables(): boolean { return this.m_particleType === ParticleSystemInfo_ParticleType.DRAWABLE }
   isUsingStreak(): boolean { return this.m_particleType === ParticleSystemInfo_ParticleType.STREAK }
-  isUsingSmudge(): boolean { return this.m_particleType === ParticleSystemInfo_ParticleType.SMUDGE }
   getVolumeParticleDepth(): number { return this.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? OPTIMUM_VOLUME_PARTICLE_DEPTH : 0 }
 
   shouldBillboard(): boolean { return !this.m_isGroundAligned }
@@ -1386,9 +1372,6 @@ export class ParticleSystem extends ParticleSystemInfo {
   setSystemLifetime(frames: number): void { this.m_systemLifetimeLeft = frames }
   setLifetimeRange(min: number, max: number): void { this.m_lifetime.setRange(min, max) }
   isSystemForever(): boolean { return this.m_isForever }
-
-  /** return frame when this system was created */
-  getStartFrame(): number { return this.m_startTimestamp }
 
   /** set control particle */
   setControlParticle(p: Particle | null): void { this.m_controlParticle = p }
@@ -2340,8 +2323,6 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
 
   /** returns the number of particles on screen */
   abstract getOnScreenParticleCount(): number
-  /** sets the count of the particles on screen after each frame */
-  setOnScreenParticleCount(count: number): void { this.m_onScreenParticleCount = count }
 
   /** Given a file containing particle system properties, create a new instance of it */
   createParticleSystem(sysTemplate: ParticleSystemTemplate | null, createSlaves = true): ParticleSystem | null {

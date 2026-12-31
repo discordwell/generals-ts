@@ -98,7 +98,6 @@ export abstract class View extends Snapshot {
   }
   getID(): number { return this.m_id }
   setZoomLimited(limit: boolean): void { this.m_zoomLimited = limit }
-  isZoomLimited(): boolean { return this.m_zoomLimited }
   abstract pickDrawable(screen: ICoord2D | null, forceAttack: boolean, pickType: number): Drawable | null
   abstract iterateDrawablesInRegion(screenRegion: IRegion2D | null, callback: ((draw: Drawable, userData: any) => boolean) | null, userData: unknown): number
   getScreenCornerWorldPointsAtZ(topLeft: Coord3D | null, topRight: Coord3D | null, bottomLeft: Coord3D | null, bottomRight: Coord3D | null, z: number): void {
@@ -164,13 +163,11 @@ export abstract class View extends Snapshot {
   cameraEnableSlaveMode(thingtemplateName: string, boneName: string): void {}
   cameraDisableSlaveMode(): void {}
   Add_Camera_Shake(position: Coord3D, radius: number, duration: number, power: number): void {}
-  getViewFilterMode(): FilterModes { return 0 as FilterModes }
   getViewFilterType(): FilterTypes { return 0 as FilterTypes }
   setViewFilterMode(filterMode: FilterModes): boolean { return false }
   setViewFilterPos(pos: Coord3D | null): void {}
   setViewFilter(filter: FilterTypes): boolean { return false }
   setFadeParameters(fadeFrames: number, direction: number): void {}
-  set3DWireFrameMode(enable: boolean): void {}
   resetCamera(location: Coord3D | null, frames: number, easeIn: number, easeOut: number): void {}
   rotateCamera(rotations: number, frames: number, easeIn: number, easeOut: number): void {}
   rotateCameraTowardObject(id: ObjectID, milliseconds: number, holdMilliseconds: number, easeIn: number, easeOut: number): void {}
@@ -202,8 +199,6 @@ export abstract class View extends Snapshot {
   setZoom(z: number): void {}
   getHeightAboveGround(): number { return this.m_heightAboveGround }
   setHeightAboveGround(z: number): void { this.m_heightAboveGround = z }
-  zoomIn(): void { this.zoomBy(-10) }
-  zoomOut(): void { this.zoomBy(10) }
   zoomBy(height: number): void { this.setHeightAboveGround(fround(this.getHeightAboveGround() + height)) }
   /** How far the camera goes with a notch of the wheel. */
   getWheelStep(): number { return Comfort.m_wheelSteps === 0 ? 10 : (this.m_maxHeightAboveGround - this.m_minHeightAboveGround) / Comfort.m_wheelSteps }
@@ -212,15 +207,9 @@ export abstract class View extends Snapshot {
   setZoomToDefault(): void {}
   getMaxZoom(): number { return this.m_maxZoom }
   setOkToAdjustHeight(val: boolean): void { this.m_okToAdjustHeight = val }
-  getTerrainHeightUnderCamera(): number { return this.m_terrainHeightUnderCamera }
-  setTerrainHeightUnderCamera(z: number): void { this.m_terrainHeightUnderCamera = z }
-  getCurrentHeightAboveGround(): number { return this.m_currentHeightAboveGround }
-  setCurrentHeightAboveGround(z: number): void { this.m_currentHeightAboveGround = z }
-  setFieldOfView(angle: number): void { this.m_FOV = angle }
   getFieldOfView(): number { return this.m_FOV }
   worldToScreen(w: Coord3D | null, s: ICoord2D | null): boolean { return this.worldToScreenTriReturn(w, s) === View_WorldToScreenReturn.WTS_INSIDE_FRUSTUM }
   abstract worldToScreenTriReturn(w: Coord3D | null, s: ICoord2D | null): View_WorldToScreenReturn
-  abstract screenToWorld(s: ICoord2D | null, w: Coord3D | null): void
   abstract screenToTerrain(screen: ICoord2D | null, world: Coord3D | null): void
   abstract screenToWorldAtZ(s: ICoord2D | null, w: Coord3D | null, z: number): void
   getLocation(location: ViewLocation | null): void {
@@ -298,9 +287,6 @@ export class ViewLocation {
   m_zoom: number = 0
   getPosition(): Coord3D { return this.m_pos }
   isValid(): boolean { return this.m_valid }
-  getAngle(): number { return this.m_angle }
-  getPitch(): number { return this.m_pitch }
-  getZoom(): number { return this.m_zoom }
   init(x: number, y: number, z: number, angle: number, pitch: number, zoom: number): void {
     this.m_pos.x = x
     this.m_pos.y = y
@@ -319,7 +305,6 @@ export class ViewDummy extends View {
   override forceRedraw(): void {}
   override get3DCameraPosition(): Coord3D { return ViewDummy_cameraPosition }
   override worldToScreenTriReturn(w: Coord3D | null, s: ICoord2D | null): View_WorldToScreenReturn { return View_WorldToScreenReturn.WTS_INVALID }
-  override screenToWorld(s: ICoord2D | null, w: Coord3D | null): void {}
   override screenToTerrain(screen: ICoord2D | null, world: Coord3D | null): void {}
   override screenToWorldAtZ(s: ICoord2D | null, w: Coord3D | null, z: number): void {}
   override drawView(): void {}

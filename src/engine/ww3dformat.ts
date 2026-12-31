@@ -25,9 +25,9 @@ import { DX8Wrapper, type Ref } from './all.ts'
 export { WW3DFormat } from '../formats/dds.ts'
 
 const {
-  WW3D_FORMAT_UNKNOWN, WW3D_FORMAT_R8G8B8, WW3D_FORMAT_A8R8G8B8, WW3D_FORMAT_X8R8G8B8, WW3D_FORMAT_R5G6B5, WW3D_FORMAT_X1R5G5B5, WW3D_FORMAT_A1R5G5B5, WW3D_FORMAT_A4R4G4B4, WW3D_FORMAT_R3G3B2,
-  WW3D_FORMAT_A8, WW3D_FORMAT_A8R3G3B2, WW3D_FORMAT_X4R4G4B4, WW3D_FORMAT_A8P8, WW3D_FORMAT_P8, WW3D_FORMAT_L8, WW3D_FORMAT_A8L8, WW3D_FORMAT_A4L4, WW3D_FORMAT_U8V8, WW3D_FORMAT_L6V5U5,
-  WW3D_FORMAT_X8L8V8U8, WW3D_FORMAT_DXT1, WW3D_FORMAT_DXT2, WW3D_FORMAT_DXT3, WW3D_FORMAT_DXT4, WW3D_FORMAT_DXT5,
+  WW3D_FORMAT_UNKNOWN, WW3D_FORMAT_R8G8B8, WW3D_FORMAT_A8R8G8B8, WW3D_FORMAT_X8R8G8B8, WW3D_FORMAT_R5G6B5, WW3D_FORMAT_A1R5G5B5, WW3D_FORMAT_A4R4G4B4, WW3D_FORMAT_R3G3B2,
+  WW3D_FORMAT_A8, WW3D_FORMAT_P8, WW3D_FORMAT_L8, WW3D_FORMAT_U8V8, WW3D_FORMAT_L6V5U5,
+  WW3D_FORMAT_X8L8V8U8, WW3D_FORMAT_DXT1, WW3D_FORMAT_DXT2, WW3D_FORMAT_DXT5,
 } = WW3DFormat
 
 /** depth stencil buffer formats: D is depth, S stencil */
@@ -36,42 +36,6 @@ export const WW3DZFormat = {
   WW3D_ZFORMAT_COUNT: 8,
 } as const
 export type WW3DZFormat = (typeof WW3DZFormat)[keyof typeof WW3DZFormat]
-
-export function Has_Alpha(format: WW3DFormat): boolean {
-  switch (format) {
-    case WW3D_FORMAT_A8R8G8B8:
-    case WW3D_FORMAT_A1R5G5B5:
-    case WW3D_FORMAT_A4R4G4B4:
-    case WW3D_FORMAT_A8:
-    case WW3D_FORMAT_A8R3G3B2:
-    case WW3D_FORMAT_A8P8:
-    case WW3D_FORMAT_A8L8:
-    case WW3D_FORMAT_A4L4:
-    case WW3D_FORMAT_DXT2:
-    case WW3D_FORMAT_DXT3:
-    case WW3D_FORMAT_DXT4:
-    case WW3D_FORMAT_DXT5: return true
-    default: return false
-  }
-}
-
-export function Alpha_Bits(format: WW3DFormat): number {
-  switch (format) {
-    case WW3D_FORMAT_A8R8G8B8:
-    case WW3D_FORMAT_A8:
-    case WW3D_FORMAT_A8R3G3B2:
-    case WW3D_FORMAT_A8P8:
-    case WW3D_FORMAT_A8L8: return 8
-    case WW3D_FORMAT_A4R4G4B4:
-    case WW3D_FORMAT_A4L4:
-    case WW3D_FORMAT_DXT3:
-    case WW3D_FORMAT_DXT4:
-    case WW3D_FORMAT_DXT5: return 4
-    case WW3D_FORMAT_A1R5G5B5:
-    case WW3D_FORMAT_DXT2: return 1
-    default: return 0
-  }
-}
 
 /** What Get_WW3D_Format looks at in the head of a .tga file. */
 export interface TargaHeader {
@@ -153,6 +117,3 @@ export function Get_Bytes_Per_Pixel(format: WW3DFormat): number {
     default: return 0
   }
 }
-
-export const Get_Num_Depth_Bits = (zformat: WW3DZFormat): number => [0, 16, 32, 15, 24, 16, 24, 24][zformat]!
-export const Get_Num_Stencil_Bits = (zformat: WW3DZFormat): number => [0, 0, 0, 1, 8, 0, 0, 4][zformat]!

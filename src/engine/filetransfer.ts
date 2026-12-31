@@ -26,32 +26,6 @@ export function GetBasePathFromPath(path: string): string {
   return ''
 }
 
-export function GetFileFromPath(path: string): string {
-  const s = path.lastIndexOf('\\')
-  if (s >= 0) return path.slice(s + 1)
-  return path
-}
-
-export function GetExtensionFromFile(fname: string): string {
-  const s = fname.lastIndexOf('.')
-  if (s >= 0) return fname.slice(s + 1)
-  return fname
-}
-
-export function GetBaseFileFromFile(fname: string): string {
-  const s = fname.lastIndexOf('.')
-  if (s >= 0) return fname.slice(0, s)
-  return ''
-}
-
-export function GetPreviewFromMap(path: string): string {
-  const fname = GetBaseFileFromFile(GetFileFromPath(path))
-  const base = GetBasePathFromPath(path)
-
-  return `${base}\\${fname}.tga`
-}
-
-export const GetINIFromMap = (path: string): string => `${GetBasePathFromPath(path)}\\map.ini`
 export const GetStrFileFromMap = (path: string): string => `${GetBasePathFromPath(path)}\\map.str`
 export const GetSoloINIFromMap = (path: string): string => `${GetBasePathFromPath(path)}\\solo.ini`
 export const GetAssetUsageFromMap = (path: string): string => `${GetBasePathFromPath(path)}\\assetusage.txt`

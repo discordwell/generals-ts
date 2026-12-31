@@ -16,7 +16,6 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: TileData.h and TileData.cpp.
 
 import { ICoord2D, RefCountClass } from './all.ts'
@@ -28,7 +27,6 @@ export const FLIPPED_MASK = 0x2
 export const TILE_PIXEL_EXTENT = 64
 export const TILE_BYTES_PER_PIXEL = 4
 export const DATA_LEN_BYTES = TILE_PIXEL_EXTENT * TILE_PIXEL_EXTENT * TILE_BYTES_PER_PIXEL
-export const DATA_LEN_PIXELS = TILE_PIXEL_EXTENT * TILE_PIXEL_EXTENT
 export const TILE_PIXEL_EXTENT_MIP1 = 32
 export const TILE_PIXEL_EXTENT_MIP2 = 16
 export const TILE_PIXEL_EXTENT_MIP3 = 8
@@ -66,7 +64,6 @@ export class TileData extends RefCountClass {
   readonly m_tileLocationInTexture = new ICoord2D()
 
   getDataPtr(): Uint8Array { return this.m_tileData }
-  static dataLen(): number { return DATA_LEN_BYTES }
 
   hasRGBDataForWidth(width: number): boolean {
     if (width === TILE_PIXEL_EXTENT) return true

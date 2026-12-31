@@ -223,9 +223,6 @@ export class SortingRendererClass {
     nodes.length = clean_list.length = 0
   }
 
-  static _Enable_Triangle_Draw(enable: boolean): void { SortingRendererClass._EnableTriangleDraw = enable }
-  static _Is_Triangle_Draw_Enabled(): boolean { return SortingRendererClass._EnableTriangleDraw }
-
   /** Draws the nodes from this one on, as many as 16 bits can count the vertices of. Returns the first of the rest. */
   private static Flush_Sorting_Pool(first: number): number {
     let vertices = 0

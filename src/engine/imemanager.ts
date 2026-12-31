@@ -34,8 +34,6 @@ export abstract class IMEManagerInterface extends SubsystemInterface {
   abstract isEnabled(): boolean
   /** Is the manager currently attached to the window */
   abstract isAttachedTo(window: GameWindow | null): boolean
-  /** Returns the window we are currently attached to */
-  abstract getWindow(): GameWindow | null
   /** Manager is currently composing new input string */
   abstract isComposing(): boolean
   /** Return the current composition string */
@@ -87,7 +85,6 @@ class IMEManager extends IMEManagerInterface {
   disable(): void { this.m_disabled++ }
   isEnabled(): boolean { return this.m_disabled === 0 }
   isAttachedTo(window: GameWindow | null): boolean { return this.m_window === window }
-  getWindow(): GameWindow | null { return this.m_window }
   isComposing(): boolean { return WinUser.user32!.ImmGetCompositionString() !== '' }
   getCompositionString(string: Ref<string>): void { string.value = WinUser.user32!.ImmGetCompositionString() }
   getCompositionCursorPosition(): number { return 0 }

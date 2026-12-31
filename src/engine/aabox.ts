@@ -20,7 +20,7 @@
 
 import type { Matrix3D } from './matrix3d.ts'
 import { Vector3 } from './vector3.ts'
-import { WWMath, WWMATH_FLOAT_MAX } from './wwmath.ts'
+import { WWMATH_FLOAT_MAX } from './wwmath.ts'
 
 const fround = Math.fround
 const min = new Vector3()
@@ -72,38 +72,6 @@ export class AABoxClass {
     Init_Center_Extent(this, min, max)
   }
 
-  private corners(): void {
-    Vector3.Subtract(this.Center, this.Extent, min)
-    Vector3.Add(this.Center, this.Extent, max)
-  }
-  Add_Point(point: Vector3): void {
-    this.corners()
-    min.Update_Min(point)
-    max.Update_Max(point)
-    Init_Center_Extent(this, min, max)
-  }
-  Add_Box(b: AABoxClass): void {
-    this.corners()
-    Vector3.Subtract(b.Center, b.Extent, corner)
-    min.Update_Min(corner)
-    Vector3.Add(b.Center, b.Extent, corner)
-    max.Update_Max(corner)
-    Init_Center_Extent(this, min, max)
-  }
-  Add_Box_MinMaxAABoxClass(b: MinMaxAABoxClass): void {
-    this.corners()
-    min.Update_Min(b.MinCorner)
-    max.Update_Max(b.MaxCorner)
-    Init_Center_Extent(this, min, max)
-  }
-
-  /** the sum of the absolute values of the projections of the three extents */
-  Project_To_Axis(axis: Vector3): number {
-    const x = fround(this.Extent.X * axis.X)
-    const y = fround(this.Extent.Y * axis.Y)
-    const z = fround(this.Extent.Z * axis.Z)
-    return fround(fround(WWMath.Fabsf_Legacy(x) + WWMath.Fabsf_Legacy(y)) + WWMath.Fabsf_Legacy(z))
-  }
   /** The box around the turned box. */
   Transform(tm: Matrix3D): void {
     min.set(this.Center)
@@ -154,9 +122,6 @@ export class MinMaxAABoxClass {
     this.MinCorner.Update_Min(point)
     this.MaxCorner.Update_Max(point)
   }
-  Add_Box(box: MinMaxAABoxClass): void {
-    this.Add_Box_Vector3_Vector3(box.MinCorner, box.MaxCorner)
-  }
   Add_Box_AABoxClass(box: AABoxClass): void {
     if (box.Extent.X === 0 && box.Extent.Y === 0 && box.Extent.Z === 0) return
     Vector3.Subtract(box.Center, box.Extent, corner)
@@ -164,20 +129,11 @@ export class MinMaxAABoxClass {
     Vector3.Add(box.Center, box.Extent, corner)
     this.MaxCorner.Update_Max(corner)
   }
-  Add_Box_Vector3_Vector3(min_corner: Vector3, max_corner: Vector3): void {
-    if (min_corner.equals(max_corner)) return
-    this.MinCorner.Update_Min(min_corner)
-    this.MaxCorner.Update_Max(max_corner)
-  }
 
   Transform(tm: Matrix3D): void {
     min.set(this.MinCorner)
     max.set(this.MaxCorner)
     tm.Transform_Min_Max_AABox(min, max, this.MinCorner, this.MaxCorner)
-  }
-  Translate(pos: Vector3): void {
-    this.MinCorner.plusEquals(pos)
-    this.MaxCorner.plusEquals(pos)
   }
   Volume(): number {
     const x = fround(this.MaxCorner.X - this.MinCorner.X)

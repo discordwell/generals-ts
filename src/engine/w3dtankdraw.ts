@@ -22,10 +22,9 @@
 // constructor, where a saved game that is loaded afterwards brings systems with the same numbers.
 
 import {
-  Coord3D, type Drawable, type FieldParse, G, INI, type Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID,
-  PhysicsTurningType, type LinearOffsetTextureMapperClass, type RenderObjClass, RenderObjClass_CLASSID_MESH, RenderObjClass_USER_DATA_MATERIAL_OVERRIDE, StaticNameKey, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type Thing, Vector2,
-  W3DModelDraw, W3DModelDrawModuleData,
-  type Xfer, ref, startsWithNoCase, sum2,
+  Coord3D, type Drawable, type FieldParse, G, INI, type Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID, PhysicsTurningType,
+  type LinearOffsetTextureMapperClass, type RenderObjClass, RenderObjClass_CLASSID_MESH, StaticNameKey, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type Thing, Vector2,
+  W3DModelDraw, W3DModelDrawModuleData, type Xfer, ref, startsWithNoCase, sum2,
 } from './all.ts'
 
 const fround = Math.fround
@@ -65,8 +64,6 @@ export const MAX_TREADS_PER_TANK = 4
 
 /** Used to set current uv scroll amount: who draws finds it as the user data of the tread. */
 export class RenderObjClass_Material_Override {
-  /** ID used to identify this structure from a pointer to it. */
-  readonly Struct_ID = RenderObjClass_USER_DATA_MATERIAL_OVERRIDE
   customUVOffset = new Vector2(0, 0)
 }
 

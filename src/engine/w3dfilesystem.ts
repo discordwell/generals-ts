@@ -21,9 +21,8 @@
 // Not taken from the reference: it takes the largest of several textures of the same name, and a .dds for a missing .tga and the other way round. Neither is about models.
 
 import {
-  FileFactoryFile, File_access, File_seekMode, GetRegistryLanguage, MAP_PREVIEW_DIR_PATH, TEST_TGA_DIR_PATH, TEST_W3D_DIR_PATH, TGA_DIR_PATH, USER_TGA_DIR_PATH, USER_W3D_DIR_PATH, W3D_DIR_PATH,
-  format, toLower,
-  type File, type FileClass, type FileFactoryClass,
+  FileFactoryFile, File_access, GetRegistryLanguage, MAP_PREVIEW_DIR_PATH, TEST_TGA_DIR_PATH, TEST_W3D_DIR_PATH, TGA_DIR_PATH, USER_TGA_DIR_PATH, USER_W3D_DIR_PATH, W3D_DIR_PATH,
+  format, toLower, type File, type FileClass, type FileFactoryClass,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -56,7 +55,6 @@ export class GameFileClass implements FileClass {
     if (filename !== null) this.Set_Name(filename)
   }
   destroy(): void { this.Close() }
-  File_Name(): string { return this.m_filename }
 
   /**
    * First we look in Language subfolders so that our Perforce build can handle files that have been localized but were in Generals. Then we do the normal TheFileSystem lookup. Finally we
@@ -104,12 +102,7 @@ export class GameFileClass implements FileClass {
     this.m_theFile = G.TheFileSystem!.openFile(this.m_filePath, File_access.READ | File_access.BINARY)
     return this.m_theFile !== null
   }
-  Open_char(filename: string): boolean {
-    this.Set_Name(filename)
-    return this.Is_Available() && this.Open()
-  }
   Read(buffer: Uint8Array, len: number): number { return this.m_theFile ? this.m_theFile.read(buffer, len) : 0 }
-  Seek(pos: number, dir: File_seekMode = File_seekMode.CURRENT): number { return this.m_theFile ? this.m_theFile.seek(pos, dir) : -1 }
   Size(): number { return this.m_theFile ? this.m_theFile.size() : -1 }
   Close(): void {
     this.m_theFile?.close()

@@ -62,9 +62,6 @@ const LOAD_PROGRESS_POST_STARTING_CAMERA = LOAD_PROGRESS_POST_PRELOAD_ASSETS + 1
 const LOAD_PROGRESS_POST_STARTING_CAMERA_2 = LOAD_PROGRESS_POST_STARTING_CAMERA + 1
 const LOAD_PROGRESS_END = 100
 
-/** Timeout we wait for when we've completed our Load */
-const PROGRESS_COMPLETE_TIMEOUT = 60000
-
 const MAX_SUO = 256
 /** Of the object that processDestroyList is at. */
 const sleepyUpdatesForThisObject: UpdateModule[] = []
@@ -1691,22 +1688,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     return this.m_sleepyUpdates[0]!
   }
 
-  popSleepyUpdate(): void {
-    const m_sleepyUpdates = this.m_sleepyUpdates
-    const sz = m_sleepyUpdates.length
-    if (sz === 0) return
-
-    m_sleepyUpdates[0]!.friend_setIndexInLogic(-1)
-    if (sz > 1) {
-      m_sleepyUpdates[0] = m_sleepyUpdates[sz - 1]!
-      m_sleepyUpdates[0]!.friend_setIndexInLogic(0)
-      m_sleepyUpdates.pop()
-      this.rebalanceChildSleepyUpdate(0)
-    } else {
-      m_sleepyUpdates.pop()
-    }
-  }
-
   /** this should be called only by UpdateModule, thanks. */
   friend_awakenUpdateModule(obj: Object, u: UpdateModule, whenToWakeUp: number): void {
     const now = this.getFrame()
@@ -2526,9 +2507,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   setClearingGameData(clearing: boolean): void { this.m_clearingGameData = clearing }
   /** Whenever a map is in the process of loading. */
   isLoadingMap(): boolean { return this.m_loadingMap }
-  /** Whenever a saved game is in the process of loading. */
-  isLoadingSave(): boolean { return this.m_loadingSave }
-  isClearingGameData(): boolean { return this.m_clearingGameData }
   enableScoring(score: boolean): void { this.m_isScoringEnabled = score }
   isScoringEnabled(): boolean { return this.m_isScoringEnabled }
   setShowBehindBuildingMarkers(b: boolean): void { this.m_showBehindBuildingMarkers = b }
@@ -2541,7 +2519,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   getHulkMaxLifetimeOverride(): number { return this.m_scriptHulkMaxLifetimeOverride }
   updateObjectsChangedTriggerAreas(): void { this.m_frameObjectsChangedTriggerAreas = this.m_frame }
   getFrameObjectsChangedTriggerAreas(): number { return this.m_frameObjectsChangedTriggerAreas }
-  getInputEnabledMemory(): boolean { return this.m_inputEnabledMemory }
   getRankLevelLimit(): number { return this.m_rankLevelLimit }
   setRankLevelLimit(limit: number): void {
     if (limit < 1) limit = 1
@@ -2559,7 +2536,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   isInGame(): boolean { return !(this.m_gameMode === GAME_NONE) }
   setGameMode(mode: number): void { this.m_gameMode = mode }
   getGameMode(): number { return this.m_gameMode }
-  isInLanGame(): boolean { return this.m_gameMode === GAME_LAN }
   isInSkirmishGame(): boolean { return this.m_gameMode === GAME_SKIRMISH }
   isInMultiplayerGame(): boolean { return this.m_gameMode === GAME_LAN || this.m_gameMode === GAME_INTERNET }
   isInReplayGame(): boolean { return this.m_gameMode === GAME_REPLAY }

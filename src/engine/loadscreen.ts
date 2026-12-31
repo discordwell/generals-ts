@@ -88,7 +88,6 @@ export abstract class LoadScreen {
     setFPMode()
   }
   abstract processProgress(playerId: number, percentage: number): void
-  abstract setProgressRange(min: number, max: number): void
 
   setLoadScreen(g: GameWindow | null): void { this.m_loadScreen = g }
 }
@@ -360,7 +359,6 @@ export class SinglePlayerLoadScreen extends LoadScreen {
   }
 
   override processProgress(playerId: number, percentage: number): void {}
-  override setProgressRange(min: number, max: number): void {}
 }
 
 /**
@@ -393,21 +391,17 @@ export class ChallengeLoadScreen extends LoadScreen {
   m_ambientLoopHandle: number = 0
 
   m_bioNameLeft: GameWindow | null = null
-  m_bioAgeLeft: GameWindow | null = null
   m_bioBirthplaceLeft: GameWindow | null = null
   m_bioStrategyLeft: GameWindow | null = null
   m_bioBigNameEntryLeft: GameWindow | null = null
   m_bioNameEntryLeft: GameWindow | null = null
-  m_bioAgeEntryLeft: GameWindow | null = null
   m_bioBirthplaceEntryLeft: GameWindow | null = null
   m_bioStrategyEntryLeft: GameWindow | null = null
   m_bioNameRight: GameWindow | null = null
-  m_bioAgeRight: GameWindow | null = null
   m_bioBirthplaceRight: GameWindow | null = null
   m_bioStrategyRight: GameWindow | null = null
   m_bioBigNameEntryRight: GameWindow | null = null
   m_bioNameEntryRight: GameWindow | null = null
-  m_bioAgeEntryRight: GameWindow | null = null
   m_bioBirthplaceEntryRight: GameWindow | null = null
   m_bioStrategyEntryRight: GameWindow | null = null
 
@@ -416,8 +410,6 @@ export class ChallengeLoadScreen extends LoadScreen {
   m_portraitMovieLeft: GameWindow | null = null
   m_portraitMovieRight: GameWindow | null = null
 
-  m_overlayReticleCircleLineOuter: GameWindow | null = null
-  m_overlayReticleCircleLineInner: GameWindow | null = null
   m_overlayReticleCircleAlphaOuter: GameWindow | null = null
   m_overlayReticleCircleAlphaInner: GameWindow | null = null
   m_overlayVsBackdrop: GameWindow | null = null
@@ -704,7 +696,6 @@ export class ChallengeLoadScreen extends LoadScreen {
   }
 
   override processProgress(playerId: number, percentage: number): void {}
-  override setProgressRange(min: number, max: number): void {}
 }
 
 /** To be used for the Shell Game loadscreen */
@@ -758,7 +749,6 @@ export class ShellGameLoadScreen extends LoadScreen {
   }
 
   override processProgress(playerId: number, percentage: number): void {}
-  override setProgressRange(min: number, max: number): void {}
 }
 
 /** The template of the local player. An observer and, as in the reference, somebody without a slot has the observer's. */
@@ -958,6 +948,4 @@ export class MultiPlayerLoadScreen extends LoadScreen {
     const progressBar = this.m_progressBars[this.m_playerLookup[playerId] ?? -1]
     if (progressBar) GadgetProgressBarSetProgress(progressBar, percentage)
   }
-
-  override setProgressRange(min: number, max: number): void {}
 }

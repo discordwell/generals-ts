@@ -21,7 +21,7 @@
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_DistLOD, type W3dDistLOD } from '../formats/w3d.ts'
 import { W3D_CHUNK_LODMODEL } from '../formats/w3d_file.ts'
-import { HLodClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass_CLASSID_DISTLOD, WW3DAssetManager, type RenderObjClass } from './all.ts'
+import { HLodClass, PrototypeClass, PrototypeLoaderClass, WW3DAssetManager, type RenderObjClass } from './all.ts'
 
 /** Levels of detail that change with the distance, obsolete. */
 export class DistLODPrototypeClass extends PrototypeClass {
@@ -31,7 +31,6 @@ export class DistLODPrototypeClass extends PrototypeClass {
     this.Definition = def
   }
   Get_Name(): string { return this.Definition.Name }
-  Get_Class_ID(): number { return RenderObjClass_CLASSID_DISTLOD }
   /** The C++ makes a DistLODClass, takes its models for an HLodClass and throws it away. It has them in the other order, the finest first. */
   Create(): RenderObjClass {
     const { Name, Lods } = this.Definition

@@ -130,16 +130,6 @@ export class W3DShadowManager {
   /** removed shadow from rendering system and frees its resources. */
   removeShadow(shadow: Shadow): void { shadow.release() }
 
-  removeAllShadows(): void {
-    G.TheW3DVolumetricShadowManager?.removeAllShadows()
-    G.TheW3DProjectedShadowManager?.removeAllShadows()
-  }
-
-  /** Force update of all shadows even when light source and object have not moved */
-  invalidateCachedLightPositions(): void {
-    G.TheW3DVolumetricShadowManager?.invalidateCachedLightPositions()
-  }
-
   /** The position itself, not a copy. */
   getLightPosWorld(lightIndex: Int): Vector3 { return W3DShadowFile.LightPosWorld[lightIndex]! }
 

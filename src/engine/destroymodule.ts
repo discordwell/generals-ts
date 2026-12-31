@@ -18,41 +18,6 @@
 
 // Translated to TypeScript and changed: DestroyModule.cpp and DestroyModule.h.
 
-import { BehaviorModule, type ModuleData, ModuleInterfaceType, type Thing, type Xfer, ref } from './all.ts'
-
 export abstract class DestroyModuleInterface {
   abstract onDestroy(): void
-}
-
-/** OBJECT DESTROY MODULE base class */
-export abstract class DestroyModule extends BehaviorModule implements DestroyModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
-  static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_DESTROY }
-
-  override getDestroy(): DestroyModuleInterface | null { return this }
-
-  abstract onDestroy(): void
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
-  override xfer(xfer: Xfer | null): void {
-    const currentVersion = 1
-    const version = ref<number>(currentVersion)
-    xfer!.xferVersion(version, currentVersion)
-
-    super.xfer(xfer)
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

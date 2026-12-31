@@ -51,9 +51,6 @@ export class ObjectDefectionHelper extends ObjectHelper {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getObjectDefectionHelperModuleData(): ObjectDefectionHelperModuleData {
-    return this.getModuleData() as ObjectDefectionHelperModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new ObjectDefectionHelperModuleData()
     if (ini) ini.initFromINIMultiProc(data, ObjectDefectionHelperModuleData.buildFieldParse)

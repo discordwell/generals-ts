@@ -20,7 +20,7 @@
 
 import {
   AIAttackApproachTargetState_MIN_RECOMPUTE_TIME, AIAttackAreaState_ENEMY_SCAN_RATE, AIAttackMoveToState_ATTACK_CLOSE_ENOUGH_CELLS, AIAttackMoveToState_ATTACK_RETRY_COUNT,
-  AIAttackPursueTargetState_MIN_RECOMPUTE_TIME, AIDockMachine, AIFreeToExitType, AIGroup, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE,
+  AIAttackPursueTargetState_MIN_RECOMPUTE_TIME, AIDockMachine, AIFreeToExitType, AIGuardMachine, AIGuardRetaliateMachine, AIHuntState_ENEMY_SCAN_RATE,
   AIIdleState_AIIdleTargetingType, AIInternalMoveToState_MIN_REPATH_TIME, AIStateType, AITNGuardMachine, AI_CAN_ATTACK, AI_GUARD_RETURN, AbleToAttackType,
   AttackStateMachine_StateType, AudioHandleSpecialValues, BodyDamageType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, ContinueState, Coord2D,
   Coord3D, Cos, DisabledType, DistanceCalculationType, EXIT_MACHINE_WITH_FAILURE, ExitDoorType, FAST_AS_POSSIBLE, FXList, FailureState, FindPositionOptions, FormationID, G,
@@ -166,19 +166,6 @@ export class AIStateMachine extends StateMachine {
     if (this.m_goalSquad === null) this.m_goalSquad = new Squad()
 
     this.m_goalSquad.squadFromTeam(team, true)
-  }
-
-  setGoalSquad(squad: Squad | null): void {
-    if (this.m_goalSquad === null) this.m_goalSquad = new Squad()
-
-    this.m_goalSquad.m_objectIDs = squad!.m_objectIDs.slice()
-    this.m_goalSquad.m_objectsCached = squad!.m_objectsCached.slice()
-  }
-
-  setGoalAIGroup(group: AIGroup | null): void {
-    if (this.m_goalSquad === null) this.m_goalSquad = new Squad()
-
-    this.m_goalSquad.squadFromAIGroup(group, true)
   }
 
   getGoalSquad(): Squad | null {
@@ -730,14 +717,6 @@ export class AIInternalMoveToState extends State {
     if (ai && !ai.isAllowedToAdjustDestination()) return false
 
     return this.m_adjustDestinations
-  }
-
-  setGoalPos(pos: Coord3D | null): void {
-    this.m_goalPosition.set(pos!)
-  }
-
-  getGoalPos(): Coord3D {
-    return this.m_goalPosition
   }
 
   /** (Re)compute a path to the goal position, if we are on our own, or we are the leader of a group. */
@@ -3063,9 +3042,7 @@ export class AIFollowPathState extends AIInternalMoveToState {
     return status
   }
 
-  getCurPathIndex(): number { return this.m_index }
   setAdjustFinalDestination(b: boolean): void { this.m_adjustFinal = b }
-  setAdjustFinalDestinationEvenIfNotDoingGroundMovement(b: boolean): void { this.m_adjustFinalOverride = b }
   override crc(xfer: Xfer): void {
     super.crc(xfer)
   }
@@ -3739,7 +3716,6 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
   getOriginalVictimPos(): Coord3D | null { return this.m_originalVictimPos }
   isWeaponSlotOkToFire(wslot: WeaponSlotType): boolean { return true }
   isAttackingObject(): boolean { return this.m_isAttackingObject }
-  isForceAttacking(): boolean { return this.m_isForceAttacking }
   override crc(xfer: Xfer | null): void {}
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1

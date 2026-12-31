@@ -349,36 +349,9 @@ export class Team extends Snapshot {
   removeFrom_TeamMemberList(o: Object): void {
     if (this.isInList_TeamMemberList(o)) o.dlink_removeFrom_TeamMemberList(this.m_dlinkhead_TeamMemberList)
   }
-  removeAll_TeamMemberList(p: ((o: Object) => void) | null = null): void {
-    while (this.m_dlinkhead_TeamMemberList.m_head) {
-      const tmp = this.m_dlinkhead_TeamMemberList.m_head
-      this.removeFrom_TeamMemberList(tmp)
-      if (p) p(tmp)
-    }
-  }
-  reverse_TeamMemberList(): void {
-    let cur = this.m_dlinkhead_TeamMemberList.m_head
-    let prev: Object | null = null
-    while (cur) {
-      const originalNext: Object | null = cur.dlink_next_TeamMemberList()
-      cur.dlink_swapLinks_TeamMemberList()
-      prev = cur
-      cur = originalNext
-    }
-    this.m_dlinkhead_TeamMemberList.m_head = prev
-  }
 
-  // MAKE_DLINK(Team, TeamInstanceList)
-  dlink_prev_TeamInstanceList(): Team | null {
-    return this.m_dlink_TeamInstanceList.m_prev
-  }
   dlink_next_TeamInstanceList(): Team | null {
     return this.m_dlink_TeamInstanceList.m_next
-  }
-  dlink_swapLinks_TeamInstanceList(): void {
-    const originalNext = this.m_dlink_TeamInstanceList.m_next
-    this.m_dlink_TeamInstanceList.m_next = this.m_dlink_TeamInstanceList.m_prev
-    this.m_dlink_TeamInstanceList.m_prev = originalNext
   }
   dlink_isInList_TeamInstanceList(pListHead: Ref<Team | null>): boolean {
     return pListHead.value === this || this.m_dlink_TeamInstanceList.m_prev !== null || this.m_dlink_TeamInstanceList.m_next !== null
@@ -485,20 +458,6 @@ export class Team extends Snapshot {
     for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
       pAIGroup.add(obj)
     }
-  }
-
-  /** Get the count of live things that are either alive or are buildings. */
-  getTargetableCount(): number {
-    let retVal = 0
-    for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
-      if (obj.isEffectivelyDead() || (obj.getAIUpdateInterface() === null && !obj.isKindOf(KindOfType.KINDOF_STRUCTURE))) {
-        continue
-      }
-
-      ++retVal
-    }
-
-    return retVal
   }
 
   getRelationship(that: Team | null): Relationship {
@@ -664,17 +623,6 @@ export class Team extends Snapshot {
     for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
       func(obj, userData)
     }
-  }
-
-  hasAnyBuildings(): boolean {
-    for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
-      if (obj.isEffectivelyDead()) continue
-
-      if (obj.isDestroyed()) continue
-
-      if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) return true
-    }
-    return false
   }
 
   hasAnyBuildings_KindOfMaskType(kindOf: KindOfMaskType): boolean {
@@ -962,23 +910,6 @@ export class Team extends Snapshot {
     return anyConsidered && !anyOutside
   }
 
-  /** No members are in the area. */
-  noneInside(pTrigger: PolygonTrigger | null, whichToConsider: number): boolean {
-    let anyConsidered = false
-    let anyInside = false
-    for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
-      if (!isConsidered(obj, whichToConsider)) continue
-
-      if (obj.isInside(pTrigger)) {
-        anyInside = true
-      }
-
-      // We need this in order to prevent this from returning a false positive
-      anyConsidered = true
-    }
-    return anyConsidered && !anyInside
-  }
-
   /** One or more in, one or more out. */
   someInsideSomeOutside(pTrigger: PolygonTrigger | null, whichToConsider: number): boolean {
     let anyConsidered = false
@@ -1185,9 +1116,6 @@ export class Team extends Snapshot {
     }
     return false
   }
-
-  /** Does nothing: in the C++ too, the loop over the members ends before it gives an order. */
-  moveTeamTo(_destination: Coord3D): void {}
 
   hasAnyBuildFacility(): boolean {
     for (let obj = this.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
@@ -1424,17 +1352,6 @@ export class TeamPrototype extends Snapshot {
       if (p) p(tmp)
     }
   }
-  reverse_TeamInstanceList(): void {
-    let cur = this.m_dlinkhead_TeamInstanceList.m_head
-    let prev: Team | null = null
-    while (cur) {
-      const originalNext: Team | null = cur.dlink_next_TeamInstanceList()
-      cur.dlink_swapLinks_TeamInstanceList()
-      prev = cur
-      cur = originalNext
-    }
-    this.m_dlinkhead_TeamInstanceList.m_head = prev
-  }
 
   getControllingPlayer(): Player | null {
     return this.m_owningPlayer
@@ -1539,13 +1456,6 @@ export class TeamPrototype extends Snapshot {
     return count
   }
 
-  hasAnyBuildings(): boolean {
-    for (let team = this.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
-      if (team.hasAnyBuildings()) return true
-    }
-    return false
-  }
-
   hasAnyBuildings_KindOfMaskType(kindOf: KindOfMaskType): boolean {
     for (let team = this.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
       if (team.hasAnyBuildings_KindOfMaskType(kindOf)) return true
@@ -1608,18 +1518,6 @@ export class TeamPrototype extends Snapshot {
       if (team.hasAnyBuildFacility()) return true
     }
     return false
-  }
-
-  damageTeamMembers(amount: number): void {
-    for (let team = this.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
-      team.damageTeamMembers(amount)
-    }
-  }
-
-  moveTeamTo(destination: Coord3D): void {
-    for (let team = this.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
-      team.moveTeamTo(destination)
-    }
   }
 
   evaluateProductionCondition(): boolean {

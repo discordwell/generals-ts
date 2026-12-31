@@ -165,7 +165,6 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     if (this.m_numGlobalLights < lightIndex + 1) this.m_numGlobalLights = lightIndex + 1
     this.m_globalLight[lightIndex] = pLight
   }
-  getDefaultLightEnv(): LightEnvironmentClass { return this.m_defaultLightEnv }
 
   setCustomPassMode(mode: CustomScenePassModes): void { this.m_customPassMode = mode }
   getCustomPassMode(): CustomScenePassModes { return this.m_customPassMode }
@@ -750,10 +749,6 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     }
     pLight.setEnabled(true)
     return pLight
-  }
-  removeDynamicLight(obj: W3DDynamicLight): void {
-    const i = this.m_dynamicLightList.indexOf(obj)
-    if (i >= 0) this.m_dynamicLightList.splice(i, 1)
   }
 
   doRender(cam: CameraClass | null): void {

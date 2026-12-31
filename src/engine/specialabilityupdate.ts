@@ -191,7 +191,6 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
   }
 
   override isSpecialAbility(): boolean { return true }
-  override isSpecialPower(): boolean { return false }
   override isActive(): boolean { return this.m_active }
   override doesSpecialPowerHaveOverridableDestinationActive(): boolean { return false }
   override doesSpecialPowerHaveOverridableDestination(): boolean { return false }

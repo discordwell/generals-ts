@@ -22,17 +22,17 @@ import {
   AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption,
   type CommandSourceType, ContextParent, type ControlBar_Beacon, type ControlBar_Command, type ControlBar_CommandProcessing, type ControlBar_MultiSelect, type ControlBar_Observer,
   type ControlBar_OCLTimer, type ControlBar_PopupDescription, type ControlBar_StructureInventory, type ControlBar_UnderConstruction, ControlBarContext,
-  ControlBarPopupDescriptionUpdateFunc, ControlBarSchemeManager, ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT, type Drawable, DrawableID, DrawableStatus,
-  type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound, GadgetButtonSetBorder, GadgetButtonSetData,
-  GadgetButtonSetDisabledImage, GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage, GadgetButtonSetText, type GadgetGameMessage,
-  GadgetProgressBarSetProgress, GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN, GameMakeColor, type GameWindow,
-  type GameWindowTransitionsHandler, GUICommandType, ICoord2D, type Image, INI, INILoadType, KindOfType, LOGICFRAMES_PER_SECOND, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET,
-  MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8, MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES,
-  NAMEKEY, type Object, ObjectID, ObjectStatusTypes, Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType,
-  ref, type Ref, refTo, Relationship, ScienceType, type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames,
-  TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType,
-  WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES,
-  type WindowLayout, WindowVideoManager, type WinInstanceData, RTS,
+  ControlBarPopupDescriptionUpdateFunc, ControlBarSchemeManager, ControlBarStages, Coord3D, DOUBLE_TO_INT, type Drawable, DrawableID, DrawableStatus, type FieldParse, format, G,
+  GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound, GadgetButtonSetBorder, GadgetButtonSetData, GadgetButtonSetDisabledImage,
+  GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage, GadgetButtonSetText, type GadgetGameMessage, GadgetProgressBarSetProgress,
+  GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN, GameMakeColor, type GameWindow, GUICommandType, ICoord2D, type Image, INI,
+  INILoadType, KindOfType, LOGICFRAMES_PER_SECOND, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3,
+  MAX_PURCHASE_SCIENCE_RANK_8, MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, type Object, ObjectID, ObjectStatusTypes,
+  Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType,
+  type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames, TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList,
+  type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED,
+  WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager,
+  type WinInstanceData, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -305,7 +305,6 @@ export class CommandButton extends Overridable {
     }
   }
 
-  getWindow(): GameWindow | null { return this.m_window }
   getFlashCount(): number { return this.m_flashCount }
   getNext(): CommandButton | null { return this.m_next }
   setName(n: string): void { this.m_name = n }
@@ -466,7 +465,6 @@ export class ControlBar extends SubsystemInterface {
   m_sciencePurchaseWindowsRank8: (GameWindow | null)[] = Array.from({ length: 4 }, () => null)
   m_specialPowerShortcutButtons: (GameWindow | null)[] = Array.from({ length: 11 }, () => null)
   m_specialPowerShortcutButtonParents: (GameWindow | null)[] = Array.from({ length: 11 }, () => null)
-  m_shortcutDisplayStrings: (DisplayString | null)[] = Array.from({ length: 11 }, () => null)
   m_currentlyUsedSpecialPowersButtons: number = 0
   m_specialPowerLayout: WindowLayout | null = null
   m_specialPowerShortcutParent: GameWindow | null = null
@@ -478,12 +476,7 @@ export class ControlBar extends SubsystemInterface {
   m_queueData: ControlBar_QueueEntry[] = Array.from({ length: MAX_BUILD_QUEUE_BUTTONS }, () => new ControlBar_QueueEntry())
   m_flash: boolean = false
   m_sideSelectAnimateDown: boolean = false
-  m_animateDownWin1Size: ICoord2D = new ICoord2D()
-  m_animateDownWin2Size: ICoord2D = new ICoord2D()
-  m_animateDownWin1Pos: ICoord2D = new ICoord2D()
-  m_animateDownWin2Pos: ICoord2D = new ICoord2D()
   m_animateDownWindow: GameWindow | null = null
-  m_animTime: number = 0
   m_buildUpClockColor: number = GameMakeColor(0, 0, 0, 100)
   m_isObserverCommandBar: boolean = false
   m_observerLookAtPlayer: Player | null = null
@@ -502,7 +495,6 @@ export class ControlBar extends SubsystemInterface {
   m_toggleButtonDownIn: Image | null = null
   m_toggleButtonDownOn: Image | null = null
   m_toggleButtonDownPushed: Image | null = null
-  m_transitionHandler: GameWindowTransitionsHandler | null = null
   m_genArrow: Image | null = null
   static m_rankVeteranIcon: Image | null = null
   static m_rankEliteIcon: Image | null = null
@@ -949,9 +941,6 @@ export class ControlBar extends SubsystemInterface {
   processContextSensitiveButtonClick(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return this.processCommandUI(button, gadgetMessage) }
   processContextSensitiveButtonTransition(button: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return this.processCommandTransitionUI(button, gadgetMessage) }
 
-  /** is the drawable the currently selected drawable for the context sensitive UI? */
-  isDrivingContextUI(draw: Drawable | null): boolean { return draw === this.m_currentSelectedDrawable }
-
   /** find existing command button if present */
   findCommandButton(name: string): CommandButton | null {
     const btn = this.findNonConstCommandButton(name)
@@ -1058,11 +1047,6 @@ export class ControlBar extends SubsystemInterface {
     this.showBarOf(() => !p!.isPlayerActive())
   }
 
-  setControlBarSchemeByName(name: string): void {
-    if (this.m_controlBarSchemeManager) this.m_controlBarSchemeManager.setControlBarScheme(name)
-    this.switchControlBarStage(ControlBarStages.CONTROL_BAR_STAGE_DEFAULT)
-  }
-
   setControlBarSchemeByPlayerTemplate(pt: PlayerTemplate | null): void {
     if (this.m_controlBarSchemeManager) this.m_controlBarSchemeManager.setControlBarSchemeByPlayerTemplate(pt)
 
@@ -1089,9 +1073,6 @@ export class ControlBar extends SubsystemInterface {
     if (!this.m_rightHUDWindow || !image) return
     this.m_rightHUDWindow.winSetEnabledImage(0, image)
   }
-
-  /** Empty in the C++ too: the markers were taken out. */
-  updateCommandMarkerImage(image: Image | null): void {}
 
   /** The button images are overridden by a faction specific icon. */
   updateSlotExitImage(image: Image | null): void {
@@ -1126,9 +1107,6 @@ export class ControlBar extends SubsystemInterface {
   }
 
   updateBuildUpClockColor(color: number): void { this.m_buildUpClockColor = color }
-
-  /** Empty in the C++ too. */
-  updatePurchaseScience(): void {}
 
   setObserverLookAtPlayer(p: Player | null): void { this.m_observerLookAtPlayer = p }
   getObserverLookAtPlayer(): Player | null { return this.m_observerLookAtPlayer }
@@ -1272,8 +1250,6 @@ export class ControlBar extends SubsystemInterface {
     // What comes next in the C++ only warns the maker of a file whose button has a special power without NEED_SPECIAL_POWER_SCIENCE, or the other way round.
   }
 
-  /** Empty in the C++ too. */
-  drawTransitionHandler(): void {}
   getArrowImage(): Image | null { return this.m_genArrow }
   setArrowImage(arrowImage: Image | null): void { this.m_genArrow = arrowImage }
 
@@ -1366,16 +1342,6 @@ export class ControlBar extends SubsystemInterface {
     this.m_contextParent[ContextParent.CP_MASTER]!.winHide(false)
     this.repopulateBuildTooltipLayout()
     this.setUpDownImages()
-  }
-
-  setSquishedControlBarConfig(): void {
-    if (this.m_currentControlBarStage === ControlBarStages.CONTROL_BAR_STAGE_SQUISHED) return
-    this.m_currentControlBarStage = ControlBarStages.CONTROL_BAR_STAGE_SQUISHED
-    this.m_contextParent[ContextParent.CP_MASTER]!.winSetPosition(this.m_defaultControlBarPosition.x, this.m_defaultControlBarPosition.y)
-
-    this.repopulateBuildTooltipLayout()
-    G.TheTacticalView!.setHeight(G.TheDisplay!.getHeight())
-    this.m_controlBarSchemeManager!.setControlBarSchemeByPlayerTemplate(G.ThePlayerList!.getLocalPlayer()!.getPlayerTemplate(), true)
   }
 
   setLowControlBarConfig(): void {
@@ -1550,7 +1516,6 @@ export class ControlBar extends SubsystemInterface {
     else this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, drawToEvaluateFor)
   }
 
-
   /** hide/un-hide the windows of the contexts: all are hidden but the one given */
   private showOnly(shown: ContextParent | null): void {
     for (const parent of parentsOfContexts) this.m_contextParent[parent]!.winHide(parent !== shown)
@@ -1671,37 +1636,6 @@ export class ControlBar extends SubsystemInterface {
   }
 
   /**
-   * set the command for the button identified by the window name
-   * NOTE that parent may be NULL, it only helps to speed up the search for a particular
-   * window ID
-   */
-  setControlCommand_AsciiString_GameWindow_CommandButton(buttonWindowName: string, parent: GameWindow | null, commandButton: CommandButton | null): void {
-    const winID = NAMEKEY(buttonWindowName)
-    const win = G.TheWindowManager!.winGetWindowFromId(parent, winID)
-
-    if (win === null) return
-
-    // call the workhorse
-    this.setControlCommand(win, commandButton)
-  }
-
-  /** show/hide the portrait window image */
-  setPortraitByImage(image: Image | null): void {
-    if (image) {
-      this.m_rightHUDUnitSelectParent!.winHide(false)
-      this.m_rightHUDCameoWindow!.winSetEnabledImage(0, image)
-      this.m_rightHUDWindow!.winClearStatus(WIN_STATUS_IMAGE)
-      this.m_rightHUDCameoWindow!.winSetStatus(WIN_STATUS_IMAGE)
-      for (let i = 0; i < MAX_UPGRADE_CAMEO_UPGRADES; ++i) this.m_rightHUDUpgradeCameos[i]!.winHide(true)
-    } else {
-      this.m_rightHUDWindow!.winSetStatus(WIN_STATUS_IMAGE)
-      this.m_rightHUDCameoWindow!.winClearStatus(WIN_STATUS_IMAGE)
-      this.m_rightHUDUnitSelectParent!.winHide(true)
-      for (let i = 0; i < MAX_UPGRADE_CAMEO_UPGRADES; ++i) this.m_rightHUDUpgradeCameos[i]!.winHide(true)
-    }
-  }
-
-  /**
    * show/hide the portrait image by object.  We like to use this method as opposed to the
    * plain image one above so that we can build more intelligence into what portrait to
    * show for an object given its current state or object type
@@ -1818,7 +1752,6 @@ export class ControlBar extends SubsystemInterface {
   postProcessCommands(): void {
     for (let button = this.m_commandButtons; button; button = button.friend_getNext()) button.cacheButtonImage()
   }
-
 
   /** The command sets with the sciences of rank 1, 3 and 8 for a player, null for one that does not exist. Null when the template of the player does not name all three. */
   private getPurchaseScienceCommandSets(player: Player | null): (CommandSet | null)[] | null {
@@ -1939,12 +1872,10 @@ export class ControlBar extends SubsystemInterface {
     }
   }
 
-
   updateContextPurchaseScience(): void {
     const win = G.TheWindowManager!.winGetWindowFromId(this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!, progressBarExperienceID.key())
     if (win) GadgetProgressBarSetProgress(win, getExperienceProgress(G.ThePlayerList!.getLocalPlayer()!))
   }
-
 
   populateSpecialPowerShortcut(player: Player | null): void {
     if (!player || !player.getPlayerTemplate() || !player.isLocalPlayer() || this.m_currentlyUsedSpecialPowersButtons === 0) return
@@ -2131,7 +2062,6 @@ export class ControlBar extends SubsystemInterface {
     return null
   }
 
-
   setUpDownImages(): void {
     const win = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ButtonLarge'))
     if (!win) return
@@ -2150,15 +2080,11 @@ export class ControlBar extends SubsystemInterface {
 
   setFlash(b: boolean): void { this.m_flash = b }
 
-  /** get method for list of commandbuttons */
-  getCommandButtons(): CommandButton | null { return this.m_commandButtons }
-
   /** hides the communicator button */
   hideCommunicator(b: boolean): void {
     //sanity
     if (this.m_communicatorButton !== null) this.m_communicatorButton.winHide(b)
   }
-
 
   getShowBuildTooltipLayout(): boolean { return this.m_showBuildToolTipLayout }
 

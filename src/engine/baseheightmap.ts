@@ -26,15 +26,15 @@ import {
   D3DCOLORWRITEENABLE_RED, D3DRS_COLORWRITEENABLE, D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, DX8_FVF_XYZNDUV2,
   DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FlatHeightMapRenderObjClass, G, HeightMapRenderObjClass,
   INVALID_WATER_HEIGHT, IndexBufferClass_WriteLockClass, LightClass_LightType, LightMapTerrainTextureClass, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS,
-  MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PI, PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D, RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST,
+  MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D, RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST,
   SUCCEEDED, SceneClass_ON_FRAME_UPDATE, ScorchTextureClass, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType, ShaderClass_CullModeType,
   ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType,
   ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, TerrainLOD, TextureClass,
   TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexBufferClass_WriteLockClass, VertexMaterialClass, VertexMaterialClass_PresetType, W3DBibBuffer, W3DBridgeBuffer,
   W3DPropBuffer, W3DRoadBuffer, W3DShaderManager, W3DShroud, W3DTreeBuffer, W3DWaypointBuffer, WWMath, WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round,
-  fast_float_floor, ref, type CameraClass, type Coord3D, type D3DPOINTER, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type IRegion2D,
-  type LightClass, type Object, type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot,
-  type SphereClass, type TimeOfDay, type W3DAssetManager, type W3DSnowManager, type W3DTerrainLogic, type W3DTreeDrawModuleData, type Xfer,
+  fast_float_floor, ref, type CameraClass, type Coord3D, type D3DPOINTER, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type LightClass, type Object,
+  type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
+  type W3DSnowManager, type W3DTerrainLogic, type W3DTreeDrawModuleData, type Xfer,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -55,12 +55,6 @@ const detailOpaqueShader = new ShaderClass(SHADE_CNST(
 export function DoTrees(rinfo: RenderInfoClass): void {
   if (G.TheTerrainRenderObject) {
     G.TheTerrainRenderObject.renderTrees(rinfo.Camera)
-  }
-}
-
-export function oversizeTheTerrain(amount: number): void {
-  if (G.TheTerrainRenderObject) {
-    G.TheTerrainRenderObject.oversizeTerrain(amount)
   }
 }
 
@@ -151,9 +145,6 @@ function sunChanged(): boolean {
   return true
 }
 
-/** This one never changes, so don't bother recomputing it. */
-const distance = [0, MAP_XY_FACTOR, fround(Math.sqrt(2) * MAP_XY_FACTOR), MAP_XY_FACTOR]
-
 /** The corners of a tile in the order of its two triangles, for renderShoreLines. */
 const shoreFlipped = [1, 3, 0, 1, 2, 3]
 const shoreNotFlipped = [0, 2, 3, 0, 1, 2]
@@ -183,9 +174,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   m_scorches: TScorch[] = []
   /** how many are in the buffers.  If less than numScorches, we need to update */
   m_scorchesInBuffer = 0
-
-  /** This argument (contrary to most of the rest of the engine), is in degrees, not radians. */
-  m_curImpassableSlope = 45 // default to 45 degrees.
 
   m_map: WorldHeightMap | null = null
   /** fade terrain lighting under water */
@@ -282,7 +270,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     super.destroy()
   }
 
-  abstract doPartialUpdate(partialRange: IRegion2D, htMap: WorldHeightMap, pLights: readonly LightClass[] | null): void
   abstract updateBlock(x0: number, y0: number, x1: number, y1: number, pMap: WorldHeightMap | null, pLights: readonly LightClass[] | null): number
 
   /** Frees the w3d resources used to draw the terrain. */
@@ -313,13 +300,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     this.m_map = pMap
   }
 
-  /** update our heightmap pointer in case it changed since last call. */
-  redirectToHeightmap(pMap: WorldHeightMap | null): void {
-    this.m_map?.Release_Ref()
-    this.m_map = null
-    this.setMap(pMap)
-  }
-
   getClipHeight(x: number, y: number): number {
     const m_map = this.m_map!
     const xextent = m_map.getXExtent() - 1
@@ -334,20 +314,13 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     return m_map.getDataPtr()![x + y * m_map.getXExtent()]!
   }
 
-  doTextures(flag: boolean): void { this.m_disableTextures = !flag }
   getShroud(): W3DShroud | null { return this.m_shroud }
-  getNumExtraBlendTiles(visible: boolean): number { return 0 }
-  getNumShoreLineTiles(visible: boolean): number { return visible ? this.m_numVisibleShoreLineTiles : this.m_shoreLineTilePositions.length }
   /** return minimum height of entire terrain */
   getMinHeight(): number { return this.m_minHeight }
   /** return maximum height of entire terrain */
   getMaxHeight(): number { return this.m_maxHeight }
   /** returns object holding the heightmap samples - need this for fast access. */
   getMap(): WorldHeightMap | null { return this.m_map }
-  getShowImpassableAreas(): boolean { return this.m_showImpassableAreas }
-  setShowImpassableAreas(show: boolean): void { this.m_showImpassableAreas = show }
-  getViewImpassableAreaSlope(): number { return this.m_curImpassableSlope }
-  setViewImpassableAreaSlope(viewSlope: number): void { this.m_curImpassableSlope = viewSlope }
   doesNeedFullUpdate(): boolean { return this.m_needFullUpdate }
 
   /** Draws the scorch marks. */
@@ -569,14 +542,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     }
 
     vb.diffuse = packColor(fround(shadeR * 255), fround(shadeG * 255), fround(shadeB * 255), alpha)
-  }
-
-  /** Updates the macro noise/lightmap texture (pass 3) */
-  updateMacroTexture(textureName: string): void {
-    this.m_macroTextureName = textureName
-    // Reallocate texture.
-    this.m_stageThreeTexture?.Release_Ref()
-    this.m_stageThreeTexture = new LightMapTerrainTextureClass(this.m_macroTextureName)
   }
 
   reset(): void {
@@ -980,16 +945,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     return !!this.m_showAsVisibleCliff[xIndex + yIndex * xSize]
   }
 
-  evaluateAsVisibleCliff(xIndex: number, yIndex: number, valuesGreaterThanRad: number): boolean {
-    // Note: getHeight will protect us from going out of bounds by returning 0 if we give it
-    // a value outside of its bounds.
-    const m_map = this.m_map!
-    const height0 = m_map.getHeight(xIndex, yIndex) * MAP_HEIGHT_SCALE
-    const steep = (height: number, i: number): boolean => Math.abs(fround((height * MAP_HEIGHT_SCALE - height0) / distance[i]!)) > valuesGreaterThanRad
-
-    return steep(m_map.getHeight(xIndex + 1, yIndex), 1) || steep(m_map.getHeight(xIndex + 1, yIndex + 1), 2) || steep(m_map.getHeight(xIndex, yIndex + 1), 3)
-  }
-
   /** Sets the terrain oversize amount. */
   oversizeTerrain(tilesToOversize: number): void {
     // Not needed with flat version. [3/20/2003]
@@ -1072,11 +1027,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     if (this.m_bridgeBuffer) {
       this.m_bridgeBuffer.loadBridges(pTerrainLogic, saveGame)
     }
-  }
-
-  /** The worldbuilder has it's own method here to update the visual representation of the bridge towers */
-  worldBuilderUpdateBridgeTowers(assetManager: W3DAssetManager | null, scene: SceneClass | null): void {
-    if (this.m_bridgeBuffer) this.m_bridgeBuffer.worldBuilderUpdateBridgeTowers(assetManager, scene)
   }
 
   /** update shoreline tiles in case the feature was toggled by user. */
@@ -1228,32 +1178,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     }
 
     this.recordShoreLineSortInfos()
-  }
-
-  /** Generate a lookup table for arbitrary angled impassable area viewing. */
-  updateViewImpassableAreas(partial = false, minX = 0, maxX = 0, minY = 0, maxY = 0): void {
-    const xSize = this.m_map!.getXExtent()
-    const ySize = this.m_map!.getYExtent()
-    if (this.m_showAsVisibleCliff.length !== xSize * ySize) {
-      const old = this.m_showAsVisibleCliff
-      this.m_showAsVisibleCliff = new Uint8Array(xSize * ySize)
-      this.m_showAsVisibleCliff.set(old.subarray(0, xSize * ySize))
-    }
-
-    if (!partial) {
-      minX = 0
-      minY = 0
-      maxX = xSize
-      maxY = ySize
-    }
-
-    // save calculating the tangent over and over again.
-    const tanImpassableRad = WWMath.Tan(fround(fround(fround(this.m_curImpassableSlope / 360) * 2) * PI))
-    for (let j = minY; j < maxY; ++j) {
-      for (let i = minX; i < maxX; ++i) {
-        this.m_showAsVisibleCliff[i + j * xSize] = this.evaluateAsVisibleCliff(i, j, tanImpassableRad) ? 1 : 0
-      }
-    }
   }
 
   /**
@@ -1587,29 +1511,13 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     this.m_treeBuffer?.addTree(id, location, scale, angle, randomScaleAmount, data)
   }
 
-  removeTree(id: DrawableID): void {
-    this.m_treeBuffer?.removeTree(id)
-  }
-
   removeAllTrees(): void {
     this.m_treeBuffer?.clearAllTrees()
-  }
-
-  /** Updates a tree's position and angle in the tree buffer. */
-  updateTreePosition(id: DrawableID, location: Coord3D, angle: number): boolean {
-    if (this.m_treeBuffer) {
-      return this.m_treeBuffer.updateTreePosition(id, location, angle)
-    }
-    return false
   }
 
   /** Adds a prop to the prop buffer. */
   addProp(id: number, location: Coord3D, angle: number, scale: number, modelName: string): void {
     this.m_propBuffer?.addProp(id, location, angle, scale, modelName)
-  }
-
-  removeProp(id: number): void {
-    this.m_propBuffer?.removeProp(id)
   }
 
   removeAllProps(): void {
@@ -1630,19 +1538,9 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     this.m_bibBuffer?.addBibDrawable(corners, id, highlight)
   }
 
-  /** Removes all terrainBib highlighting from the bib buffer. */
-  removeTerrainBibHighlighting(): void {
-    this.m_bibBuffer?.removeHighlighting()
-  }
-
   /** Removes all terrainBibs from the bib buffer. */
   removeAllTerrainBibs(): void {
     this.m_bibBuffer?.clearAllBibs()
-  }
-
-  /** Removes a terrainBib from the bib buffer. */
-  removeTerrainBib(id: ObjectID): void {
-    this.m_bibBuffer?.removeBib(id)
   }
 
   removeTerrainBibDrawable(id: DrawableID): void {

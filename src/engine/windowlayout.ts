@@ -44,9 +44,6 @@ export class WindowLayout {
   /** it is the users responsability to remove windows from the layout beforing destroying the layout itself. */
   destroy(): void {}
 
-  getFilename(): string {
-    return this.m_filenameString
-  }
   getFirstWindow(): GameWindow | null {
     return this.m_windowList
   }

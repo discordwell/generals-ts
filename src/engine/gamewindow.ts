@@ -19,10 +19,10 @@
 // Translated to TypeScript and changed: GameWindow.cpp and GameWindow.h. What draws a window is the device's.
 
 import {
-  AudioEventRTS, type DisplayString, G, GWS_COMBO_BOX, GWS_ENTRY_FIELD, GWS_SCROLL_LISTBOX, GWS_STATIC_TEXT, GadgetComboBoxSetDisabledTextColors, GadgetComboBoxSetEnabledTextColors, GadgetComboBoxSetFont,
-  GadgetComboBoxSetHiliteTextColors, GadgetComboBoxSetIMECompositeTextColors, GadgetGameMessage, GadgetListBoxSetFont, GadgetStaticTextSetFont, GadgetTextEntrySetFont, type GameFont, GameWindowMessage, ICoord2D,
-  IRegion2D, type Image, MAX_DRAW_DATA, type Ref, type TransitionWindow, WIN_ERR_INVALID_PARAMETER, WIN_ERR_OK, WIN_STATE_HILITED, WIN_STATUS_ACTIVE, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_NONE,
-  WIN_STATUS_NO_FLUSH, WIN_STATUS_TAB_STOP, WinInstanceData, type WindowLayout, WindowMsgHandledType, ref,
+  AudioEventRTS, type DisplayString, G, GWS_COMBO_BOX, GWS_ENTRY_FIELD, GWS_SCROLL_LISTBOX, GWS_STATIC_TEXT, GadgetComboBoxSetDisabledTextColors,
+  GadgetComboBoxSetEnabledTextColors, GadgetComboBoxSetFont, GadgetComboBoxSetHiliteTextColors, GadgetComboBoxSetIMECompositeTextColors, GadgetGameMessage, GadgetListBoxSetFont,
+  GadgetStaticTextSetFont, GadgetTextEntrySetFont, type GameFont, GameWindowMessage, ICoord2D, IRegion2D, type Image, MAX_DRAW_DATA, type Ref, type TransitionWindow,
+  WIN_ERR_INVALID_PARAMETER, WIN_ERR_OK, WIN_STATUS_ENABLED, WIN_STATUS_HIDDEN, WIN_STATUS_NONE, WIN_STATUS_NO_FLUSH, WinInstanceData, type WindowLayout, WindowMsgHandledType, ref,
 } from './all.ts'
 
 /**
@@ -177,98 +177,6 @@ export abstract class GameWindow {
     }
   }
 
-  /** Returns the first leaf of the branch */
-  findFirstLeaf(): GameWindow | null {
-    let leaf: GameWindow = this
-
-    // Find the root of this branch
-    while (leaf.m_parent) leaf = leaf.m_parent
-
-    // Find the first leaf
-    while (leaf.m_child) leaf = leaf.m_child
-
-    return leaf
-  }
-
-  /** Returns the last leaf of the branch */
-  findLastLeaf(): GameWindow | null {
-    let leaf: GameWindow = this
-
-    // Find the root of this branch
-    while (leaf.m_parent) leaf = leaf.m_parent
-
-    // Find the last leaf
-    while (leaf.m_child) {
-      leaf = leaf.m_child
-
-      while (leaf.m_next) leaf = leaf.m_next
-    }
-
-    return leaf
-  }
-
-  /** Returns the prev leaf of the tree */
-  findPrevLeaf(): GameWindow | null {
-    let leaf: GameWindow = this
-
-    if (leaf.m_prev) {
-      leaf = leaf.m_prev
-
-      while (leaf.m_child && !(leaf.m_status & WIN_STATUS_TAB_STOP)) {
-        leaf = leaf.m_child
-
-        while (leaf.m_next) leaf = leaf.m_next
-      }
-
-      return leaf
-    } else {
-      while (leaf.m_parent) {
-        leaf = leaf.m_parent
-
-        if (leaf.m_parent && leaf.m_prev) {
-          leaf = leaf.m_prev
-
-          while (leaf.m_child && !(leaf.m_status & WIN_STATUS_TAB_STOP)) {
-            leaf = leaf.m_child
-
-            while (leaf.m_next) leaf = leaf.m_next
-          }
-
-          return leaf
-        }
-      }
-
-      return leaf.findLastLeaf()
-    }
-  }
-
-  /** Returns the next leaf of the tree */
-  findNextLeaf(): GameWindow | null {
-    let leaf: GameWindow | null = this
-
-    if (leaf.m_next) {
-      if (leaf.m_next.m_status & WIN_STATUS_TAB_STOP) return leaf.m_next
-
-      for (leaf = leaf.m_next; leaf; leaf = leaf.m_child) {
-        if (leaf.m_child === null || leaf.m_status & WIN_STATUS_TAB_STOP) return leaf
-      }
-    } else {
-      while (leaf.m_parent) {
-        leaf = leaf.m_parent
-
-        if (leaf.m_parent && leaf.m_next) {
-          for (leaf = leaf.m_next; ; leaf = leaf.m_child) {
-            if (leaf.m_child === null || leaf.m_status & WIN_STATUS_TAB_STOP) return leaf
-          }
-        }
-      }
-
-      return leaf.findFirstLeaf()
-    }
-
-    return null
-  }
-
   /** Go to next window in tab chain */
   winNextTab(): number { return WIN_ERR_OK }
 
@@ -313,19 +221,6 @@ export abstract class GameWindow {
     return WIN_ERR_OK
   }
 
-  /** Pop window to top of window list AND activate it */
-  winActivate(): number {
-    // bring window to top
-    const returnCode = this.winBringToTop()
-    if (returnCode !== WIN_ERR_OK) return returnCode
-
-    // activate it and unhide
-    this.m_status |= WIN_STATUS_ACTIVE
-    this.winHide(false)
-
-    return WIN_ERR_OK
-  }
-
   winSetPosition(x: number, y: number): number {
     this.m_region.lo.x = x
     this.m_region.lo.y = y
@@ -355,14 +250,6 @@ export abstract class GameWindow {
     return WIN_ERR_OK
   }
 
-  winGetCursorPosition(x: Ref<number> | null, y: Ref<number> | null): number {
-    if (x) x.value = this.m_cursorX
-
-    if (y) y.value = this.m_cursorY
-
-    return WIN_ERR_OK
-  }
-
   /** Get the window's postion in screen coordinates */
   winGetScreenPosition(x: Ref<number> | null, y: Ref<number> | null): number {
     let parent = this.m_parent
@@ -375,12 +262,6 @@ export abstract class GameWindow {
       y!.value = (y!.value + parent.m_region.lo.y) | 0
       parent = parent.m_parent
     }
-
-    return WIN_ERR_OK
-  }
-
-  winGetRegion(region: IRegion2D | null): number {
-    if (region) region.set(this.m_region)
 
     return WIN_ERR_OK
   }
@@ -470,25 +351,6 @@ export abstract class GameWindow {
   winGetStatus(): number { return this.m_status }
 
   winGetStyle(): number { return this.m_instData.m_style }
-
-  winSetHiliteState(state: boolean): void {
-    if (state) this.m_instData.m_state |= WIN_STATE_HILITED
-    else this.m_instData.m_state &= ~WIN_STATE_HILITED
-  }
-
-  /** Set offset for drawing images */
-  winSetDrawOffset(x: number, y: number): void {
-    this.m_instData.m_imageOffset.x = x
-    this.m_instData.m_imageOffset.y = y
-  }
-
-  winGetDrawOffset(x: Ref<number> | null, y: Ref<number> | null): void {
-    // sanity
-    if (x === null || y === null) return
-
-    x.value = this.m_instData.m_imageOffset.x
-    y.value = this.m_instData.m_imageOffset.y
-  }
 
   getTooltipDelay(): number { return this.m_instData.m_tooltipDelay }
   setTooltipDelay(delay: number): void { this.m_instData.m_tooltipDelay = delay }
@@ -601,26 +463,6 @@ export abstract class GameWindow {
   }
   winGetWindowId(): number { return this.m_instData.m_id }
 
-  winSetParent(parent: GameWindow | null): number {
-    if (this.m_parent === null) {
-      // Top level window so unlink it
-      G.TheWindowManager!.unlinkWindow(this)
-    } else {
-      // A child window
-      G.TheWindowManager!.unlinkChildWindow(this)
-    }
-
-    if (parent === null) {
-      // Want to make it a top level window so add to window list
-      G.TheWindowManager!.linkWindow(this)
-      this.m_parent = null
-    } else {
-      // Set it's new parent
-      G.TheWindowManager!.addWindowToParent(this, parent)
-    }
-
-    return WIN_ERR_OK
-  }
   winGetParent(): GameWindow | null { return this.m_parent }
 
   /** Determins if a window is a child/grand-child of a parent */
@@ -644,9 +486,7 @@ export abstract class GameWindow {
   }
   winGetOwner(): GameWindow | null { return this.m_instData.getOwner() }
 
-  winSetNext(next: GameWindow | null): void { this.m_next = next }
   winGetNext(): GameWindow | null { return this.m_next }
-  winSetPrev(prev: GameWindow | null): void { this.m_prev = prev }
   winGetPrev(): GameWindow | null { return this.m_prev }
 
   winSetNextInLayout(next: GameWindow | null): void { this.m_nextLayout = next }
@@ -679,22 +519,6 @@ export abstract class GameWindow {
 
   winSetTooltipFunc(tooltip: GameWinTooltipFunc | null): number {
     this.m_tooltip = tooltip
-
-    return WIN_ERR_OK
-  }
-
-  /** Sets the window's input, tooltip, and redraw callback functions. */
-  winSetCallbacks(input: GameWinInputFunc | null, draw: GameWinDrawFunc | null, tooltip: GameWinTooltipFunc | null): number {
-    this.winSetInputFunc(input)
-    this.winSetDrawFunc(draw)
-    this.winSetTooltipFunc(tooltip)
-
-    return WIN_ERR_OK
-  }
-
-  /** Draws the default background for the specified window. */
-  winDrawWindow(): number {
-    if (!(this.m_status & WIN_STATUS_HIDDEN) && this.m_draw) this.m_draw(this, this.m_instData)
 
     return WIN_ERR_OK
   }
@@ -828,12 +652,8 @@ export abstract class GameWindow {
   winGetHiliteBorderColor(index: number): number { return this.m_instData.m_hiliteDrawData[index]!.borderColor }
 
   winGetInputFunc(): GameWinInputFunc | null { return this.m_input }
-  winGetSystemFunc(): GameWinSystemFunc | null { return this.m_system }
   winGetTooltipFunc(): GameWinTooltipFunc | null { return this.m_tooltip }
-  winGetDrawFunc(): GameWinDrawFunc | null { return this.m_draw }
 
-  // editor access only
-  winSetEditData(editData: GameWindowEditData | null): void { this.m_editData = editData }
   winGetEditData(): GameWindowEditData | null { return this.m_editData }
 
   /** 'images' should be taken care of when we hide ourselves or are destroyed */

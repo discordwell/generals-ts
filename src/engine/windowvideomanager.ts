@@ -65,11 +65,8 @@ export class WindowVideo {
   getVideoStream(): VideoStreamInterface | null { return this.m_videoStream }
   getVideoBuffer(): VideoBuffer | null { return this.m_videoBuffer }
   getWin(): GameWindow | null { return this.m_win }
-  getMovieName(): string { return this.m_movieName }
   getPlayType(): WindowVideoPlayType { return this.m_playType }
   getState(): WindowVideoStates { return this.m_state }
-
-  setPlayType(playType: WindowVideoPlayType): void { this.m_playType = playType }
 }
 
 /**
@@ -198,32 +195,4 @@ export class WindowVideoManager extends SubsystemInterface {
     }
   }
 
-  stopAllMovies(): void {
-    for (const winVid of this.m_playingVideos.values()) winVid.setWindowState(WindowVideoStates.WINDOW_VIDEO_STATE_STOP)
-
-    this.m_stopAllMovies = true
-    this.m_pauseAllMovies = false
-  }
-
-  /** Pauses all movies on their current frame */
-  pauseAllMovies(): void {
-    for (const winVid of this.m_playingVideos.values()) winVid.setWindowState(WindowVideoStates.WINDOW_VIDEO_STATE_PAUSE)
-
-    this.m_pauseAllMovies = true
-    this.m_stopAllMovies = false
-  }
-
-  resumeAllMovies(): void {
-    for (const winVid of this.m_playingVideos.values()) winVid.setWindowState(WindowVideoStates.WINDOW_VIDEO_STATE_PLAY)
-
-    this.m_stopAllMovies = false
-    this.m_pauseAllMovies = false
-  }
-
-  /** return the current state of the window. */
-  getWinState(win: GameWindow | null): WindowVideoStates {
-    const winVid = this.m_playingVideos.get(win)
-    if (winVid) return winVid.getState()
-    return WindowVideoStates.WINDOW_VIDEO_STATE_STOP
-  }
 }

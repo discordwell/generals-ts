@@ -18,16 +18,14 @@
 
 // Translated to TypeScript and changed: lightenvironment.h and lightenvironment.cpp.
 
-import {
-  HSV_To_RGB, type LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, RGB_To_HSV, Vector3, WWMATH_EPSILON, WWMath, ref, toInt,
-} from './all.ts'
+import { HSV_To_RGB, type LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D, RGB_To_HSV, Vector3, WWMATH_EPSILON, WWMath, ref } from './all.ts'
 
 const fround = Math.fround
 const DIFFUSE_TO_AMBIENT_FRACTION = 1
 const MAX_LIGHTS = 4
 
 /** Whole numbers, as in the original, where they lack a type: 0.5 and 0.25 became 0. */
-const LOD = { _LightingLODCutoff: 0, _LightingLODCutoff2: 0 }
+const LOD = { _LightingLODCutoff2: 0 }
 
 const atten_start = ref(0)
 const atten_end = ref(0)
@@ -255,7 +253,6 @@ export class LightEnvironmentClass {
     FillLight.DiffuseRejected = false
     this.Add_Fill_Light()
   }
-  Set_Fill_Intensity(intensity: number): void { this.FillIntensity = intensity }
 
   Get_Equivalent_Ambient(): Vector3 { return this.OutputAmbient }
   Set_Output_Ambient(oa: Vector3): void { this.OutputAmbient.set(oa) }
@@ -268,13 +265,6 @@ export class LightEnvironmentClass {
   getPointDiffuse(i: number): Vector3 { return this.InputLights[i]!.m_diffuse }
   getPointAmbient(i: number): Vector3 { return this.InputLights[i]!.m_ambient }
   getPointCenter(i: number): Vector3 { return this.InputLights[i]!.m_center }
-
-  static Set_Lighting_LOD_Cutoff(inten: number): void {
-    LOD._LightingLODCutoff = toInt(inten)
-    LOD._LightingLODCutoff2 = Math.imul(LOD._LightingLODCutoff, LOD._LightingLODCutoff)
-  }
-  static Get_Lighting_LOD_Cutoff(): number { return LOD._LightingLODCutoff }
-  static Get_Max_Lights(): number { return MAX_LIGHTS }
 
   equals(that: LightEnvironmentClass): boolean {
     if (this.LightCount !== that.LightCount || !this.ObjectCenter.equals(that.ObjectCenter) || !this.OutputAmbient.equals(that.OutputAmbient)) return false

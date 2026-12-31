@@ -21,7 +21,5 @@
 import { MultiListClass, MultiListIterator } from './multilist.ts'
 import type { RenderObjClass } from './rendobj.ts'
 
-export class NonRefRenderObjListClass extends MultiListClass<RenderObjClass> {}
-export class NonRefRenderObjListIterator extends MultiListIterator<RenderObjClass> {}
 export class RefRenderObjListClass extends MultiListClass<RenderObjClass> {}
 export class RefRenderObjListIterator extends MultiListIterator<RenderObjClass> {}

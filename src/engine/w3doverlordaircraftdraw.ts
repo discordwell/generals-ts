@@ -50,8 +50,6 @@ export class W3DOverlordAircraftDraw extends W3DModelDraw {
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
-  getW3DOverlordAircraftDrawModuleData(): W3DOverlordAircraftDrawModuleData { return this.getModuleData() as W3DOverlordAircraftDrawModuleData }
-
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new W3DOverlordAircraftDrawModuleData()
     if (ini) ini.initFromINIMultiProc(data, W3DOverlordAircraftDrawModuleData.buildFieldParse)

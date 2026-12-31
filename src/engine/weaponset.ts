@@ -26,8 +26,6 @@ import {
   WeaponTemplate, Xfer, XferMode, XferType, RTS,
 } from './all.ts'
 
-const fround = Math.fround
-
 const { PRIMARY_WEAPON, WEAPONSLOT_COUNT } = WeaponSlotType
 
 export class WeaponTemplateSet {
@@ -665,7 +663,6 @@ export class WeaponSet extends Snapshot {
   hasAnyWeapon(): boolean { return this.m_filledWeaponSlotMask !== 0 }
   hasAnyDamageWeapon(): boolean { return this.m_hasDamageWeapon }
   hasWeaponToDealDamageType(typeToDeal: DamageType): boolean { return this.m_totalDamageTypeMask.test(typeToDeal) }
-  hasSingleDamageType(typeToDeal: DamageType): boolean { return this.m_totalDamageTypeMask.test(typeToDeal) && this.m_totalDamageTypeMask.count() === 1 }
   isCurWeaponLocked(): boolean { return this.m_curWeaponLockedStatus !== WeaponLockType.NOT_LOCKED }
   getCurWeapon(): Weapon | null { return this.m_weapons[this.m_curWeapon] }
   getCurWeaponSlot(): WeaponSlotType { return this.m_curWeapon }
@@ -684,19 +681,6 @@ export class WeaponSet extends Snapshot {
       if (weapon && weapon.isCapableOfFollowingWaypoint()) return weapon
     }
     return null
-  }
-
-  getMostPercentReadyToFireAnyWeapon(): number {
-    let mostReady = 0
-    for (let i = 0; i < WEAPONSLOT_COUNT; i++) {
-      const weapon = this.m_weapons[i]
-      if (weapon) {
-        const percentage = fround(weapon.getPercentReadyToFire() * 100) >>> 0
-        if (percentage > mostReady) mostReady = percentage
-        if (mostReady >= 100) return mostReady
-      }
-    }
-    return mostReady
   }
 
   getNthCommandSourceMask(n: WeaponSlotType): number { return this.m_curWeaponTemplateSet ? this.m_curWeaponTemplateSet.getNthCommandSourceMask(n) : 0 }

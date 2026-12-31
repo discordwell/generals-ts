@@ -24,28 +24,8 @@ export function TEST_DISABLEDMASK(m: DisabledMaskType, t: DisabledType): boolean
   return m.test(t)
 }
 
-export function TEST_DISABLEDMASK_ANY(m: DisabledMaskType, mask: DisabledMaskType): boolean {
-  return m.anyIntersectionWith(mask)
-}
-
-export function TEST_DISABLEDMASK_MULTI(m: DisabledMaskType, mustBeSet: DisabledMaskType, mustBeClear: DisabledMaskType): boolean {
-  return m.testSetAndClear(mustBeSet, mustBeClear)
-}
-
-export function DISABLEDMASK_ANY_SET(m: DisabledMaskType): boolean {
-  return m.any()
-}
-
-export function CLEAR_DISABLEDMASK(m: DisabledMaskType): void {
-  m.clear()
-}
-
 export function SET_ALL_DISABLEDMASK_BITS(m: DisabledMaskType): void {
   m.clear()
-  m.flip()
-}
-
-export function FLIP_DISABLEDMASK(m: DisabledMaskType): void {
   m.flip()
 }
 

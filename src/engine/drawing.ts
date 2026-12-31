@@ -18,8 +18,5 @@
 
 // Translated to TypeScript and changed: two constants of scene.h and rinfo.h.
 
-
 /** SceneClass::RegType */
 export const SceneClass_ON_FRAME_UPDATE = 0
-/** SpecialRenderInfoClass::RENDER_SHADOW */
-export const RENDER_SHADOW = 1

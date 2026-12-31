@@ -188,7 +188,6 @@ export function GadgetCheckBoxSetEnabledUncheckedBoxBorderColor(g: GameWindow | 
 export function GadgetCheckBoxSetEnabledCheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(2, image) }
 export function GadgetCheckBoxSetEnabledCheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetEnabledColor(2, color) }
 export function GadgetCheckBoxSetEnabledCheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetEnabledBorderColor(2, color) }
-export function GadgetCheckBoxGetEnabledImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(0) }
 export function GadgetCheckBoxGetEnabledColor(g: GameWindow | null): number { return g!.winGetEnabledColor(0) }
 export function GadgetCheckBoxGetEnabledBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(0) }
 export function GadgetCheckBoxGetEnabledUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
@@ -206,7 +205,6 @@ export function GadgetCheckBoxSetDisabledUncheckedBoxBorderColor(g: GameWindow |
 export function GadgetCheckBoxSetDisabledCheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(2, image) }
 export function GadgetCheckBoxSetDisabledCheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(2, color) }
 export function GadgetCheckBoxSetDisabledCheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(2, color) }
-export function GadgetCheckBoxGetDisabledImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(0) }
 export function GadgetCheckBoxGetDisabledColor(g: GameWindow | null): number { return g!.winGetDisabledColor(0) }
 export function GadgetCheckBoxGetDisabledBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(0) }
 export function GadgetCheckBoxGetDisabledUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(1) }
@@ -224,7 +222,6 @@ export function GadgetCheckBoxSetHiliteUncheckedBoxBorderColor(g: GameWindow | n
 export function GadgetCheckBoxSetHiliteCheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(2, image) }
 export function GadgetCheckBoxSetHiliteCheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(2, color) }
 export function GadgetCheckBoxSetHiliteCheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(2, color) }
-export function GadgetCheckBoxGetHiliteImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(0) }
 export function GadgetCheckBoxGetHiliteColor(g: GameWindow | null): number { return g!.winGetHiliteColor(0) }
 export function GadgetCheckBoxGetHiliteBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(0) }
 export function GadgetCheckBoxGetHiliteUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }

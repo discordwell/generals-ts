@@ -57,9 +57,6 @@ export function ConvertAngularVelocityInDegreesPerSecToRadsPerFrame(degPerSec: n
 export function isForcedAttack(t: AbleToAttackType): boolean {
   return (t & AbleToAttackType._ATTACK_FORCED) !== 0
 }
-export function isContinuedAttack(t: AbleToAttackType): boolean {
-  return (t & AbleToAttackType._ATTACK_CONTINUED) !== 0
-}
 
 export const VETERANCY_LEVEL_FLAGS_ALL = 0xffffffff
 export const VETERANCY_LEVEL_FLAGS_NONE = 0

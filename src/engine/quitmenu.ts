@@ -117,19 +117,6 @@ function noExitQuitMenu(): void {
   file.quitConfirmationWindow = null
 }
 
-/** Nobody calls it since the button for it is gone. */
-export function quitToDesktopQuitMenu(): void {
-  // destroy the quit menu
-  destroyQuitMenu()
-
-  if (G.TheGameLogic!.isInGame()) {
-    if (G.TheRecorder!.getMode() === RecorderModeType.RECORDERMODETYPE_RECORD) G.TheRecorder!.stopRecording()
-    G.TheGameLogic!.clearGameData()
-  }
-  G.TheGameEngine!.setQuitting(true)
-  G.TheInGameUI!.setClientQuiet(true)
-}
-
 function surrenderQuitMenu(): void {
   // destroy the quit menu
   destroyQuitMenu()

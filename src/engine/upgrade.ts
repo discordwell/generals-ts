@@ -25,17 +25,6 @@ import {
 
 const fround = Math.fround
 
-export const TEST_UPGRADE_MASK = (m: UpgradeMaskType, index: number): boolean => m.test(index)
-export const TEST_UPGRADE_MASK_ANY = (m: UpgradeMaskType, mask: UpgradeMaskType): boolean => m.anyIntersectionWith(mask)
-export const TEST_UPGRADE_MASK_MULTI = (m: UpgradeMaskType, mustBeSet: UpgradeMaskType, mustBeClear: UpgradeMaskType): boolean => m.testSetAndClear(mustBeSet, mustBeClear)
-export const UPGRADE_MASK_ANY_SET = (m: UpgradeMaskType): boolean => m.any()
-export const CLEAR_UPGRADE_MASK = (m: UpgradeMaskType): void => m.clear()
-export function SET_ALL_UPGRADE_MASK_BITS(m: UpgradeMaskType): void {
-  m.clear()
-  m.flip()
-}
-export const FLIP_UPGRADE_MASK = (m: UpgradeMaskType): void => m.flip()
-
 /** A single upgrade *INSTANCE* */
 export class Upgrade extends Snapshot {
   /** template this upgrade instance is based on */
@@ -177,7 +166,6 @@ export class UpgradeTemplate {
   friend_setNext(next: UpgradeTemplate | null): void { this.m_next = next }
   friend_setPrev(prev: UpgradeTemplate | null): void { this.m_prev = prev }
   friend_getNext(): UpgradeTemplate | null { return this.m_next }
-  friend_getPrev(): UpgradeTemplate | null { return this.m_prev }
   friend_setUpgradeMask(mask: UpgradeMaskType): void { this.m_upgradeMask.assign(mask) }
 
   friend_makeVeterancyUpgrade(v: VeterancyLevel): void {
@@ -302,16 +290,6 @@ export class UpgradeCenter extends SubsystemInterface {
     this.m_upgradeList = upgrade
   }
 
-  /** Unlink an upgrade from our list */
-  unlinkUpgrade(upgrade: UpgradeTemplate | null): void {
-    // sanity
-    if (upgrade === null) return
-
-    if (upgrade.friend_getNext()) upgrade.friend_getNext()!.friend_setPrev(upgrade.friend_getPrev())
-    if (upgrade.friend_getPrev()) upgrade.friend_getPrev()!.friend_setNext(upgrade.friend_getNext())
-    else this.m_upgradeList = upgrade.friend_getNext()
-  }
-
   /** does this player have all the necessary things to make this upgrade */
   canAffordUpgrade(player: Player | null, upgradeTemplate: UpgradeTemplate | null, displayReason = false): boolean {
     // sanity
@@ -326,13 +304,6 @@ export class UpgradeCenter extends SubsystemInterface {
     }
 
     return true // all is well
-  }
-
-  /** generate a list of upgrade names for WorldBuilder */
-  getUpgradeNames(): string[] {
-    const upgradeNames: string[] = []
-    for (let upgrade = this.m_upgradeList; upgrade; upgrade = upgrade.friend_getNext()) upgradeNames.push(upgrade.getUpgradeName())
-    return upgradeNames
   }
 
   /** Parse an upgrade definition */

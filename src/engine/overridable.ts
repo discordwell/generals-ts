@@ -27,9 +27,6 @@ export class Overridable {
     if (this.m_nextOverride) this.m_nextOverride.destroy()
   }
 
-  /** null if there is no override */
-  getNextOverride(): Overridable | null { return this.m_nextOverride }
-
   /** recursively ask if there is a next override, and if not, return this. */
   getFinalOverride(): this {
     if (this.m_nextOverride) return this.m_nextOverride.getFinalOverride() as this
@@ -38,8 +35,6 @@ export class Overridable {
 
   /** This currently makes no attempt to prevent leaks. */
   setNextOverride(nextOverridable: Overridable | null): void { this.m_nextOverride = nextOverridable }
-
-  friend_getNextOverride(): Overridable | null { return this.m_nextOverride }
 
   /** useful for the LocomotorStore to create an override dangling off the final override. */
   friend_getFinalOverride(): this {

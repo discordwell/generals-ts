@@ -24,7 +24,6 @@ import type { RenderObjClass } from './rendobj.ts'
 /** Makes render objects of one name. The asset manager keeps these. */
 export abstract class PrototypeClass {
   abstract Get_Name(): string
-  abstract Get_Class_ID(): number
   abstract Create(): RenderObjClass | null
   DeleteSelf(): void {}
 }
@@ -37,7 +36,6 @@ export class PrimitivePrototypeClass extends PrototypeClass {
     this.Proto = proto
   }
   Get_Name(): string { return this.Proto.Get_Name() }
-  Get_Class_ID(): number { return this.Proto.Class_ID() }
   Create(): RenderObjClass { return this.Proto.Clone() }
 }
 

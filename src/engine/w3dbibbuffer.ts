@@ -185,11 +185,6 @@ export class W3DBibBuffer {
   /** Removes all bibs. */
   clearAllBibs(): void { this.m_numBibs = 0 }
 
-  /** Clears highlighting flag. */
-  removeHighlighting(): void {
-    for (let bibIndex = 0; bibIndex < this.m_numBibs; bibIndex++) this.m_bibs[bibIndex]!.m_highlight = false
-  }
-
   /** Adds a bib. */
   addBib(corners: readonly Vector3[], id: ObjectID, highlight: boolean): void {
     const bib = this.bibFor('m_objectID', id)
@@ -222,8 +217,6 @@ export class W3DBibBuffer {
     bib.m_drawableID = drawableID
   }
 
-  /** Removes a bib. */
-  removeBib(id: ObjectID): void { this.removeBibs('m_objectID', id) }
   removeBibDrawable(id: DrawableID): void { this.removeBibs('m_drawableID', id) }
 
   private removeBibs(key: 'm_objectID' | 'm_drawableID', id: number): void {

@@ -299,29 +299,21 @@ export class AcademyStats extends Snapshot {
   recordGeneralsPointsSpent(points: number): void { this.m_generalsPointsSpent = (this.m_generalsPointsSpent + points) >>> 0 }
   recordBuildingGarrisoned(): void { this.m_structuresGarrisoned++ }
   recordDragSelection(): void { this.m_dragSelectUnits++ }
-  recordStrategyCenter(): void { this.m_hadAStrategyCenter = true }
   recordBattlePlanSelected(): void { this.m_choseAStrategyForCenter = true }
   recordUnitEnteredTunnelNetwork(): void { this.m_unitsEnteredTunnelNetwork++ }
   recordControlGroupsUsed(): void { this.m_controlGroupsUsed++ }
   recordClearedGarrisonedBuilding(): void { this.m_clearedGarrisonedBuildings++ }
   recordVehicleDisguised(): void { this.m_vehiclesDisguised++ }
   recordFirestormCreated(): void { this.m_firestormsCreated++ }
-  recordGuardAbilityUsed(): void { this.m_guardAbilityUsedCount++ }
   recordSalvageCollected(): void { this.m_salvageCollected++ }
   recordDoubleClickAttackMoveOrderGiven(): void { this.m_doubleClickAttackMoveOrdersGiven++ }
   recordMineCleared(): void { this.m_minesCleared++ }
-
-  /** The natural command center template (you may capture others in a game...) */
-  getCommandCenterTemplate(): ThingTemplate | null { return this.m_commandCenterTemplate }
 
   // Use these functions for the neutral player only!
   recordVehicleSniped(): void { this.m_vehiclesSniped++ }
   getVehiclesSniped(): number { return this.m_vehiclesSniped }
   recordMine(): void { this.m_mines++ }
   getMines(): number { return this.m_mines }
-
-  getPlayer(): Player | null { return this.m_player }
-  hadASupplyCenter(): boolean { return this.m_supplyCentersBuilt > 0 }
 
   /**
    * Counts the tips that fit (`numAvailableTips` is -1), and then calls itself with their number to choose among them.

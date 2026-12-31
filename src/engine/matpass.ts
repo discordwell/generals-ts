@@ -47,11 +47,6 @@ export class MaterialPassClass extends RefCountClass {
   /** reset/cleanup D3D states */
   UnInstall_Materials(): void {}
 
-  Set_Texture(tex: TextureClass | null, stage: number = 0): void {
-    tex?.Add_Ref()
-    this.Texture[stage]?.Release_Ref()
-    this.Texture[stage] = tex
-  }
   Set_Shader(shader: ShaderClass): void {
     this.Shader.set(shader)
     this.Shader.Enable_Fog('MaterialPassClass')
@@ -61,18 +56,7 @@ export class MaterialPassClass extends RefCountClass {
     this.Material?.Release_Ref()
     this.Material = mat
   }
-  Get_Texture(stage: number = 0): TextureClass | null {
-    this.Texture[stage]?.Add_Ref()
-    return this.Texture[stage]!
-  }
-  Get_Material(): VertexMaterialClass | null {
-    this.Material?.Add_Ref()
-    return this.Material
-  }
-  Peek_Texture(stage: number = 0): TextureClass | null { return this.Texture[stage]! }
-  Peek_Shader(): ShaderClass { return this.Shader }
   Peek_Material(): VertexMaterialClass | null { return this.Material }
 
-  Enable_On_Translucent_Meshes(onoff: boolean): void { this.EnableOnTranslucentMeshes = onoff }
   Is_Enabled_On_Translucent_Meshes(): boolean { return this.EnableOnTranslucentMeshes }
 }

@@ -545,23 +545,6 @@ export class RGBColor {
   }
 }
 
-/** range between 0.0 and 1.0 */
-export class RGBAColorReal {
-  red: Real
-  green: Real
-  blue: Real
-  alpha: Real
-
-  constructor(red: Real = 0, green: Real = 0, blue: Real = 0, alpha: Real = 0) {
-    this.red = red
-    this.green = green
-    this.blue = blue
-    this.alpha = alpha
-  }
-  clone(): RGBAColorReal { return new RGBAColorReal(this.red, this.green, this.blue, this.alpha) }
-  set(a: RGBAColorReal): this { this.red = a.red; this.green = a.green; this.blue = a.blue; this.alpha = a.alpha; return this }
-}
-
 /** range between 0 and 255 */
 export class RGBAColorInt {
   red: UnsignedInt

@@ -43,9 +43,6 @@ export class SubdualDamageHelper extends ObjectHelper {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getSubdualDamageHelperModuleData(): SubdualDamageHelperModuleData {
-    return this.getModuleData() as SubdualDamageHelperModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new SubdualDamageHelperModuleData()
     if (ini) ini.initFromINIMultiProc(data, SubdualDamageHelperModuleData.buildFieldParse)

@@ -40,12 +40,7 @@ export class RenderDeviceDescClass {
   readonly AdapterIdentifier = new D3DADAPTER_IDENTIFIER8()
   private readonly ResArray: ResolutionDescClass[] = []
 
-  Get_Device_Name(): string { return this.DeviceName }
-  Get_Driver_Name(): string { return this.DriverName }
-  Get_Driver_Version(): string { return this.DriverVersion }
   Enumerate_Resolutions(): readonly ResolutionDescClass[] { return this.ResArray }
-  Get_Caps(): D3DCAPS8 { return this.Caps }
-  Get_Adapter_Identifier(): D3DADAPTER_IDENTIFIER8 { return this.AdapterIdentifier }
 
   set_device_name(name: string): void { this.DeviceName = name }
   set_driver_name(name: string): void { this.DriverName = name }

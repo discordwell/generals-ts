@@ -88,8 +88,6 @@ export class RadarUpdate extends UpdateModule {
     this.m_radarActive = true
   }
 
-  isRadarActive(): boolean { return this.m_radarActive }
-
   override update(): UpdateSleepTime {
     // if no extend frame nothing to do
     if (this.m_extendDoneFrame === 0) return UpdateSleepTime.UPDATE_SLEEP_NONE

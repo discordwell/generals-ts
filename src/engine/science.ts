@@ -103,16 +103,6 @@ export class ScienceStore extends SubsystemInterface {
     return G.TheNameKeyGenerator!.keyToName(science)
   }
 
-  /** return a vector of all the currently-known science names. Only for the editor of maps. */
-  friend_getScienceNames(): string[] {
-    const v: string[] = []
-    for (const it of this.m_sciences) {
-      const si = it.getFinalOverride() as ScienceInfo
-      v.push(G.TheNameKeyGenerator!.keyToName(si.m_science))
-    }
-    return v
-  }
-
   findScienceInfo(st: ScienceType): ScienceInfo | null {
     for (const it of this.m_sciences) {
       const si = it.getFinalOverride() as ScienceInfo

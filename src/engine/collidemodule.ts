@@ -52,7 +52,6 @@ export abstract class CollideModule extends BehaviorModule implements CollideMod
     super.destroy()
   }
 
-  getCollideModuleData(): CollideModuleData { return this.getModuleData() as CollideModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new CollideModuleData()
     if (ini) ini.initFromINIMultiProc(data, CollideModuleData.buildFieldParse)

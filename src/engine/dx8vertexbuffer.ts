@@ -94,7 +94,6 @@ export abstract class VertexBufferClass extends RefCountClass {
 
   Add_Engine_Ref(): void { this.engine_refs++ }
   Release_Engine_Ref(): void { this.engine_refs-- }
-  Engine_Refs(): number { return this.engine_refs }
 }
 
 export abstract class VertexBufferLockClass {

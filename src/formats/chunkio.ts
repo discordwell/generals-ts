@@ -117,9 +117,6 @@ export class ChunkSaveClass {
     Add_Size(this.HeaderStack.at(-1)!, data.length)
     if (this.InMicroChunk) this.MCSize = (this.MCSize + data.length) & 0xff
   }
-  Cur_Chunk_Depth(): number {
-    return this.HeaderStack.length
-  }
 }
 
 /** Reads a file of chunks. What the C++ reports as 0 bytes read is null here. */
@@ -164,12 +161,6 @@ export class ChunkLoadClass {
   Cur_Chunk_Length(): number {
     return Get_Size(this.HeaderStack[this.StackIndex - 1]!)
   }
-  Cur_Chunk_Depth(): number {
-    return this.StackIndex
-  }
-  Contains_Chunks(): boolean {
-    return this.HeaderStack[this.StackIndex - 1]!.ChunkSize >= SUB_CHUNKS
-  }
   Open_Micro_Chunk(): boolean {
     const head = this.Read(2)
     if (!head) return false
@@ -191,9 +182,6 @@ export class ChunkLoadClass {
   }
   Cur_Micro_Chunk_ID(): number {
     return this.MCType
-  }
-  Cur_Micro_Chunk_Length(): number {
-    return this.MCSize
   }
   /** Goes over nbytes as Read does, and says whether it could. */
   Seek(nbytes: number): boolean {

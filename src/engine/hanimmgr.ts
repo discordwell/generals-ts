@@ -76,18 +76,9 @@ export class HAnimManagerClass {
   Free_All_Anims_With_Exclusion_List(exclusion_list: W3DExclusionListClass): void {
     for (const [key, anim] of this.AnimPtrTable) if (!exclusion_list.Is_Excluded_HAnimClass(anim)) this.AnimPtrTable.delete(key)
   }
-  /** File that this anim came from should be the name after the '.'. Anims are named in the format: <skeleton>.<animname> */
-  Create_Asset_List(exclusion_list: string[]): void {
-    for (const anim of this.AnimPtrTable.values()) {
-      const anim_name = anim.Get_Name()
-      const filename = anim_name.indexOf('.')
-      if (filename >= 0) exclusion_list.push(anim_name.slice(filename + 1))
-    }
-  }
 
   Register_Missing(name: string): void { this.MissingAnimTable.add(toLower(name)) }
   Is_Missing(name: string): boolean { return this.MissingAnimTable.has(toLower(name)) }
-  Reset_Missing(): void { this.MissingAnimTable.clear() }
 
   /** For HAnimManagerIterator. The C++ goes by the hash of the names; nobody in the game asks for them all. */
   Anims(): HAnimClass[] { return [...this.AnimPtrTable.values()] }

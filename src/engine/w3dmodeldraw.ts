@@ -28,12 +28,12 @@
 // collision types that add up.
 
 import {
-  AABoxClass, compareNoCase, Coord3D, type Drawable, DrawableStatus, DrawModule, type FieldParse, FXList, G, GameClientRandomValue, GameClientRandomValueReal, type HAnimClass, type HLodClass,
-  type HTreeClass, INI, isNone, KindOfType, MAP_XY_FACTOR, type Matchable, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Module, ModuleData, MSEC_PER_LOGICFRAME_REAL, type MultiIniFieldParse,
-  NAMEKEY, NameKeyType, OBBoxClass, type ObjectDrawInterface, ObjectStatusTypes, parseStaticGameLODLevel, type ParticleSystemID, type ParticleSystemTemplate, PickType, REAL_TO_INT,
-  REAL_TO_INT_FLOOR, type Ref, ref, refTo, type RenderObjClass, RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, type Shadow, Shadow_ShadowTypeInfo, ShadowType, SparseMatchFinder,
-  StaticGameLODLevel, StaticNameKey, TerrainDecalType, type TerrainTracksRenderObjClass, TheAnimModeNames, TheWeaponSlotTypeNames, type Thing, type ThingTemplate, TimeOfDay, toLower, Vector3,
-  W3DDisplay, Weather, WeaponSlotType, WhichTurretType, type Xfer, XferMode, XferType,
+  compareNoCase, Coord3D, type Drawable, DrawableStatus, DrawModule, type FieldParse, FXList, G, GameClientRandomValue, GameClientRandomValueReal, type HAnimClass, type HLodClass,
+  type HTreeClass, INI, isNone, KindOfType, MAP_XY_FACTOR, type Matchable, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Module, ModuleData, MSEC_PER_LOGICFRAME_REAL,
+  type MultiIniFieldParse, NAMEKEY, NameKeyType, type ObjectDrawInterface, ObjectStatusTypes, parseStaticGameLODLevel, type ParticleSystemID, type ParticleSystemTemplate, PickType,
+  REAL_TO_INT, REAL_TO_INT_FLOOR, type Ref, ref, refTo, type RenderObjClass, RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, type Shadow, Shadow_ShadowTypeInfo, ShadowType,
+  SparseMatchFinder, StaticGameLODLevel, StaticNameKey, TerrainDecalType, type TerrainTracksRenderObjClass, TheAnimModeNames, TheWeaponSlotTypeNames, type Thing,
+  type ThingTemplate, TimeOfDay, toLower, Vector3, W3DDisplay, Weather, WeaponSlotType, WhichTurretType, type Xfer, XferMode, XferType,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1159,8 +1159,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
   onRenderObjRecreated(): void {}
 
-  getCurState(): ModelConditionInfo | null { return this.m_curState }
-
   getFullyObscuredByShroud(): boolean { return this.m_fullyObscuredByShroud }
 
   showSubObject(name: string, show: boolean): void {
@@ -2048,21 +2046,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     if (positions) copyPositions(transforms, positions, posCount)
 
     return posCount
-  }
-
-  // (gth) C&C3 Added this accessor for the bounding box of a render object in a W3DModelDraw module
-  // this method must ONLY be called from the client, NEVER From the logic, not even indirectly.
-  clientOnly_getRenderObjBoundBox(boundbox: OBBoxClass): boolean {
-    if (!this.m_renderObject) return false
-
-    const aabox = new AABoxClass()
-    this.m_renderObject.Get_Obj_Space_Bounding_Box(aabox)
-
-    // build an OBB for this AAB,transform
-    const box0 = new OBBoxClass(aabox.Center, aabox.Extent)
-    OBBoxClass.Transform(this.m_renderObject.Get_Transform(), box0, boundbox)
-
-    return true
   }
 
   // (gth) C&C3 Added this accessor for a bone transform in the render object

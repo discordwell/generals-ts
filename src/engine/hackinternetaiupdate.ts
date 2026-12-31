@@ -324,7 +324,6 @@ export class HackInternetAIUpdateModuleData extends AIUpdateModuleData {
 }
 
 export abstract class HackInternetAIInterface {
-  abstract isHacking(): boolean
   abstract isHackingPackingOrUnpacking(): boolean
 }
 
@@ -359,8 +358,6 @@ export class HackInternetAIUpdate extends AIUpdateInterface implements HackInter
   }
 
   override getHackInternetAIInterface(): HackInternetAIInterface | null { return this }
-
-  isHacking(): boolean { return this.getStateMachine()!.getCurrentStateID() === HACK_INTERNET }
 
   isHackingPackingOrUnpacking(): boolean {
     const state = this.getStateMachine()!.getCurrentStateID()

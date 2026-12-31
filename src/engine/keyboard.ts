@@ -302,13 +302,9 @@ export abstract class Keyboard extends SubsystemInterface {
     }
   }
 
-  /** get first key ready for processing. The others follow in m_keys, up to KEY_NONE. */
-  getFirstKey(): KeyboardIO { return this.m_keys[0]! }
   getKeyStatusData(key: number): number { return this.m_keyStatus[key]!.status }
   getKeyStateBit(key: number, bit: number): boolean { return (this.m_keyStatus[key]!.state & bit) !== 0 }
-  getKeySequenceData(key: number): number { return this.m_keyStatus[key]!.sequence }
   setKeyStatusData(key: number, data: KeyboardIO_StatusType): void { this.m_keyStatus[key]!.status = data }
-  setKeyStateData(key: number, data: number): void { this.m_keyStatus[key]!.state = data & 0xff }
 
   /** The bit of a key that is held: on while it is down. */
   private translateModifier(key: number, bit: number): 0 {

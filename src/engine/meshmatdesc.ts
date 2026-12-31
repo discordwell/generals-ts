@@ -32,7 +32,6 @@ const { MATERIAL, COLOR1 } = VertexMaterialClass_ColorSourceType
 
 export const MeshMatDescClass_MAX_PASSES = 4
 export const MeshMatDescClass_MAX_TEX_STAGES = 2
-export const MeshMatDescClass_MAX_COLOR_ARRAYS = 2
 export const MeshMatDescClass_MAX_UV_ARRAYS = MeshMatDescClass_MAX_PASSES * MeshMatDescClass_MAX_TEX_STAGES
 
 const diffuse = new Vector3()
@@ -125,10 +124,7 @@ export class MeshMatDescClass {
   }
 
   Get_Pass_Count(): number { return this.PassCount }
-  Get_Vertex_Count(): number { return this.VertexCount }
-  Get_Polygon_Count(): number { return this.PolyCount }
 
-  Get_UV_Array(pass: number, stage: number): Float32Array | null { return this.UV[this.UVSource[pass]![stage]!] ?? null }
   Install_UV_Array(pass: number, stage: number, uvs: Float32Array): void {
     // See if there is an existing uv-array that matches the one just loaded. If not, find the first empty slot.
     const index = this.UV.findIndex(array => array === null || same(array, uvs))
@@ -146,25 +142,18 @@ export class MeshMatDescClass {
     return this.UV[index]!
   }
 
-  Get_DCG_Array(pass: number): Uint32Array | null { return this.DCGSource[pass] === MATERIAL ? null : this.ColorArray[this.DCGSource[pass] === COLOR1 ? 0 : 1]! }
   Get_Color_Array(index: number, create: boolean = true): Uint32Array | null {
     if (create) this.ColorArray[index] ??= new Uint32Array(this.VertexCount)
     return this.ColorArray[index]!
   }
-  Make_Color_Array_Unique(array: number): void { this.ColorArray[array] = this.ColorArray[array]?.slice() ?? null }
 
-  Set_Single_Material(vmat: VertexMaterialClass | null, pass: number = 0): void { this.Material[pass] = vmat }
   Set_Single_Texture(tex: TextureClass | null, pass: number = 0, stage: number = 0): void {
     this.Texture[pass]![stage] = REF_PTR_SET(this.Texture[pass]![stage]!, tex)
   }
-  Set_Single_Shader(shader: ShaderClass, pass: number = 0): void { this.Shader[pass]!.set(shader) }
-  Peek_Single_Material(pass: number = 0): VertexMaterialClass | null { return this.Material[pass]! }
   Peek_Single_Texture(pass: number = 0, stage: number = 0): TextureClass | null { return this.Texture[pass]![stage]! }
   /** The shader is the description's own. */
   Get_Single_Shader(pass: number = 0): ShaderClass { return this.Shader[pass]! }
 
-  Set_Material(vidx: number, vmat: VertexMaterialClass | null, pass: number = 0): void { this.Get_Material_Array(pass)![vidx] = vmat }
-  Set_Shader(pidx: number, shader: ShaderClass, pass: number = 0): void { this.Get_Shader_Array(pass)![pidx]!.set(shader) }
   Set_Texture(pidx: number, tex: TextureClass | null, pass: number = 0, stage: number = 0): void {
     const textures = this.Get_Texture_Array(pass, stage)!
     textures[pidx] = REF_PTR_SET(textures[pidx]!, tex)
@@ -196,10 +185,6 @@ export class MeshMatDescClass {
   Get_Texture_Array(pass: number, stage: number, create: boolean = true): (TextureClass | null)[] | null {
     if (create) this.TextureArray[pass]![stage] ??= Array.from({ length: this.PolyCount }, () => null)
     return this.TextureArray[pass]![stage]!
-  }
-  Get_Material_Array(pass: number, create: boolean = true): (VertexMaterialClass | null)[] | null {
-    if (create) this.MaterialArray[pass] ??= Array.from({ length: this.VertexCount }, () => null)
-    return this.MaterialArray[pass]!
   }
   Get_Shader_Array(pass: number, create: boolean = true): ShaderClass[] | null {
     if (create) this.ShaderArray[pass] ??= Array.from({ length: this.PolyCount }, () => new ShaderClass(0))

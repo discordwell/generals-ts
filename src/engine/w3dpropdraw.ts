@@ -37,9 +37,6 @@ export class W3DPropDrawModuleData extends ModuleData {
     ModuleData.buildFieldParse(p)
     p.add(dataFieldParse)
   }
-
-  // ugh, hack
-  getAsW3DPropDrawModuleData(): W3DPropDrawModuleData | null { return this }
 }
 
 /** W3D prop draw: hands the prop over to the ground, which draws all of them. */

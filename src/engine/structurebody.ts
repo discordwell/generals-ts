@@ -19,7 +19,8 @@
 // Translated to TypeScript and changed: StructureBody.cpp and StructureBody.h.
 
 import {
-  ActiveBody, ActiveBodyModuleData, type FieldParse, type INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, StaticNameKey, type Thing, type Xfer, ref, refTo,
+  ActiveBody, ActiveBodyModuleData, type FieldParse, type INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectID, StaticNameKey, type Thing,
+  type Xfer, ref, refTo,
 } from './all.ts'
 
 const nk = new StaticNameKey('StructureBody')
@@ -50,17 +51,10 @@ export class StructureBody extends ActiveBody {
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new StructureBody(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
-  getStructureBodyModuleData(): StructureBodyModuleData { return this.getModuleData() as StructureBodyModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new StructureBodyModuleData()
     if (ini) ini.initFromINIMultiProc(data, StructureBodyModuleData.buildFieldParse)
     return data
-  }
-
-  getConstructorObjectID(): ObjectID { return this.m_constructorObjectID }
-
-  setConstructorObject(obj: Object | null): void {
-    if (obj) this.m_constructorObjectID = obj.getID()
   }
 
   override crc(xfer: Xfer): void {

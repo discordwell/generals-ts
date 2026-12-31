@@ -19,13 +19,13 @@
 // Translated to TypeScript and changed: GadgetSlider.h.
 
 import {
-  type _SliderData, G, GadgetButtonGetDisabledBorderColor, GadgetButtonGetDisabledColor, GadgetButtonGetDisabledImage, GadgetButtonGetDisabledSelectedBorderColor, GadgetButtonGetDisabledSelectedColor,
-  GadgetButtonGetDisabledSelectedImage, GadgetButtonGetEnabledBorderColor, GadgetButtonGetEnabledColor, GadgetButtonGetEnabledImage, GadgetButtonGetEnabledSelectedBorderColor, GadgetButtonGetEnabledSelectedColor,
-  GadgetButtonGetEnabledSelectedImage, GadgetButtonGetHiliteBorderColor, GadgetButtonGetHiliteColor, GadgetButtonGetHiliteImage, GadgetButtonGetHiliteSelectedBorderColor, GadgetButtonGetHiliteSelectedColor,
-  GadgetButtonGetHiliteSelectedImage, GadgetButtonSetDisabledBorderColor, GadgetButtonSetDisabledColor, GadgetButtonSetDisabledImage, GadgetButtonSetDisabledSelectedBorderColor, GadgetButtonSetDisabledSelectedColor,
-  GadgetButtonSetDisabledSelectedImage, GadgetButtonSetEnabledBorderColor, GadgetButtonSetEnabledColor, GadgetButtonSetEnabledImage, GadgetButtonSetEnabledSelectedBorderColor, GadgetButtonSetEnabledSelectedColor,
-  GadgetButtonSetEnabledSelectedImage, GadgetButtonSetHiliteBorderColor, GadgetButtonSetHiliteColor, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedBorderColor, GadgetButtonSetHiliteSelectedColor,
-  GadgetButtonSetHiliteSelectedImage, GadgetGameMessage, type GameWindow, type Image, type Ref, WIN_COLOR_UNDEFINED,
+  type _SliderData, G, GadgetButtonGetDisabledSelectedBorderColor, GadgetButtonGetDisabledSelectedColor, GadgetButtonGetEnabledSelectedBorderColor,
+  GadgetButtonGetEnabledSelectedColor, GadgetButtonGetHiliteSelectedBorderColor, GadgetButtonGetHiliteSelectedColor, GadgetButtonSetDisabledBorderColor,
+  GadgetButtonSetDisabledColor, GadgetButtonSetDisabledImage, GadgetButtonSetDisabledSelectedBorderColor, GadgetButtonSetDisabledSelectedColor,
+  GadgetButtonSetDisabledSelectedImage, GadgetButtonSetEnabledBorderColor, GadgetButtonSetEnabledColor, GadgetButtonSetEnabledImage, GadgetButtonSetEnabledSelectedBorderColor,
+  GadgetButtonSetEnabledSelectedColor, GadgetButtonSetEnabledSelectedImage, GadgetButtonSetHiliteBorderColor, GadgetButtonSetHiliteColor, GadgetButtonSetHiliteImage,
+  GadgetButtonSetHiliteSelectedBorderColor, GadgetButtonSetHiliteSelectedColor, GadgetButtonSetHiliteSelectedImage, GadgetGameMessage, type GameWindow, type Image, type Ref,
+  WIN_COLOR_UNDEFINED,
 } from './all.ts'
 
 // Images: a slider has a left and right end, a repeating center, and a smaller repeating center to fill small seams. The left end of a horizontal slider is stored
@@ -46,14 +46,6 @@ export function GadgetSliderGetPosition(win: GameWindow | null): number {
   return -1
 }
 
-export function GadgetSliderGetThumb(g: GameWindow | null): GameWindow | null { return g!.winGetChild() }
-export function GadgetSliderSetEnabledImages(g: GameWindow | null, left: Image | null, right: Image | null, center: Image | null, smallCenter: Image | null): void {
-  g!.winSetEnabledImage(0, left)
-  g!.winSetEnabledImage(1, right)
-  g!.winSetEnabledImage(2, center)
-  g!.winSetEnabledImage(3, smallCenter)
-}
-
 export function GadgetSliderSetEnabledImageLeft(g: GameWindow | null, left: Image | null): void { g!.winSetEnabledImage(0, left) }
 export function GadgetSliderSetEnabledImageTop(g: GameWindow | null, left: Image | null): void { g!.winSetEnabledImage(0, left) }
 export function GadgetSliderSetEnabledImageRight(g: GameWindow | null, right: Image | null): void { g!.winSetEnabledImage(1, right) }
@@ -62,20 +54,12 @@ export function GadgetSliderSetEnabledImageCenter(g: GameWindow | null, center: 
 export function GadgetSliderSetEnabledImageSmallCenter(g: GameWindow | null, smallCenter: Image | null): void { g!.winSetEnabledImage(3, smallCenter) }
 export function GadgetSliderSetEnabledColor(g: GameWindow | null, color: number): void { g!.winSetEnabledColor(0, color) }
 export function GadgetSliderSetEnabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetEnabledBorderColor(0, color) }
-export function GadgetSliderGetEnabledImageLeft(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(0) }
 export function GadgetSliderGetEnabledImageTop(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(0) }
-export function GadgetSliderGetEnabledImageRight(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
 export function GadgetSliderGetEnabledImageBottom(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
 export function GadgetSliderGetEnabledImageCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(2) }
 export function GadgetSliderGetEnabledImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(3) }
 export function GadgetSliderGetEnabledColor(g: GameWindow | null): number { return g!.winGetEnabledColor(0) }
 export function GadgetSliderGetEnabledBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(0) }
-export function GadgetSliderSetDisabledImages(g: GameWindow | null, left: Image | null, right: Image | null, center: Image | null, smallCenter: Image | null): void {
-  g!.winSetDisabledImage(0, left)
-  g!.winSetDisabledImage(1, right)
-  g!.winSetDisabledImage(2, center)
-  g!.winSetDisabledImage(3, smallCenter)
-}
 
 export function GadgetSliderSetDisabledImageLeft(g: GameWindow | null, left: Image | null): void { g!.winSetDisabledImage(0, left) }
 export function GadgetSliderSetDisabledImageTop(g: GameWindow | null, left: Image | null): void { g!.winSetDisabledImage(0, left) }
@@ -93,12 +77,6 @@ export function GadgetSliderGetDisabledImageCenter(g: GameWindow | null): Image 
 export function GadgetSliderGetDisabledImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(3) }
 export function GadgetSliderGetDisabledColor(g: GameWindow | null): number { return g!.winGetDisabledColor(0) }
 export function GadgetSliderGetDisabledBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(0) }
-export function GadgetSliderSetHiliteImages(g: GameWindow | null, left: Image | null, right: Image | null, center: Image | null, smallCenter: Image | null): void {
-  g!.winSetHiliteImage(0, left)
-  g!.winSetHiliteImage(1, right)
-  g!.winSetHiliteImage(2, center)
-  g!.winSetHiliteImage(3, smallCenter)
-}
 
 export function GadgetSliderSetHiliteImageLeft(g: GameWindow | null, left: Image | null): void { g!.winSetHiliteImage(0, left) }
 export function GadgetSliderSetHiliteImageTop(g: GameWindow | null, left: Image | null): void { g!.winSetHiliteImage(0, left) }
@@ -110,7 +88,6 @@ export function GadgetSliderSetHiliteColor(g: GameWindow | null, color: number):
 export function GadgetSliderSetHiliteBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(0, color) }
 export function GadgetSliderGetHiliteImageLeft(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(0) }
 export function GadgetSliderGetHiliteImageTop(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(0) }
-export function GadgetSliderGetHiliteImageRight(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }
 export function GadgetSliderGetHiliteImageBottom(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }
 export function GadgetSliderGetHiliteImageCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(2) }
 export function GadgetSliderGetHiliteImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(3) }
@@ -144,30 +121,6 @@ export function GadgetSliderSetEnabledSelectedThumbColor(g: GameWindow | null, c
 export function GadgetSliderSetEnabledSelectedThumbBorderColor(g: GameWindow | null, color: number): void {
   const thumb = g!.winGetChild()
   if (thumb) GadgetButtonSetEnabledSelectedBorderColor(thumb, color)
-}
-
-export function GadgetSliderGetEnabledThumbImage(g: GameWindow | null): Image | null {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetEnabledImage(thumb)
-  else return null
-}
-
-export function GadgetSliderGetEnabledThumbColor(g: GameWindow | null): number {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetEnabledColor(thumb)
-  else return WIN_COLOR_UNDEFINED
-}
-
-export function GadgetSliderGetEnabledThumbBorderColor(g: GameWindow | null): number {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetEnabledBorderColor(thumb)
-  else return WIN_COLOR_UNDEFINED
-}
-
-export function GadgetSliderGetEnabledSelectedThumbImage(g: GameWindow | null): Image | null {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetEnabledSelectedImage(thumb)
-  else return null
 }
 
 export function GadgetSliderGetEnabledSelectedThumbColor(g: GameWindow | null): number {
@@ -212,30 +165,6 @@ export function GadgetSliderSetDisabledSelectedThumbBorderColor(g: GameWindow | 
   if (thumb) GadgetButtonSetDisabledSelectedBorderColor(thumb, color)
 }
 
-export function GadgetSliderGetDisabledThumbImage(g: GameWindow | null): Image | null {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetDisabledImage(thumb)
-  else return null
-}
-
-export function GadgetSliderGetDisabledThumbColor(g: GameWindow | null): number {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetDisabledColor(thumb)
-  else return WIN_COLOR_UNDEFINED
-}
-
-export function GadgetSliderGetDisabledThumbBorderColor(g: GameWindow | null): number {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetDisabledBorderColor(thumb)
-  else return WIN_COLOR_UNDEFINED
-}
-
-export function GadgetSliderGetDisabledSelectedThumbImage(g: GameWindow | null): Image | null {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetDisabledSelectedImage(thumb)
-  else return null
-}
-
 export function GadgetSliderGetDisabledSelectedThumbColor(g: GameWindow | null): number {
   const thumb = g!.winGetChild()
   if (thumb) return GadgetButtonGetDisabledSelectedColor(thumb)
@@ -276,30 +205,6 @@ export function GadgetSliderSetHiliteSelectedThumbColor(g: GameWindow | null, co
 export function GadgetSliderSetHiliteSelectedThumbBorderColor(g: GameWindow | null, color: number): void {
   const thumb = g!.winGetChild()
   if (thumb) GadgetButtonSetHiliteSelectedBorderColor(thumb, color)
-}
-
-export function GadgetSliderGetHiliteThumbImage(g: GameWindow | null): Image | null {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetHiliteImage(thumb)
-  else return null
-}
-
-export function GadgetSliderGetHiliteThumbColor(g: GameWindow | null): number {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetHiliteColor(thumb)
-  else return WIN_COLOR_UNDEFINED
-}
-
-export function GadgetSliderGetHiliteThumbBorderColor(g: GameWindow | null): number {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetHiliteBorderColor(thumb)
-  else return WIN_COLOR_UNDEFINED
-}
-
-export function GadgetSliderGetHiliteSelectedThumbImage(g: GameWindow | null): Image | null {
-  const thumb = g!.winGetChild()
-  if (thumb) return GadgetButtonGetHiliteSelectedImage(thumb)
-  else return null
 }
 
 export function GadgetSliderGetHiliteSelectedThumbColor(g: GameWindow | null): number {

@@ -73,22 +73,12 @@ export class MeshModelClass extends MeshGeometryClass {
 
   Get_W3D_Attributes(): number { return this.W3dAttributes }
   Get_Pass_Count(): number { return this.DefMatDesc.Get_Pass_Count() }
-  Get_UV_Array(pass: number = 0, stage: number = 0): Float32Array | null { return this.DefMatDesc.Get_UV_Array(pass, stage) }
   Get_UV_Array_Count(): number { return this.DefMatDesc.Get_UV_Array_Count() }
   /** U and V of each vertex. */
   Get_UV_Array_By_Index(index: number): Float32Array | null { return this.DefMatDesc.Get_UV_Array_By_Index(index, false) }
-  Get_DCG_Array(pass: number): Uint32Array | null { return this.DefMatDesc.Get_DCG_Array(pass) }
   Get_Color_Array(array_index: number, create: boolean = true): Uint32Array | null { return this.DefMatDesc.Get_Color_Array(array_index, create) }
-  Set_Single_Material(vmat: VertexMaterialClass | null, pass: number = 0): void { this.DefMatDesc.Set_Single_Material(vmat, pass) }
-  Set_Single_Texture(tex: TextureClass | null, pass: number = 0, stage: number = 0): void { this.DefMatDesc.Set_Single_Texture(tex, pass, stage) }
-  Set_Single_Shader(shader: ShaderClass, pass: number = 0): void { this.DefMatDesc.Set_Single_Shader(shader, pass) }
-  Peek_Single_Material(pass: number = 0): VertexMaterialClass | null { return this.DefMatDesc.Peek_Single_Material(pass) }
-  Peek_Single_Texture(pass: number = 0, stage: number = 0): TextureClass | null { return this.DefMatDesc.Peek_Single_Texture(pass, stage) }
   /** The shader is the model's own. */
   Get_Single_Shader(pass: number = 0): ShaderClass { return this.DefMatDesc.Get_Single_Shader(pass) }
-  Set_Material(vidx: number, vmat: VertexMaterialClass | null, pass: number = 0): void { this.DefMatDesc.Set_Material(vidx, vmat, pass) }
-  Set_Shader(pidx: number, shader: ShaderClass, pass: number = 0): void { this.DefMatDesc.Set_Shader(pidx, shader, pass) }
-  Set_Texture(pidx: number, tex: TextureClass | null, pass: number = 0, stage: number = 0): void { this.DefMatDesc.Set_Texture(pidx, tex, pass, stage) }
   Has_Material_Array(pass: number): boolean { return this.DefMatDesc.Has_Material_Array(pass) }
   Has_Shader_Array(pass: number): boolean { return this.DefMatDesc.Has_Shader_Array(pass) }
   Has_Texture_Array(pass: number, stage: number): boolean { return this.DefMatDesc.Has_Texture_Array(pass, stage) }
@@ -109,21 +99,10 @@ export class MeshModelClass extends MeshGeometryClass {
       }
     }
   }
-  Replace_VertexMaterial(vmat: VertexMaterialClass, new_vmat: VertexMaterialClass): void {
-    const { DefMatDesc } = this
-    const fvf_category = this.Peek_FVF_Category_Container()
-    for (let pass = 0; pass < this.Get_Pass_Count(); pass++) {
-      const materials = DefMatDesc.Get_Material_Array(pass, false)
-      materials?.forEach((mtl, i) => { if (mtl === vmat) materials[i] = new_vmat })
-      if (DefMatDesc.Peek_Single_Material(pass) === vmat) DefMatDesc.Set_Single_Material(new_vmat, pass)
-      fvf_category?.Change_Polygon_Renderer_Material(this.PolygonRendererList, vmat, new_vmat, pass)
-    }
-  }
   Make_Geometry_Unique(): void {
     this.Vertex = this.Vertex.slice()
     this.VertexNorm = this.VertexNorm.slice()
   }
-  Make_Color_Array_Unique(array_index: number = 0): void { this.DefMatDesc.Make_Color_Array_Unique(array_index) }
 
   Register_For_Rendering(): void { TheDX8MeshRenderer.Register_Mesh_Type(this) }
   Has_Polygon_Renderers(): boolean { return this.PolygonRendererList.length > 0 }

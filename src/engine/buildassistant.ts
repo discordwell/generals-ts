@@ -683,24 +683,6 @@ export class BuildAssistant extends SubsystemInterface {
     return LBC_OK
   }
 
-  /** Adds bib highlighting for this location. */
-  addBibs(worldPos: Coord3D | null, build: ThingTemplate | null): void {
-    let range = build!.friend_calcVisionRange()
-    range = fround(range + fround(3 * build!.getTemplateGeometryInfo().getMajorRadius()))
-
-    const f1 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)
-
-    const iter = G.ThePartitionManager!.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(
-      worldPos, range, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, [f1])!
-    for (let them = iter.first(); them; them = iter.next()) {
-      if (this.isRemovableForConstruction(them) === true) continue
-
-      if (them.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
-        G.TheTerrainVisual!.addFactionBib(them, true)
-      }
-    }
-  }
-
   /**
    * Tiling wall object helper function, we can use this to "tile" walls when building.
    * It fills out m_buildPositions from 'start' to 'end'.  No more than 'maxTiles' will be considered and if the position of any one of
@@ -758,9 +740,6 @@ export class BuildAssistant extends SubsystemInterface {
     tileInfo.positions = positions
     return tileInfo
   }
-
-  /** return the "scratch pad" array that can be used to create a line of build locations */
-  getBuildLocations(): Coord3D[] | null { return this.m_buildPositions }
 
   /** is the template a line build object, like a wall */
   isLineBuildTemplate(tTemplate: ThingTemplate | null): boolean {

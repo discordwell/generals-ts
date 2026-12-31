@@ -23,21 +23,14 @@ import { type AudioAffect, type AudioEventRTS, AudioManager } from './all.ts'
 const PROVIDER_ERROR = 0xffffffff
 
 export class NullAudioManager extends AudioManager {
-  override stopAudio(_which: AudioAffect): void {}
   override pauseAudio(_which: AudioAffect): void {}
   override resumeAudio(_which: AudioAffect): void {}
   override pauseAmbient(_shouldPause: boolean): void {}
   override killAudioEventImmediately(_audioEvent: number): void {}
-  override nextMusicTrack(): void {}
-  override prevMusicTrack(): void {}
-  override isMusicPlaying(): boolean { return false }
   override hasMusicTrackCompleted(_trackName: string, _numberOfTimes: number): boolean { return false }
-  override getMusicTrackName(): string { return '' }
   override openDevice(): void {}
   override closeDevice(): void {}
-  override getDevice(): unknown { return null }
   override notifyOfAudioCompletion(_audioCompleted: number, _flags: number): void {}
-  override getProviderCount(): number { return 0 }
   override getProviderName(_providerNum: number): string { return '' }
   override getProviderIndex(_providerName: string): number { return PROVIDER_ERROR }
   override selectProvider(_providerNdx: number): void {}

@@ -160,7 +160,6 @@ export class TPitchCameraInfo {
   curFrame: number = 0
   startPitch: number = 0
   endPitch: number = 0
-  startTimeMultiplier: number = 0
   endTimeMultiplier: number = 0
   readonly ease = new ParabolicEase()
 }
@@ -170,7 +169,6 @@ export class TZoomCameraInfo {
   curFrame: number = 0
   startZoom: number = 0
   endZoom: number = 0
-  startTimeMultiplier: number = 0
   endTimeMultiplier: number = 0
   readonly ease = new ParabolicEase()
 }
@@ -904,8 +902,6 @@ export class W3DView extends View implements SubsystemInterface {
     ScreenCrossFadeFilter.setFadeParameters(fadeFrames, direction)
   }
 
-  override set3DWireFrameMode(enable: boolean): void { this.m_nextWireFrameEnabled = enable }
-
   override setViewFilterPos(pos: Coord3D): void { ScreenMotionBlurFilter.setZoomToPos(pos) }
 
   /** Sets the view filter mode. */
@@ -937,7 +933,6 @@ export class W3DView extends View implements SubsystemInterface {
     }
     return true
   }
-  override getViewFilterMode(): FilterModes { return this.m_viewFilterMode }
   override getViewFilterType(): FilterTypes { return this.m_viewFilter }
 
   /** Calculates how many pixels we scrolled since last frame for motion blur calculations. */
@@ -1209,9 +1204,6 @@ export class W3DView extends View implements SubsystemInterface {
 
     return View_WorldToScreenReturn.WTS_INVALID
   }
-
-  /** Never written in the C++ either. */
-  override screenToWorld(s: ICoord2D | null, w: Coord3D | null): void {}
 
   /**
    * all the drawables in the view, that fall within the 2D screen region will call the callback function.  The number of drawables that passed the test are returned.
@@ -1633,13 +1625,6 @@ export class W3DView extends View implements SubsystemInterface {
     return !this.m_doingMoveCameraOnWaypointPath && !this.m_doingRotateCamera && !this.m_doingPitchCamera && !this.m_doingZoomCamera
   }
 
-  /** Clears the variable after polling, for scripting. */
-  isCameraMovementAtWaypointAlongPath(): boolean {
-    const return_value = this.m_CameraArrivedAtWaypointOnPathFlag
-    this.m_CameraArrivedAtWaypointOnPathFlag = false
-    return return_value
-  }
-
   /** Move camera along a waypoint path in an interesting fashion.  Sets up parameters that get evaluated in draw(). */
   override moveCameraAlongWaypointPath(pWay: Waypoint | null, milliseconds: number, shutter: number, orient: boolean, easeIn: number, easeOut: number): void {
     const MIN_DELTA = MAP_XY_FACTOR
@@ -1960,20 +1945,6 @@ export class W3DView extends View implements SubsystemInterface {
   }
 
   override cameraDisableSlaveMode(): void { this.m_isCameraSlaved = false }
-
-  cameraEnableRealZoomMode(): void {
-    this.m_useRealZoomCam = true
-    this.m_FXPitch = 1 // Reset to default
-    this.updateView()
-  }
-
-  cameraDisableRealZoomMode(): void {
-    this.m_useRealZoomCam = false
-    this.m_FXPitch = 1 // Reset to default
-    this.m_FOV = fround(fround(50 * PI) / 180)
-    this.setCameraTransform()
-    this.updateView()
-  }
 
   override Add_Camera_Shake(position: Coord3D, radius: number, duration: number, power: number): void {
     CameraShakerSystem.Add_Camera_Shake(new Vector3(position.x, position.y, position.z), radius, duration, power)

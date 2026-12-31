@@ -205,7 +205,6 @@ export class ParticleBufferClass extends RenderObjClass {
   override Class_ID(): number { return RenderObjClass_CLASSID_PARTICLEBUFFER }
   /** Currently in particle buffers, the cost happens to be equal to the polygon count. */
   override Get_Num_Polys(): number { return Math.trunc(this.Get_Cost()) }
-  Get_Particle_Count(): number { return this.Num }
   Get_Buffer_Size(): number { return this.MaxNum }
 
   Emitter_Is_Dead(): void { this.Emitter = null }

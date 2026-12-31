@@ -27,7 +27,7 @@ import {
   CollisionMath, CollisionMath_OverlapType, D3DTS_WORLD, DX8SkinFVFCategoryContainer, DX8Wrapper, LightEnvironmentClass, Load_Texture, MaterialPassClass, Matrix3D, MeshModelClass,
   PrimitivePrototypeClass, PrototypeLoaderClass, RayCollisionTestClass, RenderInfoClass_RINFO_OVERRIDE_FLAGS, RenderObjClass, RenderObjClass_CLASSID_MESH,
   ShaderClass_AlphaTestType, ShaderClass_DstBlendFuncType, ShaderClass_SrcBlendFuncType, Vector3, WW3D, WW3DAssetManager, type AABoxClass, type IndexBufferClass,
-  type MaterialInfoClass, type PrototypeClass, type RenderInfoClass, type SphereClass, type TextureClass, type VertexMaterialClass,
+  type MaterialInfoClass, type PrototypeClass, type RenderInfoClass, type SphereClass,
 } from './all.ts'
 
 const { ALPHATEST_ENABLE } = ShaderClass_AlphaTestType
@@ -104,15 +104,11 @@ export class MeshClass extends RenderObjClass {
   override Get_Name(): string { return this.Model.Get_Name() }
   override Set_Name(name: string): void { this.Model.Set_Name(name) }
   override Get_Num_Polys(): number { return this.Model.Get_Pass_Count() * this.Model.Get_Polygon_Count() }
-  Get_W3D_Flags(): number { return this.Model.Get_W3D_Attributes() }
-  Get_User_Text(): string | null { return this.Model.Get_User_Text() }
   Get_Model(): MeshModelClass { return this.Model }
   Peek_Model(): MeshModelClass { return this.Model }
   override Get_Material_Info(): MaterialInfoClass { return this.Model.MatInfo }
   override Get_Sort_Level(): number { return this.Model.Get_Sort_Level() }
   override Set_Sort_Level(level: number): void { this.Model.Set_Sort_Level(level) }
-  Replace_Texture(texture: TextureClass, new_texture: TextureClass): void { this.Model.Replace_Texture(texture, new_texture) }
-  Replace_VertexMaterial(vmat: VertexMaterialClass, new_vmat: VertexMaterialClass): void { this.Model.Replace_VertexMaterial(vmat, new_vmat) }
 
   /** Gives this mesh a model of its own. The C++ does nothing if no other mesh uses it, which cannot be known here. */
   Make_Unique(_force_meshmdl_clone: boolean = false): void { this.Model = this.Model.clone() }

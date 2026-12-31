@@ -86,13 +86,6 @@ export class AudioEventRTS {
     return event
   }
 
-  static of_DrawableID(eventName: string, drawableID: DrawableID): AudioEventRTS {
-    const event = new AudioEventRTS(eventName)
-    event.m_drawableID = drawableID
-    if (event.m_drawableID) event.m_ownerType = OwnerType.OT_Drawable
-    return event
-  }
-
   static of_Coord3D(eventName: string, positionOfAudio: Coord3D | null): AudioEventRTS {
     const event = new AudioEventRTS(eventName)
     event.m_ownerType = OwnerType.OT_Positional
@@ -389,10 +382,6 @@ export class AudioEventRTS {
     return this.m_ownerType === OwnerType.OT_Dead
   }
 
-  getOwnerType(): OwnerType {
-    return this.m_ownerType
-  }
-
   setDrawableID(drawID: DrawableID): void {
     if (!(this.m_ownerType === OwnerType.OT_Drawable || this.m_ownerType === OwnerType.OT_INVALID)) return
 
@@ -400,18 +389,8 @@ export class AudioEventRTS {
     this.m_ownerType = OwnerType.OT_Drawable
   }
 
-  getDrawableID(): DrawableID {
-    if (this.m_ownerType === OwnerType.OT_Drawable) return this.m_drawableID
-
-    return DrawableID.INVALID_DRAWABLE_ID
-  }
-
   setTimeOfDay(tod: TimeOfDay): void {
     this.m_timeOfDay = tod
-  }
-
-  getTimeOfDay(): TimeOfDay {
-    return this.m_timeOfDay
   }
 
   setHandleToKill(handleToKill: number): void {
@@ -426,16 +405,8 @@ export class AudioEventRTS {
     this.m_shouldFade = shouldFade
   }
 
-  getShouldFade(): boolean {
-    return this.m_shouldFade
-  }
-
   setIsLogicalAudio(isLogicalAudio: boolean): void {
     this.m_isLogicalAudio = isLogicalAudio
-  }
-
-  getIsLogicalAudio(): boolean {
-    return this.m_isLogicalAudio
   }
 
   isPositionalAudio(): boolean {
@@ -450,14 +421,6 @@ export class AudioEventRTS {
 
   isCurrentlyPlaying(): boolean {
     return G.TheAudio!.isCurrentlyPlaying(this.m_playingHandle)
-  }
-
-  getAudioPriority(): AudioPriority {
-    return this.m_priority
-  }
-
-  setAudioPriority(newPriority: AudioPriority): void {
-    this.m_priority = newPriority
   }
 
   getVolume(): number {

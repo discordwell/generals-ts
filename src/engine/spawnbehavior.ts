@@ -44,8 +44,6 @@ const avgSpawnPos = new Coord3D()
 export class SpawnBehaviorModuleData extends BehaviorModuleData {
   /** How many spawn I maintain */
   m_spawnNumberData = 0
-  /** How many spawn I start with */
-  m_spawnStartNumberData = 0
   /** After this many frames, I can replace one */
   m_spawnReplaceDelayData = 0
   /** How many should I make immediately, ignoring the delay? */
@@ -94,7 +92,6 @@ export abstract class SpawnBehaviorInterface {
   abstract getClosestSlave(pos: Coord3D | null): Object | null
   abstract orderSlavesToAttackTarget(target: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void
   abstract orderSlavesToAttackPosition(pos: Coord3D | null, maxShotsToFire: number, cmdSource: CommandSourceType): void
-  abstract getCanAnySlavesAttackSpecificTarget(attackType: AbleToAttackType, target: Object | null, cmdSource: CommandSourceType): CanAttackResult
   abstract getCanAnySlavesUseWeaponAgainstTarget(attackType: AbleToAttackType, victim: Object | null, pos: Coord3D | null, cmdSource: CommandSourceType): CanAttackResult
   abstract canAnySlavesAttack(): boolean
   abstract orderSlavesToGoIdle(cmdSource: CommandSourceType): void
@@ -342,20 +339,6 @@ export class SpawnBehavior extends UpdateModule implements SpawnBehaviorInterfac
     forEachSpawn(this.m_spawnIDs, obj => obj.clearDisabled(type))
   }
 
-  getCanAnySlavesAttackSpecificTarget(attackType: AbleToAttackType, target: Object | null, cmdSource: CommandSourceType): CanAttackResult {
-    let invalidShot = false
-    for (const id of this.m_spawnIDs) {
-      const obj = G.TheGameLogic!.findObjectByID(id)
-      if (obj) {
-        const result = obj.getAbleToAttackSpecificObject(attackType, target, cmdSource)
-        if (result === ATTACKRESULT_POSSIBLE || result === ATTACKRESULT_POSSIBLE_AFTER_MOVING) return result
-        if (result === ATTACKRESULT_INVALID_SHOT) invalidShot = true
-      }
-    }
-    // Prioritize the reasonings!
-    return invalidShot ? ATTACKRESULT_INVALID_SHOT : ATTACKRESULT_NOT_POSSIBLE
-  }
-
   getCanAnySlavesUseWeaponAgainstTarget(attackType: AbleToAttackType, victim: Object | null, pos: Coord3D | null, cmdSource: CommandSourceType): CanAttackResult {
     let invalidShot = false
     for (const id of this.m_spawnIDs) {
@@ -525,8 +508,6 @@ export class SpawnBehavior extends UpdateModule implements SpawnBehaviorInterfac
 
   /** Whoever owns this module may want to turn it off */
   stopSpawning(): void { this.m_active = false }
-  /** Whoever owns this module may want to turn it on */
-  startSpawning(): void { this.m_active = true }
 
   /** When I become damaged */
   onDamage(info: DamageInfo | null): void {

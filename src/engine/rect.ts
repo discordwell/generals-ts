@@ -35,7 +35,6 @@ export class RectClass {
     this.Right = right
     this.Bottom = bottom
   }
-  static of_Vector2_Vector2(top_left: Vector2, bottom_right: Vector2): RectClass { return new RectClass(top_left.X, top_left.Y, bottom_right.X, bottom_right.Y) }
   clone(): RectClass { return new RectClass(this.Left, this.Top, this.Right, this.Bottom) }
 
   set(r: RectClass): this {
@@ -52,46 +51,18 @@ export class RectClass {
     this.Bottom = bottom
     return this
   }
-  Set_Vector2_Vector2(top_left: Vector2, bottom_right: Vector2): void { this.Set(top_left.X, top_left.Y, bottom_right.X, bottom_right.Y) }
-  Set_RectClass(r: RectClass): void { this.set(r) }
 
   Width(): number { return fround(this.Right - this.Left) }
   Height(): number { return fround(this.Bottom - this.Top) }
   Center(): Vector2 { return new Vector2(fround(fround(this.Left + this.Right) / 2), fround(fround(this.Top + this.Bottom) / 2)) }
-  Extent(): Vector2 { return new Vector2(fround(fround(this.Right - this.Left) / 2), fround(fround(this.Bottom - this.Top) / 2)) }
-  Upper_Left(): Vector2 { return new Vector2(this.Left, this.Top) }
-  Lower_Right(): Vector2 { return new Vector2(this.Right, this.Bottom) }
-  Upper_Right(): Vector2 { return new Vector2(this.Right, this.Top) }
-  Lower_Left(): Vector2 { return new Vector2(this.Left, this.Bottom) }
 
   timesEquals(k: number): this { return this.Scale(k) }
   dividedByEquals(k: number): this { return this.Scale(fround(1 / k)) }
-  Scale_Relative_Center(k: number): this {
-    const center = this.Center()
-    this.minusEquals(center)
-    this.Scale(k)
-    this.plusEquals(center)
-    return this
-  }
   Scale(k: number): this {
     this.Left = fround(this.Left * k)
     this.Top = fround(this.Top * k)
     this.Right = fround(this.Right * k)
     this.Bottom = fround(this.Bottom * k)
-    return this
-  }
-  Scale_Vector2(k: Vector2): this {
-    this.Left = fround(this.Left * k.X)
-    this.Top = fround(this.Top * k.Y)
-    this.Right = fround(this.Right * k.X)
-    this.Bottom = fround(this.Bottom * k.Y)
-    return this
-  }
-  Inverse_Scale(k: Vector2): this {
-    this.Left = fround(this.Left / k.X)
-    this.Top = fround(this.Top / k.Y)
-    this.Right = fround(this.Right / k.X)
-    this.Bottom = fround(this.Bottom / k.Y)
     return this
   }
 
@@ -109,29 +80,7 @@ export class RectClass {
     this.Bottom = fround(this.Bottom - o.Y)
     return this
   }
-  Inflate(o: Vector2): void {
-    this.Left = fround(this.Left - o.X)
-    this.Top = fround(this.Top - o.Y)
-    this.Right = fround(this.Right + o.X)
-    this.Bottom = fround(this.Bottom + o.Y)
-  }
-  /** Union */
-  plusEquals_RectClass(r: RectClass): this {
-    if (r.Left <= this.Left) this.Left = r.Left
-    if (r.Top <= this.Top) this.Top = r.Top
-    if (r.Right >= this.Right) this.Right = r.Right
-    if (r.Bottom >= this.Bottom) this.Bottom = r.Bottom
-    return this
-  }
 
   equals(rval: RectClass): boolean { return rval.Left === this.Left && rval.Right === this.Right && rval.Top === this.Top && rval.Bottom === this.Bottom }
 
-  Contains(pos: Vector2): boolean { return pos.X >= this.Left && pos.X <= this.Right && pos.Y >= this.Top && pos.Y <= this.Bottom }
-
-  Snap_To_Units(u: Vector2): void {
-    this.Left = fround(Math.trunc(fround(fround(this.Left / u.X) + 0.5)) * u.X)
-    this.Right = fround(Math.trunc(fround(fround(this.Right / u.X) + 0.5)) * u.X)
-    this.Top = fround(Math.trunc(fround(fround(this.Top / u.Y) + 0.5)) * u.Y)
-    this.Bottom = fround(Math.trunc(fround(fround(this.Bottom / u.Y) + 0.5)) * u.Y)
-  }
 }

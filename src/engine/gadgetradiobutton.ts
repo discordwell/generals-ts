@@ -199,14 +199,6 @@ export function GadgetRadioSetText(g: GameWindow | null, text: string): void {
   G.TheWindowManager!.winSendSystemMsg(g, GadgetGameMessage.GGM_SET_LABEL, ref(text), 0)
 }
 
-/** Set the group number for a radio button, only one radio button of a group can be selected at any given time */
-export function GadgetRadioSetGroup(g: GameWindow | null, group: number, screen: number): void {
-  const radioData = g!.winGetUserData() as _RadioButtonData
-
-  radioData.group = group
-  radioData.screen = screen
-}
-
 /** Select the radio button */
 export function GadgetRadioSetSelection(g: GameWindow | null, sendMsg: boolean): void {
   // sanity

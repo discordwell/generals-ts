@@ -18,9 +18,7 @@
 
 // Translated to TypeScript and changed: light.h and light.cpp. Left out: lights in files, which the game does not have.
 
-import {
-  AABoxClass, DEG_TO_RADF, type Ref, RenderInfoClass, RenderObjClass, RenderObjClass_CLASSID_LIGHT, SceneClass, SceneClass_RegType, SphereClass, Vector3, WWMath,
-} from './all.ts'
+import { AABoxClass, DEG_TO_RADF, type Ref, RenderInfoClass, RenderObjClass, RenderObjClass_CLASSID_LIGHT, SceneClass, SceneClass_RegType, SphereClass, Vector3 } from './all.ts'
 
 const fround = Math.fround
 
@@ -87,7 +85,6 @@ export class LightClass extends RenderObjClass {
   override Class_ID(): number { return RenderObjClass_CLASSID_LIGHT }
 
   override Render(_rinfo: RenderInfoClass): void {}
-  Is_Vertex_Processor(): boolean { return true }
 
   override Notify_Added(scene: SceneClass): void {
     super.Notify_Added(scene)
@@ -110,14 +107,12 @@ export class LightClass extends RenderObjClass {
   }
 
   Get_Type(): LightClass_LightType { return this.Type }
-  Set_Intensity(inten: number): void { this.Intensity = inten }
   Get_Intensity(): number { return this.Intensity }
   Set_Ambient(color: Vector3): void { this.Ambient.set(color) }
   Get_Ambient(set_c: Vector3): void { set_c.set(this.Ambient) }
   Set_Diffuse(color: Vector3): void { this.Diffuse.set(color) }
   Get_Diffuse(set_c: Vector3): void { set_c.set(this.Diffuse) }
   Set_Specular(color: Vector3): void { this.Specular.set(color) }
-  Get_Specular(set_c: Vector3): void { set_c.set(this.Specular) }
   /** The parameters are doubles, the fields floats. */
   Set_Far_Attenuation_Range(fStart: number, fEnd: number): void {
     this.FarAttenStart = fround(fStart)
@@ -127,14 +122,6 @@ export class LightClass extends RenderObjClass {
     fStart.value = this.FarAttenStart
     fEnd.value = this.FarAttenEnd
   }
-  Set_Near_Attenuation_Range(nStart: number, nEnd: number): void {
-    this.NearAttenStart = fround(nStart)
-    this.NearAttenEnd = fround(nEnd)
-  }
-  Get_Near_Attenuation_Range(nStart: Ref<number>, nEnd: Ref<number>): void {
-    nStart.value = this.NearAttenStart
-    nEnd.value = this.NearAttenEnd
-  }
   Get_Attenuation_Range(): number { return this.FarAttenEnd }
 
   Set_Flag(flag: LightClass_FlagsType, onoff: boolean): void {
@@ -142,17 +129,7 @@ export class LightClass extends RenderObjClass {
     else this.Flags &= ~flag
   }
   Get_Flag(flag: LightClass_FlagsType): boolean { return (this.Flags & flag) !== 0 }
-  Enable_Shadows(onoff: boolean): void { this.CastShadows = onoff }
-  Are_Shadows_Enabled(): boolean { return this.CastShadows }
 
-  Set_Spot_Angle(a: number): void {
-    this.SpotAngle = a
-    this.SpotAngleCos = WWMath.Fast_Cos(a)
-  }
-  Get_Spot_Angle(): number { return this.SpotAngle }
   Get_Spot_Angle_Cos(): number { return this.SpotAngleCos }
-  Set_Spot_Direction(dir: Vector3): void { this.SpotDirection.set(dir) }
   Get_Spot_Direction(dir: Vector3): void { dir.set(this.SpotDirection) }
-  Set_Spot_Exponent(k: number): void { this.SpotExponent = k }
-  Get_Spot_Exponent(): number { return this.SpotExponent }
 }

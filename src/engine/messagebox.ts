@@ -37,11 +37,6 @@ export function QuitMessageBoxYesNo(titleString: string, bodyString: string, yes
   )
 }
 
-/** convenience function for displaying a Message box with Yes,No and Cancel buttons */
-export function MessageBoxYesNoCancel(titleString: string, bodyString: string, yesCallback: GameWinMsgBoxFunc | null, noCallback: GameWinMsgBoxFunc | null, cancelCallback: GameWinMsgBoxFunc | null): GameWindow | null {
-  return G.TheWindowManager!.gogoMessageBox(-1, -1, -1, -1, MSG_BOX_NO | MSG_BOX_YES | MSG_BOX_CANCEL, titleString, bodyString, yesCallback, noCallback, null, cancelCallback)
-}
-
 /** convenience function for displaying a Message box with Ok and Cancel buttons */
 export function MessageBoxOkCancel(titleString: string, bodyString: string, okCallback: GameWinMsgBoxFunc | null, cancelCallback: GameWinMsgBoxFunc | null): GameWindow | null {
   return G.TheWindowManager!.gogoMessageBox(-1, -1, -1, -1, MSG_BOX_OK | MSG_BOX_CANCEL, titleString, bodyString, null, null, okCallback, cancelCallback)
@@ -50,11 +45,6 @@ export function MessageBoxOkCancel(titleString: string, bodyString: string, okCa
 /** convenience function for displaying a Message box with Ok button */
 export function MessageBoxOk(titleString: string, bodyString: string, okCallback: GameWinMsgBoxFunc | null): GameWindow | null {
   return G.TheWindowManager!.gogoMessageBox(-1, -1, -1, -1, MSG_BOX_OK, titleString, bodyString, null, null, okCallback, null)
-}
-
-/** convenience function for displaying a Message box with Cancel button */
-export function MessageBoxCancel(titleString: string, bodyString: string, cancelCallback: GameWinMsgBoxFunc | null): GameWindow | null {
-  return G.TheWindowManager!.gogoMessageBox(-1, -1, -1, -1, MSG_BOX_CANCEL, titleString, bodyString, null, null, null, cancelCallback)
 }
 
 interface ButtonKeys {

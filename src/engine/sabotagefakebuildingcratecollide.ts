@@ -43,7 +43,6 @@ export class SabotageFakeBuildingCrateCollide extends CrateCollide {
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageFakeBuildingCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getSabotageFakeBuildingCrateCollideModuleData(): SabotageFakeBuildingCrateCollideModuleData { return this.getModuleData() as SabotageFakeBuildingCrateCollideModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new SabotageFakeBuildingCrateCollideModuleData()
     if (ini) ini.initFromINIMultiProc(data, SabotageFakeBuildingCrateCollideModuleData.buildFieldParse)

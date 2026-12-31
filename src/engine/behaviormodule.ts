@@ -50,7 +50,6 @@ export abstract class BehaviorModuleInterface {
   abstract getBridgeTowerBehaviorInterface(): BridgeTowerBehaviorInterface | null
   abstract getBridgeScaffoldBehaviorInterface(): BridgeScaffoldBehaviorInterface | null
   abstract getOverchargeBehaviorInterface(): OverchargeBehaviorInterface | null
-  abstract getTransportPassengerInterface(): TransportPassengerInterface | null
   abstract getCaveInterface(): CaveInterface | null
   abstract getLandMineInterface(): LandMineInterface | null
   abstract getEjectPilotDieInterface(): DieModuleInterface | null
@@ -98,7 +97,6 @@ export abstract class BehaviorModule extends ObjectModule implements BehaviorMod
   getBridgeTowerBehaviorInterface(): BridgeTowerBehaviorInterface | null { return null }
   getBridgeScaffoldBehaviorInterface(): BridgeScaffoldBehaviorInterface | null { return null }
   getOverchargeBehaviorInterface(): OverchargeBehaviorInterface | null { return null }
-  getTransportPassengerInterface(): TransportPassengerInterface | null { return null }
   getCaveInterface(): CaveInterface | null { return null }
   getLandMineInterface(): LandMineInterface | null { return null }
   getEjectPilotDieInterface(): DieModuleInterface | null { return null }
@@ -136,7 +134,6 @@ export abstract class ParkingPlaceBehaviorInterface {
   abstract shouldReserveDoorWhenQueued(thing: ThingTemplate | null): boolean
   abstract hasAvailableSpaceFor(thing: ThingTemplate | null): boolean
   abstract hasReservedSpace(id: ObjectID): boolean
-  abstract getSpaceIndex(id: ObjectID): number
   abstract reserveSpace(id: ObjectID, parkingOffset: number, info: ParkingPlaceBehaviorInterface_PPInfo | null): boolean
   abstract releaseSpace(id: ObjectID): void
   abstract reserveRunway(id: ObjectID, forLanding: boolean): boolean
@@ -171,7 +168,6 @@ export class ParkingPlaceBehaviorInterface_PPInfo {
 }
 
 export abstract class TransportPassengerInterface {
-  abstract tryToEvacuate(exposeStealthedUnits: boolean): boolean
 }
 
 export abstract class CaveInterface {

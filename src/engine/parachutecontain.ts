@@ -118,7 +118,6 @@ export class ParachuteContain extends OpenContain {
 
   override isEnclosingContainerFor(obj: Object | null): boolean { return false } // Does this type of Contain Visibly enclose its contents?
   override isSpecialZeroSlotContainer(): boolean { return true }
-  isFullyEnclosingContainer(): boolean { return false }
 
   /**
    * this is called whenever a drawable is bound to the object.

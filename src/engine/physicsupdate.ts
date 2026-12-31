@@ -356,13 +356,11 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
   setAllowBouncing(allow: boolean): void { this.setFlag(ALLOW_BOUNCE, allow) }
   setAllowCollideForce(allow: boolean): void { this.setFlag(ALLOW_COLLIDE_FORCE, allow) }
   setAllowAirborneFriction(allow: boolean): void { this.setFlag(APPLY_FRICTION2D_WHEN_AIRBORNE, allow) }
-  setImmuneToFallingDamage(allow: boolean): void { this.setFlag(IMMUNE_TO_FALLING_DAMAGE, allow) }
   setStunned(allow: boolean): void { this.setFlag(IS_STUNNED, allow) }
 
   getAllowToFall(): boolean { return this.getFlag(ALLOW_TO_FALL) }
 
   setIsInFreeFall(allow: boolean): void { this.setFlag(IS_IN_FREEFALL, allow) }
-  getIsInFreeFall(): boolean { return this.getFlag(IS_IN_FREEFALL) }
 
   getIsStunned(): boolean { return this.getFlag(IS_STUNNED) }
 
@@ -406,13 +404,6 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
 
   getLateralFriction(): number {
     let f = fround(this.getPhysicsBehaviorModuleData().m_lateralFriction + this.m_extraFriction)
-    if (f < MIN_NON_AERO_FRICTION) f = MIN_NON_AERO_FRICTION
-    if (f > MAX_FRICTION) f = MAX_FRICTION
-    return f
-  }
-
-  getZFriction(): number {
-    let f = fround(this.getPhysicsBehaviorModuleData().m_ZFriction + this.m_extraFriction)
     if (f < MIN_NON_AERO_FRICTION) f = MIN_NON_AERO_FRICTION
     if (f > MAX_FRICTION) f = MAX_FRICTION
     return f

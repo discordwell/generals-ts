@@ -21,7 +21,7 @@
 
 import {
   AudioAffect, AudioControl, type AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioManager, AudioPriority, type AudioRequest, AudioType, Coord3D, type File,
-  File_access, ICoord2D, MAX_HW_PROVIDERS, MSEC_PER_LOGICFRAME_REAL, PROVIDER_ERROR, PortionToPlay, RequestType, SoundType, ref,
+  File_access, ICoord2D, MSEC_PER_LOGICFRAME_REAL, PROVIDER_ERROR, PortionToPlay, RequestType, SoundType, ref,
 } from './all.ts'
 import {
   DSSPEAKER_5POINT1, DSSPEAKER_7POINT1, DSSPEAKER_CONFIG, DSSPEAKER_DIRECTOUT, DSSPEAKER_HEADPHONE, DSSPEAKER_MONO, DSSPEAKER_QUAD, DSSPEAKER_STEREO, DSSPEAKER_SURROUND,
@@ -73,7 +73,6 @@ export class PlayingAudio {
 export class ProviderInfo {
   name = ''
   id: HPROVIDER = 0
-  m_isValid = false
 }
 
 export class OpenAudioFile {
@@ -193,40 +192,6 @@ export class MilesAudioManager extends AudioManager {
   /** Is this stream one that `which` means? */
   private isStreamAffected(playing: PlayingAudio, which: AudioAffect): boolean {
     return BitTest(which, playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music ? AudioAffect_Music : AudioAffect_Speech)
-  }
-
-  override stopAudio(which: AudioAffect): void {
-    // All we really need to do is:
-    // 1) Remove the EOS callback.
-    // 2) Stop the sample, (so that when we later unload it, bad stuff doesn't happen)
-    // 3) Set the status to stopped, so that when we next process the playing list, we will
-    //    correctly clean up the sample.
-    const { mss } = this
-
-    if (BitTest(which, AudioAffect_Sound)) {
-      for (const playing of this.m_playingSounds) {
-        mss.AIL_register_EOS_callback(playing.m_sample, null)
-        mss.AIL_stop_sample(playing.m_sample)
-        playing.m_status = PS_Stopped
-      }
-    }
-
-    if (BitTest(which, AudioAffect_Sound3D)) {
-      for (const playing of this.m_playing3DSounds) {
-        mss.AIL_register_3D_EOS_callback(playing.m_3DSample, null)
-        mss.AIL_stop_3D_sample(playing.m_3DSample)
-        playing.m_status = PS_Stopped
-      }
-    }
-
-    if (BitTest(which, AudioAffect_Speech | AudioAffect_Music)) {
-      for (const playing of this.m_playingStreams) {
-        if (!this.isStreamAffected(playing, which)) continue
-        mss.AIL_register_stream_callback(playing.m_stream, null)
-        mss.AIL_pause_stream(playing.m_stream, 1)
-        playing.m_status = PS_Stopped
-      }
-    }
   }
 
   override pauseAudio(which: AudioAffect): void {
@@ -592,40 +557,6 @@ export class MilesAudioManager extends AudioManager {
     if (m_lowPassFreq > 0 && !this.isOnScreen(pos)) mss.AIL_set_3D_sample_occlusion(sample, fround(1 - m_lowPassFreq))
   }
 
-  /** Of the music that plays, the C++ takes the last. */
-  private playingTrackName(): string {
-    let trackName = ''
-    for (const playing of this.m_playingStreams) {
-      if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) trackName = playing.m_audioEventRTS!.getEventName()
-    }
-    return trackName
-  }
-
-  override nextMusicTrack(): void {
-    const trackName = this.playingTrackName()
-
-    // Stop currently playing music
-    G.TheAudio!.removeAudioEvent(AHSV_StopTheMusic)
-
-    const newTrack = new AudioEventRTS(this.nextTrackName(trackName))
-    G.TheAudio!.addAudioEvent(newTrack)
-  }
-
-  override prevMusicTrack(): void {
-    const trackName = this.playingTrackName()
-
-    // Stop currently playing music
-    G.TheAudio!.removeAudioEvent(AHSV_StopTheMusic)
-
-    const newTrack = new AudioEventRTS(this.prevTrackName(trackName))
-    G.TheAudio!.addAudioEvent(newTrack)
-  }
-
-  override isMusicPlaying(): boolean {
-    for (const playing of this.m_playingStreams) if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) return true
-    return false
-  }
-
   override hasMusicTrackCompleted(trackName: string, numberOfTimes: number): boolean {
     for (const playing of this.m_playingStreams) {
       if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) {
@@ -635,20 +566,6 @@ export class MilesAudioManager extends AudioManager {
       }
     }
     return false
-  }
-
-  override getMusicTrackName(): string {
-    // First check the requests. If there's one there, then report that as the currently playing track.
-    for (const req of this.m_audioRequests) {
-      if (req.m_request !== RequestType.AR_Play) continue
-      if (!req.m_usePendingEvent) continue
-      if (req.m_pendingEvent!.getAudioEventInfo()!.m_soundType === AT_Music) return req.m_pendingEvent!.getEventName()
-    }
-
-    for (const playing of this.m_playingStreams) {
-      if (playing.m_audioEventRTS!.getAudioEventInfo()!.m_soundType === AT_Music) return playing.m_audioEventRTS!.getEventName()
-    }
-    return ''
   }
 
   override openDevice(): void {
@@ -694,8 +611,6 @@ export class MilesAudioManager extends AudioManager {
     this.unselectProvider()
     this.mss.AIL_shutdown()
   }
-
-  override getDevice(): unknown { return this.m_digitalHandle }
 
   override isCurrentlyPlaying(handle: number): boolean {
     for (const playing of this.m_playingSounds) if (playing.m_audioEventRTS!.getPlayingHandle() === handle) return true
@@ -760,8 +675,6 @@ export class MilesAudioManager extends AudioManager {
     if (flags === PAT_Stream) for (const playing of this.m_playingStreams) if (playing.m_stream === audioCompleted) return playing
     return null
   }
-
-  override getProviderCount(): number { return this.m_providerCount }
 
   override getProviderName(providerNum: number): string {
     if (this.isOn(AudioAffect_Sound3D) && providerNum < this.m_providerCount) return this.m_provider3D[providerNum]!.name
@@ -1237,38 +1150,6 @@ export class MilesAudioManager extends AudioManager {
     return this.m_sound!.canPlayNow(req.m_pendingEvent)
   }
 
-  override setHardwareAccelerated(accel: boolean): void {
-    // Extends
-    const retEarly = accel === this.m_hardwareAccel
-    super.setHardwareAccelerated(accel)
-
-    if (retEarly) return
-
-    if (this.m_hardwareAccel) {
-      for (let i = 0; i < MAX_HW_PROVIDERS; ++i) {
-        const providerNdx = G.TheAudio!.getProviderIndex(G.TheAudio!.getAudioSettings()!.m_preferred3DProvider[i]!)
-        G.TheAudio!.selectProvider(providerNdx)
-        if (this.getSelectedProvider() === providerNdx) return
-      }
-    }
-
-    // set it false
-    super.setHardwareAccelerated(false)
-    const providerNdx = G.TheAudio!.getProviderIndex(G.TheAudio!.getAudioSettings()!.m_preferred3DProvider[MAX_HW_PROVIDERS]!)
-    G.TheAudio!.selectProvider(providerNdx)
-  }
-
-  override setSpeakerSurround(surround: boolean): void {
-    // Extends
-    const retEarly = surround === this.m_surroundSpeakers
-    super.setSpeakerSurround(surround)
-
-    if (retEarly) return
-
-    const settings = G.TheAudio!.getAudioSettings()!
-    G.TheAudio!.setSpeakerType(this.m_surroundSpeakers ? settings.m_defaultSpeakerType3D : settings.m_defaultSpeakerType2D)
-  }
-
   override setPreferredProvider(provider: string): void { this.m_pref3DProvider = provider }
   override setPreferredSpeaker(speakerType: string): void { this.m_prefSpeaker = speakerType }
 
@@ -1695,8 +1576,6 @@ export class AudioFileCache {
   }
 
   setMaxSize(size: number): void { this.m_maxSize = size }
-  getCurrentlyUsedSize(): number { return this.m_currentlyUsedSize }
-  getMaxSize(): number { return this.m_maxSize }
 
   releaseOpenAudioFile(fileToRelease: OpenAudioFile): void {
     // This thing needs to be terminated IMMEDIATELY.

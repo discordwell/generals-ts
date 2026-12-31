@@ -50,10 +50,7 @@ export class ProductionPrerequisite {
     this.m_prereqSciences.length = 0
   }
 
-  resetSciences(): void { this.m_prereqSciences.length = 0 }
   addSciencePrereq(science: ScienceType): void { this.m_prereqSciences.push(science) }
-
-  resetUnits(): void { this.m_prereqUnits.length = 0 }
 
   /** called after all ThingTemplates have been loaded. */
   resolveNames(): void {
@@ -137,14 +134,6 @@ export class ProductionPrerequisite {
     info.flags = orUnitWithPrevious ? UNIT_OR_WITH_PREV : 0
     info.unit = null
     this.m_prereqUnits.push(info)
-  }
-
-  addUnitPrereq_std_vector(units: string[]): void {
-    let orWithPrevious = false
-    for (let i = 0; i < units.length; ++i) {
-      this.addUnitPrereq(units[i]!, orWithPrevious)
-      orWithPrevious = true
-    }
   }
 
   /** returns a list of all the prerequisites not satisfied yet */

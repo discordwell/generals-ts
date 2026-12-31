@@ -30,9 +30,9 @@
 
 import type { Ref } from './ref.ts'
 import {
-  type D3DBACKBUFFER_TYPE, type D3DCUBEMAP_FACES, type D3DDEVTYPE, D3DFVF_TEXTUREFORMAT1, D3DFVF_TEXTUREFORMAT2, D3DFVF_TEXTUREFORMAT3, D3DFVF_TEXTUREFORMAT4,
-  type D3DFORMAT, type D3DLIGHTTYPE, type D3DMULTISAMPLE_TYPE, type D3DPOOL, type D3DPRIMITIVETYPE, type D3DRENDERSTATETYPE, type D3DRESOURCETYPE, type D3DSWAPEFFECT,
-  type D3DTEXTURESTAGESTATETYPE, type D3DTRANSFORMSTATETYPE, D3DVSD_TOKEN_CONSTMEM, D3DVSD_TOKEN_STREAM, D3DVSD_TOKEN_STREAMDATA,
+  type D3DCUBEMAP_FACES, type D3DDEVTYPE, D3DFVF_TEXTUREFORMAT1, D3DFVF_TEXTUREFORMAT2, D3DFVF_TEXTUREFORMAT3, D3DFVF_TEXTUREFORMAT4, type D3DFORMAT, type D3DLIGHTTYPE,
+  type D3DMULTISAMPLE_TYPE, type D3DPOOL, type D3DPRIMITIVETYPE, type D3DRENDERSTATETYPE, type D3DRESOURCETYPE, type D3DSWAPEFFECT, type D3DTEXTURESTAGESTATETYPE,
+  type D3DTRANSFORMSTATETYPE, D3DVSD_TOKEN_STREAM, D3DVSD_TOKEN_STREAMDATA,
 } from './d3d8types.ts'
 
 export * from './d3d8types.ts'
@@ -53,13 +53,8 @@ export const FtoDW = (value: number): DWORD => { bits.setFloat32(0, value); retu
 export const DWtoF = (value: DWORD): number => { bits.setUint32(0, value); return bits.getFloat32(0) }
 
 export const D3DCOLOR_ARGB = (a: number, r: number, g: number, b: number): D3DCOLOR => (((a & 0xff) << 24) | ((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff)) >>> 0
-export const D3DCOLOR_RGBA = (r: number, g: number, b: number, a: number): D3DCOLOR => D3DCOLOR_ARGB(a, r, g, b)
-export const D3DCOLOR_XRGB = (r: number, g: number, b: number): D3DCOLOR => D3DCOLOR_ARGB(0xff, r, g, b)
-export const D3DCOLOR_COLORVALUE = (r: number, g: number, b: number, a: number): D3DCOLOR =>
-  D3DCOLOR_ARGB(Math.fround(a * 255), Math.fround(r * 255), Math.fround(g * 255), Math.fround(b * 255))
 
-export const D3DTS_WORLDMATRIX = (index: number): D3DTRANSFORMSTATETYPE => index + 256
-export const D3DTS_WORLD = 256, D3DTS_WORLD1 = 257, D3DTS_WORLD2 = 258, D3DTS_WORLD3 = 259
+export const D3DTS_WORLD = 256
 
 export const D3DFVF_TEXCOORDSIZE1 = (CoordIndex: number): DWORD => (D3DFVF_TEXTUREFORMAT1 << (CoordIndex * 2 + 16)) >>> 0
 export const D3DFVF_TEXCOORDSIZE2 = (_CoordIndex: number): DWORD => D3DFVF_TEXTUREFORMAT2
@@ -69,10 +64,6 @@ export const D3DFVF_TEXCOORDSIZE4 = (CoordIndex: number): DWORD => (D3DFVF_TEXTU
 const D3DVSD_MAKETOKENTYPE = (tokenType: number): DWORD => tokenType << 29
 export const D3DVSD_STREAM = (StreamNumber: number): DWORD => (D3DVSD_MAKETOKENTYPE(D3DVSD_TOKEN_STREAM) | StreamNumber) >>> 0
 export const D3DVSD_REG = (VertexRegister: number, Type: number): DWORD => (D3DVSD_MAKETOKENTYPE(D3DVSD_TOKEN_STREAMDATA) | (Type << 16) | VertexRegister) >>> 0
-export const D3DVSD_SKIP = (Count: number): DWORD => (D3DVSD_MAKETOKENTYPE(D3DVSD_TOKEN_STREAMDATA) | 0x10000000 | (Count << 16)) >>> 0
-/** Count registers of four numbers follow, as FtoDW. */
-export const D3DVSD_CONST = (ConstantAddress: number, Count: number): DWORD => (D3DVSD_MAKETOKENTYPE(D3DVSD_TOKEN_CONSTMEM) | (Count << 25) | ConstantAddress) >>> 0
-export const D3DVSD_NOP = (): DWORD => 0
 export const D3DVSD_END = (): DWORD => 0xffffffff
 
 export const D3DPS_VERSION = (major: number, minor: number): DWORD => (0xffff0000 | (major << 8) | minor) >>> 0
@@ -121,7 +112,6 @@ export class D3DBOX {
   Right = 0
   Bottom = 0
   Front = 0
-  Back = 0
 }
 
 export class D3DCOLORVALUE {
@@ -256,34 +246,6 @@ export class D3DSURFACE_DESC {
   Height = 0
 }
 
-export class D3DVOLUME_DESC {
-  Format: D3DFORMAT = 0
-  Type: D3DRESOURCETYPE = 0
-  Usage = 0
-  Pool: D3DPOOL = 0
-  Size = 0
-  Width = 0
-  Height = 0
-  Depth = 0
-}
-
-export class D3DVERTEXBUFFER_DESC {
-  Format: D3DFORMAT = 0
-  Type: D3DRESOURCETYPE = 0
-  Usage = 0
-  Pool: D3DPOOL = 0
-  Size = 0
-  FVF = 0
-}
-
-export class D3DINDEXBUFFER_DESC {
-  Format: D3DFORMAT = 0
-  Type: D3DRESOURCETYPE = 0
-  Usage = 0
-  Pool: D3DPOOL = 0
-  Size = 0
-}
-
 export class D3DGAMMARAMP {
   readonly red = new Uint16Array(256)
   readonly green = new Uint16Array(256)
@@ -404,15 +366,12 @@ export interface IDirect3D8 extends IUnknown {
   GetAdapterDisplayMode(Adapter: UINT, pMode: D3DDISPLAYMODE): HRESULT
   CheckDeviceType(Adapter: UINT, CheckType: D3DDEVTYPE, DisplayFormat: D3DFORMAT, BackBufferFormat: D3DFORMAT, Windowed: BOOL): HRESULT
   CheckDeviceFormat(Adapter: UINT, DeviceType: D3DDEVTYPE, AdapterFormat: D3DFORMAT, Usage: DWORD, RType: D3DRESOURCETYPE, CheckFormat: D3DFORMAT): HRESULT
-  CheckDeviceMultiSampleType(Adapter: UINT, DeviceType: D3DDEVTYPE, SurfaceFormat: D3DFORMAT, Windowed: BOOL, MultiSampleType: D3DMULTISAMPLE_TYPE): HRESULT
   CheckDepthStencilMatch(Adapter: UINT, DeviceType: D3DDEVTYPE, AdapterFormat: D3DFORMAT, RenderTargetFormat: D3DFORMAT, DepthStencilFormat: D3DFORMAT): HRESULT
   GetDeviceCaps(Adapter: UINT, DeviceType: D3DDEVTYPE, pCaps: D3DCAPS8): HRESULT
   CreateDevice(Adapter: UINT, DeviceType: D3DDEVTYPE, hFocusWindow: unknown, BehaviorFlags: DWORD, pPresentationParameters: D3DPRESENT_PARAMETERS, ppReturnedDeviceInterface: Ref<IDirect3DDevice8 | null>): HRESULT
 }
 
 export interface IDirect3DResource8 extends IUnknown {
-  SetPriority(PriorityNew: DWORD): DWORD
-  GetPriority(): DWORD
   PreLoad(): void
   GetType(): D3DRESOURCETYPE
 }
@@ -421,13 +380,11 @@ export interface IDirect3DVertexBuffer8 extends IDirect3DResource8 {
   /** SizeToLock 0 is all of it. */
   Lock(OffsetToLock: UINT, SizeToLock: UINT, ppbData: D3DPOINTER, Flags: DWORD): HRESULT
   Unlock(): HRESULT
-  GetDesc(pDesc: D3DVERTEXBUFFER_DESC): HRESULT
 }
 
 export interface IDirect3DIndexBuffer8 extends IDirect3DResource8 {
   Lock(OffsetToLock: UINT, SizeToLock: UINT, ppbData: D3DPOINTER, Flags: DWORD): HRESULT
   Unlock(): HRESULT
-  GetDesc(pDesc: D3DINDEXBUFFER_DESC): HRESULT
 }
 
 export interface IDirect3DSurface8 extends IUnknown {
@@ -436,15 +393,8 @@ export interface IDirect3DSurface8 extends IUnknown {
   UnlockRect(): HRESULT
 }
 
-export interface IDirect3DVolume8 extends IUnknown {
-  GetDesc(pDesc: D3DVOLUME_DESC): HRESULT
-  LockBox(pLockedVolume: D3DLOCKED_BOX, pBox: D3DBOX | null, Flags: DWORD): HRESULT
-  UnlockBox(): HRESULT
-}
-
 export interface IDirect3DBaseTexture8 extends IDirect3DResource8 {
   SetLOD(LODNew: DWORD): DWORD
-  GetLOD(): DWORD
   GetLevelCount(): DWORD
 }
 
@@ -453,55 +403,36 @@ export interface IDirect3DTexture8 extends IDirect3DBaseTexture8 {
   GetSurfaceLevel(Level: UINT, ppSurfaceLevel: Ref<IDirect3DSurface8 | null>): HRESULT
   LockRect(Level: UINT, pLockedRect: D3DLOCKED_RECT, pRect: RECT | null, Flags: DWORD): HRESULT
   UnlockRect(Level: UINT): HRESULT
-  AddDirtyRect(pDirtyRect: RECT | null): HRESULT
 }
 
 export interface IDirect3DCubeTexture8 extends IDirect3DBaseTexture8 {
-  GetLevelDesc(Level: UINT, pDesc: D3DSURFACE_DESC): HRESULT
-  GetCubeMapSurface(FaceType: D3DCUBEMAP_FACES, Level: UINT, ppCubeMapSurface: Ref<IDirect3DSurface8 | null>): HRESULT
   LockRect(FaceType: D3DCUBEMAP_FACES, Level: UINT, pLockedRect: D3DLOCKED_RECT, pRect: RECT | null, Flags: DWORD): HRESULT
   UnlockRect(FaceType: D3DCUBEMAP_FACES, Level: UINT): HRESULT
-  AddDirtyRect(FaceType: D3DCUBEMAP_FACES, pDirtyRect: RECT | null): HRESULT
 }
 
 export interface IDirect3DVolumeTexture8 extends IDirect3DBaseTexture8 {
-  GetLevelDesc(Level: UINT, pDesc: D3DVOLUME_DESC): HRESULT
-  GetVolumeLevel(Level: UINT, ppVolumeLevel: Ref<IDirect3DVolume8 | null>): HRESULT
   LockBox(Level: UINT, pLockedVolume: D3DLOCKED_BOX, pBox: D3DBOX | null, Flags: DWORD): HRESULT
   UnlockBox(Level: UINT): HRESULT
-  AddDirtyBox(pDirtyBox: D3DBOX | null): HRESULT
-}
-
-export interface IDirect3DSwapChain8 extends IUnknown {
-  Present(pSourceRect: RECT | null, pDestRect: RECT | null, hDestWindowOverride: unknown, pDirtyRegion: unknown): HRESULT
-  GetBackBuffer(BackBuffer: UINT, Type: D3DBACKBUFFER_TYPE, ppBackBuffer: Ref<IDirect3DSurface8 | null>): HRESULT
 }
 
 export interface IDirect3DDevice8 extends IUnknown {
   TestCooperativeLevel(): HRESULT
-  GetAvailableTextureMem(): UINT
   ResourceManagerDiscardBytes(Bytes: DWORD): HRESULT
   GetDeviceCaps(pCaps: D3DCAPS8): HRESULT
   GetDisplayMode(pMode: D3DDISPLAYMODE): HRESULT
   SetCursorProperties(XHotSpot: UINT, YHotSpot: UINT, pCursorBitmap: IDirect3DSurface8 | null): HRESULT
   SetCursorPosition(XScreenSpace: UINT, YScreenSpace: UINT, Flags: DWORD): void
   ShowCursor(bShow: BOOL): BOOL
-  CreateAdditionalSwapChain(pPresentationParameters: D3DPRESENT_PARAMETERS, pSwapChain: Ref<IDirect3DSwapChain8 | null>): HRESULT
   Reset(pPresentationParameters: D3DPRESENT_PARAMETERS): HRESULT
   Present(pSourceRect: RECT | null, pDestRect: RECT | null, hDestWindowOverride: unknown, pDirtyRegion: unknown): HRESULT
-  GetBackBuffer(BackBuffer: UINT, Type: D3DBACKBUFFER_TYPE, ppBackBuffer: Ref<IDirect3DSurface8 | null>): HRESULT
   SetGammaRamp(Flags: DWORD, pRamp: D3DGAMMARAMP): void
-  GetGammaRamp(pRamp: D3DGAMMARAMP): void
   CreateTexture(Width: UINT, Height: UINT, Levels: UINT, Usage: DWORD, Format: D3DFORMAT, Pool: D3DPOOL, ppTexture: Ref<IDirect3DTexture8 | null>): HRESULT
   CreateVolumeTexture(Width: UINT, Height: UINT, Depth: UINT, Levels: UINT, Usage: DWORD, Format: D3DFORMAT, Pool: D3DPOOL, ppVolumeTexture: Ref<IDirect3DVolumeTexture8 | null>): HRESULT
   CreateCubeTexture(EdgeLength: UINT, Levels: UINT, Usage: DWORD, Format: D3DFORMAT, Pool: D3DPOOL, ppCubeTexture: Ref<IDirect3DCubeTexture8 | null>): HRESULT
   CreateVertexBuffer(Length: UINT, Usage: DWORD, FVF: DWORD, Pool: D3DPOOL, ppVertexBuffer: Ref<IDirect3DVertexBuffer8 | null>): HRESULT
   CreateIndexBuffer(Length: UINT, Usage: DWORD, Format: D3DFORMAT, Pool: D3DPOOL, ppIndexBuffer: Ref<IDirect3DIndexBuffer8 | null>): HRESULT
-  CreateRenderTarget(Width: UINT, Height: UINT, Format: D3DFORMAT, MultiSample: D3DMULTISAMPLE_TYPE, Lockable: BOOL, ppSurface: Ref<IDirect3DSurface8 | null>): HRESULT
-  CreateDepthStencilSurface(Width: UINT, Height: UINT, Format: D3DFORMAT, MultiSample: D3DMULTISAMPLE_TYPE, ppSurface: Ref<IDirect3DSurface8 | null>): HRESULT
   CreateImageSurface(Width: UINT, Height: UINT, Format: D3DFORMAT, ppSurface: Ref<IDirect3DSurface8 | null>): HRESULT
   CopyRects(pSourceSurface: IDirect3DSurface8, pSourceRectsArray: readonly RECT[] | null, cRects: UINT, pDestinationSurface: IDirect3DSurface8, pDestPointsArray: readonly POINT[] | null): HRESULT
-  UpdateTexture(pSourceTexture: IDirect3DBaseTexture8, pDestinationTexture: IDirect3DBaseTexture8): HRESULT
   GetFrontBuffer(pDestSurface: IDirect3DSurface8): HRESULT
   SetRenderTarget(pRenderTarget: IDirect3DSurface8 | null, pNewZStencil: IDirect3DSurface8 | null): HRESULT
   GetRenderTarget(ppRenderTarget: Ref<IDirect3DSurface8 | null>): HRESULT
@@ -512,39 +443,24 @@ export interface IDirect3DDevice8 extends IUnknown {
   SetTransform(State: D3DTRANSFORMSTATETYPE, pMatrix: D3DMATRIX): HRESULT
   GetTransform(State: D3DTRANSFORMSTATETYPE, pMatrix: D3DMATRIX): HRESULT
   SetViewport(pViewport: D3DVIEWPORT8): HRESULT
-  GetViewport(pViewport: D3DVIEWPORT8): HRESULT
   SetMaterial(pMaterial: D3DMATERIAL8): HRESULT
-  GetMaterial(pMaterial: D3DMATERIAL8): HRESULT
   SetLight(Index: DWORD, pLight: D3DLIGHT8): HRESULT
-  GetLight(Index: DWORD, pLight: D3DLIGHT8): HRESULT
   LightEnable(Index: DWORD, Enable: BOOL): HRESULT
-  GetLightEnable(Index: DWORD, pEnable: Ref<BOOL>): HRESULT
-  /** Four numbers */
-  SetClipPlane(Index: DWORD, pPlane: ArrayLike<number>): HRESULT
   SetRenderState(State: D3DRENDERSTATETYPE, Value: DWORD): HRESULT
   GetRenderState(State: D3DRENDERSTATETYPE, pValue: Ref<DWORD>): HRESULT
-  GetTexture(Stage: DWORD, ppTexture: Ref<IDirect3DBaseTexture8 | null>): HRESULT
   SetTexture(Stage: DWORD, pTexture: IDirect3DBaseTexture8 | null): HRESULT
-  GetTextureStageState(Stage: DWORD, Type: D3DTEXTURESTAGESTATETYPE, pValue: Ref<DWORD>): HRESULT
   SetTextureStageState(Stage: DWORD, Type: D3DTEXTURESTAGESTATETYPE, Value: DWORD): HRESULT
-  ValidateDevice(pNumPasses: Ref<DWORD>): HRESULT
-  /** 256 colours as D3DCOLOR; PALETTEENTRY of the C++ has them as r, g, b, a. */
-  SetPaletteEntries(PaletteNumber: UINT, pEntries: Uint32Array): HRESULT
-  SetCurrentTexturePalette(PaletteNumber: UINT): HRESULT
   DrawPrimitive(PrimitiveType: D3DPRIMITIVETYPE, StartVertex: UINT, PrimitiveCount: UINT): HRESULT
   DrawIndexedPrimitive(PrimitiveType: D3DPRIMITIVETYPE, minIndex: UINT, NumVertices: UINT, startIndex: UINT, primCount: UINT): HRESULT
   DrawPrimitiveUP(PrimitiveType: D3DPRIMITIVETYPE, PrimitiveCount: UINT, pVertexStreamZeroData: D3DPOINTER, VertexStreamZeroStride: UINT): HRESULT
-  DrawIndexedPrimitiveUP(PrimitiveType: D3DPRIMITIVETYPE, MinVertexIndex: UINT, NumVertexIndices: UINT, PrimitiveCount: UINT, pIndexData: D3DPOINTER, IndexDataFormat: D3DFORMAT, pVertexStreamZeroData: D3DPOINTER, VertexStreamZeroStride: UINT): HRESULT
   /** pDeclaration: D3DVSD_... numbers up to D3DVSD_END(). pFunction: the file's or D3DXAssembleShader's DWORDs, null for the fixed pipeline. */
   CreateVertexShader(pDeclaration: ArrayLike<DWORD>, pFunction: Uint32Array | null, pHandle: Ref<DWORD>, Usage: DWORD): HRESULT
   /** A handle, or an FVF code for the fixed pipeline. */
   SetVertexShader(Handle: DWORD): HRESULT
-  GetVertexShader(pHandle: Ref<DWORD>): HRESULT
   DeleteVertexShader(Handle: DWORD): HRESULT
   SetVertexShaderConstant(Register: DWORD, pConstantData: Float32Array, ConstantCount: DWORD): HRESULT
   SetStreamSource(StreamNumber: UINT, pStreamData: IDirect3DVertexBuffer8 | null, Stride: UINT): HRESULT
   SetIndices(pIndexData: IDirect3DIndexBuffer8 | null, BaseVertexIndex: UINT): HRESULT
-  GetIndices(ppIndexData: Ref<IDirect3DIndexBuffer8 | null>, pBaseVertexIndex: Ref<UINT>): HRESULT
   CreatePixelShader(pFunction: Uint32Array, pHandle: Ref<DWORD>): HRESULT
   /** 0 is the fixed pipeline. */
   SetPixelShader(Handle: DWORD): HRESULT

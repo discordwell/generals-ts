@@ -19,10 +19,10 @@
 // Translated to TypeScript and changed: RailroadGuideAIUpdate.cpp and RailroadGuideAIUpdate.h.
 
 import {
-  AudioEventRTS, CommandSourceType, Coord3D, Cos, DamageInfo, DamageType, DeathType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfType, Matrix3D, ModelConditionFlagType,
-  type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PartitionFilter, PhysicsBehavior, PhysicsBehaviorModuleData,
-  RailroadBehavior_ConductorState, RailroadBehavior_StationTask, type Ref, Relationship, Sin, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime, WWMath, type Waypoint, WaypointID, type Xfer,
-  XferType, MuLaw, NormalizeToRange, ref, refTo, stdAngleDiff, sum2, sum3, RTS,
+  AudioEventRTS, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfType, Matrix3D,
+  ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PartitionFilter, PhysicsBehavior,
+  PhysicsBehaviorModuleData, RailroadBehavior_ConductorState, RailroadBehavior_StationTask, type Ref, Relationship, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime,
+  WWMath, type Waypoint, WaypointID, type Xfer, XferType, MuLaw, NormalizeToRange, ref, refTo, stdAngleDiff, sum3, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -217,8 +217,6 @@ export class RailroadBehavior_PullInfo {
 
 /** The railroad track following carriage and locomotive. */
 export class RailroadBehavior extends PhysicsBehavior {
-  /** Nobody uses it. */
-  m_carriageTemplateNameIterator: number = 0
   m_nextStationTask: RailroadBehavior_StationTask
   /** the ID of the object I am directly pulling */
   m_trailerID: ObjectID
@@ -228,8 +226,6 @@ export class RailroadBehavior extends PhysicsBehavior {
   m_whistleSound: AudioEventRTS = new AudioEventRTS()
   m_clicketyClackSound: AudioEventRTS = new AudioEventRTS()
   m_runningSound: AudioEventRTS = new AudioEventRTS()
-  /** Nobody uses it. */
-  m_runningSoundHandle: number = 0
 
   m_track: TrainTrack | null
 
@@ -1008,16 +1004,6 @@ export class RailroadBehavior extends PhysicsBehavior {
     obj.handlePartitionCellMaintenance()
   }
 
-  destroyTheWholeTrainNow(): void {
-    G.TheGameLogic!.destroyObject(this.getObject())
-
-    const trailer = G.TheGameLogic!.findObjectByID(this.m_trailerID)
-    if (trailer) {
-      const RGUpdate = trailer.findUpdateModule(nk.key()) as RailroadBehavior | null
-      if (RGUpdate) RGUpdate.destroyTheWholeTrainNow()
-    }
-  }
-
   FindPosByPathDistance(pos: Coord3D, dist: number, length: number, setState = false): void {
     if (!this.m_track) return
 
@@ -1194,29 +1180,4 @@ class PartitionFilterIsValidCarriage extends PartitionFilter {
     // guess it's carriage-worthy!
     return true
   }
-}
-
-/** Nobody calls it. */
-export function alignToTerrain(angle: number, pos: Coord3D, normal: Coord3D, mtx: Matrix3D): void {
-  const x = new Coord3D()
-  const y = new Coord3D()
-  const z = normal.clone()
-
-  x.x = Cos(angle)
-  x.y = Sin(angle)
-  x.z = 0
-  if (z.z !== 0) {
-    x.z = fround(-sum2(x.x, z.x, x.y, z.y) / z.z)
-    x.normalize()
-  }
-
-  // now computing the y vector is trivial.
-  Coord3D.crossProduct(z, x, y)
-  y.normalize()
-
-  mtx.Set(
-    x.x, y.x, z.x, pos.x,
-    x.y, y.y, z.y, pos.y,
-    x.z, y.z, z.z, pos.z,
-  )
 }

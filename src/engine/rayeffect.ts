@@ -97,17 +97,6 @@ export class RayEffectSystem extends SubsystemInterface {
     if (effectData) effectData.draw = null
   }
 
-  /** given a drawable, if it is in the ray effect system list retrieve the ray effect data for its entry */
-  getRayEffectData(draw: Drawable | null, effectData: RayEffectData | null): void {
-    // sanity
-    if (draw === null || effectData === null) return
-
-    // find the effect data entry
-    const entry = this.findEntry(draw)
-    // data has been found, copy to parameter
-    if (entry) effectData.set(entry)
-  }
-
   /** find an effect data entry based on the drawable */
   findEntry(draw: Drawable | null): RayEffectData | null {
     // find the matching effect data entry

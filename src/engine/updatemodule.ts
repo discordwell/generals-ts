@@ -46,9 +46,6 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
     super.destroy()
   }
 
-  getUpdateModuleData(): UpdateModuleData {
-    return this.getModuleData() as UpdateModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new UpdateModuleData()
     if (ini) ini.initFromINIMultiProc(data, UpdateModuleData.buildFieldParse)
@@ -68,7 +65,6 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
   // For use only by the scheduler in GameLogic.
   friend_getPriority(): number { return this.m_nextCallFrameAndPhase }
   friend_getNextCallFrame(): number { return this.m_nextCallFrameAndPhase >>> 2 }
-  friend_getNextCallPhase(): SleepyUpdatePhase { return (this.m_nextCallFrameAndPhase & 3) as SleepyUpdatePhase }
   friend_setNextCallFrame(frame: number): void {
     // anything greater than "forever" is still "forever"
     if (frame > UpdateSleepTime.UPDATE_SLEEP_FOREVER) frame = UpdateSleepTime.UPDATE_SLEEP_FOREVER

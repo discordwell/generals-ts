@@ -16,26 +16,19 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: Common/MapObject.h, and MapObject from WorldHeightMap.cpp.
 
 import {
-  BridgeTowerType, Coord3D, Dict, G, MapObject_MO_LIGHT, MapObject_MO_SCORCH, MapObject_MO_SELECTED, MapObject_MO_WAYPOINT, type Shadow, TheKey_objectEnabled,
-  TheKey_objectIndestructible, TheKey_objectInitialHealth, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectTargetable, TheKey_objectUnsellable, TheKey_originalOwner,
-  TheKey_teamName, TheKey_uniqueID, TheKey_waypointID, TheKey_waypointName, type ThingTemplate, type WaypointID, atoi, normalizeAngle, ref,
+  BridgeTowerType, Coord3D, Dict, MapObject_MO_LIGHT, MapObject_MO_SCORCH, MapObject_MO_SELECTED, MapObject_MO_WAYPOINT, type Shadow, TheKey_objectEnabled,
+  TheKey_objectIndestructible, TheKey_objectInitialHealth, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectTargetable, TheKey_objectUnsellable, TheKey_waypointID,
+  TheKey_waypointName, type ThingTemplate, type WaypointID, normalizeAngle,
 } from './all.ts'
 
 export abstract class WorldHeightMapInterfaceClass {
   abstract getBorderSize(): number
-  abstract getSeismicZVelocity(xIndex: number, yIndex: number): number
-  abstract setSeismicZVelocity(xIndex: number, yIndex: number, value: number): void
-  abstract getBilinearSampleSeismicZVelocity(x: number, y: number): number
 }
 
 const validateName = (n: string, _flags: number): string => n
-
-/** What stands behind the last slash. */
-const partName = (thingName: string): string => thingName.slice(thingName.lastIndexOf('/') + 1)
 
 /** An object that is written in the map's file, in one linked list. Do not store pointers to this class. */
 export class MapObject {
@@ -131,18 +124,9 @@ export class MapObject {
     return pObj
   }
 
-  setAngle(angle: number): void { this.m_angle = normalizeAngle(angle) }
-  setLocation(pLoc: Coord3D | null): void { this.m_location.set(pLoc!) }
-  setFlag(flag: number): void { this.m_flags |= flag }
-  clearFlag(flag: number): void { this.m_flags &= ~flag }
   getFlag(flag: number): boolean { return (this.m_flags & flag) !== 0 }
-  getFlags(): number { return this.m_flags }
 
   isSelected(): boolean { return (this.m_runtimeFlags & MapObject_MO_SELECTED) !== 0 }
-  setSelected(sel: boolean): void {
-    if (sel) this.m_runtimeFlags |= MapObject_MO_SELECTED
-    else this.m_runtimeFlags &= ~MapObject_MO_SELECTED
-  }
 
   isLight(): boolean { return (this.m_runtimeFlags & MapObject_MO_LIGHT) !== 0 }
   isWaypoint(): boolean { return (this.m_runtimeFlags & MapObject_MO_WAYPOINT) !== 0 }
@@ -153,141 +137,15 @@ export class MapObject {
   setIsScorch(): void { this.m_runtimeFlags |= MapObject_MO_SCORCH }
 
   setRenderObj(pObj: unknown): void { this.m_renderObj = pObj }
-  getRenderObj(): unknown { return this.m_renderObj }
   setShadowObj(pObj: Shadow | null): void { this.m_shadowObj = pObj }
-  getShadowObj(): Shadow | null { return this.m_shadowObj }
 
-  getBridgeRenderObject(type: BridgeTowerType): unknown {
-    if (type >= 0 && type < BridgeTowerType.BRIDGE_MAX_TOWERS) return this.m_bridgeTowers[type]
-    return null
-  }
   setBridgeRenderObject(type: BridgeTowerType, renderObj: unknown): void {
     if (type >= 0 && type < BridgeTowerType.BRIDGE_MAX_TOWERS) this.m_bridgeTowers[type] = renderObj
   }
 
   getWaypointID(): WaypointID { return this.getProperties().getInt(TheKey_waypointID.key()) as WaypointID }
   getWaypointName(): string { return this.getProperties().getAsciiString(TheKey_waypointName.key()) }
-  setWaypointID(i: number): void { this.getProperties().setInt(TheKey_waypointID.key(), i) }
-  setWaypointName(n: string): void { this.getProperties().setAsciiString(TheKey_waypointName.key(), n) }
-
-  /** calls verifyValidTeam and verifyValidUniqueID. */
-  validate(): void {
-    this.verifyValidTeam()
-    this.verifyValidUniqueID()
-  }
-
-  /** if this map object has a valid team, then do nothing. if it has an invalid team, the place it on the default neutral team, (by clearing the existing team name.) */
-  verifyValidTeam(): void {
-    const exists = ref(false)
-    const teamName = this.getProperties().getAsciiString(TheKey_originalOwner.key(), exists)
-    if (exists.value) {
-      let valid = false
-
-      const numSides = G.TheSidesList!.getNumTeams()
-
-      for (let i = 0; i < numSides; ++i) {
-        const teamInfo = G.TheSidesList!.getTeamInfo(i)
-        if (!teamInfo) continue
-
-        const itBetter = ref(false)
-        const testAgainstTeamName = teamInfo.getDict()!.getAsciiString(TheKey_teamName.key(), itBetter)
-        if (itBetter.value) {
-          if (testAgainstTeamName === teamName) valid = true
-        }
-      }
-
-      if (!valid) this.getProperties().remove(TheKey_originalOwner.key())
-    }
-  }
-
-  /** ensures that this unit isn't sharing a number with another unit. */
-  verifyValidUniqueID(): void {
-    this.getProperties().getAsciiString(TheKey_uniqueID.key())
-    let obj = MapObject.getFirstMapObject()
-
-    // -1 is the sentinel
-    let highestIndex = -1
-
-    while (obj) {
-      if (obj === this) {
-        // the first object is THIS OBJECT, cause we've already been added.
-        obj = obj.getNext()
-        continue
-      }
-
-      if (obj.isWaypoint()) {
-        // waypoints throw this off. Sad but true. :-(
-        obj = obj.getNext()
-        continue
-      }
-
-      const tempStr = obj.getProperties().getAsciiString(TheKey_uniqueID.key())
-      const lastSpace = tempStr.lastIndexOf(' ')
-
-      let testIndex = -1
-      if (lastSpace >= 0) testIndex = atoi(tempStr.slice(lastSpace))
-
-      if (testIndex > highestIndex) highestIndex = testIndex
-      break
-    }
-
-    const indexOfThisObject = (highestIndex + 1) | 0
-
-    let thingName: string
-    if (this.getThingTemplate()) thingName = this.getThingTemplate()!.getName()
-    else if (this.isWaypoint()) thingName = this.getWaypointName()
-    else thingName = this.getName()
-    const pName = partName(thingName)
-
-    let newID: string
-    if (this.isWaypoint()) newID = pName
-    else newID = `${pName} ${indexOfThisObject}`
-    this.getProperties().setAsciiString(TheKey_uniqueID.key(), newID)
-  }
-
-  /** The fast version doesn't attempt to verify uniqueness. The last object of the list gets the number 0. */
-  static fastAssignAllUniqueIDs(): void {
-    // here's what we do. Take all of them, push them onto a stack. Then, pop each one, setting its id.
-    // should be much faster than what we currently do.
-    let pMapObj = MapObject.getFirstMapObject()
-
-    const objStack: MapObject[] = []
-    let actualNumObjects = 0
-
-    while (pMapObj) {
-      ++actualNumObjects
-      objStack.push(pMapObj)
-      pMapObj = pMapObj.getNext()
-    }
-
-    let indexOfThisObject = 0
-    while (actualNumObjects) {
-      const obj = objStack.pop()!
-
-      let thingName: string
-      if (obj.getThingTemplate()) thingName = obj.getThingTemplate()!.getName()
-      else if (obj.isWaypoint()) thingName = obj.getWaypointName()
-      else thingName = obj.getName()
-      const pName = partName(thingName)
-
-      let newID: string
-      if (obj.isWaypoint()) newID = pName
-      else newID = `${pName} ${indexOfThisObject}`
-
-      obj.getProperties().setAsciiString(TheKey_uniqueID.key(), newID)
-
-      ++indexOfThisObject
-      --actualNumObjects
-    }
-  }
 
   static getFirstMapObject(): MapObject | null { return MapObject.TheMapObjectListPtr }
   static getWorldDict(): Dict { return MapObject.TheWorldDict }
-  static countMapObjectsWithOwner(n: string): number {
-    let count = 0
-    for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
-      if (pMapObj.getProperties().getAsciiString(TheKey_originalOwner.key()) === n) ++count
-    }
-    return count
-  }
 }

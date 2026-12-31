@@ -19,10 +19,10 @@
 // Translated to TypeScript and changed: MobMemberSlavedUpdate.cpp and MobMemberSlavedUpdate.h.
 
 import {
-  CommandSourceType, Coord3D, Cos, DEFAULT_MUST_CATCH_UP_RADIUS, DEFAULT_NO_NEED_TO_CATCH_UP_RADIUS, type DamageInfo, DisabledType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValue,
-  GameLogicRandomValueReal, INI, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_SQUIRRELLINESS, MobStates, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse,
-  type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, RGBColor, Sin, type SlavedUpdateInterface, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime,
-  type Xfer, XferType, ref, refTo,
+  CommandSourceType, Coord3D, DEFAULT_MUST_CATCH_UP_RADIUS, DEFAULT_NO_NEED_TO_CATCH_UP_RADIUS, type DamageInfo, DisabledType, DistanceCalculationType, type FieldParse, G,
+  GameLogicRandomValue, GameLogicRandomValueReal, INI, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_SQUIRRELLINESS, MobStates, ModelConditionFlagType,
+  type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, RGBColor, type SlavedUpdateInterface,
+  StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferType, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -104,8 +104,6 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
   override getSlavedUpdateInterface(): SlavedUpdateInterface | null { return this }
   getSlaverID(): ObjectID { return this.m_slaver }
   isSelfTasking(): boolean { return this.m_isSelfTasking }
-  setMobState(state: MobStates): void { this.m_mobState = state }
-  getMobState(): MobStates { return this.m_mobState }
 
   override onObjectCreated(): void {
     const data = this.getMobMemberSlavedUpdateModuleData()
@@ -241,24 +239,6 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
     }
 
     return UPDATE_SLEEP_NONE
-  }
-
-  /** We are too far from nexus, so we need to catch-up */
-  doCatchUpLogic(pos: Coord3D | null): void {
-    const nuPos = scratch.nuPos
-    const data = this.getMobMemberSlavedUpdateModuleData()
-    // recalc where we want to be if we wander around. Both draws are whole numbers: the C++ calls the one for Int.
-    const randomDirection = fround(GameLogicRandomValue(0, Math.trunc(fround(2 * PI))))
-    const randomRadius = fround(GameLogicRandomValue(0, data.m_noNeedToCatchUpRadius))
-    nuPos.set(pos!)
-    nuPos.x = fround(nuPos.x + fround(randomRadius * Cos(randomDirection)))
-    nuPos.y = fround(nuPos.y + fround(randomRadius * Sin(randomDirection)))
-    nuPos.z = G.TheTerrainLogic!.getGroundHeight(nuPos.x, nuPos.y)
-
-    const ai = this.getObject()!.getAIUpdateInterface()
-    if (ai) ai.aiMoveToPosition(nuPos, CMD_FROM_AI)
-
-    this.setMobState(MobStates.MOB_STATE_CATCHING_UP)
   }
 
   /** We have been marked as Slaved, so we can't be selected or move too far or other stuff */

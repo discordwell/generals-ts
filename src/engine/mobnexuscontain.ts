@@ -102,7 +102,6 @@ export class MobNexusContain extends OpenContain implements TransportPassengerIn
     return data
   }
 
-  override getTransportPassengerInterface(): TransportPassengerInterface | null { return this }
   override getExtraSlotsInUse(): number { return this.m_extraSlotsInUse }
 
   override getContainMax(): number {
@@ -305,34 +304,6 @@ export class MobNexusContain extends OpenContain implements TransportPassengerIn
   }
 
   override unreserveDoorForExit(exitDoor: ExitDoorType): void {}
-
-  /** Will try to kick everybody out with game checks, and will return whether anyone made it */
-  tryToEvacuate(exposeStealthedUnits: boolean): boolean {
-    let exitedAnyone = false
-    const list = this.getContainList()
-    let it = 0
-    while (it >= 0 && it < list.length) {
-      // get the object
-      const obj = list[it]!
-      // the next one, since removal will pull this guy from the list somewhere else
-      // and we might not actually kick anyone so we don't want to loop forever.
-      const next = list[it + 1]
-
-      const exitDoor = this.reserveDoorForExit(obj.getTemplate(), obj)
-      if (exitDoor !== ExitDoorType.DOOR_NONE_AVAILABLE) {
-        this.exitObjectViaDoor(obj, exitDoor)
-        exitedAnyone = true
-
-        if (obj.isKindOf(KindOfType.KINDOF_STEALTH_GARRISON) && exposeStealthedUnits) {
-          const stealth = obj.getStealth()
-          if (stealth) stealth.markAsDetected()
-        }
-      }
-
-      it = next ? list.indexOf(next) : -1
-    }
-    return exitedAnyone
-  }
 
   /** CRC - I like the word nexus */
   override crc(xfer: Xfer): void {

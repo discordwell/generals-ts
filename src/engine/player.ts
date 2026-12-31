@@ -236,25 +236,6 @@ function doCountSpecialPowersReady(obj: Object, info: PlayerObjectFindInfo): voi
   }
 }
 
-function doFindMostReadyWeaponForThing(obj: Object, info: PlayerObjectFindInfo): void {
-  // We already found the best case scenario, so no need to iterate any more.
-  if (info.highestPercentage >= 100) return
-
-  if (info.thing && info.thing.isEquivalentTo(obj.getTemplate())) {
-    if (isUsable(obj)) {
-      if (obj.hasAnyWeapon()) {
-        const percentage = obj.getMostPercentReadyToFireAnyWeapon()
-        if (percentage > info.highestPercentage) {
-          // This weapon is more ready than any others we've checked.
-          info.obj = obj
-          info.highestPercentage = percentage
-          return
-        }
-      }
-    }
-  }
-}
-
 function doFindMostReadySpecialPowerForThing(obj: Object, info: PlayerObjectFindInfo): void {
   // We already found the best case scenario, so no need to iterate any more.
   if (info.highestPercentage >= 100) return
@@ -499,10 +480,7 @@ export class Player extends Snapshot {
   getRankLevel(): number { return this.m_rankLevel }
   getSkillPointsLevelUp(): number { return this.m_levelUp }
   getSkillPointsLevelDown(): number { return this.m_levelDown }
-  getGeneralName(): string { return this.m_generalName }
-  setGeneralName(name: string): void { this.m_generalName = name }
   setSkillPointsModifier(expMod: number): void { this.m_skillPointsModifier = expMod }
-  getSkillPointsModifier(): number { return this.m_skillPointsModifier }
 
   // Player.cpp
 
@@ -678,18 +656,6 @@ export class Player extends Snapshot {
 
   setPlayerRelationship(that: Player | null, r: Relationship): void {
     if (that !== null) this.m_playerRelations.m_map.set(that.getPlayerIndex(), r)
-  }
-
-  removePlayerRelationship(that: Player | null): boolean {
-    if (this.m_playerRelations.m_map.size !== 0) {
-      if (that === null) {
-        this.m_playerRelations.m_map.clear()
-        return true
-      } else {
-        return this.m_playerRelations.m_map.delete(that.getPlayerIndex())
-      }
-    }
-    return false
   }
 
   setTeamRelationship(that: Team | null, r: Relationship): void {
@@ -1083,16 +1049,6 @@ export class Player extends Snapshot {
     return info.obj
   }
 
-  findMostReadyShortcutWeaponForThing(thing: ThingTemplate | null, mostReadyPercentage: Ref<number>): Object | null {
-    const info = new PlayerObjectFindInfo()
-    info.player = this
-    info.thing = thing
-    info.highestPercentage = 0
-    this.iterateObjects(doFindMostReadyWeaponForThing, info)
-    mostReadyPercentage.value = info.highestPercentage
-    return info.obj
-  }
-
   findMostReadyShortcutSpecialPowerForThing(thing: ThingTemplate | null, mostReadyPercentage: Ref<number>): Object | null {
     const info = new PlayerObjectFindInfo()
     info.player = this
@@ -1300,11 +1256,6 @@ export class Player extends Snapshot {
     this.iterateObjects(findClosestKindOf, data)
 
     return data.m_closest
-  }
-
-  hasAnyBuildings(): boolean {
-    for (const it of this.m_playerTeamPrototypes) if (it.hasAnyBuildings()) return true
-    return false
   }
 
   hasAnyBuildings_KindOfMaskType(kindOf: KindOfMaskType): boolean {
@@ -2057,15 +2008,6 @@ export class Player extends Snapshot {
     }
   }
 
-  doesObjectQualifyForBattlePlan(obj: Object | null): boolean {
-    if (this.m_battlePlanBonuses && obj) {
-      if (obj.isAnyKindOf(this.m_battlePlanBonuses.m_validKindOf)) {
-        if (!obj.isAnyKindOf(this.m_battlePlanBonuses.m_invalidKindOf)) return true
-      }
-    }
-    return false
-  }
-
   /** note, bonus is an in-out parm. */
   changeBattlePlan(plan: BattlePlanStatus, delta: number, bonuses: BattlePlanBonuses | null): void {
     const bonus = bonuses!
@@ -2100,18 +2042,6 @@ export class Player extends Snapshot {
 
       this.applyBattlePlanBonusesForPlayerObjects(bonus)
     }
-  }
-
-  getBattlePlansActiveSpecific(plan: BattlePlanStatus): number {
-    switch (plan) {
-      case BattlePlanStatus.PLANSTATUS_BOMBARDMENT:
-        return this.m_bombardBattlePlans
-      case BattlePlanStatus.PLANSTATUS_HOLDTHELINE:
-        return this.m_holdTheLineBattlePlans
-      case BattlePlanStatus.PLANSTATUS_SEARCHANDDESTROY:
-        return this.m_searchAndDestroyBattlePlans
-    }
-    return 0
   }
 
   /** New object or converted object gaining our current battle plan bonuses. */
@@ -2300,10 +2230,6 @@ export class Player extends Snapshot {
 
   isPlayerObserver(): boolean {
     return this.m_observer
-  }
-
-  isPlayerDead(): boolean {
-    return this.m_isPlayerDead
   }
 
   isPlayerActive(): boolean {

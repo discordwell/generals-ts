@@ -23,7 +23,7 @@
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Emitter, type W3dEmitter } from '../formats/w3d.ts'
 import { W3D_CHUNK_EMITTER, type W3dRGBAStruct, type W3dVolumeRandomizerStruct } from '../formats/w3d_file.ts'
-import { ParticleEmitterClass, PrototypeClass, PrototypeLoaderClass, type RenderObjClass, RenderObjClass_CLASSID_PARTICLEEMITTER, ShaderClass, Vector3, W3dUtilityClass } from './all.ts'
+import { ParticleEmitterClass, PrototypeClass, PrototypeLoaderClass, type RenderObjClass, ShaderClass, Vector3, W3dUtilityClass } from './all.ts'
 import {
   type Vector3Randomizer, Vector3HollowSphereRandomizer, Vector3Randomizer_CLASSID_HOLLOWSPHERE, Vector3Randomizer_CLASSID_SOLIDCYLINDER, Vector3Randomizer_CLASSID_SOLIDSPHERE,
   Vector3SolidBoxRandomizer, Vector3SolidCylinderRandomizer, Vector3SolidSphereRandomizer,
@@ -117,9 +117,7 @@ export class ParticleEmitterPrototypeClass extends PrototypeClass {
     this.m_pDefinition = pdef
   }
   Get_Name(): string { return this.m_pDefinition.Name }
-  Get_Class_ID(): number { return RenderObjClass_CLASSID_PARTICLEEMITTER }
   Create(): RenderObjClass { return new ParticleEmitterClass(this.m_pDefinition) }
-  Get_Definition(): ParticleEmitterDefClass { return this.m_pDefinition }
 }
 
 export class ParticleEmitterLoaderClass extends PrototypeLoaderClass {

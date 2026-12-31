@@ -43,7 +43,6 @@ export abstract class VictoryConditionsInterface extends SubsystemInterface {
   abstract override update(): void
 
   setVictoryConditions(victoryConditions: number): void { this.m_victoryConditions = victoryConditions }
-  getVictoryConditions(): number { return this.m_victoryConditions }
 
   /** has a specific player and his allies won? */
   abstract hasAchievedVictory(player: Player | null): boolean
@@ -60,8 +59,6 @@ export abstract class VictoryConditionsInterface extends SubsystemInterface {
   abstract isLocalDefeat(): boolean
   /** Am I an observer? (need this for scripts) */
   abstract amIObserver(): boolean
-  /** on which frame was the game effectively over? */
-  abstract getEndFrame(): number
 }
 
 export class VictoryConditions extends VictoryConditionsInterface {
@@ -242,7 +239,6 @@ export class VictoryConditions extends VictoryConditionsInterface {
   }
 
   amIObserver(): boolean { return this.m_isObserver }
-  getEndFrame(): number { return this.m_endFrame }
 }
 
 export function createVictoryConditions(): VictoryConditionsInterface {

@@ -45,7 +45,7 @@ export const {
 } = TextureFilterClass_FilterType
 export const { TEXTURE_ADDRESS_REPEAT: TextureFilterClass_TEXTURE_ADDRESS_REPEAT, TEXTURE_ADDRESS_CLAMP: TextureFilterClass_TEXTURE_ADDRESS_CLAMP } = TextureFilterClass_TxtAddrMode
 
-const { FILTER_TYPE_NONE, FILTER_TYPE_FAST, FILTER_TYPE_BEST, FILTER_TYPE_DEFAULT } = TextureFilterClass_FilterType
+const { FILTER_TYPE_NONE, FILTER_TYPE_DEFAULT } = TextureFilterClass_FilterType
 const { TEXTURE_FILTER_TRILINEAR, TEXTURE_FILTER_ANISOTROPIC } = TextureFilterClass_TextureFilterMode
 const { TEXTURE_ADDRESS_REPEAT } = TextureFilterClass_TxtAddrMode
 
@@ -104,7 +104,4 @@ export class TextureFilterClass {
       DX8Wrapper.Set_DX8_Texture_Stage_State(i, D3DTSS_MAXANISOTROPY, 2)
     }
   }
-  static _Set_Default_Min_Filter(filter: number): void { for (const stage of _MinTextureFilters) stage[FILTER_TYPE_DEFAULT] = stage[filter]! }
-  static _Set_Default_Mag_Filter(filter: number): void { for (const stage of _MagTextureFilters) stage[FILTER_TYPE_DEFAULT] = stage[filter]! }
-  static _Set_Default_Mip_Filter(filter: number): void { for (const stage of _MipMapFilters) stage[FILTER_TYPE_DEFAULT] = stage[filter]! }
 }

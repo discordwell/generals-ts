@@ -22,10 +22,10 @@
 // The reference makes room for as many types of roads as there are, and not only for MaxRoadTypes and four more.
 
 import {
-  D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1, FLAG_ROAD_POINT2, G, IRegion2D,
-  IndexBufferClass_WriteLockClass, LightClass_LightType, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MIP_LEVELS_3, MapObject, PI, REAL_TO_INT, Region2D, SphereClass, Spheres_Intersect, TextureClass,
-  TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_REPEAT, Vector2, Vector3, VertexBufferClass_WriteLockClass, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMath, WorldHeightMap, ref,
-  type CameraClass, type LightClass,
+  D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1,
+  FLAG_ROAD_POINT2, G, IRegion2D, IndexBufferClass_WriteLockClass, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MIP_LEVELS_3, MapObject, PI, REAL_TO_INT, Region2D, SphereClass,
+  TextureClass, TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_REPEAT, Vector2, Vector3, VertexBufferClass_WriteLockClass, W3DShaderManager,
+  W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMath, WorldHeightMap, ref, type CameraClass, type LightClass,
 } from './all.ts'
 
 const fround = Math.fround
@@ -81,9 +81,6 @@ const flat = (v: Vector2): Vector3 => new Vector3(v.X, v.Y, 0)
 /** Perpendicular to v, to its left. */
 const leftOf = (v: Vector2): Vector2 => new Vector2(-v.Y, v.X)
 
-const range = ref(0)
-const midRange = ref(0)
-const color = new Vector3()
 /** Of LineSegClass::Find_Intersection, not used. */
 const nu = ref(0)
 
@@ -175,8 +172,6 @@ export class RoadSegment {
   }
 
   SetRoadSegInfo(pInfo: TRoadSegInfo): void { this.m_info.set(pInfo) }
-  GetRoadSegInfo(pInfo: TRoadSegInfo): void { pInfo.set(this.m_info) }
-  getBounds(): SphereClass { return this.m_bounds }
   GetNumVertex(): number { return this.m_numVertex }
   GetNumIndex(): number { return this.m_numIndex }
 
@@ -266,7 +261,6 @@ export class RoadType {
   setNumIndices(num: number): void { this.m_numRoadIndices = num }
   setNumVertices(num: number): void { this.m_numRoadVertices = num }
   getNumIndices(): number { return this.m_numRoadIndices }
-  setAutoLoaded(): void { this.m_isAutoLoaded = true }
   isAutoLoaded(): boolean { return this.m_isAutoLoaded }
   getPath(): string { return this.m_texturePath }
 
@@ -696,65 +690,6 @@ export class W3DRoadBuffer {
     pRoad.SetIndexBuffer(segment.ib.u16, segment.numIndices)
   }
 
-  /** The same with the light of up to eight dynamic lights, straight into the buffers for drawing. Its only caller, loadLitRoadsInVertexAndIndexBuffers, is called by nobody. */
-  loadLit4PtSection(pRoad: RoadSegment, ib: D3DPOINTER, vb: D3DPOINTER, pDynamicLights: readonly LightClass[]): void {
-    if (pRoad.m_uniqueID !== this.m_curUniqueID) {
-      return
-    }
-    if (!pRoad.m_visible) {
-      return
-    }
-    const maxLights = 8
-    const lights = pDynamicLights.filter(pLight => Spheres_Intersect(pRoad.getBounds(), pLight.Get_Bounding_Sphere())).slice(0, maxLights)
-
-    if (lights.length === 0) return
-
-    const info = new TRoadSegInfo()
-    pRoad.GetRoadSegInfo(info)
-    const uCount = toInt(fround(fround(info.roadVector.Length() / MAP_XY_FACTOR) + 1))
-    const vCount = toInt(fround(fround(fround(2 * info.roadNormal.Length()) / MAP_XY_FACTOR) + 1))
-
-    const mesh: RoadMesh = {
-      vb, ib, numVertices: this.m_curNumRoadVertices, numIndices: this.m_curNumRoadIndices, maxVertices: this.m_maxRoadVertex, maxIndices: this.m_maxRoadIndex,
-    }
-    loadColumns(info, info.scale, uCount, vCount, mesh, lights, vtx => this.litDiffuse(vtx, lights))
-    this.m_curNumRoadVertices = mesh.numVertices
-    this.m_curNumRoadIndices = mesh.numIndices
-  }
-
-  /** The colour of a vertex of loadLit4PtSection. */
-  private litDiffuse(vtx: Vector3, lights: readonly LightClass[]): number {
-    const diffuse = G.TheTerrainRenderObject!.getStaticDiffuse(toInt(fround(vtx.X / MAP_XY_FACTOR) + 0.5), toInt(fround(vtx.Y / MAP_XY_FACTOR) + 0.5))
-    let shadeB = fround((diffuse & 0xff) / 255)
-    let shadeG = fround(((diffuse >> 8) & 0xff) / 255)
-    let shadeR = fround(((diffuse >> 16) & 0xff) / 255)
-    for (const light of lights) {
-      if (light.Get_Type() === LightClass_LightType.POINT) {
-        const lightLoc = light.Get_Position()
-        light.Get_Far_Attenuation_Range(midRange, range)
-        if (vtx.X < lightLoc.X - range.value) continue
-        if (vtx.X > lightLoc.X + range.value) continue
-        if (vtx.Y < lightLoc.Y - range.value) continue
-        if (vtx.Y > lightLoc.Y + range.value) continue
-        const dist = vtx.minus(lightLoc).Length()
-        if (dist >= range.value) continue
-        if (midRange.value < 0.1) continue
-        const factor = WWMath.Clamp(fround(1 - (dist - midRange.value) / (range.value - midRange.value)), 0, 1)
-        const shade = fround(0.5 * factor)
-        light.Get_Diffuse(color)
-        shadeR = fround(shadeR + fround(shade * color.X))
-        shadeG = fround(shadeG + fround(shade * color.Y))
-        shadeB = fround(shadeB + fround(shade * color.Z))
-        light.Get_Ambient(color)
-        shadeR = fround(shadeR + fround(factor * color.X))
-        shadeG = fround(shadeG + fround(factor * color.Y))
-        shadeB = fround(shadeB + fround(factor * color.Z))
-      }
-    }
-    const byte = (shade: number): number => toInt(fround(WWMath.Clamp(shade, 0, 1) * 255))
-    return byte(shadeB) | (byte(shadeG) << 8) | (byte(shadeR) << 16) | (255 << 24)
-  }
-
   /** Loads a curve segment into the vertex buffer for a road end cap or join. */
   loadCurve(pRoad: RoadSegment, loc1: Vector2, loc2: Vector2, scale: number): void {
     const tight = pRoad.m_curveRadius === TIGHT_CORNER_RADIUS
@@ -893,10 +828,6 @@ export class W3DRoadBuffer {
       road.m_visible = newVis
     }
     return visChanged
-  }
-
-  loadLitRoadsInVertexAndIndexBuffers(pDynamicLights: readonly LightClass[]): void {
-    this.loadAllRoads((ib, vb, pRoad) => this.loadLit4PtSection(pRoad, ib, vb, pDynamicLights))
   }
 
   /** Loads a road segment into the vertex buffer for drawing. */

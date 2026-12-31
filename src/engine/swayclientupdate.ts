@@ -39,7 +39,6 @@ export class SwayClientUpdate extends ClientUpdateModule {
   /** so that we never match the first time */
   m_curVersion: number = -1
   m_swaying: boolean = true
-  m_unused: boolean = false
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)

@@ -51,8 +51,6 @@ export class W3DOverlordTruckDraw extends W3DTruckDraw {
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
-  getW3DOverlordTruckDrawModuleData(): W3DOverlordTruckDrawModuleData { return this.getModuleData() as W3DOverlordTruckDrawModuleData }
-
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new W3DOverlordTruckDrawModuleData()
     if (ini) ini.initFromINIMultiProc(data, W3DOverlordTruckDrawModuleData.buildFieldParse)

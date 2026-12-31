@@ -157,7 +157,6 @@ export class SpectreGunshipUpdate extends SpecialPowerUpdateModule {
   }
 
   override isSpecialAbility(): boolean { return false }
-  override isSpecialPower(): boolean { return true }
   override isActive(): boolean { return this.m_status < GUNSHIP_STATUS_DEPARTING }
   override getSpecialPowerUpdateInterface(): SpecialPowerUpdateInterface | null { return this }
   override getCommandOption(): CommandOption { return 0 as CommandOption }

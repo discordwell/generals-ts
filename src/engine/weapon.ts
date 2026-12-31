@@ -121,10 +121,6 @@ export class WeaponBonusSet {
     const wf = INI.scanIndexList(ini.getNextToken(), TheWeaponBonusFieldNames) as WeaponBonus_Field
     this.m_bonus[wb]!.setField(wf, INI.scanPercentToReal(ini.getNextToken()))
   }
-  /** For a field that is the set itself. */
-  static parseWeaponBonusSet_INI_void_void_void(ini: INI, _instance: unknown, store: Ref<WeaponBonusSet>, _userData?: unknown): void {
-    store.value.parseWeaponBonusSet(ini)
-  }
   /** For a field that is a pointer to one. */
   static parseWeaponBonusSetPtr(ini: INI, _instance: unknown, store: Ref<WeaponBonusSet>, _userData?: unknown): void {
     store.value.parseWeaponBonusSet(ini)
@@ -621,16 +617,11 @@ export class WeaponTemplate {
   getPreAttackDelay(bonus: WeaponBonus): number { return toInt(fround(fround(this.m_preAttackDelay) * bonus.getField(WeaponBonus_Field.PRE_ATTACK))) }
   isContactWeapon(): boolean { return fround(this.m_attackRange - UNDERSIZE) < PATHFIND_CELL_SIZE_F }
 
-  getShockWaveAmount(): number { return this.m_shockWaveAmount }
-  getShockWaveRadius(): number { return this.m_shockWaveRadius }
-  getShockWaveTaperOff(): number { return this.m_shockWaveTaperOff }
-
   getRequestAssistRange(): number { return this.m_requestAssistRange }
   getName(): string { return this.m_name }
   getProjectileStreamName(): string { return this.m_projectileStreamName }
   getLaserName(): string { return this.m_laserName }
   getLaserBoneName(): string { return this.m_laserBoneName }
-  getNameKey(): NameKeyType { return this.m_nameKey }
   getWeaponSpeed(): number { return this.m_weaponSpeed }
   getMinWeaponSpeed(): number { return this.m_minWeaponSpeed }
   isScaleWeaponSpeed(): boolean { return this.m_isScaleWeaponSpeed }
@@ -642,7 +633,6 @@ export class WeaponTemplate {
   getDamageStatusType(): ObjectStatusTypes { return this.m_damageStatusType }
   getDeathType(): DeathType { return this.m_deathType }
   getContinueAttackRange(): number { return this.m_continueAttackRange }
-  getInfantryInaccuracyDist(): number { return this.m_infantryInaccuracyDist }
   getAimDelta(): number { return this.m_aimDelta }
   getScatterRadius(): number { return this.m_scatterRadius }
   getScatterTargetScalar(): number { return this.m_scatterTargetScalar }
@@ -1330,10 +1320,6 @@ export class Weapon extends Snapshot {
     return this.privateFireWeapon(source, null, pos, false, false, 0, projectileID, true)
   }
 
-  fireProjectileDetonationWeapon(source: Object | null, target: Object | null, extraBonusFlags: number, inflictDamage = true): void {
-    this.privateFireWeapon(source, target, null, true, false, extraBonusFlags, null, inflictDamage)
-  }
-
   fireProjectileDetonationWeapon_Object_Coord3D_WeaponBonusConditionFlags_Bool(source: Object | null, pos: Coord3D | null, extraBonusFlags: number, inflictDamage = true): void {
     this.privateFireWeapon(source, null, pos, true, false, extraBonusFlags, null, inflictDamage)
   }
@@ -1361,10 +1347,6 @@ export class Weapon extends Snapshot {
 
   estimateWeaponDamage(source: Object | null, target: Object | null): number {
     return this.estimateWeaponDamage_Object_Object_Coord3D(source, target, null)
-  }
-
-  estimateWeaponDamage_Object_Coord3D(source: Object | null, pos: Coord3D | null): number {
-    return this.estimateWeaponDamage_Object_Object_Coord3D(source, null, pos)
   }
 
   /** Our Object's weapon bonus changed, so we need to update to reflect that instead of waiting */
@@ -1459,17 +1441,6 @@ export class Weapon extends Snapshot {
     if (minAttackRange === 0) return false
 
     const distSqr = G.ThePartitionManager!.getDistanceSquared(source, target, ATTACK_RANGE_CALC_TYPE)
-    if (distSqr < sqr(minAttackRange)) {
-      return true
-    }
-    return false
-  }
-
-  isTooClose_Object_Coord3D(source: Object | null, pos: Coord3D | null): boolean {
-    const minAttackRange = this.m_template.getMinimumAttackRange()
-    if (minAttackRange === 0) return false
-
-    const distSqr = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(source, pos, ATTACK_RANGE_CALC_TYPE)
     if (distSqr < sqr(minAttackRange)) {
       return true
     }
@@ -1701,7 +1672,6 @@ export class Weapon extends Snapshot {
   // do not ever use this unless you are weaponset.cpp
   setPossibleNextShotFrame(frameNum: number): void { this.m_whenWeCanFireAgain = frameNum }
   setPreAttackFinishedFrame(frameNum: number): void { this.m_whenPreAttackFinished = frameNum }
-  setLastReloadStartedFrame(frameNum: number): void { this.m_whenLastReloadStarted = frameNum }
 
   //Kris: Patch 1.01 - November 10, 2003
   //This function was added to transfer key weapon stats for Jarmen Kell to and from the bike for
@@ -1802,7 +1772,6 @@ export class Weapon extends Snapshot {
   getFireSound(): AudioEventRTS { return this.m_template.getFireSound() }
   getFireSoundLoopTime(): number { return this.m_template.getFireSoundLoopTime() }
   getDamageType(): DamageType { return this.m_template.getDamageType() }
-  getDeathType(): DeathType { return this.m_template.getDeathType() }
   getContinueAttackRange(): number { return this.m_template.getContinueAttackRange() }
   isShowsAmmoPips(): boolean { return this.m_template.isShowsAmmoPips() }
   getClipSize(): number { return this.m_template.getClipSize() }
@@ -1892,19 +1861,6 @@ export class Weapon extends Snapshot {
 
   setMaxShotCount(maxShots: number): void { this.m_maxShotCount = maxShots }
   getMaxShotCount(): number { return this.m_maxShotCount }
-
-  isClearFiringLineOfSightTerrain(source: Object | null, victim: Object | null): boolean {
-    losOrigin.set(source!.getPosition()!)
-    this.getFiringLineOfSightOrigin(source, losOrigin)
-    victim!.getGeometryInfo().getCenterPosition(victim!.getPosition()!, losVictimPos)
-    return G.ThePartitionManager!.isClearLineOfSightTerrain(null, losOrigin, null, losVictimPos)
-  }
-
-  isClearFiringLineOfSightTerrain_Object_Coord3D(source: Object | null, victimPos: Coord3D): boolean {
-    losOrigin.set(source!.getPosition()!)
-    this.getFiringLineOfSightOrigin(source, losOrigin)
-    return G.ThePartitionManager!.isClearLineOfSightTerrain(null, losOrigin, null, victimPos)
-  }
 
   /** Determine whether if source was at goalPos whether it would have clear line of sight. */
   isClearGoalFiringLineOfSightTerrain(source: Object | null, goalPos: Coord3D, victim: Object | null): boolean {
@@ -2336,7 +2292,6 @@ export class WeaponStore extends SubsystemInterface {
     if (stricmp(name, 'None') === 0) return null
     return this.findWeaponTemplatePrivate(G.TheNameKeyGenerator!.nameToKey(name))
   }
-  findWeaponTemplateByNameKey(key: NameKeyType): WeaponTemplate | null { return this.findWeaponTemplatePrivate(key) }
 
   /** this dynamically allocates a new Weapon, which is owned (and must be freed!) by the caller. */
   allocateNewWeapon(tmpl: WeaponTemplate | null, wslot: WeaponSlotType): Weapon {
@@ -2348,14 +2303,6 @@ export class WeaponStore extends SubsystemInterface {
     const w = G.TheWeaponStore!.allocateNewWeapon(wt, WeaponSlotType.PRIMARY_WEAPON)
     w.loadAmmoNow(source)
     w.fireWeapon_Object_Coord3D_ObjectID(source, pos)
-    w.destroy()
-  }
-
-  createAndFireTempWeapon_WeaponTemplate_Object_Object(wt: WeaponTemplate | null, source: Object | null, target: Object | null): void {
-    if (wt === null) return
-    const w = G.TheWeaponStore!.allocateNewWeapon(wt, WeaponSlotType.PRIMARY_WEAPON)
-    w.loadAmmoNow(source)
-    w.fireWeapon(source, target)
     w.destroy()
   }
 

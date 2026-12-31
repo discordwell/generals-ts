@@ -23,8 +23,8 @@
 // And doPush: when the file of a screen is missing, the screen that made room for it comes back. Electronic Arts' code follows the null pointer.
 
 import {
-  type AnimTypes, AnimateWindowManager, Clock, G, GAME_SHELL, GameMessage_Type, type GameWindow, INI, INILoadType, InitGameLogicRandom, ShellMenuSchemeManager, Shell_MAX_SHELL_STACK,
-  SubsystemInterface, WIN_STATUS_IMAGE, type WindowLayout, compareNoCase, ref,
+  type AnimTypes, AnimateWindowManager, Clock, G, GAME_SHELL, GameMessage_Type, type GameWindow, INI, INILoadType, InitGameLogicRandom, ShellMenuSchemeManager,
+  Shell_MAX_SHELL_STACK, SubsystemInterface, WIN_STATUS_IMAGE, type WindowLayout, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -320,17 +320,6 @@ export class Shell extends SubsystemInterface {
       }
     }
   }
-  findScreenByFilename(filename: string): WindowLayout | null {
-    if (filename === '') return null
-
-    // search screen list
-    for (let i = 0; i < MAX_SHELL_STACK; i++) {
-      const screen = this.m_screenStack[i]!
-      if (screen && compareNoCase(filename, screen.getFilename()) === 0) return screen
-    }
-
-    return null
-  }
   isShellActive(): boolean { return this.m_isShellActive }
   getScreenCount(): number { return this.m_screenCount }
   registerWithAnimateManager(win: GameWindow | null, animType: AnimTypes, needsToFinish: boolean, delayMS: number = 0): void {
@@ -354,13 +343,6 @@ export class Shell extends SubsystemInterface {
       return
     }
     if (G.TheWritableGlobalData!.m_animateWindows) this.m_animateWindowManager.reverseAnimateWindow()
-  }
-  isAnimReversed(): boolean {
-    if (!this.m_animateWindowManager) {
-      return true
-    }
-    if (G.TheWritableGlobalData!.m_animateWindows) return this.m_animateWindowManager.isReversed()
-    else return true
   }
   loadScheme(name: string): void {
     if (!this.m_schemeManager) return

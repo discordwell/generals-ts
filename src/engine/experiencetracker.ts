@@ -45,7 +45,6 @@ export class ExperienceTracker extends Snapshot {
   }
 
   getVeterancyLevel(): VeterancyLevel { return this.m_currentLevel }
-  getCurrentExperience(): number { return this.m_currentExperience }
   getExperienceScalar(): number { return this.m_experienceScalar }
   setExperienceScalar(scalar: number): void { this.m_experienceScalar = scalar }
 

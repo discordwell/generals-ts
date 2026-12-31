@@ -53,17 +53,6 @@ class ActAsDozerState extends State {
   override onEnter(): StateReturnType { return StateReturnType.STATE_CONTINUE }
 
   override update(): StateReturnType { return StateReturnType.STATE_CONTINUE }
-
-  /** The C++'s onExit() lacks the parameter, so it does not override State::onExit( StateExitType ), and nobody calls it. */
-  onExit_ActAsDozerState(): StateReturnType {
-    const owner = this.getMachineOwner()!
-    const update = owner.getAIUpdateInterface() as WorkerAIUpdate | null
-    if (!update) return StateReturnType.STATE_FAILURE
-
-    update.resetDozerBrain()
-
-    return StateReturnType.STATE_CONTINUE
-  }
 }
 
 class ActAsSupplyTruckState extends State {
@@ -76,17 +65,6 @@ class ActAsSupplyTruckState extends State {
   override onEnter(): StateReturnType { return StateReturnType.STATE_CONTINUE }
 
   override update(): StateReturnType { return StateReturnType.STATE_CONTINUE }
-
-  /** Nobody calls it, as with ActAsDozerState. */
-  onExit_ActAsSupplyTruckState(): StateReturnType {
-    const owner = this.getMachineOwner()!
-    const update = owner.getAIUpdateInterface() as WorkerAIUpdate | null
-    if (!update) return StateReturnType.STATE_FAILURE
-
-    update.resetSupplyTruckBrain()
-
-    return StateReturnType.STATE_CONTINUE
-  }
 }
 
 /** Worker's master state machine, that controls Dozerness or Supplytruckness */
@@ -832,14 +810,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
 
   isSupplyTruckBrainActiveAndBusy(): boolean {
     return this.m_workerMachine!.getCurrentStateID() === AS_SUPPLY_TRUCK && this.m_supplyTruckStateMachine!.getCurrentStateID() === ST_BUSY
-  }
-
-  resetSupplyTruckBrain(): void {
-    this.m_supplyTruckStateMachine!.resetToDefaultState()
-  }
-
-  resetDozerBrain(): void {
-    this.m_dozerMachine!.resetToDefaultState()
   }
 
   /** Create the bridge scaffolding if necessary for the bridge that is attached to this tower */

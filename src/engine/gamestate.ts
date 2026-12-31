@@ -225,12 +225,6 @@ function getMapLeafAndDirName(in_: string): string {
   return in_
 }
 
-/** Nobody calls it, in the C++ either. */
-function removeExtension(in_: string): string {
-  const p = in_.lastIndexOf('.')
-  return p === -1 ? in_ : in_.slice(0, p)
-}
-
 const PORTABLE_SAVE = 'Save\\'
 const PORTABLE_MAPS = 'Maps\\'
 const PORTABLE_USER_MAPS = 'UserData\\Maps\\'

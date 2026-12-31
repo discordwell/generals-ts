@@ -21,21 +21,20 @@
 // nobody asks for. DX8CALL(f(x)) is DX8Wrapper._Get_D3D_Device8().f(x): whether it worked was only looked at in a debug build.
 
 import {
-  D3D8, D3DADAPTER_DEFAULT, D3DBACKBUFFER_TYPE_MONO, D3DCAPS8, D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, type D3DCOLOR,
-  D3DCREATE_MIXED_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING, D3DDEVCAPS_HWTRANSFORMANDLIGHT, D3DDEVTYPE_HAL, D3DDISPLAYMODE, D3DENUM_NO_WHQL_LEVEL, D3DERR_DEVICELOST,
-  D3DERR_DEVICENOTRESET, D3DERR_OUTOFVIDEOMEMORY, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_D15S1, D3DFMT_D16, D3DFMT_D24S8, D3DFMT_D24X4S4, D3DFMT_D24X8,
-  D3DFMT_D32, D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_UNKNOWN, D3DFMT_X1R5G5B5, D3DFMT_X8R8G8B8, D3DFOG_LINEAR, D3DFOG_NONE, type D3DFORMAT, D3DFormat_To_WW3DFormat, D3DGAMMARAMP,
-  D3DLIGHT8, D3DLIGHT_DIRECTIONAL, D3DLIGHT_POINT, D3DLIGHT_SPOT, type D3DMATERIAL8, D3DMCS_MATERIAL, D3DMULTISAMPLE_NONE, type D3DPOOL, D3DPOOL_DEFAULT, D3DPOOL_MANAGED,
-  D3DPRASTERCAPS_FOGRANGE, D3DPRESENT_INTERVAL_DEFAULT, D3DPRESENT_PARAMETERS, D3DPRESENT_RATE_DEFAULT, type D3DPRIMITIVETYPE, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP,
-  type D3DRENDERSTATETYPE, D3DRS_AMBIENT, D3DRS_COLORVERTEX, D3DRS_FOGEND, D3DRS_FOGSTART, D3DRS_FOGTABLEMODE, D3DRS_FOGVERTEXMODE, D3DRS_RANGEFOGENABLE,
-  D3DRS_SPECULARMATERIALSOURCE, D3DRS_ZBIAS, D3DRTYPE_SURFACE, D3DSGR_CALIBRATE, D3DSGR_NO_CALIBRATION, D3DSURFACE_DESC, D3DSWAPEFFECT_DISCARD, type D3DTEXTURESTAGESTATETYPE,
-  type D3DTRANSFORMSTATETYPE, D3DTSS_BUMPENVLOFFSET, D3DTSS_BUMPENVLSCALE, D3DTSS_BUMPENVMAT00, D3DTSS_BUMPENVMAT01, D3DTSS_BUMPENVMAT10, D3DTSS_BUMPENVMAT11, D3DTS_PROJECTION,
-  D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_RENDERTARGET, type D3DVIEWPORT8, D3DXCreateTexture, D3DXFilterTexture, D3DXLoadSurfaceFromSurface, D3DX_FILTER_BOX,
-  D3D_OK, D3D_SDK_VERSION, DX8Caps, DX8IndexBufferClass, DX8TextureManagerClass, DX8VertexBufferClass, Debug_Statistics, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass,
-  DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FAILED, Find_POT, FtoDW, type HRESULT, type IDirect3D8, type IDirect3DBaseTexture8, type IDirect3DDevice8,
-  type IDirect3DSurface8, type IDirect3DTexture8, type IndexBufferClass, type LightClass, LightClass_LightType, type LightEnvironmentClass, MIP_LEVELS_1, type Matrix3D, Matrix4x4,
-  MissingTexture, type POINT, PointGroupClass, type RECT, RectClass, type Ref, Render2DClass, RenderDeviceDescClass, SUCCEEDED, ShaderClass, SortingIndexBufferClass,
-  SortingRendererClass, SortingVertexBufferClass, SurfaceClass, TextureBaseClass, TextureClass, TextureFilterClass, TextureLoader, TheDX8MeshRenderer, To_D3DMATRIX,
+  D3D8, D3DADAPTER_DEFAULT, D3DCAPS8, D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, type D3DCOLOR, D3DCREATE_MIXED_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING,
+  D3DDEVCAPS_HWTRANSFORMANDLIGHT, D3DDEVTYPE_HAL, D3DDISPLAYMODE, D3DENUM_NO_WHQL_LEVEL, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_OUTOFVIDEOMEMORY, D3DFMT_A1R5G5B5,
+  D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_D15S1, D3DFMT_D16, D3DFMT_D24S8, D3DFMT_D24X4S4, D3DFMT_D24X8, D3DFMT_D32, D3DFMT_R5G6B5, D3DFMT_R8G8B8, D3DFMT_UNKNOWN, D3DFMT_X1R5G5B5,
+  D3DFMT_X8R8G8B8, D3DFOG_LINEAR, D3DFOG_NONE, type D3DFORMAT, D3DFormat_To_WW3DFormat, D3DGAMMARAMP, D3DLIGHT8, D3DLIGHT_DIRECTIONAL, D3DLIGHT_POINT, type D3DMATERIAL8,
+  D3DMCS_MATERIAL, D3DMULTISAMPLE_NONE, type D3DPOOL, D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DPRASTERCAPS_FOGRANGE, D3DPRESENT_INTERVAL_DEFAULT, D3DPRESENT_PARAMETERS,
+  D3DPRESENT_RATE_DEFAULT, type D3DPRIMITIVETYPE, D3DPT_TRIANGLELIST, type D3DRENDERSTATETYPE, D3DRS_AMBIENT, D3DRS_COLORVERTEX, D3DRS_FOGEND, D3DRS_FOGSTART, D3DRS_FOGTABLEMODE,
+  D3DRS_FOGVERTEXMODE, D3DRS_RANGEFOGENABLE, D3DRS_SPECULARMATERIALSOURCE, D3DRS_ZBIAS, D3DRTYPE_SURFACE, D3DSGR_CALIBRATE, D3DSGR_NO_CALIBRATION, D3DSURFACE_DESC,
+  D3DSWAPEFFECT_DISCARD, type D3DTEXTURESTAGESTATETYPE, type D3DTRANSFORMSTATETYPE, D3DTSS_BUMPENVLOFFSET, D3DTSS_BUMPENVLSCALE, D3DTSS_BUMPENVMAT00, D3DTSS_BUMPENVMAT01,
+  D3DTSS_BUMPENVMAT10, D3DTSS_BUMPENVMAT11, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_RENDERTARGET, type D3DVIEWPORT8, D3DXCreateTexture,
+  D3DXFilterTexture, D3DXLoadSurfaceFromSurface, D3DX_FILTER_BOX, D3D_OK, D3D_SDK_VERSION, DX8Caps, DX8IndexBufferClass, DX8TextureManagerClass, DX8VertexBufferClass,
+  Debug_Statistics, DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FAILED, Find_POT, FtoDW, type HRESULT,
+  type IDirect3D8, type IDirect3DBaseTexture8, type IDirect3DDevice8, type IDirect3DSurface8, type IDirect3DTexture8, type IndexBufferClass, type LightEnvironmentClass,
+  MIP_LEVELS_1, type Matrix3D, Matrix4x4, MissingTexture, type POINT, PointGroupClass, type RECT, RectClass, type Ref, Render2DClass, RenderDeviceDescClass, SUCCEEDED, ShaderClass,
+  SortingIndexBufferClass, SortingRendererClass, SortingVertexBufferClass, TextureBaseClass, TextureClass, TextureFilterClass, TextureLoader, TheDX8MeshRenderer, To_D3DMATRIX,
   To_D3DMATRIX_Matrix4x4, Vector3, Vector4, type VertexBufferClass, VertexMaterialClass, WW3D, WW3DFormat, WW3DFormat_To_D3DFormat, type WW3DZFormat, WW3DZFormat_To_D3DFormat,
   WinMainFile, ZTextureClass, dynamic_fvf_type, gm_powf, ref,
 } from './all.ts'
@@ -173,10 +172,7 @@ const CurrentDX8LightEnables = [false, false, false, false]
 
 // What a function needs for a moment.
 const matrix = new Matrix4x4()
-const color3 = new Vector3()
 const light8 = new D3DLIGHT8()
-const attenuation_start = ref(0)
-const attenuation_end = ref(0)
 const surface_desc = new D3DSURFACE_DESC()
 const depth_surface = ref<IDirect3DSurface8 | null>(null)
 
@@ -501,16 +497,10 @@ export class DX8Wrapper {
     return reset_device ? DX8Wrapper.Reset_Device(restore_assets) : DX8Wrapper.Create_Device()
   }
 
-  static Get_Render_Device_Count(): number { return _RenderDeviceDescriptionTable.length }
-  static Get_Render_Device(): number { return DX8Wrapper.CurRenderDevice }
-
   /** -1 is the current device. */
   static Get_Render_Device_Desc(deviceidx = -1): RenderDeviceDescClass {
     if (deviceidx === -1 && DX8Wrapper.CurRenderDevice === -1) DX8Wrapper.CurRenderDevice = 0
     return _RenderDeviceDescriptionTable[deviceidx === -1 ? DX8Wrapper.CurRenderDevice : deviceidx]!
-  }
-  static Get_Render_Device_Name(device_index: number): string {
-    return _RenderDeviceDescriptionTable[device_index % _RenderDeviceDescriptionTable.length]!.Get_Device_Name()
   }
 
   static Set_Device_Resolution(width = -1, height = -1, _bits = -1, _windowed = -1, resize_window = false): boolean {
@@ -539,7 +529,6 @@ export class DX8Wrapper {
     set_w.value = surface_desc.Width
     set_h.value = surface_desc.Height
   }
-  static Is_Windowed(): boolean { return DX8Wrapper.IsWindowed }
 
   static Set_Texture_Bitdepth(depth: number): void { DX8Wrapper.TextureBitDepth = depth }
   static Get_Texture_Bitdepth(): number { return DX8Wrapper.TextureBitDepth }
@@ -701,41 +690,6 @@ export class DX8Wrapper {
     render_state_changed |= LIGHT0_CHANGED << index
   }
 
-  static Set_Light_unsignedint_LightClass(index: number, light: LightClass): void {
-    const dlight = light8
-    const type = light.Get_Type()
-    dlight.Type = type === LightClass_LightType.POINT ? D3DLIGHT_POINT : type === LightClass_LightType.DIRECTIONAL ? D3DLIGHT_DIRECTIONAL : D3DLIGHT_SPOT
-
-    const intensity = light.Get_Intensity()
-    light.Get_Diffuse(color3)
-    dlight.Diffuse.init(color3.X * intensity, color3.Y * intensity, color3.Z * intensity, 1)
-    light.Get_Specular(color3)
-    dlight.Specular.init(color3.X * intensity, color3.Y * intensity, color3.Z * intensity, 1)
-    light.Get_Ambient(color3)
-    dlight.Ambient.init(color3.X * intensity, color3.Y * intensity, color3.Z * intensity, 1)
-
-    const position = light.Get_Position()
-    dlight.Position.init(position.X, position.Y, position.Z)
-    light.Get_Spot_Direction(color3)
-    dlight.Direction.init(color3.X, color3.Y, color3.Z)
-
-    dlight.Range = light.Get_Attenuation_Range()
-    dlight.Falloff = light.Get_Spot_Exponent()
-    dlight.Theta = light.Get_Spot_Angle()
-    dlight.Phi = light.Get_Spot_Angle()
-
-    // Inverse linear light 1/(1+D)
-    light.Get_Far_Attenuation_Range(attenuation_start, attenuation_end)
-    const a = attenuation_start.value
-    dlight.Attenuation0 = 1
-    // if the attenuation range is too small assume uniform with cutoff
-    // otherwise this will cause the light to drop to half intensity at the first far attenuation
-    dlight.Attenuation1 = Math.abs(a - attenuation_end.value) < 1e-5 ? 0 : 1 / a
-    dlight.Attenuation2 = 0
-
-    DX8Wrapper.Set_Light(index, dlight)
-  }
-
   /** This is a lighting model which used up to four directional lights to produce the lighting. */
   static Set_Light_Environment(light_env: LightEnvironmentClass | null): void {
     if (!light_env) return
@@ -859,14 +813,6 @@ export class DX8Wrapper {
     else DX8Wrapper._Get_D3D_Device8().SetTransform(D3DTS_PROJECTION, DX8Wrapper.ProjectionMatrix.Row)
   }
 
-  /** From 0 to 15: how much nearer to the eye it is drawn. */
-  static Set_DX8_ZBias(zbias: number): void {
-    if (zbias === DX8Wrapper.ZBias) return
-    DX8Wrapper.ZBias = Math.max(0, Math.min(15, zbias))
-    if (!DX8Wrapper.Get_Current_Caps().Support_ZBias() && DX8Wrapper.ZNear !== DX8Wrapper.ZFar) DX8Wrapper.Set_Biased_Projection()
-    else DX8Wrapper.Set_DX8_Render_State(D3DRS_ZBIAS, DX8Wrapper.ZBias)
-  }
-
   private static Set_Biased_Projection(): void {
     const tmp = matrix.set(DX8Wrapper.ProjectionMatrix).Row
     const tmp_zbias = (DX8Wrapper.ZBias * (1 / 16)) / (DX8Wrapper.ZFar - DX8Wrapper.ZNear)
@@ -901,10 +847,6 @@ export class DX8Wrapper {
     RenderStates[state] = value
     DX8Wrapper._Get_D3D_Device8().SetRenderState(state, value)
   }
-  static Get_DX8_Render_State(state: D3DRENDERSTATETYPE): number { return RenderStates[state]! }
-
-  /** Four numbers */
-  static Set_DX8_Clip_Plane(Index: number, pPlane: ArrayLike<number>): void { DX8Wrapper._Get_D3D_Device8().SetClipPlane(Index, pPlane) }
 
   static Set_DX8_Texture_Stage_State(stage: number, state: D3DTEXTURESTAGESTATETYPE, value: number): void {
     if (stage < MAX_TEXTURE_STAGES) {
@@ -961,14 +903,6 @@ export class DX8Wrapper {
     DX8Wrapper._Get_D3D_Device8().SetPixelShader(pixel_shader)
   }
 
-  /** Four numbers for each register. */
-  static Set_Vertex_Shader_Constant(reg: number, data: Float32Array, count: number): void {
-    if (Remember(Vertex_Shader_Constants, reg, data, count)) DX8Wrapper._Get_D3D_Device8().SetVertexShaderConstant(reg, data, count)
-  }
-  static Set_Pixel_Shader_Constant(reg: number, data: Float32Array, count: number): void {
-    if (Remember(Pixel_Shader_Constants, reg, data, count)) DX8Wrapper._Get_D3D_Device8().SetPixelShaderConstant(reg, data, count)
-  }
-
   // Converts a linear gamma ramp to one that is controlled by:
   // Gamma - controls the curvature of the middle of the curve
   // Bright - controls the minimum value of the curve
@@ -996,17 +930,8 @@ export class DX8Wrapper {
   static _Enable_Triangle_Draw(enable: boolean): void { DX8Wrapper._EnableTriangleDraw = enable }
   static _Is_Triangle_Draw_Enabled(): boolean { return DX8Wrapper._EnableTriangleDraw }
 
-  /** buffer_type is the vertex buffer's: the vertices of a sorting one are drawn later, from the back to the front. */
-  static Draw_Triangles(buffer_type: number, start_index: number, polygon_count: number, min_vertex_index: number, vertex_count: number): void {
-    if (buffer_type === BUFFER_TYPE_SORTING || buffer_type === BUFFER_TYPE_DYNAMIC_SORTING) {
-      SortingRendererClass.Insert_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start_index, polygon_count, min_vertex_index, vertex_count)
-    } else DX8Wrapper.Draw(D3DPT_TRIANGLELIST, start_index, polygon_count, min_vertex_index, vertex_count)
-  }
   static Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start_index: number, polygon_count: number, min_vertex_index: number, vertex_count: number): void {
     DX8Wrapper.Draw(D3DPT_TRIANGLELIST, start_index, polygon_count, min_vertex_index, vertex_count)
-  }
-  static Draw_Strip(start_index: number, polygon_count: number, min_vertex_index: number, vertex_count: number): void {
-    DX8Wrapper.Draw(D3DPT_TRIANGLESTRIP, start_index, polygon_count, min_vertex_index, vertex_count)
   }
 
   static Draw(primitive_type: D3DPRIMITIVETYPE, start_index: number, polygon_count: number, min_vertex_index = 0, vertex_count = 0): void {
@@ -1176,15 +1101,6 @@ export class DX8Wrapper {
     return fb.value!
   }
 
-  static _Get_DX8_Back_Buffer(num = 0): SurfaceClass | null {
-    const bb = ref<IDirect3DSurface8 | null>(null)
-    DX8Wrapper._Get_D3D_Device8().GetBackBuffer(num, D3DBACKBUFFER_TYPE_MONO, bb)
-    if (!bb.value) return null
-    const surf = new SurfaceClass(bb.value)
-    bb.value.Release()
-    return surf
-  }
-
   static _Copy_DX8_Rects(pSourceSurface: IDirect3DSurface8, pSourceRectsArray: readonly RECT[] | null, cRects: number, pDestinationSurface: IDirect3DSurface8, pDestPointsArray: readonly POINT[] | null): void {
     DX8Wrapper._Get_D3D_Device8().CopyRects(pSourceSurface, pSourceRectsArray, cRects, pDestinationSurface, pDestPointsArray)
   }
@@ -1283,9 +1199,6 @@ export class DX8Wrapper {
 
   // ---- colours
 
-  static Convert_Color(color: number): Vector4 {
-    return new Vector4(((color >>> 16) & 255) / 255, ((color >>> 8) & 255) / 255, (color & 255) / 255, (color >>> 24) / 255)
-  }
   /** Note: Color vector needs to be clamped to [0...1] range! */
   static Convert_Color_Vector3_float(color: Vector3, alpha: number): D3DCOLOR {
     return (((alpha * 255) << 24) | ((color.X * 255) << 16) | ((color.Y * 255) << 8) | (color.Z * 255)) >>> 0
@@ -1313,15 +1226,4 @@ function Bit_Depth(format: D3DFORMAT): number {
     case D3DFMT_R5G6B5: return 16
     default: return 0
   }
-}
-
-/** False if the registers hold these numbers already. */
-function Remember(constants: Float32Array, reg: number, data: Float32Array, count: number): boolean {
-  let changed = false
-  for (let i = 0, k = 4 * reg; i < 4 * count; i++, k++) {
-    if (constants[k] === data[i]) continue
-    constants[k] = data[i]!
-    changed = true
-  }
-  return changed
 }

@@ -19,9 +19,10 @@
 // Translated to TypeScript and changed: SidesList.h, SidesList.cpp.
 
 import {
-  type AISideBuildList, BuildListInfo_MAX_RESOURCE_GATHERERS, BuildListInfo_UNLIMITED_REBUILDS, CachedFileInputStream, Coord2D, Coord3D, type DataChunkInfo, DataChunkInput, type DataChunkOutput, Dict,
-  type FieldParse, G, INI, MAX_PLAYER_COUNT, ObjectID, type Ref, ScriptList, type Shadow, Snapshot, SubsystemInterface, TheKey_playerAllies, TheKey_playerDisplayName, TheKey_playerEnemies,
-  TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type Xfer, nextToken, ref, refTo, translate_AsciiString,
+  type AISideBuildList, BuildListInfo_MAX_RESOURCE_GATHERERS, BuildListInfo_UNLIMITED_REBUILDS, CachedFileInputStream, Coord2D, Coord3D, type DataChunkInfo, DataChunkInput, Dict,
+  type FieldParse, G, INI, MAX_PLAYER_COUNT, ObjectID, type Ref, ScriptList, type Shadow, Snapshot, SubsystemInterface, TheKey_playerAllies, TheKey_playerDisplayName,
+  TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type Xfer, nextToken, ref, refTo,
+  translate_AsciiString,
 } from './all.ts'
 
 const K_SIDES_DATA_VERSION_2 = 2 // includes Team list.
@@ -111,35 +112,6 @@ export class SidesInfo {
       pBuildList.setNextBuildList(pCur.getNext())
       pCur.setNextBuildList(pBuildList)
     }
-  }
-
-  /** Reorders a build list entry as the nth entry. */
-  reorderInBuildList(pBuildList: BuildListInfo, newPosition: number): void {
-    this.removeFromBuildList(pBuildList)
-    this.addToBuildList(pBuildList, newPosition)
-  }
-
-  /** Removes a build list entry. Returns the position in the list that the item occupied. */
-  removeFromBuildList(pBuildList: BuildListInfo | null): number {
-    if (pBuildList === null) return 0
-
-    let position = 0
-
-    if (pBuildList === this.m_pBuildList) {
-      // First item in list, so update head.
-      this.m_pBuildList = pBuildList.getNext()
-    } else {
-      position = 1
-      // Not the first item, so find the preceding list element.
-      let pPrev = this.m_pBuildList
-      while (pPrev && pPrev.getNext() !== pBuildList) {
-        pPrev = pPrev.getNext()
-        position++
-      }
-      if (pPrev) pPrev.setNextBuildList(pBuildList.getNext())
-    }
-    pBuildList.setNextBuildList(null)
-    return position
   }
 
   getBuildList(): BuildListInfo | null { return this.m_pBuildList }
@@ -364,57 +336,6 @@ export class SidesList extends SubsystemInterface implements Snapshot {
     return true
   }
 
-  /** Writes a Sides chunk. See ParseSidesDataChunk for the reader. */
-  static WriteSidesDataChunk(chunkWriter: DataChunkOutput): void {
-    const TheSidesList = G.TheSidesList
-    if (TheSidesList === null) return
-    chunkWriter.openDataChunk('SidesList', K_SIDES_DATA_VERSION_3)
-
-    chunkWriter.writeInt(TheSidesList.getNumSides())
-    for (let i = 0; i < TheSidesList.getNumSides(); i++) {
-      chunkWriter.writeDict(TheSidesList.getSideInfo(i).getDict())
-      let pBuildList = TheSidesList.getSideInfo(i).getBuildList()
-      let count = 0
-      while (pBuildList) {
-        count++
-        pBuildList = pBuildList.getNext()
-      }
-      chunkWriter.writeInt(count)
-      pBuildList = TheSidesList.getSideInfo(i).getBuildList()
-      while (pBuildList) {
-        chunkWriter.writeAsciiString(pBuildList.getBuildingName())
-        chunkWriter.writeAsciiString(pBuildList.getTemplateName())
-        chunkWriter.writeReal(pBuildList.getLocation().x)
-        chunkWriter.writeReal(pBuildList.getLocation().y)
-        chunkWriter.writeReal(pBuildList.getLocation().z)
-        chunkWriter.writeReal(pBuildList.getAngle())
-        chunkWriter.writeByte(pBuildList.isInitiallyBuilt() ? 1 : 0)
-        chunkWriter.writeInt(pBuildList.getNumRebuilds())
-        // BEGIN stuff new to K_SIDES_DATA_VERSION_3
-        chunkWriter.writeAsciiString(pBuildList.getScript())
-        chunkWriter.writeInt(pBuildList.getHealth())
-        chunkWriter.writeByte(pBuildList.getWhiner() ? 1 : 0)
-        chunkWriter.writeByte(pBuildList.getUnsellable() ? 1 : 0)
-        chunkWriter.writeByte(pBuildList.getRepairable() ? 1 : 0)
-        // END stuff new to K_SIDES_DATA_VERSION_3
-
-        pBuildList = pBuildList.getNext()
-      }
-    }
-
-    // BEGIN stuff new to K_SIDES_DATA_VERSION_2
-    chunkWriter.writeInt(TheSidesList.getNumTeams())
-    for (let i = 0; i < TheSidesList.getNumTeams(); i++) chunkWriter.writeDict(TheSidesList.getTeamInfo(i).getDict())
-    // END stuff new to K_SIDES_DATA_VERSION_2
-
-    const scripts = new Array<ScriptList | null>(MAX_PLAYER_COUNT).fill(null)
-    for (let i = 0; i < TheSidesList.getNumSides(); i++) scripts[i] = TheSidesList.getSideInfo(i).getScriptList()
-    ScriptList.WriteScriptsDataChunk(chunkWriter, scripts, TheSidesList.getNumSides())
-    chunkWriter.closeDataChunk()
-
-    TheSidesList.validateSides()
-  }
-
   findTeamInfo(name: string, index: Ref<number> | null = null): TeamsInfo | null {
     return this.m_teamrec.findTeamInfo(name, index)
   }
@@ -503,19 +424,6 @@ export class SidesList extends SubsystemInterface implements Snapshot {
         SidesListFile.static_readPlayerNames.fill('')
       }
     }
-  }
-
-  isPlayerDefaultTeam(t: TeamsInfo): boolean {
-    // if our name is "teamfoo" and there is a player named "foo", we are a player-default team.
-    const tname = t.getDict().getAsciiString(TheKey_teamName.key())
-    if (tname.startsWith('team')) {
-      const rest = tname.slice(4)
-      for (let j = 0; j < this.m_numSides; j++) {
-        const pname = this.m_sides[j]!.getDict().getAsciiString(TheKey_playerName.key())
-        if (pname === rest) return true
-      }
-    }
-    return false
   }
 
   emptySides(): void {
@@ -941,21 +849,12 @@ export class BuildListInfo extends Snapshot {
     if (this.m_numRebuilds !== UNLIMITED_REBUILDS) this.m_numRebuilds++
   }
   getLocation(): Coord3D { return this.m_location }
-  getRallyOffset(): Coord2D { return this.m_rallyPointOffset }
   getAngle(): number { return this.m_angle }
   isInitiallyBuilt(): boolean { return this.m_isInitiallyBuilt }
   getScript(): string { return this.m_script }
   getHealth(): number { return this.m_health }
-  getWhiner(): boolean { return this.m_whiner }
   getUnsellable(): boolean { return this.m_unsellable }
-  getRepairable(): boolean { return this.m_repairable }
 
-  setRenderObj(pObj: unknown): void { this.m_renderObj = pObj }
-  getRenderObj(): unknown { return this.m_renderObj }
-  setShadowObj(pObj: Shadow | null): void { this.m_shadowObj = pObj }
-  getShadowObj(): Shadow | null { return this.m_shadowObj }
-
-  setSelected(sel: boolean): void { this.m_selected = sel }
   isSelected(): boolean { return this.m_selected }
 
   // used by the solo AI
@@ -969,7 +868,6 @@ export class BuildListInfo extends Snapshot {
 
     return false
   }
-  isUnderConstruction(): boolean { return this.m_underConstruction }
   setUnderConstruction(construction: boolean): void { this.m_underConstruction = construction }
   markPriorityBuild(): void { this.m_priorityBuild = true }
   isPriorityBuild(): boolean { return this.m_priorityBuild }
@@ -977,13 +875,6 @@ export class BuildListInfo extends Snapshot {
 
   isSupplyBuilding(): boolean { return this.m_isSupplyBuilding }
   setSupplyBuilding(isSupply: boolean): void { this.m_isSupplyBuilding = isSupply }
-  getGathererID(ndx: number): ObjectID {
-    if (ndx >= 0 && ndx < BuildListInfo_MAX_RESOURCE_GATHERERS) return this.m_resourceGatherers[ndx]!
-    return ObjectID.INVALID_ID
-  }
-  setGathererID(ndx: number, id: ObjectID): void {
-    if (ndx >= 0 && ndx < BuildListInfo_MAX_RESOURCE_GATHERERS) this.m_resourceGatherers[ndx] = id
-  }
   getDesiredGatherers(): number { return this.m_desiredGatherers }
   setDesiredGatherers(desired: number): void { this.m_desiredGatherers = desired }
   getCurrentGatherers(): number { return this.m_currentGatherers }

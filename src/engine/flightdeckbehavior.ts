@@ -334,15 +334,6 @@ export class FlightDeckBehavior extends AIUpdateInterface implements ParkingPlac
     return false
   }
 
-  getSpaceIndex(id: ObjectID): Int {
-    if (id === INVALID_ID) return -1
-
-    for (let index = 0; index < this.m_spaces.length; index++) {
-      if (this.m_spaces[index]!.m_objectInSpace === id) return index
-    }
-    return -1
-  }
-
   findPPI(id: ObjectID): FlightDeckBehavior_FlightDeckInfo | null {
     if (!this.m_gotInfo || id === INVALID_ID) return null
 
@@ -415,9 +406,6 @@ export class FlightDeckBehavior extends AIUpdateInterface implements ParkingPlac
 
     return true
   }
-
-  /** The C++ looks for an aircraft with several spaces here and reports it in a debug build only. Nobody calls it. */
-  validateAssignments(): void {}
 
   calcPPInfo(id: ObjectID, info: ParkingPlaceBehaviorInterface_PPInfo | null): void {
     const ppi = this.findPPI(id)

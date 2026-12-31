@@ -244,7 +244,6 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
   }
 
   override isSpecialAbility(): boolean { return false }
-  override isSpecialPower(): boolean { return true }
   override isActive(): boolean { return this.m_status !== STATUS_IDLE }
   override getSpecialPowerUpdateInterface(): SpecialPowerUpdateInterface | null { return this }
   override getCommandOption(): CommandOption { return 0 as CommandOption }
@@ -845,8 +844,6 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
     this.m_orbitToTargetLaserRadius = new LaserRadiusUpdate()
     this.m_orbitToTargetLaserRadius.initRadius(growthFrames)
   }
-
-  createGroundHitParticleSystem(_intensity: IntensityTypes): void {}
 
   removeAllEffects(): void {
     const data = this.getParticleUplinkCannonUpdateModuleData()

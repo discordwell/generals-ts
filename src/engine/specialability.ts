@@ -38,7 +38,6 @@ export class SpecialAbility extends SpecialPowerModule {
 
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpecialAbility(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getSpecialAbilityModuleData(): SpecialAbilityModuleData { return this.getModuleData() as SpecialAbilityModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new SpecialAbilityModuleData()
     if (ini) ini.initFromINIMultiProc(data, SpecialAbilityModuleData.buildFieldParse)

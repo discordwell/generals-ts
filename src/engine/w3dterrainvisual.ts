@@ -22,66 +22,14 @@
 // Seismic simulations are not compiled (DO_SEISMIC_SIMULATIONS), so the ground that is drawn is the one that the logic goes by.
 
 import {
-  CachedFileInputStream, CastResultStruct, G, GeometryType, HeightMapRenderObjClass, LightClass, LightClass_LightType, LineSegClass, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PI,
-  PickType, RGBColor, RayCollisionTestClass, REAL_TO_INT, SeismicSimulationFilterBase, SeismicSimulationFilterBase_SeismicSimStatusCode, TerrainTracksRenderObjClassSystem, TerrainVisual, TerrainVisual_NumSkyboxTextures,
-  TheKey_lightAmbientColor, TheKey_lightDiffuseColor, TheKey_lightHeightAboveTerrain, TheKey_lightInnerRadius, TheKey_lightOuterRadius, TheKey_objectRadius, TheKey_scorchType, TimeOfDay,
-  Vector3, W3DDisplay, W3DShadowManager, W3DSmudgeManager, WWMath, WaterRenderObjClass, Weather, WorldHeightMap, XferMode, ref,
-  type BaseHeightMapRenderObjClass, type Coord3D, type Drawable, type GeometryInfo, type ICoord2D, type Object, type Ref, type Scorches, type SeismicSimulationNode, type TerrainType,
-  type ThingTemplate, type WaterHandle, type WorldHeightMapInterfaceClass, type Xfer, RTS,
+  CachedFileInputStream, G, GeometryType, HeightMapRenderObjClass, LightClass, LightClass_LightType, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PickType,
+  RGBColor, REAL_TO_INT, TerrainTracksRenderObjClassSystem, TerrainVisual, TerrainVisual_NumSkyboxTextures, TheKey_lightAmbientColor, TheKey_lightDiffuseColor,
+  TheKey_lightHeightAboveTerrain, TheKey_lightInnerRadius, TheKey_lightOuterRadius, TheKey_objectRadius, TheKey_scorchType, TimeOfDay, Vector3, W3DDisplay, W3DShadowManager,
+  W3DSmudgeManager, WaterRenderObjClass, Weather, WorldHeightMap, XferMode, ref, type BaseHeightMapRenderObjClass, type Coord3D, type Drawable, type GeometryInfo, type ICoord2D,
+  type Object, type Ref, type Scorches, type TerrainType, type ThingTemplate, type WaterHandle, type Xfer, RTS,
 } from './all.ts'
 
 const fround = Math.fround
-
-/** Nobody uses it. DomeStyleSeismicFilter is the same with a limit for the speed. */
-export class TestSeismicFilter extends SeismicSimulationFilterBase {
-  override filterCallback(heightMap: WorldHeightMapInterfaceClass | null, node: SeismicSimulationNode): SeismicSimulationFilterBase_SeismicSimStatusCode {
-    const life = node.m_life | 0
-
-    if (heightMap === null) return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_INVALID
-
-    if (life === 0) return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_ACTIVE
-    if (life >= 15) return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_ZERO_ENERGY
-
-    // ADD HEIGHT BECAUSE THE EXPLOSION IS PUSHING DIRT UP
-    const offsScalar = fround(node.m_magnitude / life) // real-life, get it?
-    const radius = node.m_radius | 0
-    const border = heightMap.getBorderSize()
-    const centerX = node.m_center.x + border
-    const centerY = node.m_center.y + border
-
-    const workspaceWidth = (radius * 2) >>> 0
-    const workspace = new Float32Array(workspaceWidth * workspaceWidth)
-
-    for (let x = 0; x < radius; ++x) {
-      for (let y = 0; y < radius; ++y) {
-        const distance = fround(Math.sqrt(x * x + y * y)) // Pythagoras
-
-        if (distance < radius) {
-          const distScalar = WWMath.Cosf(fround(fround(distance / radius) * fround(PI / 2)))
-          const height = fround(offsScalar * distScalar)
-
-          // kaleidoscope. The non-zero tests prevent a cross-shaped double stamp
-          for (const sx of x !== 0 ? [1, -1] : [1]) {
-            for (const sy of y !== 0 ? [1, -1] : [1]) {
-              workspace[radius + sx * x + workspaceWidth * (radius + sy * y)] = height + heightMap.getBilinearSampleSeismicZVelocity(centerX + sx * x, centerY + sy * y)
-            }
-          }
-        }
-      }
-    }
-
-    // stuff the values from the workspace into the heightmap's velocities
-    for (let x = 0; x < workspaceWidth; ++x) {
-      for (let y = 0; y < workspaceWidth; ++y) heightMap.setSeismicZVelocity(centerX - radius + x, centerY - radius + y, workspace[x + workspaceWidth * y]!)
-    }
-
-    return SeismicSimulationFilterBase_SeismicSimStatusCode.SEISMIC_STATUS_ACTIVE
-  }
-
-  override applyGravityCallback(velocityIn: number): number {
-    return fround(velocityIn - 1.5)
-  }
-}
 
 // of addFactionBib. Whoever gets them keeps none of them.
 const corners = [new Vector3(), new Vector3(), new Vector3(), new Vector3()] as const
@@ -307,31 +255,6 @@ export class W3DTerrainVisual extends TerrainVisual {
     if (this.m_waterRenderObject) this.m_waterRenderObject.enableWaterGrid(enable)
   }
 
-  override intersectTerrain(rayStart: Coord3D | null, rayEnd: Coord3D | null, result: Coord3D | null): boolean {
-    let hit = false
-
-    // sanity
-    if (rayStart === null || rayEnd === null) return hit
-
-    if (this.m_terrainRenderObject) {
-      const res = new CastResultStruct()
-      const lineSeg = new LineSegClass(new Vector3(rayStart.x, rayStart.y, rayStart.z), new Vector3(rayEnd.x, rayEnd.y, rayEnd.z))
-      const rayTest = new RayCollisionTestClass(lineSeg, res)
-
-      hit = this.m_terrainRenderObject.Cast_Ray(rayTest)
-      if (hit && result) {
-        const point = rayTest.Result.ContactPoint
-
-        result.x = point.X
-        result.y = point.Y
-        result.z = point.Z
-      }
-    }
-
-    // return hit result
-    return hit
-  }
-
   override getTerrainColorAt(x: number, y: number, pColor: RGBColor): void {
     if (this.m_logicHeightMap) this.m_logicHeightMap.getTerrainColorAt(x, y, pColor)
   }
@@ -373,10 +296,6 @@ export class W3DTerrainVisual extends TerrainVisual {
 
   override getWaterGridResolution(waterTable: WaterHandle | null, gridCellsX: Ref<number> | null, gridCellsY: Ref<number> | null, cellSize: Ref<number> | null): void {
     if (this.m_waterRenderObject) this.m_waterRenderObject.getGridResolution(gridCellsX, gridCellsY, cellSize)
-  }
-
-  override changeWaterHeight(x: number, y: number, delta: number): void {
-    if (this.m_waterRenderObject) this.m_waterRenderObject.changeGridHeight(x, y, delta)
   }
 
   override addWaterVelocity(worldX: number, worldY: number, velocity: number, preferredHeight: number): void {
@@ -454,21 +373,9 @@ export class W3DTerrainVisual extends TerrainVisual {
     }
   }
 
-  override removeFactionBib(factionBuilding: Object | null): void {
-    if (this.m_terrainRenderObject) {
-      this.m_terrainRenderObject.removeTerrainBib(factionBuilding!.getID())
-    }
-  }
-
   override removeAllBibs(): void {
     if (this.m_terrainRenderObject) {
       this.m_terrainRenderObject.removeAllTerrainBibs()
-    }
-  }
-
-  override removeBibHighlighting(): void {
-    if (this.m_terrainRenderObject) {
-      this.m_terrainRenderObject.removeTerrainBibHighlighting()
     }
   }
 
@@ -529,7 +436,6 @@ export class W3DTerrainVisual extends TerrainVisual {
   }
 
   override getLogicHeightMap(): WorldHeightMap | null { return this.m_logicHeightMap }
-  override getClientHeightMap(): WorldHeightMap | null { return this.m_logicHeightMap }
 
   /** Of the reference: without a screen half of it is missing, so it is neither saved nor loaded. */
   override isXferEnabled(): boolean { return !G.TheWritableGlobalData!.m_headless }

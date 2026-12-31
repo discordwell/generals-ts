@@ -1258,7 +1258,6 @@ export class JetAIUpdate extends AIUpdateInterface {
   friend_getOutOfAmmoDamagePerSecond(): Real { return this.getJetAIUpdateModuleData().m_outOfAmmoDamagePerSecond }
   friend_keepsParkingSpaceWhenAirborne(): Bool { return this.getJetAIUpdateModuleData().m_keepsParkingSpaceWhenAirborne }
   friend_needsRunway(): Bool { return this.getJetAIUpdateModuleData().m_needsRunway }
-  friend_getTakeoffDistForMaxLift(): Real { return this.getJetAIUpdateModuleData().m_takeoffDistForMaxLift }
   friend_getMinHeight(): Real { return this.getJetAIUpdateModuleData().m_minHeight }
   friend_getParkingOffset(): Real { return this.getJetAIUpdateModuleData().m_parkingOffset }
   friend_getTakeoffPause(): UnsignedInt { return this.getJetAIUpdateModuleData().m_takeoffPause }
@@ -1847,10 +1846,6 @@ export class JetAIUpdate extends AIUpdateInterface {
       jet.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_JETAFTERBURNER)
       if (this.m_afterburnerSound.isCurrentlyPlaying()) G.TheAudio!.removeAudioEvent(this.m_afterburnerSound.getPlayingHandle())
     }
-  }
-
-  friend_addWaypointToGoalPath(bestPos: Coord3D): void {
-    this.privateFollowPathAppend(bestPos, CMD_FROM_AI)
   }
 
   friend_getPendingCommandType(): AICommandType {

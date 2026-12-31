@@ -19,9 +19,9 @@
 // Translated to TypeScript and changed: HordeUpdate.cpp and HordeUpdate.h.
 
 import {
-  DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, HordeActionType, INI, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, type Module, ModuleData, type MultiIniFieldParse,
-  type NameKeyType, type Object, PartitionFilter, Relationship, type SimpleObjectIterator, StaticNameKey, TerrainDecalType, TheHordeActionTypeNames, type Thing, UPDATE_SLEEP, UpdateModule, UpdateSleepTime,
-  WeaponBonusConditionType, type Xfer, ref, refTo, sqr, RTS,
+  DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, HordeActionType, INI, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, type Module,
+  ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, PartitionFilter, Relationship, StaticNameKey, TerrainDecalType, TheHordeActionTypeNames, type Thing,
+  UPDATE_SLEEP, UpdateModule, UpdateSleepTime, WeaponBonusConditionType, type Xfer, ref, refTo, sqr, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -116,7 +116,6 @@ export class HordeUpdateModuleData extends ModuleData {
 
 export abstract class HordeUpdateInterface {
   abstract isInHorde(): boolean
-  abstract hasFlag(): boolean
   abstract isTrueHordeMember(): boolean
   abstract isAllowedNationalism(): boolean
 }
@@ -157,26 +156,6 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
   isAllowedNationalism(): boolean {
     const data = this.getHordeUpdateModuleData()
     return data.m_allowedNationalism
-  }
-  hasFlag(): boolean { return this.m_hasFlag }
-
-  /** Nobody calls it. */
-  joinOrLeaveHorde(iter: SimpleObjectIterator | null, join: boolean): void {
-    const prevInHorde = this.m_inHorde
-
-    this.m_inHorde = join
-
-    const d = this.getHordeUpdateModuleData()
-    switch (d.m_action) {
-      case HordeActionType.HORDEACTION_HORDE:
-        // give/remove bonus effects
-        if (prevInHorde !== this.m_inHorde) {
-          const ai = this.getObject()!.getAIUpdateInterface()
-
-          if (ai) ai.evaluateMoraleBonus()
-        }
-        break
-    }
   }
 
   showHideFlag(show: boolean): void {

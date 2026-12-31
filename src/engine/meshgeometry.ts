@@ -92,7 +92,6 @@ export class MeshGeometryClass {
 
   Get_Name(): string { return this.MeshName }
   Set_Name(newname: string): void { this.MeshName = newname }
-  Get_User_Text(): string | null { return this.UserText }
   Get_Flag(flag: number): number { return this.Flags & flag }
   Set_Flag(flag: number, onoff: boolean): void {
     if (onoff) this.Flags |= flag

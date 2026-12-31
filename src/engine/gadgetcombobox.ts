@@ -415,22 +415,6 @@ export function GadgetComboBoxSetIsEditable(comboBox: GameWindow | null, isEdita
   editBox.winSetStatus(status)
 }
 
-export function GadgetComboBoxSetLettersAndNumbersOnly(comboBox: GameWindow | null, isLettersAndNumbersOnly: boolean): void {
-  // sanity
-  if (comboBox === null) return
-  const comboData = comboBox.winGetUserData() as _ComboBoxData
-  comboData.lettersAndNumbersOnly = isLettersAndNumbersOnly
-  if (comboData.entryData) comboData.entryData.alphaNumericalOnly = isLettersAndNumbersOnly
-}
-
-export function GadgetComboBoxSetAsciiOnly(comboBox: GameWindow | null, isAsciiOnly: boolean): void {
-  // sanity
-  if (comboBox === null) return
-  const comboData = comboBox.winGetUserData() as _ComboBoxData
-  comboData.asciiOnly = isAsciiOnly
-  if (comboData.entryData) comboData.entryData.aSCIIOnly = isAsciiOnly
-}
-
 export function GadgetComboBoxSetMaxChars(comboBox: GameWindow | null, maxChars: number): void {
   // sanity
   if (comboBox === null) return
@@ -597,12 +581,6 @@ export function GadgetComboBoxSetEnabledSelectedItemBorderColor(g: GameWindow | 
 export function GadgetComboBoxGetEnabledImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(0) }
 export function GadgetComboBoxGetEnabledColor(g: GameWindow | null): number { return g!.winGetEnabledColor(0) }
 export function GadgetComboBoxGetEnabledBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(0) }
-export function GadgetComboBoxGetEnabledSelectedItemImageLeft(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
-export function GadgetComboBoxGetEnabledSelectedItemImageRight(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(2) }
-export function GadgetComboBoxGetEnabledSelectedItemImageCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(3) }
-export function GadgetComboBoxGetEnabledSelectedItemImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(4) }
-export function GadgetComboBoxGetEnabledSelectedItemColor(g: GameWindow | null): number { return g!.winGetEnabledColor(1) }
-export function GadgetComboBoxGetEnabledSelectedItemBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(1) }
 export function GadgetComboBoxSetDisabledImage(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(0, image) }
 export function GadgetComboBoxSetDisabledColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(0, color) }
 export function GadgetComboBoxSetDisabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(0, color) }
@@ -615,12 +593,6 @@ export function GadgetComboBoxSetDisabledSelectedItemBorderColor(g: GameWindow |
 export function GadgetComboBoxGetDisabledImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(0) }
 export function GadgetComboBoxGetDisabledColor(g: GameWindow | null): number { return g!.winGetDisabledColor(0) }
 export function GadgetComboBoxGetDisabledBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(0) }
-export function GadgetComboBoxGetDisabledSelectedItemImageLeft(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(1) }
-export function GadgetComboBoxGetDisabledSelectedItemImageRight(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(2) }
-export function GadgetComboBoxGetDisabledSelectedItemImageCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(3) }
-export function GadgetComboBoxGetDisabledSelectedItemImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(4) }
-export function GadgetComboBoxGetDisabledSelectedItemColor(g: GameWindow | null): number { return g!.winGetDisabledColor(1) }
-export function GadgetComboBoxGetDisabledSelectedItemBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(1) }
 export function GadgetComboBoxSetHiliteImage(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(0, image) }
 export function GadgetComboBoxSetHiliteColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(0, color) }
 export function GadgetComboBoxSetHiliteBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(0, color) }
@@ -633,12 +605,6 @@ export function GadgetComboBoxSetHiliteSelectedItemBorderColor(g: GameWindow | n
 export function GadgetComboBoxGetHiliteImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(0) }
 export function GadgetComboBoxGetHiliteColor(g: GameWindow | null): number { return g!.winGetHiliteColor(0) }
 export function GadgetComboBoxGetHiliteBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(0) }
-export function GadgetComboBoxGetHiliteSelectedItemImageLeft(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }
-export function GadgetComboBoxGetHiliteSelectedItemImageRight(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(2) }
-export function GadgetComboBoxGetHiliteSelectedItemImageCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(3) }
-export function GadgetComboBoxGetHiliteSelectedItemImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(4) }
-export function GadgetComboBoxGetHiliteSelectedItemColor(g: GameWindow | null): number { return g!.winGetHiliteColor(1) }
-export function GadgetComboBoxGetHiliteSelectedItemBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(1) }
 export function GadgetComboBoxGetDropDownButton(g: GameWindow | null): GameWindow | null {
   const data = g!.winGetUserData() as _ComboBoxData | null
   if (data && data.dropDownButton) return data.dropDownButton

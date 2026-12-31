@@ -66,14 +66,8 @@ export abstract class VideoBuffer {
   abstract valid(): boolean
   xPos(): number { return this.m_xPos }
   yPos(): number { return this.m_yPos }
-  setPos(x: number, y: number): void {
-    this.m_xPos = x
-    this.m_yPos = y
-  }
   width(): number { return this.m_width }
   height(): number { return this.m_height }
-  textureWidth(): number { return this.m_textureWidth }
-  textureHeight(): number { return this.m_textureHeight }
   pitch(): number { return this.m_pitch }
   format(): VideoBuffer_Type { return this.m_format }
   Rect(x1: number, y1: number, x2: number, y2: number): RectClass {
@@ -131,17 +125,12 @@ export abstract class VideoPlayerInterface extends SubsystemInterface {
   abstract override update(): void
   abstract deinit(): void
   override destroy(): void { super.destroy() }
-  abstract loseFocus(): void
-  abstract regainFocus(): void
   abstract open(movieTitle: string): VideoStreamInterface | null
   abstract load(movieTitle: string): VideoStreamInterface | null
   abstract firstStream(): VideoStreamInterface | null
   abstract closeAllStreams(): void
   abstract addVideo(videoToAdd: Video | null): void
-  abstract removeVideo(videoToRemove: Video | null): void
-  abstract getNumVideos(): number
   abstract getVideo(movieTitle: string): Video | null
-  abstract getVideo_Int(index: number): Video | null
   abstract getFieldParse(): readonly FieldParse<Video>[]
   abstract notifyVideoPlayerOfNewProvider(nowHasValid: boolean): void
 }
@@ -177,8 +166,6 @@ export class VideoPlayer extends VideoPlayerInterface {
     }
     super.destroy()
   }
-  override loseFocus(): void {}
-  override regainFocus(): void {}
   override open(movieTitle: string): VideoStreamInterface | null { return null }
   override load(movieTitle: string): VideoStreamInterface | null { return null }
   override firstStream(): VideoStreamInterface | null { return this.m_firstStream }
@@ -200,19 +187,7 @@ export class VideoPlayer extends VideoPlayerInterface {
     // That internal name hasn't been used, so push a new entry on the back
     this.mVideosAvailableForPlay.push(new Video().set(videoToAdd!))
   }
-  override removeVideo(videoToRemove: Video | null): void {
-    const it = this.mVideosAvailableForPlay.findIndex(video => video.m_internalName === videoToRemove!.m_internalName)
-    if (it !== -1) this.mVideosAvailableForPlay.splice(it, 1)
-  }
-  override getNumVideos(): number { return this.mVideosAvailableForPlay.length }
   override getVideo(movieTitle: string): Video | null { return this.mVideosAvailableForPlay.find(video => video.m_internalName === movieTitle) ?? null }
-  override getVideo_Int(index: number): Video | null {
-    if (index < 0 || index >= this.mVideosAvailableForPlay.length) {
-      return null
-    }
-
-    return this.mVideosAvailableForPlay[index]!
-  }
   override getFieldParse(): readonly FieldParse<Video>[] { return VideoPlayer.m_videoFieldParseTable }
   override notifyVideoPlayerOfNewProvider(nowHasValid: boolean): void {}
   remove(streamToRemove: VideoStream | null): void {

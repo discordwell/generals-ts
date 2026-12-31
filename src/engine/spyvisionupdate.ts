@@ -83,13 +83,11 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
   override getSpyVisionUpdate(): SpyVisionUpdate | null { return this }
   static override getInterfaceMask(): number { return UpdateModule.getInterfaceMask() | ModuleInterfaceType.MODULEINTERFACE_UPGRADE }
   override getUpgrade(): UpgradeModuleInterface | null { return this }
-  getDisabledUntilFrame(): number { return this.m_disabledUntilFrame }
 
   getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void { this.getSpyVisionUpdateModuleData().m_upgradeMuxData.getUpgradeActivationMasks(activation, conflicting) }
   performUpgradeFX(): void { this.getSpyVisionUpdateModuleData().m_upgradeMuxData.performUpgradeFX(this.getObject()) }
   processUpgradeRemoval(): void { this.getSpyVisionUpdateModuleData().m_upgradeMuxData.muxDataProcessUpgradeRemoval(this.getObject()) }
   requiresAllActivationUpgrades(): boolean { return this.getSpyVisionUpdateModuleData().m_upgradeMuxData.m_requiresAllTriggers }
-  isUpgradeActive(): boolean { return this.isAlreadyUpgraded() }
   isSubObjectsUpgrade(): boolean { return false }
 
   activateSpyVision(duration: number): void {

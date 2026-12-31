@@ -741,7 +741,6 @@ export class DeliverPayloadAIUpdate extends AIUpdateInterface {
   getTargetPos(): Coord3D { return this.m_targetPos }
   getMoveToPos(): Coord3D { return this.m_moveToPos }
   getDoorDelay(): number { return this.getDeliverPayloadAIUpdateModuleData().m_doorDelay }
-  isDeliveringPayload(): boolean { return this.m_deliverPayloadStateMachine !== null }
 
   getAllowedDistanceToTarget(): number { return this.m_data.m_distToTarget }
   getPreOpenDistance(): number { return this.m_data.m_preOpenDistance }

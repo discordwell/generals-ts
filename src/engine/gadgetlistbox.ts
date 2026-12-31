@@ -1258,10 +1258,6 @@ export function GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool
   return G.TheWindowManager!.winSendSystemMsg(listbox, GadgetGameMessage.GLM_ADD_ENTRY, addInfo, color)
 }
 
-export function GadgetListBoxAddEntryImage(listbox: GameWindow | null, image: Image | null, row: number, column = -1, overwrite = true, color = -1): number {
-  return GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color(listbox, image, row, column, -1, -1, overwrite, color)
-}
-
 /** Set the font for a listbox control, we need to set the window text font, the tooltip font, and the display strings for the text data itself */
 export function GadgetListBoxSetFont(listbox: GameWindow | null, font: GameFont | null): void {
   const listData = listbox!.winGetUserData() as _ListboxData | null
@@ -1452,14 +1448,6 @@ export function GadgetListBoxSetListLength(listbox: GameWindow | null, newLength
   }
 }
 
-/** How many entries can be selected: all of them if it is a multi select listbox, and else one. */
-export function GadgetListBoxGetListLength(listbox: GameWindow | null): number {
-  const listboxData = listbox!.winGetUserData() as _ListboxData | null
-  if (!listboxData) return 0 // the reference has it, for a run without a screen
-  if (listboxData.multiSelect) return listboxData.listLength
-  else return 1
-}
-
 export function GadgetListBoxGetNumEntries(listbox: GameWindow | null): number {
   if (!listbox) return 0
 
@@ -1608,8 +1596,6 @@ export function GadgetListBoxGetEnabledSelectedItemImageLeft(g: GameWindow | nul
 export function GadgetListBoxGetEnabledSelectedItemImageRight(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(2) }
 export function GadgetListBoxGetEnabledSelectedItemImageCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(3) }
 export function GadgetListBoxGetEnabledSelectedItemImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(4) }
-export function GadgetListBoxGetEnabledSelectedItemColor(g: GameWindow | null): number { return g!.winGetEnabledColor(1) }
-export function GadgetListBoxGetEnabledSelectedItemBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(1) }
 export function GadgetListBoxSetDisabledImage(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(0, image) }
 export function GadgetListBoxSetDisabledColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(0, color) }
 export function GadgetListBoxSetDisabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(0, color) }
@@ -1626,8 +1612,6 @@ export function GadgetListBoxGetDisabledSelectedItemImageLeft(g: GameWindow | nu
 export function GadgetListBoxGetDisabledSelectedItemImageRight(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(2) }
 export function GadgetListBoxGetDisabledSelectedItemImageCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(3) }
 export function GadgetListBoxGetDisabledSelectedItemImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(4) }
-export function GadgetListBoxGetDisabledSelectedItemColor(g: GameWindow | null): number { return g!.winGetDisabledColor(1) }
-export function GadgetListBoxGetDisabledSelectedItemBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(1) }
 export function GadgetListBoxSetHiliteImage(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(0, image) }
 export function GadgetListBoxSetHiliteColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(0, color) }
 export function GadgetListBoxSetHiliteBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(0, color) }
@@ -1644,8 +1628,6 @@ export function GadgetListBoxGetHiliteSelectedItemImageLeft(g: GameWindow | null
 export function GadgetListBoxGetHiliteSelectedItemImageRight(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(2) }
 export function GadgetListBoxGetHiliteSelectedItemImageCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(3) }
 export function GadgetListBoxGetHiliteSelectedItemImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(4) }
-export function GadgetListBoxGetHiliteSelectedItemColor(g: GameWindow | null): number { return g!.winGetHiliteColor(1) }
-export function GadgetListBoxGetHiliteSelectedItemBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(1) }
 export function GadgetListBoxGetSlider(g: GameWindow | null): GameWindow | null {
   const data = g!.winGetUserData() as _ListboxData | null
   if (data && data.slider) return data.slider

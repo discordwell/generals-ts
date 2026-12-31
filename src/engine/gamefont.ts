@@ -76,12 +76,6 @@ export abstract class FontLibrary extends SubsystemInterface {
     // all is done and loaded
     return font
   }
-  firstFont(): GameFont | null { return this.m_fontList }
-  nextFont(font: GameFont | null): GameFont | null {
-    if (font) return font.next
-    return null
-  }
-  getCount(): number { return this.m_count }
   deleteAllFonts(): void {
     // release all the fonts
     while (this.m_fontList) {

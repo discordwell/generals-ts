@@ -49,10 +49,6 @@ export class ObjectTypes extends Snapshot {
     return this.m_listName
   }
 
-  setListName(listName: string): void {
-    this.m_listName = listName
-  }
-
   isInSet(objectType: string): boolean {
     return this.m_objectTypes.includes(objectType)
   }

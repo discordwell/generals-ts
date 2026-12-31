@@ -19,7 +19,9 @@
 // Translated to TypeScript and changed: Win32BIGFileSystem.h and Win32BIGFileSystem.cpp.
 
 import { readBigEntries } from '../formats/big.ts'
-import { type ArchiveFile, ArchiveFileSystem, ArchivedFileInfo, AudioAffect, File_access, File_seekMode, G, GetStringFromGeneralsRegistry, MUSIC_BIG, Win32BIGFile, compareNoCase, ref, toLower } from './all.ts'
+import {
+  type ArchiveFile, ArchiveFileSystem, ArchivedFileInfo, File_access, File_seekMode, G, GetStringFromGeneralsRegistry, Win32BIGFile, compareNoCase, ref, toLower,
+} from './all.ts'
 
 /**
  * The archives of a folder and of the folders in it are opened in the order of their paths, compared in lower case (so `_` stands before the letters), and the first one that has a file gives it.
@@ -79,23 +81,6 @@ export class Win32BIGFileSystem extends ArchiveFileSystem {
 
     return archiveFile
   }
-
-  closeArchiveFile(filename: string | null): void {
-    // Need to close the specified big file
-    const it = this.m_archiveFileMap.get(filename!)
-    if (it === undefined) return
-
-    // Stop the current audio
-    // No need to turn off other audio, as the lookups will just fail.
-    if (compareNoCase(filename!, MUSIC_BIG) === 0) G.TheAudio!.stopAudio(AudioAffect.AudioAffect_Music)
-
-    it.destroy()
-    this.m_archiveFileMap.delete(filename!)
-  }
-
-  closeAllArchiveFiles(): void {}
-
-  closeAllFiles(): void {}
 
   loadBigFilesFromDirectory(dir: string, fileMask: string, overwrite: boolean = false): boolean {
     const filenameList: string[] = []

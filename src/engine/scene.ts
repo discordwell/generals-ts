@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: scene.h and scene.cpp. Left out: saving and loading of a scene, and hooks around the drawing of an object, which the game does not use.
 
 import {
-  COLL_TYPE_PROJECTILE, type CameraClass, CastResultStruct, D3DFILL_WIREFRAME, D3DRS_FILLMODE, D3DRS_ZBIAS, DX8Wrapper, type LightClass, LightEnvironmentClass, LineSegClass,
-  RayCollisionTestClass, type Ref, RefCountClass, RefRenderObjListClass, RefRenderObjListIterator, type RenderInfoClass, type RenderObjClass, Vector3, WW3D,
+  type CameraClass, D3DFILL_WIREFRAME, D3DRS_FILLMODE, D3DRS_ZBIAS, DX8Wrapper, type LightClass, LightEnvironmentClass, RefCountClass, RefRenderObjListClass,
+  RefRenderObjListIterator, type RenderInfoClass, type RenderObjClass, Vector3, WW3D,
 } from './all.ts'
 
 const black = new Vector3(0, 0, 0)
@@ -32,11 +32,6 @@ export abstract class SceneIterator {
   abstract Is_Done(): boolean
   abstract Current_Item(): RenderObjClass
 }
-
-export const SceneClass_SCENE_ID_UNKOWN = 0xffffffff
-export const SceneClass_SCENE_ID_SCENE = 0
-export const SceneClass_SCENE_ID_SIMPLE = 1
-export const SceneClass_SCENE_ID_LAST = 0xffff
 
 export const SceneClass_PolyRenderType = { POINT: 0, LINE: 1, FILL: 2 } as const
 export type SceneClass_PolyRenderType = (typeof SceneClass_PolyRenderType)[keyof typeof SceneClass_PolyRenderType]
@@ -55,8 +50,6 @@ export abstract class SceneClass extends RefCountClass {
   protected FogStart = 0
   protected FogEnd = 1000
 
-  Get_Scene_ID(): number { return SceneClass_SCENE_ID_SCENE }
-
   Add_Render_Object(obj: RenderObjClass): void { obj.Notify_Added(this) }
   Remove_Render_Object(obj: RenderObjClass): void { obj.Notify_Removed(this) }
 
@@ -66,20 +59,6 @@ export abstract class SceneClass extends RefCountClass {
   Set_Ambient_Light(color: Vector3): void { this.AmbientLight.set(color) }
   Get_Ambient_Light(): Vector3 { return this.AmbientLight }
 
-  Set_Fog_Enable(set: boolean): void { this.FogEnabled = set }
-  Get_Fog_Enable(): boolean { return this.FogEnabled }
-  Set_Fog_Color(color: Vector3): void { this.FogColor.set(color) }
-  Get_Fog_Color(): Vector3 { return this.FogColor }
-  Set_Fog_Range(start: number, end: number): void {
-    this.FogStart = start
-    this.FogEnd = end
-  }
-  Get_Fog_Range(start: Ref<number>, end: Ref<number>): void {
-    start.value = this.FogStart
-    end.value = this.FogEnd
-  }
-
-  Set_Polygon_Mode(mode: SceneClass_PolyRenderType): void { this.PolyRenderMode = mode }
   Get_Polygon_Mode(): SceneClass_PolyRenderType { return this.PolyRenderMode }
   /** The second pass draws the whole scene once more, as lines. */
   Set_Extra_Pass_Polygon_Mode(mode: SceneClass_ExtraPassPolyRenderType): void { this.ExtraPassPolyRenderMode = mode }
@@ -87,9 +66,6 @@ export abstract class SceneClass extends RefCountClass {
 
   abstract Register(obj: RenderObjClass, for_what: SceneClass_RegType): void
   abstract Unregister(obj: RenderObjClass, for_what: SceneClass_RegType): void
-
-  /** used by DazzleRenderObj when no custom handler is installed */
-  Compute_Point_Visibility(_rinfo: RenderInfoClass, _point: Vector3): number { return 1 }
 
   /** Only for WW3D. */
   Render(rinfo: RenderInfoClass): void {
@@ -147,7 +123,6 @@ export class SimpleSceneClass extends SceneClass {
     SimpleSceneClass.prototype.Remove_All_Render_Objects.call(this)
     super.destroy()
   }
-  override Get_Scene_ID(): number { return SceneClass_SCENE_ID_SIMPLE }
 
   override Add_Render_Object(obj: RenderObjClass): void {
     super.Add_Render_Object(obj)
@@ -202,15 +177,6 @@ export class SimpleSceneClass extends SceneClass {
       robj.Set_Visible(robj.Is_Force_Visible() || !camera.Cull_Sphere(robj.Get_Bounding_Sphere()))
     }
     this.Visibility_Checked = true
-  }
-
-  /** Casts a ray against every object in the scene. */
-  override Compute_Point_Visibility(rinfo: RenderInfoClass, point: Vector3): number {
-    const res = new CastResultStruct()
-    const raytest = new RayCollisionTestClass(new LineSegClass(rinfo.Camera.Get_Position(), point), res, COLL_TYPE_PROJECTILE)
-    const it = new RefRenderObjListIterator(this.RenderList)
-    for (it.First(); !it.Is_Done(); it.Next()) it.Peek_Obj().Cast_Ray(raytest)
-    return res.Fraction === 1 ? 1 : 0
   }
 
   protected override Customized_Render(rinfo: RenderInfoClass): void {

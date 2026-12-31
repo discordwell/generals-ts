@@ -18,7 +18,31 @@
 
 // Translated to TypeScript and changed: Object.cpp, Object.h, and the table of WeaponSet.h that stands under DEFINE_WEAPONCONDITIONMAP.
 
-import { AIGroup, AIUpdateInterface, AbleToAttackType, AllowPlayerRelationship, ArmorSetType, AttitudeType, AudioControl, AudioEventRTS, AudioPriority, AutoHealBehavior, BehaviorModule, BodyModuleInterface, COMMAND_OPTION_NEED_OBJECT_TARGET, CONSTRUCTION_COMPLETE, CanAttackResult, CommandButton, CommandOption, CommandSourceType, ContainModuleInterface, Coord2D, Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType, DisabledType, DistanceCalculationType, DockUpdateInterface, DozerTask, Drawable, DrawableID, DynamicAudioEventInfo, EvaMessage, ExitInterface, ExperienceTracker, FOREVER, FiringTracker, FiringTrackerModuleData, FormationID, G, GUICommandType, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, INT_TO_REAL, INVALID_ANGLE, IterOrderType, KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NAMEKEY, NEVER, NameKeyType, ObjectDefectionHelper, ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS, Object_ObjectPrivateStatusBits, OverchargeBehavior, PLAYERMASK_ALL, PartitionData, PartitionFilterAcceptByKindOf, PartitionFilterSameMapStatus, PathfindLayerEnum, PhysicsBehavior, Player, PolygonTrigger, PowerPlantUpgrade, ProductionUpdateInterface, ProjectileUpdateInterface, REAL_TO_INT, RTS, RadarEventType, RadarObject, RadarPriorityType, RadarUpgrade, RebuildHoleBehavior, type Ref, Region3D, Relationship, SET_SPECIALPOWERMASK, SPECIALPOWERMASK_ANY_SET, SightingInfo, Snapshot, SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType, SpecialPowerUpdateInterface, StaticNameKey, StatusDamageHelper, StatusDamageHelperModuleData, StealthUpdate, StickyBombUpdate, SubdualDamageHelper, SubdualDamageHelperModuleData, TEAM_ID_INVALID, TEST_DISABLEDMASK, TEST_SPECIALPOWERMASK, TTAUDIO_soundDie, TTAUDIO_soundDieFire, TTAUDIO_soundDieToxin, Team, TempWeaponBonusHelper, TempWeaponBonusHelperModuleData, TheKey_objectAggressiveness, TheKey_objectEnabled, TheKey_objectGrantUpgrade, TheKey_objectIndestructible, TheKey_objectInitialHealth, TheKey_objectMaxHPs, TheKey_objectName, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectSelectable, TheKey_objectShroudClearingDistance, TheKey_objectSoundAmbient, TheKey_objectSoundAmbientCustomized, TheKey_objectSoundAmbientEnabled, TheKey_objectSoundAmbientLoopCount, TheKey_objectSoundAmbientLooping, TheKey_objectSoundAmbientMaxRange, TheKey_objectSoundAmbientMinRange, TheKey_objectSoundAmbientMinVolume, TheKey_objectSoundAmbientPriority, TheKey_objectSoundAmbientVolume, TheKey_objectStoppingDistance, TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay, TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, Vector3, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria, WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode, XferType, ref, refTo } from './all.ts'
+import {
+  AIGroup, AIUpdateInterface, AbleToAttackType, AllowPlayerRelationship, ArmorSetType, AttitudeType, AudioControl, AudioEventRTS, AudioPriority, AutoHealBehavior, BehaviorModule,
+  BodyModuleInterface, COMMAND_OPTION_NEED_OBJECT_TARGET, CONSTRUCTION_COMPLETE, CanAttackResult, CommandButton, CommandOption, CommandSourceType, ContainModuleInterface, Coord2D,
+  Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType,
+  DisabledType, DistanceCalculationType, DockUpdateInterface, DozerTask, Drawable, DrawableID, DynamicAudioEventInfo, EvaMessage, ExitInterface, ExperienceTracker, FOREVER,
+  FiringTracker, FiringTrackerModuleData, FormationID, G, GUICommandType, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, INT_TO_REAL, INVALID_ANGLE, IterOrderType,
+  KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK,
+  MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NAMEKEY, NEVER, NameKeyType, ObjectDefectionHelper,
+  ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit,
+  ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS,
+  Object_ObjectPrivateStatusBits, OverchargeBehavior, PLAYERMASK_ALL, PartitionData, PartitionFilterAcceptByKindOf, PartitionFilterSameMapStatus, PathfindLayerEnum,
+  PhysicsBehavior, Player, PolygonTrigger, PowerPlantUpgrade, ProductionUpdateInterface, ProjectileUpdateInterface, REAL_TO_INT, RTS, RadarEventType, RadarObject,
+  RadarPriorityType, RadarUpgrade, RebuildHoleBehavior, type Ref, Region3D, Relationship, SET_SPECIALPOWERMASK, SPECIALPOWERMASK_ANY_SET, SightingInfo, Snapshot,
+  SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType,
+  SpecialPowerUpdateInterface, StaticNameKey, StatusDamageHelper, StatusDamageHelperModuleData, StealthUpdate, StickyBombUpdate, SubdualDamageHelper, SubdualDamageHelperModuleData,
+  TEAM_ID_INVALID, TEST_DISABLEDMASK, TEST_SPECIALPOWERMASK, TTAUDIO_soundDie, TTAUDIO_soundDieFire, TTAUDIO_soundDieToxin, Team, TempWeaponBonusHelper,
+  TempWeaponBonusHelperModuleData, TheKey_objectAggressiveness, TheKey_objectEnabled, TheKey_objectGrantUpgrade, TheKey_objectIndestructible, TheKey_objectInitialHealth,
+  TheKey_objectMaxHPs, TheKey_objectName, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectSelectable, TheKey_objectShroudClearingDistance, TheKey_objectSoundAmbient,
+  TheKey_objectSoundAmbientCustomized, TheKey_objectSoundAmbientEnabled, TheKey_objectSoundAmbientLoopCount, TheKey_objectSoundAmbientLooping, TheKey_objectSoundAmbientMaxRange,
+  TheKey_objectSoundAmbientMinRange, TheKey_objectSoundAmbientMinVolume, TheKey_objectSoundAmbientPriority, TheKey_objectSoundAmbientVolume, TheKey_objectStoppingDistance,
+  TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
+  TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
+  WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
+  XferType, ref, refTo,
+} from './all.ts'
 
 const fround = Math.fround
 
@@ -1416,16 +1440,6 @@ export class Object extends Thing implements Snapshot {
   getName(): string { return this.m_name }
   setName(newName: string): void { this.m_name = newName }
   getTeam(): Team | null { return this.m_team }
-  restoreOriginalTeam(): void {
-    if (this.m_team === null || this.m_originalTeamName === '') return
-
-    const origTeam = G.TheTeamFactory!.findTeam(this.m_originalTeamName)
-    if (origTeam === null) return
-
-    if (this.m_team === origTeam) return
-
-    this.setTeam(origTeam)
-  }
   setTeam(team: Team | null): void {
     // In order to prevent spawning useful units for a player after he dies, we
     // just assign objects to the neutral player if we try to misbehave.
@@ -1902,23 +1916,6 @@ export class Object extends Thing implements Snapshot {
     }
     return ObjectID.INVALID_ID
   }
-  calcNaturalRallyPoint(pt: Coord2D | null): void {
-    const transform = this.getTransformMatrix()!
-    const v = new Vector3()
-
-    //
-    // get the natural rally point from the template, this coord is in model space relative
-    // to the model (0,0,0)
-    //
-    v.Set(0, 0, 0)
-
-    // transform the point into world space
-    Matrix3D.Transform_Vector(transform, v, v)
-
-    // we're only concerned with the 2D elements for now
-    pt!.x = v.X
-    pt!.y = v.Y
-  }
   setConstructionPercent(percent: number): void { this.m_constructionPercent = percent }
   getConstructionPercent(): number { return this.m_constructionPercent }
   setLayer(layer: PathfindLayerEnum): void {
@@ -1950,7 +1947,6 @@ export class Object extends Thing implements Snapshot {
   friend_deleteInstance(): void { this.destroy() }
   friend_setPartitionData(pd: PartitionData | null): void { this.m_partitionData = pd }
   friend_getPartitionData(): PartitionData | null { return this.m_partitionData }
-  friend_getConstPartitionData(): PartitionData | null { return this.m_partitionData }
   onPartitionCellChange(): void {
     this.handlePartitionCellMaintenance()
   }
@@ -2413,7 +2409,6 @@ export class Object extends Thing implements Snapshot {
     }
     return retVal
   }
-  getMostPercentReadyToFireAnyWeapon(): number { return this.m_weaponSet.getMostPercentReadyToFireAnyWeapon() }
   getWeaponInWeaponSlot(wslot: WeaponSlotType): Weapon | null { return this.m_weaponSet.getWeaponInWeaponSlot(wslot) }
   getWeaponInWeaponSlotCommandSourceMask(wSlot: WeaponSlotType): number { return this.m_weaponSet.getNthCommandSourceMask(wSlot) }
   isReloadTimeShared(): boolean { return this.m_weaponSet.isSharedReloadTime() }
@@ -2538,7 +2533,6 @@ export class Object extends Thing implements Snapshot {
     }
     return recent
   }
-  getLastVictimID(): ObjectID { return this.m_firingTracker ? this.m_firingTracker.getLastShotVictim() : ObjectID.INVALID_ID }
   findWaypointFollowingCapableWeapon(): Weapon | null { return this.m_weaponSet.findWaypointFollowingCapableWeapon() }
   getAmmoPipShowingInfo(numTotal: Ref<number>, numFull: Ref<number>): boolean {
     const w = this.m_weaponSet.findAmmoPipShowingWeapon()
@@ -2710,7 +2704,6 @@ export class Object extends Thing implements Snapshot {
 
     return exitInterface
   }
-  hasExitInterface(): boolean { return this.getObjectExitInterface() !== null }
   getShroudedStatus(playerIndex: number): ObjectShroudStatus {
     if (this.getTemplate()!.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE)) return ObjectShroudStatus.OBJECTSHROUD_CLEAR
 
@@ -2874,21 +2867,6 @@ export class Object extends Thing implements Snapshot {
     if (edgeCase) this.onDisabledEdge(true)
   }
   isDisabledByType(type: DisabledType): boolean { return TEST_DISABLEDMASK(this.m_disabledMask, type) }
-  getDisabledUntil(type: DisabledType = DisabledType.DISABLED_ANY): number {
-    if (type === DisabledType.DISABLED_ANY) {
-      let highestFrame = 0
-      // Iterate through each disabled type and return the one with the highest frame.
-      for (let i = 0; i < DisabledType.DISABLED_COUNT; i++) {
-        if (this.m_disabledMask.test(i) && this.m_disabledTillFrame[i]! > highestFrame) highestFrame = this.m_disabledTillFrame[i]!
-      }
-      return highestFrame
-    } else if (this.m_disabledMask.test(type)) {
-      // Specific query.
-      return this.m_disabledTillFrame[type]!
-    }
-    // Not disabled.
-    return 0
-  }
   pauseAllSpecialPowers(disabling: boolean): void {
     for (const m of this.m_behaviors) {
       const sp = m.getSpecialPower()
@@ -3803,13 +3781,7 @@ export class Object extends Thing implements Snapshot {
       else this.m_privateStatus |= OFF_MAP
     }
   }
-  dlink_prev_TeamMemberList(): Object | null { return this.m_dlink_TeamMemberList.m_prev }
   dlink_next_TeamMemberList(): Object | null { return this.m_dlink_TeamMemberList.m_next }
-  dlink_swapLinks_TeamMemberList(): void {
-    const originalNext = this.m_dlink_TeamMemberList.m_next
-    this.m_dlink_TeamMemberList.m_next = this.m_dlink_TeamMemberList.m_prev
-    this.m_dlink_TeamMemberList.m_prev = originalNext
-  }
   dlink_isInList_TeamMemberList(pListHead: Ref<Object | null>): boolean {
     return pListHead.value === this || this.m_dlink_TeamMemberList.m_prev !== null || this.m_dlink_TeamMemberList.m_next !== null
   }

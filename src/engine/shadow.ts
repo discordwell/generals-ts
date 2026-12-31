@@ -52,8 +52,6 @@ export abstract class Shadow {
   /** if this is set, then no render will occur, even if enableShadowRender() is enabled. Used by Shroud. */
   enableShadowInvisible(isEnabled: boolean): void { this.m_isInvisibleEnabled = isEnabled }
   enableShadowRender(isEnabled: boolean): void { this.m_isEnabled = isEnabled }
-  isRenderEnabled(): boolean { return this.m_isEnabled }
-  isInvisibleEnabled(): boolean { return this.m_isInvisibleEnabled }
   /** release this shadow from suitable manager. */
   abstract release(): void
 

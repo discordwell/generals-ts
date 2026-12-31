@@ -18,7 +18,10 @@
 
 // Translated to TypeScript and changed: DrawModule.h and DrawModule.cpp. Bones are given in lists whose elements the caller makes.
 
-import { type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, type ModuleData, ModuleInterfaceType, ModuleType, type OBBoxClass, type RGBColor, type Ref, type ShadowType, type TerrainDecalType, type Thing, type WeaponSlotType, type WhichTurretType, type Xfer, ref } from './all.ts'
+import {
+  type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, type ModuleData, ModuleInterfaceType, ModuleType, type RGBColor, type Ref, type ShadowType,
+  type TerrainDecalType, type Thing, type WeaponSlotType, type WhichTurretType, type Xfer, ref,
+} from './all.ts'
 
 export abstract class DrawModule extends DrawableModule {
   constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
@@ -46,7 +49,6 @@ export abstract class DrawModule extends DrawableModule {
   isVisible(): boolean { return true }
   abstract reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void
   abstract reactToGeometryChange(): void
-  isLaser(): boolean { return false }
   getObjectDrawInterface(): ObjectDrawInterface | null { return null }
   getDebrisDrawInterface(): DebrisDrawInterface | null { return null }
   getTracerDrawInterface(): TracerDrawInterface | null { return null }
@@ -75,7 +77,6 @@ export abstract class LaserDrawInterface {
 
 export abstract class ObjectDrawInterface {
   abstract clientOnly_getRenderObjInfo(pos: Coord3D | null, boundingSphereRadius: Ref<number> | null, transform: Matrix3D | null): boolean
-  abstract clientOnly_getRenderObjBoundBox(boundbox: OBBoxClass): boolean
   abstract clientOnly_getRenderObjBoneTransform(boneName: string, set_tm: Matrix3D | null): boolean
   abstract getPristineBonePositionsForConditionState(condition: ModelConditionFlags, boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number
   abstract getCurrentBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number
@@ -97,25 +98,4 @@ export abstract class ObjectDrawInterface {
   abstract setPauseAnimation(pauseAnim: boolean): void
   abstract updateSubObjects(): void
   abstract showSubObject(name: string, show: boolean): void
-}
-
-export class RenderCost {
-  m_drawCallCount: number = 0
-  m_sortedMeshCount: number = 0
-  m_skinMeshCount: number = 0
-  m_boneCount: number = 0
-  m_shadowDrawCount: number = 0
-  constructor() { this.clear() }
-  destroy(): void {}
-  clear(): void { this.m_drawCallCount = this.m_sortedMeshCount = this.m_boneCount = this.m_skinMeshCount = this.m_shadowDrawCount = 0 }
-  addDrawCalls(count: number): void { this.m_drawCallCount += count }
-  addSortedMeshes(count: number): void { this.m_sortedMeshCount += count }
-  addSkinMeshes(count: number): void { this.m_skinMeshCount += count }
-  addBones(count: number): void { this.m_boneCount += count }
-  addShadowDrawCalls(count: number): void { this.m_shadowDrawCount += count }
-  getDrawCallCount(): number { return this.m_drawCallCount }
-  getSortedMeshCount(): number { return this.m_sortedMeshCount }
-  getSkinMeshCount(): number { return this.m_skinMeshCount }
-  getBoneCount(): number { return this.m_boneCount }
-  getShadowDrawCount(): number { return this.m_shadowDrawCount }
 }

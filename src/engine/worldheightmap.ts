@@ -16,7 +16,6 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: WorldHeightMap.h and WorldHeightMap.cpp, but for MapObject, which is in mapobject.ts.
 // Texture coordinates and tiles are data here. The textures themselves are in terraintex.ts.
 // The limits of isValidTotalMapSize and isValidHeightDataSize come from the reference: they keep it from reading a broken file.
@@ -24,10 +23,10 @@
 import {
   AlphaEdgeTextureClass, AlphaTerrainTextureClass, type ChunkInputStream, Coord3D, DATA_LEN_BYTES, type DataChunkInfo, DataChunkInput, Dict, Dict_DataType, FLIPPED_MASK, type File,
   File_access, File_seekMode, G, GlobalData_TerrainLighting, ICoord2D, INVERTED_MASK, type InputStream, K_BLEND_TILE_VERSION_1, K_BLEND_TILE_VERSION_3, K_BLEND_TILE_VERSION_4,
-  K_BLEND_TILE_VERSION_5, K_BLEND_TILE_VERSION_6, K_BLEND_TILE_VERSION_7, K_HEIGHT_MAP_VERSION_1, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4, K_LIGHTING_VERSION_2, K_LIGHTING_VERSION_3,
-  K_OBJECTS_VERSION_2, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MapObject, PolygonTrigger, REAL_TO_INT_FLOOR, type RGBColor, type Ref, RefCountClass, type Region2D, SidesList,
-  TBlendTileInfo, TERRAIN_TGA_DIR_PATH, TEXTURE_WIDTH, TILE_BYTES_PER_PIXEL, TILE_OFFSET, TILE_PIXEL_EXTENT, TerrainTextureClass, TheKey_lightHeightAboveTerrain, TheKey_scorchType,
-  TheKey_waypointID, TheKey_weather, TileData, TimeOfDay, type Weather, type WorldHeightMapInterfaceClass, ref,
+  K_BLEND_TILE_VERSION_5, K_BLEND_TILE_VERSION_6, K_BLEND_TILE_VERSION_7, K_HEIGHT_MAP_VERSION_1, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4, K_LIGHTING_VERSION_2,
+  K_LIGHTING_VERSION_3, K_OBJECTS_VERSION_2, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MapObject, PolygonTrigger, REAL_TO_INT_FLOOR, type RGBColor, type Ref,
+  RefCountClass, SidesList, TBlendTileInfo, TERRAIN_TGA_DIR_PATH, TEXTURE_WIDTH, TILE_BYTES_PER_PIXEL, TILE_OFFSET, TILE_PIXEL_EXTENT, TerrainTextureClass,
+  TheKey_lightHeightAboveTerrain, TheKey_scorchType, TheKey_waypointID, TheKey_weather, TileData, TimeOfDay, type Weather, type WorldHeightMapInterfaceClass, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -38,7 +37,6 @@ export const K_MAX_HEIGHT = 255
 
 export const NUM_SOURCE_TILES = 1024
 export const NUM_BLEND_TILES = 16192
-export const NUM_CLIFF_INFO = 32384
 export const FLAG_VAL = 0x7ada0000
 export const NUM_TEXTURE_CLASSES = 256
 export const NUM_ALPHA_TILES = 12
@@ -361,8 +359,6 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
   m_terrainTexHeight = 1
   /** The texture that contains the alpha edge tiles that get blended on top of the base texture. getAlphaUVData does the mapping. */
   m_alphaTerrainTex: AlphaTerrainTextureClass | null = null
-  /** Height of m_alphaTerrainTex allocated. */
-  m_alphaTexHeight = 1
 
   /** The texture that contains custom blend edge tiles. */
   m_alphaEdgeTex: AlphaEdgeTextureClass | null = null
@@ -551,96 +547,13 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     if (this.m_cellFlipState) this.m_cellFlipState.fill(0, 0, this.m_flipStateWidth * this.m_height) // clear all flags
   }
 
-  getSeismicUpdateFlag(xIndex: number, yIndex: number): boolean {
-    if (xIndex < 0 || yIndex < 0) return false
-    if (yIndex >= this.m_height) return false
-    if (xIndex >= this.m_width) return false
-    if (!this.m_seismicUpdateFlag) return false
-    return (this.m_seismicUpdateFlag[yIndex * this.m_seismicUpdateWidth + (xIndex >> 3)]! & (1 << (xIndex & 0x7))) !== 0
-  }
-  setSeismicUpdateFlag(xIndex: number, yIndex: number, value: boolean): void {
-    if (xIndex < 0 || yIndex < 0) return
-    if (yIndex >= this.m_height) return
-    if (xIndex >= this.m_width) return
-    if (!this.m_seismicUpdateFlag) return
-    const curVal = yIndex * this.m_seismicUpdateWidth + (xIndex >> 3)
-    if (value) this.m_seismicUpdateFlag[curVal]! |= 1 << (xIndex & 0x7)
-    else this.m_seismicUpdateFlag[curVal]! &= ~(1 << (xIndex & 0x7))
-  }
   clearSeismicUpdateFlags(): void {
     if (this.m_seismicUpdateFlag) this.m_seismicUpdateFlag.fill(0, 0, this.m_seismicUpdateWidth * this.m_height) // clear all flags
   }
 
-  getSeismicZVelocity(xIndex: number, yIndex: number): number {
-    if (xIndex < 0 || yIndex < 0) return 0
-    if (yIndex >= this.m_height) return 0
-    if (xIndex >= this.m_width) return 0
-    if (!this.m_seismicZVelocities) return 0
-    return this.m_seismicZVelocities[yIndex * this.m_width + xIndex]!
-  }
-  setSeismicZVelocity(xIndex: number, yIndex: number, value: number): void {
-    if (xIndex < 0 || yIndex < 0) return
-    if (yIndex >= this.m_height) return
-    if (xIndex >= this.m_width) return
-    if (!this.m_seismicZVelocities) return
-    this.m_seismicZVelocities[yIndex * this.m_width + xIndex] = value
-  }
   fillSeismicZVelocities(value: number): void {
     if (!this.m_seismicZVelocities) return
     for (let idx = 0; idx < this.m_width * this.m_height; ++idx) this.m_seismicZVelocities[idx] = value
-  }
-
-  getBilinearSampleSeismicZVelocity(x: number, y: number): number {
-    if (x < 0 || y < 0) return 0
-    if (y >= this.m_height) return 0
-    if (x >= this.m_width) return 0
-    if (!this.m_seismicZVelocities) return 0
-    const { m_width, m_height, m_seismicZVelocities } = this
-
-    let collector = 0
-    let divisor = 0
-
-    collector = fround(collector + m_seismicZVelocities[y * m_width + x]!)
-    ++divisor
-
-    if (y > 0) {
-      collector = fround(collector + m_seismicZVelocities[(y - 1) * m_width + x]!) // bottom
-      ++divisor
-
-      if (x > 0) {
-        collector = fround(collector + m_seismicZVelocities[(y - 1) * m_width + (x - 1)]!) // lower left
-        ++divisor
-      }
-      if (x < m_width - 1) {
-        collector = fround(collector + m_seismicZVelocities[(y - 1) * m_width + (x + 1)]!) // lower right
-        ++divisor
-      }
-    }
-    if (y < m_height - 1) {
-      collector = fround(collector + m_seismicZVelocities[(y + 1) * m_width + x]!) // top
-      ++divisor
-
-      if (x > 0) {
-        collector = fround(collector + m_seismicZVelocities[(y + 1) * m_width + (x - 1)]!) // upper left
-        ++divisor
-      }
-      if (x < m_width - 1) {
-        collector = fround(collector + m_seismicZVelocities[(y + 1) * m_width + (x + 1)]!) // upper right
-        ++divisor
-      }
-    }
-    if (x > 0) {
-      collector = fround(collector + m_seismicZVelocities[y * m_width + (x - 1)]!) // left
-      ++divisor
-    }
-    if (x < m_width - 1) {
-      collector = fround(collector + m_seismicZVelocities[y * m_width + (x + 1)]!) // right
-      ++divisor
-    }
-
-    collector = fround(collector / divisor)
-
-    return collector
   }
 
   /** Get whether the cell is a cliff cell (impassable to ground vehicles). */
@@ -1196,15 +1109,6 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     }
   }
 
-  getUVForBlend(edgeClass: number, range: Region2D): void {
-    const pos = this.m_edgeTextureClasses[edgeClass]!.positionInTexture
-    const width = this.m_edgeTextureClasses[edgeClass]!.width
-    range.lo.x = fround(pos.x / TEXTURE_WIDTH)
-    range.lo.y = fround(pos.y / this.m_alphaEdgeHeight)
-    range.hi.x = fround(fround(pos.x + width * TILE_PIXEL_EXTENT) / TEXTURE_WIDTH)
-    range.hi.y = fround(fround(pos.y + width * TILE_PIXEL_EXTENT) / this.m_alphaEdgeHeight)
-  }
-
   /** Get whether something is cliff indexed with the offset that HeightMapRenderObjClass uses built in. */
   isCliffMappedTexture(x: number, y: number): boolean {
     const ndx = x + this.m_drawOriginX + this.m_width * (y + this.m_drawOriginY)
@@ -1509,12 +1413,6 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     return this.m_alphaTerrainTex
   }
 
-  /** generates if needed and returns blend edge texture */
-  getEdgeTerrainTexture(): AlphaEdgeTextureClass | null {
-    if (this.m_alphaEdgeTex === null) this.getTerrainTexture()
-    return this.m_alphaEdgeTex
-  }
-
   /** generates and returns the texture of a square of cells, seen from above */
   getFlatTexture(xCell: number, yCell: number, cellWidth: number, pixelsPerCell: number): TerrainTextureClass {
     if (G.TheWritableGlobalData!.m_textureReductionFactor) {
@@ -1560,15 +1458,6 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     return false
   }
 
-  /** Gets global texture class. */
-  getTextureClass(xIndex: number, yIndex: number, baseClass = false): number {
-    const ndx = yIndex * this.m_width + xIndex
-    if (ndx < 0 || ndx >= this.m_dataSize) return -1
-    const textureNdx = this.m_tileNdxes![ndx]!
-    if (!baseClass && (this.m_blendTileNdxes![ndx] !== 0 || this.m_extraBlendTileNdxes![ndx] !== 0)) return -1 // blended, so not of the original class.
-    return this.getTextureClassFromNdx(textureNdx)
-  }
-
   /** Sets all the cliff flags in map based on height. */
   initCliffFlagsFromHeights(): void {
     for (let xIndex = 0; xIndex < this.m_width - 1; xIndex++) {
@@ -1593,22 +1482,6 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     const cliffRange = PATHFIND_CLIFF_SLOPE_LIMIT_F
     const isCliff = fround(maxZ - minZ) > cliffRange
     this.setCliffState(xIndex, yIndex, isCliff)
-  }
-
-  /** Gets global texture class. */
-  getTextureClassFromNdx(tileNdx: number): number {
-    tileNdx = tileNdx >> 2
-    for (let i = 0; i < this.m_numTextureClasses; i++) {
-      const texClass = this.m_textureClasses[i]!
-      if (texClass.firstTile < 0) continue
-      // see if the blend tile is in a texture class, and get the right tile for xIndex, yIndex.
-      if (tileNdx >= texClass.firstTile && tileNdx < texClass.firstTile + texClass.numTiles) return texClass.globalTextureClass
-    }
-    return -1
-  }
-
-  getTextureFromIndex(textureIndex: number): TXTextureClass {
-    return this.m_textureClasses[textureIndex]!.clone()
   }
 
   getTerrainColorAt(x: number, y: number, pColor: RGBColor): void {

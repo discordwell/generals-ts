@@ -42,9 +42,6 @@ export class ObjectWeaponStatusHelper extends ObjectHelper {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getObjectWeaponStatusHelperModuleData(): ObjectWeaponStatusHelperModuleData {
-    return this.getModuleData() as ObjectWeaponStatusHelperModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new ObjectWeaponStatusHelperModuleData()
     if (ini) ini.initFromINIMultiProc(data, ObjectWeaponStatusHelperModuleData.buildFieldParse)

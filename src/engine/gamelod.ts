@@ -152,8 +152,6 @@ export class DynamicGameLODInfo {
 export class LODPresetInfo {
   m_cpuType: CpuType = CpuType.XX
   m_mhz: number = 1
-  /** used to select preset for unidentified cpu's */
-  m_cpuPerfIndex: number = 1
   m_videoType: ChipsetType = ChipsetType.DC_UNKNOWN
   m_memory: number = 1
 }
@@ -236,8 +234,6 @@ export class GameLODManager {
   m_minDynamicParticlePriority: ParticlePriorityType = ParticlePriorityType.INVALID_PRIORITY
   /** priorities above/including this value never skip particles. */
   m_minDynamicParticleSkipPriority: ParticlePriorityType = ParticlePriorityType.INVALID_PRIORITY
-  m_videoPassed: boolean = false
-  m_cpuPassed: boolean = false
   m_memPassed: boolean = false
   m_numLevelPresets: number[] = Array.from({ length: STATIC_GAME_LOD_CUSTOM }, () => 0)
   m_numBenchProfiles: number = 0
@@ -257,9 +253,6 @@ export class GameLODManager {
 
   getStaticLODLevel(): StaticGameLODLevel {
     return this.m_currentStaticLOD
-  }
-  getDynamicLODLevel(): DynamicGameLODLevel {
-    return this.m_currentDynamicLOD
   }
   setCurrentTextureReduction(val: number): void {
     this.m_currentTextureReduction = val
@@ -590,10 +583,6 @@ export class GameLODManager {
     return DYNAMIC_GAME_LOD_UNKNOWN
   }
 
-  getDynamicGameLODLevelName(level: DynamicGameLODLevel): string {
-    return DynamicGameLODNames[level as number]!
-  }
-
   /** Given an average fps, return the optimal dynamic LOD level that matches this fps. */
   findDynamicLODLevel(averageFPS: number): DynamicGameLODLevel {
     const ifps = toInt(averageFPS) //convert to integer.
@@ -636,11 +625,6 @@ export class GameLODManager {
     if (!this.m_memPassed) return this.m_staticGameLODInfo[STATIC_GAME_LOD_LOW]!.m_textureReduction
 
     return this.m_staticGameLODInfo[this.m_idealDetailLevel]!.m_textureReduction
-  }
-
-  /** return texture reduction specified in INI for this game detail. */
-  getLevelTextureReduction(level: StaticGameLODLevel): number {
-    return this.m_staticGameLODInfo[level]!.m_textureReduction
   }
 
   didMemPass(): boolean {
@@ -694,16 +678,3 @@ function parseDynamicGameLODDefinition(ini: INI): void {
   }
 }
 theTypeTable.DynamicGameLOD = parseDynamicGameLODDefinition
-
-/** INI::parseDynamicGameLODLevel: Parse an LOD level */
-export function parseDynamicGameLODLevel(ini: INI, instance: unknown, store: Ref<DynamicGameLODLevel>, userData: unknown): void {
-  const tok = ini.getNextToken()
-  for (let i = 0; i < DYNAMIC_GAME_LOD_COUNT; i++) {
-    if (stricmp(tok, DynamicGameLODNames[i]!) === 0) {
-      store.value = i as DynamicGameLODLevel
-      return
-    }
-  }
-
-  throw new Error(`INI_INVALID_DATA: invalid GameLODLevel token ${tok} -- expected LOW/MEDIUM/HIGH`)
-}

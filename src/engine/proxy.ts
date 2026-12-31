@@ -31,7 +31,5 @@ export class ProxyClass {
   }
   equals(src: ProxyClass): boolean { return this.Name === src.Name && this.Transform.equals(src.Transform) }
   Get_Name(): string { return this.Name }
-  Set_Name(name: string): void { this.Name = name }
   Get_Transform(): Matrix3D { return this.Transform }
-  Set_Transform(tm: Matrix3D): void { this.Transform.set(tm) }
 }

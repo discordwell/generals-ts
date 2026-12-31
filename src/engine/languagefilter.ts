@@ -32,7 +32,6 @@ const readWord_c = new Uint8Array(2)
 export class LanguageFilter extends SubsystemInterface {
   /** The C++'s map passes over upper and lower case: the keys are in lower case here. */
   m_wordList: Map<string, boolean> = new Map()
-  m_subWordList: Map<string, boolean> = new Map()
   override destroy(): void {
     this.m_wordList.clear()
     super.destroy()

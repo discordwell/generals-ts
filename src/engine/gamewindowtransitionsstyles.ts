@@ -96,8 +96,6 @@ export abstract class Transition {
   /** when we finish we set this */
   m_isFinished: boolean = false
   m_isForward: boolean = false
-  /** when we reverse we set this */
-  m_isReversed: boolean = false
   m_win: GameWindow | null = null
 
   destroy(): void {}
@@ -1151,7 +1149,6 @@ export class CountUpTransition extends Transition {
   m_size: ICoord2D = new ICoord2D()
   m_drawState: number = 0
   m_fullText: string = ''
-  m_partialText: string = ''
   m_intValue: number = 0
   m_currentValue: number = 0
   m_countState: number = 0

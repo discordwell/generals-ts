@@ -186,7 +186,6 @@ export class GameSlot {
   setName(name: string): void { this.m_name = name }
   getName(): string { return this.m_name }
 
-  setIP(IP: number): void { this.m_IP = IP >>> 0 }
   getIP(): number { return this.m_IP }
 
   setPort(port: number): void { this.m_port = port & 0xffff }
@@ -203,11 +202,6 @@ export class GameSlot {
   getOriginalPlayerTemplate(): number { return this.m_origPlayerTemplate }
   getOriginalColor(): number { return this.m_origColor }
   getOriginalStartPos(): number { return this.m_origStartPos }
-
-  getApparentPlayerTemplate(): number {
-    if (G.TheMultiplayerSettings && G.TheMultiplayerSettings.showRandomPlayerTemplate() && !isSlotLocalAlly(this)) return this.m_origPlayerTemplate
-    return this.m_playerTemplate
-  }
 
   getApparentColor(): number {
     if (G.TheMultiplayerSettings && this.m_origPlayerTemplate === PLAYERTEMPLATE_OBSERVER) return G.TheMultiplayerSettings.getColor(PLAYERTEMPLATE_OBSERVER)!.getColor()
@@ -250,12 +244,6 @@ export class GameSlot {
   }
 
   /** Does this slot contain the given user? */
-  isPlayer(userName: string): boolean {
-    const uName = translate_AsciiString(userName)
-    return this.m_state === SlotState.SLOT_PLAYER && !compareNoCase(this.m_name, uName)
-  }
-
-  /** Does this slot contain the given user? */
   isPlayer_UnicodeString(userName: string): boolean {
     return this.m_state === SlotState.SLOT_PLAYER && !compareNoCase(this.m_name, userName)
   }
@@ -265,14 +253,7 @@ export class GameSlot {
     return this.m_state === SlotState.SLOT_PLAYER && this.m_IP === ip
   }
 
-  isOpen(): boolean {
-    return this.m_state === SlotState.SLOT_OPEN
-  }
-
   setLastFrameInGame(frame: number): void { this.m_lastFrameInGame = frame }
-  markAsDisconnected(): void { this.m_disconnected = true }
-  lastFrameInGame(): number { return this.m_lastFrameInGame }
-  disconnected(): boolean { return this.isHuman() && this.m_disconnected }
 
   mute(isMuted: boolean): void { this.m_isMuted = isMuted }
   isMuted(): boolean { return this.m_isMuted }
@@ -424,34 +405,11 @@ export class GameInfo {
     return numPlayers
   }
 
-  /** How many non-observer players (human and AI) are in the game? */
-  getNumNonObserverPlayers(): number {
-    let numPlayers = 0
-    for (let i = 0; i < MAX_SLOTS; ++i) {
-      if (this.m_slot[i] && this.m_slot[i]!.isOccupied() && this.m_slot[i]!.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER) numPlayers++
-    }
-    return numPlayers
-  }
-
-  /** How many players (human and AI) can be in the game? */
-  getMaxPlayers(): number {
-    if (!G.TheMapCache) return -1
-
-    const data = G.TheMapCache.findMap(this.m_mapName)
-    if (!data) return -1
-    return data.m_numPlayers
-  }
-
   /** Mark us as having entered the game */
   enterGame(): void {
     this.reset()
     this.m_inGame = true
     this.m_inProgress = false
-  }
-
-  /** Mark us as having left the game */
-  leaveGame(): void {
-    this.reset()
   }
 
   /** Mark our game as started, and record the game ID */
@@ -467,14 +425,9 @@ export class GameInfo {
     this.m_inProgress = false
   }
 
-  /** Get the game ID of the current game or the last one if we're not in game */
-  getGameID(): number { return this.m_gameID }
-
-  setInGame(): void { this.m_inGame = true }
   /** Are we (in game or in game setup)?  As opposed to chatting, matching, etc */
   isInGame(): boolean { return this.m_inGame }
   isGameInProgress(): boolean { return this.m_inProgress }
-  setGameInProgress(inProgress: boolean): void { this.m_inProgress = inProgress }
 
   /** Set the slot state (human, open, AI, etc) */
   setSlot(slotNum: number, slotInfo: GameSlot): void {
@@ -601,7 +554,6 @@ export class GameInfo {
   }
 
   setLocalIP(ip: number): void { this.m_localIP = ip >>> 0 }
-  getLocalIP(): number { return this.m_localIP }
 
   isColorTaken(colorIdx: number, slotToIgnore = -1): boolean {
     for (let i = 0; i < MAX_SLOTS; ++i) {
@@ -619,56 +571,6 @@ export class GameInfo {
     return false
   }
 
-  /** Reset the accepted flag on all players */
-  resetAccepted(): void {
-    this.getSlot(0)?.setAccept()
-    for (let i = 1; i < MAX_SLOTS; i++) this.getSlot(i)?.unAccept()
-  }
-
-  /** reset the start spots for the new map. */
-  resetStartSpots(): void {
-    for (let i = 0; i < MAX_SLOTS; ++i) this.getSlot(i)?.setStartPos(-1)
-  }
-
-  /** adjusts the slots to open and closed depending on the players in the game and the number of players the map can hold. */
-  adjustSlotsForMap(): void {
-    const md = G.TheMapCache!.findMap(this.m_mapName)
-    if (md !== null) {
-      // get the number of players allowed from the map.
-      const numPlayers = md.m_numPlayers
-      let numPlayerSlots = 0
-
-      // first get the number of occupied slots.
-      for (let i = 0; i < MAX_SLOTS; ++i) {
-        const tempSlot = this.getSlot(i)!
-        if (tempSlot.isOccupied()) ++numPlayerSlots
-      }
-
-      // now go through and close the appropriate number of slots.
-      // note that no players are kicked in this process, we leave
-      // that up to the user.
-      for (let i = 0; i < MAX_SLOTS; ++i) {
-        // we have room for more players, if this slot is unoccupied, set it to open.
-        const slot = this.getSlot(i)!
-        if (numPlayers > numPlayerSlots) {
-          if (!slot.isOccupied()) {
-            const newSlot = new GameSlot()
-            newSlot.setState(SlotState.SLOT_OPEN)
-            this.setSlot(i, newSlot)
-            ++numPlayerSlots
-          }
-        } else {
-          if (!slot.isOccupied()) {
-            // we don't have any more room, set this slot to closed.
-            const newSlot = new GameSlot()
-            newSlot.setState(SlotState.SLOT_CLOSED)
-            this.setSlot(i, newSlot)
-          }
-        }
-      }
-    }
-  }
-
   /** close all slots that are currently unoccupied. */
   closeOpenSlots(): void {
     for (let i = 0; i < MAX_SLOTS; ++i) {
@@ -684,9 +586,6 @@ export class GameInfo {
   /** CRC checking hack. The logic divides by this number, so 0 and less give the greatest one: the reference's repair. */
   setCRCInterval(val: number): void { this.m_crcInterval = val > 0 && val < 100 ? val : 100 }
   getCRCInterval(): number { return this.m_crcInterval }
-
-  haveWeSurrendered(): boolean { return this.m_surrendered }
-  markAsSurrendered(): void { this.m_surrendered = true }
 
   /** TRUE if 1 human & 1+ AI are present && !isSandbox(). Whether the AI is an ally is asked of TheGameInfo, whatever game this is. */
   isSkirmish(): boolean {

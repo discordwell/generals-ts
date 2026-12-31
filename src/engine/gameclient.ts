@@ -23,13 +23,14 @@
 // and its loop waits for a clock that may stand still here.
 
 import {
-  Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display, type DisplayStringManager, DisplayStringManagerDummy,
-  DrawGroupInfo, type Drawable, DrawableID, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type,
-  type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager, HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, KEY_STATE_UP, KeyDefType, type Keyboard, KeyboardIO_StatusType,
-  KindOfType, LOGICFRAMES_PER_SECOND, LookAtTranslator, MSEC_PER_LOGICFRAME_REAL, MetaEventTranslator, type Mouse, MouseDummy, type Object, ObjectCreationListFile, ObjectID, ObjectShroudStatus, PlaceEventTranslator,
-  type RayEffectData, RayEffectSystem, type Region3D, Relationship, type Scorches, SelectionTranslator, Shell, type Snapshot, type SnowManager, SubsystemInterface, TRANSLATOR_ID_INVALID, TerrainDecalType,
-  type TerrainVisual, type ThingTemplate, type TimeOfDay, UpdateDiplomacyBriefingText, type VideoPlayerInterface, WindowTranslator, type Xfer, XferMode, createChallengeGenerals, createLanguageFilter, ref, refTo,
-  RTS,
+  Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
+  type DisplayStringManager, DisplayStringManagerDummy, DrawGroupInfo, type Drawable, DrawableID, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator,
+  type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager,
+  HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, KEY_STATE_UP, KeyDefType, type Keyboard, KeyboardIO_StatusType, KindOfType,
+  LOGICFRAMES_PER_SECOND, LookAtTranslator, MSEC_PER_LOGICFRAME_REAL, MetaEventTranslator, type Mouse, MouseDummy, type Object, ObjectCreationListFile, ObjectID,
+  ObjectShroudStatus, PlaceEventTranslator, RayEffectSystem, type Region3D, Relationship, type Scorches, SelectionTranslator, Shell, type Snapshot, type SnowManager,
+  SubsystemInterface, TRANSLATOR_ID_INVALID, TerrainDecalType, type TerrainVisual, type ThingTemplate, type TimeOfDay, UpdateDiplomacyBriefingText, type VideoPlayerInterface,
+  WindowTranslator, type Xfer, XferMode, createChallengeGenerals, createLanguageFilter, ref, refTo, RTS,
 } from './all.ts'
 
 const DRAWABLE_HASH_SIZE = 8192
@@ -686,21 +687,6 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     return null
   }
 
-  /** Load a map into the game interface */
-  loadMap(mapName: string): boolean {
-    // sanity
-    if (mapName === '') return false
-
-    // who calls this?
-
-    return true
-  }
-
-  /** Unload a map from the game interface */
-  unloadMap(mapName: string): void {
-    // who calls this?
-  }
-
   /** Tell all the drawables what time of day it is now */
   setTimeOfDay(tod: TimeOfDay): void {
     let draw = this.firstDrawable()
@@ -711,12 +697,6 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
       draw = draw.getNextDrawable()
     }
   }
-
-  /** assign all selected drawables to the specified group */
-  assignSelectedDrawablesToGroup(group: number): void {}
-
-  /** select all drawables belong to the specifies group */
-  selectDrawablesInGroup(group: number): void {}
 
   addTextBearingDrawable(tbd: Drawable | null): void {
     if (tbd !== null) this.m_textBearingDrawableList.push(tbd)
@@ -732,11 +712,6 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
   evaluateContextCommand(draw: Drawable | null, pos: Coord3D | null, cmdType: CommandTranslator_CommandEvaluateType): GameMessage_Type {
     if (this.m_commandTranslator) return this.m_commandTranslator.evaluateContextCommand(draw, pos, cmdType)
     else return GameMessage_Type.MSG_INVALID
-  }
-
-  /** Get the ray effect data for a drawable */
-  getRayEffectData(draw: Drawable | null, effectData: RayEffectData | null): void {
-    G.TheRayEffects!.getRayEffectData(draw, effectData)
   }
 
   /** remove the drawble from the ray effects sytem if present */

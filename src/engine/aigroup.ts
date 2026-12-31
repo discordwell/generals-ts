@@ -18,7 +18,13 @@
 
 // Translated to TypeScript and changed: AIGroup.cpp, and the class AIGroup of AI.h.
 
-import { AIDebugOptions, AbleToAttackType, AttitudeType, CanAttackResult, CanMakeType, CommandButton, CommandSourceType, Coord2D, Coord3D, Coord3DInsideRect2D, DamageInfo, DisabledType, FormationID, G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority, MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath, Waypoint, WeaponLockType, WeaponSetFlags, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr } from './all.ts'
+import {
+  AIDebugOptions, AbleToAttackType, AttitudeType, CanAttackResult, CanMakeType, CommandButton, CommandSourceType, Coord2D, Coord3D, Coord3DInsideRect2D, DisabledType, FormationID,
+  G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority,
+  MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType,
+  PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath,
+  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr,
+} from './all.ts'
 
 const fround = Math.fround
 
@@ -204,11 +210,6 @@ export class AIGroup extends Snapshot {
     return this.m_speed
   }
 
-  /** Return true if object is in this group */
-  isMember(obj: Object | null): boolean {
-    return this.m_memberList.find(obj) !== null
-  }
-
   /**
    * Add object to group.
    * Only allow AI agents into the group.
@@ -262,17 +263,6 @@ export class AIGroup extends Snapshot {
     if (this.isEmpty()) {
       G.TheAI!.destroyGroup(this)
       return true
-    }
-
-    return false
-  }
-
-  /** If the group contains any objects not owned by ownerPlayer, return TRUE. */
-  containsAnyObjectsNotOwnedByPlayer(ownerPlayer: Player | null): boolean {
-    for (let it = this.m_memberList.first; it; it = it.next) {
-      if (it.obj.getControllingPlayer() !== ownerPlayer) {
-        return true
-      }
     }
 
     return false
@@ -1589,29 +1579,6 @@ export class AIGroup extends Snapshot {
     }
   }
 
-  /** Move to given position and unload transports. */
-  groupMoveToAndEvacuate(pos: Coord3D | null, cmdSource: CommandSourceType): void {
-    for (let i = this.m_memberList.first; i; i = i.next) {
-      const ai = i.obj.getAIUpdateInterface()
-      if (ai) {
-        ai.aiMoveToAndEvacuate(pos, cmdSource)
-      }
-    }
-  }
-
-  /**
-   * Move to given position and unload transports.
-   * transport returns and deletes itself.
-   */
-  groupMoveToAndEvacuateAndExit(pos: Coord3D | null, cmdSource: CommandSourceType): void {
-    for (let i = this.m_memberList.first; i; i = i.next) {
-      const ai = i.obj.getAIUpdateInterface()
-      if (ai) {
-        ai.aiMoveToAndEvacuateAndExit(pos, cmdSource)
-      }
-    }
-  }
-
   /** Start following the path from the given point */
   groupFollowWaypointPathAsTeam(way: Waypoint | null, cmdSource: CommandSourceType): void {
     for (let i = this.m_memberList.first; i; i = i.next) {
@@ -1675,10 +1642,6 @@ export class AIGroup extends Snapshot {
         //Do we need to delay mood check?
       }
     }
-  }
-
-  /** Follow the path defined by the given array of points. Empty in the C++. */
-  groupFollowPath(path: Coord3D[] | null, ignoreObject: Object | null, cmdSource: CommandSourceType): void {
   }
 
   groupAttackObject(victim: Object | null, maxShotsToFire: Int, cmdSource: CommandSourceType): void {
@@ -1889,16 +1852,6 @@ export class AIGroup extends Snapshot {
     }
   }
 
-  /** Get out of whatever it is inside of */
-  groupExit(objectToExit: Object | null, cmdSource: CommandSourceType): void {
-    for (let i = this.m_memberList.first; i; i = i.next) {
-      const ai = i.obj.getAIUpdateInterface()
-      if (ai) {
-        ai.aiExit(objectToExit, cmdSource)
-      }
-    }
-  }
-
   /** Empty its contents */
   groupEvacuate(cmdSource: CommandSourceType): void {
     for (let i = this.m_memberList.first; i; i = i.next) {
@@ -1931,16 +1884,6 @@ export class AIGroup extends Snapshot {
       const ai = i.obj.getAIUpdateInterface()
 
       if (ai) ai.aiExecuteRailedTransport(cmdSource)
-    }
-  }
-
-  /** life altering state change, if this AI can do it */
-  groupGoProne(damageInfo: DamageInfo | null, cmdSource: CommandSourceType): void {
-    for (let i = this.m_memberList.first; i; i = i.next) {
-      const ai = i.obj.getAIUpdateInterface()
-      if (ai) {
-        ai.aiGoProne(damageInfo, cmdSource)
-      }
     }
   }
 
@@ -2195,12 +2138,6 @@ export class AIGroup extends Snapshot {
     }
   }
 
-  groupDoCommandButtonUsingWaypoints(commandButton: CommandButton | null, way: Waypoint | null, cmdSource: CommandSourceType): void {
-    for (let i = this.m_memberList.first; i; i = i.next) {
-      i.obj.doCommandButtonUsingWaypoints(commandButton, way, cmdSource)
-    }
-  }
-
   groupDoCommandButtonAtObject(commandButton: CommandButton | null, obj: Object | null, cmdSource: CommandSourceType): void {
     for (let i = this.m_memberList.first; i; i = i.next) {
       i.obj.doCommandButtonAtObject(commandButton, obj, cmdSource)
@@ -2215,11 +2152,6 @@ export class AIGroup extends Snapshot {
         ai.setAttitude(tude)
       }
     }
-  }
-
-  /** Get the current behavior modifier state */
-  getAttitude(): AttitudeType {
-    return AttitudeType.AI_PASSIVE
   }
 
   setMineClearingDetail(set: boolean): void {
@@ -2242,24 +2174,6 @@ export class AIGroup extends Snapshot {
   releaseWeaponLockForGroup(lockType: WeaponLockType): void {
     for (let i = this.m_memberList.first; i; i = i.next) {
       i.obj.releaseWeaponLock(lockType)
-    }
-  }
-
-  //This function loops through the AIGroup setting the weaponset only for those units that
-  //have the specified weaponset. If a member doesn't have the weaponset, nothing happens for
-  //that unit.
-  setWeaponSetFlag(wst: WeaponSetType): void {
-    for (let i = this.m_memberList.first; i; i = i.next) {
-      const obj = i.obj
-      //First check to see if our object even has the specified weaponset. It's very
-      //likely that a selected group won't all have the same weaponset options, so
-      //only set it for those members that have it.
-      const flags = new WeaponSetFlags()
-      flags.set(wst)
-      const set = obj.getTemplate()!.findWeaponTemplateSet(flags)
-      if (set) {
-        obj.setWeaponSetFlag(wst)
-      }
     }
   }
 
@@ -2312,27 +2226,6 @@ export class AIGroup extends Snapshot {
     }
 
     return isIdle
-  }
-
-  /** Definition of busy -- when explicitly in the busy state. Moving or attacking is not considered busy! */
-  isBusy(): boolean {
-    let isBusy = true
-    for (let i = this.m_memberList.first; i; i = i.next) {
-      const obj = i.obj
-
-      const ai = obj.getAIUpdateInterface()
-      if (!ai) {
-        continue
-      }
-
-      isBusy = ai.isBusy() && !obj.isEffectivelyDead()
-      if (!isBusy) {
-        //Don't bother continuing if even one of our members is not busy.
-        return false
-      }
-    }
-
-    return isBusy
   }
 
   /** return true iff all group members are dead */

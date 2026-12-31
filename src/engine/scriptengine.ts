@@ -25,16 +25,14 @@ import {
   MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL, Parameter_GREATER,
   Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, ParticlePriorityNames, ParticleShaderTypeNames, ParticleSystem,
   ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType, ParticleSystemTemplate, ParticleTypeNames, Player, PlayerType, PolygonTrigger, REAL_TO_INT,
-  REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, type Ref, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES,
-  ScriptEngine_MAX_COUNTERS, ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
-  TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, WindMotionNames, Xfer,
-  XferMode, XferType, asciiBytes, format, ref, refTo, theTypeTable,
+  REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES, ScriptEngine_MAX_COUNTERS,
+  ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface, TEAM_ID_INVALID, TEAM_THE_PLAYER,
+  THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, WindMotionNames, Xfer, XferMode, XferType, asciiBytes, format,
+  ref, refTo, theTypeTable,
 } from './all.ts'
 
 /** What Windows gives a program that loads a library: its functions by name. */
 export type HMODULE = { readonly [name: string]: ((...args: any[]) => any) | undefined }
-/** The game has no debug window and no particle editor. Whoever has one gives it here. */
-const LoadLibrary = (_name: string): HMODULE | null => null
 const FreeLibrary = (_library: HMODULE): void => {}
 const GetProcAddress = (library: HMODULE, name: string): ((...args: any[]) => any) | null => library[name] ?? null
 
@@ -1094,7 +1092,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       this.m_sequentialScripts.push(newSequentialScript)
     }
   }
-  removeSequentialScript(scriptToRemove: SequentialScript | null): void {}
   notifyOfTeamDestruction(teamDestroyed: Team | null): void {
     if (!teamDestroyed) {
       return
@@ -1181,12 +1178,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   removeAllSequentialScripts_Team(team: Team | null): void {
     // this function will remove all pending scripts for this team, so just call it.
     this.notifyOfTeamDestruction(team)
-  }
-  getStats(curTime: Ref<number> | null, script1Time: Ref<number> | null, script2Time: Ref<number> | null): string {
-    curTime!.value = 0
-    script1Time!.value = 0
-    script2Time!.value = 0
-    return 'Script Engine Profiling disabled.'
   }
   newMap(): void {
     this.m_numCounters = 1
@@ -1669,17 +1660,9 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       this.m_callingObject = null
     }
   }
-  /** Notify the script engine that a video has completed */
-  notifyOfCompletedVideo(completedVideo: string): void {
-    this.m_completedVideo.push(completedVideo)
-  }
   /** Notify the script engine that a special power fired */
   notifyOfTriggeredSpecialPower(playerIndex: number, completedPower: string, sourceObj: ObjectID): void {
     this.m_triggeredSpecialPowers[playerIndex]!.push([completedPower, sourceObj])
-  }
-  /** Notify the script engine that a special power fired */
-  notifyOfMidwaySpecialPower(playerIndex: number, completedPower: string, sourceObj: ObjectID): void {
-    this.m_midwaySpecialPowers[playerIndex]!.push([completedPower, sourceObj])
   }
   /** Notify the script engine that a special power fired */
   notifyOfCompletedSpecialPower(playerIndex: number, completedPower: string, sourceObj: ObjectID): void {
@@ -1852,7 +1835,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   }
   findScriptByName(scriptName: string): Script | null { return this.findScript(scriptName) }
   getBreezeInfo(): BreezeInfo { return this.m_breezeInfo }
-  turnBreezeOff(): void { this.m_breezeInfo.m_intensity = 0 }
   isTimeFrozenScript(): boolean {
     return this.m_freezeByScript
   }
@@ -1916,9 +1898,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     }
     proc(format('%d ', G.TheGameLogic!.getFrame()) + strToAdd)
   }
-  AdjustDebugVariableData(variableName: string, value: number, forcePause: boolean): void {
-    _adjustVariable(variableName, value, forcePause)
-  }
   clearTeamFlags(): void {
     this.clearFlag('USA Team is Building')
     this.clearFlag('USA Air Team Is Building')
@@ -1942,7 +1921,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   }
   getFade(): ScriptEngine_TFade { return this.m_fade }
   getFadeValue(): number { return this.m_curFadeValue }
-  getCurrentTrackName(): string { return this.m_currentTrackName }
   setCurrentTrackName(a: string): void { this.m_currentTrackName = a }
   getGlobalDifficulty(): GameDifficulty { return this.m_gameDifficulty }
   setGlobalDifficulty(difficulty: GameDifficulty): void {
@@ -2064,14 +2042,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       }
       pObj = pObj.getNextObject()
     }
-  }
-  setEnableVTune(value: boolean): void {}
-  getEnableVTune(): boolean {
-    return false
-  }
-  debugVictory(): void {
-    const action = new ScriptAction(ScriptAction_ScriptActionType.VICTORY)
-    G.TheScriptActions!.executeAction(action)
   }
   /**
    * Parse script action entry.  The InternalName has to match the action's internal name, and then it
@@ -3392,12 +3362,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     }
 
     return it
-  }
-  hasUnitCompletedSequentialScript(object: Object | null, sequentialScriptName: string): boolean {
-    return false
-  }
-  hasTeamCompletedSequentialScript(team: Team | null, sequentialScriptName: string): boolean {
-    return false
   }
 }
 

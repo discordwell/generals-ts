@@ -326,7 +326,6 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
   override setFullyObscuredByShroud(fullyObscured: boolean): void {}
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {}
   override reactToGeometryChange(): void {}
-  override isLaser(): boolean { return true }
   override getLaserDrawInterface(): LaserDrawInterface | null { return this }
 
   override crc(xfer: Xfer | null): void {

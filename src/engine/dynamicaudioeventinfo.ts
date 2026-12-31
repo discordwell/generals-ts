@@ -45,11 +45,6 @@ export class DynamicAudioEventInfo extends AudioEventInfo {
     return true
   }
 
-  /** Override; cheap dynamic casting */
-  override getDynamicAudioEventInfo(): DynamicAudioEventInfo | null {
-    return this
-  }
-
   /** Override; change the name of this audio event */
   overrideAudioName(newName: string): void {
     // Record new name. Needed later for load & save

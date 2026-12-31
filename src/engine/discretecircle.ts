@@ -50,13 +50,6 @@ export class DiscreteCircle {
     this.removeDuplicates()
   }
 
-  getEdges(): HorzLine[] {
-    return this.m_edges
-  }
-  getEdgeCount(): number {
-    return this.m_edges.length
-  }
-
   drawCircle<T>(functionToDrawWith: ScanlineDrawFunc<T>, parmToPass: T): void {
     for (const it of this.m_edges) {
       functionToDrawWith(it.xStart, it.xEnd, it.yPos, parmToPass)

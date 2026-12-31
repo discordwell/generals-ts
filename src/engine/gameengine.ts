@@ -31,8 +31,6 @@ import {
   parseCommandLine, toLower,
 } from './all.ts'
 
-const fround = Math.fround
-
 type Globals = typeof G
 type Subsystems = { [K in keyof Globals as Globals[K] extends SubsystemInterface | null ? K : never]: Globals[K] }
 
@@ -355,10 +353,6 @@ export abstract class GameEngine extends SubsystemInterface {
   }
   /** service the native OS */
   serviceWindowsOS(): void {}
-  /** returns whether app has OS focus. */
-  isActive(): boolean {
-    return this.m_isActive
-  }
   setIsActive(isActive: boolean): void {
     this.m_isActive = isActive
   }

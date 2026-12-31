@@ -2,13 +2,12 @@
 // changed to the graphics card when something is drawn with it. Only what was drawn into and what PreLoad has sent live on the card alone; a Lock reads them back.
 
 import {
-  type BOOL, D3DCUBEMAP_FACE_POSITIVE_X, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_DXT1, D3DFMT_INDEX32, D3DFMT_L6V5U5,
-  D3DFMT_Q8W8V8U8, D3DFMT_R5G6B5, D3DFMT_V8U8, D3DFMT_VERTEXDATA, D3DFMT_X1R5G5B5, D3DFMT_X4R4G4B4, D3DFMT_X8L8V8U8, D3DFMT_X8R8G8B8, type D3DFORMAT, type D3DINDEXBUFFER_DESC,
-  type D3DLOCKED_BOX, type D3DLOCKED_RECT, D3DLOCK_DISCARD, D3DLOCK_NO_DIRTY_UPDATE, D3DLOCK_READONLY, D3DPOINTER, type D3DPOOL, D3DPOOL_SCRATCH, D3DPOOL_SYSTEMMEM,
-  type D3DRESOURCETYPE, D3DRTYPE_CUBETEXTURE, D3DRTYPE_INDEXBUFFER, D3DRTYPE_SURFACE, D3DRTYPE_TEXTURE, D3DRTYPE_VERTEXBUFFER, D3DRTYPE_VOLUME, D3DRTYPE_VOLUMETEXTURE,
-  type D3DSURFACE_DESC, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET, type D3DVERTEXBUFFER_DESC, type D3DVOLUME_DESC, D3D_OK, type D3DBOX, type HRESULT,
-  type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DIndexBuffer8, type IDirect3DResource8, type IDirect3DSurface8, type IDirect3DTexture8,
-  type IDirect3DVertexBuffer8, type IDirect3DVolume8, type IDirect3DVolumeTexture8, type RECT,
+  D3DCUBEMAP_FACE_POSITIVE_X, D3DERR_INVALIDCALL, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4, D3DFMT_A8R8G8B8, D3DFMT_DXT1, D3DFMT_INDEX32, D3DFMT_L6V5U5, D3DFMT_Q8W8V8U8, D3DFMT_R5G6B5,
+  D3DFMT_V8U8, D3DFMT_X1R5G5B5, D3DFMT_X4R4G4B4, D3DFMT_X8L8V8U8, D3DFMT_X8R8G8B8, type D3DFORMAT, type D3DLOCKED_BOX, type D3DLOCKED_RECT, D3DLOCK_DISCARD,
+  D3DLOCK_NO_DIRTY_UPDATE, D3DLOCK_READONLY, D3DPOINTER, type D3DPOOL, D3DPOOL_SCRATCH, D3DPOOL_SYSTEMMEM, type D3DRESOURCETYPE, D3DRTYPE_CUBETEXTURE, D3DRTYPE_INDEXBUFFER,
+  D3DRTYPE_SURFACE, D3DRTYPE_TEXTURE, D3DRTYPE_VERTEXBUFFER, D3DRTYPE_VOLUMETEXTURE, type D3DSURFACE_DESC, D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET, D3D_OK,
+  type D3DBOX, type HRESULT, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DIndexBuffer8, type IDirect3DResource8, type IDirect3DSurface8,
+  type IDirect3DTexture8, type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, type RECT,
 } from '../engine/d3d8.ts'
 import { type FormatInfo, formatInfo, formatPitch, formatRows, packRow, unpackDXT, unpackRow } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
@@ -90,12 +89,6 @@ export abstract class Resource implements IDirect3DResource8 {
     }
     return this.refs
   }
-  SetPriority(PriorityNew: number): number {
-    const old = this.priority
-    this.priority = PriorityNew
-    return old
-  }
-  GetPriority(): number { return this.priority }
   PreLoad(): void {}
   abstract GetType(): D3DRESOURCETYPE
   /** Gives back what it holds on the card. */
@@ -204,15 +197,6 @@ export class VertexBuffer extends Buffer implements IDirect3DVertexBuffer8 {
     this.FVF = FVF
   }
   GetType(): D3DRESOURCETYPE { return D3DRTYPE_VERTEXBUFFER }
-  GetDesc(pDesc: D3DVERTEXBUFFER_DESC): HRESULT {
-    pDesc.Format = D3DFMT_VERTEXDATA
-    pDesc.Type = D3DRTYPE_VERTEXBUFFER
-    pDesc.Usage = this.usage
-    pDesc.Pool = this.pool
-    pDesc.Size = this.size
-    pDesc.FVF = this.FVF
-    return D3D_OK
-  }
   override free(): void {
     for (const { vao } of this.arrays.values()) this.card.gl.deleteVertexArray(vao)
     super.free()
@@ -232,14 +216,6 @@ export class IndexBuffer extends Buffer implements IDirect3DIndexBuffer8 {
     this.bytes = format === D3DFMT_INDEX32 ? 4 : 2
   }
   GetType(): D3DRESOURCETYPE { return D3DRTYPE_INDEXBUFFER }
-  GetDesc(pDesc: D3DINDEXBUFFER_DESC): HRESULT {
-    pDesc.Format = this.format
-    pDesc.Type = D3DRTYPE_INDEXBUFFER
-    pDesc.Usage = this.usage
-    pDesc.Pool = this.pool
-    pDesc.Size = this.size
-    return D3D_OK
-  }
 }
 
 /** What DrawPrimitiveUP is given, sent as a dynamic buffer is */
@@ -582,18 +558,6 @@ export class Surface implements IDirect3DSurface8 {
     if (this.memory) this.touch(0, 0, this.width, this.height)
   }
 
-  // A level of a volume
-  boxDesc(pDesc: D3DVOLUME_DESC): HRESULT {
-    pDesc.Format = this.format
-    pDesc.Type = D3DRTYPE_VOLUME
-    pDesc.Usage = this.usage
-    pDesc.Pool = this.pool
-    pDesc.Size = this.size
-    pDesc.Width = this.width
-    pDesc.Height = this.height
-    pDesc.Depth = this.depth
-    return D3D_OK
-  }
   lockBox(pLockedVolume: D3DLOCKED_BOX, pBox: D3DBOX | null, Flags: number): HRESULT {
     pLockedVolume.RowPitch = this.pitch
     pLockedVolume.SlicePitch = this.pitch * this.rows
@@ -666,7 +630,6 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
     }
     return old
   }
-  GetLOD(): number { return this.lod }
   GetLevelCount(): number { return this.levels }
 
   /** The texture on the card with everything in it. If it was not ready it is bound to the active unit afterwards, and `card.bindings` has been told. */
@@ -714,7 +677,6 @@ export class PlaneTexture extends Texture implements IDirect3DTexture8 {
   GetSurfaceLevel(Level: number, ppSurfaceLevel: Ref<IDirect3DSurface8 | null>): HRESULT { return give(this.surfaces[Level], ppSurfaceLevel) }
   LockRect(Level: number, pLockedRect: D3DLOCKED_RECT, pRect: RECT | null, Flags: number): HRESULT { return this.surfaces[Level]?.LockRect(pLockedRect, pRect, Flags) ?? D3DERR_INVALIDCALL }
   UnlockRect(_Level: number): HRESULT { return D3D_OK }
-  AddDirtyRect(pDirtyRect: RECT | null): HRESULT { return dirty(this.surfaces[0]!, pDirtyRect) }
 }
 
 export class CubeTexture extends Texture implements IDirect3DCubeTexture8 {
@@ -722,26 +684,16 @@ export class CubeTexture extends Texture implements IDirect3DCubeTexture8 {
   constructor(card: Card, edge: number, levels: number, usage: number, format: D3DFORMAT, pool: D3DPOOL) { super(card, edge, edge, 1, levels, 6, format, usage, pool) }
   private at(face: number, level: number): Surface | undefined { return level < this.levels ? this.surfaces[(face - D3DCUBEMAP_FACE_POSITIVE_X) * this.levels + level] : undefined }
   GetType(): D3DRESOURCETYPE { return D3DRTYPE_CUBETEXTURE }
-  GetLevelDesc(Level: number, pDesc: D3DSURFACE_DESC): HRESULT { return this.at(0, Level)?.GetDesc(pDesc) ?? D3DERR_INVALIDCALL }
-  GetCubeMapSurface(FaceType: number, Level: number, ppCubeMapSurface: Ref<IDirect3DSurface8 | null>): HRESULT { return give(this.at(FaceType, Level), ppCubeMapSurface) }
   LockRect(FaceType: number, Level: number, pLockedRect: D3DLOCKED_RECT, pRect: RECT | null, Flags: number): HRESULT { return this.at(FaceType, Level)?.LockRect(pLockedRect, pRect, Flags) ?? D3DERR_INVALIDCALL }
   UnlockRect(_FaceType: number, _Level: number): HRESULT { return D3D_OK }
-  AddDirtyRect(FaceType: number, pDirtyRect: RECT | null): HRESULT { return dirty(this.at(FaceType, 0)!, pDirtyRect) }
 }
 
 export class VolumeTexture extends Texture implements IDirect3DVolumeTexture8 {
   readonly kind = 3
   constructor(card: Card, width: number, height: number, depth: number, levels: number, usage: number, format: D3DFORMAT, pool: D3DPOOL) { super(card, width, height, depth, levels, 1, format, usage, pool) }
   GetType(): D3DRESOURCETYPE { return D3DRTYPE_VOLUMETEXTURE }
-  GetLevelDesc(Level: number, pDesc: D3DVOLUME_DESC): HRESULT { return this.surfaces[Level]?.boxDesc(pDesc) ?? D3DERR_INVALIDCALL }
-  /** Nothing asks for one. */
-  GetVolumeLevel(_Level: number, _ppVolumeLevel: Ref<IDirect3DVolume8 | null>): HRESULT { return D3DERR_NOTAVAILABLE }
   LockBox(Level: number, pLockedVolume: D3DLOCKED_BOX, pBox: D3DBOX | null, Flags: number): HRESULT { return this.surfaces[Level]?.lockBox(pLockedVolume, pBox, Flags) ?? D3DERR_INVALIDCALL }
   UnlockBox(_Level: number): HRESULT { return D3D_OK }
-  AddDirtyBox(_pDirtyBox: D3DBOX | null): HRESULT {
-    this.surfaces[0]!.touch(0, 0, this.width, this.height)
-    return D3D_OK
-  }
 }
 
 function give(surface: Surface | undefined, pp: Ref<IDirect3DSurface8 | null>): HRESULT {
@@ -750,11 +702,3 @@ function give(surface: Surface | undefined, pp: Ref<IDirect3DSurface8 | null>): 
   pp.value = surface
   return D3D_OK
 }
-
-function dirty(surface: Surface, rect: RECT | null): HRESULT {
-  surface.touch(rect?.left ?? 0, rect?.top ?? 0, rect?.right ?? surface.width, rect?.bottom ?? surface.height)
-  return D3D_OK
-}
-
-/** Whether the C++ says yes: a BOOL is a number or a boolean. */
-export const yes = (b: BOOL): boolean => !!b

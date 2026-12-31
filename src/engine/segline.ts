@@ -23,7 +23,7 @@ import {
   type RayCollisionTestClass, type RenderInfoClass, type TextureClass,
 } from './all.ts'
 import { SORT_LEVEL_NONE } from '../formats/w3d_file.ts'
-import { MAX_SEGLINE_SUBDIV_LEVELS, SegLineRendererClass, type SegLineRendererClass_TextureMapMode } from './seglinerenderer.ts'
+import { SegLineRendererClass, type SegLineRendererClass_TextureMapMode } from './seglinerenderer.ts'
 
 const fround = Math.fround
 /** of SURFACE_TYPE in w3d_file.h */
@@ -78,42 +78,14 @@ export class SegmentedLineClass extends RenderObjClass {
     this.NumPoints = num_points
     this.Invalidate_Cached_Bounding_Volumes()
   }
-  Get_Num_Points(): number { return this.NumPoints }
-  /** If given position beyond end of point list, do nothing. */
-  Set_Point_Location(point_idx: number, location: Vector3): void {
-    if (point_idx < this.NumPoints) this.Put(point_idx, location)
-    this.Invalidate_Cached_Bounding_Volumes()
-  }
   /** If position beyond end of point list, will return 0,0,0. */
   Get_Point_Location(point_idx: number, loc: Vector3): void {
     const { PointLocations: p } = this
     if (point_idx < this.NumPoints) loc.Set(p[point_idx * 3]!, p[point_idx * 3 + 1]!, p[point_idx * 3 + 2]!)
     else loc.Set(0, 0, 0)
   }
-  Add_Point(location: Vector3): void {
-    this.Reserve(this.NumPoints + 1)
-    this.Put(this.NumPoints++, location)
-  }
-  Delete_Point(point_idx: number): void {
-    if (point_idx < this.NumPoints) this.PointLocations.copyWithin(point_idx * 3, point_idx * 3 + 3, this.NumPoints-- * 3)
-  }
 
-  // These are the values of the renderer.
-  Get_Texture(): TextureClass | null { return this.LineRenderer.Get_Texture() }
   Get_Shader(): ShaderClass { return this.LineRenderer.Get_Shader() }
-  Get_Width(): number { return this.LineRenderer.Get_Width() }
-  Get_Color(color: Vector3): void { color.set(this.LineRenderer.Get_Color()) }
-  Get_Opacity(): number { return this.LineRenderer.Get_Opacity() }
-  Get_Noise_Amplitude(): number { return this.LineRenderer.Get_Noise_Amplitude() }
-  Get_Merge_Abort_Factor(): number { return this.LineRenderer.Get_Merge_Abort_Factor() }
-  Get_Subdivision_Levels(): number { return this.MaxSubdivisionLevels }
-  Get_Texture_Mapping_Mode(): SegLineRendererClass_TextureMapMode { return this.LineRenderer.Get_Texture_Mapping_Mode() }
-  Get_Texture_Tile_Factor(): number { return this.LineRenderer.Get_Texture_Tile_Factor() }
-  Get_UV_Offset_Rate(): Vector2 { return this.LineRenderer.Get_UV_Offset_Rate() }
-  Is_Merge_Intersections(): number { return this.LineRenderer.Is_Merge_Intersections() }
-  Is_Freeze_Random(): number { return this.LineRenderer.Is_Freeze_Random() }
-  Is_Sorting_Disabled(): number { return this.LineRenderer.Is_Sorting_Disabled() }
-  Are_End_Caps_Enabled(): number { return this.LineRenderer.Are_End_Caps_Enabled() }
 
   Set_Texture(texture: TextureClass | null): void { this.LineRenderer.Set_Texture(texture) }
   Set_Shader(shader: ShaderClass): void { this.LineRenderer.Set_Shader(shader) }
@@ -123,23 +95,9 @@ export class SegmentedLineClass extends RenderObjClass {
     this.Invalidate_Cached_Bounding_Volumes()
   }
   Set_Color(color: Vector3): void { this.LineRenderer.Set_Color(color) }
-  Set_Opacity(opacity: number): void { this.LineRenderer.Set_Opacity(opacity) }
-  Set_Noise_Amplitude(amplitude: number): void {
-    this.LineRenderer.Set_Noise_Amplitude(Math.abs(amplitude))
-    this.Invalidate_Cached_Bounding_Volumes()
-  }
-  Set_Merge_Abort_Factor(factor: number): void { this.LineRenderer.Set_Merge_Abort_Factor(factor) }
-  Set_Subdivision_Levels(levels: number): void {
-    this.MaxSubdivisionLevels = Math.min(levels, MAX_SEGLINE_SUBDIV_LEVELS)
-    this.Invalidate_Cached_Bounding_Volumes()
-  }
   Set_Texture_Mapping_Mode(mode: SegLineRendererClass_TextureMapMode): void { this.LineRenderer.Set_Texture_Mapping_Mode(mode) }
   Set_Texture_Tile_Factor(factor: number): void { this.LineRenderer.Set_Texture_Tile_Factor(factor) }
   Set_UV_Offset_Rate(rate: Vector2): void { this.LineRenderer.Set_UV_Offset_Rate(rate) }
-  Set_Merge_Intersections(onoff: number): void { this.LineRenderer.Set_Merge_Intersections(onoff) }
-  Set_Freeze_Random(onoff: number): void { this.LineRenderer.Set_Freeze_Random(onoff) }
-  Set_Disable_Sorting(onoff: number): void { this.LineRenderer.Set_Disable_Sorting(onoff) }
-  Set_End_Caps(onoff: number): void { this.LineRenderer.Set_End_Caps(onoff) }
 
   override Get_Num_Polys(): number { return 2 * (this.NumPoints - 1) * (1 << this.LineRenderer.Get_Current_Subdivision_Level()) }
 

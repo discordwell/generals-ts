@@ -74,8 +74,6 @@ export class W3DOverlordTankDraw extends W3DTankDraw {
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
-  getW3DOverlordTankDrawModuleData(): W3DOverlordTankDrawModuleData { return this.getModuleData() as W3DOverlordTankDrawModuleData }
-
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new W3DOverlordTankDrawModuleData()
     if (ini) ini.initFromINIMultiProc(data, W3DOverlordTankDrawModuleData.buildFieldParse)

@@ -77,11 +77,6 @@ export class Squad extends Snapshot {
     return this.m_objectsCached
   }
 
-  /** Get the current number of objects, including dead objects. */
-  getSizeOfGroup(): number {
-    return this.m_objectIDs.length
-  }
-
   isOnSquad(objToTest: Object | null): boolean {
     return this.m_objectIDs.includes(objToTest!.getID())
   }

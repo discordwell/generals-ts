@@ -21,9 +21,9 @@
 // Left out: selectFriendsWrapper, killThemKillThemAllWrapper and canSelectWrapper, which nobody calls.
 
 import {
-  CommandTranslator_CommandEvaluateType, Coord3D, type Drawable, DrawableID, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow,
-  ICoord2D, IRegion2D, KEY_STATE_ALT, KindOfType, MAKE_OBJECT_STATUS_MASK, Mouse_MouseCursor, ObjectID, ObjectStatusTypes, PickDrawableStruct, PickType, Relationship, SelectionInfo,
-  type ThingTemplate, WIN_STATUS_SEE_THRU, addDrawableToList, buildRegion, contextCommandForNewSelection, format, getPickTypesForContext,
+  CommandTranslator_CommandEvaluateType, Coord3D, type Drawable, DrawableID, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type,
+  type GameWindow, ICoord2D, IRegion2D, KEY_STATE_ALT, KindOfType, MAKE_OBJECT_STATUS_MASK, Mouse_MouseCursor, ObjectID, ObjectStatusTypes, PickDrawableStruct, PickType,
+  Relationship, SelectionInfo, WIN_STATUS_SEE_THRU, addDrawableToList, buildRegion, contextCommandForNewSelection, getPickTypesForContext,
 } from './all.ts'
 
 const fround = Math.fround
@@ -149,66 +149,14 @@ export class SelectionTranslator extends GameMessageTranslator {
   m_selectFeedbackAnchor: ICoord2D = new ICoord2D()
   /** Note: Used for drawing feedback only. */
   m_deselectFeedbackAnchor: ICoord2D = new ICoord2D()
-  /** did we already display a warning about selecting too many units? */
-  m_displayedMaxWarning: boolean = false
   /** timer used for checking double click for type selection */
   m_lastClick: number = 0
-  m_selectCountMap: Map<ThingTemplate | null, number> = new Map()
   m_deselectDownCameraPosition: Coord3D = new Coord3D()
   constructor() {
     super()
     G.TheSelectionTranslator = this
   }
   override destroy(): void { super.destroy() }
-
-  /** The warning that both functions below give, which the C++ has twice. */
-  showMaxSelectionWarning(): void {
-    if (!this.m_displayedMaxWarning) {
-      this.m_displayedMaxWarning = true
-      G.TheInGameUI!.message(format(G.TheGameText!.fetch('GUI:MaxSelectionSize'), G.TheInGameUI!.getMaxSelectCount()))
-    }
-  }
-
-  /** If this drawable is a 'friend' of mine, select it. */
-  selectFriends(draw: Drawable | null, createTeamMsg: GameMessage | null, dragSelecting: boolean): boolean {
-    if (CanSelectDrawable(draw, dragSelecting)) {
-      // enforce an optional selection size limit
-      if (G.TheInGameUI!.getMaxSelectCount() > 0 && G.TheInGameUI!.getSelectCount() >= G.TheInGameUI!.getMaxSelectCount()) {
-        this.showMaxSelectionWarning()
-        return false
-      }
-
-      G.TheInGameUI!.selectDrawable(draw)
-
-      this.m_selectCountMap.set(draw!.getTemplate(), (this.m_selectCountMap.get(draw!.getTemplate()) ?? 0) + 1)
-
-      // add to message's argument list if an object is present
-      if (draw!.getObject() && createTeamMsg) createTeamMsg.appendObjectIDArgument(draw!.getObject()!.getID())
-
-      return true // selected
-    }
-
-    return false // not selected
-  }
-
-  killThemKillThemAll(draw: Drawable | null, killThemAllMsg: GameMessage | null): boolean {
-    if (draw) {
-      const obj = draw.getObject()
-      if (obj) {
-        // enforce an optional selection size limit
-        if (G.TheInGameUI!.getMaxSelectCount() > 0 && G.TheInGameUI!.getSelectCount() >= G.TheInGameUI!.getMaxSelectCount()) {
-          this.showMaxSelectionWarning()
-          return false
-        }
-
-        // add to message's argument list if an object is present
-        if (killThemAllMsg) killThemAllMsg.appendObjectIDArgument(draw.getObject()!.getID())
-
-        return true // selected
-      }
-    }
-    return false
-  }
 
   /**
    * The SelectionTranslator is responsible for all selection semantics,

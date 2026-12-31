@@ -273,7 +273,6 @@ export abstract class AudioManager extends SubsystemInterface {
     this.set3DVolumeAdjustment(this.m_zoomVolume)
   }
 
-  abstract stopAudio(which: AudioAffect): void
   abstract pauseAudio(which: AudioAffect): void
   abstract resumeAudio(which: AudioAffect): void
   abstract pauseAmbient(shouldPause: boolean): void
@@ -387,22 +386,7 @@ export abstract class AudioManager extends SubsystemInterface {
 
   addTrackName(trackName: string): void { this.m_musicTracks.push(trackName) }
 
-  nextTrackName(currentTrack: string): string {
-    // Without the current track this gives the first one.
-    const it = this.m_musicTracks.indexOf(currentTrack)
-    return this.m_musicTracks[it + 1] ?? this.m_musicTracks[0] ?? ''
-  }
-
-  prevTrackName(currentTrack: string): string {
-    const it = this.m_musicTracks.lastIndexOf(currentTrack)
-    return this.m_musicTracks[it - 1] ?? this.m_musicTracks.at(-1) ?? ''
-  }
-
-  abstract nextMusicTrack(): void
-  abstract prevMusicTrack(): void
-  abstract isMusicPlaying(): boolean
   abstract hasMusicTrackCompleted(trackName: string, numberOfTimes: number): boolean
-  abstract getMusicTrackName(): string
 
   setAudioEventEnabled(eventToAffect: string, enable: boolean): void { this.setAudioEventVolumeOverride(eventToAffect, enable ? -1 : 0) }
 
@@ -443,9 +427,7 @@ export abstract class AudioManager extends SubsystemInterface {
 
   abstract openDevice(): void
   abstract closeDevice(): void
-  abstract getDevice(): unknown
   abstract notifyOfAudioCompletion(audioCompleted: number, flags: number): void
-  abstract getProviderCount(): number
   abstract getProviderName(providerNum: number): string
   abstract getProviderIndex(providerName: string): number
   abstract selectProvider(providerNdx: number): void
@@ -594,10 +576,6 @@ export abstract class AudioManager extends SubsystemInterface {
   friend_getMiscAudio(): MiscAudio | null { return this.m_miscAudio }
   getFieldParseTable(): readonly FieldParse<AudioSettings>[] { return audioSettingsFieldParseTable }
   getValidSilentAudioEvent(): AudioEventRTS | null { return this.m_silentAudioEvent }
-  setHardwareAccelerated(accel: boolean): void { this.m_hardwareAccel = accel }
-  getHardwareAccelerated(): boolean { return this.m_hardwareAccel }
-  setSpeakerSurround(surround: boolean): void { this.m_surroundSpeakers = surround }
-  getSpeakerSurround(): boolean { return this.m_surroundSpeakers }
 
   refreshCachedVariables(): void {
     this.m_hardwareAccel = this.isCurrentProviderHardwareAccelerated()
@@ -640,13 +618,6 @@ export abstract class AudioManager extends SubsystemInterface {
 
   getDisallowSpeech(): boolean { return this.m_disallowSpeech }
   setDisallowSpeech(disallowSpeech: boolean): void { this.m_disallowSpeech = disallowSpeech }
-
-  findAllAudioEventsOfType(audioType: AudioType, allEvents: (AudioEventInfo | null)[]): void {
-    for (const aud of this.m_allAudioEventInfo.values()) if (aud!.m_soundType === audioType) allEvents.push(aud)
-  }
-
-  getAllAudioEvents(): Map<string, AudioEventInfo | null> { return this.m_allAudioEventInfo }
-  getZoomVolume(): number { return this.m_zoomVolume }
 
   isCurrentProviderHardwareAccelerated(): boolean {
     for (let i = 0; i < MAX_HW_PROVIDERS; ++i) {

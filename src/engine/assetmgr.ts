@@ -41,10 +41,6 @@ export const Filename_Of = (name: string): string => `${name.split('.')[0]}.w3d`
 export class WW3DAssetManager {
   private static TheInstance: WW3DAssetManager | null = null
   static Get_Instance(): WW3DAssetManager | null { return WW3DAssetManager.TheInstance }
-  static Delete_This(): void {
-    WW3DAssetManager.TheInstance?.destroy()
-    WW3DAssetManager.TheInstance = null
-  }
 
   /** They import certain W3D chunk types and turn them into prototypes. */
   protected readonly PrototypeLoaders: PrototypeLoaderClass[] = []
@@ -106,16 +102,6 @@ export class WW3DAssetManager {
     this.HTreeManager.Free_All_Trees_With_Exclusion_List(exclusion_list)
     // release references to textures that are not used
     this.Release_Unused_Textures()
-  }
-  /** The names of all loaded W3D files. */
-  Create_Asset_List(model_list: string[]): void {
-    for (const proto of this.Prototypes) {
-      // sub objects have a '.' in their name, and munged objects a #
-      const name = proto.Get_Name()
-      if (!name.includes('#') && !name.includes('.')) model_list.push(name)
-    }
-    // Add in the w3d files for all of the animations
-    this.HAnimManager.Create_Asset_List(model_list)
   }
 
   Load_3D_Assets(filename: string): boolean {
@@ -181,7 +167,6 @@ export class WW3DAssetManager {
     }
     return anim
   }
-  Add_Anim(new_anim: HAnimClass): boolean { return this.HAnimManager.Add_Anim(new_anim) }
   /** The tree is owned by the asset manager. */
   Get_HTree(name: string): HTreeClass | null {
     let htree = this.HTreeManager.Get_Tree(name)
@@ -265,6 +250,5 @@ export class WW3DAssetManager {
     return this.PrototypeHashTable.get(hash) ?? null
   }
 
-  Get_WW3D_Load_On_Demand(): boolean { return this.WW3D_Load_On_Demand }
   Set_WW3D_Load_On_Demand(on_off: boolean): void { this.WW3D_Load_On_Demand = on_off }
 }

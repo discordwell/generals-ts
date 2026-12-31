@@ -59,15 +59,11 @@ export class FiringTracker extends UpdateModule {
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FiringTracker(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getFiringTrackerModuleData(): FiringTrackerModuleData { return this.getModuleData() as FiringTrackerModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new FiringTrackerModuleData()
     if (ini) ini.initFromINIMultiProc(data, FiringTrackerModuleData.buildFieldParse)
     return data
   }
-
-  /** get the last victim ID that was shot at */
-  getLastShotVictim(): ObjectID { return this.m_victimID }
 
   /** this is never disabled, since we want disabled things to continue to slowly "spin down"... (srj) */
   override getDisabledTypesToProcess(): DisabledMaskType { return DISABLEDMASK_ALL }

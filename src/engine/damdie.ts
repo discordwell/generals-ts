@@ -42,7 +42,6 @@ export class DamDie extends DieModule {
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DamDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getDamDieModuleData(): DamDieModuleData { return this.getModuleData() as DamDieModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new DamDieModuleData()
     if (ini) ini.initFromINIMultiProc(data, DamDieModuleData.buildFieldParse)

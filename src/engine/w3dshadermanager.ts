@@ -1188,7 +1188,6 @@ export class W3DShaderManager {
   // Support routines for filter methods.
 
   static canRenderToTexture(): boolean { return W3DShaderManager.m_oldRenderSurface !== null && W3DShaderManager.m_newRenderSurface !== null }
-  static isRenderingToTexture(): boolean { return W3DShaderManager.m_renderingToTexture }
 
   /** Draws 2 triangles covering the viewport given the current render states */
   static drawViewport(color: number): void {

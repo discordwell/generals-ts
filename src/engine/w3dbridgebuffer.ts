@@ -21,13 +21,12 @@
 // The simulation needs a part of this without a screen as well: loadBridges finds the bridges of the map, measures their models and hands them to the logic.
 
 import {
-  BodyDamageType, BridgeInfo, BridgeTowerType, Coord2D, Coord3D, D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNDUV1, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G, IndexBufferClass_WriteLockClass, MAX_GLOBAL_LIGHTS,
-  MIP_LEVELS_3, MapObject, Matrix3D, ModelConditionFlags, PI, REAL_TO_INT_FLOOR, SHADE_CNST, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType, ShaderClass_CullModeType, ShaderClass_DepthCompareType,
-  ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType, ShaderClass_PriGradientType,
-  ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, Vector3, VertexBufferClass_WriteLockClass,
-  VERTEX_FORMAT, VertexMaterialClass,
-  VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
-  type CameraClass, type Dict, type LightClass, type MeshClass, type Ref, type RenderObjClass, type SceneClass, type TextureClass, type W3DAssetManager, type W3DTerrainLogic,
+  BodyDamageType, BridgeInfo, Coord3D, D3DPOINTER, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNDUV1, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G,
+  IndexBufferClass_WriteLockClass, MAX_GLOBAL_LIGHTS, MIP_LEVELS_3, MapObject, Matrix3D, REAL_TO_INT_FLOOR, SHADE_CNST, ShaderClass, ShaderClass_AlphaTestType,
+  ShaderClass_ColorMaskType, ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType,
+  ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType, ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, Vector3,
+  VertexBufferClass_WriteLockClass, VERTEX_FORMAT, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager, W3DShaderManager_ShaderTypes, WW3DAssetManager,
+  WWMATH_FLOAT_MAX, toLower, type CameraClass, type Dict, type LightClass, type MeshClass, type Ref, type TextureClass, type W3DTerrainLogic,
 } from './all.ts'
 
 const fround = Math.fround
@@ -103,9 +102,6 @@ export class W3DBridge {
 
   destroy(): void { this.clearBridge() }
 
-  getTemplateName(): string { return this.m_templateName }
-  getStart(): Vector3 { return this.m_start }
-  getEnd(): Vector3 { return this.m_end }
   getDamageState(): BodyDamageType { return this.m_curDamageState }
   setDamageState(state: BodyDamageType): void { this.m_curDamageState = state }
   isVisible(): boolean { return this.m_visible }
@@ -478,95 +474,6 @@ const lightRay = Array.from({ length: MAX_GLOBAL_LIGHTS }, () => new Vector3())
 const normal = new Vector3()
 const vb = new VERTEX_FORMAT()
 
-/** The corner of a bridge where a tower stands. */
-const cornerOf = (bridgeInfo: BridgeInfo, type: BridgeTowerType): Coord3D =>
-  [bridgeInfo.fromLeft, bridgeInfo.fromRight, bridgeInfo.toLeft, bridgeInfo.toRight][type]!
-
-function createTower(scene: SceneClass | null, assetManager: W3DAssetManager | null, mapObject: MapObject | null, type: BridgeTowerType, bridgeInfo: BridgeInfo | null): RenderObjClass | null {
-  // sanity
-  if (scene === null || assetManager === null || mapObject === null || bridgeInfo === null || type < 0 || type >= BridgeTowerType.BRIDGE_MAX_TOWERS) return null
-
-  // get template for this bridge
-  const bridgeTemplate = G.TheTerrainRoads!.findBridge(mapObject.getName())
-  if (bridgeTemplate === null) return null
-
-  // given the type of tower (corner position) find the appropriate spot to put the tower
-  const towerPos = cornerOf(bridgeInfo, type).clone()
-
-  // set the Z position to that of the terrain
-  towerPos.z = G.TheTerrainRenderObject!.getHeightMapHeight(towerPos.x, towerPos.y, null)
-
-  // find the thing template for the tower we want to construct
-  const towerTemplateName = bridgeTemplate.getTowerObjectName(type)
-  const towerTemplate = G.TheThingFactory!.findTemplate(towerTemplateName)
-  if (towerTemplate === null) return null
-
-  // find the name of the render object to show
-  const mi = towerTemplate.getDrawModuleInfo()
-  if (mi.getCount() <= 0) return null
-  const mdd = mi.getNthData(0)
-  const md = mdd ? mdd.getAsW3DModelDrawModuleData() : null
-  if (md === null) return null
-  const state = new ModelConditionFlags()
-  state.clear()
-  const modelName = md.getBestModelNameForWB(state)
-
-  // create the render object
-  const playerColor = 0xffffff
-  const tower = assetManager.Create_Render_Obj_char_float_int_char_char(modelName, 1, playerColor)!
-
-  // tie the render object into the map object
-  mapObject.setBridgeRenderObject(type, tower)
-
-  // set the position of the tower render object to the position in the world
-  const transform = new Matrix3D()
-  transform.Make_Identity()
-  transform.Set_X_Translation(towerPos.x)
-  transform.Set_Y_Translation(towerPos.y)
-  transform.Set_Z_Translation(towerPos.z)
-  tower.Set_Transform(transform)
-
-  // set the angle for the tower
-  /// @todo --> write me
-
-  // add tower render object to the scene
-  scene.Add_Render_Object(tower)
-
-  // return the render object of the tower created
-  return tower
-}
-
-function updateTowerPos(tower: RenderObjClass | null, type: BridgeTowerType, bridgeInfo: BridgeInfo | null): void {
-  // sanity
-  if (tower === null || type < 0 || type >= BridgeTowerType.BRIDGE_MAX_TOWERS || bridgeInfo === null) return
-
-  //
-  // compute the angle of the bridge ... we consider the angle of the bridge to be
-  // from 'from' to 'to' in the bridge info ... and so does the game
-  //
-  const v = new Coord2D()
-  v.x = fround(bridgeInfo.toLeft.x - bridgeInfo.fromLeft.x)
-  v.y = fround(bridgeInfo.toLeft.y - bridgeInfo.fromLeft.y)
-  let angle = v.toAngle()
-
-  //
-  // given the type of tower (corner position) find the appropriate spot to put the tower
-  // NOTE that we're also adjusting the angle for the from side to point the
-  // opposite way the "bridge is pointing"
-  //
-  const towerPos = cornerOf(bridgeInfo, type)
-  if (type === BridgeTowerType.BRIDGE_TOWER_FROM_LEFT || type === BridgeTowerType.BRIDGE_TOWER_FROM_RIGHT) angle = fround(angle + PI)
-
-  // set the position of the tower render object to the position in the world
-  const transform = new Matrix3D()
-  transform.Make_Identity()
-  transform.Set_X_Translation(towerPos.x)
-  transform.Set_Y_Translation(towerPos.y)
-  transform.Set_Z_Translation(towerPos.z)
-  transform.Rotate_Z(angle)
-  tower.Set_Transform(transform)
-}
-
 /** Draw buffer for the bridges. */
 export class W3DBridgeBuffer {
   /** Bridge vertex buffer. */
@@ -679,51 +586,6 @@ export class W3DBridgeBuffer {
     }
     if (pTerrainLogic) {
       pTerrainLogic.updateBridgeDamageStates()
-    }
-  }
-
-  /** for the editor and showing visual bridge towers */
-  worldBuilderUpdateBridgeTowers(assetManager: W3DAssetManager | null, scene: SceneClass | null): void {
-    for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
-      if (pMapObj.getFlag(FLAG_BRIDGE_POINT1)) {
-        const pMapObj2 = pMapObj.getNext()
-
-        if (pMapObj2 === null) break
-        if (!pMapObj2.getFlag(FLAG_BRIDGE_POINT2)) continue
-
-        //
-        // now that we've got the two map objects that are bridge point 1 and 2, get the
-        // bridge info that has been stored
-        //
-        for (let i = 0; i < this.m_numBridges; ++i) {
-          //
-          // find the bridge with the matching name and position ... note we're just matching
-          // (x,y) here cause name and location (without the additional complication of Z) is
-          // really all we have to match bridges.
-          /// @todo integrate the editor with the game ... will never happen tho ...
-          //
-          const bridge = this.m_bridges[i]!
-          if (bridge.getTemplateName() === pMapObj.getName() && bridge.getStart().X === pMapObj.getLocation().x && bridge.getStart().Y === pMapObj.getLocation().y &&
-              bridge.getEnd().X === pMapObj2.getLocation().x && bridge.getEnd().Y === pMapObj2.getLocation().y) {
-            // get the bridge info
-            const bridgeInfo = new BridgeInfo()
-            bridge.getBridgeInfo(bridgeInfo)
-
-            // go through all bridge tower render objects
-            for (let j = 0; j < BridgeTowerType.BRIDGE_MAX_TOWERS; ++j) {
-              // create render object if needed
-              let towerRenderObj = pMapObj.getBridgeRenderObject(j as BridgeTowerType) as RenderObjClass | null
-              if (towerRenderObj === null) towerRenderObj = createTower(scene, assetManager, pMapObj, j as BridgeTowerType, bridgeInfo)
-
-              // update the position of the towers
-              updateTowerPos(towerRenderObj, j as BridgeTowerType, bridgeInfo)
-            }
-          }
-        }
-
-        // skip the 2nd map object representing the second half of the bridgef
-        pMapObj = pMapObj2
-      }
     }
   }
 

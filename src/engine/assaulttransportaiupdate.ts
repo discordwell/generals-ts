@@ -142,9 +142,6 @@ export class AssaultTransportAIUpdate extends AIUpdateInterface implements Assau
 
   override isIdle(): boolean { return super.isIdle() }
 
-  /** Its body stands in the C++ without the name of the class. Nobody calls it. */
-  calcSleepTime(): UpdateSleepTime { return UPDATE_SLEEP_NONE }
-
   override update(): UpdateSleepTime {
     const transport = this.getObject()!
 

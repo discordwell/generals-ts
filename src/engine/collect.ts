@@ -23,7 +23,7 @@ import { Load_Collection, type W3dCollection } from '../formats/w3d.ts'
 import { W3D_CHUNK_COLLECTION } from '../formats/w3d_file.ts'
 import {
   CompositeRenderObjClass, Matrix3D, MinMaxAABoxClass, ProxyClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_CLASSID_COLLECTION, WW3DAssetManager,
-  type RenderInfoClass, type SceneClass, type SpecialRenderInfoClass, type Vector3,
+  type RenderInfoClass, type Vector3,
 } from './all.ts'
 
 const IDENTITY = new Matrix3D(true)
@@ -75,11 +75,6 @@ export class CollectionClass extends CompositeRenderObjClass {
     if (this.Are_Sub_Object_Transforms_Dirty()) this.Update_Sub_Object_Transforms()
     for (const subobj of this.SubObjects) subobj.Render(rinfo)
   }
-  override Special_Render(rinfo: SpecialRenderInfoClass): void {
-    if (!this.Is_Not_Hidden_At_All()) return
-    if (this.Are_Sub_Object_Transforms_Dirty()) this.Update_Sub_Object_Transforms()
-    for (const subobj of this.SubObjects) subobj.Special_Render(rinfo)
-  }
   override Set_Transform(m: Matrix3D): void {
     super.Set_Transform(m)
     this.Set_Sub_Object_Transforms_Dirty(true)
@@ -91,15 +86,6 @@ export class CollectionClass extends CompositeRenderObjClass {
 
   override Get_Num_Sub_Objects(): number { return this.SubObjects.length }
   override Get_Sub_Object(index: number): RenderObjClass { return this.SubObjects[index]! }
-  override Add_Sub_Object(subobj: RenderObjClass): number {
-    subobj.Set_Container(this)
-    subobj.Set_Transform(this.Transform)
-    this.SubObjects.push(subobj)
-    this.Update_Sub_Object_Bits()
-    this.Update_Obj_Space_Bounding_Volumes()
-    if (this.Is_In_Scene()) subobj.Notify_Added(this.Scene as SceneClass)
-    return 1
-  }
   override Remove_Sub_Object(robj: RenderObjClass | null): number {
     if (robj === null) return 0
     const tm = this.Get_Transform().clone()
@@ -114,12 +100,6 @@ export class CollectionClass extends CompositeRenderObjClass {
     return 1
   }
 
-  Snap_Point_Count(): number { return this.SnapPoints ? this.SnapPoints.length / 3 : 0 }
-  override Get_Snap_Point(index: number, set: Vector3): void {
-    const at = index * 3
-    if (this.SnapPoints) set.Set(this.SnapPoints[at]!, this.SnapPoints[at + 1]!, this.SnapPoints[at + 2]!)
-    else set.Set(0, 0, 0)
-  }
   override Scale(scale: number): void {
     for (const subobj of this.SubObjects) subobj.Scale(scale)
   }
@@ -157,14 +137,6 @@ export class CollectionClass extends CompositeRenderObjClass {
     this.Set_Sub_Object_Transforms_Dirty(false)
   }
 
-  Get_Proxy_Count(): number { return this.ProxyList.length }
-  Get_Proxy(index: number, proxy: ProxyClass): boolean {
-    const from = this.ProxyList[index]
-    if (!from) return false
-    proxy.Set_Name(from.Get_Name())
-    proxy.Set_Transform(from.Get_Transform())
-    return true
-  }
 }
 
 export class CollectionPrototypeClass extends PrototypeClass {
@@ -174,7 +146,6 @@ export class CollectionPrototypeClass extends PrototypeClass {
     this.ColDef = def
   }
   Get_Name(): string { return this.ColDef.Name }
-  Get_Class_ID(): number { return RenderObjClass_CLASSID_COLLECTION }
   Create(): RenderObjClass { return new CollectionClass(this.ColDef) }
 }
 export class CollectionLoaderClass extends PrototypeLoaderClass {

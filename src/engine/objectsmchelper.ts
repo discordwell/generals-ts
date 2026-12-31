@@ -40,9 +40,6 @@ export class ObjectSMCHelper extends ObjectHelper {
   override getModuleNameKey(): NameKeyType {
     return nk.key()
   }
-  getObjectSMCHelperModuleData(): ObjectSMCHelperModuleData {
-    return this.getModuleData() as ObjectSMCHelperModuleData
-  }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new ObjectSMCHelperModuleData()
     if (ini) ini.initFromINIMultiProc(data, ObjectSMCHelperModuleData.buildFieldParse)

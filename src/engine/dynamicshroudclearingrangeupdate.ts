@@ -59,7 +59,6 @@ export class DynamicShroudClearingRangeUpdateModuleData extends UpdateModuleData
   m_changeInterval = 0
   /** Update every this long while growing */
   m_growInterval = 0
-  m_doSpySatFX = false
   /** For the pseudo-wireframe decal effect */
   m_gridDecalTemplate = new RadiusDecalTemplate()
 

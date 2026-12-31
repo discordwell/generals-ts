@@ -1265,25 +1265,6 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
     this.m_meshInMotion = true
   }
 
-  /** change height of grid at world point including neighbors within falloff. */
-  changeGridHeight(wx: number, wy: number, delta: number): void {
-    // check if center falls within grid bounds
-    if (!this.m_meshData || !this.worldToGridSpace(wx, wy, gridX, gridY)) return
-
-    const { height } = this.m_meshData
-    const gx = gridX.value
-    const gy = gridY.value
-    this.forGridRange(gx, gy, (point, x, y) => {
-      const dx = fround(gx - x)
-      const dy = fround(gy - y)
-      const distance = fround(Math.sqrt(fround(fround(dx * dx) + fround(dy * dy))))
-      const falloff = fround(fround(this.m_gridChangeAtt0 + fround(this.m_gridChangeAtt1 * distance)) + fround(fround(distance * distance) * this.m_gridChangeAtt2))
-      const newData = fround(height[point]! + fround(fround(1 / falloff) * delta))
-      // Clamp to min/max values
-      height[point] = Math.min(this.m_maxGridHeight, Math.max(this.m_minGridHeight, newData))
-    })
-  }
-
   /** adjust falloff parameters for grid change method. */
   setGridChangeAttenuationFactors(a: number, b: number, c: number, range: number): void {
     this.m_gridChangeAtt0 = a

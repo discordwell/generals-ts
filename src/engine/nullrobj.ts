@@ -58,7 +58,6 @@ export class NullPrototypeClass extends PrototypeClass {
     this.Name = name
   }
   Get_Name(): string { return this.Name }
-  Get_Class_ID(): number { return RenderObjClass_CLASSID_NULL }
   Create(): RenderObjClass { return new Null3DObjClass(this.Name) }
 }
 export class NullLoaderClass extends PrototypeLoaderClass {

@@ -285,9 +285,6 @@ export class MapCache extends Map<string, MapMetaData> {
   getUserMapDir(): string { return G.TheWritableGlobalData!.getPath_UserData() + this.getMapDir() }
   getMapExtension(): string { return 'map' }
 
-  /** allow us to create a set of shippable maps to be in mapcache.ini.  For use with -buildMapCache. */
-  addShippingMap(mapName: string): void { this.m_allowedMaps.add(toLower(mapName)) }
-
   writeCacheINI(userDir: boolean): void {
     let mapDir: string
     if (!userDir || G.TheWritableGlobalData!.m_buildMapCache) mapDir = this.getMapDir()
@@ -657,22 +654,6 @@ export function getDefaultMap(isMultiplayer: boolean): string {
   return ''
 }
 
-export function getDefaultOfficialMap(): string {
-  if (!G.TheMapCache) return ''
-  G.TheMapCache.updateCache()
-
-  for (const [name, md] of inOrder(G.TheMapCache)) {
-    if (md.m_isMultiplayer && md.m_isOfficial) return name
-  }
-  return ''
-}
-
-export function isOfficialMap(mapName: string): boolean {
-  if (!G.TheMapCache || mapName === '') return false
-  G.TheMapCache.updateCache()
-  return G.TheMapCache.get(toLower(mapName))?.m_isOfficial ?? false
-}
-
 /** Embed the pristine map into the xfer stream */
 function copyFromBigToDir(infile: string, outfile: string): void {
   // open the map file
@@ -737,10 +718,6 @@ export function getMapPreviewImage(mapName: string): Image | null {
   }
 
   return image
-}
-
-export function parseMapPreviewChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
-  return false
 }
 
 export function findDrawPositions(startX: number, startY: number, width: number, height: number, extent: Region3D, ul: ICoord2D, lr: ICoord2D): void {

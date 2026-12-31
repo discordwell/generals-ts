@@ -18,13 +18,9 @@
 
 // Translated to TypeScript and changed: ExtendedMessageBox.cpp and ExtendedMessageBox.h.
 
-import {
-  G, GadgetGameMessage, GadgetStaticTextSetText, type GameWindow, GameWindowMessage, MSG_BOX_CANCEL, MSG_BOX_NO, MSG_BOX_OK, MSG_BOX_YES, MessageBoxReturnType, type Ref, StaticNameKey, type WindowMsgData,
-  WindowMsgHandledType, ref, toInt,
-} from './all.ts'
+import { G, GadgetGameMessage, type GameWindow, GameWindowMessage, MessageBoxReturnType, type Ref, StaticNameKey, type WindowMsgData, WindowMsgHandledType } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
-const fround = Math.fround
 
 export type MessageBoxFunc = (userData: unknown) => MessageBoxReturnType
 
@@ -40,131 +36,6 @@ const buttonOkID = new StaticNameKey('MessageBox.wnd:ButtonOk')
 const buttonYesID = new StaticNameKey('MessageBox.wnd:ButtonYes')
 const buttonNoID = new StaticNameKey('MessageBox.wnd:ButtonNo')
 const buttonCancelID = new StaticNameKey('MessageBox.wnd:ButtonCancel')
-
-/** Create an extended Modal Message Box */
-function gogoExMessageBox(
-  x: number, y: number, width: number, height: number, buttonFlags: number, titleString: string, bodyString: string, userData: unknown,
-  yesCallback: MessageBoxFunc | null, noCallback: MessageBoxFunc | null, okCallback: MessageBoxFunc | null, cancelCallback: MessageBoxFunc | null,
-): GameWindow | null {
-  // first check to make sure we have some buttons to display
-  if (buttonFlags === 0) return null
-
-  const manager = G.TheWindowManager!
-  const parent = manager.winCreateFromScript('Menus/MessageBox.wnd')!
-  manager.winSetModal(parent)
-  manager.winSetFocus(null) // make sure we lose focus from other windows even if we refuse focus ourselves
-  manager.winSetFocus(parent)
-
-  // If the user wants the size to be different then the default
-  if (width > 0 && height > 0) {
-    const tempX = ref(0)
-    const tempY = ref(0)
-    // First grab the percent increase/decrease compaired to the default size
-    parent.winGetSize(tempX, tempY)
-    const ratioX = fround(fround(width) / fround(tempX.value))
-    const ratioY = fround(fround(height) / fround(tempY.value))
-    // Set the window's new size
-    parent.winSetSize(width, height)
-
-    // Resize/reposition all the children windows based off the ratio
-    for (let child = parent.winGetChild(); child; child = child.winGetNext()) {
-      child.winGetSize(tempX, tempY)
-      child.winSetSize(toInt(fround(fround(tempX.value) * ratioX)), toInt(fround(fround(tempY.value) * ratioY)))
-
-      child.winGetPosition(tempX, tempY)
-      child.winSetPosition(toInt(fround(fround(tempX.value) * ratioX)), toInt(fround(fround(tempY.value) * ratioY)))
-    }
-  }
-
-  // If the user wants to position the message box somewhere other then default
-  if (x >= 0 && y >= 0) parent.winSetPosition(x, y)
-
-  // Reposition the buttons
-  const buttonX = [ref(0), ref(0), ref(0)] as const
-  const buttonY = [ref(0), ref(0), ref(0)] as const
-
-  // In the layout, buttonOk will be in the first button position
-  const buttonOk = manager.winGetWindowFromId(parent, buttonOkID.key())!
-  buttonOk.winGetPosition(buttonX[0], buttonY[0])
-
-  const buttonYes = manager.winGetWindowFromId(parent, buttonYesID.key())!
-  // buttonNo in the second position
-  const buttonNo = manager.winGetWindowFromId(parent, buttonNoID.key())!
-  buttonNo.winGetPosition(buttonX[1], buttonY[1])
-
-  // and buttonCancel in the third
-  const buttonCancel = manager.winGetWindowFromId(parent, buttonCancelID.key())!
-  buttonCancel.winGetPosition(buttonX[2], buttonY[2])
-
-  if ((buttonFlags & MSG_BOX_OK) === MSG_BOX_OK) {
-    // Position the OK button if we have one
-    buttonOk.winSetPosition(buttonX[0].value, buttonY[0].value)
-    buttonOk.winHide(false)
-  } else if ((buttonFlags & MSG_BOX_YES) === MSG_BOX_YES) {
-    // Position the Yes if we have one
-    buttonYes.winSetPosition(buttonX[0].value, buttonY[0].value)
-    buttonYes.winHide(false)
-  }
-
-  if ((buttonFlags & (MSG_BOX_NO | MSG_BOX_CANCEL)) === (MSG_BOX_NO | MSG_BOX_CANCEL)) {
-    // If we have both the No and Cancel button, then the no should go in the middle position
-    buttonNo.winSetPosition(buttonX[1].value, buttonY[1].value)
-    buttonCancel.winSetPosition(buttonX[2].value, buttonY[2].value)
-    buttonNo.winHide(false)
-    buttonCancel.winHide(false)
-  } else if ((buttonFlags & MSG_BOX_NO) === MSG_BOX_NO) {
-    // if we just have the no button, then position it in the right most spot
-    buttonNo.winSetPosition(buttonX[2].value, buttonY[2].value)
-    buttonNo.winHide(false)
-  } else if ((buttonFlags & MSG_BOX_CANCEL) === MSG_BOX_CANCEL) {
-    // else if we just have the Cancel button, well, it should always go in the right spot
-    buttonCancel.winSetPosition(buttonX[2].value, buttonY[2].value)
-    buttonCancel.winHide(false)
-  }
-
-  // Fill the text into the text boxes
-  const nameToKey = (name: string) => G.TheNameKeyGenerator!.nameToKey(name)
-  GadgetStaticTextSetText(manager.winGetWindowFromId(parent, nameToKey('MessageBox.wnd:StaticTextTitle')), titleString)
-  GadgetStaticTextSetText(manager.winGetWindowFromId(parent, nameToKey('MessageBox.wnd:StaticTextMessage')), bodyString)
-
-  // create a structure that will pass the functions to
-  const callbacks = new WindowExMessageBoxData()
-  callbacks.cancelCallback = cancelCallback
-  callbacks.noCallback = noCallback
-  callbacks.okCallback = okCallback
-  callbacks.yesCallback = yesCallback
-  callbacks.userData = userData
-  // pass the structure to the dialog
-  parent.winSetUserData(callbacks)
-
-  parent.winSetSystemFunc(ExtendedMessageBoxSystem)
-
-  // make sure the dialog is showing and bring it to the top
-  parent.winHide(false)
-  parent.winBringToTop()
-
-  return parent
-}
-
-export function ExMessageBoxYesNo(titleString: string, bodyString: string, userData: unknown, yesCallback: MessageBoxFunc | null, noCallback: MessageBoxFunc | null): GameWindow | null {
-  return gogoExMessageBox(-1, -1, -1, -1, MSG_BOX_NO | MSG_BOX_YES, titleString, bodyString, userData, yesCallback, noCallback, null, null)
-}
-
-export function ExMessageBoxYesNoCancel(titleString: string, bodyString: string, userData: unknown, yesCallback: MessageBoxFunc | null, noCallback: MessageBoxFunc | null, cancelCallback: MessageBoxFunc | null): GameWindow | null {
-  return gogoExMessageBox(-1, -1, -1, -1, MSG_BOX_NO | MSG_BOX_YES | MSG_BOX_CANCEL, titleString, bodyString, userData, yesCallback, noCallback, null, cancelCallback)
-}
-
-export function ExMessageBoxOkCancel(titleString: string, bodyString: string, userData: unknown, okCallback: MessageBoxFunc | null, cancelCallback: MessageBoxFunc | null): GameWindow | null {
-  return gogoExMessageBox(-1, -1, -1, -1, MSG_BOX_OK | MSG_BOX_CANCEL, titleString, bodyString, userData, null, null, okCallback, cancelCallback)
-}
-
-export function ExMessageBoxOk(titleString: string, bodyString: string, userData: unknown, okCallback: MessageBoxFunc | null): GameWindow | null {
-  return gogoExMessageBox(-1, -1, -1, -1, MSG_BOX_OK, titleString, bodyString, userData, null, null, okCallback, null)
-}
-
-export function ExMessageBoxCancel(titleString: string, bodyString: string, userData: unknown, cancelCallback: MessageBoxFunc | null): GameWindow | null {
-  return gogoExMessageBox(-1, -1, -1, -1, MSG_BOX_CANCEL, titleString, bodyString, userData, null, null, null, cancelCallback)
-}
 
 /** Message Box window system callback */
 export function ExtendedMessageBoxSystem(window: GameWindow, msg: number, mData1: WindowMsgData, mData2: WindowMsgData): WindowMsgHandledType {

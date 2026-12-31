@@ -16,32 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: Gadget.h. The functions stand in the files of their C++ files. The C++'s other name of each struct is without the _.
 // memcpy of a gadget's data is clone(): it copies the numbers and the pointers, and not what these point to.
 
 import { type DisplayString, type GameWindow, type Image, NUM_TAB_PANES } from './all.ts'
-
-export class _GadgetMsg {
-  /** Originator of message */
-  window: GameWindow | null = null
-  data = 0
-  data2 = 0
-}
-
-export class _SliderMsg {
-  /** Originator of message */
-  window: GameWindow | null = null
-  minVal = 0
-  maxVal = 0
-  position = 0
-}
-
-export class _ListboxMsg {
-  /** Originator of message */
-  window: GameWindow | null = null
-  position = 0
-}
 
 export class _SliderData {
   minVal = 0

@@ -38,8 +38,7 @@ const fround = Math.fround
 const TWO_PI = fround(2 * WWMATH_PI)
 
 export const TextureMapperClass_MAPPER_ID_UNKNOWN = 0, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET = 1, TextureMapperClass_MAPPER_ID_CLASSIC_ENVIRONMENT = 2,
-  TextureMapperClass_MAPPER_ID_ENVIRONMENT = 3, TextureMapperClass_MAPPER_ID_SCREEN = 4, TextureMapperClass_MAPPER_ID_ANIMATING_1D = 5, TextureMapperClass_MAPPER_ID_AXIAL = 6,
-  TextureMapperClass_MAPPER_ID_SILHOUETTE = 7, TextureMapperClass_MAPPER_ID_SCALE = 8, TextureMapperClass_MAPPER_ID_GRID = 9, TextureMapperClass_MAPPER_ID_ROTATE = 10,
+  TextureMapperClass_MAPPER_ID_ENVIRONMENT = 3, TextureMapperClass_MAPPER_ID_SCREEN = 4, TextureMapperClass_MAPPER_ID_SCALE = 8, TextureMapperClass_MAPPER_ID_GRID = 9, TextureMapperClass_MAPPER_ID_ROTATE = 10,
   TextureMapperClass_MAPPER_ID_SINE_LINEAR_OFFSET = 11, TextureMapperClass_MAPPER_ID_STEP_LINEAR_OFFSET = 12, TextureMapperClass_MAPPER_ID_ZIGZAG_LINEAR_OFFSET = 13,
   TextureMapperClass_MAPPER_ID_WS_CLASSIC_ENVIRONMENT = 14, TextureMapperClass_MAPPER_ID_WS_ENVIRONMENT = 15, TextureMapperClass_MAPPER_ID_GRID_CLASSIC_ENVIRONMENT = 16,
   TextureMapperClass_MAPPER_ID_GRID_ENVIRONMENT = 17, TextureMapperClass_MAPPER_ID_RANDOM = 18, TextureMapperClass_MAPPER_ID_EDGE = 19, TextureMapperClass_MAPPER_ID_BUMPENV = 20,
@@ -149,12 +148,9 @@ export abstract class TextureMapperClass extends RefCountClass {
   }
   /** What the copy constructor of the class copies */
   protected copy(_src: this): void {}
-  Is_Time_Variant(): boolean { return false }
   abstract Apply(uv_array_index: number): void
   Reset(): void {}
   Needs_Normals(): boolean { return false }
-  Set_Stage(stage: number): void { this.Stage = stage }
-  Get_Stage(): number { return this.Stage }
   /** This is called by Apply(). It should not be called externally except in unusual circumstances. */
   abstract Calculate_Texture_Matrix(tex_matrix: Matrix4x4): void
 
@@ -209,7 +205,6 @@ export class LinearOffsetTextureMapperClass extends ScaleTextureMapperClass {
     this.CurrentUVOffset.set(this.StartingUVOffset) // Reset a mapper as it is created
   }
   override Mapper_ID(): number { return TextureMapperClass_MAPPER_ID_LINEAR_OFFSET }
-  override Is_Time_Variant(): boolean { return true }
   override Reset(): void {
     this.CurrentUVOffset.Set(0, 0)
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()
@@ -285,15 +280,12 @@ export class GridTextureMapperClass extends TextureMapperClass {
     this.Reset()
   }
   override Mapper_ID(): number { return TextureMapperClass_MAPPER_ID_GRID }
-  override Is_Time_Variant(): boolean { return true }
   Apply(uv_array_index: number): void { this.Apply_Matrix(D3DTSS_TCI_PASSTHRU | uv_array_index) }
   override Reset(): void {
     this.Remainder = 0
     this.CurrentFrame = this.Sign >= 0 ? this.Offset : (this.LastFrame - 1 - this.Offset) >>> 0
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()
   }
-  Set_Frame(frame: number): void { this.CurrentFrame = frame }
-  Set_Frame_Per_Second(fps: number): void { this.initialize(fps, this.GridWidthLog2) }
 
   private initialize(fps: number, gridwidth_log2: number): void {
     const grid_width = 1 << gridwidth_log2
@@ -342,7 +334,6 @@ export class RotateTextureMapperClass extends ScaleTextureMapperClass {
     this.Center.set(src.Center)
   }
   override Mapper_ID(): number { return TextureMapperClass_MAPPER_ID_ROTATE }
-  override Is_Time_Variant(): boolean { return true }
   override Reset(): void {
     this.CurrentAngle = 0
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()
@@ -389,7 +380,6 @@ export class SineLinearOffsetTextureMapperClass extends ScaleTextureMapperClass 
     this.VAFP.set(src.VAFP)
   }
   override Mapper_ID(): number { return TextureMapperClass_MAPPER_ID_SINE_LINEAR_OFFSET }
-  override Is_Time_Variant(): boolean { return true }
   override Reset(): void {
     this.CurrentAngle = 0
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()
@@ -432,7 +422,6 @@ export class StepLinearOffsetTextureMapperClass extends ScaleTextureMapperClass 
     this.ClampFix = src.ClampFix
   }
   override Mapper_ID(): number { return TextureMapperClass_MAPPER_ID_STEP_LINEAR_OFFSET }
-  override Is_Time_Variant(): boolean { return true }
   override Reset(): void {
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()
     this.CurrentStep.Set(0, 0)
@@ -477,7 +466,6 @@ export class ZigZagLinearOffsetTextureMapperClass extends ScaleTextureMapperClas
     this.Period = src.Period
   }
   override Mapper_ID(): number { return TextureMapperClass_MAPPER_ID_ZIGZAG_LINEAR_OFFSET }
-  override Is_Time_Variant(): boolean { return true }
   override Reset(): void {
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()
     this.Remainder = 0
@@ -542,7 +530,6 @@ export class EdgeMapperClass extends TextureMapperClass {
     this.LastUsedSyncTime = WW3D.Get_Sync_Time()
     this.VOffset = 0
   }
-  override Is_Time_Variant(): boolean { return true }
   override Needs_Normals(): boolean { return true }
   Calculate_Texture_Matrix(tex_matrix: Matrix4x4): void {
     const now = WW3D.Get_Sync_Time()
@@ -648,7 +635,6 @@ export class RandomTextureMapperClass extends ScaleTextureMapperClass {
     this.Speed.set(src.Speed)
   }
   override Mapper_ID(): number { return TextureMapperClass_MAPPER_ID_RANDOM }
-  override Is_Time_Variant(): boolean { return true }
   private randomize(): void {
     this.CurrentAngle = fround(TWO_PI * rand4.Get_Float())
     this.Center.Set(rand4.Get_Float(), rand4.Get_Float())

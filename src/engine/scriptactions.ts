@@ -1133,9 +1133,6 @@ export class ScriptActions extends ScriptActionsInterface {
     // notify the script engine of our decision
     G.TheScriptEngine!.setObjectsShouldReceiveDifficultyBonus(enableBonuses)
   }
-  static clearWindow(): void {
-    ScriptActions.m_messageWindow = null
-  }
   changeObjectPanelFlagForSingleObject(obj: Object | null, flagToChange: string, newVal: boolean): void {
     // Enabled flag
     if (flagToChange === TheObjectFlagsNames[0]) {
@@ -3624,20 +3621,6 @@ export class ScriptActions extends ScriptActionsInterface {
 
     ai.aiIdle(CommandSourceType.CMD_FROM_SCRIPT)
     G.TheScriptEngine!.setSequentialTimer(obj, framecount)
-  }
-  doTeamGuardForFramecount(teamName: string, framecount: number): void {
-    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
-    if (!theTeam) return
-
-    // Have all the members of the team guard at their current pos.
-    for (const iter = theTeam.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
-      const obj = iter.cur()!
-      const ai = obj.getAIUpdateInterface()
-      if (!ai) continue
-      const pos = obj.getPosition()!.clone()
-      ai.aiGuardPosition(pos, GuardMode.GUARDMODE_NORMAL, CommandSourceType.CMD_FROM_SCRIPT)
-    }
-    G.TheScriptEngine!.setSequentialTimer_Team_Int(theTeam, framecount)
   }
   doTeamIdleForFramecount(teamName: string, framecount: number): void {
     const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)

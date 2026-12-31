@@ -150,18 +150,6 @@ export class W3DPropBuffer extends Snapshot {
     prop.bounds.Center.plusEquals(place)
   }
 
-  /** Updates a prop's position */
-  updatePropPosition(id: number, location: Coord3D, angle: number, scale: number): boolean {
-    const prop = this.m_props.find(prop => prop.id === id && prop.m_robj !== null)
-    if (prop) this.setPosition(prop, location, angle, scale)
-    return prop !== undefined
-  }
-
-  /** Removes a prop. */
-  removeProp(id: number): void {
-    for (const prop of this.m_props) if (prop.id === id) this.forget(prop)
-  }
-
   private forget(prop: TProp): void {
     prop.location.set_Real_Real_Real(0, 0, 0)
     prop.propType = -1

@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: matinfo.cpp and matinfo.h. Left out: MaterialCollectorClass and MaterialRemapperClass, which nothing calls.
 
-import { toLower } from './asciistring.ts'
 import { RefCountClass } from './refcount.ts'
 import type { TextureClass } from './texture.ts'
 import type { VertexMaterialClass } from './vertmaterial.ts'
@@ -53,40 +52,10 @@ export class MaterialInfoClass extends RefCountClass {
     tex.Add_Ref()
     return this.Textures.push(tex) - 1
   }
-  Get_Vertex_Material_Index(name: string): number { return this.VertexMaterials.findIndex(vmat => toLower(vmat.Get_Name()) === toLower(name)) }
-  Get_Texture_Index(name: string): number { return this.Textures.findIndex(tex => toLower(tex.Get_Texture_Name()) === toLower(name)) }
 
-  Get_Vertex_Material(index: number): VertexMaterialClass {
-    const vmat = this.Peek_Vertex_Material(index)
-    vmat.Add_Ref()
-    return vmat
-  }
-  Get_Vertex_Material_char(name: string): VertexMaterialClass | null {
-    const index = this.Get_Vertex_Material_Index(name)
-    return index === -1 ? null : this.Get_Vertex_Material(index)
-  }
   Peek_Vertex_Material(index: number): VertexMaterialClass { return this.VertexMaterials[index]! }
-  Peek_Vertex_Material_char(name: string): VertexMaterialClass | null { return this.VertexMaterials[this.Get_Vertex_Material_Index(name)] ?? null }
-  Replace_Material(index: number, newMaterial: VertexMaterialClass): void {
-    newMaterial.Add_Ref()
-    this.VertexMaterials[index]!.Release_Ref()
-    this.VertexMaterials[index] = newMaterial
-  }
-  Reset_Texture_Mappers(): void { for (const vmat of this.VertexMaterials) vmat.Reset_Mappers() }
-  Make_Vertex_Materials_Unique(): void { for (const vmat of this.VertexMaterials) vmat.Make_Unique() }
-  Has_Time_Variant_Texture_Mappers(): boolean { return this.VertexMaterials.some(vmat => vmat.Are_Mappers_Time_Variant()) }
 
-  Get_Texture(index: number): TextureClass {
-    const tex = this.Peek_Texture(index)
-    tex.Add_Ref()
-    return tex
-  }
-  Get_Texture_char(name: string): TextureClass | null {
-    const index = this.Get_Texture_Index(name)
-    return index === -1 ? null : this.Get_Texture(index)
-  }
   Peek_Texture(index: number): TextureClass { return this.Textures[index]! }
-  Peek_Texture_char(name: string): TextureClass | null { return this.Textures[this.Get_Texture_Index(name)] ?? null }
   Replace_Texture(index: number, newTexture: TextureClass): void {
     newTexture.Add_Ref()
     this.Textures[index]!.Release_Ref()

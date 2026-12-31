@@ -1386,7 +1386,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   getAIStateType(): AIStateType {
     return this.getStateMachine()!.getCurrentStateID() as AIStateType
   }
-  getCurrentStateName(): string { return this.m_stateMachine!.getCurrentStateName() }
   getEnterTarget(): Object | null {
     const stateType = this.getAIStateType()
 
@@ -1446,10 +1445,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     // After all exceptions, we must be doing ground movement.
     return true
-  }
-  isValidLocomotorPosition(pos: Coord3D | null): boolean {
-    const obj = this.getObject()!
-    return G.TheAI!.pathfinder()!.validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Coord3D(obj.getCrusherLevel() > 0, obj.getLayer(), this.m_locomotorSet, pos)
   }
   /**
    * Some aircraft (comanche in particular, which hover) shouldn't stack destinations.
@@ -1581,14 +1576,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   recenterTurret(tur: WhichTurretType): void { this.m_turretAI[tur]?.recenterTurret() }
   isTurretEnabled(tur: WhichTurretType): boolean { return this.m_turretAI[tur]?.isTurretEnabled() ?? false }
   isTurretInNaturalPosition(tur: WhichTurretType): boolean { return this.m_turretAI[tur]?.isTurretInNaturalPosition() ?? false }
-  /** Append waypoint to queue for later movement */
-  queueWaypoint(pos: Coord3D | null): boolean {
-    if (this.m_waypointCount < AIUpdateInterface_MAX_WAYPOINTS) {
-      this.m_waypointQueue[this.m_waypointCount++]!.set(pos!)
-      return true
-    }
-    return false
-  }
   clearWaypointQueue(): void {
     this.m_waypointCount = 0
     this.m_executingWaypointQueue = false
@@ -2003,7 +1990,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     this.m_isAttackPath = false
     this.setLocomotorGoalNone()
   }
-  getPathAge(): number { return (G.TheGameLogic!.getFrame() - this.m_pathTimestamp) >>> 0 }
   /** Is there a path at all that exists from us to the destination location */
   isPathAvailable(destination: Coord3D | null): boolean {
     // sanity
@@ -3144,7 +3130,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     }
   }
   getCurrentStateID(): number { return this.getStateMachine()!.getCurrentStateID() }
-  friend_addToWaypointGoalPath(pathPoint: Coord3D | null): void { this.getStateMachine()!.addToGoalPath(pathPoint) }
   friend_getGoalPathPosition(index: number): Coord3D | null { return this.getStateMachine()!.getGoalPathPosition(index) }
   friend_getWaypointGoalPathSize(): number {
     // it is VERY IMPORTANT to check for the current state type as being follow-path,
@@ -3159,8 +3144,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   getGoalPosition(): Coord3D | null { return this.getStateMachine()!.getGoalPosition() }
   friend_getTurretSync(): WhichTurretType { return this.m_turretSyncFlag }
   friend_setTurretSync(t: WhichTurretType): void { this.m_turretSyncFlag = t }
-  getPriorWaypointID(): number { return this.m_priorWaypointID }
-  getCurrentWaypointID(): number { return this.m_currentWaypointID }
   clearMoveOutOfWay(): void {
     this.m_moveOutOfWay1 = ObjectID.INVALID_ID
     this.m_moveOutOfWay2 = ObjectID.INVALID_ID

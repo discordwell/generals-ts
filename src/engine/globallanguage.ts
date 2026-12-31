@@ -27,7 +27,6 @@ const fround = Math.fround
 
 export class GlobalLanguage extends SubsystemInterface {
   m_unicodeFontName = ''
-  m_unicodeFontFileName = ''
   m_useHardWrap = false
   m_militaryCaptionSpeed = 0
   m_militaryCaptionDelayMS = 750

@@ -63,14 +63,8 @@ export abstract class ArchiveFile {
   abstract getFileInfo(filename: string, fileInfo: FileInfo | null): boolean
   /** Open the specified file within the archive file */
   abstract openFile(filename: string | null, access?: number): File | null
-  /** Close all file opened in this archive file */
-  abstract closeAllFiles(): void
   /** Returns the name of the archive file */
   abstract getName(): string
-  /** Returns full path and name of archive file */
-  abstract getPath(): string
-  /** Set this archive file's search priority */
-  abstract setSearchPriority(new_priority: number): void
   /** Close this archive file */
   abstract close(): void
 

@@ -601,21 +601,6 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     }
     return false
   }
-
-  removeAllShadows(): void {
-    const lists = [this.m_shadowList, this.m_decalList]
-    this.m_shadowList = null
-    this.m_decalList = null
-
-    for (let cur_shadow of lists) {
-      while (cur_shadow) {
-        const next_shadow: W3DProjectedShadow | null = cur_shadow.m_next
-        cur_shadow.m_next = null
-        cur_shadow.destroy()
-        cur_shadow = next_shadow
-      }
-    }
-  }
 }
 
 const BRIDGE_OFFSET_FACTOR = 1.5

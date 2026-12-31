@@ -131,9 +131,7 @@ export class StatsCollector {
     this.m_lastUpdate = G.TheGameLogic!.getFrame() | 0
   }
 
-  incrementScrollMoveCount(): void { ++this.m_scrollMapCommands }
   incrementAttackCount(): void { ++this.m_attackCommands }
-  incrementBuildCount(): void { ++this.m_buildCommands }
   incrementMoveCount(): void { ++this.m_moveCommands }
 
   /** Write the end of the file */

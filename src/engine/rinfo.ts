@@ -41,9 +41,6 @@ export type RenderInfoClass_RINFO_OVERRIDE_FLAGS = number
 /** What an object needs to know when it is drawn: the camera, the lights, and what is changed for it alone. */
 export class RenderInfoClass {
   readonly Camera: CameraClass
-  fog_scale = 0
-  fog_start = 0
-  fog_end = 0
   /** added for 'Generals' to allow variable alpha -MW */
   alphaOverride = 1
   /** added for 'Generals' to allow variable alpha on additional render passes. -MW */
@@ -77,13 +74,4 @@ export class RenderInfoClass {
   Push_Override_Flags(flg: RenderInfoClass_RINFO_OVERRIDE_FLAGS): void { this.OverrideFlag[++this.OverrideFlagLevel] = flg }
   Pop_Override_Flags(): void { this.OverrideFlagLevel-- }
   Current_Override_Flags(): RenderInfoClass_RINFO_OVERRIDE_FLAGS { return this.OverrideFlag[this.OverrideFlagLevel]! }
-}
-
-export class SpecialRenderInfoClass extends RenderInfoClass {
-  RenderType: number
-
-  constructor(cam: CameraClass, render_type: number) {
-    super(cam)
-    this.RenderType = render_type
-  }
 }

@@ -226,15 +226,6 @@ export class ParkingPlaceBehavior extends UpdateModule implements DieModuleInter
     return false
   }
 
-  getSpaceIndex(id: ObjectID): Int {
-    if (id === INVALID_ID) return -1
-
-    for (let index = 0; index < this.m_spaces.length; index++) {
-      if (this.m_spaces[index]!.m_objectInSpace === id) return index
-    }
-    return -1
-  }
-
   findPPI(id: ObjectID): ParkingPlaceBehavior_ParkingPlaceInfo | null {
     if (!this.m_gotInfo || id === INVALID_ID) return null
 

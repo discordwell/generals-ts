@@ -39,7 +39,6 @@ export class ConvertToHijackedVehicleCrateCollide extends CrateCollide {
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ConvertToHijackedVehicleCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getConvertToHijackedVehicleCrateCollideModuleData(): ConvertToHijackedVehicleCrateCollideModuleData { return this.getModuleData() as ConvertToHijackedVehicleCrateCollideModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new ConvertToHijackedVehicleCrateCollideModuleData()
     if (ini) ini.initFromINIMultiProc(data, ConvertToHijackedVehicleCrateCollideModuleData.buildFieldParse)

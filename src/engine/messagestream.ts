@@ -39,8 +39,6 @@ export class GameMessageArgumentType {
   set drawableID(value: DrawableID) { this.ints[0] = value }
   get teamID(): number { return this.ints[0]! >>> 0 }
   set teamID(value: number) { this.ints[0] = value }
-  get squadID(): number { return this.ints[0]! >>> 0 }
-  set squadID(value: number) { this.ints[0] = value }
   get location(): Coord3D { return new Coord3D(this.reals[0], this.reals[1], this.reals[2]) }
   set location(value: Coord3D) {
     this.reals[0] = value.x
@@ -81,9 +79,6 @@ export class GameMessageArgument {
 
 /** What getArgument gives for an argument that is not there. */
 const junk = new GameMessageArgumentType()
-
-/** The C++ has no CHECK_IF for these. */
-const commandsWithoutName = ['MSG_IMPOSSIBLE_ATTACK_HINT', 'MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION_HINT', 'MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION', 'MSG_BEGIN_DEBUG_NETWORK_MESSAGES', 'MSG_COUNT']
 
 export class GameMessage {
   m_next: GameMessage | null = null
@@ -223,12 +218,6 @@ export class GameMessage {
     a.m_type = GameMessageArgumentDataType.ARGUMENTDATATYPE_WIDECHAR
   }
 
-  getCommandAsAsciiString(): string { return GameMessage.getCommandTypeAsAsciiString(this.m_type) }
-
-  static getCommandTypeAsAsciiString(t: GameMessage_Type): string {
-    for (const [name, type] of Object.entries(GameMessage_Type)) if (t === type && !commandsWithoutName.includes(name)) return name
-    return t >= GameMessage_Type.MSG_COUNT ? 'Invalid command' : 'UnknownMessage'
-  }
 }
 
 /** The manipulation of lists of GameMessages. Both MessageStream and CommandList derive from this class. */
@@ -347,9 +336,6 @@ export class MessageStream extends GameMessageList {
   override init(): void { super.init() }
   override reset(): void { super.reset() }
   override update(): void { super.update() }
-
-  /** From the reference: whoever puts input into the stream asks first, since a message needs a local player. */
-  isReadyForMessages(): boolean { return G.ThePlayerList !== null }
 
   /**
    * Create a new message of the given message type and append it

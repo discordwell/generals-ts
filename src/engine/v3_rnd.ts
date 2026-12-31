@@ -27,17 +27,13 @@ const OOIntMax = fround(1 / fround(0x7fffffff))
 const Randomizer = new Random3Class()
 const Get_Random_Float_Minus1_To_1 = (): number => fround(fround(Randomizer.Get()) * OOIntMax)
 
-export const Vector3Randomizer_CLASSID_SOLIDBOX = 0
 export const Vector3Randomizer_CLASSID_SOLIDSPHERE = 1
 export const Vector3Randomizer_CLASSID_HOLLOWSPHERE = 2
 export const Vector3Randomizer_CLASSID_SOLIDCYLINDER = 3
 
 /** Gives random vectors in some shape around the origin. */
 export interface Vector3Randomizer {
-  Class_ID(): number
   Get_Vector(vector: Vector3): void
-  /** The largest component that a vector can have. */
-  Get_Maximum_Extent(): number
   /** Scale all vectors produced in future. */
   Scale(scale: number): void
   Clone(): Vector3Randomizer
@@ -51,14 +47,11 @@ export class Vector3SolidBoxRandomizer implements Vector3Randomizer {
     this.Extents.Y = Math.max(extents.Y, 0)
     this.Extents.Z = Math.max(extents.Z, 0)
   }
-  Class_ID(): number { return Vector3Randomizer_CLASSID_SOLIDBOX }
-  Get_Extents(): Vector3 { return this.Extents }
   Get_Vector(vector: Vector3): void {
     vector.X = fround(Get_Random_Float_Minus1_To_1() * this.Extents.X)
     vector.Y = fround(Get_Random_Float_Minus1_To_1() * this.Extents.Y)
     vector.Z = fround(Get_Random_Float_Minus1_To_1() * this.Extents.Z)
   }
-  Get_Maximum_Extent(): number { return Math.max(this.Extents.X, this.Extents.Y, this.Extents.Z) }
   Scale(scale: number): void { this.Extents.timesEquals(Math.max(scale, 0)) }
   Clone(): Vector3Randomizer { return new Vector3SolidBoxRandomizer(this.Extents) }
 }
@@ -66,8 +59,6 @@ export class Vector3SolidBoxRandomizer implements Vector3Randomizer {
 export class Vector3SolidSphereRandomizer implements Vector3Randomizer {
   private Radius: number
   constructor(radius: number) { this.Radius = Math.max(radius, 0) }
-  Class_ID(): number { return Vector3Randomizer_CLASSID_SOLIDSPHERE }
-  Get_Radius(): number { return this.Radius }
   Get_Vector(vector: Vector3): void {
     // Generate vectors in a cube and discard the ones not in a sphere
     const rad_squared = fround(this.Radius * this.Radius)
@@ -77,7 +68,6 @@ export class Vector3SolidSphereRandomizer implements Vector3Randomizer {
       vector.Z = fround(Get_Random_Float_Minus1_To_1() * this.Radius)
     } while (vector.Length2() > rad_squared)
   }
-  Get_Maximum_Extent(): number { return this.Radius }
   Scale(scale: number): void { this.Radius = fround(this.Radius * Math.max(scale, 0)) }
   Clone(): Vector3Randomizer { return new Vector3SolidSphereRandomizer(this.Radius) }
 }
@@ -85,8 +75,6 @@ export class Vector3SolidSphereRandomizer implements Vector3Randomizer {
 export class Vector3HollowSphereRandomizer implements Vector3Randomizer {
   private Radius: number
   constructor(radius: number) { this.Radius = Math.max(radius, 0) }
-  Class_ID(): number { return Vector3Randomizer_CLASSID_HOLLOWSPHERE }
-  Get_Radius(): number { return this.Radius }
   Get_Vector(vector: Vector3): void {
     // Generate vectors in a 2x2x2 origin-centered cube, discard the ones not in a unit-radius sphere and scale the result to Radius.
     let v_l2: number
@@ -98,7 +86,6 @@ export class Vector3HollowSphereRandomizer implements Vector3Randomizer {
     } while (v_l2 > 1 || v_l2 === 0)
     vector.timesEquals(fround(this.Radius * WWMath.Inv_Sqrt(v_l2)))
   }
-  Get_Maximum_Extent(): number { return this.Radius }
   Scale(scale: number): void { this.Radius = fround(this.Radius * Math.max(scale, 0)) }
   Clone(): Vector3Randomizer { return new Vector3HollowSphereRandomizer(this.Radius) }
 }
@@ -111,9 +98,6 @@ export class Vector3SolidCylinderRandomizer implements Vector3Randomizer {
     this.Extent = Math.max(extent, 0)
     this.Radius = Math.max(radius, 0)
   }
-  Class_ID(): number { return Vector3Randomizer_CLASSID_SOLIDCYLINDER }
-  Get_Radius(): number { return this.Radius }
-  Get_Height(): number { return this.Extent }
   Get_Vector(vector: Vector3): void {
     vector.X = fround(Get_Random_Float_Minus1_To_1() * this.Extent)
     // Generate 2D vectors in a square and discard the ones not in a circle
@@ -123,7 +107,6 @@ export class Vector3SolidCylinderRandomizer implements Vector3Randomizer {
       vector.Z = fround(Get_Random_Float_Minus1_To_1() * this.Radius)
     } while (sum2(vector.Y, vector.Y, vector.Z, vector.Z) > rad_squared)
   }
-  Get_Maximum_Extent(): number { return Math.max(this.Extent, this.Radius) }
   Scale(scale: number): void {
     scale = Math.max(scale, 0)
     this.Extent = fround(this.Extent * scale)

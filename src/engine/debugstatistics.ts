@@ -25,31 +25,15 @@ const now = { ...none }
 const last_frame = { ...none }
 
 export const Debug_Statistics = {
-  Record_DX8_Skin_Polys_And_Vertices(pcount: number, vcount: number): void {
-    now.dx8_skin_polygons += pcount
-    now.dx8_skin_vertices += vcount
-    now.dx8_skin_renders++
-    now.draw_calls++
-  },
   /** The shader made more of them on a card with NPatches. */
   Record_DX8_Polys_And_Vertices(pcount: number, vcount: number, _shader?: ShaderClass): void {
     now.dx8_polygons += pcount
     now.dx8_vertices += vcount
     now.draw_calls++
   },
-  Record_Sorting_Polys_And_Vertices(pcount: number, vcount: number): void {
-    now.sorting_polygons += pcount
-    now.sorting_vertices += vcount
-    now.draw_calls++
-  },
 
-  Get_DX8_Skin_Renders: (): number => last_frame.dx8_skin_renders,
-  Get_DX8_Skin_Polygons: (): number => last_frame.dx8_skin_polygons,
-  Get_DX8_Skin_Vertices: (): number => last_frame.dx8_skin_vertices,
   Get_DX8_Polygons: (): number => last_frame.dx8_polygons,
   Get_DX8_Vertices: (): number => last_frame.dx8_vertices,
-  Get_Sorting_Polygons: (): number => last_frame.sorting_polygons,
-  Get_Sorting_Vertices: (): number => last_frame.sorting_vertices,
   Get_Draw_Calls: (): number => last_frame.draw_calls,
 
   Begin_Statistics(): void { Object.assign(now, none) },

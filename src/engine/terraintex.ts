@@ -16,7 +16,6 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-
 // Translated to TypeScript and changed: TerrainTex.h and TerrainTex.cpp. What Apply of the C++ does under #if 0 is not here: W3DShaderManager does it.
 
 import {
@@ -300,7 +299,6 @@ export class AlphaEdgeTextureClass extends TextureClass {
     D3DXFilterTexture(texture, null, 0, D3DX_FILTER_BOX)
     return Height
   }
-  update256(_htMap: WorldHeightMap): number { return 1 }
 }
 
 /** Large scale light and noise over the ground. */
@@ -317,11 +315,6 @@ export class LightMapTerrainTextureClass extends TextureClass {
 
 /** The clouds slide over the ground. */
 export class CloudMapTerrainTextureClass extends TextureClass {
-  m_xSlidePerSecond = Math.fround(-0.02)
-  m_ySlidePerSecond = Math.fround(1.5 * Math.fround(-0.02))
-  m_curTick = 0
-  m_xOffset = 0
-  m_yOffset = 0
 
   constructor(mipLevelCount: number = MIP_LEVELS_ALL) {
     super('TSCloudMed.tga', 'TSCloudMed.tga', mipLevelCount)

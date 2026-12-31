@@ -53,7 +53,6 @@ export class BaseRegenerateUpdate extends UpdateModule implements DamageModuleIn
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BaseRegenerateUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
-  getBaseRegenerateUpdateModuleData(): BaseRegenerateUpdateModuleData { return this.getModuleData() as BaseRegenerateUpdateModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new BaseRegenerateUpdateModuleData()
     if (ini) ini.initFromINIMultiProc(data, BaseRegenerateUpdateModuleData.buildFieldParse)

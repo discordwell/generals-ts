@@ -138,9 +138,6 @@ export class WaterTracksObj {
   m_prevSystem: WaterTracksObj | null = null
 
   destroy(): void { this.freeWaterTracksResources() }
-  Render(): void {}
-  Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { sphere.set(this.m_boundingSphere) }
-  Get_Obj_Space_Bounding_Box(box: AABoxClass): void { box.set(this.m_boundingBox) }
 
   /** Free any W3D resources associated with this object */
   freeWaterTracksResources(): number {
@@ -356,14 +353,6 @@ export class WaterTracksRenderSystem {
     for (let nextmod = this.m_usedModules; nextmod; nextmod = nextmod.m_nextSystem) nextmod.m_elapsedMs = nextmod.m_initTimeOffset
 
     return mod
-  }
-
-  /** releases control of track object */
-  unbindTrack(mod: WaterTracksObj): void {
-    // this object should return to free store as soon as there is nothing
-    // left to render.
-    mod.m_bound = false
-    this.releaseTrack(mod)
   }
 
   /** Returns a track laying object to free store to be used again later. */

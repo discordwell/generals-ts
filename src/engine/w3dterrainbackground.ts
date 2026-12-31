@@ -78,7 +78,6 @@ export class W3DTerrainBackground {
   }
 
   isCulled(): boolean { return this.m_cullStatus === CULL_STATUS_INVISIBLE }
-  getTexMultiplier(): number { return this.m_texMultiplier }
 
   private setMap(htMap: WorldHeightMap | null): void {
     htMap?.Add_Ref()

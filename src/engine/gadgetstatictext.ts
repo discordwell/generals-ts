@@ -179,15 +179,3 @@ export function GadgetStaticTextSetHiliteColor(g: GameWindow | null, color: numb
 export function GadgetStaticTextSetHiliteBorderColor(g: GameWindow | null, color: number): void {
   g!.winSetHiliteBorderColor(0, color)
 }
-
-export function GadgetStaticTextGetHiliteImage(g: GameWindow | null): Image | null {
-  return g!.winGetHiliteImage(0)
-}
-
-export function GadgetStaticTextGetHiliteColor(g: GameWindow | null): number {
-  return g!.winGetHiliteColor(0)
-}
-
-export function GadgetStaticTextGetHiliteBorderColor(g: GameWindow | null): number {
-  return g!.winGetHiliteBorderColor(0)
-}

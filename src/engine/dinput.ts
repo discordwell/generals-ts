@@ -7,8 +7,6 @@ import type { Ref } from './ref.ts'
 
 export const DI_OK = 0
 export const S_FALSE = 1
-export const DIERR_INVALIDPARAM = 0x80070057 | 0
-export const DIERR_NOTINITIALIZED = 0x80070015 | 0
 export const DIERR_INPUTLOST = 0x8007001e | 0
 export const DIERR_NOTACQUIRED = 0x8007000c | 0
 export const DIERR_OTHERAPPHASPRIO = 0x80070005 | 0

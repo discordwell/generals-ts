@@ -26,7 +26,6 @@ export abstract class SpecialPowerUpdateInterface {
   abstract getExtraRequiredScience(): ScienceType
   abstract initiateIntentToDoSpecialPower(specialPowerTemplate: SpecialPowerTemplate | null, targetObj: Object | null, targetPos: Coord3D | null, way: Waypoint | null, commandOptions: number): boolean
   abstract isSpecialAbility(): boolean
-  abstract isSpecialPower(): boolean
   abstract isActive(): boolean
   abstract getCommandOption(): CommandOption
   /** Is it active now? */
@@ -49,7 +48,6 @@ export abstract class SpecialPowerUpdateModule extends UpdateModule implements S
 
   abstract initiateIntentToDoSpecialPower(specialPowerTemplate: SpecialPowerTemplate | null, targetObj: Object | null, targetPos: Coord3D | null, way: Waypoint | null, commandOptions: number): boolean
   abstract isSpecialAbility(): boolean
-  abstract isSpecialPower(): boolean
   abstract isActive(): boolean
   abstract getCommandOption(): CommandOption
   abstract doesSpecialPowerHaveOverridableDestinationActive(): boolean

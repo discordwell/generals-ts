@@ -21,7 +21,7 @@
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_HModel, type W3dHModel } from '../formats/w3d.ts'
 import { W3D_CHUNK_HMODEL } from '../formats/w3d_file.ts'
-import { HLodClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass_CLASSID_HLOD, type RenderObjClass } from './all.ts'
+import { HLodClass, PrototypeClass, PrototypeLoaderClass, type RenderObjClass } from './all.ts'
 
 export type HModelDefClass = W3dHModel
 
@@ -32,7 +32,6 @@ export class HModelPrototypeClass extends PrototypeClass {
     this.HModelDef = def
   }
   Get_Name(): string { return this.HModelDef.Name }
-  Get_Class_ID(): number { return RenderObjClass_CLASSID_HLOD }
   Create(): RenderObjClass { return new HLodClass(this.HModelDef) }
 }
 export class HModelLoaderClass extends PrototypeLoaderClass {

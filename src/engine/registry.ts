@@ -89,20 +89,8 @@ export function GetRegistryLanguage(): string {
   return val.value
 }
 
-export function GetRegistryGameName(): string {
-  const val = ref('GeneralsMPTest')
-  GetStringFromRegistry('', 'SKU', val)
-  return val.value
-}
-
 export function GetRegistryVersion(): number {
   const val = ref(65536)
   GetUnsignedIntFromRegistry('', 'Version', val)
-  return val.value
-}
-
-export function GetRegistryMapPackVersion(): number {
-  const val = ref(65536)
-  GetUnsignedIntFromRegistry('', 'MapPackVersion', val)
   return val.value
 }

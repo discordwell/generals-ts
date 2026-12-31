@@ -152,7 +152,6 @@ export class HRawAnimClass extends HAnimClass {
   Get_Total_Time(): number { return fround(fround(this.NumFrames) / this.FrameRate) }
   Get_Num_Pivots(): number { return this.NumNodes }
   Get_Node_Motion_Array(): NodeMotionStruct[] { return this.NodeMotion }
-  override Class_ID(): number { return HAnimClass.CLASSID_HRAWANIM }
 
   Get_Translation(trans: Vector3, pividx: number, frame: number): void {
     const motion = this.NodeMotion[pividx]!

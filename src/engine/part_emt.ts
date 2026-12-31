@@ -189,7 +189,6 @@ export class ParticleEmitterClass extends RenderObjClass {
     }
   }
   Stop(): void { this.Active = false }
-  Is_Stopped(): boolean { return !this.Active }
   override Is_Complete(): boolean { return this.IsComplete }
 
   /** Put particle buffer in scene if this is the first time */

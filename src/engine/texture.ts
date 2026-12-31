@@ -88,7 +88,6 @@ export abstract class TextureBaseClass extends RefCountClass {
     if (this.Pool === POOL_DEFAULT) DX8TextureManagerClass.Remove(this)
   }
 
-  abstract Get_Asset_Type(): TextureBaseClass_TexAssetType
   abstract Init(): void
   /** The texture loader calls this when the texture has been loaded. */
   abstract Apply_New_Surface(tex: IDirect3DBaseTexture8, initialized: boolean, disable_auto_invalidation?: boolean): void
@@ -102,19 +101,12 @@ export abstract class TextureBaseClass extends RefCountClass {
 
   /** The number of Mip levels in the texture */
   Get_Mip_Level_Count(): number { return this.MipLevelCount }
-  Get_Width(): number { return this.Width }
-  Get_Height(): number { return this.Height }
   Is_Initialized(): boolean { return this.Initialized }
-  Is_Lightmap(): boolean { return this.IsLightmap }
-  Is_Procedural(): boolean { return this.IsProcedural }
   /** can texture be reduced in resolution for LOD purposes? */
   Is_Reducible(): boolean { return this.IsReducible }
   Is_Compression_Allowed(): boolean { return this.IsCompressionAllowed }
 
-  Get_Pool(): number { return this.Pool }
-  Is_Dirty(): boolean { return this.Dirty }
   Set_Dirty(): void { this.Dirty = true }
-  Clean(): void { this.Dirty = false }
 
   /** Lets the pictures go. The next Apply loads them again. */
   Invalidate(): void {
@@ -150,21 +142,9 @@ export abstract class TextureBaseClass extends RefCountClass {
     DX8_ErrorCode(texture.GetSurfaceLevel(level, d3d_surface))
     return d3d_surface.value
   }
-  Get_Texture_Memory_Usage(): number {
-    const texture = this.D3DTexture as IDirect3DTexture8 | null
-    if (!texture) return 0
-    let size = 0
-    for (let i = 0; i < texture.GetLevelCount(); ++i) {
-      DX8_ErrorCode(texture.GetLevelDesc(i, d3d_desc))
-      size += d3d_desc.Size
-    }
-    return size
-  }
 
   /** Sets the render states for a "NULL" texture */
   static Apply_Null(stage: number): void { DX8Wrapper.Set_DX8_Texture(stage, null) }
-
-  As_TextureClass(): TextureClass | null { return null }
 }
 
 export class TextureClass extends TextureBaseClass {
@@ -258,10 +238,8 @@ export class TextureClass extends TextureBaseClass {
     }
   }
 
-  Get_Asset_Type(): TextureBaseClass_TexAssetType { return TEX_REGULAR }
   Get_Filter(): TextureFilterClass { return this.Filter }
   Get_Texture_Format(): WW3DFormat { return this.TextureFormat }
-  override As_TextureClass(): TextureClass | null { return this }
 
   /** Loads the texture if it is not there. */
   Init(): void { TextureLoader.Request_Foreground_Loading(this) }
@@ -314,8 +292,6 @@ export class ZTextureClass extends TextureBaseClass {
     this.Initialized = true
     this.IsProcedural = true
   }
-  Get_Texture_Format(): WW3DZFormat { return this.DepthStencilTextureFormat }
-  Get_Asset_Type(): TextureBaseClass_TexAssetType { return TEX_REGULAR }
   Init(): void {}
   Apply_New_Surface(d3d_texture: IDirect3DBaseTexture8, initialized: boolean, _disable_auto_invalidation = false): void {
     this.Set_D3D_Base_Texture(d3d_texture)

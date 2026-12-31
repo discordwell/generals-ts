@@ -33,7 +33,7 @@ import {
 import { RefCountClass } from './refcount.ts'
 import type { Vector3 } from './vector3.ts'
 import type { W3dVertexMaterial } from '../formats/w3d.ts'
-import { W3DVERTMAT_COPY_SPECULAR_TO_DIFFUSE, W3DVERTMAT_USE_DEPTH_CUE, type W3dMaterial3Struct, type W3dRGBStruct, type W3dVertexMaterialStruct } from '../formats/w3d_file.ts'
+import { W3DVERTMAT_COPY_SPECULAR_TO_DIFFUSE, W3DVERTMAT_USE_DEPTH_CUE, type W3dRGBStruct, type W3dVertexMaterialStruct } from '../formats/w3d_file.ts'
 
 const fround = Math.fround
 
@@ -121,16 +121,13 @@ export class VertexMaterialClass extends RefCountClass {
   Clone(): VertexMaterialClass { return this.clone() }
 
   Set_Name(name: string): void { this.Name = name }
-  Get_Name(): string { return this.Name }
 
   Set_Flag(flag: VertexMaterialClass_FlagsType, onoff: boolean): void {
     this.CRCDirty = true
     if (onoff) this.Flags |= 1 << flag
     else this.Flags &= ~(1 << flag)
   }
-  Get_Flag(flag: VertexMaterialClass_FlagsType): number { return (this.Flags >> flag) & 1 }
 
-  Get_Shininess(): number { return this.Material.Power }
   Set_Shininess(shin: number): void {
     this.CRCDirty = true
     this.Material.Power = shin
@@ -156,8 +153,6 @@ export class VertexMaterialClass extends RefCountClass {
     this.Material.Diffuse.g = g
     this.Material.Diffuse.b = b
   }
-  Get_Specular(set_color: Vector3): void { set_color.Set(this.Material.Specular.r, this.Material.Specular.g, this.Material.Specular.b) }
-  Set_Specular(color: Vector3): void { this.Set_Specular_float_float_float(color.X, color.Y, color.Z) }
   Set_Specular_float_float_float(r: number, g: number, b: number): void {
     this.CRCDirty = true
     this.Material.Specular.r = r
@@ -183,55 +178,24 @@ export class VertexMaterialClass extends RefCountClass {
     this.CRCDirty = true
     this.AmbientColorSource = src
   }
-  Get_Ambient_Color_Source(): VertexMaterialClass_ColorSourceType { return this.AmbientColorSource as VertexMaterialClass_ColorSourceType }
   Set_Emissive_Color_Source(src: VertexMaterialClass_ColorSourceType): void {
     this.CRCDirty = true
     this.EmissiveColorSource = src
   }
-  Get_Emissive_Color_Source(): VertexMaterialClass_ColorSourceType { return this.EmissiveColorSource as VertexMaterialClass_ColorSourceType }
   Set_Diffuse_Color_Source(src: VertexMaterialClass_ColorSourceType): void {
     this.CRCDirty = true
     this.DiffuseColorSource = src
   }
-  Get_Diffuse_Color_Source(): VertexMaterialClass_ColorSourceType { return this.DiffuseColorSource as VertexMaterialClass_ColorSourceType }
 
   Set_UV_Source(stage: number, array_index: number): void {
     this.CRCDirty = true
     this.UVSource[stage] = array_index
   }
-  Get_UV_Source(stage: number): number { return this.UVSource[stage]! }
 
-  Set_Mapper(mapper: TextureMapperClass | null, stage: number = 0): void {
-    this.CRCDirty = true
-    mapper?.Add_Ref()
-    this.Mapper[stage]?.Release_Ref()
-    this.Mapper[stage] = mapper
-  }
-  Get_Mapper(stage: number = 0): TextureMapperClass | null {
-    this.Mapper[stage]?.Add_Ref()
-    return this.Mapper[stage]!
-  }
   Peek_Mapper(stage: number = 0): TextureMapperClass | null { return this.Mapper[stage]! }
-  Reset_Mappers(): void { for (const mapper of this.Mapper) mapper?.Reset() }
   /** Test whether this material is using any mappers which require vertex normals */
   Do_Mappers_Need_Normals(): boolean { return this.Mapper.some(mapper => mapper?.Needs_Normals()) }
-  /** Test whether this material is using any mappers which are time-variant */
-  Are_Mappers_Time_Variant(): boolean { return this.Mapper.some(mapper => mapper?.Is_Time_Variant()) }
 
-  Init_From_Material3(mat3: W3dMaterial3Struct): void {
-    const Coefficient = (color: number, coefficient: number): number => fround(fround(color / 255) * fround(coefficient / 255))
-    const { DiffuseColor, DiffuseCoefficients, SpecularColor, SpecularCoefficients } = mat3
-    this.Set_Diffuse_float_float_float(
-      Coefficient(DiffuseColor.R, DiffuseCoefficients.R), Coefficient(DiffuseColor.G, DiffuseCoefficients.G), Coefficient(DiffuseColor.B, DiffuseCoefficients.B),
-    )
-    this.Set_Specular_float_float_float(
-      Coefficient(SpecularColor.R, SpecularCoefficients.R), Coefficient(SpecularColor.G, SpecularCoefficients.G), Coefficient(SpecularColor.B, SpecularCoefficients.B),
-    )
-    this.Set_Color('Emissive', mat3.EmissiveCoefficients)
-    this.Set_Color('Ambient', mat3.AmbientCoefficients)
-    this.Set_Shininess(mat3.Shininess)
-    this.Set_Opacity(mat3.Opacity)
-  }
   /** Set_... with W3dUtilityClass::Convert_Color */
   private Set_Color(name: 'Ambient' | 'Diffuse' | 'Specular' | 'Emissive', { R, G, B }: W3dRGBStruct): void {
     this[`Set_${name}_float_float_float`](fround(R / 255), fround(G / 255), fround(B / 255))

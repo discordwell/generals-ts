@@ -68,11 +68,6 @@ export class HeaderTemplateManager {
 
     return ht.m_font
   }
-  getFirstHeader(): HeaderTemplate | null { return this.m_headerTemplateList[0] ?? null }
-  getNextHeader(ht: HeaderTemplate | null): HeaderTemplate | null {
-    const it = ht === null ? -1 : this.m_headerTemplateList.indexOf(ht)
-    return it === -1 ? null : this.m_headerTemplateList[it + 1] ?? null
-  }
   headerNotifyResolutionChange(): void { this.populateGameFonts() }
   populateGameFonts(): void {
     for (const hTemplate of this.m_headerTemplateList) {

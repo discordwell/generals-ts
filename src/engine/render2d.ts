@@ -80,7 +80,6 @@ export class Render2DClass {
 
     return shader
   }
-  Get_Shader(): ShaderClass { return this.Shader }
 
   Reset(): void {
     this.VertexCount = 0
@@ -94,16 +93,11 @@ export class Render2DClass {
     this.Texture?.Release_Ref()
     this.Texture = tex
   }
-  Peek_Texture(): TextureClass | null { return this.Texture }
   Set_Texture_char(filename: string): void {
     const tex = WW3DAssetManager.Get_Instance()!.Get_Texture(filename, MIP_LEVELS_1)
     this.Set_Texture(tex)
     tex?.Release_Ref()
   }
-
-  Set_Hidden(hide: boolean): void { this.IsHidden = hide }
-  /** Z-value support (this is usefull for playing tricks with the z-buffer) */
-  Set_Z_Value(z_value: number): void { this.ZValue = z_value }
 
   /** added for generals to draw disabled button states - MW */
   Enable_Grayscale(b: boolean): void { this.IsGrayScale = b }
@@ -195,17 +189,6 @@ export class Render2DClass {
     }
   }
 
-  Add_Quad(v0: Vector2, v1: Vector2, v2: Vector2, v3: Vector2, uv: RectClass, color = 0xffffffff): void { this.Add_Quad_HGradient(v0, v1, v2, v3, uv, color, color) }
-  Add_Quad_Vector2_Vector2_Vector2_Vector2_unsignedlong(v0: Vector2, v1: Vector2, v2: Vector2, v3: Vector2, color = 0xffffffff): void {
-    this.Add_Quad_HGradient(v0, v1, v2, v3, WHOLE, color, color)
-  }
-  Add_Quad_HGradient(v0: Vector2, v1: Vector2, v2: Vector2, v3: Vector2, uv: RectClass, left_color: number, right_color: number): void {
-    this.Internal_Add_Quad_Indicies(this.VertexCount)
-    this.Add_Vertex(v0.X, v0.Y, uv.Left, uv.Top, left_color)
-    this.Add_Vertex(v1.X, v1.Y, uv.Left, uv.Bottom, left_color)
-    this.Add_Vertex(v2.X, v2.Y, uv.Right, uv.Top, right_color)
-    this.Add_Vertex(v3.X, v3.Y, uv.Right, uv.Bottom, right_color)
-  }
   Add_Quad_RectClass_RectClass_unsignedlong(screen: RectClass, uv: RectClass, color = 0xffffffff): void {
     this.Internal_Add_Quad_Indicies(this.VertexCount)
     this.Add_Vertex(screen.Left, screen.Top, uv.Left, uv.Top, color)
@@ -224,14 +207,8 @@ export class Render2DClass {
   }
 
   Add_Line(a: Vector2, b: Vector2, width: number, color = 0xffffffff): void { this.Internal_Add_Line(a.X, a.Y, b.X, b.Y, width, WHOLE, color, color) }
-  Add_Line_Vector2_Vector2_float_RectClass_unsignedlong(a: Vector2, b: Vector2, width: number, uv: RectClass, color = 0xffffffff): void {
-    this.Internal_Add_Line(a.X, a.Y, b.X, b.Y, width, uv, color, color)
-  }
   Add_Line_Vector2_Vector2_float_unsignedlong_unsignedlong(a: Vector2, b: Vector2, width: number, color: number, color2: number): void {
     this.Internal_Add_Line(a.X, a.Y, b.X, b.Y, width, WHOLE, color, color2)
-  }
-  Add_Line_Vector2_Vector2_float_RectClass_unsignedlong_unsignedlong(a: Vector2, b: Vector2, width: number, uv: RectClass, color: number, color2: number): void {
-    this.Internal_Add_Line(a.X, a.Y, b.X, b.Y, width, uv, color, color2)
   }
   private Internal_Add_Line(ax: number, ay: number, bx: number, by: number, width: number, uv: RectClass, color: number, color2: number): void {
     // get line relative to b, rotate 90, and scale to length width/2
