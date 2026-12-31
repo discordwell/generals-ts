@@ -130,7 +130,7 @@ const SCENES: { [name: string]: Scene } = {
   cut: { lines: '50/0,50/0', cut: '1:40+20' },
   'connections end': { lines: '50/0,50/0', snip: '1:5' },
   reload: { lines: '50/0,50/0', reload: '1:40+2' },
-  'reload, waiting': { lines: '50/0,50/0', reload: '1:40+2', patience: '600' },
+  'reload and wait': { lines: '50/0,50/0', reload: '1:40+2', patience: '600' },
   'half speed': { lines: '50/0,50/0', slower: '1:2' },
   'too slow': { lines: '50/0,50/0', least: '1:50' },
   eight: { lines: '50/0,50/1,150/0,150/1,50/0,50/1,150/0,300/1', in: 'node,light,light,light,light,light,light,node', watch: '30' },
