@@ -5,6 +5,7 @@
 // FOLDER holds Zero Hour and Generals, wherever they lie in it.
 //   --generals        plays Generals, the first game
 //   --map NAME        the folder of a map. Without it the game begins with its menu
+//   --maps FOLDER     instead of the maps of this repository those in that folder (tools/maps.ts --to FOLDER)
 //   --seed 1 --cash 10000 --speed 30
 //   --large           by the rules for large battles
 //   --pro NAME,NAME2  with rules of src/engine/prorules.ts
@@ -68,6 +69,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   link?: string
   /** The address of its relay, when that is not beside the page. */
   line?: string
+  /** A folder with maps of our own instead of those of the repository. */
+  maps?: string
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
 }
@@ -203,8 +206,8 @@ async function describePace(seconds: number): Promise<string> {
   return `speed of the game ${((logic.getFrame() - frame) / span / 0.3).toFixed(0)} %, ${(gaps.length / span).toFixed(1)} pictures a second, ${gap(0.5)} ms from one to the next, ${gap(0.95)} for 95 of 100, ${gap(1)} at most`
 }
 
-export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null)
+export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+  const { address, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
   const launched = await { chromium, firefox, webkit }[browser].launch({
     chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
@@ -390,7 +393,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      map: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
+      map: { type: 'string' }, maps: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, ratio: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' },
       generals: { type: 'boolean', default: false },
       large: { type: 'boolean', default: false },
@@ -411,7 +414,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const said = new Map<string, number>()
   const game = await openGame(games, {
     browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], pictures: Number(values.pictures),
-    settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
+    ...(values.maps && { maps: values.maps }), settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)

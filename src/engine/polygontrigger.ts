@@ -49,6 +49,15 @@ export class PolygonTrigger extends Snapshot {
 
   static ThePolygonTriggerListPtr: PolygonTrigger | null = null
   static s_currentID = 1 // Current id for new triggers.
+  /** Not in the C++: the areas of water in the order of the list. While a map loads they are asked for at each corner of each cell, and a map for many players has a hundred other areas. */
+  static s_waterAreas: PolygonTrigger[] | null = null
+  static getWaterAreas(): readonly PolygonTrigger[] {
+    if (PolygonTrigger.s_waterAreas === null) {
+      PolygonTrigger.s_waterAreas = []
+      for (let pTrig = PolygonTrigger.getFirstPolygonTrigger(); pTrig; pTrig = pTrig.getNext()) if (pTrig.isWaterArea()) PolygonTrigger.s_waterAreas.push(pTrig)
+    }
+    return PolygonTrigger.s_waterAreas
+  }
 
   constructor(initialAllocation: number) {
     super()
@@ -173,6 +182,7 @@ export class PolygonTrigger extends Snapshot {
   /** adds a trigger to the list of triggers. */
   static addPolygonTrigger(pTrigger: PolygonTrigger | null): void {
     for (let pTrig = PolygonTrigger.getFirstPolygonTrigger(); pTrig; pTrig = pTrig.getNext()) if (pTrig === pTrigger) return
+    PolygonTrigger.s_waterAreas = null
     pTrigger!.m_nextPolygonTrigger = PolygonTrigger.ThePolygonTriggerListPtr
     PolygonTrigger.ThePolygonTriggerListPtr = pTrigger
   }
@@ -182,6 +192,7 @@ export class PolygonTrigger extends Snapshot {
     const pList = PolygonTrigger.ThePolygonTriggerListPtr
     PolygonTrigger.ThePolygonTriggerListPtr = null
     PolygonTrigger.s_currentID = 1
+    PolygonTrigger.s_waterAreas = null
     pList?.destroy()
   }
 
@@ -275,7 +286,10 @@ export class PolygonTrigger extends Snapshot {
   override loadPostProcess(): void {}
 
   static getFirstPolygonTrigger(): PolygonTrigger | null { return PolygonTrigger.ThePolygonTriggerListPtr }
-  setNextPoly(nextPoly: PolygonTrigger | null): void { this.m_nextPolygonTrigger = nextPoly } // Link the next map object.
+  setNextPoly(nextPoly: PolygonTrigger | null): void { // Link the next map object.
+    this.m_nextPolygonTrigger = nextPoly
+    PolygonTrigger.s_waterAreas = null
+  }
   setTriggerName(name: string): void { this.m_triggerName = name }
 
   /** Get a point. */
@@ -289,7 +303,10 @@ export class PolygonTrigger extends Snapshot {
   getNext(): PolygonTrigger | null { return this.m_nextPolygonTrigger }
   getTriggerName(): string { return this.m_triggerName } // Gets the trigger name.
   isWaterArea(): boolean { return this.m_isWaterArea }
-  setWaterArea(val: boolean): void { this.m_isWaterArea = val }
+  setWaterArea(val: boolean): void {
+    this.m_isWaterArea = val
+    PolygonTrigger.s_waterAreas = null
+  }
   isRiver(): boolean { return this.m_isRiver }
   setRiver(val: boolean): void { this.m_isRiver = val }
   getRiverStart(): number { return this.m_riverStart }

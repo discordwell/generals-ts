@@ -1186,8 +1186,8 @@ export class PathfindCellBlock {
   declare readonly m_notClear: Int32Array
   declare readonly m_connectsToLayer: Uint8Array
   declare readonly m_layer: Uint8Array
-  /** 14 bits */
-  declare readonly m_zone: Uint16Array
+  /** 14 bits in the C++, which are enough for 16,383 blocks of zones: maps up to about 1,150 by 1,150 cells. A larger one had wrong zones there. */
+  declare readonly m_zone: Uint32Array
   declare readonly m_aircraftGoal: Uint8Array
   declare readonly m_pinched: Uint8Array
   /** What stands here, a second time for the repaired path finding, which needs no info for it: the object and INFO_... */
@@ -1214,7 +1214,7 @@ export class PathfindCellBlock {
     this.m_notClear = new Int32Array((count >> 5) + 2)
     this.m_connectsToLayer = new Uint8Array(count).fill(PathfindLayerEnum.LAYER_INVALID)
     this.m_layer = new Uint8Array(count).fill(PathfindLayerEnum.LAYER_GROUND)
-    this.m_zone = new Uint16Array(count)
+    this.m_zone = new Uint32Array(count)
     this.m_aircraftGoal = new Uint8Array(count)
     this.m_pinched = new Uint8Array(count)
     this.m_obstacleID = new Int32Array(count).fill(ObjectID.INVALID_ID)
@@ -1651,7 +1651,7 @@ export class PathfindCell {
   }
   hasInfo(): boolean { return this.m_info !== 0 }
   getZone(): number { return this.m_zone }
-  setZone(zone: number): void { this.m_zone = zone & 0x3fff }
+  setZone(zone: number): void { this.m_zone = zone }
   /** Sets the goal unit into the info record for a cell. */
   setGoalUnit(unitID: ObjectID, pos: ICoord2D): void {
     if (this.m_block.m_goalUnit) {
@@ -1846,7 +1846,7 @@ function groundCliff(types: Uint8Array, targetCell: Int, sourceCell: Int): boole
   return false
 }
 
-function resolveBlockZones(srcZone: Int, targetZone: Int, zoneEquivalency: Uint16Array, sizeOfZE: Int): void {
+function resolveBlockZones(srcZone: Int, targetZone: Int, zoneEquivalency: Uint32Array, sizeOfZE: Int): void {
   let i
   // We have two zones being combined now. Keep the lower zone.
   if (targetZone < srcZone) {
@@ -1864,7 +1864,7 @@ function resolveBlockZones(srcZone: Int, targetZone: Int, zoneEquivalency: Uint1
   }
 }
 
-function resolveZones(srcZone: Int, targetZone: Int, zoneEquivalency: Uint16Array, sizeOfZE: Int): void {
+function resolveZones(srcZone: Int, targetZone: Int, zoneEquivalency: Uint32Array, sizeOfZE: Int): void {
   let i
   // We have two zones being combined now. Keep the lower zone.
   srcZone = zoneEquivalency[srcZone]!
@@ -1888,7 +1888,7 @@ function resolveZones(srcZone: Int, targetZone: Int, zoneEquivalency: Uint16Arra
   }
 }
 
-function flattenZones(zoneArray: Uint16Array, zoneHierarchical: Uint16Array, sizeOfZones: Int): void {
+function flattenZones(zoneArray: Uint32Array, zoneHierarchical: Uint32Array, sizeOfZones: Int): void {
   settleZones(zoneArray, sizeOfZones)
   let i
   for (i = 0; i < sizeOfZones; i++) {
@@ -1912,26 +1912,26 @@ function flattenZones(zoneArray: Uint16Array, zoneHierarchical: Uint16Array, siz
  * The zone that this one has become part of. While calculateZones goes over the map, two zones that meet are combined by one entry: the higher zone stands for the lower one, which may stand for a
  * still lower one. The C++ writes the lowest one into all entries at once each time, and settleZones does so once, at the end.
  */
-function zoneOf(zoneEquivalency: Uint16Array, zone: Int): Int {
+function zoneOf(zoneEquivalency: Uint32Array, zone: Int): Int {
   for (let next = zoneEquivalency[zone]!; next !== zone; next = zoneEquivalency[zone]!) zone = zoneEquivalency[zone] = zoneEquivalency[next]!
   return zone
 }
-function combineTwoZones(zoneEquivalency: Uint16Array, srcZone: Int, targetZone: Int): void {
+function combineTwoZones(zoneEquivalency: Uint32Array, srcZone: Int, targetZone: Int): void {
   // We have two zones being combined now. Keep the lower zone.
   if (targetZone < srcZone) zoneEquivalency[srcZone] = targetZone
   else zoneEquivalency[targetZone] = srcZone
 }
-function settleZones(zoneEquivalency: Uint16Array, sizeOfZE: Int): void {
+function settleZones(zoneEquivalency: Uint32Array, sizeOfZE: Int): void {
   for (let i = 1; i < sizeOfZE; i++) zoneEquivalency[i] = zoneEquivalency[zoneEquivalency[i]!]!
 }
 
 /** The cells are places in `zones`, the m_zone of their block. */
-function applyZone(zones: Uint16Array, targetCell: Int, sourceCell: Int, zoneEquivalency: Uint16Array): void {
+function applyZone(zones: Uint32Array, targetCell: Int, sourceCell: Int, zoneEquivalency: Uint32Array): void {
   const srcZone = zoneOf(zoneEquivalency, zones[sourceCell]!)
   const targetZone = zoneOf(zoneEquivalency, zones[targetCell]!)
 
   if (targetZone === 0) {
-    zones[targetCell] = srcZone & 0x3fff
+    zones[targetCell] = srcZone
     return
   }
   if (targetZone === srcZone) {
@@ -1940,7 +1940,7 @@ function applyZone(zones: Uint16Array, targetCell: Int, sourceCell: Int, zoneEqu
   combineTwoZones(zoneEquivalency, srcZone, targetZone)
 }
 
-function applyBlockZone(zones: Uint16Array, targetCell: Int, sourceCell: Int, zoneEquivalency: Uint16Array, firstZone: Int, sizeOfZE: Int): void {
+function applyBlockZone(zones: Uint32Array, targetCell: Int, sourceCell: Int, zoneEquivalency: Uint32Array, firstZone: Int, sizeOfZE: Int): void {
   const srcZone = zoneEquivalency[zones[sourceCell]! - firstZone]!
   const targetZone = zoneEquivalency[zones[targetCell]! - firstZone]!
   if (targetZone === srcZone) {
@@ -2387,10 +2387,10 @@ export class ZoneBlock {
   m_firstZone: number = 0 // First zone in this block.
   m_numZones: number = 0 // Number of zones in this block.  If == 1, there is only one zone, and no zone equivalency arrays will be allocated.
   m_zonesAllocated: number = 0
-  m_groundCliffZones: Uint16Array | null = null
-  m_groundWaterZones: Uint16Array | null = null
-  m_groundRubbleZones: Uint16Array | null = null
-  m_crusherZones: Uint16Array | null = null
+  m_groundCliffZones: Uint32Array | null = null
+  m_groundWaterZones: Uint32Array | null = null
+  m_groundRubbleZones: Uint32Array | null = null
+  m_crusherZones: Uint32Array | null = null
   m_interactsWithBridge: boolean = false
   constructor() {}
   destroy(): void { this.freeZones() }
@@ -2485,10 +2485,10 @@ export class ZoneBlock {
     if (zone < this.m_firstZone || zone >= this.m_firstZone + this.m_numZones) {
       return this.m_firstZone
     }
-    zone = (zone - this.m_firstZone) & 0xffff
+    zone = (zone - this.m_firstZone) >>> 0
     if (crusher) {
       zone = this.m_crusherZones![zone]!
-      zone = (zone - this.m_firstZone) & 0xffff
+      zone = (zone - this.m_firstZone) >>> 0
     }
 
     if (acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND && acceptableSurfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_CLIFF) {
@@ -2509,7 +2509,7 @@ export class ZoneBlock {
       return zone
     }
 
-    return (zone + this.m_firstZone) & 0xffff
+    return (zone + this.m_firstZone) >>> 0
   }
   getInteractsWithBridge(): boolean { return this.m_interactsWithBridge }
   setInteractsWithBridge(interacts: boolean): void { this.m_interactsWithBridge = interacts }
@@ -2531,12 +2531,12 @@ export class ZoneBlock {
       this.m_zonesAllocated = 4
     }
     while (this.m_zonesAllocated <= this.m_numZones) {
-      this.m_zonesAllocated = (this.m_zonesAllocated * 2) & 0xffff
+      this.m_zonesAllocated *= 2
     }
-    this.m_groundCliffZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_groundWaterZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_groundRubbleZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_crusherZones = new Uint16Array(this.m_zonesAllocated)
+    this.m_groundCliffZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_groundWaterZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_groundRubbleZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_crusherZones = new Uint32Array(this.m_zonesAllocated)
   }
   freeZones(): void {
     this.m_groundCliffZones = null
@@ -2548,8 +2548,9 @@ export class ZoneBlock {
 
 // scratch objects of PathfindZoneManager::calculateZones
 const maxZones = 24000
-const scratchZoneEquivalency = new Uint16Array(maxZones)
-const scratchCollapsedZones = new Int32Array(maxZones)
+/** They grow with the map. In the C++ both have maxZones places, and it writes behind them on a map of more than some 1,300 by 1,300 cells. */
+let scratchZoneEquivalency = new Uint32Array(maxZones)
+let scratchCollapsedZones = new Int32Array(maxZones)
 const scratchBounds = new IRegion2D()
 const scratchNdx = new ICoord2D()
 
@@ -2566,12 +2567,12 @@ export class PathfindZoneManager {
   m_maxZone: number = 0
   m_nextFrameToCalculateZones: number = 0
   m_zonesAllocated: number = 0
-  m_groundCliffZones: Uint16Array | null = null
-  m_groundWaterZones: Uint16Array | null = null
-  m_groundRubbleZones: Uint16Array | null = null
-  m_terrainZones: Uint16Array | null = null
-  m_crusherZones: Uint16Array | null = null
-  m_hierarchicalZones: Uint16Array | null = null
+  m_groundCliffZones: Uint32Array | null = null
+  m_groundWaterZones: Uint32Array | null = null
+  m_groundRubbleZones: Uint32Array | null = null
+  m_terrainZones: Uint32Array | null = null
+  m_crusherZones: Uint32Array | null = null
+  m_hierarchicalZones: Uint32Array | null = null
   constructor() {}
   destroy(): void {
     this.freeZones()
@@ -2696,11 +2697,9 @@ export class PathfindZoneManager {
    */
   calculateZones(map: PathfindCell[][], layers: PathfindLayer[], globalBounds: IRegion2D): void {
     this.m_maxZone = 1 // we start using zone 0 as a flag.
-    const zoneEquivalency = scratchZoneEquivalency
+    let zoneEquivalency = scratchZoneEquivalency
     let i, j
-    for (i = 0; i < maxZones; i++) {
-      zoneEquivalency[i] = i
-    }
+    zoneEquivalency[0] = 0 // the others when they are given out
     for (i = 0; i <= PathfindLayerEnum.LAYER_LAST; i++) {
       layers[i]!.setZone(0)
     }
@@ -2744,7 +2743,13 @@ export class PathfindZoneManager {
               }
             }
             if (zones[cell] === 0) {
-              zones[cell] = this.m_maxZone & 0x3fff
+              if (this.m_maxZone === zoneEquivalency.length) {
+                scratchZoneEquivalency = new Uint32Array(this.m_maxZone * 2)
+                scratchCollapsedZones = new Int32Array(this.m_maxZone * 2)
+                scratchZoneEquivalency.set(zoneEquivalency)
+                zoneEquivalency = scratchZoneEquivalency
+              }
+              zones[cell] = zoneEquivalency[this.m_maxZone] = this.m_maxZone
               this.m_maxZone++
               if (RTS.GENERALS && this.m_maxZone >= maxZones) break
             }
@@ -2782,7 +2787,7 @@ export class PathfindZoneManager {
       j = globalBounds.lo.y
       while (j <= globalBounds.hi.y) {
         const cell = i * column + j
-        zones[cell] = collapsedZones[zones[cell]!]! & 0x3fff
+        zones[cell] = collapsedZones[zones[cell]!]!
         ++j
       }
       ++i
@@ -3083,14 +3088,14 @@ export class PathfindZoneManager {
       this.m_zonesAllocated = PathfindZoneManager_INITIAL_ZONES
     }
     while (this.m_zonesAllocated <= this.m_maxZone) {
-      this.m_zonesAllocated = (this.m_zonesAllocated * 2) & 0xffff
+      this.m_zonesAllocated *= 2
     }
-    this.m_groundCliffZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_groundWaterZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_groundRubbleZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_terrainZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_crusherZones = new Uint16Array(this.m_zonesAllocated)
-    this.m_hierarchicalZones = new Uint16Array(this.m_zonesAllocated)
+    this.m_groundCliffZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_groundWaterZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_groundRubbleZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_terrainZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_crusherZones = new Uint32Array(this.m_zonesAllocated)
+    this.m_hierarchicalZones = new Uint32Array(this.m_zonesAllocated)
   }
   freeZones(): void {
     this.m_groundCliffZones = null
@@ -3135,7 +3140,7 @@ const clippedFromCell = new ICoord2D()
 const clippedToCell = new ICoord2D()
 
 const zoneBlockExtent = new ICoord2D()
-const examinedZones = new Uint16Array(PathfindZoneManager_ZONE_BLOCK_SIZE)
+const examinedZones = new Uint32Array(PathfindZoneManager_ZONE_BLOCK_SIZE)
 const scanCell = new ICoord2D()
 const scanDelta = new ICoord2D()
 const bridgeNdx = new ICoord2D()
@@ -6494,7 +6499,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     endFailedSearch(this, parentCell, goalCell)
     return null
   }
-  processHierarchicalCell(scanCell: ICoord2D, delta: ICoord2D, parentCell: PathfindCell, goalCell: PathfindCell, parentZone: number, examinedZones: Uint16Array, numExZones: Ref<number>, crusher: boolean, cellCount: Ref<number>): void {
+  processHierarchicalCell(scanCell: ICoord2D, delta: ICoord2D, parentCell: PathfindCell, goalCell: PathfindCell, parentZone: number, examinedZones: Uint32Array, numExZones: Ref<number>, crusher: boolean, cellCount: Ref<number>): void {
     if (scanCell.x < this.m_extent.lo.x || scanCell.x > this.m_extent.hi.x || scanCell.y < this.m_extent.lo.y || scanCell.y > this.m_extent.hi.y) {
       return
     }

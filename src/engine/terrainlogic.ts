@@ -1462,9 +1462,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     iLoc.z = 0
 
     // Look for water areas in the polygon triggers
-    for (let pTrig = PolygonTrigger.getFirstPolygonTrigger(); pTrig; pTrig = pTrig.getNext()) {
-      if (!pTrig.isWaterArea()) continue
-
+    for (const pTrig of PolygonTrigger.getWaterAreas()) {
       // See if point is in a water area
       if (pTrig.pointInTrigger(iLoc)) {
         if (fround(pTrig.getPoint(0)!.z) >= waterZ) {

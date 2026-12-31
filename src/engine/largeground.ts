@@ -145,19 +145,70 @@ export class LargeMap {
 }
 
 /** What a tile knows of its gates. Slot s has its 256 numbers from s << 8 on, a cell of a tile is x << 4 | y. */
-interface TileFields {
+class TileFields {
   /** The cell of each gate */
   readonly gate: Uint8Array
-  /** The step that leads from a cell to the gate, HERE or NO_WAY */
-  readonly step: Uint8Array
-  /** What the way from a cell to the gate costs, or FAR */
-  readonly cost: Uint16Array
   /** From gate to gate: to slot s from slot t at s * (number of gates) + t */
   readonly between: Uint16Array
   /** For each gate the first one from which a way inside of the tile leads to it, perhaps itself */
   readonly part: Uint8Array
+  private readonly ground: LargeGround | null
+  private readonly tile: number
+  private m_step: Uint8Array | null = null
+  private m_cost: Uint16Array | null = null
+  /** `like`: the cells and the gates are the same as those of these fields. */
+  constructor(ground: LargeGround | null, tile: number, gate: Uint8Array, like: TileFields | null = null) {
+    this.ground = ground
+    this.tile = tile
+    this.gate = gate
+    this.between = like?.between ?? new Uint16Array(gate.length * gate.length)
+    this.part = like?.part ?? new Uint8Array(gate.length)
+    if (like || gate.length === 0) return
+    const isKept = !ground || ground.keepsFields()
+    if (isKept) this.fill()
+    else {
+      if (passingCost.length < gate.length * TILE_CELLS) {
+        passingStep = new Uint8Array(gate.length * TILE_CELLS)
+        passingCost = new Uint16Array(gate.length * TILE_CELLS)
+      }
+      this.flowInto(passingStep, passingCost)
+    }
+    const cost = isKept ? this.m_cost! : passingCost
+    for (let slot = 0; slot < gate.length; slot++) {
+      for (let from = 0; from < gate.length; from++) this.between[slot * gate.length + from] = cost[slot << 8 | gate[from]!]!
+      while (this.between[slot * gate.length + this.part[slot]!] === FAR) ++this.part[slot]!
+    }
+  }
+  /** The step that leads from a cell to the gate, HERE or NO_WAY */
+  get step(): Uint8Array {
+    if (!this.m_step) this.fill()
+    return this.m_step!
+  }
+  /** What the way from a cell to the gate costs, or FAR */
+  get cost(): Uint16Array {
+    if (!this.m_cost) this.fill()
+    return this.m_cost!
+  }
+  /** The cells of a tile are as they were when its gates were counted: when they change it gets another object. Not while a search has made cells dear (noteUnits). */
+  private fill(): void {
+    this.m_step = new Uint8Array(this.gate.length * TILE_CELLS)
+    this.m_cost = new Uint16Array(this.gate.length * TILE_CELLS)
+    this.flowInto(this.m_step, this.m_cost)
+  }
+  private flowInto(step: Uint8Array, cost: Uint16Array): void {
+    const { gate } = this
+    step.fill(NO_WAY)
+    cost.fill(FAR)
+    this.ground?.pad(this.tile) // An open tile has just been looked at.
+    for (let slot = 0; slot < gate.length; slot++) flow(gate[slot]!, step, cost, slot << 8)
+  }
 }
-const NO_FIELDS: TileFields = { gate: new Uint8Array(0), step: new Uint8Array(0), cost: new Uint16Array(0), between: new Uint16Array(0), part: new Uint8Array(0) }
+/** The fields of a tile that does not keep them */
+let passingStep = new Uint8Array(0)
+let passingCost = new Uint16Array(0)
+/** On a map with more tiles than this only those keep their steps through which somebody has gone: 6,000 bytes for each tile and each kind of mover are a gigabyte on 1,800 by 1,800 cells. */
+const KEPT_TILES = 2500
+const NO_FIELDS = new TileFields(null, 0, new Uint8Array(0))
 let openFields: TileFields | null = null
 
 interface Link {
@@ -536,10 +587,21 @@ export class LargeGround {
     const gate = new Uint8Array(count)
     for (let slot = 0; slot < count; slot++) gate[slot] = this.placeOf(tile, slot)
     // Most tiles have nothing in them and nothing beside them, and are all the same.
-    let isOpen = count === 8 && OPEN_GATES.every((at, slot) => gate[slot] === at)
+    const isOpen = count === 8 && OPEN_GATES.every((at, slot) => gate[slot] === at) && this.pad(tile)
+    if (isOpen && openFields) return openFields
+    const same = this.base?.fields[tile], isSame = same && this.isAsInBase(tile) && same.gate.length === count && same.gate.every((at, slot) => gate[slot] === at)
+    if (isSame && this.keepsFields()) return same
+    const fields = new TileFields(isOpen ? null : this, tile, gate, isSame ? same : null)
+    if (isOpen) openFields = fields
+    return fields
+  }
+  keepsFields(): boolean { return this.map.tileCount <= KEPT_TILES }
+  /** Puts the cells of a tile into `padded`, with a closed border around them. Returns whether all of them are open and none costs more. */
+  pad(tile: number): boolean {
     const { width, height, firstCell } = this.map.tileSheet[tile]!
     const fromX = this.map.tileX[tile]!
     const fromY = this.map.tileY[tile]!
+    let isOpen = true
     padded.fill(0)
     for (let x = 0; x < TILE && fromX + x < width; x++) {
       for (let y = 0; y < TILE && fromY + y < height; y++) {
@@ -548,17 +610,7 @@ export class LargeGround {
         if (cost !== 1) isOpen = false
       }
     }
-    if (isOpen && openFields) return openFields
-    const same = this.base?.fields[tile]
-    if (same && this.isAsInBase(tile) && same.gate.length === count && same.gate.every((at, slot) => gate[slot] === at)) return same
-    const fields: TileFields = { gate, step: new Uint8Array(count * TILE_CELLS).fill(NO_WAY), cost: new Uint16Array(count * TILE_CELLS).fill(FAR), between: new Uint16Array(count * count), part: new Uint8Array(count) }
-    for (let slot = 0; slot < count; slot++) {
-      flow(gate[slot]!, fields, slot << 8)
-      for (let from = 0; from < count; from++) fields.between[slot * count + from] = fields.cost[slot << 8 | gate[from]!]!
-      while (fields.between[slot * count + fields.part[slot]!] === FAR) ++fields.part[slot]!
-    }
-    if (isOpen) openFields = fields
-    return fields
+    return isOpen
   }
   /** Finds out which gates hang together. */
   private connectGates(): void {
@@ -623,7 +675,7 @@ const entryNext = new Int32Array(TILE_CELLS * 8)
 const entryCell = new Int32Array(TILE_CELLS * 8)
 
 /** The ways from all cells of the tile to one of them */
-function flow(gate: number, { step, cost }: TileFields, first: number): void {
+function flow(gate: number, step: Uint8Array, cost: Uint16Array, first: number): void {
   paddedCost.fill(FAR)
   let entries = 0
   let waiting = 0
