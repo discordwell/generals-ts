@@ -4,11 +4,12 @@ import { join } from 'node:path'
 
 interface Result { battle: number; group: string; map: number; sides: number[]; levels: string; last: number; same: number; parts?: { frame: number; cause: string }; stopped?: string }
 
-const BEGIN = '<!-- node judge/battles.ts <results> --table writes from here -->', END = '<!-- to here -->'
+const END = '<!-- to here -->'
 const line = (...cells: (string | number)[]): string => `| ${cells.join(' | ')} |`
 const percent = (part: number, whole: number): string => `${Math.floor(part / whole * 1000) / 10} %`
 
-export function writeTables(all: Result[], groups: Record<string, string>, root: string): void {
+export function writeTables(all: Result[], groups: Record<string, string>, root: string, isGenerals: boolean): void {
+  const call = `node judge/battles.ts <results>${isGenerals ? ' --generals' : ''} --table`, BEGIN = `<!-- ${call} writes from here -->`, page = isGenerals ? 'docs/battles-generals.md' : 'docs/battles.md'
   if (!all.length) throw new Error('there are no results')
   const whole = (r: Result): boolean => !r.parts && !r.stopped
   const sum = (rs: Result[], of: (r: Result) => number): number => rs.reduce((n, r) => n + of(r), 0)
@@ -21,7 +22,7 @@ export function writeTables(all: Result[], groups: Record<string, string>, root:
 
   const readme = join(root, 'README.md')
   const text = readFileSync(readme, 'utf8')
-  const from = text.indexOf(BEGIN), to = text.indexOf(END)
+  const from = text.indexOf(BEGIN), to = text.indexOf(END, from)
   if (from === -1 || to < from) throw new Error('README.md has lost the two marks between which the table stands')
   writeFileSync(readme, `${text.slice(0, from + BEGIN.length)}\n${short}\n${text.slice(to)}`)
 
@@ -29,12 +30,12 @@ export function writeTables(all: Result[], groups: Record<string, string>, root:
   for (const r of all) if (r.parts) causes.set(r.parts.cause, [...causes.get(r.parts.cause) ?? [], r])
   const earliest = (rs: Result[]): Result => rs.reduce((a, b) => a.parts!.frame <= b.parts!.frame ? a : b)
   const STRENGTH: Record<string, string> = { E: 'easy', M: 'medium', H: 'hard' }
-  writeFileSync(join(root, 'docs/battles.md'), `# Battles against the original
+  writeFileSync(join(root, page), `# Battles against the original${isGenerals ? ': the first game' : ''}
 
-Written by \`node judge/battles.ts <results> --table\`. Computer players fight in the reference (\`tools/original\`) and in the port. The random numbers are compared in every frame, and in every
+Written by \`${call}\`. Computer players fight in the reference (\`tools/original\`) and in the port. The random numbers are compared in every frame, and in every
 thirtieth the state of all objects, players, teams and scripts. A battle counts as the same up to the first frame in which one bit differs. \`node judge/battles.ts\` plays any of them again by its number.
 
-Maps are numbered in the order of their names, sides in the order of the game's rules: 0 USA, 1 China, 2 GLA, 3 to 5 the generals of the USA, 6 to 8 those of China, 9 to 11 those of the GLA.
+Maps are numbered in the order of their names, sides in the order of the game's rules: 0 USA, 1 China, 2 GLA${isGenerals ? '' : ', 3 to 5 the generals of the USA, 6 to 8 those of China, 9 to 11 those of the GLA'}.
 "The cause as one frame shows it" is the first random number or field that differs in the first frame that differs. What led to it can lie elsewhere.
 
 ## First differences

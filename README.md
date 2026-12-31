@@ -15,6 +15,11 @@ Computer players fight whole battles in the original C++ and in this port, and t
 | **All** | 152 | 152 | 1,678,000 | 100 % |
 <!-- to here -->
 
+The first game, Generals, is played by the same engine with its own files and rules. [All its battles](docs/battles-generals.md).
+
+<!-- node judge/battles.ts <results> --generals --table writes from here -->
+<!-- to here -->
+
 ## About
 
 It is not made or supported by Electronic Arts. The C++ is under the GPL v3 with additional terms (`LICENSE.md`), and so is this. The game's data is not in this repository. You need a copy of your own.

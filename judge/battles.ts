@@ -5,6 +5,7 @@
  *        [--battles 0-151] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
  *   --coverage <folder> plays the port alone and writes there which lines ran, for judge/coverage.ts
  *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
+ *   --generals with both: the first game, with its folder as --game and the reference built with tools/original/generals.patch
  *
  * A battle is a number: map, sides, strengths and seed follow from it (battleOf). Maps, players and sides have numbers here, since their names belong to the game.
  * The random numbers are compared in each frame, all blocks and objects in each 30th: to write them takes longer than to play. The results are one small file for each
@@ -65,7 +66,7 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
     const n = number - pairs.length - maps.length
     group = 'long'
     mapNumber = small[(n * 5 + 2) % small.length]!
-    sides = [n, (n * 5 + 3) % 12]
+    sides = [n % count, (n * 5 + 3) % count]
     levels = n % 2 ? 'HE' : 'HH'
     last = Math.max(last, 40000)
   } else {
@@ -81,13 +82,13 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
   const slots = sides.map((side, i) => `C${levels[i]},-1,${side + 2},-1,${teams && sides.length > 2 ? i % 2 : -1}`)
   // Eight computer players leave no place for somebody who watches.
   const watched = slots.length < 8
-  return { number, group, mapNumber, sides, levels, last, map: maps[mapNumber]!.name, seed: 1000 + number, end: last + 50, slots: watched ? [WATCHER, ...slots] : slots, local: watched ? 0 : -1, cash, oneSuperweapon }
+  return { number, group, mapNumber, sides, levels, last, map: maps[mapNumber]!.name, seed: 1000 + number, end: last + 50, slots: watched ? [WATCHER, ...slots] : slots, local: watched ? 0 : -1, cash, oneSuperweapon, isGenerals: values.generals }
 }
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-151' }, slice: { type: 'string', default: '1/1' },
   jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, coverage: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
-  table: { type: 'boolean' }, list: { type: 'boolean' },
+  generals: { type: 'boolean', default: false }, table: { type: 'boolean' }, list: { type: 'boolean' },
 } })
 const root = resolve(import.meta.dirname, '..')
 const results = resolve(positionals[0] ?? (() => { throw new Error('which folder of results?') })())
@@ -96,7 +97,7 @@ const allResults = (): Result[] => readdirSync(results).filter(f => /^\d+\.json$
 
 if (values.table) {
   const { writeTables } = await import('./battles-table.ts')
-  writeTables(allResults(), GROUPS, root)
+  writeTables(allResults(), GROUPS, root, values.generals)
 } else {
   await playAll()
 }
@@ -112,7 +113,7 @@ async function playAll(): Promise<void> {
   const port = sources.digest('hex').slice(0, 12)
 
   const { rulesOf } = await import('./battles-rules.ts')
-  const rules: Rules = rulesOf(game)
+  const rules: Rules = rulesOf(game, values.generals)
   const [from, to = from] = values.battles.split('-').map(Number) as [number, number?]
   const [slice, slices] = values.slice.split('/').map(Number) as [number, number]
   const battles = Array.from({ length: to! - from + 1 }, (_, i) => battleOf(from + i, rules, Number(values.last))).filter((_, i) => i % slices === slice - 1)
@@ -158,7 +159,7 @@ async function playAll(): Promise<void> {
     writeFileSync(recording, recordingOf(b))
     const judge = (name: string, last: number, detail?: string) => run(folder, name, dump => [join(root, 'tools/original/play.sh'), [program, libraries, game, recording], {
       GENERALS_JUDGE: dump, GENERALS_JUDGE_LAST: String(last), GENERALS_JUDGE_EVERY: String(every), GENERALS_JUDGE_CLIENT_DRAWS: '1', ...detail && { GENERALS_JUDGE_DETAIL: detail }, ...values.fault && { GENERALS_JUDGE_FAULT: values.fault } }])
-    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), game, recording, '--last', String(last), '--every', String(every), '--client-draws', '--dump', dump,
+    const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), ...values.generals ? ['--generals'] : [], game, recording, '--last', String(last), '--every', String(every), '--client-draws', '--dump', dump,
       ...detail ? ['--detail', detail] : [], ...values['port-fault'] ? ['--fault', values['port-fault']] : []], values.coverage ? { NODE_V8_COVERAGE: join(folder, 'coverage') } : {}])
 
     const key = createHash('sha256').update(reference).update(recordingOf({ ...b, end: 0 })).update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)
