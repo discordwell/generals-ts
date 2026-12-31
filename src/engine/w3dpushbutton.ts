@@ -117,7 +117,7 @@ function drawButtonContents(window: GameWindow, instData: WinInstanceData): void
     if (pData.drawClock) {
       if (pData.drawClock === NORMAL_CLOCK) TheDisplay.drawRectClock(startX, startY, sizeX, sizeY, pData.percentClock, pData.colorClock)
       else if (pData.drawClock === INVERSE_CLOCK) TheDisplay.drawRemainingRectClock(startX, startY, sizeX, sizeY, pData.percentClock, pData.colorClock)
-      pData.drawClock = NO_CLOCK
+      if (!G.TheFramePacer?.m_drawsBetween) pData.drawClock = NO_CLOCK
     }
 
     if (pData.drawBorder && pData.colorBorder !== GAME_COLOR_UNDEFINED) TheDisplay.drawOpenRect(startX - 1, startY - 1, sizeX + 2, sizeY + 2, 1, pData.colorBorder)

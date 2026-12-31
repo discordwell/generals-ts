@@ -2,7 +2,7 @@
  * Invents a recording: people who give orders, whose choices follow from a seed. The port plays the game, and each order is written down in the frame in which it is given, as
  * Recorder.cpp does it. What can be ordered is read from the CommandSets of the game at run time.
  *
- *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 100000] [--pace 0.3] [--wild 0.1]
+ *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1]
  *
  * Slots, with : between them: H for a person, CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
@@ -21,12 +21,12 @@ import { nodeFolder } from './disk.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    seed: { type: 'string', default: '1' }, last: { type: 'string', default: '9000' }, slots: { type: 'string', default: 'H:H' }, money: { type: 'string', default: '100000' },
-    pace: { type: 'string', default: '0.3' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' },
+    seed: { type: 'string', default: '1' }, last: { type: 'string', default: '9000' }, slots: { type: 'string', default: 'H:H' }, money: { type: 'string', default: '1000000' },
+    pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' },
   },
 })
 const [game, out, map] = positionals
-if (!game || !out || !map) throw new Error('usage: node judge/orders.ts <folder of Zero Hour> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 100000] [--pace 0.3] [--wild 0.1] [--leave 0]')
+if (!game || !out || !map) throw new Error('usage: node judge/orders.ts <folder of Zero Hour> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1] [--leave 0]')
 const seed = Number(values.seed), last = Number(values.last), pace = Number(values.pace), wild = Number(values.wild)
 const slots = values.slots.split(':').map(s => s.split(','))
 
@@ -162,6 +162,15 @@ class Person {
     this.leaves = Number(values.leave) ? Math.floor(last * dice.between(0.7, 1)) : Infinity
   }
 
+  /** How far he has come: rank, sciences, upgrades, and how many of what he has. */
+  toString(): string {
+    const owned = new Map<string, number>()
+    for (const o of this.mine) owned.set(o.getTemplate()!.getName(), (owned.get(o.getTemplate()!.getName()) ?? 0) + 1)
+    let upgrades = 0
+    for (let u = G.TheUpgradeCenter!.firstUpgradeTemplate(); u; u = u.friend_getNext()) if (this.player.hasUpgradeComplete(u)) upgrades++
+    return `rank ${this.player.getRankLevel()}, ${this.player.m_sciences.length} sciences, ${upgrades} upgrades, money ${this.player.getMoney()!.countMoney()}, made ${[...this.made].map(([name, n]) => `${name} ${n}`).join(', ')}; has ${[...owned].map(([name, n]) => `${name} ${n}`).join(', ')}`
+  }
+
   frame(world: World): void {
     if (G.TheGameLogic!.getFrame() === this.leaves) order(this.player, T.MSG_SELF_DESTRUCT, flag(this.dice.chance(0.5)))
     if (!this.dice.chance(pace)) return
@@ -176,8 +185,8 @@ class Person {
     if (what < 0.03) this.science()
     else if (what < 0.08) this.shortcut()
     else if (what < 0.1) this.team()
-    else if (what < 0.108) this.beacon()
-    else if (what < 0.11) order(this.player, T.MSG_ENABLE_RETALIATION_MODE, int(this.player.getPlayerIndex()), flag(this.dice.chance(0.5)))
+    else if (what < 0.103) this.beacon()
+    else if (what < 0.104) order(this.player, T.MSG_ENABLE_RETALIATION_MODE, int(this.player.getPlayerIndex()), flag(this.dice.chance(0.5)))
     else this.act()
   }
 
@@ -229,20 +238,23 @@ class Person {
       if (o.isSelectable()) kinds.set(name, [...(kinds.get(name) ?? []), o])
     }
     if (!kinds.size) return
-    const names = [...kinds.keys()]
+    const ofBuildings = [...kinds].filter(([, them]) => them[0]!.isKindOf(KindOfType.KINDOF_STRUCTURE)), ofOthers = [...kinds].filter(([, them]) => !them[0]!.isKindOf(KindOfType.KINDOF_STRUCTURE))
     for (let tries = 0; tries < 3; tries++) {
-      const same = kinds.get(this.dice.one(names))!
+      const some = this.dice.chance(0.4) ? ofBuildings : ofOthers
+      if (!some.length) continue
+      const same = this.dice.one(some)[1]
       const one = this.dice.one(same)
       const ai = one.getAIUpdateInterface()
-      const busy = one.isKindOf(KindOfType.KINDOF_STRUCTURE) ? one.getProductionUpdateInterface()?.firstProduction() != null : ai !== null && !ai.isIdle()
-      if (busy && !this.dice.chance(one.isKindOf(KindOfType.KINDOF_DOZER) ? 0.02 : 0.15)) continue
+      const busy = one.isKindOf(KindOfType.KINDOF_STRUCTURE) ? one.getProductionUpdateInterface()?.firstProduction() != null : ai !== null && (!ai.isIdle() || ai.getDozerAIInterface()?.isAnyTaskPending())
+      if (busy && !this.dice.chance(one.isKindOf(KindOfType.KINDOF_DOZER) ? 0.01 : 0.15)) continue
       let who = [one]
       if (!one.isKindOf(KindOfType.KINDOF_STRUCTURE) && !one.isKindOf(KindOfType.KINDOF_DOZER)) {
         const kind = this.dice.real()
         if (kind < 0.4) who = this.dice.some(same, 1 + this.dice.below(10))
-        else if (kind < 0.5) who = this.dice.some(this.mine.filter(o => o.getAIUpdateInterface() && o.isSelectable() && !o.isKindOf(KindOfType.KINDOF_STRUCTURE)), 1 + this.dice.below(20))
+        else if (kind < 0.5) who = this.dice.some(ofOthers.flatMap(([, them]) => them).filter(o => o.getAIUpdateInterface() && !o.isKindOf(KindOfType.KINDOF_DOZER)), 1 + this.dice.below(20))
+        if (!who.length) continue
       }
-      if (this.command(who)) return
+      if (who.length && this.command(who)) return
     }
   }
 
@@ -263,7 +275,7 @@ class Person {
     }
     const buttons = buttonsOf(one.getCommandSetString())
     if (buttons.length && this.dice.chance(one.isKindOf(KindOfType.KINDOF_STRUCTURE) || one.isKindOf(KindOfType.KINDOF_DOZER) ? 0.9 : 0.45)) {
-      for (const button of this.dice.some(buttons, 6)) if (this.press(button, who)) return true
+      for (const button of this.dice.some(buttons, buttons.length)) if (this.press(button, who)) return true
     }
     return this.click(who)
   }
@@ -291,7 +303,7 @@ class Person {
       case C.GUI_COMMAND_UNIT_BUILD: {
         if (!thing || (!odd && G.TheBuildAssistant!.canMakeUnit(one, thing) !== CanMakeType.CANMAKE_OK)) return false
         const made = this.made.get(thing.getName()) ?? 0
-        if (made > 3 && !dice.chance(3 / made)) return false
+        if (made > 6 && !dice.chance(6 / made)) return false
         this.made.set(thing.getName(), made + 1)
         this.select([one])
         for (let n = dice.chance(0.3) ? 3 : 1; n; n--) order(player, T.MSG_QUEUE_UNIT_CREATE, int(thing.getTemplateID()), int(this.productions++))
@@ -351,6 +363,7 @@ class Person {
         order(player, T.MSG_SELL)
         return true
       case C.GUI_COMMAND_TOGGLE_OVERCHARGE:
+        if (!dice.chance(0.2)) return false
         this.select([one])
         order(player, T.MSG_TOGGLE_OVERCHARGE)
         return true
@@ -596,4 +609,5 @@ try {
 } finally {
   writeFileSync(out, Buffer.concat([start, orders.all(), END(last + 50)]))
   console.log(`${counted} orders until frame ${G.TheGameLogic?.getFrame()}: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name.slice(4)} ${n}`).join(', ')}`)
+  for (const person of people ?? []) console.log(String(person))
 }

@@ -422,6 +422,12 @@ export class Surface implements IDirect3DSurface8 {
     return D3D_OK
   }
   UnlockRect(): HRESULT { return D3D_OK }
+  /** Black, unless somebody has written into it already. */
+  blank(): void {
+    if (this.dirty) return
+    this.bytes()
+    this.touch(0, 0, this.width, this.height)
+  }
   /** The card has everything: a later Lock reads it back, which a picture in blocks does not allow. */
   letGo(): void {
     if (!this.memory || this.dirty) return
@@ -675,6 +681,8 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
       if (this.kind === 3) gl.texStorage3D(target, this.levels, this.how.internal, this.width, this.height, this.depth)
       else gl.texStorage2D(target, this.levels, this.how.internal, this.width, this.height)
       if (this.lod) gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, this.lod)
+      // What is drawn into without having been cleared reads as 1 where its format has no alpha.
+      if (this.usage & D3DUSAGE_RENDERTARGET && !this.surfaces[0]!.info.channels![3][1]) for (const surface of this.surfaces) surface.blank()
     } else gl.bindTexture(target, this.name)
     this.stale = false
     for (const surface of this.surfaces) surface.send(this.how!)

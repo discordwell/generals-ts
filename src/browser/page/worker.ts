@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, RTS, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
-  ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry } from '../../engine/all.ts'
+  ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry, setUnsignedIntInRegistry } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
 import { startDesktop } from '../desktop.ts'
@@ -33,7 +33,7 @@ export interface Start {
   pass?: boolean
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
-  /** Stands still before its first frame, as with a window that is put away. judge/pictures.ts goes on by itself. */
+  /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
   held?: boolean
   /** Pictures a second. Above 30 some come between the frames of the logic. */
   pictures?: number
@@ -97,7 +97,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   startDesktop(link)
   startBink(link)
   if (!DEVELOPMENT) startGameLOD() // A browser of a test draws with the processor, and should show everything.
-  Clock.timeGetTime = () => performance.now() >>> 0
+  Clock.timeGetTime = held ? () => 100000 : () => performance.now() >>> 0
   Clock.QueryPerformanceCounter = () => performance.now()
   Clock.now = () => new Date()
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
@@ -105,11 +105,13 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     playGenerals()
     mountFolder('', filesFolder(generals))
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', languageOf(generals, '.big'))
+    setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Version', (1 << 16) | 8)
   } else {
     mountFolder('', filesFolder(zeroHour))
     mountFolder('C:\\Generals\\', filesFolder(generals))
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
     setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big'))
+    setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)
   }
   await startGDI(isGenerals ? generals : zeroHour)
 
