@@ -23,7 +23,7 @@ import {
   DisabledType, type FieldParse, FindPositionFlags, FindPositionOptions, type FloatUpdate, type FXList, G, GameLogicRandomValue, GameLogicRandomValueReal, HUGE_DAMAGE_AMOUNT, INI,
   type Int, INVALID_ANGLE, KindOfType, type LifetimeUpdate, Matrix3D, MultiIniFieldParse, NAMEKEY, type NameKeyType, type Object, ObjectID, ObjectScriptStatusBit, parseStaticGameLODLevel,
   PATHFIND_CELL_SIZE, PathfindCell_CellType, PathfindLayerEnum, PI, type RadiusDecalUpdate, RadiusDecalTemplate, type Real, REAL_TO_INT, type Ref, ref, SECONDS_PER_LOGICFRAME_REAL, ShadowType,
-  Sin, Sqrt, StaticGameLODLevel, StaticNameKey, stricmp, SubsystemInterface, TheShadowNames, theTypeTable, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, type UnsignedInt, Vector3,
+  Sin, Sqrt, StaticGameLODLevel, StaticNameKey, stricmp, SubsystemInterface, TheShadowNames, theTypeTable, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, toInt, type UnsignedInt, Vector3,
   WeaponLockType, WeaponSlotType, type WeaponTemplate, WWMath,
 } from './all.ts'
 
@@ -216,7 +216,7 @@ class DeliverPayloadNugget extends ObjectCreationNugget {
       const offset = new Coord3D()
       offset.zero()
 
-      const offsetMultiplier = REAL_TO_INT(fround(((formationIndex + 1) >>> 1) * this.m_formationSpacing))
+      const offsetMultiplier = toInt(fround((((formationIndex + 1) / 2) >>> 0) * this.m_formationSpacing))
 
       if (formationIndex % 2) {
         // Formation index is odd -- use the CCW deltas
@@ -683,7 +683,7 @@ class GenericObjectCreationNugget extends ObjectCreationNugget {
     // set its beginning health
     const body = obj.getBodyModule()
     const healthPercent = GameLogicRandomValueReal(this.m_minHealth, this.m_maxHealth)
-    if (body) body.setInitialHealth(REAL_TO_INT(fround(healthPercent * 100)))
+    if (body) body.setInitialHealth(toInt(fround(healthPercent * 100)))
 
     // If they have a SlavedUpdate, then I have to tell them who their daddy is from now on.
     for (const update of obj.getBehaviorModules()) {
