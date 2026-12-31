@@ -2,7 +2,7 @@
 
 import {
   AISkirmishPlayer, BuildListInfo, CanMakeType, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, GUICommandType, KEYNAME, KindOfType, Large, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_COMMANDS_PER_SET, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
-  type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, type Ref, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
+  type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
   ScriptList, Snapshot, StaticNameKey, type TeamPrototype, type ThingTemplate, UpdateSleepTime, WeaponAffectsMaskType, WeaponSlotType, type Xfer, XferMode,
   TheKey_playerFaction, TheKey_playerName, TheKey_teamEnemySightedScript, TheKey_teamAllClearScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript,
   TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, CommandSourceType,
@@ -19,8 +19,6 @@ const STAYS = MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE, KindOfType.KINDOF_DO
 const key_pilotFindVehicle = new StaticNameKey('PilotFindVehicleUpdate')
 
 const SETTLING = 90 * LOGICFRAMES_PER_SECOND
-const Need = { NOTHING: 0, CENTER: 1, GATHERER: 2 } as const
-type Need = (typeof Need)[keyof typeof Need]
 
 /** A computer player in the place of somebody who has gone. He knows what is there already and counts it as built when his scripts ask for it. */
 export class StandInPlayer extends AISkirmishPlayer {
@@ -31,32 +29,32 @@ export class StandInPlayer extends AISkirmishPlayer {
   /** Whether the player could build before. */
   m_couldBuildUnits = true
   m_couldBuildBase = true
-  /** Until then at the latest he only sees to his income. The clock of the scripts stands at 0 meanwhile, as when a game begins, and is put to the time of the game behind it. The first frame does not count: the scripts have not begun yet. */
+  /** Until then at the latest he sees to his income first. */
   m_settles = 0
-
-  /** What he lacks to have an income. */
-  m_need: Need = Need.CENTER
+  /** While he has hardly enough for that he makes nobody, and the clock of the scripts stands at 0, as when a game begins. Then it is put to the time of the game: what a computer would have by now comes all at once. */
+  m_isPoor = true
+  /** What he has begun before the scripts have asked for it. */
+  readonly m_ahead: string[] = []
   /** The frames in which those whom no team wants may be sent again: to help, and against the enemy. */
   m_nextHelp = 0
   m_nextStrike = 0
 
   override update(): void {
     const frame = G.TheGameLogic!.getFrame(), isTurn = frame % (2 * LOGICFRAMES_PER_SECOND) === this.m_player.getPlayerIndex()
-    if (isTurn && frame > this.m_settles - SETTLING && this.m_settles > 0) {
-      this.seeToSupplies()
-      if (this.m_need === Need.NOTHING || frame > this.m_settles) {
-        this.m_need = Need.NOTHING
+    if (isTurn && frame > this.m_settles - SETTLING && this.m_settles > 0) { // Not yet in the first frame: the scripts begin in the next one, and set their clock to 0.
+      const wasPoor = this.m_isPoor, isSettled = this.seeToSupplies() || frame > this.m_settles
+      if (isSettled) {
         this.m_settles = 0
-        windClock(this)
+        this.m_isPoor = false
       }
+      if (wasPoor && !this.m_isPoor) windClock(this)
     }
     super.update()
     if (isTurn) this.leadRest()
   }
 
-  /** Without supplies nothing lasts. Whoever takes over where there is no building for them, or nobody who brings them, sees to that before all else. */
-  private seeToSupplies(): void {
-    this.m_need = Need.NOTHING
+  /** Without supplies nothing lasts. Whoever takes over where there is no building for them, or nobody who brings them, sees to that before all else. Says whether it is there, or cannot be. */
+  private seeToSupplies(): boolean {
     let center: Object | null = null, gatherers = 0
     for (const obj of objectsOf(this.m_player)) {
       if (obj.isKindOf(KindOfType.KINDOF_HARVESTER)) {
@@ -64,24 +62,32 @@ export class StandInPlayer extends AISkirmishPlayer {
         if (truck?.isCurrentlyFerryingSupplies() || truck?.isForcedIntoWantingState()) gatherers++
       } else if (bringsSupplies(obj.getTemplate()!)) center = obj
     }
-    if (center) {
-      if (gatherers === 0 && !center.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) this.m_need = Need.GATHERER
-      return
-    }
-    if (!this.findSupplyCenter(1000)) return
-    let thing = G.TheThingFactory!.firstTemplate()
+    if (center) return gatherers > 0 || center.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) // The first one comes with it.
+    let thing = this.findSupplyCenter(1000) ? G.TheThingFactory!.firstTemplate() : null
     while (thing && !(thing.getDefaultOwningSide() === this.m_player.getSide() && thing.isKindOf(KindOfType.KINDOF_STRUCTURE) && bringsSupplies(thing))) thing = thing.friend_getNextTemplate()
-    if (!thing) return
-    this.m_need = Need.CENTER
-    const isMissing = (info: BuildListInfo): boolean => G.TheGameLogic!.findObjectByID(info.getObjectID()) === null
-    if (!this.find(info => info.getTemplateName() === thing.getName() && isMissing(info))) super.buildBySupplies(10000, thing.getName())
-    const first = this.m_player.canBuild(thing) ? this.find(info => info.getTemplateName() === thing.getName() && isMissing(info))
-      : this.find(info => G.TheThingFactory!.findTemplate(info.getTemplateName())?.isKindOf(KindOfType.KINDOF_FS_POWER) === true && isMissing(info)) // The only thing that a building for supplies asks for.
-    if (!first) return
-    first.markPriorityBuild()
+    if (!thing) return true
+    this.m_isPoor = this.m_player.getMoney().countMoney() < thing.calcCostToBuild(this.m_player) + 2000
+    const name = thing.getName(), isMissing = (info: BuildListInfo): boolean => G.TheGameLogic!.findObjectByID(info.getObjectID()) === null
+    let first: BuildListInfo | null
+    if (this.m_player.canBuild(thing)) {
+      first = this.find(info => info.getTemplateName() === name && info.isPriorityBuild() && isMissing(info))
+      if (!first) {
+        super.buildBySupplies(10000, name) // It comes to the head of the list.
+        this.m_ahead.push(name)
+      }
+    } else { // Power is the only thing that a building for supplies asks for.
+      const isPower = (info: BuildListInfo): boolean => isMissing(info) && G.TheThingFactory!.findTemplate(info.getTemplateName())?.isKindOf(KindOfType.KINDOF_FS_POWER) === true
+      first = this.find(info => isPower(info) && info.isPriorityBuild()) ?? this.find(isPower)
+      if (first && !first.isPriorityBuild()) {
+        first.markPriorityBuild()
+        this.m_ahead.push(first.getTemplateName())
+      }
+    }
+    if (!first) return false
     this.takeOut(first)
     first.setNextBuildList(this.m_player.m_pBuildList)
     this.m_player.m_pBuildList = first
+    return false
   }
   private find(is: (info: BuildListInfo) => boolean): BuildListInfo | null {
     for (let info = this.m_player.getBuildList(); info; info = info.getNext()) if (is(info)) return info
@@ -94,8 +100,8 @@ export class StandInPlayer extends AISkirmishPlayer {
     info.setNextBuildList(null)
   }
   override doTeamBuilding(): void {
-    if (this.m_need === Need.NOTHING) super.doTeamBuilding()
-    else if (this.m_need === Need.GATHERER && G.TheGameLogic!.getFrame() % LOGICFRAMES_PER_SECOND === 0) this.queueSupplyTruck()
+    if (!this.m_isPoor) super.doTeamBuilding()
+    else if (G.TheGameLogic!.getFrame() % LOGICFRAMES_PER_SECOND === 0) this.queueSupplyTruck()
   }
 
   /**
@@ -147,7 +153,7 @@ export class StandInPlayer extends AISkirmishPlayer {
         }
       }
     }
-    if (own < against && this.m_need === Need.NOTHING) this.trainAnybody()
+    if (own < against && !this.m_isPoor) this.trainAnybody()
     if (attacker) {
       if (frame < this.m_nextHelp) return
       this.m_nextHelp = frame + 10 * LOGICFRAMES_PER_SECOND
@@ -178,6 +184,8 @@ export class StandInPlayer extends AISkirmishPlayer {
 
   /** One more of these is there than the scripts have asked for. */
   private hasMore(thingName: string): boolean {
+    const ahead = this.m_ahead.indexOf(thingName)
+    if (ahead >= 0) return this.m_ahead.splice(ahead, 1).length > 0
     const plan = G.TheThingFactory!.findTemplate(thingName)
     if (plan?.isKindOf(KindOfType.KINDOF_FS_POWER) && !this.m_player.getEnergy().hasSufficientPower()) return false
     const more = this.find(info => info.getTemplateName() === thingName && !info.isPriorityBuild() && G.TheGameLogic!.findObjectByID(info.getObjectID()) !== null)
@@ -242,7 +250,14 @@ export class StandInPlayer extends AISkirmishPlayer {
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildUnits'))
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildBase'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_settles'))
-    xfer.xferInt(refTo(this as StandInPlayer, 'm_need') as Ref<number>)
+    xfer.xferBool(refTo(this as StandInPlayer, 'm_isPoor'))
+    const count = ref(this.m_ahead.length)
+    xfer.xferInt(count)
+    for (let i = 0; i < count.value; i++) {
+      const name = ref(this.m_ahead[i] ?? '')
+      xfer.xferAsciiString(name)
+      this.m_ahead[i] = name.value
+    }
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextHelp'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextStrike'))
   }
