@@ -946,11 +946,17 @@ export class Object extends Thing implements Snapshot {
     if (this.m_isDrawableBehind) this.bringDrawable()
     return this.m_drawable
   }
-  /** In a large battle: the object has moved, and its drawable follows when somebody asks for it, or at the end of the frame. */
+  // In a large battle: the object has moved, and its drawable follows when somebody asks for it, or at the end of the frame. Then also those follow who ride on it.
   private m_isDrawableBehind = false
-  bringDrawable(): void {
+  private m_areRidersBehind = false
+  private bringDrawable(): void {
     if (this.m_isDrawableBehind && this.m_drawable) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
     this.m_isDrawableBehind = false
+  }
+  bringWhatFollows(): void {
+    this.bringDrawable()
+    if (this.m_areRidersBehind) this.getContain()?.containReactToTransformChange()
+    this.m_areRidersBehind = false
   }
   getProducerID(): ObjectID { return this.m_producerID }
   setProducer(obj: Object | null): void { this.m_producerID = obj ? obj.getID() : ObjectID.INVALID_ID }
@@ -3771,7 +3777,7 @@ export class Object extends Thing implements Snapshot {
       if (!Large.on) this.m_drawable.setTransformMatrix(this.getTransformMatrix())
       else if (!this.m_isDrawableBehind) {
         this.m_isDrawableBehind = true
-        G.TheGameLogic!.m_drawablesBehind.push(this)
+        G.TheGameLogic!.m_movedObjects.push(this)
       }
     }
 
@@ -3781,7 +3787,14 @@ export class Object extends Thing implements Snapshot {
     if (posDiff || angDiff) {
       if (this.m_partitionData) this.m_partitionData.makeDirty(true)
 
-      if (this.getContain()) this.getContain()!.containReactToTransformChange()
+      const contain = this.getContain()
+      if (contain) {
+        if (!Large.on) contain.containReactToTransformChange()
+        else if (!this.m_areRidersBehind) {
+          this.m_areRidersBehind = true
+          G.TheGameLogic!.m_movedObjects.push(this)
+        }
+      }
     }
 
     if (posDiff) {

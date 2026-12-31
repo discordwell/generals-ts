@@ -45,6 +45,7 @@ export class SleepyUpdate {
   declare readonly m_phase: SleepyUpdatePhase
   /** An absolute frame, not a count of frames, with the phase in its two lowest bits. Here it has a sign, so that "forever" is a small number to the engine, too. */
   m_nextCallFrameAndPhase = 0
+  /** Its number in GameLogic.m_sleepyUpdates */
   m_indexInLogic = -1
 
   constructor(module: UpdateModule) {
