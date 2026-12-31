@@ -93,7 +93,7 @@ export class WindowLayoutInfo {
   updateNameString = ''
   shutdownNameString = ''
   /** list of top-level windows in the layout */
-  windows: GameWindow[] = []
+  windows: (GameWindow | null)[] = []
 }
 
 export const GameWindowManagerFile = {
