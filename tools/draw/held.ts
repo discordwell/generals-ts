@@ -96,7 +96,8 @@ async function look(what: string): Promise<void> {
   writeFileSync(join(values.out, `${number}-difference.png`), writePng({ width, height, rgb: difference }))
   const part = (count: number): string => `${((300 * count) / a.length).toFixed(2)} %`
   const sums = await both<string>(`Engine.G.TheGameLogic.getFrame() + ' ' + (Engine.G.TheGameLogic.getCRC(1) >>> 0).toString(16)`)
-  console.log(`${number}, ${what}: a point differs by ${((3 * sum) / a.length).toFixed(2)} of 255 on average, by more than 2 in ${part(some)}, by more than 32 in ${part(much)}; frame and checksum ${sums[0] === sums[1] ? `${sums[0]} in both` : `DIFFER: ${sums.join(' / ')}`}`)
+  const chance = await both<number>('Engine.RandomValue.theGameClientSeed[0]')
+  console.log(`${number}, ${what}: a point differs by ${((3 * sum) / a.length).toFixed(2)} of 255 on average, by more than 2 in ${part(some)}, by more than 32 in ${part(much)}; frame and checksum ${sums[0] === sums[1] ? `${sums[0]} in both` : `DIFFER: ${sums.join(' / ')}`}${chance[0] === chance[1] ? '' : ', random numbers of the client differ'}`)
 }
 
 try {
@@ -111,12 +112,13 @@ try {
   await rounds(20)
   // The random numbers of the client as if both had begun alike: loading takes some more in one page than in the other.
   await both(`{ const { G } = Engine; (${orderMany})(Engine, many); let x = 0, y = 0; for (const unit of many.units) { x += unit.x; y += unit.y }
-    G.TheTacticalView.lookAt(new Engine.Coord3D(x / many.units.length, y / many.units.length, 0)); globalThis.farthest = G.TheTacticalView.getZoom(); Engine.RandomValue.theGameClientSeed.forEach((_, i, all) => void (all[i] = 1000 + i)); ${values.do ?? ''} }`)
+    G.TheTacticalView.lookAt(new Engine.Coord3D(x / many.units.length, y / many.units.length, 0)); globalThis.farthest = G.TheTacticalView.getHeightAboveGround(); G.TheTacticalView.setZoomLimited(false); Engine.RandomValue.theGameClientSeed.forEach((_, i, all) => void (all[i] = 1000 + i)); ${values.do ?? ''} }`)
   for (const stop of values.stops.split(',').map(Number)) {
     await rounds(stop)
     for (const zoom of values.zoom.split(',').map(Number)) {
-      await both(`Engine.G.TheTacticalView.setZoom(farthest * ${zoom})`)
-      await rounds(6)
+      // The camera takes a second to get there.
+      await both(`Engine.G.TheTacticalView.setHeightAboveGround(farthest * ${zoom})`)
+      await rounds(30)
       await look(`${stop} frames on, from ${zoom}`)
     }
   }

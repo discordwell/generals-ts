@@ -25,7 +25,7 @@
 // lower-case names.
 
 import {
-  D3D8, AABoxClass, type Bool, D3D_OK, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_TEX1, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT,
+  D3D8, AABoxClass, type Bool, Crate, D3D_OK, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_TEX1, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT,
   D3DPT_TRIANGLELIST, D3DTS_WORLD, D3DUSAGE_DYNAMIC, D3DUSAGE_WRITEONLY, type DrawableInfo, DX8Wrapper, FAILED, G, type IDirect3DIndexBuffer8,
   type IDirect3DVertexBuffer8, type Int, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, Matrix3D, Matrix4x4, MAX_SHADOW_LIGHTS, PathfindLayerEnum, ProjectedShadowManager, type Real,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, RefCountClass, type RenderInfoClass, type RenderObjClass, ShaderClass, Shadow, type Shadow_ShadowTypeInfo, ShadowType,
@@ -462,7 +462,7 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     let lastShadowType: number = ShadowType.SHADOW_NONE
 
     for (let shadow = list; shadow; shadow = shadow.m_next) {
-      if (!shadow.m_isEnabled || shadow.m_isInvisibleEnabled) continue
+      if (!shadow.m_isEnabled || shadow.m_isInvisibleEnabled || (shadow.m_isInCrate && Crate.has(shadow.m_robj!))) continue
       const texture = shadow.m_shadowTexture[0]!
       if (texture !== lastShadowDecalTexture || shadow.m_type !== lastShadowType) {
         this.flushDecals(lastShadowDecalTexture, lastShadowType) // switched to a new texture, need to render polys using last texture.
@@ -665,6 +665,8 @@ export class W3DProjectedShadow extends Shadow {
   /** texture coordinate offset so not centered at object origin. */
   m_decalOffsetU: Real = 0
   m_decalOffsetV: Real = 0
+  /** The crate lays it onto the ground when it draws the object: src/browser/rows.ts */
+  m_isInCrate = false
 
   constructor() {
     super()

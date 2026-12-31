@@ -2,7 +2,7 @@
 
 import {
   type AABoxClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, KindOfType, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref, type RenderObjClass, type Rows, type RTS3DScene,
-  type SegmentedLineClass, ShaderClass, type SnowManager, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
+  MAP_XY_FACTOR, PathfindLayerEnum, type SegmentedLineClass, ShaderClass, ShadowType, type SnowManager, shroudStatusOf, Stage, StealthLookType, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, type W3DProjectedShadow, W3DVolumetricShadow, WW3D,
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -96,12 +96,13 @@ export class CrateRows implements Rows {
     const status = shroudStatusOf(robj, info, draw, player)
     if (!robj.Peek_Scene()) return null
     const tint = draw.getTintColor(), selection = draw.getSelectionColor()
-    const { Own_Shadow } = robj, shadow = Own_Shadow instanceof W3DVolumetricShadow && Own_Shadow.m_isEnabled && !Own_Shadow.m_isInvisibleEnabled ? Own_Shadow : null
+    const shadow = robj.Own_Shadow, volume = shadow instanceof W3DVolumetricShadow ? shadow : null
+    const casts = shadow !== null && shadow.m_isEnabled && !shadow.m_isInvisibleEnabled && (volume !== null || takesSpot(shadow as W3DProjectedShadow, draw))
     return {
-      set: draw.isKindOf(KindOfType.KINDOF_INFANTRY) ? SET.INFANTRY : SET.MAP, 
-      marks: (shadow ? MARK.CASTS : 0) | (status > ObjectShroudStatus.OBJECTSHROUD_CLEAR ? MARK.SHROUDED : 0) | (draw.getReceivesDynamicLights() ? MARK.LIT : 0), opacity: draw.getEffectiveOpacity(),
+      set: draw.isKindOf(KindOfType.KINDOF_INFANTRY) ? SET.INFANTRY : SET.MAP,
+      marks: (casts ? MARK.CASTS : 0) | (status > ObjectShroudStatus.OBJECTSHROUD_CLEAR ? MARK.SHROUDED : 0) | (draw.getReceivesDynamicLights() ? MARK.LIT : 0), opacity: draw.getEffectiveOpacity(),
       tint: [(tint?.X ?? 0) + (selection?.X ?? 0), (tint?.Y ?? 0) + (selection?.Y ?? 0), (tint?.Z ?? 0) + (selection?.Z ?? 0)], glow: draw.getSecondMaterialPassOpacity(),
-      reach: shadow?.getReach() ?? 0, sun: shadow?.getShadowLengthScale() ?? 0,
+      reach: casts ? volume?.getReach() ?? 0 : 0, sun: volume?.getShadowLengthScale() ?? 0,
     }
   }
 
@@ -151,6 +152,15 @@ export class CrateRows implements Rows {
     for (const texture of fresh) texture.Release_Ref()
     return isOne
   }
+}
+
+/** The crate lays the dark spot below a soldier onto the ground, but not onto a bridge, and it reaches over 5 cells at most (`SPOT_ACROSS` of shader.rs). */
+function takesSpot(spot: W3DProjectedShadow, draw: Drawable): boolean {
+  const { m_decalSizeX: long, m_decalSizeY: wide, m_decalOffsetU: along, m_decalOffsetV: across } = spot
+  const reach = Math.hypot(long, wide) / 2 + Math.hypot(long * along, wide * across)
+  spot.m_isInCrate = G.TheWritableGlobalData!.m_useShadowDecals && draw.getTemplate()!.getShadowType() === ShadowType.SHADOW_DECAL && reach <= 2 * MAP_XY_FACTOR &&
+    (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) === PathfindLayerEnum.LAYER_GROUND
+  return spot.m_isInCrate
 }
 
 /** It is loaded now, if it was not. */

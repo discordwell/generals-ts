@@ -540,9 +540,13 @@ impl Scene {
             if !std::mem::replace(&mut is_ready, true) {
                 gl::use_program(program.number);
                 gl::bind_vertex_array(self.spot_array);
-                gl::enable_vertex_attrib_array(8);
-                gl::vertex_attrib_divisor(8, 1);
                 gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+                // Nobody reads the first one, but without it Firefox does extra work for each call.
+                for index in [0, 8] {
+                    gl::enable_vertex_attrib_array(index);
+                    gl::vertex_attrib_divisor(index, 1);
+                    gl::vertex_attrib_i_pointer(index, 4, gl::UNSIGNED_INT, size_of::<Instance>() as u32, 0);
+                }
                 for (unit, texture) in [(shader::CORNERS, ground.corners), (shader::CELLS, ground.cells)] {
                     gl::active_texture(gl::TEXTURE0 + unit);
                     gl::bind_texture(gl::TEXTURE_2D, texture);
