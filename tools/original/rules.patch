@@ -1,5 +1,5 @@
 diff --git a/Core/GameEngine/Include/Common/FileSystem.h b/Core/GameEngine/Include/Common/FileSystem.h
-index 6492524..07a6919 100644
+index 649252485..07a691934 100644
 --- a/Core/GameEngine/Include/Common/FileSystem.h
 +++ b/Core/GameEngine/Include/Common/FileSystem.h
 @@ -97,9 +97,8 @@ typedef UnsignedByte FileInstance;
@@ -14,7 +14,7 @@ index 6492524..07a6919 100644
  #ifdef LOAD_TEST_ASSETS
  	#define ROAD_DIRECTORY		"../TestArt/TestRoad/"
 diff --git a/Core/GameEngine/Include/GameLogic/Damage.h b/Core/GameEngine/Include/GameLogic/Damage.h
-index eea786f..f749239 100644
+index eea786ff9..f74923976 100644
 --- a/Core/GameEngine/Include/GameLogic/Damage.h
 +++ b/Core/GameEngine/Include/GameLogic/Damage.h
 @@ -158,6 +158,8 @@ inline void SET_ALL_DAMAGE_TYPE_BITS(DamageTypeFlags& m)
@@ -27,7 +27,7 @@ index eea786f..f749239 100644
  
  //-------------------------------------------------------------------------------------------------
 diff --git a/Core/GameEngine/Source/Common/MessageStream.cpp b/Core/GameEngine/Source/Common/MessageStream.cpp
-index c9f9de3..10ec25b 100644
+index c9f9de32e..10ec25be6 100644
 --- a/Core/GameEngine/Source/Common/MessageStream.cpp
 +++ b/Core/GameEngine/Source/Common/MessageStream.cpp
 @@ -1124,6 +1124,8 @@ void MessageStream::propagateMessages()
@@ -40,7 +40,7 @@ index c9f9de3..10ec25b 100644
  	{
  	case GameMessage::MSG_DESTROY_SELECTED_GROUP:
 diff --git a/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp b/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp
-index de362fe..04330d4 100644
+index de362fede..04330d415 100644
 --- a/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp
 +++ b/Core/GameEngine/Source/Common/System/BIGFileSystem.cpp
 @@ -100,6 +100,8 @@ static const char* kBaseGeneralsAssetIniKey = "GeneralsAssetPath";
@@ -53,7 +53,7 @@ index de362fe..04330d4 100644
  	const char* lastSlash = strrchr(raw, '/');
  	const char* lastBackslash = strrchr(raw, '\\');
 diff --git a/Core/GameEngine/Source/Common/System/Radar.cpp b/Core/GameEngine/Source/Common/System/Radar.cpp
-index 157bd79..44fea4c 100644
+index 157bd796d..44fea4c58 100644
 --- a/Core/GameEngine/Source/Common/System/Radar.cpp
 +++ b/Core/GameEngine/Source/Common/System/Radar.cpp
 @@ -1187,14 +1187,11 @@ Bool Radar::tryEvent( RadarEventType event, const Coord3D *pos )
@@ -77,7 +77,7 @@ index 157bd79..44fea4c 100644
  			if( isClose )
  			{
 diff --git a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp b/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
-index e5e359e..fd2a391 100644
+index e5e359ef3..fd2a39162 100644
 --- a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
 +++ b/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
 @@ -668,6 +668,10 @@ void PathfindCell::removeFromOpenList( PathfindOpenList &list )
@@ -92,7 +92,7 @@ index e5e359e..fd2a391 100644
  		count++;
  		PathfindCell *cur = list.m_heap[i].cell;
 diff --git a/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp b/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp
-index 3607bd9..35c0460 100644
+index 3607bd947..35c046060 100644
 --- a/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp
 +++ b/Core/GameEngine/Source/GameLogic/Map/SidesList.cpp
 @@ -443,23 +443,13 @@ static Bool ParsePlayersDataChunk(DataChunkInput &file, DataChunkInfo *info, voi
@@ -122,7 +122,7 @@ index 3607bd9..35c0460 100644
  	}
  	DEBUG_ASSERTCRASH(file.atEndOfChunk(), ("Unexpected data left over."));
 diff --git a/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp b/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp
-index 5aa4a8a..51c64b7 100644
+index 5aa4a8a31..51c64b7d7 100644
 --- a/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp
 +++ b/Core/GameEngine/Source/GameLogic/Map/TerrainLogic.cpp
 @@ -2740,7 +2740,7 @@ void TerrainLogic::flattenTerrain(Object *obj)
@@ -180,7 +180,7 @@ index 5aa4a8a..51c64b7 100644
  	Real deltaX, deltaY;
  
 diff --git a/Core/GameEngine/Source/GameLogic/System/Damage.cpp b/Core/GameEngine/Source/GameLogic/System/Damage.cpp
-index 8c8ab5f..78df0fb 100644
+index 8c8ab5f61..78df0fb6e 100644
 --- a/Core/GameEngine/Source/GameLogic/System/Damage.cpp
 +++ b/Core/GameEngine/Source/GameLogic/System/Damage.cpp
 @@ -90,6 +90,7 @@ static_assert(ARRAY_SIZE(DamageTypeFlags::s_bitNameList) == DamageTypeFlags::Num
@@ -192,7 +192,7 @@ index 8c8ab5f..78df0fb 100644
  // ------------------------------------------------------------------------------------------------
  /** Xfer method
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp b/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp
-index 8ce0510..c5593b6 100644
+index 8ce051089..c5593b6a1 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp
 @@ -78,7 +78,6 @@ static FunctionLexicon::TableEntry gameWinDrawTable [] =
@@ -203,8 +203,58 @@ index 8ce0510..c5593b6 100644
  	{ NAMEKEY_INVALID, "W3DMainMenuMapBorder",                (void*)W3DMainMenuMapBorder },
  	{ NAMEKEY_INVALID, "W3DMainMenuButtonDropShadowDraw",     (void*)W3DMainMenuButtonDropShadowDraw },
  	{ NAMEKEY_INVALID, "W3DMainMenuRandomTextDraw",           (void*)W3DMainMenuRandomTextDraw },
+diff --git a/Core/GeneralsX/CompatLib/Include/string_compat.h b/Core/GeneralsX/CompatLib/Include/string_compat.h
+index bc974e81d..9b7767766 100644
+--- a/Core/GeneralsX/CompatLib/Include/string_compat.h
++++ b/Core/GeneralsX/CompatLib/Include/string_compat.h
+@@ -23,7 +23,19 @@ char* _strupr(char* str);
+ 
+ #define lstrcat strcat
+ #define lstrcpy strcpy
+-#define lstrcpyn strncpy
++#ifndef GENERALS_TS_LSTRCPYN
++#define GENERALS_TS_LSTRCPYN
++/* generals-ts: copies at most n-1 characters and always ends the string, as the function of Windows does. strncpy does neither. */
++static inline char *generals_ts_lstrcpyn(char *to, const char *from, int n)
++{
++	if (n <= 0) return to;
++	int i = 0;
++	for (; i < n - 1 && from[i]; ++i) to[i] = from[i];
++	to[i] = 0;
++	return to;
++}
++#endif
++#define lstrcpyn generals_ts_lstrcpyn
+ #define lstrcmpi strcasecmp
+ #define lstrlen strlen
+ #define _stricmp strcasecmp
+diff --git a/Core/Libraries/Source/WWVegas/WWLib/osdep.h b/Core/Libraries/Source/WWVegas/WWLib/osdep.h
+index 1bef68ba2..75990b6fe 100644
+--- a/Core/Libraries/Source/WWVegas/WWLib/osdep.h
++++ b/Core/Libraries/Source/WWVegas/WWLib/osdep.h
+@@ -22,7 +22,19 @@ typedef wchar_t WCHAR;
+ #define _snprintf snprintf
+ #define _strdup strdup      // GeneralsX @build BenderAI 10/02/2026 - String duplication
+ #define lstrcpy strcpy      // GeneralsX @build BenderAI 10/02/2026 - String copy
+-#define lstrcpyn strncpy    // GeneralsX @build BenderAI 10/02/2026 - String copy with length
++#ifndef GENERALS_TS_LSTRCPYN
++#define GENERALS_TS_LSTRCPYN
++/* generals-ts: copies at most n-1 characters and always ends the string, as the function of Windows does. strncpy does neither. */
++static inline char *generals_ts_lstrcpyn(char *to, const char *from, int n)
++{
++	if (n <= 0) return to;
++	int i = 0;
++	for (; i < n - 1 && from[i]; ++i) to[i] = from[i];
++	to[i] = 0;
++	return to;
++}
++#endif
++#define lstrcpyn generals_ts_lstrcpyn
+ #define lstrcat strcat      // GeneralsX @build BenderAI 10/02/2026 - String concatenation
+ 
+ // GeneralsX @TheSuperHackers @build BenderAI 11/02/2026 Only define strupr/strrev if not already provided by compat headers
 diff --git a/Core/Libraries/Source/WWVegas/WWMath/wwmath.h b/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
-index 4b12cbe..f459e1e 100644
+index 4b12cbea8..f459e1ea9 100644
 --- a/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
 +++ b/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
 @@ -1077,7 +1077,7 @@ WWINLINE float WWMath::Normalize_Angle(float angle)
@@ -226,7 +276,7 @@ index 4b12cbe..f459e1e 100644
  #else
  	return dividend / divisor;
 diff --git a/GeneralsMD/Code/GameEngine/Include/Common/Energy.h b/GeneralsMD/Code/GameEngine/Include/Common/Energy.h
-index 91737c6..f03bfc7 100644
+index 91737c69d..f03bfc741 100644
 --- a/GeneralsMD/Code/GameEngine/Include/Common/Energy.h
 +++ b/GeneralsMD/Code/GameEngine/Include/Common/Energy.h
 @@ -70,7 +70,7 @@ public:
@@ -239,7 +289,7 @@ index 91737c6..f03bfc7 100644
  	}
  
 diff --git a/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h b/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h
-index 269b4c4..c6fa21f 100644
+index 269b4c4c5..c6fa21f07 100644
 --- a/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h
 +++ b/GeneralsMD/Code/GameEngine/Include/Common/Recorder.h
 @@ -68,7 +68,7 @@ public:
@@ -252,7 +302,7 @@ index 269b4c4..c6fa21f 100644
  
  	void setLocalSlotNum(Int slotNum) { m_localSlotNum = slotNum; }
 diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h
-index 4d059a6..a2ddef7 100644
+index 4d059a647..a2ddef7cb 100644
 --- a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h
 +++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/FireWeaponWhenDamagedBehavior.h
 @@ -64,7 +64,7 @@ public:
@@ -265,7 +315,7 @@ index 4d059a6..a2ddef7 100644
  	}
  
 diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h
-index 47aeefa..b964283 100644
+index 47aeefa8d..b96428329 100644
 --- a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h
 +++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/OverlordContain.h
 @@ -75,10 +75,6 @@ public:
@@ -295,7 +345,7 @@ index 47aeefa..b964283 100644
  	virtual Bool isValidContainerFor(const Object* obj, Bool checkCapacity) const override;
  	// GeneralsX @bugfix UnicodeApocalypse 12/09/2026 Redirects containment checks to the loaded portable.
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
-index 973e44a..43ed102 100644
+index 973e44aaf..43ed102ee 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
 @@ -885,6 +885,8 @@ void GameEngine::init()
@@ -308,7 +358,7 @@ index 973e44a..43ed102 100644
  
  	HideControlBar();
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp
-index 7015b24..ad87337 100644
+index 7015b24c4..ad8733793 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/ActionManager.cpp
 @@ -1443,12 +1443,7 @@ Bool ActionManager::canSnipeVehicle( const Object *obj, const Object *objectToSn
@@ -326,7 +376,7 @@ index 7015b24..ad87337 100644
  		return TRUE;
  	}
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
-index a991885..b2b23a2 100644
+index a9918855d..b2b23a252 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
 @@ -795,8 +795,6 @@ void Player::initFromDict(const Dict* d)
@@ -371,7 +421,7 @@ index a991885..b2b23a2 100644
  		if (TheControlBar )
  		{
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-index 8548b86..b3847d2 100644
+index ad2f96c4b..4562d37fe 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
 @@ -459,7 +459,7 @@ void RecorderClass::updatePlayback() {
@@ -384,7 +434,7 @@ index 8548b86..b3847d2 100644
  		m_file->close();
  		m_file = nullptr;
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp b/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp
-index f80ae57..2db591e 100644
+index f80ae57b3..2db591ec5 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/System/BuildAssistant.cpp
 @@ -693,6 +693,19 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
@@ -436,7 +486,7 @@ index f80ae57..2db591e 100644
  			if (checkMyExit && ThePartitionManager->geomCollidesWithGeom(them->getPosition(), hisBounds, them->getOrientation(),
  				&myExitPos, myGeom, angle)) {
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp b/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp
-index 9817eaf..4507921 100644
+index 9817eaf01..450792136 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/System/FunctionLexicon.cpp
 @@ -160,7 +160,6 @@ static FunctionLexicon::TableEntry gameWinSystemTable[] =
@@ -480,7 +530,7 @@ index 9817eaf..4507921 100644
  	{ NAMEKEY_INVALID, nullptr,                             nullptr }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp
-index 27029a0..0db08d2 100644
+index 27029a0df..0db08d23c 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/Thing/ThingFactory.cpp
 @@ -243,7 +243,7 @@ void ThingFactory::reset()
@@ -493,7 +543,7 @@ index 27029a0..0db08d2 100644
  
  //-------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
-index ff6b59c..9e693ae 100644
+index ff6b59cf3..9e693aef0 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
 @@ -219,7 +219,9 @@ static void restartMissionMenu()
@@ -529,7 +579,7 @@ index ff6b59c..9e693ae 100644
  	//TheTransitionHandler->remove("QuitFull"); //KRISMORNESS ADD
  	//quitMenuLayout = nullptr; //KRISMORNESS ADD
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp
-index 8f7df51..ac348b9 100644
+index 8f7df51e8..ac348b9d8 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GameClient.cpp
 @@ -479,8 +479,7 @@ void GameClient::reset()
@@ -543,7 +593,7 @@ index 8f7df51..ac348b9 100644
  }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
-index 42cdaae..43a21fd 100644
+index 42cdaae04..43a21fd59 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/System/CampaignManager.cpp
 @@ -424,7 +424,9 @@ void CampaignManager::xfer( Xfer *xfer )
@@ -558,7 +608,7 @@ index 42cdaae..43a21fd 100644
  	xfer->xferVersion( &version, currentVersion );
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
-index e385ac1..79d4bc9 100644
+index e385ac1c6..79d4bc9df 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AIPlayer.cpp
 @@ -3534,7 +3534,8 @@ void AIPlayer::xfer( Xfer *xfer )
@@ -581,7 +631,7 @@ index e385ac1..79d4bc9 100644
  	xfer->xferVersion( &version, currentVersion );
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp
-index 975d3e2..32aaa52 100644
+index 975d3e2d1..32aaa5246 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/AISkirmishPlayer.cpp
 @@ -1212,7 +1212,7 @@ void AISkirmishPlayer::xfer( Xfer *xfer )
@@ -594,7 +644,7 @@ index 975d3e2..32aaa52 100644
  	xfer->xferVersion( &version, currentVersion );
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp
-index fa1afbf..6d3b20e 100644
+index fa1afbf3d..6d3b20e1d 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/AutoHealBehavior.cpp
 @@ -95,6 +95,9 @@ AutoHealBehavior::AutoHealBehavior( Thing *thing, const ModuleData* moduleData )
@@ -619,7 +669,7 @@ index fa1afbf..6d3b20e 100644
  
  	if( d->m_affectsWholePlayer )
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
-index 97648bb..f994147 100644
+index 97648bb72..f99414733 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/DumbProjectileBehavior.cpp
 @@ -447,7 +447,7 @@ Bool DumbProjectileBehavior::calcFlightPath(Bool recalcNumSegments)
@@ -643,7 +693,7 @@ index 97648bb..f994147 100644
  
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp
-index 121d9ee..5584527 100644
+index 121d9ee75..5584527b3 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/FlightDeckBehavior.cpp
 @@ -586,8 +586,7 @@ void FlightDeckBehavior::releaseSpace(ObjectID id)
@@ -657,7 +707,7 @@ index 121d9ee..5584527 100644
  	}
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp
-index cd917b4..f3cc8aa 100644
+index cd917b4a2..f3cc8aae0 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/GrantStealthBehavior.cpp
 @@ -96,6 +96,9 @@ GrantStealthBehavior::GrantStealthBehavior( Thing *thing, const ModuleData* modu
@@ -682,7 +732,7 @@ index cd917b4..f3cc8aa 100644
  	// setup scan filters
  	PartitionFilterRelationship relationship( self, PartitionFilterRelationship::ALLOW_ALLIES );
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
-index ddcebf7..8965cd1 100644
+index ddcebf776..8965cd1a4 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/OverchargeBehavior.cpp
 @@ -322,7 +322,7 @@ void OverchargeBehavior::loadPostProcess()
@@ -695,7 +745,7 @@ index ddcebf7..8965cd1 100644
  			player->addPowerBonus(obj);
  		}
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
-index 8e5c38b..f667ac3 100644
+index 8e5c38baf..f667ac318 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp
 @@ -409,7 +409,7 @@ void ParkingPlaceBehavior::calcPPInfo( ObjectID id, PPInfo *info )
@@ -724,7 +774,7 @@ index 8e5c38b..f667ac3 100644
  	}
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp
-index 3beaa24..bd6b89c 100644
+index 3beaa247d..bd6b89cae 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Collide/CrateCollide/ConvertToHijackedVehicleCrateCollide.cpp
 @@ -175,7 +175,9 @@ Bool ConvertToHijackedVehicleCrateCollide::executeCrateBehavior( Object *other )
@@ -739,7 +789,7 @@ index 3beaa24..bd6b89c 100644
  
  	AudioEventRTS hijackEvent( "HijackDriver", obj->getID() );
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp
-index 42173c7..4408f16 100644
+index 42173c721..4408f16f8 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OpenContain.cpp
 @@ -1555,19 +1555,24 @@ void OpenContain::processDamageToContained(Real percentDamage)
@@ -792,7 +842,7 @@ index 42173c7..4408f16 100644
  		// remove this object from the world if we need to
  		if( isEnclosingContainerFor( obj ) )
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp
-index b49c372..aa69c35 100644
+index b49c37209..aa69c3594 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Contain/OverlordContain.cpp
 @@ -108,88 +108,8 @@ void OverlordContain::onObjectCreated()
@@ -887,7 +937,7 @@ index b49c372..aa69c35 100644
  //-------------------------------------------------------------------------------------------------
  // ------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp
-index 2e6d031..ce3964f 100644
+index 2e6d0316e..ce3964f9f 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Create/GrantUpgradeCreate.cpp
 @@ -82,14 +82,7 @@ GrantUpgradeCreate::~GrantUpgradeCreate()
@@ -907,7 +957,7 @@ index 2e6d031..ce3964f 100644
  	ObjectStatusMaskType currentStatus = getObject()->getStatusBits();
  	if( exemptStatus.test( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp
-index ce57bd0..33dde27 100644
+index ce57bd0a2..33dde27c6 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp
 @@ -363,7 +363,8 @@ void TransitionDamageFX::onBodyDamageStateChange( const DamageInfo* damageInfo,
@@ -930,7 +980,7 @@ index ce57bd0..33dde27 100644
  				}
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp
-index ce85a63..2ec7f53 100644
+index ce85a632d..2ec7f533d 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/GhostObject.cpp
 @@ -131,7 +131,9 @@ GhostObjectManager::GhostObjectManager()
@@ -956,7 +1006,7 @@ index ce85a63..2ec7f53 100644
  
  // ------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
-index 0cdf0dc..08115aa 100644
+index 0cdf0dcaa..08115aa78 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
 @@ -4219,6 +4219,20 @@ void Object::xfer( Xfer *xfer )
@@ -1014,7 +1064,7 @@ index 0cdf0dc..08115aa 100644
  				{
  					CommandOption commandOptions = (CommandOption)(commandButton->getOptions() | COMMAND_FIRED_BY_SCRIPT);
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
-index 3af4102..9303149 100644
+index 3af410221..93031494c 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
 @@ -1833,10 +1833,8 @@ void PartitionData::doCircleFill(
@@ -1040,7 +1090,7 @@ index 3af4102..9303149 100644
  				bitField[(curY + 1) * m_cellCountX + curX] = true;
  				cellQ.push(&m_cells[(curY + 1) * m_cellCountX + curX]);
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
-index 2a96a9c..811a3e4 100644
+index 2a96a9c11..811a3e4a7 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/SpecialPower/SpecialPowerModule.cpp
 @@ -776,6 +776,9 @@ void SpecialPowerModule::doSpecialPowerAtObject( Object *obj, UnsignedInt comman
@@ -1054,7 +1104,7 @@ index 2a96a9c..811a3e4 100644
  	}
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
-index a1708d2..f51c3e5 100644
+index a1708d20a..f51c3e536 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate.cpp
 @@ -4769,6 +4769,20 @@ Bool AIUpdateInterface::hasFanaticism() const
@@ -1108,7 +1158,7 @@ index a1708d2..f51c3e5 100644
  }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
-index e8556a5..6261dca 100644
+index e8556a5d2..6261dcaf2 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
 @@ -65,10 +65,8 @@ void AssistedTargetingUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
@@ -1168,7 +1218,7 @@ index e8556a5..6261dca 100644
  	UpdateModule::loadPostProcess();
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
-index 99561c7..6228da5 100644
+index 99561c705..6228da540 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
 @@ -622,7 +622,7 @@ void DockUpdate::xfer( Xfer *xfer )
@@ -1194,7 +1244,7 @@ index 99561c7..6228da5 100644
  }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
-index c3f51b6..45b5730 100644
+index c3f51b693..45b5730dd 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
 @@ -233,7 +233,7 @@ void FlammableUpdate::doAflameDamage()
@@ -1207,7 +1257,7 @@ index c3f51b6..45b5730 100644
  	info.in.m_deathType = DEATH_BURNED;
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
-index e0be10a..47494da 100644
+index e0be10a55..47494da29 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp
 @@ -477,10 +477,10 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
@@ -1287,7 +1337,7 @@ index e0be10a..47494da 100644
  
  	if( data->m_particleBeamLaserName.isNotEmpty() )
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
-index 3d6bff1..b2ef64a 100644
+index 3d6bff1fd..b2ef64a68 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/PowerPlantUpgrade.cpp
 @@ -172,7 +172,7 @@ void PowerPlantUpgrade::loadPostProcess()
@@ -1300,7 +1350,7 @@ index 3d6bff1..b2ef64a 100644
  			player->addPowerBonus(obj);
  		}
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp
-index 010f5ba..7d0dd54 100644
+index 010f5ba43..7d0dd545f 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Upgrade/ReplaceObjectUpgrade.cpp
 @@ -73,8 +73,6 @@ void ReplaceObjectUpgrade::upgradeImplementation()
@@ -1350,7 +1400,7 @@ index 010f5ba..7d0dd54 100644
  }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
-index 1510d5e..0cebf5b 100644
+index 1510d5eea..0cebf5bfb 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Weapon.cpp
 @@ -922,7 +922,11 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
@@ -1367,7 +1417,7 @@ index 1510d5e..0cebf5b 100644
  			!isPlayFXWhenStealthed()													// and not a weapon marked to playwhenstealthed
  			)
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
-index 05a1619..5e2dce1 100644
+index 05a1619ff..5e2dce176 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/WeaponSet.cpp
 @@ -240,9 +240,7 @@ void WeaponSet::xfer( Xfer *xfer )
@@ -1382,7 +1432,7 @@ index 05a1619..5e2dce1 100644
  			if (m_curWeaponTemplateSet == nullptr)
  				throw INI_INVALID_DATA;
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp
-index 48c5431..cfdae32 100644
+index 48c54311b..cfdae329f 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptActions.cpp
 @@ -832,6 +832,14 @@ void ScriptActions::doOversizeTheTerrain(Int amount)
@@ -1431,7 +1481,7 @@ index 48c5431..cfdae32 100644
  }
  //-------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
-index ab34ddf..13e8f4d 100644
+index ab34ddf75..13e8f4dae 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
 @@ -213,15 +213,16 @@ void VictoryConditions::update()
@@ -1503,7 +1553,7 @@ index ab34ddf..13e8f4d 100644
  
  //-------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index db14cbe..1658f28 100644
+index db14cbe79..1658f28fa 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 @@ -833,8 +833,7 @@ static void populateRandomSideAndColor( GameInfo *game )
@@ -1630,7 +1680,7 @@ index db14cbe..1658f28 100644
  	}
  
 diff --git a/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp b/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp
-index 9bf3d62..e644779 100644
+index 9bf3d62ce..e6447790f 100644
 --- a/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp
 +++ b/GeneralsMD/Code/Libraries/Source/WWVegas/WW3D2/animobj.cpp
 @@ -663,7 +663,7 @@ float Animatable3DObjClass::Compute_Current_Frame(float *newDirection) const
