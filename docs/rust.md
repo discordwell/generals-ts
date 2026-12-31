@@ -26,10 +26,25 @@ To measure, set `FAST=1` and keep what is measured in a function that is called 
 ## WebAssembly
 
 The targets are `wasm32-wasip1` and, for several threads, `wasm32-wasip1-threads`: Rust's standard library comes built for both, so `println!`, `Instant` and `std::thread` work, and one program runs in all ways. What the library asks for
-is a table of nine functions, `src/rust/system.ts`. `src/rust/program.ts` loads a program. Its threads are workers that wait before it begins (`helper.ts`, `thread.ts`), since a worker that waits for its threads can start none.
+is a table of nine functions, `src/rust/system.ts`. `src/rust/program.ts` loads a program. Its threads are workers that wait before it begins (`helper.ts`, `thread.ts`, `waiting.ts`), since a worker that waits for its threads can start none.
 
 A page may share memory between workers only when it is alone in its process: with HTTPS or on the machine itself, and with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Elsewhere the
-program for one thread runs, with the same results. SIMD is of the fixed kind, which every browser since 2023 has. One without it plays the engine in TypeScript.
+program for one thread runs, with the same results. SIMD is of the fixed kind, which every browser since 2023 has. In one without it the engine in TypeScript plays.
+
+There is no wasm-bindgen: what page and engine say to each other are a few functions that both sides write down by hand, and nothing has to be generated or fit by its version.
+
+## In the page
+
+`?rust` in the address of the page chooses this engine, and `src/browser/page/engine.ts` is the only place of the page that knows of two. `&threads=4` says on how many threads. Both engines run in a worker, and both workers have the same
+letters with the page: `src/browser/page/worker.ts` for the one in TypeScript, `src/rust/page.ts` for this one.
+
+- `rust/engine` is the whole of it. `exports.rs` has the functions that the page calls: `start`, `hear` for a letter, `picture` for each picture of the screen. `page.rs` has those that the engine calls, from any thread: `say` for a
+  letter, and the player's folders. What stands in a letter from the page are lines NAME=VALUE, and in one to it JSON, or bytes where `src/rust/page.ts` says so.
+- The picture is drawn on the thread that the page calls. The logic has one of its own beside it (`threads::Beside`), and `threads::Threads` works for the logic. With one thread the same code does one after the other.
+- A panic ends the game as an error of the other engine does: its words and the names of the functions stand in what the page shows.
+
+The page is built with what lies in `build/rust` (`rust/x wasm engine`). Without Rust it is built with the branch `engine-built`, which holds nothing but the two built programs of one commit of main, and which git fetches with the rest:
+`FAST=1 rust/x wasm engine && node tools/rust.ts publish` puts a new one there. Without that either, the page has the engine in TypeScript alone.
 
 ## Crates
 

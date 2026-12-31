@@ -10,6 +10,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
+use std::time::SystemTime;
 use std::{env, fs};
 
 /// Another number makes everything anew.
@@ -89,9 +90,12 @@ fn main() {
     let lists: Vec<String> = fs::read_to_string(&from).unwrap_or_default().split("\n\n").filter(|list| !list.is_empty()).map(str::to_string).collect();
     for list in &lists {
         let Some(key) = full_key(&places, &base, list) else { continue };
-        if let Ok(made) = fs::read(places.file(&key, "made"))
+        let file = places.file(&key, "made");
+        if let Ok(made) = fs::read(&file)
             && bring_back(&places, out, &made).is_some()
         {
+            // rust/x throws out what nobody has used for some days.
+            let _ = fs::File::options().append(true).open(&file).and_then(|file| file.set_modified(SystemTime::now()));
             note("taken", name);
             exit(0);
         }

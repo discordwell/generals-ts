@@ -1,4 +1,5 @@
-//! A field of units whose models are made here, drawn by a card that only counts.
+//! A field of units whose models are made here, drawn by a card that only counts: there is none in WebAssembly.
+#![cfg(not(target_family = "wasm"))]
 
 use draw::format::{self, Control, TURN, Unit};
 use draw::gl;
