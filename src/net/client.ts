@@ -46,8 +46,9 @@ const TICK = 30
 /** Milliseconds between two packets that only confirm: on a line that loses packets, where the relay repeats what is not confirmed, and on another. */
 const CONFIRMS = 60
 const RARE_CONFIRMS = 200
-/** Milliseconds in which this thread hears what has come while it was busy. */
+/** Milliseconds in which this thread hears what has come while it was busy. Behind more of work than LONG that may last until it has worked once more. */
 const HEARS = 10
+const LONG = 20
 /** So long nobody has called: this thread has stood still, as in Firefox, which collects the garbage of a worker all at once every five seconds. */
 const STUCK = 40
 const PINGS = 1000
@@ -124,6 +125,8 @@ export class Client implements Line {
   /** Since when this thread runs frames, if it does. A packet that is heard behind them may have come at any moment since then. */
   private busyFrom: number = 0
   private isBusy = false
+  private workFrom: number = 0
+  private wasLong = false
   private freeAt: number = -Infinity
   private calledAt: number = 0
   private readonly whenFree: (then: () => void) => void
@@ -228,12 +231,14 @@ export class Client implements Line {
   private busy(from: number): void {
     if (this.isBusy) return
     this.isBusy = true
-    this.busyFrom = from
+    if (!this.wasLong || from - this.freeAt > HEARS) this.busyFrom = from
+    this.workFrom = from
     this.whenFree(() => this.whenFree(this.free)) // Twice, since what has come is not always heard in its order.
   }
   private readonly free = (): void => {
     this.isBusy = false
     this.freeAt = this.now()
+    this.wasLong = this.freeAt - this.workFrom > LONG
   }
   send(order: Uint8Array): void {
     const now = this.now()

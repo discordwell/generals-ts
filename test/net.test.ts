@@ -728,3 +728,40 @@ test('a vote that is cast while the own line is gone does not count: when both l
   assert.deepEqual([stood, held, seats.slice(0, 2).map(({ isLetGo, without }) => [isLetGo, without])], [[true, true], null, [[false, []], [false, []]]])
   assert.ok(table.frame() > frame + 100 && table.frame(1) > frame + 100)
 })
+
+test("what holds up a player's own thread is no uneven line, though what came meanwhile is heard behind more work only", () => {
+  const world = new World(1)
+  const relay = new Relay(world.bytes)
+  runRelay(world, relay)
+  let busyUntil = 0
+  /** What the thread tells itself comes before what has come from outside, as in Firefox. */
+  const whenFree = (then: () => void): void => world.at(busyUntil, then)
+  const connect: Client['options']['connect'] = events => line(world, relay, { roundTrip: 60, loss: 0, sockets: 3 })({
+    ...events,
+    packet(bytes) {
+      const hear = (): void => world.now < busyUntil ? world.at(busyUntil + 3, hear) : events.packet(bytes)
+      hear()
+    },
+  })
+  const client = new Client({ connect, code: '', token: world.bytes(16), name: 'a', now: () => world.now, whenFree, life: 1 })
+  const work = (time: number): void => {
+    if (!client.setup) client.step()
+    else for (let due = client.due(world.now, 100); due > 0; --due) {
+      const frame = client.progress.ran + 1
+      client.take(frame)
+      client.ran(frame, null)
+    }
+    busyUntil = world.now + time
+  }
+  for (let i = 0; i < 60 * 40; ++i) {
+    if (i === 60) client.tell({ kind: 'start' })
+    if (i === 120) client.loaded(100)
+    const isStill = i > 300 && i % 180 === 0
+    world.runTo(Math.max(world.now + 1000 / 60, busyUntil))
+    if (isStill) world.runTo(busyUntil = world.now + 200) // The garbage is collected.
+    work(isStill ? 60 : 4)
+    world.runTo(busyUntil)
+    if (isStill) work(8)
+  }
+  assert.ok(client['pace'].cushion < 20, `a cushion of ${client['pace'].cushion} ms`)
+})
