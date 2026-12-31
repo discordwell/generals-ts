@@ -16,96 +16,175 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/UpdateModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: UpdateModule.cpp and UpdateModule.h.
 
-import { BehaviorModule, BehaviorModuleData, Coord3D, DamageInfo, DisabledMaskType, ExitDoorType, INI, ModuleData, MultiIniFieldParse, Object, ObjectID, ParticleSystemTemplate, type Ref, SleepyUpdatePhase, Thing, ThingTemplate, UpdateSleepTime, WeaponSlotType, WeaponTemplate, Xfer, untranslated } from './all.ts'
+import {
+  BehaviorModule, BehaviorModuleData, type Coord3D, DISABLEDMASK_NONE, type DamageInfo, type DisabledMaskType, type ExitDoorType, FOREVER, G, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse,
+  type Object, type ObjectID, type ParticleSystemTemplate, type Ref, SleepyUpdatePhase, type Thing, type ThingTemplate, UPDATE_SLEEP, UpdateSleepTime, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref, refTo,
+} from './all.ts'
 
-export class UpdateModuleInterface {
-  update(): UpdateSleepTime { return untranslated('UpdateModuleInterface::update = 0') }
-  getDisabledTypesToProcess(): DisabledMaskType { return untranslated('UpdateModuleInterface::getDisabledTypesToProcess = 0') }
+export abstract class UpdateModuleInterface {
+  abstract update(): UpdateSleepTime
+  abstract getDisabledTypesToProcess(): DisabledMaskType
 }
 
 export class UpdateModuleData extends BehaviorModuleData {
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('UpdateModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    BehaviorModuleData.buildFieldParse(p)
+  }
 }
 
-export class UpdateModule extends BehaviorModule implements UpdateModuleInterface {
-  m_nextCallFrameAndPhase: number = 0
-  m_indexInLogic: number = 0
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof BehaviorModule>)); untranslated('UpdateModule::UpdateModule') }
-  override destroy(): void { return untranslated('UpdateModule::~UpdateModule') }
-  override crc(xfer: Xfer | null): void { return untranslated('UpdateModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('UpdateModule::xfer') }
-  override loadPostProcess(): void { return untranslated('UpdateModule::loadPostProcess') }
-  getUpdateModuleData(): UpdateModuleData | null { return untranslated('UpdateModule::getUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('UpdateModule::friend_newModuleData') }
-  setWakeFrame(obj: Object | null, wakeDelay: UpdateSleepTime): void { return untranslated('UpdateModule::setWakeFrame') }
-  getWakeFrame(): UpdateSleepTime { return untranslated('UpdateModule::getWakeFrame') }
-  getUpdatePhase(): SleepyUpdatePhase { return untranslated('UpdateModule::getUpdatePhase') }
-  frameToSleepTime(frame1: number, frame2?: number, frame3?: number, frame4?: number): UpdateSleepTime { return untranslated('UpdateModule::frameToSleepTime') }
-  static override getInterfaceMask(): number { return untranslated('UpdateModule::getInterfaceMask') }
-  override getUpdate(): UpdateModuleInterface | null { return untranslated('UpdateModule::getUpdate') }
-  update(): UpdateSleepTime { return untranslated('UpdateModule::update = 0') }
-  getDisabledTypesToProcess(): DisabledMaskType { return untranslated('UpdateModule::getDisabledTypesToProcess') }
-  friend_getPriority(): number { return untranslated('UpdateModule::friend_getPriority') }
-  friend_getNextCallFrame(): number { return untranslated('UpdateModule::friend_getNextCallFrame') }
-  friend_getNextCallPhase(): SleepyUpdatePhase { return untranslated('UpdateModule::friend_getNextCallPhase') }
-  friend_setNextCallFrame(frame: number): void { return untranslated('UpdateModule::friend_setNextCallFrame') }
-  friend_getIndexInLogic(): number { return untranslated('UpdateModule::friend_getIndexInLogic') }
-  friend_setIndexInLogic(i: number): void { return untranslated('UpdateModule::friend_setIndexInLogic') }
-  friend_getObject(): Object | null { return untranslated('UpdateModule::friend_getObject') }
+export abstract class UpdateModule extends BehaviorModule implements UpdateModuleInterface {
+  /** An absolute frame, not a count of frames, with the phase in its two lowest bits. */
+  m_nextCallFrameAndPhase = 0
+  m_indexInLogic = -1
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+  override destroy(): void {
+    super.destroy()
+  }
+
+  getUpdateModuleData(): UpdateModuleData {
+    return this.getModuleData() as UpdateModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new UpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, UpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_UPDATE }
+  override getUpdate(): UpdateModuleInterface | null { return this }
+
+  abstract update(): UpdateSleepTime
+  /** Nobody may change the mask that this gives. */
+  getDisabledTypesToProcess(): DisabledMaskType { return DISABLEDMASK_NONE }
+
+  /** Nearly nobody should redefine this. */
+  getUpdatePhase(): SleepyUpdatePhase { return SleepyUpdatePhase.PHASE_NORMAL }
+
+  // For use only by the scheduler in GameLogic.
+  friend_getPriority(): number { return this.m_nextCallFrameAndPhase }
+  friend_getNextCallFrame(): number { return this.m_nextCallFrameAndPhase >>> 2 }
+  friend_getNextCallPhase(): SleepyUpdatePhase { return (this.m_nextCallFrameAndPhase & 3) as SleepyUpdatePhase }
+  friend_setNextCallFrame(frame: number): void {
+    // anything greater than "forever" is still "forever"
+    if (frame > UpdateSleepTime.UPDATE_SLEEP_FOREVER) frame = UpdateSleepTime.UPDATE_SLEEP_FOREVER
+    this.m_nextCallFrameAndPhase = ((frame << 2) | this.getUpdatePhase()) >>> 0
+  }
+  friend_getIndexInLogic(): number { return this.m_indexInLogic }
+  friend_setIndexInLogic(i: number): void { this.m_indexInLogic = i }
+  friend_getObject(): Object | null { return this.getObject() }
+
+  frameToSleepTime(frame1: number, frame2 = FOREVER, frame3 = FOREVER, frame4 = FOREVER): UpdateSleepTime {
+    if (frame1 > frame2) frame1 = frame2
+    if (frame1 > frame3) frame1 = frame3
+    if (frame1 > frame4) frame1 = frame4
+    const now = G.TheGameLogic!.getFrame()
+    if (frame1 > now) return UPDATE_SLEEP(frame1 - now)
+    else return UpdateSleepTime.UPDATE_SLEEP_NONE // also for a frame in the past
+  }
+
+  getWakeFrame(): UpdateSleepTime {
+    const now = G.TheGameLogic!.getFrame()
+    const nextCallFrame = this.m_nextCallFrameAndPhase >>> 2
+    if (nextCallFrame > now) return UPDATE_SLEEP(nextCallFrame - now)
+    else return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  /** Modules should only wake themselves up. */
+  setWakeFrame(obj: Object | null, wakeDelay: UpdateSleepTime): void {
+    const now = G.TheGameLogic!.getFrame()
+    G.TheGameLogic!.friend_awakenUpdateModule(obj, this, (now + wakeDelay) >>> 0)
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferUnsignedInt(refTo(this, 'm_nextCallFrameAndPhase'))
+
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      // ensure the phase matches.
+      this.m_nextCallFrameAndPhase = ((this.m_nextCallFrameAndPhase & ~3) | this.getUpdatePhase()) >>> 0
+    }
+
+    // m_indexInLogic is not saved -- it's restored by GameLogic when it has loaded.
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) this.m_indexInLogic = -1
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 
-export class SlavedUpdateInterface {
-  getSlaverID(): ObjectID { return untranslated('SlavedUpdateInterface::getSlaverID = 0') }
-  onEnslave(slaver: Object | null): void { return untranslated('SlavedUpdateInterface::onEnslave = 0') }
-  onSlaverDie(info: DamageInfo | null): void { return untranslated('SlavedUpdateInterface::onSlaverDie = 0') }
-  onSlaverDamage(info: DamageInfo | null): void { return untranslated('SlavedUpdateInterface::onSlaverDamage = 0') }
-  isSelfTasking(): boolean { return untranslated('SlavedUpdateInterface::isSelfTasking = 0') }
+export abstract class SlavedUpdateInterface {
+  abstract getSlaverID(): ObjectID
+  abstract onEnslave(slaver: Object | null): void
+  abstract onSlaverDie(info: DamageInfo | null): void
+  abstract onSlaverDamage(info: DamageInfo | null): void
+  abstract isSelfTasking(): boolean
 }
 
-export class ProjectileUpdateInterface {
-  projectileLaunchAtObjectOrPosition(victim: Object | null, victimPos: Coord3D | null, launcher: Object | null, wslot: WeaponSlotType, specificBarrelToUse: number, detWeap: WeaponTemplate | null, exhaustSysOverride: ParticleSystemTemplate | null): void { return untranslated('ProjectileUpdateInterface::projectileLaunchAtObjectOrPosition = 0') }
-  projectileFireAtObjectOrPosition(victim: Object | null, victimPos: Coord3D | null, detWeap: WeaponTemplate | null, exhaustSysOverride: ParticleSystemTemplate | null): void { return untranslated('ProjectileUpdateInterface::projectileFireAtObjectOrPosition = 0') }
-  projectileIsArmed(): boolean { return untranslated('ProjectileUpdateInterface::projectileIsArmed = 0') }
-  projectileGetLauncherID(): ObjectID { return untranslated('ProjectileUpdateInterface::projectileGetLauncherID = 0') }
-  projectileHandleCollision(other: Object | null): boolean { return untranslated('ProjectileUpdateInterface::projectileHandleCollision = 0') }
-  setFramesTillCountermeasureDiversionOccurs(frames: number): void { return untranslated('ProjectileUpdateInterface::setFramesTillCountermeasureDiversionOccurs = 0') }
-  projectileNowJammed(): void { return untranslated('ProjectileUpdateInterface::projectileNowJammed = 0') }
+export abstract class ProjectileUpdateInterface {
+  abstract projectileLaunchAtObjectOrPosition(victim: Object | null, victimPos: Coord3D | null, launcher: Object | null, wslot: WeaponSlotType, specificBarrelToUse: number, detWeap: WeaponTemplate | null, exhaustSysOverride: ParticleSystemTemplate | null): void
+  abstract projectileFireAtObjectOrPosition(victim: Object | null, victimPos: Coord3D | null, detWeap: WeaponTemplate | null, exhaustSysOverride: ParticleSystemTemplate | null): void
+  abstract projectileIsArmed(): boolean
+  abstract projectileGetLauncherID(): ObjectID
+  abstract projectileHandleCollision(other: Object | null): boolean
+  abstract setFramesTillCountermeasureDiversionOccurs(frames: number): void
+  abstract projectileNowJammed(): void
 }
 
-export class DockUpdateInterface {
-  isClearToApproach(docker: Object | null): boolean { return untranslated('DockUpdateInterface::isClearToApproach = 0') }
-  reserveApproachPosition(docker: Object | null, position: Coord3D | null, index: Ref<number> | null): boolean { return untranslated('DockUpdateInterface::reserveApproachPosition = 0') }
-  advanceApproachPosition(docker: Object | null, position: Coord3D | null, index: Ref<number> | null): boolean { return untranslated('DockUpdateInterface::advanceApproachPosition = 0') }
-  isClearToEnter(docker: Object | null): boolean { return untranslated('DockUpdateInterface::isClearToEnter = 0') }
-  isClearToAdvance(docker: Object | null, dockerIndex: number): boolean { return untranslated('DockUpdateInterface::isClearToAdvance = 0') }
-  getEnterPosition(docker: Object | null, position: Coord3D | null): void { return untranslated('DockUpdateInterface::getEnterPosition = 0') }
-  getDockPosition(docker: Object | null, position: Coord3D | null): void { return untranslated('DockUpdateInterface::getDockPosition = 0') }
-  getExitPosition(docker: Object | null, position: Coord3D | null): void { return untranslated('DockUpdateInterface::getExitPosition = 0') }
-  onApproachReached(docker: Object | null): void { return untranslated('DockUpdateInterface::onApproachReached = 0') }
-  onEnterReached(docker: Object | null): void { return untranslated('DockUpdateInterface::onEnterReached = 0') }
-  onDockReached(docker: Object | null): void { return untranslated('DockUpdateInterface::onDockReached = 0') }
-  onExitReached(docker: Object | null): void { return untranslated('DockUpdateInterface::onExitReached = 0') }
-  action(docker: Object | null, drone?: Object | null): boolean { return untranslated('DockUpdateInterface::action = 0') }
-  cancelDock(docker: Object | null): void { return untranslated('DockUpdateInterface::cancelDock = 0') }
-  isDockOpen(): boolean { return untranslated('DockUpdateInterface::isDockOpen = 0') }
-  setDockOpen(open: boolean): void { return untranslated('DockUpdateInterface::setDockOpen = 0') }
-  setDockCrippled(setting: boolean): void { return untranslated('DockUpdateInterface::setDockCrippled = 0') }
-  isAllowPassthroughType(): boolean { return untranslated('DockUpdateInterface::isAllowPassthroughType = 0') }
-  isRallyPointAfterDockType(): boolean { return untranslated('DockUpdateInterface::isRallyPointAfterDockType = 0') }
+export abstract class DockUpdateInterface {
+  abstract isClearToApproach(docker: Object | null): boolean
+  abstract reserveApproachPosition(docker: Object | null, position: Coord3D | null, index: Ref<number> | null): boolean
+  abstract advanceApproachPosition(docker: Object | null, position: Coord3D | null, index: Ref<number> | null): boolean
+  abstract isClearToEnter(docker: Object | null): boolean
+  abstract isClearToAdvance(docker: Object | null, dockerIndex: number): boolean
+  abstract getEnterPosition(docker: Object | null, position: Coord3D | null): void
+  abstract getDockPosition(docker: Object | null, position: Coord3D | null): void
+  abstract getExitPosition(docker: Object | null, position: Coord3D | null): void
+  abstract onApproachReached(docker: Object | null): void
+  abstract onEnterReached(docker: Object | null): void
+  abstract onDockReached(docker: Object | null): void
+  abstract onExitReached(docker: Object | null): void
+  abstract action(docker: Object | null, drone?: Object | null): boolean
+  abstract cancelDock(docker: Object | null): void
+  abstract isDockOpen(): boolean
+  abstract setDockOpen(open: boolean): void
+  abstract setDockCrippled(setting: boolean): void
+  abstract isAllowPassthroughType(): boolean
+  abstract isRallyPointAfterDockType(): boolean
 }
 
-export class ExitInterface {
-  isExitBusy(): boolean { return untranslated('ExitInterface::isExitBusy = 0') }
-  reserveDoorForExit(objType: ThingTemplate | null, specificObject: Object | null): ExitDoorType { return untranslated('ExitInterface::reserveDoorForExit = 0') }
-  exitObjectViaDoor(newObj: Object | null, exitDoor: ExitDoorType): void { return untranslated('ExitInterface::exitObjectViaDoor = 0') }
-  exitObjectByBudding(newObj: Object | null, budHost: Object | null): void { return untranslated('ExitInterface::exitObjectByBudding = 0') }
-  unreserveDoorForExit(exitDoor: ExitDoorType): void { return untranslated('ExitInterface::unreserveDoorForExit = 0') }
-  exitObjectInAHurry(newObj: Object | null): void { return untranslated('ExitInterface::exitObjectInAHurry') }
-  setRallyPoint(pos: Coord3D | null): void { return untranslated('ExitInterface::setRallyPoint = 0') }
-  getRallyPoint(): Coord3D | null { return untranslated('ExitInterface::getRallyPoint = 0') }
-  useSpawnRallyPoint(): boolean { return untranslated('ExitInterface::useSpawnRallyPoint') }
-  getNaturalRallyPoint(rallyPoint: Coord3D, offset?: boolean): boolean { return untranslated('ExitInterface::getNaturalRallyPoint') }
-  getExitPosition(exitPosition: Coord3D): boolean { return untranslated('ExitInterface::getExitPosition') }
+/** Modules that let units out of themselves, for whatever reason. */
+export abstract class ExitInterface {
+  abstract isExitBusy(): boolean
+  abstract reserveDoorForExit(objType: ThingTemplate | null, specificObject: Object | null): ExitDoorType
+  abstract exitObjectViaDoor(newObj: Object | null, exitDoor: ExitDoorType): void
+  abstract exitObjectByBudding(newObj: Object | null, budHost: Object | null): void
+  abstract unreserveDoorForExit(exitDoor: ExitDoorType): void
+  /** Special call for objects exiting a tunnel network, does NOT change the ai state. */
+  exitObjectInAHurry(_newObj: Object | null): void {}
+  abstract setRallyPoint(pos: Coord3D | null): void
+  abstract getRallyPoint(): Coord3D | null
+  useSpawnRallyPoint(): boolean { return false }
+  getNaturalRallyPoint(rallyPoint: Coord3D, _offset = true): boolean {
+    rallyPoint.zero()
+    return false
+  }
+  getExitPosition(exitPosition: Coord3D): boolean {
+    exitPosition.zero()
+    return false
+  }
 }

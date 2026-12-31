@@ -34,7 +34,7 @@ export class SpecialPowerUpdateInterface {
   isPowerCurrentlyInUse(command?: CommandButton | null): boolean { return untranslated('SpecialPowerUpdateInterface::isPowerCurrentlyInUse = 0') }
 }
 
-export class SpecialPowerUpdateModule extends UpdateModule implements SpecialPowerUpdateInterface {
+export abstract class SpecialPowerUpdateModule extends UpdateModule implements SpecialPowerUpdateInterface {
   constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('SpecialPowerUpdateModule::SpecialPowerUpdateModule') }
   override destroy(): void { return untranslated('SpecialPowerUpdateModule::~SpecialPowerUpdateModule') }
   override crc(xfer: Xfer | null): void { return untranslated('SpecialPowerUpdateModule::crc') }
