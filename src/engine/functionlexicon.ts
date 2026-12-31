@@ -17,7 +17,7 @@
 */
 
 // Translated to TypeScript and changed: FunctionLexicon.h and FunctionLexicon.cpp.
-// The callbacks of the menus for network play are null. Their names stay, since each takes a number of TheNameKeyGenerator.
+// The callbacks of the menus for network play and of the window for East Asian input are null. Their names stay, since each takes a number of TheNameKeyGenerator.
 
 import {
   BeaconWindowInput, ChallengeMenuInit, ChallengeMenuInput, ChallengeMenuShutdown, ChallengeMenuSystem, ChallengeMenuUpdate, ControlBarInput, ControlBarObserverSystem,
@@ -26,18 +26,17 @@ import {
   GadgetComboBoxSystem, GadgetHorizontalSliderInput, GadgetHorizontalSliderSystem, GadgetListBoxInput, GadgetListBoxMultiInput, GadgetListBoxSystem, GadgetProgressBarSystem,
   GadgetPushButtonInput, GadgetPushButtonSystem, GadgetRadioButtonInput, GadgetRadioButtonSystem, GadgetStaticTextInput, GadgetStaticTextSystem, GadgetTabControlInput,
   GadgetTabControlSystem, GadgetTextEntryInput, GadgetTextEntrySystem, GadgetVerticalSliderInput, GadgetVerticalSliderSystem, GameInfoWindowInit, GameInfoWindowSystem,
-  GameWinBlockInput, GameWinDefaultInput, GameWinDefaultSystem, GameWinDefaultTooltip, GeneralsExpPointsInput, GeneralsExpPointsSystem, IMECandidateMainDraw,
-  IMECandidateTextAreaDraw, IMECandidateWindowInput, IMECandidateWindowSystem, IdleWorkerSystem, InGameChatInput, InGameChatSystem, InGamePopupMessageInit,
-  InGamePopupMessageInput, InGamePopupMessageSystem, KeyboardOptionsMenuInit, KeyboardOptionsMenuInput, KeyboardOptionsMenuShutdown, KeyboardOptionsMenuSystem, LeftHUDInput,
-  MOTDSystem, MainMenuInit, MainMenuInput, MainMenuShutdown, MainMenuSystem, MainMenuUpdate, MapSelectMenuInit, MapSelectMenuInput, MapSelectMenuShutdown, MapSelectMenuSystem,
-  MapSelectMenuUpdate, MessageBoxSystem, NameKeyType, OptionsMenuInit, OptionsMenuInput, OptionsMenuShutdown, OptionsMenuSystem, OptionsMenuUpdate, PassMessagesToParentSystem,
-  PassSelectedButtonsToParentSystem, PopupCommunicatorInit, PopupCommunicatorInput, PopupCommunicatorShutdown, PopupCommunicatorSystem, PopupReplayInit, PopupReplayInput,
-  PopupReplayShutdown, PopupReplaySystem, PopupReplayUpdate, QuitMenuSystem, QuitMessageBoxSystem, ReplayControlInput, ReplayControlSystem, ReplayMenuInit, ReplayMenuInput,
-  ReplayMenuShutdown, ReplayMenuSystem, ReplayMenuUpdate, SaveLoadMenuFullScreenInit, SaveLoadMenuInit, SaveLoadMenuInput, SaveLoadMenuShutdown, SaveLoadMenuSystem,
-  SaveLoadMenuUpdate, ScoreScreenInit, ScoreScreenInput, ScoreScreenShutdown, ScoreScreenSystem, ScoreScreenUpdate, SinglePlayerMenuInit, SinglePlayerMenuInput,
-  SinglePlayerMenuShutdown, SinglePlayerMenuSystem, SinglePlayerMenuUpdate, SkirmishGameOptionsMenuInit, SkirmishGameOptionsMenuInput, SkirmishGameOptionsMenuShutdown,
-  SkirmishGameOptionsMenuSystem, SkirmishGameOptionsMenuUpdate, SkirmishMapSelectMenuInit, SkirmishMapSelectMenuInput, SkirmishMapSelectMenuShutdown,
-  SkirmishMapSelectMenuSystem, SkirmishMapSelectMenuUpdate, SubsystemInterface,
+  GameWinBlockInput, GameWinDefaultInput, GameWinDefaultSystem, GameWinDefaultTooltip, GeneralsExpPointsInput, GeneralsExpPointsSystem, IdleWorkerSystem, InGameChatInput,
+  InGameChatSystem, InGamePopupMessageInit, InGamePopupMessageInput, InGamePopupMessageSystem, KeyboardOptionsMenuInit, KeyboardOptionsMenuInput, KeyboardOptionsMenuShutdown,
+  KeyboardOptionsMenuSystem, LeftHUDInput, MOTDSystem, MainMenuInit, MainMenuInput, MainMenuShutdown, MainMenuSystem, MainMenuUpdate, MapSelectMenuInit, MapSelectMenuInput,
+  MapSelectMenuShutdown, MapSelectMenuSystem, MapSelectMenuUpdate, MessageBoxSystem, NameKeyType, OptionsMenuInit, OptionsMenuInput, OptionsMenuShutdown, OptionsMenuSystem,
+  OptionsMenuUpdate, PassMessagesToParentSystem, PassSelectedButtonsToParentSystem, PopupCommunicatorInit, PopupCommunicatorInput, PopupCommunicatorShutdown,
+  PopupCommunicatorSystem, PopupReplayInit, PopupReplayInput, PopupReplayShutdown, PopupReplaySystem, PopupReplayUpdate, QuitMenuSystem, QuitMessageBoxSystem,
+  ReplayControlInput, ReplayControlSystem, ReplayMenuInit, ReplayMenuInput, ReplayMenuShutdown, ReplayMenuSystem, ReplayMenuUpdate, SaveLoadMenuFullScreenInit,
+  SaveLoadMenuInit, SaveLoadMenuInput, SaveLoadMenuShutdown, SaveLoadMenuSystem, SaveLoadMenuUpdate, ScoreScreenInit, ScoreScreenInput, ScoreScreenShutdown, ScoreScreenSystem,
+  ScoreScreenUpdate, SinglePlayerMenuInit, SinglePlayerMenuInput, SinglePlayerMenuShutdown, SinglePlayerMenuSystem, SinglePlayerMenuUpdate, SkirmishGameOptionsMenuInit,
+  SkirmishGameOptionsMenuInput, SkirmishGameOptionsMenuShutdown, SkirmishGameOptionsMenuSystem, SkirmishGameOptionsMenuUpdate, SkirmishMapSelectMenuInit,
+  SkirmishMapSelectMenuInput, SkirmishMapSelectMenuShutdown, SkirmishMapSelectMenuSystem, SkirmishMapSelectMenuUpdate, SubsystemInterface,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -54,7 +53,7 @@ export const functionTable = (functions: Record<string, Callback>): FunctionLexi
   Object.entries(functions).map(([name, func]) => ({ key: NameKeyType.NAMEKEY_INVALID, name, func }))
 
 const gameWinDrawTable = functionTable({
-  IMECandidateMainDraw, IMECandidateTextAreaDraw,
+  IMECandidateMainDraw: null, IMECandidateTextAreaDraw: null,
 })
 
 const gameWinSystemTable = functionTable({
@@ -67,7 +66,7 @@ const gameWinSystemTable = functionTable({
   WOLGameSetupMenuSystem: null, WOLMapSelectMenuSystem: null, WOLBuddyOverlaySystem: null, WOLBuddyOverlayRCMenuSystem: null, RCGameDetailsMenuSystem: null,
   GameSpyPlayerInfoOverlaySystem: null, WOLMessageWindowSystem: null, WOLQuickMatchMenuSystem: null, WOLWelcomeMenuSystem: null, WOLStatusMenuSystem: null,
   WOLQMScoreScreenSystem: null, WOLCustomScoreScreenSystem: null, NetworkDirectConnectSystem: null, PopupHostGameSystem: null, PopupJoinGameSystem: null,
-  PopupLadderSelectSystem: null, InGamePopupMessageSystem, ControlBarSystem, ControlBarObserverSystem, IMECandidateWindowSystem, ReplayControlSystem, InGameChatSystem,
+  PopupLadderSelectSystem: null, InGamePopupMessageSystem, ControlBarSystem, ControlBarObserverSystem, IMECandidateWindowSystem: null, ReplayControlSystem, InGameChatSystem,
   DisconnectControlSystem: null, DiplomacySystem, GeneralsExpPointsSystem, DifficultySelectSystem, IdleWorkerSystem, EstablishConnectionsControlSystem: null,
   GameInfoWindowSystem, ScoreScreenSystem, DownloadMenuSystem: null,
 })
@@ -82,7 +81,7 @@ const gameWinInputTable = functionTable({
   WOLQMScoreScreenInput: null, WOLCustomScoreScreenInput: null, NetworkDirectConnectInput: null, PopupHostGameInput: null, PopupJoinGameInput: null,
   PopupLadderSelectInput: null, InGamePopupMessageInput, ControlBarInput, ReplayControlInput, InGameChatInput, DisconnectControlInput: null, DiplomacyInput,
   EstablishConnectionsControlInput: null, LeftHUDInput, ScoreScreenInput, SaveLoadMenuInput, BeaconWindowInput, DifficultySelectInput, PopupReplayInput, GeneralsExpPointsInput,
-  DownloadMenuInput: null, IMECandidateWindowInput,
+  DownloadMenuInput: null, IMECandidateWindowInput: null,
 })
 
 const gameWinTooltipTable = functionTable({
