@@ -1477,7 +1477,7 @@ export class PartitionFilterIsFlying extends PartitionFilter {
 
 export class PartitionFilterWouldCollide extends PartitionFilter {
   m_position: Coord3D
-  /** Not copied as in the C++: a filter lives as long as one search. */
+  /** The C++ copies it. A filter lives as long as one search, and no search changes a shape. */
   m_geom: GeometryInfo
   m_angle: number
   /** collision must match this for allow to return true */
