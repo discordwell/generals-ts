@@ -92,6 +92,17 @@ write(DRAWABLE, put(drawable, [functionOf(drawable, sway), modern(functionOf(rea
   [/\tPhysicsXformInfo physicsXform;\n\tif \(calcPhysicsXform\(physicsXform\)\)\n\t\{[^]*?\n\t\}\n/g, ''])) // and not before it has been seen
 change('Core/GameEngine/Source/GameClient/FXList.cpp', ['\t\tif (TheGlobalData && !TheGlobalData->isExplosionDynamicLights())\n\t\t\treturn;\n', ''],
   ['= atan2(', '= WWMath::Atan2f('], ['* cos(angle)', '* WWMath::Cosf(angle)'], ['* sin(angle)', '* WWMath::Sinf(angle)'])
+const UPDATE = 'GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/' // sparks lie where the simulation's numbers say, not the client's
+change(`${UPDATE}EMPUpdate.cpp`, [/#if RETAIL_COMPATIBLE_CRC\n[^]*?#endif\n/g, `						Coord3D fromLogic = {0,0,0};		// generals-ts: as in the original
+						curVictim->getGeometryInfo().makeRandomOffsetWithinFootprint( fromLogic, LogicRandomValueClass() );
+						fromLogic.z = GameLogicRandomValue(3, victimHeight);
+						const Int delayFromLogic = GameLogicRandomValue(1, 100);
+`],
+  ['							curVictim->getGeometryInfo().makeRandomOffsetWithinFootprint( offs, ClientRandomValueClass() );\n							offs.z = GameClientRandomValue(3, victimHeight);\n', '							offs = fromLogic;\n'],
+  ['GameClientRandomValue(1,100)', 'delayFromLogic'])
+change(`${UPDATE}SpecialAbilityUpdate.cpp`, [/#if RETAIL_COMPATIBLE_CRC\n *\/\/ TheSuperHackers @fix The particle system[^]*?#endif\n/g,
+  '          Coord3D fromLogic = {0,0,0};		// generals-ts: as in the original\n          target->getGeometryInfo().makeRandomOffsetWithinFootprint( fromLogic, LogicRandomValueClass() );\n'],
+  ['            target->getGeometryInfo().makeRandomOffsetWithinFootprint( offs, ClientRandomValueClass() );\n', '            offs = fromLogic;\n'])
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DTankDraw.cpp', ['\tW3DModelDraw::doDrawModule(transformMtx);\n',
   '\tif (getRenderObject() && getDrawable()->getObject() && getDrawable()->getObject()->getPhysics())\n\t\tcreateTreadEmitters();\t\t// generals-ts: before the smoke of the model, as in the original\n\tW3DModelDraw::doDrawModule(transformMtx);\n'])
 change('GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp',
