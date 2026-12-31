@@ -3,7 +3,7 @@
 //
 //   node tools/robot.ts FOLDER [options]        FOLDER as for tools/play.ts
 //   --armies 1,2,3    one game after the other, each with an entry of the list of armies in the skirmish menu; 0 is chance
-//   --aim win         win, or lose: sells everything and attacks with what is left
+//   --aim win         win, lose: sells everything and attacks with what is left, or wait: looks at what the enemy does to him
 //   --map N           entry of the list of maps, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
@@ -319,6 +319,7 @@ class Robot {
       const now = (await this.look()).mine.find(({ id }) => id === thing.id)
       if (!now) return false
       const at = await this.ask(({ x, y, z }) => eyes.project(x, y, z), { x: now.x, y: now.y, z: now.z + (now.isBuilding ? tries * 8 : 4 + tries * 2) })
+      if (!at.isInside || !at.isFree) continue
       await this.click(at.x, at.y, { double })
       await this.wait(3)
       if ((await this.look()).mine.find(({ id }) => id === thing.id)?.isSelected) {
@@ -530,9 +531,10 @@ class Robot {
     if (at) {
       await this.click(at.x, at.y)
       await this.wait(6)
-      const moving = (await this.look()).mine.filter(({ isIdle, id }) => !isIdle && selected.some(other => other.id === id)).length
+      const after = await this.look()
+      const moving = after.mine.filter(({ isIdle, id }) => !isIdle && selected.some(other => other.id === id)).length
       const how = isNear ? 'by a click on it' : `${onRadar ? 'by radar' : 'in the picture'}, ${attackMove ? 'button' : 'key'}`
-      if (moving === 0) this.fault('an attack moves nobody', `${selected.length} selected, ${how}`)
+      if (moving === 0 && after.enemies.some(({ id }) => id === foe.id)) this.fault('an attack moves nobody', `${selected.length} selected, ${how}`)
       this.count(`attack ${how}`)
       this.say(`attack with ${selected.length} at ${foe.name}, ${Math.round(distance(lead, foe))} away, ${how}; ${seen.enemies.filter(({ isBuilding }) => isBuilding).length} buildings and ${seen.enemies.filter(({ isBuilding }) => !isBuilding).length} units left`)
     }
@@ -611,7 +613,7 @@ class Robot {
 
   // A whole game.
 
-  async play(isToWin: boolean): Promise<{ how: string; frame: number }> {
+  async play(): Promise<{ how: string; frame: number }> {
     const start = await this.look()
     const home = start.mine.find(({ role }) => role === 'center') ?? start.mine[0]!
     const foe = this.nearestFoe(start, home) ?? home
@@ -638,7 +640,12 @@ class Robot {
           if (options.visit) await this.visit()
         }
       }
-      if (!isToWin) {
+      if (options.aim === 'wait') {
+        await this.key('MSG_META_VIEW_LAST_RADAR_EVENT')
+        await this.wait(200)
+        continue
+      }
+      if (options.aim === 'lose') {
         await this.sellAll(now)
         continue
       }
@@ -1153,7 +1160,7 @@ try {
   else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
   else for (const army of options.armies.split(',').map(Number)) {
     await robot.begin(army)
-    const { how, frame } = await robot.play(options.aim !== 'lose')
+    const { how, frame } = await robot.play()
     await robot.leave(how)
     results.push(`army ${army} ${how} at frame ${frame}`)
     console.log(await game.times())

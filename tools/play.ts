@@ -78,8 +78,8 @@ export interface Game {
   state(): Promise<string>
   windows(): Promise<WindowPlace[]>
   times(): Promise<string>
-  /** Megabytes of the worker behind a garbage collection: objects, and the buffers of typed arrays. Chromium alone. */
-  memory(): Promise<{ objects: number; buffers: number } | null>
+  /** Megabytes behind a garbage collection: objects of the worker, the buffers of its typed arrays, and both of the page. Chromium alone. */
+  memory(): Promise<{ objects: number; buffers: number; page: number } | null>
   shot(file: string): Promise<void>
   /** Asks the worker, and throws if the engine stops meanwhile. */
   ask<T>(question: () => T | Promise<T>): Promise<T>
@@ -205,7 +205,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
     })()
     return (await Promise.race([answer, isStopped])) as T
   }
-  const memory = async (): Promise<{ objects: number; buffers: number } | null> => {
+  const memory = async (): Promise<{ objects: number; buffers: number; page: number } | null> => {
     if (browser !== 'chromium') return null
     const session = await context.newCDPSession(page)
     // The worker is a target of its own, which Playwright's session reaches only by letters.
@@ -222,8 +222,11 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
       })
     await letter(1, 'HeapProfiler.collectGarbage')
     const { usedSize = 0, backingStorageSize = 0 } = await letter(2, 'Runtime.getHeapUsage')
+    await session.send('HeapProfiler.collectGarbage')
+    const own = (await session.send('Runtime.getHeapUsage')) as { usedSize: number; backingStorageSize?: number }
     await session.detach()
-    return { objects: Math.round(usedSize / 1e6), buffers: Math.round(backingStorageSize / 1e6) }
+    const megabytes = (bytes: number): number => Math.round(bytes / 1e6)
+    return { objects: megabytes(usedSize), buffers: megabytes(backingStorageSize), page: megabytes(own.usedSize + (own.backingStorageSize ?? 0)) }
   }
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
@@ -266,7 +269,7 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'sleep': return sleep(x * 1000)
     case 'shot': return game.shot(join(out, `${rest}.png`))
     case 'state': return console.log(await game.state())
-    case 'times': return console.log(`${await game.times()}\nmegabytes of the worker: ${JSON.stringify(await game.memory())}`)
+    case 'times': return console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)
     case 'click': return press('left')
     case 'rclick': return press('right')
     case 'dclick': return press('left', 2)
