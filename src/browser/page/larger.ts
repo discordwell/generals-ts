@@ -14,13 +14,15 @@ interface Exports {
   room(words: number): number
   set_net(): number
   net_sees(width: number, height: number): number
-  finish_larger(width: number, height: number, scale: number, by: number, isAstc: number): number
-  make_larger(width: number, height: number, scale: number, isAstc: number): number
+  finish_larger(width: number, height: number, scale: number, by: number, form: number): number
+  make_larger(width: number, height: number, scale: number, form: number): number
 }
 
 /** Another number for another way to make them: what was made before then goes. */
 const WAY = 1
-const ASTC = 0x93b0
+const ASTC = 0x93b0, RGBA8 = 0x8058
+/** `form` of rust/drawpage/src/larger.rs */
+const formOf = (format: number): number => (format === RGBA8 ? 2 : format === ASTC ? 1 : 0)
 const FOLDER = `larger ${WAY}`
 /** Bytes that all of them may have together. */
 const ROOM = 1e9
@@ -54,7 +56,7 @@ async function answer(order: ToLarger['ask']): Promise<void> {
 async function make({ id, width, height, points }: ToLarger['make']): Promise<void> {
   const order = asked.get(id)!
   asked.delete(id)
-  const { crate, card } = await (started ??= start()), isAstc = order.format === ASTC ? 1 : 0
+  const { crate, card } = await (started ??= start()), form = formOf(order.format)
   put(crate, new Uint8Array(points))
   let words = 0
   if (card && !card.isLost) {
@@ -63,8 +65,8 @@ async function make({ id, width, height, points }: ToLarger['make']): Promise<vo
     const pictures = Array.from({ length: count }, (_, i) => new Uint8Array(crate.memory.buffer, at + 4 * size * i, 4 * size).slice())
     for (const picture of pictures) all.push(await card.run(picture, width, height, 3))
     put(crate, ...all)
-    words = crate.finish_larger(width, height, order.scale, card.scale, isAstc)
-  } else words = crate.make_larger(width, height, order.scale, isAstc)
+    words = crate.finish_larger(width, height, order.scale, card.scale, form)
+  } else words = crate.make_larger(width, height, order.scale, form)
   if (words === 0) throw new Error(`${width} by ${height}`)
   const at = crate.room(words), bytes = new Uint8Array(crate.memory.buffer, at, 4 * words).slice()
   const picture = { width: order.scale * width, height: order.scale * height, format: order.format, bytes }
@@ -78,7 +80,7 @@ interface Kept { width: number; height: number; format: number; bytes: Uint8Arra
 function hand(id: number, { width, height, format, bytes }: Kept): void {
   const levels: Uint8Array[] = []
   for (let level = 0, at = 0; at < bytes.length; level++) {
-    const size = 16 * Math.ceil(Math.max(1, width >> level) / 4) * Math.ceil(Math.max(1, height >> level) / 4)
+    const size = (format === RGBA8 ? 64 : 16) * Math.ceil(Math.max(1, width >> level) / 4) * Math.ceil(Math.max(1, height >> level) / 4)
     levels.push(bytes.subarray(at, at += size))
   }
   send('there', { id, picture: { width, height, format, levels } satisfies Packed }, [bytes.buffer])

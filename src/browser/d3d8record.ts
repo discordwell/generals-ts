@@ -13,6 +13,7 @@ import {
 } from '../engine/d3d8.ts'
 import { type FormatInfo, formatInfo, formatPitch, formatRows } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
+import { checksum } from './checksum.ts'
 import { defaultStates, Direct3D8, type Screen, usable } from './d3d8.ts'
 import { type Card, type Look, OP, type PictureTime, type Tape, type ToEngine } from './d3d8tape.ts'
 import { Places } from './places.ts'
@@ -127,18 +128,6 @@ export class Recorder {
     if (this.freeWords.length < 4) this.freeWords.push(words)
     for (const piece of pieces) if (piece.byteLength === PIECE && this.freePieces.length < 64) this.freePieces.push(piece)
   }
-}
-
-/** FNV-1a of 64 bits, the lower half first. */
-export function checksum(bytes: Uint8Array): [number, number] {
-  let low = 0x84222325, high = 0xcbf29ce4
-  for (let i = 0; i < bytes.length; i++) {
-    low = (low ^ bytes[i]!) >>> 0
-    const product = low * 0x1b3
-    high = (high * 0x1b3 + Math.floor(product / 0x100000000) + low * 0x100) >>> 0
-    low = product >>> 0
-  }
-  return [low, high]
 }
 
 let lastNumber = 0

@@ -105,6 +105,8 @@ class Wheel {
 interface Look {
   /** Of the picture alone. Empty for the pointer of the system. */
   url: string
+  /** Of the same twice as large, when it is there. */
+  larger: string
   hotSpotX: number
   hotSpotY: number
 }
@@ -126,8 +128,15 @@ class Pointer {
     element.after(this.drawn)
   }
 
+  /** For screens with small points. */
+  enlarge: ((image: CursorImage) => Promise<ImageData | null>) | null = null
   load(id: number, cursor: Cursor | null): void {
-    const looks = cursor?.images.map(lookOf) ?? [{ url: '', hotSpotX: 0, hotSpotY: 0 }]
+    const looks = cursor?.images.map(lookOf) ?? [{ url: '', larger: '', hotSpotX: 0, hotSpotY: 0 }]
+    if (this.enlarge) for (const [i, image] of cursor?.images.entries() ?? []) void this.enlarge(image).then(larger => {
+      if (!larger) return
+      looks[i]!.larger = urlOf(larger)
+      if (this.look === looks[i]) this.lay(looks[i]!)
+    })
     const steps = cursor?.steps ?? [{ image: 0, jiffies: 0 }]
     this.loaded.set(id, steps.map(({ image, jiffies }) => ({ look: looks[image]!, milliseconds: (jiffies * 1000) / 60 })))
   }
@@ -153,10 +162,17 @@ class Pointer {
   private step(steps: readonly { look: Look; milliseconds: number }[], i: number): void {
     const { look, milliseconds } = steps[i]!
     this.look = look
-    this.element.style.cursor = look.url === '' ? 'default' : `url(${look.url}) ${look.hotSpotX} ${look.hotSpotY}, default`
-    this.drawn.src = look.url || ARROW
+    this.lay(look)
     this.place(this.at)
     if (steps.length > 1) this.timer = window.setTimeout(() => this.step(steps, (i + 1) % steps.length), milliseconds)
+  }
+
+  private lay({ url, larger, hotSpotX, hotSpotY }: Look): void {
+    this.element.style.cursor = url === '' ? 'default' : `url(${url}) ${hotSpotX} ${hotSpotY}, default`
+    // A browser that does not know this keeps the line above.
+    if (larger) this.element.style.cursor = `image-set(url(${url}) 1x, url(${larger}) 2x) ${hotSpotX} ${hotSpotY}, default`
+    this.drawn.srcset = larger ? `${url} 1x, ${larger} 2x` : ''
+    this.drawn.src = url || ARROW
   }
 
   end(): void {
@@ -170,11 +186,14 @@ class Pointer {
 const ARROW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="21"><path d="M1 1v16l4-4 3 7 3-1-3-7h5z" fill="#fff" stroke="#000"/></svg>')}`
 
 function lookOf({ width, height, hotSpotX, hotSpotY, rgba }: CursorImage): Look {
+  return { url: urlOf(new ImageData(new Uint8ClampedArray(rgba.buffer), width, height)), larger: '', hotSpotX, hotSpotY }
+}
+function urlOf(picture: ImageData): string {
   const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer), width, height), 0, 0)
-  return { url: canvas.toDataURL(), hotSpotX, hotSpotY }
+  canvas.width = picture.width
+  canvas.height = picture.height
+  canvas.getContext('2d')!.putImageData(picture, 0, 0)
+  return canvas.toDataURL()
 }
 
 export interface Input {
@@ -189,7 +208,7 @@ export interface Input {
  * Sends mouse and keyboard to the worker until end() is called. `canvas` shows the game's picture with its width and height, whatever size it has on the page,
  * and as object-fit: contain does.
  */
-export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
+export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Pointer['enlarge'] = null): Input {
   const ended = new AbortController()
   const { signal } = ended
   const send = (message: InputMessage): void => link.send('input', message)
@@ -201,6 +220,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
   const held = new Map<number, Button>()
   const wheel = new Wheel()
   const pointer = new Pointer(canvas)
+  pointer.enlarge = enlarge
   let isCapsOn = false
   /** Where the mouse is, from 0 to 1. */
   let x = 0.5

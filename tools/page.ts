@@ -136,7 +136,8 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     return file
   }
   const drawing = built('drawpage'), crate = drawing && writeProgram('drawing', drawing[0]!)
-  const names: Names = { worker: await write('worker', ENTRIES.worker, {}), search: await write('search', ENTRIES.search, {}), picture: await write('picture', ENTRIES.picture, crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net') } : {}) }
+  const own: Names = crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net') } : {}
+  const names: Names = { ...own, worker: await write('worker', ENTRIES.worker, {}), search: await write('search', ENTRIES.search, {}), picture: await write('picture', ENTRIES.picture, own) }
   const rust = built('web')
   if (rust) {
     Object.assign(names, { one: writeProgram('engine', rust[0]!), several: writeProgram('threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })

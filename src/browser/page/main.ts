@@ -8,6 +8,7 @@ import { attachMiles, channelsOfMachine } from '../miles-page.ts'
 import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
+import { largerPointers } from './largerpointers.ts'
 import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
@@ -315,7 +316,7 @@ function play(more: Partial<Start> = {}): void {
 
   canvas.width = start.width
   canvas.height = start.height
-  input = attachInput(link, canvas)
+  input = attachInput(link, canvas, devicePixelRatio > 1 && graphicsOf(settings).most >> 8 > 1 ? largerPointers(ended.signal) : null)
   applySettings = () => {
     full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })

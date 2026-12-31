@@ -33,32 +33,36 @@ pub extern "C" fn net_sees(width: usize, height: usize) -> usize {
     })
 }
 
-/// The block has the picture, and what the net has made of each that it was given by `net_sees`, `by` times as large. Behind it there is the larger one, 2 or 4 times as large as `scale` says, in blocks of BC7 or of
-/// ASTC, and all smaller ones of it. How many words that are, or 0
+/// The block has the picture, and what the net has made of each that it was given by `net_sees`, `by` times as large. Behind it there is the larger one, 2 or 4 times as large as `scale` says, and all smaller ones of
+/// it. How many words that are, or 0. `form`: 0 blocks of BC7, 1 blocks of ASTC, 2 four bytes for each point and nothing smaller
 #[unsafe(no_mangle)]
-pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, is_astc: bool) -> usize {
+pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, form: u32) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {
         let (own, rest) = block.split_at(width * height);
         let larger = rest.chunks_exact(width * height * by * by).map(|words| picture(words, by * width, by * height).colours()).collect();
-        *block = packed(picture(own, width, height).finish(larger, scale, GOES), is_astc);
+        *block = packed(picture(own, width, height).finish(larger, scale, GOES), form);
         block.len()
     })
 }
 
 /// The same without a graphics card: the net runs here.
 #[unsafe(no_mangle)]
-pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, is_astc: bool) -> usize {
+pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u32) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {
         NET.with_borrow(|net| {
             let Some(net) = net else { return 0 };
-            *block = packed(picture(block, width, height).enlarge(net, scale, GOES, 1), is_astc);
+            *block = packed(picture(block, width, height).enlarge(net, scale, GOES, 1), form);
             block.len()
         })
     })
 }
 
-fn packed(large: Picture, is_astc: bool) -> Vec<u32> {
-    let pack = if is_astc { enlarge::astc::pack } else { enlarge::bc7::pack };
+fn packed(large: Picture, form: u32) -> Vec<u32> {
+    let pack = match form {
+        0 => enlarge::bc7::pack,
+        1 => enlarge::astc::pack,
+        _ => return large.points.into_iter().map(u32::from_le_bytes).collect(),
+    };
     let all: Vec<u8> = large.levels().iter().flat_map(|level| level.pack_as(pack)).collect();
     all.as_chunks().0.iter().map(|&four| u32::from_le_bytes(four)).collect()
 }
