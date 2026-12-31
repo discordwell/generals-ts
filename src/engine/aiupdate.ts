@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIUpdate.cpp and AIUpdate.h.
 
-import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandButton, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, GUICommandType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType } from './all.ts'
+import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType } from './all.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
@@ -37,7 +37,6 @@ const vectorToOther = new Coord2D()
 const otherVel = new Coord3D()
 const doLocomotor_blocked = ref(false)
 const doLocomotor_goalPos = new Coord3D()
-const doLocomotor_pos = new Coord3D()
 
 export class AIUpdateModuleData extends UpdateModuleData {
   m_locomotorTemplates: Map<LocomotorSetType, (LocomotorTemplate | null)[]> = new Map()
@@ -167,6 +166,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   m_nextMoodCheckTime: number = 0
   m_crateCreated: ObjectID = ObjectID.INVALID_ID
   m_tmpInt: number = 0
+  /** Only saved: the original moves on to m_finalPosition while this is true, and nothing ever makes it true. */
   m_doFinalPosition: boolean = false
   m_waitingForPath: boolean = false
   m_isAttackPath: boolean = false
@@ -952,66 +952,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       this.getObject()!.getContain()!.removeAllContained(false)
     }
   }
-  privateCommandButton(commandButton: CommandButton | null, cmdSource: CommandSourceType): void {
-    if (!commandButton) {
-      return
-    }
-
-    if (this.getObject()!.isKindOf(KindOfType.KINDOF_PROJECTILE)) return
-
-    // Scripts will have entire teams of multiple unit types and want to order units to do something... if they can, great.. if not, ignore.
-    const owner = this.getObject()
-    if (owner) {
-      const ai = owner.getAI()
-      if (ai) {
-        // Make sure the owner has the same command button.
-        const commandSet = G.TheControlBar!.findCommandSet(owner.getCommandSetString())
-        if (commandSet) {
-          for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
-            const aCommandButton = commandSet.getCommandButton(i)
-            if (commandButton === aCommandButton) {
-              // ONLY NO TARGET VIA AI BUTTONS NEED BE IMPLEMENTED HERE!
-              switch (commandButton.getCommandType()) {
-                case GUICommandType.GUI_COMMAND_STOP:
-                  ai.aiIdle(cmdSource)
-                  break
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-  privateCommandButtonObject(commandButton: CommandButton | null, obj: Object | null, cmdSource: CommandSourceType): void {
-    // The second is the reference's repair: a stored command can name an object that is gone.
-    if (!commandButton || !obj) {
-      return
-    }
-
-    if (this.getObject()!.isKindOf(KindOfType.KINDOF_PROJECTILE)) return
-
-    // as in privateCommandButton
-    const owner = this.getObject()
-    if (owner) {
-      const ai = owner.getAI()
-      const commandSet = G.TheControlBar!.findCommandSet(owner.getCommandSetString())
-      if (commandSet) {
-        for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
-          const aCommandButton = commandSet.getCommandButton(i)
-          if (commandButton === aCommandButton) {
-            // OBJECT BASED COMMANDS ONLY VIA AI
-            switch (commandButton.getCommandType()) {
-              case GUICommandType.GUI_COMMAND_COMBATDROP:
-                if (ai) {
-                  ai.aiCombatDrop(obj, obj.getPosition()!, cmdSource)
-                }
-                break
-            }
-          }
-        }
-      }
-    }
-  }
   privateWander(way: Waypoint | null, cmdSource: CommandSourceType): void {
     if (!this.getObject()!.isMobile()) return
 
@@ -1337,14 +1277,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       case AICommandType.AICMD_COMBATDROP:
         this.privateCombatDrop(p.m_obj, p.m_pos, p.m_cmdSource)
         break
-      case AICommandType.AICMD_COMMANDBUTTON:
-        this.privateCommandButton(p.m_commandButton, p.m_cmdSource)
-        break
-      case AICommandType.AICMD_COMMANDBUTTON_OBJ:
-        this.privateCommandButtonObject(p.m_commandButton, p.m_obj, p.m_cmdSource)
-        break
-      case AICommandType.AICMD_COMMANDBUTTON_POS:
-        break // Electronic Arts looks the button up here, and then has no command that it could give.
+      // AICMD_COMMANDBUTTON, _OBJ and _POS are left out: nothing in the original gives them.
       case AICommandType.AICMD_WANDER:
         this.privateWander(p.m_waypoint, p.m_cmdSource)
         break
@@ -2665,15 +2598,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
           case MoodMatrixParameters.MM_Mood_Aggressive: returnVal = MoodActionAdjustment.MAA_Action_Ok; break
         }
         break
-      case MoodMatrixAction.MM_Action_AttackMove:
-        switch (moodMatrix & MoodMatrixParameters.MM_Mood_Bitmask) {
-          case MoodMatrixParameters.MM_Mood_Sleep: returnVal = MoodActionAdjustment.MAA_Action_To_Idle | MoodActionAdjustment.MAA_Affect_Range_IgnoreAll; break
-          case MoodMatrixParameters.MM_Mood_Passive: returnVal = MoodActionAdjustment.MAA_Action_Ok; break
-          case MoodMatrixParameters.MM_Mood_Normal: returnVal = MoodActionAdjustment.MAA_Action_Ok; break
-          case MoodMatrixParameters.MM_Mood_Alert: returnVal = MoodActionAdjustment.MAA_Action_Ok | MoodActionAdjustment.MAA_Affect_Range_Alert; break
-          case MoodMatrixParameters.MM_Mood_Aggressive: returnVal = MoodActionAdjustment.MAA_Action_Ok | MoodActionAdjustment.MAA_Affect_Range_Aggressive; break
-        }
-        break
+      // Nobody asks for MM_Action_AttackMove.
     }
 
     return returnVal
@@ -2730,19 +2655,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   notifyCrate(id: ObjectID): void { this.m_crateCreated = id }
   getCrateID(): ObjectID { return this.m_crateCreated }
   checkForCrateToPickup(): Object | null {
-    if (this.m_crateCreated !== ObjectID.INVALID_ID) {
-      // A fault of the original: it clears the number before it looks for the crate, and so never finds one.
-      this.m_crateCreated = ObjectID.INVALID_ID // we have processed it, so clear it.
-      const crate = G.TheGameLogic!.findObjectByID(this.m_crateCreated)
-      if (crate) {
-        for (const m of crate.getBehaviorModules()) {
-          const collide = m.getCollide()
-          if (!collide) continue
-
-          if (collide.wouldLikeToCollideWith(this.getObject())) return crate
-        }
-      }
-    }
+    // A fault of the original: it clears the number before it looks for the crate, and so never finds one.
+    this.m_crateCreated = ObjectID.INVALID_ID
     return null
   }
   setIgnoreCollisionTime(frames: number): void { this.m_ignoreCollisionsUntil = (G.TheGameLogic!.getFrame() + frames) >>> 0 }
@@ -3018,27 +2932,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
             break
 
           case AIUpdateInterface_LocoGoalType.NONE:
-            if (this.m_doFinalPosition) {
-              const pos = doLocomotor_pos.set(obj.getPosition()!)
-              const onGround = !obj.isAboveTerrain() && obj.getLayer() === PathfindLayerEnum.LAYER_GROUND
-              const dx = fround(this.m_finalPosition.x - pos.x)
-              const dy = fround(this.m_finalPosition.y - pos.y)
-              const dSqr = fround(fround(dx * dx) + fround(dy * dy))
-              const DARN_CLOSE = 0.25
-              if (dSqr < DARN_CLOSE) {
-                this.m_doFinalPosition = false
-                if (onGround) this.m_finalPosition.z = G.TheTerrainLogic!.getGroundHeight(this.m_finalPosition.x, this.m_finalPosition.y)
-                else this.m_finalPosition.z = pos.z
-                obj.setPosition(this.m_finalPosition)
-              } else {
-                let dist = fround(Math.sqrt(dSqr))
-                if (dist < 1) dist = 1
-                pos.x = fround(pos.x + fround(fround(fround(2 * PATHFIND_CELL_SIZE_F) * dx) / fround(dist * LOGICFRAMES_PER_SECOND)))
-                pos.y = fround(pos.y + fround(fround(fround(2 * PATHFIND_CELL_SIZE_F) * dy) / fround(dist * LOGICFRAMES_PER_SECOND)))
-                if (onGround) pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
-                obj.setPosition(pos)
-              }
-            }
             requiresConstantCalling = this.m_curLocomotor.locoUpdate_maintainCurrentPosition(obj)
             break
         }

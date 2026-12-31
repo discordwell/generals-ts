@@ -56,6 +56,7 @@ export class FireOCLAfterWeaponCooldownUpdateModuleData extends UpdateModuleData
   }
 }
 
+/** Of UpgradeMux only the conditions are used: this module does not say that it is an upgrade, so nobody ever gives it one, in the original either. */
 export interface FireOCLAfterWeaponCooldownUpdate extends UpgradeMux {}
 /** Follows the firing of the object. When it stops and all the conditions are met, it creates the specified OCL. */
 export class FireOCLAfterWeaponCooldownUpdate extends UpdateModule implements UpgradeMux {
@@ -130,14 +131,10 @@ export class FireOCLAfterWeaponCooldownUpdate extends UpdateModule implements Up
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  upgradeImplementation(): void {}
   getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void {
     this.getFireOCLAfterWeaponCooldownUpdateModuleData().m_upgradeMuxData.getUpgradeActivationMasks(activation, conflicting)
   }
-  performUpgradeFX(): void { this.getFireOCLAfterWeaponCooldownUpdateModuleData().m_upgradeMuxData.performUpgradeFX(this.getObject()) }
-  processUpgradeRemoval(): void { this.getFireOCLAfterWeaponCooldownUpdateModuleData().m_upgradeMuxData.muxDataProcessUpgradeRemoval(this.getObject()) }
   requiresAllActivationUpgrades(): boolean { return this.getFireOCLAfterWeaponCooldownUpdateModuleData().m_upgradeMuxData.m_requiresAllTriggers }
-  isSubObjectsUpgrade(): boolean { return false }
 
   resetStats(): void {
     this.m_consecutiveShots = 0

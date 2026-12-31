@@ -21,7 +21,7 @@
 import {
   AIUpdateInterface, AIUpdateModuleData, BodyDamageType, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType,
   MAKE_OBJECT_STATUS_MASK, Matrix3D, MissileAIUpdate_MissileStateType, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes,
-  PATHFIND_CELL_SIZE_F, ParticleSystemID, type ParticleSystemTemplate, PathfindLayerEnum, type PhysicsBehavior, type ProjectileUpdateInterface, StaticNameKey, type Thing, UpdateSleepTime, Vector3, Weapon,
+  PATHFIND_CELL_SIZE_F, ParticleSystemID, type ParticleSystemTemplate, PathfindLayerEnum, type ProjectileUpdateInterface, StaticNameKey, type Thing, UpdateSleepTime, Vector3, Weapon,
   type WeaponSlotType, type WeaponTemplate, type Xfer, XferType, ref, refTo, sqr, toInt, RTS,
 } from './all.ts'
 
@@ -271,6 +271,7 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
     this.m_prevPos.set(this.getObject()!.getPosition()!)
   }
 
+  // It always says that it has handled the collision, so PhysicsBehavior never comes to ask for MissileAIUpdate::processCollision, which is left out.
   projectileHandleCollision(other: Object | null): boolean {
     const obj = this.getObject()!
     const d = this.getMissileAIUpdateModuleData()
@@ -610,11 +611,6 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
     }
 
     return UpdateSleepTime.UPDATE_SLEEP_NONE
-  }
-
-  /** Returns true if the physics collide should apply the force. Missiles don't get blocked by other objects. */
-  override processCollision(_physics: PhysicsBehavior | null, _other: Object | null): boolean {
-    return false
   }
 
   /** My airborne target has died, so I have to do something cool to make up for that */
