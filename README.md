@@ -57,7 +57,7 @@ Computer players fight whole battles in the original C++ and in this port. The r
 [Each battle](docs/battles.md)
 <!-- to here -->
 
-The first game, Generals, is played by the same engine with its own files and rules.
+The first game, Generals, is played by the same engine with its own files and rules. [Its missions](docs/missions-generals.md) are compared in the same way, with and without somebody who gives orders.
 
 <!-- node judge/battles.ts <results> --generals --table writes from here -->
 | Battles | Number | The same to the end | Frames | Frames before a first difference |
