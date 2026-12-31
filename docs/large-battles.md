@@ -114,7 +114,8 @@ By the original's rules most of the 2,000 stand and cost little. The same battle
 
 ### When it is too much for the machine
 
-A picture still comes at least each 66 ms, and the game slows down for the rest (`GameEngine.updateLogic`): a slower game is better than one that nobody sees. Only a frame of the logic that takes longer than that alone makes the pictures fewer, one for each frame.
+A picture still comes at least each 66 ms, and the game slows down for the rest (`GameEngine.updateLogic`): a slower game is better than one that nobody sees. Where a picture and one frame of the logic take longer than that together there is one picture for each frame. Only
+where the picture takes most of that time itself, so that a slower game would hardly bring more of them, the logic has half as much time again as the picture, and the game keeps its speed.
 Fast forward, and whoever is more than three seconds behind the others in a room, run as fast as they go. In a room the relay slows the clock for all to what the slowest machine can do (`Game.hold` in `src/net/game.ts`),
 and comes back to full speed some seconds after it can do more.
 
@@ -134,6 +135,10 @@ And with a small game whose logic and picture are made to wait so many milliseco
 | 25, 15 | 61 % | 18 | 50 / 67 |
 | 40, 15 | 50 % | 15 | 67 / 68 |
 | 60, 25 | 33 % | 10 | 100 / 102 |
+
+In a room of two such a page shows 15 to 22 pictures a second with 25, 15 and 14 to 17 with 40, 15, and the other one 60. There a frame of the logic runs when it comes, also between two pictures, and all that have run since the last picture count
+(before they did, it was 5 and 2 to 5). With 40, 15 the clock of the game goes some ten percent up
+and down around what the slow machine can do; with 25, 15, which is full speed at one moment and not at the next, between about half and full speed.
 
 To measure it: `node tools/play.ts <folder> --map NAME --large --settings best --pictures 60 --size 1440x900 "many armies 1000" "wait 240" "pace 10" "pace 10" "pace 10" times look`.
 
