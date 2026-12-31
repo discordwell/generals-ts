@@ -375,7 +375,7 @@ impl Scene {
         for frame in model.poses[animation.first..].chunks_exact(bones) {
             self.baked.extend(model.seen.iter().map(|&bone| frame[bone as usize]));
         }
-        model.poses = Vec::new(); // Nobody asks for them again.
+        model.poses.truncate(bones); // How it stands at first is asked for again when it becomes round.
         self.is_new = true;
     }
 
