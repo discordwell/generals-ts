@@ -673,6 +673,8 @@ export class ParticleSystemInfo_emissionVolumeUnion {
 }
 
 const tint = new RGBColor()
+/** The C++ does not give a system the delay of its template. */
+const NO_DELAY = new GameClientRandomVariable()
 
 /** All of the properties of a particle system, used by both ParticleSystemTemplates and ParticleSystem classes. */
 export class ParticleSystemInfo extends Snapshot {
@@ -687,53 +689,53 @@ export class ParticleSystemInfo extends Snapshot {
   /** initial angle around Z axis */
   /** In the data of Generals only. These four turn particles that are drawables, which Zero Hour gave up and the port does not show. */
   readonly m_angleOfDrawable = new GameClientRandomVariable()
-  m_angleZ: GameClientRandomVariable = new GameClientRandomVariable()
-  m_angularRateZ: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_angleZ: GameClientRandomVariable
+  declare m_angularRateZ: GameClientRandomVariable
   /** angular velocity damping coefficient */
-  m_angularDamping: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_angularDamping: GameClientRandomVariable
   /** velocity damping factor */
-  m_velDamping: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_velDamping: GameClientRandomVariable
   /** lifetime of emitted particles */
-  m_lifetime: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_lifetime: GameClientRandomVariable
   /** lifetime of the particle system */
   m_systemLifetime: number = 0
   /** initial size of emitted particles */
-  m_startSize: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_startSize: GameClientRandomVariable
   /** change in start size of emitted particles */
-  m_startSizeRate: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_startSizeRate: GameClientRandomVariable
   /** rate of change of size */
-  m_sizeRate: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_sizeRate: GameClientRandomVariable
   /** damping of size change */
-  m_sizeRateDamping: GameClientRandomVariable = new GameClientRandomVariable()
-  m_alphaKey: ParticleSystemInfo_RandomKeyframe[] = keyframes(() => new ParticleSystemInfo_RandomKeyframe())
+  declare m_sizeRateDamping: GameClientRandomVariable
+  declare m_alphaKey: ParticleSystemInfo_RandomKeyframe[]
   /** color of particle */
-  m_colorKey: RGBColorKeyframe[] = keyframes(() => new RGBColorKeyframe())
+  declare m_colorKey: RGBColorKeyframe[]
   /** color coefficient */
-  m_colorScale: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_colorScale: GameClientRandomVariable
   /** time between particle emissions */
-  m_burstDelay: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_burstDelay: GameClientRandomVariable
   /** number of particles emitted per burst */
-  m_burstCount: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_burstCount: GameClientRandomVariable
   /** delay before particles begin emitting */
-  m_initialDelay: GameClientRandomVariable = new GameClientRandomVariable()
+  declare m_initialDelay: GameClientRandomVariable
   /** additional velocity added to all particles */
-  m_driftVelocity: Coord3D = new Coord3D()
+  declare m_driftVelocity: Coord3D
   /** gravity acceleration (global Z) for particles in this system */
   m_gravity: number = 0
   /** if non-empty, create a system whose particles track this system's */
   m_slaveSystemName: string = ''
   /** positional offset of slave particles relative to master's */
-  m_slavePosOffset: Coord3D = new Coord3D()
+  declare m_slavePosOffset: Coord3D
   /** if non-empty, create a system attached to each particle of this system */
   m_attachedSystemName: string = ''
   /** The direction and speed at which particles are emitted */
   m_emissionVelocityType: ParticleSystemInfo_EmissionVelocityType = ParticleSystemInfo_EmissionVelocityType.INVALID_VELOCITY
   m_priority: ParticlePriorityType = ParticlePriorityType.PARTICLE_PRIORITY_LOWEST
-  m_emissionVelocity: ParticleSystemInfo_emissionVelocityUnion = new ParticleSystemInfo_emissionVelocityUnion()
+  declare m_emissionVelocity: ParticleSystemInfo_emissionVelocityUnion
   /** the type of volume where particles are created. Note that the volume is relative to the system's position and orientation */
   m_emissionVolumeType: ParticleSystemInfo_EmissionVolumeType = ParticleSystemInfo_EmissionVolumeType.INVALID_VOLUME
   /** the dimensions of the emission volume */
-  m_emissionVolume: ParticleSystemInfo_emissionVolumeUnion = new ParticleSystemInfo_emissionVolumeUnion()
+  declare m_emissionVolume: ParticleSystemInfo_emissionVolumeUnion
   /** if true, only create particles at boundary of volume */
   m_isEmissionVolumeHollow: boolean = false
   /** if true, align with the ground. if false, then do the normal billboarding. */
@@ -761,10 +763,91 @@ export class ParticleSystemInfo extends Snapshot {
   /** (for ping pong) TRUE if we're moving "towards" the end angle. A Byte in the C++. */
   m_windMotionMovingToEndAngle: number = 1
 
+  /** Whether other infos have the same parts. */
+  private declare m_isShared: boolean
+
+  /** With `like` it has the parts of that one until ownParts. */
+  constructor(like: ParticleSystemInfo | null = null) {
+    super()
+    this.m_isShared = like !== null
+    if (like) this.shareParts(like)
+    else {
+      this.m_alphaKey = keyframes(() => new ParticleSystemInfo_RandomKeyframe())
+      this.m_colorKey = keyframes(() => new RGBColorKeyframe())
+      this.m_driftVelocity = new Coord3D()
+      this.m_slavePosOffset = new Coord3D()
+      this.m_emissionVelocity = new ParticleSystemInfo_emissionVelocityUnion()
+      this.m_emissionVolume = new ParticleSystemInfo_emissionVolumeUnion()
+      this.m_angleZ = new GameClientRandomVariable()
+      this.m_angularRateZ = new GameClientRandomVariable()
+      this.m_angularDamping = new GameClientRandomVariable()
+      this.m_velDamping = new GameClientRandomVariable()
+      this.m_lifetime = new GameClientRandomVariable()
+      this.m_startSize = new GameClientRandomVariable()
+      this.m_startSizeRate = new GameClientRandomVariable()
+      this.m_sizeRate = new GameClientRandomVariable()
+      this.m_sizeRateDamping = new GameClientRandomVariable()
+      this.m_colorScale = new GameClientRandomVariable()
+      this.m_burstDelay = new GameClientRandomVariable()
+      this.m_burstCount = new GameClientRandomVariable()
+      this.m_initialDelay = new GameClientRandomVariable()
+    }
+  }
+
+  private shareParts(that: ParticleSystemInfo): void {
+    this.m_alphaKey = that.m_alphaKey
+    this.m_colorKey = that.m_colorKey
+    this.m_driftVelocity = that.m_driftVelocity
+    this.m_slavePosOffset = that.m_slavePosOffset
+    this.m_emissionVelocity = that.m_emissionVelocity
+    this.m_emissionVolume = that.m_emissionVolume
+    this.m_angleZ = that.m_angleZ
+    this.m_angularRateZ = that.m_angularRateZ
+    this.m_angularDamping = that.m_angularDamping
+    this.m_velDamping = that.m_velDamping
+    this.m_lifetime = that.m_lifetime
+    this.m_startSize = that.m_startSize
+    this.m_startSizeRate = that.m_startSizeRate
+    this.m_sizeRate = that.m_sizeRate
+    this.m_sizeRateDamping = that.m_sizeRateDamping
+    this.m_colorScale = that.m_colorScale
+    this.m_burstDelay = that.m_burstDelay
+    this.m_burstCount = that.m_burstCount
+    this.m_initialDelay = that.m_initialDelay
+  }
+
+  /** Not in the C++, where each info has a copy: to be called before one of the parts is changed. Hundreds of systems come and go in a fight, and next to none is changed. */
+  ownParts(): void {
+    if (!this.m_isShared) return
+    const own = new ParticleSystemInfo()
+    setKeyframes(own.m_alphaKey, this.m_alphaKey)
+    setKeyframes(own.m_colorKey, this.m_colorKey)
+    own.m_driftVelocity.set(this.m_driftVelocity)
+    own.m_slavePosOffset.set(this.m_slavePosOffset)
+    own.m_emissionVelocity.set(this.m_emissionVelocity)
+    own.m_emissionVolume.set(this.m_emissionVolume)
+    own.m_angleZ.set(this.m_angleZ)
+    own.m_angularRateZ.set(this.m_angularRateZ)
+    own.m_angularDamping.set(this.m_angularDamping)
+    own.m_velDamping.set(this.m_velDamping)
+    own.m_lifetime.set(this.m_lifetime)
+    own.m_startSize.set(this.m_startSize)
+    own.m_startSizeRate.set(this.m_startSizeRate)
+    own.m_sizeRate.set(this.m_sizeRate)
+    own.m_sizeRateDamping.set(this.m_sizeRateDamping)
+    own.m_colorScale.set(this.m_colorScale)
+    own.m_burstDelay.set(this.m_burstDelay)
+    own.m_burstCount.set(this.m_burstCount)
+    own.m_initialDelay.set(this.m_initialDelay)
+    this.shareParts(own)
+    this.m_isShared = false
+  }
+
   /** This tints all but the first colorKey!!! setFromInt gives 0 to 1 already, and the C++ divides by 255 once more. */
   tintAllColors(tintColor: number): void {
     const rgb = tint
     rgb.setFromInt(tintColor)
+    this.ownParts()
 
     for (let key = 1; key < MAX_KEYFRAMES; ++key) {
       const { color } = this.m_colorKey[key]!
@@ -782,6 +865,7 @@ export class ParticleSystemInfo extends Snapshot {
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) this.ownParts()
     xfer.xferBool(refTo(this, 'm_isOneShot'))
     xfer.xferUser_Ref(refTo(this, 'm_shaderType') as Ref<number>, XferType.Enum)
     xfer.xferUser_Ref(refTo(this, 'm_particleType') as Ref<number>, XferType.Enum)
@@ -1134,32 +1218,17 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** Read particle system properties from given file */
   constructor(sysTemplate: ParticleSystemTemplate, id: ParticleSystemID, createSlaves: boolean) {
-    super()
+    super(sysTemplate)
     this.m_template = sysTemplate
     this.m_systemID = id
 
-    this.m_slavePosOffset.set(sysTemplate.m_slavePosOffset)
-
-    this.m_driftVelocity.set(sysTemplate.m_driftVelocity)
-
     this.m_gravity = sysTemplate.m_gravity
-
-    this.m_lifetime.set(sysTemplate.m_lifetime)
-    this.m_startSize.set(sysTemplate.m_startSize)
-    this.m_startSizeRate.set(sysTemplate.m_startSizeRate)
-    this.m_sizeRate.set(sysTemplate.m_sizeRate)
-    this.m_sizeRateDamping.set(sysTemplate.m_sizeRateDamping)
-
-    setKeyframes(this.m_alphaKey, sysTemplate.m_alphaKey)
-    setKeyframes(this.m_colorKey, sysTemplate.m_colorKey)
 
     const low = sysTemplate.m_colorScale.getMinimumValue()
     const hi = sysTemplate.m_colorScale.getMaximumValue()
+    this.m_colorScale = new GameClientRandomVariable()
     this.m_colorScale.setRange(fround(low / 255), fround(hi / 255))
-
-    this.m_burstDelay.set(sysTemplate.m_burstDelay)
-
-    this.m_burstCount.set(sysTemplate.m_burstCount)
+    this.m_initialDelay = NO_DELAY
 
     this.m_isOneShot = sysTemplate.m_isOneShot
 
@@ -1169,19 +1238,11 @@ export class ParticleSystem extends ParticleSystemInfo {
     this.m_systemLifetimeLeft = sysTemplate.m_systemLifetime
     this.m_isForever = !sysTemplate.m_systemLifetime
 
-    this.m_velDamping.set(sysTemplate.m_velDamping)
-
-    this.m_angleZ.set(sysTemplate.m_angleZ)
-    this.m_angularRateZ.set(sysTemplate.m_angularRateZ)
-    this.m_angularDamping.set(sysTemplate.m_angularDamping)
-
     this.m_priority = sysTemplate.m_priority
 
     this.m_emissionVelocityType = sysTemplate.m_emissionVelocityType
-    this.m_emissionVelocity.set(sysTemplate.m_emissionVelocity)
 
     this.m_emissionVolumeType = sysTemplate.m_emissionVolumeType
-    this.m_emissionVolume.set(sysTemplate.m_emissionVolume)
 
     this.m_isEmissionVolumeHollow = sysTemplate.m_isEmissionVolumeHollow
     this.m_isGroundAligned = sysTemplate.m_isGroundAligned
@@ -1370,7 +1431,10 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** not the particle life, the system!... Lorenzen */
   setSystemLifetime(frames: number): void { this.m_systemLifetimeLeft = frames }
-  setLifetimeRange(min: number, max: number): void { this.m_lifetime.setRange(min, max) }
+  setLifetimeRange(min: number, max: number): void {
+    this.ownParts()
+    this.m_lifetime.setRange(min, max)
+  }
 
   /** set control particle */
   setControlParticle(p: Particle | null): void { this.m_controlParticle = p }
@@ -1385,10 +1449,14 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   // Access to dynamically changing part of a particle system.
   setEmissionVolumeSphereRadius(newRadius: number): void {
-    if (this.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.SPHERE) this.m_emissionVolume.sphere.radius = newRadius
+    if (this.m_emissionVolumeType !== ParticleSystemInfo_EmissionVolumeType.SPHERE) return
+    this.ownParts()
+    this.m_emissionVolume.sphere.radius = newRadius
   }
   setEmissionVolumeCylinderRadius(newRadius: number): void {
-    if (this.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.CYLINDER) this.m_emissionVolume.cylinder.radius = newRadius
+    if (this.m_emissionVolumeType !== ParticleSystemInfo_EmissionVolumeType.CYLINDER) return
+    this.ownParts()
+    this.m_emissionVolume.cylinder.radius = newRadius
   }
   getEmisionVolumeType(): ParticleSystemInfo_EmissionVolumeType { return this.m_emissionVolumeType }
   getPriority(): ParticlePriorityType { return this.m_priority }
@@ -2086,6 +2154,7 @@ export class ParticleSystem extends ParticleSystemInfo {
     mergeInfo.m_pos.z = fround(mergeInfo.m_pos.z + offset.z)
 
     if (slaveNeedsFullPromotion) {
+      slaveParticleSystem.ownParts()
       slaveParticleSystem.m_burstCount.set(masterParticleSystem.m_burstCount)
       slaveParticleSystem.m_burstDelay.set(masterParticleSystem.m_burstDelay)
 

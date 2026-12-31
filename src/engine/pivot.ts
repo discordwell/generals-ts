@@ -19,19 +19,22 @@
 // Translated to TypeScript and changed: pivot.cpp and pivot.h, without LAZY_CAP_MTX_ALLOC.
 
 import { Matrix3D } from './matrix3d.ts'
+import type { Vector3 } from './vector3.ts'
 
 const CapOrientation = new Matrix3D()
+/** Never written to. */
+const identity = new Matrix3D(true)
 
 /** A bone. */
 export class PivotClass {
   Name = ''
   Parent: PivotClass | null = null
-  /** base-pose transform (relative to parent). */
-  BaseTransform = new Matrix3D(true)
+  /** base-pose transform (relative to parent). Copies of a tree have the same one: Set_Base_Translation makes a new one. */
+  BaseTransform = identity
   /** computed transform for this pivot */
   Transform = new Matrix3D(true)
   /** When a pivot is 'captured' animation data is ignored and this is used to control it. */
-  CapTransform = new Matrix3D(true)
+  CapTransform = identity
   Index = 0
   /** result of the visibility channel */
   IsVisible = true
@@ -41,14 +44,25 @@ export class PivotClass {
   set(that: PivotClass): this {
     this.Name = that.Name
     this.Parent = that.Parent
-    this.BaseTransform.set(that.BaseTransform)
+    this.BaseTransform = that.BaseTransform
     this.Transform.set(that.Transform)
-    this.CapTransform.set(that.CapTransform)
+    if (that.CapTransform !== identity) this.Set_Cap_Transform(that.CapTransform)
+    else this.CapTransform = identity
     this.Index = that.Index
     this.IsVisible = that.IsVisible
     this.WorldSpaceTranslation = that.WorldSpaceTranslation
     this.IsCaptured = that.IsCaptured
     return this
+  }
+
+  Set_Base_Translation(translation: Vector3): void {
+    this.BaseTransform = new Matrix3D().set(this.BaseTransform)
+    this.BaseTransform.Set_Translation(translation)
+  }
+
+  Set_Cap_Transform(tm: Matrix3D): void {
+    if (this.CapTransform === identity) this.CapTransform = new Matrix3D()
+    this.CapTransform.set(tm)
   }
 
   Capture_Update(): void {

@@ -116,7 +116,7 @@ export class HTreeClass {
       const pivot = this.Pivot[pidx]!
       pivot.Name = piv.Name
       pivot.Index = pidx
-      pivot.BaseTransform.Make_Identity()
+      pivot.BaseTransform = new Matrix3D(true)
       pivot.BaseTransform.Translate(piv.Translation.X, piv.Translation.Y, piv.Translation.Z)
       q.Set(piv.Rotation.Q[0]!, piv.Rotation.Q[1]!, piv.Rotation.Q[2]!, piv.Rotation.Q[3]!)
       pivot.BaseTransform.postMul(Build_Matrix3D(q, mtx))
@@ -331,7 +331,7 @@ export class HTreeClass {
     if (factor === 1) return
     for (const pivot of this.Pivot) {
       pivot.BaseTransform.Get_Translation(trans)
-      pivot.BaseTransform.Set_Translation(trans.timesEquals(factor))
+      pivot.Set_Base_Translation(trans.timesEquals(factor))
     }
     // Set state used later to scale animations:
     this.ScaleFactor = fround(this.ScaleFactor * factor)
@@ -341,7 +341,7 @@ export class HTreeClass {
   Capture_Bone(boneindex: number): void { this.Pivot[boneindex]!.IsCaptured = true }
   Control_Bone(boneindex: number, relative_tm: Matrix3D, world_space_translation = false): void {
     this.Pivot[boneindex]!.WorldSpaceTranslation = world_space_translation
-    this.Pivot[boneindex]!.CapTransform.set(relative_tm)
+    this.Pivot[boneindex]!.Set_Cap_Transform(relative_tm)
   }
   /** Return the bone's control transform to the caller */
   Get_Bone_Control(boneindex: number, relative_tm: Matrix3D): void {
@@ -369,7 +369,7 @@ export class HTreeClass {
       pivot_parent_pos.Scale(adjusted_scale)
       // Rotate the new vector by the pivot's parent's inverse transform to put it in local space
       piv.Parent.Transform.Get_Inverse(parent_inverse_transform)
-      new_tree.Pivot[pi]!.BaseTransform.Set_Translation(parent_inverse_transform.Rotate_Vector(pivot_pos.minus(pivot_parent_pos)))
+      new_tree.Pivot[pi]!.Set_Base_Translation(parent_inverse_transform.Rotate_Vector(pivot_pos.minus(pivot_parent_pos)))
     }
     return new_tree
   }
@@ -381,7 +381,7 @@ export class HTreeClass {
     for (let pi = 0; pi < new_tree.NumPivots; pi++) {
       pos.Set(0, 0, 0)
       for (const [nm, tree] of tree_array.entries()) pos.plusEquals(tree.Pivot[pi]!.BaseTransform.Get_Translation(trans).timesEquals(morph_weights[nm]!))
-      new_tree.Pivot[pi]!.BaseTransform.Set_Translation(pos)
+      new_tree.Pivot[pi]!.Set_Base_Translation(pos)
     }
     return new_tree
   }
@@ -396,7 +396,7 @@ export class HTreeClass {
       Vector3.Lerp(at(tree_a0_b0, pi), at(tree_a0_b1, pi), lerp_b, trans0)
       Vector3.Lerp(at(tree_a1_b0, pi), at(tree_a1_b1, pi), lerp_b, trans1)
       Vector3.Lerp(trans0, trans1, lerp_a, trans)
-      new_tree.Pivot[pi]!.BaseTransform.Set_Translation(trans)
+      new_tree.Pivot[pi]!.Set_Base_Translation(trans)
     }
     return new_tree
   }
@@ -414,7 +414,7 @@ export class HTreeClass {
         Vector3.Lerp(at(tree_base, pi), at(tree_a, pi), a_scale, trans0)
         Vector3.Lerp(at(tree_base, pi), at(tree_b, pi), b_scale, trans1)
         const pos = trans0.timesEquals(a_scale_abs).plusEquals(trans1.timesEquals(b_scale_abs)).dividedByEquals(sum)
-        new_tree.Pivot[pi]!.BaseTransform.Set_Translation(pos)
+        new_tree.Pivot[pi]!.Set_Base_Translation(pos)
       }
     }
     return new_tree
