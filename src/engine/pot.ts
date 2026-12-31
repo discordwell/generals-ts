@@ -16,10 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: pot.cpp and pot.h of WWMath.
 
-import { untranslated } from './all.ts'
+/** finds log2 of closest inclusive power of 2 to a value */
+export const Find_POT_Log2 = (val: number): number => (val > 1 ? 32 - Math.clz32(val - 1) : 0)
 
-export function Find_POT(val: number): number { return untranslated('Find_POT') }
-
-export function Find_POT_Log2(val: number): number { return untranslated('Find_POT_Log2') }
+/** finds closest inclusive power of 2 to a value */
+export const Find_POT = (val: number): number => 1 << Find_POT_Log2(val)
