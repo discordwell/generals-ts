@@ -9,7 +9,8 @@ import type { Link } from './link.ts'
  * the picture of another size yet.
  */
 export type InputMessage =
-  | { kind: 'key'; key: number; isDown: boolean }
+  /** `letter`: what stands on the key, if it is one from a to z. */
+  | { kind: 'key'; key: number; isDown: boolean; letter?: string | undefined }
   /** The window has lost the keys. */
   | { kind: 'leave' }
   | { kind: 'text'; text: string; time: number }
@@ -207,11 +208,11 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
 
   // The keys ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-  const press = (code: string, isDown: boolean): void => {
+  const press = (code: string, isDown: boolean, letter?: string): void => {
     if (isDown === down.has(code)) return
     if (isDown) down.add(code)
     else down.delete(code)
-    send({ kind: 'key', key: Keys[code]!, isDown })
+    send({ kind: 'key', key: Keys[code]!, isDown, letter })
   }
   const letGo = (...codes: string[]): void => codes.forEach(code => press(code, false))
 
@@ -245,7 +246,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
       } else {
         // A click had taken control away.
         if (event.ctrlKey && isMac && !down.has('ControlLeft') && !down.has('ControlRight') && !code.startsWith('Control')) press('ControlLeft', true)
-        press(code, true)
+        press(code, true, /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : undefined)
         // Plus and minus lie elsewhere on many keyboards, and the engine knows the keys by their places.
         const place = event.ctrlKey || event.metaKey ? Signs[event.key] : undefined
         if (place && place !== code && !code.startsWith('Numpad')) {

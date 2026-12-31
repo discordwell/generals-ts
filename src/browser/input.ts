@@ -1,7 +1,7 @@
 // The worker's side of mouse and keyboard: USER32.DLL and DirectInput for the engine. src/browser/input-page.ts hears what the player does and shows the pointer.
 
 import {
-  DIERR_OTHERAPPHASPRIO, type DIDEVICEOBJECTDATA, DInput, DI_OK, File_access, G, type HCURSOR, type ICoord2D, type IDirectInputDevice8, MAKELONG, MOUSE_WHEEL_DELTA, PostMessage, type Ref, S_FALSE, type User32,
+  DIERR_OTHERAPPHASPRIO, type DIDEVICEOBJECTDATA, DInput, DI_OK, File_access, G, type HCURSOR, type ICoord2D, type IDirectInputDevice8, Keyboard_KEY_NAMES_COUNT, MAKELONG, MOUSE_WHEEL_DELTA, PostMessage, type Ref, S_FALSE, type User32,
   VK_CAPITAL, WM_CHAR, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WinMainFile,
   WinUser,
 } from '../engine/all.ts'
@@ -72,6 +72,8 @@ export function startInput(link: Link, onPress: () => void): void {
   let shown: HCURSOR | null | undefined
   let isCapsOn = false
   let language = 0
+  /** By their places the keys that are down as another one. */
+  const meant = new Map<number, number>()
   let composition = ''
   let x = 0
   let y = 0
@@ -105,10 +107,16 @@ export function startInput(link: Link, onPress: () => void): void {
 
   link.on<InputMessage>('input', message => {
     if (message.kind === 'key') {
-      keyboard.add(message.key, message.isDown)
+      const { key, isDown, letter } = message
+      if (isDown) meant.set(key, letter ? keyOfLetter(letter, key) : key)
+      keyboard.add(meant.get(key) ?? key, isDown)
+      if (!isDown) meant.delete(key)
       return onPress()
     }
-    if (message.kind === 'leave') return keyboard.forget()
+    if (message.kind === 'leave') {
+      meant.clear()
+      return keyboard.forget()
+    }
     if (message.kind === 'caps') return void (isCapsOn = message.isOn)
     if (message.kind === 'layout') {
       // Some browsers know it only a moment after the start.
@@ -138,6 +146,17 @@ export function startInput(link: Link, onPress: () => void): void {
       onPress()
     }
   })
+}
+
+/**
+ * The key that the engine takes for this letter, or `key`, on which it stands. The engine knows the letters by their places, on the keyboard of the game's own language: with an English game Y and Z were
+ * exchanged on a German keyboard.
+ */
+function keyOfLetter(letter: string, key: number): number {
+  const { TheKeyboard } = G, sign = letter.charCodeAt(0)
+  if (!TheKeyboard || TheKeyboard.getPrintableKey(key, 0) === sign) return key
+  for (let other = 0; other < Keyboard_KEY_NAMES_COUNT; other++) if (TheKeyboard.getPrintableKey(other, 0) === sign) return other
+  return key
 }
 
 /** A pointer that is not there, or that nobody can read, is no reason to end the game. */

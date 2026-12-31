@@ -11,7 +11,7 @@ const file = (path: string): string => JSON.stringify(fileURLToPath(new URL(`../
 
 /** Both sides in one page. keys(), wheel(), buttons() and place() give what the engine would fetch now, and size is that of its picture. */
 const both = `
-  import { DIDEVICEOBJECTDATA, DInput, G, GetMessage, HIWORD, KeyDefType, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEWHEEL, WinMainFile, WinUser } from ${file('engine/all.ts')}
+  import { DIDEVICEOBJECTDATA, DInput, DirectInputKeyboard, G, GetMessage, HIWORD, KeyDefType, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEWHEEL, WinMainFile, WinUser } from ${file('engine/all.ts')}
   import { attachInput } from ${file('browser/input-page.ts')}
   import { startInput } from ${file('browser/input.ts')}
   const handlers = new Map()
@@ -31,6 +31,11 @@ const both = `
     const point = {}
     WinUser.user32.GetCursorPos(point)
     return [point.x, point.y]
+  }
+  window.americanKeyboard = () => {
+    G.TheKeyboard = new DirectInputKeyboard()
+    G.TheKeyboard.initKeyNames()
+    keys()
   }
   const device = DInput.DirectInput8Create().CreateDevice()
   const nameOf = new Map(Object.entries(KeyDefType).map(([name, key]) => [key, name]))
@@ -120,6 +125,15 @@ test('mouse and keyboard of the page', async context => {
       deepEqual(await page.evaluate('place()[1] > 600 && place()[1] < 640 - 3'), true)
       await page.mouse.move(300, 701)
       deepEqual(await page.evaluate('place()'), [300, 639])
+    })
+
+    await context.test('a letter is the one that stands on the key, on every keyboard', async () => {
+      await page.evaluate('americanKeyboard(); document.querySelector("canvas").focus()')
+      const type = (key: string, code: string): Promise<void> => page.evaluate(init => ['keydown', 'keyup'].forEach(kind => document.activeElement!.dispatchEvent(new KeyboardEvent(kind, { ...init, bubbles: true }))), { key, code })
+      await type('z', 'KeyY') // German
+      await type('y', 'KeyY')
+      await type('\u044f', 'KeyZ') // Russian
+      deepEqual(await keys(), ['KEY_Z down', 'KEY_Z up', 'KEY_Y down', 'KEY_Y up', 'KEY_Z down', 'KEY_Z up'])
     })
   } finally {
     await browser.close()
