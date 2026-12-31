@@ -16,21 +16,115 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/TransportAIUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: TransportAIUpdate.cpp and TransportAIUpdate.h.
+// Needs to check legality of evacuate, and may move to a place that is better to evacuate at
 
-import { AIFreeToExitType, AIStateMachine, AIUpdateInterface, CommandSourceType, Coord3D, Module, ModuleData, NameKeyType, Object, Thing, Xfer, untranslated } from './all.ts'
+import {
+  AIFreeToExitType, AIStateMachine, AIUpdateInterface, CommandSourceType, type Coord3D, DisabledType, KindOfType, type Module, type ModuleData, type NameKeyType, type Object, StaticNameKey,
+  type Thing, type Xfer, ref,
+} from './all.ts'
+
+const { CMD_FROM_PLAYER, CMD_FROM_SCRIPT } = CommandSourceType
+
+const nk = new StaticNameKey('TransportAIUpdate')
+
+/** If I am an overlord with a gattling upgrade, I do not tell it to fire if it is disabled */
+function isDisabledPortable(passenger: Object): boolean {
+  return passenger.isKindOf(KindOfType.KINDOF_PORTABLE_STRUCTURE) && (
+    passenger.isDisabledByType(DisabledType.DISABLED_HACKED)
+    || passenger.isDisabledByType(DisabledType.DISABLED_EMP)
+    || passenger.isDisabledByType(DisabledType.DISABLED_SUBDUED)
+    || passenger.isDisabledByType(DisabledType.DISABLED_PARALYZED)
+  )
+}
 
 export class TransportAIUpdate extends AIUpdateInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof AIUpdateInterface>)); untranslated('TransportAIUpdate::TransportAIUpdate') }
-  override destroy(): void { return untranslated('TransportAIUpdate::~TransportAIUpdate') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('TransportAIUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('TransportAIUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('TransportAIUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('TransportAIUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('TransportAIUpdate::loadPostProcess') }
-  override getAiFreeToExit(exiter: Object | null): AIFreeToExitType { return untranslated('TransportAIUpdate::getAiFreeToExit') }
-  override makeStateMachine(): AIStateMachine | null { return untranslated('TransportAIUpdate::makeStateMachine') }
-  override privateAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('TransportAIUpdate::privateAttackObject') }
-  override privateAttackPosition(pos: Coord3D | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('TransportAIUpdate::privateAttackPosition') }
-  override privateForceAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void { return untranslated('TransportAIUpdate::privateForceAttackObject') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new TransportAIUpdate(thing, moduleData) }
+
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override makeStateMachine(): AIStateMachine | null {
+    return new AIStateMachine(this.getObject(), 'TransportAIUpdateMachine')
+  }
+
+  /** Extension.  Also tell occupants to attackObject */
+  override privateAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void {
+    const contain = this.getObject()!.getContain()
+    if (contain !== null && contain.isPassengerAllowedToFire()) {
+      // As an extension of the normal attack, I may want to tell my passengers to attack
+      // too, but only if this is a direct command.  (As opposed to a passive aquire)
+      if (cmdSource === CMD_FROM_PLAYER || cmdSource === CMD_FROM_SCRIPT) {
+        for (const passenger of contain.getContainedItemsList()!) {
+          if (isDisabledPortable(passenger!)) continue
+
+          const passengerAI = passenger!.getAIUpdateInterface()
+          if (passengerAI) passengerAI.aiAttackObject(victim, maxShotsToFire, cmdSource)
+        }
+      }
+    }
+
+    super.privateAttackObject(victim, maxShotsToFire, cmdSource)
+  }
+
+  /** Extension.  Also tell occupants to forceAttackObject */
+  override privateForceAttackObject(victim: Object | null, maxShotsToFire: number, cmdSource: CommandSourceType): void {
+    const contain = this.getObject()!.getContain()
+    if (contain !== null && contain.isPassengerAllowedToFire()) {
+      // only if this is a direct command, as above
+      if (cmdSource === CMD_FROM_PLAYER || cmdSource === CMD_FROM_SCRIPT) {
+        for (const passenger of contain.getContainedItemsList()!) {
+          if (isDisabledPortable(passenger!)) continue
+
+          const passengerAI = passenger!.getAIUpdateInterface()
+          if (passengerAI) passengerAI.aiForceAttackObject(victim, maxShotsToFire, cmdSource)
+        }
+      }
+    }
+
+    super.privateForceAttackObject(victim, maxShotsToFire, cmdSource)
+  }
+
+  /** Extension.  Also tell occupants to attackPosition */
+  override privateAttackPosition(pos: Coord3D | null, maxShotsToFire: number, cmdSource: CommandSourceType): void {
+    const contain = this.getObject()!.getContain()
+    if (contain !== null && contain.isPassengerAllowedToFire()) {
+      // only if this is a direct command, as above
+      if (cmdSource === CMD_FROM_PLAYER || cmdSource === CMD_FROM_SCRIPT) {
+        for (const passenger of contain.getContainedItemsList()!) {
+          if (isDisabledPortable(passenger!)) continue
+
+          const passengerAI = passenger!.getAIUpdateInterface()
+          if (passengerAI) passengerAI.aiAttackPosition(pos, maxShotsToFire, cmdSource)
+        }
+      }
+    }
+
+    super.privateAttackPosition(pos, maxShotsToFire, cmdSource)
+  }
+
+  override getAiFreeToExit(exiter: Object | null): AIFreeToExitType {
+    // Transports have a speed at which you can exit.
+    return AIFreeToExitType.FREE_TO_EXIT
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

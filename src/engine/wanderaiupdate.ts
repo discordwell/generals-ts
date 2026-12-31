@@ -16,18 +16,61 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/WanderAIUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: WanderAIUpdate.cpp and WanderAIUpdate.h.
+// Will give self random move commands
 
-import { AIStateMachine, AIUpdateInterface, Module, ModuleData, NameKeyType, Thing, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  AIStateMachine, AIUpdateInterface, CommandSourceType, Coord3D, GameLogicRandomValue, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref,
+} from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('WanderAIUpdate')
+
+/** Of update, which runs each frame. */
+const dest = new Coord3D()
 
 export class WanderAIUpdate extends AIUpdateInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof AIUpdateInterface>)); untranslated('WanderAIUpdate::WanderAIUpdate') }
-  override destroy(): void { return untranslated('WanderAIUpdate::~WanderAIUpdate') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('WanderAIUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('WanderAIUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('WanderAIUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('WanderAIUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('WanderAIUpdate::loadPostProcess') }
-  override update(): UpdateSleepTime { return untranslated('WanderAIUpdate::update') }
-  override makeStateMachine(): AIStateMachine | null { return untranslated('WanderAIUpdate::makeStateMachine') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new WanderAIUpdate(thing, moduleData) }
+
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override makeStateMachine(): AIStateMachine | null {
+    return new AIStateMachine(this.getObject(), 'WanderAIUpdateMachine')
+  }
+
+  override update(): UpdateSleepTime {
+    // If I'm standing still, move somewhere
+    if (this.isIdle()) {
+      dest.set(this.getObject()!.getPosition()!)
+      dest.x = fround(dest.x + GameLogicRandomValue(5, 50))
+      dest.y = fround(dest.y + GameLogicRandomValue(5, 50))
+      this.aiMoveToPosition(dest, CommandSourceType.CMD_FROM_AI)
+    }
+
+    // extend
+    super.update()
+    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
