@@ -26,7 +26,11 @@ function line(text: string): HTMLElement {
   if (text.startsWith('steam:')) words.append(Object.assign(document.createElement('a'), { href: text, textContent: text }))
   else words.textContent = text
   const copy = button('Copy', async () => {
-    await copyText(text)
+    try {
+      await copyText(text)
+    } catch {
+      return getSelection()?.selectAllChildren(words) // So that the player can do it.
+    }
     copy.textContent = 'Copied'
     setTimeout(() => (copy.textContent = 'Copy'), 2000)
   })
