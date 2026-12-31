@@ -1,10 +1,10 @@
 /**
  * Whole games in which a computer takes somebody's place (src/engine/takeover.ts), to see whether it plays on as a computer would that has played from the start.
  *
- *   node judge/takeover.ts <folder of Zero Hour, with Generals in ZH_Generals> [--games 0-19] [--kinds computer,first,again,calm] [--level M] [--against M] [--money 10000] [--pace 0.03] [--after 1-20] [--last 72000] [--jobs 4] [--large] [--generals] [--minutes] [--out file]
+ *   node judge/takeover.ts <folder of Zero Hour, with Generals in ZH_Generals> [--games 0-19] [--kinds computer,first,again,calm] [--level M] [--against M] [--money 10000] [--pace 0.03] [--after 1-20] [--map NAME] [--last 72000] [--jobs 4] [--large] [--generals] [--minutes] [--out file]
  *
  * A game is a number: map, sides, places and seed follow from it. Two play against each other, or four in two teams in each fourth game. The second is always a computer, and the first is
- *   computer   one from the start, for comparison
+ *   computer   one from the start, for comparison. The money that scripts give to computers for nothing he does not get here, since nobody gets it who is taken over
  *   first      a player who never came: taken over in the first frame
  *   again      the same, and each 1 to 8 minutes he is back for 5 to 40 seconds and does nothing
  *   person     somebody whose orders follow from the seed, --pace so many in a frame, taken over after 1 to 20 minutes for good
@@ -18,7 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, G, GameDifficulty, GameMessage, GameMessageArgumentDataType, GameMessage_Type, HeadlessGameEngine, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, PolygonTrigger, SaveCode, SaveFileType, setStringInRegistry, mountFolder, playGenerals, type ThingTemplate, Version, XferDisk,
+  BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, G, GameDifficulty, GameMessage, GameMessageArgumentDataType, GameMessage_Type, HeadlessGameEngine, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, PolygonTrigger, SaveCode, SaveFileType, type ScriptActions, setStringInRegistry, mountFolder, playGenerals, type ThingTemplate, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
@@ -30,7 +30,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     games: { type: 'string', default: '0-19' }, kinds: { type: 'string', default: 'computer,first,again,calm' }, level: { type: 'string', default: 'M' }, last: { type: 'string', default: '72000' }, jobs: { type: 'string', default: '4' },
-    large: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, tell: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, keep: { type: 'string' }, pace: { type: 'string', default: '0.03' }, money: { type: 'string', default: '10000' }, against: { type: 'string' }, after: { type: 'string', default: '1-20' },
+    large: { type: 'boolean', default: false }, bare: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, minutes: { type: 'boolean', default: false }, tell: { type: 'boolean', default: false }, out: { type: 'string' }, one: { type: 'string' }, keep: { type: 'string' }, pace: { type: 'string', default: '0.03' }, money: { type: 'string', default: '10000' }, against: { type: 'string' }, map: { type: 'string' }, after: { type: 'string', default: '1-20' },
   },
 })
 const [folder] = positionals
@@ -102,7 +102,7 @@ async function play(number: number, kind: string): Promise<Result> {
 
   const dice = new Dice(7000 + number), count = number % 4 === 3 ? 4 : 2
   const maps = [...G.TheMapCache!.entries()].filter(([, m]) => m.m_isMultiplayer && m.m_isOfficial && m.m_numPlayers >= count && m.m_numPlayers <= count + 2).map(([file]) => file.split('\\').at(-2)!).sort()
-  const map = dice.one(maps), sides = G.ThePlayerTemplateStore!.getPlayerTemplateCount() - (values.generals ? 2 : 3)
+  const map = values.map ?? dice.one(maps), sides = G.ThePlayerTemplateStore!.getPlayerTemplateCount() - (values.generals ? 2 : 3)
   const own = Array.from({ length: count }, (_, i) => (i === 0 ? number % sides : dice.below(sides)))
   const turned = dice.below(count)
   const slot = (i: number): string => {
@@ -121,6 +121,10 @@ async function play(number: number, kind: string): Promise<Result> {
   const isCalm = kind === 'calm' || kind === 'left'
   const hasPerson = kind === 'person' || kind === 'back' || kind === 'calm' || kind === 'left'
   let next = kind === 'first' || kind === 'again' ? 2 : hasPerson ? Math.floor(dice.between(earliest!, latest!) * MINUTE) : Infinity
+  const actions = G.TheScriptActions as ScriptActions, { doGiveMoney } = actions
+  actions.doGiveMoney = (name, money) => {
+    if (kind !== 'computer' || G.TheScriptEngine!.getPlayerFromAsciiString(name) !== G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${shift}`))) doGiveMoney.call(actions, name, money)
+  }
   if (values.keep) mkdirSync(values.keep, { recursive: true })
   const kept = join(values.keep ?? '', `${number}-${kind}`), dump = values.keep ? new XferJudge(textFile(`${kept}.txt`), undefined, 30) : null
   let changed = Infinity
@@ -144,7 +148,7 @@ async function play(number: number, kind: string): Promise<Result> {
         msg.friend_setPlayerIndex(me.getPlayerIndex())
         G.TheCommandList!.appendMessage(msg)
       }
-      if (dump && frame === changed + MINUTE / 2) {
+      if (dump && frame === Math.ceil((changed + MINUTE / 2) / 30) * 30) { // The dump has all of the state there, too.
         const name = `${number}-${kind}-${frame}.sav`
         if (G.TheGameState!.saveGame(name, name, SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) throw new Error(`frame ${frame} cannot be saved`)
         writeFileSync(join(values.keep!, name), XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory(name))!)

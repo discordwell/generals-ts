@@ -38,6 +38,10 @@ export class StandInPlayer extends AISkirmishPlayer {
   /** The frames in which those whom no team wants may be sent again: to help, and against the enemy. */
   m_nextHelp = 0
   m_nextStrike = 0
+  /** What he had half a minute ago, and whether it is more now and he does nothing with it. */
+  m_money = 0
+  m_nextCount = 0
+  m_isStuck = false
 
   override update(): void {
     const frame = G.TheGameLogic!.getFrame(), isTurn = frame % (2 * LOGICFRAMES_PER_SECOND) === this.m_player.getPlayerIndex()
@@ -66,7 +70,7 @@ export class StandInPlayer extends AISkirmishPlayer {
     let thing = this.findSupplyCenter(1000) ? G.TheThingFactory!.firstTemplate() : null
     while (thing && !(thing.getDefaultOwningSide() === this.m_player.getSide() && thing.isKindOf(KindOfType.KINDOF_STRUCTURE) && bringsSupplies(thing))) thing = thing.friend_getNextTemplate()
     if (!thing) return true
-    this.m_isPoor = this.m_player.getMoney().countMoney() < thing.calcCostToBuild(this.m_player) + 2000
+    if (this.m_player.getMoney().countMoney() >= thing.calcCostToBuild(this.m_player) + 2000) this.m_isPoor = false
     const name = thing.getName(), isMissing = (info: BuildListInfo): boolean => G.TheGameLogic!.findObjectByID(info.getObjectID()) === null
     let first: BuildListInfo | null
     if (this.m_player.canBuild(thing)) {
@@ -153,7 +157,14 @@ export class StandInPlayer extends AISkirmishPlayer {
         }
       }
     }
-    if (own < against && !this.m_isPoor) this.trainAnybody()
+    // The scripts know teams for the factories that a computer has by now. When some are missing his money only grows.
+    if (frame >= this.m_nextCount) {
+      const money = this.m_player.getMoney().countMoney()
+      this.m_isStuck = money > this.m_money && money >= G.TheAI!.getAiData()!.m_resourcesPoor
+      this.m_money = money
+      this.m_nextCount = frame + 30 * LOGICFRAMES_PER_SECOND
+    }
+    if (this.m_isStuck && own < against) this.trainAnybody()
     if (attacker) {
       if (frame < this.m_nextHelp) return
       this.m_nextHelp = frame + 10 * LOGICFRAMES_PER_SECOND
@@ -199,7 +210,7 @@ export class StandInPlayer extends AISkirmishPlayer {
       && (!obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) || obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED))
   }
 
-  /** The scripts know teams for the factories that a computer has by now. When some are missing the others would stand still: a free one makes somebody who fights then, as long as the enemy is stronger. */
+  /** Each free factory makes somebody who fights. */
   private trainAnybody(): void {
     if (this.m_player.getMoney().countMoney() < G.TheAI!.getAiData()!.m_resourcesPoor || !this.m_player.getCanBuildUnits()) return
     for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
@@ -260,6 +271,9 @@ export class StandInPlayer extends AISkirmishPlayer {
     }
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextHelp'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextStrike'))
+    xfer.xferUnsignedInt(refTo(this as StandInPlayer, 'm_money'))
+    xfer.xferInt(refTo(this as StandInPlayer, 'm_nextCount'))
+    xfer.xferBool(refTo(this as StandInPlayer, 'm_isStuck'))
   }
 }
 
@@ -285,6 +299,8 @@ export function takeOver(player: Player, level: GameDifficulty): void {
   }
   ai.m_nextStrike = G.TheGameLogic!.getFrame() + 90 * LOGICFRAMES_PER_SECOND
   ai.m_settles = G.TheGameLogic!.getFrame() + SETTLING
+  ai.m_money = player.getMoney().countMoney()
+  ai.m_nextCount = G.TheGameLogic!.getFrame() + 30 * LOGICFRAMES_PER_SECOND
   learnBase(ai)
   learnUnits(ai)
 }
