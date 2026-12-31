@@ -5,6 +5,7 @@ import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage,
   ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry } from '../../engine/all.ts'
 import { startDesktop } from '../desktop.ts'
 import { startBink } from '../bink.ts'
+import { installDirect3D } from '../d3d8.ts'
 import { filesFolder } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
@@ -27,6 +28,8 @@ export interface Start {
   skirmish?: Skirmish
   /** Goes on where a function is not translated yet, and names each once. */
   pass?: boolean
+  /** The game's own drawing, as long as it is not finished. */
+  draw?: boolean
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away. judge/pictures.ts goes on by itself. */
@@ -75,7 +78,7 @@ function chosenResolution(kept: KeptFiles, isGenerals: boolean): { width: number
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, pass, fast, held }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, pass, draw, fast, held }: Start): Promise<void> {
   const began = performance.now()
   if (pass) {
     Missing.reached = name => {
@@ -92,6 +95,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   startBink(link)
   if (!DEVELOPMENT) startGameLOD() // A browser of a test draws with the processor, and should show everything.
   Clock.timeGetTime = () => performance.now() >>> 0
+  Clock.QueryPerformanceCounter = () => performance.now()
   Clock.now = () => new Date()
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
   if (isGenerals) {
@@ -109,7 +113,8 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width
   WinMainFile.clientHeight = height
-  painter = new Painter(canvas)
+  if (draw) installDirect3D({ canvas, present })
+  else painter = new Painter(canvas)
 
   // WinMain
   G.TheVersion = new Version()
@@ -164,8 +169,10 @@ function frame(): void {
   running.update()
   const drawn = performance.now()
   keep(times.frames, drawn - now)
-  painter?.draw()
-  present()
+  if (painter) {
+    painter.draw()
+    present()
+  }
   keep(times.pictures, performance.now() - drawn)
   if (running.getQuitting()) {
     engine = null
