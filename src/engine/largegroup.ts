@@ -28,6 +28,8 @@ export class LargeOrder {
   width = 0
   /** Of 255, from right to left. -1 in a crowd, where the turn itself says who passes where: see takeLane in largepath.ts. */
   rank = -1
+  /** In a crowd too: its place side by side with all the others, of 255 from right to left, for the mouth of a bridge */
+  lane = 0
   /** Is it a group to which a narrow place is dearer than a way around it? */
   isWide = false
   /** In a crowd: who goes where already */
@@ -46,6 +48,7 @@ export class LargeOrder {
     xfer.xferInt(refTo(this, 'block'))
     xfer.xferInt(refTo(this, 'width'))
     xfer.xferInt(refTo(this, 'rank'))
+    xfer.xferInt(refTo(this, 'lane'))
     xfer.xferBool(refTo(this, 'isWide'))
     xfer.xferObjectID(refTo(this, 'victim'))
     xfer.xferInt(refTo(this, 'depth'))
@@ -95,7 +98,11 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
     })
     const columns = Math.min(COLUMNS, same.length)
     const ranks = new Map<Object, number>()
-    movers.sort((a, b) => a.across - b.across || a.number - b.number).forEach(({ unit }, i) => ranks.set(unit, columns < 2 ? 0 : Math.round(255 * Math.floor(i * columns / same.length) / (columns - 1))))
+    const lanes = new Map<Object, number>()
+    movers.sort((a, b) => a.across - b.across || a.number - b.number).forEach(({ unit }, i) => {
+      ranks.set(unit, columns < 2 ? 0 : Math.round(255 * Math.floor(i * columns / same.length) / (columns - 1)))
+      lanes.set(unit, Math.round(255 * i / Math.max(1, same.length - 1)))
+    })
     inRows(movers, inRow)
     inRows(places, inRow)
     if (!isCrowded) keepOrder(movers, places)
@@ -109,6 +116,7 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
       order.block = (Math.min(inRow, same.length) - 1) * width
       order.width = isCrowded ? order.block : (columns - 1) * width
       order.rank = isCrowded ? -1 : ranks.get(unit)!
+      order.lane = lanes.get(unit)!
       order.flow = flow
       order.isWide = units.length >= WIDE_WAY
       unit.getAIUpdateInterface()!.m_largeOrder = units.length > 1 ? order : null

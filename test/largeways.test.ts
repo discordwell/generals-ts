@@ -153,7 +153,9 @@ test('the ground of a large battle that is renewed in parts is the same as a new
   const { pathfinder, wall } = walled()
   const ground = (map: LargeMap): unknown => {
     const { cells, fields, tileFirst, tileGates, gatePart, gateTile, gateSlot } = map.ground(GROUND, false, 1, true)
-    return { cells, fields, tileFirst, tileGates, gatePart, gateTile, gateSlot }
+    // Without the ground that each of them knows
+    const ways = fields.map(({ gate, step, cost, between, part }) => ({ gate, step, cost, between, part }))
+    return { cells, ways, tileFirst, tileGates, gatePart, gateTile, gateSlot }
   }
   const map = new LargeMap(pathfinder)
   ground(map)

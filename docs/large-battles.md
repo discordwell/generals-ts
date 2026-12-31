@@ -43,6 +43,7 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **Fewer than 40** stay together: one way for all to the goal, in three columns side by side, and only the last steps differ.
 - **From 40 on** each unit takes its own way. Where a way bends, everybody would graze the same corner. So who turns sharply passes close to it, who turns little passes further out, up to 20 cells or as far as the ground
   is open.
+- **A bridge** is entered and left over its whole width: who is on the left of his group keeps to the left.
 - **Narrow places.** For one unit a gap of three cells is as good as a road, for 500 it is not. From 5 units on a group has a ground of its own, on which places less than 14 cells wide are dear. And each order counts how
   many it has sent through each gate: the more, the longer the next one would have to wait there. So a large crowd divides itself among all the ways that there are, also longer ones.
 - **Attackers** follow the way to the victim until they come into range, and take the place in range and in sight that they reach first among those who stand there. When a group attacks one victim, the front goes in so

@@ -178,7 +178,7 @@ export function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCent
     stretches.push({ sheet, x: cornerX.slice(), y: cornerY.slice() })
     first = last + 1
   }
-  for (let i = 1; i < stretches.length; i++) crossOver(ground, stretches[i - 1]!, stretches[i]!)
+  for (let i = 1; i < stretches.length; i++) crossOver(ground, stretches[i - 1]!, stretches[i]!, order && order.width > 0 && order.rank < 0 ? order.lane : -1)
   const path = Path.newInstance()
   path.appendNode(from, obj.getLayer())
   path.markOptimized()
@@ -199,8 +199,11 @@ export function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCent
   forgetUnits(ground)
   return path
 }
-/** The gate at the end of a bridge is one cell. The unit crosses where its way is shortest, over the whole width of the end. */
-function crossOver(ground: LargeGround, before: Stretch, after: Stretch): void {
+/**
+ * The gate at the end of a bridge is one cell. The unit crosses where its way is shortest, over the whole width of the end. A crowd uses all of that width, or it would stand still around one corner: `lane` says
+ * where, of 255 from right to left. It is -1 for all others.
+ */
+function crossOver(ground: LargeGround, before: Stretch, after: Stretch, lane: number): void {
   const bridge = before.sheet.layer === PathfindLayerEnum.LAYER_GROUND ? after.sheet : before.sheet
   const last = before.x.length - 1
   if (last === 0 || after.x.length === 1) return
@@ -215,6 +218,9 @@ function crossOver(ground: LargeGround, before: Stretch, after: Stretch): void {
   const crossing = [[before.x[last]! + before.sheet.x, before.y[last]! + before.sheet.y]] as [number, number][]
   let bestCost = ENDLESS
   let best = crossing[0]!
+  /** Those with the least cost of their own: not beside the railing */
+  let free: [number, number][] = []
+  let least = ENDLESS
   const [map] = ground.map.sheets
   for (let i = 0; i < crossing.length && i < MOST_CROSSING; i++) {
     const [x, y] = crossing[i]!
@@ -222,6 +228,12 @@ function crossOver(ground: LargeGround, before: Stretch, after: Stretch): void {
     if (cost < bestCost) {
       bestCost = cost
       best = crossing[i]!
+    }
+    const own = ground.cells[bridge.firstCell + (x - bridge.x) * bridge.height + y - bridge.y]!
+    if (lane >= 0 && cost < ENDLESS && own <= least) {
+      if (own < least) free = []
+      least = own
+      free.push(crossing[i]!)
     }
     for (let step = 0; step < 8; step++) {
       const toX = x + STEP_X[step]!
@@ -233,6 +245,13 @@ function crossOver(ground: LargeGround, before: Stretch, after: Stretch): void {
       if (!ground.cells[bridge.firstCell + onBridge] || !ground.cells[onMap] || crossing.some(([x, y]) => x === toX && y === toY)) continue
       crossing.push([toX, toY])
     }
+  }
+  if (free.length > 1) {
+    const aheadX = after.x[1]! + after.sheet.x - before.x[last - 1]! - before.sheet.x
+    const aheadY = after.y[1]! + after.sheet.y - before.y[last - 1]! - before.sheet.y
+    const toLeft = ([x, y]: [number, number]): number => y * aheadX - x * aheadY
+    free.sort((a, b) => toLeft(a) - toLeft(b) || a[0] - b[0] || a[1] - b[1])
+    best = free[Math.round(lane * (free.length - 1) / 255)]!
   }
   before.x[last] = best[0] - before.sheet.x
   before.y[last] = best[1] - before.sheet.y
