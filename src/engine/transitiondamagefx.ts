@@ -273,7 +273,7 @@ const positions = Array.from({ length: MAX_BONES }, () => new Coord3D())
 
 /**
  * Given an FXLoc info struct, `result` becomes the effect position that we are supposed to use.
- * The position is local to to the object
+ * The position is local to the object
  */
 function getLocalEffectPos(locInfo: FXLocInfo, draw: Drawable | null, result: Coord3D): void {
   if (locInfo.locType === FX_DAMAGE_LOC_TYPE_BONE && draw) {

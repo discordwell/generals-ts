@@ -36,6 +36,10 @@ const dataFieldParse: readonly FieldParse<DamageModuleData>[] = [
 ]
 
 export class DamageModuleData extends BehaviorModuleData {
+  constructor() {
+    super()
+  }
+
   static override buildFieldParse(p: MultiIniFieldParse): void {
     BehaviorModuleData.buildFieldParse(p)
     p.add(dataFieldParse)
