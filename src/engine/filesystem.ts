@@ -16,9 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/FileSystem.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: FileSystem.h and FileSystem.cpp.
 
-import { File, SubsystemInterface, untranslated } from './all.ts'
+import { File, MUSIC_BIG, SubsystemInterface, compareNoCase, toLower } from './all.ts'
+import { G } from './globals.ts'
 
 export class FileInfo {
   sizeHigh: number = 0
@@ -27,21 +28,127 @@ export class FileInfo {
   timestampLow: number = 0
 }
 
+/** `insert` of the C++'s FilenameList, a set that does not tell upper from lower case: a name that is there already stays as it is. */
+export function insertFilename(filenameList: string[], filename: string): void {
+  let i = filenameList.length
+  for (; i > 0; i--) {
+    const order = compareNoCase(filenameList[i - 1]!, filename)
+    if (order === 0) return
+    if (order < 0) break
+  }
+  filenameList.splice(i, 0, filename)
+}
+
+/** Finds a file on the disk first and then in the archives. */
 export class FileSystem extends SubsystemInterface {
-  m_fileExist: Map<number, boolean> = new Map()
-  /** The C++ has others: () */
-  constructor(arg0: FileSystem) { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>)); untranslated('FileSystem::FileSystem') }
-  set(arg0: FileSystem): FileSystem { return untranslated('FileSystem::operator=') }
-  override destroy(): void { return untranslated('FileSystem::~FileSystem') }
-  override init(): void { return untranslated('FileSystem::init') }
-  override reset(): void { return untranslated('FileSystem::reset') }
-  override update(): void { return untranslated('FileSystem::update') }
-  openFile(filename: string | null, access?: number): File | null { return untranslated('FileSystem::openFile') }
-  doesFileExist(filename: string | null): boolean { return untranslated('FileSystem::doesFileExist') }
-  getFileListInDirectory(directory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void { return untranslated('FileSystem::getFileListInDirectory') }
-  getFileInfo(filename: string, fileInfo: FileInfo | null): boolean { return untranslated('FileSystem::getFileInfo') }
-  createDirectory(directory: string): boolean { return untranslated('FileSystem::createDirectory') }
-  areMusicFilesOnCD(): boolean { return untranslated('FileSystem::areMusicFilesOnCD') }
-  loadMusicFilesFromCD(): void { return untranslated('FileSystem::loadMusicFilesFromCD') }
-  unloadMusicFilesFromCD(): void { return untranslated('FileSystem::unloadMusicFilesFromCD') }
+  m_fileExist: Map<string, boolean> = new Map()
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  override init(): void {
+    G.TheLocalFileSystem!.init()
+    G.TheArchiveFileSystem!.init()
+  }
+
+  override update(): void {
+    G.TheLocalFileSystem!.update()
+    G.TheArchiveFileSystem!.update()
+  }
+
+  override reset(): void {
+    G.TheLocalFileSystem!.reset()
+    G.TheArchiveFileSystem!.reset()
+  }
+
+  openFile(filename: string | null, access: number = 0): File | null {
+    let file: File | null = null
+    if (G.TheLocalFileSystem !== null) file = G.TheLocalFileSystem.openFile(filename, access)
+    if (G.TheArchiveFileSystem !== null && file === null) file = G.TheArchiveFileSystem.openFile(filename)
+    return file
+  }
+
+  /**
+   * The first answer for a name stays, also when the file is made later. The C++ keeps it under the number that TheNameKeyGenerator gives the name in lower case. The reference
+   * takes no number here, but calls NameKeyGenerator::syncNameKeyID, and so does the port.
+   */
+  doesFileExist(filename: string): boolean {
+    const key = toLower(filename)
+    const known = this.m_fileExist.get(key)
+    if (known !== undefined) return known
+
+    if (G.TheLocalFileSystem!.doesFileExist(filename)) {
+      this.m_fileExist.set(key, true)
+      return true
+    }
+    if (G.TheArchiveFileSystem!.doesFileExist(filename)) {
+      this.m_fileExist.set(key, true)
+      return true
+    }
+
+    this.m_fileExist.set(key, false)
+    return false
+  }
+
+  /** search the given directory for files matching the searchName (egs. *.ini, *.rep).  Possibly search subdirectories. */
+  getFileListInDirectory(directory: string, searchName: string, filenameList: string[], searchSubdirectories: boolean): void {
+    G.TheLocalFileSystem!.getFileListInDirectory('', directory, searchName, filenameList, searchSubdirectories)
+    G.TheArchiveFileSystem!.getFileListInDirectory('', directory, searchName, filenameList, searchSubdirectories)
+  }
+
+  /** fills in the FileInfo struct for the file given. returns TRUE if successful. */
+  getFileInfo(filename: string, fileInfo: FileInfo | null): boolean {
+    if (fileInfo === null) return false
+    // The C++ clears only as many bytes as a pointer has. The reference clears all.
+    fileInfo.sizeHigh = 0
+    fileInfo.sizeLow = 0
+    fileInfo.timestampHigh = 0
+    fileInfo.timestampLow = 0
+
+    if (G.TheLocalFileSystem!.getFileInfo(filename, fileInfo)) return true
+    if (G.TheArchiveFileSystem!.getFileInfo(filename, fileInfo)) return true
+    return false
+  }
+
+  createDirectory(directory: string): boolean {
+    if (G.TheLocalFileSystem !== null) return G.TheLocalFileSystem.createDirectory(directory)
+    return false
+  }
+
+  areMusicFilesOnCD(): boolean {
+    if (!G.TheCDManager) return false
+
+    const dc = G.TheCDManager.driveCount()
+    for (let i = 0; i < dc; ++i) {
+      const cdi = G.TheCDManager.getDrive(i)
+      if (!cdi) continue
+
+      let cdRoot = cdi.getPath()
+      if (!cdRoot.endsWith('\\')) cdRoot += '\\'
+      cdRoot += 'genseczh.big'
+      const musicBig = G.TheLocalFileSystem!.openFile(cdRoot)
+      if (musicBig) {
+        musicBig.close()
+        return true
+      }
+    }
+    return false
+  }
+
+  loadMusicFilesFromCD(): void {
+    if (!G.TheCDManager) return
+
+    const dc = G.TheCDManager.driveCount()
+    for (let i = 0; i < dc; ++i) {
+      const cdi = G.TheCDManager.getDrive(i)
+      if (!cdi) continue
+      if (G.TheArchiveFileSystem!.loadBigFilesFromDirectory(cdi.getPath(), MUSIC_BIG)) break
+    }
+  }
+
+  unloadMusicFilesFromCD(): void {
+    if (!(G.TheAudio && G.TheAudio.isMusicPlayingFromCD())) return
+    G.TheArchiveFileSystem!.closeArchiveFile(MUSIC_BIG)
+  }
 }

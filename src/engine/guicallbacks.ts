@@ -463,3 +463,31 @@ export function MOTDSystem(window: GameWindow | null, msg: number, mData1: numbe
 export function MessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('MessageBoxSystem') }
 
 export function QuitMessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('QuitMessageBoxSystem') }
+
+// Declared in FunctionLexicon.cpp and in no header. They stand in PopupLadderSelect.cpp, WOLBuddyOverlay.cpp, ControlBarBeacon.cpp, PopupReplay.cpp and ExtendedMessageBox.cpp.
+
+export function PopupLadderSelectInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupLadderSelectInit') }
+
+export function PopupLadderSelectSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupLadderSelectSystem') }
+
+export function PopupLadderSelectInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupLadderSelectInput') }
+
+export function PopupBuddyNotificationSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupBuddyNotificationSystem') }
+
+export function RCGameDetailsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('RCGameDetailsMenuInit') }
+
+export function RCGameDetailsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('RCGameDetailsMenuSystem') }
+
+export function BeaconWindowInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('BeaconWindowInput') }
+
+export function PopupReplayInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupReplayInit') }
+
+export function PopupReplayUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupReplayUpdate') }
+
+export function PopupReplayShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupReplayShutdown') }
+
+export function PopupReplaySystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupReplaySystem') }
+
+export function PopupReplayInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('PopupReplayInput') }
+
+export function ExtendedMessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ExtendedMessageBoxSystem') }

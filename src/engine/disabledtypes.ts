@@ -16,22 +16,40 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DisabledTypes.h and DisabledTypes.cpp.
 
-import { DisabledMaskType, DisabledType, untranslated } from './all.ts'
+import { DISABLEDMASK_ALL, DisabledMaskType, DisabledType } from './all.ts'
 
-export function TEST_DISABLEDMASK(m: DisabledMaskType, t: DisabledType): boolean { return untranslated('TEST_DISABLEDMASK') }
+export function TEST_DISABLEDMASK(m: DisabledMaskType, t: DisabledType): boolean {
+  return m.test(t)
+}
 
-export function TEST_DISABLEDMASK_ANY(m: DisabledMaskType, mask: DisabledMaskType): boolean { return untranslated('TEST_DISABLEDMASK_ANY') }
+export function TEST_DISABLEDMASK_ANY(m: DisabledMaskType, mask: DisabledMaskType): boolean {
+  return m.anyIntersectionWith(mask)
+}
 
-export function TEST_DISABLEDMASK_MULTI(m: DisabledMaskType, mustBeSet: DisabledMaskType, mustBeClear: DisabledMaskType): boolean { return untranslated('TEST_DISABLEDMASK_MULTI') }
+export function TEST_DISABLEDMASK_MULTI(m: DisabledMaskType, mustBeSet: DisabledMaskType, mustBeClear: DisabledMaskType): boolean {
+  return m.testSetAndClear(mustBeSet, mustBeClear)
+}
 
-export function DISABLEDMASK_ANY_SET(m: DisabledMaskType): boolean { return untranslated('DISABLEDMASK_ANY_SET') }
+export function DISABLEDMASK_ANY_SET(m: DisabledMaskType): boolean {
+  return m.any()
+}
 
-export function CLEAR_DISABLEDMASK(m: DisabledMaskType): void { return untranslated('CLEAR_DISABLEDMASK') }
+export function CLEAR_DISABLEDMASK(m: DisabledMaskType): void {
+  m.clear()
+}
 
-export function SET_ALL_DISABLEDMASK_BITS(m: DisabledMaskType): void { return untranslated('SET_ALL_DISABLEDMASK_BITS') }
+export function SET_ALL_DISABLEDMASK_BITS(m: DisabledMaskType): void {
+  m.clear()
+  m.flip()
+}
 
-export function FLIP_DISABLEDMASK(m: DisabledMaskType): void { return untranslated('FLIP_DISABLEDMASK') }
+export function FLIP_DISABLEDMASK(m: DisabledMaskType): void {
+  m.flip()
+}
 
-export function initDisabledMasks(): void { return untranslated('initDisabledMasks') }
+/** DISABLEDMASK_ALL has its bits from the start here, as in the reference. */
+export function initDisabledMasks(): void {
+  SET_ALL_DISABLEDMASK_BITS(DISABLEDMASK_ALL)
+}
