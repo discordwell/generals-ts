@@ -43,7 +43,12 @@ export class SphereClass {
    * The coordinates of the center and all differences are floats, the rest is double.
    */
   static of_Vector3_int(Position: readonly Vector3[], VertCount: number): SphereClass {
-    const distance2 = (a: Vector3, b: Vector3): number => fround(a.X - b.X) ** 2 + fround(a.Y - b.Y) ** 2 + fround(a.Z - b.Z) ** 2
+    const distance2 = (a: Vector3, b: Vector3): number => {
+      const dx = fround(a.X - b.X)
+      const dy = fround(a.Y - b.Y)
+      const dz = fround(a.Z - b.Z)
+      return dx * dx + dy * dy + dz * dz
+    }
 
     // FIRST PASS: of the three pairs of points with the smallest and the largest X, Y and Z take the one that lies farthest apart.
     let dia1 = Position[0]!

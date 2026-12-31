@@ -371,10 +371,10 @@ function loadColumns(
   const vVector2 = corners[topRight]!.minus(corners[bottomRight]!)
   uVector2.plusEquals(vVector1.minus(vVector2))
   for (let i = 0; i <= uCount; i++) {
-    const iFactor = fround(i / (uCount - 1))
+    const iFactor = fround(fround(i) / fround(uCount - 1)) // corners that lie very far away give more pieces than a float can count
     const iBarFactor = fround(1 - iFactor)
     if (i < uCount) {
-      nextColumn = { collapsed: false, deleted: false, vtx: [], lightGradient: false, vertexIndex: new Int32Array(vCount).fill(-1), uIndex: i }
+      nextColumn = { collapsed: false, deleted: false, vtx: [], lightGradient: false, vertexIndex: new Int32Array(vCount).fill(-1), uIndex: fround(i) }
 
       let maxHeight = WorldHeightMap.getMinHeightValue() * MAP_HEIGHT_SCALE
       for (let j = 0; j < vCount; j++) {
@@ -410,8 +410,10 @@ function loadColumns(
         if (prevColumn.collapsed && curColumn.collapsed && nextColumn.collapsed) {
           // The column between two others is left out where the straight line between them is near enough above it.
           const near = (side: number): boolean => {
-            let theZ = fround(fround(prevColumn.vtx[side]!.Z * (curColumn.uIndex - prevColumn.uIndex)) + fround(nextColumn.vtx[side]!.Z * (nextColumn.uIndex - curColumn.uIndex)))
-            theZ = fround(theZ / (nextColumn.uIndex - prevColumn.uIndex))
+            const before = fround(curColumn.uIndex - prevColumn.uIndex)
+            const behind = fround(nextColumn.uIndex - curColumn.uIndex)
+            let theZ = fround(fround(prevColumn.vtx[side]!.Z * before) + fround(nextColumn.vtx[side]!.Z * behind))
+            theZ = fround(theZ / fround(nextColumn.uIndex - prevColumn.uIndex))
             return theZ >= curColumn.vtx[side]!.Z && theZ < fround(curColumn.vtx[side]!.Z + MAX_ERROR)
           }
           if (near(0) && near(1)) {

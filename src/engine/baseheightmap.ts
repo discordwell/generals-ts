@@ -1113,6 +1113,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     const Y0 = (j - border) * MAP_XY_FACTOR
     const X1 = (i - border + 1) * MAP_XY_FACTOR
     const Y1 = (j - border + 1) * MAP_XY_FACTOR
+    // This matters without a screen as well: it brings the bounds of each area of water up to date, and those are saved with the logic.
     const waterZ0 = WaterRenderObjClass_getWaterHeight(X0, Y0)
     const waterZ1 = WaterRenderObjClass_getWaterHeight(X1, Y0)
     const waterZ2 = WaterRenderObjClass_getWaterHeight(X1, Y1)
@@ -1373,8 +1374,8 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
 
       let minX = REAL_TO_INT_FLOOR(fround(fround(loc.X - radius) / MAP_XY_FACTOR))
       let minY = REAL_TO_INT_FLOOR(fround(fround(loc.Y - radius) / MAP_XY_FACTOR))
-      if (minX < -border) minX = -border
-      if (minY < -border) minY = -border
+      if (minX < -border) minX = 0 - border
+      if (minY < -border) minY = 0 - border
       let maxX = REAL_TO_INT_CEIL(fround(fround(loc.X + radius) / MAP_XY_FACTOR))
       let maxY = REAL_TO_INT_CEIL(fround(fround(loc.Y + radius) / MAP_XY_FACTOR))
       maxX++
