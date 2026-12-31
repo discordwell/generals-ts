@@ -48,8 +48,10 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   let buttons = 0
 
   let isCounting = false
-  /** How many random numbers the client has taken since the game began: from the state that its seed gives, on to the state of now. */
+  /** How many random numbers the client has taken since the game began: from the state that its seed gives, on to the state of now. -1 behind an order "seed", when that leads nowhere. */
+  let isCountable = true
   const countClientDraws = (): number => {
+    if (!isCountable) return -1
     const { RandomValue } = Engine
     const seeds = ['theGameClientSeed', 'theGameAudioSeed', 'theGameLogicSeed'] as const
     const kept = seeds.map(name => RandomValue[name].slice())
@@ -63,7 +65,8 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     }
     isCounting = false
     seeds.forEach((name, at) => RandomValue[name].set(kept[at]!))
-    return count
+    isCountable = count < 5e6
+    return isCountable ? count : -1
   }
   const isLoading = (): boolean => G.TheWritableGlobalData!.m_loadScreenRender === true
   const isDue = ({ moment, when }: Order): boolean => {

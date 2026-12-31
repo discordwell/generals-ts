@@ -1,7 +1,7 @@
 /**
  * Gives the pictures of the reference Electronic Arts' own particles. GeneralsX has rewritten them: a particle there reaches the colours and sizes of its key frames at another time, moves
  * between two frames, and is drawn in another order, so no picture of an explosion could be held against ours. What the reference itself has otherwise around them goes back too: light pulses,
- * the time of the first picture, which way each tree sways, hot air, what is seen under the shroud at the beginning. And Pictures.inl gets the orders of PicturesEffects.inl.
+ * the time of the first picture, hot air, what is seen under the shroud at the beginning, smoke and fire where no water is in the picture. And Pictures.inl gets the orders of PicturesEffects.inl.
  *
  *   node tools/original/effects.ts <GeneralsMD/Code of Electronic Arts> <clone of GeneralsX with the four patches and pictures.patch applied>
  */
@@ -52,6 +52,7 @@ write('Core/GameEngine/Source/GameClient/System/ParticleSys.cpp', put(modern(rea
   ['crossProduct( &up, &along, &perp )', 'crossProduct( up, along, perp )'],
   ['crossProduct( &along, &perp, &up )', 'crossProduct( along, perp, up )'],
   ['min( m_accumulatedSizeBonus, (float)MAX_SIZE_BONUS )', 'std::min( m_accumulatedSizeBonus, (float)MAX_SIZE_BONUS )'],
+  [' cos( angle )', ' Cos( angle )'], [' sin( angle )', ' Sin( angle )'],	// of the deterministic mathematics
   ['if( m_systemUnderControlID == nullptr )', 'if( m_systemUnderControl == nullptr )']))
 change('Core/GameEngine/Source/Common/INI/INIParticleSys.cpp', ['\tsysTemplate->validate();\n', ''])
 change('GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp', ['templ->m_particleAlignment != ParticleSystemInfo::PARTICLE_ALIGNMENT_BILLBOARD', 'templ->m_isGroundAligned'])
@@ -73,12 +74,15 @@ write('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DParticleSys.cpp', pu
   ['set->addSmudgeToSet();', 'set->addSmudgeToSet( p );\n\t\t\t\t\tsmudge->m_draw = true;'],
   [/^\t*(?:if \(TheSmudgeManager\)\n\t*)?TheSmudgeManager->setSmudgeCountLastFrame\(.*\n/gm, '']))
 change('Core/Libraries/Source/WWVegas/WW3D2/pointgr.cpp', ['const bool sort = Billboard &&', 'const bool sort =		// generals-ts: also what lies on the ground'])
+change('Core/Libraries/Source/WWVegas/WW3D2/sortingrenderer.cpp', ['\tsize_t start = 0u;\n\tconst size_t entryCount = sort_entries.size();\n',
+  '\tRenderer::Apply_Render_State_Changes();\t\t// generals-ts: before the first draw and not within it, where it would put the camera back over the places of the particles\n\tsize_t start = 0u;\n\tconst size_t entryCount = sort_entries.size();\n'])
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DSmudge.cpp', ['verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+offset.Y);', 'verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+offset.X);		// generals-ts: X twice, as in the original'])
 
 // What stands around them
 change('Core/GameEngine/Source/GameClient/FXList.cpp', ['\t\tif (TheGlobalData && !TheGlobalData->isExplosionDynamicLights())\n\t\t\treturn;\n', ''])
-change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DTreeBuffer.cpp', ['\tReal delta = info.m_randomness * 0.5f;\n\n',
-  '\tReal delta = info.m_randomness * 0.5f;\n\tfor (i=0; i<m_numTrees; i++)\t\t// generals-ts: as in the original\n\t\tm_trees[i].swayType = 1+GameClientRandomValue(0, MAX_SWAY_TYPES-1);\n'])
+change('GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp',
+  ['getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );', 'pos = getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );\t\t// generals-ts: the place itself, as in the original'],
+  ['pos = getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, ClientRandomValueClass() );', ''])
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp',
   ['\nvoid W3DDisplay::update()\n', '\nstatic UnsignedInt s_lastClientFrame = ~0u;		// generals-ts\nvoid W3DDisplay::update()\n'],
   ['\tWW3D::Sync(TheGameLogic->hasUpdated());\n', `	// generals-ts: whenever the client's frame has gone on since the last picture, so also with the first picture of a game
