@@ -46,6 +46,8 @@ const CONFIRMS = 60
 const RARE_CONFIRMS = 200
 /** Milliseconds in which this thread hears what has come while it was busy. */
 const HEARS = 3
+/** So long nobody has called: this thread has stood still, as in Firefox, which collects the garbage of a worker all at once every five seconds. */
+const STUCK = 40
 const PINGS = 1000
 const PACKETS_AT_ONCE = 16
 /** A line on which nothing has come for so long is dead. */
@@ -113,6 +115,7 @@ export class Client implements Line {
   private busyFrom: number = 0
   private isBusy = false
   private freeAt: number = -Infinity
+  private calledAt: number = 0
   private readonly whenFree: (then: () => void) => void
 
   constructor(options: ClientOptions) {
@@ -183,17 +186,23 @@ export class Client implements Line {
   }
   due(now: number, most: number): number {
     this.step()
-    if (!this.isBusy) {
-      this.isBusy = true
-      this.busyFrom = this.now()
-      this.whenFree(() => this.whenFree(this.free)) // Twice, since what has come is not always heard in its order.
-    }
+    this.busy(this.now())
     const frames = this.dueNow(now)
     return Math.max(0, Math.min(frames, most, frames > FEW ? Infinity : 2))
   }
   /** Frames that are due, have come and have not run. Less than 0: the next one is not due yet. */
   private dueNow(now: number): number {
     return this.have === this.hasRun ? 0 : Math.min(this.have, this.pace.frame(now)) - this.hasRun
+  }
+  private called(now: number): void {
+    if (now - this.calledAt > STUCK) this.busy(this.calledAt)
+    this.calledAt = now
+  }
+  private busy(from: number): void {
+    if (this.isBusy) return
+    this.isBusy = true
+    this.busyFrom = from
+    this.whenFree(() => this.whenFree(this.free)) // Twice, since what has come is not always heard in its order.
   }
   private readonly free = (): void => {
     this.isBusy = false
@@ -235,6 +244,7 @@ export class Client implements Line {
 
   step(): void {
     const now = this.now()
+    this.called(now)
     this.silent += Math.min(now - this.steppedAt, 200)
     this.steppedAt = now
     if (this.closed) return
@@ -301,6 +311,7 @@ export class Client implements Line {
   }
   private receive(bytes: Uint8Array): void {
     const now = this.now()
+    this.called(now)
     this.silent = 0
     this.isAnswered = true
     this.retry = RETRY

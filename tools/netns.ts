@@ -42,7 +42,7 @@ export class Network {
   }
 
   private place(who: number | 'relay'): string { return `${this.name}-${who}` }
-  private net(player: number): string { return [10, 77, player].join('.') }
+  private net(player: number): string { return [198, 18, player].join('.') }
   /** The relay, as this player sees it. */
   address(player: number): string { return `${this.net(player)}.1` }
 

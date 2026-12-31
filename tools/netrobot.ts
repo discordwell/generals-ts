@@ -17,6 +17,7 @@
 //   --single          over one WebSocket and not over several side by side
 //   --map 1           a name, or the number of the map among all for so many
 //   --only LIST       the games of the table, by their names: SCENES
+//   --every 300       frames between two comparisons of the whole state, for which all stop a moment. Without it only the last frame is compared as a whole, and of the others the random numbers
 //   --write           puts the table into docs/multiplayer.md, with the lines of earlier runs (build/netrobot) that this one has not played
 
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -41,7 +42,7 @@ const PORT = 8000
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
   slower: { type: 'string' }, least: { type: 'string' }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
-  every: { type: 'string', default: '30' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
+  every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
 if (!given) throw new Error('usage: node tools/netrobot.ts FOLDER [--only NAME] [--lines 50/0,150/1] [--write]')
@@ -180,7 +181,7 @@ async function play(name: string, scene: Scene): Promise<Result> {
       const { computers = '0', map = values.map, patience = values.patience } = scene
       const of = (text: string | undefined): number | null => (text?.startsWith(`${who}:`) ? Number(text.slice(2)) : null)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
@@ -270,7 +271,7 @@ const middle = (list: number[], part = 0.5): number => list.toSorted((a, b) => a
 const round = (n: number, digits = 0): string => (Number.isFinite(n) ? n.toFixed(digits) : '-')
 
 const HEAD = [
-  '| Game | Player | From order to frame: middle, 95 of 100 | Stood still, times and seconds | The relay stood still, for whom | Up, KB a second | Down | Whole states compared | Relay: processor, memory |',
+  '| Game | Player | From order to frame: middle, 95 of 100 | Stood still, times and seconds | The relay stood still, for whom | Up, KB a second | Down | Frames compared | Relay: processor, memory |',
   '|---|---|---|---|---|---|---|---|---|',
 ]
 function rows({ name, scene, players, compared, different, relay }: Result): string[] {
@@ -280,7 +281,7 @@ function rows({ name, scene, players, compared, different, relay }: Result): str
     const held = new Map<string, number>()
     for (const { reason, slots, ms } of report?.held ?? []) held.set(`${slots.join(', ')} ${reason}`, (held.get(`${slots.join(', ')} ${reason}`) ?? 0) + ms)
     const back = report?.caughtUp && report.caughtUp.frames > 100 ? `; ${report.caughtUp.frames} frames caught up in ${round(report.caughtUp.ms / 1000, 1)} s` : ''
-    return `| ${i === 0 ? name : ''} | ${i}: ${place}, ${delay} ms, ${loss} % lost${more.length ? `, ${more.join(', ')}` : ''} | ${report?.delays.length ? `${round(middle(report.delays))}, ${round(middle(report.delays, 0.95))} ms` : ''} | ${report ? `${report.stood.length}, ${round(report.stood.reduce((sum, { ms }) => sum + ms, 0) / 1000, 1)} s${back}` : 'NO END'} | ${[...held].map(([who, ms]) => `${who}: ${round(ms / 1000, 1)} s`).join('; ')} | ${round(up / 1000, 1)} | ${round(down / 1000, 1)} | ${i > 0 ? '' : different.length ? `DIFFERENT: ${different.join('; ')}` : `${compared} frames, no difference`} | ${i > 0 ? '' : `${round(relay.processor, 1)} %, ${relay.memory} MB`} |`
+    return `| ${i === 0 ? name : ''} | ${i}: ${place}, ${delay} ms, ${loss} % lost${more.length ? `, ${more.join(', ')}` : ''} | ${report?.delays.length ? `${round(middle(report.delays))}, ${round(middle(report.delays, 0.95))} ms` : ''} | ${report ? `${report.stood.length}, ${round(report.stood.reduce((sum, { ms }) => sum + ms, 0) / 1000, 1)} s${back}` : 'NO END'} | ${[...held].map(([who, ms]) => `${who}: ${round(ms / 1000, 1)} s`).join('; ')} | ${round(up / 1000, 1)} | ${round(down / 1000, 1)} | ${i > 0 ? '' : different.length ? `DIFFERENT: ${different.join('; ')}` : `${compared}, no difference`} | ${i > 0 ? '' : `${round(relay.processor, 1)} %, ${relay.memory} MB`} |`
   })
 }
 

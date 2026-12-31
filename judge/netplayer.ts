@@ -31,7 +31,7 @@ export interface PlayerOptions {
   seed: number
   /** The dump ends with this frame, but the game goes on until somebody ends the program. */
   last: number
-  /** Frames between two whole states in the dump. */
+  /** Frames between two whole states in the dump. Each stands for a moment in which this machine does nothing else. */
   every: number
   detail?: string
   /** So many times as long as here takes each frame of the logic, */
@@ -52,8 +52,10 @@ export interface Report {
   held: { reason: string; slots: number[]; ms: number }[]
   /** Of the frames that ran in real time: milliseconds from one to the next. */
   steps: { middle: number; most95: number; most: number }
-  /** Milliseconds of the logic in a frame, in the middle. */
-  logic: number
+  /** Milliseconds of the logic in a frame: middle, 95 of 100, most. */
+  logic: number[]
+  /** Milliseconds that the robot has thought, at most. */
+  thought: number
   /** Milliseconds from the start of the map until he was with the others, and how many frames he had to catch up. */
   caughtUp: { ms: number; frames: number } | null
   /** The frame in which the relay saw a difference. */
@@ -68,8 +70,9 @@ export interface Report {
 /** What a player says while he plays. */
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump'; text: string } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
-/** So many frames may run before the line is heard again. */
+/** So many frames may run before the line is heard again, and so many milliseconds. */
 const MOST = 12
+const LONGEST_ROUND = 50
 /** Milliseconds beyond its time from which on a frame is one for which the game stood still. */
 const NOTICED = 100
 const PERIOD = 1000 / 30
@@ -123,6 +126,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   port1.onmessage = () => wake()
   const breathe = (ms: number): Promise<void> => new Promise(done => {
     if (ms > 0) return void setTimeout(done, ms)
+    if ('setImmediate' in globalThis) return void setImmediate(done) // Node hears no socket as long as a port has messages.
     wake = done
     port2.postMessage(0)
   })
@@ -178,8 +182,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   const hand: { at: number; bytes: Uint8Array }[] = []
   const dice = new Dice(seed + slot)
   let phase = 0
+  let thought = 0
   const speak = (): void => {
     if (slot < 0 || !isWithOthers) return
+    const begun = performance.now()
     const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!
     person ??= new Person(player, new Dice(seed * 1000 + slot), { pace, wild: 0.1, leaves: Infinity }, (_, type, args) => {
       const bytes = orderToBytes(messageOf(player, type, args))
@@ -188,6 +194,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     // Nobody clicks at the moment in which a frame has run.
     phase = dice.between(0, PERIOD)
     person.frame(worldNow())
+    thought = Math.max(thought, performance.now() - begun)
   }
   /** Whether a frame of the logic ran. */
   const round = (): boolean => {
@@ -220,7 +227,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       const due = network.isInGame() ? Math.min(MOST, network.framesDue()) : 1
       if (due === 0) network.liteupdate()
       let ran = 0
-      while (ran < due && round()) ran++
+      while (ran < due && performance.now() - now < LONGEST_ROUND && round()) ran++
       if (ran > 0) {
         const { closed } = line.progress
         if (!isWithOthers && closed - frame <= 3) {
@@ -240,7 +247,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
           dump = null
           letGo(now)
           say({ kind: 'done', report: {
-            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: middle(times), caughtUp, differs, roundTrip: Math.round(line.roundTrip), orders, sent, got,
+            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, differs, roundTrip: Math.round(line.roundTrip), orders, sent, got,
           } })
         }
       }
