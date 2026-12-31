@@ -163,6 +163,10 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
     while (next < orders.length && isDue(orders[next]!)) carryOut(orders[next++]!)
   }
 
+  // No films before the menu, as with the reference's -nologo.
+  const data = G.TheWritableGlobalData!
+  data.m_playIntro = data.m_playSizzle = false
+  data.m_afterIntro = true
   Clock.timeGetTime = () => (frame === 0 ? 0 : 100000 + Math.floor((frame * 1000) / 30))
   if (recording !== null) {
     const bytes = Uint8Array.from(atob(recording), letter => letter.charCodeAt(0))
@@ -231,7 +235,7 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   })
   const file = join(reference, 'game.rep')
   const recording = words!.includes('game.rep') && existsSync(file) ? readFileSync(file).toString('base64') : null
-  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: recording === null ? words!.split(' ').filter(word => word !== '') : ['-noshellmap'], held: true })
+  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: recording === null ? words!.split(' ').filter(word => word !== '') : ['-noshellmap'], draw: true, held: true })
   const lines: string[] = []
   try {
     await game.until(0)
