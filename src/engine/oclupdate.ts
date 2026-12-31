@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DISABLEDMASK_ALL, type DisabledMaskType, type FieldParse, G, GameLogicRandomValue, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectCreationList, ObjectStatusTypes,
-  type Ref, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo, stricmp, RTS,
+  type Ref, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo, stricmp, RTS, INVALID_ANGLE,
 } from './all.ts'
 
 const fround = Math.fround
@@ -161,7 +161,7 @@ export class OCLUpdate extends UpdateModule {
         }
       } else {
         // Use the non faction OCL information
-        ObjectCreationList.create_ObjectCreationList_Object_Coord3D_Coord3D_Real_UnsignedInt(data.m_ocl, this.getObject(), creationCoord, this.getObject()!.getPosition(), this.getObject()!.getOrientation())
+        ObjectCreationList.create_ObjectCreationList_Object_Coord3D_Coord3D_Real_UnsignedInt(data.m_ocl, this.getObject(), creationCoord, this.getObject()!.getPosition(), RTS.GENERALS ? INVALID_ANGLE : this.getObject()!.getOrientation())
       }
     }
     return UpdateSleepTime.UPDATE_SLEEP_NONE

@@ -1734,7 +1734,7 @@ export class Weapon extends Snapshot {
     if (laser === null) return
 
     // Give it a good basis in reality to ensure it can draw when on screen.
-    laser.setPosition(sourceObj!.getPosition())
+    if (!RTS.GENERALS) laser.setPosition(sourceObj!.getPosition())
 
     const draw = laser.getDrawable()
     if (draw) {

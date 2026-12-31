@@ -186,7 +186,9 @@ export class StealthDetectorUpdate extends UpdateModule {
         if (them.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) === false) {
           // for the player revealing the stealth unit do some UI feedback
           if (G.ThePlayerList!.getLocalPlayer() === self.getControllingPlayer() && self.getRelationship(them) !== Relationship.ALLIES) {
-            const doFeedback = G.TheRadar!.tryEvent(RadarEventType.RADAR_EVENT_STEALTH_DISCOVERED, them.getPosition())
+            let doFeedback = true
+            if (RTS.GENERALS && !them.isKindOf(KindOfType.KINDOF_MINE)) G.TheRadar!.createEvent(them.getPosition(), RadarEventType.RADAR_EVENT_STEALTH_DISCOVERED)
+            else doFeedback = G.TheRadar!.tryEvent(RadarEventType.RADAR_EVENT_STEALTH_DISCOVERED, them.getPosition())
 
             // do audio and UI message if we need to do feedback
             if (doFeedback) {
