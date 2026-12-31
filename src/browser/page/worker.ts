@@ -1,11 +1,11 @@
 // The worker in which the whole engine runs, logic and drawing, one frame after the other as in the original.
 
 import * as Engine from '../../engine/all.ts'
-import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
+import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, RTS, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
   ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry } from '../../engine/all.ts'
-import { startDesktop } from '../desktop.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
+import { startDesktop } from '../desktop.ts'
 import { filesFolder } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
@@ -13,8 +13,9 @@ import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
 import { startMiles } from '../miles.ts'
 import { KeptFiles } from '../stored.ts'
+import type { StoredFiles } from '../../engine/storedfiles.ts'
 import type { GameFile } from './folders.ts'
-import { Painter } from './painter.ts'
+import { changeSize } from './size.ts'
 import { startSkirmish, type Skirmish } from './skirmish.ts'
 
 export interface Start {
@@ -30,19 +31,20 @@ export interface Start {
   skirmish?: Skirmish
   /** Goes on where a function is not translated yet, and names each once. */
   pass?: boolean
-  /** The game's own drawing, as long as it is not finished. */
-  draw?: boolean
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away. judge/pictures.ts goes on by itself. */
   held?: boolean
+  /** Pictures a second. Above 30 some come between the frames of the logic. */
+  pictures?: number
 }
 
 export interface Times {
   /** The whole start of the engine, and since the start of the page. */
   ready: number
-  /** Milliseconds of the last frames of the engine, and of the picture in them. */
+  /** Milliseconds of the last rounds of the engine, and of the logic and the picture in them. */
   frames: number[]
+  logic: number[]
   pictures: number[]
 }
 
@@ -50,13 +52,12 @@ export interface Times {
 declare const DEVELOPMENT: boolean
 
 const link = linkTo(self as unknown as Worker)
-const times: Times = { ready: 0, frames: [], pictures: [] }
+const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
 const missing = new Set<string>()
 if (DEVELOPMENT) Object.assign(self, { Engine, times, missing })
 
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
-let painter: Painter | null = null
 let canvas: OffscreenCanvas
 
 const Languages = ['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish']
@@ -74,13 +75,13 @@ function present(): void {
 }
 
 /** The resolution that the player has once chosen in the options of the game. It counts more than the size of the window. */
-function chosenResolution(kept: KeptFiles, isGenerals: boolean): { width: number; height: number } | null {
+function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: number; height: number } | null {
   const name = kept.keys().find(path => path.endsWith('\\Options.ini') && path.includes('Zero Hour') !== isGenerals)
   const found = name === undefined ? null : /^Resolution = ([0-9]+) ([0-9]+)/m.exec(new TextDecoder().decode(kept.get(name)))
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, pass, draw, fast, held }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, pass, fast, held, ...more }: Start): Promise<void> {
   const began = performance.now()
   if (pass) {
     Missing.reached = name => {
@@ -115,8 +116,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width
   WinMainFile.clientHeight = height
-  if (draw) installDirect3D({ canvas, present })
-  else painter = new Painter(canvas)
+  installDirect3D({ canvas, present, desktop: { Width: width, Height: height } })
 
   startMiles(link)
 
@@ -133,10 +133,16 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     startSkirmish(skirmish)
   }
   WinMainFile.IsIconic = held ?? false
+  if (DEVELOPMENT) {
+    measure(G.TheGameLogic!, 'UPDATE', times.logic)
+    measure(G.TheDisplay!, 'DRAW', times.pictures)
+  }
   engine = starting
   times.ready = performance.now() - began
   link.send('ready', { milliseconds: times.ready })
   isFast = fast ?? false
+  pictures = more.pictures ?? 30
+  G.TheFramePacer!.m_between = pictures > 30 && !isFast
 }
 
 /** So many times are kept, of the last ten seconds and more. */
@@ -144,9 +150,20 @@ const KEPT = 600
 const keep = (list: number[], time: number): void => {
   if (list.push(time) > KEPT) list.shift()
 }
+function measure<K extends string>(object: Record<K, () => void>, name: K, list: number[]): void {
+  const run = object[name].bind(object)
+  object[name] = () => {
+    const begun = performance.now()
+    run()
+    keep(list, performance.now() - begun)
+  }
+}
 
 let isFast = false
+/** Pictures a second at most when they come between the frames of the logic too. */
+let pictures = 30
 let due = 0
+let last = 0
 
 /** Whether it is time for the next frame. GameEngine::execute waits for that, a worker may not. */
 function isDue(now: number): boolean {
@@ -158,9 +175,10 @@ function isDue(now: number): boolean {
     due = now
     return true
   }
+  const perSecond = G.TheFramePacer!.isCoupled() ? engine!.getFramesPerSecondLimit() : pictures
   // Two ticks of a screen are not exactly as far from each other as two frames. A frame that comes this much too early is not late in the mean.
-  if (now < due - 4) return false
-  const step = 1000 / engine!.getFramesPerSecondLimit()
+  if (now < due - Math.min(4, 250 / perSecond)) return false
+  const step = 1000 / perSecond
   due = now > due + 4 * step ? now + step : due + step
   return true
 }
@@ -170,14 +188,11 @@ function frame(): void {
   if (running.isIconic()) return
   const now = performance.now()
   if (!isDue(now)) return
+  G.TheFramePacer!.update((now - last) / 1000, running.getFramesPerSecondLimit())
+  last = now
+  if (wanted && changeSize(wanted.width, wanted.height)) wanted = null
   running.update()
-  const drawn = performance.now()
-  keep(times.frames, drawn - now)
-  if (painter) {
-    painter.draw()
-    present()
-  }
-  keep(times.pictures, performance.now() - drawn)
+  keep(times.frames, performance.now() - now)
   if (running.getQuitting()) {
     engine = null
     link.send('quit')
@@ -210,6 +225,11 @@ link.on('tick', () => {
   link.send('ticked')
 })
 link.on<boolean>('focus', focus)
+/** The size that the window has now, until the picture has it too. */
+let wanted: { width: number; height: number } | null = null
+link.on<{ width: number; height: number }>('size', size => {
+  if (chosenResolution(XferDisk.files, RTS.GENERALS) === null) wanted = size
+})
 link.on<boolean>('hidden', isHidden => {
   WinMainFile.IsIconic = isHidden
 })

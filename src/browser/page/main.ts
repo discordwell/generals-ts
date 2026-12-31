@@ -100,6 +100,11 @@ async function offerLastFolders(): Promise<void> {
   })
 }
 
+const PICTURES = 'generals-ts pictures'
+const pictures = element<HTMLSelectElement>('pictures')
+pictures.value = localStorage.getItem(PICTURES) ?? '30'
+pictures.addEventListener('change', () => localStorage.setItem(PICTURES, pictures.value))
+
 /** The original draws no smaller picture than 800 by 600. */
 function sizeOfPicture(): { width: number; height: number } {
   const { width, height } = element('stage').getBoundingClientRect()
@@ -162,12 +167,21 @@ function play(more: Partial<Start> = {}): void {
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
+  // While somebody pulls at the window it has a new size all the time.
+  let isPulled: ReturnType<typeof setTimeout> | undefined
+  const resized = new ResizeObserver(() => {
+    clearTimeout(isPulled)
+    isPulled = setTimeout(() => {
+      if (!hasEnded && element('stage').clientWidth > 0) link.send('size', sizeOfPicture())
+    }, 400)
+  })
+  resized.observe(element('stage'))
   addEventListener('focus', () => link.send('focus', true))
   addEventListener('blur', () => link.send('focus', false))
   document.addEventListener('visibilitychange', () => link.send('hidden', document.hidden))
   addEventListener('beforeunload', event => void (hasEnded || event.preventDefault())) // Or the game would be lost by a slip of the hand.
 
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], ...more }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], pictures: Number(pictures.value), ...more }
   canvas.width = start.width
   canvas.height = start.height
   detachInput = attachInput(link, canvas)

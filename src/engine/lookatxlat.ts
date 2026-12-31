@@ -310,8 +310,8 @@ export class LookAtTranslator extends GameMessageTranslator {
     if (G.TheStatsCollector) G.TheStatsCollector.endScrollTime()
   }
 
-  /** The case MSG_FRAME_TICK of translateGameMessage. */
-  frameTick(): void {
+  /** The first part of frameTick, also for the pictures between two frames of the logic. */
+  scroll(): void {
     const offset = frameTick_offset
     offset.x = 0
     offset.y = 0
@@ -323,8 +323,9 @@ export class LookAtTranslator extends GameMessageTranslator {
       this.stopScrolling()
     } else if (this.m_isScrolling) {
       // scroll the view
-      const horizontal = TheGlobalData.m_horizontalScrollSpeedFactor
-      const vertical = TheGlobalData.m_verticalScrollSpeedFactor
+      const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
+      const horizontal = fround(TheGlobalData.m_horizontalScrollSpeedFactor * fpsRatio)
+      const vertical = fround(TheGlobalData.m_verticalScrollSpeedFactor * fpsRatio)
       const factor = TheGlobalData.m_keyboardScrollFactor
       switch (this.m_scrollType) {
         case LookAtTranslator_SCROLL_RMB: {
@@ -371,8 +372,13 @@ export class LookAtTranslator extends GameMessageTranslator {
       G.TheTacticalView!.scrollBy(offset)
     } // not scrolling so reset amount
     else G.TheInGameUI!.setScrollAmount(offset)
+  }
 
-    if (TheGlobalData.m_saveCameraInReplay && (G.TheGameLogic!.isInSinglePlayerGame() || G.TheGameLogic!.isInSkirmishGame())) {
+  /** The case MSG_FRAME_TICK of translateGameMessage. */
+  frameTick(): void {
+    this.scroll()
+
+    if (G.TheWritableGlobalData!.m_saveCameraInReplay && (G.TheGameLogic!.isInSinglePlayerGame() || G.TheGameLogic!.isInSkirmishGame())) {
       const currentView = frameTick_currentView
       G.TheTacticalView!.getLocation(currentView)
       const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_SET_REPLAY_CAMERA)

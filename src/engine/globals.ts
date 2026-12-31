@@ -21,6 +21,7 @@
 import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting, WebBrowser } from './all.ts'
 import type { BaseHeightMapRenderObjClass, GameSpyInfoInterface, GameSpyPSMessageQueueInterface, HeightMapRenderObjClass, W3DBufferManager, W3DProjectedShadowManager, W3DShadowManager, W3DVolumetricShadowManager, WaterRenderObjClass } from './all.ts'
 import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
+import type { FramePacer } from './framepacer.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
 import type { TerrainTracksRenderObjClassSystem } from './w3dterraintracks.ts'
@@ -135,6 +136,7 @@ export const G = {
   TheSkirmishGameInfo: null as SkirmishGameInfo | null,
   TheChallengeGameInfo: null as SkirmishGameInfo | null,
   TheNetwork: null as NetworkInterface | null,
+  TheFramePacer: null as FramePacer | null,
   TheLAN: null as { GetMyGame(): GameInfo | null } | null,
   TheGameSpyGame: null as GameInfo | null,
   TheGameSpyInfo: null as GameSpyInfoInterface | null,

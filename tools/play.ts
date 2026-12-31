@@ -10,8 +10,8 @@
 //   --size 1024x768   of the picture
 //   --browser NAME    chromium, firefox or webkit
 //   --pass            goes on where a function is not translated yet, and names those that were reached
-//   --draw            the game's own drawing, as long as it is not finished
 //   --fast            as fast as it goes
+//   --pictures 60     pictures a second, so that some come between the frames of the logic
 //   --words "..."     words of the game's command line, such as -noshellmap
 //   --out FOLDER      where pictures go, .audit/play if it is not said
 //
@@ -143,7 +143,7 @@ function describeTimes(): string {
   }
   const memory = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory
   return [
-    `engine ready after ${(times.ready / 1000).toFixed(2)} s`, `milliseconds of a frame: ${of(times.frames)}`, `milliseconds of its picture: ${of(times.pictures)}`,
+    `engine ready after ${(times.ready / 1000).toFixed(2)} s`, `milliseconds of a round: ${of(times.frames)}`, `of the logic in it: ${of(times.logic)}`, `of the picture in it: ${of(times.pictures)}`,
     ...(memory ? [`memory of the worker: ${Math.round(memory.usedJSHeapSize / 1e6)} MB`] : []),
   ].join('\n')
 }
@@ -256,7 +256,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     options: {
       map: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, browser: { type: 'string', default: 'chromium' },
-      generals: { type: 'boolean', default: false }, pass: { type: 'boolean', default: false }, draw: { type: 'boolean', default: false }, fast: { type: 'boolean', default: false }, words: { type: 'string', default: '' }, out: { type: 'string', default: '.audit/play' },
+      generals: { type: 'boolean', default: false },
+      pass: { type: 'boolean', default: false },
+      fast: { type: 'boolean', default: false },
+      pictures: { type: 'string', default: '30' },
+      words: { type: 'string', default: '' },
+      out: { type: 'string', default: '.audit/play' },
     },
   })
   const [games, ...steps] = positionals
@@ -266,7 +271,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), pass: values.pass, draw: values.draw, fast: values.fast, ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), pass: values.pass, fast: values.fast, pictures: Number(values.pictures), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)

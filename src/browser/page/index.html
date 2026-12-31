@@ -21,6 +21,8 @@
   button.main { background: var(--mark); border-color: var(--mark); color: #1a1508 }
   button.main:hover { background: #f0b953 }
   button:disabled { opacity: .45; cursor: default }
+  select { font: inherit; padding: .4rem .5rem; border: 1px solid #5b594b; border-radius: 3px; background: var(--plate); color: var(--ink) }
+  #note { margin: 1rem 0 0; min-height: 1.5em; color: var(--mark) }
   .or { color: var(--dim); font-size: .9rem }
   dl { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1.2rem; margin: 1.6rem 0; padding: 1.1rem 0; border-block: 1px solid var(--line) }
   dt { font-weight: 600 }
@@ -53,8 +55,13 @@
         <button id="play" type="button" disabled>Play</button>
         <button id="full" type="button" disabled>Play in full screen</button>
         <button id="first" type="button" disabled>Play Generals, the first game</button>
-        <span class="or" id="note"></span>
+        <label class="or">Pictures a second <select id="pictures">
+          <option value="30">30, as in the original</option>
+          <option value="60">60</option>
+          <option value="240">as many as the screen shows</option>
+        </select></label>
       </div>
+      <p id="note" role="status"></p>
     </div>
     <pre id="error" hidden></pre>
   </div>

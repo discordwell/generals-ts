@@ -20,7 +20,7 @@
 //
 // Left out: what belongs to Windows (timeBeginPeriod, the module of COM, TheSystemIsUnicode), TheCDManager, and TheGameResultsQueue, which reports finished games to GameSpy.
 
-import { AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface, DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER, type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI, INIException, INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, RecorderModeType, ScienceStore, SidesList, SpecialPowerStore, SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore, WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks, parseCommandLine, toLower, untranslated } from './all.ts'
+import { AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface, DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER, type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI, INIException, INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, RecorderModeType, ScienceStore, SidesList, SpecialPowerStore, SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore, WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks, parseCommandLine, toLower, untranslated } from './all.ts'
 
 const fround = Math.fround
 
@@ -103,6 +103,8 @@ export abstract class GameEngine extends SubsystemInterface {
   init_int_char(argc: number, argv: string[]): void {
     // Empty when the C++ begins, and an engine may have run here before.
     DAMAGE_TYPE_FLAGS_ALL.clear()
+
+    G.TheFramePacer = new FramePacer()
 
     // create an INI object to use for loading stuff
     const ini = new INI()
@@ -320,6 +322,12 @@ export abstract class GameEngine extends SubsystemInterface {
       return
     }
 
+    const frames = G.TheFramePacer!.takeLogicFrames()
+    if (frames === 0) {
+      G.TheGameClient!.updateBetween()
+      return
+    }
+
     G.TheRadar!.UPDATE()
 
     G.TheAudio!.UPDATE()
@@ -328,7 +336,10 @@ export abstract class GameEngine extends SubsystemInterface {
 
     if (G.TheNetwork !== null) G.TheNetwork.UPDATE()
 
-    if ((G.TheNetwork === null && !G.TheGameLogic!.isGamePaused()) || (G.TheNetwork && G.TheNetwork.isFrameDataReady())) G.TheGameLogic!.UPDATE()
+    for (let i = 0; i < frames && !this.m_quitting; i++) {
+      if (i > 0) G.TheParticleSystemManager!.update() // Whoever draws all frames does it with each picture.
+      if ((G.TheNetwork === null && !G.TheGameLogic!.isGamePaused()) || (G.TheNetwork && G.TheNetwork.isFrameDataReady())) G.TheGameLogic!.UPDATE()
+    }
   }
 
   /**

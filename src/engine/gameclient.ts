@@ -580,6 +580,12 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheInGameUI!.UPDATE()
   }
 
+  /** A picture between two frames of the logic (FramePacer): the camera scrolls, and what moves is on its way. */
+  updateBetween(): void {
+    G.TheLookAtTranslator!.scroll()
+    G.TheDisplay!.drawBetween()
+  }
+
   /**
    * Update particles to prevent accumulation in headless mode. Particles are generated during GameLogic and only cleaned up during rendering. This lets them finish their lifecycle naturally
    * instead of abruptly removing them with reset(). The reference calls it before each frame of the logic, and never update(), when it plays recordings without a screen.

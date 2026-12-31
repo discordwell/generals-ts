@@ -206,7 +206,14 @@ const move_pos = new Coord3D()
 const black = new Vector3(0, 0, 0)
 
 /** draw worker for drawables in the view region */
-const drawDrawable = (draw: Drawable, view: View): void => draw.draw(view)
+const drawDrawable = (draw: Drawable, view: View): void => {
+  if (G.TheFramePacer!.m_between) {
+    draw.m_drawnTransform = (draw.m_drawnTransform ?? new Matrix3D()).set(draw.getTransformMatrix())
+    draw.m_drawnFrame = G.TheFramePacer!.m_drawnFrame
+  }
+  draw.draw(view)
+}
+const moveBetween = (draw: Drawable, view: View): void => G.TheFramePacer!.moveBetween(draw, view)
 
 /** An opportunity to draw something after all drawables have been drawn once */
 function drawablePostDraw(draw: Drawable, _view: View): void {
@@ -801,7 +808,17 @@ export class W3DView extends View implements SubsystemInterface {
 
     // render all of the visible Drawables
     // make sure some time actually elapsed
-    if (WW3D.Get_Frame_Time()) G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, drawDrawable, this)
+    if (WW3D.Get_Frame_Time()) {
+      G.TheFramePacer!.m_drawnFrame = TheGameLogic.getFrame()
+      G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, drawDrawable, this)
+    }
+  }
+
+  /** For a picture between two frames of the logic. */
+  updateBetween(): void {
+    if (G.TheTerrainRenderObject!.doesNeedFullUpdate()) updateTerrainCenter(this.m_3DCamera!)
+    this.getAxisAlignedViewRegion(update_region)
+    G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, moveBetween, this)
   }
 
   /** The camera flies behind it. */

@@ -180,6 +180,8 @@ export abstract class Display extends SubsystemInterface {
     // redraw all views
     this.drawViews()
   }
+  /** The same picture again between two frames of the logic, for FramePacer. */
+  drawBetween(): void {}
   abstract setTimeOfDay(tod: TimeOfDay): void
   abstract createLightPulse(pos: Coord3D | null, color: RGBColor | null, innerRadius: number, attenuationWidth: number, increaseFrameTime: number, decayFrameTime: number): void
   abstract drawLine(startX: number, startY: number, endX: number, endY: number, lineWidth: number, lineColor: number): void

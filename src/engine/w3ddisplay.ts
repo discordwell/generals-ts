@@ -483,6 +483,18 @@ export class W3DDisplay extends Display {
   }
 
   /** The block of draw() between Begin_Render and End_Render. */
+  override drawBetween(): void {
+    this.updateAverageFPS()
+    if (DX8Wrapper.D3DDevice?.TestCooperativeLevel() !== D3D_OK) return
+    WW3D.Sync(W3DDisplayFile.syncTime) // no time passes for what counts pictures
+    const primaryW3DView = this.getFirstView() as W3DView
+    primaryW3DView.updateBetween()
+    if (G.TheWaterRenderObj && G.TheWritableGlobalData!.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!)
+    if (G.TheW3DProjectedShadowManager) G.TheW3DProjectedShadowManager.updateRenderTargetTextures()
+    this.renderFrame(Clock.timeGetTime())
+    G.TheFramePacer!.moveBack()
+  }
+
   private renderFrame(now: number): void {
     const TheGlobalData = G.TheWritableGlobalData!
     if (TheGlobalData.m_breakTheMovie || TheGlobalData.m_disableRender) return

@@ -480,6 +480,9 @@ export class Drawable extends Thing implements Snapshot {
   m_ambientSoundEnabled: boolean = false
   m_ambientSoundEnabledFromScript: boolean = false
   m_receivesDynamicLights: boolean = false
+  /** Where and at which frame it was drawn last, for FramePacer. */
+  m_drawnTransform: Matrix3D | null = null
+  m_drawnFrame: number = 0xffffffff
   /** if true, must call replaceModelConditionState() before drawing or accessing drawmodule info */
   m_isModelDirty: boolean = false
 
