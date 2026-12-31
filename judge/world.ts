@@ -58,7 +58,11 @@ const kinds = [...byPart.keys()].sort()
 const isBuilt = (t: ThingTemplate): boolean => t.isKindOf(KindOfType.KINDOF_STRUCTURE) && !partsOf(t).some(p => p.name === 'FlightDeckBehavior')
 const ruled = templates.filter(t => kindsOf(t) !== 0 && t.getName() !== 'DefaultThingTemplate')
 function stranger(built: boolean): ThingTemplate {
-  if (values.ruled) return dice.one(ruled.filter(t => isBuilt(t) === built))!
+  if (values.ruled) {
+    // First one of the kinds, so that each has the same chance.
+    const those = ruled.filter(t => isBuilt(t) === built), kind = dice.one(Array.from({ length: 31 }, (_, bit) => 1 << bit).filter(bit => those.some(t => kindsOf(t) & bit)))
+    return dice.one(those.filter(t => kindsOf(t) & kind))
+  }
   for (;;) {
     const t = dice.one(byPart.get(dice.one(kinds))!)
     if (isBuilt(t) === built) return t

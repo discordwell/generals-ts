@@ -146,9 +146,10 @@ export function isScienceTooEarly(player: Player | null, science: ScienceType): 
 
 export const isRiderForbidden = (rider: ThingTemplate | null): boolean => Pro.noDemoBikes !== 0 && rider !== null && (kindsOf(rider) & TERRORIST) !== 0
 
-/** Who comes with a cycle instead: the one who can capture buildings */
+/** Who comes with a cycle instead: the one of its riders who can capture buildings, or else the first who may */
 export function findRiderInstead(names: readonly string[]): ThingTemplate | null {
-  return names.map(name => G.TheThingFactory!.findTemplate(name)).find(rider => rider && (kindsOf(rider) & CAPTURER) !== 0) ?? null
+  const riders = names.map(name => G.TheThingFactory!.findTemplate(name)).filter(rider => rider !== null && !isRiderForbidden(rider))
+  return riders.find(rider => (kindsOf(rider!) & CAPTURER) !== 0) ?? riders[0] ?? null
 }
 
 export function isCommandForbidden(player: Player, object: Object, command: CommandButton): boolean {

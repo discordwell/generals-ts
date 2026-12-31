@@ -1,6 +1,6 @@
 /** For judge/netplay.ts --cheat: somebody who tries to get around the rules of src/engine/prorules.ts, a map that gives what they forbid, and a warden who looks after each frame whether anybody has got what he may not have. */
 import {
-  type CommandButton, COUNTED, Coord3D, G, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GUICommandType, KindOfType, type Object as GameObject, type Player, Pro, SpecialPowerModuleData, type ThingTemplate,
+  type CommandButton, COUNTED, Coord3D, G, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GUICommandType, KindOfType, type Object as GameObject, type Player, Pro, ProductionType, SpecialPowerModuleData, type ThingTemplate,
   UPGRADES_OF_RULES, enforceProRules, isForbidden, isPowerForbidden, isRiderForbidden, isScienceTooEarly, kindsOf, writeProRules,
 } from '../src/engine/all.ts'
 import type { Dice } from './dice.ts'
@@ -28,6 +28,11 @@ export function cheat(player: Player, dice: Dice, { all, extent }: World): GameM
   if (what < 0.25) {
     const sciences = G.TheSpecialPowerStore!.m_specialPowerTemplates.filter(power => /CarpetBomb/.test(power.getName())).map(power => power.getRequiredScience())
     return sciences.length ? [messageOf(player, T.MSG_PURCHASE_SCIENCE, [int(dice.one(sciences))])] : []
+  }
+  if (what < 0.35) {
+    // A plane that cannot leave a command centre holds up all behind it.
+    const factory = dice.one(mine.filter(o => o.getProductionUpdateInterface()?.firstProduction()?.getProductionType() === ProductionType.PRODUCTION_UNIT)), first = factory?.getProductionUpdateInterface()!.firstProduction()
+    if (first && first.getPercentComplete() >= 100) return [select(factory), messageOf(player, T.MSG_CANCEL_UNIT_CREATE, [int(first.getProductionID())])]
   }
   const offers = mine.flatMap(o => buttonsOf(o.getCommandSetString()).filter(isRuled).map(button => ({ o, button })))
   const offer = dice.one(offers)
@@ -103,7 +108,7 @@ export class Warden {
       this.byTheRules(() => {
         const object = G.TheGameLogic!.findObjectByID(source), template = G.TheSpecialPowerStore!.findSpecialPowerTemplate(power)
         if (/Neutron|Uplink|ScudStorm|LaserCannon/.test(power)) this.launched++
-        if (isPowerForbidden(object, template)) this.find('a superweapon is fired')
+        if (isPowerForbidden(object, template)) this.find(`fired ${power}`)
       })
       notify(playerIndex, power, source)
     }
@@ -121,6 +126,15 @@ export class Warden {
     enforceProRules(before)
   }
 
+  /** Planes that a power sends may come, those of a factory may not. */
+  private isSent(object: GameObject): boolean {
+    const { noAircraft } = Pro, thing = object.getTemplate()!, factory = G.TheGameLogic!.findObjectByID(object.getProducerID())
+    Pro.noAircraft = 0
+    const isElse = isForbidden(object.getControllingPlayer(), thing)
+    Pro.noAircraft = noAircraft
+    return !isElse && !(factory && buttonsOf(factory.getCommandSetString()).some(button => button.getThingTemplate()?.isEquivalentTo(thing)))
+  }
+
   frame(): void { this.byTheRules(() => this.look()) }
   private look(): void {
     const all: GameObject[] = []
@@ -134,7 +148,7 @@ export class Warden {
       if (object.getID() <= this.last) continue
       newest = Math.max(newest, object.getID())
       if (gifts.has(object.getID())) continue
-      if (isForbidden(player, thing)) this.find('something forbidden is made')
+      if (isForbidden(player, thing) && !this.isSent(object)) this.find(`made ${thing.getName()}`)
       for (const [kind, rule] of COUNTED) {
         if (Pro[rule] && (kindsOf(thing) & kind) !== 0 && all.filter(o => o.getControllingPlayer() === player && !o.isEffectivelyDead() && (kindsOf(o.getTemplate()!) & kind) !== 0).length > Pro[rule]) this.find(`${rule}: too many`)
       }
