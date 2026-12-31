@@ -2055,20 +2055,7 @@ export class PathfindLayer {
         cell.setPinched(false)
       }
     }
-    if (this.m_destroyed) {
-      for (let i = 0; i < this.m_width; i++) {
-        for (let j = 0; j < this.m_height; j++) {
-          const cell = this.m_layerCells[i][j]
-          if (cell.getConnectLayer() === PathfindLayerEnum.LAYER_GROUND) {
-            const groundCell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, i + this.m_xOrigin, j + this.m_yOrigin)
-            if (groundCell) {
-              groundCell.setConnectLayer(PathfindLayerEnum.LAYER_INVALID) // disconnect it.
-            }
-          }
-          cell.setType(PathfindCell_CellType.CELL_IMPASSABLE)
-        }
-      }
-    }
+    // Not taken over: what follows if the wall is destroyed. Only bridges are.
 
     // Tighten up 1 cell.
     for (let i = 1; i < this.m_width - 1; i++) {
