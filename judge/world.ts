@@ -4,7 +4,7 @@
  * chosen by the seed so that each kind of module has the same chance. The file is made from the player's own rules and stays in the folder.
  *
  *   cp -rs <folder of Zero Hour, with Generals in ZH_Generals> <world>
- *   node judge/world.ts <folder of Zero Hour> <world> <map> [--seed 1] [--strangers 6]
+ *   node judge/world.ts <folder of Zero Hour> <world> <map> [--seed 1] [--strangers 6]        with --generals and its folder the first game
  *   node judge/orders.ts <world> <out.rep> <map> --seed 1        and both play out.rep in <world>
  *
  * --strangers is how many buttons a factory gets at most, 0 for none.
@@ -16,10 +16,12 @@ import { type CommandButton, type CommandSet, File_access, G, GUICommandType, Ki
 import { rulesOf } from './battles-rules.ts'
 import { Dice } from './dice.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string', default: '1' }, strangers: { type: 'string', default: '6' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, strangers: { type: 'string', default: '6' } } })
 const [game, world, map] = positionals
 if (!game || !world || !map) throw new Error('usage: node judge/world.ts <folder of Zero Hour> <world> <map> [--seed 1] [--strangers 6]')
-rulesOf(game, false)
+rulesOf(game, values.generals)
+/** Generals has twelve buttons in a set. */
+const places = values.generals ? 12 : MAX_COMMANDS_PER_SET
 const dice = new Dice(Number(values.seed))
 const strangers = Number(values.strangers)
 
@@ -91,7 +93,7 @@ function offer(t: ThingTemplate): void {
       button('EVACUATE'), button('EXIT_CONTAINER'), button('STOP'), button('GUARD', 'Options = NEED_TARGET_POS'), button('SET_RALLY_POINT', 'Options = NEED_TARGET_POS'), button('SELL'),
     )
     const set = `World_Set_${changes.size}`
-    block(`CommandSet ${set}`, ...own.slice(0, MAX_COMMANDS_PER_SET).map((b, i) => `${i + 1} = ${b}`))
+    block(`CommandSet ${set}`, ...own.slice(0, places).map((b, i) => `${i + 1} = ${b}`))
     lines.unshift(`CommandSet = ${set}`)
   }
   changes.set(t, lines)
@@ -99,7 +101,7 @@ function offer(t: ThingTemplate): void {
 
 if (strangers) {
   for (let set: CommandSet | null = G.TheControlBar!.m_commandSets; set; set = set.friend_getNext()) {
-    const all: (CommandButton | null)[] = Array.from({ length: MAX_COMMANDS_PER_SET }, (_, i) => set!.getCommandButton(i))
+    const all: (CommandButton | null)[] = Array.from({ length: places }, (_, i) => set!.getCommandButton(i))
     const offers = (type: GUICommandType): boolean => all.some(b => b?.getCommandType() === type)
     const builds = offers(GUICommandType.GUI_COMMAND_DOZER_CONSTRUCT)
     if (!builds && !offers(GUICommandType.GUI_COMMAND_UNIT_BUILD)) continue
