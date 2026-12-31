@@ -377,7 +377,7 @@ export class OverlordContain extends TransportContain {
 
   override friend_getRider(): Object | null {
     // The draw order dependency bug for riders means that our draw module needs to cheat to get
-    //around it.	So this is another function that knows it is getting around redirection to ask
+    //around it.  So this is another function that knows it is getting around redirection to ask
     // an Overlord specific function.
 
     if (this.m_containListSize > 0) return this.m_containList[0]!
