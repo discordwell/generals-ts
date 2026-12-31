@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SignalUIInteraction of ShellHooks.h and Scripts.cpp.
 
-import { untranslated } from './all.ts'
+import { G, TheShellHookNames } from './all.ts'
 
-export function SignalUIInteraction(interaction: number): void { return untranslated('SignalUIInteraction') }
+export function SignalUIInteraction(interaction: number): void {
+  if (G.TheScriptEngine) G.TheScriptEngine.signalUIInteract(TheShellHookNames[interaction]!)
+}
