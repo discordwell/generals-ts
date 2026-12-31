@@ -2620,7 +2620,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     for (const templateName of drawableList.values()) {
       data.templateToSelect = templateName
       data.isCarBomb = carBomb
-      if (region) newSelectionCount += G.TheTacticalView!.iterateDrawablesInRegion(region, similarUnitSelection, data)
+      if (region) newSelectionCount += G.TheTacticalView!.iterateDrawablesInRegion(region, (draw: Drawable | null) => similarUnitSelection(draw, data), null)
       else {
         // loop over the map
         let temp = G.TheGameClient!.firstDrawable()
@@ -2668,7 +2668,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     const oldSelectionCount = this.getAllSelectedDrawables().length
 
     if (region) {
-      G.TheTacticalView!.iterateDrawablesInRegion(region, kindOfUnitSelection, data)
+      G.TheTacticalView!.iterateDrawablesInRegion(region, (draw: Drawable | null) => kindOfUnitSelection(draw, data), null)
       newSelectionCount += data.newlySelectedDrawables.length
     } else {
       // loop over the map
