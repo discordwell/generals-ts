@@ -203,7 +203,8 @@ export class OCLUpdate extends UpdateModule {
     return (this.m_nextCreationFrame - now) >>> 0
   }
 
-  override getDisabledTypesToProcess(): DisabledMaskType { return DISABLEDMASK_ALL }
+  /** Generals lacks this function: there nothing is counted or created while the building is disabled. */
+  override getDisabledTypesToProcess(): DisabledMaskType { return RTS.GENERALS ? super.getDisabledTypesToProcess() : DISABLEDMASK_ALL }
 
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
