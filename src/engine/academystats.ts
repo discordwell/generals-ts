@@ -192,7 +192,7 @@ export class AcademyStats extends Snapshot {
 
     const now = G.TheGameLogic!.getFrame()
 
-    // The comparison is the wrong way round, as in the original: it holds in every frame.
+    // The comparison is the wrong way round, as in the original: it holds for as long as this runs in every frame, and never again once the frame has jumped ahead.
     if (this.m_nextUpdateFrame >= now) {
       this.m_nextUpdateFrame = (now + FRAMES_BETWEEN_UPDATES) >>> 0
       this.m_player!.iterateObjects(updateAcademyStats, this)
