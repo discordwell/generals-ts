@@ -1,7 +1,8 @@
 // The usual drawing and that of ?draw=new beside each other: the same game in two pages, held at the same frames.
 //
-//   node tools/draw/held.ts FOLDER --map NAME [--units 60] [--town] [--hour night] [--stops 40,60,120] [--zoom 1,0.4] [--shroud] [--out build/held]
-//        --units 60     so many of each side attack each other, tanks, light vehicles and soldiers
+//   node tools/draw/held.ts FOLDER --map NAME [--scene armies] [--units 60] [--town] [--hour night] [--stops 40,60,120] [--zoom 1,0.4] [--shroud] [--out build/held]
+//        --scene bridge one of tools/many.ts. Without it two armies attack each other: tanks, light vehicles and soldiers
+//        --units 60     so many of each side, or in all
 //        --town         ten kinds of buildings and ten kinds of what flies stand beside them
 //        --hour night   morning, afternoon, evening or night in place of the map's own
 //        --stops 40,60  a picture after so many frames, and after so many more
@@ -21,7 +22,7 @@ import { type Game, openGame } from '../play.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    map: { type: 'string' }, units: { type: 'string', default: '60' }, town: { type: 'boolean', default: false }, hour: { type: 'string' }, stops: { type: 'string', default: '40,60,120' }, zoom: { type: 'string', default: '1,0.4' },
+    map: { type: 'string' }, scene: { type: 'string', default: 'armies' }, units: { type: 'string', default: '60' }, town: { type: 'boolean', default: false }, hour: { type: 'string' }, stops: { type: 'string', default: '40,60,120' }, zoom: { type: 'string', default: '1,0.4' },
     shroud: { type: 'boolean', default: false }, do: { type: 'string' }, out: { type: 'string', default: 'build/held' }, size: { type: 'string', default: '1024x768' },
   },
 })
@@ -101,12 +102,12 @@ async function look(what: string): Promise<void> {
 
 try {
   for (const game of games) while (!(await game.evaluate('times.ready > 0'))) await sleep(300)
-  await both('{ const G = Engine.G; let time = performance.now(); Engine.Clock.QueryPerformanceCounter = () => (time += 0.01); globalThis.passes = () => { time += 33.3 } }')
-  // The new one runs a frame before it draws, the usual one behind that. And until both have begun: one may have done a frame more by now.
-  await both('Engine.FramePacer.prototype.isLogicFirst = () => false')
+  await both('{ const G = Engine.G; let time = Math.ceil(performance.now()); Engine.Clock.QueryPerformanceCounter = () => (time += 0.01); globalThis.passes = () => { time += 33.3 } }')
+  // The new one runs a frame before it draws, the usual one behind that, and it moves the camera between two frames. And until both have begun: one may have done a frame more by now.
+  await both('Object.assign(Engine.FramePacer.prototype, { isLogicFirst: () => false, movesCamera: () => false })')
   await both('for (let i = 0; i < 200 && Engine.G.TheGameLogic.getFrame() < 20; i++) { passes(); Engine.G.TheGameEngine.update() } Engine.W3DDisplayFile.syncTime = 5000')
   if (values.hour) await both(`{ const hour = ${1 + ['morning', 'afternoon', 'evening', 'night'].indexOf(values.hour)}; Engine.G.TheWritableGlobalData.setTimeOfDay(hour); Engine.G.TheGameClient.setTimeOfDay(hour) }`)
-  await both(`{ const { G } = Engine; globalThis.many = (${placeMany})(Engine, { scene: 'armies', count: ${values.units}, kinds: [] }, (${kindsOf})(Engine)); ${values.town ? `(${placeTown})()` : ''}
+  await both(`{ const { G } = Engine; globalThis.many = (${placeMany})(Engine, { scene: '${values.scene}', count: ${values.units}, kinds: [] }, (${kindsOf})(Engine)); ${values.town ? `(${placeTown})()` : ''}
     ;${values.shroud ? '' : 'G.ThePartitionManager.revealMapForPlayerPermanently(G.ThePlayerList.getLocalPlayer().getPlayerIndex())'} }`)
   await rounds(20)
   // The random numbers of the client as if both had begun alike: loading takes some more in one page than in the other.

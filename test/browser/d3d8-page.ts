@@ -939,6 +939,22 @@ export async function run(): Promise<{ name: string; failures: string[] }[]> {
     same('after it', pixels()(25, 25), [0, 0, 1, 1])
   })
 
+  // The water is laid over the picture by its fourth part, which the shores have written: units that the crate drew with theirs stood in holes of the water.
+  await attempt('who borrows the card leaves the fourth part of the picture alone', () => {
+    plain()
+    clear(0x40ff0000)
+    device.lendCard(() => {
+      const { gl } = device
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(0, 0, W, H)
+      gl.clearColor(0, 1, 0, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    })
+    same('green, and as clear as before', pixels()(9, 9), [0, 1, 0, 0x40 / 255])
+    rectangle(20, 20, 30, 30, 0xff0000ff)
+    same('the device writes it again', pixels()(25, 25), [0, 0, 1, 1])
+  })
+
   await attempt('a lost context', async () => {
     plain()
     const fvf = D.D3DFVF_XYZRHW | D.D3DFVF_TEX1, stride = D3DXGetFVFVertexSize(fvf), p = new D.D3DPOINTER()

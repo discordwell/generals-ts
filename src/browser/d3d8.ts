@@ -1127,7 +1127,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
 
   /**
    * Lets somebody else draw into the same picture with WebGL itself: the crate rust/draw. He finds the target of this device and all else as at the start of a context, but that what was clockwise is not, since pictures are upside
-   * down here. He need not put anything back. `frame` is the framebuffer of the target.
+   * down here, and that he does not write the fourth part of a colour: there stands how clear the water is. He need not put anything back. `frame` is the framebuffer of the target.
    */
   lendCard(draw: (frame: WebGLFramebuffer) => void): void {
     const { gl } = this
@@ -1135,7 +1135,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.target.drawn = true
     for (const what of [gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST, gl.POLYGON_OFFSET_FILL, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(what)
     gl.blendEquation(gl.FUNC_ADD)
-    gl.colorMask(true, true, true, true)
+    gl.colorMask(true, true, true, false)
     gl.cullFace(gl.BACK)
     gl.depthMask(true)
     gl.depthRange(0, 1)

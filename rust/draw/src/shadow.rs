@@ -94,37 +94,34 @@ pub fn begin_volumes() {
     gl::clear(gl::STENCIL_BUFFER_BIT);
 }
 
-/// Counts them in the stencil buffer: front sides up, then back sides down, but never below 0 (`setStencilPass`). What has no bottom, such as the blades of a rotor, has rays that only come out of it. `kept` is the mask of
-/// `W3DShadowManager`: bits of the buffer that say whose units stand behind something.
-pub fn count_volumes(kept: u32, cover: &Program, mut draw: impl FnMut()) {
+/// Counts them in the stencil buffer: front sides up, back sides down, and what is below 0 in the end becomes 0. (`setStencilPass`: the original draws the back sides behind all front ones, and stops at 0. What has no bottom, such as the
+/// blades of a rotor, has rays that only come out of it.) `kept` is the mask of `W3DShadowManager`: the bits of the buffer that say whose units stand behind something, and those shine through without a shadow.
+pub fn count_volumes(kept: u32, cover: &Program, draw: impl FnOnce()) {
+    let kept = kept & 255;
     gl::enable(gl::STENCIL_TEST);
-    gl::stencil_mask(255);
     gl::color_mask(0);
     gl::depth_mask(0);
-    if kept == 0 {
-        // Both sides at once, which is the same as long as nobody asks in between: what is below 0 in the end has its highest bit set, and becomes 0.
-        gl::disable(gl::CULL_FACE);
-        gl::stencil_func(gl::ALWAYS, 0, 255);
-        gl::stencil_op_separate(gl::FRONT, gl::KEEP, gl::KEEP, gl::INCR_WRAP);
-        gl::stencil_op_separate(gl::BACK, gl::KEEP, gl::KEEP, gl::DECR_WRAP);
-        draw();
-        gl::stencil_func(gl::NOTEQUAL, 0, 128);
+    if kept & !HIDDEN != 0 {
+        // Only where somebody is hidden the highest bit stays. (renderShadows: there it and those of a player are set.)
+        gl::stencil_mask(kept);
+        gl::stencil_func(gl::GEQUAL, HIDDEN as i32, kept);
         cover_picture(cover, gl::ZERO);
-    } else {
-        // renderShadows: not where somebody shines through what he stands behind.
-        gl::stencil_func(if kept & 255 == 128 { gl::NOTEQUAL } else { gl::GEQUAL }, 128, kept & 255);
-        gl::enable(gl::CULL_FACE);
-        for (hidden, count) in [(gl::BACK, gl::INCR), (gl::FRONT, gl::DECR)] {
-            gl::cull_face(hidden);
-            gl::stencil_op_separate(gl::FRONT_AND_BACK, gl::KEEP, gl::KEEP, count);
-            draw();
-        }
-        gl::cull_face(gl::BACK);
-        gl::disable(gl::CULL_FACE);
     }
-    gl::color_mask(1);
+    let (counts, below) = if kept == 0 { (255, 128) } else { (127, 64) };
+    gl::stencil_mask(counts);
+    gl::stencil_func(if kept == 0 { gl::ALWAYS } else { gl::NOTEQUAL }, HIDDEN as i32, HIDDEN);
+    gl::disable(gl::CULL_FACE);
+    gl::stencil_op_separate(gl::FRONT, gl::KEEP, gl::KEEP, gl::INCR_WRAP);
+    gl::stencil_op_separate(gl::BACK, gl::KEEP, gl::KEEP, gl::DECR_WRAP);
+    draw();
+    gl::stencil_func(gl::NOTEQUAL, 0, below);
+    cover_picture(cover, gl::ZERO);
+    gl::stencil_mask(255);
+    gl::color_mask(gl::COLOUR);
     gl::disable(gl::STENCIL_TEST);
 }
+/// `PotentialOccluderBit`
+const HIDDEN: u32 = 128;
 
 /// Darkens what lies inside of one.
 pub fn end_volumes(cover: &Program) {

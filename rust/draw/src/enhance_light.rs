@@ -304,6 +304,7 @@ impl Light {
         run(&passes.soften, [reach, 0.0, 0.0, 0.0], [0.0; 4]);
 
         gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+        gl::color_mask(gl::COLOUR);
         gl::viewport(left, low, wide, high);
         gl::enable(gl::BLEND);
         gl::blend_func(gl::ZERO, gl::SRC_COLOR);
@@ -364,7 +365,7 @@ impl Light {
             gl::disable(what);
         }
         gl::depth_mask(0);
-        gl::color_mask(1);
+        gl::color_mask(gl::COLOUR | gl::ALPHA);
     }
 }
 

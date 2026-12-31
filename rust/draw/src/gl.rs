@@ -76,6 +76,9 @@ pub const INCR: u32 = 0x1e02;
 pub const DECR: u32 = 0x1e03;
 pub const INCR_WRAP: u32 = 0x8507;
 pub const DECR_WRAP: u32 = 0x8508;
+/// For `color_mask`. The fourth part of the picture's own colours belongs to whoever draws the water: there stands how clear it is.
+pub const COLOUR: u32 = 7;
+pub const ALPHA: u32 = 8;
 pub const COLOR_BUFFER_BIT: u32 = 0x4000;
 pub const DEPTH_BUFFER_BIT: u32 = 0x100;
 pub const STENCIL_BUFFER_BIT: u32 = 0x400;
@@ -108,7 +111,7 @@ functions! {
     blend_func(source: u32, target: u32);
     depth_mask(on: u32);
     depth_func(compare: u32);
-    color_mask(on: u32);
+    color_mask(parts: u32);
     cull_face(side: u32);
     stencil_func(compare: u32, reference: i32, mask: u32);
     stencil_mask(mask: u32);

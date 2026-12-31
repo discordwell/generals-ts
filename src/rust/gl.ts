@@ -27,7 +27,7 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     blend_func: (source, target) => gl.blendFunc(source!, target!),
     depth_mask: on => gl.depthMask(on !== 0),
     depth_func: compare => gl.depthFunc(compare!),
-    color_mask: on => gl.colorMask(on !== 0, on !== 0, on !== 0, on !== 0),
+    color_mask: parts => gl.colorMask((parts! & 1) !== 0, (parts! & 2) !== 0, (parts! & 4) !== 0, (parts! & 8) !== 0),
     cull_face: side => gl.cullFace(side!),
     stencil_func: (compare, reference, mask) => gl.stencilFunc(compare!, reference!, mask! >>> 0),
     stencil_mask: mask => gl.stencilMask(mask! >>> 0),
