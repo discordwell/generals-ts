@@ -118,3 +118,13 @@ None of them changes a rule of the simulation. The port keeps Electronic Arts' v
   `CursorCaptureMode_`, `CursorCaptureBlockReason`, `ParticleAlignmentType` with `GroundAlignmentTypeNames`, `ZoomHeightPerSecond`, `WheelZoomStepCount`, `SLOT_MAVERICK_AI`, `LobbyGameModeFilter`, `RET_SIMULATION_MISMATCH`, `MSG_REQUEST_JOIN_60HZ`,
   `MAX_PEERS`, `IntersectionResType`, `InitSetAllType`, `LabelType`, `ValueType`. Five of them stand beside changed code of the simulation, which the piece that translates it has to judge: `TightenPathInitMode_...` (`AIPathfind.cpp`: what an uninitialised
   variable holds in the original), `MAX_SKIRMISH_SIDES` (64 places where the original has 16), `InvalidRunway` (-1), `SparseMatchFinderFlags_` and `HORDEACTION_HORDE_FIXED`.
+
+## The first game
+
+The engine is Zero Hour's and plays Generals too, with the files of that game: `playGenerals()` (`src/engine/generals.ts`), once, before the engine starts.
+
+- Where Electronic Arts' `Generals/` has another rule than `GeneralsMD/`, the line asks `RTS.GENERALS`, a constant of `basetype.ts`. What Zero Hour only added and Generals' files never name needs no question.
+- `xfer` writes the version and the fields of the first game, so its saved games and the judge's dumps are its own.
+- The drawing is Zero Hour's: Generals' own renderer is an older state of the same one.
+- Upgrades are named by number in a recording, and the numbers count from the names that the lexicon of functions and the factory of modules take before them. `ZERO_HOUR_ADDED` leaves out what Generals does not have. The first upgrade has number 1586 there.
+- `judge/port.ts`, `judge/orders.ts`, `judge/battles.ts` and `tools/play.ts` take `--generals`. `tools/original/generals.patch` is for the reference.
