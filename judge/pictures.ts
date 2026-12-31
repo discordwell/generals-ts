@@ -104,10 +104,11 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     target.value!.Release()
     let text = ''
     for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+    const particles = G.TheParticleSystemManager!
     const place = [...(G.TheTacticalView as InstanceType<typeof W3DView>).m_3DCamera!.Get_Transform().Row]
     shots.push({
       name, drawers: [...drawers], width: desc.Width, height: desc.Height, bgra: btoa(text),
-      line: `${name} draw ${draws} frame ${G.TheGameLogic!.getFrame()} clock ${Clock.timeGetTime()} sync ${WW3D.Get_Sync_Time()} client-draws ${countClientDraws()} camera ${place.map(value => Number(value.toPrecision(9))).join(' ')}`,
+      line: `${name} draw ${draws} frame ${G.TheGameLogic!.getFrame()} clock ${Clock.timeGetTime()} sync ${WW3D.Get_Sync_Time()} client-draws ${countClientDraws()} systems ${particles.getParticleSystemCount()} particles ${particles.getParticleCount()} on-screen ${particles.getOnScreenParticleCount()} camera ${place.map(value => Number(value.toPrecision(9))).join(' ')}`,
     })
     drawers.clear()
   }

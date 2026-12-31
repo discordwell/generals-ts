@@ -171,8 +171,8 @@ export class SpectreGunshipDeploymentUpdate extends SpecialPowerUpdateModule {
         shipSPMInterface.doSpecialPowerAtLocation(this.m_initialTargetPosition, INVALID_ANGLE, commandOptions)
       }
 
-      // Make the gunship selected. The last TRUE selects it on the screen of every player, whoever owns it, as in the original.
-      G.TheGameLogic!.selectObject(newGunship, true, this.getObject()!.getControllingPlayer()!.getPlayerMask(), true)
+      // Make the gunship selected. The original did so on the screen of every player, whoever owns it. As in the reference, only its owner's does.
+      G.TheGameLogic!.selectObject(newGunship, true, this.getObject()!.getControllingPlayer()!.getPlayerMask(), newGunship.isLocallyControlled())
     }
 
     const spmInterface = this.getObject()!.getSpecialPowerModule(specialPowerTemplate)
