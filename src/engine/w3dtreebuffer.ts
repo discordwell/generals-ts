@@ -866,7 +866,7 @@ export class W3DTreeBuffer extends Snapshot {
     tree.firstIndex = 0
     tree.bufferNdx = -1
 
-    tree.swayType = GameClientRandomValue(0, MAX_SWAY_TYPES - 1)
+    tree.swayType = GameClientRandomValue(1, MAX_SWAY_TYPES) // From 0 on in the original: such a tree does not move until the wind changes.
     tree.pushAside = 0
     tree.lastFrameUpdated = 0
     tree.pushAsideSource = ObjectID.INVALID_ID

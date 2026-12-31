@@ -24,7 +24,7 @@ import {
   MAX_OUTER_NODES, Matrix3D, ModelConditionFlagType, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectShroudStatus, ObjectStatusTypes, PI, PUCStatus, PartitionFilterAlive,
   ParticleSystemID, ScienceType, Scorches, type SpecialPowerModuleInterface, type SpecialPowerTemplate, type SpecialPowerUpdateInterface, SpecialPowerUpdateModule, StaticNameKey, TWO_PI, TheDeathNames,
   type Thing, UpdateModule, UpdateSleepTime, Vector2, Vector3, WWMath, type Waypoint, WaypointID, type Xfer, XferMode, XferType, ref, refTo, RTS,
-  isHarmForbidden,
+  cameraHeightFactor, isHarmForbidden,
   Pro,
 } from './all.ts'
 
@@ -112,6 +112,9 @@ const dataFieldParse: readonly FieldParse<ParticleUplinkCannonUpdateModuleData>[
   ['DoubleClickToFastDriveDelay', INI.parseDurationUnsignedInt, null, 'm_doubleClickToFastDriveDelay'],
   [null, null, null, 0],
 ]
+
+/** How high above the ground the beam begins: more than in the original where the camera may stand higher, or one would see its end. */
+const beamHeight = (): number => 500 * cameraHeightFactor()
 
 export class ParticleUplinkCannonUpdateModuleData extends ModuleData {
   m_beginChargeFrames = 0
@@ -534,7 +537,7 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
 
         const orbitPosition = scratch.orbitPosition
         orbitPosition.set(current)
-        orbitPosition.z = fround(orbitPosition.z + 500)
+        orbitPosition.z = fround(orbitPosition.z + beamHeight())
 
         let scorchRadius = 0
         let damageRadius = 0
@@ -805,7 +808,7 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
           const update = beam.findClientUpdateModule(nameKeyClientUpdate.key()) as LaserUpdate | null
           if (update) {
             const orbitPosition = this.m_laserOriginPosition.clone()
-            orbitPosition.z = fround(orbitPosition.z + 500)
+            orbitPosition.z = fround(orbitPosition.z + beamHeight())
             update.initLaser(null, null, this.m_laserOriginPosition, orbitPosition, '', growthFrames)
           }
         }
@@ -832,7 +835,7 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
           const update = beam.findClientUpdateModule(nameKeyClientUpdate.key()) as LaserUpdate | null
           if (update) {
             const orbitPosition = this.m_initialTargetPosition.clone()
-            orbitPosition.z = fround(orbitPosition.z + 500)
+            orbitPosition.z = fround(orbitPosition.z + beamHeight())
             update.initLaser(null, null, orbitPosition, this.m_initialTargetPosition, '', growthFrames)
           }
         }

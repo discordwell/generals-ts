@@ -528,7 +528,8 @@ export class W3DView extends View implements SubsystemInterface {
       center.x = fround(center.x - Vector3.Find_X_At_Z(maxEdgeZ, rayStart, rayEnd))
       center.y = fround(center.y - Vector3.Find_Y_At_Z(maxEdgeZ, rayStart, rayEnd))
 
-      let offset = center.length()
+      // Not further in than to the middle of a small map, where a high camera would be drawn to its upper right corner: a repair of the reference.
+      let offset = Math.min(center.length(), (mapRegion.hi.x - mapRegion.lo.x) / 2, (mapRegion.hi.y - mapRegion.lo.y) / 2)
 
       if (G.TheWritableGlobalData!.m_debugAI) offset = -1000 // push out the constraints so we can look at staging areas.
 
@@ -1084,9 +1085,9 @@ export class W3DView extends View implements SubsystemInterface {
       this.m_scrollAmount.y = delta.y
 
       scroll_start.Set(this.getWidth(), this.getHeight())
-      const aspect = toInt(this.getWidth() / this.getHeight())
       scroll_end.X = fround(scroll_start.X + fround(delta.x * SCROLL_RESOLUTION))
-      scroll_end.Y = fround(scroll_start.Y + fround(fround(delta.y * SCROLL_RESOLUTION) * aspect))
+      // The original multiplies this by the whole part of width / height, so that a picture of 21:9 runs up and down twice as fast.
+      scroll_end.Y = fround(scroll_start.Y + fround(delta.y * SCROLL_RESOLUTION))
 
       this.m_3DCamera!.Device_To_World_Space(scroll_start, scroll_prev)
       this.m_3DCamera!.Device_To_World_Space(scroll_end, scroll_pos)
