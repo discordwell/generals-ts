@@ -602,51 +602,51 @@ export class Object extends Thing implements Snapshot {
     this.handlePartitionCellMaintenance()
   }
   getNextObject(): Object | null { return this.m_next }
-  updateObjValuesFromMapProperties(properties: Dict): void {
+  updateObjValuesFromMapProperties(properties: Dict | null): void {
     const exists = ref(false)
 
-    let valStr = properties.getAsciiString(TheKey_objectName.key(), exists)
+    let valStr = properties!.getAsciiString(TheKey_objectName.key(), exists)
     if (exists.value) this.setName(valStr)
 
-    let valInt = properties.getInt(TheKey_objectMaxHPs.key(), exists)
+    let valInt = properties!.getInt(TheKey_objectMaxHPs.key(), exists)
     if (exists.value && valInt >= 0) {
       const body = this.getBodyModule()
       if (body) body.setMaxHealth(fround(valInt))
     }
 
-    valInt = properties.getInt(TheKey_objectInitialHealth.key(), exists)
+    valInt = properties!.getInt(TheKey_objectInitialHealth.key(), exists)
     if (exists.value) {
       const body = this.getBodyModule()
       if (body) body.setInitialHealth(valInt)
     }
 
     // set the veterancy level
-    valInt = properties.getInt(TheKey_objectVeterancy.key(), exists)
+    valInt = properties!.getInt(TheKey_objectVeterancy.key(), exists)
     if (exists.value) {
       if (this.m_experienceTracker && this.m_experienceTracker.isTrainable()) this.m_experienceTracker.setVeterancyLevel(valInt as VeterancyLevel)
     }
 
     // set the aggressiveness/mood
-    valInt = properties.getInt(TheKey_objectAggressiveness.key(), exists)
+    valInt = properties!.getInt(TheKey_objectAggressiveness.key(), exists)
     if (exists.value) {
       const ai = this.getAIUpdateInterface()
       if (ai) ai.setAttitude(valInt as AttitudeType)
     }
 
     // set recruitable
-    let valBool = properties.getBool(TheKey_objectRecruitableAI.key(), exists)
+    let valBool = properties!.getBool(TheKey_objectRecruitableAI.key(), exists)
     if (exists.value) {
       if (this.getAIUpdateInterface()) this.getAIUpdateInterface()!.setIsRecruitable(valBool)
     }
 
     // set selectable
-    valBool = properties.getBool(TheKey_objectSelectable.key(), exists)
+    valBool = properties!.getBool(TheKey_objectSelectable.key(), exists)
     if (exists.value) {
       if (valBool !== this.isSelectable()) this.setSelectable(valBool)
     }
 
     // set the stopping distance
-    let valReal = properties.getReal(TheKey_objectStoppingDistance.key(), exists)
+    let valReal = properties!.getReal(TheKey_objectStoppingDistance.key(), exists)
     if (exists.value && valReal >= 0.5) {
       if (this.getAIUpdateInterface() && this.getAIUpdateInterface()!.getCurLocomotor()) {
         const loco = this.getAIUpdateInterface()!.getCurLocomotor()!
@@ -655,37 +655,37 @@ export class Object extends Thing implements Snapshot {
     }
 
     // set the disabledness of this object
-    valBool = properties.getBool(TheKey_objectEnabled.key(), exists)
+    valBool = properties!.getBool(TheKey_objectEnabled.key(), exists)
     if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_DISABLED, !valBool)
 
     // set the disabledness of this object
-    valBool = properties.getBool(TheKey_objectPowered.key(), exists)
+    valBool = properties!.getBool(TheKey_objectPowered.key(), exists)
     if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNPOWERED, !valBool)
 
     // set the invulnerability of the object
-    valBool = properties.getBool(TheKey_objectIndestructible.key(), exists)
+    valBool = properties!.getBool(TheKey_objectIndestructible.key(), exists)
     if (exists.value) {
       const body = this.getBodyModule()
       if (body) body.setIndestructible(valBool)
     }
 
     // set the sellability of the object
-    valBool = properties.getBool(TheKey_objectUnsellable.key(), exists)
+    valBool = properties!.getBool(TheKey_objectUnsellable.key(), exists)
     if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSELLABLE, valBool)
 
     //Set the player targetable setting of the object
-    valBool = properties.getBool(TheKey_objectTargetable.key(), exists)
+    valBool = properties!.getBool(TheKey_objectTargetable.key(), exists)
     if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_TARGETABLE, valBool)
 
     // adjust the vision distance of this object, overriding its default vision distance
-    valInt = properties.getInt(TheKey_objectVisualRange.key(), exists)
+    valInt = properties!.getInt(TheKey_objectVisualRange.key(), exists)
     if (exists.value) {
       if (valInt < 0) valInt = 0
       this.m_visionRange = INT_TO_REAL(valInt)
     }
 
     // adjust the shroud clearing distance of this object, overriding its default distance
-    valInt = properties.getInt(TheKey_objectShroudClearingDistance.key(), exists)
+    valInt = properties!.getInt(TheKey_objectShroudClearingDistance.key(), exists)
     if (exists.value) {
       if (valInt < 0) valInt = 0
       this.m_shroudClearingRange = INT_TO_REAL(valInt)
@@ -694,7 +694,7 @@ export class Object extends Thing implements Snapshot {
     let upgradeNum = 0
     do {
       const keyName = `${G.TheNameKeyGenerator!.keyToName(TheKey_objectGrantUpgrade.key())}${upgradeNum}`
-      valStr = properties.getAsciiString(NAMEKEY(keyName), exists)
+      valStr = properties!.getAsciiString(NAMEKEY(keyName), exists)
 
       if (exists.value) {
         const ut = G.TheUpgradeCenter!.findUpgrade(valStr)
@@ -706,7 +706,7 @@ export class Object extends Thing implements Snapshot {
 
     const drawable = this.getDrawable()
     if (drawable) {
-      valInt = properties.getInt(TheKey_objectTime.key(), exists)
+      valInt = properties!.getInt(TheKey_objectTime.key(), exists)
       if (exists.value) {
         switch (valInt) {
           case 1:
@@ -718,7 +718,7 @@ export class Object extends Thing implements Snapshot {
         }
       }
 
-      valInt = properties.getInt(TheKey_objectWeather.key(), exists)
+      valInt = properties!.getInt(TheKey_objectWeather.key(), exists)
       if (exists.value) {
         switch (valInt) {
           case 1:
@@ -732,11 +732,11 @@ export class Object extends Thing implements Snapshot {
 
       // See if we are supposed to playing the ambient sound
       const soundEnabledExists = ref(false)
-      let soundEnabled = properties.getBool(TheKey_objectSoundAmbientEnabled.key(), soundEnabledExists)
+      let soundEnabled = properties!.getBool(TheKey_objectSoundAmbientEnabled.key(), soundEnabledExists)
 
       let audioToModify: DynamicAudioEventInfo | null = null
       let infoModified = false
-      valStr = properties.getAsciiString(TheKey_objectSoundAmbient.key(), exists)
+      valStr = properties!.getAsciiString(TheKey_objectSoundAmbient.key(), exists)
       if (exists.value) {
         if (valStr === '') {
           drawable.setCustomSoundAmbientOff()
@@ -753,7 +753,7 @@ export class Object extends Thing implements Snapshot {
 
       // Don't do anything more to audio if we forced the ambient sound off
       if (!(exists.value && valStr === '')) {
-        valBool = properties.getBool(TheKey_objectSoundAmbientCustomized.key(), exists)
+        valBool = properties!.getBool(TheKey_objectSoundAmbientCustomized.key(), exists)
         if (exists.value && valBool) {
           if (audioToModify === null) {
             const baseInfo = drawable.getBaseSoundAmbientInfo()
@@ -761,43 +761,43 @@ export class Object extends Thing implements Snapshot {
           }
 
           if (audioToModify !== null) {
-            valBool = properties.getBool(TheKey_objectSoundAmbientLooping.key(), exists)
+            valBool = properties!.getBool(TheKey_objectSoundAmbientLooping.key(), exists)
             if (exists.value) {
               audioToModify.overrideLoopFlag(valBool)
               infoModified = true
             }
 
-            valInt = properties.getInt(TheKey_objectSoundAmbientLoopCount.key(), exists)
+            valInt = properties!.getInt(TheKey_objectSoundAmbientLoopCount.key(), exists)
             if (exists.value && (audioToModify.m_control & AudioControl.AC_LOOP) !== 0) {
               audioToModify.overrideLoopCount(valInt)
               infoModified = true
             }
 
-            valReal = properties.getReal(TheKey_objectSoundAmbientMinVolume.key(), exists)
+            valReal = properties!.getReal(TheKey_objectSoundAmbientMinVolume.key(), exists)
             if (exists.value) {
               audioToModify.overrideMinVolume(valReal)
               infoModified = true
             }
 
-            valReal = properties.getReal(TheKey_objectSoundAmbientVolume.key(), exists)
+            valReal = properties!.getReal(TheKey_objectSoundAmbientVolume.key(), exists)
             if (exists.value) {
               audioToModify.overrideVolume(valReal)
               infoModified = true
             }
 
-            valReal = properties.getReal(TheKey_objectSoundAmbientMinRange.key(), exists)
+            valReal = properties!.getReal(TheKey_objectSoundAmbientMinRange.key(), exists)
             if (exists.value) {
               audioToModify.overrideMinRange(valReal)
               infoModified = true
             }
 
-            valReal = properties.getReal(TheKey_objectSoundAmbientMaxRange.key(), exists)
+            valReal = properties!.getReal(TheKey_objectSoundAmbientMaxRange.key(), exists)
             if (exists.value) {
               audioToModify.overrideMaxRange(valReal)
               infoModified = true
             }
 
-            valInt = properties.getInt(TheKey_objectSoundAmbientPriority.key(), exists)
+            valInt = properties!.getInt(TheKey_objectSoundAmbientPriority.key(), exists)
             if (exists.value) {
               audioToModify.overridePriority(valInt as AudioPriority)
               infoModified = true
@@ -1078,10 +1078,10 @@ export class Object extends Thing implements Snapshot {
       if (this.isFactionStructure()) G.TheBuildAssistant!.sellObject(this)
     }
   }
-  onDie(damageInfo: DamageInfo): void {
+  onDie(damageInfo: DamageInfo | null): void {
     this.checkAndDetonateBoobyTrap(null) // Already dying, so no need to handle death case of explosion
 
-    const selfInflicted = damageInfo.in.m_sourceID === this.getID()
+    const selfInflicted = damageInfo!.in.m_sourceID === this.getID()
 
     // FIRST, call our die modules.
     for (const d of this.m_behaviors) {
@@ -1808,13 +1808,13 @@ export class Object extends Thing implements Snapshot {
   }
   getCrusherLevel(): number { return this.getTemplate()!.getCrusherLevel() }
   getCrushableLevel(): number { return this.getTemplate()!.getCrushableLevel() }
-  hasUpgrade(upgradeT: UpgradeTemplate): boolean {
-    return this.m_objectUpgradesCompleted.testForAll(upgradeT.getUpgradeMask())
+  hasUpgrade(upgradeT: UpgradeTemplate | null): boolean {
+    return this.m_objectUpgradesCompleted.testForAll(upgradeT!.getUpgradeMask())
   }
-  affectedByUpgrade(upgradeT: UpgradeTemplate): boolean {
+  affectedByUpgrade(upgradeT: UpgradeTemplate | null): boolean {
     maskToCheck.assign(this.getControllingPlayer()!.getCompletedUpgradeMask())
     maskToCheck.set_BitFlags(this.getObjectCompletedUpgradeMask())
-    maskToCheck.set_BitFlags(upgradeT.getUpgradeMask())
+    maskToCheck.set_BitFlags(upgradeT!.getUpgradeMask())
 
     // We need to add in all of the already owned upgrades to handle "AND" requiring upgrades.
     // We combine all the masks in case someone has a Object AND Player combination
@@ -1839,15 +1839,15 @@ export class Object extends Thing implements Snapshot {
       this.updateUpgradeModules()
     }
   }
-  removeUpgrade(upgradeT: UpgradeTemplate): void {
-    this.m_objectUpgradesCompleted.clear_BitFlags(upgradeT.getUpgradeMask())
+  removeUpgrade(upgradeT: UpgradeTemplate | null): void {
+    this.m_objectUpgradesCompleted.clear_BitFlags(upgradeT!.getUpgradeMask())
     for (const module of this.m_behaviors) {
       const upgrade = module.getUpgrade()
       if (!upgrade) continue
 
       // Whoa, please note that while the function is called Object::RemoveUpgrade, it is not removing anything
       // in the sense of undoing the effects.  It is just resetting the upgrade so it may be run again.
-      upgrade.resetUpgrade(upgradeT.getUpgradeMask())
+      upgrade.resetUpgrade(upgradeT!.getUpgradeMask())
     }
   }
   hasCountermeasures(): boolean {
@@ -2884,7 +2884,7 @@ export class Object extends Thing implements Snapshot {
     return this.m_firingTracker ? this.m_firingTracker.getNumConsecutiveShotsAtVictim(victim) : 0
   }
   setHealthBoxOffset(offset: Coord3D): void { this.m_healthBoxOffset.set(offset) }
-  defect(newTeam: Team, detectionTime: number): void {
+  defect(newTeam: Team | null, detectionTime: number): void {
     if (this.isContained()) return //@todo (KRIS?) make contained units unselectable, until then... lorenzen
 
     const player = this.getControllingPlayer()
@@ -2908,7 +2908,7 @@ export class Object extends Thing implements Snapshot {
 
     // But don't do this is if the new team is not a real team.  "'Enemy' infiltration" wouldn't make
     // sense, and we are probably just reverting a cave or something.
-    if (this.friend_getRadarData() && newTeam.getControllingPlayer()!.isPlayableSide() && myTeam!.getControllingPlayer()!.isPlayableSide()) {
+    if (this.friend_getRadarData() && newTeam!.getControllingPlayer()!.isPlayableSide() && myTeam!.getControllingPlayer()!.isPlayableSide()) {
       G.TheRadar!.tryInfiltrationEvent(this)
     }
 
