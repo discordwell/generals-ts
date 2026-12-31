@@ -13,7 +13,8 @@ const names = (process.env.BROWSERS?.split(',') ?? ['chromium', 'firefox', 'webk
 for (const name of names) {
   test(`Direct3D 8 in ${name}`, { timeout: 600_000 }, async context => {
     const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('d3d8-page.ts', import.meta.url))], bundle: true, format: 'iife', target: 'es2022', write: false })
-    const browser = await playwright[name].launch()
+    // Without a screen Firefox draws with the processor only when it is told to.
+    const browser = await playwright[name].launch(name === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false, 'gfx.canvas.accelerated.force-enabled': true, 'gfx.x11-egl.force-enabled': true } } : {})
     try {
       const page = await browser.newPage()
       page.on('console', message => context.diagnostic(message.text()))
