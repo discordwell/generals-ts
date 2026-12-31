@@ -29,7 +29,9 @@
 `pictures.patch` goes on top of the four when the reference shall draw. It works on a machine without a screen and without a graphics card: Xvfb, and Mesa's `lavapipe` for Vulkan. `GENERALS_PICTURES` names a file with orders, `GENERALS_PICTURES_OUT` the folder for the pictures.
 An order says when it is due and what to do: take a picture, put the camera somewhere, move and press the mouse, start a skirmish or a mission. The head of `Pictures.inl` in the patch lists them. The clock goes on by one frame with each picture and the generators of random numbers
 begin with a fixed seed, so the same orders give the same picture. `judge/pictures.ts` has the same orders carried out in our page and compares. Switch the additions of GeneralsX off in `Options.ini`: `AdvancedShadows`, `AdvancedLighting`, `WaterReflections`, `EnablePostProcessing`,
-`AirUnitGroundIndicator`, all `= no`. The orders of `PicturesObjects.inl` place every object of the game in each of its states; `judge/objects.ts` writes them and compares. The pictures show the game's art: they never go into the repository.
+`AirUnitGroundIndicator`, all `= no`. The orders of `PicturesObjects.inl` place every object of the game in each of its states; `judge/objects.ts` writes them and compares. Those of
+`PicturesWindows.inl` show any window file with its gadgets in each state, fill a control bar, and write a list of all windows and of every text, picture, line and area that is drawn flat, which `judge/pictures.ts` compares line by line. For that
+the patch gives the letters of the reference the widths and heights that they have in Windows, by the same rule as `src/browser/gdi.ts`. The pictures show the game's art: they never go into the repository.
 
 `generals.patch` goes on top of the four for the first game: the same rules put back in `Generals/`. The port plays it with `judge/port.ts --generals <folder of Generals>`; every rule that differs asks `RTS.GENERALS`.
 

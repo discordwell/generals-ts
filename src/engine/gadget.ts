@@ -143,7 +143,7 @@ export class _ListEntryCell {
 export class _ListEntryRow {
   /** calculated total Height at the bottom of this entry */
   listHeight = 0
-  /** Maintain the height of the row, a Byte */
+  /** Maintain the height of the row. A Byte in the original, which has no room for several lines on a large screen. */
   height = 0
   /** Holds the array of ListEntry Cells */
   cell: _ListEntryCell[] | null = null
@@ -190,10 +190,10 @@ export class _ListboxData {
   selectPos = 0
   /** selections (for MULTI select) */
   selections: number[] | null = null
-  /** Height in pixels of listbox display region this is computed based on the existance of a title or not. A Short */
+  /** Height in pixels of listbox display region this is computed based on the existance of a title or not. */
   displayHeight = 0
   doubleClickTime = 0
-  /** Position of current display entry in pixels, a Short */
+  /** Position of current display entry in pixels. A Short in the original, as displayHeight is. */
   displayPos = 0
 
   clone(): _ListboxData {

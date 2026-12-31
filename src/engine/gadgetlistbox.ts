@@ -35,7 +35,6 @@ const { fround } = Math
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
 const toShort = (x: number): number => (x << 16) >> 16
-const toByte = (x: number): number => (x << 24) >> 24
 
 export const GadgetListBoxFile = {
   /** GetDoubleClickTime() of Windows, as long as nobody changes it there */
@@ -172,7 +171,7 @@ function adjustDisplay(window: GameWindow, adjustment: number, updateSlider: boo
   else if (entry >= list.endPos) entry = list.endPos - 1
 
   if (updateSlider) {
-    if (entry > 0) list.displayPos = toShort(list.listData![entry - 1]!.listHeight + 1)
+    if (entry > 0) list.displayPos = list.listData![entry - 1]!.listHeight + 1
     else list.displayPos = 0
   }
   if (list.slider !== null) {
@@ -227,7 +226,7 @@ function computeTotalHeight(window: GameWindow): void {
       }
       if (cellHeight > tempHeight) tempHeight = cellHeight
     }
-    row.height = toByte(tempHeight)
+    row.height = tempHeight
     height += row.height + 1
     row.listHeight = height
   }
@@ -358,7 +357,7 @@ function addEntry(string: string, color: number, row: number, column: number, wi
     const rowHeight = size.value
     if (rowHeight > oldRowHeight) {
       const totalHeight = oldTotalHeight + (rowHeight - oldRowHeight)
-      listRow.height = toByte(rowHeight)
+      listRow.height = rowHeight
       listRow.listHeight = totalHeight + rowsAdded
       list.totalHeight += rowHeight - oldRowHeight + rowsAdded
       adjustDisplay(window, 0, true)
@@ -429,10 +428,10 @@ export function GadgetListBoxInput(window: GameWindow, msg: number, mData1: Wind
               for (;;) {
                 const row = list.listData![list.selectPos]!
                 if (row.listHeight - row.height < list.displayPos) {
-                  list.displayPos = toShort(row.listHeight + 1)
+                  list.displayPos = row.listHeight + 1
                   adjustDisplay(window, -1, true)
                 } else if (row.listHeight > list.displayPos + list.displayHeight) {
-                  list.displayPos = toShort(row.listHeight - list.displayHeight)
+                  list.displayPos = row.listHeight - list.displayHeight
                   adjustDisplay(window, 1, true)
                 } else {
                   adjustDisplay(window, 0, true)
@@ -920,7 +919,7 @@ export function GadgetListBoxSystem(window: GameWindow, msg: number, mData1: Win
         if (list.listData![list.selectPos]!.listHeight < list.displayPos) {
           G.TheWindowManager!.winSendSystemMsg(window, GadgetGameMessage.GLM_UPDATE_DISPLAY, list.selectPos, 0)
         } else if (list.listData![list.selectPos]!.listHeight > list.displayPos + list.displayHeight) {
-          if (list.selectPos > 0) list.displayPos = toShort(list.listData![list.selectPos]!.listHeight - list.displayHeight)
+          if (list.selectPos > 0) list.displayPos = list.listData![list.selectPos]!.listHeight - list.displayHeight
           else list.displayPos = 0
 
           adjustDisplay(window, 0, true)
@@ -1027,9 +1026,9 @@ export function GadgetListBoxSystem(window: GameWindow, msg: number, mData1: Win
         list.slider.winSetSize(sliderSizeX.value, height - 2 * upSizeY.value - 6)
         list.slider.winSetPosition(width - sliderSizeX.value - 2, upSizeY.value + 3)
       }
-      list.displayHeight = toShort(height)
+      list.displayHeight = height
       // store display height
-      if (instData.getTextLength()) list.displayHeight = toShort(list.displayHeight - G.TheWindowManager!.winFontHeight(instData.getFont()))
+      if (instData.getTextLength()) list.displayHeight = list.displayHeight - G.TheWindowManager!.winFontHeight(instData.getFont())
 
       //
       // Setup listbox Columns
@@ -1060,10 +1059,10 @@ export function GadgetListBoxSystem(window: GameWindow, msg: number, mData1: Win
       const entry = mData1 as number
       // set the display to the top of a specific entry
       // which is the previous listHeight + 1
-      if (entry > 0) list.displayPos = toShort(list.listData![entry - 1]!.listHeight + 1)
+      if (entry > 0) list.displayPos = list.listData![entry - 1]!.listHeight + 1
       else list.displayPos = 0
 
-      if (list.displayPos + list.displayHeight >= list.totalHeight) list.displayPos = toShort(list.totalHeight - list.displayHeight)
+      if (list.displayPos + list.displayHeight >= list.totalHeight) list.displayPos = list.totalHeight - list.displayHeight
 
       adjustDisplay(window, 0, true)
       break
@@ -1088,8 +1087,8 @@ export function GadgetListBoxSystem(window: GameWindow, msg: number, mData1: Win
     case GadgetGameMessage.GSM_SLIDER_TRACK: {
       const sData = list.slider!.winGetUserData() as _SliderData
 
-      list.displayPos = toShort(sData.maxVal - (mData2 as number))
-      if (list.displayPos > list.totalHeight - list.displayHeight + 1) list.displayPos = toShort(list.totalHeight - list.displayHeight + 1)
+      list.displayPos = sData.maxVal - (mData2 as number)
+      if (list.displayPos > list.totalHeight - list.displayHeight + 1) list.displayPos = list.totalHeight - list.displayHeight + 1
       if (list.displayPos < 0) list.displayPos = 0
       adjustDisplay(window, 0, false)
       break
@@ -1417,7 +1416,7 @@ export function GadgetListBoxSetListLength(listbox: GameWindow | null, newLength
   } else {
     // If we're removing entries from the listbox, we need to reset the length,
     // position, and selection to their new places
-    if (listboxData.displayPos > newLength) listboxData.displayPos = toShort(newLength)
+    if (listboxData.displayPos > newLength) listboxData.displayPos = newLength
     // if we're multiselect, just select no position
     if (listboxData.selectPos > newLength || listboxData.multiSelect) listboxData.selectPos = -1
 

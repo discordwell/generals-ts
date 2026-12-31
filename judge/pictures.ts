@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util'
 import { openGame, type GameOptions } from '../tools/play.ts'
 import type { IDirect3DDevice8, IDirect3DSurface8 } from '../src/engine/d3d8.ts'
 import { type ObjectOrders, prepareObjectOrders } from './pictures-objects.ts'
+import { compareLists, prepareWindowOrders, type WindowOrders } from './pictures-windows.ts'
 import { type Picture, readPng, writePng } from './png.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
@@ -24,10 +25,12 @@ declare const Engine: typeof import('../src/engine/all.ts')
 
 interface Order { moment: string, when: number, what: string, rest: string }
 interface Shot { name: string, line: string, drawers: [string, number][], width: number, height: number, bgra: string }
-interface Player { settings: string, step(milliseconds: number): { shots: Shot[], where: string, isDone: boolean } }
+interface Player { settings: string, step(milliseconds: number): { shots: Shot[], lists: ReturnType<WindowOrders['take']>, where: string, isDone: boolean } }
 declare let picturePlayer: Player
 /** Of judge/pictures-objects.ts */
 declare const objectOrders: ObjectOrders
+/** Of judge/pictures-windows.ts */
+declare const windowOrders: WindowOrders
 
 /** Carries the orders out in the worker of a page that is held. The same as Pictures.inl of the reference, order for order. */
 function preparePlayer({ orders, recording, named, settings }: { orders: Order[], recording: string | null, named: boolean, settings: string[] }): void {
@@ -163,6 +166,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     if (what === 'picture') takePicture(rest)
     else if (what === 'camera') setCamera(rest === 'off' ? null : numbers)
     else if (what === 'move') post(Engine.WM_MOUSEMOVE, buttons, (mouse = [numbers[0]!, numbers[1]!]))
+    else if (what === 'over') post(Engine.WM_MOUSEMOVE, buttons, (mouse = windowOrders.middleOf(rest)))
     else if (what === 'down' || what === 'up') {
       const [down, up, bit] = BUTTONS[numbers[0]!]!
       buttons = what === 'down' ? buttons | bit : buttons & ~bit
@@ -173,7 +177,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     else if (what === 'mission') startMission(rest)
     else if (what === 'reveal') G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
     else if (what === 'objects') return // The reference writes a list of them, for whoever looks for a place.
-    else if (!objectOrders.carryOut(what, rest)) throw new Error(`no such order here: ${what}`)
+    else if (!objectOrders.carryOut(what, rest) && !windowOrders.carryOut(what, rest)) throw new Error(`no such order here: ${what}`)
   }
 
   // Who asks for the client's random numbers: each request reads this field once.
@@ -196,6 +200,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   const drawn = (): void => {
     draws++
     drawnAt = frame
+    windowOrders.drawn()
     if (isLoading()) {
       loadDraws++
       hasBegun = false
@@ -265,7 +270,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
         if (frame - drawnAt > 3000) throw new Error(`no picture for 3000 frames: ${DX8Wrapper._Get_D3D_Device8() ? 'the order is never due' : 'there is no Direct3D'}: ${JSON.stringify(orders[next])}`)
       }
       const order = orders[next]
-      return { shots: shots.splice(0), where: `round ${frame}, picture ${draws}, frame ${G.TheGameLogic!.getFrame()} of the logic, next: ${order ? `${order.moment} ${order.when} ${order.what} ${order.rest}` : 'nothing'}`, isDone: !order }
+      return { shots: shots.splice(0), lists: windowOrders.take(), where: `round ${frame}, picture ${draws}, frame ${G.TheGameLogic!.getFrame()} of the logic, next: ${order ? `${order.moment} ${order.when} ${order.what} ${order.rest}` : 'nothing'}`, isDone: !order }
     },
   }
 }
@@ -295,10 +300,12 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   try {
     await game.until(0)
     await game.worker.evaluate(prepareObjectOrders)
+    await game.worker.evaluate(prepareWindowOrders)
     await game.worker.evaluate(preparePlayer, { orders, recording, named: options.named ?? false, settings: [...settingsOf(reference).keys()] })
     let said = Date.now()
     for (;;) {
-      const { shots, where, isDone } = await game.ask(() => picturePlayer.step(1000))
+      const { shots, lists, where, isDone } = await game.ask(() => picturePlayer.step(1000))
+      for (const { name, text } of lists) writeFileSync(join(out, `${name}.drawn.txt`), text)
       if (settings === '' && shots.length > 0) settings = await game.ask(() => picturePlayer.settings)
       for (const { name, line, drawers: of, width, height, bgra } of shots) {
         drawers.push(name, ...of.toSorted((a, b) => b[1] - a[1]).map(([who, count]) => `  ${count} ${who}`))
@@ -423,6 +430,12 @@ function comparePictures(reference: string, out: string): void {
   }
   const PER_SHEET = 4
   for (let at = 0; at < rows.length; at += PER_SHEET) writeFileSync(join(out, `sheet-${at / PER_SHEET + 1}.png`), writePng(sheet(rows.slice(at, at + PER_SHEET))))
+  for (const name of readdirSync(reference).filter(name => name.endsWith('.drawn.txt') && existsSync(join(out, name)))) {
+    const lines = compareLists(readFileSync(join(out, name), 'utf8'), readFileSync(join(reference, name), 'utf8'))
+    if (lines.length === 0) continue
+    const MOST = 12
+    console.log([`${name}: ${lines.length} lines differ`, ...lines.slice(0, MOST)].join('\n  '))
+  }
   const missing = readdirSync(reference).filter(name => name.endsWith('.png') && !existsSync(join(out, name)))
   if (missing.length > 0) console.log(`not taken: ${missing.join(', ')}`)
 }
