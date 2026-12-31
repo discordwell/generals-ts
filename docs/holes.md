@@ -2,6 +2,100 @@
 
 Electronic Arts had to take the libraries of others out of the source. This is a list of what the game asks of each, and what answers here.
 
+| Taken out, as its README names it | What it was for | Here |
+|---|---|---|
+| DirectX SDK | picture, keyboard | Direct3D 8 on WebGL 2 and what the engine asks of D3DX and DirectInput, [below](#picture) |
+| NVASM | shaders | `src/engine/d3dxasm.ts` reads their text, and `src/browser/d3d8asm.ts` makes GLSL of them, also of the compiled ones among the player's files |
+| Miles Sound System | sound | our own, with Web Audio, [below](#sound) |
+| Miles' `Asimp3` | MP3 for the library WPAudio | not needed: nothing in the game calls WPAudio |
+| Bink | films | our own decoder, after FFmpeg's: `src/formats/bink.ts`, [below](#films-keyboard-window-and-the-rest) |
+| ZLib, LZH-Light | packed files | unpacked, [below](#packed-files) |
+| STLport | lists and tables | JavaScript's. Where the order of equals counts, [order.md](order.md) settles it |
+| GameSpy | play over the internet | rooms of our own: [multiplayer.md](multiplayer.md) |
+| BYTEmark | how quick is this computer? | not run, [below](#which-detail-at-the-first-start) |
+| SafeDisk | copy protection | not needed |
+| 3DSMax 4 SDK | a tool of its makers | not needed |
+
+## Picture
+
+The engine asks Direct3D 8 through `src/engine/d3d8.ts` and D3DX through `d3dx8.ts`. `src/browser/d3d8.ts` answers with WebGL 2.
+
+| What the engine calls or sets | Answer | What is different, and why |
+|---|---|---|
+| `IDirect3D8`: adapters, modes, formats, abilities, `CreateDevice` | whole | There is one adapter, `WebGL`, without a maker or a number. So none of the workarounds for certain cards is ever on |
+| `Reset`, `TestCooperativeLevel`, `Present` | whole | A context that the browser takes away is a lost device. The game stands still meanwhile and makes its pictures anew afterwards |
+| Textures, surfaces, buffers, `CopyRects`, `GetFrontBuffer` | whole | What the card alone has is read back when somebody locks it |
+| `CreateVolumeTexture`, `CreateCubeTexture` | whole | The engine never calls them |
+| Drawing, `Clear`, targets, viewport, lights, material, matrices | whole | |
+| Render states: 48 of the 49 that the engine names | whole | |
+| `D3DRS_WRAP0` | nothing | WebGL has no such thing. Only water of the type 2 sets it, and both games have type 0 |
+| `D3DRS_SHADEMODE` with flat shading | partly | Without WebGL's extension for it a triangle takes the colour of its last corner and not of its first. Only flat shading shows it |
+| Texture stages: operations, arguments, bump maps, coordinates that are made | whole | Eight stages, where cards had two to four |
+| Filters | partly | WebGL has no anisotropic filter for enlarging. A linear one takes its place |
+| Vertex shaders 1.1, pixel shaders 1.0 to 1.3 | whole | They may name eight textures, and the river uses five |
+| `SetGammaRamp` | whole | The picture goes through it, since a page cannot change the screen's |
+| `SetCursorProperties`, `ShowCursor` | whole | The page shows the pointer |
+| `SetCursorPosition` | nothing | No page may move the mouse |
+| `BeginScene`, `EndScene`, `ResourceManagerDiscardBytes`, unlocking | nothing to do | The browser looks after it |
+| D3DX: matrices, `D3DXCreateTexture`, `D3DXFilterTexture`, `D3DXLoadSurfaceFromSurface`, `D3DXAssembleShader`, `D3DXGetFVFVertexSize` | whole | Smaller levels are made with a box, the only filter the engine asks for |
+
+## Films, keyboard, window and the rest
+
+| Library | Answer | What is different, and why |
+|---|---|---|
+| Bink (`src/engine/bink.ts`): all ten functions the game calls | whole | One sound for each film, and the films have one |
+| DirectInput (`dinput.ts`) | whole | A letter is the one that stands on the key. The original knows the places of the keys on the keyboard of the game's own language only |
+| Windows' messages and pointers (`winmain.ts`, `winuser.ts`) | whole | |
+| Input methods for Chinese, Japanese, Korean and accents (`imemanager.ts`) | partly | The browser shows the window in which one chooses, and the game gets the finished sign |
+| Fonts (`gdi.ts`) | whole | Drawn by the browser. Where Arial and its like are missing, free fonts of the same widths stand in |
+| Registry (`registry.ts`) | partly | It holds what the game reads: language, version and the place of the first game, found out from the player's files. What is written is gone with the page |
+| Memory pools (`gamememory.ts`) | partly | JavaScript has the memory. Only the order in which a pool gives its blocks away is kept, since the path finder depends on it |
+| Dialogs for files | not asked | The game has none. The page has its own for saved games, recordings and maps |
+| Internet Explorer inside a window | nothing | It showed pages of 2003 that are gone |
+
+## Packed files
+
+The first four letters of a map say how it is packed. Of the 171 maps in the archives of both games 166 are packed with RefPack, one with zlib and 4 not at all. No other file there is packed so, and the game does not pack what it saves. The editor that came with the game writes RefPack or plain files.
+TheSuperHackers' editor of today lets one choose any of the kinds, so all of them are read: `NOX` (LZH-Light), `ZL1` to `ZL9` (zlib), `EAB` (pairs of bytes), `EAH` (Huffman) and `EAR` (RefPack), in `src/formats` and in `rust/files`. They were held against the published packers. A map that cannot be read is left out of the list.
+
+## Which detail at the first start
+
+The original looks up processor and graphics card in a list of 2002, and runs BYTEmark for a processor that it does not know. A browser tells neither, and any graphics card with WebGL 2 is above the best in that list.
+`src/browser/gamelod.ts` says so: high detail, low when the processor has to draw because there is no graphics card, and medium with less than 2 GB of memory. It asks at each start. The original asks once and keeps the answer in `Options.ini`, so a wrong "low" from another computer would halve the size of all textures for ever.
+Whoever has chosen a detail keeps it.
+
+## What went wrong for players on newer computers
+
+Each was tried in the page by machine, in Chromium on Linux with a graphics card that the processor plays.
+
+| Fault | Here |
+|---|---|
+| The game does not start without an `Options.ini` | It makes one. Every try begins without |
+| Wide screens are stretched or cut | Nothing is stretched at 3840x2160, 3440x1440 and 5120x1440. Beyond 16:9 the menus and the control bar stand in the middle, and the camera may stand higher |
+| On very wide screens the view runs up and down two or three times as fast | Repaired |
+| High screens squeeze the menus and the control bar | The picture is never higher than 5:4, with bars above and below |
+| Films are stretched | They keep their shape on each screen |
+| Heat haze is black or missing | It is there. The cause was smoothing of edges that the driver forced upon the game |
+| The banks of rivers are dark and have a sharp edge in the fog of war | Repaired. The shroud is drawn together with the water |
+| Many textures of Zero Hour have half the size of the same ones in the first game | The larger one is taken where both show the same |
+| The picture is lost after switching windows | A lost context comes back with everything in it, rivers, trees and shadows too |
+| The control bar and the menus creep in on a slow graphics card | They take as long as on a fast one |
+| Letters outside Latin are lost in names | Chinese, Korean, Russian, Arabic, umlauts and emoji stay whole in the menu, in the game, in recordings and rooms, and in the names of saved games |
+| Y and Z are exchanged on a German keyboard | Repaired, for each keyboard with Latin letters |
+| The clock of the computer is changed in the middle of a game | The game does not notice: a day back, two days and 400 days ahead were tried |
+| One bad map in the player's folder keeps the game from starting | It is left out of the list |
+| The screen goes dark in a long recording or while one waits | It stays on while a game runs, where the browser allows it |
+| Many cores, much memory | The engine runs in one thread and never counts memory in 32 bits |
+
+### What only Windows or a hand can show
+
+- A graphics card that the system really takes away. Only the browser's own test for it was used.
+- A real screen of 21:9, 32:9 or on end, and a change between two screens of different density during a game.
+- Typing with a real input method. The tests hand over the finished sign.
+- Whether the screen really stays on.
+- Speed on a real graphics card.
+- Safari itself. Its engine on Linux has no WebGL 2 in a worker.
+
 ## Sound
 
 The original plays with the Miles Sound System 6.5c, `mss32.dll`. The engine asks it through `src/engine/mss.ts` under the old names. `src/browser/miles.ts` answers in the engine's thread, and `miles-page.ts` plays with Web Audio.
