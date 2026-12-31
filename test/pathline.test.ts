@@ -25,3 +25,26 @@ test('a straight line of the path finder ends at a closed cell, whatever the way
   pathfinder.examineCellsOnGround(0, 0, goal, { ...unit, search: 2, lineBase: 0 })
   assert.equal(behind.hasInfo(), true)
 })
+
+// A search that has run out of infos is swept away in its middle. What stood on its open list then stayed at the head of the list, and the next search took it from there for ever.
+test('the open list of the path finder is empty after a search was swept away, and the next one uses it', () => {
+  PathfindCellInfo.allocateCellInfos()
+  const cells = new PathfindCellBlock(3).m_cells
+  const open = (x: number): typeof cells[0] => {
+    const cell = cells[x]!
+    cell.allocateInfo(new ICoord2D(x, 0))
+    cell.setTotalCost(7)
+    cell.putOnSortedOpenList(list)
+    return cell
+  }
+  const list = new PathfindOpenList()
+  const pathfinder = Object.assign(Object.create(Pathfinder.prototype), { m_extent: { lo: { x: 0, y: 0 }, hi: { x: 2, y: 0 } }, m_map: cells.map(cell => [cell]), m_openList: list, m_closedList: new PathfindCellList() })
+  for (let x = 0; x < 3; x++) open(x)
+  pathfinder.forceCleanCells()
+  assert.ok(list.empty())
+
+  const next = open(1)
+  assert.equal(list.getHead(), next)
+  next.removeFromOpenList(list)
+  assert.ok(list.empty())
+})
