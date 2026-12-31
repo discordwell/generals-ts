@@ -18,7 +18,23 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Damage.h. Take this line away when the file is translated.
 
-import { Coord3D, DamageType, DeathType, ObjectID, ObjectStatusTypes, Snapshot, ThingTemplate, Xfer, blank, untranslated } from './all.ts'
+import { Coord3D, DamageType, DamageTypeFlags, DeathType, ObjectID, ObjectStatusTypes, Snapshot, ThingTemplate, Xfer, blank, untranslated } from './all.ts'
+
+export const DAMAGE_TYPE_FLAGS_NONE = new DamageTypeFlags()
+/**
+ * Empty until GameEngine::init is done. A module data that takes it as its default while the INI files are read gets no kind of damage, and only one from a map.ini gets all.
+ * In the reference it is full from the start.
+ */
+export const DAMAGE_TYPE_FLAGS_ALL = new DamageTypeFlags()
+
+export function SET_ALL_DAMAGE_TYPE_BITS(m: DamageTypeFlags): void {
+  m.clear()
+  m.flip()
+}
+
+export function initDamageTypeFlags(): void {
+  SET_ALL_DAMAGE_TYPE_BITS(DAMAGE_TYPE_FLAGS_ALL)
+}
 
 /** Instead of checking against a single damage type, gather the question here so we can have more than one */
 export function IsSubdualDamage(type: DamageType): boolean {

@@ -20,4 +20,4 @@
 
 import { untranslated } from './all.ts'
 
-export function parseCommandLine(argc: number, argv: string | null): void { return untranslated('parseCommandLine') }
+export function parseCommandLine(argc: number, argv: string[]): void { return untranslated('parseCommandLine') }

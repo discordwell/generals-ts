@@ -24,6 +24,7 @@
 import { clearBuffers, getCSFInfo, getStringCount, parseCSF, parseStringFile, StringInfo, stricmp, type Readable } from '../formats/csf.ts'
 import { G } from './globals.ts'
 import { ref, type Ref } from './ref.ts'
+import type { SubsystemInterface } from './subsysteminterface.ts'
 
 /** registry.cpp: this is what the original takes when the registry does not name a language. */
 export const Registry = { GetRegistryLanguage: (): string => 'english' }
@@ -34,11 +35,7 @@ const g_strFile = 'data\\Generals.str'
 const g_csfFile = (language: string): string => `data\\${language}\\Generals.csf`
 
 /** Game text interface object for localised text. */
-export interface GameTextInterface {
-  init(): void
-  reset(): void
-  update(): void
-  destroy(): void
+export interface GameTextInterface extends SubsystemInterface {
   /** Returns the associated labeled unicode text. */
   fetch(label: string, exists?: Ref<boolean> | null): string
   /** Returns the same array each time, with other labels in it. */
@@ -78,6 +75,7 @@ function bsearch(label: string, lut: StringInfo[], count: number): StringInfo | 
 }
 
 export class GameTextManager implements GameTextInterface {
+  m_name = ''
   m_textCount = 0
   m_stringInfo: StringInfo[] | null = null
   m_stringLUT: StringInfo[] | null = null
@@ -127,6 +125,22 @@ export class GameTextManager implements GameTextInterface {
   }
 
   update(): void {}
+
+  // What the C++ inherits. This file imports only what it needs, and SubsystemInterface comes with the whole engine.
+  getName(): string {
+    return this.m_name
+  }
+  setName(name: string): void {
+    this.m_name = name
+  }
+  postProcessLoad(): void {}
+  draw(): void {}
+  UPDATE(): void {
+    this.update()
+  }
+  DRAW(): void {
+    this.draw()
+  }
 
   reset(): void {
     this.m_mapStringInfo = null
