@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameFont.h and GameFont.cpp, with FontLibraryDummy of the reference and its limits for the size of a font.
 
-import { SubsystemInterface } from './all.ts'
+import { type FontCharsClass, SubsystemInterface } from './all.ts'
 
 const FONT_POINT_SIZE_MAX = 512
 
@@ -27,7 +27,7 @@ export class GameFont {
   nameString: string = ''
   pointSize: number = 0
   height: number = 0
-  fontData: void | null = null
+  fontData: FontCharsClass | null = null
   bold: boolean = false
   destroy(): void {}
 }

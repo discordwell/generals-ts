@@ -11,6 +11,9 @@
     "test": "node --test 'test/**/*.test.ts'"
   },
   "devDependencies": {
+    "@fontsource/arimo": "6.0.2",
+    "@fontsource/cousine": "6.0.2",
+    "@fontsource/tinos": "6.0.2",
     "@types/node": "24.0.0",
     "esbuild": "0.28.2",
     "playwright": "1.66.1",

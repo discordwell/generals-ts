@@ -7,6 +7,7 @@ import { startDesktop } from '../desktop.ts'
 import { startBink } from '../bink.ts'
 import { filesFolder } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
+import { startGDI } from '../gdi.ts'
 import { linkTo } from '../link.ts'
 import { KeptFiles } from '../stored.ts'
 import type { GameFile } from './folders.ts'
@@ -87,6 +88,7 @@ async function start({ zeroHour, generals, width, height, words, skirmish, pass,
   mountFolder('C:\\Generals\\', filesFolder(generals))
   setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
   setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour))
+  await startGDI(zeroHour)
 
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width

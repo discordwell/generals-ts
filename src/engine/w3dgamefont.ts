@@ -16,13 +16,35 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DGameFont.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: W3DGameFont.cpp and W3DGameFont.h. Fonts are not counted, so releaseFontData has nothing to release: the asset manager keeps them.
 
-import { FontLibrary, GameFont, untranslated } from './all.ts'
+import { FontLibrary, G, type GameFont, WW3DAssetManager } from './all.ts'
 
 export class W3DFontLibrary extends FontLibrary {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof FontLibrary>));  }
-  override destroy(): void { return untranslated('W3DFontLibrary::~W3DFontLibrary') }
-  override loadFontData(font: GameFont | null): boolean { return untranslated('W3DFontLibrary::loadFontData') }
-  override releaseFontData(font: GameFont | null): void { return untranslated('W3DFontLibrary::releaseFontData') }
+  /** Load a font */
+  override loadFontData(font: GameFont | null): boolean {
+    // sanity
+    if (font === null) return false
+
+    // sanity check the size - anything over 100 is probably wrong. -MW
+    if (font.pointSize >>> 0 > 100) return false
+
+    // get the font data from the asset manager
+    const TheAssetManager = WW3DAssetManager.Get_Instance()!
+    const fontChar = TheAssetManager.Get_FontChars(font.nameString, font.pointSize, font.bold)
+
+    // assign font data
+    font.fontData = fontChar
+    font.height = fontChar.Get_Char_Height()
+
+    // load unicode of same point size
+    const { TheGlobalLanguageData } = G
+    fontChar.AlternateUnicodeFont = TheAssetManager.Get_FontChars(TheGlobalLanguageData ? TheGlobalLanguageData.m_unicodeFontName : 'Arial Unicode MS', font.pointSize, font.bold)
+
+    // all done and loaded
+    return true
+  }
+
+  /** Release font data */
+  override releaseFontData(font: GameFont | null): void { if (font) font.fontData = null }
 }

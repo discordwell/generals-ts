@@ -32,7 +32,6 @@ export abstract class DisplayStringManager extends SubsystemInterface {
   override reset(): void {}
   override update(): void {}
   abstract newDisplayString(): DisplayString | null
-  abstract freeDisplayString(string: DisplayString | null): void
   abstract getGroupNumeralString(numeral: number): DisplayString | null
   abstract getFormationLetterString(): DisplayString | null
   link(string: DisplayString): void {
@@ -47,6 +46,29 @@ export abstract class DisplayStringManager extends SubsystemInterface {
     else {
       this.m_stringList = string.m_next
     }
+  }
+
+  /** Remove a display string from the master list and delete the data. The reference has moved this function here from W3DDisplayStringManager. */
+  freeDisplayString(string: DisplayString | null): void {
+    // sanity
+    if (string === null) return
+
+    // unlink
+    this.unLink(string)
+
+    // if the string happens to fall where our current checkpoint was, set the checkpoint to null
+    if (this.m_currentCheckpoint === string) this.m_currentCheckpoint = null
+
+    // free data
+    string.destroy()
+  }
+
+  /** Assign the default font to a new display string. The reference has made this function of what both heirs do. */
+  setDefaultFont(string: DisplayString): void {
+    if (G.TheGlobalLanguageData && G.TheGlobalLanguageData.m_defaultDisplayStringFont.name !== '') {
+      const font = G.TheGlobalLanguageData.m_defaultDisplayStringFont
+      string.setFont(G.TheFontLibrary!.getFont(font.name, font.size, font.bold))
+    } else string.setFont(G.TheFontLibrary!.getFont('Times New Roman', 12, false))
   }
 }
 
@@ -71,29 +93,6 @@ export class DisplayStringManagerDummy extends DisplayStringManager {
     this.setDefaultFont(newString)
     this.link(newString)
     return newString
-  }
-
-  /** The reference has moved this function into DisplayStringManager. */
-  override freeDisplayString(string: DisplayString | null): void {
-    // sanity
-    if (string === null) return
-
-    // unlink
-    this.unLink(string)
-
-    // if the string happens to fall where our current checkpoint was, set the checkpoint to null
-    if (this.m_currentCheckpoint === string) this.m_currentCheckpoint = null
-
-    // free data
-    string.destroy()
-  }
-
-  /** Assign the default font to a new display string */
-  setDefaultFont(string: DisplayString): void {
-    if (G.TheGlobalLanguageData && G.TheGlobalLanguageData.m_defaultDisplayStringFont.name !== '') {
-      const font = G.TheGlobalLanguageData.m_defaultDisplayStringFont
-      string.setFont(G.TheFontLibrary!.getFont(font.name, font.size, font.bold))
-    } else string.setFont(G.TheFontLibrary!.getFont('Times New Roman', 12, false))
   }
 
   override getGroupNumeralString(numeral: number): DisplayString | null { return this.m_markerString }

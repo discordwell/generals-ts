@@ -18,7 +18,7 @@ const NOTICE = `/* The engine of Command & Conquer Generals Zero Hour(tm), Copyr
 
 const settings = (isDevelopment: boolean): BuildOptions => ({
   entryPoints: { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: NOTICE },
-  define: { DEVELOPMENT: String(isDevelopment) }, keepNames: false, logLevel: 'warning',
+  define: { DEVELOPMENT: String(isDevelopment) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The whole file, or the part of it that the request asks for. */
@@ -34,7 +34,7 @@ function sendFile(file: string, request: IncomingMessage, response: ServerRespon
 
 /** Hands out the page on this machine alone, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one. */
 export async function serve(port: number, games: string | null = null): Promise<{ address: string; server: Server }> {
-  let made: Map<string, string> | null = null
+  let made: Map<string, Uint8Array> | null = null
   const names = new Map<string, { path: string; size: number; time: number }>()
   if (games !== null) {
     for (const name of readdirSync(games, { recursive: true, encoding: 'utf8' })) {
@@ -47,11 +47,11 @@ export async function serve(port: number, games: string | null = null): Promise<
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (path === '') {
       const { outputFiles } = await build({ ...settings(true), write: false, outdir: root, sourcemap: 'inline' })
-      made = new Map(outputFiles!.map(file => [file.path.slice(root.length), file.text]))
+      made = new Map(outputFiles!.map(file => [file.path.slice(root.length), file.contents]))
       return send('text/html', readFileSync(join(page, 'index.html')))
     }
     if (path === 'LICENSE.md') return send('text/plain', readFileSync(join(root, 'LICENSE.md')))
-    if (made?.has(path)) return send('text/javascript', made.get(path)!)
+    if (made?.has(path)) return send(path.endsWith('.woff2') ? 'font/woff2' : 'text/javascript', made.get(path)!)
     if (path === 'games/index.json') return send('application/json', JSON.stringify([...names.values()]))
     if (path.startsWith('games/') && names.has(path.slice(6))) return sendFile(join(games!, path.slice(6)), request, response)
     response.writeHead(404).end()
@@ -67,6 +67,7 @@ async function writeDist(): Promise<void> {
   await build({ ...settings(false), minify: true, outdir: dist })
   cpSync(join(page, 'index.html'), join(dist, 'index.html'))
   cpSync(join(root, 'LICENSE.md'), join(dist, 'LICENSE.md'))
+  for (const font of ['arimo', 'cousine', 'tinos']) cpSync(join(root, 'node_modules/@fontsource', font, 'LICENSE'), join(dist, `LICENSE-${font}.txt`))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
