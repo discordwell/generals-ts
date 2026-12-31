@@ -7,7 +7,7 @@ and for the comparison with the original, which needs the faults. In a room each
 is in use makes it one higher and asks for `Pro.repairs >= 2` there, so that recordings go on as they were.
 
 Each repair asks `Pro.repairs` in the logic, at the place where the fault begins, and never on the screen. So an order that somebody has made himself does nothing either, and all machines come to the same state.
-`src/engine/knownfaults.ts` has what several places need, `test/knownfaults.test.ts` has a test for each. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`.
+`src/engine/knownfaults.ts` has what several places need, and `test/knownfaults.test.ts` a test for each. `node judge/faults.ts <folder of Zero Hour>` plays each fault in a small game, with the repairs and without, and beside it what has to go on working. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`.
 
 ## Superweapons before their time
 
@@ -44,7 +44,7 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 ## Leaving what one is not in
 
 - **Why:** `privateExit` believes the order. Whoever is told to leave a building that he is not in is put to its door, from anywhere.
-- **The repair:** `privateExit` and `privateExitInstantly` do nothing unless the unit is in `getContainedItemsList` of what it is to leave.
+- **The repair:** with `CMD_FROM_PLAYER`, `privateExit` and `privateExitInstantly` do nothing unless the unit is in `getContainedItemsList` of what it is to leave.
 
 ## Building from inside of something
 
@@ -58,7 +58,7 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
   within.
 - **Why:** whoever repairs or captures ignores that building as an obstacle (`m_ignoreObstacleID`), and this ends only with the movement and not with the errand.
 - **The repair:** `aiDoCommand` with `CMD_FROM_PLAYER` first sets `m_ignoreObstacleID` to none, for all but aircraft and but for `AICMD_EVACUATE` and `AICMD_EVACUATE_INSTANTLY`. An errand that needs it sets it again itself.
-- **Whoever stands inside comes out:** in the first update of `AIIdleState` after it was entered a unit goes to the place that `placeBeside` gives, with `CMD_FROM_AI`, when all of this is true: it can move, moves on the ground, is no aircraft, is on the ground layer and in
+- **Whoever stands inside comes out:** in the first update of `AIIdleState` after it was entered a unit goes to the place that `placeBeside` gives, with `CMD_FROM_AI`, when all of this is true: its last command came from the player (`getLastCommandSource`; a map may put others inside on purpose); it can move, moves on the ground, is no aircraft, is on the ground layer and in
   nothing; the cell under it is an obstacle of a building whose shape covers its middle; it does not use an ability, has no task of a dozer and is no slave of that building.
 
 ## Under one's own building
@@ -67,6 +67,12 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 - **Why:** the place where he works is looked for around him while the building already stands on him.
 - **The repair:** when the shape of the new building covers the builder's middle, `placeBeside` looks for his place before the building is made. With none, `isLocationLegalToBuild` with `CLEAR_PATH` says `LBC_NO_CLEAR_PATH`. Otherwise all three points of the task are
   that place.
+
+## In places that nobody can reach
+
+- **What players do:** a worker begins a building over himself, and in the same moment another one on a plateau or an island to which no way leads.
+- **Why:** the zones of the ground are worked out anew only when the next way is looked for. A cell below a new building has none until then (`UNINITIALIZED_ZONE`), and `clientSafeQuickDoesPathExistForUI` says yes to every place.
+- **The repair:** `isLocationLegalToBuild` with `CLEAR_PATH` says `LBC_NO_CLEAR_PATH` as long as `getEffectiveZone` of the cell below the builder is `UNINITIALIZED_ZONE`.
 
 ## A way that was there before the building
 
@@ -119,7 +125,7 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 
 - **What players do:** they let soldiers out, the helicopter flies off, and an order puts them back into it from the ground.
 - **Why:** `AIEnterState` waits for the landing only if the soldier himself is not above the ground. For some time after he has come out he is, by a little.
-- **The repair:** it waits unless one of the two reaches to the height of the other: `z + getMaxHeightAbovePosition()` of each is at least `z` of the other.
+- **The repair:** when his last command came from the player, it waits unless one of the two reaches to the height of the other: `z + getMaxHeightAbovePosition()` of each is at least `z` of the other.
 
 ## Hidden for ever
 

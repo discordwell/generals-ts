@@ -1,7 +1,7 @@
 // Ours and not translated: what the repairs of the original's known faults (Pro.repairs, prorules.ts) ask at more than one of the places where a fault begins. docs/repairs.md says what each fault is.
 
 import {
-  AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, FindPositionOptions, G, type GeometryInfo, GeometryType, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path,
+  AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, FindPositionOptions, G, type GeometryInfo, GeometryType, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path, PathfindZoneManager_UNINITIALIZED_ZONE,
   PathfindLayerEnum, REAL_TO_INT_FLOOR, Sin,
 } from './all.ts'
 
@@ -48,10 +48,16 @@ export function wayOutOfSite(builder: Object, place: Coord3D, shape: GeometryInf
   return isCovered(builder.getPosition()!, place, shape, angle) ? placeBeside(builder, place, shape, angle) ?? 'boxed in' : null
 }
 
-/** Whoever has nothing to do and stands inside the walls of a building, without having gone into it, comes out. */
+/** Does the unit stand where a building has been begun a moment ago? Until the zones of the ground are worked out anew every place counts as one that it can reach. */
+export function isGroundUnknown(unit: Object): boolean {
+  const pathfinder = G.TheAI!.pathfinder()!, cell = pathfinder.getClippedCell(unit.getLayer(), unit.getPosition())
+  return cell !== null && pathfinder.m_zoneManager.getEffectiveZone(unit.getAI()!.getLocomotorSet().getValidSurfaces(), false, cell.getZone()) === PathfindZoneManager_UNINITIALIZED_ZONE
+}
+
+/** Whoever has done what his player ordered and stands inside the walls of a building, without having gone into it, comes out. A map may put others there on purpose. */
 export function leaveWalls(unit: Object): boolean {
   const ai = unit.getAI()!
-  if (unit.getContainedBy() || unit.getLayer() !== PathfindLayerEnum.LAYER_GROUND || !unit.isMobile() || unit.isKindOf(KindOfType.KINDOF_AIRCRAFT) || !ai.isDoingGroundMovement()) return false
+  if (ai.getLastCommandSource() !== CommandSourceType.CMD_FROM_PLAYER || unit.getContainedBy() || unit.getLayer() !== PathfindLayerEnum.LAYER_GROUND || !unit.isMobile() || unit.isKindOf(KindOfType.KINDOF_AIRCRAFT) || !ai.isDoingGroundMovement()) return false
   const at = unit.getPosition()!
   const cell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, REAL_TO_INT_FLOOR(fround(at.x / PATHFIND_CELL_SIZE_F)), REAL_TO_INT_FLOOR(fround(at.y / PATHFIND_CELL_SIZE_F)))
   const building = cell && G.TheGameLogic!.findObjectByID(cell.getObstacleID())

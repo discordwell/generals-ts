@@ -779,7 +779,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (!objectToExit) return
 
     // A closed fault: whoever leaves something that he is not in is put to its door.
-    if (Pro.repairs && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
+    if (Pro.repairs && cmdSource === CommandSourceType.CMD_FROM_PLAYER && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
 
     if (objectToExit.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return
 
@@ -799,7 +799,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (!objectToExit) return
 
     // A closed fault: whoever leaves something that he is not in is put to its door.
-    if (Pro.repairs && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
+    if (Pro.repairs && cmdSource === CommandSourceType.CMD_FROM_PLAYER && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
 
     if (objectToExit.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return
 

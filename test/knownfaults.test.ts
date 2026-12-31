@@ -3,15 +3,15 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  AIDockProcessDockState, AIEnterState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, leaveWalls, lookForOtherWays, Object as GameObject,
-  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus,
+  AIDockProcessDockState, AIEnterState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, BuildAssistant, BuildAssistant_LocalLegalToBuildOptions, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, leaveWalls, LegalBuildCode, lookForOtherWays, Object as GameObject,
+  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
 
 /** A thing that says 0, false and nothing to every question but these. */
 const quiet = <T>(part: object = {}): T => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as T
-/** What happens without the rule and with it. */
+/** What happens without the repairs and with them. */
 function both<T>(play: () => T): [open: T, closed: T] {
   Pro.repairs = 0
   const open = play()
@@ -245,7 +245,7 @@ test('nobody gets into something that is far above him, and everybody into what 
     const state: AIEnterState = Object.create(AIEnterState.prototype)
     // He has just come out and still hangs a little above the ground himself.
     Object.assign(state, {
-      m_goalPosition: new Coord3D(), getMachineOwner: () => quiet({ ...at(21), isAboveTerrain: () => true, getAI: () => quiet() }),
+      m_goalPosition: new Coord3D(), getMachineOwner: () => quiet({ ...at(21), isAboveTerrain: () => true, getAI: () => quiet({ getLastCommandSource: () => CommandSourceType.CMD_FROM_PLAYER }) }),
       getMachineGoalObject: () => quiet({ ...at(20 + height), isAboveTerrain: () => true, getContain: () => ({ addToContain: () => void (isIn = true) }) }),
     })
     state.update()
@@ -293,9 +293,9 @@ function building(): GameObject {
 
 test('who stands idle inside the walls comes out, and who works there, or is a part of the building, stays', () => {
   building()
-  const goesTo = (x: number, more: object = {}, task = false): boolean => {
+  const goesTo = (x: number, more: object = {}, task = false, source: CommandSourceType = CommandSourceType.CMD_FROM_PLAYER): boolean => {
     let place: Coord3D | null = null
-    const ai = { isDoingGroundMovement: () => true, getDozerAIInterface: () => ({ isAnyTaskPending: () => task }), aiMoveToPosition: (to: Coord3D) => void (place = to) }
+    const ai = { getLastCommandSource: () => source, isDoingGroundMovement: () => true, getDozerAIInterface: () => ({ isAnyTaskPending: () => task }), aiMoveToPosition: (to: Coord3D) => void (place = to) }
     const unit = quiet<GameObject>({
       getAI: () => ai, getLayer: () => 1, isMobile: () => true, isKindOf: () => false, testStatus: () => false, getPosition: () => new Coord3D(x, 500, 0), getBehaviorModules: () => [],
       getGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, true, 10, 7, 7), ...more,
@@ -306,6 +306,8 @@ test('who stands idle inside the walls comes out, and who works there, or is a p
   assert.equal(goesTo(510), true)
   assert.equal(goesTo(560), false)
   assert.equal(goesTo(510, {}, true), false)
+  // A map or a script has put him there.
+  assert.equal(goesTo(510, {}, false, CommandSourceType.CMD_FROM_AI), false)
   assert.equal(goesTo(510, { getContainedBy: () => quiet() }), false)
   assert.equal(goesTo(510, { getBehaviorModules: () => [{ getSlavedUpdateInterface: () => ({ getSlaverID: () => 9 }) }] }), false)
 })
@@ -339,4 +341,20 @@ test('a building that has just been begun is found by the next order of the same
     dozer.construct(quiet({ getTemplateGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50) }), new Coord3D(500, 500, 0), 0, quiet(), true)
     return found !== null && found === place
   }), [false, true])
+})
+
+test('who stands below a building that has just been begun does not build in places that he cannot reach', () => {
+  let zone = 5
+  G.TheTerrainLogic = quiet({ getMaximumPathfindExtent: (extent: { isInRegionNoZ: () => boolean }) => void (extent.isInRegionNoZ = () => true) })
+  G.TheAI = quiet({ pathfinder: () => ({ getClippedCell: () => ({ getZone: () => zone }), m_zoneManager: { getEffectiveZone: () => zone } }) })
+  const ai = { isQuickPathAvailable: () => true, getLocomotorSet: () => ({ getValidSurfaces: () => 1 }) }
+  const worker = quiet<GameObject>({ getAIUpdateInterface: () => ai, getAI: () => ai, getPosition: () => new Coord3D(100, 100, 0) })
+  const kind = { isKindOf: () => false, getTemplateGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50) }
+  const assistant: BuildAssistant = Object.create(BuildAssistant.prototype)
+  const answerFor = (is: number): LegalBuildCode => {
+    zone = is
+    return assistant.isLocationLegalToBuild(new Coord3D(500, 500, 0), kind as never, 0, BuildAssistant_LocalLegalToBuildOptions.CLEAR_PATH, worker, null)
+  }
+  const { LBC_NO_CLEAR_PATH, LBC_OK } = LegalBuildCode
+  assert.deepEqual(both(() => [answerFor(5), answerFor(PathfindZoneManager_UNINITIALIZED_ZONE)]), [[LBC_OK, LBC_OK], [LBC_OK, LBC_NO_CLEAR_PATH]])
 })
