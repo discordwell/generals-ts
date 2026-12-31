@@ -174,7 +174,7 @@ function scanToken(inFile: File, token: Ref<string>): void {
   if (!inFile.scanString(token)) throw new Error('the window file ends inside of a block')
 }
 
-// These are sscanf with %d. Where no number stands, scanInt leaves the value as it is.
+// These are sscanf with %d. Where no number stands, scanInt leaves the value as it is. scanUnsignedInt does the same, and is only asked for the parts of colors.
 
 const scanBool = (source: string): boolean => atoi(source) !== 0
 
