@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIUpdate.cpp and AIUpdate.h.
 
-import { AI, AICommandInterface, AICommandParms, AICommandType, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AbleToAttackType, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FindPositionOptions, GUICommandType, GameLogicRandomValue, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, JetAIUpdate, KindOfType, LOGICFRAMES_PER_SECOND, Locomotor, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, MAX_COMMANDS_PER_SET, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NameKeyType, Object, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PathfindServicesInterface, PhysicsBehavior, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, Region3D, SleepyUpdatePhase, StaticNameKey, SupplyTruckAIInterface, Team, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, blank, mixin, ref, refTo, untranslated } from './all.ts'
+import { AI, AICommandInterface, AICommandParms, AICommandType, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AbleToAttackType, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, CommandButton, CommandSourceType, Coord2D, Coord3D, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FindPositionOptions, GUICommandType, GameLogicRandomValue, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, JetAIUpdate, KindOfType, LOGICFRAMES_PER_SECOND, Locomotor, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NameKeyType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PathfindServicesInterface, PhysicsBehavior, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, Region3D, SleepyUpdatePhase, StaticNameKey, SupplyTruckAIInterface, Team, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, blank, mixin, ref, refTo, untranslated } from './all.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
@@ -49,7 +49,7 @@ export const evaluateMoraleBonus_statics = {
   fanaticismTemplate: undefined as UpgradeTemplate | null | undefined,
 }
 
-const ignoringStealth = new ObjectStatusMaskType(ObjectStatusMaskType.kInit, ObjectStatusTypes.OBJECT_STATUS_IGNORING_STEALTH)
+const ignoringStealth = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_IGNORING_STEALTH)
 
 /**
  * If you were retaliating and ordered to enter guard mode, the state needs to be cleared before doing so or else we leave the state too late
@@ -323,7 +323,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       G.TheAI!.pathfinder()!.updatePos(this.getObject(), this.getObject()!.getPosition())
     } else {
       if (this.m_pathfindGoalCell.x >= 0 && this.m_pathfindGoalCell.y >= 0) {
-        const PATHFIND_CELL_SIZE_F = 10
         const goalPos = new Coord3D()
         goalPos.x = fround(fround(this.m_pathfindGoalCell.x * PATHFIND_CELL_SIZE_F) + fround(PATHFIND_CELL_SIZE_F * 0.5))
         goalPos.y = fround(fround(this.m_pathfindGoalCell.y * PATHFIND_CELL_SIZE_F) + fround(PATHFIND_CELL_SIZE_F * 0.5))
@@ -1663,9 +1662,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (player && fanaticismTemplate && player.hasUpgradeComplete(fanaticismTemplate)) fanaticism = true
 
     // are we in a horde
-    const modules = us.getBehaviorModules()
-    for (let u = 0; modules[u]; ++u) {
-      const hui = modules[u]!.getHordeUpdateInterface()
+    for (const u of us.getBehaviorModules()) {
+      const hui = u.getHordeUpdateInterface()
       if (hui && hui.isInHorde()) {
         horde = true
 
