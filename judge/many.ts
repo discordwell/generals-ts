@@ -8,6 +8,7 @@
  *         armies   two blocks attack each other
  *         gap      a block of a tank, a lighter vehicle and a soldier in turns, through the narrowest place of the map; bridge: over a bridge; water: by the longest way round
  * --large          by the rules for large battles, else by the original's
+ * --pro A,B2       with rules of src/engine/prorules.ts
  * --count 1000     in `armies` of each side. Several with commas are played one after the other, each in a process of its own
  * --kind 3,17      numbers of the list that --kinds prints, which has all that walks or drives and can be built, from the player's files
  * --map NAME       the folder of a map. Without it the largest that is played against others; --maps prints them with their size
@@ -26,7 +27,7 @@ import { Speed } from './speed.ts'
 import { start } from './start.ts'
 
 const { G, HeadlessGameEngine, KindOfType, mountFolder, playGenerals, setStringInRegistry, Version } = Engine
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { scene: { type: 'string', default: 'block' }, large: { type: 'boolean', default: false }, count: { type: 'string', default: '1000' }, kind: { type: 'string', default: '' },
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { scene: { type: 'string', default: 'block' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, count: { type: 'string', default: '1000' }, kind: { type: 'string', default: '' },
   generals: { type: 'boolean', default: false }, kinds: { type: 'boolean' }, map: { type: 'string' }, maps: { type: 'boolean' }, last: { type: 'string', default: '900' }, json: { type: 'boolean', default: false }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' } } })
 const [game] = positionals
 const scene = SCENES.find(name => name === values.scene)
@@ -65,7 +66,7 @@ if (values.maps || values.kinds) process.exit()
 
 const map = values.map ?? maps[0]!.name
 // Two players whom nobody plays, so that nothing else happens.
-start(`skirmish ${values.generals ? '' : 'US=1;SR=0;SC=50000;O=N;'}M=07maps/${map};MC=0;MS=0;SD=3;C=100;S=HA,1,0,TT,0,2,-1,-1,1:HB,2,0,TT,1,3,-1,-1,1:X:X:X:X:X:X:${values.large ? 'R1:' : ''};`)
+start(`skirmish ${values.generals ? '' : 'US=1;SR=0;SC=50000;O=N;'}M=07maps/${map};MC=0;MS=0;SD=3;C=100;S=HA,1,0,TT,0,2,-1,-1,1:HB,2,0,TT,1,3,-1,-1,1:X:X:X:X:X:X:${values.large ? 'R1:' : ''}${values.pro ? `P${values.pro}:` : ''};`)
 G.TheMessageStream!.propagateMessages()
 const speed = values.speed || values.profile || values.slow ? new Speed(Number(values.speed ?? 1e6), values.profile, values.slow) : null
 /** Milliseconds of the processor for one frame, without what other programs take. */

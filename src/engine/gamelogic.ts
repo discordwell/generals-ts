@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES } from './all.ts'
+  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -701,8 +701,12 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     G.TheGameInfo = game
 
     // Not in the C++: by which rules this game is played.
-    if (loadingSaveGame) game?.setRules(G.TheGameState!.m_savedRules)
+    if (loadingSaveGame) {
+      game?.setRules(G.TheGameState!.m_savedRules)
+      game?.setProRules(G.TheGameState!.m_savedProRules)
+    }
     Large.on = (loadingSaveGame ? G.TheGameState!.m_savedRules : game?.getRules()) === RULES_LARGE_BATTLES
+    enforceProRules(loadingSaveGame ? G.TheGameState!.m_savedProRules : game?.getProRules() ?? '')
 
     // On a NEW game, we need to copy the superweapon restrictions from the game info to here
     // (because TheGameInfo is not always saved and doesn't carry over to replays). On a save

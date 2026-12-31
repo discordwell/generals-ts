@@ -315,7 +315,7 @@ export class RelayRoom {
     if (SOLE.has(name) && value !== '' && this.slots.some(other => other !== seat && other.values.get(name) === value)) return
     const values = place === GAME ? this.values : seat!.values
     if (values.get(name) === value) return
-    if (place === GAME && values.has(FIXED) && (name === FIXED || name === values.get(FIXED))) return
+    if (place === GAME && values.has(FIXED) && (name === FIXED || values.get(FIXED)!.split(',').includes(name))) return
     const size = [...values].reduce((sum, [other, value]) => other === name ? sum : sum + (other.length + value.length) * 3, (name.length + value.length) * 3)
     if (size > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
     values.set(name, value)

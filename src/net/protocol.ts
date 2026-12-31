@@ -39,7 +39,7 @@ export type Values = Map<string, string>
 export const SOLE: ReadonlySet<string> = new Set(['color', 'start'])
 /** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of them changes, everybody has to say again that he is ready. */
 export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed'])
-/** The game's value with this name is the name of another one, and from then on nobody changes either of them in this room, whoever is the host. */
+/** The game's value with this name names others, with commas between them, and from then on nobody changes any of them in this room, whoever is the host. */
 export const FIXED = 'fixed'
 
 export interface Seat {

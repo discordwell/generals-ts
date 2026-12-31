@@ -23,7 +23,7 @@
 import {
   File_access, G, GameDifficulty, MAX_HW_PROVIDERS, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString, QuotedPrintableToUnicodeString,
   RULES_LARGE_BATTLES, RULES_ORIGINAL,
-  type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, getDefaultMap, isValidMap, nextToken, ref, strtoul, toLower, trim,
+  type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, getDefaultMap, isValidMap, nextToken, readProRules, ref, strtoul, toLower, trim,
 } from './all.ts'
 
 const fround = Math.fround
@@ -37,6 +37,7 @@ const superweaponRestrictionKey = 'SuperweaponRestrict'
 const startingCashKey = 'StartingCash'
 /** The original does not know it, and passes over it. */
 const rulesKey = 'Rules'
+const proRulesKey = 'ProRules'
 
 /** A std::map: whoever walks it sorts the keys. */
 export class UserPreferences extends Map<string, string> {
@@ -392,6 +393,15 @@ export class GameOptionsPreferences extends UserPreferences {
 
   setRules(rules: number): void {
     this.setInt(rulesKey, rules)
+  }
+
+  getProRules(): string {
+    const text = this.get(proRulesKey) ?? ''
+    return readProRules(text) === null ? '' : text
+  }
+
+  setProRules(proRules: string): void {
+    this.set(proRulesKey, proRules)
   }
 }
 

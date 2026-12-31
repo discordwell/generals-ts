@@ -423,6 +423,7 @@ function setPreferredGame(): void {
   G.TheLAN!.RequestGameSetting('cash', pref.getStartingCash().countMoney())
   G.TheLAN!.RequestGameSetting('limit', pref.getSuperweaponRestricted() ? 1 : 0)
   G.TheLAN!.RequestGameSetting('rules', pref.getRules())
+  G.TheLAN!.RequestGameSetting('pro', pref.getProRules())
   G.TheLAN!.RequestMap(pref.getPreferredMap())
 }
 

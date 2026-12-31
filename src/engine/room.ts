@@ -24,7 +24,7 @@
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, NetworkFile, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_ORIGINAL,
-  ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame,
+  ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions,
 } from './all.ts'
 import type { LineEvent } from '../net/line.ts'
@@ -241,13 +241,13 @@ export class LANRoom {
   }
 
   /** What stands in the game itself, by the host. */
-  RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapCRC' | 'mapSize' | 'rules', value: string | number): void {
+  RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapCRC' | 'mapSize' | 'rules' | 'pro', value: string | number): void {
     if (this.m_room!.values.get(name) !== String(value)) this.m_lobby.tell({ kind: 'set', place: GAME, name, value: String(value) })
   }
 
   /** For all games of this room, whoever is the host. */
-  FixRules(): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: FIXED, value: 'rules' }) }
-  areRulesFixed(): boolean { return this.m_room!.values.get(FIXED) === 'rules' }
+  FixRules(): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: FIXED, value: 'rules,pro' }) }
+  areRulesFixed(): boolean { return this.m_room!.values.has(FIXED) }
 
   /** Whether a host has chosen a map here before. */
   hasSettings(): boolean { return this.m_room!.values.has('map') }
@@ -410,6 +410,8 @@ export class LANRoom {
       game.setSuperweaponRestriction(atoi(values.get('limit') ?? '0'))
     }
     game.setRules(Math.max(RULES_ORIGINAL, numberOf(values.get('rules'), RULES_ORIGINAL, RULES_COUNT)))
+    const proRules = values.get('pro') ?? ''
+    game.setProRules(readProRules(proRules) === null ? '' : proRules)
     game.setMap(map)
     game.setMapSize(strtoul(values.get('mapSize') ?? '0'))
     game.setMapCRC(strtoul(values.get('mapCRC') ?? '0'))
@@ -484,6 +486,7 @@ export class LANRoom {
       pref.setSuperweaponRestricted(game.getSuperweaponRestriction() > 0)
       pref.setStartingCash(game.getStartingCash())
       pref.setRules(game.getRules())
+      pref.setProRules(game.getProRules())
     }
     pref.write()
   }

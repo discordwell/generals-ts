@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -27,6 +27,7 @@ const MAX_SAVE_FILE_NUMBER = 99999999
 const GAME_STATE_BLOCK_STRING = 'CHUNK_GameState' // block of save game data with game info data
 const CAMPAIGN_BLOCK_STRING = 'CHUNK_Campaign' // block of game data that has campaign info
 const RULES_BLOCK_STRING = 'CHUNK_Rules' // Not in the C++, which passes over a block that it does not know: only a game with other rules than the original's has it.
+const PRO_RULES_BLOCK_STRING = 'CHUNK_ProRules' // The same for the rules of prorules.ts.
 
 export type IterateSaveFileCallback<T> = (filename: string, userData: Ref<T>) => void
 
@@ -219,6 +220,18 @@ class GameRulesSnapshot extends Snapshot {
   loadPostProcess(): void {}
 }
 
+class ProRulesSnapshot extends Snapshot {
+  crc(_xfer: Xfer): void {}
+  xfer(xfer: Xfer): void {
+    xfer.xferVersion(ref<number>(1), 1)
+    const rules = ref(writeProRules(Pro))
+    xfer.xferAsciiString(rules)
+    if (readProRules(rules.value) === null) throw new Error('SC_INVALID_DATA')
+    G.TheGameState!.m_savedProRules = rules.value
+  }
+  loadPostProcess(): void {}
+}
+
 export class GameState extends SubsystemInterface implements Snapshot {
   /** list of snapshot blocks of save file data */
   m_snapshotBlockList: GameState_SnapshotBlock[][] = Array.from({ length: SnapshotType.SNAPSHOT_MAX }, () => [])
@@ -231,6 +244,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
   m_isInLoadGame: boolean = false
   /** Of the saved game that is being loaded: RULES_... Its block stands before the map, which is loaded by these rules. */
   m_savedRules: number = RULES_ORIGINAL
+  m_savedProRules: string = ''
 
   override destroy(): void {
     // clear our snapshot block list
@@ -281,6 +295,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     this.addSnapshotBlock(GAME_STATE_BLOCK_STRING, G.TheGameState, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(CAMPAIGN_BLOCK_STRING, G.TheCampaignManager, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(RULES_BLOCK_STRING, new GameRulesSnapshot(), SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock(PRO_RULES_BLOCK_STRING, new ProRulesSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock('CHUNK_GameStateMap', G.TheGameStateMap, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock('CHUNK_TerrainLogic', G.TheTerrainLogic, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock('CHUNK_TeamFactory', G.TheTeamFactory, SNAPSHOT_SAVELOAD)
@@ -457,6 +472,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     const valueToRestore = this.m_isInLoadGame
     this.m_isInLoadGame = true
     this.m_savedRules = RULES_ORIGINAL
+    this.m_savedProRules = ''
     try {
       // load the save data
       let error = false
@@ -776,7 +792,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
       for (const blockInfo of this.m_snapshotBlockList[which]!) {
         // get block name
         blockName.value = blockInfo.blockName
-        if (blockName.value === RULES_BLOCK_STRING && !Large.on) continue
+        if ((blockName.value === RULES_BLOCK_STRING && !Large.on) || (blockName.value === PRO_RULES_BLOCK_STRING && writeProRules(Pro) === '')) continue
 
         //
         // for mission save files, we only save the game state block and campaign manager

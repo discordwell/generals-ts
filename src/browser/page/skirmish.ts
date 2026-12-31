@@ -16,9 +16,11 @@ export interface Skirmish {
   speed: number
   /** RULES_... of src/engine/large.ts. The original's if nothing is said. */
   rules?: number
+  /** As writeProRules of src/engine/prorules.ts. */
+  proRules?: string
 }
 
-export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORIGINAL }: Skirmish): void {
+export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORIGINAL, proRules = '' }: Skirmish): void {
   const game = (G.TheSkirmishGameInfo ??= new SkirmishGameInfo())
   game.init()
   game.clearSlotList()
@@ -34,6 +36,7 @@ export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORI
   const options = `${RTS.GENERALS ? '' : 'US=1;'}M=07maps/${map};MC=${(mmd.m_CRC >>> 0).toString(16)};MS=${mmd.m_filesize};SD=${seed};C=100;${RTS.GENERALS ? '' : `SR=0;SC=${cash};O=N;`}S=${slots}${closed}:;`
   if (!ParseAsciiStringToGameInfo(game, options)) throw new Error(`The game does not take these slots: ${slots}`)
   game.setRules(rules)
+  game.setProRules(proRules)
 
   G.TheWritableGlobalData!.m_mapName = game.getMap()
   game.startGame(0)

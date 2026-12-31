@@ -30,6 +30,8 @@ export interface PlayerOptions {
   isGenerals: boolean
   /** By the rules for large battles. */
   isLarge: boolean
+  /** As writeProRules of src/engine/prorules.ts. */
+  proRules?: string
   cash: number
   /** Orders in a frame. */
   pace: number
@@ -114,9 +116,9 @@ class Measured extends Client {
 }
 
 /** The same on all machines: only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
-function settingsOf(setup: Room, { isGenerals, isLarge }: PlayerOptions): string {
+function settingsOf(setup: Room, { isGenerals, isLarge, proRules }: PlayerOptions): string {
   const slots = setup.seats.slice(0, SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,-1,1` : kind === 'computer' ? `C${'HME'[i % 3]},${i},-1,-1,-1` : 'X'))
-  const map = `M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''};`
+  const map = `M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''}${proRules ? `P${proRules}:` : ''};`
   return isGenerals ? map + players : `US=1;${map}SR=0;SC=${setup.values.get('cash')};O=N;${players}`
 }
 function gameOf(settings: string): SkirmishGameInfo {

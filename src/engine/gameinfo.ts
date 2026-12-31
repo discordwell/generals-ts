@@ -23,7 +23,7 @@
 import {
   Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, Money,
   MultiByteToWideCharSingleLine, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, type Ref, SlotState, type Snapshot, WideCharStringToMultiByte, type Xfer, XferMode, atoi,
-  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL,
+  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readProRules,
 } from './all.ts'
 
 // Network.cpp
@@ -351,6 +351,8 @@ export class GameInfo {
   m_oldFactionsOnly: boolean = false
   /** Not in the C++: RULES_... */
   m_rules: number = RULES_ORIGINAL
+  /** Not in the C++: writeProRules */
+  m_proRules: string = ''
 
   constructor() {
     GameInfo.prototype.reset.call(this)
@@ -380,6 +382,7 @@ export class GameInfo {
     this.m_mapSize = 0
     this.m_superweaponRestriction = 0
     this.m_rules = RULES_ORIGINAL
+    this.m_proRules = ''
     this.m_startingCash.set(G.TheWritableGlobalData!.m_defaultStartingCash)
 
     for (let i = 0; i < MAX_SLOTS; ++i) this.m_slot[i]?.reset()
@@ -641,11 +644,16 @@ export class GameInfo {
 
   getRules(): number { return this.m_rules }
   setRules(rules: number): void { this.m_rules = rules }
+
+  getProRules(): string { return this.m_proRules }
+  setProRules(proRules: string): void { this.m_proRules = proRules }
 }
 
 const slotListID = 'S'
 /** Stands like a slot behind the last one, where the original no longer reads. Only a game with other rules than the original's has it. */
 const rulesID = 'R'
+/** Behind it, or in its place: only a game that has some of the rules of prorules.ts */
+const proRulesID = 'P'
 
 export function GameInfoToAsciiString(game: GameInfo | null): string {
   if (!game) return ''
@@ -700,6 +708,7 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
     optionsString += str
   }
   if (game.getRules() !== RULES_ORIGINAL) optionsString += `${rulesID}${game.getRules()}:`
+  if (game.getProRules() !== '') optionsString += `${proRulesID}${game.getProRules()}:`
   optionsString += ';'
 
   return optionsString
@@ -743,6 +752,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
   const startingCash = new Money().set(G.TheWritableGlobalData!.m_defaultStartingCash)
   let restriction = 0 // Always the default
   let rules = RULES_ORIGINAL
+  let proRules = ''
 
   let sawMap = false
   let sawMapCRC = false
@@ -1031,9 +1041,11 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
             break
         }
       }
-      const behind = strtok_r(null, ':', pos)
-      if (behind?.[0] === rulesID) rules = atoi(behind.slice(1))
-      if (rules < 0 || rules >= RULES_COUNT) optionsOk = false
+      for (let behind; (behind = strtok_r(null, ':', pos)) !== null;) {
+        if (behind[0] === rulesID) rules = atoi(behind.slice(1))
+        else if (behind[0] === proRulesID) proRules = behind.slice(1)
+      }
+      if (rules < 0 || rules >= RULES_COUNT || readProRules(proRules) === null) optionsOk = false
     } else {
       optionsOk = false
       break
@@ -1059,6 +1071,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
     game.setStartingCash(startingCash)
     game.setOldFactionsOnly(oldFactionsOnly)
     game.setRules(rules)
+    game.setProRules(proRules)
 
     return true
   }

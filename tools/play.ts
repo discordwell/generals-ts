@@ -7,6 +7,7 @@
 //   --map NAME        the folder of a map. Without it the game begins with its menu
 //   --seed 1 --cash 10000 --speed 30
 //   --large           by the rules for large battles
+//   --pro NAME,NAME2  with rules of src/engine/prorules.ts
 //   --slots LIST      one for each player with : between them, H = the player, C = computer. See src/browser/page/skirmish.ts
 //   --size 1024x768   of the picture
 //   --ratio 2         points of the screen in one pixel of the page, as on a screen with small ones. The picture has the points of --size
@@ -372,6 +373,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, ratio: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' },
       generals: { type: 'boolean', default: false },
       large: { type: 'boolean', default: false },
+      pro: { type: 'string', default: '' },
       fast: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
       pictures: { type: 'string', default: '30' },
@@ -383,7 +385,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [games, ...steps] = positionals
   if (!games) throw new Error('usage: node tools/play.ts FOLDER [options] [step ...], see the head of this file')
   const [width, height] = values.size.split('x').map(Number)
-  const skirmish: Skirmish | undefined = values.map === undefined ? undefined : { map: values.map, seed: Number(values.seed), slots: values.slots, cash: Number(values.cash), speed: Number(values.speed), rules: values.large ? RULES_LARGE_BATTLES : RULES_ORIGINAL }
+  const skirmish: Skirmish | undefined = values.map === undefined ? undefined : { map: values.map, seed: Number(values.seed), slots: values.slots, cash: Number(values.cash), speed: Number(values.speed), rules: values.large ? RULES_LARGE_BATTLES : RULES_ORIGINAL, proRules: values.pro }
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
