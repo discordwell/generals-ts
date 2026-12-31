@@ -49,7 +49,7 @@ export class CommandButton extends Overridable {
   m_flashCount: number = 0
   constructor() { super(...([] as unknown as ConstructorParameters<typeof Overridable>));  }
   override destroy(): void { return untranslated('CommandButton::~CommandButton') }
-  getFieldParse(): readonly FieldParse[] { return untranslated('CommandButton::getFieldParse') }
+  getFieldParse(): readonly FieldParse<CommandButton>[] { return untranslated('CommandButton::getFieldParse') }
   static parseCommand(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('CommandButton::parseCommand') }
   isContextCommand(): boolean { return untranslated('CommandButton::isContextCommand') }
   isValidRelationshipTarget(r: Relationship): boolean { return untranslated('CommandButton::isValidRelationshipTarget') }

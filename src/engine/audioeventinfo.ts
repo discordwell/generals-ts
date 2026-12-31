@@ -136,12 +136,13 @@ export class AudioEventInfo {
   }
 
   /**
-   * Is this a permenant sound? That is, if I start this sound up, will it ever end
+   * Is this a permanent sound? That is, if I start this sound up, will it ever end
    * "on its own" or only if I explicitly kill it?
    */
   isPermanentSound(): boolean {
     return (this.m_control & AudioControl.AC_LOOP) !== 0 && this.m_loopCount === 0
   }
+
   /** operator=, which the compiler writes in the C++ */
   set(that: AudioEventInfo): this {
     this.m_audioName = that.m_audioName
@@ -170,9 +171,4 @@ export class AudioEventInfo {
     this.m_soundType = that.m_soundType
     return this
   }
-  destroy(): void { return untranslated('AudioEventInfo::~AudioEventInfo') }
-  isLevelSpecific(): boolean { return untranslated('AudioEventInfo::isLevelSpecific') }
-  getDynamicAudioEventInfo(): DynamicAudioEventInfo | null { return untranslated('AudioEventInfo::getDynamicAudioEventInfo') }
-  isPermanentSound(): boolean { return untranslated('AudioEventInfo::isPermanentSound') }
-  getFieldParse(): FieldParse | null { return untranslated('AudioEventInfo::getFieldParse') }
 }

@@ -39,7 +39,7 @@ export class Anim2DTemplate {
   isRandomizedStartFrame(): boolean { return untranslated('Anim2DTemplate::isRandomizedStartFrame') }
   friend_setNextTemplate(animTemplate: Anim2DTemplate | null): void { return untranslated('Anim2DTemplate::friend_setNextTemplate') }
   friend_getNextTemplate(): Anim2DTemplate | null { return untranslated('Anim2DTemplate::friend_getNextTemplate') }
-  getFieldParse(): readonly FieldParse[] { return untranslated('Anim2DTemplate::getFieldParse') }
+  getFieldParse(): readonly FieldParse<Anim2DTemplate>[] { return untranslated('Anim2DTemplate::getFieldParse') }
   storeImage(image: Image | null): void { return untranslated('Anim2DTemplate::storeImage') }
   allocateImages(numFrames: number): void { return untranslated('Anim2DTemplate::allocateImages') }
   static parseImage(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('Anim2DTemplate::parseImage') }
