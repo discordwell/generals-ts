@@ -8,7 +8,7 @@ What the original asked of Windows, DirectX and its libraries is asked here thro
 | Folder | What is in it |
 |---|---|
 | `src` | The game and the page that plays it, in TypeScript |
-| `rust` | A second engine with the same rules, for battles of thousands, and what draws them. It is being built: [rust.md](rust.md) |
+| `rust` | The engine that will take over from the one in `src/engine`, made for battles of thousands, and what draws the world. It is being built: [rust.md](rust.md) |
 | `maps` | Maps of our own, as the game reads them, and in `maps/plans` what they are made from: [maps.md](maps.md) |
 | `tools` | Programs for whoever works on it: build the page, play it without a screen, host it, make maps, write generated files |
 | `judge` | Programs that compare it with the original C++: [compared.md](compared.md) |
@@ -110,5 +110,5 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 
 - [translating.md](translating.md): how C++ becomes TypeScript here. [order.md](order.md): what is settled where the C++ leaves an order open.
 - [repairs.md](repairs.md): faults of the original that are repaired. [large-battles.md](large-battles.md) and [pro-rules.md](pro-rules.md): what is ours in the rules.
-- [two-threads.md](two-threads.md), [rust.md](rust.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust.
+- [two-threads.md](two-threads.md), [rust.md](rust.md), [fast-order.md](fast-order.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust, with who acts when in it.
 - [better-graphics.md](better-graphics.md) and [enlarged-pictures.md](enlarged-pictures.md): what "Graphics: Enhanced" shows, and how the set of larger pictures for it is made.
