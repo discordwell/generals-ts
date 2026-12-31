@@ -255,11 +255,14 @@ export class WeaponSet extends Snapshot {
       this.m_hasPitchLimit = false
       this.m_hasDamageWeapon = false
       for (let i = WEAPONSLOT_COUNT - 1; i >= PRIMARY_WEAPON; --i) {
-        this.m_weapons[i]?.destroy()
+        const deleted = this.m_weapons[i]
+        deleted?.destroy()
         this.m_weapons[i] = null
 
         if (set.getNth(i as WeaponSlotType)) {
-          const weapon = G.TheWeaponStore!.allocateNewWeapon(set.getNth(i as WeaponSlotType), i as WeaponSlotType)!
+          let weapon = G.TheWeaponStore!.allocateNewWeapon(set.getNth(i as WeaponSlotType), i as WeaponSlotType)!
+          // The memory pool puts the new weapon where the deleted one was, and AIAttackState compares addresses: a unit that attacks with a locked weapon goes on.
+          if (deleted) weapon = globalThis.Object.assign(deleted, weapon)
           this.m_weapons[i] = weapon
           weapon.loadAmmoNow(obj) // start 'em all with full clips.
           this.m_filledWeaponSlotMask |= 1 << i
