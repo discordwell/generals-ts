@@ -131,6 +131,8 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   starting.init_int_char(argv.length, argv)
   focus(true)
   if (skirmish) {
+    G.TheWritableGlobalData!.m_playIntro = false
+    G.TheWritableGlobalData!.m_afterIntro = true
     starting.update() // The menu comes first, and goes when the game begins.
     startSkirmish(skirmish)
   }
