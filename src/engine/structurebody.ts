@@ -16,26 +16,69 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/StructureBody.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: StructureBody.cpp and StructureBody.h.
 
-import { ActiveBody, ActiveBodyModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, ObjectID, Thing, Xfer, untranslated } from './all.ts'
+import {
+  ActiveBody, ActiveBodyModuleData, type FieldParse, type INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, StaticNameKey, type Thing, type Xfer, ref, refTo,
+} from './all.ts'
+
+const nk = new StaticNameKey('StructureBody')
+
+const dataFieldParse: readonly FieldParse<StructureBodyModuleData>[] = [
+  [null, null, null, 0],
+]
 
 export class StructureBodyModuleData extends ActiveBodyModuleData {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof ActiveBodyModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('StructureBodyModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    ActiveBodyModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
 export class StructureBody extends ActiveBody {
-  m_constructorObjectID: ObjectID = 0 as ObjectID
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof ActiveBody>)); untranslated('StructureBody::StructureBody') }
-  override destroy(): void { return untranslated('StructureBody::~StructureBody') }
-  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('StructureBody::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('StructureBody::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('StructureBody::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('StructureBody::xfer') }
-  override loadPostProcess(): void { return untranslated('StructureBody::loadPostProcess') }
-  getStructureBodyModuleData(): StructureBodyModuleData | null { return untranslated('StructureBody::getStructureBodyModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('StructureBody::friend_newModuleData') }
-  setConstructorObject(obj: Object | null): void { return untranslated('StructureBody::setConstructorObject') }
-  getConstructorObjectID(): ObjectID { return untranslated('StructureBody::getConstructorObjectID') }
+  /** object that built this structure */
+  m_constructorObjectID: ObjectID = ObjectID.INVALID_ID
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new StructureBody(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  getStructureBodyModuleData(): StructureBodyModuleData { return this.getModuleData() as StructureBodyModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new StructureBodyModuleData()
+    if (ini) ini.initFromINIMultiProc(data, StructureBodyModuleData.buildFieldParse)
+    return data
+  }
+
+  getConstructorObjectID(): ObjectID { return this.m_constructorObjectID }
+
+  setConstructorObject(obj: Object | null): void {
+    if (obj) this.m_constructorObjectID = obj.getID()
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    xfer.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+
+    // constructor object id
+    xfer.xferObjectID(refTo(this, 'm_constructorObjectID'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

@@ -116,3 +116,19 @@ export class DamageInfo extends Snapshot {
   override xfer(xfer: Xfer | null): void { return untranslated('DamageInfo::xfer') }
   override loadPostProcess(): void { return untranslated('DamageInfo::loadPostProcess') }
 }
+
+/** Does this type of damage go to internalChangeHealth? */
+export function IsHealthDamagingDamage(type: DamageType): boolean {
+  switch (type) {
+    case DamageType.DAMAGE_STATUS:
+    case DamageType.DAMAGE_SUBDUAL_MISSILE:
+    case DamageType.DAMAGE_SUBDUAL_VEHICLE:
+    case DamageType.DAMAGE_SUBDUAL_BUILDING:
+    case DamageType.DAMAGE_SUBDUAL_UNRESISTABLE:
+    case DamageType.DAMAGE_KILLPILOT:
+    case DamageType.DAMAGE_KILL_GARRISONED:
+      return false
+  }
+
+  return true
+}

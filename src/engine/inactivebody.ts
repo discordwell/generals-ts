@@ -16,29 +16,113 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/InactiveBody.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: InactiveBody.cpp and InactiveBody.h.
 
-import { ArmorSetType, BodyDamageType, BodyModule, DamageInfo, DamageInfoInput, Module, ModuleData, NameKeyType, Thing, VeterancyLevel, Xfer, untranslated } from './all.ts'
+import {
+  type ArmorSetType, BodyDamageType, BodyModule, type DamageInfo, type DamageInfoInput, DamageType, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type VeterancyLevel, type Xfer, ref,
+} from './all.ts'
 
+const nk = new StaticNameKey('InactiveBody')
+
+/** Has none of the data for health and damage: such an object is not affected by matters of the body. */
 export class InactiveBody extends BodyModule {
-  m_dieCalled: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof BodyModule>)); untranslated('InactiveBody::InactiveBody') }
-  override destroy(): void { return untranslated('InactiveBody::~InactiveBody') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('InactiveBody::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('InactiveBody::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('InactiveBody::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('InactiveBody::xfer') }
-  override loadPostProcess(): void { return untranslated('InactiveBody::loadPostProcess') }
-  override attemptDamage(damageInfo: DamageInfo | null): void { return untranslated('InactiveBody::attemptDamage') }
-  override attemptHealing(damageInfo: DamageInfo | null): void { return untranslated('InactiveBody::attemptHealing') }
-  override estimateDamage(damageInfo: DamageInfoInput): number { return untranslated('InactiveBody::estimateDamage') }
-  override getHealth(): number { return untranslated('InactiveBody::getHealth') }
-  override getDamageState(): BodyDamageType { return untranslated('InactiveBody::getDamageState') }
-  override setDamageState(newState: BodyDamageType): void { return untranslated('InactiveBody::setDamageState') }
-  override setAflame(setting: boolean): void { return untranslated('InactiveBody::setAflame') }
-  override onVeterancyLevelChanged(oldLevel: VeterancyLevel, newLevel: VeterancyLevel, provideFeedback: boolean): void { return untranslated('InactiveBody::onVeterancyLevelChanged') }
-  override setArmorSetFlag(ast: ArmorSetType): void { return untranslated('InactiveBody::setArmorSetFlag') }
-  override clearArmorSetFlag(ast: ArmorSetType): void { return untranslated('InactiveBody::clearArmorSetFlag') }
-  override testArmorSetFlag(ast: ArmorSetType): boolean { return untranslated('InactiveBody::testArmorSetFlag') }
-  override internalChangeHealth(delta: number): void { return untranslated('InactiveBody::internalChangeHealth') }
+  m_dieCalled = false
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    this.getObject()!.setEffectivelyDead(true)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new InactiveBody(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override setAflame(_setting: boolean): void {}
+  override onVeterancyLevelChanged(_oldLevel: VeterancyLevel, _newLevel: VeterancyLevel, _provideFeedback: boolean): void {}
+  override setArmorSetFlag(_ast: ArmorSetType): void {}
+  override clearArmorSetFlag(_ast: ArmorSetType): void {}
+  override testArmorSetFlag(_ast: ArmorSetType): boolean { return false }
+
+  override estimateDamage(damageInfo: DamageInfoInput): number {
+    // Inactive bodies have no health so no damage can really be done
+    let amount = 0
+
+    // exception!
+    if (damageInfo.m_damageType === DamageType.DAMAGE_UNRESISTABLE) amount = damageInfo.m_amount
+
+    return amount
+  }
+
+  override attemptDamage(damageInfo: DamageInfo | null): void {
+    if (damageInfo === null) return
+
+    if (damageInfo.in.m_damageType === DamageType.DAMAGE_HEALING) {
+      // Healing and Damage are separate, so this shouldn't happen
+      this.attemptHealing(damageInfo)
+      return
+    }
+
+    // Inactive bodies have no health so no damage can really be done
+    damageInfo.out.m_actualDamageDealt = 0
+    damageInfo.out.m_actualDamageClipped = 0
+    damageInfo.out.m_noEffect = true
+
+    // exception: damage type KILL always wipes us out
+    if (damageInfo.in.m_damageType === DamageType.DAMAGE_UNRESISTABLE) {
+      damageInfo.out.m_noEffect = false
+
+      // since we have no Health, we do not call DamageModules, nor do DamageFX.
+      // however, we DO process DieModules.
+      if (!this.m_dieCalled) {
+        this.getObject()!.onDie(damageInfo)
+        this.m_dieCalled = true
+      }
+    }
+  }
+
+  override attemptHealing(damageInfo: DamageInfo | null): void {
+    if (damageInfo === null) return
+
+    if (damageInfo.in.m_damageType !== DamageType.DAMAGE_HEALING) {
+      // Healing and Damage are separate, so this shouldn't happen
+      this.attemptDamage(damageInfo)
+      return
+    }
+
+    // Inactive bodies have no health so no damage can really be done
+    damageInfo.out.m_actualDamageDealt = 0
+    damageInfo.out.m_actualDamageClipped = 0
+    damageInfo.out.m_noEffect = true
+  }
+
+  override internalChangeHealth(_delta: number): void {}
+
+  override getHealth(): number {
+    return 0
+  }
+
+  override getDamageState(): BodyDamageType {
+    return BodyDamageType.BODY_PRISTINE
+  }
+
+  override setDamageState(_newState: BodyDamageType): void {}
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  /** Version 1: Initial version */
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    xfer.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
