@@ -1,0 +1,156 @@
+// One game of a room: the relay's clock, the frames that it closes, and for whom it stands still.
+
+import { toBytes } from './bytes.ts'
+import type { FrameEntry } from './line.ts'
+import type { Member } from './member.ts'
+import { FRAMES_PER_SECOND, frameEntries, type Held, MOST, type Room, room, type Rules } from './protocol.ts'
+import { LARGEST_BLOCK, Store } from './streams.ts'
+
+/** After so many milliseconds without a connection a player is gone. */
+const GONE = 1000
+/** So many frames behind a player has caught up: while the clock stands still, and while it runs. */
+const CLOSE = 15
+const NEAR = 45
+/** So many frames may a machine be too slow before the clock goes slower for it, and by so many percent for each frame more. */
+const SLOW = 10
+const SLOWER = 3
+const SLOWEST = 25
+/** No more orders into a frame that has so many bytes. */
+const FULL = LARGEST_BLOCK - MOST.order - 0x1000
+
+export class Game {
+  readonly number: number
+  /** The room as it was at the start, and behind it a block for each frame. */
+  readonly stream = new Store(0x10000)
+  readonly rules: Rules
+  /** Those who have not left. */
+  players: Member[]
+  phase: 'loading' | 'playing' | 'over' = 'loading'
+  held: Held | null = null
+  /** The clock's speed in percent. */
+  speed: number = 100
+  closed: number = 0
+  /** When the last frame was closed. */
+  closedAt: number = 0
+  /** What those who watch may see. */
+  shown: { frames: number; end: number }
+  isChanged = false
+  private isPaused = false
+  private open: FrameEntry[] = []
+  private openSize: number = 0
+  private readonly sums = new Map<number, Map<number, number>>()
+  private differsAt: number = Infinity
+
+  constructor(setup: Room, players: Member[]) {
+    this.number = setup.game
+    this.rules = setup.rules
+    this.players = players
+    this.stream.block(toBytes(room, setup))
+    this.shown = { frames: 0, end: this.stream.length }
+  }
+
+  get isFull(): boolean {
+    return this.openSize > FULL
+  }
+  order(player: Member, bytes: Uint8Array): void {
+    if (this.phase !== 'playing' || player.seat.loaded < 100 || !this.players.includes(player)) return
+    this.open.push({ slot: player.seat.place, bytes })
+    this.openSize += bytes.length + 4
+  }
+  leave(player: Member): void {
+    if (!this.players.includes(player)) return
+    this.players = this.players.filter(other => other !== player)
+    this.open.push({ slot: player.seat.place, change: 'left' })
+    player.seat.isOut = this.isChanged = true
+    this.forgetVotes(player)
+  }
+
+  /** One round of the clock. */
+  tick(now: number, isSomebodyHere: boolean): void {
+    for (const player of this.players) {
+      if (player.seat.isLetGo && !player.connection && this.rules.out > 0 && now - player.goneAt > this.rules.out * 1000) this.leave(player)
+    }
+    if (this.players.length === 0 || (isSomebodyHere && !this.players.some(player => player.connection))) return this.end()
+    for (const player of this.players) this.look(player, now)
+    if (this.isPaused ? !this.players.some(player => player.seat.asksPause) : this.players.every(player => player.seat.asksPause || player.seat.isLetGo)) this.isPaused = !this.isPaused
+    for (const player of this.players) this.vote(player)
+    if (this.phase === 'loading' && this.players.every(player => player.seat.loaded === 100 || player.seat.isLetGo)) {
+      this.phase = 'playing'
+      this.isChanged = true
+      return
+    }
+    if (this.phase !== 'playing') return
+    this.hold()
+    if (!this.held) this.close(now)
+  }
+  private end(): void {
+    this.phase = 'over'
+    this.held = null
+    this.shown = { frames: this.closed, end: this.stream.length }
+    this.isChanged = true
+  }
+  private look(player: Member, now: number): void {
+    const { seat, connection } = player
+    const behind = this.closed - player.ran
+    if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && seat.loaded < 100
+    else if (seat.isLetGo) {
+      player.isWaitedFor = false
+      if (connection && seat.loaded === 100 && behind <= NEAR) {
+        seat.isLetGo = false
+        this.isChanged = true
+      }
+    } else if (connection ? behind > this.rules.wait * FRAMES_PER_SECOND : now - player.goneAt > GONE) player.isWaitedFor = true
+    else if (connection && behind <= CLOSE && player.isWaitedFor) {
+      player.isWaitedFor = false
+      this.forgetVotes(player)
+    }
+  }
+  private vote(player: Member): void {
+    const { seat } = player
+    if (!player.isWaitedFor && !(this.isPaused && seat.asksPause)) return
+    const others = this.players.filter(other => other !== player && other.connection && !other.seat.isLetGo)
+    if (others.filter(other => other.seat.without >> seat.place & 1).length * 2 <= others.length) return
+    seat.isLetGo = player.isWaitedFor
+    seat.asksPause = player.isWaitedFor = false
+    this.forgetVotes(player)
+  }
+  private forgetVotes({ seat }: Member): void {
+    for (const other of this.players) other.seat.without &= ~(1 << seat.place)
+    this.isChanged = true
+  }
+  private hold(): void {
+    const gone = maskOf(this.players.filter(player => player.isWaitedFor && !player.connection))
+    const behind = maskOf(this.players.filter(player => player.isWaitedFor && player.connection))
+    const paused = this.isPaused ? maskOf(this.players.filter(player => player.seat.asksPause)) : 0
+    const held: Held | null = gone ? { reason: 'gone', slots: gone } : behind ? { reason: 'behind', slots: behind } : paused ? { reason: 'pause', slots: paused } : null
+    if (held?.reason !== this.held?.reason || held?.slots !== this.held?.slots) this.isChanged = true
+    this.held = held
+    const slowest = Math.max(0, ...this.players.map(player => player.connection && !player.seat.isLetGo ? player.behind : 0))
+    this.speed = Math.max(SLOWEST, Math.min(100, 100 - (slowest - SLOW) * SLOWER))
+  }
+  private close(now: number): void {
+    this.stream.block(toBytes(frameEntries, this.open))
+    this.open = []
+    this.openSize = 0
+    this.closed += 1
+    this.closedAt = now
+    for (const { shown } = this; shown.frames < this.closed - this.rules.watch * FRAMES_PER_SECOND; ++shown.frames) shown.end = this.stream.after(shown.end)
+  }
+
+  /** The checksums of all when they are there and differ for the first time. */
+  compare(member: Member, frame: number, sum: number): { slot: number; sum: number }[] | null {
+    if (frame > this.closed) return null
+    const isPlayer = this.players.includes(member)
+    const sums = this.sums.get(frame) ?? new Map<number, number>()
+    const all = [...sums].map(([slot, sum]) => ({ slot, sum }))
+    if (!isPlayer) return all.length > 0 && all.every(other => other.sum !== sum) ? all : null
+    sums.set(member.seat.place, sum)
+    this.sums.set(frame, sums)
+    if (frame >= this.differsAt || new Set(sums.values()).size < 2) return null
+    if (this.players.some(player => player.connection && !player.seat.isLetGo && !sums.has(player.seat.place))) return null
+    this.differsAt = frame
+    return [...sums].map(([slot, sum]) => ({ slot, sum }))
+  }
+}
+
+const maskOf = (players: Member[]): number => players.reduce((mask, { seat }) => mask | 1 << seat.place, 0)

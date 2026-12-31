@@ -1,0 +1,104 @@
+// Somebody in a room of the relay, with or without a connection.
+
+import { toBytes } from './bytes.ts'
+import { CLOSED, type Closed, type DownLetter, downLetter, downPacket, type Seat } from './protocol.ts'
+import { Inflow, Outflow, Store } from './streams.ts'
+
+/** A line to one player, as the server makes it. */
+export interface Connection {
+  /** Bytes that fit into one packet. */
+  readonly most: number
+  /** Nothing is lost on it, and nothing comes twice or out of order. */
+  readonly isReliable: boolean
+  send(packet: Uint8Array): void
+  close(): void
+}
+
+export function closeWith(connection: Connection, reason: Closed): void {
+  connection.send(toBytes(downPacket, { closed: CLOSED[CLOSED.indexOf(reason)]! }))
+  connection.close()
+}
+
+export const emptySeat = (place: number): Seat => ({
+  place, kind: 'open', name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, asksPause: false, without: 0, delay: 0, values: new Map(),
+})
+
+/** Bytes that a player may send: at once, and for a long time in a second. */
+const BURST = 256_000
+const RATE = 48_000
+
+export class Member {
+  readonly token: string
+  seat: Seat
+  connection: Connection | null = null
+  goneAt: number
+  /** Which page of the player it is that holds the other ends of the streams. */
+  private life: number
+  inflow = new Inflow()
+  letters = new Outflow(new Store())
+  /** The game that he plays or watches. */
+  frames: Outflow | null = null
+  /** Frames of it that he has run. */
+  ran: number = 0
+  /** The clock stands still for him. */
+  isWaitedFor = false
+  owesConfirm = false
+  /** The room has changed since he was told. */
+  isStale = false
+  /** The file that he lacks, and the next piece of it. -1: it is not announced yet. */
+  wants: { name: string; next: number } | null = null
+  private behindNow: number = 0
+  private behindBefore: number = 0
+  private behindSince: number = 0
+  private budget: number = BURST
+  private budgetAt: number
+
+  constructor(token: string, life: number, seat: Seat, now: number) {
+    this.token = token
+    this.life = life
+    this.seat = seat
+    this.goneAt = this.budgetAt = now
+  }
+  /** True when the page is another one, which knows nothing. */
+  connect(connection: Connection, life: number): boolean {
+    const isNew = life !== this.life
+    if (isNew) {
+      this.life = life
+      this.inflow = new Inflow()
+      this.letters = new Outflow(new Store())
+      this.wants = null
+    }
+    this.connection = connection
+    this.seat.isHere = this.isStale = this.owesConfirm = true
+    this.letters.restart()
+    this.frames?.restart()
+    return isNew
+  }
+  watch(game: Store | null): void {
+    this.frames = game && new Outflow(game)
+    this.ran = this.behindNow = this.behindBefore = 0
+    this.isWaitedFor = false
+  }
+  tell(letter: DownLetter): void {
+    this.letters.store.block(toBytes(downLetter, letter))
+  }
+  /** The least that he was behind in the last seconds, in frames. A machine that has only stumbled comes to 0 again, one that is too slow does not. */
+  get behind(): number {
+    return Math.min(this.behindNow, this.behindBefore)
+  }
+  isBehind(frames: number, now: number): void {
+    if (now - this.behindSince > 1500) {
+      this.behindBefore = this.behindNow
+      this.behindNow = frames
+      this.behindSince = now
+    } else this.behindNow = Math.min(this.behindNow, frames)
+  }
+  maySend(now: number): boolean {
+    this.budget = Math.min(BURST, this.budget + (now - this.budgetAt) * RATE / 1000)
+    this.budgetAt = now
+    return this.budget > 0
+  }
+  pay(cost: number): void {
+    this.budget -= cost
+  }
+}

@@ -1,0 +1,159 @@
+// The relay: rooms, and the connections of the players to them. Time, connections and random numbers are given to it.
+
+import { fromBytes, Malformed, toBytes } from './bytes.ts'
+import { closeWith, type Connection, type Member } from './member.ts'
+import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, type UpPacket, upPacket } from './protocol.ts'
+import { RelayRoom } from './room.ts'
+
+export const LIMITS = {
+  rooms: 500,
+  /** For one address: a whole house may play behind it. */
+  roomsOfAddress: 8,
+  connectionsOfAddress: 40,
+  /** Bytes of all games together. */
+  bytes: 1 << 30,
+  /** Milliseconds: a connection from which nothing comes, one that does not say who it is, a room with nobody in it, any room. */
+  silent: 20_000,
+  unknown: 5_000,
+  empty: 10 * 60_000,
+  old: 24 * 3600_000,
+  /** Packets of one connection, in a second and at once. */
+  packets: 600,
+  packetsAtOnce: 3000,
+}
+
+interface Peer {
+  address: string
+  room: RelayRoom | null
+  member: Member | null
+  openedAt: number
+  heardAt: number
+  packets: number
+}
+interface Kept {
+  room: RelayRoom
+  address: string
+  /** The token of whoever made it. */
+  maker: string
+  madeAt: number
+  usedAt: number
+}
+
+/** No letters that look alike. 32 of them, so that each stands for five random bits. */
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz023456789'
+const CODE = 12
+
+export class Relay {
+  private readonly random: (size: number) => Uint8Array
+  private readonly limits: typeof LIMITS
+  private readonly rooms = new Map<string, Kept>()
+  private readonly peers = new Map<Connection, Peer>()
+  private lookAt: number = 0
+
+  /** `random` has to be one that nobody can guess. */
+  constructor(random: (size: number) => Uint8Array, limits: Partial<typeof LIMITS> = {}) {
+    this.random = random
+    this.limits = { ...LIMITS, ...limits }
+  }
+  get counts(): { rooms: number; connections: number; bytes: number } {
+    return { rooms: this.rooms.size, connections: this.peers.size, bytes: this.bytes }
+  }
+  private get bytes(): number {
+    return [...this.rooms.values()].reduce((sum, { room }) => sum + room.size, 0)
+  }
+
+  /** `address` is only compared with others. */
+  open(connection: Connection, address: string, now: number): void {
+    if ([...this.peers.values()].filter(peer => peer.address === address).length >= this.limits.connectionsOfAddress) return closeWith(connection, 'busy')
+    this.peers.set(connection, { address, room: null, member: null, openedAt: now, heardAt: now, packets: this.limits.packetsAtOnce })
+  }
+  /** Something came from it that shows only that it is there. */
+  heard(connection: Connection, now: number): void {
+    const peer = this.peers.get(connection)
+    if (peer) peer.heardAt = now
+  }
+  closed(connection: Connection, now: number): void {
+    const peer = this.peers.get(connection)
+    if (!peer) return
+    this.peers.delete(connection)
+    if (peer.member?.connection === connection) peer.room!.disconnect(peer.member, now)
+  }
+  receive(connection: Connection, packet: Uint8Array, now: number): void {
+    const peer = this.peers.get(connection)
+    if (!peer) return
+    const { packets, packetsAtOnce } = this.limits
+    peer.packets = Math.min(packetsAtOnce, peer.packets + (now - peer.heardAt) * packets / 1000) - 1
+    peer.heardAt = now
+    if (peer.packets < 0) return this.close(connection, 'busy', now)
+    try {
+      const content = fromBytes(upPacket, packet)
+      if (content.ping) connection.send(toBytes(downPacket, { pong: content.ping.id }))
+      if (!peer.member) this.enter(connection, peer, content, now)
+      if (peer.member?.connection === connection) peer.room!.receive(peer.member, content, now)
+    } catch (error) {
+      if (!(error instanceof Malformed || error instanceof OtherProtocol)) throw error
+      this.close(connection, error instanceof Malformed ? 'malformed' : 'version', now)
+    }
+  }
+  private close(connection: Connection, reason: Closed, now: number): void {
+    closeWith(connection, reason)
+    this.closed(connection, now)
+  }
+  private enter(connection: Connection, peer: Peer, { hello }: UpPacket, now: number): void {
+    if (!hello) return
+    const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
+    const kept = hello.code === '' ? this.make(token, peer.address, now) : this.rooms.get(hello.code)
+    if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
+    const member = kept.room.join(connection, token, hello.life, hello.name, now)
+    if (!member) return this.close(connection, 'full', now)
+    peer.room = kept.room
+    peer.member = member
+    kept.usedAt = now
+  }
+  /** The same room when the same player asks twice, because the answer was lost. */
+  private make(maker: string, address: string, now: number): Kept | null {
+    const rooms = [...this.rooms.values()]
+    const made = rooms.find(kept => kept.maker === maker && now - kept.madeAt < 60_000)
+    if (made) return made
+    if (rooms.length >= this.limits.rooms || rooms.filter(kept => kept.address === address).length >= this.limits.roomsOfAddress) return null
+    const code = Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
+    const kept = { room: new RelayRoom(code, this.random, now), address, maker, madeAt: now, usedAt: now }
+    this.rooms.set(code, kept)
+    return kept
+  }
+
+  /** Says when it wants to be called again. */
+  step(now: number): number {
+    let next = now + 1000 / FRAMES_PER_SECOND
+    for (const { room } of this.rooms.values()) {
+      room.step(now)
+      next = Math.min(next, room.next)
+    }
+    if (now >= this.lookAt) {
+      this.lookAt = now + 1000
+      this.look(now)
+    }
+    return next
+  }
+  private look(now: number): void {
+    const { silent, unknown, empty, old, bytes } = this.limits
+    for (const [connection, peer] of this.peers) {
+      if (now - peer.heardAt <= silent && (peer.member || now - peer.openedAt <= unknown)) continue
+      connection.close()
+      this.closed(connection, now)
+    }
+    for (const kept of this.rooms.values()) {
+      if (kept.room.members.some(member => member.connection)) kept.usedAt = now
+      if (now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept)
+    }
+    if (this.bytes > bytes) this.end([...this.rooms.values()].reduce((a, b) => b.room.size > a.room.size ? b : a))
+  }
+  private end({ room }: Kept): void {
+    this.rooms.delete(room.code)
+    for (const { connection } of room.members) {
+      if (!connection) continue
+      closeWith(connection, 'no room')
+      this.peers.delete(connection)
+    }
+  }
+}

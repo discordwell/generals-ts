@@ -1,0 +1,233 @@
+// Invented time and invented lines, so that hours of games over the relay run in seconds: the relay and the clients are the real ones.
+
+import type { Client, Connect } from '../src/net/client.ts'
+import type { Connection } from '../src/net/member.ts'
+import type { Relay } from '../src/net/relay.ts'
+
+export function dice(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = state + 0x6D2B79F5 | 0
+    let t = Math.imul(state ^ state >>> 15, 1 | state)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 0x100000000
+  }
+}
+
+/** What happens and when. */
+export class World {
+  now: number = 0
+  readonly random: () => number
+  private readonly heap: { at: number; order: number; then: () => void }[] = []
+  private order: number = 0
+
+  constructor(seed: number) {
+    this.random = dice(seed)
+  }
+  bytes = (size: number): Uint8Array => Uint8Array.from({ length: size }, () => Math.floor(this.random() * 256))
+
+  at(time: number, then: () => void): void {
+    const { heap } = this
+    const entry = { at: Math.max(time, this.now), order: ++this.order, then }
+    let place = heap.push(entry) - 1
+    for (let up = place - 1 >> 1; place > 0 && isBefore(entry, heap[up]!); up = place - 1 >> 1) {
+      heap[place] = heap[up]!
+      place = up
+    }
+    heap[place] = entry
+  }
+  runTo(time: number): void {
+    while (this.heap.length > 0 && this.heap[0]!.at <= time) {
+      const { at, then } = this.pop()
+      this.now = at
+      then()
+    }
+    this.now = time
+  }
+  private pop(): { at: number; then: () => void } {
+    const { heap } = this
+    const first = heap[0]!
+    const last = heap.pop()!
+    if (heap.length === 0) return first
+    let place = 0
+    for (;;) {
+      let down = place * 2 + 1
+      if (down >= heap.length) break
+      if (down + 1 < heap.length && isBefore(heap[down + 1]!, heap[down]!)) ++down
+      if (!isBefore(heap[down]!, last)) break
+      heap[place] = heap[down]!
+      place = down
+    }
+    heap[place] = last
+    return first
+  }
+}
+const isBefore = (a: { at: number; order: number }, b: { at: number; order: number }): boolean => a.at < b.at || (a.at === b.at && a.order < b.order)
+
+/** Lets the relay's clock run in the world. */
+export function runRelay(world: World, relay: Relay): void {
+  const step = (): void => {
+    const next = relay.step(world.now)
+    // Clocks of real machines wake up late.
+    world.at(Math.max(next, world.now + 1) + world.random() * 1.5, step)
+  }
+  step()
+}
+
+export interface LineKind {
+  /** Milliseconds to the relay and back. */
+  roundTrip: number
+  /** Of both directions, 0 to 1. */
+  loss: number
+  /** Milliseconds that a packet may be late at most. So packets come out of order. */
+  jitter?: number
+  /** Like a WebSocket: a lost packet is sent again after a round trip, and all behind it wait. */
+  isReliable: boolean
+  /** Nothing goes through from the first time to the second. */
+  breaks?: [number, number][]
+}
+
+/** A line to the relay. */
+export function line(world: World, relay: Relay, kind: LineKind, address = 'a'): Connect {
+  const { roundTrip, loss, jitter = 0, isReliable, breaks = [] } = kind
+  const brokenUntil = (time: number): number => breaks.find(([from, to]) => time >= from && time < to)?.[1] ?? 0
+  return events => {
+    let isClosed = false
+    /** One direction. */
+    const way = (arrive: (packet: Uint8Array) => void): ((packet: Uint8Array) => void) => {
+      let last = 0
+      return packet => {
+        if (isClosed) return
+        const time = roundTrip / 2 + world.random() ** 3 * jitter
+        if (!isReliable) {
+          if (brokenUntil(world.now) || world.random() < loss) return
+          world.at(world.now + time, () => arrive(packet))
+          if (world.random() < 0.01) world.at(world.now + time + world.random() * 100, () => arrive(packet))
+          return
+        }
+        let sent = world.now
+        for (let wait = roundTrip + 100; brokenUntil(sent) || world.random() < loss; wait *= 2) sent += wait
+        last = Math.max(last, sent + time)
+        world.at(last, () => arrive(packet))
+      }
+    }
+    const connection: Connection = {
+      most: isReliable ? 0x4000 : 1200,
+      isReliable,
+      send: way(packet => void (isClosed || events.packet(packet))),
+      close: () => close(true),
+    }
+    const close = (isByRelay: boolean): void => {
+      if (isClosed) return
+      // What was sent before still arrives.
+      world.at(world.now + (isByRelay ? 1 : roundTrip / 2 + 1), () => {
+        if (isClosed) return
+        isClosed = true
+        relay.closed(connection, world.now)
+        if (isByRelay) events.closed()
+      })
+    }
+    const up = way(packet => relay.receive(connection, packet, world.now))
+    const open = (): void => {
+      if (isClosed) return
+      if (brokenUntil(world.now)) return world.at(world.now + 1000, open)
+      relay.open(connection, address, world.now)
+      events.opened()
+    }
+    world.at(world.now + roundTrip * 1.5, open)
+    return { most: connection.most, isReliable, send: up, close: () => close(false) }
+  }
+}
+
+export interface Machine {
+  /** Milliseconds between two pictures. */
+  picture: number
+  /** Milliseconds that a frame of the game costs. */
+  frame: number
+  /** Milliseconds for loading the map. */
+  load: number
+}
+export const MACHINE: Machine = { picture: 1000 / 60, frame: 4, load: 3000 }
+
+/** Somebody who plays: runs the frames when they are due, gives orders, and keeps what came of it. */
+export class Robot {
+  client: Client
+  /** For each frame a number made of all entries up to it. */
+  readonly states: number[] = [0]
+  readonly delays: number[] = []
+  /** Milliseconds between two frames, when it was more than two and a half frames and the clock was running. */
+  readonly stalls: number[] = []
+  readonly events: string[] = []
+  game: number = 0
+  ordersInMinute: number
+  isStopped = false
+  private readonly world: World
+  private readonly machine: Machine
+  private orders: number[] = []
+  private ranAt: number = 0
+  private loadedAt: number = Infinity
+
+  constructor(world: World, client: Client, machine: Partial<Machine> = {}, ordersInMinute = 90) {
+    this.world = world
+    this.client = client
+    this.machine = { ...MACHINE, ...machine }
+    this.ordersInMinute = ordersInMinute
+    this.look()
+  }
+  private look(): void {
+    if (this.isStopped) return
+    const start = this.world.now
+    const cost = this.play(start)
+    this.world.at(Math.max(start + this.machine.picture, start + cost), () => this.look())
+  }
+  /** The other page of the same player. */
+  reload(client: Client): void {
+    this.client = client
+    this.game = 0
+  }
+  private play(now: number): number {
+    const { client, machine } = this
+    client.step()
+    for (const event of client.events()) this.events.push(`${Math.round(now)} ${JSON.stringify(event)}`)
+    if (!client.setup) return 0
+    if (client.setup.game !== this.game) {
+      this.game = client.setup.game
+      this.states.length = 1
+      this.orders = []
+      this.loadedAt = now + machine.load
+      return machine.load
+    }
+    if (now >= this.loadedAt) {
+      this.loadedAt = Infinity
+      client.loaded(100)
+      this.ranAt = now
+    }
+    const isHeld = client.room?.held !== null
+    const frames = client.due(now, 8)
+    for (let count = 0; count < frames; ++count) {
+      const frame = this.states.length
+      const entries = client.take(frame)!
+      let state = this.states[frame - 1]!
+      for (const entry of entries) {
+        state = Math.imul(state ^ entry.slot, 0x01000193)
+        if (!('bytes' in entry)) state ^= 0x5555
+        else for (const byte of entry.bytes) state = Math.imul(state ^ byte, 0x01000193)
+        if (entry.slot === client.slot && 'bytes' in entry && this.orders.length > 0) this.delays.push(now - this.orders.shift()!)
+      }
+      this.states.push(state >>> 0)
+      client.ran(frame, frame % 100 === 0 ? state >>> 0 : null)
+    }
+    const { ran, closed } = client.progress
+    if (isHeld) this.ranAt = now
+    if (frames > 0) {
+      if (now - this.ranAt > 84 && this.states.length > 30) this.stalls.push(now - this.ranAt)
+      this.ranAt = now
+    }
+    if (client.slot >= 0 && ran > 0 && closed - ran < 60 && this.world.random() * 60_000 < this.ordersInMinute * machine.picture) {
+      const size = this.world.random() < 0.03 ? 4000 : 8 + Math.floor(this.world.random() * 50)
+      this.orders.push(now)
+      client.send(this.world.bytes(size))
+    }
+    return frames * machine.frame
+  }
+}

@@ -82,14 +82,6 @@ export const uint: Field<number> = {
     return value
   },
 }
-/** Always two bytes. */
-export const short: Field<number> = {
-  write(to, value) {
-    to.byte(value & 255)
-    to.byte(value >> 8 & 255)
-  },
-  read: from => from.byte() | from.byte() << 8,
-}
 /** Always four bytes. */
 export const word: Field<number> = {
   write(to, value) {
@@ -121,6 +113,7 @@ export const blob = (most: number): Field<Uint8Array> => {
   const size = upTo(most)
   return {
     write(to, value) {
+      if (value.length > most) throw new RangeError(`${value.length} bytes, at most ${most}`)
       size.write(to, value.length)
       to.put(value)
     },
@@ -129,11 +122,11 @@ export const blob = (most: number): Field<Uint8Array> => {
 }
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-/** At most so many bytes in UTF-8. */
+/** At most so many characters. What is longer is cut off. */
 export const text = (most: number): Field<string> => {
-  const bytes = blob(most)
+  const bytes = blob(most * 3)
   return {
-    write: (to, value) => bytes.write(to, encoder.encode(value)),
+    write: (to, value) => bytes.write(to, encoder.encode(value.slice(0, most))),
     read(from) {
       try {
         return decoder.decode(bytes.read(from))
@@ -155,7 +148,7 @@ export const list = <T>(of: Field<T>, most: number): Field<T[]> => {
 }
 
 export type Fields = { [name: string]: Field<any> }
-export type RecordOf<S extends Fields> = { [K in keyof S]: ValueOf<S[K]> }
+export type RecordOf<S extends Fields> = { -readonly [K in keyof S]: ValueOf<S[K]> }
 export const record = <const S extends Fields>(fields: S): Field<RecordOf<S>> => {
   const all = Object.entries(fields)
   return {

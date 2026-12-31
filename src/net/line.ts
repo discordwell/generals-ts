@@ -13,11 +13,14 @@ export interface FrameChange {
 export type FrameEntry = FrameOrder | FrameChange
 
 export type LineEvent =
-  | { kind: 'chat'; slot: number; text: string }
+  /** Slot -1: from somebody who watches. */
+  | { kind: 'chat'; slot: number; name: string; text: string }
   /** The relay's clock stands still: for these slots, or since somebody has asked for a pause. */
   | { kind: 'held'; reason: 'behind' | 'gone' | 'pause'; slots: number[] }
   | { kind: 'goes on' }
   | { kind: 'gone' | 'back'; slot: number }
+  /** How far a player's map is, in percent. */
+  | { kind: 'loads'; slot: number; percent: number }
   /** In this frame the players' states are no longer the same. */
   | { kind: 'differs'; frame: number; sums: { slot: number; sum: number }[] }
   | { kind: 'closed'; reason: string }
@@ -37,6 +40,7 @@ export interface Line {
   ran(frame: number, sum: number | null): void
   /** While the map loads, in percent. The clock begins when all have said 100. */
   loaded(percent: number): void
+  /** `toSlots` is a mask: slot 0 is 1, slot 1 is 2. TO_WATCHERS and TO_ALL stand in protocol.ts. */
   chat(text: string, toSlots: number): void
   askPause(isPaused: boolean): void
   /** For good: the others go on without this player. */

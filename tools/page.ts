@@ -58,8 +58,11 @@ function sendFile(file: string, request: IncomingMessage, response: ServerRespon
   pipeline(createReadStream(file, { start, end: end - 1 }), response, () => {}) // A browser may turn away before the end.
 }
 
-/** Hands out the page on this machine alone, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one. */
-export async function serve(port: number, games: string | null = null): Promise<{ address: string; server: Server }> {
+/**
+ * Hands out the page, on this machine alone unless `host` says otherwise, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one.
+ * In development the page is built anew at each load.
+ */
+export async function serve(port: number, games: string | null = null, { host = '127.0.0.1', isDevelopment = true } = {}): Promise<{ address: string; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
   const names = new Map<string, { path: string; size: number; time: number }>()
   if (games !== null) {
@@ -68,21 +71,26 @@ export async function serve(port: number, games: string | null = null): Promise<
       if (stats?.isFile()) names.set(name.replaceAll(sep, '/'), { path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs })
     }
   }
-  const server = createServer(async (request, response) => {
+  let builtPage: string | null = null
+  const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (path === '') {
-      const { outputFiles } = await build({ ...settings(true), write: false, outdir: root, sourcemap: 'inline' })
+      if (builtPage) return send('text/html', builtPage)
+      const { outputFiles } = await build({ ...settings(isDevelopment), write: false, outdir: root, ...(isDevelopment ? { sourcemap: 'inline' } : { minify: true }) })
       made = new Map(outputFiles!.map(file => [file.path.slice(root.length), file.contents]))
-      return send('text/html', html())
+      const text = html()
+      if (!isDevelopment) builtPage = text
+      return send('text/html', text)
     }
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(path.endsWith('.woff2') ? 'font/woff2' : 'text/javascript', made.get(path)!)
     if (path === 'games/index.json') return send('application/json', JSON.stringify([...names.values()]))
     if (path.startsWith('games/') && names.has(path.slice(6))) return sendFile(join(games!, path.slice(6)), request, response)
     response.writeHead(404).end()
-  })
-  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
+  }
+  const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, host, resolve))
   return { address: `http://localhost:${(server.address() as AddressInfo).port}/`, server }
 }
 

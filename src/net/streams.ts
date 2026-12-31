@@ -1,0 +1,185 @@
+// A stream of blocks over packets that may be lost, come twice or late. A block is its length and its bytes.
+
+import { Malformed, uint, Writer } from './bytes.ts'
+
+export interface Piece {
+  /** The place of the first byte in the stream. */
+  at: number
+  bytes: Uint8Array
+}
+
+/** What a packet needs beside the pieces of the streams. */
+export const HEAD = 48
+/** So many bytes may be on their way, and have to be kept by the receiver. */
+const WINDOW = 0x40000
+/** So much of what nobody has read yet is confirmed. Then the sender has to wait. */
+const UNREAD = 0x20000
+/** The largest block that surely comes through. */
+export const LARGEST_BLOCK = UNREAD
+
+/** All bytes of a stream, from where they are still needed. */
+export class Store {
+  private readonly chunk: number
+  private readonly chunks: (Uint8Array | null)[] = []
+  private forgotten: number = 0
+  length: number = 0
+
+  constructor(chunk = 0x1000) {
+    this.chunk = chunk
+  }
+  append(bytes: Uint8Array): void {
+    for (let from = 0; from < bytes.length;) {
+      const at = this.length % this.chunk
+      if (at === 0) this.chunks.push(new Uint8Array(this.chunk))
+      const part = bytes.subarray(from, from + this.chunk - at)
+      this.chunks.at(-1)!.set(part, at)
+      from += part.length
+      this.length += part.length
+    }
+  }
+  block(bytes: Uint8Array): void {
+    const length = new Writer()
+    uint.write(length, bytes.length)
+    this.append(length.taken())
+    this.append(bytes)
+  }
+  read(from: number, to: number): Uint8Array {
+    const bytes = new Uint8Array(to - from)
+    for (let at = from; at < to;) {
+      const start = at % this.chunk
+      const part = this.chunks[(at - start) / this.chunk]!.subarray(start, start + to - at)
+      bytes.set(part, at - from)
+      at += part.length
+    }
+    return bytes
+  }
+  /** The place behind the block that begins at `at`. */
+  after(at: number): number {
+    const length = lengthIn(this.read(at, Math.min(at + 5, this.length)), 0)!
+    return at + length.head + length.size
+  }
+  forget(before: number): void {
+    for (; (this.forgotten + 1) * this.chunk <= before; ++this.forgotten) this.chunks[this.forgotten] = null
+  }
+}
+
+function lengthIn(bytes: Uint8Array, at: number, end = bytes.length): { head: number; size: number } | null {
+  let size = 0
+  for (let head = 0, scale = 1; at + head < end; scale *= 128) {
+    const byte = bytes[at + head++]!
+    size += byte % 128 * scale
+    if (byte < 128) return { head, size }
+    if (head === 4) throw new Malformed('block')
+  }
+  return null
+}
+
+/** What the sender knows of one receiver of a stream. */
+export class Outflow {
+  readonly store: Store
+  /** The receiver has everything before this. */
+  confirmed: number = 0
+  /** Sent on this connection up to here. */
+  private sent: number = 0
+  private movedAt: number = 0
+  private probe: { to: number; at: number } | null = null
+  /** After so many milliseconds without a confirmation everything goes again. */
+  private patience: number = 500
+
+  constructor(store: Store) {
+    this.store = store
+  }
+  /** On a new connection. */
+  restart(): void {
+    this.sent = this.confirmed
+    this.probe = null
+  }
+  get waiting(): number {
+    return this.store.length - this.confirmed
+  }
+  confirm(to: number, now: number): void {
+    if (to > this.store.length) throw new Malformed('confirmed')
+    if (to <= this.confirmed) return
+    this.confirmed = to
+    this.movedAt = now
+    if (this.sent < to) this.sent = to
+    if (this.probe && this.probe.to <= to) {
+      this.patience = Math.max(this.patience * 0.8, (now - this.probe.at) * 1.5 + 70)
+      this.probe = null
+    }
+  }
+  /** What goes into the next packet, or null. On a line that loses packets each packet repeats what is not confirmed, as far as it has room. */
+  next(now: number, room: number, isReliable: boolean, isFirst: boolean, end = this.store.length): Piece | null {
+    if (!isReliable && this.sent > this.confirmed && now - this.movedAt > this.patience) {
+      this.sent = this.confirmed
+      this.probe = null
+    }
+    let from = this.sent
+    const to = Math.min(end, from + room, this.confirmed + WINDOW)
+    if (to > from) {
+      if (from === this.confirmed) this.movedAt = now
+      this.probe ??= { to, at: now }
+      this.sent = to
+      if (!isReliable) from = Math.max(this.confirmed, to - room)
+      return { at: from, bytes: this.store.read(from, to) }
+    }
+    if (isReliable || !isFirst || this.confirmed >= end || end - this.confirmed > room) return null
+    return { at: this.confirmed, bytes: this.store.read(this.confirmed, end) }
+  }
+}
+
+/** What the receiver has of a stream. */
+export class Inflow {
+  /** Everything before this has come. */
+  private end: number = 0
+  /** What has come and is not read: `bytes` from `start` to `stop`. */
+  private bytes = new Uint8Array(256)
+  private start: number = 0
+  private stop: number = 0
+  /** Behind a gap. */
+  private readonly late = new Map<number, Uint8Array>()
+  private lateBytes: number = 0
+
+  /** How far the sender may forget. */
+  get confirmed(): number {
+    return Math.min(this.end, this.end - (this.stop - this.start) + UNREAD)
+  }
+  add({ at, bytes }: Piece): void {
+    if (at + bytes.length > this.confirmed + WINDOW) throw new Malformed('window')
+    if (at + bytes.length <= this.end) return
+    if (at > this.end) {
+      if (this.late.has(at) || this.lateBytes + bytes.length > WINDOW) return
+      this.late.set(at, bytes)
+      this.lateBytes += bytes.length
+      return
+    }
+    const fresh = bytes.subarray(this.end - at)
+    if (this.stop + fresh.length > this.bytes.length) {
+      const unread = this.bytes.subarray(this.start, this.stop)
+      const larger = new Uint8Array(Math.max(256, (unread.length + fresh.length) * 2))
+      larger.set(unread)
+      this.bytes = larger
+      this.start = 0
+      this.stop = unread.length
+    }
+    this.bytes.set(fresh, this.stop)
+    this.stop += fresh.length
+    this.end += fresh.length
+    for (const [at, bytes] of this.late) {
+      if (at > this.end) continue
+      this.late.delete(at)
+      this.lateBytes -= bytes.length
+      return this.add({ at, bytes })
+    }
+  }
+  /** The next whole block, or null. The bytes are the caller's. */
+  block(): Uint8Array | null {
+    const length = lengthIn(this.bytes, this.start, this.stop)
+    if (!length) return null
+    if (length.size > LARGEST_BLOCK - 4) throw new Malformed('block')
+    const from = this.start + length.head
+    if (from + length.size > this.stop) return null
+    this.start = from + length.size
+    return this.bytes.slice(from, this.start)
+  }
+}

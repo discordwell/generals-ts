@@ -4,7 +4,7 @@
 // frame with its entries (an empty frame is one byte). A packet carries pieces of streams, each with its place in the stream, and says how far the other side's streams have come. So a packet may be lost, come
 // twice or late, and after a new connection both go on where they were.
 
-import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, short, text, uint, upTo, type ValueOf, word } from './bytes.ts'
+import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 import type { FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
@@ -27,8 +27,6 @@ export const MOST = {
   values: 40,
   file: 8 << 20,
   piece: 0x4000,
-  /** One block of a stream of letters. */
-  letter: 0xFFFF,
   /** One piece of a stream in a packet. */
   packet: 0x10000,
 } as const
@@ -91,8 +89,8 @@ export interface Room {
   seats: Seat[]
 }
 
-const name = text(MOST.name * 4)
-const value = text(MOST.value * 4)
+const name = text(MOST.name)
+const value = text(MOST.value)
 const values: Field<Values> = (() => {
   const pairs = list(record({ name, value }), MOST.values)
   return {
@@ -115,7 +113,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   },
   read: from => flag.read(from) ? of.read(from) : null,
 })
-const room: Field<Room> = record({
+export const room: Field<Room> = record({
   code: name, me: place, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), rules, values, seats: list(seat, PLACES),
 })
 
@@ -128,7 +126,7 @@ export const upLetter = message({
   /** The checksum of the state after a frame. */
   sum: { game: uint, frame: uint, sum: word },
   /** `to` is a mask of slots, TO_WATCHERS and TO_ALL. */
-  chat: { to: upTo(TO_ALL), text: text(MOST.chat * 4) },
+  chat: { to: upTo(TO_ALL), text: text(MOST.chat) },
   rename: { name },
   /**
    * A value of the player himself; of a computer player, by the host; with GAME for the place one of the game's, by the host.
@@ -140,7 +138,7 @@ export const upLetter = message({
   /** To an open slot, or to a place from 8 on to watch. A computer player is moved by the host. */
   move: { from: place, to: place },
   /** What an empty slot is, or a computer's, by the host. */
-  slot: { slot, kind: oneOf('open', 'closed', 'computer') },
+  slot: { slot, becomes: oneOf('open', 'closed', 'computer') },
   /** Sends somebody away, by the host. */
   remove: { place },
   ready: { is: flag },
@@ -167,7 +165,7 @@ export const GAME = PLACES
 export const downLetter = message({
   /** Comes first, and again after each change. */
   room: { room },
-  chat: { place, name, text: text(MOST.chat * 4) },
+  chat: { place, name, text: text(MOST.chat) },
   /** In this frame the states are no longer the same. */
   differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
   /** Somebody lacks this file: whoever has it sends it. */
@@ -208,8 +206,8 @@ export const hello = record({
 /** From a player to the relay. */
 export const upPacket = parts({
   hello,
-  /** Comes back at once as `pong`. */
-  ping: uint,
+  /** `id` comes back at once as `pong`. `delay` is what the others see as Seat.delay. */
+  ping: record({ id: uint, delay: uint }),
   /** So many bytes of the relay's letters are here. */
   confirmed: uint,
   /** So many bytes of this game's frames are here, so many frames have run, and so many are due that have not run. */
@@ -226,8 +224,8 @@ export const downPacket = parts({
     game: uint,
     /** So many frames are closed for the reader, */
     closed: uint,
-    /** at this moment: milliseconds of the relay's clock, the last sixteen bits. */
-    stamp: short,
+    /** the last of them at this moment, in milliseconds of the relay's clock. */
+    stamp: word,
     /** The clock's speed in percent. */
     speed: upTo(100),
     piece,

@@ -1,0 +1,388 @@
+// A player's end of the line to the relay: the room, the frames of the game, and coming back by itself when the line has broken off. Nothing here waits, and somebody has to call `step` or `due` all the time.
+
+import { fromBytes, Malformed, toBytes } from './bytes.ts'
+import type { FrameEntry, Line, LineEvent } from './line.ts'
+import { Pace } from './pace.ts'
+import {
+  type Closed, type DownLetter, downLetter, type DownPacket, downPacket, FRAMES_PER_SECOND, frameEntries, MOST, PROTOCOL, type Room, room as roomField, SLOTS, type UpLetter, upLetter, type UpPacket, upPacket,
+} from './protocol.ts'
+import { HEAD, Inflow, Outflow, Store } from './streams.ts'
+
+/** What carries the packets. They may be lost, come twice or late. */
+export interface Transport {
+  /** Bytes that fit into one packet. */
+  readonly most: number
+  /** Nothing is lost on it, and nothing comes twice or out of order. */
+  readonly isReliable: boolean
+  send(packet: Uint8Array): void
+  close(): void
+}
+export interface TransportEvents {
+  opened(): void
+  packet(bytes: Uint8Array): void
+  closed(): void
+}
+export type Connect = (events: TransportEvents) => Transport
+
+export interface ClientOptions {
+  connect: Connect
+  /** Empty: make a room. */
+  code: string
+  /** 16 random bytes, kept: with them this player comes back to his place from any page. Two players may not have the same. */
+  token: Uint8Array
+  name: string
+  /** Milliseconds from any beginning, without jumps. */
+  now?: () => number
+  /** Another number for each page that is loaded. */
+  life?: number
+}
+
+/** Milliseconds between two packets, but orders go at once. */
+const TICK = 30
+const CONFIRMS = 60
+const PINGS = 1000
+const PACKETS_AT_ONCE = 16
+/** A line on which nothing has come for so long is dead. */
+const SILENT = 6000
+const RETRY = 200
+const LONGEST_RETRY = 4000
+const WAITING = 0x10000
+/** Bytes that `hello` needs. */
+const HELLO = 220
+/** So many frames at once are not worth hurrying for: they run two by two. */
+const FEW = 10
+const NOTHING: readonly FrameEntry[] = []
+
+export class Client implements Line {
+  /** Null until the relay has answered. A new object after each change. */
+  room: Room | null = null
+  /** The room at the start of the game whose frames come: settings, seats and seed, the same for all. Null until there is a game. */
+  setup: Room | null = null
+  /** Not null: it is over for good. */
+  closed: Closed | null = null
+  /** The file that was asked for. `bytes` is null until all has come. */
+  file: { name: string; size: number; have: number; bytes: Uint8Array | null } | null = null
+  /** Milliseconds to the relay and back. */
+  roundTrip: number = 0
+
+  private readonly options: ClientOptions
+  private readonly now: () => number
+  private readonly life: number
+  private line: Transport | null = null
+  private isOpen = false
+  private isAnswered = false
+  private comesAt: number = 0
+  private retry: number = RETRY
+  private steppedAt: number = 0
+  /** Milliseconds without a word from the relay. The time in which this machine was busy itself does not count. */
+  private silent: number = 0
+  private sentAt: number = -Infinity
+  private confirmedAt: number = -Infinity
+  private owesConfirm = false
+  private readonly pings = new Map<number, number>()
+  private pingId: number = 0
+  private pingAt: number = 0
+
+  private readonly up = new Outflow(new Store())
+  private readonly down = new Inflow()
+  private happened: LineEvent[] = []
+  private readonly offers = new Map<string, Uint8Array>()
+  private parts: Uint8Array[] = []
+  private sending: { bytes: Uint8Array; at: number } | null = null
+
+  private game: number = 0
+  private stream = new Inflow()
+  private pace = new Pace()
+  private readonly frames = new Map<number, readonly FrameEntry[]>()
+  /** Frames that have come, and that the engine has run. */
+  private have: number = 0
+  private hasRun: number = 0
+  private differsAt: number = Infinity
+  /** When the orders went that have not come back. */
+  private orders: number[] = []
+  private measured: { delay: number; at: number } = { delay: 0, at: -Infinity }
+
+  constructor(options: ClientOptions) {
+    this.options = options
+    this.now = options.now ?? (() => performance.now())
+    this.life = options.life ?? crypto.getRandomValues(new Uint32Array(1))[0]!
+    this.step()
+  }
+
+  // The room
+
+  /** Asks the relay for something, or tells it. What may be asked for stands in `upLetter`. The answer is the changed room. */
+  tell(letter: UpLetter): void {
+    this.up.store.block(toBytes(upLetter, letter))
+  }
+  /** Has a file for those who lack it. */
+  offer(name: string, bytes: Uint8Array): void {
+    if (bytes.length > MOST.file) throw new RangeError(`${name}: more than ${MOST.file} bytes`)
+    this.offers.clear()
+    this.offers.set(name, bytes)
+  }
+  /** Asks the host for a file. It comes into `file`. */
+  fetch(name: string): void {
+    this.file = null
+    this.tell({ kind: 'want', name })
+  }
+  /** Out of the room for good. */
+  quit(): void {
+    this.tell({ kind: 'bye' })
+    this.flush(this.now())
+    this.line?.close()
+    this.line = null
+    this.closed = 'removed'
+  }
+
+  // The game
+
+  get slot(): number {
+    return this.room && this.room.me < SLOTS ? this.room.me : -1
+  }
+  get delay(): number {
+    return this.now() - this.measured.at < 10_000 ? this.measured.delay : this.roundTrip + 500 / FRAMES_PER_SECOND + this.pace.cushion
+  }
+  /** How far this player is: frames that he has run, and that the relay has closed. */
+  get progress(): { ran: number; closed: number } {
+    return { ran: this.hasRun, closed: this.pace.closed }
+  }
+  take(frame: number): readonly FrameEntry[] | null {
+    const entries = this.frames.get(frame)
+    if (!entries) return null
+    this.frames.delete(frame)
+    if (this.orders.length > 0) {
+      const now = this.now()
+      for (const entry of entries) {
+        if (entry.slot !== this.slot || !('bytes' in entry)) continue
+        const sent = this.orders.shift()
+        if (sent === undefined) break
+        const isFresh = now - this.measured.at < 10_000
+        this.measured = { delay: isFresh ? this.measured.delay * 0.8 + (now - sent) * 0.2 : now - sent, at: now }
+      }
+    }
+    return entries
+  }
+  due(now: number, most: number): number {
+    this.step()
+    if (this.have === this.hasRun) return 0
+    const frames = Math.min(this.have, this.pace.frame(now)) - this.hasRun
+    return Math.max(0, Math.min(frames, most, frames > FEW ? Infinity : 2))
+  }
+  send(order: Uint8Array): void {
+    const now = this.now()
+    while (this.orders.length > 0 && now - this.orders[0]! > 5000) this.orders.shift()
+    this.orders.push(now)
+    this.tell({ kind: 'order', bytes: order })
+    this.flush(now)
+  }
+  ran(frame: number, sum: number | null): void {
+    this.hasRun = frame
+    this.owesConfirm = true
+    if (sum !== null) this.tell({ kind: 'sum', game: this.game, frame, sum: sum >>> 0 })
+  }
+  loaded(percent: number): void {
+    this.tell({ kind: 'loaded', game: this.game, percent: Math.floor(percent) })
+    this.step()
+  }
+  chat(text: string, toSlots: number): void {
+    this.tell({ kind: 'chat', to: toSlots, text })
+  }
+  askPause(isPaused: boolean): void {
+    this.tell({ kind: 'pause', is: isPaused })
+  }
+  leave(): void {
+    this.tell({ kind: 'leave', game: this.game })
+    this.step()
+  }
+  events(): LineEvent[] {
+    const events = this.happened
+    if (events.length > 0) this.happened = []
+    return events
+  }
+
+  // The line
+
+  step(): void {
+    const now = this.now()
+    this.silent += Math.min(now - this.steppedAt, 200)
+    this.steppedAt = now
+    if (this.closed) return
+    if (!this.line) {
+      if (now >= this.comesAt) this.open()
+      return
+    }
+    if (this.silent > SILENT) return this.lost()
+    if (!this.isOpen || now - this.sentAt < TICK) return
+    this.feed()
+    this.flush(now)
+  }
+  private open(): void {
+    this.silent = 0
+    this.isOpen = this.isAnswered = false
+    this.pingAt = 0
+    this.pings.clear()
+    this.up.restart()
+    this.pace.restart()
+    // What an old line still says is not heard.
+    const mine = (then: () => void) => (): void => void (this.line === line && !this.closed && then())
+    let isOpenAtOnce = false
+    let line: Transport | null = null
+    const opened = (): void => {
+      this.isOpen = true
+      this.flush(this.now())
+    }
+    line = this.options.connect({
+      opened: () => line ? mine(opened)() : void (isOpenAtOnce = true),
+      packet: bytes => mine(() => this.receive(bytes))(),
+      closed: mine(() => this.lost()),
+    })
+    this.line = line
+    if (isOpenAtOnce) opened()
+  }
+  private lost(): void {
+    this.line?.close()
+    this.line = null
+    this.comesAt = this.now() + this.retry
+    this.retry = Math.min(this.retry * 2, LONGEST_RETRY)
+  }
+  private flush(now: number): void {
+    const { line } = this
+    if (!line || !this.isOpen) return
+    for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
+      const letters = this.up.next(now, line.most - HEAD - (this.isAnswered ? 0 : HELLO), line.isReliable, count === 0)
+      const isPing = now >= this.pingAt
+      const isConfirm = this.owesConfirm && now - this.confirmedAt >= CONFIRMS
+      if (!letters && !isPing && !isConfirm) return
+      const packet: UpPacket = { confirmed: this.down.confirmed }
+      if (letters) packet.letters = letters
+      if (this.game > 0) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind: Math.max(0, this.pace.frame(now) - this.hasRun) }
+      if (isPing) {
+        this.pingAt = now + (this.isAnswered ? PINGS : PINGS / 4)
+        this.pings.set(++this.pingId, now)
+        if (this.pings.size > 8) this.pings.delete(this.pingId - 8)
+        packet.ping = { id: this.pingId, delay: Math.round(this.delay) }
+      }
+      if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name }
+      this.owesConfirm = false
+      this.sentAt = this.confirmedAt = now
+      line.send(toBytes(upPacket, packet))
+    }
+  }
+  private receive(bytes: Uint8Array): void {
+    const now = this.now()
+    this.silent = 0
+    this.isAnswered = true
+    this.retry = RETRY
+    try {
+      const { closed, pong, confirmed, letters, frames } = fromBytes(downPacket, bytes)
+      if (closed) return this.end(closed)
+      if (confirmed !== undefined) {
+        this.up.confirm(confirmed, now)
+        this.up.store.forget(this.up.confirmed)
+      }
+      if (pong !== undefined && this.pings.has(pong)) {
+        const trip = now - this.pings.get(pong)!
+        this.pings.delete(pong)
+        this.roundTrip = this.roundTrip === 0 ? trip : this.roundTrip * 0.7 + trip * 0.3
+      }
+      if (letters) {
+        this.owesConfirm = true
+        this.down.add(letters)
+        for (let block = this.down.block(); block; block = this.down.block()) this.hear(fromBytes(downLetter, block))
+      }
+      if (frames) this.hearFrames(frames, now)
+    } catch (error) {
+      if (!(error instanceof Malformed)) throw error
+      this.end('malformed')
+    }
+  }
+  private end(reason: Closed): void {
+    if (reason === 'busy') {
+      this.retry = LONGEST_RETRY
+      return this.lost()
+    }
+    this.line?.close()
+    this.line = null
+    this.closed = reason
+    this.happened.push({ kind: 'closed', reason })
+  }
+  private hear(letter: DownLetter): void {
+    switch (letter.kind) {
+      case 'room': return this.compare(letter.room)
+      case 'chat': return void this.happened.push({ kind: 'chat', slot: letter.place < SLOTS ? letter.place : -1, name: letter.name, text: letter.text })
+      case 'differs':
+        if (letter.game !== this.game || letter.frame >= this.differsAt) return
+        this.differsAt = letter.frame
+        return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
+      case 'wanted': {
+        const bytes = this.offers.get(letter.name)
+        if (!bytes || this.sending) return
+        this.tell({ kind: 'file', name: letter.name, size: bytes.length })
+        this.sending = { bytes, at: 0 }
+        return
+      }
+      case 'file':
+        this.file = { name: letter.name, size: letter.size, have: 0, bytes: null }
+        this.parts = []
+        return
+      case 'piece':
+        if (!this.file || this.file.bytes) return
+        this.parts.push(letter.bytes)
+        this.file.have += letter.bytes.length
+        if (this.file.have >= this.file.size) this.file.bytes = joined(this.parts.splice(0))
+    }
+  }
+  /** The next pieces of a file, not all at once, so that other letters come between them. */
+  private feed(): void {
+    for (; this.sending && this.up.waiting < WAITING; this.sending.at += MOST.piece) {
+      const { bytes, at } = this.sending
+      if (at >= bytes.length) return void (this.sending = null)
+      this.tell({ kind: 'piece', bytes: bytes.subarray(at, at + MOST.piece) })
+    }
+  }
+  private compare(room: Room): void {
+    const before = this.room
+    this.room = room
+    if (room.phase === 'room') return
+    for (const { place, isHere, loaded } of room.seats.slice(0, SLOTS)) {
+      const old = before?.seats[place]
+      if (loaded !== (old?.loaded ?? 0)) this.happened.push({ kind: 'loads', slot: place, percent: loaded })
+      if (old?.kind === 'player' && old.isHere !== isHere) this.happened.push({ kind: isHere ? 'back' : 'gone', slot: place })
+    }
+    const { held } = room
+    if (held?.reason === before?.held?.reason && held?.slots === before?.held?.slots) return
+    this.happened.push(held ? { kind: 'held', reason: held.reason, slots: room.seats.flatMap(({ place }) => place < SLOTS && held.slots >> place & 1 ? [place] : []) } : { kind: 'goes on' })
+  }
+  private hearFrames({ game, closed, stamp, speed, piece }: NonNullable<DownPacket['frames']>, now: number): void {
+    if (game < this.game) return
+    if (game > this.game) {
+      this.game = game
+      this.stream = new Inflow()
+      this.pace = new Pace()
+      this.frames.clear()
+      this.setup = null
+      this.have = this.hasRun = 0
+      this.differsAt = Infinity
+      this.orders = []
+    }
+    this.owesConfirm = true
+    this.stream.add(piece)
+    const before = this.have
+    for (let block = this.stream.block(); block; block = this.stream.block()) {
+      if (this.setup) this.frames.set(++this.have, block.length === 0 ? NOTHING : fromBytes(frameEntries, block))
+      else this.setup = fromBytes(roomField, block)
+    }
+    this.pace.heard(now, closed, stamp, speed, this.have > before ? before + 1 : 0)
+  }
+}
+
+function joined(parts: Uint8Array[]): Uint8Array {
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    bytes.set(part, at)
+    at += part.length
+  }
+  return bytes
+}
