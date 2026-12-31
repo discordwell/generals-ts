@@ -38,6 +38,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
   let answers: Answer[] = []
   let sums: Sum[] = []
   let thefts: Theft[] = []
+  let saves: number[] = []
   const seeds = new Uint32Array(AT_ONCE)
   let waiting = 0
   /** Rounds since the game began. -1 before the first game. */
@@ -78,11 +79,12 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
 
   function send(): void {
     if (rounds < 0) return
-    say('fault piece', { orders, answers, sums, thefts, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
+    say('fault piece', { orders, answers, sums, thefts, saves, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
     orders = []
     answers = []
     sums = []
     thefts = []
+    saves = []
     waiting = 0
   }
 
@@ -161,6 +163,11 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
       if (waiting === AT_ONCE) send()
     }
     const state = G.TheGameState!
+    const saveGame = state.saveGame.bind(state)
+    state.saveGame = (...about) => {
+      if (rounds >= 0) saves.push(rounds)
+      return saveGame(...about)
+    }
     const loadGame = state.loadGame.bind(state)
     state.loadGame = info => {
       begin('load', GAME_NONE, info.saveGameInfo.pristineMapName, { name: info.filename, path: state.getFilePathInSaveDirectory(info.filename) })

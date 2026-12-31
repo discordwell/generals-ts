@@ -2,7 +2,7 @@
 // It runs in Node without a screen as well as in the page. After each round it compares the generator of random numbers, and each 100 frames the checksum.
 
 import {
-  type AudioEventRTS, AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SkirmishGameInfo, XferDisk,
+  type AudioEventRTS, AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SaveFileType, SkirmishGameInfo, XferDisk,
 } from '../../engine/all.ts'
 import { type Answer, type Beginning, fromBase64, type Log, musicQuestion, type Order, seedSum, GlobalSettings, type Sum, type Theft } from './faultfile.ts'
 import { States } from './faultstate.ts'
@@ -98,6 +98,9 @@ function give([, type, player, ...args]: Order): void {
   G.TheCommandList!.appendMessage(msg)
 }
 
+/** The name of a file that is there for a moment. */
+const SAVED = 'fault.sav'
+
 export class Replay {
   declare readonly log: Log
   /** Rounds that are done. */
@@ -111,6 +114,7 @@ export class Replay {
   readonly #trail = new Trail(true)
   readonly #questions = new Map<string, { answers: Answer[]; at: number; round: number; count: number }>()
   #order = 0
+  #save = 0
   #kept: GameMessage | null = null
   #draws: { text: string; from: { stack?: string } }[] = []
   #isInRound = false
@@ -150,6 +154,7 @@ export class Replay {
     }
 
     beginAgain(log.begin)
+    this.#saveAgain()
     this.#replace<[], void>(G.TheGameLogic!, 'update', update => this.#round(update))
   }
 
@@ -206,6 +211,15 @@ export class Replay {
     if (sum && sum[2] !== G.TheGameLogic!.m_CRC >>> 0) this.#part(frame, `the checksum is another one, first by ${this.#trail.firstOther(fromBase64(sum[3]))}`)
     if (this.rounds < this.#seeds.length && this.#seeds[this.rounds] !== seedSum()) this.#part(frame, 'the random numbers are others')
     this.rounds++
+    this.#saveAgain()
+  }
+
+  #saveAgain(): void {
+    const { saves = [] } = this.log
+    for (; saves[this.#save] === this.rounds; this.#save++) {
+      G.TheGameState!.saveGame(SAVED, '', SaveFileType.SAVE_FILE_TYPE_NORMAL)
+      XferDisk.files.delete(G.TheGameState!.getFilePathInSaveDirectory(SAVED))
+    }
   }
 
   /** The random numbers that the simulation took in the last round, and who asked for them. */

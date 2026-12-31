@@ -7,7 +7,7 @@ import { type Draw, Replay, type Watched } from '../src/browser/page/faultplay.t
 import type { States } from '../src/browser/page/faultstate.ts'
 import { installDirect3D } from '../src/browser/d3d8.ts'
 import {
-  Clock, CRC_RECALC, G, GENERALS_REGISTRY_PATH, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Snapshot, SnapshotType, Version, Win32GameEngine, WinMainFile, type Xfer, XferDisk, type XferLoad,
+  Clock, CRC_RECALC, G, GENERALS_REGISTRY_PATH, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Snapshot, SnapshotType, Version, Win32GameEngine, WinMainFile, type Xfer, XferDisk, type XferLoad, XferMode,
 } from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
 import { IdleCard, idleFonts } from './idlecard.ts'
@@ -35,6 +35,7 @@ class Heights extends Snapshot {
   override crc(): void {}
   override loadPostProcess(): void {}
   override xfer(xfer: Xfer): void {
+    if (xfer.getXferMode() !== XferMode.XFER_LOAD) return
     const file = (xfer as XferLoad).m_fileFP!
     const start = file.position
     file.seek(start - 4)

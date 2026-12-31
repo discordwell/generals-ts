@@ -100,6 +100,8 @@ export interface Log {
   answers: Answer[]
   sums: Sum[]
   thefts: Theft[]
+  /** Rounds before which the game was saved. Object::xfer works out the angle and the place of each object anew, also when it writes, so the game goes on a little otherwise. Older files do not have it. */
+  saves?: number[]
   /** seedSum() behind each round. In the file the bytes of a Uint32Array. */
   seeds: string
   end: Standing
@@ -114,6 +116,7 @@ export interface Piece {
   answers: Answer[]
   sums: Sum[]
   thefts: Theft[]
+  saves?: number[]
   seeds: Uint32Array
   end: Standing
 }
@@ -161,7 +164,7 @@ export const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.
 /** All that the worker tells while the game runs, by the kinds of its messages. */
 export class Told {
   readonly said: string[] = []
-  readonly games: (Omit<Log, 'seeds'> & { seeds: Uint8Array<ArrayBuffer>[] })[] = []
+  readonly games: (Omit<Log, 'seeds'> & { saves: number[]; seeds: Uint8Array<ArrayBuffer>[] })[] = []
   details: Details | null = null
   about: About | null = null
   /** By which the page knows this game again. */
@@ -175,15 +178,16 @@ export class Told {
       const last = this.said.at(-1)
       if (last?.slice(last.indexOf(' ')) !== text.slice(text.indexOf(' ')) && this.said.push(text) > 100) this.said.shift()
     },
-    'fault begin': (begin: Beginning) => void this.games.push({ begin, orders: [], answers: [], sums: [], thefts: [], seeds: [], end: { rounds: 0, frame: 0, camera: null } }),
+    'fault begin': (begin: Beginning) => void this.games.push({ begin, orders: [], answers: [], sums: [], thefts: [], saves: [], seeds: [], end: { rounds: 0, frame: 0, camera: null } }),
     'fault seeds': (seeds: Seeds) => void (this.games.at(-1)!.begin.seeds = seeds),
-    'fault piece': ({ orders, answers, sums, thefts, seeds, end }: Piece) => {
+    'fault piece': ({ orders, answers, sums, thefts, saves = [], seeds, end }: Piece) => {
       const game = this.games.at(-1)
       if (game === undefined) return
       game.orders.push(...orders)
       game.answers.push(...answers)
       game.sums.push(...sums)
       game.thefts.push(...thefts)
+      game.saves.push(...saves)
       if (seeds.length > 0) game.seeds.push(new Uint8Array(seeds.buffer as ArrayBuffer))
       game.end = end
     },

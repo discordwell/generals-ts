@@ -71,7 +71,10 @@ export class States {
   take(round: number, isNamed: boolean): void {
     const note = new StateNote()
     if (isNamed) note.writes = []
+    // Object::xfer sets the place of the object also when it writes, and the game that is looked at would go on otherwise.
+    GameObject.prototype.setTransformMatrix = () => {}
     for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) note.xferSnapshot(object)
+    delete (GameObject.prototype as { setTransformMatrix?: unknown }).setTransformMatrix
     for (const [name, block] of Object.entries(Blocks)) note.part(name, block() as Snapshot | null)
     this.#rounds.set(round, { bytes: note.bytes.slice(0, note.length), parts: note.parts, writes: note.writes })
   }
