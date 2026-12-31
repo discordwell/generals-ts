@@ -92,6 +92,8 @@ Each has a file in `src/engine` with only its functions, types and constants, un
 | Files | `disk.ts`: the game's folders, only to read; `storedfiles.ts`: what the game writes | `disk.ts`, `stored.ts` |
 | Clock | `clock.ts` | `page/worker.ts` |
 
+[holes.md](holes.md) has what each function of Miles that the game asks gets for an answer, and what is different.
+
 What the game writes lies in the browser's private storage, and `src/browser/storage.ts` says how, so that no crash, full disk or second tab spoils a file. A recording grows there while the game runs, as in the original, and beside it what
 `page/fault.ts` needs to offer the file of a fault after the whole page has gone.
 What the browser does not keep, because it has no storage or no room, `page/ownfiles.ts` holds in memory as long as the page is there.

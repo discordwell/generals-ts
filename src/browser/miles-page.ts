@@ -28,6 +28,8 @@ const WATCH = 1000
 /** After so many looks a clock that should go and stands is taken for dead. */
 const LOOKS = 3
 const MOST_LOOKS = 60
+/** So many seconds the sound may be behind the engine before it leaves them out: a machine that slept or could not keep up has them. */
+const BEHIND = 0.5
 /** Several devices come and go together. */
 const SETTLED = 500
 
@@ -377,6 +379,9 @@ export class MilesPage implements Desk {
   private looks = 0
   private patience = LOOKS
   private lastTime = -1
+  /** The clock of the context against ours, when both were together */
+  private apart = 0
+  private hasRun = false
   /** The game has ended. */
   readonly ended = new AbortController()
 
@@ -412,6 +417,7 @@ export class MilesPage implements Desk {
   private adopt(context: BaseAudioContext): void {
     this.lastTime = -1
     this.halted = context.state === 'running' ? null : (this.halted ?? this.now())
+    this.hasRun ||= context.state === 'running'
     context.addEventListener('statechange', () => context === this.context && this.hearState())
     this.lay(context)
     this.resume()
@@ -420,8 +426,14 @@ export class MilesPage implements Desk {
   private lay(context: BaseAudioContext): void {
     const old = this.mixer
     this.mixer = new Mixer(context, layoutOf(this.speakers, context.destination.maxChannelCount))
-    for (const voice of this.voices.values()) voice.move()
+    this.catchUp()
     old?.end()
+  }
+
+  /** What is on its way goes over to where the engine believes it to be, or speech would run into speech. */
+  private catchUp(): void {
+    this.apart = this.now() - this.context!.currentTime
+    for (const voice of this.voices.values()) voice.move()
   }
 
   /** The player has chosen, or other loudspeakers are there. */
@@ -436,10 +448,11 @@ export class MilesPage implements Desk {
       this.halted ??= this.now()
       return
     }
+    this.hasRun = true
     const stood = this.halted === null ? 0 : this.now() - this.halted
     this.halted = null
-    // What was on its way when the sound stopped would now be behind the engine, and speech would run into speech.
-    for (const voice of this.voices.values()) stood > PATIENCE ? voice.move() : voice.begin()
+    if (stood > PATIENCE) this.catchUp()
+    else for (const voice of this.voices.values()) voice.begin()
   }
 
   /** Until the first key or click no page may sound, and a browser may also stop the sound later, as a telephone does for a call. */
@@ -465,12 +478,13 @@ export class MilesPage implements Desk {
       this.looks = 0
       this.patience = LOOKS
       this.lastTime = context.currentTime
+      if (this.now() - context.currentTime - this.apart > BEHIND) this.catchUp()
     } else if ((!context || context.state === 'running' || context.state === 'closed') && ++this.looks >= this.patience) {
       this.looks = 0
       this.patience = Math.min(2 * this.patience, MOST_LOOKS)
       this.halted ??= this.now()
       this.renew()
-    }
+    } else if (this.hasRun) this.resume() // A telephone has taken the sound and is done.
     for (const voice of this.voices.values()) voice.tend()
   }
 

@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: GameLogicDispatch.cpp.
 
 import {
-  type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
+  type AIGroup, AudioEventRTS, type BeaconClientUpdate, Comfort, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
   GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, INVALID_ANGLE, LocomotorSet, type Mouse_MouseCursor,
   Large, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, type ObjectID, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType,
   type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver, Pro,
@@ -84,6 +84,7 @@ function doSetRallyPoint(obj: Object, pos: Coord3D): void {
 
       const rallyNotSet = (S.rallyNotSet ??= new AudioEventRTS('UnableToSetRallyPoint'))
       rallyNotSet.setPosition(pos)
+      if (Comfort.m_repairSounds) rallyNotSet.setPlayerIndex(obj.getControllingPlayer()!.getPlayerIndex()) // Else nobody hears it.
       G.TheAudio!.addAudioEvent(rallyNotSet)
       if (G.TheNetwork) G.TheControlBar!.markUIDirty() // The mark stands there already.
     }

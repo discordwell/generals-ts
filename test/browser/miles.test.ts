@@ -199,11 +199,12 @@ inBrowsers(BROWSERS, 'music that is decoded in pieces has no seams', async tab =
 inBrowsers(['chromium', 'firefox'], 'sound goes on where the game is when its way to the loudspeakers has died', async tab => {
   const heard = await tab.evaluate(async () => {
     const made: AudioContext[] = []
+    let slept = 0
     const miles = new MilesPageClass(() => {
       const context = new AudioContext({ sampleRate: 44100 })
       made.push(context)
       return context
-    })
+    }, 'stereo', () => performance.now() / 1000 + slept)
     for (let i = 0; i < 50 && made[0]!.state !== 'running'; i++) await wait(0.1)
     if (made[0]!.state !== 'running') return 'it does not run'
     // A sound that becomes a step lower with each second
@@ -215,12 +216,20 @@ inBrowsers(['chromium', 'firefox'], 'sound goes on where the game is when its wa
     await wait(1.9)
     for (let i = 0; i < 3; i++) miles.watch(true)
     for (let i = 0; i < 50 && made[1]?.state !== 'running'; i++) await wait(0.1)
+    const dueNow = (): number => 0.6 - 0.05 * Math.floor((performance.now() - began - 100) / 1000 + slept)
     const second = await listen(miles)
-    const due = 0.6 - 0.05 * Math.floor((performance.now() - began - 100) / 1000)
+    const due = dueNow()
+    // The machine sleeps, and only the clock of the engine goes on.
+    slept = 3
+    miles.watch(true)
+    await wait(0.1)
+    const third = await listen(miles)
+    const dueThen = dueNow()
     miles.close()
-    return { first, second, due, count: made.length, isOther: made[0] !== made[1] }
+    return { first, second, due, third, dueThen, count: made.length, isOther: made[0] !== made[1] }
   })
   if (typeof heard === 'string') assert.fail(heard)
+  assert.ok(Math.abs(heard.third - heard.dueThen) < 0.06 && heard.third < heard.second - 0.1, JSON.stringify(heard))
   assert.ok(Math.abs(heard.first - 0.6) < 0.01 && Math.abs(heard.second - heard.due) < 0.06 && heard.second > 0.3 && heard.second < 0.56 && heard.count === 2 && heard.isOther, JSON.stringify(heard))
 })
 
