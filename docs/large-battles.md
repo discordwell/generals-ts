@@ -51,10 +51,47 @@ How long ways are, 400 random pairs of places on each of five maps, against the 
 Groups of 1, 6 and 24 over four ways: one alone and six arrive as fast as the original's, within 3 of 100. Of the 24 all arrive within 3,300 frames; in the original 17, 24, 23 and 14 do.
 Of 500 with one order through the middle of an eight-player map 492 are there after 5,400 frames, where one alone needs 2,600. Without the prices for narrow places and for waiting it was 382.
 
+## The crowd
+
+In the original two that touch each other stop, one asks for a new way or is sent aside with one, and with a thousand of them nobody gets anywhere. Here nobody asks for a way because somebody stands in it.
+
+- **Who stands where** (`LargeCrowd` in `largecrowd.ts`): places, sizes, speeds and sides of all that walks or drives lie in arrays of numbers, sorted into squares, as they were at the end of the last frame. Whoever moves
+  reads these and none of the others' objects. So it does not matter whose turn comes first, and a look at the neighbours costs next to nothing.
+- **Steering** (`steer`, from `AIUpdateInterface.doLocomotor`). The way gives the point to drive to. The unit looks how long eleven directions around it stay free of the others, as fast as they drive now, and takes the best: straight on if
+  that is free for a second and a half, else a little to the side, rather to the right, and rather on the side that it has taken already. How fast it goes depends on who is in front. Its locomotor does the rest as in the original, so a tank
+  turns before it goes elsewhere and never slides. Of two that touch all the same the one behind falls back.
+- **Letting pass** (`askToPass`, `placeAside`). Who stands in the way of somebody of his own side and has nothing to do moves aside as far as needed and goes back when they are through.
+- **Arriving** (`isPlaceFull`). Who does not come nearer for a second and a half, near his own place or at the edge of his group's block, and has somebody of his own before him who stands, stays where he is.
+- **Running over** stays a rule of the game: who can be run over is no obstacle, and only for such two, for a train and for those who carry a bomb or want to get in the touch itself is worked out as in the original.
+- **Soldiers** walk through each other in the original. Here they keep six tenths of their size apart, or a thousand of them would stand in one place and fire. A mob still swarms.
+- **On the path finder's map** each cell knows who stands in it and whose place it is, in two arrays (`PathfindCellBlock.m_posUnit`, `m_goalUnit`).
+- **Not each frame:** a unit far from its goal looks at its order in each sixth frame and steers in each second one, each unit in another. What only watches over itself (a horde, the look of a weapon) sleeps in between. Pictures and riders
+  follow a vehicle once a frame and not with each step of the computation.
+
+Two things serve both sets of rules, since they change nothing: a search for enemies passes by the squares of the map in which only friends stand (`PartitionFilter.getPlayers`), and the queue of the updates moves numbers instead of objects.
+
 ## The same on every machine
 
 Whole numbers in all costs, no clock, no order that depends on a hash or on equal keys. What is remembered (tiles, costs from gates) is a function of the ground alone, so a game that was loaded or caught up
 works it out anew and gets the same. How much is done in a frame counts requests and never asks what is remembered already.
+The crowd computes with the numbers of JavaScript and only adds, multiplies, divides and takes roots, which every processor and browser does alike; what it hands to the rest of the logic is rounded as a `Real`.
+
+## What it costs
+
+`node judge/many.ts <folder> --scene block|armies --count N [--large] --last 400`, the largest map, one kind of tank; `armies` has three kinds in turns, half on each side. A rented machine with other work on it, one thread; milliseconds
+for a frame of the logic, in the middle and for 95 of 100.
+
+| Scene | Units | Original: on their way within a second | never go | ms | Large battles: on their way within a second | never go | ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| One order for all | 500 | 335 | 0 | 14 / 44 | 500 | 0 | 8 / 13 |
+| | 1,000 | 171 | 489 | 23 / 54 | 1,000 | 0 | 21 / 35 |
+| | 2,000 | 69 | 1,489 | 35 / 60 | 2,000 | 0 | 46 / 68 |
+| Two armies | 500 | 81 | 43 | 39 / 64 | 500 | 0 | 26 / 47 |
+| | 1,000 | 82 | 459 | 43 / 65 | 999 | 4 | 44 / 70 |
+| | 2,000 | 88 | 1,576 | 59 / 80 | 1,962 | 73 | 77 / 96 |
+
+By the original's rules most of the 2,000 stand and cost little. Before this work, when all of 1,000 against 1,000 stood in each other's way, a frame took 151 ms in the middle and 350 for 95 of 100 on such a machine; now 48 and 64.
+4,000 that stand take 5 ms.
 
 ## Fixed numbers of the original
 
