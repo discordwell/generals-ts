@@ -177,7 +177,9 @@ export function pickAndPlayUnitVoiceResponse(list: readonly Drawable[] | null, m
     const templ = obj.getTemplate()
     if (!templ) return
 
-    switch (msgType) {
+    // Few have words of their own for the ground. The C++ means to take those for an attack then, and falls into the switching of weapons, which says nothing.
+    const isPlainAttack = Comfort.m_repairSounds && msgType === GameMessage_Type.MSG_DO_FORCE_ATTACK_GROUND && !TheAudio.isValidAudioEvent(templ.getPerUnitSound('VoiceBombard'))
+    switch (isPlainAttack ? GameMessage_Type.MSG_DO_FORCE_ATTACK_OBJECT : msgType) {
       case GameMessage_Type.MSG_DOCK:
         soundToPlayPtr = templ.getPerUnitSound('VoiceSupply')
         objectWithSound = obj

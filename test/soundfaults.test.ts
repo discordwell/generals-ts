@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  AIInternalMoveToState, AudioAffect, AudioControl, type AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioType, CellShroudStatus, Comfort, FlammabilityStatusType, FlammableUpdate, G, MilesAudioManager, PlayingAudio, PlayingAudioType, RequestType, SoundType, startSoundsAfterLoad,
+  AIInternalMoveToState, AudioAffect, AudioControl, type AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioType, CellShroudStatus, Comfort, type Drawable, FlammabilityStatusType, FlammableUpdate, G, GameMessage_Type, MilesAudioManager, PickAndPlayInfo, PlayingAudio, PlayingAudioType, RequestType, SoundType, pickAndPlayUnitVoiceResponse, startSoundsAfterLoad,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Comfort.m_repairSounds = false))
@@ -100,6 +100,19 @@ test('who drives on after loading has one sound of it and not a second that neve
     return count
   }
   assert.deepEqual([started(AudioHandleSpecialValues.AHSV_Error), started(7)], [1, 0])
+})
+
+test('who is ordered to attack an aircraft or the ground answers, also without words of its own for that', () => {
+  const sound = (name: string): AudioEventRTS => quiet({ getEventName: () => name, clone: () => sound(name) })
+  const unit = quiet<Drawable>({ getObject: () => quiet({ getTemplate: () => quiet({ getVoiceAttack: () => sound('attack'), getVoiceAttackAir: () => sound(''), getPerUnitSound: () => sound('') }), getCurrentWeapon: () => null }) })
+  const answer = (type: GameMessage_Type, isAir: boolean): string[] => {
+    const said: string[] = []
+    G.TheAudio = quiet({ isValidAudioEvent: (event: AudioEventRTS | null) => !!event?.getEventName(), addAudioEvent: (event: AudioEventRTS) => void said.push(event.getEventName()) })
+    pickAndPlayUnitVoiceResponse([unit], type, Object.assign(new PickAndPlayInfo(), { m_air: isAir }))
+    return said.filter(name => name !== '')
+  }
+  assert.deepEqual(both(() => answer(GameMessage_Type.MSG_DO_ATTACK_OBJECT, true)), [[], ['attack']])
+  assert.deepEqual(both(() => answer(GameMessage_Type.MSG_DO_FORCE_ATTACK_GROUND, false)), [[], ['attack']])
 })
 
 test('a film has the volume of speech also when that changes while it plays', () => {

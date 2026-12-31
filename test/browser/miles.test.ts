@@ -229,6 +229,34 @@ inBrowsers(BROWSERS, 'music that is decoded in pieces has no seams', async tab =
   assert.ok(heard.loudest > 0.4 && heard.bend < 0.0045 * heard.loudest, JSON.stringify(heard))
 })
 
+inBrowsers(['chromium'], 'music goes on each time it comes round, also in a game of minutes', async tab => {
+  const { begun, errors } = await tab.evaluate(async tone => {
+    const errors: string[] = []
+    addEventListener('unhandledrejection', ({ reason }) => errors.push(String(reason)))
+    const begun: number[] = []
+    const { start } = AudioBufferSourceNode.prototype
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...more) {
+      start.call(this, when, ...more)
+      begun.push(when)
+    }
+    const context = new OfflineAudioContext(2, 1, 44100)
+    let clock = 900 // After so long the sum of two times is rounded down for the second and the third round.
+    Object.defineProperties(context, { state: { value: 'running' }, currentTime: { get: () => clock } })
+    const miles = new MilesPageClass(() => context, 'stereo', () => clock)
+    const file = new Blob([Uint8Array.from(atob(tone), char => char.charCodeAt(0))], { type: 'audio/mpeg' })
+    miles.handle({ orders: [{ do: 'stream', handle: 1, file, loop: true, place: { isFlat: true, volume: 1, x: 0, ahead: 0, up: 0 } }], changes: [] })
+    for (; clock < 920; clock++) {
+      miles.watch(false)
+      await wait(0.1)
+    }
+    return { begun, errors }
+  }, TONE)
+  assert.deepEqual(errors, [])
+  assert.ok(begun.length > 5)
+  const gaps = begun.slice(1).map((when, i) => when - begun[i]!)
+  assert.ok(gaps.every(gap => Math.abs(gap - gaps[0]!) < 1e-6), JSON.stringify(begun))
+})
+
 inBrowsers(['chromium', 'firefox'], 'sound goes on where the game is when its way to the loudspeakers has died', async tab => {
   const heard = await tab.evaluate(async () => {
     const made: AudioContext[] = []

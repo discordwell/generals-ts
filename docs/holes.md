@@ -181,6 +181,9 @@ TheSuperHackers' long list of repaired faults (`GeneralsGameCode`) has these abo
 | 3637 | who has no words of its own for an attack on aircraft says nothing, as most do | repaired, *page* |
 | 2369, 3511 | sounds of the world fall off sharply at the end of their range | as in the original. They write that the original does not fall off at all before; its `mss32.dll` does |
 | 2295, 2313, 2320 | the length of speech, which depends on the language, lets players part | does not happen: in a room no script waits for a sound |
+| 1156 | who is ordered to attack the ground says nothing | repaired, *page* |
+| 1199 | the credits are silent when a battle goes on behind the menu | repaired from the beginning |
+| 33, 148, 166, 226, 1014 | a bomber that dies sounds as if it bombed; a group speaks with the voice of who cannot attack; a jamming tank is heard anew when the camera comes back; up to three voices for one aircraft; who dies in a building is heard leaving it | as in the original |
 | 1173 | no sound when a rally point cannot be set | repaired, *page* |
 | 1311, 1353 | the sound of money is broken in Zero Hour | as in the original |
 | 2716 | what is near should come before what is far | as in the original: its limits and priorities stay |
