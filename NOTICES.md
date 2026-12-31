@@ -13,6 +13,7 @@ Some of it stems from others. Here is what, from whom, and under which terms. `p
 | Makoto Matsumoto and Takuji Nishimura | The Mersenne twister, by way of Electronic Arts' `random.cpp` | `src/engine/mapper.ts` |
 | Mark Adler, `puff.c` of [zlib](https://zlib.net) | How a deflated file is unpacked | `src/formats/inflate.ts`, `rust/files/src/inflate.rs` |
 | [Wine](https://www.winehq.org) | Names and numbers of Direct3D 8, out of its headers | `src/engine/d3d8types.ts` |
+| Kim2091, [PBRify_Remix](https://github.com/Kim2091/PBRify_Remix), given to the public (CC0 1.0) | The numbers that a small net has learned from free photographs of materials: 4x-PBRify_UpscalerSPAN_Neutral, its layers joined and its numbers rounded to 16 bits | `rust/enlarge/textures.net` |
 | The authors of [Arimo](https://github.com/googlefonts/arimo), [Cousine](https://github.com/googlefonts/cousine) and [Tinos](https://github.com/googlefonts/tinos) | Fonts for browsers without Arial, Courier New and Times New Roman | the `.woff2` files of the built page, from the packages `@fontsource/...` |
 | [The Rust Project](https://www.rust-lang.org), [wasi-libc](https://github.com/WebAssembly/wasi-libc) and, in it, [musl](https://musl.libc.org) and Doug Lea's dlmalloc | The standard library of Rust and the C library below it, as rustup brings them | the `.wasm` files of the built page and of the branches with built programs |
 

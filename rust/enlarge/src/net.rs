@@ -1,0 +1,323 @@
+//! A small net that makes a picture larger, on the processor. Two kinds, written after what their authors say of them: a row of convolutions (SRVGGNetCompact, in Real-ESRGAN), and SPAN, whose blocks weigh what they add
+//! by itself (Wan and others, "Swift Parameter-free Attention Network for Efficient Super-Resolution"). `textures.net` is of the second kind.
+//!
+//! What a layer knows of a picture is a list of numbers for each point, point beside point, row below row, with a rim of one point around it. The rim holds what lies beyond the edge: the other side, where a picture goes
+//! on there, or the edge once more. So a tile fits to itself behind each layer.
+
+use crate::lane::{self, WIDTH};
+
+/// Outputs that are worked out at once, two registers full of them, and points
+const OUTPUTS: usize = 2 * WIDTH;
+const POINTS: usize = 4;
+
+/// Whether a picture goes on beyond its edges with its other side: across, down
+pub type Goes = [bool; 2];
+
+#[derive(Clone)]
+pub struct Sheet {
+    pub width: usize,
+    pub height: usize,
+    pub depth: usize,
+    numbers: Vec<f32>,
+}
+
+impl Sheet {
+    pub fn new(width: usize, height: usize, depth: usize) -> Sheet {
+        Sheet { width, height, depth, numbers: vec![0.0; (width + 2) * (height + 2) * depth] }
+    }
+    fn pitch(&self) -> usize {
+        (self.width + 2) * self.depth
+    }
+    fn at(&self, x: usize, y: usize) -> usize {
+        (y + 1) * self.pitch() + (x + 1) * self.depth
+    }
+    pub fn point(&self, x: usize, y: usize) -> &[f32] {
+        &self.numbers[self.at(x, y)..][..self.depth]
+    }
+    pub fn point_mut(&mut self, x: usize, y: usize) -> &mut [f32] {
+        let (at, depth) = (self.at(x, y), self.depth);
+        &mut self.numbers[at..][..depth]
+    }
+    fn fill_rim(&mut self, goes: Goes) {
+        let (pitch, depth, width, height) = (self.pitch(), self.depth, self.width, self.height);
+        let [left, right] = if goes[0] { [width, 1] } else { [1, width] }.map(|x| x * depth);
+        for row in self.numbers.chunks_exact_mut(pitch).skip(1).take(height) {
+            row.copy_within(left..left + depth, 0);
+            row.copy_within(right..right + depth, (width + 1) * depth);
+        }
+        let [above, below] = if goes[1] { [height, 1] } else { [1, height] }.map(|y| y * pitch);
+        self.numbers.copy_within(above..above + pitch, 0);
+        self.numbers.copy_within(below..below + pitch, (height + 1) * pitch);
+    }
+    /// The rows without the rim, in as many parts as there are threads
+    fn parts(&mut self, threads: usize) -> impl Iterator<Item = (usize, &mut [f32])> {
+        let (pitch, rows) = (self.pitch(), self.height.div_ceil(threads));
+        self.numbers[pitch..(self.height + 1) * pitch].chunks_mut(rows * pitch).enumerate().map(move |(i, part)| (i * rows, part))
+    }
+}
+
+/// Does it for each part, each on a thread of its own if there are several and the machine has any.
+fn each<'a>(parts: impl Iterator<Item = (usize, &'a mut [f32])>, act: impl Fn(usize, &mut [f32]) + Sync) {
+    let mut parts: Vec<_> = parts.collect();
+    if parts.len() == 1 || cfg!(target_family = "wasm") {
+        return parts.iter_mut().for_each(|(first, part)| act(*first, part));
+    }
+    std::thread::scope(|scope| {
+        for (first, part) in parts {
+            let act = &act;
+            scope.spawn(move || act(first, part));
+        }
+    });
+}
+
+/// Each output is worked out from 3 by 3 points, or from one.
+struct Layer {
+    inputs: usize,
+    outputs: usize,
+    side: usize,
+    /// For OUTPUTS of them: for each point, for each input, one for each output
+    weights: Vec<[f32; OUTPUTS]>,
+    more: Vec<[f32; OUTPUTS]>,
+}
+
+impl Layer {
+    /// From the order of PyTorch: outputs, inputs, rows, columns; then what is added to each output.
+    fn read(numbers: &mut &[f32], inputs: usize, outputs: usize, side: usize) -> Option<Layer> {
+        let weights = numbers.split_off(..outputs * inputs * side * side)?;
+        let more = numbers.split_off(..outputs)?;
+        let blocks = outputs.div_ceil(OUTPUTS);
+        let one = |block: usize, k: usize, i: usize| {
+            std::array::from_fn(|o| weights.get(((block * OUTPUTS + o) * inputs + i) * side * side + k).copied().unwrap_or(0.0))
+        };
+        Some(Layer {
+            inputs,
+            outputs,
+            side,
+            weights: (0..blocks).flat_map(|b| (0..side * side).flat_map(move |k| (0..inputs).map(move |i| (b, k, i)))).map(|(b, k, i)| one(b, k, i)).collect(),
+            more: (0..blocks).map(|b| std::array::from_fn(|o| more.get(b * OUTPUTS + o).copied().unwrap_or(0.0))).collect(),
+        })
+    }
+
+    fn run(&self, from: &Sheet, threads: usize) -> Sheet {
+        let mut to = Sheet::new(from.width, from.height, self.outputs);
+        let pitch = to.pitch();
+        each(to.parts(threads), |first, part| {
+            for (row, to) in part.chunks_exact_mut(pitch).enumerate() {
+                let mut x = 0;
+                while x + POINTS <= from.width {
+                    self.points::<POINTS>(from, x, first + row, to);
+                    x += POINTS;
+                }
+                (x..from.width).for_each(|x| self.points::<1>(from, x, first + row, to));
+            }
+        });
+        to
+    }
+
+    #[inline]
+    fn points<const N: usize>(&self, from: &Sheet, x: usize, y: usize, to: &mut [f32]) {
+        let Layer { inputs, outputs, side, .. } = *self;
+        let corner = from.at(x, y) - (side / 2) * (from.pitch() + inputs);
+        for (block, (weights, more)) in self.weights.chunks_exact(side * side * inputs).zip(&self.more).enumerate() {
+            let two = |from: &[f32; OUTPUTS]| [lane::load(from[..WIDTH].try_into().unwrap()), lane::load(from[WIDTH..].try_into().unwrap())];
+            let mut sums = [two(more); N];
+            for (row, weights) in weights.chunks_exact(side * inputs).enumerate() {
+                let from = &from.numbers[corner + row * from.pitch()..][..(side + N - 1) * inputs];
+                let points: [&[f32]; N] = std::array::from_fn(|n| &from[n * inputs..][..side * inputs]);
+                for (i, weights) in weights.iter().enumerate() {
+                    let [low, high] = two(weights);
+                    sums = std::array::from_fn(|n| {
+                        let number = lane::all(points[n][i]);
+                        [lane::add_product(sums[n][0], number, low), lane::add_product(sums[n][1], number, high)]
+                    });
+                }
+            }
+            let at = block * OUTPUTS;
+            for (n, sums) in sums.into_iter().enumerate() {
+                let to = &mut to[(x + n + 1) * outputs + at..][..OUTPUTS.min(outputs - at)];
+                to.copy_from_slice(&sums.map(lane::store).as_flattened()[..to.len()]);
+            }
+        }
+    }
+}
+
+fn from_half(half: u16) -> f32 {
+    let (sign, rest) = ((half as u32 & 0x8000) << 16, half as u32 & 0x7fff);
+    // The exponent of the short form lies 112 lower.
+    let number = f32::from_bits(rest << 13) * f32::from_bits((127 + 112) << 23);
+    f32::from_bits(number.to_bits() | sign)
+}
+
+/// e^x / (e^x + 1), good to some 1/10,000
+#[inline(always)]
+fn sigmoid(x: f32) -> f32 {
+    let x = x.clamp(-20.0, 20.0) * std::f32::consts::LOG2_E;
+    let whole = (x + 64.0) as i32 - 64;
+    let part = x - whole as f32;
+    let power = 1.0 + part * (0.695_976_1 + part * (0.224_940_4 + part * 0.079_440_24));
+    let power = f32::from_bits((power.to_bits() as i32 + (whole << 23)) as u32);
+    power / (power + 1.0)
+}
+
+#[allow(clippy::large_enum_variant)] // There is one.
+enum Kind {
+    /// Behind each layer but the last, what is below 0 is made smaller by a number of its own for each output.
+    Row {
+        layers: Vec<(Layer, Vec<f32>)>,
+        last: Layer,
+    },
+    Span {
+        first: Layer,
+        blocks: Vec<[Layer; 3]>,
+        behind: Layer,
+        all: Layer,
+        last: Layer,
+        is_centred: bool,
+    },
+}
+
+pub struct Net {
+    kind: Kind,
+    pub scale: usize,
+}
+
+impl Net {
+    /// A file: `NET1` for numbers of 32 bits or `NET2` for those of 16, then the kind, the number of blocks, how many numbers a point has, and the scale, then all numbers in the order in which they are used.
+    pub fn read(bytes: &[u8]) -> Option<Net> {
+        let (name, rest) = bytes.split_first_chunk::<4>()?;
+        let (head, rest) = rest.split_at_checked(16)?;
+        let [kind, blocks, width, scale] = std::array::from_fn(|i| u32::from_le_bytes(head[4 * i..][..4].try_into().unwrap()) as usize);
+        let is_centred = scale & 256 != 0;
+        let scale = scale & 255;
+        let numbers: Vec<f32> = match name {
+            b"NET1" => rest.as_chunks().0.iter().map(|&four| f32::from_le_bytes(four)).collect(),
+            b"NET2" => rest.as_chunks().0.iter().map(|&two| from_half(u16::from_le_bytes(two))).collect(),
+            _ => return None,
+        };
+        let rest = &mut &numbers[..];
+        let outputs = 3 * scale * scale;
+        let kind = if kind == 0 {
+            let mut layers = Vec::new();
+            for i in 0..=blocks {
+                layers.push((Layer::read(rest, if i == 0 { 3 } else { width }, width, 3)?, rest.split_off(..width)?.to_vec()));
+            }
+            Kind::Row { layers, last: Layer::read(rest, width, outputs, 3)? }
+        } else {
+            let first = Layer::read(rest, 3, width, 3)?;
+            let mut all = Vec::new();
+            for _ in 0..blocks {
+                let mut one = || Layer::read(rest, width, width, 3);
+                all.push([one()?, one()?, one()?]);
+            }
+            let behind = Layer::read(rest, width, width, 3)?;
+            Kind::Span { first, blocks: all, behind, all: Layer::read(rest, 4 * width, width, 1)?, last: Layer::read(rest, width, outputs, 3)?, is_centred }
+        };
+        rest.is_empty().then_some(Net { kind, scale })
+    }
+
+    /// Red, green and blue from 0 to 1, larger by `scale`.
+    pub fn run(&self, picture: &Sheet, goes: Goes, threads: usize) -> Sheet {
+        let layer = |layer: &Layer, mut from: Sheet| {
+            from.fill_rim(goes);
+            layer.run(&from, threads)
+        };
+        let last = match &self.kind {
+            Kind::Row { layers, last } => {
+                let mut now = picture.clone();
+                for (one, slopes) in layers {
+                    now = layer(one, now);
+                    for point in now.numbers.chunks_exact_mut(slopes.len()) {
+                        for (number, slope) in point.iter_mut().zip(slopes) {
+                            *number = if *number < 0.0 { *number * slope } else { *number };
+                        }
+                    }
+                }
+                layer(last, now)
+            }
+            Kind::Span { first, blocks, behind, all, last, is_centred } => {
+                let mut picture = picture.clone();
+                if *is_centred {
+                    for point in picture.numbers.chunks_exact_mut(3) {
+                        point.iter_mut().zip([0.4488, 0.4371, 0.4040]).for_each(|(number, mean)| *number = (*number - mean) * 255.0);
+                    }
+                }
+                let begun = layer(first, picture);
+                let bend = |sheet: &mut Sheet| sheet.numbers.iter_mut().for_each(|number| *number *= sigmoid(*number));
+                let mut now = begun.clone();
+                let (mut early, mut late) = (None, None);
+                for (i, [a, b, c]) in blocks.iter().enumerate() {
+                    let mut one = layer(a, now.clone());
+                    if i + 1 == blocks.len() {
+                        late = Some(one.clone());
+                    }
+                    bend(&mut one);
+                    let mut two = layer(b, one);
+                    bend(&mut two);
+                    let three = layer(c, two);
+                    now.numbers.iter_mut().zip(&three.numbers).for_each(|(number, three)| *number = (*number + three) * (sigmoid(*three) - 0.5));
+                    if i == 0 {
+                        early = Some(now.clone());
+                    }
+                }
+                let now = layer(behind, now);
+                let four = [&begun, &now, early.as_ref().unwrap(), late.as_ref().unwrap()];
+                let mut joined = Sheet::new(now.width, now.height, 4 * now.depth);
+                for (i, point) in joined.numbers.chunks_exact_mut(4 * now.depth).enumerate() {
+                    for (part, from) in point.chunks_exact_mut(now.depth).zip(four) {
+                        part.copy_from_slice(&from.numbers[i * now.depth..][..now.depth]);
+                    }
+                }
+                layer(last, all.run(&joined, threads))
+            }
+        };
+        let scale = self.scale;
+        let mut large = Sheet::new(scale * picture.width, scale * picture.height, 3);
+        let adds = matches!(self.kind, Kind::Row { .. });
+        for y in 0..large.height {
+            for x in 0..large.width {
+                let from = last.point(x / scale, y / scale);
+                let base = picture.point(x / scale, y / scale);
+                let inside = (y % scale) * scale + x % scale;
+                for (c, number) in large.point_mut(x, y).iter_mut().enumerate() {
+                    *number = from[c * scale * scale + inside] + if adds { base[c] } else { 0.0 };
+                }
+            }
+        }
+        large
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_of_16_bits() {
+        for (half, number) in [(0x3c00, 1.0), (0xc000, -2.0), (0x3555, 0.333_251_95), (0x0001, 5.960_464_5e-8), (0x8000, -0.0), (0x7bff, 65504.0)] {
+            assert_eq!(from_half(half), number);
+        }
+    }
+
+    #[test]
+    fn half_of_one_and_one_half() {
+        for x in -100..100 {
+            let x = x as f32 / 8.0;
+            assert!((sigmoid(x) - 1.0 / (1.0 + (-x).exp())).abs() < 2e-4, "{x} {}", sigmoid(x));
+        }
+    }
+
+    /// Whatever the net has learned: a picture of one colour comes back as one, also at its edges, where it goes on with its other side.
+    #[test]
+    fn the_net_that_players_get() {
+        let net = Net::read(include_bytes!("../textures.net")).unwrap();
+        let mut picture = Sheet::new(24, 16, 3);
+        (0..24 * 16).for_each(|i| picture.point_mut(i % 24, i / 24).copy_from_slice(&[0.5, 0.4, 0.3]));
+        let large = net.run(&picture, [true, true], 2);
+        assert_eq!((large.width, large.height), (96, 64));
+        for i in 0..96 * 64 {
+            for (is, was) in large.point(i % 96, i / 96).iter().zip([0.5, 0.4, 0.3]) {
+                assert!((is - was).abs() < 0.05, "{is} {was}");
+            }
+        }
+    }
+}
