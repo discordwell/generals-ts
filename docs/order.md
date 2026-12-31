@@ -89,6 +89,9 @@ With rule 4 all of these are 0 on both sides.
 |---|---|---|---|---|
 | ZH/GameLogic/Object/Locomotor.cpp:1279 | :1187 | `relAngle` in `moveTowardsPositionTreads` | the vehicle turns around a point that is not its centre and has its goal within 0.1 of that point | yes: with 0 it does not slow down for a turn |
 | ZH/GameLogic/Object/Update/StealthUpdate.cpp:614, 875 | :618, :875 | `stealthDelay`, `orderIdlesToAttack` | the rider decides about stealth and has no `StealthUpdate` | yes: when the vehicle may hide again |
+| ZH/GameLogic/Object/Update/AIUpdate/JetAIUpdate.cpp:556 | :558 | `pos` in `JetOrHeliTaxiState::onEnter` | the airfield is a plain `ParkingPlaceBehavior` with a `LandingDeckHeightOffset`, whose `calcBestParkingAssignment` only returns FALSE | yes: where the jet taxies to |
+| ZH/GameLogic/Object/Update/DockUpdate/RailedTransportDockUpdate.cpp:414 | :414 | `finalPos` in `doPushOutDocking` | the transport's model lacks the bone `DOCKWAITING07` | yes: the unloaded object goes to the transport's own place |
+| ZH/GameLogic/ScriptEngine/ScriptConditions.cpp:1056 | :1067 | `relationDescriber` in `evaluateEnemySighted` | the script asks for a relation other than 0, 1 or 2 | yes: what the condition answers |
 | ZH/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp:815 | :773 | `ppinfo.hangarInternal`, `hangarInternalOrient` | no parking place is free for a new aircraft | yes: its position |
 | ZH/GameLogic/Object/Update/AIUpdate/JetAIUpdate.cpp:875 | :873 | all of `ppinfo` | the airfield has given away the place of an aircraft that takes off | yes: its lift |
 | Core/GameLogic/Map/TerrainLogic.cpp:986 | :951 | `t` in `Bridge::getBridgeHeight` | the plane of the bridge is vertical | yes: a height |
@@ -124,6 +127,9 @@ In today's reference the allocators are real calls, so nothing is lost yet, but 
 
 The order is the same in each: the pathfinder's open list (a heap with a counter for a sorted list: lower cost first, equals first in first out; with `s_useFixedPathfinding` the higher cost so far goes before that), the objects in a cell of the partition manager (an array walked from its end for a list that grows at
 its head), objects by ID and weapons by name (a hash map for a search).
+
+One thing about the pathfinder's open list is not the same. When a search ends, `PathfindCell::releaseOpenList` gives the cells' infos back: in Electronic Arts' code by rising cost, in the reference as they lie in the array of its heap.
+So the next search gets other infos, with other old values in them, and in a few cases that changes `costSoFar` through an old parent. The port follows the reference here: `PathfindOpenList` has to keep the same array, not only the same order.
 
 ## How the list was made, and how to make it again
 
