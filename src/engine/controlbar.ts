@@ -31,7 +31,7 @@ import {
   Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType,
   type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames, TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList,
   type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED,
-  WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager,
+  WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_ON_MOUSE_DOWN, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager,
   type WinInstanceData, RTS,
 } from './all.ts'
 
@@ -69,6 +69,12 @@ const controlBarParentID = new StaticNameKey('ControlBar.wnd:ControlBarParent')
 const buttonPlaceBeaconID = new StaticNameKey('ControlBar.wnd:ButtonPlaceBeacon')
 const buttonIdleWorkerID = new StaticNameKey('ControlBar.wnd:ButtonIdleWorker')
 const buttonGeneralID = new StaticNameKey('ControlBar.wnd:ButtonGeneral')
+/**
+ * Repair: the bar is laid out anew when a building is finished, an upgrade is complete or a power is ready, and that lets go of the button that is just pressed, so that the click does nothing.
+ * In the windows of Zero Hour these buttons have a flag to act at once. The first game's have not.
+ */
+const onMouseDown = (): number => (RTS.GENERALS ? WIN_STATUS_ON_MOUSE_DOWN : 0)
+
 export const buildQueueIDs = Array.from({ length: MAX_BUILD_QUEUE_BUTTONS }, (_, i) => new StaticNameKey(format('ControlBar.wnd:ButtonQueue%02d', i + 1)))
 
 const progressBarExperienceID = new StaticNameKey('GeneralsExpPoints.wnd:ProgressBarExperience')
@@ -613,7 +619,7 @@ export class ControlBar extends SubsystemInterface {
         const id = NAMEKEY(format('ControlBar.wnd:ButtonCommand%02d', i + 1))
         this.m_commandWindows[i] = manager.winGetWindowFromId(parents[ContextParent.CP_COMMAND]!, id)
         // The C++ asks for its place and size too, and does nothing with them.
-        if (this.m_commandWindows[i]) this.m_commandWindows[i]!.winSetStatus(WIN_STATUS_USE_OVERLAY_STATES)
+        this.m_commandWindows[i]?.winSetStatus(WIN_STATUS_USE_OVERLAY_STATES | onMouseDown())
       }
 
       for (let i = 0; i < MAX_PURCHASE_SCIENCE_RANK_1; i++) {
@@ -1285,7 +1291,7 @@ export class ControlBar extends SubsystemInterface {
       this.m_specialPowerShortcutButtons[i] = button
       button?.winSetStatus(WIN_STATUS_USE_OVERLAY_STATES)
       // Oh god... this is a total hack for shortcut buttons to handle rendering text top left corner...
-      button?.winSetStatus(WIN_STATUS_SHORTCUT_BUTTON)
+      button?.winSetStatus(WIN_STATUS_SHORTCUT_BUTTON | onMouseDown())
 
       this.m_specialPowerShortcutButtonParents[i] = G.TheWindowManager!.winGetWindowFromId(this.m_specialPowerShortcutParent, NAMEKEY(format(parentName, i + 1)))
     }
