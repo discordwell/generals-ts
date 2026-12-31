@@ -268,7 +268,7 @@ export class WW3DAssetManager {
   Release_Unused_Textures(): void {
     const used = new Set<TextureClass | null>()
     const collect = (robj: RenderObjClass): void => {
-      if (robj instanceof MeshClass) for (const tex of robj.Get_Model().Textures) used.add(tex)
+      if (robj instanceof MeshClass) for (let i = 0; i < robj.Get_Material_Info().Texture_Count(); i++) used.add(robj.Get_Material_Info().Peek_Texture(i))
       for (let i = 0; i < robj.Get_Num_Sub_Objects(); i++) collect(robj.Get_Sub_Object(i)!)
     }
     for (const proto of this.Prototypes) if (proto instanceof PrimitivePrototypeClass) collect(proto.Proto)

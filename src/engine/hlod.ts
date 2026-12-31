@@ -20,7 +20,6 @@
 //
 // src/formats/w3d.ts reads the chunk of an HLodDefClass. Not here is what only the tools call: making a definition from an object, and writing it.
 
-import { HTreeClass, type Ref, untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_HLod, type SubObjectArray, type W3dHLod } from '../formats/w3d.ts'
 import { W3D_CHUNK_HLOD } from '../formats/w3d_file.ts'
@@ -28,7 +27,7 @@ import {
   AABoxClass, Animatable3DObjClass, MinMaxAABoxClass, OBBoxRenderObjClass, PredictiveLODOptimizerClass, PrototypeClass, PrototypeLoaderClass, RENDER_SHADOW, RenderObjClass,
   RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_HMODEL, RenderObjClass_CLASSID_NULL, RenderObjClass_CLASSID_OBBOX,
   RenderObjClass_CLASSID_PARTICLEEMITTER, Matrix3D, SphereClass, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
-  type AABoxIntersectionTestClass, type CameraClass, type DecalGeneratorClass, type HAnimClass, type HAnimComboClass, type HModelDefClass,
+  type AABoxIntersectionTestClass, type CameraClass, type HAnimClass, type HAnimComboClass, type HModelDefClass,
   type ProxyClass, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type SpecialRenderInfoClass,
   type Vector3,
 } from './all.ts'
@@ -64,19 +63,6 @@ export class HLodDefClass {
     return true
   }
   Get_Name(): string { return this.Name }
-
-  // Not translated yet.
-  LodCount: number = 0
-  glueEnforcer(): number { return untranslated('HLodDefClass::glueEnforcer') }
-  destroy(): void { return untranslated('HLodDefClass::~HLodDefClass') }
-  Save(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save') }
-  Initialize(src_lod: HLodClass): void { return untranslated('HLodDefClass::Initialize') }
-  Save_Header(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save_Header') }
-  Save_Lod_Array(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save_Lod_Array') }
-  Save_Aggregate_Array(csave: Ref<unknown>): unknown { return untranslated('HLodDefClass::Save_Aggregate_Array') }
-  Free(): void { return untranslated('HLodDefClass::Free') }
-  read_header(cload: Ref<unknown>): boolean { return untranslated('HLodDefClass::read_header') }
-  read_proxy_array(cload: Ref<unknown>): boolean { return untranslated('HLodDefClass::read_proxy_array') }
 }
 
 export class HLodPrototypeClass extends PrototypeClass {
@@ -90,9 +76,6 @@ export class HLodPrototypeClass extends PrototypeClass {
   Create(): RenderObjClass { return new HLodClass(this.Definition) }
   Get_Definition(): HLodDefClass { return this.Definition }
 
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: DeleteSelf, destroy.
-  glueEnforcer(): number { return untranslated('HLodPrototypeClass::glueEnforcer') }
 }
 
 export class HLodLoaderClass extends PrototypeLoaderClass {
@@ -685,24 +668,10 @@ export class HLodClass extends Animatable3DObjClass {
     this.Lod[lod]!.Nodes.push({ Model: robj, BoneIndex: boneindex })
   }
 
-  override Create_Decal(generator: DecalGeneratorClass): void {
-    for (const lod of this.Lod) for (const { Model } of lod.Nodes) Model.Create_Decal(generator)
-    for (const { Model } of this.AdditionalModels.Nodes) Model.Create_Decal(generator)
-  }
-  override Delete_Decal(decal_id: number): void {
-    for (const lod of this.Lod) for (const { Model } of lod.Nodes) Model.Delete_Decal(decal_id)
-    for (const { Model } of this.AdditionalModels.Nodes) Model.Delete_Decal(decal_id)
-  }
 
   /** Particle emitters hear of it too. */
   override Set_Hidden(onoff: boolean): void {
     for (const { Model } of this.AdditionalModels.Nodes) if (Model.Class_ID() === RenderObjClass_CLASSID_PARTICLEEMITTER) Model.Set_Hidden(onoff)
     super.Set_Hidden(onoff)
   }
-
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: Scale_float_float_float, Set_HTree.
-  LodCount: number = 0
-  glueEnforcer(): number { return untranslated('HLodClass::glueEnforcer') }
-  set_HLodClass(arg0: HLodClass): HLodClass { return untranslated('HLodClass::operator=(const HLodClass &)') }
 }

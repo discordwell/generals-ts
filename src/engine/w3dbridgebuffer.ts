@@ -335,7 +335,7 @@ export class W3DBridge {
       lightRay[lightIndex]!.Normalize()
     }
 
-    const uvs = pMesh.Peek_Model().Get_UV_Array_By_Index(0)
+    const uvs = pMesh.Peek_Model().Get_UV_Array_By_Index(0) ?? new Float32Array(2 * numVertex)
     const { f32: f, u32: u, offset: first } = destination_vb
     let curVb = (first >> 2) + curVertex * VERTEX
 

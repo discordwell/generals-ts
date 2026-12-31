@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: composite.cpp and composite.h.
 
 import { AABoxClass, MinMaxAABoxClass } from './aabox.ts'
-import type { AABoxIntersectionTestClass, DecalGeneratorClass, SceneClass } from './all.ts'
+import type { AABoxIntersectionTestClass, SceneClass } from './all.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
 import { RenderObjClass } from './rendobj.ts'
 import { SphereClass } from './sphere.ts'
@@ -81,12 +81,6 @@ export abstract class CompositeRenderObjClass extends RenderObjClass {
     return res
   }
 
-  override Create_Decal(generator: DecalGeneratorClass): void {
-    for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) this.Get_Sub_Object(i)!.Create_Decal(generator)
-  }
-  override Delete_Decal(decal_id: number): void {
-    for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) this.Get_Sub_Object(i)!.Delete_Decal(decal_id)
-  }
 
   override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { sphere.set(this.ObjSphere) }
   override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { box.set(this.ObjBox) }

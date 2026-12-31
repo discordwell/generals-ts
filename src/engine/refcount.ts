@@ -33,3 +33,10 @@ export abstract class RefCountClass {
   Delete_This(): void { this.destroy() }
   destroy(): void {}
 }
+
+/** `field = REF_PTR_SET(field, src)`: src gets one more reference, and what stood there before one less. REF_PTR_RELEASE is the same with null. */
+export function REF_PTR_SET<T extends RefCountClass>(dst: T | null, src: T | null): T | null {
+  src?.Add_Ref()
+  dst?.Release_Ref()
+  return src
+}

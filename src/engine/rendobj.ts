@@ -24,7 +24,7 @@
 import { toLower } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
-import type { AABoxIntersectionTestClass, CameraClass, DecalGeneratorClass, RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
+import type { AABoxIntersectionTestClass, CameraClass, RenderInfoClass, SceneClass, SpecialRenderInfoClass } from './all.ts'
 import {
   COLL_TYPE_ALL, RenderObjClass_AnimMode, RenderObjClass_BOUNDING_VOLUMES_VALID, RenderObjClass_CLASSID_UNKNOWN, RenderObjClass_COLL_TYPE_MASK, RenderObjClass_DEFAULT_BITS,
   RenderObjClass_IGNORE_LOD_COST, RenderObjClass_IS_ADDITIVE, RenderObjClass_IS_ALPHA, RenderObjClass_IS_FORCE_VISIBLE, RenderObjClass_IS_NOT_ANIMATION_HIDDEN, RenderObjClass_IS_NOT_HIDDEN,
@@ -292,10 +292,6 @@ export abstract class RenderObjClass implements MultiListObject {
     return 0
   }
   Get_Current_LOD(): RenderObjClass | null { return this }
-
-  // Decals
-  Create_Decal(_generator: DecalGeneratorClass): void {}
-  Delete_Decal(_decal_id: number): void {}
 
   // Attributes, Options, Properties, etc
   Get_Material_Info(): MaterialInfoClass | null { return null }
