@@ -11,6 +11,9 @@ export interface Skirmish {
   slots: string[]
   /** The slot of the person who recorded it, -1 for nobody. */
   local: number
+  cash?: number
+  /** Only one super weapon for each player. */
+  oneSuperweapon?: boolean
 }
 
 export const WATCHER = 'HWatcher,0,0,TT,-1,-2,-1,-1,1'
@@ -21,7 +24,7 @@ const order = (frame: number, type: number, player: number, ...rest: number[]): 
 
 export function recordingOf(s: Skirmish): Buffer {
   const slots = [...s.slots, ...new Array<string>(8 - s.slots.length).fill('X')]
-  const options = `US=1;M=07maps/${s.map};MC=0;MS=0;SD=${s.seed};C=100;SR=0;SC=10000;O=N;S=${slots.join(':')}:;`
+  const options = `US=1;M=07maps/${s.map};MC=0;MS=0;SD=${s.seed};C=100;SR=${s.oneSuperweapon ? 1 : 0};SC=${s.cash ?? 10000};O=N;S=${slots.join(':')}:;`
   return Buffer.concat([
     Buffer.from('GENREP', 'latin1'), int32(0, 0, s.end), Buffer.alloc(2 + 8), // times, frames, lost its step, left early, who lost the connection
     zeroEnded('Recording', 'utf16le'), Buffer.alloc(16), // the date

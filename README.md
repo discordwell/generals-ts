@@ -9,10 +9,10 @@ Computer players fight whole battles in the original C++ and in this port, and t
 <!-- node judge/battles.ts <results> --table writes from here -->
 | Battles | Number | The same to the end | Frames | Frames before a first difference |
 | --- | ---: | ---: | ---: | ---: |
-| Every side against every other, two players | 65 | 65 | 585,000 | 100 % |
-| Every map, as many players as it holds | 54 | 54 | 486,000 | 100 % |
-| To the end of the battle, two players | 8 | 8 | 320,000 | 100 % |
-| **All** | 127 | 127 | 1,391,000 | 100 % |
+| Every side against every other, two players | 78 | 78 | 702,000 | 100 % |
+| Every map, as many players as it holds | 64 | 64 | 576,000 | 100 % |
+| To the end of the battle, two players | 10 | 10 | 400,000 | 100 % |
+| **All** | 152 | 152 | 1,678,000 | 100 % |
 <!-- to here -->
 
 ## About

@@ -40,7 +40,7 @@ const GROUPS = {
   pairs: 'Every side against every other, two players',
   full: 'Every map, as many players as it holds',
   long: 'To the end of the battle, two players',
-  mixed: 'Mixed, two to eight players',
+  mixed: 'Any mixture, two to eight players, also with more or less money',
 }
 
 /** What a battle's number stands for: 78 pairs of sides, every map once with all its places taken, 12 long ones, and then any mixture. */
@@ -49,7 +49,7 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
   const small = maps.flatMap((m, i) => m.players === 2 ? [i] : [])
   const pairs = Array.from({ length: count }, (_, a) => Array.from({ length: count - a }, (_, b) => [a, a + b])).flat() as [number, number][]
   const level = (n: number): string => 'EMH'[n % 3]!
-  let group: keyof typeof GROUPS, mapNumber: number, sides: number[], levels: string, teams = false
+  let group: keyof typeof GROUPS, mapNumber: number, sides: number[], levels: string, teams = false, cash: number | undefined, oneSuperweapon: boolean | undefined
   if (number < pairs.length) {
     group = 'pairs'
     mapNumber = small[number % small.length]!
@@ -75,11 +75,13 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
     sides = Array.from({ length: 2 + hash[2]! % (Math.min(maps[mapNumber]!.players, 8) - 1) }, (_, i) => hash[3 + i]! % count)
     levels = sides.map((_, i) => level(hash[11]! + i * hash[12]!)).join('')
     teams = hash[13]! % 2 === 0
+    cash = [5000, 10000, 20000, 50000][hash[14]! % 4]
+    oneSuperweapon = hash[15]! % 2 === 0
   }
   const slots = sides.map((side, i) => `C${levels[i]},-1,${side + 2},-1,${teams && sides.length > 2 ? i % 2 : -1}`)
   // Eight computer players leave no place for somebody who watches.
   const watched = slots.length < 8
-  return { number, group, mapNumber, sides, levels, last, map: maps[mapNumber]!.name, seed: 1000 + number, end: last + 50, slots: watched ? [WATCHER, ...slots] : slots, local: watched ? 0 : -1 }
+  return { number, group, mapNumber, sides, levels, last, map: maps[mapNumber]!.name, seed: 1000 + number, end: last + 50, slots: watched ? [WATCHER, ...slots] : slots, local: watched ? 0 : -1, cash, oneSuperweapon }
 }
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
