@@ -11,6 +11,7 @@
 //   --peace           builds and trains, and leaves everybody to himself
 //   --visit           in the middle of each game: pause, options, save and load
 //   --drill           no battle but each way to select, order, look and cancel, one after the other
+//   --powers          no battle but every science and every special power of an army, for which the robot gets a rank and money for nothing
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, won, lost, score
@@ -30,7 +31,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' },
-    seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
+    seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
     shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -189,7 +190,9 @@ class Robot {
     if (!options.shots.split(',').includes(name)) return
     await this.ask(() => eyes.drawEvery(1), null)
     await this.wait(3)
-    await this.game.shot(join(options.out, `${this.name}-${name}.png`))
+    const taken = (this.did.get(`picture ${name}`) ?? 0) + 1
+    this.count(`picture ${name}`)
+    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && name === 'power' ? taken : ''}.png`))
     if (every > 1) await this.ask(every => eyes.drawEvery(every), every)
   }
 
@@ -553,13 +556,13 @@ class Robot {
   }
 
   /** Presses a button and gives the command the target that it asks for. */
-  private async aim(button: Button, now: Look): Promise<boolean> {
+  private async aim(button: Button, now: Look, goal?: Thing): Promise<boolean> {
     await this.use(button)
     const seen = await this.look()
     if (seen.pendingCommand === '' && seen.pendingPlace === '') return true
     const foe = this.nearestFoe(now, this.camp)
     const own = oneOf(now.mine)
-    const target = (dice() < 0.8 ? foe : own) ?? own
+    const target = goal ?? (dice() < 0.8 ? foe : own) ?? own
     if (target) {
       const at = await this.bring(target.x, target.y, target.z)
       if (at) {
@@ -1093,6 +1096,52 @@ class Robot {
     await this.leave('left')
   }
 
+  /** Every science and every special power. */
+  async unleash(army: number): Promise<void> {
+    await this.begin(army)
+    await this.ask(() => eyes.indulge(), null)
+    const start = await this.look()
+    const home = start.mine.find(({ role }) => role === 'center')!
+    this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + 200, y: home.y - 150 })
+    for (let tries = 0; tries < 40 && (await this.science(await this.look())); tries++);
+    await this.shot('sciences')
+    for (let tries = 0; tries < 500; tries++) {
+      const now = await this.look()
+      const has = (role: Role): boolean => now.mine.some(thing => thing.role === role && thing.isReady)
+      if (has('superweapon') && has('tech') && now.mine.filter(({ role }) => role === 'fighter').length > 6) break
+      if (!(await this.build(now)) && !(await this.train(now))) await this.wait(60)
+    }
+    const used = new Map<string, number>()
+    const where = await this.look()
+    this.say(`powers at the edge: ${where.buttons.filter(({ row }) => row === 'shortcut').map(({ power, command, isEnabled, isCharged }) => `${power || command}${isEnabled ? '' : ' disabled'}${isCharged ? '' : ' not ready'}`).join(', ')}`)
+    for (let round = 0; round < 60; round++) {
+      await this.ask(() => eyes.charge(), null)
+      await this.wait(3)
+      const now = await this.look()
+      if (!now.isInGame || now.hasWon || now.hasLost) break
+      const next = now.buttons.filter(({ row, isEnabled, isCharged, power }) => row === 'shortcut' && isEnabled && isCharged && (used.get(power) ?? 0) < 2).toSorted((a, b) => (used.get(a.power) ?? 0) - (used.get(b.power) ?? 0))[0]
+      if (next) {
+        used.set(next.power, (used.get(next.power) ?? 0) + 1)
+        await this.aim(next, now, this.nearestFoe(now, home))
+        await this.wait(150)
+        await this.shot('power')
+        await this.wait(150)
+        await this.checkTexts()
+        continue
+      }
+      if (!(await this.explore(now))) await this.wait(60)
+    }
+    this.say(`used: ${[...used].map(([power, times]) => `${times} ${power}`).join(', ')}`)
+    const end = await this.look()
+    const how = end.hasWon ? 'won' : end.hasLost ? 'lost' : 'left'
+    if (how === 'left') {
+      await this.openMenu()
+      await this.press('QuitMenu.wnd:ButtonExit', 10)
+      await this.press('QuitMessageBox.wnd:ButtonYes', 10)
+    }
+    await this.leave(how)
+  }
+
   /** Everything around the games, twice, so that what is left of the first is seen in the second. */
   async tour(army: number): Promise<void> {
     for (let round = 0; round < 2; round++) {
@@ -1211,6 +1260,7 @@ try {
   const results: string[] = []
   if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
   else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
+  else if (options.powers) for (const army of options.armies.split(',').map(Number)) await robot.unleash(army)
   else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
     const maps = options.map.split(',')
     await robot.begin(army, options.map === '' ? -1 : Number(maps[i % maps.length]))

@@ -475,6 +475,25 @@ export function makeEyes() {
       }
     },
 
+    /** The one thing that is no player's doing: the highest rank, points for all sciences, money, and special powers without a wait, to see everything in one game. */
+    indulge(): void {
+      const player = me()
+      player.setRankLevel(G.TheRankInfoStore!.getRankLevelCount())
+      player.addSciencePurchasePoints(40)
+      player.getMoney().deposit(200000, false)
+    },
+    charge(): void {
+      for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+        if (object.getControllingPlayer() !== me()) continue
+        for (const module of object.getBehaviorModules()) {
+          const power = module.getSpecialPower()
+          if (!power) continue
+          me().expressSpecialPowerReadyFrame(power.getSpecialPowerTemplate(), G.TheGameLogic!.getFrame())
+          power.setReadyFrame(G.TheGameLogic!.getFrame())
+        }
+      }
+    },
+
     /** Draws only every nth picture, for a robot that is in a hurry, and holds the game while the robot thinks. 1 draws all of them. */
     drawEvery(n: number): void {
       every = n
