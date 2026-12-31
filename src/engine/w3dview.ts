@@ -26,8 +26,8 @@ import {
   CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Coord2D, Coord3D, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
   type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, type LightClass_StandIn, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
-  ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
-  W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, untranslated,
+  ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
+  W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -961,7 +961,7 @@ export class W3DView extends View implements SubsystemInterface {
         const rinfo = new RenderInfoClass(camera)
         // Apply the camera and viewport (including depth range)
         camera.Apply()
-        untranslated('TheDX8MeshRenderer.Set_Camera')
+        TheDX8MeshRenderer.Set_Camera(rinfo.Camera)
         m_3DScene.renderSpecificDrawables(rinfo, 1, [followed] as never)
         WW3D.Flush(rinfo)
         rinfo.destroy()

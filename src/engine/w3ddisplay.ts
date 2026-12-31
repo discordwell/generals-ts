@@ -22,13 +22,13 @@
 // here. A run without a screen leaves these null, as the reference does with -headless: m_3DScene, m_lines, G.TheW3DShadowManager, G.TheProjectedShadowManager and
 // G.TheTerrainTracksRenderObjClassSystem.
 //
-// Left out: what only a debug build or its command line shows (W3DDebugDisplay, gatherDebugStats, drawDebugStats, drawFPSStats, drawFramerateBar, the counts of Debug_Statistics, dumpModelAssets,
+// Left out: what only a debug build or its command line shows (W3DDebugDisplay, gatherDebugStats, drawDebugStats, drawFPSStats, drawFramerateBar, dumpModelAssets,
 // dumpAssetUsage), the browser window of DX8WebBrowser, and Reset_D3D_Device, since a browser takes no device away when another window comes to the front.
 //
 // Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3.
 
 import {
-  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3DSURFACE_DESC, D3D_OK, DX8Wrapper, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor,
+  CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor,
   ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, type LightClass_StandIn, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
   RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
   type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
@@ -436,8 +436,7 @@ export class W3DDisplay extends Display {
 
   override getAverageFPS(): number { return this.m_averageFPS }
 
-  /** Only the statistics of a debug build ask for it. */
-  override getLastFrameDrawCalls(): number { return 0 }
+  override getLastFrameDrawCalls(): number { return Debug_Statistics.Get_Draw_Calls() }
 
   /** Draw the entire W3D Display */
   override draw(): void {
@@ -474,6 +473,8 @@ export class W3DDisplay extends Display {
       F.syncTime = (F.syncTime + W3DViewFile.TheW3DFrameLengthInMsec) >>> 0
       return
     }
+
+    Debug_Statistics.Begin_Statistics() // reset all counters (polygons, vertices, etc) before drawing
 
     // update state of all the terrain tracks (fade, remove, etc.)
     if (!TheGlobalData.m_loadScreenRender) {
@@ -523,6 +524,8 @@ export class W3DDisplay extends Display {
         if (G.TheW3DProjectedShadowManager) G.TheW3DProjectedShadowManager.updateRenderTargetTextures()
       }
 
+      Debug_Statistics.End_Statistics() // record number of polygons rendered in RenderTargetTextures.
+
       // start render block
       if (TheGameLogic.getFrame() % 30 === 1 || !(!TheGameLogic.isGamePaused() && TheGlobalData.m_TiVOFastMode && TheGameLogic.isInReplayGame())) this.renderFrame(now)
 
@@ -544,6 +547,9 @@ export class W3DDisplay extends Display {
       WW3D.End_Render()
       return
     }
+
+    // add the number of verts/polygons drawn before the main scene
+    if (Debug_Statistics.Get_DX8_Polygons() || Debug_Statistics.Get_DX8_Vertices()) Debug_Statistics.Record_DX8_Polys_And_Vertices(Debug_Statistics.Get_DX8_Polygons(), Debug_Statistics.Get_DX8_Vertices())
 
     // draw all views of the world
     this.drawViews()
@@ -1122,13 +1128,13 @@ export class W3DDisplay extends Display {
       pathname = G.TheWritableGlobalData!.getPath_UserData() + leafname
     } while (G.TheFileSystem!.doesFileExist(pathname))
 
-    // Lock front buffer and copy
+    // Lock front buffer and copy. The picture is all of the screen.
     const fb = DX8Wrapper._Get_DX8_Front_Buffer()
-    const desc = new D3DSURFACE_DESC()
-    fb.GetDesc(desc)
     const lrect = new D3DLOCKED_RECT()
-    fb.LockRect(lrect, null, D3DLOCK_READONLY)
-    const file = createBMPFile(lrect, desc.Width, desc.Height)
+    const width = this.getWidth()
+    const height = this.getHeight()
+    fb.LockRect(lrect, { left: 0, top: 0, right: width, bottom: height }, D3DLOCK_READONLY)
+    const file = createBMPFile(lrect, width, height)
     fb.UnlockRect()
     fb.Release()
 
@@ -1148,7 +1154,7 @@ export class W3DDisplay extends Display {
 
   /** Preload using the W3D asset manager the texture referenced by the string parameter */
   override preloadTextureAssets(texture: string): void {
-    W3DDisplay.m_assetManager?.Get_Texture(texture)
+    W3DDisplay.m_assetManager?.Get_Texture(texture)?.Release_Ref() // release reference
   }
 
   override doSmartAssetPurgeAndPreload(usageFileName: string | null): void {
