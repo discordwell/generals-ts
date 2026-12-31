@@ -824,14 +824,10 @@ export function GadgetListBoxSystem(window: GameWindow, msg: number, mData1: Win
           for (;;) {
             // If off bottom of screen, scroll and try again.
             // we use -1 because insertPos was increased in addEntry
-            if (row === -1) {
-              if (list.listData![list.insertPos - 1]!.listHeight >= list.displayPos + list.displayHeight) adjustDisplay(window, 1, true)
-              else break
-            } else {
-              // After a full list has lost its first row, the C++ reads one row behind the last here. Nobody has set that: 0.
-              if ((list.listData![row]?.listHeight ?? 0) >= list.displayPos + list.displayHeight) adjustDisplay(window, 1, true)
-              else break
-            }
+            const last = row === -1 ? list.insertPos - 1 : row
+            // The C++ reads one row behind the last after a full list has lost its first row, and one in front of the first when an empty list refused the entry. Nobody has set these: 0.
+            if ((list.listData![last]?.listHeight ?? 0) >= list.displayPos + list.displayHeight) adjustDisplay(window, 1, true)
+            else break
           }
         }
 
