@@ -21,7 +21,7 @@
 // Left out: the settings of the floating point unit (setFPMode), since every float is rounded by hand; the copy protection of frame 1024, as in the reference;
 // GameSpy; Sleep, since JavaScript cannot wait; validateSleepyUpdate, which is empty in a release build; and inCRCGen, which only the CRC's log reads.
 
-import { AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList, Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions, G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameMessage, GameMessage_Type, GameSlot, GameSpyLoadScreen, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, HideControlBar, INI, INILoadType, KEYNAME, KindOfType, LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RecorderFile, RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen, SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer, XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString, untranslated } from './all.ts'
+import { AllowPlayerRelationship, AudioAffect, BridgeTowerType, BuildableStatus, CRC_CACHED, CRC_RECALC, CachedFileInputStream, ChallengeLoadScreen, Clock, CommandButton, CommandList, Coord3D, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DataChunkInput, Dict, Drawable, DrawableStatus, FLAG_BRIDGE_FLAGS, FLAG_DRAWS_IN_MIRROR, FLAG_ROAD_FLAGS, FindPositionOptions, G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch, GameMessage_Type, GameSlot, GameSpyLoadScreen, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, HideControlBar, INI, INILoadType, KEYNAME, KindOfType, LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RecorderFile, RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen, SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer, XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, ref, refTo, translate_UnicodeString } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -396,6 +396,7 @@ const controlBarOverrideName = (commandSetName: string, slot: number): string =>
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /** The implementation of GameLogic. closeWindows, clearGameData, prepareNewGame and logicMessageDispatcher stand in GameLogicDispatch.cpp. */
+export interface GameLogic extends GameLogic_Dispatch {}
 export class GameLogic extends SubsystemInterface implements Snapshot {
   /**
    * overrides to thing template buildable status. doesn't really belong here,
@@ -2673,11 +2674,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     if (id > ObjectID.INVALID_ID && id < this.m_objVector.length) return this.m_objVector[id]!
     return null
   }
-
-  prepareNewGame(gameMode: number, diff: GameDifficulty, rankPoints: number): void { return untranslated('GameLogic::prepareNewGame') }
-  logicMessageDispatcher(msg: GameMessage | null, userData: void | null): void { return untranslated('GameLogic::logicMessageDispatcher') }
-  clearGameData(showScoreScreen?: boolean): void { return untranslated('GameLogic::clearGameData') }
-  closeWindows(): void { return untranslated('GameLogic::closeWindows') }
 }
 
 export class GameLogic_ObjectTOCEntry {
