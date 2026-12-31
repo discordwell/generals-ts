@@ -79,10 +79,10 @@ export class ProneUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  goProne(damageInfo: DamageInfo): void {
+  goProne(damageInfo: DamageInfo | null): void {
     // add to the prone time
     const wasProne = this.m_proneFrames > 0
-    const damageTaken = toInt(damageInfo.out.m_actualDamageDealt)
+    const damageTaken = toInt(damageInfo!.out.m_actualDamageDealt)
     this.m_proneFrames = toInt(fround(fround(this.m_proneFrames) + fround(fround(damageTaken) * this.getProneUpdateModuleData().m_damageToFramesRatio)))
 
     if (!wasProne && this.m_proneFrames > 0) this.startProneEffects()
