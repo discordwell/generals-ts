@@ -44,6 +44,10 @@ declare const times: Times
 
 export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'>> {
   browser?: 'chromium' | 'firefox' | 'webkit'
+  /** Chromium alone: more pictures than the screen shows. With `fast` the game then goes as fast as the machine. */
+  isUnlimited?: boolean
+  /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
+  isByHand?: boolean
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
 }
@@ -72,9 +76,12 @@ export interface Game {
   state(): Promise<string>
   windows(): Promise<WindowPlace[]>
   times(): Promise<string>
+  /** Megabytes of the worker behind a garbage collection: objects, and the buffers of typed arrays. Chromium alone. */
+  memory(): Promise<{ objects: number; buffers: number } | null>
   shot(file: string): Promise<void>
   /** Asks the worker, and throws if the engine stops meanwhile. */
-  ask<T>(question: () => T): Promise<T>
+  ask<T>(question: () => T | Promise<T>): Promise<T>
+  ask<T, A>(question: (argument: A) => T | Promise<T>, argument: A): Promise<T>
   /** Throws what stopped the engine, if something did. */
   check(): Promise<void>
   close(): Promise<void>
@@ -147,10 +154,10 @@ function describeTimes(): string {
   ].join('\n')
 }
 
-export async function openGame(games: string, { browser = 'chromium', onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
   const { address, server } = await serve(0, browser === 'chromium' ? resolve(games) : null)
   const launched = await { chromium, firefox, webkit }[browser].launch({
-    chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] },
+    chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},
@@ -161,13 +168,14 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
   page.on('pageerror', error => onMessage(String(error)))
   const begun = page.waitForEvent('worker')
   const start: Partial<Start> = { ...more, width, height }
-  if (browser === 'chromium') await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
+  if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}`)
   else {
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
     await page.goto(address)
     await page.locator('#folder').setInputFiles(resolve(games))
     await page.locator('#play:enabled').waitFor({ timeout: 120_000 })
-    await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(JSON.parse(more) as Partial<Start>), JSON.stringify(start))
+    if (isByHand) await page.locator('#play').click()
+    else await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(JSON.parse(more) as Partial<Start>), JSON.stringify(start))
   }
   const worker = await begun
 
@@ -180,9 +188,9 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
   // Firefox crashes when its debugger asks the worker something while that reads a file. So there the page asks, and the answer comes between two frames.
   const evaluate = <T>(code: string): Promise<T> =>
     browser === 'chromium' ? worker.evaluate(code) : page.evaluate(code => (window as unknown as { ask(code: string): Promise<T> }).ask(code), code)
-  const ask = async <T>(question: () => T): Promise<T> => {
+  const ask = async <T, A>(question: (argument: A) => T | Promise<T>, argument?: A): Promise<T> => {
     let isAnswered = false
-    const answer = evaluate<T>(`(${question})()`).catch(async (error: unknown) => {
+    const answer = evaluate<T>(`(${question})(${JSON.stringify(argument) ?? ''})`).catch(async (error: unknown) => {
       await check() // The page has taken the worker away.
       throw error
     }).finally(() => void (isAnswered = true))
@@ -195,9 +203,29 @@ export async function openGame(games: string, { browser = 'chromium', onMessage 
     })()
     return (await Promise.race([answer, isStopped])) as T
   }
+  const memory = async (): Promise<{ objects: number; buffers: number } | null> => {
+    if (browser !== 'chromium') return null
+    const session = await context.newCDPSession(page)
+    // The worker is a target of its own, which Playwright's session reaches only by letters.
+    const attached = new Promise<string>(resolve => session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => targetInfo.type === 'worker' && resolve(sessionId)))
+    await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: false })
+    const sessionId = await attached
+    const letter = (id: number, method: string): Promise<Record<string, number>> =>
+      new Promise(resolve => {
+        session.on('Target.receivedMessageFromTarget', ({ message }) => {
+          const answer = JSON.parse(message)
+          if (answer.id === id) resolve(answer.result)
+        })
+        void session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method }) })
+      })
+    await letter(1, 'HeapProfiler.collectGarbage')
+    const { usedSize = 0, backingStorageSize = 0 } = await letter(2, 'Runtime.getHeapUsage')
+    await session.detach()
+    return { objects: Math.round(usedSize / 1e6), buffers: Math.round(backingStorageSize / 1e6) }
+  }
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
-    page, worker, evaluate, frame, check, ask,
+    page, worker, evaluate, frame, check, ask, memory,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },
@@ -236,7 +264,7 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'sleep': return sleep(x * 1000)
     case 'shot': return game.shot(join(out, `${rest}.png`))
     case 'state': return console.log(await game.state())
-    case 'times': return console.log(await game.times())
+    case 'times': return console.log(`${await game.times()}\nmegabytes of the worker: ${JSON.stringify(await game.memory())}`)
     case 'click': return press('left')
     case 'rclick': return press('right')
     case 'dclick': return press('left', 2)

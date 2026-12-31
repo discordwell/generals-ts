@@ -1,0 +1,411 @@
+// What the robot of tools/robot.ts sees of the game. makeEyes() runs in the worker, where the engine is: it reads and changes nothing.
+
+type EngineType = typeof import('../src/engine/all.ts')
+type Window = import('../src/engine/all.ts').GameWindow
+type Template = import('../src/engine/all.ts').ThingTemplate
+type GameObject = import('../src/engine/all.ts').Object
+type Command = import('../src/engine/all.ts').CommandButton
+/** What the worker of a served page has in its global object. */
+declare const Engine: EngineType
+
+export type Role =
+  | 'center' | 'fake' | 'power' | 'supply' | 'barracks' | 'factory' | 'airfield' | 'superweapon' | 'tech' | 'money' | 'defense' | 'building' | 'dozer' | 'harvester' | 'aircraft' | 'fighter' | 'other'
+
+export interface Thing {
+  id: number
+  name: string
+  role: Role
+  x: number
+  y: number
+  z: number
+  isBuilding: boolean
+  isReady: boolean
+  isIdle: boolean
+  isInside: boolean
+  isSelectable: boolean
+  isSelected: boolean
+  isStealthed: boolean
+  health: number
+  /** What it makes at this moment. */
+  queue: number
+  hasRallyPoint: boolean
+}
+
+export interface Button {
+  /** The name of the window. */
+  window: string
+  row: 'bar' | 'shortcut' | 'science'
+  command: string
+  options: number
+  thing: string
+  role: Role
+  cost: number
+  upgrade: string
+  power: string
+  x: number
+  y: number
+  isEnabled: boolean
+  /** Is the clock on it at its end? */
+  isCharged: boolean
+}
+
+export interface Look {
+  frame: number
+  isInGame: boolean
+  isShell: boolean
+  isPaused: boolean
+  isLoading: boolean
+  hasWon: boolean
+  hasLost: boolean
+  money: number
+  power: number
+  rank: number
+  sciencePoints: number
+  hasRadar: boolean
+  hasIdleWorker: boolean
+  camera: { x: number; y: number }
+  /** What waits for a place, and which command for a target. */
+  pendingPlace: string
+  pendingCommand: string
+  mine: Thing[]
+  enemies: Thing[]
+  buttons: Button[]
+}
+
+export function makeEyes() {
+  const { G, KindOfType: K, GUICommandType, KeyDefType, GameMessage_Type, Relationship, ObjectStatusTypes, Coord3D, ICoord2D, LegalBuildCode, BuildAssistant_LocalLegalToBuildOptions: L, ref, GadgetButtonGetData, MAX_COMMANDS_PER_SET } = Engine
+  const commandNames = new Map<number, string>(Object.entries(GUICommandType).map(([name, value]) => [value, name.replace(/^GUI_?COMMAND(MODE)?_/, '')]))
+  const keyNames = new Map<number, string>(Object.entries(KeyDefType).map(([name, value]) => [value, name.slice(4)]))
+  const me = () => G.ThePlayerList!.getLocalPlayer()!
+
+  const roles = new Map<string, Role>()
+  function roleOf(template: Template | null): Role {
+    if (template === null) return 'other'
+    const known = roles.get(template.getName())
+    if (known) return known
+    const is = (...kinds: number[]): boolean => kinds.some(kind => template.isKindOf(kind as 0))
+    const role: Role =
+      is(K.KINDOF_PROJECTILE, K.KINDOF_MINE, K.KINDOF_DRAWABLE_ONLY) ? 'other' :
+      is(K.KINDOF_COMMANDCENTER) ? 'center' :
+      is(K.KINDOF_FS_FAKE) ? 'fake' :
+      is(K.KINDOF_FS_POWER) ? 'power' :
+      is(K.KINDOF_FS_SUPPLY_CENTER) ? 'supply' :
+      is(K.KINDOF_FS_BARRACKS) ? 'barracks' :
+      is(K.KINDOF_FS_WARFACTORY) ? 'factory' :
+      is(K.KINDOF_FS_AIRFIELD) ? 'airfield' :
+      is(K.KINDOF_FS_SUPERWEAPON) ? 'superweapon' :
+      is(K.KINDOF_FS_STRATEGY_CENTER, K.KINDOF_FS_ADVANCED_TECH) ? 'tech' :
+      is(K.KINDOF_FS_SUPPLY_DROPZONE, K.KINDOF_FS_BLACK_MARKET, K.KINDOF_FS_INTERNET_CENTER) ? 'money' :
+      is(K.KINDOF_FS_BASE_DEFENSE) ? 'defense' :
+      is(K.KINDOF_STRUCTURE) ? 'building' :
+      is(K.KINDOF_DOZER) ? 'dozer' :
+      is(K.KINDOF_HARVESTER) ? 'harvester' :
+      is(K.KINDOF_AIRCRAFT) ? 'aircraft' :
+      is(K.KINDOF_CAN_ATTACK, K.KINDOF_SPAWNS_ARE_THE_WEAPONS) && is(K.KINDOF_INFANTRY, K.KINDOF_VEHICLE) ? 'fighter' : 'other'
+    roles.set(template.getName(), role)
+    return role
+  }
+
+  const isShown = (window: Window | null): boolean => {
+    for (let at = window; at; at = at.winGetParent()) if (at.winIsHidden()) return false
+    return window !== null
+  }
+  function middleOf(window: Window): { x: number; y: number; width: number; height: number } {
+    const [x, y, width, height] = [ref(0), ref(0), ref(0), ref(0)]
+    window.winGetScreenPosition(x, y)
+    window.winGetSize(width, height)
+    return { x: Math.round(x.value + width.value / 2), y: Math.round(y.value + height.value / 2), width: width.value, height: height.value }
+  }
+
+  function thingOf(object: GameObject): Thing {
+    const at = object.getPosition()!
+    const ai = object.getAIUpdateInterface()
+    const production = object.getProductionUpdateInterface()
+    const drawable = object.getDrawable()
+    const body = object.getBodyModule()
+    return {
+      id: object.getID(), name: object.getTemplate()!.getName(), role: roleOf(object.getTemplate()), x: at.x, y: at.y, z: at.z,
+      isBuilding: object.isKindOf(K.KINDOF_STRUCTURE),
+      isReady: !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) && !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD),
+      isIdle: ai === null || ai.isIdle(), isInside: object.getContainedBy() !== null,
+      isSelectable: object.isSelectable(), isSelected: drawable !== null && drawable.isSelected(),
+      isStealthed: object.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED),
+      health: body ? body.getHealth() / Math.max(1, body.getMaxHealth()) : 0,
+      queue: production ? production.getProductionCount() : 0,
+      hasRallyPoint: (object.getObjectExitInterface()?.getRallyPoint() ?? null) !== null,
+    }
+  }
+
+  function buttonOf(window: Window | null | undefined, row: Button['row']): Button | null {
+    if (!window || !isShown(window)) return null
+    const command = GadgetButtonGetData(window) as Command | null
+    if (!command || typeof command !== 'object' || !('getCommandType' in command)) return null
+    const thing = command.getThingTemplate()
+    const { x, y } = middleOf(window)
+    return {
+      window: window.winGetInstanceData()!.m_decoratedNameString, row, command: commandNames.get(command.getCommandType()) ?? '', options: command.getOptions(),
+      thing: thing?.getName() ?? '', role: roleOf(thing), cost: thing?.calcCostToBuild(me()) ?? 0, upgrade: command.getUpgradeTemplate()?.getUpgradeName() ?? '', power: command.getSpecialPowerTemplate()?.getName() ?? '', x, y,
+      isEnabled: window.winGetEnabled(), isCharged: (window.winGetStatus() & Engine.WIN_STATUS_NOT_READY) === 0,
+    }
+  }
+
+  const isRadarOn = (): boolean => G.TheRadar!.isRadarForced() || (!G.TheRadar!.isRadarHidden() && me().hasRadar())
+
+  /** Where a place in the world is in the picture. `isFree` says that no window lies over it. */
+  function project(x: number, y: number, z: number | null = null): { x: number; y: number; isInside: boolean; isFree: boolean } {
+    const at = new Coord3D(x, y, z ?? G.TheTerrainLogic!.getGroundHeight(x, y))
+    const screen = new ICoord2D()
+    const isInside = G.TheTacticalView!.worldToScreen(at, screen)
+    return { x: screen.x, y: screen.y, isInside, isFree: isInside && windowAt(screen.x, screen.y) === '' }
+  }
+
+  /** The window that takes a click at this pixel, as GameWindowManager::winProcessMouseEvent finds it. */
+  function windowAt(x: number, y: number): string {
+    const manager = G.TheWindowManager!
+    const { WIN_STATUS_ABOVE: above, WIN_STATUS_BELOW: below, WIN_STATUS_NO_INPUT: noInput, WIN_STATUS_ENABLED: enabled } = Engine
+    let found: Window | null = manager.m_modalHead?.window?.winPointInChild(x, y) ?? null
+    for (const layer of [above, 0, below]) {
+      for (let window = manager.winGetWindowList(); window && !found; window = window.winGetNext()) {
+        const { lo, hi } = window.m_region
+        if ((window.winGetStatus() & (above | below)) !== layer || window.winIsHidden() || x < lo.x || x > hi.x || y < lo.y || y > hi.y) continue
+        if ((window.winGetStatus() & enabled) !== 0) found = window.winPointInChild(x, y)
+      }
+    }
+    if (found === null || (found.winGetStatus() & noInput) !== 0) return ''
+    return found.winGetInstanceData()!.m_decoratedNameString || '(no name)'
+  }
+
+  /** Pictures since the robot is here, also while the game is paused. */
+  let rounds = 0
+  let every = 1
+  let isHeld = false
+  const display = G.TheDisplay!
+  const draw = display.DRAW
+  display.DRAW = () => {
+    G.TheWritableGlobalData!.m_disableRender = ++rounds % every !== 0
+    if (every > 1) G.TheWritableGlobalData!.m_useFpsLimit = false
+    draw.call(display)
+  }
+
+  const eyes = {
+    look(): Look {
+      const logic = G.TheGameLogic!
+      const isInGame = logic.isInGame()
+      const place = new Coord3D()
+      if (isInGame) G.TheTacticalView!.getPosition(place)
+      const seen: Look = {
+        frame: logic.getFrame(), isInGame, isShell: logic.isInShellGame(), isPaused: logic.isGamePaused(), isLoading: logic.isLoadingMap?.() ?? false, hasWon: isInGame && (G.TheVictoryConditions?.isLocalAlliedVictory() ?? false), hasLost: isInGame && (G.TheVictoryConditions?.isLocalDefeat() ?? false),
+        money: 0, power: 0, rank: 0, sciencePoints: 0, hasRadar: false, hasIdleWorker: false, camera: { x: place.x, y: place.y },
+        pendingPlace: G.TheInGameUI!.getPendingPlaceType()?.getName() ?? '', pendingCommand: commandNames.get(G.TheInGameUI!.getGUICommand()?.getCommandType() ?? -1) ?? '', mine: [], enemies: [], buttons: [],
+      }
+      const player = G.ThePlayerList!.getLocalPlayer()
+      if (!isInGame || !player) return seen
+      Object.assign(seen, {
+        money: player.getMoney().countMoney(), power: player.getEnergy().getProduction() - player.getEnergy().getConsumption(), rank: player.getRankLevel(), sciencePoints: player.getSciencePurchasePoints(), hasRadar: isRadarOn(),
+        hasIdleWorker: eyes.window('ControlBar.wnd:ButtonIdleWorker')?.isEnabled ?? false,
+      })
+      for (let object = logic.getFirstObject(); object; object = object.getNextObject()) {
+        if (object.isEffectivelyDead() || roleOf(object.getTemplate()) === 'other') continue
+        if (object.getControllingPlayer() === player) seen.mine.push(thingOf(object))
+        else if (object.getTeam() && player.getRelationship(object.getTeam()) === Relationship.ENEMIES) seen.enemies.push(thingOf(object))
+      }
+      const bar = G.TheControlBar!
+      const add = (windows: readonly (Window | null)[], row: Button['row']): void => {
+        for (const window of windows) {
+          const button = buttonOf(window, row)
+          if (button) seen.buttons.push(button)
+        }
+      }
+      add(bar.m_commandWindows.slice(0, MAX_COMMANDS_PER_SET), 'bar')
+      add(bar.m_specialPowerShortcutButtons, 'shortcut')
+      for (const list of [bar.m_sciencePurchaseWindowsRank1, bar.m_sciencePurchaseWindowsRank3, bar.m_sciencePurchaseWindowsRank8]) add(list, 'science')
+      return seen
+    },
+
+    /** A window by its name, or by its name without the file. null if it cannot be seen. */
+    window(name: string): { x: number; y: number; width: number; height: number; isEnabled: boolean; text: string } | null {
+      const find = (first: Window | null): Window | null => {
+        for (let window = first; window; window = window.winGetNext()) {
+          if (window.winIsHidden()) continue
+          const own = window.winGetInstanceData()!.m_decoratedNameString
+          if (own === name || own.endsWith(`:${name}`)) return window
+          const inside = find(window.winGetChild())
+          if (inside) return inside
+        }
+        return null
+      }
+      const window = find(G.TheWindowManager!.winGetWindowList())
+      return window && { ...middleOf(window), isEnabled: window.winGetEnabled(), text: window.winGetText() }
+    },
+
+    /** The files of the layouts that can be seen, each once. */
+    layouts(): string[] {
+      const names = new Set<string>()
+      for (let window = G.TheWindowManager!.winGetWindowList(); window; window = window.winGetNext()) {
+        if (!window.winIsHidden()) names.add(window.winGetInstanceData()!.m_decoratedNameString.split(':')[0]!)
+      }
+      return [...names].sort()
+    },
+
+    /** The texts of all windows that a player would call broken. */
+    brokenTexts(): string[] {
+      const broken: string[] = []
+      const walk = (first: Window | null): void => {
+        for (let window = first; window; window = window.winGetNext()) {
+          if (window.winIsHidden()) continue
+          const text = `${window.winGetText()} ${window.winGetInstanceData()!.getTooltipText()}`
+          if (/MISSING|undefined|NaN|\[object|%[a-z]|null/.test(text)) broken.push(`${window.winGetInstanceData()!.m_decoratedNameString}: ${text}`)
+          walk(window.winGetChild())
+        }
+      }
+      walk(G.TheWindowManager!.winGetWindowList())
+      return broken
+    },
+
+    /** The rows of a list box, or of the list that a combo box has dropped, with the pixel of each. `x` is 0 for a row that has to be scrolled to. */
+    rows(name: string): { text: string; x: number; y: number }[] {
+      const window = G.TheWindowManager!.winGetWindowFromId(null, Engine.NAMEKEY(name))
+      if (!window) return []
+      const combo = window.winGetInputFunc() === Engine.GadgetComboBoxInput
+      const box = combo ? (window.winGetUserData() as import('../src/engine/all.ts')._ComboBoxData).listBox! : window
+      const data = box.winGetUserData() as import('../src/engine/all.ts')._ListboxData
+      const { x, y, height } = middleOf(box)
+      const rows: { text: string; x: number; y: number }[] = []
+      let top = 0
+      for (let i = 0; i < data.endPos; i++) {
+        const bottom = data.listData![i]!.listHeight // of all rows up to this one
+        const middle = (top + bottom) / 2 - data.displayPos
+        const isThere = isShown(box) && middle > 0 && middle < data.displayHeight
+        rows.push({ text: Engine.GadgetListBoxGetText(box, i, data.columns > 1 ? 1 : 0) || Engine.GadgetListBoxGetText(box, i, 0), x: isThere ? x - 10 : 0, y: Math.round(y - height / 2 + (height - data.displayHeight) + middle) })
+        top = bottom
+      }
+      return rows
+    },
+
+    project,
+    windowAt,
+
+    /** The pixel of the radar that shows this place, or null if there is no radar. */
+    onRadar(x: number, y: number): { x: number; y: number } | null {
+      const radar = G.TheRadar!
+      const window = radar.m_radarWindow
+      if (!window || !isShown(window) || !isRadarOn()) return null
+      const { x: middleX, y: middleY, width, height } = middleOf(window)
+      const upperLeft = new ICoord2D(), lowerRight = new ICoord2D()
+      radar.findDrawPositions(0, 0, width, height, upperLeft, lowerRight)
+      const { lo, hi } = radar.m_mapExtent
+      const at = (value: number, from: number, to: number): number => Math.min(0.99, Math.max(0.01, (value - from) / (to - from)))
+      return {
+        x: Math.round(middleX - width / 2 + upperLeft.x + at(x, lo.x, hi.x) * (lowerRight.x - upperLeft.x)),
+        y: Math.round(middleY - height / 2 + upperLeft.y + (1 - at(y, lo.y, hi.y)) * (lowerRight.y - upperLeft.y)),
+      }
+    },
+
+    /** A place for a building that is allowed, as near to `x`, `y` as can be, with room to drive around it. */
+    site(builder: number, thing: string, x: number, y: number): { x: number; y: number } | null {
+      const object = G.TheGameLogic!.findObjectByID(builder as 0)
+      const template = G.TheThingFactory!.findTemplate(thing)
+      if (!object || !template) return null
+      const size = template.getTemplateGeometryInfo().getBoundingCircleRadius()
+      const others: { x: number; y: number; size: number }[] = []
+      for (let other = G.TheGameLogic!.getFirstObject(); other; other = other.getNextObject()) {
+        if (other.isKindOf(K.KINDOF_STRUCTURE)) others.push({ x: other.getPosition()!.x, y: other.getPosition()!.y, size: other.getGeometryInfo().getBoundingCircleRadius() })
+      }
+      const at = new Coord3D()
+      let found: { x: number; y: number } | null = null
+      for (let radius = 0; radius < 900 && !found; radius += 30) {
+        const steps = Math.max(1, Math.round((radius * 2 * Math.PI) / 60))
+        for (let step = 0; step < steps && !found; step++) {
+          at.x = x + radius * Math.cos((step * 2 * Math.PI) / steps)
+          at.y = y + radius * Math.sin((step * 2 * Math.PI) / steps)
+          at.z = G.TheTerrainLogic!.getGroundHeight(at.x, at.y)
+          if (others.some(other => Math.hypot(other.x - at.x, other.y - at.y) < size + other.size + 25)) continue
+          const legal = G.TheBuildAssistant!.isLocationLegalToBuild(at, template, template.getPlacementViewAngle(), L.USE_QUICK_PATHFIND | L.TERRAIN_RESTRICTIONS | L.CLEAR_PATH | L.NO_OBJECT_OVERLAP | L.SHROUD_REVEALED | L.IGNORE_STEALTHED, object, null)
+          if (legal === LegalBuildCode.LBC_OK) found = { x: at.x, y: at.y }
+        }
+      }
+      G.TheTerrainVisual!.removeAllBibs()
+      return found
+    },
+
+    /** Where supplies lie, the nearest to `x`, `y` first. */
+    supplies(x: number, y: number): { x: number; y: number }[] {
+      const places: { x: number; y: number }[] = []
+      for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+        if (object.isKindOf(K.KINDOF_SUPPLY_SOURCE) && object.isKindOf(K.KINDOF_STRUCTURE)) places.push({ x: object.getPosition()!.x, y: object.getPosition()!.y })
+      }
+      return places.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
+    },
+
+    /** The key for a command, as the player's own list of keys has it, in Playwright's words. */
+    key(message: keyof typeof GameMessage_Type): string | null {
+      for (let map = G.TheMetaMap!.getFirstMetaMapRec(); map; map = map.m_next) {
+        if (map.m_meta !== GameMessage_Type[message]) continue
+        const name = keyNames.get(map.m_key) ?? ''
+        const others: Record<string, string> = { ESC: 'Escape', SPACE: 'Space', TAB: 'Tab', ENTER: 'Enter', DEL: 'Delete', INS: 'Insert', HOME: 'Home', END: 'End', BACKSPACE: 'Backspace', COMMA: 'Comma', PERIOD: 'Period', UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight' }
+        const code = /^[A-Z]$/.test(name) ? `Key${name}` : /^[0-9]$/.test(name) ? `Digit${name}` : /^F[0-9]+$/.test(name) ? name : /^KP[0-9]$/.test(name) ? `Numpad${name[2]}` : others[name]
+        if (!code) continue
+        return `${map.m_modState & 4 ? 'Control+' : ''}${map.m_modState & 16 ? 'Shift+' : ''}${map.m_modState & 64 ? 'Alt+' : ''}${code}`
+      }
+      return null
+    },
+
+    /**
+     * Resolves when there have been so many pictures more and so many milliseconds have passed, or when the condition holds.
+     * A game that is held goes on only meanwhile, so that a robot on a busy machine gives as many orders in a minute of the game as on an idle one.
+     */
+    async wait(pictures: number, milliseconds = 0, until?: () => boolean): Promise<boolean> {
+      await new Promise(resolve => setTimeout(resolve, 6)) // The page's events need a moment until they are here.
+      const last = rounds + pictures
+      const end = performance.now() + milliseconds
+      Engine.WinMainFile.IsIconic = false
+      let holds = until?.() ?? false
+      while (!holds && (rounds < last || performance.now() < end)) {
+        await new Promise(resolve => setTimeout(resolve, 1))
+        holds = until?.() ?? false
+      }
+      Engine.WinMainFile.IsIconic = isHeld
+      return holds
+    },
+
+    /** Resolves when the engine has the mouse at this pixel. */
+    mouseAt({ x, y }: { x: number; y: number }): Promise<boolean> {
+      const { pos } = G.TheMouse!.getMouseStatus()!
+      return eyes.wait(2, 5000, () => Math.abs(pos.x - x) <= 1 && Math.abs(pos.y - y) <= 1)
+    },
+
+    /** What the engine keeps, for a comparison from game to game. */
+    size(): Record<string, number> {
+      const count = (first: { getNextDrawable(): unknown } | null): number => {
+        let n = 0
+        for (let at = first; at; at = at.getNextDrawable() as typeof first) n++
+        return n
+      }
+      let windows = 0
+      const walk = (first: Window | null): void => {
+        for (let window = first; window; window = window.winGetNext()) {
+          windows++
+          walk(window.winGetChild())
+        }
+      }
+      walk(G.TheWindowManager!.winGetWindowList())
+      return { drawables: count(G.TheGameClient!.firstDrawable()), windows,
+        particles: G.TheParticleSystemManager!.getParticleSystemCount(),
+        // Private fields, which only a count of what is kept looks at.
+        textures: (Engine.WW3DAssetManager.Get_Instance() as unknown as { TextureHash: Map<string, unknown> }).TextureHash.size,
+        models: (Engine.WW3DAssetManager.Get_Instance() as unknown as { Prototypes: unknown[] }).Prototypes.length,
+      }
+    },
+
+    /** Draws only every nth picture, for a robot that is in a hurry, and holds the game while the robot thinks. 1 draws all of them. */
+    drawEvery(n: number): void {
+      every = n
+    },
+    hold(): void {
+      isHeld = true
+    },
+  }
+  return eyes
+}
+
+export type Eyes = ReturnType<typeof makeEyes>
