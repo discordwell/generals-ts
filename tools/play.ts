@@ -26,6 +26,7 @@
 //   wait N            until the logic has done N more frames          sleep SECONDS
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
+//   both NAME         with --draw new: the same moment as in the original and, on the right, with the better graphics that --enhance says, or with all there are
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
 //   pace SECONDS      how fast the game goes meanwhile, and how many pictures it shows
 //   profile SECONDS   which functions of the worker take the most time, and play.cpuprofile for Chrome's developer tools
@@ -47,6 +48,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit, type CDPSession, type Page, type Worker } from 'playwright'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
+import { enhanceFrom, MOST } from '../src/rust/enhance.ts'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
@@ -236,6 +238,30 @@ async function describeScreen(seconds: number): Promise<string> {
   return `the worker that draws, milliseconds of a picture: ${of(times.pictures)}, of taking a tape: ${of(times.takes)}; draws ${of(times.draws, 0)}; megabytes of a tape ${of(times.megabytes, 2)}`
 }
 
+/** With --draw new, in the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. */
+async function drawBeside(numbers: number[]): Promise<string> {
+  const { player } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player }
+  const { width, height } = player.d3d.screen.canvas, own = OffscreenCanvas.prototype.transferToImageBitmap, was = player.enhance
+  const sheet = new OffscreenCanvas(width * numbers.length, height), paper = sheet.getContext('2d')!
+  let x = 0
+  OffscreenCanvas.prototype.transferToImageBitmap = function () {
+    const picture = own.call(this)
+    paper.drawImage(picture, x, 0)
+    return picture
+  }
+  for (const number of numbers) {
+    player.enhance = number
+    player.draw(1)
+    x += width
+  }
+  OffscreenCanvas.prototype.transferToImageBitmap = own
+  player.enhance = was
+  const bytes = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer())
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  return btoa(text)
+}
+
 export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, draw, enhance, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
   const address = new URL(plain)
@@ -339,7 +365,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
   }
 }
 
-async function runStep(game: Game, step: string, out: string): Promise<void> {
+async function runStep(game: Game, step: string, out: string, enhance: number): Promise<void> {
   const [, name, rest] = /^(\S+)\s*(.*)$/s.exec(step)!
   const numbers = rest!.split(',').map(Number)
   const { keyboard, mouse: hand } = game.page
@@ -370,6 +396,7 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'until': return game.until(x)
     case 'sleep': return sleep(x * 1000)
     case 'shot': return game.shot(join(out, `${rest}.png`))
+    case 'both': return void writeFileSync(join(out, `${rest}.png`), Buffer.from(await screen!.evaluate(drawBeside, [0, enhance]), 'base64'))
     case 'state': return console.log(await game.state())
     case 'times': {
       console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)
@@ -421,7 +448,7 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
         window = await look()
       }
       if (window === undefined) throw new Error(`There is no window ${rest} to be seen.`)
-      return runStep(game, `click ${Math.round(window.x + window.width / 2)},${Math.round(window.y + window.height / 2)}`, out)
+      return runStep(game, `click ${Math.round(window.x + window.width / 2)},${Math.round(window.y + window.height / 2)}`, out, enhance)
     }
     case 'key': return keyboard.press(rest!, { delay: 60 })
     case 'type': return keyboard.type(rest!, { delay: 60 })
@@ -473,7 +500,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     await game.until(skirmish ? 2 : 0) // The menu's logic has one frame.
     for (const step of steps.length > 0 ? steps : ['wait 60', 'state', 'shot end']) {
-      await runStep(game, step, values.out)
+      await runStep(game, step, values.out, values.enhance ? enhanceFrom(values.enhance) : MOST)
       await game.check()
     }
   } finally {
