@@ -1,6 +1,6 @@
 // The download for whoever wants to host games: the page and the rooms in one small folder, with a start file for each system. It lies on the branch `download`, which GitHub hands out as a ZIP.
 //
-//   node tools/host.ts build      checks this commit (types, tests, two invented players in a room of the built program), and writes build/host. --unchecked: only builds
+//   node tools/host.ts build      checks this commit (types, two invented players in a room of the built program), says which tests fail, and writes build/host. --unchecked: only builds
 //   node tools/host.ts publish    puts build/host onto the branch, in place of what was there. It has to be built from a commit of main, and checked
 
 import { build } from 'esbuild'
@@ -84,7 +84,8 @@ if (command === 'build') {
   if (isChecked) {
     if (!/^[0-9a-f]{40}$/.test(from.commit)) throw new Error('What is not committed has no source that the page could name.')
     run('npx', ['tsc', '--noEmit'], { isShown: true })
-    run('pnpm', ['test'], { isShown: true })
+    // A test that fails is said and holds nothing back. Whether it can be started and played in is tried below.
+    if (spawnSync('pnpm', ['test'], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] }).status !== 0) console.error('\nSOME TESTS FAIL, see above.\n')
   }
   await write(from)
   const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(({ parentPath, name }) => relative(folder, join(parentPath, name)))

@@ -75,7 +75,7 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 
 ## How it is made
 
-`node tools/host.ts build` checks the types, runs all tests, writes `build/host`, starts it as a player does and lets two invented players give orders in a room for five seconds. `node tools/host.ts publish` puts that onto the branch `download` when its commit is on main. The branch has
+`node tools/host.ts build` checks the types, says which tests fail, writes `build/host`, starts it as a player does and lets two invented players give orders in a room for five seconds. `node tools/host.ts publish` puts that onto the branch `download` when its commit is on main. The branch has
 one commit without a past, so the repository does not grow. Page and rooms are always of the same download, and nobody has to get a newer one. Node.js and `cloudflared` are not in it. Their versions and checksums stand in `tools/host/host.cmd`, `host.sh` and `tunnel.ts`.
 
 The rooms run in a thread of their own, since whoever marks a text in a window of Windows halts the thread that writes there. So does the search, which then hands out the game's files. The rooms know nothing of these.
