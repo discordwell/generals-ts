@@ -133,7 +133,7 @@ export class PlayerRelationMap extends Snapshot {
 }
 
 /** Copies what `*to = *from` copies. */
-function assignBonuses(to: BattlePlanBonuses, from: BattlePlanBonuses): void {
+export function assignBonuses(to: BattlePlanBonuses, from: BattlePlanBonuses): void {
   to.m_armorScalar = from.m_armorScalar
   to.m_bombardment = from.m_bombardment
   to.m_searchAndDestroy = from.m_searchAndDestroy

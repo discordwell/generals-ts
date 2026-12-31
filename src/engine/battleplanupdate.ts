@@ -22,7 +22,7 @@ import {
   AudioEventRTS, BattlePlanStatus, type CommandButton, CommandOption, CommandSourceType, type Coord3D, DisabledType, type FieldParse, G, INI, KindOfMaskType, MaxHealthChangeType, ModelConditionFlagType, type Module, ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, RadarEventType, type SpecialPowerModuleInterface, type SpecialPowerTemplate, type SpecialPowerUpdateInterface, SpecialPowerUpdateModule, StaticNameKey,
   type StealthDetectorUpdate, TheMaxHealthChangeTypeNames, type Thing, TransitionStatus, UpdateModule, UpdateSleepTime, type Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, WhichTurretType, type Xfer, XferType, ref,
-  refTo, RTS,
+  refTo, RTS, Pro, assignBonuses, type Player,
 } from './all.ts'
 
 const fround = Math.fround
@@ -226,6 +226,15 @@ export class BattlePlanUpdate extends SpecialPowerUpdateModule {
     // however, player CAN legitimately be null during game reset cycles
     // (and which point it doesn't really matter if we can remove the bonus or not)
     if (player && this.m_planAffectingArmy !== PLANSTATUS_NONE) player.changeBattlePlan(this.m_planAffectingArmy, -1, this.m_bonuses)
+  }
+
+  /** Not in the C++. A closed fault: whoever loses the building keeps its plan for ever, and who has it and loses it again is one plan short from then on. */
+  override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
+    if (!Pro.faultsClosed || this.m_planAffectingArmy === PLANSTATUS_NONE) return
+    const taken = new BattlePlanBonuses() // changeBattlePlan turns what it takes away into its opposite.
+    assignBonuses(taken, this.m_bonuses)
+    oldOwner?.changeBattlePlan(this.m_planAffectingArmy, -1, taken)
+    newOwner?.changeBattlePlan(this.m_planAffectingArmy, 1, this.m_bonuses)
   }
 
   /** Validate that we have the necessary data from the ini file. */

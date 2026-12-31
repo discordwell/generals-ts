@@ -107,6 +107,28 @@ The rule is asked in the logic, at the place where the fault begins, and never o
 - **What players do:** as with unfinished buildings above, they sell an oil derrick, or a house in which their soldiers sit.
 - **The rule:** the orders that a game over a network leaves out (`isOrderHarmless`) are left out in every game that has this rule. One of them is `MSG_SELL` when anything that is chosen has no button to sell it.
 
+### Buildings in one and the same place
+
+- **What players do:** several workers get the order to build at one place in the same frame. All of these buildings stand in each other.
+- **Why:** a new object is entered in the cells of the partition with the next update only, and until then nobody who asks for a free place finds it.
+- **The rule:** `construct` of dozers and workers calls `updateCellsTouched` of the new object as soon as it has its place.
+
+### Into a helicopter in the air
+
+- **What players do:** they let soldiers out, the helicopter flies off, and an order puts them back into it from the ground.
+- **Why:** `AIEnterState` waits for the landing only if the soldier himself is not above the ground. For some time after he has come out he is, by a little.
+- **The rule:** it waits unless one of the two reaches to the height of the other: `z + getMaxHeightAbovePosition()` of each is at least `z` of the other.
+
+### Hidden for ever
+
+- **Why:** `StealthUpdate` does not run while its object is disabled. Whoever is hidden at that moment is not found by any detector and cannot be shot at. A vehicle that loses its crew while it is hidden stays hidden until somebody happens to get in.
+- **The rule:** it runs for everything that is disabled. If the object is disabled and not held it neither hides nor ends its hiding, and is found or lost as always. Without a crew (`DISABLED_UNMANNED`) it loses `OBJECT_STATUS_STEALTHED`.
+
+### A plan that stays with whoever has lost it
+
+- **What happens:** when a strategy centre with a plan is captured its old owner keeps the plan, with a fifth more range for example, for the rest of the game. When the new owner loses the building he is one plan short: the next one that he chooses does nothing.
+- **The rule:** `BattlePlanUpdate::onCapture` calls `changeBattlePlan` with -1 for the old owner and with 1 for the new one, if a plan is in force. The old owner's call gets a copy of the bonuses, since it turns them round.
+
 ### The place beside a building
 
 `placeBeside` tries circles around the middle of the building, from its smaller radius and the unit's radius on, each 10 wider, up to the radius of the bounding circle and 100. On each it tries `ceil(6 * distance / 10)` places: the first in the direction of the unit, then by turns to

@@ -25,7 +25,7 @@ import {
   STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_FIRING_PRIMARY, STEALTH_NOT_WHILE_FIRING_SECONDARY, STEALTH_NOT_WHILE_FIRING_TERTIARY, STEALTH_NOT_WHILE_FIRING_WEAPON,
   STEALTH_NOT_WHILE_MOVING, STEALTH_NOT_WHILE_RIDERS_ATTACKING, STEALTH_NOT_WHILE_TAKING_DAMAGE, STEALTH_NOT_WHILE_USING_ABILITY, STEALTH_ONLY_WITH_BLACK_MARKET, Sin,
   StaticNameKey, StealthLookType, TheStealthLevelNames, type Thing, type ThingTemplate, TimeOfDay, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponSlotType, type Xfer,
-  XferMode, ref, refTo, RTS,
+  XferMode, ref, refTo, RTS, Pro, DISABLEDMASK_ALL,
 } from './all.ts'
 
 const fround = Math.fround
@@ -187,7 +187,8 @@ export class StealthUpdate extends UpdateModule {
   override getStealth(): StealthUpdate | null { return this }
 
   /** Still gets called, even if held */
-  override getDisabledTypesToProcess(): DisabledMaskType { return HELD }
+  /** A closed fault: whoever is disabled while he is hidden is not found any more, whatever stands beside him. */
+  override getDisabledTypesToProcess(): DisabledMaskType { return Pro.faultsClosed ? DISABLEDMASK_ALL : HELD }
 
   isDisguised(): boolean { return this.m_disguiseAsTemplate !== null }
   getDisguisedPlayerIndex(): number { return this.m_disguiseAsPlayerIndex }
@@ -512,7 +513,10 @@ export class StealthUpdate extends UpdateModule {
       if (this.m_framesGranted === 0) this.receiveGrant(false)
     }
 
-    if (this.allowedToStealth(stealthOwner)) {
+    if (Pro.faultsClosed && self.isDisabled() && !self.isDisabledByType(DisabledType.DISABLED_HELD)) {
+      // He neither hides nor comes out by himself, but he can be found. With no crew nobody hides the vehicle.
+      if (self.isDisabledByType(DisabledType.DISABLED_UNMANNED)) self.clearStatus(STEALTHED)
+    } else if (this.allowedToStealth(stealthOwner)) {
       // If I can stealth, don't attempt to Stealth until the timer is zero.
       if (this.m_stealthAllowedFrame > now) return this.calcSleepTime()
 

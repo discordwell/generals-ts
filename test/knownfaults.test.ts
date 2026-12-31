@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  AIDockProcessDockState, AIGroup, AIUpdateInterface, AttackNugget, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, Object as GameObject,
-  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus,
+  AIDockProcessDockState, AIEnterState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, leaveWalls, lookForOtherWays, Object as GameObject,
+  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.faultsClosed = 0))
@@ -223,4 +223,120 @@ test('a truck that has not come near the dock does not dock', () => {
     return state.onEnter()
   })), [[STATE_CONTINUE, STATE_CONTINUE], [STATE_CONTINUE, STATE_FAILURE]])
   assert.ok(isAway, 'its place is free again')
+})
+
+test('whoever loses a building with a plan loses the plan, and whoever takes it has it', () => {
+  const change = (counts: Map<string, number>, name: string) => ({ changeBattlePlan: (_: BattlePlanStatus, by: number) => void counts.set(name, (counts.get(name) ?? 0) + by) })
+  assert.deepEqual(both(() => {
+    const counts = new Map([['old', 1], ['new', 0]])
+    const plan: BattlePlanUpdate = Object.create(BattlePlanUpdate.prototype)
+    Object.assign(plan, { m_planAffectingArmy: BattlePlanStatus.PLANSTATUS_SEARCHANDDESTROY, m_bonuses: new BattlePlanBonuses() })
+    plan.onCapture(change(counts, 'old') as never, change(counts, 'new') as never)
+    return [...counts.values()]
+  }), [[1, 0], [0, 1]])
+})
+
+test('nobody gets into something that is far above him, and everybody into what has landed', t => {
+  const at = (z: number) => ({ getPosition: () => new Coord3D(100, 100, z), getGeometryInfo: () => ({ getMaxHeightAbovePosition: () => 13, getMinorRadius: () => 20, getMajorRadius: () => 20, getGeomType: () => GeometryType.GEOMETRY_CYLINDER }) })
+  t.mock.method(Object.getPrototypeOf(AIEnterState.prototype) as { update(): StateReturnType }, 'update', () => StateReturnType.STATE_SUCCESS)
+  G.TheActionManager = quiet({ canEnterObject: () => true })
+  const getsIn = (height: number): boolean => {
+    let isIn = false
+    const state: AIEnterState = Object.create(AIEnterState.prototype)
+    // He has just come out and still hangs a little above the ground himself.
+    Object.assign(state, {
+      m_goalPosition: new Coord3D(), getMachineOwner: () => quiet({ ...at(21), isAboveTerrain: () => true, getAI: () => quiet() }),
+      getMachineGoalObject: () => quiet({ ...at(20 + height), isAboveTerrain: () => true, getContain: () => ({ addToContain: () => void (isIn = true) }) }),
+    })
+    state.update()
+    return isIn
+  }
+  assert.deepEqual(both(() => [getsIn(65), getsIn(5)]), [[true, true], [false, true]])
+})
+
+test('something hidden that is disabled can be found, and a vehicle without a crew is not hidden', () => {
+  G.TheGameLogic = quiet({ getFrame: () => 100 })
+  G.TheAudio = quiet()
+  G.ThePlayerList = quiet({ getLocalPlayer: () => quiet() })
+  const { OBJECT_STATUS_DETECTED, OBJECT_STATUS_STEALTHED } = ObjectStatusTypes
+  const { DISABLED_EMP, DISABLED_UNMANNED } = DisabledType
+  const found = (by: DisabledType): string => {
+    const now = new Set<number>([OBJECT_STATUS_STEALTHED])
+    const mask = (change: 'add' | 'delete') => (bits: { test(bit: number): boolean }) => [OBJECT_STATUS_DETECTED, OBJECT_STATUS_STEALTHED].forEach(bit => bits.test(bit) && now[change](bit))
+    const self = quiet<GameObject>({
+      getStatusBits: () => ({ test: (bit: number) => now.has(bit) }), setStatus: mask('add'), clearStatus: mask('delete'), isDisabled: () => true, isDisabledByType: (type: DisabledType) => type === by,
+      getTemplate: () => ({ getSoundStealthOn: () => ({ clone: () => quiet() }), getSoundStealthOff: () => ({ clone: () => quiet() }) }),
+    })
+    const hidden: StealthUpdate = Object.create(StealthUpdate.prototype)
+    Object.assign(hidden, { m_enabled: true, m_detectionExpiresFrame: 200, m_stealthAllowedFrame: 0, m_framesGranted: 0, getObject: () => self, calcStealthOwner: () => self, getStealthUpdateModuleData: () => quiet(), getRevealDistanceFromTarget: () => 0, calcSleepTime: () => 1 })
+    // The logic asks this before it calls update.
+    if (hidden.getDisabledTypesToProcess().test(by)) hidden.update()
+    return [...now].map(bit => (bit === OBJECT_STATUS_DETECTED ? 'found' : 'hidden')).join(' ')
+  }
+  assert.deepEqual(both(() => [found(DISABLED_EMP), found(DISABLED_UNMANNED)]), [['hidden', 'hidden'], ['hidden found', 'found']])
+})
+
+/** A box of 80 by 100 in the middle of the map, and what the engine says of the ground below it */
+function building(): GameObject {
+  const it = quiet<GameObject>({ getID: () => 9, getPosition: () => new Coord3D(500, 500, 0), getOrientation: () => 0, getGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50) })
+  G.TheGameLogic = quiet({ findObjectByID: () => it })
+  G.TheAI = quiet({ pathfinder: () => ({ getCell: () => ({ getObstacleID: () => 9 }) }) })
+  G.ThePartitionManager = quiet({
+    tryPosition(center: Coord3D, distance: number, angle: number, _: object, result: Coord3D) {
+      result.x = center.x + distance * Math.cos(angle)
+      result.y = center.y + distance * Math.sin(angle)
+      return true
+    },
+  })
+  return it
+}
+
+test('who stands idle inside the walls comes out, and who works there, or is a part of the building, stays', () => {
+  building()
+  const goesTo = (x: number, more: object = {}, task = false): boolean => {
+    let place: Coord3D | null = null
+    const ai = { isDoingGroundMovement: () => true, getDozerAIInterface: () => ({ isAnyTaskPending: () => task }), aiMoveToPosition: (to: Coord3D) => void (place = to) }
+    const unit = quiet<GameObject>({
+      getAI: () => ai, getLayer: () => 1, isMobile: () => true, isKindOf: () => false, testStatus: () => false, getPosition: () => new Coord3D(x, 500, 0), getBehaviorModules: () => [],
+      getGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, true, 10, 7, 7), ...more,
+    })
+    assert.equal(leaveWalls(unit), place !== null)
+    return place !== null && Math.abs((place as Coord3D).x - 500) >= 47
+  }
+  assert.equal(goesTo(510), true)
+  assert.equal(goesTo(560), false)
+  assert.equal(goesTo(510, {}, true), false)
+  assert.equal(goesTo(510, { getContainedBy: () => quiet() }), false)
+  assert.equal(goesTo(510, { getBehaviorModules: () => [{ getSlavedUpdateInterface: () => ({ getSlaverID: () => 9 }) }] }), false)
+})
+
+test('when a building is put into the way of somebody he looks for another way', () => {
+  const site = building(), asked: string[] = []
+  const wayOf = (...points: [number, number][]) => {
+    const nodes = points.map(([x, y]) => ({ getPosition: () => new Coord3D(x, y, 0), next: null as object | null, getNextOptimized() { return this.next } }))
+    nodes.forEach((node, i) => void (node.next = nodes[i + 1] ?? null))
+    return { getFirstNode: () => nodes[0] }
+  }
+  const unit = (name: string, way: object | null, ignored = 0, isOnGround = true): GameObject =>
+    quiet({ getAI: () => ({ getPath: () => way, isDoingGroundMovement: () => isOnGround, getIgnoredObstacleID: () => ignored, lookForWayAgain: () => void asked.push(name) }) })
+  const through = wayOf([100, 480], [900, 520])
+  const units = [unit('through', through), unit('beside', wayOf([100, 700], [900, 700])), unit('stands', null), unit('goes into it', through, 9), unit('flies', through, 0, false), unit('turns before it', wayOf([100, 500], [300, 500], [300, 900]))]
+  units.forEach((one, i) => void Object.assign(one, { getNextObject: () => units[i + 1] ?? null }))
+  Object.assign(G.TheGameLogic!, { getFirstObject: () => units[0] })
+  lookForOtherWays(site)
+  assert.deepEqual(asked, ['through'])
+})
+
+test('a building that has just been begun is found by the next order of the same frame', () => {
+  G.TheTerrainLogic = quiet()
+  G.TheAI = quiet({ pathfinder: () => quiet() })
+  const dozer: DozerAIUpdate = Object.create(DozerAIUpdate.prototype)
+  Object.assign(dozer, { m_dockPoint: [[], [], []], createMachines() {}, newTask() {}, getObject: () => quiet({ getPosition: () => new Coord3D() }) })
+  assert.deepEqual(both(() => {
+    let place: Coord3D | null = null, found: Coord3D | null = null
+    const site = quiet<GameObject>({ setPosition: (to: Coord3D) => void (place = to), getBodyModule: () => quiet(), friend_getPartitionData: () => ({ updateCellsTouched: () => void (found = place) }) })
+    G.TheThingFactory = quiet({ newObject: () => site })
+    dozer.construct(quiet({ getTemplateGeometryInfo: () => new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50) }), new Coord3D(500, 500, 0), 0, quiet(), true)
+    return found !== null && found === place
+  }), [false, true])
 })

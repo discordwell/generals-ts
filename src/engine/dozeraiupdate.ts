@@ -1006,6 +1006,8 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     const adjustedPos = pos.clone()
     adjustedPos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
     obj.setPosition(adjustedPos)
+    // A closed fault: it is found there from the next frame on only, and until then others put their buildings into the same place.
+    if (Pro.faultsClosed) obj.friend_getPartitionData()!.updateCellsTouched()
 
     // Note - very important that we add to map AFTER we flatten terrain. jba.
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)

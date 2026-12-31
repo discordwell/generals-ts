@@ -3938,7 +3938,8 @@ export class AIEnterState extends AIInternalMoveToState {
     let code = super.update()
 
     // if it's airborne, wait for it to land
-    if (code === StateReturnType.STATE_SUCCESS && goal.isAboveTerrain() && !obj.isAboveTerrain()) code = StateReturnType.STATE_CONTINUE
+    // A closed fault: whoever has just been let out counts as in the air himself for a while and gets back in at any height.
+    if (code === StateReturnType.STATE_SUCCESS && (Pro.faultsClosed ? !areAtOneHeight(goal, obj) : goal.isAboveTerrain() && !obj.isAboveTerrain())) code = StateReturnType.STATE_CONTINUE
 
     if (code === StateReturnType.STATE_SUCCESS) {
       // we didn't enter.  See if we're close.
@@ -3978,6 +3979,12 @@ export class AIEnterState extends AIInternalMoveToState {
       }
     }
   }
+}
+
+/** hasVerticalOverlap of the reference: does one of the two reach to where the other one is? */
+function areAtOneHeight(a: Object, b: Object): boolean {
+  const low = a.getPosition()!.z, high = b.getPosition()!.z
+  return low + a.getGeometryInfo().getMaxHeightAbovePosition() >= high && low <= high + b.getGeometryInfo().getMaxHeightAbovePosition()
 }
 
 export class AIExitState extends State {
