@@ -181,7 +181,7 @@ class JetAwaitingRunwayState extends State {
         jetAI.chooseLocomotorSet(LOCOMOTORSET_TAXIING)
 
         jetAI.destroyPath()
-        const movePath = new Path()
+        const movePath = Path.newInstance()
         const pos = jet.getPosition()!.clone()
         movePath.prependNode(pos, LAYER_GROUND)
         movePath.markOptimized()
@@ -376,7 +376,7 @@ class JetOrHeliTaxiState extends AIMoveOutOfTheWayState {
     }
 
     jetAI.destroyPath()
-    const movePath = new Path()
+    const movePath = Path.newInstance()
     const pos = jet.getPosition()!.clone()
     movePath.prependNode(pos, LAYER_GROUND)
     movePath.markOptimized()

@@ -119,6 +119,15 @@ the last 3 belong to no field and are 0; and `RadiusDecal` (SpectreGunshipUpdate
 **Why two flags.** gcc may delete the zeroing of memory in front of a constructor, since a new object has no value by the language's rules. A small program loses it from `-O1` on, and keeps it with `-fno-lifetime-dse`; clang never deletes it.
 In today's reference the allocators are real calls, so nothing is lost yet, but nothing guarantees that.
 
+## Memory that is read after it was given back
+
+Electronic Arts' memory pools leave a deleted object as it is and give its place away again as the first one: what was given back last goes first. So such a read has a settled result in the original, the same as in the reference, whose pools are the same.
+
+| Reference | EA | Who reads what | In the port |
+|---|---|---|---|
+| Core/GameLogic/AI/AIPathfind.cpp:6660 | :10137 | `Pathfinder::moveAllies` walks a path backwards and sends away who stands on it. Those send others away, also the one whose path this is, and he deletes it. The walk goes on over the deleted nodes, or over those of the path that was made there since | `PathNode` and `Path` come from a `MemoryPool` (gamememory.ts), which gives its blocks away in the same order. `newInstance()` sets every field |
+| ZH/GameLogic/AI/AIStates.cpp, `AIAttackState::update` | yes | compares `m_lockedWeaponOnEnter`, a weapon that an upgrade has replaced since, with the new weapon | the new weapon of a slot takes the old one's object (weaponset.ts) |
+
 ## Before main()
 
 14 variables are made before `main()` by code that also runs for a variable of another file. None matters: an empty string that is copied before it is made is empty as well, and the others are empty lists and dictionaries, graphics, threads and profiling.

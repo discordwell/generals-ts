@@ -23,7 +23,7 @@
 import {
   AIDebugOptions, BodyDamageType, Bridge, BridgeInfo, ClipLine2D, CommandSourceType, Coord2D, Coord3D, Cos, CrushSquishTestType, DamageInfo, DamageType, DeathType, DisabledType,
   DistanceCalculationType, G, GeometryType, HUGE_DAMAGE_AMOUNT, HUGE_DIST, ICoord2D, type Int, IRegion2D, KINDOFMASK_NONE, KindOfType, LAYER_Z_CLOSE_ENOUGH_F, LineInRegion,
-  Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSurfaceType, MAKE_KINDOF_MASK, MAX_WALL_PIECES, NO_SURFACES, Object, ObjectID, ObjectStatusTypes,
+  Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSurfaceType, MAKE_KINDOF_MASK, MAX_WALL_PIECES, MemoryPool, type MemoryPoolObject, NO_SURFACES, Object, ObjectID, ObjectStatusTypes,
   PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags, PathfindCell_CellType,
   Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE, PlayerType, REAL_TO_INT,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, untranslated, Weapon, WWMath, Xfer, XferMode,
@@ -77,7 +77,8 @@ const ZONE_UPDATE_FREQUENCY = 300
 /** PathNode::computeDirectionVector gives this one to all its callers. */
 const directionVector = new Coord3D()
 
-export class PathNode {
+export class PathNode implements MemoryPoolObject {
+  m_owningBlob: MemoryPoolObject['m_owningBlob'] = null
   m_id: number = -1 // Used in Path::xfer() to save & recreate the path list.
   m_nextOpti: PathNode | null = null
   m_next: PathNode | null = null
@@ -87,7 +88,20 @@ export class PathNode {
   m_canOptimize: boolean = false
   m_nextOptiDist2D: number = 0
   m_nextOptiDirNorm2D: Coord2D = new Coord2D()
-  constructor() {}
+  static newInstance(): PathNode {
+    const node = PathNodePool.allocateBlock()
+    node.m_id = -1
+    node.m_nextOpti = null
+    node.m_next = null
+    node.m_prev = null
+    node.m_pos.zero()
+    node.m_layer = PathfindLayerEnum.LAYER_INVALID
+    node.m_canOptimize = false
+    node.m_nextOptiDist2D = 0
+    node.m_nextOptiDirNorm2D.x = 0
+    node.m_nextOptiDirNorm2D.y = 0
+    return node
+  }
   getPosition(): Coord3D { return this.m_pos }
   setPosition(pos: Coord3D | null): void { this.m_pos.set(pos!) }
   /** Compute direction vector to next node */
@@ -169,8 +183,9 @@ export class PathNode {
     }
     this.m_next = newNode
   }
-  destroy(): void {}
+  destroy(): void { PathNodePool.freeBlock(this) }
 }
+const PathNodePool = new MemoryPool(() => new PathNode(), 8192, 1024)
 
 export class ClosestPointOnPathInfo {
   distAlongPath: number = 0
@@ -205,7 +220,8 @@ const delta = new Coord3D()
 const posToGoalVector = new Coord2D()
 const pathVector = new Coord2D()
 
-export class Path extends Snapshot {
+export class Path extends Snapshot implements MemoryPoolObject {
+  m_owningBlob: MemoryPoolObject['m_owningBlob'] = null
   m_path: PathNode | null = null
   m_pathTail: PathNode | null = null
   m_isOptimized: boolean = false
@@ -215,9 +231,20 @@ export class Path extends Snapshot {
   m_cpopIn: Coord3D = new Coord3D()
   m_cpopOut: ClosestPointOnPathInfo = new ClosestPointOnPathInfo()
   m_cpopRecentStart: PathNode | null = null
-  constructor() {
-    super()
-    this.m_cpopOut.layer = PathfindLayerEnum.LAYER_GROUND
+  static newInstance(): Path {
+    const path = PathPool.allocateBlock()
+    path.m_path = null
+    path.m_pathTail = null
+    path.m_isOptimized = false
+    path.m_blockedByAlly = false
+    path.m_cpopValid = false
+    path.m_cpopCountdown = Path_MAX_CPOP
+    path.m_cpopIn.zero()
+    path.m_cpopOut.distAlongPath = 0
+    path.m_cpopOut.posOnPath.zero()
+    path.m_cpopOut.layer = PathfindLayerEnum.LAYER_GROUND
+    path.m_cpopRecentStart = null
+    return path
   }
   getFirstNode(): PathNode | null { return this.m_path }
   getLastNode(): PathNode | null { return this.m_pathTail }
@@ -239,7 +266,7 @@ export class Path extends Snapshot {
   }
   /** Create a new node at the head of the path */
   prependNode(pos: Coord3D | null, layer: PathfindLayerEnum): void {
-    const node = new PathNode()
+    const node = PathNode.newInstance()
 
     node.setPosition(pos)
     node.setLayer(layer)
@@ -258,7 +285,7 @@ export class Path extends Snapshot {
         return
       }
     }
-    const node = new PathNode()
+    const node = PathNode.newInstance()
 
     node.setPosition(pos)
     node.setLayer(layer)
@@ -844,7 +871,7 @@ export class Path extends Snapshot {
         xfer!.xferBool(canOpt)
         const optID = ref(-1)
         xfer!.xferInt(optID)
-        const node = new PathNode()
+        const node = PathNode.newInstance()
         node.m_id = nodeId.value
         node.setPosition(pos)
         node.setLayer(layer.value)
@@ -881,8 +908,10 @@ export class Path extends Snapshot {
       node.destroy()
     }
     super.destroy()
+    PathPool.freeBlock(this)
   }
 }
+const PathPool = new MemoryPool(() => new Path(), 256, 16)
 
 const PATHFIND_CELLS_PER_FRAME = 5000 // Number of cells we will search pathfinding per frame.
 const CELL_INFOS_TO_ALLOCATE = 30000
@@ -3405,7 +3434,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         if (weapon!.isGoalPosWithinAttackRange(obj, testPos, victim, victimPos)) {
           if (!this.isAttackViewBlockedByObstacle(obj, testPos, victim, victimPos!)) {
             // return path.
-            const path = new Path()
+            const path = Path.newInstance()
             path.prependNode(testPos, obj!.getLayer())
             path.prependNode(curPos, obj!.getLayer())
             path.getFirstNode()!.setNextOptimized(path.getFirstNode()!.getNext())
@@ -3802,7 +3831,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         if (G.TheWritableGlobalData!.m_debugAI) this.debugShowSearch(true)
         this.m_isTunneling = false
         // construct and return path
-        const path = new Path()
+        const path = Path.newInstance()
         for (let node = originalPath.getLastNode()!; node !== matchNode; node = node.getPrevious()!) {
           path.prependNode(node.getPosition(), node.getLayer())
         }
@@ -4130,7 +4159,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   getAircraftPath(obj: Object | null, to: Coord3D | null): Path | null {
     // for now, quick path objects don't pathfind, generally airborne units
     // build a trivial one-node path containing destination, then avoid buildings.
-    const thePath = new Path()
+    const thePath = Path.newInstance()
     const ai = obj!.getAI()
     let avoidObject: ObjectID = ObjectID.INVALID_ID
     if (ai) {
@@ -4162,15 +4191,15 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       const newPos2 = new Coord3D()
       const newPos3 = new Coord3D()
       if (this.segmentIntersectsTallBuilding(curNode, curNode.getNext(), avoidObject, newPos1, newPos2, newPos3)) {
-        const newNode3 = new PathNode()
+        const newNode3 = PathNode.newInstance()
         newNode3.setPosition(newPos3)
         newNode3.setLayer(PathfindLayerEnum.LAYER_GROUND)
         curNode.append(newNode3)
-        const newNode2 = new PathNode()
+        const newNode2 = PathNode.newInstance()
         newNode2.setPosition(newPos2)
         newNode2.setLayer(PathfindLayerEnum.LAYER_GROUND)
         curNode.append(newNode2)
-        const newNode1 = new PathNode()
+        const newNode1 = PathNode.newInstance()
         newNode1.setPosition(newPos1)
         newNode1.setLayer(PathfindLayerEnum.LAYER_GROUND)
         curNode.append(newNode1)
@@ -5138,7 +5167,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       // copy the path for debugging
       if (this.debugPath) this.debugPath.destroy()
 
-      this.debugPath = new Path()
+      this.debugPath = Path.newInstance()
 
       for (let copyNode = newDebugpath!.getFirstNode(); copyNode; copyNode = copyNode.getNextOptimized()) {
         this.debugPath.appendNode(copyNode.getPosition(), copyNode.getLayer())
@@ -8008,7 +8037,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   evaluateCell(newCell: PathfindCell | null, parentCell: PathfindCell | null, locomotorSet: LocomotorSet, centerInCell: boolean, radius: number, obj: Object | null, attackDistance: number): boolean { return untranslated('Pathfinder::evaluateCell') }
   buildActualPath(obj: Object | null, acceptableSurfaces: number, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean, blocked: boolean): Path | null {
-    const path = new Path()
+    const path = Path.newInstance()
 
     if (goalCell!.getPinched() && goalCell!.getParentCell() && !goalCell!.getParentCell()!.getPinched()) goalCell = goalCell!.getParentCell()
 
@@ -8021,7 +8050,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   /** Work backwards from goal cell to construct final path. */
   buildGroundPath(isCrusher: boolean, fromPos: Coord3D | null, goalCell: PathfindCell | null, center: boolean, pathDiameter: number): Path | null {
-    const path = new Path()
+    const path = Path.newInstance()
 
     this.prependCells(path, fromPos, goalCell, center)
 
@@ -8032,7 +8061,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   /** Work backwards from goal cell to construct final path. */
   buildHierachicalPath(fromPos: Coord3D | null, goalCell: PathfindCell | null): Path | null {
-    const path = new Path()
+    const path = Path.newInstance()
 
     this.prependCells(path, fromPos, goalCell, true)
     if (RTS.GENERALS) return path

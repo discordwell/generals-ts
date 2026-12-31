@@ -303,7 +303,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     x.xferBool(gotPath)
     if (x.getXferMode() === XferMode.XFER_LOAD) {
       if (gotPath.value) {
-        this.m_path = new Path()
+        this.m_path = Path.newInstance()
       }
     }
     if (gotPath.value) {
@@ -1804,7 +1804,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
       }
       // destroy previous path
       this.destroyPath()
-      this.m_path = new Path()
+      this.m_path = Path.newInstance()
       this.m_path.prependNode(localVictimPos, PathfindLayerEnum.LAYER_GROUND)
       const pos = this.getObject()!.getPosition()!.clone()
       pos.z = localVictimPos.z
@@ -2061,7 +2061,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (this.getObject()!.isKindOf(KindOfType.KINDOF_AIRCRAFT) && !this.getObject()!.isKindOf(KindOfType.KINDOF_PROJECTILE)) {
       this.m_path = G.TheAI!.pathfinder()!.getAircraftPath(this.getObject(), destination)
     } else {
-      this.m_path = new Path()
+      this.m_path = Path.newInstance()
       this.m_path.prependNode(destination, PathfindLayerEnum.LAYER_GROUND)
       const pos = this.getObject()!.getPosition()!.clone()
       pos.z = destination!.z
@@ -2241,7 +2241,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   setPathfindGoalCell(cell: ICoord2D): void { this.m_pathfindGoalCell.set(cell) }
   setPathFromWaypoint(way: Waypoint | null, offset: Coord2D | null): void {
     this.destroyPath()
-    this.m_path = new Path()
+    this.m_path = Path.newInstance()
     this.m_path.prependNode(this.getObject()!.getPosition(), PathfindLayerEnum.LAYER_GROUND)
     this.m_path.markOptimized()
     let count = 0

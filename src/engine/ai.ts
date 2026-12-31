@@ -850,7 +850,7 @@ export class AICommandParmsStorage {
 
     const hasPath = ref(this.m_path !== null)
     xfer!.xferBool(hasPath)
-    if (hasPath.value && this.m_path === null) this.m_path = new Path()
+    if (hasPath.value && this.m_path === null) this.m_path = Path.newInstance()
     if (hasPath.value) xfer!.xferSnapshot(this.m_path)
   }
 
