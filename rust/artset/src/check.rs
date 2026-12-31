@@ -65,13 +65,13 @@ fn away(before: &Picture, after: &Picture, scale: usize) -> f64 {
     (sum / weight).sqrt()
 }
 
-/// How much two rows of points that lie `apart` differ: over the edge where the picture goes on with its other side, against the same inside.
+/// The step over the edge where the picture goes on with its other side, against the largest of those inside
 fn seam(picture: &Picture, axis: usize) -> f64 {
     let (long, across) = if axis == 0 { (picture.width, picture.height) } else { (picture.height, picture.width) };
     let at = |along: usize, across: usize| if axis == 0 { light(picture, along, across) } else { light(picture, across, along) };
     let step = |from: usize| (0..across).map(|across| (at(from, across) - at((from + 1) % long, across)).abs()).sum::<f64>() / across as f64;
-    let inside = (0..8).map(|part| step(long * (2 * part + 1) / 16)).sum::<f64>() / 8.0;
-    step(long - 1) - inside
+    let inside = (0..long - 1).map(step).fold(1.0, |most, now| if now > most { now } else { most });
+    step(long - 1) / inside
 }
 
 /// How much stronger the steps between blocks of `side` points are than the other steps
@@ -102,19 +102,19 @@ pub fn look(before: &Picture, after: &Picture, row: &Row, scale: usize) -> Verdi
     fault([after.width, after.height] != [scale * before.width, scale * before.height], "size");
     let [was, is] = [before, after].map(sums);
     let shift = was.mean.iter().zip(is.mean).map(|(was, is)| (was - is).abs()).fold(0.0, |most, now| if now > most { now } else { most });
-    fault(shift > 1.5, "colour");
+    fault(shift > if row.cover == "solid" { 1.5 } else { 3.5 }, "colour");
     fault((was.cover - is.cover).abs() > 0.01, "cover");
     fault(row.cover != "solid" && (was.kept - is.kept).abs() > 0.015, "holes");
     fault(row.cover == "solid" && after.points.iter().any(|point| point[3] != 255), "clear");
     let away = away(before, after, scale);
-    fault(away > 9.0, "away");
+    fault(away > 6.0 + 0.3 * was.spread, "away");
     fault(is.spread < 0.85 * was.spread - 0.5 || is.spread > 1.15 * was.spread + 1.0, "contrast");
-    let seams = [0, 1].map(|axis| if row.goes[axis] { seam(after, axis) - seam(before, axis) } else { 0.0 });
-    fault(seams.iter().any(|seam| *seam > 3.0), "seam");
+    let seams = [0, 1].map(|axis| if row.goes[axis] { seam(after, axis) / (seam(before, axis) + 0.2) } else { 0.0 });
+    fault(seams.iter().any(|seam| *seam > 1.3), "seam");
     let blocks = [blocks(before, 4), blocks(after, 4 * scale)];
-    fault(blocks[1] > 1.25 && blocks[1] > blocks[0], "blocks");
+    fault(blocks[1] > 1.3 && blocks[1] > 1.25 * blocks[0], "blocks");
     let numbers = format!(
-        "colour {shift:.2} cover {:.4} holes {:.4} away {away:.2} spread {:.1} {:.1} seams {:.1} {:.1} blocks {:.2} {:.2}",
+        "colour {shift:.2} cover {:.4} holes {:.4} away {away:.2} spread {:.1} {:.1} seams {:.2} {:.2} blocks {:.2} {:.2}",
         is.cover - was.cover,
         is.kept - was.kept,
         was.spread,

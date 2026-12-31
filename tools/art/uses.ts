@@ -51,11 +51,11 @@ for (const directory of ['Art\\Textures\\', 'Art\\Terrain\\', 'Data\\English\\Ar
   G.TheFileSystem!.getFileListInDirectory(directory, mask, found, false)
   for (const path of found) pictures.add(path.split(/[\\/]/).at(-1)!.toLowerCase().slice(0, -4))
 }
-/** null if the text is no picture's name. */
-const pictureOf = (text: string): string | null => {
+/** null if the text is no picture's name. Where a field is there for nothing else its ending may be missing. */
+const pictureOf = (text: string, isExpected: boolean): string | null => {
   const name = text.toLowerCase().split(/[\\/]/).at(-1)!
   const stem = name.replace(/\.(tga|dds|bmp|psd)$/, '')
-  return stem !== name && pictures.has(stem) ? stem : null
+  return (isExpected || stem !== name) && pictures.has(stem) ? stem : null
 }
 
 const KINDS = ['STRUCTURE', 'INFANTRY', 'VEHICLE', 'AIRCRAFT', 'PROJECTILE', 'SHRUBBERY', 'CRATE', 'DRAWABLE_ONLY'] as const
@@ -76,7 +76,7 @@ function walk(value: object, holder: string): void {
     for (const [field, part] of parts) {
       const name = Array.isArray(value) || value instanceof Map ? own : `${own}.${String(field)}`
       if (typeof part === 'string') {
-        const picture = pictureOf(part)
+        const picture = pictureOf(part, /texture|shadow|decal/i.test(name))
         if (picture) lines.add(`picture\t${picture}\t${name}`)
       } else if (typeof part === 'object' && part !== null) rest.push({ value: part, holder: name })
     }
@@ -96,9 +96,15 @@ for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend
 }
 
 const code = new URL('../../src/engine/', import.meta.url)
-for (const file of readdirSync(code)) for (const [, name] of readFileSync(new URL(file, code), 'utf8').matchAll(/['"`]([\w ]+\.tga)['"`]/g)) {
-  const picture = pictureOf(name!)
+for (const file of readdirSync(code)) for (const [, name] of readFileSync(new URL(file, code), 'utf8').matchAll(/['"`]([\w ]+\.tga|[A-Z]{2}\w+)['"`]/g)) {
+  const picture = pictureOf(name!, true)
   if (picture) lines.add(`picture\t${picture}\tCODE.${file.replace('.ts', '')}`)
+}
+
+// The small pictures of the maps in the menus: MapUtil's getMapPreviewImage.
+for (const map of G.TheMapCache!.keys()) {
+  const picture = map.slice(0, -4)
+  if (G.TheFileSystem!.doesFileExist(`${picture}.tga`)) lines.add(`picture\t${picture.toLowerCase()}\tMapPreview`)
 }
 
 process.stdout.write([...lines].sort().join('\n') + '\n', () => process.exit(0))

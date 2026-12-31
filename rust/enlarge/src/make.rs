@@ -96,9 +96,9 @@ impl Picture {
 
     fn larger_cover(&self, scale: usize, goes: Goes) -> Sheet {
         let mut cover = self.sheet(1, |point, _| point[3]);
-        // Leaves and fences have nearly nothing between seen and unseen: their edges stay as narrow as they were.
-        let between = self.points.iter().filter(|point| (32..224).contains(&point[3])).count();
-        let is_cut_out = between * 8 < self.points.len();
+        // Leaves and fences have nearly nothing between seen and unseen: their edges stay as narrow as they were. A beam that is faint all over is none of these.
+        let [between, seen] = [8..224, 224..256].map(|part| self.points.iter().filter(|point| part.contains(&(point[3] as u32))).count());
+        let is_cut_out = between * 8 < self.points.len() && between < 2 * seen;
         for _ in 0..scale.trailing_zeros() {
             cover = plain::along_edges(&cover, goes);
             if is_cut_out {

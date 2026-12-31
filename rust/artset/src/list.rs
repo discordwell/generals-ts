@@ -65,6 +65,14 @@ impl Row {
     pub fn has(&self, word: &str) -> bool {
         [&self.uses, &self.sides, &self.names].iter().any(|set| set.iter().any(|own| own.starts_with(word)))
     }
+    /// Where its last part of four is not whole the colour of the player comes: W3DAssetManager. It is no hole.
+    pub fn takes_colour(&self) -> bool {
+        self.names.iter().any(|name| name.starts_with("zhca"))
+    }
+    /// Nobody asks how much hides what is behind.
+    pub fn is_always_whole(&self) -> bool {
+        self.uses.iter().all(|own| ["model.solid", "model.house", "model.moves", "model.detail", "model.mirrored"].contains(&own.as_str()))
+    }
     pub fn is(&self, use_of: &str) -> bool {
         self.uses.iter().any(|own| own.starts_with(use_of))
     }
@@ -148,12 +156,10 @@ fn density(mut laid: Vec<(f32, f32)>) -> f32 {
 }
 
 fn cover(picture: &Picture) -> &'static str {
-    let count = picture.points.len();
-    let less = picture.points.iter().filter(|point| point[3] < 250).count();
-    let between = picture.points.iter().filter(|point| (24..232).contains(&point[3])).count();
-    if less == 0 {
+    let [between, seen] = [8..232, 232..256].map(|part| picture.points.iter().filter(|point| part.contains(&(point[3] as u32))).count());
+    if seen == picture.points.len() {
         "solid"
-    } else if between * 8 < count && between * 3 < less {
+    } else if between * 6 < picture.points.len() && between < 2 * seen {
         "cut"
     } else {
         "soft"

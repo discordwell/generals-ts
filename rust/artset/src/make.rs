@@ -6,7 +6,8 @@ use crate::list::{self, Row};
 use crate::strip;
 use crate::ways::{self, Way};
 use enlarge::make::Picture;
-use enlarge::net::{Net, Sheet};
+use enlarge::net::{Goes, Net, Sheet};
+use enlarge::plain;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -40,6 +41,92 @@ fn nets(folder: &str) -> BTreeMap<&'static str, Net> {
 }
 
 fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &BTreeMap<&str, Net>) -> Picture {
+    if row.cover != "solid" && (row.takes_colour() || row.is_always_whole()) {
+        // The colours are seen everywhere, so none may grow into others. What the last part says goes its own way.
+        let only = |part: fn(&[u8; 4]) -> [u8; 4]| Picture { width: source.width, height: source.height, points: source.points.iter().map(part).collect() };
+        let mut large = coloured(&only(|&[r, g, b, _]| [r, g, b, 255]), row, way, scale, nets);
+        let mut sheet = Sheet::new(source.width, source.height, 1);
+        for (at, point) in source.points.iter().enumerate() {
+            sheet.point_mut(at % source.width, at / source.width)[0] = point[3] as f32 / 255.0;
+        }
+        for _ in 0..scale.trailing_zeros() {
+            sheet = plain::along_edges(&sheet, row.goes);
+        }
+        for (at, point) in large.points.iter_mut().enumerate() {
+            let last = sheet.point(at % large.width, at / large.width)[0];
+            // The player's colour comes or does not: there is nothing between.
+            point[3] = if !row.takes_colour() {
+                (last.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+            } else if last < 0.5 {
+                0
+            } else {
+                255
+            };
+        }
+        return large;
+    }
+    coloured(source, row, way, scale, nets)
+}
+
+/// Red, green and blue of the picture made `by` times as small
+fn small(picture: &Picture, by: usize) -> Sheet {
+    let mut sheet = Sheet::new(picture.width / by, picture.height / by, 3);
+    let part = 1.0 / (by * by) as f32;
+    for (at, point) in picture.points.iter().enumerate() {
+        let to = sheet.point_mut(at % picture.width / by, at / picture.width / by);
+        to.iter_mut().zip(point).for_each(|(sum, number)| *sum += part * *number as f32);
+    }
+    sheet
+}
+
+fn add(picture: &mut Picture, more: &Sheet, scale: usize, goes: Goes) {
+    let more = plain::bicubic(more, scale, goes);
+    for (at, point) in picture.points.iter_mut().enumerate() {
+        let more = more.point(at % picture.width, at / picture.width);
+        point.iter_mut().zip(more).for_each(|(number, more)| *number = (*number as f32 + more + 0.5).clamp(0.0, 255.0) as u8);
+    }
+}
+
+/// How much of what is missing comes back: all of it would bring the squares of the packing and the rims of a filter back, which a net has just taken out.
+const BACK: f32 = 0.15;
+/// The finest that the player's picture has to say is made so many times as strong at most.
+const STRONGER: f32 = 1.25;
+
+/// Holds a picture to what it was, as it is seen from afar. A net smooths what looks to it like noise, and the ground would be duller than before: so what it has drawn there itself is made as lively as it was, place by place.
+fn hold(mut large: Picture, source: &Picture, row: &Row, scale: usize) -> Picture {
+    let (was, goes) = (small(source, 1), row.goes);
+    let each = |act: &dyn Fn(usize, usize, usize) -> f32| {
+        let mut sheet = Sheet::new(source.width, source.height, 3);
+        for at in 0..source.points.len() {
+            let (x, y) = (at % source.width, at / source.width);
+            let seen = source.points[at][3] as f32 / 255.0;
+            sheet.point_mut(x, y).iter_mut().enumerate().for_each(|(part, to)| *to = seen * act(x, y, part));
+        }
+        sheet
+    };
+    let is = small(&large, scale);
+    add(&mut large, &each(&|x, y, part| BACK * (was.point(x, y)[part] - is.point(x, y)[part])), scale, goes);
+
+    let is = small(&large, scale);
+    let fine = |sheet: &Sheet| {
+        let soft = plain::blur(sheet, goes);
+        each(&|x, y, part| sheet.point(x, y)[part] - soft.point(x, y)[part])
+    };
+    let strength = |fine: &Sheet| {
+        let squares = each(&|x, y, _| fine.point(x, y).iter().map(|part| part * part).sum());
+        (0..4).fold(squares, |squares, _| plain::blur(&squares, goes))
+    };
+    let [fine_was, fine_is] = [&was, &is].map(fine);
+    let [strength_was, strength_is] = [&fine_was, &fine_is].map(strength);
+    let more = each(&|x, y, part| {
+        let ratio = ((strength_was.point(x, y)[0] + 1.0) / (strength_is.point(x, y)[0] + 1.0)).sqrt();
+        (ratio.clamp(1.0, STRONGER) - 1.0) * fine_is.point(x, y)[part]
+    });
+    add(&mut large, &more, scale, goes);
+    large
+}
+
+fn coloured(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &BTreeMap<&str, Net>) -> Picture {
     let sheets = source.sheets(row.goes);
     let larger = sheets.iter().map(|sheet| {
         let mut sum: Option<Sheet> = None;
@@ -54,7 +141,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &BTreeMap<&st
         }
         sum.unwrap()
     });
-    source.finish(larger.collect(), scale, row.goes)
+    hold(source.finish(larger.collect(), scale, row.goes), source, row, scale)
 }
 
 pub struct Job<'a> {

@@ -25,7 +25,7 @@ fn grows(row: &Row) -> bool {
 
 /// The way and how many times as large
 pub fn of(row: &Row) -> (&'static Way, usize) {
-    let way = if row.is("TerrainType") || grows(row) || row.is("Image") || row.sides.contains("infantry") {
+    let way = if row.is("TerrainType") || grows(row) || row.is("Image") || row.is("MapPreview") || row.sides.contains("infantry") {
         &SOFT
     } else if row.is("model") {
         &MIXED
@@ -40,7 +40,9 @@ pub fn of(row: &Row) -> (&'static Way, usize) {
     (way, if row.width.max(row.height) * scale > 4096 { 2 } else { scale })
 }
 
+/// By which way a picture was made. The number goes up with whatever else changes such pictures.
 pub fn version(row: &Row) -> String {
     let (way, scale) = of(row);
-    format!("{} {scale}", way.name)
+    let around = if row.cover == "solid" { 2 } else { 3 };
+    format!("{} {scale} {around}", way.name)
 }

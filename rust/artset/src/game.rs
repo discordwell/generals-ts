@@ -40,6 +40,9 @@ impl Game {
 
     /// As the game looks for it: first in the player's language, and packed ones before others. The ground has a folder of its own.
     pub fn read(&self, stem: &str) -> Option<(Vec<u8>, bool)> {
+        if stem.contains('\\') {
+            return self.files.readFile(format!("{stem}.tga").as_bytes()).map(|file| (file, false));
+        }
         ["dds", "tga"].iter().find_map(|end| {
             let folders = ["Data\\English\\Art\\Textures\\", "Art\\Textures\\", "Art\\Terrain\\", "Data\\English\\"];
             folders.iter().find_map(|folder| self.files.readFile(format!("{folder}{stem}.{end}").as_bytes())).map(|file| (file, *end == "dds"))
