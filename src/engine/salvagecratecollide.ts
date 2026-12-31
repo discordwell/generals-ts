@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: SalvageCrateCollide.cpp and SalvageCrateCollide.h.
 
 import {
-  ArmorSetType, Coord3D, CrateCollide, CrateCollideModuleData, type FieldParse, G, GameMakeColor, GetGameLogicRandomValue, GetGameLogicRandomValueReal, INI, KindOfType, ModelConditionFlagType,
-  type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, StaticNameKey, type Thing, VeterancyLevel, WeaponSetType, type Xfer, format, ref,
+  ArmorSetType, Coord3D, CrateCollide, CrateCollideModuleData, type FieldParse, G, GameLogicRandomValue, GameLogicRandomValueReal, GameMakeColor, INI, KindOfType, ModelConditionFlagType, type Module,
+  type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, StaticNameKey, type Thing, VeterancyLevel, WeaponSetType, type Xfer, format, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -151,7 +151,7 @@ export class SalvageCrateCollide extends CrateCollide {
     const md = this.getSalvageCrateCollideModuleData()
     if (md.m_weaponChance === 1) return true // don't waste a random number for a 100%
 
-    const randomNumber = GetGameLogicRandomValueReal(0, 1)
+    const randomNumber = GameLogicRandomValueReal(0, 1)
     if (randomNumber < md.m_weaponChance) return true
 
     return false
@@ -161,7 +161,7 @@ export class SalvageCrateCollide extends CrateCollide {
     const md = this.getSalvageCrateCollideModuleData()
     if (md.m_levelChance === 1) return true // don't waste a random number for a 100%
 
-    const randomNumber = GetGameLogicRandomValueReal(0, 1)
+    const randomNumber = GameLogicRandomValueReal(0, 1)
     if (randomNumber < md.m_levelChance) return true
 
     return false
@@ -198,7 +198,7 @@ export class SalvageCrateCollide extends CrateCollide {
 
     let money: number
     // Random value doesn't like to get a constant range
-    if (md.m_minimumMoney !== md.m_maximumMoney) money = GetGameLogicRandomValue(md.m_minimumMoney, md.m_maximumMoney)
+    if (md.m_minimumMoney !== md.m_maximumMoney) money = GameLogicRandomValue(md.m_minimumMoney, md.m_maximumMoney)
     else money = md.m_minimumMoney
 
     if (money > 0) {
