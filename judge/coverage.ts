@@ -3,24 +3,26 @@
  *
  *   node judge/coverage.ts <folder of reached lines> --source <GeneralsMD/Code of Electronic Arts' release> [--part GameLogic] [--lines]
  *
- * judge/battles.ts --coverage <folder> writes one file for each battle into it, any other run of judge/port.ts can, too: NODE_V8_COVERAGE=<raw> node judge/port.ts ..., then
+ * judge/battles.ts --coverage <folder> writes one file for each slice into it, any other run of judge/port.ts can, too: NODE_V8_COVERAGE=<raw> node judge/port.ts ..., then
  * node judge/coverage.ts <folder> --add <raw>. The list has the functions that were never called, by file, and how many lines of the others were never reached; --lines names them.
  */
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 interface Raw { result: { url: string; functions: { functionName: string; ranges: { startOffset: number; endOffset: number; count: number }[] }[] }[] }
 /** For each file of the engine its text's checksum and its lines, one character each: "1" where something ran. */
-type Reached = Record<string, { text: string; lines: string }>
+interface Reached { runs: number; files: Record<string, { text: string; lines: string }> }
 
 const engine = resolve(import.meta.dirname, '../src/engine')
 const checksum = (text: string): string => createHash('md5').update(text).digest('hex').slice(0, 8)
 
-/** Turns what V8 has written into the folder `raw` into one small file of `folder`, and takes `raw` away. */
+/** Adds what V8 has written into the folder `raw` to the file `name` of `folder`, and takes `raw` away. */
 export function addCoverage(raw: string, folder: string, name: string): void {
-  const all: Reached = {}
+  const path = join(folder, `${name}.json`)
+  const all: Reached = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as Reached : { runs: 0, files: {} }
+  all.runs++
   for (const file of readdirSync(raw)) {
     for (const { url, functions } of (JSON.parse(readFileSync(join(raw, file), 'utf8')) as Raw).result) {
       const at = /\/src\/engine\/(\w+\.ts)$/.exec(url)?.[1]
@@ -34,12 +36,12 @@ export function addCoverage(raw: string, folder: string, name: string): void {
         start += line.length + 1
         return ran[first] ? '1' : '0'
       }).join('')
-      const before = all[at]?.lines
-      all[at] = { text: checksum(text), lines: before ? [...lines].map((c, i) => c === '1' || before[i] === '1' ? '1' : '0').join('') : lines }
+      const before = all.files[at]?.text === checksum(text) ? all.files[at].lines : null
+      all.files[at] = { text: checksum(text), lines: before ? [...lines].map((c, i) => c === '1' || before[i] === '1' ? '1' : '0').join('') : lines }
     }
   }
   mkdirSync(folder, { recursive: true })
-  writeFileSync(join(folder, `${name}.json`), JSON.stringify(all))
+  writeFileSync(path, JSON.stringify(all))
   rmSync(raw, { recursive: true })
 }
 
@@ -75,7 +77,7 @@ function list(folder: string, source: string, part: string, showLines: boolean):
     const where = origin && folders.get(origin.toLowerCase())
     if (!where?.includes(part)) continue
     // A run of another version of the file counts nothing: its lines are others.
-    const same = runs.flatMap(r => r[file]?.text === checksum(content) ? [r[file]!.lines] : [])
+    const same = runs.flatMap(r => r.files[file]?.text === checksum(content) ? [r.files[file].lines] : [])
     const ran = lines.map((_, i) => same.some(l => l[i] === '1'))
     const missing: string[] = [], parts: string[] = []
     for (const f of functionsOf(lines)) {
@@ -92,7 +94,7 @@ function list(folder: string, source: string, part: string, showLines: boolean):
     }
     if (missing.length || parts.length) text.push(`${where}`, ...missing.length ? [`  never: ${missing.join(', ')}`] : [], ...parts.length ? [`  lines: ${parts.join(', ')}`] : [])
   }
-  console.log(`${never} of ${functions} functions were never called, ${unreached} of ${total} lines never reached, in ${runs.length} runs\n\n${text.join('\n')}`)
+  console.log(`${never} of ${functions} functions were never called, ${unreached} of ${total} lines never reached, in ${runs.reduce((n, r) => n + r.runs, 0)} runs\n\n${text.join('\n')}`)
 }
 
 const ranges = (lines: number[]): string => {

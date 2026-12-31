@@ -168,7 +168,7 @@ async function playAll(): Promise<void> {
     if (values.coverage) {
       for await (const _ of other.frames) result.same++
       await other.ended
-      addCoverage(join(folder, 'coverage'), resolve(values.coverage), String(b.number))
+      addCoverage(join(folder, 'coverage'), resolve(values.coverage), `slice-${slice}-${slices}`)
       rmSync(folder, { recursive: true, force: true })
       return result
     }

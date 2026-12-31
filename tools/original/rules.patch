@@ -1157,6 +1157,21 @@ index a1708d20a..f51c3e536 100644
  
  }
  
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/HackInternetAIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/HackInternetAIUpdate.cpp
+index 1f7ef8c8f..47f107157 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/HackInternetAIUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/HackInternetAIUpdate.cpp
+@@ -551,7 +551,9 @@ StateReturnType HackInternetState::update()
+ 				//Grant the unit some experience for a successful hack.
+ 				xp->addExperiencePoints( ai->getXpPerCashUpdate() );
+ 
+-				if (owner->isLogicallyVisible())
++				// generals-ts: Electronic Arts asks for the local player, who only watches. GeneralsX's isLogicallyVisible() shows more, and the place of the text draws the client's numbers.
++				const Object *around = owner->getContainedBy();
++				if (!(owner->testStatus(OBJECT_STATUS_STEALTHED) && !owner->isLocallyControlled() && !owner->testStatus(OBJECT_STATUS_DETECTED)) && !(around && (around->testStatus(OBJECT_STATUS_STEALTHED) && !around->isLocallyControlled() && !around->testStatus(OBJECT_STATUS_DETECTED))))
+ 				{
+ 					// OY LOOK!  I AM USING LOCAL PLAYER.  Do not put anything other than TheInGameUI->addFloatingText in the block this controls!!!
+ 					//Display cash income floating over the hacker.
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
 index e8556a5d2..6261dcaf2 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AssistedTargetingUpdate.cpp
@@ -1217,6 +1232,20 @@ index e8556a5d2..6261dcaf2 100644
  	// extend base class
  	UpdateModule::loadPostProcess();
  }
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AutoDepositUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AutoDepositUpdate.cpp
+index 95decc6f6..7e03d37e5 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AutoDepositUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AutoDepositUpdate.cpp
+@@ -169,7 +169,8 @@ UpdateSleepTime AutoDepositUpdate::update()
+ 			getObject()->getControllingPlayer()->getScoreKeeper()->addMoneyEarned( modData->m_depositAmount);
+ 		}
+ 
+-		if (moneyAmount > 0 && getObject()->isLogicallyVisible())
++		// generals-ts: Electronic Arts asks for the local player, who only watches. GeneralsX's isLogicallyVisible() shows more, and the place of the text draws the client's numbers.
++		if (moneyAmount > 0 && !(getObject()->testStatus(OBJECT_STATUS_STEALTHED) && !getObject()->isLocallyControlled() && !getObject()->testStatus(OBJECT_STATUS_DETECTED)))
+ 		{
+ 
+       const Object *owner = getObject();
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
 index 99561c705..6228da540 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/DockUpdate.cpp
@@ -1243,6 +1272,20 @@ index 99561c705..6228da540 100644
  
  }
  
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/SupplyCenterDockUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/SupplyCenterDockUpdate.cpp
+index 3173a1a1c..177fae5cd 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/SupplyCenterDockUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/DockUpdate/SupplyCenterDockUpdate.cpp
+@@ -146,7 +146,8 @@ Bool SupplyCenterDockUpdate::action( Object* docker, Object *drone )
+ 		}
+ 	}
+ 
+-	if (value > 0 && getObject()->isLogicallyVisible())
++	// generals-ts: Electronic Arts asks for the local player, who only watches. GeneralsX's isLogicallyVisible() shows more, and the place of the text draws the client's numbers.
++	if (value > 0 && !(getObject()->testStatus(OBJECT_STATUS_STEALTHED) && !getObject()->isLocallyControlled() && !getObject()->testStatus(OBJECT_STATUS_DETECTED)))
+ 	{
+ 		// OY LOOK!  I AM USING LOCAL PLAYER.  Do not put anything other than TheInGameUI->addFloatingText in the block this controls!!!
+ 		// Setup info for adding a floating text
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
 index c3f51b693..45b5730dd 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/FlammableUpdate.cpp
@@ -1553,10 +1596,10 @@ index ab34ddf75..13e8f4dae 100644
  
  //-------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index db14cbe79..1658f28fa 100644
+index 7b07259f4..40efe9924 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-@@ -833,8 +833,7 @@ static void populateRandomSideAndColor( GameInfo *game )
+@@ -837,8 +837,7 @@ static void populateRandomSideAndColor( GameInfo *game )
  		Bool disallowLockedGenerals = TRUE;
  		const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName(ptTest->getName()) : nullptr;
  		Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
@@ -1566,7 +1609,7 @@ index db14cbe79..1658f28fa 100644
  		if (disallowLockedGenerals && startsLocked)
  			continue;
  
-@@ -1407,20 +1406,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -1411,20 +1410,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  		{
  			GameSlot *slot = TheGameInfo->getSlot(i);
  			if (!loadingSaveGame) {
@@ -1589,7 +1632,7 @@ index db14cbe79..1658f28fa 100644
  			}
  
  			if (slot->isAI())
-@@ -1591,8 +1578,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -1595,8 +1582,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  			d.setInt(TheKey_multiplayerStartIndex, slot->getStartPos());
  //			d.setBool(TheKey_multiplayerIsLocal, slot->isLocalPlayer());
  //			d.setBool(TheKey_multiplayerIsLocal, slot->getIP() == game->getLocalIP());
@@ -1604,7 +1647,7 @@ index db14cbe79..1658f28fa 100644
  
  /*
  			if (slot->getIP() == game->getLocalIP())
-@@ -1982,7 +1973,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -1986,7 +1977,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  
  	// If forceFluffToProp == true, removable objects get created on client only. [7/14/2003]
  	// If static lod is HIGH, we don't do force fluff to client side only (create logic side props, more expensive. jba)
@@ -1614,7 +1657,7 @@ index db14cbe79..1658f28fa 100644
  	if (TheGameLODManager->getStaticLODLevel() == STATIC_GAME_LOD_CUSTOM &&
  			TheGlobalData->m_useShadowVolumes) {
  		// Custom LOD, and volumetric shadows turned on - very high detail.  So use logic props too. jba. [7/14/2003]
-@@ -2177,8 +2169,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
+@@ -2181,8 +2173,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
  				Bool disallowLockedGenerals = TRUE;
  				const GeneralPersona *general = TheChallengeGenerals ? TheChallengeGenerals->getGeneralByTemplateName(pt->getName()) : nullptr;
  				Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
@@ -1624,7 +1667,7 @@ index db14cbe79..1658f28fa 100644
  				if (disallowLockedGenerals && startsLocked)
  					continue;
  
-@@ -4067,9 +4058,17 @@ void GameLogic::update()
+@@ -4071,9 +4062,17 @@ void GameLogic::update()
  	}
  
  	// TheSuperHackers @info Updates the frozen time status because it may have changed after the script engine update.
@@ -1644,7 +1687,7 @@ index db14cbe79..1658f28fa 100644
  		return;
  
  	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
-@@ -4665,7 +4664,7 @@ void GameLogic::exitGame()
+@@ -4678,7 +4677,7 @@ void GameLogic::exitGame()
  	// TheSuperHackers @fix The logic update must not be halted to process the game exit message.
  	setGamePaused(FALSE);
  	TheScriptEngine->forceUnfreezeTime();
@@ -1653,7 +1696,7 @@ index db14cbe79..1658f28fa 100644
  
  	TheMessageStream->appendMessage(GameMessage::MSG_CLEAR_GAME_DATA);
  
-@@ -5525,24 +5524,7 @@ void GameLogic::xfer( Xfer *xfer )
+@@ -5538,24 +5537,7 @@ void GameLogic::xfer( Xfer *xfer )
  
  		}
  
