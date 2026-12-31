@@ -105,7 +105,7 @@ class FireWeaponNugget extends ObjectCreationNugget {
   }
 }
 
-class AttackNugget extends ObjectCreationNugget {
+export class AttackNugget extends ObjectCreationNugget {
   m_deliveryDecalTemplate = new RadiusDecalTemplate()
   m_deliveryDecalRadius: Real = 0
   m_numberOfShots: Int = 1

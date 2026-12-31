@@ -25,7 +25,7 @@ import {
   DozerPrimaryStateMachine, DozerTask, type FieldParse, G, INI, INVALID_STATE_ID, LegalBuildCode, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK,
   ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, type Player, PlayerType, ref, refTo,
   ST_BUSY, ST_DOCKING, ST_IDLE, ST_REGROUPING, ST_WANTING, State, StateConditionInfo, StateMachine, StateReturnType, StaticNameKey, type SupplyTruckAIInterface,
-  SupplyTruckStateMachine, type Thing, type ThingTemplate, UpdateSleepTime, type UpgradeTemplate, WeaponSetType, type Xfer, XferType,
+  SupplyTruckStateMachine, type Thing, type ThingTemplate, UpdateSleepTime, type UpgradeTemplate, WeaponSetType, type Xfer, XferType, Pro, wayOutOfSite,
 } from './all.ts'
 
 const fround = Math.fround
@@ -389,6 +389,8 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     const statusBits = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)
     if (isRebuild) statusBits.set(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)
 
+    const wayOut = Pro.faultsClosed ? wayOutOfSite(this.getObject()!, pos, what.getTemplateGeometryInfo(), angle) : null
+
     const obj = G.TheThingFactory!.newObject(what, owningPlayer.getDefaultTeam(), statusBits)!
 
     // even though we haven't actually built anything yet, this keeps things tidy
@@ -433,6 +435,9 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     )
 
     this.newTask(DozerTask.DOZER_TASK_BUILD, obj)
+
+    // A closed fault: he builds from outside and not from under the building.
+    if (wayOut instanceof Coord3D) for (const point of this.m_dockPoint[DozerTask.DOZER_TASK_BUILD]!) point.location.set(wayOut)
 
     return obj
   }

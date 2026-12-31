@@ -21,7 +21,7 @@
 import {
   AudioEventRTS, BehaviorModule, BehaviorModuleData, type Coord3D, type DeletionUpdate, EvaMessage, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, ModuleInterfaceType,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes, Relationship, type ScienceType, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, type Thing, type ThingTemplate,
-  type Waypoint, type Xfer, ref, refTo, RTS,
+  type Waypoint, type Xfer, ref, refTo, RTS, Pro,
   isPowerForbidden,
 } from './all.ts'
 
@@ -209,8 +209,10 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
     return modData.m_specialPowerTemplate === specialPowerTemplate
   }
 
-  /** Not in the C++: by the rules of prorules.ts its owner may not use it. */
-  isForbidden(): boolean { return isPowerForbidden(this.getObject(), this.getSpecialPowerTemplate()) }
+  /** Not in the C++: by the rules of prorules.ts its owner may not use it. A closed fault: until the building is finished 0 stands for the frame in which its power is ready. */
+  isForbidden(): boolean {
+    return isPowerForbidden(this.getObject(), this.getSpecialPowerTemplate()) || (Pro.faultsClosed !== 0 && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))
+  }
   isLocked(): boolean { return this.getObject()!.isDisabled() || this.isForbidden() }
 
   /** Is this special power ready to use */

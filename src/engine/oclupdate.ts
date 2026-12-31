@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DISABLEDMASK_ALL, type DisabledMaskType, type FieldParse, G, GameLogicRandomValue, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectCreationList, ObjectStatusTypes,
-  type Ref, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo, stricmp, RTS, INVALID_ANGLE,
+  type Ref, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo, stricmp, RTS, INVALID_ANGLE, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -95,7 +95,8 @@ export class OCLUpdate extends UpdateModule {
 
   override update(): UpdateSleepTime {
     if (!RTS.GENERALS && this.getObject()!.isDisabled()) {
-      this.m_nextCreationFrame = (this.m_nextCreationFrame + 1) >>> 0
+      // 0 says that its time has not begun. A closed fault: whatever is disabled while it is finished counts up from there.
+      if (this.m_nextCreationFrame !== 0 || !Pro.faultsClosed) this.m_nextCreationFrame = (this.m_nextCreationFrame + 1) >>> 0
       return UpdateSleepTime.UPDATE_SLEEP_NONE
     }
 

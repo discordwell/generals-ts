@@ -274,6 +274,12 @@ export class AIGroup extends Snapshot {
     return false
   }
 
+  /** Not in the C++. As above, true when the group is gone. */
+  removeAnyObjectsUnderConstruction(): boolean {
+    for (let it = this.m_memberList.first; it; it = it.next) if (it.obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) && this.remove(it.obj)) return true
+    return false
+  }
+
   /** Compute the centroid of the group */
   getCenter(center: Coord3D): boolean {
     let count = 0

@@ -29,7 +29,7 @@ import {
   MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad,
   PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType,
   REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, IS_STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint,
-  WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, ref, refTo, sqr,
+  WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, ref, refTo, sqr, Pro, leaveWalls,
 } from './all.ts'
 
 const fround = Math.fround
@@ -389,6 +389,8 @@ export class AIIdleState extends State {
 
   /** Just sit there. */
   override update(): StateReturnType {
+    if (this.m_inited && Pro.faultsClosed && leaveWalls(this.getMachineOwner()!)) return StateReturnType.STATE_CONTINUE
+
     this.doInitIdleState()
 
     let timeToSleep = IDLE_COUNTDOWN_DELAY + this.m_initialSleepOffset

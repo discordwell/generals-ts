@@ -21,7 +21,7 @@
 import {
   CommandSourceType, type CreateModuleInterface, type DamageInfo, DisabledType, type FieldParse, G, INI, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK,
   type Module, ModuleInterfaceType, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, OpenContain, OpenContainModuleData, type Player, Relationship, StaticNameKey,
-  type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS,
+  type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS, Pro, ObjectStatusTypes, type TunnelTracker,
 } from './all.ts'
 
 const fround = Math.fround
@@ -85,8 +85,14 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
   override isKickOutOnCapture(): boolean { return false } // Caves and Tunnels don't kick out on capture.
   shouldDoOnBuildComplete(): boolean { return this.m_needToRunOnBuildComplete }
 
+  /** What all tunnels of his player share. A closed fault: an unfinished tunnel is none of them, so nobody comes out of it. */
+  getTunnels(): TunnelTracker | null {
+    if (Pro.faultsClosed && !this.m_isCurrentlyRegistered) return null
+    return this.getObject()!.getControllingPlayer()?.getTunnelSystem() ?? null
+  }
+
   override addToContainList(obj: Object | null): void {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     if (!tunnelSystem) return
 
     tunnelSystem.addToContainList(obj)
@@ -114,7 +120,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
     const owningPlayer = this.getObject()!.getControllingPlayer()
     if (owningPlayer === null) return //game tear down.  We do the onRemove* stuff first because this is allowed to fail but that still needs to be done
 
-    const tunnelSystem = owningPlayer.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     if (!tunnelSystem) return
 
     if (!tunnelSystem.isInContainer(obj)) return
@@ -124,7 +130,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** Force all contained objects in the contained list to exit, and kick them in the pants on the way out */
   override harmAndForceExitAllContained(info: DamageInfo | null): void {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     if (!tunnelSystem) return
 
     //Kris: Patch 1.01 -- November 6, 2003
@@ -143,7 +149,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
    * The list is emptied before the first one dies, as in the reference: an occupant whose death destroys this very tunnel would change the list that is walked here.
    */
   override killAllContained(): void {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     if (!tunnelSystem) return
 
     const list: (Object | null)[] = []
@@ -157,7 +163,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** Remove all contained objects from the contained list */
   override removeAllContained(exposeStealthUnits = false): void {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     if (!tunnelSystem) return
 
     const list: (Object | null)[] = []
@@ -168,7 +174,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** Iterate the contained list and call the callback on each of the objects */
   override iterateContained(func: ((...args: any[]) => any) | null, userData: unknown, reverse: boolean): void {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()!.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     if (!tunnelSystem) return
 
     tunnelSystem.iterateContained(func, userData, reverse)
@@ -206,7 +212,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
     // A TunnelContain tells everyone to leave if this is the last tunnel
     const owningPlayer = this.getObject()!.getControllingPlayer()
     if (owningPlayer === null) return
-    const tunnelTracker = owningPlayer.getTunnelSystem()
+    const tunnelTracker = this.getTunnels()
     if (tunnelTracker === null) return
 
     // We are the last tunnel, so kick everyone out.  This makes tunnels act like Palace and Bunker
@@ -223,22 +229,22 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
   }
 
   override isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     return tunnelSystem ? tunnelSystem.isValidContainerFor(obj, checkCapacity) : false
   }
 
   override getContainCount(): number {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     return tunnelSystem ? tunnelSystem.getContainCount() : 0
   }
 
   override getContainMax(): number {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     return tunnelSystem ? tunnelSystem.getContainMax() : 0
   }
 
   override getContainedItemsList(): (Object | null)[] | null {
-    const tunnelSystem = this.getObject()!.getControllingPlayer()?.getTunnelSystem()
+    const tunnelSystem = this.getTunnels()
     return tunnelSystem ? tunnelSystem.getContainedItemsList() : null
   }
 
@@ -275,7 +281,8 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
   onCreate(): void {}
 
   override onObjectCreated(): void {
-    if (!RTS.GENERALS) this.register()
+    // The sneak attack makes a tunnel that is finished. One that is being built waits for onBuildComplete, as in Generals.
+    if (!RTS.GENERALS && !(Pro.faultsClosed && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))) this.register()
   }
 
   register(): void {
@@ -296,7 +303,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** Zero Hour has done it in onObjectCreated before this function gets called. */
   onBuildComplete(): void {
-    if (RTS.GENERALS) this.register()
+    if (RTS.GENERALS || Pro.faultsClosed) this.register()
   }
 
   override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
@@ -314,14 +321,14 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** The reference's own: without a TunnelTracker there is no list to walk. */
   override orderAllPassengersToExit(commandSource: CommandSourceType, instantly: boolean): void {
-    if (!this.getObject()!.getControllingPlayer()?.getTunnelSystem()) return
+    if (!this.getTunnels()) return
 
     super.orderAllPassengersToExit(commandSource, instantly)
   }
 
   /** The reference's own, as above. */
   override orderAllPassengersToIdle(commandSource: CommandSourceType): void {
-    if (!this.getObject()!.getControllingPlayer()?.getTunnelSystem()) return
+    if (!this.getTunnels()) return
 
     super.orderAllPassengersToIdle(commandSource)
   }
@@ -336,7 +343,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
     let controllingPlayer: Player | null = null
     if (obj) controllingPlayer = obj.getControllingPlayer()
     if (controllingPlayer) {
-      const tunnelSystem = controllingPlayer.getTunnelSystem()
+      const tunnelSystem = this.getTunnels()
       if (tunnelSystem) tunnelSystem.healObjects(modData.m_framesForFullHeal)
 
       // check for attacked.
@@ -349,7 +356,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
             const attackerID = info.in.m_sourceID
             const attacker = G.TheGameLogic!.findObjectByID(attackerID)
             if (attacker) {
-              if (obj!.getRelationship(attacker) === Relationship.ENEMIES) tunnelSystem!.updateNemesis(attacker)
+              if (obj!.getRelationship(attacker) === Relationship.ENEMIES) tunnelSystem?.updateNemesis(attacker)
             }
           }
         }

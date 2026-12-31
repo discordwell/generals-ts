@@ -27,7 +27,7 @@ import {
   type MultiIniFieldParse, NameKeyType, type Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterPossibleToAttack, PartitionFilterRelationship,
   PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PATHFIND_CELL_SIZE_F, type Player, PlayerType, RadarEventType, ref,
   refTo, sqr, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, StaticNameKey, type Thing, type ThingTemplate, UpdateSleepTime, Vector3, WeaponSetType,
-  WWMath, type Xfer, XferType, RTS,
+  WWMath, type Xfer, XferType, RTS, Pro, wayOutOfSite,
 } from './all.ts'
 
 const fround = Math.fround
@@ -616,6 +616,9 @@ class DozerPrimaryIdleState extends State {
   }
 }
 
+/** A closed fault: whoever is inside of something does not work outside. His task waits until he is out. */
+const isShutIn = (dozer: Object): boolean => Pro.faultsClosed !== 0 && dozer.getContainedBy() !== null
+
 /** Dozer action state */
 class DozerActionState extends State {
   /** task for this state (and therefore sub-machine too) */
@@ -638,7 +641,7 @@ class DozerActionState extends State {
    * Note that we DON'T use CONVERT_SLEEP_TO_CONTINUE; since we're not doing anything else
    * interesting in update, we can sleep when this machine sleeps
    */
-  override update(): StateReturnType { return this.m_actionMachine.updateStateMachine() }
+  override update(): StateReturnType { return isShutIn(this.getMachineOwner()!) ? StateReturnType.STATE_FAILURE : this.m_actionMachine.updateStateMachine() }
 
   override crc(xfer: Xfer): void {}
 
@@ -715,7 +718,7 @@ export class DozerPrimaryStateMachine extends StateMachine {
     const dozerAI = ai.getDozerAIInterface()
     if (!dozerAI) return false
 
-    if (!ai.isIdle()) return false // busy doing something else
+    if (!ai.isIdle() || isShutIn(dozer)) return false // busy doing something else
 
     const task = dozerAI.getMostRecentCommand()
     return task === DozerTask.DOZER_TASK_BUILD
@@ -728,7 +731,7 @@ export class DozerPrimaryStateMachine extends StateMachine {
     const dozerAI = ai.getDozerAIInterface()
     if (!dozerAI) return false
 
-    if (!ai.isIdle()) return false // busy doing something else
+    if (!ai.isIdle() || isShutIn(dozer)) return false // busy doing something else
 
     const task = dozerAI.getMostRecentCommand()
     return task === DozerTask.DOZER_TASK_REPAIR
@@ -741,7 +744,7 @@ export class DozerPrimaryStateMachine extends StateMachine {
     const dozerAI = ai.getDozerAIInterface()
     if (!dozerAI) return false
 
-    if (!ai.isIdle()) return false // busy doing something else
+    if (!ai.isIdle() || isShutIn(dozer)) return false // busy doing something else
 
     const task = dozerAI.getMostRecentCommand()
     return task === DozerTask.DOZER_TASK_FORTIFY
@@ -981,6 +984,8 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     const statusBits = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)
     if (isRebuild) statusBits.set(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)
 
+    const wayOut = Pro.faultsClosed ? wayOutOfSite(this.getObject()!, pos, what.getTemplateGeometryInfo(), angle) : null
+
     const obj = G.TheThingFactory!.newObject(what, owningPlayer.getDefaultTeam(), statusBits)!
 
     // even though we haven't actually built anything yet, this keeps things tidy
@@ -1018,6 +1023,9 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     )
 
     this.newTask(DozerTask.DOZER_TASK_BUILD, obj)
+
+    // A closed fault: he builds from outside and not from under the building.
+    if (wayOut instanceof Coord3D) for (const point of this.m_dockPoint[DozerTask.DOZER_TASK_BUILD]!) point.location.set(wayOut)
 
     return obj
   }

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIUpdate.cpp and AIUpdate.h.
 
-import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, Large, largeFindAttackPath, LargeOrder } from './all.ts'
+import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, Large, largeFindAttackPath, LargeOrder, Pro, isArmedByPower } from './all.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
@@ -778,6 +778,9 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
     if (!objectToExit) return
 
+    // A closed fault: whoever leaves something that he is not in is put to its door.
+    if (Pro.faultsClosed && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
+
     if (objectToExit.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return
 
     // we must go thru this state (rather than calling exitObjectViaDoor directly!), because a few containers might need to delay to allow
@@ -794,6 +797,9 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     }
 
     if (!objectToExit) return
+
+    // A closed fault: whoever leaves something that he is not in is put to its door.
+    if (Pro.faultsClosed && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
 
     if (objectToExit.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return
 
@@ -1154,6 +1160,12 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   aiDoCommand(parms: AICommandParms | null): void {
     const p = parms!
     if (!this.isAllowedToRespondToAiCommands(p)) return
+
+    if (Pro.faultsClosed && p.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
+      if (isArmedByPower(this.getObject()!)) return
+      // He was let through a building for one errand, and this is another one. Whoever only lets his passengers out goes on with his own.
+      if (p.m_cmd !== AICommandType.AICMD_EVACUATE && p.m_cmd !== AICommandType.AICMD_EVACUATE_INSTANTLY && !this.getObject()!.isKindOf(KindOfType.KINDOF_AIRCRAFT)) this.ignoreObstacle(null)
+    }
 
     if (Large.on && p.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
       // Whoever asks for a way again within three frames has to wait for a second or two, so that he does not ask forever. A new order of the player is no such case.
@@ -1940,6 +1952,12 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
   }
   isWaitingForPath(): boolean { return this.m_waitingForPath }
+  /** Not in the C++: the same way once more, since a building stands in it now. Until it is found he goes on by the old one. Who only makes room for somebody has a way without a goal of his own. */
+  lookForWayAgain(): void {
+    if (this.m_waitingForPath || this.canComputeQuickPath() || this.m_stateMachine!.getTemporaryState() === AIStateType.AI_MOVE_OUT_OF_THE_WAY) return
+    this.m_waitingForPath = true
+    G.TheAI!.pathfinder()!.queueForPath(this.getObject()!.getID())
+  }
   isAttackPath(): boolean { return this.m_isAttackPath }
   getPath(): Path | null { return this.m_path }
   /** Destroy the current path, and set it to null */

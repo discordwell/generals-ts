@@ -1,0 +1,85 @@
+// Ours and not translated: what the rule faultsClosed (prorules.ts) asks at more than one of the places where a known fault of the original begins. docs/pro-rules.md says what each fault is.
+
+import {
+  AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, FindPositionOptions, G, type GeometryInfo, GeometryType, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path,
+  PathfindLayerEnum, REAL_TO_INT_FLOOR, Sin,
+} from './all.ts'
+
+const fround = Math.fround
+
+/** Does its weapon belong to a special power, which fires it when its time has come? */
+export function isArmedByPower(object: Object): boolean {
+  return object.isKindOf(KindOfType.KINDOF_STRUCTURE) && object.getBehaviorModules().some(module => module instanceof OCLSpecialPower && module.findOCL()?.m_nuggets.some(nugget => nugget instanceof AttackNugget))
+}
+
+/** Is this point on the ground that something of this shape covers there, or nearer to it than `margin`? */
+function isCovered(point: Coord3D, place: Coord3D, shape: GeometryInfo, angle: number, margin = 0): boolean {
+  const x = point.x - place.x, y = point.y - place.y
+  if (shape.getGeomType() !== GeometryType.GEOMETRY_BOX) return Math.sqrt(x * x + y * y) < shape.getMajorRadius() + margin
+  const cos = Cos(angle), sin = Sin(angle)
+  return Math.abs(x * cos + y * sin) < shape.getMajorRadius() + margin && Math.abs(y * cos - x * sin) < shape.getMinorRadius() + margin
+}
+
+/** As far apart are the places that placeBeside tries, and so far from the building it looks. */
+const STEP = 10
+const FAR = 100
+/** No place at the other end of a cliff, as in DozerAIUpdate::findGoodBuildOrRepairPosition */
+const HIGHER = 10
+
+/** The first free place beside a building, or where one is to stand, that this unit can reach: from its own side on around the building, then farther out. */
+function placeBeside(unit: Object, place: Coord3D, shape: GeometryInfo, angle: number): Coord3D | null {
+  const options = new FindPositionOptions(), result = new Coord3D(), margin = unit.getGeometryInfo().getMajorRadius()
+  options.sourceToPathToDest = unit
+  options.maxZDelta = HIGHER
+  const from = unit.getPosition()!, side = new Coord2D(fround(from.x - place.x), fround(from.y - place.y)).toAngle()
+  const nearest = shape.getGeomType() === GeometryType.GEOMETRY_BOX ? Math.min(shape.getMajorRadius(), shape.getMinorRadius()) : shape.getMajorRadius()
+  for (let distance = fround(nearest + margin); distance < shape.getBoundingCircleRadius() + FAR; distance = fround(distance + STEP)) {
+    const count = Math.ceil(6 * distance / STEP)
+    for (let i = 0; i < count; i++) {
+      const turn = fround(side + fround((i & 1 ? -(i + 1) : i) * Math.PI / count))
+      if (G.ThePartitionManager!.tryPosition(place, distance, turn, options, result) && !isCovered(result, place, shape, angle, margin)) return result
+    }
+  }
+  return null
+}
+
+/** A builder who stands where his building is to stand: where he gets out from under it. 'boxed in' when he does not, null when he stands somewhere else. */
+export function wayOutOfSite(builder: Object, place: Coord3D, shape: GeometryInfo, angle: number): Coord3D | 'boxed in' | null {
+  return isCovered(builder.getPosition()!, place, shape, angle) ? placeBeside(builder, place, shape, angle) ?? 'boxed in' : null
+}
+
+/** Whoever has nothing to do and stands inside the walls of a building, without having gone into it, comes out. */
+export function leaveWalls(unit: Object): boolean {
+  const ai = unit.getAI()!
+  if (unit.getContainedBy() || unit.getLayer() !== PathfindLayerEnum.LAYER_GROUND || !unit.isMobile() || unit.isKindOf(KindOfType.KINDOF_AIRCRAFT) || !ai.isDoingGroundMovement()) return false
+  const at = unit.getPosition()!
+  const cell = G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, REAL_TO_INT_FLOOR(fround(at.x / PATHFIND_CELL_SIZE_F)), REAL_TO_INT_FLOOR(fround(at.y / PATHFIND_CELL_SIZE_F)))
+  const building = cell && G.TheGameLogic!.findObjectByID(cell.getObstacleID())
+  if (!building || !isCovered(at, building.getPosition()!, building.getGeometryInfo(), building.getOrientation())) return false
+  // A builder at his work, who captures or lays charges, or who is a part of the building
+  if (unit.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_USING_ABILITY) || ai.getDozerAIInterface()?.isAnyTaskPending()) return false
+  if (unit.getBehaviorModules().some(module => module.getSlavedUpdateInterface()?.getSlaverID() === building.getID())) return false
+  const place = placeBeside(unit, building.getPosition()!, building.getGeometryInfo(), building.getOrientation())
+  if (place) ai.aiMoveToPosition(place, CommandSourceType.CMD_FROM_AI)
+  return place !== null
+}
+
+function leadsThrough(path: Path, place: Coord3D, radius: number): boolean {
+  for (let node = path.getFirstNode(), next; node && (next = node.getNextOptimized()); node = next) {
+    const from = node.getPosition()!, to = next.getPosition()!
+    const x = to.x - from.x, y = to.y - from.y, length = x * x + y * y
+    const part = length === 0 ? 0 : Math.min(1, Math.max(0, ((place.x - from.x) * x + (place.y - from.y) * y) / length))
+    const dx = from.x + part * x - place.x, dy = from.y + part * y - place.y
+    if (dx * dx + dy * dy < radius * radius) return true
+  }
+  return false
+}
+
+/** A building stands now where others have their way. */
+export function lookForOtherWays(building: Object): void {
+  const radius = building.getGeometryInfo().getBoundingCircleRadius() + PATHFIND_CELL_SIZE_F
+  for (let unit = G.TheGameLogic!.getFirstObject(); unit; unit = unit.getNextObject()) {
+    const ai = unit.getAI(), path = ai?.getPath()
+    if (path && ai!.isDoingGroundMovement() && ai!.getIgnoredObstacleID() !== building.getID() && leadsThrough(path, building.getPosition()!, radius)) ai!.lookForWayAgain()
+  }
+}

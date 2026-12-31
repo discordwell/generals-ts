@@ -22,7 +22,7 @@ import {
   type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
   GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, INVALID_ANGLE, LocomotorSet, type Mouse_MouseCursor,
   Large, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, type ObjectID, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType,
-  type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver,
+  type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver, Pro,
 } from './all.ts'
 
 const MAX_PATH_SUBJECTS = 64
@@ -219,6 +219,11 @@ export class GameLogic_Dispatch {
 
           // If there are any units that the player doesn't own, then remove them from the "currentlySelectedGroup"
           if (currentlySelectedGroup) if (currentlySelectedGroup.removeAnyObjectsNotOwnedByPlayer(thisPlayer)) currentlySelectedGroup = null
+
+          // A closed fault: what is still being built can only be cancelled, and does nothing at any other order.
+          if (currentlySelectedGroup && Pro.faultsClosed && msg.getType() !== GameMessage_Type.MSG_DOZER_CANCEL_CONSTRUCT) {
+            if (currentlySelectedGroup.removeAnyObjectsUnderConstruction()) currentlySelectedGroup = null
+          }
 
           if (G.TheStatsCollector) G.TheStatsCollector.collectMsgStats(msg)
         }

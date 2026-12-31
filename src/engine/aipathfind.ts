@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
   PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
   PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
-  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largeMap, largePointOnPath, prepareGrounds, Work } from './all.ts'
+  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largeMap, largePointOnPath, prepareGrounds, Work, Pro, lookForOtherWays } from './all.ts'
 
 const fround = Math.fround
 
@@ -7811,6 +7811,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       return // Don't add bounds that are up in the air.... unless a blast crater wants to do just that
     }
     this.internal_classifyObjectFootprint(obj, insert)
+    if (insert && Pro.faultsClosed) lookForOtherWays(obj)
   }
   internal_classifyObjectFootprint(obj: Object | null, insert: boolean): void {
     obj = obj!
