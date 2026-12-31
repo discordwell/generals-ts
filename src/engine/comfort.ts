@@ -95,7 +95,7 @@ function pause(): void {
   const isInputEnabled = G.TheInGameUI!.getInputEnabled()
   G.TheGameLogic!.setGamePaused(isPaused, false)
   if (isPaused && isInputEnabled) G.TheInGameUI!.setInputEnabled(true)
-  G.TheInGameUI!.message(isPaused ? 'Pause' : 'The game goes on')
+  G.TheInGameUI!.message(isPaused ? 'Paused' : 'Resumed')
 }
 
 /** The button of the menu in front that leads back. */

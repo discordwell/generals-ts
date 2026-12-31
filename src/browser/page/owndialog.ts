@@ -76,7 +76,7 @@ export function bindOwnFiles(): { take(files: readonly GameFile[]): Promise<stri
       return await takeIn(files, ask)
     } catch (error) {
       console.warn(error)
-      return 'No room left in this browser.'
+      return (error as Error).name === 'QuotaExceededError' ? 'No room left in this browser.' : 'Cannot add that.'
     }
   }
 

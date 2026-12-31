@@ -41,6 +41,7 @@ function show(): void {
   element('choose').hidden = isReady
   area.classList.toggle('empty', !isReady)
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
+  if (!canDraw) say('This browser cannot draw the game: it has no WebGL 2.')
 }
 
 const area = element('area')
@@ -55,7 +56,7 @@ async function add(read: Promise<GameFile[]>): Promise<void> {
     else {
       replaceGames(games, found)
       const missing = missingLine({ zeroHour: found.zeroHour ?? games.zeroHour, generals: found.generals ?? games.generals })
-      if (missing !== '') say(missing)
+      if (missing !== '' || last === null) say(missing)
     }
   } catch (error) {
     console.warn(error)
@@ -74,15 +75,18 @@ async function addFolders(handles: FileSystemDirectoryHandle[]): Promise<void> {
   if (folders.length > 0) await rememberFolders({ folders: folders.map(({ handle }) => handle), offers: playable(games) }).catch(console.warn)
 }
 
+/** Chromium hands out no folder below Program Files, where games lie on Windows. Behind a try that gave nothing comes the older way to choose, which has no such limit, but does not remember the folder. */
+let isRefused = false
 const folder = element<HTMLInputElement>('folder')
 async function choose(): Promise<void> {
   say('')
-  if (window.showDirectoryPicker === undefined) {
+  if (window.showDirectoryPicker === undefined || isRefused) {
     area.ariaBusy = 'true' // The browser reads the folder before it hands it over.
     return folder.click()
   }
   const handle = await window.showDirectoryPicker({ id: 'game' }).catch(() => null) // It fails when the player chooses nothing.
   if (handle) await addFolders([handle])
+  else isRefused = /^Win/.test(navigator.platform)
 }
 folder.addEventListener('cancel', () => void (area.ariaBusy = 'false'))
 folder.addEventListener('change', () => void add(Promise.resolve(filesOfInput(folder.files!))))
@@ -108,7 +112,7 @@ addEventListener('drop', async event => {
 
 async function offerLastFolders(): Promise<void> {
   const { folders, offers } = await rememberedFolders()
-  if (folders.length === 0 || offers.length === 0) return
+  if (folders.length === 0) return
   const allowed = await Promise.all(folders.map(async handle => (await handle.queryPermission?.({ mode: 'read' })) === 'granted'))
   last = { folders, offers, reading: null }
   if (allowed.every(Boolean)) last.reading = addFolders(folders).finally(forgetLast)
@@ -153,7 +157,6 @@ function prepare(): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
   const link = linkTo(worker)
   link.on('unable', () => {
     canDraw = false
-    say('This browser cannot draw the game: it has no WebGL 2.')
     show()
   })
   return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }

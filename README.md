@@ -2,41 +2,36 @@
 
 This is a changed version of the program that Electronic Arts published, translated to TypeScript, and not made, supported or endorsed by Electronic Arts; Command & Conquer and Generals are trademarks of Electronic Arts, named here only to say which game it is for.
 
-It is the engine of Command & Conquer Generals and of its expansion Zero Hour (2003), from the C++ of 2025.
-It runs in a browser and plays both games from the files of your own copy: campaigns, Generals Challenge, skirmishes against the computer, saved games and recordings, with sound and films.
+1. Install Zero Hour with Generals, [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io).
+2. In this folder: `pnpm install`, then `pnpm start`.
+3. Open http://localhost:8000/ in Chrome, Edge or Firefox.
+4. Choose your game folder.
+5. Play.
+
+## What it is
+
+The engine of Command & Conquer Generals and of its expansion Zero Hour (2003), from the C++ of 2025. It runs in a browser and plays both games from the files of your own copy: campaigns, Generals Challenge, skirmishes against the computer, saved games and recordings, with sound and films.
+Not here: games over a network or the internet, and the map editor.
 
 This is the program only. No picture, sound, text or map of the game is in this repository, and none is accepted. Without a copy of the game there is nothing to play.
 
-## Play
+## Playing
 
-You need
-
-- Zero Hour and Generals for Windows, installed. The page only reads their folder.
-- [Node](https://nodejs.org) 24 or later and [pnpm](https://pnpm.io) 9 or later.
-- Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on, before that it has no WebGL 2 in a worker. Only the WebKit of Playwright on a Mac has been tried, not Safari itself.
-
-```
-pnpm install
-pnpm start
-```
-
-Then open http://localhost:8000/, choose the folder of Zero Hour (Generals may lie inside it or beside it) and press Play. Escape skips a film.
-
-To play a mod, put its `.big` files into the folder of Zero Hour beside the game's own, and load the page anew. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.
-
-Saved games, recordings, medals and options are kept by the browser, for this page. The start page lists them, copies them to your disk and takes them back, as it takes maps of your own. Nothing is sent anywhere.
+- **Folder.** Generals may lie inside the folder of Zero Hour or beside it, or be chosen by itself. The page only reads, and sends nothing anywhere.
+- **Browsers.** From 2024 or later. Safari should work from macOS 14 and iOS 17 on, before that it has no WebGL 2 in a worker. Only the WebKit of Playwright on a Mac has been tried, not Safari itself.
+- **Mods.** Put the `.big` files of the mod into the folder of Zero Hour beside the game's own, and load the page anew. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.
+- **Saves.** The browser keeps saved games, recordings, medals and options, for this page alone. A private window forgets them when it closes, and Safari after seven days on which you use it but not this page. "Saves" on the start page copies them to your disk and adds them again, and maps of your own too. Maps for one player then stand under Custom Mission.
+- **Settings.** What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again. While you play, the settings are in the corner as long as the game's Escape menu is open.
 
 `pnpm build` writes the page into `dist/`. Any web server can hand it out, at any path; it needs no program on the server. The page links to the source that it was built from, as the licence asks:
 if you hand out a version that you have changed, publish its source and put that address into `repository` in `package.json` first.
-
-Not here: games over a network or the internet, and the map editor. What a player of today may miss in the original (a wider view, more pictures a second, a few keys) is in the page's settings, and each of them can be switched back.
 
 ### When something is wrong
 
 Press F10 in the game (on a Mac fn and F10). One file is saved on your disk with which the game can be played again up to that moment, and nothing is sent anywhere.
 Then [open an issue](https://github.com/discordwell/generals-ts/issues) and say in words:
 
-- the commit, which stands in the address behind "source" at the foot of the start page (`git rev-parse HEAD` says it too);
+- the commit, which stands in the address behind "Source" at the foot of the start page (`git rev-parse HEAD` says it too);
 - the map, the sides, and the frame, which stands in the name of the file;
 - what you did, what happened, and what the original does;
 - the browser with its version, and the system.

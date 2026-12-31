@@ -257,8 +257,8 @@ function write(files: { path: string; source: Blob }[]): Promise<void> {
   const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' })
   const link = linkTo(worker)
   return new Promise<void>((resolve, reject) => {
-    link.on<string | null>('kept', error => (error === null ? resolve() : reject(new Error(error))))
-    worker.addEventListener('error', () => reject(new Error('the page is not complete')))
+    link.on<string | null>('kept', name => (name === null ? resolve() : reject(new DOMException('', name))))
+    worker.addEventListener('error', reject)
     link.send('keep', files)
   }).finally(() => worker.terminate())
 }

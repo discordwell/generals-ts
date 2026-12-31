@@ -337,7 +337,7 @@ if (DEVELOPMENT) {
 link.on<{ path: string; source: Blob }[]>('keep', async files => {
   try {
     await kept.open()
-    if (kept.storage === null) throw new Error('this browser keeps no files for this page')
+    if (kept.storage === null) throw new Error('The browser keeps no files for this page.')
     const lost: unknown[] = []
     kept.onLost = (_name, _content, reason) => void lost.push(reason)
     for (const { path, source } of files) kept.set(path, new Uint8Array(await source.arrayBuffer()))
@@ -345,7 +345,8 @@ link.on<{ path: string; source: Blob }[]>('keep', async files => {
     if (lost.length > 0) throw lost[0]
     link.send('kept', null)
   } catch (error) {
-    link.send('kept', (error as Error).name === 'QuotaExceededError' ? 'the browser has no room for it' : error instanceof Error ? error.message : String(error))
+    console.warn(error)
+    link.send('kept', (error as Error).name)
   }
 })
 link.on<Start>('start', data => void start(data).catch(failed))

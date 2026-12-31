@@ -40,7 +40,7 @@ export function watchClock(): Clock {
       if (frame === null) return
       const time = new Date()
       const seconds = Math.floor(frame / 30)
-      line.textContent = `${two(time.getHours())}:${two(time.getMinutes())} · ${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)} · ${perSecond} pictures a second`
+      line.textContent = `${two(time.getHours())}:${two(time.getMinutes())} · ${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)} · ${perSecond} fps`
     },
     end: () => line.remove(),
   }

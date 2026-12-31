@@ -73,7 +73,7 @@ test('a resolution that was once accepted has a way back to a picture as large a
   OptionsMenuSystem(quiet(), GameWindowMessage.GWM_CREATE, 0, 0)
 
   OptionsMenuInit(quiet(), null)
-  assert.deepEqual([rows, row], [['as the window', '800 x 600', '1024 x 768'], 0])
+  assert.deepEqual([rows, row], [['Window', '800 x 600', '1024 x 768'], 0])
   row = 2
   press('ButtonAccept')
   assert.deepEqual([size, kept.get('Resolution')], [[1024, 768], '1024 768'])

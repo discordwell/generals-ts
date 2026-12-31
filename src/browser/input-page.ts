@@ -389,7 +389,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement): Input {
   const line = document.createElement('input')
   line.autocomplete = 'off'
   line.tabIndex = -1
-  line.setAttribute('aria-label', 'Text for the game')
+  line.setAttribute('aria-label', 'Text')
   line.style.cssText = 'position: absolute; left: 50%; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; outline: 0; opacity: 0; pointer-events: none'
   canvas.after(line)
   let isTyping = false

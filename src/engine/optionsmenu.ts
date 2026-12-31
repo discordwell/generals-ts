@@ -513,7 +513,7 @@ export function OptionsMenuInit(layout: WindowLayout | null, userData: unknown):
   const display = G.TheDisplay!
   const describe = (xres: number, yres: number): string => format('%d x %d', xres, yres)
   GadgetComboBoxReset(win.comboBoxResolution)
-  if (file.windowSize) GadgetComboBoxAddEntry(win.comboBoxResolution, 'as the window', color)
+  if (file.windowSize) GadgetComboBoxAddEntry(win.comboBoxResolution, 'Window', color)
   const first = file.windowSize ? 1 : 0
   const isAsWindow = file.windowSize !== null && !pref.has('Resolution')
   let selectedResIndex = isAsWindow ? 0 : -1
