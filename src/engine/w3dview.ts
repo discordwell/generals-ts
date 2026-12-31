@@ -23,7 +23,7 @@
 // Taken over from the reference: two way points at the same place have no direction, and what is drawn of a followed object asks first whether there is anything.
 
 import {
-  D3D8, CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
+  D3D8, CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, Crate, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
   type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
@@ -1048,6 +1048,7 @@ export class W3DView extends View implements SubsystemInterface {
       }
     }
 
+    Crate.rows?.done()
     this.getAxisAlignedViewRegion(update_region)
 
     // there are several things we might want to do as a post pass on the objects after they are all drawn

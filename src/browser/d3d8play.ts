@@ -23,6 +23,12 @@ export interface CrateHere {
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void
   /** A part of the ground: `Turn` of ground.rs and the lights behind it. The rest is set. */
   drawGround(part: number, turn: Float32Array, lights: Float32Array): void
+  /** The better light has the world drawn into a framebuffer of its own until it is done. Null: with these steps it does not. */
+  open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
+  /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. */
+  darken(view: Float32Array, color: number, mask: number): void
+  /** The world comes into the picture itself. */
+  close(picture: WebGLFramebuffer): void
 }
 
 const stencilMask = ref(0)
@@ -69,6 +75,8 @@ class Reel {
   view = 0
   projection = 0
   isPlayed = false
+  /** It says when its world is done. */
+  hasWorld = false
   readonly freed: number[] = []
   constructor(tape: Tape) {
     this.tape = tape
@@ -228,6 +236,7 @@ export class Player {
           ;(this.device as Device).forgetBindings()
           break
         }
+        case OP.DONE: reel.hasWorld = true; break
         case OP.PLACE: this.remember(w[at]!, at + 1); break
         case OP.TRANSFORM:
           if (w[at] === D3DTS_PROJECTION) projection = at + 1
@@ -410,6 +419,11 @@ export class Player {
       const isSeen = isCameraMoving && !isMain && isSame(f, view, IDENTITY, 0) && isSame(f, projection, f, reel.projection)
       device.SetTransform(D3DTS_VIEW, isMain && isCameraMoving ? this.camera : isSeen ? this.backAgain : f.subarray(view, view + 16))
     }
+    /** The better light has darkened this world, and leaves out the draw that would do it. */
+    let isDarkened = false, isLeftOut = false
+    const { crate, enhance } = this, card = device as Device | null
+    if (card) card.isFine = (enhance & 15) > 0
+    if (!isUnseen && reel.hasWorld && crate && card) card.instead = crate.open(card.width, card.height, enhance, this.strength)
     const beforeDraw = (): boolean => {
       if (isUnseen && isScreen) return false
       counts.draws++
@@ -556,11 +570,25 @@ export class Player {
           device.GetRenderState(D3DRS_STENCILMASK, stencilMask)
           ;(device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance, this.strength, stencilMask.value))
           break
+        case OP.DARKEN:
+          if (!card!.isInstead) break
+          if (!isDarkened) card!.lendCard(() => crate!.darken(this.worldView(phase, 0), w[at]!, w[at + 1]!))
+          isDarkened = isLeftOut = w[at + 1] !== 0
+          break
+        case OP.DONE: this.close(); break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
         case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break
-        case OP.DRAWUP: if (beforeDraw()) device.DrawPrimitiveUP(w[at]!, w[at + 1]!, pointer.set(pieces[w[at + 2]!]!, w[at + 3]!), w[at + 4]!); break
+        case OP.DRAWUP: if (isLeftOut) isLeftOut = false; else if (beforeDraw()) device.DrawPrimitiveUP(w[at]!, w[at + 1]!, pointer.set(pieces[w[at + 2]!]!, w[at + 3]!), w[at + 4]!); break
       }
     }
+  }
+
+  /** What of the better light is drawn apart comes into the picture. */
+  private close(): void {
+    const card = this.device as Device
+    if (!card.instead) return
+    card.instead = null
+    card.lendCard(picture => this.crate!.close(picture))
   }
 
   private readonly seen = new Float32Array(VIEW_WORDS)

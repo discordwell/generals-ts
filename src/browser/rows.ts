@@ -133,6 +133,8 @@ export class CrateRows implements Rows {
     } else if (stage === Stage.GROUND || this.taken.length === 0) return
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
+  darken(color: number, mask: number): void { if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask) }
+  done(): void { this.tape.done() }
 
   /** The engine lets the bytes of a picture go as soon as it has loaded it, so here it is loaded once more. */
   private addSkin(number: number, layers: readonly TextureClass[], filters: readonly number[]): boolean {

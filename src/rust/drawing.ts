@@ -15,6 +15,9 @@ interface Exports {
   set_ground(): number
   set_shadows(way: number): void
   set_enhance(number: number, strength: number): void
+  open_world(width: number, height: number): number
+  darken_world(color: number, mask: number): void
+  close_world(to: number): void
   take_frame(): number
   take_effects(): number
   draw(): number
@@ -62,7 +65,7 @@ export class Drawing {
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
     const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects) })
     this.crate = crate = instance.exports as unknown as Exports
-    if (!crate.take_effects) throw new Error('The crate that draws is an older one.')
+    if (!crate.open_world) throw new Error('The crate that draws is an older one.')
     crate._initialize?.()
   }
 
@@ -108,8 +111,7 @@ export class Drawing {
     gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, magFilter!)
     gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrapU!)
     gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrapV!)
-    const known = this.objects.indexOf(texture)
-    this.crate.add_texture(number, known > 0 ? known : this.objects.push(texture) - 1, isFlat ? 1 : 0)
+    this.crate.add_texture(number, this.numberOf(texture), isFlat ? 1 : 0)
   }
   /** `Weather` of scene.rs */
   setWeather(weather: Float32Array): void {
@@ -146,6 +148,19 @@ export class Drawing {
     new Uint32Array(turn.buffer, turn.byteOffset)[37] = lights.length / 12
     this.put(turn, lights)
     this.crate.draw_ground(part)
+  }
+  /** The better light has the world drawn into this framebuffer until it is closed: enhance_light.rs. Null: its step needs none. */
+  openWorld(width: number, height: number): WebGLFramebuffer | null { return this.objects[this.crate.open_world(width, height)] as WebGLFramebuffer | null }
+  /** `color` is that of a shadow, as Direct3D has it, and `mask` says where in the stencil buffer they are. */
+  darkenWorld(view: Float32Array, color: number, mask: number): void {
+    this.put(view)
+    this.crate.darken_world(color, mask)
+  }
+  /** Null is the canvas. */
+  closeWorld(to: WebGLFramebuffer | null): void { this.crate.close_world(to ? this.numberOf(to) : 0) }
+  private numberOf(object: unknown): number {
+    const known = this.objects.indexOf(object)
+    return known > 0 ? known : this.objects.push(object) - 1
   }
   /** `View` of scene.rs. How many units are in the picture. */
   draw(view: Float32Array): number {

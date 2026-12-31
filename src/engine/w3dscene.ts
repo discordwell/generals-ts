@@ -503,7 +503,10 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     // Draw the trees last so they alpha blend onto everything correctly.
     DoTrees(rinfo)
 
-    if (regular) DoShadows(rinfo, true) // draw all stencil shadows
+    if (regular) {
+      DoShadows(rinfo, true) // draw all stencil shadows
+      Crate.rows?.darken(0xffffffff, 0)
+    }
     WW3D.Render_And_Clear_Static_Sort_Lists(rinfo) // draws things like water
 
     if (regular) {

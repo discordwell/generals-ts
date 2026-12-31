@@ -45,4 +45,10 @@ export class CratePlayer implements CrateHere {
     }
     drawing.drawPart(stage, kept)
   }
+  open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null {
+    this.now?.setEnhance(enhance, strength)
+    return this.now?.openWorld(width, height) ?? null
+  }
+  darken(view: Float32Array, color: number, mask: number): void { this.now?.darkenWorld(view, color, mask) }
+  close(picture: WebGLFramebuffer): void { this.now?.closeWorld(picture) }
 }

@@ -1,6 +1,7 @@
 //! The programs of the graphics card. They compute what the fixed functions of Direct3D 8 do with the states that the game sets (src/browser/d3d8shaders.ts writes the same formulas for each state), but find
 //! place, turn and bones by themselves, for thousands of units in one call.
 
+use crate::enhance_light;
 use crate::gl;
 
 /// What a program is made for. Each combination is one of its own.
@@ -16,8 +17,20 @@ pub const CONTROLLED: u32 = 8;
 pub const VEILED: u32 = 16;
 /// Vertices of a skin that go with two bones: enhance_curves.rs
 pub const SOFT: u32 = 256;
-const NAMES: [(u32, &str); 6] =
-    [(SOFT, "SOFT"), (ALPHA_TEST, "ALPHA_TEST"), (DETAIL_SCALE, "DETAIL_SCALE"), (DETAIL_ADD, "DETAIL_ADD"), (CONTROLLED, "CONTROLLED"), (VEILED, "VEILED")];
+/// Light for each point, `enhance_light::FINE`
+pub const FINE: u32 = 1 << 16;
+/// How much of a point an edge covers goes to its samples, `enhance_light::EDGES`.
+pub const SAMPLED: u32 = 1 << 17;
+const NAMES: [(u32, &str); 8] = [
+    (SOFT, "SOFT"),
+    (ALPHA_TEST, "ALPHA_TEST"),
+    (DETAIL_SCALE, "DETAIL_SCALE"),
+    (DETAIL_ADD, "DETAIL_ADD"),
+    (CONTROLLED, "CONTROLLED"),
+    (VEILED, "VEILED"),
+    (FINE, "FINE"),
+    (SAMPLED, "SAMPLED"),
+];
 
 pub const LIGHTS: usize = 64;
 pub const HOUSES: usize = 16;
@@ -165,8 +178,19 @@ void main() {
   uint marks = emissiveMarks >> 24;
   vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
   int set = int((now2.w >> 8) & 255u) * 7;
+  uint house = now2.w & 255u;
+  bool isHouse = (marks & 1u) != 0u;
+  float opacity = float(now2.y >> 16) / 65535.;
   uvec4 now4 = row(unit.x, 4u);
   vec3 shine = clamp(suns[set + 6].rgb + tint + vec3(uvec3(now4.w, now4.w >> 10, now4.w >> 20) & 1023u) / 1023., 0., 1.), light = vec3(0.);
+#ifdef FINE
+  colour = vec4(isHouse ? houses[house].rgb : diffuse.rgb, diffuse.a * opacity);
+  under = (isHouse ? houses[house].rgb : ambient) * shine;
+  own = emissive;
+  turned = n;
+  tinted = tint;
+  lamps = uvec2(set, now4.z);
+#else
   // Its four strongest lights: Frames::shine. The first three numbers are the suns.
   for (uint near = now4.z; near != 0u; near >>= 8) {
     int which = int(near & 255u) - 1;
@@ -184,10 +208,8 @@ void main() {
     shine += lights[which + 2].rgb * strength;
     light += hue.rgb * strength * max(dot(n, way / distance), 0.);
   }
-  uint house = now2.w & 255u;
-  bool isHouse = (marks & 1u) != 0u;
-  float opacity = float(now2.y >> 16) / 65535.;
   colour = clamp(vec4((isHouse ? houses[house].rgb : diffuse.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine + emissive, diffuse.a * opacity), 0., 1.);
+#endif
   layer = float(house);
   least = floor(96. * opacity);
   glow = float((now2.w >> 16) & 255u) / 255.;
@@ -265,6 +287,13 @@ flat VARYING float layer;
 flat VARYING float least;
 flat VARYING float glow;
 flat VARYING uint isShrouded;
+#ifdef FINE
+VARYING vec3 under;
+VARYING vec3 own;
+VARYING vec3 turned;
+flat VARYING vec3 tinted;
+flat VARYING uvec2 lamps;
+#endif
 ";
 
 /// Where a picture of the world lies under the shroud
@@ -278,15 +307,30 @@ uniform sampler2DArray skin;
 uniform sampler2DArray detail;
 out vec4 pixel;
 void main() {
-  vec4 c = texture(skin, vec3(coordinate.xy, layer)) * colour;
+  vec4 c = texture(skin, vec3(coordinate.xy, layer));
+#ifdef FINE
+  vec3 mirrored, light = litAt(turnedAt(normalize(turned), coordinate.xy, layer, skin), mirrored);
+  mirrored *= glossOf(c.rgb);
+  c *= vec4(light, colour.a);
+#else
+  c *= colour;
+#endif
 #ifdef DETAIL_SCALE
   c.rgb *= texture(detail, vec3(coordinate.zw, layer)).rgb;
 #endif
 #ifdef DETAIL_ADD
   c.rgb = min(c.rgb + texture(detail, vec3(coordinate.zw, layer)).rgb, 1.);
 #endif
+#ifdef FINE
+  c.rgb += mirrored;
+#endif
 #ifdef ALPHA_TEST
+#ifdef SAMPLED
+  c.a = clamp((c.a - least / 255.) / max(fwidth(c.a), .004) + .5, 0., 1.);
+  if (c.a == 0.) discard;
+#else
   if (floor(c.a * 255. + .5) < least) discard;
+#endif
 #endif
 #ifdef VEILED
   c.rgb *= c.a;
@@ -330,7 +374,11 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
 
 pub fn unit_program(traits: Traits) -> Program {
     let between = |way: &str| BETWEEN.replace("VARYING", way);
-    build(traits, &format!("{}{WHERE}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING), &format!("{}{SHROUD_AT}{PIXEL}", between("in")))
+    build(
+        traits,
+        &format!("{}{WHERE}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING),
+        &format!("{}{SHROUD_AT}{}{PIXEL}", between("in"), if traits.0 & FINE != 0 { enhance_light::lit() } else { String::new() }),
+    )
 }
 
 pub fn rim_program(traits: Traits) -> Program {

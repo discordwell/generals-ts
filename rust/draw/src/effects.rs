@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::enhance_light::Light;
 use crate::format::{Plain, rows};
 use crate::gl;
 use crate::pose::{Vector, add, cross, dot};
@@ -475,7 +476,7 @@ impl Effects {
     }
 
     /// Behind all else of the world: what one sees through, from the back to the front, writes no depth.
-    pub fn draw(&mut self, view: &View, planes: &[[f32; 4]; 6]) {
+    pub fn draw(&mut self, view: &View, planes: &[[f32; 4]; 6], light: &Light) {
         self.quads.clear();
         self.order.clear();
         let mut sight = Sight { view, planes, levels: &self.pictures.levels, quads: &mut self.quads, order: &mut self.order };
@@ -506,7 +507,7 @@ impl Effects {
         self.order.sort_unstable();
         self.sorted.clear();
         self.sorted.extend(self.order.iter().map(|&at| self.quads[at as u32 as usize].1));
-        self.draw_sorted(view);
+        self.draw_sorted(view, light);
     }
 
     /// `W3DSnowManager::render`: all blocks of flakes that the camera may see, in one call.
@@ -561,7 +562,7 @@ impl Effects {
         gl::depth_mask(1);
     }
 
-    fn draw_sorted(&mut self, view: &View) {
+    fn draw_sorted(&mut self, view: &View, light: &Light) {
         if self.array == 0 {
             self.array = gl::create_vertex_array();
             self.buffer = gl::create_buffer();
@@ -586,7 +587,7 @@ impl Effects {
                 Way::Blend => (&programs[0], [gl::ONE, gl::ONE_MINUS_SRC_ALPHA]),
                 Way::Multiply => (&programs[0], [gl::ZERO, gl::SRC_COLOR]),
                 Way::Heat => {
-                    keep_behind(&mut self.behind, &mut self.behind_size, view);
+                    light.read(|| keep_behind(&mut self.behind, &mut self.behind_size, view));
                     (&programs[2], [gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA])
                 }
             };
@@ -781,7 +782,7 @@ mod tests {
             &[],
         );
         let (view, planes) = view(0.5);
-        effects.draw(&view, &planes);
+        effects.draw(&view, &planes, &Light::default());
         // What is tested first, then the farthest; the one outside stays away; each half a step before its place.
         let places: Vec<f32> = effects.sorted.iter().map(|quad| 0.5 * (quad.from[0] + quad.to[0])).collect();
         assert_eq!(places, [3.0, 1.0, 2.0, 0.0, 4.0]);
@@ -794,7 +795,7 @@ mod tests {
         let joint = |x: f32, y: f32, marks: u8| Joint { place: [x, y, 0.0], width: 2.0, way: ADD, marks, ..Joint::default() };
         let mut effects = effects(&[], &[joint(0.0, 0.0, BEGINS), joint(10.0, 0.0, 0), joint(20.0, 10.0, 0), joint(50.0, 0.0, BEGINS), joint(60.0, 0.0, 0)]);
         let (view, planes) = view(1.0);
-        effects.draw(&view, &planes);
+        effects.draw(&view, &planes, &Light::default());
         assert_eq!(effects.quads.len(), 3);
         let (first, second) = (effects.quads[0].1, effects.quads[1].1);
         assert_eq!((first.to, first.to_half), (second.from, second.from_half));

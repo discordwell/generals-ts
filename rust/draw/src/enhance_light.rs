@@ -1,0 +1,505 @@
+//! Better light, the part LIGHT of "Graphics: Enhanced". Each step has those before it, and all of them keep the brightness and the tone of the original.
+//!
+//! 1. `FINE`: light for each point and not for each corner, with an unevenness that is taken from the brightness of the picture on it, and a shine for what is bright and grey, which is what metal and glass are painted like.
+//! 2. `EDGES`: four samples for each point, and shadows soft at their rims. The world is drawn into a `Plate` and comes onto the picture when it is done.
+//! 3. `TOUCH`: it is darker where things touch each other or the ground.
+
+use crate::enhance::Enhance;
+use crate::gl;
+use crate::pose::{Vector, cross};
+use crate::scene::View;
+
+pub const FINE: u32 = 1;
+pub const EDGES: u32 = 2;
+pub const TOUCH: u32 = 3;
+
+/// How far a shadow's rim is soft to each side, and how far around itself a point is shaded by others: in the world, where a tank is 20 long.
+const SOFT: f32 = 0.9;
+const AROUND: f32 = 14.0;
+
+/// A picture that is only used while another one is made
+struct Sheet {
+    texture: u32,
+    frame: u32,
+    size: [i32; 2],
+}
+
+impl Sheet {
+    fn new(format: u32, attachment: u32, [width, height]: [i32; 2]) -> Sheet {
+        let texture = gl::create_texture();
+        gl::bind_texture(gl::TEXTURE_2D, texture);
+        gl::tex_storage_2d(gl::TEXTURE_2D, 1, format, width as u32, height as u32);
+        for (name, value) in [
+            (gl::TEXTURE_MIN_FILTER, gl::NEAREST),
+            (gl::TEXTURE_MAG_FILTER, gl::NEAREST),
+            (gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE),
+            (gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE),
+        ] {
+            gl::tex_parameteri(gl::TEXTURE_2D, name, value);
+        }
+        let frame = gl::create_framebuffer();
+        gl::bind_framebuffer(gl::FRAMEBUFFER, frame);
+        gl::framebuffer_texture(gl::FRAMEBUFFER, attachment, texture);
+        Sheet { texture, frame, size: [width, height] }
+    }
+
+    fn free(self) {
+        gl::delete_framebuffer(self.frame);
+        gl::delete_texture(self.texture);
+    }
+}
+
+/// What the world is drawn into: several samples for each point, and what is made of them.
+struct Plate {
+    size: [i32; 2],
+    /// The world, and over the same depth and stencil a picture of where the shadows are
+    world: u32,
+    marks: u32,
+    stores: [u32; 3],
+    /// The marks and the depth with one sample for each point
+    marked: Sheet,
+    deep: Sheet,
+    /// Marks in the first number, shading in the second, the distance in the last two; then the same with shadows soft to the sides, and two at half the size
+    facts: Sheet,
+    soft: Sheet,
+    halves: [Sheet; 2],
+}
+
+impl Plate {
+    fn new(size: [i32; 2]) -> Plate {
+        let [width, height] = size.map(|k| k as u32);
+        let samples = gl::limit_samples(gl::RGBA8).min(gl::limit_samples(gl::DEPTH24_STENCIL8)).min(4);
+        let stores = [gl::RGBA8, gl::DEPTH24_STENCIL8, gl::R8].map(|format| gl::create_renderbuffer(samples, format, width, height));
+        let frame = |colours: u32| {
+            let frame = gl::create_framebuffer();
+            gl::bind_framebuffer(gl::FRAMEBUFFER, frame);
+            gl::framebuffer_renderbuffer(gl::FRAMEBUFFER, gl::COLOR_ATTACHMENT0, colours);
+            gl::framebuffer_renderbuffer(gl::FRAMEBUFFER, gl::DEPTH_STENCIL_ATTACHMENT, stores[1]);
+            frame
+        };
+        let half = size.map(|k| (k + 1) / 2);
+        let sheet = |format, size| Sheet::new(format, gl::COLOR_ATTACHMENT0, size);
+        gl::active_texture(gl::TEXTURE0);
+        Plate {
+            size,
+            world: frame(stores[0]),
+            marks: frame(stores[2]),
+            stores,
+            marked: sheet(gl::R8, size),
+            deep: Sheet::new(gl::DEPTH24_STENCIL8, gl::DEPTH_STENCIL_ATTACHMENT, size),
+            facts: sheet(gl::RGBA8, size),
+            soft: sheet(gl::RGBA8, size),
+            halves: [half, half].map(|size| sheet(gl::RGBA8, size)),
+        }
+    }
+
+    /// The samples of each point become one.
+    fn take(&self, from: u32, to: &Sheet, bits: u32) {
+        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, from);
+        gl::bind_framebuffer(gl::DRAW_FRAMEBUFFER, to.frame);
+        gl::blit_framebuffer(self.size[0], self.size[1], bits);
+    }
+
+    fn free(self) {
+        for frame in [self.world, self.marks] {
+            gl::delete_framebuffer(frame);
+        }
+        for store in self.stores {
+            gl::delete_renderbuffer(store);
+        }
+        let [one, other] = self.halves;
+        for sheet in [self.marked, self.deep, self.facts, self.soft, one, other] {
+            sheet.free();
+        }
+    }
+}
+
+struct Pass {
+    program: u32,
+    /// Of `numbers`
+    place: i32,
+    /// Of `more`
+    more: i32,
+}
+
+struct Passes {
+    mark: Pass,
+    facts: Pass,
+    around: Pass,
+    smooth: Pass,
+    soften: Pass,
+    darken: Pass,
+    show: Pass,
+}
+
+#[derive(Default)]
+pub struct Light {
+    pub step: u32,
+    /// How much of what `TOUCH` adds is there
+    strength: f32,
+    plate: Option<Plate>,
+    passes: Option<Passes>,
+    array: u32,
+    /// The world is being drawn into the plate.
+    pub is_open: bool,
+}
+
+impl Light {
+    pub fn set(&mut self, enhance: &Enhance) {
+        self.step = enhance.light;
+        self.strength = if self.step > TOUCH { 1.0 } else { enhance.strength };
+    }
+
+    /// Whoever draws the world draws it into the framebuffer with this number until `close`. None if this step needs none of its own.
+    pub fn open(&mut self, size: [i32; 2]) -> Option<u32> {
+        self.is_open = self.step >= EDGES;
+        if !self.is_open {
+            return None;
+        }
+        if self.plate.as_ref().is_none_or(|plate| plate.size != size) {
+            if let Some(old) = self.plate.replace(Plate::new(size)) {
+                old.free();
+            }
+        }
+        if self.passes.is_none() {
+            self.passes = Some(passes());
+            self.array = gl::create_vertex_array();
+        }
+        let world = self.plate.as_ref()?.world;
+        gl::bind_framebuffer(gl::FRAMEBUFFER, world);
+        Some(world)
+    }
+
+    /// The world is done and comes into `to`, 0 for the canvas.
+    pub fn close(&mut self, to: u32) {
+        self.is_open = false;
+        let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
+        plate.take(plate.world, &plate.soft, gl::COLOR_BUFFER_BIT);
+        self.begin();
+        gl::bind_framebuffer(gl::FRAMEBUFFER, to);
+        gl::viewport(0, 0, plate.size[0], plate.size[1]);
+        see([plate.soft.texture, 0]);
+        run(&passes.show, [0.0; 4], [0.0; 4]);
+        end();
+    }
+
+    /// Lets somebody copy from the picture as it is so far, with one sample for each point.
+    pub fn read(&self, act: impl FnOnce()) {
+        let Some(plate) = self.plate.as_ref().filter(|_| self.is_open) else { return act() };
+        plate.take(plate.world, &plate.soft, gl::COLOR_BUFFER_BIT);
+        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, plate.soft.frame);
+        act();
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+    }
+
+    /// Darkens what lies in a shadow, wherever `mask` leaves something of the stencil buffer, and what others stand close to. Behind what nobody sees through, and before all else.
+    pub fn darken(&self, view: &View, shade: [f32; 3], mask: u32) {
+        let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
+        self.begin();
+        // The world may take only a part of the picture.
+        let [left, low, wide, high] = view.viewport;
+        gl::viewport(left, low, wide, high);
+
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.marks);
+        gl::enable(gl::STENCIL_TEST);
+        gl::stencil_mask(0);
+        for (compare, value) in [(gl::ALWAYS, 0.0), (gl::NOTEQUAL, 1.0)] {
+            gl::stencil_func(compare, 0, mask);
+            run(&passes.mark, [value; 4], [0.0; 4]);
+        }
+        gl::disable(gl::STENCIL_TEST);
+        gl::stencil_mask(255);
+        plate.take(plate.marks, &plate.marked, gl::COLOR_BUFFER_BIT);
+        plate.take(plate.world, &plate.deep, gl::DEPTH_BUFFER_BIT);
+
+        let onto = |sheet: &Sheet, from: [u32; 2]| {
+            gl::bind_framebuffer(gl::FRAMEBUFFER, sheet.frame);
+            let half = if sheet.size == plate.size { 1 } else { 2 };
+            gl::viewport(left / half, low / half, (wide + half - 1) / half, (high + half - 1) / half);
+            see(from);
+        };
+        let eye = Eye::of(view);
+        onto(&plate.facts, [plate.marked.texture, plate.deep.texture]);
+        run(&passes.facts, eye.depth, [0.0; 4]);
+        if self.step >= TOUCH {
+            onto(&plate.halves[0], [plate.facts.texture, 0]);
+            run(&passes.around, eye.wide, view.viewport.map(|k| k as f32));
+            onto(&plate.halves[1], [plate.halves[0].texture, 0]);
+            run(&passes.smooth, [0.0; 4], [0.0; 4]);
+        }
+        let reach = SOFT * eye.points;
+        onto(&plate.soft, [plate.facts.texture, 0]);
+        run(&passes.soften, [reach, 0.0, 0.0, 0.0], [0.0; 4]);
+
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+        gl::viewport(left, low, wide, high);
+        gl::enable(gl::BLEND);
+        gl::blend_func(gl::ZERO, gl::SRC_COLOR);
+        see([plate.soft.texture, plate.halves[1].texture]);
+        run(&passes.darken, [0.0, reach * eye.lying, 0.0, 0.0], [shade[0], shade[1], shade[2], if self.step >= TOUCH { self.strength } else { 0.0 }]);
+        end();
+    }
+
+    /// The states of a pass
+    fn begin(&self) {
+        gl::bind_vertex_array(self.array);
+        for what in [gl::DEPTH_TEST, gl::BLEND, gl::CULL_FACE, gl::SAMPLE_ALPHA_TO_COVERAGE] {
+            gl::disable(what);
+        }
+        gl::depth_mask(0);
+        gl::color_mask(1);
+    }
+}
+
+fn end() {
+    see([0, 0]);
+    gl::disable(gl::BLEND);
+    gl::enable(gl::DEPTH_TEST);
+    gl::depth_mask(1);
+    gl::bind_vertex_array(0);
+}
+
+/// Binds the textures of a pass.
+fn see(from: [u32; 2]) {
+    for (unit, texture) in from.into_iter().enumerate() {
+        gl::active_texture(gl::TEXTURE0 + unit as u32);
+        gl::bind_texture(gl::TEXTURE_2D, texture);
+    }
+}
+
+/// Over the whole picture
+fn run(pass: &Pass, numbers: [f32; 4], more: [f32; 4]) {
+    gl::use_program(pass.program);
+    for (place, [x, y, z, w]) in [(pass.place, numbers), (pass.more, more)] {
+        gl::uniform4f(place, x, y, z, w);
+    }
+    gl::draw_arrays(gl::TRIANGLES, 0, 3);
+}
+
+/// What the passes need of the camera
+struct Eye {
+    /// The distance is x / (y - depth).
+    depth: [f32; 4],
+    /// From a point of the picture, 0 to 1, at the distance 1 to where it is beside the middle, and the same for its place at half the size
+    wide: [f32; 4],
+    /// So many points of the picture is a thing of size 1 wide at the distance 1
+    points: f32,
+    /// How much of its length something that lies on the ground has in the picture from top to bottom
+    lying: f32,
+}
+
+impl Eye {
+    fn of(view: &View) -> Eye {
+        let [_, _, width, height] = view.viewport;
+        let long = |[x, y, z, _]: [f32; 4]| (x * x + y * y + z * z).sqrt();
+        let [across, up, deep, away] = view.camera;
+        // The depth is a + b / distance, from 0 to 1
+        let forward: Vector = [away[0], away[1], away[2]];
+        let along = |row: [f32; 4]| row[0] * forward[0] + row[1] * forward[1] + row[2] * forward[2];
+        let a = along(deep) / along(away);
+        let b = deep[3] - a * away[3];
+        let [x, y] = [long(across), long(up)];
+        let ahead = cross(view.up, view.right);
+        Eye {
+            depth: [-b, a, 0.0, 0.0],
+            wide: [2.0 / x, 2.0 / y, AROUND, 0.25 * height as f32 * y],
+            points: 0.5 * (width as f32 * x).max(height as f32 * y),
+            lying: ahead[2].abs().max(0.3),
+        }
+    }
+}
+
+const WHOLE: &str = "void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }";
+
+const HEAD: &str = "#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D first, second;
+uniform vec4 numbers, more;
+out vec4 pixel;
+const float FAR = 4096.; // What lies beyond it is neither in a soft shadow nor close to anything.
+/// The distance in the last two numbers of a texel
+float far(vec4 fact) { return dot(fact.zw, vec2(255. / 256., 255. / 65536.)) * FAR; }
+vec2 apart(float distance) { float k = clamp(distance / FAR, 0., .99998) * 256.; return vec2(floor(k), floor(fract(k) * 256.)) / 255.; }
+";
+
+const MARK: &str = "void main() { pixel = numbers; }";
+
+const SHOW: &str = "void main() { pixel = vec4(texelFetch(first, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }";
+
+const FACTS: &str = "void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  pixel = vec4(texelFetch(first, at, 0).r, 1., apart(numbers.x / (numbers.y - texelFetch(second, at, 0).r)));
+}";
+
+/// How much of the sky over a point others take away: from points around it, whose number and turn is another one in each of 4 by 4 points, which SMOOTH takes together
+const AROUND_IT: &str = "
+vec3 spot(ivec2 at, float distance) { return vec3(((vec2(at) + .5 - more.xy) / more.zw - .5) * numbers.xy, 1.) * distance; }
+void main() {
+  ivec2 middle = ivec2(gl_FragCoord.xy), most = textureSize(first, 0) - 1, at = min(2 * middle, most);
+  vec4 fact = texelFetch(first, at, 0);
+  float distance = far(fact);
+  pixel = vec4(1., 1., fact.zw);
+  if (distance > .9 * FAR) return;
+  vec3 here = spot(at, distance);
+  // The side of the neighbour that lies closer, so that no edge gets the slope of what is behind it
+  vec3 left = here - spot(at - ivec2(2, 0), far(texelFetch(first, max(at - ivec2(2, 0), 0), 0))), right = spot(at + ivec2(2, 0), far(texelFetch(first, min(at + ivec2(2, 0), most), 0))) - here;
+  vec3 below = here - spot(at - ivec2(0, 2), far(texelFetch(first, max(at - ivec2(0, 2), 0), 0))), above = spot(at + ivec2(0, 2), far(texelFetch(first, min(at + ivec2(0, 2), most), 0))) - here;
+  vec3 normal = normalize(cross(abs(left.z) < abs(right.z) ? left : right, abs(below.z) < abs(above.z) ? below : above));
+  if (dot(normal, here) > 0.) normal = -normal;
+  float reach = min(2. * numbers.z * numbers.w / distance, 120.), sum = 0.;
+  if (reach < 2.) return;
+  ivec2 tile = middle & 3;
+  float turn = float((tile.x * 4 + tile.y * 7 + (tile.x ^ tile.y) * 5) & 15) / 16.;
+  for (int i = 0; i < 12; i++) {
+    float part = (float(i) + fract(turn * 7.)) / 12., angle = 6.2831853 * (turn + float(i) * .618034);
+    ivec2 there = at + ivec2(vec2(cos(angle), sin(angle)) * reach * (.03 + .97 * part * part));
+    if (any(lessThan(there, ivec2(0))) || any(greaterThan(there, most))) continue;
+    vec3 way = spot(there, far(texelFetch(first, there, 0))) - here;
+    float square = dot(way, way), fade = max(0., 1. - square / (numbers.z * numbers.z));
+    sum += fade * max(0., dot(way, normal) - .002 * distance) / sqrt(square + .3);
+  }
+  pixel.g = max(0., 1. - sum / 12. * 2.2);
+}";
+
+const SMOOTH: &str = "void main() {
+  ivec2 middle = ivec2(gl_FragCoord.xy), most = textureSize(first, 0) - 1;
+  vec4 fact = texelFetch(first, middle, 0);
+  float distance = far(fact), sum = 0., weights = 0.;
+  for (int i = 0; i < 16; i++) {
+    vec4 other = texelFetch(first, clamp(middle + ivec2(i & 3, i >> 2) - 2, ivec2(0), most), 0);
+    float weight = max(0., 1. - abs(far(other) - distance) * .25) + .001;
+    sum += other.g * weight;
+    weights += weight;
+  }
+  pixel = vec4(1., sum / weights, fact.zw);
+}";
+
+/// Shadows soft along `numbers`, in points at the distance 1; only over what lies about as far away
+const SOFTENED: &str = "
+vec4 softened() {
+  ivec2 at = ivec2(gl_FragCoord.xy), most = textureSize(first, 0) - 1;
+  vec4 fact = texelFetch(first, at, 0);
+  float distance = far(fact);
+  bool isAcross = numbers.x > 0.;
+  float reach = clamp((numbers.x + numbers.y) / distance, .7, 14.) / 4.;
+  ivec2 one = isAcross ? ivec2(1, 0) : ivec2(0, 1);
+  float before = distance - far(texelFetch(first, max(at - one, 0), 0)), behind = far(texelFetch(first, min(at + one, most), 0)) - distance;
+  float slope = abs(before) < abs(behind) ? before : behind;
+  float sum = fact.r, weights = 1.;
+  for (int i = -4; i <= 4; i++) {
+    if (i == 0) continue;
+    // Between two points, so that a rim that hardly spreads is no staircase
+    float way = float(i) * reach, whole = floor(way);
+    for (int k = 0; k < 2; k++) {
+      float step = whole + float(k);
+      vec4 other = texelFetch(first, clamp(at + int(step) * one, ivec2(0), most), 0);
+      float weight = (k == 0 ? 1. - way + whole : way - whole) * exp(-.13 * float(i * i)) * max(0., 1. - abs(far(other) - distance - slope * step) * .5);
+      sum += other.r * weight;
+      weights += weight;
+    }
+  }
+  return vec4(sum / weights, fact.yzw);
+}
+";
+
+const SOFTEN: &str = "void main() { pixel = softened(); }";
+
+/// `more` is the colour of a shadow, and how much others take light away.
+const DARKEN: &str = "
+void main() {
+  vec4 fact = softened();
+  float around = 1.;
+  if (more.w > 0.) {
+    // Of the four points of the half picture those that are as far away
+    vec2 half2 = gl_FragCoord.xy * .5 - .5;
+    ivec2 at = ivec2(floor(half2)), most = textureSize(second, 0) - 1;
+    vec2 part = half2 - vec2(at);
+    float distance = far(fact), sum = 0., weights = 0.;
+    for (int i = 0; i < 4; i++) {
+      ivec2 corner = ivec2(i & 1, i >> 1);
+      vec4 other = texelFetch(second, clamp(at + corner, ivec2(0), most), 0);
+      vec2 share = mix(1. - part, part, vec2(corner));
+      float weight = (share.x * share.y + .01) / (.1 + abs(far(other) - distance));
+      sum += other.g * weight;
+      weights += weight;
+    }
+    around = sum / weights;
+  }
+  pixel = vec4(mix(vec3(1.), more.rgb, fact.r) * mix(1., around, more.w), 1.);
+}";
+
+fn passes() -> Passes {
+    let pass = |parts: &[&str]| {
+        let program = gl::program(&format!("#version 300 es\n{WHOLE}"), &format!("{HEAD}{}", parts.concat()));
+        gl::use_program(program);
+        for (unit, name) in ["first", "second"].into_iter().enumerate() {
+            let place = gl::uniform(program, name);
+            if place >= 0 {
+                gl::uniform1i(place, unit as i32);
+            }
+        }
+        Pass { program, place: gl::uniform(program, "numbers"), more: gl::uniform(program, "more") }
+    };
+    Passes {
+        mark: pass(&[MARK]),
+        facts: pass(&[FACTS]),
+        around: pass(&[AROUND_IT]),
+        smooth: pass(&[SMOOTH]),
+        soften: pass(&[SOFTENED, SOFTEN]),
+        darken: pass(&[SOFTENED, DARKEN]),
+        show: pass(&[SHOW]),
+    }
+}
+
+/// How deep the darkest place of a picture lies below the brightest one, in the world, and how strong the shine is.
+const DEEP: &str = ".6";
+const SHINE: &str = ".35";
+
+/// The light on a point of a unit, as `UNIT` in shader.rs works it out for its corners. `turned` is where its surface looks, `lamps` its set of suns and the numbers of the lights near it.
+pub const LIT: &str = "
+vec3 turnedAt(vec3 n, vec2 at, float layer, sampler2DArray skin) {
+  const vec3 BRIGHT = vec3(.3, .59, .11);
+  vec2 besideAt = dFdx(at), aboveAt = dFdy(at);
+  float here = dot(texture(skin, vec3(at, layer)).rgb, BRIGHT), beside = dot(texture(skin, vec3(at + besideAt, layer)).rgb, BRIGHT) - here, above = dot(texture(skin, vec3(at + aboveAt, layer)).rgb, BRIGHT) - here;
+  vec3 across = dFdx(world), up = dFdy(world), one = cross(up, n), other = cross(n, across);
+  float size = dot(across, one);
+  return normalize(abs(size) * n - sign(size) * (beside * one + above * other) * DEEP);
+}
+/// The light, and in `mirrored` what of it is thrown towards the eye
+vec3 litAt(vec3 n, out vec3 mirrored) {
+  vec3 shine = vec3(0.), light = vec3(0.), sight = normalize(eye.xyz - world);
+  mirrored = vec3(0.);
+  for (uint near = lamps.y; near != 0u; near >>= 8) {
+    int which = int(near & 255u) - 1, sun = int(lamps.x) + which;
+    vec3 way, hue;
+    if (which < 3) {
+      way = suns[sun].xyz;
+      hue = suns[sun + 3].rgb + tinted;
+    } else {
+      which = 3 * (which - 3);
+      vec4 source = lights[which];
+      hue = lights[which + 1].rgb;
+      way = source.xyz - world;
+      float distance = length(way);
+      if (distance > source.w) continue;
+      float strength = 1. / (1. + distance * (lights[which + 1].w + distance * 8. / (source.w * source.w)));
+      way /= distance;
+      hue *= strength;
+      shine += lights[which + 2].rgb * strength;
+    }
+    light += hue * max(dot(n, way), 0.);
+    mirrored += hue * pow(max(dot(n, normalize(sight + way)), 0.), 24.);
+  }
+  return clamp(colour.rgb * (light + shine) + under * (.85 + .15 * n.z) + own, 0., 1.);
+}
+/// What is painted bright and grey is metal or glass, what has a colour or is dark is cloth, paint or dirt.
+float glossOf(vec3 c) {
+  float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
+  return SHINE * smoothstep(.2, .8, most) * (1. - .8 * (most - least) / max(most, .01)) * step(.01, dot(colour.rgb, vec3(1.)));
+}
+";
+
+/// The text of a program with the numbers in it
+pub fn lit() -> String {
+    LIT.replace("DEEP", DEEP).replace("SHINE", SHINE)
+}

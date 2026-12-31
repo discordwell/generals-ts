@@ -92,6 +92,31 @@ pub extern "C" fn set_enhance(number: u32, strength: f32) {
     with(|scene, _| scene.enhance = Enhance::of(number, strength));
 }
 
+/// Into which framebuffer the world goes until `close_world`, or 0: enhance_light.rs
+#[unsafe(no_mangle)]
+pub extern "C" fn open_world(width: i32, height: i32) -> u32 {
+    with(|scene, _| {
+        scene.light.set(&scene.enhance);
+        scene.light.open([width, height]).unwrap_or(0)
+    })
+}
+
+/// The block is a `View`. Shadows have the colour `color`, blue in its lowest byte, and lie in these bits of the stencil buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn darken_world(color: u32, mask: u32) {
+    with(|scene, block| {
+        if let Some(view) = first::<View>(block) {
+            let [b, g, r, _] = color.to_le_bytes().map(|k| k as f32 / 255.0);
+            scene.light.darken(&view, [r, g, b], mask);
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn close_world(to: u32) {
+    with(|scene, _| scene.light.close(to));
+}
+
 /// The block is a frame of the logic (format.rs).
 #[unsafe(no_mangle)]
 pub extern "C" fn take_frame() -> bool {

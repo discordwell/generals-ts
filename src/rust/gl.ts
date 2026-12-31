@@ -77,6 +77,29 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     },
     target_layer: (texture, level, layer) => gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, get(texture!), level!, layer!),
     end_target: () => gl.bindFramebuffer(gl.FRAMEBUFFER, before),
+    limit_anisotropy: () => { const has = gl.getExtension('EXT_texture_filter_anisotropic'); return has ? (gl.getParameter(has.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1 },
+    /** The most samples for a point of this kind. */
+    limit_samples: format => (gl.getInternalformatParameter(gl.RENDERBUFFER, format!, gl.SAMPLES) as Int32Array | null)?.[0] ?? 0,
+    create_framebuffer: () => add(gl.createFramebuffer()),
+    bind_framebuffer: (target, framebuffer) => gl.bindFramebuffer(target!, get(framebuffer!)),
+    delete_framebuffer: framebuffer => {
+      gl.deleteFramebuffer(get(framebuffer!))
+      objects[framebuffer!] = null
+    },
+    framebuffer_texture: (target, attachment, texture) => gl.framebufferTexture2D(target!, attachment!, gl.TEXTURE_2D, get(texture!), 0),
+    create_renderbuffer: (samples, format, width, height) => {
+      const renderbuffer = gl.createRenderbuffer()
+      gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer)
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples!, format!, width!, height!)
+      return add(renderbuffer)
+    },
+    framebuffer_renderbuffer: (target, attachment, renderbuffer) => gl.framebufferRenderbuffer(target!, attachment!, gl.RENDERBUFFER, get(renderbuffer!)),
+    delete_renderbuffer: renderbuffer => {
+      gl.deleteRenderbuffer(get(renderbuffer!))
+      objects[renderbuffer!] = null
+    },
+    blit_framebuffer: (width, height, bits) => gl.blitFramebuffer(0, 0, width!, height!, 0, 0, width!, height!, bits!, gl.NEAREST),
+    draw_buffers: count => gl.drawBuffers(Array.from({ length: count! }, (_, i) => gl.COLOR_ATTACHMENT0 + i)),
     draw_arrays: (mode, first, count) => gl.drawArrays(mode!, first!, count!),
     draw_arrays_instanced: (mode, first, count, instances) => gl.drawArraysInstanced(mode!, first!, count!, instances!),
     draw_elements: (mode, count, kind, offset) => gl.drawElements(mode!, count!, kind!, offset!),

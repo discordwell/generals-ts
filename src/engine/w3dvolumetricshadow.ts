@@ -1240,6 +1240,7 @@ export class W3DVolumetricShadowManager {
 
     m_pDev.SetRenderState(D3DRS_SHADEMODE, D3DSHADE_FLAT)
 
+    Crate.rows?.darken(color, ~G.TheW3DShadowManager!.getStencilShadowMask() & 0xff)
     if (DX8Wrapper._Is_Triangle_Draw_Enabled()) m_pDev.DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, TRANSLITVERTEX)
 
     m_pDev.SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD)

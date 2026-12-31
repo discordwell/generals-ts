@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::effects::Effects;
 use crate::enhance::Enhance;
 use crate::enhance_curves::Bent;
+use crate::enhance_light::{self, Light};
 use crate::enhance_shapes::{LEVELS, Shapes};
 use crate::format::Frame;
 use crate::frame::{Frames, Group, Instance};
@@ -12,7 +13,7 @@ use crate::gl;
 use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
-use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, SOFT, Traits, VEILED};
+use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, FINE, LIGHTS, Picture, Program, SAMPLED, SETS, SOFT, Traits, VEILED};
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
 
@@ -167,6 +168,8 @@ struct State {
     blend: Option<(u32, u32)>,
     writes_depth: Option<bool>,
     two_sided: Option<bool>,
+    /// The holes of a texture go to the samples of a point.
+    is_sampled: Option<bool>,
     program: u32,
     skin: Option<u32>,
     detail: Option<u32>,
@@ -182,6 +185,7 @@ pub struct Scene {
     pub enhance: Enhance,
     pub effects: Effects,
     shapes: Shapes,
+    pub light: Light,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -264,6 +268,7 @@ impl Scene {
             enhance: Enhance::default(),
             effects: Effects::default(),
             shapes: Shapes::default(),
+            light: Light::default(),
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::create_buffer(), gl::create_buffer()],
@@ -386,20 +391,35 @@ impl Scene {
     /// Draws the ground, all units and the effects into the canvas, which is clear.
     pub fn draw(&mut self, view: &View) {
         self.begin(view);
+        let [left, low, width, height] = view.viewport;
+        let is_apart = self.light.open([left + width, low + height]).is_some();
+        if is_apart {
+            gl::clear(gl::COLOR_BUFFER_BIT | gl::DEPTH_BUFFER_BIT | gl::STENCIL_BUFFER_BIT);
+        }
         self.draw_part(Part::Ground, 0);
         self.draw_part(Part::Solid, 0);
         if self.shadows == Shadows::Volumes {
             shadow::begin_volumes();
             self.draw_part(Part::Shadows, 0);
-            shadow::end_volumes(self.cover.get_or_insert_with(shadow::cover));
+            if !is_apart {
+                shadow::end_volumes(self.cover.get_or_insert_with(shadow::cover));
+            }
+        }
+        if is_apart {
+            let [r, g, b, _] = self.weather.shade;
+            self.light.darken(view, [r, g, b], if self.shadows == Shadows::Volumes { 255 } else { 0 });
         }
         self.draw_part(Part::Glass, 0);
         self.draw_part(Part::Effects, 0);
+        if is_apart {
+            self.light.close(0);
+        }
     }
 
     /// Who is in this picture, and all that its parts need. Nothing is drawn yet.
     pub fn begin(&mut self, view: &View) {
         self.send_new();
+        self.light.set(&self.enhance);
         self.shapes.work(&self.models, &self.geometry, lay_round);
         self.view = *view;
         self.planes = planes(&view.camera);
@@ -439,10 +459,13 @@ impl Scene {
                 self.draw_veiled();
                 self.draw_sorted();
             }
-            Part::Effects => self.effects.draw(&self.view, &self.planes),
+            Part::Effects => self.effects.draw(&self.view, &self.planes, &self.light),
         }
         gl::depth_mask(1);
         gl::disable(gl::BLEND);
+        if self.light.is_open {
+            gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE);
+        }
         gl::bind_vertex_array(0);
     }
 
@@ -698,6 +721,7 @@ impl Scene {
             gl::bind_vertex_array(if level > 0 { self.shapes.array } else { self.array });
             gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         }
+        let is_sampled = self.light.is_open && look.alpha_test && look.blend == Blend::None && !is_veiled;
         let mut traits = 0;
         for (is_so, bit) in [
             (look.alpha_test, ALPHA_TEST),
@@ -706,6 +730,8 @@ impl Scene {
             (self.models[model].is_controlled, CONTROLLED),
             (is_veiled && look.blend != Blend::Add, VEILED),
             (level > 0 && self.shapes.is_soft(model), SOFT),
+            (self.light.step >= enhance_light::FINE, FINE),
+            (is_sampled, SAMPLED),
         ] {
             traits |= if is_so { bit } else { 0 };
         }
@@ -736,6 +762,10 @@ impl Scene {
         if state.writes_depth != Some(look.writes_depth) {
             state.writes_depth = Some(look.writes_depth);
             gl::depth_mask(look.writes_depth as u32);
+        }
+        if self.light.is_open && state.is_sampled != Some(is_sampled) {
+            state.is_sampled = Some(is_sampled);
+            if is_sampled { gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE) } else { gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE) }
         }
         if state.two_sided != Some(look.two_sided) {
             state.two_sided = Some(look.two_sided);

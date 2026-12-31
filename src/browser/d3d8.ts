@@ -652,6 +652,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       if (width <= 0 || height <= 0 || x + width > to.width || y + height > to.height) return D3DERR_INVALIDCALL
       if (from.isTarget && (from.drawn || to.isTarget) && to.container && to.pool !== D3DPOOL_SYSTEMMEM && TARGETS.includes(to.format)) {
         // from one picture of the card to another
+        if (from === this.backBuffer) this.resolve()
         this.useUnit(0)
         this.card.readFrom(from)
         gl.bindTexture(to.container.target, to.container.ready())
@@ -716,9 +717,50 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     return D3D_OK
   }
 
+  get width(): number { return this.backBuffer.width }
+  get height(): number { return this.backBuffer.height }
+  /** Meanwhile what goes into the picture goes into this framebuffer, which has its size, several samples for a point, and a depth and a stencil of its own: the crate's, for the better light. */
+  get instead(): WebGLFramebuffer | null { return this.other }
+  set instead(frame: WebGLFramebuffer | null) {
+    this.other = frame
+    this.dirty |= DIRTY_TARGET | DIRTY_KEY
+  }
+  private other: WebGLFramebuffer | null = null
+  /** Whether what is drawn now goes there. */
+  get isInstead(): boolean { return this.other !== null && this.target === this.backBuffer && this.depth === this.backDepth }
+  /** What is there so far comes into the picture itself, for whoever reads it. */
+  private resolve(): void {
+    if (!this.other) return
+    const { gl, other, width, height } = this
+    this.other = null
+    this.withTarget(this.backBuffer, this.backDepth, () => {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, other)
+      gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    })
+    this.other = other
+    this.dirty |= DIRTY_TARGET
+  }
+  private withTarget(target: Surface, depth: Surface | null, act: () => void): void {
+    const { target: ownTarget, depth: ownDepth } = this
+    this.target = target
+    this.depth = depth
+    this.bindTarget()
+    act()
+    this.target = ownTarget
+    this.depth = ownDepth
+  }
+
+  /** The framebuffer of the target, which is bound. */
+  private frame: WebGLFramebuffer | null = null
   /** Binds the framebuffer of the target and its depth buffer. */
   private bindTarget(): void {
     const { gl, target } = this
+    if (this.isInstead) {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, (this.frame = this.other))
+      this.hasDepth = this.hasStencil = true
+      this.dirty &= ~DIRTY_TARGET
+      return
+    }
     let { depth } = this
     if (depth && (depth.width !== target.width || depth.height !== target.height)) {
       // A framebuffer of WebGL wants both of one size. Whoever draws into a smaller picture clears its depth first, so one of its own does.
@@ -741,6 +783,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       target.container!.ready()
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, entry.framebuffer)
     }
+    this.frame = entry.framebuffer
     this.hasDepth = depth !== null
     this.hasStencil = depth !== null && depthFormat(gl, depth.format).stencil
     this.dirty &= ~DIRTY_TARGET
@@ -1084,9 +1127,9 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
 
   /**
    * Lets somebody else draw into the same picture with WebGL itself: the crate rust/draw. He finds the target of this device and all else as at the start of a context, but that what was clockwise is not, since pictures are upside
-   * down here. He need not put anything back.
+   * down here. He need not put anything back. `frame` is the framebuffer of the target.
    */
-  lendCard(draw: () => void): void {
+  lendCard(draw: (frame: WebGLFramebuffer) => void): void {
     const { gl } = this
     if (this.dirty & DIRTY_TARGET) this.bindTarget()
     this.target.drawn = true
@@ -1099,7 +1142,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     gl.stencilMask(0xff)
     gl.frontFace(gl.CW)
     for (let i = 0; i < STAGES; i++) gl.bindSampler(i, null)
-    draw()
+    draw(this.frame!)
     gl.frontFace(gl.CCW)
     this.forgetBindings()
     this.boundSamplers.fill(null)
@@ -1148,6 +1191,15 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     this.bound.fill(null)
     gl.activeTexture(gl.TEXTURE0 + (this.unit = 0))
   }
+
+  /** Textures that lie flat to the eye stay sharp: the better light. */
+  get isFine(): boolean { return this.fine }
+  set isFine(is: boolean) {
+    if (is === this.fine) return
+    this.fine = is
+    this.samplersDirty = 0xff
+  }
+  private fine = false
 
   private useUnit(i: number): void {
     if (this.unit !== i) this.gl.activeTexture(this.gl.TEXTURE0 + (this.unit = i))
@@ -1242,7 +1294,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     const { gl, tss, anisotropy } = this
     const at = 32 * i
     const mag = tss[at + D3DTSS_MAGFILTER]!, min = tss[at + D3DTSS_MINFILTER]!, mip = tss[at + D3DTSS_MIPFILTER]!
-    const aniso = min === D3DTEXF_ANISOTROPIC ? Math.min(16, tss[at + D3DTSS_MAXANISOTROPY]!) : 1
+    const aniso = this.isFine && min >= D3DTEXF_LINEAR && mip !== D3DTEXF_NONE ? 16 : min === D3DTEXF_ANISOTROPIC ? Math.min(16, tss[at + D3DTSS_MAXANISOTROPY]!) : 1
     const u = tss[at + D3DTSS_ADDRESSU]!, v = tss[at + D3DTSS_ADDRESSV]!, w = tss[at + D3DTSS_ADDRESSW]!, most = Math.min(15, tss[at + D3DTSS_MAXMIPLEVEL]!)
     const key = u | (v << 3) | (w << 6) | (mag << 9) | (min << 12) | (mip << 15) | (aniso << 18) | (most << 23)
     let sampler = this.samplers.get(key)

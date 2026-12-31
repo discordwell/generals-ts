@@ -37,6 +37,18 @@ pub const LINEAR_MIPMAP_NEAREST: u32 = 0x2701;
 pub const REPEAT: u32 = 0x2901;
 pub const CLAMP_TO_EDGE: u32 = 0x812f;
 
+pub const TEXTURE_MAX_ANISOTROPY: u32 = 0x84fe;
+
+pub const FRAMEBUFFER: u32 = 0x8d40;
+pub const READ_FRAMEBUFFER: u32 = 0x8ca8;
+pub const DRAW_FRAMEBUFFER: u32 = 0x8ca9;
+pub const RENDERBUFFER: u32 = 0x8d41;
+pub const COLOR_ATTACHMENT0: u32 = 0x8ce0;
+pub const DEPTH_STENCIL_ATTACHMENT: u32 = 0x821a;
+pub const DEPTH24_STENCIL8: u32 = 0x88f0;
+pub const R8: u32 = 0x8229;
+pub const SAMPLE_ALPHA_TO_COVERAGE: u32 = 0x809e;
+
 pub const CULL_FACE: u32 = 0x0b44;
 pub const DEPTH_TEST: u32 = 0x0b71;
 pub const STENCIL_TEST: u32 = 0x0b90;
@@ -123,6 +135,17 @@ functions! {
     begin_target();
     target_layer(texture: u32, level: u32, layer: u32);
     end_target();
+    limit_anisotropy() -> i32;
+    limit_samples(format: u32) -> i32;
+    create_framebuffer() -> u32;
+    bind_framebuffer(target: u32, framebuffer: u32);
+    delete_framebuffer(framebuffer: u32);
+    framebuffer_texture(target: u32, attachment: u32, texture: u32);
+    create_renderbuffer(samples: i32, format: u32, width: u32, height: u32) -> u32;
+    framebuffer_renderbuffer(target: u32, attachment: u32, renderbuffer: u32);
+    delete_renderbuffer(renderbuffer: u32);
+    blit_framebuffer(width: i32, height: i32, bits: u32);
+    draw_buffers(count: u32);
     draw_arrays(mode: u32, first: u32, count: u32);
     draw_arrays_instanced(mode: u32, first: u32, count: u32, instances: u32);
     draw_elements(mode: u32, count: u32, kind: u32, offset: u32);

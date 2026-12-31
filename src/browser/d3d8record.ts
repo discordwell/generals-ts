@@ -113,6 +113,14 @@ export class Recorder {
     this.w[at] = stage
     this.f[at + 1] = time
   }
+  /** The better light darkens here in place of the next draw: OP.DARKEN. */
+  darken(color: number, mask: number): void {
+    const at = this.op(OP.DARKEN, 3)
+    this.w[at] = color
+    this.w[at + 1] = mask
+  }
+  /** The world is drawn. */
+  done(): void { this.op(OP.DONE, 1) }
   /** The other worker needs it no more. */
   back({ words, pieces }: ToEngine['returned']): void {
     if (this.freeWords.length < 4) this.freeWords.push(words)

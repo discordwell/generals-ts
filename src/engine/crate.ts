@@ -39,6 +39,10 @@ export interface Rows {
   line(line: SegmentedLineClass | Line3DClass): boolean
   /** The crate draws here. */
   turn(stage: (typeof Stage)[keyof typeof Stage]): void
+  /** All volumes of shadows are in these bits of the stencil buffer (0: there are none), and the next draw darkens what is inside of them. The better light does it in its own way, and leaves that draw out. */
+  darken(color: number, mask: number): void
+  /** The world of this picture is drawn. What comes now lies flat on the screen. */
+  done(): void
 }
 
 /** What of the ground is drawn */

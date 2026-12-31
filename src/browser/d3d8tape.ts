@@ -105,6 +105,10 @@ export const OP = {
   GROUND: 63,
   /** The crate draws here, with the camera as it is now: Stage of src/engine/crate.ts, f milliseconds of the game's clock for what moves by itself. */
   WORLD: 61,
+  /** Shadows are in the bits `mask` of the stencil buffer, and the next draw darkens them with `color`. A mask of 0: there are none, and no such draw. */
+  DARKEN: 70,
+  /** The world is drawn, and what comes now lies flat on the screen. */
+  DONE: 71,
 } as const
 
 /** The functions of rust/drawpage by their numbers on the tape. Behind the first one the crate knows nothing any more: so it begins, also after the card was lost. */
