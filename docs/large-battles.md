@@ -23,11 +23,11 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
   original, more beside a wall, more on a cliff. The map is cut into tiles of 16 by 16 cells, a bridge is a sheet of tiles of its own. Where two tiles touch, each open stretch of at most 8 cells is a gate.
   Each tile knows for each of its gates the direction and the cost from every cell: small flow fields toward gates, not toward goals, so one set serves all goals of all units.
   All kinds are made at the start of a game. When cells change (a building, a bridge, a wall) only the tiles whose cells or gates differ are made anew, before that kind of mover gets its next path: a third of a millisecond.
-- **The way** (`largeway.ts`). For the goals in a square of 8 by 8 cells one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit
+- **The way** (`largetrace.ts` searches, `largepath.ts` makes the corners, `largeway.ts` is what units ask). For the goals in a square of 8 by 8 cells one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit
   takes the gate that is cheapest from its cell, follows the fields from gate to gate, and the line is pulled taut: straight wherever the ground allows it at no higher cost. The result is a `Path` like the original's,
   whole, with corners only, and what draws or saves a path stays as it is. It costs less than a tenth of a millisecond, and with a new goal half of one.
 - **It looks at the ground and not at units.** How units pass each other is the crowd's matter. Only near its start and near its end the way of somebody who goes alone or is stuck goes around those who stand there.
-- **Following it** (`largePointOnPath`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
+- **Following it** (`largefollow.ts`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
   on the way, or the unit was pushed behind a wall, the path is made anew from where it is.
 - **The queue** grows and forgets nobody. It gives out so many ways in each frame that all who wait have theirs within half a second.
 - **What is odd goes the original's way**: into a building that is no obstacle to the unit, and on walls. Who comes out of a building takes the side of its goal.

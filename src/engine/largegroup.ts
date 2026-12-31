@@ -1,7 +1,8 @@
 // This is ours and not translated: the places of a group in a large battle. docs/large-battles.md has the whole.
 
-import { type LargeGround } from './largeground.ts'
-import { isOpenBetween, largeCellOf, largeGroundOf, partOf, placeOfCell } from './largeway.ts'
+import { type LargeGround, STEP_X, STEP_Y } from './largeground.ts'
+import { isOpenBetween, partOf } from './largetrace.ts'
+import { largeCellOf, largeGroundOf, placeOfCell } from './largeway.ts'
 import { Coord3D, G, type Object, ObjectID, intRef, ref, refTo, type Xfer } from './all.ts'
 
 /** The block is so much wider than deep: WIDE to DEEP */
@@ -23,7 +24,7 @@ export class LargeOrder {
   groupY = 0
   block = 0
   width = 0
-  /** Of 255, from right to left. -1 in a crowd, where the turn itself says who passes where: see takeLane in largeway.ts. */
+  /** Of 255, from right to left. -1 in a crowd, where the turn itself says who passes where: see takeLane in largepath.ts. */
   rank = -1
   /** When it attacks this one: so many cells further than to the edge of its range it should go. */
   victim: ObjectID = ObjectID.INVALID_ID
@@ -143,9 +144,6 @@ function inRows(list: { along: number; across: number; number: number }[], inRow
     for (let j = 0; j < row.length; j++) list[i + j] = row[j]!
   }
 }
-
-const STEP_X = [1, -1, 0, 0, 1, 1, -1, -1]
-const STEP_Y = [0, 0, 1, -1, 1, -1, 1, -1]
 
 /** Goes outward from the goal in steps as wide as a unit, by the shortest way, and takes what is free. */
 function findPlaces(units: readonly Object[], width: number, goal: Coord3D, aheadX: number, aheadY: number): Place[] {

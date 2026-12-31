@@ -1,4 +1,4 @@
-// This is ours and not translated: the ground of large battles, on which src/engine/largeway.ts finds the ways. docs/large-battles.md has the whole.
+// This is ours and not translated: the ground of large battles, on which src/engine/largetrace.ts searches. docs/large-battles.md has the whole.
 //
 // Everything here is a function of the cells of the path finder's map alone. It is made when somebody asks for the first time, and what a change of the map touches is made anew before the next answer.
 
@@ -20,8 +20,8 @@ const EXTRA_CLIFF = 20
 const RING = 256
 
 /** The eight steps: x, y */
-const STEP_X = [1, -1, 0, 0, 1, 1, -1, -1]
-const STEP_Y = [0, 0, 1, -1, 1, -1, 1, -1]
+export const STEP_X = [1, -1, 0, 0, 1, 1, -1, -1]
+export const STEP_Y = [0, 0, 1, -1, 1, -1, 1, -1]
 const OPPOSITE = [1, 0, 3, 2, 7, 6, 5, 4]
 /** Instead of a step: here is the gate, and from here no way leads to it */
 export const HERE = 8
