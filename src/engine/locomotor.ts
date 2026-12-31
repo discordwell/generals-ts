@@ -2049,16 +2049,6 @@ export class LocomotorStore extends SubsystemInterface {
   /** Its two walks do the same to each template, so their order does not matter. */
   m_locomotorTemplates: Map<NameKeyType, LocomotorTemplate> = new Map()
 
-  override destroy(): void {
-    // delete all the templates, then clear out the table.
-    for (const it of this.m_locomotorTemplates.values()) {
-      it.destroy()
-    }
-
-    this.m_locomotorTemplates.clear()
-    super.destroy()
-  }
-
   override init(): void {}
 
   override update(): void {}

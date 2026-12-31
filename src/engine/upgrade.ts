@@ -108,8 +108,6 @@ export class UpgradeTemplate {
     [null, null, null, 0], // keep this last
   ]
 
-  destroy(): void {}
-
   /** operator= */
   set(that: UpgradeTemplate): this {
     this.m_type = that.m_type
@@ -186,16 +184,6 @@ export class UpgradeCenter extends SubsystemInterface {
   /** Each instantiated UpgradeTemplate will be given a bit as an identifier */
   m_nextTemplateMaskBit: number = 0
   buttonImagesCached: boolean = false
-
-  override destroy(): void {
-    // delete all the upgrades loaded from the INI database
-    while (this.m_upgradeList) {
-      const next: UpgradeTemplate | null = this.m_upgradeList.friend_getNext()
-      this.m_upgradeList.destroy()
-      this.m_upgradeList = next
-    }
-    super.destroy()
-  }
 
   override init(): void {
     // name will be overridden by friend_makeVeterancyUpgrade

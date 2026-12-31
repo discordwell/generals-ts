@@ -164,14 +164,6 @@ export abstract class Mouse extends SubsystemInterface {
     this.m_tooltipTextColor.set(new RGBAColorInt(255, 255, 255, 255))
     this.m_tooltipBackColor.set(new RGBAColorInt(0, 0, 0, 255))
   }
-  override destroy(): void {
-    if (this.m_tooltipDisplayString) G.TheDisplayStringManager!.freeDisplayString(this.m_tooltipDisplayString)
-    this.m_tooltipDisplayString = null
-
-    if (this.m_cursorTextDisplayString) G.TheDisplayStringManager!.freeDisplayString(this.m_cursorTextDisplayString)
-    this.m_cursorTextDisplayString = null
-    super.destroy()
-  }
   /**
    * Had to move this out of main init() because I need this data to properly initialize the Win32 version of the mouse (by preloading
    * resources before D3D device is created).

@@ -225,8 +225,6 @@ export class GameState extends SubsystemInterface implements Snapshot {
 
     // clear any available game
     this.clearAvailableGames()
-
-    super.destroy()
   }
 
   override update(): void {}

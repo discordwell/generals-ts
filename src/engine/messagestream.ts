@@ -224,19 +224,6 @@ export class GameMessageList extends SubsystemInterface {
   m_firstMessage: GameMessage | null = null
   m_lastMessage: GameMessage | null = null
 
-  override destroy(): void {
-    // destroy all messages currently on the list
-    let nextMsg: GameMessage | null
-    for (let msg = this.m_firstMessage; msg; msg = nextMsg) {
-      nextMsg = msg.next()
-      // set list ptr to null to avoid it trying to remove itself from the list
-      // that we are in the process of nuking...
-      msg.friend_setList(null)
-      msg.destroy()
-    }
-    super.destroy()
-  }
-
   override init(): void {}
   override reset(): void {}
   override update(): void {}
@@ -313,7 +300,6 @@ export class MessageStream_TranslatorData {
   m_id: number = 0
   m_translator: GameMessageTranslator | null = null
   m_priority: number = 0
-  destroy(): void { this.m_translator?.destroy() }
 }
 
 /** An ordered list of messages which can have one or more prioritized message handler functions ("translators") attached to it. */
@@ -321,16 +307,6 @@ export class MessageStream extends GameMessageList {
   m_firstTranslator: MessageStream_TranslatorData | null = null
   m_lastTranslator: MessageStream_TranslatorData | null = null
   m_nextTranslatorID: number = 1
-
-  override destroy(): void {
-    // destroy all translators
-    let nextTrans: MessageStream_TranslatorData | null
-    for (let trans = this.m_firstTranslator; trans; trans = nextTrans) {
-      nextTrans = trans.m_next
-      trans.destroy()
-    }
-    super.destroy()
-  }
 
   /**
    * Create a new message of the given message type and append it
@@ -409,24 +385,6 @@ export class MessageStream extends GameMessageList {
     return null
   }
 
-  removeTranslator(id: number): void {
-    for (let ss = this.m_firstTranslator; ss; ss = ss.m_next) {
-      if (ss.m_id === id) {
-        // found the translator - remove it
-        if (ss.m_prev) ss.m_prev.m_next = ss.m_next
-        else this.m_firstTranslator = ss.m_next
-
-        if (ss.m_next) ss.m_next.m_prev = ss.m_prev
-        else this.m_lastTranslator = ss.m_prev
-
-        // delete the translator data
-        ss.destroy()
-
-        break
-      }
-    }
-  }
-
   /**
    * Propagate messages thru attached Translators, invoking each Translator's
    * callback for each message in the stream.
@@ -464,11 +422,6 @@ export class MessageStream extends GameMessageList {
  * This set of commands will be executed by the GameLogic on its next iteration.
  */
 export class CommandList extends GameMessageList {
-  override destroy(): void {
-    this.destroyAllMessages()
-    super.destroy()
-  }
-
   /** Destroy all messages on the list, and reset list to empty. */
   override reset(): void {
     super.reset()

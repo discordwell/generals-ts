@@ -62,11 +62,6 @@ export class GlobalLanguage extends SubsystemInterface {
     for (const font of this.m_localFonts) WinGdi.gdi32?.AddFontResource(font)
   }
 
-  override destroy(): void {
-    for (const font of this.m_localFonts) WinGdi.gdi32?.RemoveFontResource(font)
-    super.destroy()
-  }
-
   override reset(): void {}
 
   override update(): void {}

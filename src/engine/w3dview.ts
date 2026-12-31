@@ -319,14 +319,6 @@ export class W3DView extends View implements SubsystemInterface {
     this.setCameraOffsetXY()
   }
 
-  override destroy(): void {
-    this.m_2DCamera?.destroy()
-    this.m_2DCamera = null
-    this.m_3DCamera?.destroy()
-    this.m_3DCamera = null
-    super.destroy()
-  }
-
   /** How far the camera stands beside what it looks at, for its height. */
   private setCameraOffsetXY(): void {
     const { m_cameraPitch, m_cameraYaw } = G.TheWritableGlobalData!

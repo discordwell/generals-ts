@@ -54,10 +54,6 @@ export class Anim2DTemplate {
     this.m_name = name
   }
 
-  destroy(): void {
-    this.m_images = null
-  }
-
   getName(): string { return this.m_name }
   getNumFrames(): number { return this.m_numFrames }
   getNumFramesBetweenUpdates(): number { return this.m_framesBetweenUpdates }
@@ -401,21 +397,6 @@ export class Anim2DCollection extends SubsystemInterface {
   m_templateList: Anim2DTemplate | null = null
   /** list of all the anim 2D instance we're tracking */
   m_instanceList: Anim2D | null = null
-
-  override destroy(): void {
-    // delete all the templates
-    while (this.m_templateList) {
-      // get next template
-      const nextTemplate = this.m_templateList.friend_getNextTemplate()
-
-      // delete this template
-      this.m_templateList.destroy()
-
-      // set the head of our list to the next template
-      this.m_templateList = nextTemplate
-    }
-    super.destroy()
-  }
 
   /** Initialize 2D animation collection */
   override init(): void {

@@ -1664,11 +1664,6 @@ export class TeamFactory extends SubsystemInterface implements Snapshot {
   m_uniqueTeamPrototypeID = TEAM_PROTOTYPE_ID_INVALID
   m_uniqueTeamID = TEAM_ID_INVALID
 
-  override destroy(): void {
-    this.clear()
-    super.destroy()
-  }
-
   override init(): void {
     this.clear()
   }

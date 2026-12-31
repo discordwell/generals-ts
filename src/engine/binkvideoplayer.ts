@@ -111,11 +111,6 @@ export class BinkVideoPlayer extends VideoPlayer {
     super.deinit()
   }
 
-  override destroy(): void {
-    BinkVideoPlayer.prototype.deinit.call(this)
-    super.destroy()
-  }
-
   createStream(handle: HBINK | null): VideoStreamInterface | null {
     if (handle === null) return null
 

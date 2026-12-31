@@ -2340,13 +2340,6 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   /** a hash map of all particle system templates */
   m_templateMap: Map<string, ParticleSystemTemplate> = new Map()
 
-  override destroy(): void {
-    ParticleSystemManager.prototype.reset.call(this)
-
-    for (const sysTemplate of this.m_templateMap.values()) sysTemplate.destroy()
-    super.destroy()
-  }
-
   /** Initialize the manager */
   override init(): void {
     // Read INI data and build templates

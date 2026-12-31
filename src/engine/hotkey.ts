@@ -63,10 +63,6 @@ export class HotKey {
 
 export class HotKeyManager extends SubsystemInterface {
   m_hotKeyMap: Map<string, HotKey> = new Map()
-  override destroy(): void {
-    this.m_hotKeyMap.clear()
-    super.destroy()
-  }
   override init(): void { this.m_hotKeyMap.clear() }
   override update(): void {}
   override reset(): void { this.m_hotKeyMap.clear() }

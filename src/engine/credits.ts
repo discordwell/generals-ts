@@ -99,7 +99,6 @@ export class CreditsManager extends SubsystemInterface {
   override destroy(): void {
     this.m_displayedCreditLineList.length = 0
     for (const cLine of this.m_creditLineList.splice(0)) cLine.destroy()
-    super.destroy()
   }
 
   override init(): void {

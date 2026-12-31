@@ -733,12 +733,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
   /** how many valid entries are in m_waterToUpdate */
   m_numWaterToUpdate = 0
 
-  override destroy(): void {
-    TerrainLogic.prototype.reset.call(this) // just in case. In a destructor of the C++ no derived class answers.
-    SubsystemInterface.prototype.destroy.call(this)
-    super.destroy()
-  }
-
   init(): void {}
 
   reset(): void {

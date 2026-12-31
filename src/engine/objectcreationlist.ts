@@ -62,8 +62,6 @@ function adjustVector(vec: Coord3D, mtx: Matrix3D | null): void {
  * so nothing in it changes after the INI file is read.
  */
 export abstract class ObjectCreationNugget {
-  destroy(): void {}
-
   /** The main guts of the system. Note that primary can be null, so you must check for this. */
   abstract create(primaryObj: Object | null, primary: Coord3D | null, secondary: Coord3D | null, angle: Real, lifetimeFrames?: UnsignedInt): Object | null
 
@@ -1087,14 +1085,6 @@ export class ObjectCreationListStore extends SubsystemInterface {
   m_ocls = new Map<NameKeyType, ObjectCreationList>()
   /** all nuggets are owned by the Store. */
   m_nuggets: (ObjectCreationNugget | null)[] = []
-
-  override destroy(): void {
-    for (const i of this.m_nuggets) {
-      if (i) i.destroy()
-    }
-    this.m_nuggets.length = 0
-    super.destroy()
-  }
 
   override init(): void {}
   override reset(): void {}

@@ -35,11 +35,6 @@ export class GameFont {
 export abstract class FontLibrary extends SubsystemInterface {
   m_fontList: GameFont | null = null
   m_count: number = 0
-  override destroy(): void {
-    // delete all font data
-    this.deleteAllFonts()
-    super.destroy()
-  }
   override init(): void {}
   override reset(): void {
     // delete all font data

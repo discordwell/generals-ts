@@ -28,17 +28,6 @@ export class W3DDisplayStringManager extends DisplayStringManager {
   private readonly m_groupNumeralStrings: (DisplayString | null)[] = Array.from({ length: MAX_GROUPS }, () => null)
   private m_formationLetterDisplayString: DisplayString | null = null
 
-  override destroy(): void {
-    for (let i = 0; i < MAX_GROUPS; ++i) {
-      this.freeDisplayString(this.m_groupNumeralStrings[i]!)
-      this.m_groupNumeralStrings[i] = null
-    }
-
-    this.freeDisplayString(this.m_formationLetterDisplayString)
-    this.m_formationLetterDisplayString = null
-    super.destroy()
-  }
-
   override postProcessLoad(): void {
     // Get the font.
     const { m_fontName, m_fontSize, m_fontIsBold } = G.TheDrawGroupInfo!

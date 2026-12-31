@@ -2214,15 +2214,6 @@ export class WeaponStore extends SubsystemInterface {
   m_weaponTemplateHashMap = new Map<NameKeyType, WeaponTemplate>()
   m_weaponDDI: WeaponStore_WeaponDelayedDamageInfo[] = []
 
-  override destroy(): void {
-    this.deleteAllDelayedDamage()
-
-    for (const wt of this.m_weaponTemplateVector) wt.destroy()
-    this.m_weaponTemplateVector.length = 0
-    this.m_weaponTemplateHashMap.clear()
-    super.destroy()
-  }
-
   override init(): void {}
 
   override postProcessLoad(): void {

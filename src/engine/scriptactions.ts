@@ -114,10 +114,6 @@ export class ScriptActions extends ScriptActionsInterface {
     this.m_suppressNewWindows = false
     this.m_unnamedUnit = ''
   }
-  override destroy(): void {
-    this.reset() // just in case.
-    super.destroy()
-  }
   override init(): void {
     this.reset()
   }

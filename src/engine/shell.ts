@@ -94,7 +94,6 @@ export class Shell extends SubsystemInterface {
       this.m_optionsLayout.destroy()
       this.m_optionsLayout = null
     }
-    super.destroy()
   }
   override init(): void {
     const ini = new INI()

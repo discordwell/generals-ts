@@ -54,8 +54,6 @@ export class Image {
     this.m_UVCoords.hi.y = 1
   }
 
-  destroy(): void {}
-
   setName(name: string): void { this.m_name = name }
   getName(): string { return this.m_name }
   setFilename(filename: string): void { this.m_filename = filename }
@@ -144,11 +142,6 @@ export class Image {
 /** A collection of images, by the numbers of their names in lower case. */
 export class ImageCollection extends SubsystemInterface {
   m_imageMap: Map<number, Image> = new Map()
-
-  override destroy(): void {
-    for (const image of this.m_imageMap.values()) image.destroy()
-    super.destroy()
-  }
 
   override init(): void {}
   override reset(): void {}

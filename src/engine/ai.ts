@@ -329,17 +329,6 @@ export class AI extends SubsystemInterface implements Snapshot {
     this.m_nextFormationID = FormationID.NO_FORMATION_ID
   }
 
-  override destroy(): void {
-    if (this.m_pathfinder) this.m_pathfinder.destroy()
-    this.m_pathfinder = null
-    while (this.m_aiData) {
-      const cur: TAiData = this.m_aiData
-      this.m_aiData = cur.m_next
-      cur.destroy()
-    }
-    super.destroy()
-  }
-
   override init(): void {
     this.m_nextGroupID = 0
   }

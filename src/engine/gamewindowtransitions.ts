@@ -99,15 +99,6 @@ export class TransitionWindow {
   /** this will change based on if we're going forward or backwards */
   m_currentFrameDelay: number = 0
 
-  destroy(): void {
-    if (this.m_win) this.m_win.unlinkTransitionWindow(this)
-
-    this.m_win = null
-    if (this.m_transition) this.m_transition.destroy()
-
-    this.m_transition = null
-  }
-
   init(): boolean {
     this.m_winID = G.TheNameKeyGenerator!.nameToKey(this.m_winName)
     this.m_win = G.TheWindowManager!.winGetWindowFromId(null, this.m_winID)
@@ -170,13 +161,6 @@ export class TransitionGroup {
   /** maintain how long we've spent on this transition; */
   m_currentFrame: number = 0
   m_name: string = ''
-
-  destroy(): void {
-    while (this.m_transitionWindowList.length) {
-      this.m_transitionWindowList[0]!.destroy()
-      this.m_transitionWindowList.shift()
-    }
-  }
 
   init(): void {
     this.m_currentFrame = 0
@@ -251,19 +235,6 @@ export class GameWindowTransitionsHandler extends SubsystemInterface {
   m_drawGroup: TransitionGroup | null = null
   /** needed to draw the last frame of the previous draw group once more. */
   m_secondaryDrawGroup: TransitionGroup | null = null
-
-  override destroy(): void {
-    this.m_currentGroup = null
-    this.m_pendingGroup = null
-    this.m_drawGroup = null
-    this.m_secondaryDrawGroup = null
-
-    while (this.m_transitionGroupList.length) {
-      this.m_transitionGroupList[0]!.destroy()
-      this.m_transitionGroupList.shift()
-    }
-    super.destroy()
-  }
 
   override init(): void {
     this.m_currentGroup = null

@@ -22,7 +22,7 @@
 
 import {
   AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface,
-  DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, Drawable, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER,
+  DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER,
   type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI,
   INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator,
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
@@ -52,39 +52,6 @@ export abstract class GameEngine extends SubsystemInterface {
   m_maxFPS: number = 0
   /** true when we need to quit the game */
   m_quitting: boolean = false
-
-  /** The reference resets everything before it deletes anything, since the subsystems need each other. It also deletes the settings of a skirmish and of a challenge. */
-  override destroy(): void {
-    G.TheMapCache = null
-
-    GameEngine.prototype.reset.call(this)
-
-    G.TheSubsystemList!.shutdownAll()
-    G.TheSubsystemList!.destroy()
-    G.TheSubsystemList = null
-
-    G.TheSkirmishGameInfo?.destroy()
-    G.TheSkirmishGameInfo = null
-
-    G.TheChallengeGameInfo?.destroy()
-    G.TheChallengeGameInfo = null
-
-    G.TheCommandList?.destroy()
-    G.TheCommandList = null
-
-    G.TheNameKeyGenerator?.destroy()
-    G.TheNameKeyGenerator = null
-
-    G.TheFileSystem?.destroy()
-    G.TheFileSystem = null
-
-    G.TheGameLODManager?.destroy()
-    G.TheGameLODManager = null
-
-    Drawable.killStaticImages()
-
-    super.destroy()
-  }
 
   getFramesPerSecondLimit(): number {
     return this.m_maxFPS

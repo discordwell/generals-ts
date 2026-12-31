@@ -92,9 +92,7 @@ export class GameWindowManagerDummy extends GameWindowManager {
 
 /** W3DDisplay without a screen. Its width and height stay 0, as in the reference. */
 export class DisplayDummy extends Display {
-  m_averageFPS: number = G.TheWritableGlobalData!.m_framesPerSecondLimit
   private m_initialized = false
-  private m_TheW3DFileSystem: W3DFileSystem | null = null
 
   /** What W3DDisplay::init does without a screen: the simulation reads models, too. */
   override init(): void {
@@ -103,7 +101,7 @@ export class DisplayDummy extends Display {
 
     if (this.m_initialized) return
     // Override the W3D File system
-    this.m_TheW3DFileSystem = new W3DFileSystem()
+    new W3DFileSystem() // makes itself the one that finds files
 
     // init the Westwood math library
     WWMath.Init()
@@ -118,20 +116,12 @@ export class DisplayDummy extends Display {
     // we're now online
     this.m_initialized = true
   }
-  override destroy(): void {
-    W3DDisplay.m_assetManager?.destroy()
-    W3DDisplay.m_assetManager = null
-    this.m_TheW3DFileSystem?.destroy()
-    this.m_TheW3DFileSystem = null
-    super.destroy()
-  }
 
   override draw(): void {}
 
   override doSmartAssetPurgeAndPreload(): void {}
   override createVideoBuffer(): VideoBuffer | null { return null }
   override setClipRegion(): void {}
-  override isClippingEnabled(): boolean { return false }
   override enableClipping(): void {}
   override setTimeOfDay(): void {}
   override createLightPulse(): void {}
@@ -149,16 +139,6 @@ export class DisplayDummy extends Display {
   override preloadModelAssets(): void {}
   override preloadTextureAssets(): void {}
   override takeScreenShot(): void {}
-  override toggleMovieCapture(): void {}
-
-  /** toggles the letterbox */
-  override toggleLetterBox(): void {
-    this.m_letterBoxEnabled = !this.m_letterBoxEnabled
-    this.m_letterBoxFadeStartTime = Clock.timeGetTime()
-    if (G.TheTacticalView) {
-      G.TheTacticalView.setZoomLimited(!this.m_letterBoxEnabled)
-    }
-  }
 
   override enableLetterBox(enable: boolean): void {
     if (enable) {
@@ -182,17 +162,7 @@ export class DisplayDummy extends Display {
     }
   }
 
-  /** The level of the fade changes only while the display draws. */
-  override isLetterBoxFading(): boolean {
-    if (this.m_letterBoxEnabled && this.m_letterBoxFadeLevel !== 1) return true
-    if (!this.m_letterBoxEnabled && this.m_letterBoxFadeLevel !== 0) return true
-    return false
-  }
-
   override isLetterBoxed(): boolean { return this.m_letterBoxEnabled }
-
-  override getAverageFPS(): number { return this.m_averageFPS }
-  override getLastFrameDrawCalls(): number { return 0 }
 }
 
 export class SnowManagerDummy extends SnowManager {

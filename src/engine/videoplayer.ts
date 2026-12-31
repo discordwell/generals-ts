@@ -155,14 +155,6 @@ export class VideoPlayer extends VideoPlayerInterface {
     }
   }
   override deinit(): void {}
-  override destroy(): void {
-    VideoPlayer.prototype.deinit.call(this)
-    // Set the video player to null if its us. (WB requires this.)
-    if (this === G.TheVideoPlayer) {
-      G.TheVideoPlayer = null
-    }
-    super.destroy()
-  }
   override open(movieTitle: string): VideoStreamInterface | null { return null }
   override firstStream(): VideoStreamInterface | null { return this.m_firstStream }
   override closeAllStreams(): void {

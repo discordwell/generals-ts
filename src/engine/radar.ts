@@ -146,14 +146,6 @@ export abstract class Radar extends Snapshot implements SubsystemInterface {
     this.clearAllEvents()
   }
 
-  override destroy(): void {
-    // delete list resources
-    this.deleteListResources()
-
-    SubsystemInterface.prototype.destroy.call(this)
-    super.destroy()
-  }
-
   init(): void {}
 
   isRadarWindow(window: GameWindow | null): boolean { return this.m_radarWindow === window && this.m_radarWindow !== null }

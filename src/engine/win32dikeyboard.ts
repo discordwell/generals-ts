@@ -38,12 +38,6 @@ export class DirectInputKeyboard extends Keyboard {
     if (DirectInputKeyboard.prototype.getCapsState.call(this)) this.m_modifiers |= KEY_STATE_CAPSLOCK
   }
 
-  override destroy(): void {
-    // close keyboard and release all resource
-    this.closeKeyboard()
-    super.destroy()
-  }
-
   override init(): void {
     // extending functionality
     super.init()
@@ -66,19 +60,6 @@ export class DirectInputKeyboard extends Keyboard {
 
     // acquire the keyboard. This can fail in windowed mode, and we can re-acquire later. So don't close the keyboard. jba.
     this.m_pKeyboardDevice.Acquire()
-  }
-
-  /** close the direct input keyboard */
-  closeKeyboard(): void {
-    if (this.m_pKeyboardDevice) {
-      this.m_pKeyboardDevice.Unacquire()
-      this.m_pKeyboardDevice.Release()
-      this.m_pKeyboardDevice = null
-    }
-    if (this.m_pDirectInput) {
-      this.m_pDirectInput.Release()
-      this.m_pDirectInput = null
-    }
   }
 
   /** Get a single keyboard event from direct input */

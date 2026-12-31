@@ -139,14 +139,6 @@ export class BuildAssistant extends SubsystemInterface {
   /** list of objects currently going through the "sell process" */
   m_sellList: ObjectSellInfo[] = []
 
-  override destroy(): void {
-    if (this.m_buildPositions) {
-      this.m_buildPositions = null
-      this.m_buildPositionSize = 0
-    }
-    super.destroy()
-  }
-
   override init(): void {
     this.m_buildPositionSize = G.TheWritableGlobalData!.m_maxLineBuildObjects
     this.m_buildPositions = Array.from({ length: this.m_buildPositionSize }, () => new Coord3D())

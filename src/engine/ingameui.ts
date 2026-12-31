@@ -324,8 +324,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_duringDoubleClickAttackMoveGuardHintStashedPosition: Coord3D = new Coord3D()
   m_videoBuffer: VideoBuffer | null = null
   m_videoStream: VideoStreamInterface | null = null
-  m_cameoVideoBuffer: VideoBuffer | null = null
-  m_cameoVideoStream: VideoStreamInterface | null = null
   m_uiMessages: InGameUI_UIMessage[] = Array.from({ length: InGameUI_MAX_UI_MESSAGES }, () => new InGameUI_UIMessage())
   m_superweapons: Map<string, SuperweaponInfo[]>[] = Array.from({ length: MAX_PLAYER_COUNT }, () => new Map())
   m_superweaponPosition: Coord2D = new Coord2D(fround(0.7), fround(0.7))
@@ -506,37 +504,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     InGameUIFile.m_replayWindow = null
   }
 
-  override destroy(): void {
-    G.TheControlBar?.destroy()
-    G.TheControlBar = null
-
-    // free all the display strings if we're
-    this.removeMilitarySubtitle()
-
-    this.stopMovie()
-    this.stopCameoMovie()
-
-    // remove any build available status
-    this.placeBuildAvailable(null, null)
-    this.setRadiusCursorNone()
-
-    // delete the message resources
-    this.freeMessageResources()
-
-    // delete the array for the drawbles
-    this.m_placeIcon = []
-
-    // clear floating text
-    this.clearFloatingText()
-
-    // clear world animations
-    this.clearWorldAnimations()
-    this.resetIdleWorker()
-
-    this.m_curRadiusCursor.destroy()
-    super.destroy()
-  }
-
   /** Initialize the in game user interface */
   override init(): void {
     const ini = new INI()
@@ -633,14 +600,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
         this.m_videoStream.frameRender(this.m_videoBuffer)
         this.m_videoStream.frameNext()
         if (this.m_videoStream.frameIndex() === 0) this.stopMovie()
-      }
-    }
-
-    if (this.m_cameoVideoStream && this.m_cameoVideoBuffer) {
-      if (this.m_cameoVideoStream.isFrameReady()) {
-        this.m_cameoVideoStream.frameDecompress()
-        this.m_cameoVideoStream.frameRender(this.m_cameoVideoBuffer)
-        this.m_cameoVideoStream.frameNext()
       }
     }
 
@@ -2246,21 +2205,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   }
 
   videoBuffer(): VideoBuffer | null { return this.m_videoBuffer }
-
-  stopCameoMovie(): void {
-    const window = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:RightHUD'))!
-    window.winGetInstanceData()!.setVideoBuffer(null)
-
-    if (this.m_cameoVideoBuffer) this.m_cameoVideoBuffer.destroy()
-    this.m_cameoVideoBuffer = null
-
-    if (this.m_cameoVideoStream) {
-      this.m_cameoVideoStream.close()
-      this.m_cameoVideoStream = null
-    }
-  }
-
-  cameoVideoBuffer(): VideoBuffer | null { return this.m_cameoVideoBuffer }
 
   /** Get drawable ID under cursor */
   getMousedOverDrawableID(): DrawableID { return this.m_mousedOverDrawableID }

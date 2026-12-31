@@ -46,16 +46,6 @@ export class SidesInfo {
   /** linked list. */
   m_scripts: ScriptList | null = null
 
-  /** The copy constructor. */
-  clone(): SidesInfo {
-    return new SidesInfo().set(this)
-  }
-
-  destroy(): void {
-    this.clear()
-    this.m_dict.destroy()
-  }
-
   init(d: Dict | null): void {
     this.m_pBuildList?.destroy()
     this.m_pBuildList = null
@@ -143,24 +133,6 @@ export class TeamsInfoRec {
   m_numTeams = 0
   m_numTeamsAllocated = 0
   m_teams: TeamsInfo[] | null = null
-
-  /** The copy constructor. */
-  clone(): TeamsInfoRec {
-    return new TeamsInfoRec().set(this)
-  }
-
-  destroy(): void {
-    this.clear()
-  }
-
-  /** operator= */
-  set(that: TeamsInfoRec): this {
-    if (this !== that) {
-      this.clear()
-      for (let i = 0; i < that.m_numTeams; i++) this.addTeam(that.m_teams![i]!.getDict())
-    }
-    return this
-  }
 
   clear(): void {
     for (let i = 0; i < this.m_numTeamsAllocated; i++) this.m_teams![i]!.clear()
@@ -250,14 +222,6 @@ export class SidesList extends SubsystemInterface implements Snapshot {
 
   m_teamrec = new TeamsInfoRec()
   m_skirmishTeamrec = new TeamsInfoRec()
-
-  override destroy(): void {
-    this.m_skirmishTeamrec.destroy()
-    this.m_teamrec.destroy()
-    for (const side of this.m_skirmishSides) side.destroy()
-    for (const side of this.m_sides) side.destroy()
-    super.destroy()
-  }
 
   override init(): void {}
   override update(): void {}
@@ -854,8 +818,6 @@ export class BuildListInfo extends Snapshot {
   getScript(): string { return this.m_script }
   getHealth(): number { return this.m_health }
   getUnsellable(): boolean { return this.m_unsellable }
-
-  isSelected(): boolean { return this.m_selected }
 
   // used by the solo AI
   setObjectID(objID: ObjectID): void { this.m_objectID = objID }

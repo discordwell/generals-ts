@@ -72,18 +72,6 @@ export class W3DMouse extends Win32Mouse {
     W3DMouseFile.cursorAnims.fill(null)
   }
 
-  override destroy(): void {
-    const m_pDev = DX8Wrapper._Get_D3D_Device8()
-    if (m_pDev) {
-      m_pDev.ShowCursor(false) // kill DX8 cursor
-      Win32Mouse.prototype.setCursor.call(this, ARROW) // enable default windows cursor
-    }
-
-    this.freeD3DAssets()
-    this.freeW3DAssets()
-    super.destroy()
-  }
-
   /** Release the textures required to display the selected cursor */
   releaseD3DCursorTextures(cursor: Mouse_MouseCursor): boolean {
     const textures = W3DMouseFile.cursorTextures[cursor]!
@@ -125,15 +113,6 @@ export class W3DMouse extends Win32Mouse {
     return true
   }
 
-  /** unload textures used by mouse cursors. */
-  freeD3DAssets(): void {
-    // free pointers to texture surfaces.
-    this.m_currentD3DSurface.fill(null)
-
-    // free textures.
-    for (const frames of W3DMouseFile.cursorTextures) frames.fill(null)
-  }
-
   /** load models for mouse cursors, etc. */
   initW3DAssets(): void {
     const { cursorModels, cursorAnims } = W3DMouseFile
@@ -166,15 +145,6 @@ export class W3DMouse extends Win32Mouse {
     this.m_camera.Set_View_Plane(new Vector2(-1, -1), new Vector2(1, 1))
     this.m_camera.Set_Clip_Planes(fround(0.995), 20)
     if (this.m_orthoCamera) this.m_camera.Set_Projection_Type(CameraClass_ProjectionType.ORTHO)
-  }
-
-  /** unload models used by mouse cursors. */
-  freeW3DAssets(): void {
-    const { cursorModels, cursorAnims } = W3DMouseFile
-    for (const model of cursorModels) if (model) W3DDisplay.m_3DInterfaceScene?.Remove_Render_Object(model)
-    cursorModels.fill(null)
-    cursorAnims.fill(null)
-    this.m_camera = null
   }
 
   override init(): void {

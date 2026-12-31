@@ -49,12 +49,6 @@ export abstract class Display extends SubsystemInterface {
     this.m_movieHoldTime = -1
     this.m_copyrightHoldTime = -1
   }
-  override destroy(): void {
-    Display.prototype.stopMovie.call(this)
-    // delete all our views if present
-    Display.prototype.deleteViews.call(this)
-    super.destroy()
-  }
   override init(): void {}
   override reset(): void {
     // Remove letterbox border that may have been enabled by a script
@@ -163,7 +157,6 @@ export abstract class Display extends SubsystemInterface {
   updateViews(): void { for (let v = this.m_viewList; v; v = v.getNextView()) v.updateView() }
   abstract createVideoBuffer(): VideoBuffer | null
   abstract setClipRegion(region: IRegion2D | null): void
-  abstract isClippingEnabled(): boolean
   abstract enableClipping(onoff: boolean): void
   override draw(): void {
     // redraw all views
@@ -236,25 +229,11 @@ export abstract class Display extends SubsystemInterface {
   abstract preloadModelAssets(model: string): void
   abstract preloadTextureAssets(texture: string): void
   abstract takeScreenShot(): void
-  abstract toggleMovieCapture(): void
-  abstract toggleLetterBox(): void
   abstract enableLetterBox(enable: boolean): void
-  isLetterBoxFading(): boolean { return false }
   isLetterBoxed(): boolean { return false }
   setCinematicText(string: string): void { this.m_cinematicText = string }
   setCinematicFont(font: GameFont | null): void { this.m_cinematicFont = font }
   setCinematicTextFrames(frames: number): void { this.m_cinematicTextFrames = frames }
-  abstract getAverageFPS(): number
-  abstract getLastFrameDrawCalls(): number
-  deleteViews(): void {
-    let next: View | null
-
-    for (let v = this.m_viewList; v; v = next) {
-      next = v.getNextView()
-      v.destroy()
-    }
-    this.m_viewList = null
-  }
 }
 
 export class _DisplaySettings {

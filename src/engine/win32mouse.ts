@@ -20,7 +20,7 @@
 
 import {
   G, type HCURSOR, HIWORD, LOWORD, MAX_2D_CURSOR_DIRECTIONS, MOUSE_NONE, MOUSE_OK, Mouse, MouseButtonState, type MouseIO, Mouse_MouseCursor, Mouse_NUM_MOUSE_EVENTS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-  WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WinMainFile, WinUser,
+  WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WinUser,
 } from './all.ts'
 
 const { MBS_Up, MBS_Down, MBS_DoubleClick } = MouseButtonState
@@ -45,12 +45,6 @@ export class Win32Mouse extends Mouse {
   constructor() {
     super()
     for (const directions of Win32MouseFile.cursorResources) directions.fill(null)
-  }
-
-  override destroy(): void {
-    // remove our global reference that was for the WndProc() only
-    WinMainFile.TheWin32Mouse = null
-    super.destroy()
   }
 
   /** Get a mouse event from the buffer if available, we need to translate from the windows message meanings to our own internal mouse structure */

@@ -24,8 +24,6 @@ import {
   ref, refTo, RTS,
 } from './all.ts'
 
-const fround = Math.fround
-
 const K_SCRIPT_GROUP_DATA_VERSION_2 = 2
 const K_SCRIPT_DATA_VERSION_2 = 2
 const K_SCRIPT_ACTION_VERSION_2 = 2

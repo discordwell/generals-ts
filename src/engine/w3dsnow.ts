@@ -60,11 +60,6 @@ export class W3DSnowManager extends SnowManager {
   /** how much extra padding to put on the sides of AABoxes when view culling. */
   private m_cullOverscan = 0
 
-  override destroy(): void {
-    this.ReleaseResources()
-    super.destroy()
-  }
-
   override init(): void {
     super.init()
     this.ReAcquireResources()

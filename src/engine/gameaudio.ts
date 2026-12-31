@@ -119,26 +119,6 @@ export abstract class AudioManager extends SubsystemInterface {
   m_volumeHasChanged = false
   m_disallowSpeech = false
 
-  override destroy(): void {
-    // cleanup all of the loaded AudioEventInfos
-    for (const eventInfo of this.m_allAudioEventInfo.values()) eventInfo?.destroy()
-    this.m_allAudioEventInfo.clear()
-
-    this.m_silentAudioEvent?.destroy()
-    this.m_silentAudioEvent = null
-
-    this.m_music?.destroy()
-    this.m_music = null
-
-    this.m_sound?.destroy()
-    this.m_sound = null
-
-    this.m_miscAudio = null
-    this.m_audioSettings = null
-    this.m_savedValues = null
-    super.destroy()
-  }
-
   override init(): void {
     const ini = new INI()
     ini.load('Data\\INI\\AudioSettings.ini', INILoadType.INI_LOAD_OVERWRITE, null)
@@ -440,7 +420,6 @@ export abstract class AudioManager extends SubsystemInterface {
   isCurrentlyPlaying(handle: number): boolean { return true }
 
   abstract openDevice(): void
-  abstract closeDevice(): void
   abstract notifyOfAudioCompletion(audioCompleted: number, flags: number): void
   abstract getProviderIndex(providerName: string): number
   abstract selectProvider(providerNdx: number): void

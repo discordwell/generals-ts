@@ -95,16 +95,6 @@ function extractAndSaveMap(mapToSave: string, xfer: Xfer): void {
 }
 
 export class GameStateMap extends SubsystemInterface implements Snapshot {
-  override destroy(): void {
-    //
-    // clear the save directory of any temporary "scratch pad" maps that were extracted
-    // from any previously loaded save game files
-    //
-    this.clearScratchPadMaps()
-
-    super.destroy()
-  }
-
   override init(): void {}
   override reset(): void {}
   override update(): void {}

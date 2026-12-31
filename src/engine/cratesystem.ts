@@ -103,14 +103,6 @@ export class CrateTemplate extends Overridable {
 export class CrateSystem extends SubsystemInterface {
   m_crateTemplateVector: (CrateTemplate | null)[] = []
 
-  override destroy(): void {
-    for (const currentTemplate of this.m_crateTemplateVector) {
-      if (currentTemplate) currentTemplate.destroy()
-    }
-    this.m_crateTemplateVector.length = 0
-    super.destroy()
-  }
-
   override init(): void {
     this.reset()
   }

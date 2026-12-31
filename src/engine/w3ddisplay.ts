@@ -111,7 +111,6 @@ export class W3DDisplay extends Display {
   declare m_averageFPS: number
   /** Of the reference. */
   m_cinematicDisplayString: DisplayString | null = null
-  private m_TheW3DFileSystem: W3DFileSystem | null = null
 
   constructor() {
     super()
@@ -120,41 +119,6 @@ export class W3DDisplay extends Display {
     W3DDisplay.m_2DScene = null
     W3DDisplay.m_3DInterfaceScene = null
     this.m_averageFPS = G.TheWritableGlobalData!.m_framesPerSecondLimit
-  }
-
-  override destroy(): void {
-    if (this.m_cinematicDisplayString) G.TheDisplayStringManager!.freeDisplayString(this.m_cinematicDisplayString)
-    this.m_cinematicDisplayString = null
-
-    // delete 2D renderer
-    if (this.m_2DRender) {
-      this.m_2DRender.Reset()
-      this.m_2DRender.destroy()
-      this.m_2DRender = null
-    }
-
-    // delete all our views now since they are W3D views and we need to free them BEFORE we shutdown W3D
-    Display.prototype.deleteViews.call(this)
-
-    W3DDisplay.m_3DScene?.Release_Ref()
-    W3DDisplay.m_3DScene = null
-    W3DDisplay.m_2DScene?.Release_Ref()
-    W3DDisplay.m_2DScene = null
-    W3DDisplay.m_3DInterfaceScene?.Release_Ref()
-    W3DDisplay.m_3DInterfaceScene = null
-    for (let j = 0; j < this.m_myLight.length; j++) {
-      this.m_myLight[j]?.destroy()
-      this.m_myLight[j] = null
-    }
-
-    // shutdown
-    W3DShaderManager.shutdown()
-    W3DDisplay.m_assetManager?.destroy()
-    W3DDisplay.m_assetManager = null
-    WW3D.Shutdown()
-    this.m_TheW3DFileSystem?.destroy()
-    this.m_TheW3DFileSystem = null
-    super.destroy()
   }
 
   /** Return number of screen modes supported by the current device */
@@ -228,7 +192,7 @@ export class W3DDisplay extends Display {
     const TheGlobalData = G.TheWritableGlobalData!
 
     // Override the W3D File system
-    this.m_TheW3DFileSystem = new W3DFileSystem()
+    new W3DFileSystem() // makes itself the one that finds files
 
     // init the Westwood math library
     WWMath.Init()
@@ -368,10 +332,6 @@ export class W3DDisplay extends Display {
     W3DDisplay.m_3DScene!.drawTerrainOnly(false)
     G.TheTerrainRenderObject!.adjustTerrainLOD(0)
   }
-
-  override getAverageFPS(): number { return this.m_averageFPS }
-
-  override getLastFrameDrawCalls(): number { return Debug_Statistics.Get_Draw_Calls() }
 
   /** Draw the entire W3D Display */
   override draw(): void {
@@ -564,12 +524,6 @@ export class W3DDisplay extends Display {
   /** What is left above and below a picture of 16:9. */
   private letterBoxBorder(): number { return fround(fround(this.m_height - fround(fround(9 / 16) * this.m_width)) * 0.5) }
 
-  override isLetterBoxFading(): boolean {
-    if (this.m_letterBoxEnabled && this.m_letterBoxFadeLevel !== 1) return true
-    if (!this.m_letterBoxEnabled && this.m_letterBoxFadeLevel !== 0) return true
-    return false
-  }
-
   override isLetterBoxed(): boolean { return this.m_letterBoxEnabled }
 
   /** Create a "light pulse" which is a dynamic light that grows, decays and vanishes over several frames */
@@ -591,13 +545,6 @@ export class W3DDisplay extends Display {
     theDynamicLight.setDecayColor()
     // enable far attenuation.  C&C3 defaults to disabled.  Must enable to match Generals.
     theDynamicLight.Set_Flag(LightClass_FlagsType.FAR_ATTENUATION, true)
-  }
-
-  override toggleLetterBox(): void {
-    this.m_letterBoxEnabled = !this.m_letterBoxEnabled
-    this.m_letterBoxFadeStartTime = Clock.timeGetTime()
-
-    if (G.TheTacticalView) G.TheTacticalView.setZoomLimited(!this.m_letterBoxEnabled)
   }
 
   override enableLetterBox(enable: boolean): void {
@@ -1045,7 +992,6 @@ export class W3DDisplay extends Display {
     this.m_clipRegion.set(region)
     this.m_isClippedEnabled = true
   }
-  override isClippingEnabled(): boolean { return this.m_isClippedEnabled }
   override enableClipping(onoff: boolean): void { this.m_isClippedEnabled = onoff }
 
   /** we don't really need to override this call, since we will soon be called to update every shroud cell explicitly... */
@@ -1093,9 +1039,6 @@ export class W3DDisplay extends Display {
 
     G.TheInGameUI!.message(G.TheGameText!.fetch('GUI:ScreenCapture'), leafname)
   }
-
-  /** Start/Stop campturing an AVI movie. That stays with the computer that the page runs on. */
-  override toggleMovieCapture(): void {}
 
   /** Preload using the W3D asset manager the model referenced by the string parameter */
   override preloadModelAssets(model: string): void { W3DDisplay.m_assetManager?.Load_3D_Assets(`${model}.w3d`) }

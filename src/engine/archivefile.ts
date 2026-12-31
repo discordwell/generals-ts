@@ -52,13 +52,6 @@ export abstract class ArchiveFile {
   m_file: File | null = null
   m_rootDirectory: DetailedArchivedDirectoryInfo = new DetailedArchivedDirectoryInfo()
 
-  destroy(): void {
-    if (this.m_file !== null) {
-      this.m_file.close()
-      this.m_file = null
-    }
-  }
-
   /** fill in the fileInfo struct with info about the file requested. */
   abstract getFileInfo(filename: string, fileInfo: FileInfo | null): boolean
   /** Open the specified file within the archive file */

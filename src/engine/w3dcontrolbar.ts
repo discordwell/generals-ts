@@ -87,14 +87,8 @@ function drawPiecesDown(piece: Image, x: number, y: number, width: number, heigh
   if (endY - y > 0) drawClipped(piece, x, y, x + width, y + pieceHeight, x + width, endY)
 }
 
-export function W3DCameoMovieDraw(window: GameWindow, instData: WinInstanceData): void {
-  // draw video buffer
-  const video = G.TheInGameUI!.cameoVideoBuffer()
-  if (video) {
-    getPlace(window)
-    G.TheDisplay!.drawVideoBuffer(video, pos.x, pos.y, pos.x + size.x, pos.y + size.y)
-  }
-}
+/** Only a key of the makers' own version plays such a film. */
+export function W3DCameoMovieDraw(_window: GameWindow, _instData: WinInstanceData): void {}
 
 export function W3DLeftHUDDraw(window: GameWindow, instData: WinInstanceData): void {
   // draw video buffer

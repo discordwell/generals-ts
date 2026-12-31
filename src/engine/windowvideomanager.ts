@@ -82,7 +82,6 @@ export class WindowVideoManager extends SubsystemInterface {
   override destroy(): void {
     for (const winVid of this.m_playingVideos.values()) winVid.destroy()
     this.m_playingVideos.clear()
-    super.destroy()
   }
 
   override init(): void {

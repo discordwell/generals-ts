@@ -27,12 +27,7 @@ import {
 /** Device independent implementation for visual terrain */
 export interface TerrainVisual extends SubsystemInterface {}
 export abstract class TerrainVisual extends Snapshot implements SubsystemInterface {
-  m_name = '' // of SubsystemInterface
-
-  override destroy(): void {
-    SubsystemInterface.prototype.destroy.call(this)
-    super.destroy()
-  }
+  m_name = ''
 
   init(): void {}
 

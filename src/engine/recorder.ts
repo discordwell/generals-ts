@@ -183,11 +183,6 @@ export class RecorderClass extends SubsystemInterface {
     this.init() // just for the heck of it.
   }
 
-  override destroy(): void {
-    this.m_gameInfo.destroy()
-    super.destroy()
-  }
-
   logGameStart(options: string): void {
     if (!this.m_file) return
 

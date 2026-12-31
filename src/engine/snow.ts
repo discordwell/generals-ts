@@ -155,15 +155,6 @@ export abstract class SnowManager extends SubsystemInterface {
   override reset(): void {
     this.m_isVisible = true // default to showing if it's enabled via INI.
   }
-
-  override destroy(): void {
-    this.m_startingHeights = null
-
-    // The reference's repair. Without it a second engine stops at Weather.ini, since the setting is there already.
-    G.TheWeatherSetting?.destroy()
-    G.TheWeatherSetting = null
-    super.destroy()
-  }
 }
 
 /** INI::parseWeatherDefinition */

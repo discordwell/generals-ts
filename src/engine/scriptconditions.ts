@@ -105,11 +105,6 @@ export abstract class ScriptConditionsInterface extends SubsystemInterface {
 }
 
 export class ScriptConditions extends ScriptConditionsInterface {
-  override destroy(): void {
-    ScriptConditions.prototype.reset.call(this) // just in case.
-    super.destroy()
-  }
-
   override init(): void {
     this.reset()
   }

@@ -168,11 +168,6 @@ const myFieldParse: readonly FieldParse<DamageFX>[] = [
 export class DamageFXStore extends SubsystemInterface {
   m_dfxmap: Map<NameKeyType, DamageFX> = new Map()
 
-  override destroy(): void {
-    this.m_dfxmap.clear()
-    super.destroy()
-  }
-
   /** Find the DamageFX with the given name. If no such DamageFX exists, return null. */
   findDamageFX(name: string): DamageFX | null {
     const namekey = G.TheNameKeyGenerator!.nameToKey(name)

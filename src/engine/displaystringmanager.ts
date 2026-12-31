@@ -23,11 +23,6 @@ import { type DisplayString, DisplayStringDummy, G, SubsystemInterface } from '.
 export abstract class DisplayStringManager extends SubsystemInterface {
   m_stringList: DisplayString | null = null
   m_currentCheckpoint: DisplayString | null = null
-  override destroy(): void {
-    // we only keep track of the strings, we do NOT de-allocate them, our
-    // list better be cleaned out before we destroy ourselves
-    super.destroy()
-  }
   override init(): void {}
   override reset(): void {}
   override update(): void {}
@@ -76,12 +71,6 @@ export abstract class DisplayStringManager extends SubsystemInterface {
 export class DisplayStringManagerDummy extends DisplayStringManager {
   /** shared by all group numerals and the formation letter */
   m_markerString: DisplayString | null = null
-
-  override destroy(): void {
-    this.freeDisplayString(this.m_markerString)
-    this.m_markerString = null
-    super.destroy()
-  }
 
   override postProcessLoad(): void {
     this.m_markerString = this.newDisplayString()

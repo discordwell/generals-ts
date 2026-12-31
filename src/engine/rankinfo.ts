@@ -49,17 +49,6 @@ const myFieldParse: readonly FieldParse<RankInfo>[] = [
 export class RankInfoStore extends SubsystemInterface {
   m_rankInfos: (RankInfo | null)[] = []
 
-  override destroy(): void {
-    for (let level = 0; level < this.getRankLevelCount(); level++) {
-      const ri = this.m_rankInfos[level]
-      if (ri) {
-        ri.destroy()
-      }
-    }
-    this.m_rankInfos.length = 0
-    super.destroy()
-  }
-
   override init(): void {
     this.m_rankInfos.length = 0
   }

@@ -41,7 +41,6 @@ export class MetaMapRec {
   m_category: MappableKeyCategories = 0 as MappableKeyCategories
   m_description: string = ''
   m_displayName: string = ''
-  destroy(): void {}
 }
 
 const TheMetaMapFieldParseTable: readonly FieldParse<MetaMapRec>[] = [
@@ -221,15 +220,6 @@ export class MetaEventTranslator extends GameMessageTranslator {
 
 export class MetaMap extends SubsystemInterface {
   m_metaMaps: MetaMapRec | null = null
-
-  override destroy(): void {
-    while (this.m_metaMaps) {
-      const next: MetaMapRec | null = this.m_metaMaps.m_next
-      this.m_metaMaps.destroy()
-      this.m_metaMaps = next
-    }
-    super.destroy()
-  }
 
   override init(): void {}
   override reset(): void {}

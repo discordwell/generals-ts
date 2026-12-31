@@ -32,23 +32,6 @@ export class ThingFactory extends SubsystemInterface {
   /** all thing templates, for fast lookup. */
   m_templateHashMap: Map<string, ThingTemplate> = new Map()
 
-  override destroy(): void {
-    // free all the template data
-    this.freeDatabase()
-    super.destroy()
-  }
-
-  /** Free all data loaded into this template database */
-  freeDatabase(): void {
-    while (this.m_firstTemplate) {
-      const tmpl = this.m_firstTemplate
-      this.m_firstTemplate = this.m_firstTemplate.friend_getNextTemplate()
-      tmpl.destroy()
-    }
-
-    this.m_templateHashMap.clear()
-  }
-
   /** add the thing template passed in, into the database */
   addTemplate(tmplate: ThingTemplate): void {
     // Link it to the list

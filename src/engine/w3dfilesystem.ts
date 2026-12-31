@@ -115,7 +115,6 @@ export class W3DFileSystem implements FileFactoryClass {
   constructor() {
     FileFactoryFile._TheFileFactory = this
   }
-  destroy(): void { FileFactoryFile._TheFileFactory = null }
   Get_File(filename: string): FileClass { return new GameFileClass(filename) }
   Return_File(file: FileClass): void { (file as GameFileClass).destroy() }
 }

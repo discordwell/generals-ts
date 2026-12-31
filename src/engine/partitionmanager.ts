@@ -2611,10 +2611,6 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       queue.shift()
     }
   }
-  override destroy(): void {
-    this.shutdown()
-    super.destroy()
-  }
   override init(): void {
     this.m_cellSize = G.TheWritableGlobalData!.m_partitionCellSize
     if (this.m_cellSize < 1) this.m_cellSize = 1

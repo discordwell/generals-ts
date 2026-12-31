@@ -133,19 +133,6 @@ export class SpecialPowerStore extends SubsystemInterface {
   m_specialPowerTemplates: SpecialPowerTemplate[] = []
   m_nextSpecialPowerID: number = 0
 
-  override destroy(): void {
-    // delete all templates
-    for (const it of this.m_specialPowerTemplates) it.destroy()
-
-    // erase the list
-    this.m_specialPowerTemplates.length = 0
-
-    // set our count to zero
-    this.m_nextSpecialPowerID = 0
-
-    super.destroy()
-  }
-
   override init(): void {}
   override update(): void {}
 

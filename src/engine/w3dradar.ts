@@ -120,13 +120,6 @@ export class W3DRadar extends Radar {
   /** radar cell points for the 4 corners of view box */
   readonly m_viewBox = [new ICoord2D(), new ICoord2D(), new ICoord2D(), new ICoord2D()] as const
 
-  override destroy(): void {
-    // delete resources used for the W3D radar
-    this.deleteResources()
-
-    super.destroy()
-  }
-
   /**
    * Find the texture format we're going to use for the radar.  The texture format must
    * be supported by the hardware.  The "more preferred" formats appear at the top of
@@ -141,26 +134,6 @@ export class W3DRadar extends Radar {
 
     // find a format for the shroud texture
     this.m_shroudTextureFormat = findFormat(shroudFormats)
-  }
-
-  /** Delete resources used specifically in this W3D radar implemetation */
-  deleteResources(): void {
-    this.m_terrainTexture?.Release_Ref()
-    this.m_terrainTexture = null
-    this.m_terrainImage?.destroy()
-    this.m_terrainImage = null
-
-    this.m_overlayTexture?.Release_Ref()
-    this.m_overlayTexture = null
-    this.m_overlayImage?.destroy()
-    this.m_overlayImage = null
-
-    this.m_shroudSurface?.Release_Ref()
-    this.m_shroudSurface = null
-    this.m_shroudTexture?.Release_Ref()
-    this.m_shroudTexture = null
-    this.m_shroudImage?.destroy()
-    this.m_shroudImage = null
   }
 
   /** The cell of the radar for a point in the world, which may lie beyond the edge. */

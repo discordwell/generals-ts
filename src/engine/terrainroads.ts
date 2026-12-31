@@ -103,8 +103,6 @@ export class TerrainRoadType {
   /** for *each* fx/ocl we will make this many of them on the bridge area */
   m_numFXPerType = 0
 
-  destroy(): void {}
-
   getName(): string { return this.m_name }
   getTexture(): string { return this.m_texture }
   getID(): number { return this.m_id }
@@ -233,35 +231,6 @@ export class TerrainRoadCollection extends SubsystemInterface {
   constructor() {
     super()
     TerrainRoadCollection.m_idCounter = 1 // MUST start this at 1.
-  }
-
-  override destroy(): void {
-    let temp: TerrainRoadType | null
-
-    // delete all roads in the list
-    while (this.m_roadList) {
-      // get next road
-      temp = this.m_roadList.friend_getNext()
-
-      // delete this road
-      this.m_roadList.destroy()
-
-      // set the new head of the list
-      this.m_roadList = temp
-    }
-
-    // delete all bridges in the list
-    while (this.m_bridgeList) {
-      // get next bridge
-      temp = this.m_bridgeList.friend_getNext()
-
-      // delete this bridge
-      this.m_bridgeList.destroy()
-
-      // set the new head of the list
-      this.m_bridgeList = temp
-    }
-    super.destroy()
   }
 
   override init(): void {}

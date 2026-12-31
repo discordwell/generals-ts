@@ -564,8 +564,6 @@ export class ControlBar extends SubsystemInterface {
     this.m_radarAttackGlowWindow = null
 
     if (this.m_rightHUDCameoWindow && this.m_rightHUDCameoWindow.winGetUserData()) this.m_rightHUDCameoWindow.winSetUserData(null)
-
-    super.destroy()
   }
 
   /** Initialzie the control bar, this is our interface to the context sinsitive GUI */

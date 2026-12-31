@@ -34,7 +34,6 @@ export class NullAudioManager extends AudioManager {
   override hasMusicTrackCompleted(_trackName: string, _numberOfTimes: number): boolean { return false }
   override getMusicTrackName(): string { return '' }
   override openDevice(): void {}
-  override closeDevice(): void {}
   override notifyOfAudioCompletion(_audioCompleted: number, _flags: number): void {}
   override getProviderIndex(_providerName: string): number { return PROVIDER_ERROR }
   override selectProvider(_providerNdx: number): void {}

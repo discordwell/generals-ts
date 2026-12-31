@@ -504,46 +504,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_objVector.length = 0
   }
 
-  /** the destruction order should mirror the initialization order */
-  override destroy(): void {
-    // clear any object TOC we might have
-    this.m_objectTOC.length = 0
-
-    if (this.m_background) {
-      this.m_background.destroyWindows()
-      this.m_background.destroy()
-      this.m_background = null
-    }
-
-    // destroy all remaining objects
-    this.destroyAllObjectsImmediate()
-
-    // delete the logical terrain
-    G.TheTerrainLogic?.destroy()
-    G.TheTerrainLogic = null
-
-    G.TheGhostObjectManager?.destroy()
-    G.TheGhostObjectManager = null
-
-    // delete the partition manager
-    G.ThePartitionManager?.destroy()
-    G.ThePartitionManager = null
-
-    G.TheScriptActions?.destroy()
-    G.TheScriptActions = null
-
-    G.TheScriptConditions?.destroy()
-    G.TheScriptConditions = null
-
-    // delete the Script Engine
-    G.TheScriptEngine?.destroy()
-    G.TheScriptEngine = null
-
-    // Null out TheGameLogic
-    G.TheGameLogic = null
-    super.destroy()
-  }
-
   /** (re)initialize the instance. */
   override init(): void {
     this.setDefaults(false)
@@ -2532,9 +2492,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   getRankPointsToAddAtGameStart(): number { return this.m_rankPointsToAddAtGameStart }
 
   setWidth(width: number): void { this.m_width = width }
-  getWidth(): number { return this.m_width }
   setHeight(height: number): void { this.m_height = height }
-  getHeight(): number { return this.m_height }
   /** Returns the current simulation frame number */
   getFrame(): number { return this.m_frame }
   isInGame(): boolean { return !(this.m_gameMode === GAME_NONE) }

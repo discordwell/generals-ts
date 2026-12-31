@@ -152,14 +152,6 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     heatVisionMtl.Release_Ref()
   }
 
-  override destroy(): void {
-    this.m_shroudMaterialPass.Release_Ref()
-    this.m_maskMaterialPass.Release_Ref()
-    this.m_heatVisionMaterialPass.Release_Ref()
-    this.m_heatVisionOnlyPass.Release_Ref()
-    super.destroy()
-  }
-
   init(): void {}
   update(): void {}
   reset(): void {}
@@ -888,10 +880,6 @@ export class RTS2DScene extends SimpleSceneClass implements SubsystemInterface {
   constructor() {
     super()
     super.Add_Render_Object(this.m_status)
-  }
-  override destroy(): void {
-    super.Remove_Render_Object(this.m_status)
-    super.destroy()
   }
 
   init(): void {}

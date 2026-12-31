@@ -204,16 +204,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
   /** we have to register a tab list to make a tab list. */
   m_tabList: GameWindow[] = []
 
-  override destroy(): void {
-    // destroy all windows
-    GameWindowManager.prototype.winDestroyAll.call(this)
-    GameWindowManager.prototype.freeStaticStrings.call(this)
-    if (G.TheTransitionHandler) G.TheTransitionHandler.destroy()
-    G.TheTransitionHandler = null
-
-    super.destroy()
-  }
-
   override init(): void {
     if (!G.TheTransitionHandler) G.TheTransitionHandler = new GameWindowTransitionsHandler()
     G.TheTransitionHandler.load()
@@ -363,21 +353,6 @@ export abstract class GameWindowManager extends SubsystemInterface {
 
     // remove the parent reference from this window
     window.m_parent = null
-  }
-
-  /** Check window and parents to see if this window is enabled */
-  isEnabled(win: GameWindow | null): boolean {
-    // sanity
-    if (win === null) return false
-
-    if (!(win.m_status & WIN_STATUS_ENABLED)) return false
-
-    while (win.m_parent) {
-      win = win.m_parent
-      if (!(win.m_status & WIN_STATUS_ENABLED)) return false
-    }
-
-    return true
   }
 
   /** Check window and parents to see if this window is hidden */

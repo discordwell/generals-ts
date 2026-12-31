@@ -99,11 +99,6 @@ export class ArmorStore extends SubsystemInterface {
     this.m_armorTemplates.clear()
   }
 
-  override destroy(): void {
-    this.m_armorTemplates.clear()
-    super.destroy()
-  }
-
   override init(): void {}
   override reset(): void {}
   override update(): void {}

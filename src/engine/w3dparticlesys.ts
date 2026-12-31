@@ -73,12 +73,6 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
   /** if true, it is OK to render */
   private m_readyToRender = false
 
-  override destroy(): void {
-    this.m_pointGroup.destroy()
-    this.m_streakLine.destroy()
-    super.destroy()
-  }
-
   override getOnScreenParticleCount(): number { return this.m_onScreenParticleCount }
   override queueParticleRender(): void { this.m_readyToRender = true }
 

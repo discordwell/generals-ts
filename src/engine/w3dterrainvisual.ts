@@ -54,31 +54,6 @@ export class W3DTerrainVisual extends TerrainVisual {
     super()
     G.TheWaterRenderObj = null
   }
-
-  override destroy(): void {
-    // release our render object
-    if (G.TheTerrainRenderObject === this.m_terrainRenderObject) {
-      G.TheTerrainRenderObject = null
-    }
-
-    G.TheTerrainTracksRenderObjClassSystem?.destroy()
-    G.TheTerrainTracksRenderObjClassSystem = null
-
-    G.TheW3DShadowManager?.destroy()
-    G.TheW3DShadowManager = null
-
-    G.TheSmudgeManager?.destroy()
-    G.TheSmudgeManager = null
-
-    // The scene has a reference of its own to what is in it.
-    if (this.m_waterRenderObject && !this.m_waterRenderObject.Is_In_Scene()) this.m_waterRenderObject.destroy()
-    this.m_waterRenderObject = null
-    G.TheWaterRenderObj = null
-    this.releaseTerrainRenderObject()
-    this.m_logicHeightMap?.Release_Ref()
-    this.m_logicHeightMap = null
-    super.destroy()
-  }
   /** REF_PTR_RELEASE( m_terrainRenderObject ) */
   private releaseTerrainRenderObject(): void {
     if (this.m_terrainRenderObject && !this.m_terrainRenderObject.Is_In_Scene()) this.m_terrainRenderObject.destroy()

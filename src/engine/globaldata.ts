@@ -397,13 +397,6 @@ export class GlobalData_TerrainLighting {
   ambient = new RGBColor()
   diffuse = new RGBColor()
   lightPos = new Coord3D()
-  clone(): GlobalData_TerrainLighting {
-    const copy = new GlobalData_TerrainLighting()
-    copy.ambient.set(this.ambient)
-    copy.diffuse.set(this.diffuse)
-    copy.lightPos.set(this.lightPos)
-    return copy
-  }
 }
 
 function makeLighting(): GlobalData_TerrainLighting[][] {
@@ -758,7 +751,6 @@ export class GlobalData extends SubsystemInterface {
       GlobalData.m_theOriginal = null
       G.TheWritableGlobalData = null
     }
-    super.destroy()
   }
 
   /** Use this function to set the Time of day */

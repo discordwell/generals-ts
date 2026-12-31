@@ -35,13 +35,6 @@ export class PlayerList extends SubsystemInterface implements Snapshot {
     this.init()
   }
 
-  override destroy(): void {
-    // the world is happier if we reinit things before destroying them, to avoid debug warnings
-    this.init()
-    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) this.m_players[i]!.destroy()
-    super.destroy()
-  }
-
   /** The total number of players (including the neutral player). */
   getPlayerCount(): number { return this.m_playerCount }
 

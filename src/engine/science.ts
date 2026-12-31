@@ -71,12 +71,6 @@ const myFieldParse: readonly FieldParse<ScienceInfo>[] = [
 export class ScienceStore extends SubsystemInterface {
   m_sciences: ScienceInfo[] = []
 
-  override destroy(): void {
-    // go through all sciences and delete any overrides
-    for (const si of this.m_sciences) si.destroy()
-    super.destroy()
-  }
-
   override init(): void {
     this.m_sciences.length = 0
   }

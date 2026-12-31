@@ -121,7 +121,6 @@ export class AnimateWindowManager extends SubsystemInterface {
     this.resetToRestPosition()
     clearWinList(this.m_winList)
     clearWinList(this.m_winMustFinishList)
-    super.destroy()
   }
 
   override init(): void {

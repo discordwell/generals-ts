@@ -43,8 +43,6 @@ export class TerrainType {
     ['RestrictConstruction', INI.parseBool, null, 'm_restrictConstruction'],
   ]
 
-  destroy(): void {}
-
   set(that: TerrainType): this {
     this.m_name = that.m_name
     this.m_texture = that.m_texture
@@ -54,13 +52,8 @@ export class TerrainType {
     this.m_next = that.m_next
     return this
   }
-
-  getName(): string { return this.m_name }
   getRestrictConstruction(): boolean { return this.m_restrictConstruction }
   getTexture(): string { return this.m_texture }
-
-  // for use by the terrain collection only
-  friend_getNext(): TerrainType | null { return this.m_next }
   friend_setName(name: string): void { this.m_name = name }
   friend_setNext(next: TerrainType | null): void { this.m_next = next }
 
@@ -73,21 +66,6 @@ export class TerrainTypeCollection extends SubsystemInterface {
   m_terrainList: TerrainType | null = null
   /** Not in the C++, which walks the list: a computer that looks for a place to build asks thousands of times in a frame. */
   private readonly m_byName = new Map<string, TerrainType>()
-
-  override destroy(): void {
-    // delete all the type instances
-    while (this.m_terrainList) {
-      // get the next element
-      const temp = this.m_terrainList.friend_getNext()
-
-      // delete the head of the type list
-      this.m_terrainList.destroy()
-
-      // set the new head of the type list
-      this.m_terrainList = temp
-    }
-    super.destroy()
-  }
 
   override init(): void {}
   override reset(): void {}

@@ -146,16 +146,6 @@ export class MilesAudioManager extends AudioManager {
   m_num2DSamples = 0
   m_num3DSamples = 0
 
-  override destroy(): void {
-    this.releaseHandleForBink()
-    this.closeDevice()
-    this.m_audioCache!.destroy()
-    this.m_audioCache = null
-
-    G.TheAudio = null
-    super.destroy()
-  }
-
   override init(): void {
     super.init()
 
@@ -673,12 +663,6 @@ export class MilesAudioManager extends AudioManager {
     if (!this.isValidProvider()) return
 
     this.initDelayFilter()
-  }
-
-  override closeDevice(): void {
-    this.freeAllMilesHandles()
-    this.unselectProvider()
-    this.mss.AIL_shutdown()
   }
 
   override isCurrentlyPlaying(handle: number): boolean {
@@ -1541,13 +1525,6 @@ export class AudioFileCache {
   m_openFiles: Map<string, OpenAudioFile> = new Map()
   m_currentlyUsedSize = 0
   m_maxSize = 0
-
-  destroy(): void {
-    // Free all the samples that are open.
-    // Don't erase it from the map, cause it makes this whole process way more complicated, and
-    // we're about to go away anyways.
-    for (const it of this.m_openFiles.values()) this.releaseOpenAudioFile(it)
-  }
 
   openFile(eventToOpenFrom: AudioEventRTS): Uint8Array | null {
     let strToFind = ''

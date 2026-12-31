@@ -82,16 +82,6 @@ export class ModuleFactory extends SubsystemInterface implements Snapshot {
     this.m_moduleDataList = []
   }
 
-  override destroy(): void {
-    this.m_moduleTemplateMap.clear()
-
-    for (const data of this.m_moduleDataList) {
-      data.destroy()
-    }
-    this.m_moduleDataList = []
-    super.destroy()
-  }
-
   /** Initialize the module factory.  Any class that needs to be attached to objects or drawables as modules needs to add a template for that class here */
   override init(): void {
     // behavior modules

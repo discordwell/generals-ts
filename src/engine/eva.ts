@@ -54,8 +54,6 @@ export class EvaCheckInfo {
   m_priority: number = 1
   m_evaSideSounds: EvaSideSounds[] = []
 
-  destroy(): void {}
-
   /** the parse table for INI definition */
   static readonly s_evaEventInfo: readonly FieldParse<EvaCheckInfo>[] = [
     ['Priority', INI.parseUnsignedInt, null, 'm_priority'],
@@ -98,11 +96,6 @@ export class Eva extends SubsystemInterface {
 
   m_enabled: boolean = true
 
-  override destroy(): void {
-    for (const it of this.m_allCheckInfos) it.destroy()
-    super.destroy()
-  }
-
   override init(): void {
     // parse the INI here, etc.
     const ini = new INI()
@@ -110,7 +103,6 @@ export class Eva extends SubsystemInterface {
   }
 
   override reset(): void {
-
     // remove all pending counters, etc, here.
     this.m_checks.length = 0
 

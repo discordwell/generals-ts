@@ -772,10 +772,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     // By default, difficulty should be normal.
     this.setGlobalDifficulty(GameDifficulty.DIFFICULTY_NORMAL)
   }
-  override destroy(): void {
-    this.reset() // just in case.
-    super.destroy()
-  }
   override init(): void {
     // DebugWindow.dll and ParticleEditor.dll, which -scriptDebug and -particleEdit ask for, are left out, and so are the messages for them.
     if (G.TheScriptActions) G.TheScriptActions.init()
@@ -2561,7 +2557,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       pScript.setFrameToEvaluate(0)
     }
 
-    const scriptName = pScript.getName()
     for (let pOr = pScript.getOrCondition(); pOr; pOr = pOr.getNextOrCondition()) {
       for (let pCondition = pOr.getFirstAndCondition(); pCondition; pCondition = pCondition.getNext()) {
         for (let i = 0; i < pCondition.getNumParameters(); i++) {

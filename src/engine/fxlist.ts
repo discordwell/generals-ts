@@ -492,10 +492,6 @@ const TheFXListFieldParse: readonly FieldParse<FXList>[] = [
 export class FXList {
   m_nuggets: FXNugget[] = []
 
-  destroy(): void {
-    this.clear()
-  }
-
   /** Toss the contents. */
   clear(): void {
     for (const it of this.m_nuggets) it.destroy()
@@ -537,12 +533,6 @@ export class FXList {
 /** The "store" used to hold all the FXLists in existence. */
 export class FXListStore extends SubsystemInterface {
   m_fxmap: Map<NameKeyType, FXList> = new Map()
-
-  override destroy(): void {
-    for (const it of this.m_fxmap.values()) it.destroy()
-    this.m_fxmap.clear()
-    super.destroy()
-  }
 
   override init(): void {}
   override reset(): void {}

@@ -59,11 +59,6 @@ export abstract class ArchiveFileSystem extends SubsystemInterface {
   m_archiveFileMap: Map<string, ArchiveFile> = new Map()
   m_rootDirectory: ArchivedDirectoryInfo = new ArchivedDirectoryInfo()
 
-  override destroy(): void {
-    for (const file of valuesInOrder(this.m_archiveFileMap)) file.destroy()
-    super.destroy()
-  }
-
   abstract override init(): void
   abstract override update(): void
   abstract override reset(): void

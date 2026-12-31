@@ -22,6 +22,7 @@ import { INI, INILoadType, type Xfer } from './all.ts'
 
 /** The base of all parts of the engine. TheSubsystemList knows them only where times are measured (DUMP_PERF_STATS), which a release does not do. */
 export abstract class SubsystemInterface {
+  /** Only of those that come and go during the game. The engine itself ends with its worker, so what the C++ does at its end is left out. */
   destroy(): void {}
 
   /** Assign any default values to data required for the class */
@@ -40,10 +41,6 @@ export abstract class SubsystemInterface {
 
 export class SubsystemInterfaceList {
   m_subsystems: SubsystemInterface[] = []
-
-  destroy(): void {
-    this.shutdownAll()
-  }
 
   /** A part that this machine does not have is null: the reference passes over it. */
   initSubsystem(sys: SubsystemInterface | null, path1: string | null, path2: string | null, dirpath: string | null, pXfer: Xfer | null): void {
@@ -65,11 +62,5 @@ export class SubsystemInterfaceList {
 
   resetAll(): void {
     for (let i = this.m_subsystems.length - 1; i >= 0; i--) this.m_subsystems[i]!.reset()
-  }
-
-  shutdownAll(): void {
-    // must go in reverse order!
-    for (let i = this.m_subsystems.length - 1; i >= 0; i--) this.m_subsystems[i]!.destroy()
-    this.m_subsystems.length = 0
   }
 }
