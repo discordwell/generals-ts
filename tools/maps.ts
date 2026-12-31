@@ -2,7 +2,7 @@
 //
 //   node tools/maps.ts NAME ... [--to maps] [--picture FOLDER]
 //
-//   NAME              a plan, maps/plans/NAME.ts. Without one: all of them
+//   NAME              a plan, maps/plans/NAME.ts, or the path of one that ends in .ts. Without one: all of them
 //   --to FOLDER       where the maps go, each into a folder of its own as the game wants them. maps if it is not said
 //   --picture FOLDER  a large picture of each as NAME.png, with the starts red, supplies yellow, oil and other tech buildings pink
 //   --check           only looks: writes no map
@@ -10,7 +10,7 @@
 // What the parts of a plan are says tools/maps/maker.ts, and docs/maps.md how to write one.
 
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { writePng } from '../judge/png.ts'
@@ -28,13 +28,13 @@ const names = positionals.length ? positionals : readdirSync(plans).map(name => 
 
 let isGood = true
 for (const name of names) {
-  const start = performance.now(), { plan } = await import(pathToFileURL(join(plans, `${name}.ts`)).href) as { plan: MapPlan }
+  const start = performance.now(), { plan } = await import(pathToFileURL(name.endsWith('.ts') ? resolve(name) : join(plans, `${name}.ts`)).href) as { plan: MapPlan }
   const made = make(plan)
   console.log(`\n${plan.name}: ${plan.players} players, ${plan.size} by ${plan.size} cells`)
   isGood = check(made) && isGood
   if (values.picture) {
     mkdirSync(values.picture, { recursive: true })
-    writeFileSync(join(values.picture, `${name}.png`), writePng(draw(made, 1200)))
+    writeFileSync(join(values.picture, `${basename(name, '.ts')}.png`), writePng(draw(made, 1200)))
   }
   if (!values.check) {
     const folder = join(values.to, plan.name), file = writeMap(made)

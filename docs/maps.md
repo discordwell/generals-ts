@@ -36,5 +36,5 @@ A computer player turns its base by the third of the map in which it stands, not
 
 - Heights are bytes, 0 to 255 steps of 0.625 units: a cell is 10 wide, so the highest mountain is 16 cells.
 - 16,192 soft edges between textures (`NUM_BLEND_TILES`): each texture that is 4 tiles wide takes up to 768.
-- 4,000 trees, 4,000 props, 200 bridges, 4,000 pieces of road with their corners.
-- The path finder numbers its zones with 14 bits, and each block of 10 by 10 cells has at least one: 16,383 blocks, some 1,150 by 1,150 cells with cliffs and water.
+- 32,000 trees, 4,000 props, 200 bridges. The original has room for 4,000 trees and for 4,000 pieces of road with their corners.
+- 4,096 by 4,096 cells with the border. In the original the path finder numbers its zones with 14 bits, and each block of 10 by 10 cells has at least one: beyond some 1,150 by 1,150 cells computer players and tanks lose their way there.

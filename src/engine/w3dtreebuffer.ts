@@ -52,9 +52,10 @@ const W3D_TOPPLE_OPTIONS_NO_FX = 2
 const END_OF_PARTITION = -1
 const DELETED_TREE_TYPE = -2
 
-const MAX_TREE_VERTEX = 30000
-const MAX_TREE_INDEX = 60000
-const MAX_TREES = 4000
+// The C++ has room for 4000 trees and for 30000 of their corners in one picture. A map of our own may have more woods (tools/maps). A place in m_areaPartition has 16 bits.
+const MAX_TREE_VERTEX = 60000
+const MAX_TREE_INDEX = 120000
+const MAX_TREES = 32000
 const MAX_TYPES = 64
 const MAX_TILES = 512
 const NUM_SWAY_ENTRIES = 100

@@ -1002,6 +1002,14 @@ export class W3DRoadBuffer {
     }
   }
 
+  /** Not in the C++, which leaves out what does not fit into MaxRoadSegments: a map of our own may have more roads. Corners and crossings are segments too. */
+  private makeRoom(): void {
+    let segments = 0
+    for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) if (pMapObj.getFlag(FLAG_ROAD_POINT1)) segments += 3
+    while (this.m_roads!.length < segments) this.m_roads!.push(new RoadSegment())
+    this.m_maxRoadSegments = this.m_roads!.length
+  }
+
   /** Loads the roads from the map objects. */
   addMapObjects(): void {
     for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
@@ -1838,6 +1846,7 @@ export class W3DRoadBuffer {
     }
     // Free any existing road segments.
     this.clearAllRoads()
+    this.makeRoom()
     this.addMapObjects()
     this.updateCountsAndFlags()
     this.insertTeeIntersections()
