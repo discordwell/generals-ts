@@ -12,6 +12,7 @@ mod ops;
 mod quick;
 mod relief;
 mod weights;
+mod wide;
 
 pub use kinds::Net;
 pub use larger::{Small, larger, looks_sharpened};
