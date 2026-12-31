@@ -339,6 +339,21 @@ export class RailroadBehavior extends PhysicsBehavior {
 
   hasEverBeenHitched(): boolean { return this.m_hasEverBeenHitched }
 
+  /**
+   * Whether this object hangs on me, by way of others. Not in the C++, for a crash: the last carriage of a saved game looks for one more behind it, finds its own locomotive while the train
+   * still stands close together, and the train then pulls itself without end.
+   */
+  pulls(obj: Object): boolean {
+    for (let id = this.m_trailerID; id !== ObjectID.INVALID_ID; ) {
+      const trailer = G.TheGameLogic!.findObjectByID(id)
+      if (trailer === obj) return true
+      const rb = trailer?.findUpdateModule(nk.key()) as RailroadBehavior | null | undefined
+      if (!rb) return false
+      id = rb.m_trailerID
+    }
+    return false
+  }
+
   setHeld(held: boolean): void { this.m_held = held }
 
   /** I return that I am a railroad only if I am at one of the ends, otherwise I refuse to cooperate */
@@ -1170,6 +1185,8 @@ class PartitionFilterIsValidCarriage extends PartitionFilter {
     if (!rb) return false
 
     if (rb.hasEverBeenHitched()) return false // two of us can't pull you
+
+    if (rb.pulls(this.m_obj)) return false
 
     // must be our ally (well, maybe)
     if (this.m_obj.getRelationship(objOther) !== Relationship.ALLIES) return false

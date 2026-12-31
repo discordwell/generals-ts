@@ -68,11 +68,11 @@ index 2c373ed17..c1a3ce039 100644
  	if( xfer->getXferMode() == XFER_SAVE )
  	{
 -		ObjectCountMapIt it;
-+		// generals-ts: in the order of the names. The map itself is in the order of addresses.
-+		std::multimap< AsciiString, Int > byName;
++		// generals-ts: in the order of the names, and of the numbers where a map has changed a template and both forms of it are here. The map itself is in the order of addresses.
++		std::multiset< std::pair< AsciiString, Int > > byName;
 +		for( ObjectCountMapIt entry = map->begin(); entry != map->end(); ++entry )
 +			byName.insert( std::make_pair( entry->first->getName(), entry->second ) );
-+		std::multimap< AsciiString, Int >::iterator it;
++		std::multiset< std::pair< AsciiString, Int > >::iterator it;
  
  		// save all entries
 -		for( it = map->begin(); it != map->end(); ++it )
@@ -175,14 +175,14 @@ index 1f4066689..24c08beef 100644
  		if( m_priorityMap )
  		{
  
-+			// generals-ts: in the order of the names. The map itself is in the order of addresses.
-+			std::multimap< AsciiString, Int > byName;
++			// generals-ts: in the order of the names, and of the numbers where a map has changed a template and both forms of it are here. The map itself is in the order of addresses.
++			std::multiset< std::pair< AsciiString, Int > > byName;
 +			for( AttackPriorityMap::const_iterator entry = m_priorityMap->begin(); entry != m_priorityMap->end(); ++entry )
 +				byName.insert( std::make_pair( entry->first->getName(), entry->second ) );
 +
  			// iterate all the entries
 -			AttackPriorityMap::const_iterator it;
-+			std::multimap< AsciiString, Int >::const_iterator it;
++			std::multiset< std::pair< AsciiString, Int > >::const_iterator it;
  			UnsignedShort count = 0;
 -			for( it = m_priorityMap->begin(); it != m_priorityMap->end(); ++it )
 +			for( it = byName.begin(); it != byName.end(); ++it )

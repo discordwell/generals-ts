@@ -66,6 +66,20 @@ Run it on each file of the game that you translate. It judges one operation at a
 - `std::vector` is an array, `std::list` an array or the C++'s own linked fields, and `std::map` a map that is walked in the order of its keys. A hash map that is walked has its order settled in `docs/order.md`.
 - Files of numbers, containers and formats import what they need directly. Files with classes of the game import from `src/engine/all.ts` and from nowhere else in the engine, since the classes refer to each other in circles.
 
+## Saved games and recordings
+
+**A loaded game is not the game that was saved, in Electronic Arts' code either.** The file holds no state of the random generator, loading puts the objects into the opposite order, what each player sees is looked for anew, units that waited for a
+path are not in the queue any more, projectiles in flight go off. So a loaded game is never held against the one that was not interrupted, but against the reference that has loaded the same file, with the same random numbers:
+
+    node judge/port.ts <Zero Hour> --start "mission <campaign> <mission> <level>" --last 1000 --save 1000 --to <folder>
+    node judge/port.ts <Zero Hour> --start "load <folder>/1000.sav" --last 2500 --dump <dump>
+
+`GENERALS_JUDGE_PLAY` and `GENERALS_JUDGE_SAVE` do the same in the reference, and each program reads the other's files. The files are the same byte for byte but for the date, the bit `DRAWABLE_STATUS_SHADOWS`, which GeneralsX sets at once,
+the sway of vehicles that only a drawn picture computes, and the height of the camera's place, which is 0 in Electronic Arts' code. The counter of particle systems and the angle of falling trees differ after loading (Electronic Arts' code counts the first on and forgets the second).
+
+A recording (`--record <file.rep>`) has Electronic Arts' checksum. GeneralsX puts the length of each string before it; `judge.patch` takes that back, so the reference that plays a recording of the port says of each checksum whether it agrees.
+Its dump differs from the game's all the same: while a recording plays nobody is the local player, for whom some scripts run.
+
 ## Enums that differ in GeneralsX
 
 `src/engine/enums.ts` is written by `tools/enums.ts` and holds Electronic Arts' values as Visual C++ sees them, where every enum is an `int`: `ERROR_BAD_INI` is negative.

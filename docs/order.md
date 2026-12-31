@@ -22,8 +22,8 @@ Lines are those of the reference at `fec38713`, with Electronic Arts' line behin
 | ZH/Common/RTS/Player.cpp:256 | :259 | hash map of `PlayerIndex` | `PlayerRelationMap::xfer` | saved game only | index ascending, patched |
 | ZH/GameLogic/System/GameLogic.cpp:5658 | :4925 | hash map of names | `GameLogic::xfer`, `m_thingTemplateBuildableOverrides` | saved game only | name, patched |
 | ZH/GameLogic/System/GameLogic.cpp:5698 | :4965 | hash map of names | `GameLogic::xfer`, `m_controlBarOverrides` | saved game only | name, patched |
-| ZH/Common/RTS/ScoreKeeper.cpp:436 | :439 | map by address of template | `ScoreKeeper::xferObjectCountMap` | saved game only | name of the template, patched |
-| ZH/GameLogic/ScriptEngine/ScriptEngine.cpp:288 | :297 | map by address of template | `AttackPriorityInfo::xfer` | saved game only | name of the template, patched |
+| ZH/Common/RTS/ScoreKeeper.cpp:436 | :439 | map by address of template | `ScoreKeeper::xferObjectCountMap` | saved game only | name of the template, then the number, patched |
+| ZH/GameLogic/ScriptEngine/ScriptEngine.cpp:288 | :297 | map by address of template | `AttackPriorityInfo::xfer` | saved game only | name of the template, then the number, patched |
 | ZH/GameClient/InGameUI.cpp:5109 | :4706 | set by address of template | `InGameUI::selectMatchingAcrossRegion` | **yes:** the order of the IDs in `MSG_CREATE_SELECTED_GROUP_NO_SOUND`, and so the order of the units in the group | name of the template, patched |
 | ZH/Common/RTS/ScoreKeeper.cpp:158, 171 | :161, :174 | map by address of template | `getTotalUnitsBuilt`, `getTotalObjectsBuilt` | yes, but it is a sum | any |
 | ZH/GameLogic/ScriptEngine/ScriptEngine.cpp:269 | :278 | map by address of template | counts its entries | no | any |
@@ -32,7 +32,8 @@ Lines are those of the reference at `fec38713`, with Electronic Arts' line behin
 | Core/Common/Audio/GameAudio.cpp:193, 898, 977, 1000 | yes | hash map of names | destructor, sounds of a map, search for music | no | any |
 
 The checksum of a frame runs `crc()` and never `xfer()` (also in the reference's `XferDeepCRC`), so none of the first six reaches it. They do reach a dump that is written with `xfer()`, as the judge's is.
-Before the patch the last two of these six followed the addresses of the templates.
+Before the patch the last two of these six followed the addresses of the templates. Two entries have the same name when the map has changed a template (`map.ini`) and a saved game was loaded: loading looks templates up by name
+and finds the first form, while objects count for the changed one. When such a game is saved and loaded again, the entry that is written last stays, so the larger number does.
 
 All other walks over hash maps are in the windows (`WindowVideoManager`), the network and the graphics drivers.
 Hash maps that are only looked up: objects and drawables by ID, templates, weapons, armour, damage effects, particle systems, existence of files.

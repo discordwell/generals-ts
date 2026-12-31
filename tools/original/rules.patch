@@ -1735,3 +1735,51 @@ index 9bf3d62ce..e6447790f 100644
  									frame = numFrames;
  								direction = ModeAnim.animDirection * -1.0f;
  							}
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
+index aa01a5c..988f9ea 100644
+--- a/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
++++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/Module/RailroadGuideAIUpdate.h
+@@ -233,6 +233,7 @@ public:
+ 	void hitchNewCarriagebyProximity( ObjectID parentID, TrainTrack *trackPointList );
+ 	void disembark();
+ 	Bool hasEverBeenHitched() { return m_hasEverBeenHitched; };
++	Bool pulls( const Object *obj ) const;		///< generals-ts: whether this object hangs on me, by way of others
+ 
+   void setHeld( Bool held ) {m_held = held;};
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
+index 0767a14..925583a 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Update/AIUpdate/RailroadGuideAIUpdate.cpp
+@@ -894,6 +894,21 @@ void RailroadBehavior::disembark()
+ ///////////////////////////////////////////////////////////////////////////////////////////////////
+ 
+ 
++// generals-ts: a repair of a crash. The last carriage of a saved game looks for one more behind it, finds its own locomotive while the train still stands close together,
++// and the train then pulls itself without end.
++Bool RailroadBehavior::pulls( const Object *obj ) const
++{
++	static NameKeyType key_rb = NAMEKEY("RailroadBehavior");
++	for ( const RailroadBehavior *rb = this; rb != nullptr && rb->m_trailerID != INVALID_ID; )
++	{
++		Object *trailer = TheGameLogic->findObjectByID( rb->m_trailerID );
++		if ( trailer == obj )
++			return TRUE;
++		rb = trailer ? (const RailroadBehavior*)trailer->findUpdateModule(key_rb) : nullptr;
++	}
++	return FALSE;
++}
++
+ class PartitionFilterIsValidCarriage : public PartitionFilter
+ {
+ private:
+@@ -927,6 +942,9 @@ public:
+ 		if ( rb->hasEverBeenHitched() )// two of us can't pull you
+ 			return FALSE;
+ 
++		if ( rb->pulls( m_obj ) )
++			return FALSE;
++
+ 		// must be our ally (well, maybe)
+ 		if (m_obj->getRelationship(objOther) != ALLIES)
+ 			return FALSE;

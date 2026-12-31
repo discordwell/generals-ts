@@ -152,9 +152,9 @@ export class AttackPriorityInfo extends Snapshot {
     const priority = ref(0)
     if (xfer.getXferMode() === XferMode.XFER_SAVE) {
       if (this.m_priorityMap) {
-        // The C++ walks the map by the addresses of the templates. Here and in the reference it is by their names: docs/order.md.
+        // The C++ walks the map by the addresses of the templates. Here and in the reference it is by their names, and by the numbers where a map has changed a template: docs/order.md.
         const byName = Array.from(this.m_priorityMap, ([thing, value]) => ({ name: thing.getName(), value }))
-        byName.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+        byName.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.value - b.value))
         for (const it of byName) {
           // write thing template name
           thingTemplateName.value = it.name

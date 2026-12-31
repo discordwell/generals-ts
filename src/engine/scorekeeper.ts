@@ -300,8 +300,8 @@ export class ScoreKeeper extends Snapshot {
     const count = ref(0)
     const thingTemplateName = ref('')
     if (xfer.getXferMode() === XferMode.XFER_SAVE) {
-      // The C++ goes by the addresses of the templates. docs/order.md: by their names.
-      const byName = Array.from(map, ([thingTemplate, number]) => ({ name: thingTemplate.getName(), number })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      // The C++ goes by the addresses of the templates. docs/order.md: by their names, and by the numbers where a map has changed a template and both forms of it are here.
+      const byName = Array.from(map, ([thingTemplate, number]) => ({ name: thingTemplate.getName(), number })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.number - b.number))
 
       // save all entries
       for (const it of byName) {
