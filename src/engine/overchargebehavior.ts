@@ -29,6 +29,9 @@ const fround = Math.fround
 
 const nk = new StaticNameKey('OverchargeBehavior')
 
+// of update()
+const damageInfo = new DamageInfo()
+
 const dataFieldParse: readonly FieldParse<OverchargeBehaviorModuleData>[] = [
   ['HealthPercentToDrainPerSecond', INI.parsePercentToReal, null, 'm_healthPercentToDrainPerSecond'],
   ['NotAllowedWhenHealthBelowPercent', INI.parsePercentToReal, null, 'm_notAllowedWhenHealthBelowPercent'],
@@ -92,7 +95,10 @@ export class OverchargeBehavior extends UpdateModule implements DamageModuleInte
 
       // do some damage
       const body = us.getBodyModule()!
-      const damageInfo = new DamageInfo()
+      damageInfo.in.m_sourceTemplate = null
+      damageInfo.out.m_actualDamageDealt = 0
+      damageInfo.out.m_actualDamageClipped = 0
+      damageInfo.out.m_noEffect = false
       damageInfo.in.m_amount = fround(fround(body.getMaxHealth() * modData.m_healthPercentToDrainPerSecond) / LOGICFRAMES_PER_SECOND)
       damageInfo.in.m_sourceID = us.getID()
       damageInfo.in.m_damageType = DamageType.DAMAGE_PENALTY

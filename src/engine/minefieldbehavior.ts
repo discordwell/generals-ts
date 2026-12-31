@@ -42,6 +42,7 @@ const maskedMask = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_MASKE
 // of update()
 const pt = new Coord3D()
 const tmp = new Coord3D()
+const damageInfo = new DamageInfo()
 
 const dataFieldParse: readonly FieldParse<MinefieldBehaviorModuleData>[] = [
   ['DetonationWeapon', INI.parseWeaponTemplate, null, 'm_detonationWeapon'],
@@ -234,7 +235,10 @@ export class MinefieldBehavior extends UpdateModule implements CollideModuleInte
     }
 
     if (this.m_draining) {
-      const damageInfo = new DamageInfo()
+      damageInfo.in.m_sourceTemplate = null
+      damageInfo.out.m_actualDamageDealt = 0
+      damageInfo.out.m_actualDamageClipped = 0
+      damageInfo.out.m_noEffect = false
       damageInfo.in.m_amount = fround(fround(obj.getBodyModule()!.getMaxHealth() * d.m_healthPercentToDrainPerSecond) / LOGICFRAMES_PER_SECOND)
       damageInfo.in.m_sourceID = obj.getID()
       damageInfo.in.m_damageType = DamageType.DAMAGE_UNRESISTABLE
