@@ -3,7 +3,9 @@
 import * as Engine from '../../engine/all.ts'
 import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
   ZERO_HOUR_REGISTRY_PATH, mountFolder, setStringInRegistry } from '../../engine/all.ts'
+import { startDesktop } from '../desktop.ts'
 import { filesFolder } from '../disk.ts'
+import { startGameLOD } from '../gamelod.ts'
 import { linkTo } from '../link.ts'
 import { KeptFiles } from '../stored.ts'
 import type { GameFile } from './folders.ts'
@@ -72,6 +74,8 @@ async function start({ zeroHour, generals, width, height, words, skirmish, pass,
   const kept = new KeptFiles()
   await kept.open()
   XferDisk.files = kept
+  startDesktop(link)
+  if (!DEVELOPMENT) startGameLOD() // A browser of a test draws with the processor, and should show everything.
   Clock.timeGetTime = () => performance.now() >>> 0
   Clock.now = () => new Date()
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
