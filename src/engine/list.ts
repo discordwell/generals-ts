@@ -16,55 +16,254 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/List.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: List.cpp and List.h.
 
-import { LList_SortMode, blank, untranslated } from './all.ts'
+import { LList_SortMode } from './all.ts'
 
+/** Link list node abstraction for WSYS. */
 export class LListNode {
-  m_next: LListNode | null = null
-  m_prev: LListNode | null = null
-  m_pri: number = 0
-  m_item: void | null = null
-  m_autoDelete: boolean = false
-  constructor() {  }
-  remove(): void { return untranslated('LListNode::remove') }
-  insert(new_node: LListNode | null): void { return untranslated('LListNode::insert') }
-  append(new_node: LListNode | null): void { return untranslated('LListNode::append') }
-  next(): LListNode | null { return untranslated('LListNode::next') }
-  prev(): LListNode | null { return untranslated('LListNode::prev') }
-  loopNext(): LListNode | null { return untranslated('LListNode::loopNext') }
-  loopPrev(): LListNode | null { return untranslated('LListNode::loopPrev') }
-  inList(): boolean { return untranslated('LListNode::inList') }
-  isHead(): boolean { return untranslated('LListNode::isHead') }
-  priority(): number { return untranslated('LListNode::priority') }
-  setPriority(new_pri: number): void { return untranslated('LListNode::setPriority') }
-  item(): void | null { return untranslated('LListNode::item') }
-  setItem(item: void | null): void { return untranslated('LListNode::setItem') }
-  destroy(): void { return untranslated('LListNode::destroy') }
-  autoDelete(): void { return untranslated('LListNode::autoDelete') }
+  m_next: LListNode
+  m_prev: LListNode
+  /** Node's priority, used for sorting */
+  m_pri: number
+  /** Item we are referencing if any */
+  m_item: unknown
+  /** destroy() should call delete */
+  m_autoDelete: boolean
+
+  constructor() {
+    this.m_pri = 0
+    this.m_item = null
+    this.m_autoDelete = false
+    this.m_next = this.m_prev = this
+  }
+
+  /** Inserts new_node infront of itself */
+  insert(new_node: LListNode): void {
+    new_node.m_prev = this.m_prev
+    new_node.m_next = this
+    this.m_prev = new_node
+    new_node.m_prev.m_next = new_node
+  }
+
+  /** Appends new node after itself */
+  append(new_node: LListNode): void {
+    new_node.m_prev = this
+    new_node.m_next = this.m_next
+    this.m_next = new_node
+    new_node.m_next.m_prev = new_node
+  }
+
+  remove(): void {
+    this.m_prev.m_next = this.m_next
+    this.m_next.m_prev = this.m_prev
+    this.m_prev = this.m_next = this // so we know that the node is not in a list
+  }
+
+  next(): LListNode | null {
+    if (this.m_next.isHead()) {
+      return null
+    }
+
+    return this.m_next
+  }
+
+  prev(): LListNode | null {
+    if (this.m_prev.isHead()) {
+      return null
+    }
+
+    return this.m_prev
+  }
+
+  /** Returns next node in list, warpping round to start of list if nessecary */
+  loopNext(): LListNode | null {
+    let next = this.m_next
+
+    if (next.isHead()) {
+      // skip head node
+      next = next.m_next
+      if (next.isHead()) {
+        return null // it is an empty list
+      }
+    }
+
+    return next
+  }
+
+  /** Returns previous node in list, wrapping round to end of list if nessecary */
+  loopPrev(): LListNode | null {
+    let prev = this.m_prev
+
+    if (prev.isHead()) {
+      // skip head node
+      prev = prev.m_prev
+      if (prev.isHead()) {
+        return null // it is an empty list
+      }
+    }
+
+    return prev
+  }
+
+  /** `delete this` if autoDelete() was called. There is no destructor, so nothing is left to do. */
+  destroy(): void {}
+
+  inList(): boolean { return this.m_prev !== this }
+  /** The item of a head is the address of its own m_item in the C++. Here it is the node itself. */
+  isHead(): boolean { return this.m_item === this }
+  priority(): number { return this.m_pri }
+  setPriority(new_pri: number): void { this.m_pri = new_pri }
+  autoDelete(): void { this.m_autoDelete = true }
+  item(): unknown { return this.m_item }
+  setItem(item: unknown): void { this.m_item = item }
 }
 
 export class LList {
-  m_head: LListNode = blank(() => new LListNode())
-  m_sortMode: LList_SortMode = 0 as LList_SortMode
+  m_head: LListNode = new LListNode()
+  /** What sorting method to use for this list's Add() operation */
+  m_sortMode: LList_SortMode
+  /** Add nodes to end of group of nodes with same priority */
   m_addToEndOfGroup: boolean = false
-  constructor() {  }
-  addToHead(new_node: LListNode | null): void { return untranslated('LList::addToHead') }
-  addToTail(new_node: LListNode | null): void { return untranslated('LList::addToTail') }
-  add(new_node: LListNode | null): void { return untranslated('LList::add') }
-  addItemToHead(item: void | null): void { return untranslated('LList::addItemToHead') }
-  addItemToTail(item: void | null): void { return untranslated('LList::addItemToTail') }
-  addItem(pri: number, item: void | null): void { return untranslated('LList::addItem') }
-  nodeCount(): number { return untranslated('LList::nodeCount') }
-  firstNode(): LListNode | null { return untranslated('LList::firstNode') }
-  lastNode(): LListNode | null { return untranslated('LList::lastNode') }
-  getNode(index: number): LListNode | null { return untranslated('LList::getNode') }
-  setSortMode(new_mode: LList_SortMode): void { return untranslated('LList::setSortMode') }
-  addToEndOfGroup(yes?: boolean): void { return untranslated('LList::addToEndOfGroup') }
-  isEmpty(): boolean { return untranslated('LList::isEmpty') }
-  clear(): void { return untranslated('LList::clear') }
-  merge(list: LList | null): void { return untranslated('LList::merge') }
-  hasItem(item: void | null): boolean { return untranslated('LList::hasItem') }
-  findItem(item: void | null): LListNode | null { return untranslated('LList::findItem') }
-  destroy(): void { return untranslated('LList::destroy') }
+
+  constructor() {
+    this.m_sortMode = LList_SortMode.DESCENDING
+    this.m_head.setItem(this.m_head)
+  }
+
+  /** Adds new node to list sorted by priority */
+  add(new_node: LListNode): void {
+    let node: LListNode | null
+    let pri: number
+
+    if (this.m_addToEndOfGroup) {
+      pri = new_node.priority()
+      node = this.m_head
+      while ((node = node.prev())) {
+        if ((this.m_sortMode === LList_SortMode.ASCENDING && node.priority() >= pri) || (this.m_sortMode === LList_SortMode.DESCENDING && node.priority() <= pri)) {
+          node.append(new_node)
+          return
+        }
+      }
+      this.m_head.append(new_node)
+    } else {
+      pri = new_node.priority()
+      node = this.m_head
+      while ((node = node.next())) {
+        if ((this.m_sortMode === LList_SortMode.ASCENDING && node.priority() <= pri) || (this.m_sortMode === LList_SortMode.DESCENDING && node.priority() >= pri)) {
+          node.insert(new_node)
+          return
+        }
+      }
+      this.m_head.insert(new_node)
+    }
+  }
+
+  addItem(pri: number, item: unknown): void {
+    const node = new LListNode()
+
+    node.setPriority(pri)
+    node.setItem(item)
+    node.autoDelete()
+    this.add(node)
+  }
+
+  addItemToHead(item: unknown): void {
+    const node = new LListNode()
+
+    node.setItem(item)
+    node.autoDelete()
+    this.addToHead(node)
+  }
+
+  addItemToTail(item: unknown): void {
+    const node = new LListNode()
+
+    node.setItem(item)
+    node.autoDelete()
+    this.addToTail(node)
+  }
+
+  /** Deletes all items in the list. Use with care!! */
+  clear(): void {
+    let node: LListNode | null
+
+    while ((node = this.firstNode()) !== null) {
+      node.remove()
+      node.destroy()
+    }
+  }
+
+  nodeCount(): number {
+    let count = 0
+
+    let node = this.firstNode()
+
+    while (node) {
+      count++
+      node = node.next()
+    }
+
+    return count
+  }
+
+  /** Returns node in list addressed by the zero-based index passed */
+  getNode(index: number): LListNode | null {
+    let node = this.firstNode()
+
+    while (node && index >= 0) {
+      if (index-- === 0) {
+        return node
+      }
+      node = node.next()
+    }
+
+    return null
+  }
+
+  /** Move the contents of the specified list in to this list */
+  merge(list: LList | null): void {
+    if (list === null || list.isEmpty()) {
+      return
+    }
+
+    this.m_head.m_prev.m_next = list.m_head.m_next
+    list.m_head.m_next.m_prev = this.m_head.m_prev
+    list.m_head.m_prev.m_next = this.m_head
+    this.m_head.m_prev = list.m_head.m_prev
+    list.m_head.m_next = list.m_head
+    list.m_head.m_prev = list.m_head
+  }
+
+  hasItem(item: unknown): boolean {
+    return this.findItem(item) !== null
+  }
+
+  /** Returns the LListNode that references item */
+  findItem(item: unknown): LListNode | null {
+    let node = this.firstNode()
+
+    while (node) {
+      if (node.item() === item) {
+        return node
+      }
+      node = node.next()
+    }
+
+    return null
+  }
+
+  /** Add node to end or start of group with same priority */
+  addToEndOfGroup(yes: boolean = true): void {
+    this.m_addToEndOfGroup = yes
+  }
+
+  addToHead(new_node: LListNode): void { this.m_head.append(new_node) }
+  addToTail(new_node: LListNode): void { this.m_head.insert(new_node) }
+  firstNode(): LListNode | null { return this.m_head.next() }
+  lastNode(): LListNode | null { return this.m_head.prev() }
+  setSortMode(new_mode: LList_SortMode): void { this.m_sortMode = new_mode }
+  isEmpty(): boolean { return !this.m_head.inList() }
+  /** Free up the list items */
+  destroy(): void { this.clear() }
 }

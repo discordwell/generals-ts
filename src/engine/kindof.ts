@@ -16,22 +16,53 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: KindOf.cpp and KindOf.h. The list of names is in bitflags.ts, the masks are in masks.ts.
 
-import { KindOfMaskType, KindOfType, untranslated } from './all.ts'
+import { KINDOFMASK_FS, type KindOfMaskType, KindOfType } from './all.ts'
 
-export function TEST_KINDOFMASK(m: KindOfMaskType, t: KindOfType): boolean { return untranslated('TEST_KINDOFMASK') }
+export function TEST_KINDOFMASK(m: KindOfMaskType, t: KindOfType): boolean {
+  return m.test(t)
+}
 
-export function TEST_KINDOFMASK_ANY(m: KindOfMaskType, mask: KindOfMaskType): boolean { return untranslated('TEST_KINDOFMASK_ANY') }
+export function TEST_KINDOFMASK_ANY(m: KindOfMaskType, mask: KindOfMaskType): boolean {
+  return m.anyIntersectionWith(mask)
+}
 
-export function TEST_KINDOFMASK_MULTI(m: KindOfMaskType, mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): boolean { return untranslated('TEST_KINDOFMASK_MULTI') }
+export function TEST_KINDOFMASK_MULTI(m: KindOfMaskType, mustBeSet: KindOfMaskType, mustBeClear: KindOfMaskType): boolean {
+  return m.testSetAndClear(mustBeSet, mustBeClear)
+}
 
-export function KINDOFMASK_ANY_SET(m: KindOfMaskType): boolean { return untranslated('KINDOFMASK_ANY_SET') }
+export function KINDOFMASK_ANY_SET(m: KindOfMaskType): boolean {
+  return m.any()
+}
 
-export function CLEAR_KINDOFMASK(m: KindOfMaskType): void { return untranslated('CLEAR_KINDOFMASK') }
+export function CLEAR_KINDOFMASK(m: KindOfMaskType): void {
+  m.clear()
+}
 
-export function SET_ALL_KINDOFMASK_BITS(m: KindOfMaskType): void { return untranslated('SET_ALL_KINDOFMASK_BITS') }
+export function SET_ALL_KINDOFMASK_BITS(m: KindOfMaskType): void {
+  m.clear()
+  m.flip()
+}
 
-export function FLIP_KINDOFMASK(m: KindOfMaskType): void { return untranslated('FLIP_KINDOFMASK') }
+export function FLIP_KINDOFMASK(m: KindOfMaskType): void {
+  m.flip()
+}
 
-export function initKindOfMasks(): void { return untranslated('initKindOfMasks') }
+/** Changes nothing: masks.ts makes KINDOFMASK_FS with these bits, as the reference does. */
+export function initKindOfMasks(): void {
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_FACTORY)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_BASE_DEFENSE)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_TECHNOLOGY)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_SUPPLY_DROPZONE)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_SUPERWEAPON)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_BLACK_MARKET)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_SUPPLY_CENTER)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_STRATEGY_CENTER)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_FAKE)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_INTERNET_CENTER)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_ADVANCED_TECH)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_BARRACKS)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_WARFACTORY)
+  KINDOFMASK_FS.set(KindOfType.KINDOF_FS_AIRFIELD)
+}
