@@ -1365,7 +1365,7 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
       dockPoint[DozerDockPoint.DOZER_DOCK_POINT_ACTION]!.location.set(position)
       const offset = new Coord3D(fround(position.x - target.getPosition()!.x), fround(position.y - target.getPosition()!.y), 0)
       offset.normalize()
-      offset.scale(5 * PATHFIND_CELL_SIZE_F)
+      offset.scale(fround(5 * PATHFIND_CELL_SIZE_F))
       position.add(offset) // move away from the dock point at the end of build.
       dockPoint[DozerDockPoint.DOZER_DOCK_POINT_END]!.valid = true
       dockPoint[DozerDockPoint.DOZER_DOCK_POINT_END]!.location.set(position)
