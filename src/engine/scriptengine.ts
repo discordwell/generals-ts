@@ -20,6 +20,32 @@
 
 import { ActionTemplate, Condition, ConditionTemplate, Coord2D, Coord3D, GameDifficulty, INI, type Int, Object, ObjectID, ObjectTypes, Player, PolygonTrigger, type Ref, ScienceType, Script, ScriptAction, ScriptEngine_TFade, ScriptGroup, ScriptList, Snapshot, SubsystemInterface, Team, Template, ThingTemplate, Xfer, blank, untranslated } from './all.ts'
 
+import { ParticleSystem } from './all.ts'
+
+/** What Windows gives a program that loads a library: its functions by name. */
+export type HMODULE = { readonly [name: string]: ((...args: any[]) => any) | undefined }
+/** The game has no debug window and no particle editor. Whoever has one gives it here. */
+const LoadLibrary = (_name: string): HMODULE | null => null
+const FreeLibrary = (_library: HMODULE): void => {}
+const GetProcAddress = (library: HMODULE, name: string): ((...args: any[]) => any) | null => library[name] ?? null
+
+/** The variables of the file. */
+export const ScriptEngineFile = {
+  // These are for debugger window
+  st_LastCurrentFrame: 0,
+  st_CurrentFrame: 0,
+  st_CanAppCont: false,
+  st_AppIsFast: false,
+  st_DebugDLL: null as HMODULE | null,
+  // These are for particle editor
+  st_ParticleDLL: null as HMODULE | null,
+  st_particleSystem: null as ParticleSystem | null,
+  st_particleSystemNeedsStopping: false, // Set along with st_particleSystem if the particle system has infinite life
+}
+
+const MAX_SPIN_COUNT = 20
+const FRAMES_TO_FADE_IN_AT_START = 33
+
 export class BreezeInfo {
   m_direction: number = 0
   m_directionVec: Coord2D = blank(() => new Coord2D())
