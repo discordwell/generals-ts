@@ -56,5 +56,5 @@ pub fn of(row: &Row) -> (&'static Way, usize) {
 /// By which way a picture was made.
 pub fn version(row: &Row) -> String {
     let (way, scale) = of(row);
-    format!("{} {scale}", way.name)
+    format!("{} {scale}{}{}", way.name, ["", "u"][row.goes[0] as usize], ["", "v"][row.goes[1] as usize])
 }

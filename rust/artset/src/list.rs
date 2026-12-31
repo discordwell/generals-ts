@@ -150,6 +150,21 @@ fn look_at(mesh: &MeshParts, pass: &PassParts, triangle: usize, corners: [usize;
     }
 }
 
+/// What no model says: the ground, water, clouds and beams are laid beside themselves, and so is a road along its way. A sky is not.
+fn goes_by_use(place: &str) -> [bool; 2] {
+    if place.to_lowercase().contains("sky") {
+        [false; 2]
+    } else if ["TerrainType", "Water", "CODE.water", "CODE.w3dwater", "CODE.terraintex", "W3DLaser", "W3DProjectileStream"]
+        .iter()
+        .any(|own| place.starts_with(own))
+        || place.ends_with("m_trackFile")
+    {
+        [true; 2]
+    } else {
+        [place.starts_with("TerrainRoadType") || place.starts_with("RoadType"), false]
+    }
+}
+
 /// A quarter of what it covers is drawn out more than this.
 fn density(mut laid: Vec<(f32, f32)>) -> f32 {
     laid.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -183,7 +198,10 @@ pub fn list(out: &str, games: &[String]) {
         for line in std::fs::read_to_string(uses).unwrap_or_else(|error| panic!("{uses}: {error}")).lines() {
             match line.split('\t').collect::<Vec<_>>()[..] {
                 ["picture", name, place] => {
-                    found.entry(name.into()).or_default().uses.insert(place.into());
+                    let found = found.entry(name.into()).or_default();
+                    found.uses.insert(place.into());
+                    let goes = goes_by_use(place);
+                    found.goes = [found.goes[0] | goes[0], found.goes[1] | goes[1]];
                 }
                 ["model", name, side, kind] => {
                     let sides = sides.entry(name.into()).or_default();
@@ -211,6 +229,9 @@ pub fn list(out: &str, games: &[String]) {
             row.names.insert(name);
         }
         println!("{folder}: {} pictures so far, {missing} are named and not there", rows.len());
+    }
+    for row in rows.values_mut().filter(|row| row.uses.iter().any(|place| place.contains("sky"))) {
+        row.goes = [false; 2];
     }
     let lines: Vec<String> = [HEAD.to_owned()].into_iter().chain(rows.values().map(Row::write)).collect();
     std::fs::write(out, lines.join("\n") + "\n").unwrap();
