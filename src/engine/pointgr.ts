@@ -58,6 +58,7 @@ const view = new Matrix4x4()
 const identity = new Matrix4x4(true)
 const color = new Vector4()
 const camera_position = new Vector3()
+const Clamp = (x: number): number => (x > 0 ? (x < 1 ? x * 255 : 255) : 0)
 
 function Fill_Quads(ib: IndexBufferClass): void {
   const lock = new IndexBufferClass_WriteLockClass(ib)
@@ -217,7 +218,7 @@ export class PointGroupClass {
     const uvs = _QuadVertexUVFrameTable[this.FrameRowColumnCountLog2]!
     const frame_mask = uvs.length / 8 - 1 // To ensure frames in range
     color.Set(this.DefaultPointColor.X, this.DefaultPointColor.Y, this.DefaultPointColor.Z, this.DefaultPointAlpha)
-    let diffuse = DX8Wrapper.Convert_Color_Clamp(color)
+    let diffuse = DX8Wrapper.Convert_Color_Clamp(color) | 0
 
     for (let n = first; n < first + count; n++) {
       const i = APT ? APT[n]! : n
@@ -243,8 +244,8 @@ export class PointGroupClass {
       }
 
       if (PointDiffuse) {
-        color.Set(PointDiffuse[i * 4]!, PointDiffuse[i * 4 + 1]!, PointDiffuse[i * 4 + 2]!, PointDiffuse[i * 4 + 3]!)
-        diffuse = DX8Wrapper.Convert_Color_Clamp(color)
+        // DX8Wrapper::Convert_Color_Clamp, as a number of 32 bits with a sign, which needs no memory
+        diffuse = (Clamp(PointDiffuse[i * 4 + 3]!) << 24) | (Clamp(PointDiffuse[i * 4]!) << 16) | (Clamp(PointDiffuse[i * 4 + 1]!) << 8) | Clamp(PointDiffuse[i * 4 + 2]!)
       }
       const size = PointSize ? PointSize[i]! : this.DefaultPointSize
       const corners = (PointOrientation ? PointOrientation[i]! : this.DefaultPointOrientation) * 8
