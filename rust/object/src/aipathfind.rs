@@ -22,6 +22,7 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use math::basetype::{Coord2D, Coord3D};
+use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -66,3 +67,57 @@ fields! {
     }
 }
 class!(Path = classes::PATH, private);
+impl Snapshot for Path {
+    /// From the last to the first, each with its number from the front, counted from 1.
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        let mut count = self.m_nodes.len() as i32;
+        count.xfer(xfer)?;
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            self.m_nodes.clear();
+            self.m_nodes.resize_with(count.max(0) as usize, PathNode::default);
+            self.m_cpopValid = false
+        }
+        for (i, node) in self.m_nodes.iter_mut().enumerate().rev() {
+            let mut id = i as i32 + 1;
+            id.xfer(xfer)?;
+            node.m_pos.xfer(xfer)?;
+            node.m_layer.xfer(xfer)?;
+            node.m_canOptimize.xfer(xfer)?;
+            let mut nextOpti = node.m_nextOpti.map_or(-1, |at| at as i32 + 1);
+            nextOpti.xfer(xfer)?;
+            node.m_nextOpti = (nextOpti > 0).then(|| nextOpti as u32 - 1)
+        }
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            self.measure()
+        }
+        self.m_isOptimized.xfer(xfer)?;
+        let (mut obsolete1, mut obsolete2) = (0i32, 0u32);
+        obsolete1.xfer(xfer)?;
+        obsolete2.xfer(xfer)?;
+        self.m_blockedByAlly.xfer(xfer)?;
+        if xfer.isLargeBattle() {
+            self.m_renewedIn.xfer(xfer)?;
+            self.m_hasExactEnd.xfer(xfer)?
+        }
+        Ok(())
+    }
+}
+impl Path {
+    /// Of PathNode::setNextOptimized how far and in which direction the next one lies, for all.
+    fn measure(&mut self) {
+        for i in 0..self.m_nodes.len() {
+            let Some(next) = self.m_nodes[i].m_nextOpti.and_then(|at| self.m_nodes.get(at as usize)).map(|next| next.m_pos) else { continue };
+            self.m_nodes[i].setNextOptimized(&next)
+        }
+    }
+}
+impl PathNode {
+    /// What setNextOptimized works out
+    pub fn setNextOptimized(&mut self, next: &Coord3D) {
+        let (x, y) = (next.x - self.m_pos.x, next.y - self.m_pos.y);
+        let length = Coord2D { x, y }.length();
+        self.m_nextOptiDist2D = if length == 0.0 { 0.01 } else { length };
+        self.m_nextOptiDirNorm2D = Coord2D { x: x / self.m_nextOptiDist2D, y: y / self.m_nextOptiDist2D }
+    }
+}

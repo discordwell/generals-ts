@@ -21,6 +21,7 @@
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -29,9 +30,18 @@ fields! {
         m_frameToWaitForDeploy: u32, state;
     }
 }
+impl Snapshot for DeployStyleAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        if xferVersion(xfer, 4)? < 4 {
+            return Err(xfer::Error("a saved game of an old version of the original"));
+        }
+        self.base.xfer(xfer)?;
+        self.m_state.xfer(xfer)?;
+        self.m_frameToWaitForDeploy.xfer(xfer)
+    }
+}
 class!(DeployStyleAIUpdate = classes::DEPLOY_STYLE_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 4
 
 impl DeployStyleAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("DeployStyleAIUpdate.update")), ..ModuleClass::unsaved::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("DeployStyleAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

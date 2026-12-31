@@ -20,6 +20,7 @@
 
 use fields::fields;
 use object::*;
+use xfer::{Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -33,10 +34,19 @@ fields! {
         m_continuousWeaponDamaged: Option<Idx<Weapon>>, state;
         m_continuousWeaponReallyDamaged: Option<Idx<Weapon>>, state;
         m_continuousWeaponRubble: Option<Idx<Weapon>>, state;
+        /// Its weapons themselves, only while it is saved or loaded
+        m_rows: Vec<Option<Weapon>>, derived;
+    }
+}
+impl Snapshot for FireWeaponWhenDamagedBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_upgradeMux.xfer(xfer)?;
+        self.m_rows.iter_mut().try_for_each(|weapon| xfer::present(weapon, xfer))
     }
 }
 class!(FireWeaponWhenDamagedBehavior = classes::FIRE_WEAPON_WHEN_DAMAGED_BEHAVIOR, private, is UpdateModule BehaviorModule);
-// XFER 1
 
 impl FireWeaponWhenDamagedBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -44,6 +54,31 @@ impl FireWeaponWhenDamagedBehavior {
         update: Some(|_, _| later("FireWeaponWhenDamagedBehavior.update")),
         onDamage: Some(|_, _, _| notYet("FireWeaponWhenDamagedBehavior.onDamage")),
         upgradeImplementation: Some(|_, _| notYet("FireWeaponWhenDamagedBehavior.upgradeImplementation")),
-        ..ModuleClass::unsaved::<Self>()
+        rows: Some(|w, this, isIn| {
+            let this = own::<Self>(this);
+            let mut rows = std::mem::take(&mut w[this].m_rows);
+            let weapons = w[this].weapons().map(|at| *at);
+            weaponRows(w, &weapons, &mut rows, isIn);
+            w[this].m_rows = rows
+        }),
+        destructor: Some(|w, this| {
+            for weapon in w[own::<Self>(this)].weapons().map(Option::take).into_iter().flatten() {
+                w.give_back(weapon)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
     };
+    /// Those that belong to it, in the order of the file
+    fn weapons(&mut self) -> [&mut Option<Idx<Weapon>>; 8] {
+        [
+            &mut self.m_reactionWeaponPristine,
+            &mut self.m_reactionWeaponDamaged,
+            &mut self.m_reactionWeaponReallyDamaged,
+            &mut self.m_reactionWeaponRubble,
+            &mut self.m_continuousWeaponPristine,
+            &mut self.m_continuousWeaponDamaged,
+            &mut self.m_continuousWeaponReallyDamaged,
+            &mut self.m_continuousWeaponRubble,
+        ]
+    }
 }

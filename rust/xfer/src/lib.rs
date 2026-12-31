@@ -70,6 +70,11 @@ pub trait Xfer {
         Err(Error("XFER_POINTER"))
     }
 
+    /// Whether the game plays by the rules for large battles: then a file has more of some units.
+    fn isLargeBattle(&self) -> bool {
+        false
+    }
+
     /// Which field comes next, for a dump that names them.
     fn at(&mut self, _class: &'static str, _field: &'static str) {}
 }
@@ -82,6 +87,15 @@ pub trait Snapshot {
     }
     /// Saving, loading and the deep checksum: which of them, the xfer knows.
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()>;
+}
+
+impl<T: Snapshot> Snapshot for Box<T> {
+    fn crc(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        (**self).crc(xfer)
+    }
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        (**self).xfer(xfer)
+    }
 }
 
 /// The version that the file has. A higher one than the class knows is an error.

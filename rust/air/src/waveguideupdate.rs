@@ -22,6 +22,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 const MAX_WAVEGUIDE_SHAPE_POINTS: usize = WaveGuideUpdate_MAX_WAVEGUIDE_SHAPE_POINTS as usize;
 const MAX_SHAPE_EFFECTS: usize = WaveGuideUpdate_MAX_SHAPE_EFFECTS as usize;
@@ -47,9 +48,23 @@ fields! {
         m_shapeEffects: [[ParticleSystemID; MAX_SHAPE_EFFECTS]; MAX_WAVEGUIDE_SHAPE_POINTS] = [[ParticleSystemID::INVALID_PARTICLE_SYSTEM_ID; MAX_SHAPE_EFFECTS]; MAX_WAVEGUIDE_SHAPE_POINTS], state;
     }
 }
+impl Snapshot for WaveGuideUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_activeFrame.xfer(xfer)?;
+        self.m_needDisable.xfer(xfer)?;
+        self.m_initialized.xfer(xfer)?;
+        xfer::pieceOf(&mut self.m_shapePoints, xfer)?;
+        xfer::pieceOf(&mut self.m_transformedShapePoints, xfer)?;
+        xfer::pieces(&mut self.m_shapeEffects, xfer)?;
+        self.m_shapePointCount.xfer(xfer)?;
+        self.m_splashSoundFrame.xfer(xfer)?;
+        self.m_finalDestination.xfer(xfer)
+    }
+}
 class!(WaveGuideUpdate = classes::WAVE_GUIDE_UPDATE, private, is UpdateModule BehaviorModule);
-// XFER 1
 
 impl WaveGuideUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("WaveGuideUpdate.update")), ..ModuleClass::unsaved::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("WaveGuideUpdate.update")), ..ModuleClass::of::<Self>() };
 }

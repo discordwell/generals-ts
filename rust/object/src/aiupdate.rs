@@ -22,7 +22,7 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use math::basetype::{Coord3D, ICoord2D};
-use xfer::{Snapshot, Xfer};
+use xfer::{Saved, Snapshot, Xfer, XferMode, saved_fields, xferVersion};
 
 pub const MAX_WAYPOINTS: usize = AIUpdateInterface_MAX_WAYPOINTS as usize;
 pub const MAX_TURRETS: usize = WhichTurretType::MAX_TURRETS.0 as usize;
@@ -46,8 +46,9 @@ fields! {
         depth: i32, state;
     }
 }
+saved_fields! { LargeOrder { x y groupX groupY block width rank lane isWide victim depth } }
 fields! {
-    /// In the order of the saved game, which `ai` writes, since a way, turrets and locomotors stand in its middle.
+    /// `xfer` below writes it, since a way, turrets, locomotors and states stand in its middle.
     #[derive(Clone)]
     pub struct AIUpdateInterface : UpdateModule, state {
         m_priorWaypointID: u32 = 0xfacade, state;
@@ -124,6 +125,10 @@ fields! {
         m_crateCreated: ObjectID, state;
         m_tmpInt: i32, state;
         m_largeOrder: Option<LargeOrder>, state;
+        /// What the states of m_stateMachine remember
+        m_states: Option<Idx<AIStates>>, state;
+        /// Only while it is saved or loaded
+        m_rows: Option<Box<AIRows>>, derived;
 
         // While there are no locomotors and no states but one, these stand for m_stateMachine's goal, for m_locomotorGoalData and for what a locomotor and a target are asked.
         m_goalObjectID: ObjectID, state;
@@ -135,9 +140,99 @@ fields! {
         m_attackState: Option<Idx<AIAttackState>>, state;
     }
 }
+fields! {
+    /// The rows of an AI beside its own, while it is in a saved game's hands: `AIUpdateInterface::rows` brings them here and back.
+    #[derive(Clone)]
+    pub struct AIRows, state {
+        path: Path, state;
+        locomotors: LocomotorSet, state;
+        turrets: [Option<TurretAI>; MAX_TURRETS], state;
+        states: AIStates, state;
+        attack: AIAttackState, state;
+    }
+}
+impl AIUpdateInterface {
+    /// Its other rows into its own (`true`), or back.
+    pub fn rows(w: &mut Now, this: Idx<AIUpdateInterface>, isIn: bool) {
+        let mut rows = w[this].m_rows.take().unwrap_or_default();
+        let ai = &w[this];
+        let (path, set, states, attack, turrets) = (ai.m_path, ai.m_locomotorSet, ai.m_states, ai.m_attackState, ai.m_turretAI);
+        // Whatever goes one way comes back the other.
+        path.into_iter().for_each(|at| std::mem::swap(&mut w[at], &mut rows.path));
+        set.into_iter().for_each(|at| std::mem::swap(&mut w[at], &mut rows.locomotors));
+        states.into_iter().for_each(|at| std::mem::swap(&mut w[at], &mut rows.states));
+        attack.into_iter().for_each(|at| std::mem::swap(&mut w[at], &mut rows.attack));
+        for (at, row) in turrets.into_iter().zip(&mut rows.turrets) {
+            at.into_iter().for_each(|at| std::mem::swap(&mut w[at], row.get_or_insert_default()))
+        }
+        w[this].m_rows = isIn.then_some(rows)
+    }
+}
 impl Snapshot for AIUpdateInterface {
-    fn xfer(&mut self, _: &mut dyn Xfer) -> xfer::Result<()> {
-        Err(xfer::Error("AIUpdateInterface"))
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 4)?;
+        self.base.xfer(xfer)?;
+        let mut rows = self.m_rows.take().unwrap_or_default();
+        let result = self.xferSelf(version, &mut rows, xfer);
+        self.m_rows = Some(rows);
+        result
+    }
+}
+macro_rules! all {
+    ($xfer:ident $me:ident $($field:ident)*) => { $($me.$field.xfer($xfer)?;)* };
+}
+impl AIUpdateInterface {
+    fn xferSelf(&mut self, version: u8, rows: &mut AIRows, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let isLoading = xfer.getXferMode() == XferMode::XFER_LOAD;
+        if version < 4 {
+            return Err(xfer::Error("a saved game of an old version of the original"));
+        }
+        all!(xfer self m_priorWaypointID m_currentWaypointID);
+        rows.states.xferMachine(&mut self.m_stateMachine, &mut rows.attack, xfer)?;
+        all!(xfer self m_isAiDead m_isRecruitable m_nextEnemyScanTime m_currentVictimID m_desiredSpeed m_lastCommandSource);
+        // The second one twice, the x of the place too, in the C++ too
+        self.m_guardTargetType[0].xfer(xfer)?;
+        self.m_guardTargetType[1].xfer(xfer)?;
+        self.m_guardTargetType[1].xfer(xfer)?;
+        self.m_locationToGuard.x.xfer(xfer)?;
+        all!(xfer self m_locationToGuard m_objectToGuard m_areaToGuard m_attackInfo m_waypointCount);
+        let Some(queue) = usize::try_from(self.m_waypointCount).ok().and_then(|count| self.m_waypointQueue.get_mut(..count)) else {
+            return Err(xfer::Error("SC_INVALID_DATA"));
+        };
+        queue.iter_mut().try_for_each(|pos| pos.xfer(xfer))?;
+        all!(xfer self m_waypointIndex m_executingWaypointQueue m_completedWaypoint m_waitingForPath m_hasPath);
+        if self.m_hasPath {
+            rows.path.xfer(xfer)?
+        }
+        all!(xfer self m_requestedVictimID m_requestedDestination m_requestedDestination2 m_ignoreObstacleID m_pathExtraDistance m_pathfindGoalCell m_pathfindCurCell m_ignoreCollisionsUntil m_queueForPathFrame);
+        all!(xfer self m_finalPosition m_doFinalPosition m_isAttackPath m_isFinalGoal m_isApproachPath m_isSafePath m_movementComplete m_isSafePath m_upgradedLocomotors m_canPathThroughUnits);
+        all!(xfer self m_randomlyOffsetMoodCheck m_repulsor1 m_repulsor2 m_moveOutOfWay1 m_moveOutOfWay2);
+
+        // LocomotorSet::xferSelfAndCurLocoPtr
+        let set = &mut rows.locomotors;
+        set.xfer(xfer)?;
+        let mut current = self.m_curLocomotor.and_then(|at| set.m_locomotors.get(at as usize)).map_or(LocomotorTemplateRef::NONE, |it| it.m_template);
+        current.xfer(xfer)?;
+        if isLoading {
+            self.m_curLocomotor = set.m_locomotors.iter().position(|it| it.m_template == current).map(|at| at as u32);
+            if current.is_some() && self.m_curLocomotor.is_none() {
+                return Err(xfer::Error("XFER_UNKNOWN_STRING"));
+            }
+        }
+
+        all!(xfer self m_curLocomotorSet m_locomotorGoalType m_locomotorGoalData);
+        // Which turrets there are says the module's data, so the file does not.
+        rows.turrets.iter_mut().flatten().try_for_each(|turret| turret.xfer(xfer))?;
+        all!(xfer self m_turretSyncFlag m_attitude m_nextMoodCheckTime m_crateCreated);
+        if xfer.isLargeBattle() {
+            let mut hasOrder = self.m_largeOrder.is_some();
+            hasOrder.xfer(xfer)?;
+            match hasOrder {
+                true => self.m_largeOrder.get_or_insert_default().xfer(xfer)?,
+                false => self.m_largeOrder = None,
+            }
+        }
+        Ok(())
     }
 }
 class!(AIUpdateInterface = classes::AI_UPDATE_INTERFACE, shared, open, is UpdateModule BehaviorModule);
@@ -153,9 +248,36 @@ fields! {
         m_originalVictimPos: Coord3D, state;
         m_isAttackingObject: bool = true, state;
         m_isForceAttacking: bool, state;
+        /// Follow the victim until it dies
+        m_follow: bool, state;
+        m_lockedWeaponOnEnter: Option<Idx<Weapon>>, state;
         /// AIAttackAimAtTargetState's
         m_canTurnInPlace: bool, state;
         m_setLocomotor: bool, state;
+        /// By its kinds, when it is made: whether CHASE_TARGET and APPROACH_TARGET are states that move it. Of what is immobile, or rides on somebody, they are not.
+        m_canApproach: bool = true, state;
+        /// What both have
+        m_moveTo: AIInternalMoveToState, state;
+        m_approach: AIAttackApproachTargetState, state;
     }
 }
+fields! {
+    /// AIAttackApproachTargetState and AIAttackPursueTargetState
+    #[derive(Clone)]
+    pub struct AIAttackApproachTargetState, state {
+        /// Where we think our victim is
+        m_prevVictimPos: Coord3D, state;
+        /// When we last computed an approach goal
+        m_approachTimestamp: u32, state;
+        /// If true, follow object until it dies
+        m_follow: bool, state;
+        /// If false, attacking position
+        m_isAttackingObject: bool, state;
+        /// If true, we check and stop as soon we can fire.  Used when we have to path to the object instead of to a firing position.
+        m_stopIfInRange: bool, state;
+        /// If true, we can attack other units along the way.
+        m_isInitialApproach: bool = true, state;
+    }
+}
+saved_fields! { AIAttackApproachTargetState { m_prevVictimPos m_approachTimestamp m_follow m_isAttackingObject m_stopIfInRange m_isInitialApproach } }
 class!(AIAttackState = classes::AI_ATTACK_STATE, private);

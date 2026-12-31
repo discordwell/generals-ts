@@ -3,6 +3,7 @@
 mod activebody;
 mod ai;
 mod aipathfind;
+mod aistatemachine;
 mod aiupdate;
 mod bodymodule;
 mod calls;
@@ -22,6 +23,7 @@ mod radiusdecal;
 mod specialpowermodule;
 mod specialpowerupdatemodule;
 mod statemachine;
+mod stealthupdate;
 mod turretai;
 mod upgrademodule;
 mod weapon;
@@ -29,6 +31,7 @@ mod weaponset;
 pub use activebody::*;
 pub use ai::*;
 pub use aipathfind::*;
+pub use aistatemachine::*;
 pub use aiupdate::*;
 pub use bodymodule::*;
 pub use calls::*;
@@ -48,6 +51,7 @@ pub use radiusdecal::*;
 pub use specialpowermodule::*;
 pub use specialpowerupdatemodule::*;
 pub use statemachine::*;
+pub use stealthupdate::*;
 pub use turretai::*;
 pub use upgrademodule::*;
 pub use weapon::*;
@@ -69,6 +73,8 @@ pub mod classes {
     pub const PATH: u16 = 7;
     pub const LOCOMOTOR_SET: u16 = 8;
     pub const TURRET_AI: u16 = 9;
+    pub const AI_STATES: u16 = 10;
+    pub const OBJECT_MORE: u16 = 11;
     pub const PHYSICS_BEHAVIOR: u16 = 20;
     pub const ACTIVE_BODY: u16 = 21;
     pub const OPEN_CONTAIN: u16 = 22;
@@ -310,7 +316,6 @@ pub mod rank {
     pub const COUNT: Rank = Rank::of(70);
 }
 
-class!(Object = classes::OBJECT, shared);
 class!(Team = classes::TEAM, shared);
 
 /// Whose turn it is, and the original's names for what the world knows.

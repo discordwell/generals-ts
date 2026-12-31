@@ -22,6 +22,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 pub const MAX_TRANSPORT_SLOTS: usize = 10;
 
@@ -41,13 +42,29 @@ fields! {
         m_newOccupantsAreNewMembers: bool, state;
     }
 }
+impl Snapshot for AssaultTransportAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_currentMembers.xfer(xfer)?;
+        for i in 0..self.m_currentMembers as usize {
+            self.m_memberIDs.get_mut(i).ok_or(xfer::Error("SC_INVALID_DATA"))?.xfer(xfer)?;
+            self.m_memberHealing[i].xfer(xfer)?
+        }
+        self.m_attackMoveGoalPos.xfer(xfer)?;
+        self.m_designatedTarget.xfer(xfer)?;
+        self.m_state.xfer(xfer)?;
+        self.m_framesRemaining.xfer(xfer)?;
+        self.m_isAttackMove.xfer(xfer)?;
+        self.m_isAttackObject.xfer(xfer)
+    }
+}
 class!(AssaultTransportAIUpdate = classes::ASSAULT_TRANSPORT_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 1
 
 impl AssaultTransportAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|_, _| notYet("AssaultTransportAIUpdate.AssaultTransportAIUpdate")),
         update: Some(|_, _| later("AssaultTransportAIUpdate.update")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

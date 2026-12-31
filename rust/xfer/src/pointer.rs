@@ -17,6 +17,7 @@ pub enum Pointed {
     ParticleSystemTemplate,
     CommandButton,
     PolygonTrigger,
+    Waypoint,
     AttackPriorityInfo,
 }
 
@@ -99,6 +100,16 @@ pub fn fixed<N: Count, T: Saved, const M: usize>(all: &mut [T; M], xfer: &mut dy
         return Err(Error("SC_INVALID_DATA"));
     }
     each(all, xfer)
+}
+/// Something that may not be there: a word for it, and then itself.
+pub fn present<T: Snapshot + Default>(it: &mut Option<T>, xfer: &mut dyn Xfer) -> Result<()> {
+    let mut isPresent = it.is_some();
+    isPresent.xfer(xfer)?;
+    if !isPresent {
+        *it = None;
+        return Ok(());
+    }
+    xfer.xferSnapshot(it.get_or_insert_default())
 }
 /// A table, all in one piece.
 pub fn pieces<T: Plain, const N: usize, const M: usize>(all: &mut [[T; N]; M], xfer: &mut dyn Xfer) -> Result<()> {

@@ -22,6 +22,7 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 const MAX_NEUTRON_BLASTS: usize = NeutronBlast::MAX_NEUTRON_BLASTS.0 as usize;
 
@@ -35,9 +36,18 @@ fields! {
         m_completedScorchBlasts: [bool; MAX_NEUTRON_BLASTS], state;
     }
 }
+impl Snapshot for NeutronMissileSlowDeathBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_activationFrame.xfer(xfer)?;
+        xfer::fixed::<u8, _, _>(&mut self.m_completedBlasts, xfer)?;
+        xfer::each(&mut self.m_completedScorchBlasts, xfer)?;
+        self.m_scorchPlaced.xfer(xfer)
+    }
+}
 class!(NeutronMissileSlowDeathBehavior = classes::NEUTRON_MISSILE_SLOW_DEATH_BEHAVIOR, private, is SlowDeathBehavior UpdateModule BehaviorModule);
-// XFER 1
 
 impl NeutronMissileSlowDeathBehavior {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("NeutronMissileSlowDeathBehavior.update")), ..ModuleClass::unsaved::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("NeutronMissileSlowDeathBehavior.update")), ..ModuleClass::of::<Self>() };
 }

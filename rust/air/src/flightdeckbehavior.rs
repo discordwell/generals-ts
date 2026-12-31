@@ -23,6 +23,7 @@ use fields::fields;
 use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, saved_fields, xferVersion};
 
 pub const MAX_RUNWAYS: usize = 2;
 
@@ -60,6 +61,11 @@ fields! {
     }
 }
 
+saved_fields! {
+    FlightDeckBehavior_FlightDeckInfo { m_objectInSpace }
+    FlightDeckBehavior_RunwayInfo { m_inUseByForTakeoff m_inUseByForLanding }
+    FlightDeckBehavior_HealingInfo { m_gettingHealedID m_healStartFrame }
+}
 fields! {
     #[derive(Clone)]
     pub struct FlightDeckBehavior : AIUpdateInterface, state {
@@ -86,8 +92,34 @@ fields! {
         m_rampUp: [bool; MAX_RUNWAYS], state;
     }
 }
+impl Snapshot for FlightDeckBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        // How many there are says its data, and where they are its model.
+        xfer::resized::<u8, _>(&mut self.m_spaces, xfer)?;
+        xfer::resized::<u8, _>(&mut self.m_runways, xfer)?;
+        xfer::counted::<u8, _>(&mut self.m_healing, xfer)?;
+        self.m_nextHealFrame.xfer(xfer)?;
+        self.m_nextCleanupFrame.xfer(xfer)?;
+        self.m_startedProductionFrame.xfer(xfer)?;
+        self.m_nextAllowedProductionFrame.xfer(xfer)?;
+        self.m_designatedTarget.xfer(xfer)?;
+        self.m_designatedCommand.xfer(xfer)?;
+        self.m_designatedPosition.xfer(xfer)?;
+        let mut maxRunways = MAX_RUNWAYS as u32;
+        maxRunways.xfer(xfer)?;
+        for i in 0..MAX_RUNWAYS {
+            self.m_nextLaunchWaveFrame[i].xfer(xfer)?;
+            self.m_rampUpFrame[i].xfer(xfer)?;
+            self.m_catapultSystemFrame[i].xfer(xfer)?;
+            self.m_lowerRampFrame[i].xfer(xfer)?;
+            self.m_rampUp[i].xfer(xfer)?
+        }
+        Ok(())
+    }
+}
 class!(FlightDeckBehavior = classes::FLIGHT_DECK_BEHAVIOR, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 1
 
 impl FlightDeckBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -95,6 +127,6 @@ impl FlightDeckBehavior {
         update: Some(|_, _| later("FlightDeckBehavior.update")),
         onDie: Some(|_, _, _| notYet("FlightDeckBehavior.onDie")),
         loadPostProcess: Some(|_, _| notYet("FlightDeckBehavior.loadPostProcess")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

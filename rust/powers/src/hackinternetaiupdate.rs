@@ -20,6 +20,7 @@
 
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -28,9 +29,16 @@ fields! {
         m_pendingCommand: AICommandParmsStorage, state;
     }
 }
+impl Snapshot for HackInternetAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_hasPendingCommand.xfer(xfer)?;
+        if self.m_hasPendingCommand { self.m_pendingCommand.xfer(xfer) } else { Ok(()) }
+    }
+}
 class!(HackInternetAIUpdate = classes::HACK_INTERNET_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 1
 
 impl HackInternetAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("HackInternetAIUpdate.update")), ..ModuleClass::unsaved::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("HackInternetAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

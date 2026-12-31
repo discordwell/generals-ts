@@ -22,6 +22,7 @@ use bitflags::{DisabledMaskType, ModelConditionFlags};
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 const DOOR_COUNT_MAX: usize = ExitDoorType::DOOR_COUNT_MAX.0 as usize;
 
@@ -59,6 +60,22 @@ fields! {
         m_exitDoor: ExitDoorType = ExitDoorType::DOOR_1, state;
     }
 }
+impl Saved for ProductionEntry {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        self.m_type.xfer(xfer)?;
+        if self.m_type == ProductionType::PRODUCTION_UNIT {
+            self.m_objectToProduce.xfer(xfer)?
+        } else {
+            self.m_upgradeToResearch.xfer(xfer)?
+        }
+        self.m_productionID.xfer(xfer)?;
+        self.m_percentComplete.xfer(xfer)?;
+        self.m_framesUnderConstruction.xfer(xfer)?;
+        self.m_productionQuantityTotal.xfer(xfer)?;
+        self.m_productionQuantityProduced.xfer(xfer)?;
+        self.m_exitDoor.xfer(xfer)
+    }
+}
 fields! {
     #[derive(Clone)]
     pub struct ProductionUpdate : UpdateModule, state {
@@ -81,14 +98,33 @@ fields! {
         m_doors: [ProductionUpdate_DoorInfo; DOOR_COUNT_MAX], state;
     }
 }
+impl Snapshot for ProductionUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        xfer::counted::<u16, _>(&mut self.m_productionQueue, xfer)?;
+        self.m_uniqueID.xfer(xfer)?;
+        self.m_productionCount.xfer(xfer)?;
+        self.m_constructionCompleteFrame.xfer(xfer)?;
+        // door info: 16 bytes each, of which the last 3 belong to no field
+        let mut doors: Vec<u32> =
+            self.m_doors.iter().flat_map(|door| [door.m_doorOpenedFrame, door.m_doorWaitOpenFrame, door.m_doorClosedFrame, door.m_holdOpen as u32]).collect();
+        xfer::piece(&mut doors, xfer)?;
+        for (door, it) in self.m_doors.iter_mut().zip(doors.chunks(4)) {
+            (door.m_doorOpenedFrame, door.m_doorWaitOpenFrame, door.m_doorClosedFrame, door.m_holdOpen) = (it[0], it[1], it[2], it[3] & 0xff != 0)
+        }
+        self.m_clearFlags.xfer(xfer)?;
+        self.m_setFlags.xfer(xfer)?;
+        self.m_flagsDirty.xfer(xfer)
+    }
+}
 class!(ProductionUpdate = classes::PRODUCTION_UPDATE, shared, is UpdateModule BehaviorModule);
-// XFER 1
 
 impl ProductionUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         update: Some(|_, _| later("ProductionUpdate.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::NONE),
         onDie: Some(|_, _, _| notYet("ProductionUpdate.onDie")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

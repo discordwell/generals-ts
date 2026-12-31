@@ -64,6 +64,8 @@ pub struct ModuleClass {
     /// What the C++'s constructor does with its data. It calls that of the class above it itself, if that one has one.
     pub constructor: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub xfer: fn(&mut Now, Idx<BehaviorModule>, &mut dyn Xfer) -> xfer::Result<()>,
+    /// For a class with rows beside its own: they come into its own (`true`) before `xfer`, and go back behind it.
+    pub rows: Option<fn(&mut Now, Idx<BehaviorModule>, bool)>,
     /// When all of a saved game is there.
     pub loadPostProcess: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     /// The rows that it has beside its own go back: what a destructor deletes.
@@ -99,9 +101,12 @@ impl ModuleClass {
         // The row is out of the world meanwhile: what it points to may be asked there.
         ModuleClass {
             xfer: |w, this, xfer| {
+                let rows = moduleClass(w, this).rows;
+                rows.iter().for_each(|rows| rows(w, this, true));
                 let mut row = std::mem::take(&mut w[own::<T>(this)]);
                 let result = row.xfer(xfer);
                 w[own::<T>(this)] = row;
+                rows.iter().for_each(|rows| rows(w, this, false));
                 result
             },
             ..Self::unsaved::<T>()
@@ -114,6 +119,7 @@ impl ModuleClass {
             new: |w, owner| w.add(T::default(), owner).up(),
             constructor: None,
             xfer: |_, _, _| Err(xfer::Error(T::NAME)),
+            rows: None,
             loadPostProcess: None,
             destructor: None,
             update: None,
@@ -136,7 +142,7 @@ impl ModuleClass {
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self constructor loadPostProcess destructor update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain);
+        take!(self rows constructor loadPostProcess destructor update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.

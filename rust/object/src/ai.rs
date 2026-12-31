@@ -23,6 +23,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use text::AsciiString;
+use xfer::{Saved, Snapshot, Xfer};
 
 fields! {
     #[derive(Clone)]
@@ -41,5 +42,23 @@ fields! {
         m_commandButton: CommandButtonRef, state;
         /// The nodes of a way that somebody else has found for it
         m_path: Option<Box<Path>>, state;
+    }
+}
+impl Saved for AICommandParmsStorage {
+    /// doXfer: without a version. A fault of the C++: m_cmd stands there twice, and m_cmdSource is neither saved nor loaded.
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        self.m_cmd.xfer(xfer)?;
+        self.m_cmd.xfer(xfer)?;
+        self.m_pos.xfer(xfer)?;
+        self.m_obj.xfer(xfer)?;
+        self.m_otherObj.xfer(xfer)?;
+        self.m_teamName.xfer(xfer)?;
+        xfer::counted::<i32, _>(&mut self.m_coords, xfer)?;
+        self.m_waypoint.xfer(xfer)?;
+        self.m_polygon.xfer(xfer)?;
+        self.m_intValue.xfer(xfer)?;
+        Snapshot::xfer(&mut self.m_damage, xfer)?;
+        self.m_commandButton.xfer(xfer)?;
+        xfer::present(&mut self.m_path, xfer)
     }
 }

@@ -24,6 +24,7 @@ use fields::fields;
 use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 pub const MAX_OUTER_NODES: usize = 16;
 
@@ -81,8 +82,49 @@ fields! {
         m_clientShroudedLastFrame: bool, state;
     }
 }
+impl Snapshot for ParticleUplinkCannonUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 3)?;
+        self.base.xfer(xfer)?;
+        self.m_status.xfer(xfer)?;
+        self.m_laserStatus.xfer(xfer)?;
+        self.m_frames.xfer(xfer)?;
+        self.m_outerSystemIDs.xfer(xfer)?;
+        self.m_laserBeamIDs.xfer(xfer)?;
+        self.m_groundToOrbitBeamID.xfer(xfer)?;
+        self.m_orbitToTargetBeamID.xfer(xfer)?;
+        self.m_connectorSystemID.xfer(xfer)?;
+        self.m_laserBaseSystemID.xfer(xfer)?;
+        xfer::pieceOf(&mut self.m_outerNodePositions, xfer)?;
+        xfer::rawAll(&mut self.m_outerNodeOrientations, xfer)?;
+        self.m_connectorNodePosition.xfer(xfer)?;
+        self.m_laserOriginPosition.xfer(xfer)?;
+        self.m_overrideTargetDestination.xfer(xfer)?;
+        self.m_upBonesCached.xfer(xfer)?;
+        self.m_defaultInfoCached.xfer(xfer)?;
+        self.m_invalidSettings.xfer(xfer)?;
+        self.m_initialTargetPosition.xfer(xfer)?;
+        self.m_currentTargetPosition.xfer(xfer)?;
+        self.m_scorchMarksMade.xfer(xfer)?;
+        self.m_nextScorchMarkFrame.xfer(xfer)?;
+        self.m_nextLaunchFXFrame.xfer(xfer)?;
+        self.m_damagePulsesMade.xfer(xfer)?;
+        self.m_nextDamagePulseFrame.xfer(xfer)?;
+        self.m_startAttackFrame.xfer(xfer)?;
+        if version >= 2 {
+            self.m_startDecayFrame.xfer(xfer)?
+        }
+        self.m_lastDrivingClickFrame.xfer(xfer)?;
+        self.m_2ndLastDrivingClickFrame.xfer(xfer)?;
+        if version >= 3 {
+            self.m_manualTargetMode.xfer(xfer)?;
+            self.m_scriptedWaypointMode.xfer(xfer)?;
+            self.m_nextDestWaypointID.xfer(xfer)?
+        }
+        Ok(())
+    }
+}
 class!(ParticleUplinkCannonUpdate = classes::PARTICLE_UPLINK_CANNON_UPDATE, private, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
-// XFER 3
 
 impl ParticleUplinkCannonUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -97,6 +139,6 @@ impl ParticleUplinkCannonUpdate {
         }),
         onObjectCreated: Some(|_, _| notYet("ParticleUplinkCannonUpdate.onObjectCreated")),
         loadPostProcess: Some(|_, _| notYet("ParticleUplinkCannonUpdate.loadPostProcess")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

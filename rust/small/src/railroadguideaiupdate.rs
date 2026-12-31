@@ -22,18 +22,19 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
-    pub struct RailroadBehavior_PullInfo, state {
+    pub struct RailroadBehavior_PullInfo, version 1 {
         /// 1 = forward, -1 = backward
-        m_direction: Real, state;
-        speed: Real, state;
-        trackDistance: Real, state;
-        towHitchPosition: Coord3D, state;
-        m_mostRecentSpecialPointHandle: i32, state;
-        previousWaypoint: u32, state;
-        currentWaypoint: u32, state;
+        m_direction: Real, save;
+        speed: Real, save;
+        trackDistance: Real, save;
+        towHitchPosition: Coord3D, save;
+        m_mostRecentSpecialPointHandle: i32, save;
+        previousWaypoint: u32, save;
+        currentWaypoint: u32, save;
     }
 }
 
@@ -74,8 +75,33 @@ fields! {
         m_trackDataLoaded: bool, state;
     }
 }
+impl Snapshot for RailroadBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 3)?;
+        if version >= 2 {
+            self.base.xfer(xfer)?;
+            self.m_nextStationTask.xfer(xfer)?;
+            self.m_trailerID.xfer(xfer)?;
+            self.m_currentPointHandle.xfer(xfer)?;
+            self.m_waitAtStationTimer.xfer(xfer)?;
+            self.m_carriagesCreated.xfer(xfer)?;
+            self.m_hasEverBeenHitched.xfer(xfer)?;
+            self.m_waitingInWings.xfer(xfer)?;
+            self.m_endOfLine.xfer(xfer)?;
+            self.m_isLocomotive.xfer(xfer)?;
+            self.m_isLeadCarraige.xfer(xfer)?;
+            self.m_wantsToBeLeadCarraige.xfer(xfer)?;
+            self.m_disembark.xfer(xfer)?;
+            self.m_inTunnel.xfer(xfer)?;
+            self.m_conductorState.xfer(xfer)?;
+            self.m_anchorWaypointID.xfer(xfer)?;
+            self.m_pullInfo.xfer(xfer)?;
+            self.conductorPullInfo.xfer(xfer)?;
+        }
+        if version >= 3 { self.m_held.xfer(xfer) } else { Ok(()) }
+    }
+}
 class!(RailroadBehavior = classes::RAILROAD_BEHAVIOR, shared, is PhysicsBehavior UpdateModule BehaviorModule);
-// XFER 3
 
 impl RailroadBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -83,6 +109,6 @@ impl RailroadBehavior {
         update: Some(|_, _| later("RailroadBehavior.update")),
         onCollide: Some(|_, _, _, _, _| notYet("RailroadBehavior.onCollide")),
         loadPostProcess: Some(|_, _| notYet("RailroadBehavior.loadPostProcess")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

@@ -41,9 +41,9 @@ use small::{
     ProneUpdate, PropagandaTowerBehavior, RadarUpgrade, RailroadBehavior, ReplaceObjectUpgrade, SabotageCommandCenterCrateCollide,
     SabotageFakeBuildingCrateCollide, SabotageInternetCenterCrateCollide, SabotageMilitaryFactoryCrateCollide, SabotagePowerPlantCrateCollide,
     SabotageSuperweaponCrateCollide, SabotageSupplyCenterCrateCollide, SabotageSupplyDropzoneCrateCollide, SalvageCrateCollide, ShroudCrateCollide,
-    SpecialPowerCreate, StatusBitsUpgrade, StealthDetectorUpdate, StealthUpdate, StealthUpgrade, SubObjectsUpgrade, SupplyCenterCreate, SupplyWarehouseCreate,
-    TechBuildingBehavior, TransportAIUpdate, UnitCrateCollide, UnpauseSpecialPowerUpgrade, VeterancyCrateCollide, VeterancyGainCreate, WanderAIUpdate,
-    WeaponBonusUpdate, WeaponBonusUpgrade, WeaponSetUpgrade,
+    SpecialPowerCreate, StatusBitsUpgrade, StealthDetectorUpdate, StealthUpdateMembers, StealthUpgrade, SubObjectsUpgrade, SupplyCenterCreate,
+    SupplyWarehouseCreate, TechBuildingBehavior, TransportAIUpdate, UnitCrateCollide, UnpauseSpecialPowerUpgrade, VeterancyCrateCollide, VeterancyGainCreate,
+    WanderAIUpdate, WeaponBonusUpdate, WeaponBonusUpgrade, WeaponSetUpgrade,
 };
 use thing::{ObjectRepulsorHelper, ObjectSMCHelper, ObjectWeaponStatusHelper};
 use weapons::{

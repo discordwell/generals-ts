@@ -21,6 +21,7 @@
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 const BRIDGE_MAX_TOWERS: usize = BridgeTowerType::BRIDGE_MAX_TOWERS.0 as usize;
 const BODYDAMAGETYPE_COUNT: usize = BodyDamageType::BODYDAMAGETYPE_COUNT.0 as usize;
@@ -44,8 +45,18 @@ fields! {
         m_scaffoldObjectIDList: Vec<ObjectID>, state;
     }
 }
+impl Snapshot for BridgeBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        // The ground keeps the numbers of the bridge and its towers too: whoever loads it tells it.
+        xfer::each(&mut self.m_towerID, xfer)?;
+        self.m_scaffoldPresent.xfer(xfer)?;
+        xfer::counted::<u16, _>(&mut self.m_scaffoldObjectIDList, xfer)?;
+        self.m_deathFrame.xfer(xfer)
+    }
+}
 class!(BridgeBehavior = classes::BRIDGE_BEHAVIOR, private, is UpdateModule BehaviorModule);
-// XFER 1
 
 impl BridgeBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -55,6 +66,6 @@ impl BridgeBehavior {
         onDamage: Some(|_, _, _| notYet("BridgeBehavior.onDamage")),
         onHealing: Some(|_, _, _| notYet("BridgeBehavior.onHealing")),
         onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("BridgeBehavior.onBodyDamageStateChange")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

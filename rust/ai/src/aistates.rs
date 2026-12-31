@@ -367,23 +367,28 @@ impl AIUpdateInterface {
         phase: Some(world::PHASE_INITIAL),
         // who is held in a building goes on
         disabledTypesToProcess: Some(|_, _| bitflags::DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
-        ..ModuleClass::unsaved::<AIUpdateInterface>()
+        rows: Some(|w, this, isIn| AIUpdateInterface::rows(w, own(this), isIn)),
+        ..ModuleClass::of::<AIUpdateInterface>()
     };
 
     /// The rows that belong to it: a machine for an attack, its way and its locomotors.
     fn constructor(w: &mut Now, this: Idx<AIUpdateInterface>) {
         let Some(me) = w.owner::<_, Object>(this) else { return };
-        let (attack, path, set) = (w.add(AIAttackState::default(), me), w.add(Path::default(), me), w.add(LocomotorSet::default(), me));
+        let (attack, states) = (w.add(AIAttackState::default(), me), w.add(AIStates::default(), me));
+        let (path, set) = (w.add(Path::default(), me), w.add(LocomotorSet::default(), me));
+        let isRider = Object::isKindOf(w, me, KindOfType::KINDOF_PORTABLE_STRUCTURE) && Object::isKindOf(w, me, KindOfType::KINDOF_CAN_ATTACK);
+        w[attack].m_canApproach = !Object::isKindOf(w, me, KindOfType::KINDOF_IMMOBILE) && !isRider;
         let ai = &mut w[this];
-        (ai.m_attackState, ai.m_path, ai.m_locomotorSet, ai.m_canTurnInPlace) = (Some(attack), Some(path), Some(set), true)
+        (ai.m_attackState, ai.m_states, ai.m_path, ai.m_locomotorSet, ai.m_canTurnInPlace) = (Some(attack), Some(states), Some(path), Some(set), true)
     }
     fn destructor(w: &mut world::World, this: Idx<AIUpdateInterface>) {
         let ai = &mut w[this];
-        let rows = (ai.m_attackState.take(), ai.m_path.take(), ai.m_locomotorSet.take(), std::mem::take(&mut ai.m_turretAI));
+        let rows = (ai.m_attackState.take(), ai.m_path.take(), ai.m_locomotorSet.take(), std::mem::take(&mut ai.m_turretAI), ai.m_states.take());
         rows.0.into_iter().for_each(|row| w.give_back(row));
         rows.1.into_iter().for_each(|row| w.give_back(row));
         rows.2.into_iter().for_each(|row| w.give_back(row));
-        rows.3.into_iter().flatten().for_each(|row| w.give_back(row))
+        rows.3.into_iter().flatten().for_each(|row| w.give_back(row));
+        rows.4.into_iter().for_each(|row| w.give_back(row))
     }
 
     /// Of `update` so far: whoever attacks goes on with it, and turns to where he is told to.

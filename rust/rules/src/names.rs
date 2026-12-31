@@ -11,7 +11,7 @@ macro_rules! later {
     )*};
 }
 later!(UpgradeTemplate UpgradeTemplateRef, ParticleSystemTemplate ParticleSystemTemplateRef, CommandButton CommandButtonRef);
-later!(DamageFX DamageFXRef, ObjectCreationList ObjectCreationListRef, FXList FXListRef, PolygonTrigger PolygonTriggerRef, AttackPriorityInfo AttackPriorityInfoRef);
+later!(DamageFX DamageFXRef, ObjectCreationList ObjectCreationListRef, FXList FXListRef, PolygonTrigger PolygonTriggerRef, Waypoint WaypointRef, AttackPriorityInfo AttackPriorityInfoRef);
 
 /// Templates that a saved game names.
 pub trait Named {
@@ -24,7 +24,7 @@ macro_rules! named {
         }
     )*};
 }
-named!(ThingTemplate WeaponTemplate UpgradeTemplate LocomotorTemplate ParticleSystemTemplate CommandButton PolygonTrigger AttackPriorityInfo);
+named!(ThingTemplate WeaponTemplate UpgradeTemplate LocomotorTemplate ParticleSystemTemplate CommandButton PolygonTrigger Waypoint AttackPriorityInfo);
 
 impl<T: Named> Saved for Ref<T> {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {

@@ -21,6 +21,7 @@
 use crate::*;
 use fields::fields;
 use math::basetype::Coord3D;
+use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -53,3 +54,20 @@ fields! {
     }
 }
 class!(LocomotorSet = classes::LOCOMOTOR_SET, private);
+impl Snapshot for LocomotorSet {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        let mut count = self.m_locomotors.len() as u16;
+        count.xfer(xfer)?;
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            self.m_locomotors.clear();
+            self.m_locomotors.resize_with(count as usize, Locomotor::default)
+        }
+        for loco in &mut self.m_locomotors {
+            loco.m_template.xfer(xfer)?;
+            Snapshot::xfer(loco, xfer)?
+        }
+        self.m_validLocomotorSurfaces.xfer(xfer)?;
+        self.m_downhillOnly.xfer(xfer)
+    }
+}

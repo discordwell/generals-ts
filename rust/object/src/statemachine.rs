@@ -21,7 +21,7 @@
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
-use xfer::{Snapshot, Xfer};
+use xfer::{Saved, Xfer, xferVersion};
 
 pub const INVALID_STATE_ID: u32 = 999999;
 fields! {
@@ -39,9 +39,27 @@ fields! {
         m_defaultStateInited: bool, state;
     }
 }
-impl Snapshot for StateMachine {
-    /// What the state it is in remembers comes with the states.
-    fn xfer(&mut self, _: &mut dyn Xfer) -> xfer::Result<()> {
-        Err(xfer::Error("StateMachine"))
+impl StateMachine {
+    /// StateMachine::xfer. What the state it is in remembers, `state` writes: only its owner knows where that lies.
+    pub fn xferWith(&mut self, xfer: &mut dyn Xfer, state: impl FnOnce(u32, &mut dyn Xfer) -> xfer::Result<()>) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.m_sleepTill.xfer(xfer)?;
+        self.m_defaultStateID.xfer(xfer)?;
+        // We are going to jump into the current state. We don't call onEnter or onExit, because the state was already active when we saved.
+        self.m_currentState.xfer(xfer)?;
+        let mut snapshotAllStates = false;
+        snapshotAllStates.xfer(xfer)?;
+        if snapshotAllStates {
+            return Err(xfer::Error("a file with all states of a machine"));
+        }
+        // too late to find out why there is none, but the C++ would crash
+        if self.m_currentState == INVALID_STATE_ID {
+            self.m_currentState = self.m_defaultStateID
+        }
+        state(self.m_currentState, xfer)?;
+        self.m_goalObjectID.xfer(xfer)?;
+        self.m_goalPosition.xfer(xfer)?;
+        self.m_locked.xfer(xfer)?;
+        self.m_defaultStateInited.xfer(xfer)
     }
 }

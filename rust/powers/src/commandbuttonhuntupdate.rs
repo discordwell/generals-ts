@@ -21,6 +21,7 @@
 use fields::fields;
 use object::*;
 use text::AsciiString;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -29,13 +30,20 @@ fields! {
         m_commandButton: CommandButtonRef, state;
     }
 }
+impl Snapshot for CommandButtonHuntUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        // Which button of its command set that is, is looked up when it is asked for.
+        self.m_commandButtonName.xfer(xfer)
+    }
+}
 class!(CommandButtonHuntUpdate = classes::COMMAND_BUTTON_HUNT_UPDATE, private, is UpdateModule BehaviorModule);
-// XFER 1
 
 impl CommandButtonHuntUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|_, _| notYet("CommandButtonHuntUpdate.CommandButtonHuntUpdate")),
         update: Some(|_, _| later("CommandButtonHuntUpdate.update")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

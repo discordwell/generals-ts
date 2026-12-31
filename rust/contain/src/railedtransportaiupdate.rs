@@ -21,6 +21,7 @@
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 const MAX_WAYPOINT_PATHS: usize = RailedTransportAIUpdate_MAX_WAYPOINT_PATHS as usize;
 
@@ -46,9 +47,23 @@ fields! {
         m_path_RailedTransportAIUpdate: [RailedTransportAIUpdate_WaypointPathInfo; MAX_WAYPOINT_PATHS], state;
     }
 }
+impl Snapshot for RailedTransportAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_inTransit.xfer(xfer)?;
+        self.m_numPaths.xfer(xfer)?;
+        let Some(paths) = self.m_path_RailedTransportAIUpdate.get_mut(..self.m_numPaths as usize) else { return Err(xfer::Error("SC_INVALID_DATA")) };
+        for path in paths {
+            path.startWaypointID.xfer(xfer)?;
+            path.endWaypointID.xfer(xfer)?
+        }
+        self.m_currentPath.xfer(xfer)?;
+        self.m_waypointDataLoaded.xfer(xfer)
+    }
+}
 class!(RailedTransportAIUpdate = classes::RAILED_TRANSPORT_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 1
 
 impl RailedTransportAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("RailedTransportAIUpdate.update")), ..ModuleClass::unsaved::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("RailedTransportAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

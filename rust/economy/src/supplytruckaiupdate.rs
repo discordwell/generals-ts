@@ -21,11 +21,26 @@
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
+    pub struct SupplyTruckStateMachine : StateMachine, state {}
+}
+impl Snapshot for SupplyTruckStateMachine {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        // None of its states remembers anything. Some say their version.
+        self.base.xferWith(xfer, |state, xfer| match state as i32 {
+            ST_BUSY | ST_IDLE => Ok(()),
+            _ => xferVersion(xfer, 1).map(drop),
+        })
+    }
+}
+fields! {
+    #[derive(Clone)]
     pub struct SupplyTruckAIUpdate : AIUpdateInterface, version 1 {
-        m_supplyTruckStateMachine: StateMachine, save(snapshot);
+        m_supplyTruckStateMachine: SupplyTruckStateMachine, save(snapshot);
         /// Instead of searching, try this one first
         m_preferredDock: ObjectID = ObjectID::INVALID_ID, save;
         m_numberBoxes: i32, save;

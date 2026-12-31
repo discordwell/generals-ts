@@ -22,6 +22,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -43,8 +44,23 @@ fields! {
         m_landingPosForHelipadStuff: Coord3D, state;
     }
 }
+impl Snapshot for JetAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 2)?;
+        self.base.xfer(xfer)?;
+        self.m_producerLocation.xfer(xfer)?;
+        self.m_mostRecentCommand.xfer(xfer)?;
+        self.m_attackLocoExpireFrame.xfer(xfer)?;
+        self.m_attackersMissExpireFrame.xfer(xfer)?;
+        self.m_returnToBaseFrame.xfer(xfer)?;
+        self.m_targetedBy.xfer(xfer)?;
+        self.m_untargetableExpireFrame.xfer(xfer)?;
+        self.m_lockonDrawable.xfer(xfer)?;
+        self.m_flags.xfer(xfer)?;
+        if version >= 2 { self.m_enginesOn.xfer(xfer) } else { Ok(()) }
+    }
+}
 class!(JetAIUpdate = classes::JET_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 2
 
 impl JetAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -53,6 +69,6 @@ impl JetAIUpdate {
         onObjectCreated: Some(|_, _| notYet("JetAIUpdate.onObjectCreated")),
         onDelete: Some(|_, _| notYet("JetAIUpdate.onDelete")),
         loadPostProcess: Some(|_, _| notYet("JetAIUpdate.loadPostProcess")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

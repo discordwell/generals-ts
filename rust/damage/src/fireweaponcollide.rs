@@ -20,21 +20,47 @@
 
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
     pub struct FireWeaponCollide : CollideModule, state {
         m_collideWeapon: Option<Idx<Weapon>>, state;
         m_everFired: bool, state;
+        /// Its weapons themselves, only while it is saved or loaded
+        m_rows: Vec<Option<Weapon>>, derived;
+    }
+}
+impl Snapshot for FireWeaponCollide {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_rows.iter_mut().try_for_each(|weapon| xfer::present(weapon, xfer))?;
+        self.m_everFired.xfer(xfer)
     }
 }
 class!(FireWeaponCollide = classes::FIRE_WEAPON_COLLIDE, private, is CollideModule BehaviorModule);
-// XFER 1
 
 impl FireWeaponCollide {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|_, _| notYet("FireWeaponCollide.FireWeaponCollide")),
         onCollide: Some(|_, _, _, _, _| notYet("FireWeaponCollide.onCollide")),
-        ..ModuleClass::unsaved::<Self>()
+        rows: Some(|w, this, isIn| {
+            let this = own::<Self>(this);
+            let mut rows = std::mem::take(&mut w[this].m_rows);
+            let weapons = w[this].weapons().map(|at| *at);
+            weaponRows(w, &weapons, &mut rows, isIn);
+            w[this].m_rows = rows
+        }),
+        destructor: Some(|w, this| {
+            for weapon in w[own::<Self>(this)].weapons().map(Option::take).into_iter().flatten() {
+                w.give_back(weapon)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
     };
+    /// Those that belong to it, in the order of the file
+    fn weapons(&mut self) -> [&mut Option<Idx<Weapon>>; 1] {
+        [&mut self.m_collideWeapon]
+    }
 }

@@ -23,6 +23,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -35,9 +36,21 @@ fields! {
         m_pendingCommand: AICommandParmsStorage, state;
     }
 }
+impl Snapshot for ChinookAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 2)?;
+        self.base.xfer(xfer)?;
+        self.m_hasPendingCommand.xfer(xfer)?;
+        if self.m_hasPendingCommand {
+            self.m_pendingCommand.xfer(xfer)?
+        }
+        self.m_flightStatus.xfer(xfer)?;
+        self.m_airfieldForHealing.xfer(xfer)?;
+        if version >= 2 { self.m_originalPos.xfer(xfer) } else { Ok(()) }
+    }
+}
 class!(ChinookAIUpdate = classes::CHINOOK_AI_UPDATE, shared, is SupplyTruckAIUpdate AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 2
 
 impl ChinookAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("ChinookAIUpdate.update")), ..ModuleClass::unsaved::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("ChinookAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

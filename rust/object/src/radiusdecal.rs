@@ -22,7 +22,7 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use text::AsciiString;
-use xfer::{Snapshot, Xfer, XferMode};
+use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -34,6 +34,18 @@ fields! {
         m_opacityThrobTime: u32 = 30, state;
         m_color: i32, state;
         m_onlyVisibleToOwningPlayer: bool = true, state;
+    }
+}
+impl Saved for RadiusDecalTemplate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.m_name.xfer(xfer)?;
+        self.m_shadowType.xfer(xfer)?;
+        self.m_minOpacity.xfer(xfer)?;
+        self.m_maxOpacity.xfer(xfer)?;
+        self.m_opacityThrobTime.xfer(xfer)?;
+        self.m_color.xfer(xfer)?;
+        self.m_onlyVisibleToOwningPlayer.xfer(xfer)
     }
 }
 fields! {

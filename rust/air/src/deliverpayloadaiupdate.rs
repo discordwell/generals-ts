@@ -23,6 +23,7 @@ use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
 use text::AsciiString;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -60,6 +61,37 @@ fields! {
 
 fields! {
     #[derive(Clone)]
+    pub struct DeliverPayloadStateMachine : StateMachine, state {
+        /// DeliveringState's
+        m_dropDelayLeft: u32, state;
+        m_didOpen: bool, state;
+        /// ConsiderNewApproachState's
+        m_numberEntriesToState: i32, state;
+        /// RecoverFromOffMapState's
+        m_reEntryFrame: u32, state;
+    }
+}
+impl Snapshot for DeliverPayloadStateMachine {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        let (dropDelayLeft, didOpen, entries, reEntryFrame) =
+            (&mut self.m_dropDelayLeft, &mut self.m_didOpen, &mut self.m_numberEntriesToState, &mut self.m_reEntryFrame);
+        self.base.xferWith(xfer, |state, xfer| {
+            xferVersion(xfer, 1)?;
+            match state as i32 {
+                DELIVERING => {
+                    dropDelayLeft.xfer(xfer)?;
+                    didOpen.xfer(xfer)
+                }
+                CONSIDER_NEW_APPROACH => entries.xfer(xfer),
+                RECOVER_FROM_OFF_MAP => reEntryFrame.xfer(xfer),
+                _ => Ok(()),
+            }
+        })
+    }
+}
+fields! {
+    #[derive(Clone)]
     pub struct DeliverPayloadAIUpdate : AIUpdateInterface, state {
         /// Where I plan to deliver my little friends, if obj is null
         m_targetPos: Coord3D, state;
@@ -72,13 +104,57 @@ fields! {
         m_acceptingCommands: bool = true, state;
         m_previousDistanceSqr: Real, state;
         /// Controls my special logic
-        m_deliverPayloadStateMachine: Option<StateMachine>, state;
+        m_deliverPayloadStateMachine: Option<DeliverPayloadStateMachine>, state;
         m_data: DeliverPayloadData, state;
     }
 }
+impl Snapshot for DeliverPayloadAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 5)?;
+        self.base.xfer(xfer)?;
+        self.m_targetPos.xfer(xfer)?;
+        self.m_moveToPos.xfer(xfer)?;
+        self.m_visibleItemsDelivered.xfer(xfer)?;
+        self.m_diveState.xfer(xfer)?;
+        let data = &mut self.m_data;
+        data.m_visibleDropBoneName.xfer(xfer)?;
+        data.m_visibleSubObjectName.xfer(xfer)?;
+        data.m_visiblePayloadTemplateName.xfer(xfer)?;
+        data.m_distToTarget.xfer(xfer)?;
+        if version >= 5 {
+            data.m_preOpenDistance.xfer(xfer)?
+        }
+        data.m_maxAttempts.xfer(xfer)?;
+        data.m_dropOffset.xfer(xfer)?;
+        data.m_dropVariance.xfer(xfer)?;
+        data.m_dropDelay.xfer(xfer)?;
+        data.m_fireWeapon.xfer(xfer)?;
+        data.m_selfDestructObject.xfer(xfer)?;
+        data.m_visibleNumBones.xfer(xfer)?;
+        data.m_diveStartDistance.xfer(xfer)?;
+        data.m_diveEndDistance.xfer(xfer)?;
+        data.m_strafingWeaponSlot.xfer(xfer)?;
+        data.m_visibleItemsDroppedPerInterval.xfer(xfer)?;
+        data.m_inheritTransportVelocity.xfer(xfer)?;
+        data.m_isParachuteDirectly.xfer(xfer)?;
+        data.m_exitPitchRate.xfer(xfer)?;
+        data.m_strafeLength.xfer(xfer)?;
+        data.m_visiblePayloadWeaponTemplate.xfer(xfer)?;
+        data.m_deliveryDecalTemplate.xfer(xfer)?;
+        data.m_deliveryDecalRadius.xfer(xfer)?;
+        xfer::present(&mut self.m_deliverPayloadStateMachine, xfer)?;
+        Snapshot::xfer(&mut self.m_deliveryDecal, xfer)?;
+        if version >= 2 {
+            self.m_freeToExit.xfer(xfer)?
+        }
+        if version >= 3 {
+            self.m_acceptingCommands.xfer(xfer)?
+        }
+        if version >= 4 { self.m_previousDistanceSqr.xfer(xfer) } else { Ok(()) }
+    }
+}
 class!(DeliverPayloadAIUpdate = classes::DELIVER_PAYLOAD_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 5
 
 impl DeliverPayloadAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("DeliverPayloadAIUpdate.update")), ..ModuleClass::unsaved::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("DeliverPayloadAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

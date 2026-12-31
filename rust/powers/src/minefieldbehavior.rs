@@ -22,6 +22,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, saved_fields, xferVersion};
 
 pub const MAX_IMMUNITY: usize = 3;
 
@@ -42,6 +43,7 @@ fields! {
     }
 }
 
+saved_fields! { MinefieldBehavior_ImmuneInfo { id collideTime } }
 fields! {
     #[derive(Clone)]
     pub struct MinefieldBehavior : UpdateModule, state {
@@ -57,8 +59,22 @@ fields! {
         m_detonators: Vec<MinefieldBehavior_DetonatorInfo>, state;
     }
 }
+impl Snapshot for MinefieldBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        self.m_virtualMinesRemaining.xfer(xfer)?;
+        self.m_nextDeathCheckFrame.xfer(xfer)?;
+        self.m_scootFramesLeft.xfer(xfer)?;
+        self.m_scootVel.xfer(xfer)?;
+        self.m_scootAccel.xfer(xfer)?;
+        self.m_ignoreDamage.xfer(xfer)?;
+        self.m_regenerates.xfer(xfer)?;
+        self.m_draining.xfer(xfer)?;
+        xfer::fixed::<u8, _, _>(&mut self.m_immunes, xfer)
+    }
+}
 class!(MinefieldBehavior = classes::MINEFIELD_BEHAVIOR, private, is UpdateModule BehaviorModule);
-// XFER 1
 
 impl MinefieldBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -68,6 +84,6 @@ impl MinefieldBehavior {
         onDamage: Some(|_, _, _| notYet("MinefieldBehavior.onDamage")),
         onHealing: Some(|_, _, _| notYet("MinefieldBehavior.onHealing")),
         onCollide: Some(|_, _, _, _, _| notYet("MinefieldBehavior.onCollide")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

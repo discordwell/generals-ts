@@ -22,6 +22,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, saved_fields, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -57,6 +58,11 @@ fields! {
     }
 }
 
+saved_fields! {
+    ParkingPlaceBehavior_ParkingPlaceInfo { m_objectInSpace m_reservedForExit }
+    ParkingPlaceBehavior_RunwayInfo { m_inUseBy m_nextInLineForTakeoff m_wasInLine }
+    ParkingPlaceBehavior_HealingInfo { m_gettingHealedID m_healStartFrame }
+}
 fields! {
     #[derive(Clone)]
     pub struct ParkingPlaceBehavior : UpdateModule, state {
@@ -71,8 +77,22 @@ fields! {
         m_gotInfo: bool, state;
     }
 }
+impl Snapshot for ParkingPlaceBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 3)?;
+        self.base.xfer(xfer)?;
+        // How many there are says its data, and where they are its model.
+        xfer::resized::<u8, _>(&mut self.m_spaces, xfer)?;
+        xfer::resized::<u8, _>(&mut self.m_runways, xfer)?;
+        xfer::counted::<u8, _>(&mut self.m_healing, xfer)?;
+        if version >= 2 {
+            self.m_heliRallyPoint.xfer(xfer)?;
+            self.m_heliRallyPointExists.xfer(xfer)?
+        }
+        if version >= 3 { self.m_nextHealFrame.xfer(xfer) } else { Ok(()) }
+    }
+}
 class!(ParkingPlaceBehavior = classes::PARKING_PLACE_BEHAVIOR, private, is UpdateModule BehaviorModule);
-// XFER 3
 
 impl ParkingPlaceBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -80,6 +100,6 @@ impl ParkingPlaceBehavior {
         update: Some(|_, _| later("ParkingPlaceBehavior.update")),
         onDie: Some(|_, _, _| notYet("ParkingPlaceBehavior.onDie")),
         loadPostProcess: Some(|_, _| notYet("ParkingPlaceBehavior.loadPostProcess")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

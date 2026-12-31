@@ -100,7 +100,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(HistoricDamage::default());
     w.put(Ground(|_, _| 0.0));
     w.put(GameLogic::default());
-    w.knows(&[Object::INFO, Team::INFO, Weapon::INFO, AIAttackState::INFO]);
+    w.knows(&[Object::INFO, ObjectMore::INFO, Team::INFO, Weapon::INFO, AIAttackState::INFO, AIStates::INFO, Path::INFO, LocomotorSet::INFO, TurretAI::INFO]);
     w.knows(&MODULES.iter().map(|module| module.class).collect::<Vec<_>>());
     w.next_frame();
     w
@@ -110,11 +110,13 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
 fn newObject(w: &mut Now, m_template: ThingTemplateRef, m_team: Option<Idx<Team>>) -> Obj {
     let template = &rules(w).TheThingFactory[m_template];
     let me = w.begin(Object { m_team, base: Thing { m_template, ..Default::default() }, ..Default::default() });
+    let more = w.add(ObjectMore::default(), me);
+    w[me].m_more = Some(more);
     for info in &template.m_behaviorModuleInfo {
         addBehavior(w, me, info.class, info.data);
     }
     w.the_mut::<GameLogic>().objects.push(me);
-    for module in w[me].m_behaviors.clone() {
+    for module in w[me].m_behaviors.clone().iter().copied() {
         let class = moduleClass(w, module);
         if class.update.is_some() {
             w.enterModule(module, class.phase.unwrap_or(world::PHASE_NORMAL), 0)
@@ -132,11 +134,12 @@ fn addBehavior(w: &mut Now, me: Obj, class: u16, data: u32) -> Idx<BehaviorModul
         constructor(w, module)
     }
     // getBody, getContain, getAIUpdateInterface ...: what it is one of
-    let (body, contain, ai) = (w.down(module), w.down(module), w.down(module));
+    let (body, contain, ai, stealth) = (w.down(module), w.down(module), w.down(module), module.down());
     let object = &mut w[me];
     object.m_body = body.or(object.m_body);
     object.m_contain = contain.or(object.m_contain);
     object.m_ai = ai.or(object.m_ai);
+    object.m_stealth = stealth.or(object.m_stealth);
     // Only of its own class: a train has no m_physics.
     object.m_physics = module.down().or(object.m_physics);
     module
@@ -175,13 +178,14 @@ pub fn update(w: &mut World) {
     for object in w.take_gone::<Object>() {
         let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
         w.leaveModules(object, &modules);
-        for module in &modules {
+        for module in modules.iter() {
             if let Some(destructor) = w.the::<ModuleClasses>().get(module.class()).destructor {
                 destructor(w, *module)
             }
         }
         weapons.into_iter().flatten().for_each(|weapon| w.give_back(weapon));
-        modules.into_iter().for_each(|module| w.give_back(module));
+        w[object].m_more.take().into_iter().for_each(|more| w.give_back(more));
+        modules.iter().for_each(|module| w.give_back(*module));
         w.end(object)
     }
     w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)));

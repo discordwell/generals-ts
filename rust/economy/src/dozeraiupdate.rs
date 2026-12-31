@@ -22,6 +22,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, saved_fields, xferVersion};
 
 const DOZER_NUM_TASKS: usize = DozerTask::DOZER_NUM_TASKS.0 as usize;
 const DOZER_NUM_DOCK_POINTS: usize = DozerDockPoint::DOZER_NUM_DOCK_POINTS.0 as usize;
@@ -46,11 +47,70 @@ fields! {
     }
 }
 
+saved_fields! {
+    DozerAIUpdate_DozerTaskInfo { m_targetObjectID m_taskOrderFrame }
+    DozerAIUpdate_DozerDockPointInfo { valid location }
+}
+/// Available primary Dozer states
+pub mod dozerPrimary {
+    /// dozer is idle
+    pub const IDLE: u32 = 0;
+    /// dozer is building a structure for the player
+    pub const BUILD: u32 = 1;
+    /// dozer is repairing something
+    pub const REPAIR: u32 = 2;
+    /// dozer is fortifying a civilian building, making it stronger
+    pub const FORTIFY: u32 = 3;
+    /// dozer has nothing else to do so it will return a command center
+    pub const GO_HOME: u32 = 4;
+}
+fields! {
+    /// The states of the C++'s DozerPrimaryStateMachine have what stands here, and DozerActionState has a machine of its own.
+    #[derive(Clone)]
+    pub struct DozerPrimaryStateMachine : StateMachine, state {
+        m_idle: DozerPrimaryIdleState, state;
+        /// DozerActionStateMachine. The original saves only its task, so after loading it begins from the start.
+        m_actionMachine: StateMachine, state;
+        /// DozerActionPickActionPosState's: counter for successive unsuccessful attempts to pick and move to an action position
+        m_failedAttempts: i32, state;
+        /// DozerActionDoActionState's: frame we entered this state on
+        m_enterFrame: u32, state;
+    }
+}
+fields! {
+    #[derive(Clone)]
+    pub struct DozerPrimaryIdleState, version 1 {
+        /// when this is more than our idle too long time we try to do something about it
+        m_idleTooLongTimestamp: u32, save;
+        /// Remember what list we were added to.
+        m_idlePlayerNumber: i32, save;
+        m_isMarkedAsIdle: bool, save;
+    }
+}
+impl Snapshot for DozerPrimaryStateMachine {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        let idle = &mut self.m_idle;
+        self.base.xferWith(xfer, |state, xfer| match state {
+            dozerPrimary::IDLE => Snapshot::xfer(idle, xfer),
+            dozerPrimary::BUILD | dozerPrimary::REPAIR | dozerPrimary::FORTIFY => {
+                // Each has the task that it was made for, and so has its machine.
+                let mut task = state as i32 - 1;
+                xferVersion(xfer, 1)?;
+                task.xfer(xfer)?;
+                xferVersion(xfer, 1)?;
+                task.xfer(xfer)
+            }
+            dozerPrimary::GO_HOME => Ok(()),
+            _ => Err(xfer::Error("a state that this machine does not have")),
+        })
+    }
+}
 fields! {
     #[derive(Clone)]
     pub struct DozerAIUpdate : AIUpdateInterface, state {
         /// the custom state machine for Dozer behavior
-        m_dozerMachine: StateMachine, state;
+        m_dozerMachine: DozerPrimaryStateMachine, state;
         /// current task the dozer is attending to (if any)
         m_currentTask: DozerTask, state;
         /// for building and actually docking for the build
@@ -64,14 +124,29 @@ fields! {
         m_dockPoint: [[DozerAIUpdate_DozerDockPointInfo; DOZER_NUM_DOCK_POINTS]; DOZER_NUM_TASKS], state;
     }
 }
+impl Snapshot for DozerAIUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        xfer::fixed::<i32, _, _>(&mut self.m_task, xfer)?;
+        Snapshot::xfer(&mut self.m_dozerMachine, xfer)?;
+        self.m_currentTask.xfer(xfer)?;
+        let mut dockPoints = DozerDockPoint::DOZER_NUM_DOCK_POINTS.0;
+        dockPoints.xfer(xfer)?;
+        if dockPoints != DozerDockPoint::DOZER_NUM_DOCK_POINTS.0 {
+            return Err(xfer::Error("SC_INVALID_DATA"));
+        }
+        self.m_dockPoint.as_flattened_mut().iter_mut().try_for_each(|point| point.xfer(xfer))?;
+        self.m_buildSubTask.xfer(xfer)
+    }
+}
 class!(DozerAIUpdate = classes::DOZER_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
-// XFER 1
 
 impl DozerAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|_, _| notYet("DozerAIUpdate.DozerAIUpdate")),
         update: Some(|_, _| later("DozerAIUpdate.update")),
         onDelete: Some(|_, _| notYet("DozerAIUpdate.onDelete")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

@@ -21,6 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -45,6 +46,30 @@ fields! {
         /// The team of the victim at the BEGINNING of the attack. If it changes, we may need to stop the attack.
         m_victimInitialTeam: Option<Idx<Team>>, state;
         m_isForceAttacking: bool, state;
+        /// What the states of its machine remember: TurretAIIdleState, TurretAIIdleScanState and TurretAIHoldTurretState
+        m_nextIdleScan: u32, state;
+        m_desiredAngle: Real, state;
+        m_timestamp: u32, state;
     }
 }
 class!(TurretAI = classes::TURRET_AI, private);
+impl Snapshot for TurretAI {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 2)?;
+        // Of its machine only the version: after loading a turret begins with its first state.
+        xferVersion(xfer, 1)?;
+        self.m_angle.xfer(xfer)?;
+        self.m_pitch.xfer(xfer)?;
+        self.m_enableSweepUntil.xfer(xfer)?;
+        self.m_target.xfer(xfer)?;
+        self.m_continuousFireExpirationFrame.xfer(xfer)?;
+        self.m_playRotSound.xfer(xfer)?;
+        self.m_playPitchSound.xfer(xfer)?;
+        self.m_positiveSweep.xfer(xfer)?;
+        self.m_didFire.xfer(xfer)?;
+        self.m_enabled.xfer(xfer)?;
+        self.m_firesWhileTurning.xfer(xfer)?;
+        self.m_targetWasSetByIdleMood.xfer(xfer)?;
+        if version >= 2 { self.m_sleepUntil.xfer(xfer) } else { Ok(()) }
+    }
+}

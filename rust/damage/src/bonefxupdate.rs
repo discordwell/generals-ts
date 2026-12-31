@@ -22,6 +22,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 const BODYDAMAGETYPE_COUNT: usize = BodyDamageType::BODYDAMAGETYPE_COUNT.0 as usize;
 
@@ -42,13 +43,28 @@ fields! {
         m_PSBonePositions: [[Coord3D; BONE_FX_MAX_BONES as usize]; BODYDAMAGETYPE_COUNT], state;
     }
 }
+impl Snapshot for BoneFXUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1)?;
+        self.base.xfer(xfer)?;
+        xfer::counted::<u16, _>(&mut self.m_particleSystemIDs, xfer)?;
+        xfer::pieces(&mut self.m_nextFXFrame, xfer)?;
+        xfer::pieces(&mut self.m_nextOCLFrame, xfer)?;
+        xfer::pieces(&mut self.m_nextParticleSystemFrame, xfer)?;
+        xfer::pieceOf(self.m_FXBonePositions.as_flattened_mut(), xfer)?;
+        xfer::pieceOf(self.m_OCLBonePositions.as_flattened_mut(), xfer)?;
+        xfer::pieceOf(self.m_PSBonePositions.as_flattened_mut(), xfer)?;
+        self.m_curBodyState.xfer(xfer)?;
+        self.m_bonesResolved.xfer(xfer)?;
+        self.m_active.xfer(xfer)
+    }
+}
 class!(BoneFXUpdate = classes::BONE_FX_UPDATE, private, is UpdateModule BehaviorModule);
-// XFER 1
 
 impl BoneFXUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         update: Some(|_, _| later("BoneFXUpdate.update")),
         onObjectCreated: Some(|_, _| notYet("BoneFXUpdate.onObjectCreated")),
-        ..ModuleClass::unsaved::<Self>()
+        ..ModuleClass::of::<Self>()
     };
 }

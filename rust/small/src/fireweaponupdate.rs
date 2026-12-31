@@ -20,12 +20,23 @@
 
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
     pub struct FireWeaponUpdate : UpdateModule, state {
         m_weapon: Option<Idx<Weapon>>, state;
         m_initialDelayFrame: u32, state;
+        /// Its weapons themselves, only while it is saved or loaded
+        m_rows: Vec<Option<Weapon>>, derived;
+    }
+}
+impl Snapshot for FireWeaponUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersion(xfer, 2)?;
+        self.base.xfer(xfer)?;
+        self.m_rows.iter_mut().flatten().try_for_each(|weapon| weapon.xfer(xfer))?;
+        if version >= 2 { self.m_initialDelayFrame.xfer(xfer) } else { Ok(()) }
     }
 }
 class!(FireWeaponUpdate = classes::FIRE_WEAPON_UPDATE, private, is UpdateModule BehaviorModule);
@@ -34,6 +45,22 @@ impl FireWeaponUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|_, _| notYet("FireWeaponUpdate.FireWeaponUpdate")),
         update: Some(|_, _| later("FireWeaponUpdate.update")),
-        ..ModuleClass::unsaved::<Self>()
+        rows: Some(|w, this, isIn| {
+            let this = own::<Self>(this);
+            let mut rows = std::mem::take(&mut w[this].m_rows);
+            let weapons = w[this].weapons().map(|at| *at);
+            weaponRows(w, &weapons, &mut rows, isIn);
+            w[this].m_rows = rows
+        }),
+        destructor: Some(|w, this| {
+            for weapon in w[own::<Self>(this)].weapons().map(Option::take).into_iter().flatten() {
+                w.give_back(weapon)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
     };
+    /// Those that belong to it, in the order of the file
+    fn weapons(&mut self) -> [&mut Option<Idx<Weapon>>; 1] {
+        [&mut self.m_weapon]
+    }
 }

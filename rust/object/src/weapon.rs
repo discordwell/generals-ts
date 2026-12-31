@@ -47,3 +47,16 @@ fields! {
     }
 }
 class!(Weapon = classes::WEAPON, shared);
+
+/// For a module that has weapons of its own beside those of its object: the rows of `weapons` into `rows` before it is saved or loaded, and back. One that the file has and the module has not is lost.
+pub fn weaponRows(w: &mut Now, weapons: &[Option<Idx<Weapon>>], rows: &mut Vec<Option<Weapon>>, isIn: bool) {
+    if isIn {
+        *rows = weapons.iter().map(|at| at.map(|at| std::mem::take(&mut w[at]))).collect();
+        return;
+    }
+    for (at, row) in weapons.iter().zip(rows.drain(..)) {
+        if let (Some(at), Some(row)) = (*at, row) {
+            w[at] = row
+        }
+    }
+}
