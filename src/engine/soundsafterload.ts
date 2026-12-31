@@ -17,7 +17,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Written after what the constructors, onEnter and setStatus of these modules do, and after TheSuperHackers' ParticleUplinkCannonUpdate::loadPostProcess.
+// Written anew after what the constructors, onEnter and setStatus of these modules do, and after TheSuperHackers' ParticleUplinkCannonUpdate::loadPostProcess.
 //
 // A saved game knows that a wood burns and that a helicopter falls, but not that this is heard: each of these sounds begins with the event, and the game that is loaded stands behind it.
 
