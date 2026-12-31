@@ -19,11 +19,13 @@
 // Translated to TypeScript and changed: Win32GameEngine.h and Win32GameEngine.cpp, and W3DGameLogic.h.
 
 import {
-  type ArchiveFileSystem, AudioAffect, type AudioManager, FunctionLexicon, G, type GameClient, GameEngine, GameLogic, GetMessage, HeadlessGameClient, type LocalFileSystem, type ModuleFactory, NullAudioManager,
-  type ParticleSystemManager, ParticleSystemManagerDummy, type Radar, RadarDummy, ThingFactory, W3DModuleFactory, W3DTerrainLogic, Win32BIGFileSystem, Win32LocalFileSystem, WinMainFile, WndProc,
+  type ArchiveFileSystem, AudioAffect, type AudioManager, D3D8, type FunctionLexicon, G, type GameClient, GameEngine, GameLogic, GetMessage, type GhostObjectManager, HeadlessGameClient, type LocalFileSystem,
+  MilesAudioManager, type ModuleFactory, NullAudioManager, ParticleSystemManagerDummy, RadarDummy, type ParticleSystemManager, type Radar, ThingFactory, W3DFunctionLexicon, W3DGameClient, W3DGhostObjectManager, W3DModuleFactory,
+  W3DParticleSystemManager, W3DRadar, W3DTerrainLogic, Win32BIGFileSystem, Win32LocalFileSystem, WinMainFile, WndProc,
 } from './all.ts'
+import { MSS32 } from './mss.ts'
 
-/** The engine with a screen. As long as a part of it is not translated, the one for a game without a screen stands in its place. */
+/** The engine with a screen, a mouse and sound. */
 export class Win32GameEngine extends GameEngine {
   private m_wasIconic = false
 
@@ -68,16 +70,17 @@ export class Win32GameEngine extends GameEngine {
   override createLocalFileSystem(): LocalFileSystem { return new Win32LocalFileSystem() }
   override createArchiveFileSystem(): ArchiveFileSystem { return new Win32BIGFileSystem() }
   override createGameLogic(): GameLogic { return new W3DGameLogic() }
-  override createGameClient(): GameClient { return new HeadlessGameClient() }
+  override createGameClient(): GameClient { return D3D8.Direct3DCreate8 ? new W3DGameClient() : new HeadlessGameClient() }
   override createModuleFactory(): ModuleFactory { return new W3DModuleFactory() }
   override createThingFactory(): ThingFactory { return new ThingFactory() }
-  override createFunctionLexicon(): FunctionLexicon { return new FunctionLexicon() }
-  override createRadar(): Radar { return new RadarDummy() }
+  override createFunctionLexicon(): FunctionLexicon { return new W3DFunctionLexicon() }
+  override createRadar(): Radar { return D3D8.Direct3DCreate8 ? new W3DRadar() : new RadarDummy() }
   override createWebBrowser(): unknown { return null }
-  override createParticleSystemManager(): ParticleSystemManager { return new ParticleSystemManagerDummy() }
-  override createAudioManager(): AudioManager { return new NullAudioManager() }
+  override createParticleSystemManager(): ParticleSystemManager { return D3D8.Direct3DCreate8 ? new W3DParticleSystemManager() : new ParticleSystemManagerDummy() }
+  override createAudioManager(): AudioManager { return MSS32.dll ? new MilesAudioManager() : new NullAudioManager() }
 }
 
 export class W3DGameLogic extends GameLogic {
   override createTerrainLogic(): W3DTerrainLogic { return new W3DTerrainLogic() }
+  override createGhostObjectManager(): GhostObjectManager { return D3D8.Direct3DCreate8 ? new W3DGhostObjectManager() : super.createGhostObjectManager() }
 }
