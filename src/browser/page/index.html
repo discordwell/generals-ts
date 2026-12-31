@@ -16,6 +16,7 @@
   #drop { padding: 1.6rem; border: 1px dashed #5b594b; border-radius: 4px; background: var(--plate) }
   #drop.over { border-color: var(--mark); background: #29261b }
   .buttons { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center }
+  .buttons + .buttons { margin-top: .8rem }
   button { font: inherit; font-weight: 600; padding: .55rem 1.3rem; border: 1px solid #5b594b; border-radius: 3px; background: transparent; color: var(--ink); cursor: pointer }
   button:hover { border-color: var(--ink) }
   button:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px }
@@ -37,6 +38,7 @@
   #stage { position: fixed; inset: 0; background: #000; display: grid; grid-template: 100% / 100%; place-items: center }
   canvas { display: block; width: 100%; height: 100%; object-fit: contain; outline: none }
   .fault { position: absolute; top: 0; right: 0; display: flex; align-items: baseline; gap: .8rem; padding: .4rem .7rem; background: #131310cc; color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums }
+  .links { display: flex; gap: .8rem }
   .fault button, button.link { padding: 0; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: .2em }
   .clock { position: absolute; top: 0; right: 0; padding: .3rem .7rem; background: #13131080; color: var(--ink); font-size: .8rem; font-variant-numeric: tabular-nums; pointer-events: none }
   .fault:not([hidden]) ~ .clock { display: none }
@@ -75,17 +77,22 @@
       <dl aria-live="polite">
         <dt>Zero Hour</dt><dd id="zeroHour">not chosen yet</dd>
         <dt>Generals</dt><dd id="generals">not chosen yet. It may lie inside or beside Zero Hour, or be chosen by itself</dd>
-        <dt>Saved games, recordings, maps</dt><dd id="ownLine">none here yet. Some from your disk can be chosen or dropped here too</dd>
+        <dt>Saved games, maps, medals</dt><dd id="ownLine">none here yet. Some from your disk can be chosen or dropped here too</dd>
       </dl>
       <div class="buttons">
         <button id="play" type="button" disabled>Play</button>
         <button id="full" type="button" disabled>Play in full screen</button>
+      </div>
+      <div class="buttons">
         <button id="first" type="button" disabled>Play Generals, the first game</button>
-        <button id="ownOpen" type="button">Saved games and maps</button>
+        <button id="firstFull" type="button" disabled>Generals in full screen</button>
+      </div>
+      <div class="buttons">
+        <button id="ownOpen" type="button">Saved games, maps, medals</button>
         <button id="choices" type="button">Settings</button>
       </div>
       <p id="note" role="status"></p>
-      <p id="nothingKept" hidden>This browser keeps no files for this page, as in a private window: saved games, recordings and options are gone when you close it. Save those to your disk that you want to have again: “Saved games and maps” does it, and brings them back.</p>
+      <p id="nothingKept" hidden>This browser keeps no files for this page, as in a private window: saved games, recordings, medals and options are gone when you close it. Save those to your disk that you want to have again: “Saved games, maps, medals” does it, and brings them back.</p>
       <p class="or">Something is wrong in the game? <b>F10</b> (on a Mac fn and F10), or the link in the corner while the game’s Escape menu is open, saves one file on your disk with which the game can be played again up to there. Nothing is sent anywhere. The file holds a picture and texts of the game, and a map of your own if you play on one:
         keep it, and do not publish it. <a href="%REPOSITORY%#when-something-is-wrong">How to report a fault without it</a></p>
     </div>
@@ -147,7 +154,7 @@
 </dialog>
 <dialog id="own" aria-labelledby="ownTitle">
   <form method="dialog">
-    <h2 id="ownTitle">Saved games, recordings and maps</h2>
+    <h2 id="ownTitle">Your saved games, maps and medals</h2>
     <p id="ownPromise"></p>
     <div id="ownList"></div>
     <p id="ownNote" role="status"></p>

@@ -32,7 +32,7 @@ function show(): boolean {
   const found = findGames(files)
   const games = { zeroHour: 'INIZH.big', generals: 'INI.big' } as const
   let isWhole = true
-  element<HTMLButtonElement>('first').disabled = !canDraw || found.generals === null || missingArchives('generals', found.generals).length > 0
+  for (const id of ['first', 'firstFull']) element<HTMLButtonElement>(id).disabled = !canDraw || found.generals === null || missingArchives('generals', found.generals).length > 0
   for (const game of ['zeroHour', 'generals'] as const) {
     const line = element(game)
     const missing = found[game] === null ? null : missingArchives(game, found[game])
@@ -124,6 +124,9 @@ element('choices').addEventListener('click', () => dialog.showModal())
 let applySettings = (): void => {}
 const chosen = bindSettings(dialog.querySelector('form')!, () => applySettings())
 
+const fillScreen = async (): Promise<void> => void (await element('stage').requestFullscreen({ navigationUI: 'hide' }).catch(console.warn))
+if (!document.fullscreenEnabled) for (const id of ['full', 'firstFull']) element(id).hidden = true // As on an iPhone.
+
 /** The original draws no smaller picture than 800 by 600. */
 function sizeOfPicture(): { width: number; height: number } {
   const { width, height } = element('stage').getBoundingClientRect()
@@ -163,11 +166,15 @@ function play(more: Partial<Start> = {}): void {
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
   const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), ...more, settings }
   let isMenuOpen = false
-  const change = document.createElement('button')
-  change.type = 'button'
-  change.textContent = 'Settings'
-  change.addEventListener('click', () => dialog.showModal())
-  const faults = watchFaults(link, worker, canvas, start, change, isOpen => {
+  const full = button('', () => {
+    canvas.focus()
+    void (document.fullscreenElement ? document.exitFullscreen() : fillScreen())
+  })
+  full.hidden = !document.fullscreenEnabled
+  const links = document.createElement('span')
+  links.className = 'links'
+  links.append(full, button('Settings', () => dialog.showModal()))
+  const faults = watchFaults(link, worker, canvas, start, links, isOpen => {
     isMenuOpen = isOpen
     applySettings()
   })
@@ -288,6 +295,7 @@ function play(more: Partial<Start> = {}): void {
   canvas.height = start.height
   input = attachInput(link, canvas)
   applySettings = () => {
+    full.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })
     input!.holdMouse(settings.holdMouse && !isMenuOpen)
   }
@@ -307,13 +315,14 @@ function play(more: Partial<Start> = {}): void {
 /** For tools: what they do not say is as in the original. */
 const playAsTold = (start: Partial<Start>): void => play({ ...start, settings: start.settings ?? {} })
 
-element('play').addEventListener('click', () => play())
-element('first').addEventListener('click', () => play({ isGenerals: true }))
-element('full').addEventListener('click', async () => {
-  element('stage').hidden = false
-  await element('stage').requestFullscreen({ navigationUI: 'hide' }).catch(console.warn)
-  play()
-})
+for (const isGenerals of [false, true]) {
+  element(isGenerals ? 'first' : 'play').addEventListener('click', () => play({ isGenerals }))
+  element(isGenerals ? 'firstFull' : 'full').addEventListener('click', async () => {
+    element('stage').hidden = false
+    await fillScreen()
+    play({ isGenerals })
+  })
+}
 
 /**
  * tools/page.ts can hand the games out of a folder of its machine. The player still presses Play, since a browser lets no page make a sound before the first click.

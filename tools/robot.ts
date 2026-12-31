@@ -1224,7 +1224,7 @@ class Robot {
       await this.press('SkirmishGameOptionsMenu.wnd:ButtonBack', 20)
       await this.press('MainMenu.wnd:ButtonOptions', 20)
       await this.checkTexts()
-      const size = await this.choose('OptionsMenu.wnd:ComboBoxResolution', round === 0 ? 1 : 0)
+      const size = await this.choose('OptionsMenu.wnd:ComboBoxResolution', round === 0 ? 2 : 1) // The first row is the size of the window.
       await this.press('OptionsMenu.wnd:ButtonAccept', 20)
       await this.wait(10, 1000)
       ;[width, height] = await this.ask(() => eyes.picture(), null)

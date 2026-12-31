@@ -1,4 +1,4 @@
-// The player's own files: saved games, recordings and maps. They lie in the browser's storage where the game looks for them (stored.ts), and from here they come to the disk and back.
+// The player's own files: saved games, recordings, maps, medals and options. They lie in the browser's storage where the game looks for them (stored.ts), and from here they come to the disk and back.
 
 import { readZip, writeZip } from '../../formats/zip.ts'
 import { linkTo } from '../link.ts'
@@ -10,9 +10,15 @@ const DOCUMENTS = 'C:\\Documents\\'
 const ZERO_HOUR = 'Command and Conquer Generals Zero Hour Data'
 const GENERALS = 'Command and Conquer Generals Data'
 
-export type Kind = 'Save' | 'Replays' | 'Maps'
+export type Kind = 'Save' | 'Replays' | 'Maps' | 'Record'
 
-/** A saved game, a recording, or a map with all that lies in its folder. */
+/** The files that a game has once, and what they hold: finished campaigns and the stars of the maps are among the medals. */
+const RECORD = { 'SkirmishStats.ini': 'medals and wins', 'Skirmish.ini': 'the setup of the last skirmish', 'Options.ini': 'options' } as const
+type RecordName = keyof typeof RECORD
+const recordName = (name: string): RecordName | undefined => (Object.keys(RECORD) as RecordName[]).find(own => own.toLowerCase() === name.toLowerCase())
+export const gameName = (isGenerals: boolean): string => (isGenerals ? 'Generals' : 'Zero Hour')
+
+/** A saved game, a recording, a map with all that lies in its folder, or the medals and options of a game. */
 export interface OwnFile {
   kind: Kind
   isGenerals: boolean
@@ -109,18 +115,22 @@ export async function ownFiles(): Promise<OwnFile[]> {
   for (const [path, file] of unkept) files.set(path, file)
   const all = new Map<string, OwnFile>()
   for (const [path, file] of files) {
-    const [data, kind, ...rest] = path.slice(DOCUMENTS.length).split('\\')
-    const isThing = kind === 'Maps' ? rest.length === 2 : rest.length === 1 && endingOf(rest[0]!) === { Save: '.sav', Replays: '.rep' }[kind!]
+    const [data, folder, ...rest] = path.slice(DOCUMENTS.length).split('\\')
+    const isRecord = rest.length === 0 && recordName(folder!) !== undefined
+    const isThing = isRecord || (folder === 'Maps' ? rest.length === 2 : rest.length === 1 && endingOf(rest[0]!) === { Save: '.sav', Replays: '.rep' }[folder!])
     if (!isThing) continue
+    const kind = isRecord ? 'Record' : (folder as Kind)
     const key = [data, kind, rest[0]].join('\\')
+    const written = new Date(file.lastModified)
     const thing = all.get(key)
     if (thing) {
       thing.parts.push({ path, file })
       thing.size += file.size
+      if (written > thing.time) thing.time = written
       continue
     }
-    const about = kind === 'Maps' ? null : await describe(file, endingOf(path))
-    all.set(key, { kind: kind as Kind, isGenerals: data === GENERALS, name: rest[0]!, title: about?.title ?? '', time: about?.time ?? new Date(file.lastModified), size: file.size, parts: [{ path, file }] })
+    const about = kind === 'Save' || kind === 'Replays' ? await describe(file, endingOf(path)) : null
+    all.set(key, { kind, isGenerals: data === GENERALS, name: rest[0] ?? '', title: about?.title ?? '', time: about?.time ?? written, size: file.size, parts: [{ path, file }] })
   }
   return [...all.values()].filter(({ kind, parts }) => kind !== 'Maps' || parts.some(({ path }) => endingOf(path) === '.map')).sort((a, b) => b.time.getTime() - a.time.getTime())
 }
@@ -149,8 +159,14 @@ const isSame = async (a: Blob, b: Blob): Promise<boolean> => {
 /** What the game may ask for beside a map. */
 const BESIDE = /^[^\\._][^\\]*\.(map|tga|ini|str|txt|wak)$/i
 
-/** Takes in what the player has chosen: saved games, recordings, maps, folders with them and ZIP archives. `words` say what came of it, also of what could not be taken, and nothing when there was none of them. */
-export async function takeIn(chosen: readonly GameFile[]): Promise<{ isTaken: boolean; words: string }> {
+/** Lines of a name and a value, as UserPreferences writes them. */
+const isRecordFile = async (file: Blob): Promise<boolean> => /^\s*[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
+
+/**
+ * Takes in what the player has chosen: saved games, recordings, maps, medals and options, folders with them and ZIP archives. `words` say what came of it, also of what could not be taken, and nothing when there was none
+ * of them. A game has its medals and options only once, so `mayReplace` asks the player before others take their place.
+ */
+export async function takeIn(chosen: readonly GameFile[], mayReplace: (question: string) => boolean): Promise<{ isTaken: boolean; words: string }> {
   const files: { path: string; source: Blob }[] = []
   const refused: string[] = []
   for (const { path, source } of chosen) {
@@ -172,7 +188,9 @@ export async function takeIn(chosen: readonly GameFile[]): Promise<{ isTaken: bo
     there.set(path.toLowerCase(), source)
     placed.push({ path, source })
   }
-  const counts = { Save: 0, Replays: 0, Maps: 0 }
+  const counts = { Save: 0, Replays: 0, Maps: 0, Record: 0 }
+  const records: { name: RecordName; isGenerals: boolean; path: string; source: Blob }[] = []
+  let isUnsure = false
   const folderOf = ({ path }: { path: string }): string => path.slice(0, path.lastIndexOf('/') + 1)
   for (const folder of new Set(files.map(folderOf))) {
     const inside = files.filter(file => folderOf(file) === folder)
@@ -184,7 +202,12 @@ export async function takeIn(chosen: readonly GameFile[]): Promise<{ isTaken: bo
     for (const [i, { source }] of inside.entries()) {
       const name = names[i]!
       const ending = endingOf(name)
-      if (ending === '.sav' || ending === '.rep') {
+      const record = recordName(name)
+      if (record) {
+        if (await isRecordFile(source)) records.push({ name: record, isGenerals, path: `${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\${record}`, source })
+        else refused.push(`${name} is damaged`)
+        isUnsure ||= !isGenerals && !folder.includes(`${ZERO_HOUR}/`)
+      } else if (ending === '.sav' || ending === '.rep') {
         const about = await describe(source, ending)
         if (about === null) {
           refused.push(`${name} is no ${ending === '.sav' ? 'saved game' : 'recording'} of this game, or damaged`)
@@ -208,18 +231,36 @@ export async function takeIn(chosen: readonly GameFile[]): Promise<{ isTaken: bo
       }
     }
   }
+  const takenRecords: string[] = []
+  for (const isGenerals of [false, true]) {
+    const chosen = records.filter(record => record.isGenerals === isGenerals)
+    if (chosen.length === 0) continue
+    const listOf = (records: typeof chosen): string => [...new Set(records.map(({ name }) => RECORD[name]))].join(', ')
+    const others: typeof chosen = []
+    for (const record of chosen) {
+      const before = there.get(record.path.toLowerCase())
+      if (before && !(await isSame(before, record.source))) others.push(record)
+    }
+    const isAllowed = others.length === 0 || mayReplace(`${gameName(isGenerals)} has others of these here already: ${listOf(others)}. Shall those from your disk take their place?`)
+    const taken = isAllowed ? chosen : chosen.filter(record => !others.includes(record))
+    for (const { path, source } of taken) place(path, source)
+    if (taken.length > 0) takenRecords.push(`${listOf(taken)} of ${gameName(isGenerals)}`)
+    if (!isAllowed) refused.push(`${listOf(others)} of ${gameName(isGenerals)}, which stay as they were here`)
+  }
   if (await openStorage() === null) for (const { path, source } of placed) hold(path, source)
   else if (placed.length > 0) await write(placed)
-  const taken = inWords(counts)
+  const taken = [inWords(counts), ...takenRecords].filter(Boolean).join('; ')
   const more = refused.length - NAMED
   const not = [...refused.slice(0, NAMED), ...(more > 0 ? [`and ${more} more`] : [])].join('; ')
-  return { isTaken: taken !== '', words: [taken && `Taken in: ${taken}.`, not && `Not taken: ${not}.`].filter(Boolean).join(' ') }
+  return { isTaken: taken !== '', words: [taken && `Taken in: ${taken}.`, not && `Not taken: ${not}.`, isUnsure && `If the medals and options belong to Generals, choose their folder: ${GENERALS}.`].filter(Boolean).join(' ') }
 }
 /** So many files that cannot be taken are named. */
 const NAMED = 3
 
-export const inWords = (counts: Record<Kind, number>): string =>
-  ([[counts.Save, 'saved game'], [counts.Replays, 'recording'], [counts.Maps, 'map']] as const).filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}${count > 1 ? 's' : ''}`).join(', ')
+export const inWords = (counts: Record<Kind, number>): string => {
+  const words = ([[counts.Save, 'saved game'], [counts.Replays, 'recording'], [counts.Maps, 'map']] as const).filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}${count > 1 ? 's' : ''}`)
+  return [...words, ...(counts.Record > 0 ? ['medals and options'] : [])].join(', ')
+}
 
 /** A worker does it, since only there every browser can write files. */
 function write(files: { path: string; source: Blob }[]): Promise<void> {
