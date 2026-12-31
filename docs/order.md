@@ -87,6 +87,7 @@ With rule 4 all of these are 0 on both sides.
 
 | Reference | EA | Value | When it is read without being set | Reaches the game? |
 |---|---|---|---|---|
+| ZH/GameLogic/Object/Locomotor.cpp:1279 | :1187 | `relAngle` in `moveTowardsPositionTreads` | the vehicle turns around a point that is not its centre and has its goal within 0.1 of that point | yes: with 0 it does not slow down for a turn |
 | ZH/GameLogic/Object/Update/StealthUpdate.cpp:614, 875 | :618, :875 | `stealthDelay`, `orderIdlesToAttack` | the rider decides about stealth and has no `StealthUpdate` | yes: when the vehicle may hide again |
 | ZH/GameLogic/Object/Behavior/ParkingPlaceBehavior.cpp:815 | :773 | `ppinfo.hangarInternal`, `hangarInternalOrient` | no parking place is free for a new aircraft | yes: its position |
 | ZH/GameLogic/Object/Update/AIUpdate/JetAIUpdate.cpp:875 | :873 | all of `ppinfo` | the airfield has given away the place of an aircraft that takes off | yes: its lift |
