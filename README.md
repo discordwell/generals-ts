@@ -11,14 +11,15 @@ This is a changed version of the program that Electronic Arts published, transla
 ## What it is
 
 The engine of Command & Conquer Generals and of its expansion Zero Hour (2003), from the C++ of 2025. It runs in a browser and plays both games from the files of your own copy: campaigns, Generals Challenge, skirmishes against the computer, saved games and recordings, with sound and films.
-Not here: games over a network or the internet, and the map editor.
+Not here: the map editor.
 
 This is the program only. No picture, sound, text or map of the game is in this repository, and none is accepted. Without a copy of the game there is nothing to play.
 
 ## Playing
 
-- **Folder.** Generals may lie inside the folder of Zero Hour or beside it, or be chosen by itself. The page only reads, and sends nothing anywhere.
+- **Folder.** Generals may lie inside the folder of Zero Hour or beside it, or be chosen by itself. The page only reads, and sends none of the files anywhere.
 - **Browsers.** From 2024 or later. Safari should work from macOS 14 and iOS 17 on, before that it has no WebGL 2 in a worker. Only the WebKit of Playwright on a Mac has been tried, not Safari itself.
+- **Against others.** On a relay: MULTIPLAYER, NETWORK, and give the link away. `pnpm start` has rooms for windows on the same machine, and [docs/relay.md](docs/relay.md) says how to run a relay for everybody. Orders, names and chat go through it, and a map of the host's own.
 - **Mods.** Put the `.big` files of the mod into the folder of Zero Hour beside the game's own, and load the page anew. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.
 - **Saves.** The browser keeps saved games, recordings, medals and options, for this page alone. A private window forgets them when it closes, and Safari after seven days on which you use it but not this page. "Saves" on the start page copies them to your disk and adds them again, and maps of your own too. Maps for one player then stand under Custom Mission.
 - **Settings.** What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again. While you play, the settings are in the corner as long as the game's Escape menu is open.
