@@ -15,6 +15,7 @@
 //   --browser NAME    chromium, firefox or webkit. Firefox has no WebGL without a screen: xvfb-run -a node tools/play.ts ... --browser firefox
 //   --fast            as fast as it goes
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
+//   --card            Chromium with the graphics card of this machine, still without a window and never the player's own browser: for whoever measures. Without a real card it refuses
 //   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
 //   --draw new        with ?draw=new behind the address of the page: a worker of its own draws (src/browser/page/picture.ts)
 //   --enhance 213     with ?enhance=213 there: what of the better graphics is on (src/rust/enhance.ts), with --draw new
@@ -28,7 +29,8 @@
 //   shot NAME         saves the picture as NAME.png
 //   both NAME         with --draw new: the same moment as in the original and, on the right, with the better graphics that --enhance says, or with all there are
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
-//   pace SECONDS      how fast the game goes meanwhile, and how many pictures it shows
+//   fight             the camera to where the most units of two enemies are near each other
+//   pace SECONDS      how fast the game goes meanwhile, how many pictures it shows and how many units are on them. pace SECONDS fight: the camera stays in the thick of it, wherever the fight goes
 //   profile SECONDS   which functions of the worker take the most time, and play.cpuprofile for Chrome's developer tools
 //   click X,Y         also rclick, dclick, move, drag X,Y,X,Y, rdrag, wheel X,Y,STEPS
 //   windows           the windows that can be seen, with their places and texts
@@ -42,6 +44,10 @@
 //   screen CODE       with --draw new: in the worker that draws, where player and times are those of page/picture.ts
 //   there CODE        with --draw new, in the worker that draws, where player is what plays the tapes
 //
+// How large battles go on a machine with a graphics card, 1,000 and 1,500 a side, seen from the thick of them:
+//
+//   for n in 1000 1500; do node tools/play.ts FOLDER --card --draw new --large --map "Tournament Desert" --settings best --pictures 60 --size 1440x900 "armies $n" 'wait 200' 'pace 20 fight' times "shot $n"; done
+//
 // Other tools take openGame() from here.
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -54,7 +60,7 @@ import { enhanceFrom, MOST } from '../src/rust/enhance.ts'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
-import { middleOfMap, placeArmies } from './armies.ts'
+import { lookAtFight, middleOfMap, placeArmies, unitsInSight } from './armies.ts'
 import { kindsOf, lookAtMany, type Many, orderMany, placeMany } from './many.ts'
 import { serve } from './page.ts'
 
@@ -67,6 +73,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   /** Points of the screen in one pixel of the page. */
   ratio?: number
   browser?: 'chromium' | 'firefox' | 'webkit'
+  /** Chromium alone: the graphics card of this machine draws. */
+  hasCard?: boolean
   /** Chromium alone: more pictures than the screen shows. With `fast` the game then goes as fast as the machine. */
   isUnlimited?: boolean
   /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
@@ -86,6 +94,9 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
 }
+
+/** By which way Chromium comes to the card, by the name of the system. */
+const CARD_WAYS: { [platform: string]: string[] } = { darwin: ['--use-angle=metal'], win32: ['--use-angle=d3d11'], linux: ['--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'] }
 
 /** What Chrome's debugger writes down: every 200 microseconds the function that runs. */
 export interface Profile {
@@ -199,7 +210,10 @@ function describeTimes(): string {
   ].join('\n')
 }
 
-async function describePace(seconds: number): Promise<string> {
+/** What the step pace needs in the worker beside the engine. */
+declare const fight: { look: typeof lookAtFight; seen: typeof unitsInSight }
+
+async function describePace({ seconds, isInFight }: { seconds: number; isInFight: boolean }): Promise<string> {
   const logic = Engine.G.TheGameLogic!, display = Engine.G.TheDisplay!
   const { DRAW, drawBetween } = display, frame = logic.getFrame(), begun = performance.now(), gaps: number[] = []
   let last = begun
@@ -210,12 +224,19 @@ async function describePace(seconds: number): Promise<string> {
     last = now
   }
   Object.assign(display, { DRAW: seen(DRAW), drawBetween: seen(drawBetween) })
-  await new Promise(done => setTimeout(done, seconds * 1000))
+  const units: number[][] = [], end = begun + seconds * 1000
+  for (let left = seconds * 1000; left > 0; left = end - performance.now()) {
+    if (isInFight) fight.look(Engine)
+    units.push(fight.seen(Engine))
+    await new Promise(done => setTimeout(done, Math.min(left, 1000)))
+  }
   Object.assign(display, { DRAW, drawBetween })
   const span = (performance.now() - begun) / 1000
   gaps.sort((a, b) => a - b)
+  const sums = units.map(counts => counts.reduce((sum, count) => sum + count, 0)).sort((a, b) => a - b)
   const gap = (part: number): string => (gaps[Math.min(gaps.length - 1, Math.floor(part * gaps.length))] ?? NaN).toFixed(0)
-  return `speed of the game ${((logic.getFrame() - frame) / span / 0.3).toFixed(0)} %, ${(gaps.length / span).toFixed(1)} pictures a second, ${gap(0.5)} ms from one to the next, ${gap(0.95)} for 95 of 100, ${gap(1)} at most`
+  return `speed of the game ${((logic.getFrame() - frame) / span / 0.3).toFixed(0)} %, ${(gaps.length / span).toFixed(1)} pictures a second, ${gap(0.5)} ms from one to the next, ${gap(0.95)} for 95 of 100, ${gap(1)} at most
+units in sight: ${sums[Math.floor(sums.length / 2)]} in the middle, ${sums[0]} to ${sums.at(-1)}; of each player at first ${units[0]!.join(' and ')}, at last ${units.at(-1)!.join(' and ')}`
 }
 
 /** With --draw new, in the worker that draws: what comes onto the screen. The engine's worker hands over one tape for each frame of the logic, and counts those. */
@@ -264,15 +285,17 @@ export async function drawBeside(numbers: number[]): Promise<string> {
   return btoa(text)
 }
 
-export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, draw, enhance, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, isUnlimited = false, isByHand = false, link, draw, enhance, maps, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''
   if (draw) address.searchParams.set('draw', draw)
   if (enhance) address.searchParams.set('enhance', enhance)
+  if (hasCard && browser !== 'chromium') throw new Error('Only Chromium is known to take the graphics card without a window.')
   const launched = await { chromium, firefox, webkit }[browser].launch({
-    chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
+    // Without `channel` it is a smaller Chromium, which never asks for a card.
+    chromium: { ...(hasCard && { channel: 'chromium' }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},
@@ -281,6 +304,18 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
   const page = await context.newPage()
   page.on('console', message => onMessage(message.text()))
   page.on('pageerror', error => onMessage(String(error)))
+  if (hasCard) {
+    const card = await page.evaluate(() => {
+      const gl = document.createElement('canvas').getContext('webgl2'), named = gl?.getExtension('WEBGL_debug_renderer_info')
+      return named ? String(gl!.getParameter(named.UNMASKED_RENDERER_WEBGL)) : 'none'
+    })
+    if (/^none$|swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) {
+      await launched.close()
+      server?.close()
+      throw new Error(`Chromium finds no graphics card on this machine, and what is measured here says nothing of one. What draws: ${card}`)
+    }
+    onMessage(`graphics card: ${card}`)
+  }
   const begun = page.waitForEvent('worker')
   const start: Partial<Start> & { line?: string } = { ...more, width, height }
   if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}${ticket}`)
@@ -406,8 +441,11 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
       console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)
       return void (screen && console.log(await screen.evaluate(describeScreen, 0)))
     }
+    case 'fight': return void (await game.evaluate<boolean>(`(${lookAtFight})(Engine)`) || console.log('no two enemies are near each other'))
     case 'pace': {
-      const [ours, seen] = await Promise.all([game.ask(describePace, x), screen?.evaluate(describeScreen, x)])
+      const [seconds, isInFight] = [parseFloat(rest!), rest!.endsWith('fight')]
+      await game.evaluate(`void (globalThis.fight = { look: ${lookAtFight}, seen: ${unitsInSight} })`)
+      const [ours, seen] = await Promise.all([game.ask(describePace, { seconds, isInFight }), screen?.evaluate(describeScreen, seconds)])
       return console.log(seen ? `${ours.replace('pictures', 'tapes')}\n${seen}` : ours)
     }
     case 'armies':
@@ -479,6 +517,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       large: { type: 'boolean', default: false },
       pro: { type: 'string', default: '' },
       fast: { type: 'boolean', default: false },
+      card: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
       draw: { type: 'string' },
       enhance: { type: 'string' },
@@ -495,7 +534,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, isCardIdle: values['idle-card'], draw: values.draw, enhance: values.enhance, pictures: Number(values.pictures),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, hasCard: values.card, isCardIdle: values['idle-card'], draw: values.draw, enhance: values.enhance, pictures: Number(values.pictures),
     ...(values.maps && { maps: values.maps }), settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
