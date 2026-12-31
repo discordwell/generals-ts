@@ -26,7 +26,7 @@ import {
   GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType, InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES, InGameUI_MouseMode, InGameUI_SelectionRules,
   INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAX_PLAYER_COUNT, MAX_SUBTITLE_LINES,
   type MobMemberSlavedUpdate, Mouse_MouseCursor, NAMEKEY, type Object, ObjectID, ObjectShroudStatus, ObjectStatusTypes, type Player, RadiusCursorType, RadiusDecal,
-  RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL,
+  RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, ResetInGameChat, RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL,
   type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable, type ThingTemplate, TimeOfDay,
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS, sizeOfPart,
@@ -783,6 +783,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     G.TheControlBar!.reset()
 
     G.TheTacticalView!.setDefaultView(0, 0, 1)
+
+    ResetInGameChat()
 
     // stop any movie currently playing
     this.stopMovie()

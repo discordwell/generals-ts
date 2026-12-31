@@ -45,9 +45,9 @@ const notice = (source: string): string => `/* generals-ts: a changed version of
 const html = (script = 'page.js'): string => readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%SOURCE%', origin().source).replace('src="page.js"', `src="${script}"`)
 
 const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }
-const settings = (isDevelopment: boolean, worker = 'worker.js', { commit, source } = origin()): BuildOptions => ({
+const settings = (isDevelopment: boolean, hasRelay: boolean, worker = 'worker.js', { commit, source } = origin()): BuildOptions => ({
   entryPoints: ENTRIES, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(worker) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(worker) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The whole file, or the part of it that the request asks for. */
@@ -75,7 +75,7 @@ export async function serve(port: number, games: string | null = null): Promise<
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (/^[a-z0-9]*$/.test(path)) {
-      const { outputFiles } = await build({ ...settings(true), write: false, outdir: root, sourcemap: 'inline' })
+      const { outputFiles } = await build({ ...settings(true, true), write: false, outdir: root, sourcemap: 'inline' })
       made = new Map(outputFiles!.map(file => [file.path.slice(root.length), file.contents]))
       return send('text/html', html())
     }
@@ -91,12 +91,12 @@ export async function serve(port: number, games: string | null = null): Promise<
   return { address: `http://localhost:${(server.address() as AddressInfo).port}/`, server }
 }
 
-/** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. */
-export async function writeDist(dist = join(root, 'dist')): Promise<void> {
+/** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. With a relay beside it the page can play against others. */
+export async function writeDist(dist = join(root, 'dist'), hasRelay = false): Promise<void> {
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
   const write = async (name: keyof typeof ENTRIES, worker?: string): Promise<string> => {
-    const { metafile } = await build({ ...settings(false, worker), entryPoints: { [name]: ENTRIES[name] }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
+    const { metafile } = await build({ ...settings(false, hasRelay, worker), entryPoints: { [name]: ENTRIES[name] }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
     return basename(Object.keys(metafile!.outputs).find(path => metafile!.outputs[path]!.entryPoint)!)
   }
   writeFileSync(join(dist, 'index.html'), html(await write('page', await write('worker'))))

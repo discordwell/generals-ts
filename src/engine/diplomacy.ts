@@ -137,6 +137,8 @@ export function ShowDiplomacy(immediate = true): void {
 
   if (G.TheInGameUI!.isQuitMenuVisible()) return
 
+  if (G.TheDisconnectMenu?.isScreenVisible()) return
+
   if (file.theWindow) {
     file.theWindow.winHide(false)
     file.theWindow.winEnable(true)
@@ -309,15 +311,17 @@ export function PopulateInGameDiplomacyPopup(): void {
     const slot = TheGameInfo.getConstSlot(slotNum)
     if (slot && slot.isOccupied()) {
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slotNum}`))!
+      // Note - for skirmish, TheNetwork == NULL.  jba.
+      const isInGame = slot.isAI() || !G.TheNetwork || G.TheNetwork.isPlayerConnected(slotNum)
       const isAlive = !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(player)
       const isObserver = player.isPlayerObserver()
 
-      if (slot.isHuman() && TheGameInfo.getLocalSlotNum() !== slotNum) {
+      if (slot.isHuman() && TheGameInfo.getLocalSlotNum() !== slotNum && isInGame) {
         // show mute button
         buttonMute[rowNum]?.winHide(slot.isMuted())
         buttonUnMute[rowNum]?.winHide(!slot.isMuted())
       } else {
-        // can't mute self or AI players
+        // can't mute self, AI players, or MIA humans
         buttonMute[rowNum]?.winHide(true)
         buttonUnMute[rowNum]?.winHide(true)
       }
@@ -327,6 +331,8 @@ export function PopulateInGameDiplomacyPopup(): void {
       const aliveColor = GameMakeColor(0, 255, 0, 255)
       const deadColor = GameMakeColor(255, 0, 0, 255)
       const observerInGameColor = GameMakeColor(255, 255, 255, 255)
+      const goneColor = GameMakeColor(196, 0, 0, 255)
+      const observerGoneColor = GameMakeColor(196, 196, 196, 255)
 
       const textPlayer = staticTextPlayer[rowNum]
       if (textPlayer) {
@@ -348,7 +354,10 @@ export function PopulateInGameDiplomacyPopup(): void {
       const textStatus = staticTextStatus[rowNum]
       if (textStatus) {
         textStatus.winHide(false)
-        if (isAlive) {
+        if (!isInGame) {
+          textStatus.winSetEnabledTextColors(isObserver ? observerGoneColor : goneColor, backColor)
+          GadgetStaticTextSetText(textStatus, TheGameText.fetch(isObserver ? 'GUI:PlayerObserverGone' : 'GUI:PlayerGone'))
+        } else if (isAlive) {
           textStatus.winSetEnabledTextColors(aliveColor, backColor)
           GadgetStaticTextSetText(textStatus, TheGameText.fetch('GUI:PlayerAlive'))
         } else if (isObserver) {

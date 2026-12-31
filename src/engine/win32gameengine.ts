@@ -35,6 +35,8 @@ export class Win32GameEngine extends GameEngine {
    * The C++ waits in here while the window is put away. A worker cannot, so whoever calls this asks isIconic() first and comes again when the window is back.
    */
   override update(): void {
+    G.TheLAN?.update()
+
     // call the engine normal update
     super.update()
 

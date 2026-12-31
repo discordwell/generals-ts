@@ -28,7 +28,7 @@ const CONNECTIONS = 6000
 
 async function writeCompressed(): Promise<void> {
   const { writeDist } = await import('../page.ts')
-  await writeDist(dist)
+  await writeDist(dist, true)
   await Promise.all(readdirSync(dist).filter(name => /\.(js|md)$/.test(name)).map(async name => {
     const content = readFileSync(join(dist, name))
     writeFileSync(join(dist, `${name}.br`), await promisify(brotliCompress)(content, { params: { [constants.BROTLI_PARAM_SIZE_HINT]: content.length } }))

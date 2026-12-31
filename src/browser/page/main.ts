@@ -12,6 +12,7 @@ import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, ty
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { type Remembered, rememberFolders, rememberedFolders } from './remember.ts'
+import { codeOfLink, isLinkToGenerals, openRooms, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
@@ -36,9 +37,14 @@ let last: (Remembered & { reading: Promise<void> | null }) | null = null
 let canDraw = true
 
 function show(): void {
-  const offers = last?.offers ?? playable(games)
+  const all = last?.offers ?? playable(games)
+  // Who opens the link of a room plays the game of that room.
+  const isInvited = codeOfLink() !== ''
+  const offers = isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all
   element('play').hidden = !offers.includes('zeroHour')
   element('first').hidden = !offers.includes('generals')
+  element('play').textContent = isInvited ? 'Join' : 'Play Zero Hour'
+  element('first').textContent = isInvited ? 'Join' : 'Play Generals'
   const isReady = offers.length > 0
   element('games').hidden = element('row').hidden = !isReady
   element('choose').hidden = isReady
@@ -187,7 +193,7 @@ async function begin(isGenerals: boolean): Promise<void> {
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
   await reading
-  if (playable(games).includes(isGenerals ? 'generals' : 'zeroHour')) play({ isGenerals })
+  if (playable(games).includes(isGenerals ? 'generals' : 'zeroHour')) play({ isGenerals, rooms: await openRooms() })
   else toStage(false)
 }
 
@@ -219,6 +225,7 @@ function play(more: Partial<Start> = {}): void {
     applySettings()
   })
   const rules = watchRules(link, canvas)
+  const room = watchRoom(link, canvas, start.isGenerals ?? false)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null
@@ -235,6 +242,8 @@ function play(more: Partial<Start> = {}): void {
     prepared = prepare()
     miles.close()
     toStage(false)
+    room.end()
+    show()
     faults.end(error, say)
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
   }

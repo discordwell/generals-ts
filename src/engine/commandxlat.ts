@@ -23,8 +23,8 @@
 import {
   AbleToAttackType, type AudioEventRTS, COMMAND_OPTION_NEED_OBJECT_TARGET, CanAttackResult, CellShroudStatus, type CommandButton, CommandOption, CommandSourceType,
   CommandTranslator_CommandEvaluateType, Coord3D, DamageType, type Drawable, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type,
-  GuardMode, ICoord2D, INVALID_ANGLE, InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object,
-  ObjectID, ObjectStatusTypes, RecorderModeType, Relationship, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleQuitMenu, WeaponSlotType, getPickTypesForContext, RTS,
+  GuardMode, ICoord2D, INVALID_ANGLE, InGameChatType, InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object,
+  ObjectID, ObjectStatusTypes, RecorderModeType, Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType, getPickTypesForContext, RTS,
 } from './all.ts'
 
 const { DO_COMMAND, DO_HINT, EVALUATE_ONLY } = CommandTranslator_CommandEvaluateType
@@ -1689,7 +1689,12 @@ export class CommandTranslator extends GameMessageTranslator {
 
       case GameMessage_Type.MSG_META_CHAT_ALLIES:
       case GameMessage_Type.MSG_META_CHAT_EVERYONE:
-        // The chat of a game over a network, which is not here.
+        if (TheGameLogic.isInMultiplayerGame() && !TheGameLogic.isInReplayGame()) {
+          if (G.ThePlayerList!.getLocalPlayer()?.isPlayerActive() || !TheGlobalData.m_netMinPlayers) {
+            ToggleInGameChat()
+            SetInGameChatType(msg.getType() === GameMessage_Type.MSG_META_CHAT_ALLIES ? InGameChatType.INGAME_CHAT_ALLIES : InGameChatType.INGAME_CHAT_EVERYONE)
+          }
+        }
         disp = GameMessageDisposition.DESTROY_MESSAGE
         break
 

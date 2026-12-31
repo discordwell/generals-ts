@@ -25,7 +25,7 @@ import {
   ControlBarPopupDescriptionUpdateFunc, ControlBarSchemeManager, ControlBarStages, Coord3D, DOUBLE_TO_INT, type Drawable, DrawableID, DrawableStatus, type FieldParse, format, G,
   GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound, GadgetButtonSetBorder, GadgetButtonSetData, GadgetButtonSetDisabledImage,
   GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage, GadgetButtonSetText, type GadgetGameMessage, GadgetProgressBarSetProgress,
-  GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN, GameMakeColor, type GameWindow, GUICommandType, ICoord2D, type Image, INI,
+  GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN, GameMakeColor, type GameWindow, GUICommandType, ICoord2D, type Image, IsInGameChatActive, INI,
   INILoadType, KindOfType, LOGICFRAMES_PER_SECOND, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3,
   MAX_PURCHASE_SCIENCE_RANK_8, MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, type Object, ObjectID, ObjectStatusTypes,
   Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType,
@@ -1551,7 +1551,7 @@ export class ControlBar extends SubsystemInterface {
     // save a pointer for the currently selected drawable
     this.m_currentSelectedDrawable = draw
 
-    if (G.TheGameLogic && !G.TheGameLogic.isInShellGame()) G.TheWindowManager!.winSetFocus(null)
+    if (!IsInGameChatActive() && G.TheGameLogic && !G.TheGameLogic.isInShellGame()) G.TheWindowManager!.winSetFocus(null)
 
     // hide/un-hide the appropriate windows for the context
     switch (context) {

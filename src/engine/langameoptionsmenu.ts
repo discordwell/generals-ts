@@ -1,0 +1,634 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// Translated to TypeScript and changed: LanGameOptionsMenu.cpp, and the enum PostToLanGameType of LANAPICallbacks.h. TheLAN is the room at the relay (room.ts).
+//
+// Left out: the tooltip of a player with his login and his machine, and the button for an emote, whose answer nobody needs to tell from a line of the chat.
+// Changed: the host may stand in any slot and can become somebody else, a player types his name where it stands, and after a game the menu shows the same room again.
+
+import {
+  AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GWS_COMBO_BOX, GadgetButtonSetEnabledColor, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
+  GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetIsEditable, GadgetComboBoxSetSelectedPos,
+  GadgetComboBoxSetText, GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextGetText, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage,
+  type GameWindows, type LANGameInfo, LANPreferences, HILONGTOSHORT, KEY_STATE_UP, KeyDefType, LOLONGTOSHORT, MAX_SLOTS, MapSelectorTooltip, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_OBSERVER,
+  PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, type Ref, SlotState, UpdateSlotList, WIN_STATUS_NO_INPUT, type WinInstanceData, type WindowLayout,
+  WindowMsgHandledType, WouldMapTransfer, acceptTrueColor, format, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, positionStartSpots, ref, refTo, translate_AsciiString, trim, updateMapStartSpots, RTS, ICoord2D,
+} from './all.ts'
+
+const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
+
+const windows = (): GameWindows => new Array<GameWindow | null>(MAX_SLOTS).fill(null)
+const windowIDs = (): NameKeyType[] => new Array<NameKeyType>(MAX_SLOTS).fill(NameKeyType.NAMEKEY_INVALID)
+
+export const LANGameOptionsMenuFile = {
+  /** LanLobbyMenu.cpp has these two. */
+  LANbuttonPushed: false,
+  LANisShuttingDown: false,
+  s_isIniting: false,
+
+  // window ids
+  comboBoxPlayerID: windowIDs(),
+  comboBoxColorID: windowIDs(),
+  comboBoxPlayerTemplateID: windowIDs(),
+  comboBoxTeamID: windowIDs(),
+  buttonMapStartPositionID: windowIDs(),
+  textEntryChatID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  buttonBackID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  buttonStartID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  buttonEmoteID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  buttonSelectMapID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  checkboxLimitSuperweaponsID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+  comboBoxStartingCashID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
+
+  // Window Pointers
+  parentLanGameOptions: null as GameWindow | null,
+  buttonBack: null as GameWindow | null,
+  buttonStart: null as GameWindow | null,
+  buttonSelectMap: null as GameWindow | null,
+  textEntryChat: null as GameWindow | null,
+  textEntryMapDisplay: null as GameWindow | null,
+  checkboxLimitSuperweapons: null as GameWindow | null,
+  comboBoxStartingCash: null as GameWindow | null,
+  windowMap: null as GameWindow | null,
+  comboBoxPlayer: windows(),
+  buttonAccept: windows(),
+  comboBoxColor: windows(),
+  comboBoxPlayerTemplate: windows(),
+  comboBoxTeam: windows(),
+  buttonMapStartPosition: windows(),
+  listboxChatWindowLanGame: null as GameWindow | null,
+
+  mapSelectLayout: null as WindowLayout | null,
+  /** Whom the controls are laid out for. */
+  localSlot: -1,
+  hostSlot: -1,
+}
+const file = LANGameOptionsMenuFile
+
+/** The number that stands behind the chosen line of a combo box. */
+function selectedData(combo: GameWindow | null): number {
+  const selIndex = ref(0)
+  GadgetComboBoxGetSelectedPos(combo, selIndex)
+  return (GadgetComboBoxGetItemData(combo, selIndex.value) ?? -1) as number
+}
+
+/** it's one of my type */
+const isMine = (game: LANGameInfo, slot: number): boolean => slot === game.getLocalSlotNum() || (game.amIHost() && game.getSlot(slot)!.isAI())
+
+function getNextSelectablePlayer(start: number): number {
+  const game = G.TheLAN!.GetMyGame()
+  if (!game.amIHost()) return -1
+  for (let j = start; j < MAX_SLOTS; ++j) {
+    const slot = game.getSlot(j)!
+    if (slot.getStartPos() === -1 && ((j === game.getLocalSlotNum() && slot.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER) || slot.isAI())) return j
+  }
+  return -1
+}
+
+function getFirstSelectablePlayer(game: LANGameInfo): number {
+  const slot = game.getConstSlot(game.getLocalSlotNum())
+  if (!game.amIHost() || (slot && slot.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER)) return game.getLocalSlotNum()
+  for (let i = 0; i < MAX_SLOTS; ++i) if (game.getConstSlot(i)!.isAI()) return i
+  return game.getLocalSlotNum()
+}
+
+export function LanPositionStartSpots(): void {
+  positionStartSpots(G.TheLAN!.GetMyGame(), file.buttonMapStartPosition, file.windowMap)
+}
+
+/** WOLGameSetupMenu.cpp */
+export function gameAcceptTooltip(window: GameWindow, _instData: WinInstanceData, mouse: number): void {
+  const x = LOLONGTOSHORT(mouse)
+  const y = HILONGTOSHORT(mouse)
+  const position = new ICoord2D()
+  const size = new ICoord2D()
+  window.winGetScreenPosition(refTo(position, 'x'), refTo(position, 'y'))
+  window.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
+  if (x > position.x && x < position.x + size.x && y > position.y && y < position.y + size.y) G.TheMouse!.setCursorTooltip(G.TheGameText!.fetch('TOOLTIP:GameAcceptance'), -1, null)
+}
+
+function StartPressed(): void {
+  const TheLAN = G.TheLAN!
+  const TheGameText = G.TheGameText!
+  const myGame = TheLAN.GetMyGame()
+  const { m_netMinPlayers } = G.TheWritableGlobalData!
+
+  let numUsers = 0
+  let numHumans = 0
+  // Check for too few teams
+  let numRandom = 0
+  const teams = new Set<number>()
+  for (let i = 0; i < MAX_SLOTS; ++i) {
+    const slot = myGame.getSlot(i)!
+    if (!slot.isOccupied() || slot.getPlayerTemplate() === PLAYERTEMPLATE_OBSERVER) continue
+    if (slot.isHuman()) numHumans++
+    numUsers++
+    if (slot.getTeamNumber() >= 0) teams.add(slot.getTeamNumber())
+    else ++numRandom
+  }
+
+  // Check for too many players
+  const md = G.TheMapCache!.findMap(myGame.getMap())
+  if (!md || md.m_numPlayers < numUsers) return TheLAN.say(format(TheGameText.fetch('LAN:TooManyPlayers'), md ? md.m_numPlayers : 0))
+
+  // Check for observer + AI players
+  if (m_netMinPlayers !== 0 && numHumans === 0) return TheLAN.say(TheGameText.fetch('GUI:NeedHumanPlayers'))
+
+  // Check for too few players
+  if (numUsers < m_netMinPlayers) return TheLAN.say(format(TheGameText.fetch('LAN:NeedMorePlayers'), numUsers))
+
+  if (numRandom + teams.size < m_netMinPlayers) return TheLAN.say(TheGameText.fetch('LAN:NeedMoreTeams'))
+
+  if (numRandom + teams.size < 2) TheLAN.say(TheGameText.fetch('GUI:SandboxMode'))
+
+  if (!TheLAN.isSame()) return TheLAN.sayDifferences()
+
+  // see if everyone's accepted and count the number of players in the game
+  let isReady = true
+  let allHaveMap = true
+  for (let i = 0; i < MAX_SLOTS; i++) {
+    const slot = myGame.getSlot(i)!
+    if (!slot.isHuman()) continue
+    if (!slot.isAccepted()) isReady = false
+    if (!slot.hasMap()) {
+      TheLAN.say(format(TheGameText.fetch(md.m_isOfficial ? 'GUI:PlayerNoMap' : 'GUI:PlayerNoMapWillTransfer'), slot.getName(), md.m_displayName))
+      allHaveMap = false
+    }
+  }
+  if (!allHaveMap) return
+
+  if (isReady) {
+    const seconds = G.TheMultiplayerSettings!.getStartCountdownTimerSeconds()
+    if (seconds) TheLAN.RequestGameStartTimer(seconds)
+    else TheLAN.RequestGameStart()
+    LANEnableStartButton(false)
+  } else {
+    TheLAN.say(TheGameText.fetch('GUI:NotifiedStartIntent'))
+    TheLAN.RequestAccept()
+  }
+}
+
+export function LANEnableStartButton(enabled: boolean): void {
+  file.buttonStart?.winEnable(enabled)
+  file.buttonSelectMap?.winEnable(enabled)
+}
+
+function handleColorSelection(index: number): void {
+  const color = selectedData(file.comboBoxColor[index]!)
+  const myGame = G.TheLAN!.GetMyGame()
+  const slot = myGame.getSlot(index)!
+  if (color === slot.getColor() || !isMine(myGame, index)) return
+  if (color >= 0 && myGame.isColorTaken(color, index)) return
+
+  slot.setColor(color)
+  G.TheLAN!.RequestSole(index, 'color', color)
+  lanUpdateSlotList()
+}
+
+function handlePlayerTemplateSelection(index: number): void {
+  const playerTemplate = selectedData(file.comboBoxPlayerTemplate[index]!)
+  const myGame = G.TheLAN!.GetMyGame()
+  const slot = myGame.getSlot(index)!
+  const oldTemplate = slot.getPlayerTemplate()
+  if (playerTemplate === oldTemplate || !isMine(myGame, index)) return
+
+  slot.setPlayerTemplate(playerTemplate)
+  // Who was observer or is becoming one: color, team and place are random again.
+  if (oldTemplate === PLAYERTEMPLATE_OBSERVER || playerTemplate === PLAYERTEMPLATE_OBSERVER) {
+    slot.setColor(-1)
+    slot.setTeamNumber(-1)
+    slot.setStartPos(-1)
+    G.TheLAN!.RequestSole(index, 'color', -1)
+    G.TheLAN!.RequestSole(index, 'start', -1)
+    G.TheLAN!.RequestChoice(index, 'team', -1)
+  }
+  G.TheLAN!.RequestChoice(index, 'side', playerTemplate)
+  lanUpdateSlotList()
+}
+
+function handleStartPositionSelection(player: number, startPos: number): void {
+  const myGame = G.TheLAN!.GetMyGame()
+  const slot = myGame.getSlot(player)
+  if (!slot || startPos === slot.getStartPos()) return
+  if (startPos >= 0 && myGame.isStartPositionTaken(startPos, player)) return
+
+  slot.setStartPos(startPos)
+  G.TheLAN!.RequestSole(player, 'start', startPos)
+  lanUpdateSlotList()
+}
+
+function handleTeamSelection(index: number): void {
+  const team = selectedData(file.comboBoxTeam[index]!)
+  const myGame = G.TheLAN!.GetMyGame()
+  const slot = myGame.getSlot(index)!
+  if (team === slot.getTeamNumber() || !isMine(myGame, index)) return
+
+  slot.setTeamNumber(team)
+  G.TheLAN!.RequestChoice(index, 'team', team)
+  lanUpdateSlotList()
+}
+
+function handleStartingCashSelection(): void {
+  const myGame = G.TheLAN!.GetMyGame()
+  if (!myGame.amIHost()) return
+  const startingCash = new Money()
+  startingCash.deposit(selectedData(file.comboBoxStartingCash) >>> 0, false)
+  if (startingCash.amountEqual(myGame.getStartingCash())) return
+  myGame.setStartingCash(startingCash)
+  G.TheLAN!.RequestGameSetting('cash', startingCash.countMoney())
+}
+
+function handleLimitSuperweaponsClick(): void {
+  const myGame = G.TheLAN!.GetMyGame()
+  if (!myGame.amIHost()) return
+  // At the moment, 1 and 0 are the only choices supported in the GUI, though the system could
+  // support more.
+  const restriction = GadgetCheckBoxIsChecked(file.checkboxLimitSuperweapons) ? 1 : 0
+  if (restriction === myGame.getSuperweaponRestriction()) return
+  myGame.setSuperweaponRestriction(restriction)
+  G.TheLAN!.RequestGameSetting('limit', restriction)
+}
+
+/** The host has opened or closed a slot, or put a computer or nobody in place of a player. */
+function handlePlayerSelection(index: number): void {
+  const myGame = G.TheLAN!.GetMyGame()
+  if (!myGame.amIHost()) return
+  const pos = ref(-1)
+  GadgetComboBoxGetSelectedPos(file.comboBoxPlayer[index]!, pos)
+  if (pos.value < 0 || pos.value === SlotState.SLOT_PLAYER || pos.value === myGame.getSlot(index)!.getState()) return
+  G.TheLAN!.RequestSlotState(index, pos.value as SlotState)
+}
+
+export function lanUpdateSlotList(): void {
+  if (!AreSlotListUpdatesEnabled() || file.s_isIniting || !file.parentLanGameOptions) return
+  const myGame = G.TheLAN!.GetMyGame()
+  if (file.localSlot !== myGame.getLocalSlotNum() || file.hostSlot !== myGame.getHostSlotNum()) layOutControls()
+  UpdateSlotList(myGame, file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept, file.buttonStart, file.buttonMapStartPosition)
+  updateMapStartSpots(myGame, file.buttonMapStartPosition)
+}
+
+/** Initialize the Gadgets Options Menu */
+function InitLanGameGadgets(): void {
+  const TheWindowManager = G.TheWindowManager!
+  const TheGameText = G.TheGameText!
+  const myGame = G.TheLAN!.GetMyGame()
+  const key = (name: string): NameKeyType => NAMEKEY(`LanGameOptionsMenu.wnd:${name}`)
+
+  // Initialize the gadget IDs
+  file.buttonBackID = key('ButtonBack')
+  file.buttonStartID = key('ButtonStart')
+  file.textEntryChatID = key('TextEntryChat')
+  file.buttonEmoteID = key('ButtonEmote')
+  file.buttonSelectMapID = key('ButtonSelectMap')
+  file.checkboxLimitSuperweaponsID = key('CheckboxLimitSuperweapons')
+  file.comboBoxStartingCashID = key('ComboBoxStartingCash')
+
+  // Initialize the pointers to our gadgets
+  const parent = (file.parentLanGameOptions = TheWindowManager.winGetWindowFromId(null, key('LanGameOptionsMenuParent')))
+  const find = (id: NameKeyType): GameWindow | null => TheWindowManager.winGetWindowFromId(parent, id)
+  file.buttonSelectMap = find(file.buttonSelectMapID)
+  file.buttonStart = find(file.buttonStartID)
+  file.buttonBack = find(file.buttonBackID)
+  file.listboxChatWindowLanGame = find(key('ListboxChatWindowLanGame'))
+  file.textEntryChat = find(file.textEntryChatID)
+  file.textEntryMapDisplay = find(key('TextEntryMapDisplay'))
+  file.checkboxLimitSuperweapons = find(file.checkboxLimitSuperweaponsID)
+  file.comboBoxStartingCash = find(file.comboBoxStartingCashID)
+  if (!RTS.GENERALS) PopulateStartingCashComboBox(file.comboBoxStartingCash, myGame)
+  file.windowMap = find(key('MapWindow'))
+  file.windowMap!.winSetTooltipFunc(MapSelectorTooltip)
+
+  for (let i = 0; i < MAX_SLOTS; i++) {
+    file.comboBoxPlayerID[i] = key(`ComboBoxPlayer${i}`)
+    file.comboBoxPlayer[i] = find(file.comboBoxPlayerID[i]!)
+
+    file.comboBoxColorID[i] = key(`ComboBoxColor${i}`)
+    file.comboBoxColor[i] = find(file.comboBoxColorID[i]!)
+    PopulateColorComboBox(i, file.comboBoxColor, myGame)
+    GadgetComboBoxSetSelectedPos(file.comboBoxColor[i]!, 0)
+
+    file.comboBoxPlayerTemplateID[i] = key(`ComboBoxPlayerTemplate${i}`)
+    file.comboBoxPlayerTemplate[i] = find(file.comboBoxPlayerTemplateID[i]!)
+    PopulatePlayerTemplateComboBox(i, file.comboBoxPlayerTemplate, myGame, true)
+
+    // add tooltips to the player template combobox and listbox. Generals has no texts for them.
+    if (!RTS.GENERALS) {
+      file.comboBoxPlayerTemplate[i]!.winSetTooltipFunc(playerTemplateComboBoxTooltip)
+      GadgetComboBoxGetListBox(file.comboBoxPlayerTemplate[i]!)!.winSetTooltipFunc(playerTemplateListBoxTooltip)
+    }
+
+    file.comboBoxTeamID[i] = key(`ComboBoxTeam${i}`)
+    file.comboBoxTeam[i] = find(file.comboBoxTeamID[i]!)
+    PopulateTeamComboBox(i, file.comboBoxTeam, myGame)
+
+    file.buttonAccept[i] = find(key(`ButtonAccept${i}`))
+    file.buttonAccept[i]!.winSetTooltipFunc(gameAcceptTooltip)
+    file.buttonAccept[i]!.winHide(true)
+
+    file.buttonMapStartPositionID[i] = key(`ButtonMapStartPosition${i}`)
+    file.buttonMapStartPosition[i] = find(file.buttonMapStartPositionID[i]!)
+  }
+}
+
+/** What the C++ does once when the menu opens: who may touch what, in which slot this player stands, and who is the host. */
+function layOutControls(): void {
+  const TheGameText = G.TheGameText!
+  const myGame = G.TheLAN!.GetMyGame()
+  const amIHost = myGame.amIHost()
+  const localSlot = (file.localSlot = myGame.getLocalSlotNum())
+  file.hostSlot = myGame.getHostSlotNum()
+  const white = GameMakeColor(255, 255, 255, 255)
+
+  EnableSlotListUpdates(false)
+  for (let i = 0; i < MAX_SLOTS; i++) {
+    const combo = file.comboBoxPlayer[i]!
+    GadgetComboBoxReset(combo)
+    const editBox = GadgetComboBoxGetEditBox(combo)!
+    if (i === localSlot) {
+      GadgetComboBoxAddEntry(combo, G.TheLAN!.GetMyName(), white)
+      editBox.winClearStatus(WIN_STATUS_NO_INPUT)
+    } else {
+      for (const label of ['GUI:Open', 'GUI:Closed', 'GUI:EasyAI', 'GUI:MediumAI', 'GUI:HardAI']) GadgetComboBoxAddEntry(combo, TheGameText.fetch(label), white)
+      GadgetComboBoxSetSelectedPos(combo, 0)
+      editBox.winSetStatus(WIN_STATUS_NO_INPUT)
+    }
+    combo.winEnable(amIHost || i === localSlot)
+    for (const other of [file.comboBoxColor[i]!, file.comboBoxPlayerTemplate[i]!, file.comboBoxTeam[i]!]) other.winEnable(false)
+  }
+  file.buttonStart!.winSetText(TheGameText.fetch(amIHost ? 'GUI:Start' : 'GUI:Accept'))
+  file.buttonStart!.winEnable(localSlot >= 0)
+  file.buttonSelectMap!.winEnable(amIHost)
+  // Can look but only host can touch
+  file.checkboxLimitSuperweapons?.winEnable(amIHost)
+  file.comboBoxStartingCash?.winEnable(amIHost)
+  EnableSlotListUpdates(true)
+}
+
+function DeinitLanGameGadgets(): void {
+  file.parentLanGameOptions = null
+  file.buttonSelectMap = null
+  file.buttonStart = null
+  file.buttonBack = null
+  file.listboxChatWindowLanGame = null
+  file.textEntryChat = null
+  file.textEntryMapDisplay = null
+  file.checkboxLimitSuperweapons = null
+  file.comboBoxStartingCash = null
+  file.windowMap = null
+  for (const list of [file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept, file.buttonMapStartPosition]) list.fill(null)
+}
+
+/** The host's settings of last time. */
+function setPreferredGame(): void {
+  const pref = new LANPreferences()
+  G.TheLAN!.RequestGameSetting('cash', pref.getStartingCash().countMoney())
+  G.TheLAN!.RequestGameSetting('limit', pref.getSuperweaponRestricted() ? 1 : 0)
+  G.TheLAN!.RequestMap(pref.getPreferredMap())
+}
+
+/** Initialize the Lan Game Options Menu */
+export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown): void {
+  const { TheLAN } = G
+  // Nothing in a room: the room closed while the game ran.
+  if (!TheLAN) {
+    G.TheShell!.popImmediate()
+    return
+  }
+  const game = TheLAN.GetMyGame()
+  if (game.isGameInProgress()) TheLAN.OnGameEnd()
+
+  file.s_isIniting = true
+  file.LANbuttonPushed = false
+  file.LANisShuttingDown = false
+
+  // initialize the gadgets
+  EnableSlotListUpdates(false)
+  InitLanGameGadgets()
+  layOutControls()
+
+  // Make sure the text fields are clear
+  GadgetListBoxReset(file.listboxChatWindowLanGame)
+  GadgetTextEntrySetText(file.textEntryChat, '')
+
+  G.TheMapCache!.updateCache()
+
+  // Show the Menu
+  layout.hide(false)
+
+  // Set Keyboard to Main Parent
+  G.TheWindowManager!.winSetFocus(file.parentLanGameOptions)
+
+  file.s_isIniting = false
+  if (TheLAN.AmIHost() && !TheLAN.hasSettings()) setPreferredGame()
+  TheLAN.OnGameOptions()
+  LanPositionStartSpots()
+
+  G.TheTransitionHandler!.setGroup('LanGameOptionsFade')
+}
+
+/** Update options on screen */
+export function updateGameOptions(): void {
+  if (!AreSlotListUpdatesEnabled() || !file.parentLanGameOptions) return
+  const theGame = G.TheLAN!.GetMyGame()
+  const localSlot = theGame.getConstSlot(theGame.getLocalSlotNum())
+  const mapData = G.TheMapCache!.findMap(theGame.getMap())
+  const mapDisplayName = mapData && (!localSlot || localSlot.hasMap()) ? mapData.m_displayName : translate_AsciiString(theGame.getMap().slice(theGame.getMap().lastIndexOf('\\') + 1))
+
+  LanPositionStartSpots()
+  updateMapStartSpots(theGame, file.buttonMapStartPosition)
+  GadgetStaticTextSetText(file.textEntryMapDisplay, mapDisplayName)
+
+  if (RTS.GENERALS) return
+  GadgetCheckBoxSetChecked(file.checkboxLimitSuperweapons, theGame.getSuperweaponRestriction() !== 0)
+  const itemCount = GadgetComboBoxGetLength(file.comboBoxStartingCash)
+  for (let index = 0; index < itemCount; index++) {
+    if (GadgetComboBoxGetItemData(file.comboBoxStartingCash, index) === theGame.getStartingCash().countMoney()) {
+      GadgetComboBoxSetSelectedPos(file.comboBoxStartingCash, index, true)
+      break
+    }
+  }
+}
+
+/** This is called when a shutdown is complete for this menu */
+function shutdownComplete(layout: WindowLayout): void {
+  DeinitLanGameGadgets()
+  file.LANisShuttingDown = false
+
+  // hide the layout
+  layout.hide(true)
+
+  // our shutdown is complete
+  G.TheShell!.shutdownComplete(layout)
+}
+
+/** Lan Game Options menu shutdown method */
+export function LanGameOptionsMenuShutdown(layout: WindowLayout, userData: unknown): void {
+  G.TheMouse!.setCursor(Mouse_MouseCursor.ARROW)
+  G.TheMouse!.setMouseText('', null, null)
+  EnableSlotListUpdates(false)
+  file.LANisShuttingDown = true
+
+  // if we are shutting down for an immediate pop, skip the animations
+  if ((userData as Ref<boolean>).value) {
+    shutdownComplete(layout)
+    return
+  }
+
+  G.TheShell!.reverseAnimatewindow()
+  G.TheTransitionHandler!.reverse('LanGameOptionsFade')
+  G.TheLAN?.ResetGameStartTimer()
+}
+
+/** Lan Game Options menu update method */
+export function LanGameOptionsMenuUpdate(layout: WindowLayout, userData: unknown): void {
+  if (file.LANisShuttingDown && G.TheShell!.isAnimFinished() && G.TheTransitionHandler!.isFinished()) shutdownComplete(layout)
+}
+
+/** Lan Game Options menu input callback */
+export function LanGameOptionsMenuInput(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
+  if (msg === GameWindowMessage.GWM_CHAR && !file.LANbuttonPushed && ((mData1 as number) & 0xff) === KeyDefType.KEY_ESC) {
+    // send a simulated selected event to the parent window of the
+    // back/exit button
+    if ((mData2 as number) & KEY_STATE_UP) G.TheWindowManager!.winSendSystemMsg(window, GadgetGameMessage.GBM_SELECTED, file.buttonBack, file.buttonBackID)
+    // don't let key fall through anywhere else
+    return MSG_HANDLED
+  }
+  return MSG_IGNORED
+}
+
+export function destroyLanMapSelectLayout(): void {
+  if (!file.mapSelectLayout) return
+  file.mapSelectLayout.destroyWindows()
+  file.mapSelectLayout.destroy()
+  file.mapSelectLayout = null
+}
+
+/** Send what stands in the line of the chat to the others. */
+function sendChat(): void {
+  // read the user's input
+  const txtInput = trim(GadgetTextEntryGetText(file.textEntryChat))
+  // Clear the text entry line
+  GadgetTextEntrySetText(file.textEntryChat, '')
+  if (txtInput !== '') G.TheLAN!.RequestChat(txtInput)
+}
+
+function playerAtPosition(game: LANGameInfo, position: number): number {
+  for (let j = 0; j < MAX_SLOTS; ++j) if (game.getSlot(j)!.getStartPos() === position) return j
+  return -1
+}
+
+function selectStartPosition(position: number): void {
+  const game = G.TheLAN!.GetMyGame()
+  const playerIdxInPos = playerAtPosition(game, position)
+  if (playerIdxInPos >= 0) {
+    if (!isMine(game, playerIdxInPos)) return
+    // it's one of my type.  Try to change it.
+    const nextPlayer = getNextSelectablePlayer(playerIdxInPos + 1)
+    handleStartPositionSelection(playerIdxInPos, -1)
+    if (nextPlayer >= 0) handleStartPositionSelection(nextPlayer, position)
+  } else {
+    // nobody in the slot - put us in
+    let nextPlayer = getNextSelectablePlayer(0)
+    if (nextPlayer < 0) nextPlayer = getFirstSelectablePlayer(game)
+    handleStartPositionSelection(nextPlayer, position)
+  }
+}
+
+/** Lan Game Options menu window system callback */
+export function LanGameOptionsMenuSystem(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
+  if (!G.TheLAN) return MSG_IGNORED
+  switch (msg) {
+    case GameWindowMessage.GWM_CREATE:
+    case GameWindowMessage.GWM_DESTROY:
+      break
+
+    case GameWindowMessage.GWM_INPUT_FOCUS:
+      // if we're givin the opportunity to take the keyboard focus we must say we want it
+      if (mData1 === true) (mData2 as Ref<boolean>).value = true
+      break
+
+    case GadgetGameMessage.GCM_SELECTED: {
+      // What this menu fills in itself comes here too.
+      if (file.LANbuttonPushed || file.s_isIniting || !AreSlotListUpdatesEnabled()) break
+      const controlID = (mData1 as GameWindow).winGetWindowId() as NameKeyType
+      if (controlID === file.comboBoxStartingCashID) {
+        handleStartingCashSelection()
+        break
+      }
+      const player = file.comboBoxPlayerID.indexOf(controlID)
+      if (player >= 0 && player === file.localSlot) {
+        const name = trim(GadgetComboBoxGetText(file.comboBoxPlayer[player]!))
+        if (name !== '' && name !== G.TheLAN.GetMyName()) G.TheLAN.RequestNameChange(name)
+      } else if (player >= 0) handlePlayerSelection(player)
+      else if (file.comboBoxColorID.includes(controlID)) handleColorSelection(file.comboBoxColorID.indexOf(controlID))
+      else if (file.comboBoxPlayerTemplateID.includes(controlID)) handlePlayerTemplateSelection(file.comboBoxPlayerTemplateID.indexOf(controlID))
+      else if (file.comboBoxTeamID.includes(controlID)) handleTeamSelection(file.comboBoxTeamID.indexOf(controlID))
+      break
+    }
+
+    case GadgetGameMessage.GBM_SELECTED: {
+      if (file.LANbuttonPushed) break
+      const controlID = (mData1 as GameWindow).winGetWindowId()
+      if (controlID === file.buttonBackID) {
+        destroyLanMapSelectLayout()
+        G.TheLAN.RequestGameLeave()
+      } else if (controlID === file.buttonEmoteID) {
+        sendChat()
+      } else if (controlID === file.buttonSelectMapID) {
+        const layout = (file.mapSelectLayout = G.TheWindowManager!.winCreateLayout('Menus/LanMapSelectMenu.wnd')!)
+        layout.runInit()
+        layout.hide(false)
+        layout.bringForward()
+      } else if (controlID === file.buttonStartID) {
+        if (G.TheLAN.AmIHost()) {
+          StartPressed()
+        } else {
+          // I'm the Client... send an accept message to the host.
+          G.TheLAN.RequestAccept()
+
+          // Disable the accept button
+          EnableAcceptControls(true, G.TheLAN.GetMyGame(), file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept, file.buttonStart, file.buttonMapStartPosition)
+        }
+      } else if (controlID === file.checkboxLimitSuperweaponsID) {
+        handleLimitSuperweaponsClick()
+      } else {
+        const position = file.buttonMapStartPositionID.indexOf(controlID as NameKeyType)
+        if (position >= 0) selectStartPosition(position)
+      }
+      break
+    }
+
+    case GadgetGameMessage.GBM_SELECTED_RIGHT: {
+      if (file.LANbuttonPushed) break
+      const game = G.TheLAN.GetMyGame()
+      const position = file.buttonMapStartPositionID.indexOf((mData1 as GameWindow).winGetWindowId() as NameKeyType)
+      const playerIdxInPos = position >= 0 ? playerAtPosition(game, position) : -1
+      // it's one of my type.  Remove it.
+      if (playerIdxInPos >= 0 && isMine(game, playerIdxInPos)) handleStartPositionSelection(playerIdxInPos, -1)
+      break
+    }
+
+    case GadgetGameMessage.GEM_EDIT_DONE:
+      if (!file.LANbuttonPushed && (mData1 as GameWindow).winGetWindowId() === file.textEntryChatID) sendChat()
+      break
+
+    default:
+      return MSG_IGNORED
+  }
+  return MSG_HANDLED
+}

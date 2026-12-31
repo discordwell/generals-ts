@@ -101,6 +101,7 @@ export class MultiplayerSettings extends SubsystemInterface {
   getFieldParse(): readonly FieldParse<MultiplayerSettings>[] { return MultiplayerSettings.m_multiplayerSettingsFieldParseTable }
 
   getMaxBeaconsPerPlayer(): number { return this.m_maxBeaconsPerPlayer }
+  getStartCountdownTimerSeconds(): number { return this.m_startCountdownTimerSeconds }
   isShroudInMultiplayer(): boolean { return this.m_isShroudInMultiplayer }
   showRandomPlayerTemplate(): boolean { return this.m_showRandomPlayerTemplate }
   showRandomStartPos(): boolean { return this.m_showRandomStartPos }

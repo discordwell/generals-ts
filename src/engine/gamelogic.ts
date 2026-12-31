@@ -2528,6 +2528,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   getGameMode(): number { return this.m_gameMode }
   isInSkirmishGame(): boolean { return this.m_gameMode === GAME_SKIRMISH }
   isInMultiplayerGame(): boolean { return this.m_gameMode === GAME_LAN || this.m_gameMode === GAME_INTERNET }
+  isInLanGame(): boolean { return this.m_gameMode === GAME_LAN }
   isInReplayGame(): boolean { return this.m_gameMode === GAME_REPLAY }
   isInInternetGame(): boolean { return this.m_gameMode === GAME_INTERNET }
   isInShellGame(): boolean { return this.m_gameMode === GAME_SHELL }

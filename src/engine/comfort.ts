@@ -82,6 +82,7 @@ export function terrainDrawSize(): number {
 const SPEEDS = [15, 20, 30, 45, 60, 90]
 
 function changeSpeed(way: number): void {
+  if (G.TheGameLogic!.isInMultiplayerGame()) return
   const now = G.TheGameEngine!.getFramesPerSecondLimit()
   const speed = way > 0 ? SPEEDS.find(speed => speed > now) : SPEEDS.findLast(speed => speed < now)
   if (speed !== undefined) G.TheGameEngine!.setFramesPerSecondLimit(speed)
@@ -91,6 +92,7 @@ function changeSpeed(way: number): void {
 /** One can look around meanwhile. What is ordered is done afterwards. */
 function pause(): void {
   if (G.TheInGameUI!.isQuitMenuVisible() || G.TheInGameUI!.getPopupMessageData()?.pause) return
+  if (G.TheGameLogic!.isInMultiplayerGame()) return G.TheLAN?.TogglePause()
   const isPaused = !G.TheGameLogic!.isGamePaused()
   const isInputEnabled = G.TheInGameUI!.getInputEnabled()
   G.TheGameLogic!.setGamePaused(isPaused, false)

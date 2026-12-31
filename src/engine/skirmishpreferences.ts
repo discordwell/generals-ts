@@ -16,18 +16,14 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: SkirmishPreferences.h, with the bodies from SkirmishGameOptionsMenu.cpp. The menu itself is in skirmishgameoptionsmenu.ts.
+// Translated to TypeScript and changed: SkirmishPreferences.h, with the bodies from SkirmishGameOptionsMenu.cpp: those that the class shares with LANPreferences are in userpreferences.ts, the menu itself is in skirmishgameoptionsmenu.ts.
 
 import {
-  G, GadgetSliderGetPosition, GameInfoToAsciiString, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString,
-  QuotedPrintableToUnicodeString, SkirmishGameOptionsMenuFile, UnicodeStringToQuotedPrintable, UserPreferences, atoi, compareNoCase, format, getDefaultMap, isValidMap, strtoul, trim,
+  G, GadgetSliderGetPosition, GameInfoToAsciiString, GameOptionsPreferences, SkirmishGameOptionsMenuFile, UnicodeStringToQuotedPrintable, format,
 } from './all.ts'
 
-const superweaponRestrictionKey = 'SuperweaponRestrict'
-const startingCashKey = 'StartingCash'
-
 /** Saving/Loading of skirmish preferences */
-export class SkirmishPreferences extends UserPreferences {
+export class SkirmishPreferences extends GameOptionsPreferences {
   constructor() {
     super()
     // note, the superclass will put this in the right dir automatically, this is just a leaf name
@@ -40,75 +36,6 @@ export class SkirmishPreferences extends UserPreferences {
 
   setSlotList(): void {
     this.setAsciiString('SlotList', GameInfoToAsciiString(G.TheSkirmishGameInfo))
-  }
-
-  getUserName(): string {
-    const it = this.get('UserName')
-    const ret = it === undefined ? '' : trim(QuotedPrintableToUnicodeString(it))
-    // The C++ gives the name of the computer, which a page cannot learn: the menu's own text for a player without a name stands for it.
-    return ret || G.TheGameText!.fetch('GUI:Player')
-  }
-
-  getPreferredColor(): number {
-    const it = this.get('Color')
-    if (it === undefined) return -1
-
-    let ret = atoi(it)
-    if (ret < -1 || ret >= G.TheMultiplayerSettings!.getNumColors()) ret = -1
-
-    return ret
-  }
-
-  getPreferredFaction(): number {
-    const it = this.get('PlayerTemplate')
-    if (it === undefined) return PLAYERTEMPLATE_RANDOM
-
-    let ret = atoi(it)
-    if (ret < PLAYERTEMPLATE_MIN || ret >= G.ThePlayerTemplateStore!.getPlayerTemplateCount()) ret = PLAYERTEMPLATE_RANDOM
-
-    if (ret >= 0) {
-      const fac = G.ThePlayerTemplateStore!.getNthPlayerTemplate(ret)
-      if (!fac) ret = PLAYERTEMPLATE_RANDOM
-      else if (fac.getStartingBuilding() === '') ret = PLAYERTEMPLATE_RANDOM
-    }
-
-    return ret
-  }
-
-  getPreferredMap(): string {
-    const it = this.get('Map')
-    if (it === undefined) return getDefaultMap(true)
-
-    // write() does not encode the name, so one with an underscore may come out as another.
-    const ret = trim(QuotedPrintableToAsciiString(it))
-    if (ret === '' || !isValidMap(ret, true)) return getDefaultMap(true)
-
-    return ret
-  }
-
-  getSuperweaponRestricted(): boolean {
-    const it = this.get(superweaponRestrictionKey)
-    if (it === undefined) return false
-
-    return compareNoCase(it, 'yes') === 0
-  }
-
-  setSuperweaponRestricted(superweaponRestricted: boolean): void {
-    this.set(superweaponRestrictionKey, superweaponRestricted ? 'Yes' : 'No')
-  }
-
-  getStartingCash(): Money {
-    const it = this.get(startingCashKey)
-    if (it === undefined) return new Money().set(G.TheMultiplayerSettings!.getDefaultStartingMoney())
-
-    const money = new Money()
-    money.deposit(strtoul(it), false)
-
-    return money
-  }
-
-  setStartingCash(startingCash: Money): void {
-    this.set(startingCashKey, format('%d', startingCash.countMoney()))
   }
 
   override write(): boolean {

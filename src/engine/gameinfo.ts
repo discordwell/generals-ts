@@ -466,6 +466,9 @@ export class GameInfo {
     return this.getConstSlot(0)!.isPlayer_UnsignedInt(this.m_localIP)
   }
 
+  /** Whose word counts, and who needs no mark that he is ready. */
+  getHostSlotNum(): number { return 0 }
+
   /** Get the local slot number, or -1 if we're not present */
   getLocalSlotNum(): number {
     if (!this.m_inGame) return -1

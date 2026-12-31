@@ -18,13 +18,13 @@
 
 // Translated to TypeScript and changed: MainMenu.cpp.
 //
-// Left out: what belongs to GameSpy, to the download of patches and to the network menus, whose buttons can be seen and not pressed; the question for the CD, as in the reference.
+// Left out: what belongs to GameSpy, whose button can be seen and not pressed, and to the download of patches; the question for the CD, as in the reference.
 
 import {
-  G, GAME_SINGLE_PLAYER, GadgetGameMessage, GameDifficulty, GameMessage_Type, type GameWindow, GameWindowMessage, InitRandom, MSG_BOX_CANCEL, MSG_BOX_OK, MessageBoxOk, NAMEKEY,
+  G, GAME_SINGLE_PLAYER, GadgetGameMessage, GameDifficulty, GameMessage_Type, type GameWindow, GameWindowMessage, InitRandom, LANRoomFile, MSG_BOX_CANCEL, MSG_BOX_OK, MessageBoxOk, NAMEKEY,
   NameKeyType, OptionPreferences, OptionsMenuFile, QuitMessageBoxYesNo, type Ref, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_SELECTED,
-  SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_SELECTED,
-  SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED, ScoreScreenFile, Shell, TheShellHookNames, type WindowLayout, WindowMsgHandledType, RTS,
+  SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_SELECTED,
+  SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED, ScoreScreenFile, Shell, TheShellHookNames, type WindowLayout, WindowMsgHandledType, RTS, enterRoom,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -63,6 +63,7 @@ export const MainMenuFile = {
   buttonChinaID: invalid(),
   buttonSinglePlayerID: invalid(),
   buttonMultiPlayerID: invalid(),
+  buttonNetworkID: invalid(),
   buttonMultiBackID: invalid(),
   buttonSingleBackID: invalid(),
   buttonLoadReplayBackID: invalid(),
@@ -218,6 +219,7 @@ export function MainMenuInit(layout: WindowLayout, userData: unknown): void {
   file.buttonChinaID = NAMEKEY('MainMenu.wnd:ButtonChina')
   file.buttonSinglePlayerID = NAMEKEY('MainMenu.wnd:ButtonSinglePlayer')
   file.buttonMultiPlayerID = NAMEKEY('MainMenu.wnd:ButtonMultiplayer')
+  file.buttonNetworkID = NAMEKEY('MainMenu.wnd:ButtonNetwork')
   file.buttonMultiBackID = NAMEKEY('MainMenu.wnd:ButtonMultiBack')
   file.buttonSingleBackID = NAMEKEY('MainMenu.wnd:ButtonSingleBack')
   file.buttonLoadReplayBackID = NAMEKEY('MainMenu.wnd:ButtonLoadReplayBack')
@@ -234,9 +236,9 @@ export function MainMenuInit(layout: WindowLayout, userData: unknown): void {
   // get pointers to the windows
   const parentMainMenu = file.parentMainMenu = TheWindowManager.winGetWindowFromId(null, NAMEKEY('MainMenu.wnd:MainMenuParent'))
 
-  // there is no network play
+  // there is no GameSpy, and not every page has a relay
   find('MainMenu.wnd:ButtonOnline')?.winEnable(false)
-  find('MainMenu.wnd:ButtonNetwork')?.winEnable(false)
+  find('MainMenu.wnd:ButtonNetwork')?.winEnable(LANRoomFile.enter !== null)
 
   file.dropDownWindows[DROPDOWN_SINGLE] = find('MainMenu.wnd:MapBorder')
   file.dropDownWindows[DROPDOWN_MULTIPLAYER] = find('MainMenu.wnd:MapBorder1')
@@ -422,6 +424,15 @@ function closeMenu(group: string, back: string): void {
   G.TheTransitionHandler!.setGroup('MainMenuDefaultMenu')
 }
 
+/** The room is there, or it is not. */
+export function leaveMultiPlayerMenu(isInRoom: boolean): void {
+  file.buttonPushed = isInRoom
+  const window = file.dropDownWindows[DROPDOWN_MULTIPLAYER]
+  if (!isInRoom || !window || window.winIsHidden()) return
+  file.dontAllowTransitions = true
+  G.TheTransitionHandler!.reverse('MainMenuMultiPlayerMenuTransitionToNext')
+}
+
 /** From the menu of loading and replays to another screen */
 function leaveLoadReplay(screen: string): void {
   if (file.dontAllowTransitions) return
@@ -524,6 +535,13 @@ export function MainMenuSystem(window: GameWindow, msg: number, mData1: unknown,
           break
         case file.buttonMultiPlayerID:
           openMenu(DROPDOWN_MULTIPLAYER, 'MainMenuMultiPlayerMenu')
+          break
+        case file.buttonNetworkID:
+          // The room goes on to the next screen when the relay has answered.
+          if (file.dontAllowTransitions) break
+          file.buttonPushed = true
+          signal(SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED)
+          enterRoom('')
           break
         case file.buttonMultiBackID:
           closeMenu('MainMenuMultiPlayerMenu', 'MainMenuMultiPlayerMenuReverse')

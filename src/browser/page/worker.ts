@@ -2,8 +2,8 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
-  WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, readAhead, setStringInRegistry, setUnsignedIntInRegistry,
+  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
+  WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead, setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
@@ -16,12 +16,15 @@ import { linkTo } from '../link.ts'
 import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { KeptFiles } from '../stored.ts'
+import { Client } from '../../net/client.ts'
+import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
+import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
@@ -50,6 +53,8 @@ export interface Start {
   isCardIdle?: boolean
   /** Pictures a second, as in the settings. */
   pictures?: number
+  /** Null on a page without a relay. */
+  rooms?: Rooms | null
 }
 
 /** A file that the browser does not keep, so the page does. Without content it need not any longer. */
@@ -79,6 +84,8 @@ export interface Times {
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+/** Of the program, as tools/page.ts knows it. */
+declare const COMMIT: string
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
@@ -123,7 +130,7 @@ function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: numb
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, unkept = [] }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, unkept = [], rooms = null }: Start): Promise<void> {
   const began = performance.now()
   await kept.open()
   for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
@@ -166,6 +173,10 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
 
   startMiles(link)
 
+  if (rooms) openLines(rooms)
+  // What stands before the menu is not for somebody who comes to a room.
+  if (rooms?.code) words = [...words, '-quickstart']
+
   // WinMain
   G.TheVersion = new Version()
   G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
@@ -184,6 +195,12 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     starting.update() // The menu comes first, and goes when the game begins.
     startSkirmish(skirmish)
   }
+  if (rooms?.code) {
+    G.TheWritableGlobalData!.m_playIntro = false
+    G.TheWritableGlobalData!.m_afterIntro = true
+    starting.update()
+    enterRoom(rooms.code)
+  }
   WinMainFile.IsIconic = held ?? false
   if (DEVELOPMENT) {
     measure(G.TheGameLogic!, 'UPDATE', times.logic)
@@ -194,6 +211,21 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   link.send('ready', { milliseconds: times.ready })
   isFast = fast ?? false
   applySettings()
+}
+
+/** The line of a room runs from here to the relay. */
+function openLines({ address, token }: Rooms): void {
+  LANRoomFile.program = COMMIT
+  LANRoomFile.enter = (code, name) => new Client({ connect: webSocket(address), code, token, name })
+}
+/** What the page has heard of it last. */
+let told = ''
+function tellRoom(): void {
+  const code = G.TheLAN?.m_lobby.room?.code ?? ''
+  const isPlaying = G.TheLAN?.GetMyGame().isGameInProgress() ?? false
+  if (told === `${code} ${isPlaying}`) return
+  told = `${code} ${isPlaying}`
+  link.send('room', { code, isPlaying } satisfies InRoom)
 }
 
 /** What the player has chosen beside the game's options. It can change while the game runs. */
@@ -217,13 +249,17 @@ link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
 /** The menu that is open and chooses the rules of its game: the page has the box for them. */
 let rulesNow: RulesNow | null = null
 function showRules(): void {
-  const game = G.TheShell!.isShellActive() && G.TheShell!.top()?.m_update === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : null
-  if (game?.getRules() === rulesNow?.rules) return
-  rulesNow = game && { rules: game.getRules(), isMine: true }
+  const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
+  const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
+  const isMine = game?.amIHost()
+  if (game?.getRules() === rulesNow?.rules && isMine === rulesNow?.isMine) return
+  rulesNow = game ? { rules: game.getRules(), isMine: isMine! } : null
   link.send('rules', rulesNow)
 }
 link.on<number>('rules', rules => {
-  if (rulesNow?.isMine) G.TheSkirmishGameInfo?.setRules(rules)
+  if (!rulesNow?.isMine) return
+  if (G.TheLAN) G.TheLAN.RequestGameSetting('rules', rules)
+  else G.TheSkirmishGameInfo?.setRules(rules)
 })
 
 /** So many times are kept, of the last ten seconds and more. */
@@ -293,6 +329,7 @@ function frame(now: number, screenStep: number): boolean {
   keep(times.frames, performance.now() - begun)
   faults.round()
   showRules()
+  tellRoom()
   if (running.getQuitting()) {
     engine = null
     void settled().then(() => link.send('quit'))

@@ -17,17 +17,17 @@
 */
 
 // Translated to TypeScript and changed: FunctionLexicon.h and FunctionLexicon.cpp.
-// The callbacks of the menus for network play and of the window for East Asian input are null. Their names stay, since each takes a number of TheNameKeyGenerator.
+// The callbacks of the other menus for network play and of the window for East Asian input are null. Their names stay, since each takes a number of TheNameKeyGenerator.
 
 import {
   BeaconWindowInput, ChallengeMenuInit, ChallengeMenuInput, ChallengeMenuShutdown, ChallengeMenuSystem, ChallengeMenuUpdate, ControlBarInput, ControlBarObserverSystem,
   ControlBarSystem, CreditsMenuInit, CreditsMenuInput, CreditsMenuShutdown, CreditsMenuSystem, CreditsMenuUpdate, DifficultySelectInit, DifficultySelectInput,
-  DifficultySelectSystem, DiplomacyInput, DiplomacySystem, ExtendedMessageBoxSystem, FunctionLexicon_TableIndex, GadgetCheckBoxInput, GadgetCheckBoxSystem, GadgetComboBoxInput,
+  DifficultySelectSystem, DiplomacyInput, DiplomacySystem, DisconnectControlInput, DisconnectControlSystem, ExtendedMessageBoxSystem, FunctionLexicon_TableIndex, GadgetCheckBoxInput, GadgetCheckBoxSystem, GadgetComboBoxInput,
   GadgetComboBoxSystem, GadgetHorizontalSliderInput, GadgetHorizontalSliderSystem, GadgetListBoxInput, GadgetListBoxMultiInput, GadgetListBoxSystem, GadgetProgressBarSystem,
   GadgetPushButtonInput, GadgetPushButtonSystem, GadgetRadioButtonInput, GadgetRadioButtonSystem, GadgetStaticTextInput, GadgetStaticTextSystem, GadgetTabControlInput,
   GadgetTabControlSystem, GadgetTextEntryInput, GadgetTextEntrySystem, GadgetVerticalSliderInput, GadgetVerticalSliderSystem,
-  GameWinBlockInput, GameWinDefaultInput, GameWinDefaultSystem, GameWinDefaultTooltip, GeneralsExpPointsInput, GeneralsExpPointsSystem, IdleWorkerSystem, InGamePopupMessageInit,
-  InGamePopupMessageInput, InGamePopupMessageSystem, KeyboardOptionsMenuInit, KeyboardOptionsMenuInput, KeyboardOptionsMenuShutdown, KeyboardOptionsMenuSystem, LeftHUDInput,
+  GameWinBlockInput, GameWinDefaultInput, GameWinDefaultSystem, GameWinDefaultTooltip, GeneralsExpPointsInput, GeneralsExpPointsSystem, IdleWorkerSystem, InGameChatInput, InGameChatSystem, InGamePopupMessageInit,
+  InGamePopupMessageInput, InGamePopupMessageSystem, KeyboardOptionsMenuInit, KeyboardOptionsMenuInput, KeyboardOptionsMenuShutdown, KeyboardOptionsMenuSystem, LanGameOptionsMenuInit, LanGameOptionsMenuInput, LanGameOptionsMenuShutdown, LanGameOptionsMenuSystem, LanGameOptionsMenuUpdate, LanMapSelectMenuInit, LanMapSelectMenuInput, LanMapSelectMenuShutdown, LanMapSelectMenuSystem, LanMapSelectMenuUpdate, LeftHUDInput,
   MOTDSystem, MainMenuInit, MainMenuInput, MainMenuShutdown, MainMenuSystem, MainMenuUpdate, MapSelectMenuInit, MapSelectMenuInput, MapSelectMenuShutdown, MapSelectMenuSystem,
   MapSelectMenuUpdate, MessageBoxSystem, NameKeyType, OptionsMenuInit, OptionsMenuInput, OptionsMenuShutdown, OptionsMenuSystem, OptionsMenuUpdate, PassMessagesToParentSystem,
   PassSelectedButtonsToParentSystem, PopupCommunicatorInit, PopupCommunicatorInput, PopupCommunicatorShutdown, PopupCommunicatorSystem, PopupReplayInit, PopupReplayInput,
@@ -60,14 +60,14 @@ const gameWinSystemTable = functionTable({
   PassSelectedButtonsToParentSystem, PassMessagesToParentSystem, GameWinDefaultSystem, GadgetPushButtonSystem, GadgetCheckBoxSystem, GadgetRadioButtonSystem,
   GadgetTabControlSystem, GadgetListBoxSystem, GadgetComboBoxSystem, GadgetHorizontalSliderSystem, GadgetVerticalSliderSystem, GadgetProgressBarSystem, GadgetStaticTextSystem,
   GadgetTextEntrySystem, MessageBoxSystem, QuitMessageBoxSystem, ExtendedMessageBoxSystem, MOTDSystem, MainMenuSystem, OptionsMenuSystem, SinglePlayerMenuSystem,
-  QuitMenuSystem, MapSelectMenuSystem, ReplayMenuSystem, CreditsMenuSystem, LanLobbyMenuSystem: null, LanGameOptionsMenuSystem: null, LanMapSelectMenuSystem: null,
+  QuitMenuSystem, MapSelectMenuSystem, ReplayMenuSystem, CreditsMenuSystem, LanLobbyMenuSystem: null, LanGameOptionsMenuSystem, LanMapSelectMenuSystem,
   SkirmishGameOptionsMenuSystem, SkirmishMapSelectMenuSystem, ChallengeMenuSystem, SaveLoadMenuSystem, PopupCommunicatorSystem, PopupBuddyNotificationSystem: null,
   PopupReplaySystem, KeyboardOptionsMenuSystem, WOLLadderScreenSystem: null, WOLLoginMenuSystem: null, WOLLocaleSelectSystem: null, WOLLobbyMenuSystem: null,
   WOLGameSetupMenuSystem: null, WOLMapSelectMenuSystem: null, WOLBuddyOverlaySystem: null, WOLBuddyOverlayRCMenuSystem: null, RCGameDetailsMenuSystem: null,
   GameSpyPlayerInfoOverlaySystem: null, WOLMessageWindowSystem: null, WOLQuickMatchMenuSystem: null, WOLWelcomeMenuSystem: null, WOLStatusMenuSystem: null,
   WOLQMScoreScreenSystem: null, WOLCustomScoreScreenSystem: null, NetworkDirectConnectSystem: null, PopupHostGameSystem: null, PopupJoinGameSystem: null,
-  PopupLadderSelectSystem: null, InGamePopupMessageSystem, ControlBarSystem, ControlBarObserverSystem, IMECandidateWindowSystem: null, ReplayControlSystem, InGameChatSystem: null,
-  DisconnectControlSystem: null, DiplomacySystem, GeneralsExpPointsSystem, DifficultySelectSystem, IdleWorkerSystem, EstablishConnectionsControlSystem: null,
+  PopupLadderSelectSystem: null, InGamePopupMessageSystem, ControlBarSystem, ControlBarObserverSystem, IMECandidateWindowSystem: null, ReplayControlSystem, InGameChatSystem,
+  DisconnectControlSystem, DiplomacySystem, GeneralsExpPointsSystem, DifficultySelectSystem, IdleWorkerSystem, EstablishConnectionsControlSystem: null,
   GameInfoWindowSystem: null, ScoreScreenSystem, DownloadMenuSystem: null,
 })
 
@@ -75,11 +75,11 @@ const gameWinInputTable = functionTable({
   GameWinDefaultInput, GameWinBlockInput, GadgetPushButtonInput, GadgetCheckBoxInput, GadgetRadioButtonInput, GadgetTabControlInput, GadgetListBoxInput,
   GadgetListBoxMultiInput, GadgetComboBoxInput, GadgetHorizontalSliderInput, GadgetVerticalSliderInput, GadgetStaticTextInput, GadgetTextEntryInput, MainMenuInput,
   MapSelectMenuInput, OptionsMenuInput, SinglePlayerMenuInput, LanLobbyMenuInput: null, ReplayMenuInput, CreditsMenuInput, KeyboardOptionsMenuInput, PopupCommunicatorInput,
-  LanGameOptionsMenuInput: null, LanMapSelectMenuInput: null, SkirmishGameOptionsMenuInput, SkirmishMapSelectMenuInput, ChallengeMenuInput, WOLLadderScreenInput: null,
+  LanGameOptionsMenuInput, LanMapSelectMenuInput, SkirmishGameOptionsMenuInput, SkirmishMapSelectMenuInput, ChallengeMenuInput, WOLLadderScreenInput: null,
   WOLLoginMenuInput: null, WOLLocaleSelectInput: null, WOLLobbyMenuInput: null, WOLGameSetupMenuInput: null, WOLMapSelectMenuInput: null, WOLBuddyOverlayInput: null,
   GameSpyPlayerInfoOverlayInput: null, WOLMessageWindowInput: null, WOLQuickMatchMenuInput: null, WOLWelcomeMenuInput: null, WOLStatusMenuInput: null,
   WOLQMScoreScreenInput: null, WOLCustomScoreScreenInput: null, NetworkDirectConnectInput: null, PopupHostGameInput: null, PopupJoinGameInput: null,
-  PopupLadderSelectInput: null, InGamePopupMessageInput, ControlBarInput, ReplayControlInput, InGameChatInput: null, DisconnectControlInput: null, DiplomacyInput,
+  PopupLadderSelectInput: null, InGamePopupMessageInput, ControlBarInput, ReplayControlInput, InGameChatInput, DisconnectControlInput, DiplomacyInput,
   EstablishConnectionsControlInput: null, LeftHUDInput, ScoreScreenInput, SaveLoadMenuInput, BeaconWindowInput, DifficultySelectInput, PopupReplayInput, GeneralsExpPointsInput,
   DownloadMenuInput: null, IMECandidateWindowInput: null,
 })
@@ -90,7 +90,7 @@ const gameWinTooltipTable = functionTable({
 
 const winLayoutInitTable = functionTable({
   MainMenuInit, OptionsMenuInit, SaveLoadMenuInit, SaveLoadMenuFullScreenInit, PopupCommunicatorInit, KeyboardOptionsMenuInit, SinglePlayerMenuInit, MapSelectMenuInit,
-  LanLobbyMenuInit: null, ReplayMenuInit, CreditsMenuInit, LanGameOptionsMenuInit: null, LanMapSelectMenuInit: null, SkirmishGameOptionsMenuInit, SkirmishMapSelectMenuInit,
+  LanLobbyMenuInit: null, ReplayMenuInit, CreditsMenuInit, LanGameOptionsMenuInit, LanMapSelectMenuInit, SkirmishGameOptionsMenuInit, SkirmishMapSelectMenuInit,
   ChallengeMenuInit, WOLLadderScreenInit: null, WOLLoginMenuInit: null, WOLLocaleSelectInit: null, WOLLobbyMenuInit: null, WOLGameSetupMenuInit: null,
   WOLMapSelectMenuInit: null, WOLBuddyOverlayInit: null, WOLBuddyOverlayRCMenuInit: null, RCGameDetailsMenuInit: null, GameSpyPlayerInfoOverlayInit: null,
   WOLMessageWindowInit: null, WOLQuickMatchMenuInit: null, WOLWelcomeMenuInit: null, WOLStatusMenuInit: null, WOLQMScoreScreenInit: null, WOLCustomScoreScreenInit: null,
@@ -100,7 +100,7 @@ const winLayoutInitTable = functionTable({
 
 const winLayoutUpdateTable = functionTable({
   MainMenuUpdate, OptionsMenuUpdate, SinglePlayerMenuUpdate, MapSelectMenuUpdate, LanLobbyMenuUpdate: null, ReplayMenuUpdate, SaveLoadMenuUpdate, CreditsMenuUpdate,
-  LanGameOptionsMenuUpdate: null, LanMapSelectMenuUpdate: null, SkirmishGameOptionsMenuUpdate, SkirmishMapSelectMenuUpdate, ChallengeMenuUpdate, WOLLadderScreenUpdate: null,
+  LanGameOptionsMenuUpdate, LanMapSelectMenuUpdate, SkirmishGameOptionsMenuUpdate, SkirmishMapSelectMenuUpdate, ChallengeMenuUpdate, WOLLadderScreenUpdate: null,
   WOLLoginMenuUpdate: null, WOLLocaleSelectUpdate: null, WOLLobbyMenuUpdate: null, WOLGameSetupMenuUpdate: null, PopupHostGameUpdate: null, WOLMapSelectMenuUpdate: null,
   WOLBuddyOverlayUpdate: null, GameSpyPlayerInfoOverlayUpdate: null, WOLMessageWindowUpdate: null, WOLQuickMatchMenuUpdate: null, WOLWelcomeMenuUpdate: null,
   WOLStatusMenuUpdate: null, WOLQMScoreScreenUpdate: null, WOLCustomScoreScreenUpdate: null, NetworkDirectConnectUpdate: null, ScoreScreenUpdate, DownloadMenuUpdate: null,
@@ -109,7 +109,7 @@ const winLayoutUpdateTable = functionTable({
 
 const winLayoutShutdownTable = functionTable({
   MainMenuShutdown, OptionsMenuShutdown, SaveLoadMenuShutdown, PopupCommunicatorShutdown, KeyboardOptionsMenuShutdown, SinglePlayerMenuShutdown, MapSelectMenuShutdown,
-  LanLobbyMenuShutdown: null, ReplayMenuShutdown, CreditsMenuShutdown, LanGameOptionsMenuShutdown: null, LanMapSelectMenuShutdown: null, SkirmishGameOptionsMenuShutdown,
+  LanLobbyMenuShutdown: null, ReplayMenuShutdown, CreditsMenuShutdown, LanGameOptionsMenuShutdown, LanMapSelectMenuShutdown, SkirmishGameOptionsMenuShutdown,
   SkirmishMapSelectMenuShutdown, ChallengeMenuShutdown, WOLLadderScreenShutdown: null, WOLLoginMenuShutdown: null, WOLLocaleSelectShutdown: null, WOLLobbyMenuShutdown: null,
   WOLGameSetupMenuShutdown: null, WOLMapSelectMenuShutdown: null, WOLBuddyOverlayShutdown: null, GameSpyPlayerInfoOverlayShutdown: null, WOLMessageWindowShutdown: null,
   WOLQuickMatchMenuShutdown: null, WOLWelcomeMenuShutdown: null, WOLStatusMenuShutdown: null, WOLQMScoreScreenShutdown: null, WOLCustomScoreScreenShutdown: null,

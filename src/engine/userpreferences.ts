@@ -16,11 +16,14 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: UserPreferences.cpp, UserPreferences.h, and the class OptionPreferences of OptionsMenu.cpp.
+// Translated to TypeScript and changed: UserPreferences.cpp, UserPreferences.h, the class OptionPreferences of OptionsMenu.cpp and the class LANPreferences of LanLobbyMenu.cpp.
 //
 // The file comes from TheFileSystem and not from fopen().
 
-import { File_access, G, GameDifficulty, MAX_HW_PROVIDERS, type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, nextToken, ref, toLower, trim } from './all.ts'
+import {
+  File_access, G, GameDifficulty, MAX_HW_PROVIDERS, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString, QuotedPrintableToUnicodeString,
+  type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, getDefaultMap, isValidMap, nextToken, ref, strtoul, toLower, trim,
+} from './all.ts'
 
 const fround = Math.fround
 
@@ -28,6 +31,9 @@ const intAsStr = (val: number): string => format('%d', val)
 const boolAsStr = (val: boolean): string => format('%d', val)
 
 const LINE_LEN = 2048
+
+const superweaponRestrictionKey = 'SuperweaponRestrict'
+const startingCashKey = 'StartingCash'
 
 /** A std::map: whoever walks it sorts the keys. */
 export class UserPreferences extends Map<string, string> {
@@ -305,12 +311,89 @@ export class OptionPreferences extends UserPreferences {
   }
 }
 
-/** LanLobbyMenu.cpp. The menu of the maps of a skirmish asks for its one choice; the rest belongs to the menus of a local network. */
-export class LANPreferences extends UserPreferences {
+/** What the preferences of a skirmish and of a game against others have in common. Both files of the C++ have it. */
+export class GameOptionsPreferences extends UserPreferences {
+  getUserName(): string {
+    const it = this.get('UserName')
+    const ret = it === undefined ? '' : trim(QuotedPrintableToUnicodeString(it))
+    // The C++ gives the name of the computer, which a page cannot learn: the menu's own text for a player without a name stands for it.
+    return ret || G.TheGameText!.fetch('GUI:Player')
+  }
+
+  getPreferredColor(): number {
+    const it = this.get('Color')
+    if (it === undefined) return -1
+
+    let ret = atoi(it)
+    if (ret < -1 || ret >= G.TheMultiplayerSettings!.getNumColors()) ret = -1
+
+    return ret
+  }
+
+  getPreferredFaction(): number {
+    const it = this.get('PlayerTemplate')
+    if (it === undefined) return PLAYERTEMPLATE_RANDOM
+
+    let ret = atoi(it)
+    if (ret < PLAYERTEMPLATE_MIN || ret >= G.ThePlayerTemplateStore!.getPlayerTemplateCount()) ret = PLAYERTEMPLATE_RANDOM
+
+    if (ret >= 0) {
+      const fac = G.ThePlayerTemplateStore!.getNthPlayerTemplate(ret)
+      if (!fac) ret = PLAYERTEMPLATE_RANDOM
+      else if (fac.getStartingBuilding() === '') ret = PLAYERTEMPLATE_RANDOM
+    }
+
+    return ret
+  }
+
+  getPreferredMap(): string {
+    const it = this.get('Map')
+    if (it === undefined) return getDefaultMap(true)
+
+    // write() of a skirmish does not encode the name, so one with an underscore may come out as another.
+    const ret = trim(QuotedPrintableToAsciiString(it))
+    if (ret === '' || !isValidMap(ret, true)) return getDefaultMap(true)
+
+    return ret
+  }
+
+  getSuperweaponRestricted(): boolean {
+    const it = this.get(superweaponRestrictionKey)
+    if (it === undefined) return false
+
+    return compareNoCase(it, 'yes') === 0
+  }
+
+  setSuperweaponRestricted(superweaponRestricted: boolean): void {
+    this.set(superweaponRestrictionKey, superweaponRestricted ? 'Yes' : 'No')
+  }
+
+  getStartingCash(): Money {
+    const it = this.get(startingCashKey)
+    if (it === undefined) return new Money().set(G.TheMultiplayerSettings!.getDefaultStartingMoney())
+
+    const money = new Money()
+    money.deposit(strtoul(it), false)
+
+    return money
+  }
+
+  setStartingCash(startingCash: Money): void {
+    this.set(startingCashKey, format('%d', startingCash.countMoney()))
+  }
+}
+
+/** LanLobbyMenu.cpp, without the addresses of the menu for a direct connection. */
+export class LANPreferences extends GameOptionsPreferences {
   constructor() {
     super()
     // note, the superclass will put this in the right dir automatically, this is just a leaf name
     this.load('Network.ini')
+  }
+
+  override getPreferredFaction(): number {
+    const ret = super.getPreferredFaction()
+    return ret === PLAYERTEMPLATE_OBSERVER ? PLAYERTEMPLATE_RANDOM : ret
   }
 
   usesSystemMapDir(): boolean {

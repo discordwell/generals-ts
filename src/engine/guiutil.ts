@@ -27,7 +27,7 @@ import {
 export type GameWindows = (GameWindow | null)[]
 
 /** LANAPICallbacks.cpp */
-const acceptTrueColor = GameMakeColor(0, 255, 0, 255)
+export const acceptTrueColor = GameMakeColor(0, 255, 0, 255)
 const acceptFalseColor = GameMakeColor(255, 0, 0, 255)
 
 export const GUIUtilFile = {
@@ -251,8 +251,8 @@ export function UpdateSlotList(
     if (slot.isHuman()) {
       const newName = slot.getName()
       if (combo && newName !== GadgetComboBoxGetText(combo)) GadgetComboBoxSetText(combo, newName)
-      if (i !== 0 && accept) {
-        accept.winHide(false)
+      if (accept) {
+        accept.winHide(i === myGame.getHostSlotNum())
         // Color In the little accepted boxes
         if (accept.winGetStatus() & WIN_STATUS_IMAGE) accept.winEnable(slot.isAccepted())
         else GadgetButtonSetEnabledColor(accept, slot.isAccepted() ? acceptTrueColor : acceptFalseColor)

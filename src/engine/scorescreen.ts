@@ -18,21 +18,22 @@
 
 // Translated to TypeScript and changed: ScoreScreen.cpp.
 //
-// Games over a network do not exist here: the screens for them, the chat and what GameSpy counts are left out. A recording of such a game has its screen.
+// What GameSpy counts is left out, and the screen of its games.
 
 import {
   AcademyAdviceInfo, AudioEventRTS, AudioHandleSpecialValues, BATTLE_HONOR_AIR_WING, BATTLE_HONOR_APOCALYPSE, BATTLE_HONOR_BATTLE_TANK, BATTLE_HONOR_BLITZ10, BATTLE_HONOR_BLITZ5,
   BATTLE_HONOR_CAMPAIGN_CHINA, BATTLE_HONOR_CAMPAIGN_GLA, BATTLE_HONOR_CAMPAIGN_USA, BATTLE_HONOR_CHALLENGE_MODE, BATTLE_HONOR_LOYALTY_CHINA, BATTLE_HONOR_LOYALTY_GLA,
-  BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText, GameMakeColor,
+  BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor,
   GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom, KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND,
   MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, type Player, PlayerType, PopupReplayUpdate, RecorderModeType, type Ref,
-  Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS,
+  Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS, trim,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
 const SCORESCREEN_SINGLEPLAYER = 0
 const SCORESCREEN_SKIRMISH = 1
+const SCORESCREEN_LAN = 2
 const SCORESCREEN_REPLAY = 4
 
 export const ScoreScreenFile = {
@@ -176,6 +177,9 @@ export function ScoreScreenInit(layout: WindowLayout, userData: unknown): void {
       initReplaySinglePlayer()
     }
     G.TheTransitionHandler!.setGroup('ScoreScreenShow')
+  } else if (TheGameLogic.isInLanGame()) {
+    initLANMultiPlayer()
+    G.TheTransitionHandler!.setGroup('ScoreScreenShow')
   } else if (TheGameLogic.isInSkirmishGame()) {
     initSkirmish()
     G.TheTransitionHandler!.setGroup('ScoreScreenShow')
@@ -264,6 +268,14 @@ export function ScoreScreenInput(window: GameWindow, msg: number, mData1: unknow
   return MSG_IGNORED
 }
 
+/** Send what stands in the line of the chat to the others. */
+function sendChat(): void {
+  const txtInput = trim(GadgetTextEntryGetText(file.textEntryChat))
+  // Clear the text entry line
+  GadgetTextEntrySetText(file.textEntryChat, '')
+  if (txtInput !== '') G.TheLAN?.RequestChat(txtInput)
+}
+
 /** System Function for the ScoreScreen */
 export function ScoreScreenSystem(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
   switch (msg) {
@@ -296,9 +308,13 @@ export function ScoreScreenSystem(window: GameWindow, msg: number, mData1: unkno
         saveReplayLayout.runInit()
         saveReplayLayout.hide(false)
         saveReplayLayout.bringForward()
-      }
+      } else if (mData1 === file.buttonEmote) sendChat()
       break
     }
+
+    case GadgetGameMessage.GEM_EDIT_DONE:
+      if (mData1 === file.textEntryChat) sendChat()
+      break
   }
   return MSG_HANDLED
 }
@@ -309,6 +325,18 @@ function initSkirmish(): void {
   grabMultiPlayerInfo()
   hideChat()
   hide(file.buttonContinue, file.staticTextGameSaved)
+}
+
+/** Special Init path for making this a LAN Score Screen */
+function initLANMultiPlayer(): void {
+  file.screenType = SCORESCREEN_LAN
+  grabMultiPlayerInfo()
+  GadgetTextEntrySetText(file.textEntryChat, '')
+  G.TheWindowManager!.winSetFocus(file.textEntryChat)
+  for (const win of [file.textEntryChat, file.buttonEmote, file.listboxChatWindowScoreScreen, file.chatBoxBorder]) win?.winHide(false)
+  hide(file.staticTextGameSaved, file.buttonContinue, file.buttonBuddies)
+  // No academy in LAN
+  hideAcademy()
 }
 
 /** The C++ comes back when the film is over. This comes back at once, and `behind` is what follows the call. */
