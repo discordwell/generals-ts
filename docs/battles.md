@@ -168,3 +168,35 @@ None.
 | 151 | 2 | 9 0 | hard easy | 40000 | all |  |
 | 152 | 18 | 10 5 | hard hard | 40000 | all |  |
 | 153 | 32 | 11 10 | hard easy | 40000 | all |  |
+| 154 | 29 | 8 0 0 0 | easy hard medium easy | 9000 | all |  |
+| 155 | 42 | 3 2 | hard hard | 9000 | all |  |
+| 156 | 28 | 9 0 | medium easy | 9000 | all |  |
+| 157 | 44 | 2 4 | easy easy | 9000 | all |  |
+| 158 | 6 | 3 10 | hard hard | 9000 | all |  |
+| 159 | 20 | 9 9 | easy hard | 9000 | all |  |
+| 160 | 55 | 8 3 3 8 | easy hard medium easy | 9000 | all |  |
+| 161 | 61 | 3 0 | hard easy | 9000 | all |  |
+| 162 | 2 | 10 3 | easy hard | 9000 | all |  |
+| 163 | 7 | 1 5 | easy easy | 9000 | all |  |
+| 164 | 58 | 5 2 6 7 11 4 7 9 | hard medium easy hard medium easy hard medium | 9000 | all |  |
+| 165 | 23 | 7 7 9 2 5 8 11 | easy hard medium easy hard medium easy | 9000 | all |  |
+| 166 | 62 | 9 9 | easy medium | 9000 | all |  |
+| 167 | 24 | 3 0 11 7 | easy hard medium easy | 9000 | all |  |
+| 168 | 0 | 5 4 | hard easy | 9000 | all |  |
+| 169 | 54 | 4 11 | easy hard | 9000 | all |  |
+| 170 | 20 | 11 9 | easy medium | 9000 | all |  |
+| 171 | 36 | 3 7 10 11 | hard medium easy hard | 9000 | all |  |
+| 172 | 31 | 1 4 | hard medium | 9000 | all |  |
+| 173 | 55 | 1 4 2 2 | easy medium hard easy | 9000 | all |  |
+| 174 | 63 | 9 3 | easy medium | 9000 | all |  |
+| 175 | 2 | 6 10 | easy easy | 9000 | all |  |
+| 176 | 56 | 7 3 5 4 | easy hard medium easy | 9000 | all |  |
+| 177 | 22 | 5 0 | medium easy | 9000 | all |  |
+| 178 | 15 | 1 7 | hard hard | 9000 | all |  |
+| 179 | 15 | 6 7 3 0 | medium medium medium medium | 9000 | all |  |
+| 180 | 4 | 8 8 | easy easy | 9000 | all |  |
+| 181 | 60 | 9 8 | hard medium | 9000 | all |  |
+| 182 | 12 | 8 0 1 4 5 8 8 | hard easy medium hard easy medium hard | 9000 | all |  |
+| 183 | 14 | 2 3 | medium easy | 9000 | all |  |
+| 184 | 44 | 6 0 | easy easy | 9000 | all |  |
+| 185 | 46 | 2 6 | easy easy | 9000 | all |  |

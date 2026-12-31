@@ -300,6 +300,19 @@ index bc974e81d..9b7767766 100644
  #define lstrcmpi strcasecmp
  #define lstrlen strlen
  #define _stricmp strcasecmp
+diff --git a/Core/Libraries/Source/Lib/Include/Lib/BaseFunctions.h b/Core/Libraries/Source/Lib/Include/Lib/BaseFunctions.h
+index 5036c2087..3be97e1cb 100644
+--- a/Core/Libraries/Source/Lib/Include/Lib/BaseFunctions.h
++++ b/Core/Libraries/Source/Lib/Include/Lib/BaseFunctions.h
+@@ -68,6 +68,8 @@ __forceinline long fast_float2long_round(float f)
+ 	}
+ #else
+ 	i = lroundf(f);
++	if (i != static_cast<int>(i))
++		i = static_cast<int>(0x80000000);	// generals-ts: what fistp gives for a number that does not fit, for infinity and for none
+ #endif
+ 
+ 	return i;
 diff --git a/Core/Libraries/Source/WWVegas/WWLib/osdep.h b/Core/Libraries/Source/WWVegas/WWLib/osdep.h
 index 1bef68ba2..75990b6fe 100644
 --- a/Core/Libraries/Source/WWVegas/WWLib/osdep.h
