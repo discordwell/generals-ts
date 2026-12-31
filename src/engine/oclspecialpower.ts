@@ -20,7 +20,7 @@
 
 import {
   Coord3D, type FieldParse, FindPositionFlags, FindPositionOptions, G, INI, INVALID_ANGLE, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectCreationList,
-  OCLCreateLocType, type Ref, ScienceType, SpecialPowerModule, SpecialPowerModuleData, StaticNameKey, TheOCLCreateLocTypeNames, type Thing, type ThingTemplate, type Xfer, ref, refTo,
+  OCLCreateLocType, type Ref, ScienceType, SpecialPowerModule, SpecialPowerModuleData, StaticNameKey, TheOCLCreateLocTypeNames, type Thing, type ThingTemplate, type Xfer, ref, refTo, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -149,6 +149,10 @@ export class OCLSpecialPower extends SpecialPowerModule {
         break
       case OCLCreateLocType.USE_OWNER_OBJECT:
         creationCoord.set(targetCoord)
+        if (RTS.GENERALS) {
+          ObjectCreationList.create(ocl, this.getObject(), creationCoord, targetCoord, false)
+          break
+        }
         // The C++ writes `angle, false` and means createOwner, but its compiler takes the function with the angle, and false for lifetimeFrames.
         ObjectCreationList.create_ObjectCreationList_Object_Coord3D_Coord3D_Real_UnsignedInt(ocl, this.getObject(), creationCoord, targetCoord, angle, 0)
         break

@@ -36,7 +36,7 @@ import {
   SaveLoadMenuInit, SaveLoadMenuInput, SaveLoadMenuShutdown, SaveLoadMenuSystem, SaveLoadMenuUpdate, ScoreScreenInit, ScoreScreenInput, ScoreScreenShutdown, ScoreScreenSystem,
   ScoreScreenUpdate, SinglePlayerMenuInit, SinglePlayerMenuInput, SinglePlayerMenuShutdown, SinglePlayerMenuSystem, SinglePlayerMenuUpdate, SkirmishGameOptionsMenuInit,
   SkirmishGameOptionsMenuInput, SkirmishGameOptionsMenuShutdown, SkirmishGameOptionsMenuSystem, SkirmishGameOptionsMenuUpdate, SkirmishMapSelectMenuInit,
-  SkirmishMapSelectMenuInput, SkirmishMapSelectMenuShutdown, SkirmishMapSelectMenuSystem, SkirmishMapSelectMenuUpdate, SubsystemInterface,
+  SkirmishMapSelectMenuInput, SkirmishMapSelectMenuShutdown, SkirmishMapSelectMenuSystem, SkirmishMapSelectMenuUpdate, SubsystemInterface, RTS, ZERO_HOUR_ADDED,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -124,6 +124,7 @@ export class FunctionLexicon extends SubsystemInterface {
   /** The names of a table get their numbers in the order of the table. */
   loadTable(table: FunctionLexicon_TableEntry[] | null, tableIndex: FunctionLexicon_TableIndex): void {
     if (table === null) return
+    if (RTS.GENERALS) table = table.filter(({ name }) => !ZERO_HOUR_ADDED.has(name))
     for (const entry of table) entry.key = G.TheNameKeyGenerator!.nameToKey(entry.name)
     this.m_tables[tableIndex] = table
   }

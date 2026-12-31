@@ -23,6 +23,20 @@ import { DamageTypeFlags, DamageTypeFlags_s_bitNameList, EvaMessage, GUICommandT
 /** DAMAGE_SUBDUAL_MISSILE of Zero Hour has this number. */
 const DAMAGE_FLESHY_SNIPER = 31
 
+/**
+ * The functions of the lexicon and the modules that Zero Hour added. Generals does without them: TheNameKeyGenerator gives a number to each name, the upgrades come behind these, and a recording
+ * names an upgrade by its number.
+ */
+export const ZERO_HOUR_ADDED: ReadonlySet<string> = new Set([
+  'ChallengeMenuSystem', 'ChallengeMenuInput', 'ChallengeMenuInit', 'ChallengeMenuUpdate', 'PopupHostGameUpdate', 'ChallengeMenuShutdown', 'GrantStealthBehavior',
+  'NeutronBlastBehavior', 'CountermeasuresBehavior', 'InternetHackContain', 'RiderChangeContain', 'HelixContain', 'BunkerBusterBehavior', 'FlightDeckBehavior',
+  'BattleBusSlowDeathBehavior', 'SmartBombTargetHomingUpdate', 'LeafletDropBehavior', 'WeaponBonusUpdate', 'SpectreGunshipUpdate', 'SpectreGunshipDeploymentUpdate',
+  'AnimationSteeringUpdate', 'GrantScienceUpgrade', 'PassengersFireUpgrade', 'ReplaceObjectUpgrade', 'ModelConditionUpgrade', 'LockWeaponCreate',
+  'SabotageCommandCenterCrateCollide', 'SabotageFakeBuildingCrateCollide', 'SabotageInternetCenterCrateCollide', 'SabotageMilitaryFactoryCrateCollide',
+  'SabotagePowerPlantCrateCollide', 'SabotageSuperweaponCrateCollide', 'SabotageSupplyCenterCrateCollide', 'SabotageSupplyDropzoneCrateCollide', 'UndeadBody', 'FireWeaponPower',
+  'W3DOverlordTruckDraw', 'W3DOverlordAircraftDraw', 'W3DTreeDraw', 'W3DPropDraw',
+])
+
 /** Makes the engine play Generals instead of Zero Hour. To be called once, before the engine starts. Zero Hour's rules that differ ask RTS.GENERALS. */
 export function playGenerals(): void {
   RTS.GENERALS = true

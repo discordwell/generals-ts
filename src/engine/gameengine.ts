@@ -171,7 +171,7 @@ export abstract class GameEngine extends SubsystemInterface {
     initSubsystem('TheAudio', this.createAudioManager(), null)
     // A run without a screen plays no music, and its files may be missing: as in the reference.
     if (!G.TheWritableGlobalData!.m_headless && !G.TheAudio!.isMusicAlreadyLoaded()) this.setQuitting(true)
-    G.TheNameKeyGenerator.syncNameKeyID()
+    if (!RTS.GENERALS) G.TheNameKeyGenerator.syncNameKeyID()
 
     initSubsystem('TheFunctionLexicon', this.createFunctionLexicon(), null)
     initSubsystem('TheModuleFactory', this.createModuleFactory(), null)

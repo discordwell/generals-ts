@@ -3,6 +3,7 @@
  * Recorder.cpp does it. What can be ordered is read from the CommandSets of the game at run time.
  *
  *   node judge/orders.ts <folder of Zero Hour, with Generals in ZH_Generals> <out.rep> <map> [--seed 1] [--last 9000] [--slots H,1,2:CM,-1,3] [--money 1000000] [--pace 0.5] [--wild 0.1]
+ *   node judge/orders.ts --generals <folder of Generals> ...   the first game, in which everybody has the money of its rules
  *
  * Slots, with : between them: H for a person, CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
@@ -14,13 +15,14 @@ import { parseArgs } from 'node:util'
 import {
   AbleToAttackType, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanMakeType, CommandOption, CommandSourceType, type CommandButton, Coord3D, G, GameMessage, GameMessageArgumentDataType,
   GameMessage_Type, GUICommandType, GuardMode, HeadlessGameEngine, KindOfType, LegalBuildCode, MAX_COMMANDS_PER_SET, NAMEKEY, type Object as GameObject, ObjectStatusTypes, type Player, RecorderModeType, Region3D,
-  ProductionType, Relationship, ScienceType, SpecialPowerType, mountFolder, setStringInRegistry,
+  ProductionType, Relationship, ScienceType, SpecialPowerType, mountFolder, playGenerals, setStringInRegistry,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    generals: { type: 'boolean', default: false },
     seed: { type: 'string', default: '1' }, last: { type: 'string', default: '9000' }, slots: { type: 'string', default: 'H:H' }, money: { type: 'string', default: '1000000' },
     pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' },
   },
@@ -62,6 +64,8 @@ const real = (x: number): Argument => [A.ARGUMENTDATATYPE_REAL, Math.fround(x)]
 const flag = (b: boolean): Argument => [A.ARGUMENTDATATYPE_BOOLEAN, b]
 const id = (o: GameObject | number): Argument => [A.ARGUMENTDATATYPE_OBJECTID, typeof o === 'number' ? o : o.getID()]
 const at = (c: Coord3D): Argument => [A.ARGUMENTDATATYPE_LOCATION, c]
+/** Generals does not say how a building stands that a power puts there. */
+const turned = (angle: number): Argument[] => (values.generals ? [] : [real(angle)])
 const letter = (c: number): Argument => [A.ARGUMENTDATATYPE_WIDECHAR, c]
 
 class Bytes {
@@ -417,16 +421,16 @@ class Person {
     const thing = button.getThingTemplate()
     if (thing && button.getCommandType() !== GUICommandType.GUI_COMMAND_SPECIAL_POWER) {
       const angle = dice.between(-3, 3)
-      order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(this.site(one, thing, angle, odd) ?? this.place()), real(angle), id(0), options, from)
+      order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(this.site(one, thing, angle, odd) ?? this.place()), ...turned(angle), id(0), options, from)
     } else if (has(button, objects | CommandOption.CONTEXTMODE_COMMAND) && (!has(button, CommandOption.NEED_TARGET_POS) || dice.chance(0.5))) {
       const target = odd ? dice.one(this.world.all) : this.find(o => G.TheActionManager!.canDoSpecialPowerAtObject(one, o, FROM_PLAYER, power, button.getOptions(), false))
       if (target) order(this.player, T.MSG_DO_SPECIAL_POWER_AT_OBJECT, power_, id(target), options, from)
-      else if (has(button, CommandOption.NEED_TARGET_POS)) order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(this.place()), real(-100), id(0), options, from)
+      else if (has(button, CommandOption.NEED_TARGET_POS)) order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(this.place()), ...turned(-100), id(0), options, from)
       else return false
     } else if (has(button, CommandOption.NEED_TARGET_POS | CommandOption.CONTEXTMODE_COMMAND)) {
       const place = this.place()
       const near = dice.chance(0.2) ? this.find(o => o.isKindOf(KindOfType.KINDOF_STRUCTURE)) : null
-      order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(near ? near.getPosition()!.clone() : place), real(-100), id(near ?? 0), options, from)
+      order(this.player, T.MSG_DO_SPECIAL_POWER_AT_LOCATION, power_, at(near ? near.getPosition()!.clone() : place), ...turned(-100), id(near ?? 0), options, from)
     } else order(this.player, T.MSG_DO_SPECIAL_POWER, power_, options, from)
     if (odd && dice.chance(0.2)) order(this.player, T.MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION, at(this.place()), int(power.getSpecialPowerType()), from)
     return true
@@ -572,14 +576,17 @@ class Person {
 const list = slots.map(([kind = 'H', template = '-1', start = '-1', team = '-1'], i) =>
   kind.startsWith('H') ? `H${'ABCDEFGH'[i]},0,0,TT,${i},${template},${start},${team},1` : `${kind},${i},${template},${start},${team}`)
 while (list.length < 8) list.push('X')
-const start = head(`US=0;M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;SR=0;SC=${values.money};O=N;S=${list.join(':')}:;`)
+const start = head(`${values.generals ? '' : 'US=0;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:;`)
 const folder = mkdtempSync(join(tmpdir(), 'orders-'))
 const END = (frame: number): Buffer => new Bytes().order(frame, T.MSG_CLEAR_GAME_DATA, 2, []).all()
 writeFileSync(join(folder, 'orders.rep'), Buffer.concat([start, END(last + 1)]))
 
 mountFolder('', nodeFolder(resolve(game)))
-mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
-setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+if (values.generals) playGenerals()
+else {
+  mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
+  setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+}
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])

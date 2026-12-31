@@ -32,7 +32,7 @@ import {
   HealContain, HealCrateCollide, HeightDieUpdate, HelicopterSlowDeathBehavior, HelixContain, HighlanderBody, HijackerUpdate, HiveStructureBody, HordeUpdate,
   ImmortalBody, InactiveBody, type INI, InstantDeathBehavior, InternetHackContain, JetAIUpdate, JetSlowDeathBehavior, KeepObjectDie, LaserUpdate,
   LeafletDropBehavior, LifetimeUpdate, LockWeaponCreate, LocomotorSetUpgrade, MaxHealthUpgrade, MinefieldBehavior, MissileAIUpdate,
-  MissileLauncherBuildingUpdate, MobMemberSlavedUpdate, MobNexusContain, ModelConditionUpgrade, type Module, type ModuleData, type ModuleType,
+  MissileLauncherBuildingUpdate, MobMemberSlavedUpdate, MobNexusContain, ModelConditionUpgrade, type Module, type ModuleData, ModuleType,
   MoneyCrateCollide, NAMEKEY, type NameKeyType, NeutronBlastBehavior, NeutronMissileSlowDeathBehavior, NeutronMissileUpdate, ObjectCreationUpgrade,
   OCLSpecialPower, OCLUpdate, OpenContain, OverchargeBehavior, OverlordContain, ParachuteContain, ParkingPlaceBehavior, ParticleUplinkCannonUpdate,
   PassengersFireUpgrade, PhysicsBehavior, PilotFindVehicleUpdate, PointDefenseLaserUpdate, PoisonedBehavior, PowerPlantUpdate, PowerPlantUpgrade,
@@ -48,7 +48,7 @@ import {
   SupplyWarehouseCripplingBehavior, SupplyWarehouseDockUpdate, SwayClientUpdate, TechBuildingBehavior, TensileFormationUpdate, type Thing, ToppleUpdate,
   TransitionDamageFX, TransportAIUpdate, TransportContain, TunnelContain, UndeadBody, UnitCrateCollide, UnpauseSpecialPowerUpgrade, UpgradeDie,
   VeterancyCrateCollide, VeterancyGainCreate, WanderAIUpdate, WaveGuideUpdate, WeaponBonusUpdate, WeaponBonusUpgrade, WeaponSetUpgrade, WorkerAIUpdate,
-  type Xfer, DeployStyleAIUpdate_Generals, RTS,
+  type Xfer, DeployStyleAIUpdate_Generals, RTS, ZERO_HOUR_ADDED,
 } from './all.ts'
 
 export type NewModuleProc = (thing: Thing | null, moduleData: ModuleData | null) => Module | null
@@ -158,6 +158,7 @@ export class ModuleFactory extends SubsystemInterface implements Snapshot {
     this.addModule({ BaseRegenerateUpdate })
     this.addModule({ StealthDetectorUpdate })
     this.addModule({ StealthUpdate })
+    if (RTS.GENERALS) ModuleFactory.makeDecoratedNameKey('DelayedWeaponSetUpgradeUpdate', ModuleType.MODULETYPE_BEHAVIOR) // Nothing in the game has it.
     this.addModule({ DeletionUpdate })
     this.addModule({ SmartBombTargetHomingUpdate })
     this.addModule({ DynamicShroudClearingRangeUpdate })
@@ -240,6 +241,7 @@ export class ModuleFactory extends SubsystemInterface implements Snapshot {
     this.addModule({ CommandSetUpgrade })
     this.addModule({ GrantScienceUpgrade })
     this.addModule({ PassengersFireUpgrade })
+    if (RTS.GENERALS) ModuleFactory.makeDecoratedNameKey('DelayedUpgrade', ModuleType.MODULETYPE_BEHAVIOR) // Nor this one.
     this.addModule({ StatusBitsUpgrade })
     this.addModule({ SubObjectsUpgrade })
     this.addModule({ StealthUpgrade })
@@ -387,6 +389,7 @@ export class ModuleFactory extends SubsystemInterface implements Snapshot {
   /** The macro takes the name of the class from the source, for a build may shorten the names of classes: write addModule({ OpenContain }). */
   addModule(classname: Record<string, ModuleClass>): void {
     for (const [name, c] of Object.entries(classname)) {
+      if (RTS.GENERALS && ZERO_HOUR_ADDED.has(name)) continue
       this.addModuleInternal(c.friend_newModuleInstance, c.friend_newModuleData, c.getModuleType(), name, c.getInterfaceMask())
     }
   }

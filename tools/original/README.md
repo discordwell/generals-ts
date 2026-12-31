@@ -29,4 +29,6 @@ An order says when it is due and what to do: take a picture, put the camera some
 begin with a fixed seed, so the same orders give the same picture. `judge/pictures.ts` has the same orders carried out in our page and compares. Switch the additions of GeneralsX off in `Options.ini`: `AdvancedShadows`, `AdvancedLighting`, `WaterReflections`, `EnablePostProcessing`,
 `AirUnitGroundIndicator`, all `= no`. The pictures show the game's art: they never go into the repository.
 
+`generals.patch` goes on top of the four for the first game: the same rules put back in `Generals/`. The port plays it with `judge/port.ts --generals <folder of Generals>`; every rule that differs asks `RTS.GENERALS`.
+
 `build.sh` builds it in a container, `play.sh` plays a recording with it. The other C and C++ files here each belong to the script of the same name in `judge/`, which compiles them and compares: `numbers.c` to `judge/numbers.ts`, and so on.

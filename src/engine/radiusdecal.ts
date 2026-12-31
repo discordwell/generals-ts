@@ -145,7 +145,8 @@ export class RadiusDecalTemplate {
       decalInfo.m_sizeX = fround(radius * 2) // world space dimensions
       decalInfo.m_sizeY = fround(radius * 2) // world space dimensions
 
-      result.m_decal = G.TheProjectedShadowManager!.addDecal_Shadow_ShadowTypeInfo(decalInfo)
+      // There is none without a screen. The original has no such run.
+      result.m_decal = G.TheProjectedShadowManager?.addDecal_Shadow_ShadowTypeInfo(decalInfo) ?? null
       if (result.m_decal) {
         result.m_decal.setAngle(0)
         result.m_decal.setColor(this.m_color === 0 ? owningPlayer.getPlayerColor() : this.m_color)
