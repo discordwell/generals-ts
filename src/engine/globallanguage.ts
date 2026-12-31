@@ -19,6 +19,7 @@
 // Translated to TypeScript and changed: GlobalLanguage.cpp and GlobalLanguage.h.
 //
 // Left out: Windows is asked to load the font files of m_localFonts (AddFontResource, RemoveFontResource), which belongs to whoever draws, and Language9x.ini, which only Windows 95 to Me read.
+// The C++ asks for that file on every system, since the question takes a number of TheNameKeyGenerator: NameKeyGenerator::syncNameKeyID does that here.
 
 import { type FieldParse, FontDesc, G, GetRegistryLanguage, INI, INILoadType, type Ref, SubsystemInterface, REAL_TO_INT_FLOOR, format, theTypeTable } from './all.ts'
 
