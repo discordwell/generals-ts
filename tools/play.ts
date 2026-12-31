@@ -71,6 +71,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   line?: string
   /** A folder with maps of our own instead of those of the repository. */
   maps?: string
+  /** 16 bytes, by which the relay knows this player again. */
+  token?: number[]
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
 }

@@ -6,7 +6,8 @@
 //
 // FOLDER holds Zero Hour, and Generals in ZH_Generals. Linux alone, with sudo. Several events of one kind stand side by side: --cut 1:40+20,3:90+5
 //   --lines LIST      one for each player: milliseconds there and back / packets lost of a hundred / milliseconds by which a packet is late
-//   --in LIST         where each plays: node, chromium, firefox, webkit, or light: without the engine, so that eight fit onto one machine. The last one goes for the rest too
+//   --in LIST         where each plays: node, chromium, firefox, webkit, or light: without the engine, so that eight fit onto one machine, or page: the whole game in Chromium, with somebody at its mouse, but a graphics card
+//                     that draws nothing. The last one goes for the rest too
 //   --computers N     computer players beside them
 //   --large           by the rules for large battles
 //   --generals        the first game
@@ -33,6 +34,7 @@
 //   --minutes 20      how long the game of that night is. Else that follows from the number too
 //   --write           puts the table into docs/multiplayer.md, with the lines of earlier runs (build/netrobot) that this one has not played, and the sums of all nights
 
+import { build, type Plugin } from 'esbuild'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { copyFileSync, createReadStream, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -42,12 +44,17 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { differences, frameTexts, parseFrame } from '../judge/compare.ts'
+import { differences, differenceText, frameTexts, parseFrame } from '../judge/compare.ts'
 import { Dice } from '../judge/dice.ts'
 import { nodeFolder, textFile } from '../judge/disk.ts'
 import type { PlayerOptions, Report, Saying } from '../judge/netplayer.ts'
+import type { News } from '../judge/pagerobot.ts'
+import { BEST } from '../src/browser/page/settings.ts'
 import { Network, type Line } from './netns.ts'
+import { serve } from './page.ts'
+import { openGame } from './play.ts'
 import { Rooms } from './relay/rooms.ts'
+import { writeProRules } from '../src/engine/prorules.ts'
 import { THEN, type Waiting } from '../src/net/protocol.ts'
 import { type BrowserName, handOutPage, WorkerPages } from './workerpage.ts'
 
@@ -56,6 +63,7 @@ const out = join(root, 'build/netrobot')
 /** The dumps. They are kept when players differ. */
 const work = join(tmpdir(), `netrobot-${process.pid}`)
 const PORT = 8000
+const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
@@ -98,17 +106,70 @@ async function playInBrowser(name: BrowserName, player: PlayerOptions, say: (say
     if ('kind' in answer) say(answer)
   })
 }
+/** Lets the page's own engine stand where the robot has src/engine/all.ts. */
+const enginesOwn: Plugin = {
+  name: 'engine',
+  setup({ onResolve, onLoad }) {
+    onResolve({ filter: /engine\/all\.ts$/ }, () => ({ path: 'engine', namespace: 'engine' }))
+    onLoad({ filter: /./, namespace: 'engine' }, () => ({ contents: 'module.exports = globalThis.Engine' }))
+  },
+}
+declare const Engine: typeof import('../src/engine/all.ts')
+declare const robot: { begin(player: PlayerOptions): () => News; news: () => News }
+
+async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
+  const { address } = await serve(0, folder)
+  const { outputFiles } = await build({ entryPoints: [join(root, 'judge/pagerobot.ts')], bundle: true, format: 'iife', globalName: 'robot', target: 'es2023', write: false, logLevel: 'warning', plugins: [enginesOwn] })
+  const width = 1024, height = 768
+  const game = await openGame(folder, {
+    link: address + player.code, line: player.address, token: player.token, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals: player.isGenerals,
+    onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.error(text.slice(0, 1000)) },
+  })
+  process.on('SIGTERM', () => void game.close().finally(() => process.exit()))
+  while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null))) await sleep(200)
+  await game.evaluate(`${outputFiles[0]!.text}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) }; void 0`)
+  let isKnown = false, isPlaying = false, isDone = false, told = 0
+  const dice = new Dice(player.seed + 1000 * player.people)
+  for (;;) {
+    const news = await game.ask(() => robot.news())
+    if (news.isInRoom && !isKnown) say({ kind: 'in the room' })
+    isKnown ||= news.isInRoom
+    if (news.isPlaying && !isPlaying) say({ kind: 'playing' })
+    isPlaying ||= news.isPlaying
+    if (news.frame > told) say({ kind: 'frame', frame: told = news.frame })
+    if (news.dump) say({ kind: 'dump', text: news.dump })
+    if (news.report && !isDone) say({ kind: 'done', report: news.report })
+    isDone ||= news.report !== null
+    if (!news.isPlaying) {
+      await sleep(300)
+      continue
+    }
+    // Somebody at the mouse: chooses, sends, looks around, and presses what the control bar has in its middle.
+    const { mouse, keyboard } = game.page, at = (): [number, number] => [dice.between(0.05, 0.95) * width, dice.between(0.05, 0.7) * height], what = dice.real()
+    if (what < 0.35) await mouse.click(...at(), { delay: 40 })
+    else if (what < 0.55) await mouse.click(...at(), { delay: 40, button: 'right' })
+    else if (what < 0.75) {
+      await mouse.move(...at())
+      await mouse.down()
+      await mouse.move(...at(), { steps: 5 })
+      await mouse.up()
+    } else if (what < 0.9) await mouse.click(dice.between(0.3, 0.7) * width, dice.between(0.8, 0.97) * height, { delay: 40 })
+    else await keyboard.press(dice.one(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'h', 'e', 'q', '1', '2', 'Control+1', 'Control+2', 'x', 's', 'g']), { delay: dice.one([40, 400]) })
+    await sleep(dice.between(200, 1500))
+  }
+}
 if (values.player) {
   const { place, options } = JSON.parse(values.player) as Seat
   const say = (saying: Saying): void => void process.stdout.write(`${JSON.stringify(saying)}\n`)
   console.log(JSON.stringify({ pid: process.pid }))
-  await (place === 'node' || place === 'light' ? playHere(options, say) : playInBrowser(place as BrowserName, options, say))
+  await (place === 'node' || place === 'light' ? playHere(options, say) : place === 'page' ? playOnPage(options, say) : playInBrowser(place as BrowserName, options, say))
 }
 
 /** The relay as it is, on a server that hands out the page of the robots too. */
 if (values.relay) {
   const server = createServer()
   await handOutPage(server)
+  server.on('upgrade', request => delete request.headers.origin) // The page comes from another server here.
   new Rooms('', ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress)).take(server) // tools/relay/load.ts plays a crowd.
   server.listen(Number(values.relay), '0.0.0.0', () => console.log(process.pid))
 }
@@ -201,7 +262,6 @@ const waitOf = (text: string | undefined): Waiting | undefined => {
 /** Whoever has run no frame for so many milliseconds, when all is over that was to happen, does not come back. */
 const STANDS = 200_000
 const fileName = (name: string): string => name.replace(/\W+/g, '-')
-const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const lineOf = (text: string): Line => {
   const [delay = 50, loss = 0, uneven = 0] = text.split('/').map(Number)
   return { delay, loss, uneven }
@@ -214,14 +274,15 @@ const eventsOf = (text = ''): Event[] => text.split(',').filter(Boolean).map(one
 })
 const eventsFor = (player: number, text: string | undefined): Event[] => eventsOf(text).filter(event => event.player === player)
 
-/** A whole game as people play it, invented from a number: README of what may happen in an evening. */
+/** A whole game as people play it, invented from a number, with all that may happen in an evening. */
 function night(number: number): Scene & { seconds: number } {
   const dice = new Dice(number * 7919), isGenerals = dice.chance(0.25), isLarge = !isGenerals && dice.chance(0.4)
   const seconds = 60 * (Number(values.minutes) || dice.one([20, 20, 30, 40, 60]))
   const total = dice.chance(0.75) ? 8 : dice.one([4, 6]), computers = dice.below(total === 8 ? 4 : 2), people = total - computers, all = Array.from({ length: people }, (_, i) => i)
-  const place = (): string => { const n = dice.real(); return n < 0.15 ? 'chromium' : n < 0.25 ? 'firefox' : 'node' }
+  const place = (): string => { const n = dice.real(); return n < 0.12 ? 'chromium' : n < 0.22 ? 'firefox' : n < 0.37 ? 'page' : 'node' }
   const time = (): number => Math.round(dice.between(60, seconds - 120))
   const others = dice.some(all.slice(1), people)
+  const isTeams = dice.chance(0.5)
   const some = (chance: number, length: (() => number) | null): string => all.flatMap(i => (dice.chance(chance) ? [`${i}:${time()}${length ? `+${length()}` : ''}`] : [])).join(',')
   return {
     seconds, isGenerals, isLarge, map: String(1 + dice.below(60)), computers: String(computers), in: ['node', ...all.slice(1).map(place), 'node'].join(','),
@@ -229,6 +290,7 @@ function night(number: number): Scene & { seconds: number } {
     cut: some(0.6, () => Math.round(5 * 12 ** dice.real())), reload: some(0.2, () => dice.one([1, 3, 10, 40])), snip: dice.chance(0.5) ? `${others[0]}:${dice.one([20, 60, 180])}` : '',
     slower: dice.chance(0.6) ? `${others[1]}:2` : '', least: dice.chance(0.15) ? `${others[2]}:40` : '', leave: people > 4 && dice.chance(0.5) ? `${others[3]}:${time()}` : '', close: people > 4 && dice.chance(0.3) ? `${others[0]}:${time()}` : '',
     pause: dice.chance(0.5) ? `${time()}+${dice.one([5, 20, 60])}` : '', patience: dice.one(['5', '20', '600']),
+    isTeams, wait: dice.one(['', '', '10/60/computer', '10/60/stands', '20/120/lost', isTeams ? '10/60/allies' : '5/20/computer']), tired: dice.chance(0.3) ? `${others[1]}:${time()}+60` : '',
     watch: dice.one(['', '1', `${time()}`, `${time()},${time()}`]), behind: dice.one(['0', '0', '60', '180']),
   }
 }
@@ -293,7 +355,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: 50000, pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        ...(isGenerals ? {} : { proRules: writeProRules({ faultsClosed: 1 }) }), isLarge, isGenerals, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -399,17 +461,16 @@ async function compare(players: number[], file: (player: number) => string, hasG
   let compared = Infinity
   for (const i of players.slice(1)) {
     const other = frameTexts(createReadStream(file(players[0]!)))
-    let same = 0
+    let same = 0, first = '', wrong = ''
     for await (const text of frameTexts(createReadStream(file(i)))) {
       const { value } = await other.next()
       if (value === undefined) break
-      if (value !== text && `${value}end\n` !== text) { // Whoever leaves has an end where the others go on.
-        const a = parseFrame(value), wrong = differences(a, parseFrame(text))
-        different.push(`${i} from ${players[0]} in frame ${a.number}: ${wrong.slice(0, 4).map(({ part }) => part).join(', ')}`)
-        break
-      }
-      same++
+      const a = value === text ? null : parseFrame(value), all = a ? differences(a, parseFrame(text)) : [] // Browsers do not say where a field comes from, and whoever leaves has an end where the others go on.
+      if (a && all.length > 0) wrong = `in frame ${a.number}: ${all.slice(0, 5).map(one => differenceText(one)).join(', ')}`
+      first ||= wrong
+      if (!first) same++
     }
+    if (first) different.push(`${i} from ${players[0]} ${first}${wrong === first ? '' : ` ... ${wrong}`}`)
     if (!hasGone(i)) compared = Math.min(compared, same)
   }
   return { compared, different }
@@ -475,7 +536,7 @@ function waitRow(result: Result): string {
 
 /** The nights, summed up. */
 const NIGHT_HEAD = [
-  '| Games | Hours | Players in Node, Chromium, Firefox; watching | Lines broken off, pages loaded again, gone for good | The others waited in an hour: times, seconds; longest | More than a second without a word: times, longest s | From order to frame, ms, in the first and the last third | MB of a player, after 5 minutes and at the end | The relay: percent of a processor, MB | Did not come back | States that differed |',
+  '| Games | Hours | Players in Node, Chromium, Firefox, on whole pages; watching | Lines broken off, pages loaded again, gone for good | The others waited in an hour: times, seconds; longest | More than a second without a word: times, longest s | From order to frame, ms, in the first and the last third | MB of a player, after 5 minutes and at the end | The relay: percent of a processor, MB | Did not come back | States that differed |',
   '|---|---|---|---|---|---|---|---|---|---|---|',
 ]
 /** What somebody has seen who was there all the time. */
@@ -488,7 +549,7 @@ function nightRow(name: string, results: Result[]): string {
   const third = (part: number): number => middle(players.flatMap(({ report }) => report?.delays.slice(Math.floor((report.delays.length * part) / 3), Math.floor((report.delays.length * (part + 1)) / 3)) ?? []))
   const memory = (at: (minutes: Minute[]) => Minute | undefined): string => round(middle(results.flatMap(({ minutes = [], players }) => (at(minutes)?.memory ?? []).filter((_, i) => players[i]!.place === 'node'))))
   const places = (place: string): number => players.filter(player => player.place === place && !player.isWatching).length
-  return `| ${[`${results.length} ${name}`, round(hours, 1), `${['node', 'chromium', 'firefox'].map(places).join(', ')}; ${players.filter(({ isWatching }) => isWatching).length}`, [count(({ scene }) => scene.cut), count(({ scene }) => scene.reload), count(({ scene }) => scene.leave) + count(({ scene }) => scene.close)].join(', '),
+  return `| ${[`${results.length} ${name}`, round(hours, 1), `${['node', 'chromium', 'firefox', 'page'].map(places).join(', ')}; ${players.filter(({ isWatching }) => isWatching).length}`, [count(({ scene }) => scene.cut), count(({ scene }) => scene.reload), count(({ scene }) => scene.leave) + count(({ scene }) => scene.close)].join(', '),
     `${round(held.length / hours)}, ${round(sum(held) / hours)}; ${round(Math.max(0, ...held))} s`, silent.length ? `${silent.length}, ${round(Math.max(...silent), 1)}` : '0', `${round(third(0))}, ${round(third(2))}`, `${memory(minutes => minutes[4])}, ${memory(minutes => minutes.at(-1))}`,
     `${round(middle(results.map(({ relay }) => relay.processor)), 1)}, ${round(Math.max(...results.map(({ relay }) => relay.memory)))}`, sum(results.map(({ different }) => different.filter(text => text.startsWith('no end')).length)), sum(results.map(({ different }) => Number(different.some(text => !text.startsWith('no end')))))].join(' | ')} |`
 }

@@ -23,7 +23,7 @@ import {
   type DynamicAudioEventRTS, type FieldParse, HUGE_DAMAGE_AMOUNT, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, LocomotorSurfaceType, Matrix3D, ModelConditionFlagType, Module, ModuleData,
   ModuleInterfaceType, MultiIniFieldParse, NameKeyType, Object, ObjectID, ObjectStatusTypes, PathfindLayerEnum, PhysicsBehavior_PhysicsFlagsType, PhysicsTurningType, PI, ProjectileUpdateInterface,
   type Ref, SECONDS_PER_LOGICFRAME_REAL, Sin, SleepyUpdatePhase, Sqrt, StaticNameKey, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, WWMath, WeaponTemplate, Xfer, XferType,
-  GameLogicRandomValue, ref, refTo, sqr, sum2, sum3, RTS,
+  GameLogicRandomValue, isNetworkGame, ref, refTo, sqr, sum2, sum3, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -986,9 +986,10 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
     }
   }
 
-  /** A fault of the C++: m_velMag stays what it was. */
+  /** A fault of the C++: m_velMag stays what it was, if anybody has asked for it since the last update. The picture asks for what is on the screen, so in a network game each player would have another speed. */
   addVelocityTo(vel: Coord3D | null): void {
     if (vel !== null) this.m_vel.add(vel)
+    if (isNetworkGame()) this.m_velMag = INVALID_VEL_MAG
   }
 
   setAngles(yaw: number, pitch: number, roll: number): void {

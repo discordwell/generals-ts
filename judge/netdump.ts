@@ -1,5 +1,5 @@
 /** The state of a game against others, as far as it has to be the same on every machine. */
-import { G, Object as GameObject, ParticleUplinkCannonUpdate, refTo, type Script, Snapshot, StealthUpdate, StructureToppleUpdate, TeamFactory, type Xfer } from '../src/engine/all.ts'
+import { BoneFXUpdate, G, Object as GameObject, ParticleUplinkCannonUpdate, refTo, type Script, Snapshot, TeamFactory, type Xfer } from '../src/engine/all.ts'
 import { XferJudge } from './dump.ts'
 import { allScripts, type LocalScripts, localScripts } from './localscripts.ts'
 
@@ -25,26 +25,31 @@ class SharedScripts extends Snapshot {
   }
 }
 
-/** Random numbers of the client that modules keep for what is only seen, and the numbers of its drawables, which are other ones on each machine. */
+/** What modules keep of the picture alone, and what differs from machine to machine: numbers of particles, random numbers of the client, and a speed that is worked out when somebody asks for it. */
+const LOOKS = /^m_(particleSystems|\w*[sS]ystemIDs?|exhaustID|shapeEffects|pulsePhase|nextBurstFrame|velMag)$/
+
+function blank(value: unknown): unknown {
+  if (typeof value === 'number') return 0
+  // Rows of a table may lie in one buffer.
+  if (value instanceof Int32Array || value instanceof Uint32Array) return new Int32Array(new ArrayBuffer(value.buffer.byteLength), value.byteOffset, value.length)
+  return Array.isArray(value) ? value.map(blank) : null
+}
+
 function withoutLooks(object: GameObject, then: () => void): void {
-  const kept: (() => void)[] = []
+  const kept: [module: object, looks: object][] = []
   for (const module of object.getBehaviorModules()) {
-    if (module instanceof StealthUpdate) {
-      const { m_pulsePhase } = module
-      kept.push(() => { module.m_pulsePhase = m_pulsePhase })
-      module.m_pulsePhase = 0
-    } else if (module instanceof StructureToppleUpdate) {
-      const { m_nextBurstFrame } = module
-      kept.push(() => { module.m_nextBurstFrame = m_nextBurstFrame })
-      module.m_nextBurstFrame = 0
-    } else if (module instanceof ParticleUplinkCannonUpdate) {
-      const ids = module.m_laserBeamIDs.slice()
-      kept.push(() => module.m_laserBeamIDs.set(ids))
-      module.m_laserBeamIDs.forEach((id, i, all) => (all[i] = id ? 1 : 0))
+    const looks = Object.fromEntries(Object.entries(module).filter(([name]) => LOOKS.test(name)))
+    kept.push([module, looks])
+    Object.assign(module, Object.fromEntries(Object.entries(looks).map(([name, value]) => [name, blank(value)])))
+    if (module instanceof BoneFXUpdate) module.m_particleSystemIDs = []
+    else if (module instanceof ParticleUplinkCannonUpdate) {
+      const { m_laserBeamIDs } = module
+      kept.push([module, { m_laserBeamIDs }])
+      module.m_laserBeamIDs = m_laserBeamIDs.map(id => (id ? 1 : 0))
     }
   }
   then()
-  for (const giveBack of kept) giveBack()
+  for (const [module, looks] of kept) Object.assign(module, looks)
 }
 
 export class XferNetwork extends XferJudge {

@@ -5,9 +5,9 @@
 import { abreast } from '../src/net/abreast.ts'
 import { Client, type Connect } from '../src/net/client.ts'
 import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
-import { GAME, type Room, SLOTS, type Waiting } from '../src/net/protocol.ts'
+import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
-import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
+import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
 import { XferNetwork } from './netdump.ts'
 import { mapFor, messageOf, Person, worldNow } from './people.ts'
@@ -36,7 +36,7 @@ export interface PlayerOptions {
   /** Orders in a frame. */
   pace: number
   seed: number
-  /** The dump ends with this frame, but the game goes on until somebody ends the program. */
+  /** The dump ends with each field of this frame, but the game goes on until somebody ends the program. */
   last: number
   /** Frames between two whole states in the dump. Each stands for a moment in which this machine does nothing else. */
   every: number
@@ -123,12 +123,16 @@ class Measured extends Client {
   }
 }
 
-/** The same on all machines: only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
-function settingsOf(setup: Room, { isGenerals, isLarge, proRules, isTeams }: PlayerOptions): string {
-  const team = (slot: number): number => (isTeams ? slot % 2 : -1)
-  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,${team(i)},1` : kind === 'computer' ? `C${'HME'[i % 3]},${i},-1,-1,${team(i)}` : 'X'))
-  const map = `M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''}${proRules ? `P${proRules}:` : ''};`
-  return isGenerals ? map + players : `US=1;${map}SR=0;SC=${setup.values.get('cash')};O=N;${players}`
+/** The same on all machines, and what a page makes of it (src/engine/room.ts): only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
+function settingsOf(setup: Room, { isGenerals }: PlayerOptions): string {
+  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind, values }, i) => {
+    const [side, color, team, start] = ['side', 'color', 'team', 'start'].map(name => values.get(name) || '-1')
+    const chosen = `${color},${side},${start},${team}`
+    return kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
+  })
+  const { values } = setup, isLarge = values.get('rules') === String(RULES_LARGE_BATTLES)
+  const map = `M=07maps/${values.get('map')!.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=${setup.seed | 0};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''}${values.get('pro') ? `P${values.get('pro')}:` : ''};`
+  return isGenerals ? map + players : `US=1;${map}SR=0;SC=${values.get('cash')};O=N;${players}`
 }
 function gameOf(settings: string): SkirmishGameInfo {
   const info = new SkirmishGameInfo()
@@ -138,6 +142,13 @@ function gameOf(settings: string): SkirmishGameInfo {
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
   return info
+}
+
+/** What a host's page says of the game. */
+function gameValues({ map, people, computers, cash, isLarge, proRules }: PlayerOptions): Record<string, string> {
+  const name = mapFor(map, people + computers).toLowerCase(), path = [...G.TheMapCache!].map(([path]) => path).find(path => path.toLowerCase().split('\\').at(-2) === name)
+  if (!path) throw new Error(`there is no map ${map}`)
+  return { mapCRC: sumOfMap(path), mapSize: String(G.TheMapCache!.findMap(path)!.m_filesize), map: G.TheGameState!.realMapPathToPortableMapPath(path), cash: String(cash), rules: String(isLarge ? RULES_LARGE_BATTLES : RULES_ORIGINAL), ...(proRules && { pro: proRules }) }
 }
 
 /** The engine has to stand already, but for a light one. */
@@ -171,10 +182,14 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     const { room } = line
     if (room && !isKnown) {
       isKnown = true
+      if (options.isTeams && room.me < SLOTS) line.tell({ kind: 'set', place: room.me, name: 'team', value: String(room.me % 2) })
       if (isHost) {
-        for (let slot = 1; slot < room.seats.length; slot++) if (slot >= people) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
-        line.tell({ kind: 'set', place: GAME, name: 'map', value: mapFor(options.map, people + computers) })
-        line.tell({ kind: 'set', place: GAME, name: 'cash', value: String(options.cash) })
+        for (let slot = people; slot < USUAL_SLOTS; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
+        for (let slot = people; slot < people + computers; slot++) {
+          line.tell({ kind: 'set', place: slot, name: 'level', value: ['easy', 'medium', 'hard'][slot % 3]! })
+          if (options.isTeams) line.tell({ kind: 'set', place: slot, name: 'team', value: String(slot % 2) })
+        }
+        for (const [name, value] of Object.entries(gameValues(options))) line.tell({ kind: 'set', place: GAME, name, value })
         line.tell({ kind: 'watch', seconds: options.watch })
         if (options.wait) line.tell({ kind: 'wait', wait: options.wait })
         say({ kind: 'code', code: room.code })
@@ -224,9 +239,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       heldSince = now
     } else if (event.kind === 'goes on') letGo(now)
     else if (event.kind === 'differs' && differs === null) {
-      // The dump ends with the whole state of a frame that nobody has reached yet.
+      // The dump ends with each field of a frame that nobody has reached yet.
       differs = event.frame
-      if (dump) dump.every = 300
       last = Math.min(last, (Math.floor(differs / 300) + 2) * 300)
     }
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
@@ -279,7 +293,11 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     if (times.length === 1) say({ kind: 'playing' })
     if (frame % 30 === 0) say({ kind: 'frame', frame })
     if (network && frame <= last) {
-      dump ??= new XferNetwork(text => say({ kind: 'dump', text }), detail, every)
+      if (frame === last) {
+        dump?.finish()
+        dump = null
+      }
+      dump ??= new XferNetwork(text => say({ kind: 'dump', text }), frame === last ? `${last}-${last}` : detail, every)
       dump.frame()
     }
     return true

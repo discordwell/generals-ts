@@ -1,0 +1,134 @@
+/**
+ * The robot of judge/netplayer.ts inside a real page: the whole game runs with its windows, drawing and pace, and this gives orders, keeps the dump and measures. tools/netrobot.ts bundles it, with the page's own engine in place of
+ * src/engine/all.ts, and puts it into the worker while the page is in the room.
+ */
+import { G, NAMEKEY, NetworkFile, orderToBytes } from '../src/engine/all.ts'
+import type { Client } from '../src/net/client.ts'
+import { SLOTS } from '../src/net/protocol.ts'
+import { Dice } from './dice.ts'
+import { XferNetwork } from './netdump.ts'
+import type { PlayerOptions, Report } from './netplayer.ts'
+import { messageOf, Person, worldNow } from './people.ts'
+
+/** What has come since the last question. */
+export interface News { frame: number; dump: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
+
+const PERIOD = 1000 / 30
+const NOTICED = 100
+
+export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams }: PlayerOptions): () => News {
+  const client = G.TheLAN!.m_lobby as Client, logic = G.TheGameLogic!
+  const report: Report = { slot: -1, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, roundTrip: 0, orders: 0, sent: 0, got: 0 }
+  let text = '', dump: XferNetwork | null = null, person: Person | null = null, last = wanted
+  let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, isPausing = false, pausesUntil = 0, askedAt = 0
+  let held: { key: string; since: number } | null = null
+  const sent: number[] = [], times: number[] = [], steps: number[] = []
+  const send = client.send.bind(client), take = client.take.bind(client)
+  client.send = order => {
+    sent.push(performance.now())
+    report.orders++
+    send(order)
+  }
+  client.take = frame => {
+    const entries = take(frame)
+    for (const entry of entries ?? []) {
+      if ('change' in entry) report.changes.push({ frame, ...entry })
+      const at = entry.slot === client.slot && 'bytes' in entry ? sent.shift() : undefined
+      if (at !== undefined) report.delays.push(Math.round(performance.now() - at))
+    }
+    return entries
+  }
+  const isPlaying = (): boolean => G.TheNetwork !== null && G.TheNetwork.isInGame() && logic.isInGame() && logic.getFrame() > 0
+
+  const speak = (): void => {
+    const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${client.slot}`))
+    if (!player) return
+    const phase = Math.random() * PERIOD
+    person ??= new Person(player, new Dice(seed * 1000 + client.slot), { pace, wild: 0.1, leaves: Infinity }, (_, type, args) => {
+      const bytes = orderToBytes(messageOf(player, type, args))
+      if (bytes) setTimeout(() => client.send(bytes), phase)
+    })
+    person.frame(worldNow())
+  }
+  const update = logic.UPDATE.bind(logic)
+  logic.UPDATE = () => {
+    const begun = performance.now(), before = logic.getFrame()
+    began ||= begun
+    update()
+    if (!isPlaying() || logic.getFrame() === before || isDone) return
+    const now = performance.now()
+    times.push(now - begun)
+    frame = logic.getFrame()
+    const difference = G.TheNetwork!.sawCRCMismatch() && report.differs === null
+    if (difference) {
+      report.differs = NetworkFile.difference!.frame
+      last = Math.min(last, (Math.floor(report.differs / 300) + 2) * 300)
+    }
+    if (frame === last) {
+      dump?.finish()
+      dump = null
+    }
+    dump ??= new XferNetwork(piece => { text += piece }, frame === last ? `${last}-${last}` : detail, every)
+    dump.frame()
+    const { closed } = client.progress
+    if (!report.caughtUp && closed - frame <= 3) {
+      report.caughtUp = { ms: Math.round(now - began), frames: frame }
+      playsSince = now
+    } else if (report.caughtUp) {
+      const step = begun - ranAt
+      steps.push(step)
+      if (step > PERIOD + NOTICED) report.stood.push({ at: Math.round(ranAt - playsSince), ms: Math.round(step - PERIOD), isTold })
+    }
+    ranAt = begun
+    isTold = false
+    if (report.caughtUp && client.slot >= 0) speak()
+    if (frame >= leaves) {
+      report.hasLeft = true
+      G.TheLAN!.QuitGame()
+    }
+    if (frame < last && !report.hasLeft) return
+    isDone = true
+    dump.finish()
+    look()
+    const at = (list: number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] ?? 0
+    Object.assign(report, { slot: client.slot, roundTrip: Math.round(client.roundTrip), logic: [at(times, 0.5), at(times, 0.95), at(times, 1)], steps: { middle: at(steps, 0.5), most95: at(steps, 0.95), most: at(steps, 1) } })
+    if (held) report.held.push(heldFor(performance.now()))
+  }
+
+  const heldFor = (now: number): Report['held'][number] => {
+    const [reason, slots] = JSON.parse(held!.key) as [string, number[]]
+    return { reason, slots, ms: Math.round(now - held!.since) }
+  }
+  function look(): void {
+    const { room } = client, now = performance.now()
+    if (!room || !isPlaying()) return
+    isTold ||= room.held !== null || client.isLost || room.slow.length > 0
+    const key = room.held && JSON.stringify([room.held.reason, room.held.slots])
+    if (held && key !== held.key) {
+      if (!isDone) report.held.push(heldFor(now))
+      held = null
+    }
+    if (key && !held) held = { key, since: now }
+    if (held && client.slot >= 0 && now - held.since > patience * 1000 && now - askedAt > 1000) {
+      askedAt = now
+      for (const slot of heldFor(now).slots) if (slot !== client.slot) G.TheLAN!.RequestGoOnWithout(slot)
+    }
+    const pause = pauses.find(({ from, seconds }) => frame >= from && frame < from + 300 && seconds > 0)
+    if (pause && pausesUntil === 0) pausesUntil = now + pause.seconds * 1000
+    const asks = now < pausesUntil
+    if (asks !== isPausing) client.askPause(isPausing = asks)
+  }
+  setInterval(look, 50)
+
+  return () => {
+    const { room } = client
+    const news: News = { frame, dump: text, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
+    text = ''
+    if (room?.phase === 'room' && room.me < SLOTS) {
+      const { isReady, values } = room.seats[room.me]!
+      if (isTeams && values.get('team') !== String(room.me % 2)) G.TheLAN!.RequestChoice(room.me, 'team', room.me % 2)
+      else if (!isReady) G.TheLAN!.RequestAccept()
+    }
+    return news
+  }
+}

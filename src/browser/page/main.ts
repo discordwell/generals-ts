@@ -364,10 +364,10 @@ function play(more: Partial<Start> = {}): void {
   canvas.focus()
 }
 
-/** For tools: what they do not say is as in the original. `line` is the address of another relay than the one beside this page. */
-const playAsTold = async ({ line, ...start }: Partial<Start> & { line?: string }): Promise<void> => {
+/** For tools: what they do not say is as in the original. `line` is the address of another relay than the one beside this page, and with `token` another browser is the same player. */
+const playAsTold = async ({ line, token, ...start }: Partial<Start> & { line?: string; token?: number[] }): Promise<void> => {
   const rooms = await openRooms()
-  play({ rooms: rooms && { ...rooms, ...(line && { address: line }) }, ...start, settings: start.settings ?? {} })
+  play({ rooms: rooms && { ...rooms, ...(line && { address: line }), ...(token && { token: Uint8Array.from(token) }) }, ...start, settings: start.settings ?? {} })
 }
 
 for (const isGenerals of [false, true]) {
