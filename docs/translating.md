@@ -41,6 +41,8 @@ Everything else is as in the original, its faults too: a comment says where one 
 - An arrow key, a key that turns or zooms the camera or the middle button moves the camera only as long as it is down (`LookAtTranslator.letGo`, `InGameUI.moveCameraByKeys`). When a window gets the message that it goes up, such as the
   line for the name of a saved game, the original goes on: the view runs to the end of the map with the next key. The same holds for the right button:
   a click shorter than a frame that takes back a chosen command left the view running after the mouse. And nobody is followed any more when a game ends or another one is loaded (`View.reset`).
+- A key for a saved view does nothing while a script leads the camera (`LookAtTranslator`). In the original that film's camera stands still from then on, and one that looks over the horizon has no place any more, not even after the film.
+- The arrow keys choose no row in an empty list (`GadgetListBoxInput`). In the original the next button that reads the row ends the game: a new player's lists of recordings, saved games and missions are empty.
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 - In the first game the buttons of the control bar act when the mouse goes down, as Zero Hour's do (`ControlBar.init`). A click was lost when the bar was laid out anew before the mouse went up.
 

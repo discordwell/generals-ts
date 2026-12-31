@@ -266,7 +266,8 @@ export class LookAtTranslator extends GameMessageTranslator {
       case GameMessage_Type.MSG_META_VIEW_VIEW7:
       case GameMessage_Type.MSG_META_VIEW_VIEW8: {
         const slot = t - GameMessage_Type.MSG_META_VIEW_VIEW1 + 1
-        if (slot > 0 && slot <= MAX_VIEW_LOCS) G.TheTacticalView!.setLocation(this.m_viewLocation[slot - 1]!)
+        // repair: not in a film. Its camera stands still from then on, and one that looks over the horizon has no place at all any more, until the next map.
+        if (slot > 0 && slot <= MAX_VIEW_LOCS && G.TheInGameUI!.getInputEnabled()) G.TheTacticalView!.setLocation(this.m_viewLocation[slot - 1]!)
         disp = GameMessageDisposition.DESTROY_MESSAGE
         break
       }

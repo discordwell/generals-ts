@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  AIStateMachine, AIUpdateInterface, CanAttackResult, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CreditsManager, CreditsMenuInit, CreditsMenuUpdate, type Drawable, DumbProjectileBehavior, G, GAME_SHELL, GAME_SKIRMISH, GadgetGameMessage,
-  GameMessage_Type, ICoord2D, InGameUI, KeyDefType, KindOfType, LookAtTranslator, MappableKeyType, MetaMap, MouseButtonState, OverchargeBehavior, PowerPlantUpgrade, QuitMenuFile, QuitMenuSystem, RandomValue, type State,
-  StateMachine, StateReturnType, type WindowLayout,
+  _ListboxData, AIStateMachine, AIUpdateInterface, CanAttackResult, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CreditsManager, CreditsMenuInit, CreditsMenuUpdate,
+  type Drawable, DumbProjectileBehavior, G, GadgetGameMessage, GadgetListBoxInput, GAME_SHELL, GAME_SKIRMISH, GameMessage_Type, GameWindow, GameWindowManagerDummy, GameWindowMessage, ICoord2D,
+  InGameUI, KEY_STATE_DOWN, KeyDefType, KindOfType, LookAtTranslator, MappableKeyType, MetaMap, MouseButtonState, OverchargeBehavior, PowerPlantUpgrade, QuitMenuFile, QuitMenuSystem, RandomValue,
+  type State, StateMachine, StateReturnType, type WindowLayout,
 } from '../src/engine/all.ts'
 
 /** A part of the engine that does nothing but this. */
@@ -180,4 +181,30 @@ test('a right click shorter than a frame that takes back a command does not leav
   tell(GameMessage_Type.MSG_FRAME_TICK)
   assert.equal(isScrolling, false)
   assert.equal(scrolled, 0)
+})
+
+test('the arrow keys choose nothing in an empty list', () => {
+  G.TheWindowManager = new GameWindowManagerDummy()
+  const list = new (class extends GameWindow {
+    override winDrawBorder(): void {}
+  })()
+  const data = new _ListboxData()
+  data.selectPos = -1
+  list.winSetUserData(data)
+  for (const key of [KeyDefType.KEY_DOWN, KeyDefType.KEY_UP]) {
+    GadgetListBoxInput(list, GameWindowMessage.GWM_CHAR, key, KEY_STATE_DOWN)
+    assert.equal(data.selectPos, -1)
+  }
+})
+
+test('the key for a view that was saved leaves the camera of a film alone', () => {
+  const seen: unknown[] = []
+  const press = (isInputEnabled: boolean): void => {
+    Object.assign(G, { TheShell: null, TheInGameUI: quiet({ getInputEnabled: () => isInputEnabled }), TheTacticalView: quiet({ setLocation: (location: unknown) => void seen.push(location) }) })
+    new LookAtTranslator().translateGameMessage({ getType: () => GameMessage_Type.MSG_META_VIEW_VIEW3 } as never)
+  }
+  press(false)
+  assert.equal(seen.length, 0)
+  press(true)
+  assert.equal(seen.length, 1)
 })
