@@ -57,6 +57,7 @@ export class CleanupHazardUpdate extends UpdateModule {
   m_bestTargetID: ObjectID = ObjectID.INVALID_ID
   m_inRange = false
   m_nextScanFrames = 0
+  /** Only saved: nothing ever sets it. */
   m_nextShotAvailableInFrames = 0
   m_weaponTemplate: WeaponTemplate | null = null
   // Cleanup area (temporary values).
@@ -197,12 +198,6 @@ export class CleanupHazardUpdate extends UpdateModule {
           this.m_inRange = false
         }
       }
-    }
-
-    if (this.m_nextShotAvailableInFrames > 0) {
-      // We can't fire this frame.
-      this.m_nextShotAvailableInFrames--
-      return
     }
 
     // Fire control!
