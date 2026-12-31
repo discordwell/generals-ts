@@ -967,11 +967,12 @@ export class FlightDeckBehavior extends AIUpdateInterface implements ParkingPlac
           break
         }
       }
-
-      if (!ppi) return
-
-      ppi.m_objectInSpace = newObj!.getID()
     }
+
+    // Electronic Arts' code asks this only with a door, and without one reads through NULL below. This is the reference's repair.
+    if (!ppi) return
+
+    ppi.m_objectInSpace = newObj!.getID()
 
     /// @todo srj -- this is evil. fix.
     const ju = newObj!.findUpdateModule(jetKey.key()) as JetAIUpdate | null
@@ -988,14 +989,14 @@ export class FlightDeckBehavior extends AIUpdateInterface implements ParkingPlac
     if (!pCreationLocations) return
 
     newObj!.setPosition(pCreationLocations[0]!)
-    newObj!.setOrientation(this.m_runways[ppi!.m_runway]!.m_startOrient)
+    newObj!.setOrientation(this.m_runways[ppi.m_runway]!.m_startOrient)
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(newObj)
 
     const ai = newObj!.getAIUpdateInterface()
     if (ai) {
       // Doesn't matter what we push in now, the JetOrHeliTaxiState::onEnter() will nuke it
       // and calculate the taxi points to move through.
-      const exitPath = [ppi!.m_prep.clone()]
+      const exitPath = [ppi.m_prep.clone()]
       ai.aiFollowExitProductionPath(exitPath, this.getObject(), CMD_FROM_AI)
     }
   }
