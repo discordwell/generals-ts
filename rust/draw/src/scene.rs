@@ -7,7 +7,7 @@ use crate::frame::{Frames, Group, Instance};
 use crate::gl;
 use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex, Words};
-use crate::pose::{Pose, Vector, add, dot, rotate};
+use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, Traits, VEILED};
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
@@ -34,6 +34,24 @@ pub struct View {
     pub viewport: [i32; 4],
 }
 impl crate::format::Plain for View {}
+
+impl View {
+    /// From `eye` to `target`, 50 degrees wide as the game's own, for a canvas of this size.
+    pub fn look(eye: Vector, target: Vector, [width, height]: [i32; 2], phase: f32, time: f32) -> View {
+        const WIDE: f32 = 2.144_507; // one over the tangent of half of that
+        const NEAR: f32 = 10.0;
+        const FAR: f32 = 12000.0;
+        let unit = |a: Vector| a.map(|k| k / dot(a, a).sqrt());
+        let forward = unit([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
+        let right = unit(cross(forward, [0.0, 0.0, 1.0]));
+        let up = cross(right, forward);
+        let row = |axis: Vector, k: f32| [axis[0] * k, axis[1] * k, axis[2] * k, -dot(axis, eye) * k];
+        let mut depth = row(forward, (FAR + NEAR) / (FAR - NEAR));
+        depth[3] -= 2.0 * FAR * NEAR / (FAR - NEAR);
+        let camera = [row(right, WIDE), row(up, WIDE * width as f32 / height as f32), depth, row(forward, 1.0)];
+        View { camera, eye, phase, right, time, up, spare: 0.0, viewport: [0, 0, width, height] }
+    }
+}
 
 /// What the map and the hour say, the same for many pictures. All in fours, as `Picture` has them.
 #[repr(C)]

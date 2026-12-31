@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+assets = { path = "../assets" }
+draw = { path = "../draw" }
 files = { path = "../files" }
 page = { path = "../page" }
 threads = { path = "../threads" }

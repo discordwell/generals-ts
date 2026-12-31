@@ -46,6 +46,9 @@ letters with the page: `src/browser/page/worker.ts` for the one in TypeScript, `
 - The picture is drawn on the thread that the page calls. The logic has one of its own beside it (`threads::Beside`), and `threads::Threads` works for the logic. With one thread the same code does one after the other.
 - A panic ends the game as an error of the other engine does: its words and the names of the functions stand in what the page shows.
 
+Until the logic has something to show, `?rust` shows models out of the player's files that turn round (`rust/engine/src/show.rs`). They go the way of a game: the thread of the logic reads them and writes the frames, the one of the picture draws
+what is there, between two frames too.
+
 The page is built with what lies in `build/rust` (`rust/x wasm web`). Without Rust it is built with the branch `engine-built`, which holds nothing but the two built programs of one commit of main, and which git fetches with the rest:
 `FAST=1 rust/x wasm web && node tools/rust.ts publish` puts a new one there. Without that either, the page has the engine in TypeScript alone.
 

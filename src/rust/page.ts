@@ -6,6 +6,7 @@ import { linkTo } from '../browser/link.ts'
 import { canDraw } from '../browser/page/candraw.ts'
 import type { Failure, Start, Tick, Times } from '../browser/page/worker.ts'
 import { pageFunctions, type Letter } from './functions.ts'
+import { glImports } from './gl.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import type { Share } from './worker.ts'
@@ -42,7 +43,7 @@ interface Exports {
   picture(now: number, step: number): number
 }
 /** Null until it has started, and when it has failed. */
-let engine: { program: Program; exports: Exports; canvas: OffscreenCanvas; gl: WebGL2RenderingContext } | null = null
+let engine: { program: Program; exports: Exports; canvas: OffscreenCanvas } | null = null
 
 type Value = string | number | boolean
 const linesOf = (values: Record<string, Value | undefined>): string => Object.entries(values).filter(([, value]) => value !== undefined).map(([name, value]) => `${name}=${value}\n`).join('')
@@ -87,28 +88,27 @@ const guarded = <T>(act: (data: T) => void) => (data: T): void => {
 async function start({ isGenerals = false, zeroHour, generals, width, height, words }: Start): Promise<void> {
   const began = performance.now()
   const canvas = new OffscreenCanvas(width, height)
-  const gl = canvas.getContext('webgl2')!
-  gl.clearColor(0.1, 0.2, 0.1, 1)
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true, powerPreference: 'high-performance' })!
+  gl.getExtension('WEBGL_compressed_texture_s3tc')
 
   const module = await compiled
   const share: Share = isGenerals ? [generals, []] : [zeroHour, generals]
   // The logic has a thread of its own, and the picture stays on this one.
   const helpers = isThreaded(module) ? Array.from({ length: threads }, () => helperFrom(new URL(RUST.helper, self.location.href).href)) : []
   const program = await load(module, { words: ['engine'], print }, helpers, {
-    share, functions: memory => pageFunctions(share.map(filesFolder), memory, heard), onSaid: letter => heard(letter as Letter), onFailed: failed,
+    share, functions: memory => ({ ...pageFunctions(share.map(filesFolder), memory, heard), gl: glImports(gl, memory) }), onSaid: letter => heard(letter as Letter), onFailed: failed,
   })
   const exports = program.exports as unknown as Exports
   initialize(program)
   put({ program, exports }, linesOf({ threads, isGenerals, width, height }) + words.map(word => `word=${word}\n`).join(''))
   exports.start()
-  engine = { program, exports, canvas, gl }
+  engine = { program, exports, canvas }
   times.ready = performance.now() - began
 }
 link.on<Start>('start', data => void start(data).catch(failed))
 /** The page waits for the answer before it sends the next, also while the engine is not there yet. */
 link.on<Tick>('tick', guarded(({ time, step }) => {
   if (engine?.exports.picture(time, step)) {
-    engine.gl.clear(engine.gl.COLOR_BUFFER_BIT)
     const picture = engine.canvas.transferToImageBitmap()
     link.send('picture', picture, [picture])
   }
