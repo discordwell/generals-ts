@@ -35,7 +35,7 @@ export class Trail {
     this.end = () => void (XferCRC.prototype.xferSnapshot = xferSnapshot)
   }
 
-  readonly end: () => void
+  declare readonly end: () => void
 
   #note(crc: number, snapshot: Snapshot): void {
     if (this.#length === this.#bytes.length) {

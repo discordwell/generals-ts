@@ -10,7 +10,7 @@ declare class FileReaderSync {
 
 /** A saved game has megabytes. So it is read when somebody asks for it. */
 class KeptEntry implements StoredEntry {
-  readonly name: string
+  declare readonly name: string
   readonly #file: File
 
   constructor(name: string, file: File) {
