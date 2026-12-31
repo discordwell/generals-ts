@@ -20,7 +20,7 @@
 
 import {
   CONSTRUCTION_COMPLETE, Coord3D, type FieldParse, G, GameClientRandomValue, GameMakeColor, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectStatusTypes, type Player, type Ref, StaticNameKey,
-  type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeTemplate, type Xfer, format, ref, refTo, stricmp, toInt,
+  type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeTemplate, type Xfer, format, ref, refTo, stricmp, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -145,7 +145,7 @@ export class AutoDepositUpdate extends UpdateModule {
       }
 
       let displayMoney = moneyAmount > 0
-      if (owner.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
+      if (!RTS.GENERALS && owner.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
         // OY LOOK!  I AM USING LOCAL PLAYER.  Do not put anything other than TheInGameUI->addFloatingText in the block this controls!!!
         if (!owner.isLocallyControlled() && !owner.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED)) displayMoney = false
       }
@@ -157,7 +157,7 @@ export class AutoDepositUpdate extends UpdateModule {
         pos.set(owner.getPosition()!)
         pos.z = fround(pos.z + 10) // add a little z to make it show up above the unit.
 
-        if (owner.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+        if (!RTS.GENERALS && owner.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
           const width = fround(owner.getGeometryInfo().getMajorRadius() * fround(0.3))
           const depth = fround(owner.getGeometryInfo().getMinorRadius() * fround(0.3))
           // The function takes whole numbers.

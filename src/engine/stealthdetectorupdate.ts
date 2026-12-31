@@ -22,7 +22,7 @@ import {
   AudioEventRTS, Coord3D, type DisabledMaskType, DisabledType, DistanceCalculationType, EvaMessage, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType, KindOfType, MAKE_DISABLED_MASK, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectShroudStatus, ObjectStatusTypes, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterRelationship,
   PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type ParticleSystemTemplate, RadarEventType, Relationship, StaticNameKey, type Thing, UPDATE_SLEEP, UpdateModule, UpdateModuleData,
-  UpdateSleepTime, type Xfer, ref, refTo, toInt,
+  UpdateSleepTime, type Xfer, ref, refTo, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -272,8 +272,8 @@ export class StealthDetectorUpdate extends UpdateModule {
     const localPlayer = G.ThePlayerList!.getLocalPlayer()!
 
     // Make sure the detector is visible to the local player before we add effects or sounds.
-    if (self.getShroudedStatus(localPlayer.getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR) {
-      if (self.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) === false || self.getControllingPlayer() === localPlayer) {
+    if ((!RTS.GENERALS || data.m_IRGridParticleSysTmpl) && self.getShroudedStatus(localPlayer.getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR) {
+      if (RTS.GENERALS || self.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) === false || self.getControllingPlayer() === localPlayer) {
         const myDraw = self.getDrawable()
         bonePosition.set_Real_Real_Real(fround(-1.66), 5.5, 15)
         if (myDraw) myDraw.getPristineBonePositions(data.m_IRParticleSysBone, 0, bonePositions, null, 1)
