@@ -26,11 +26,11 @@ import {
   D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1_StandIn, DX8_FVF_XYZNDUV2_StandIn, G, HeightMapRenderObjClass, INVALID_WATER_HEIGHT, LightClass_LightType,
   LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PI, PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D,
   RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ON_FRAME_UPDATE, ShaderClass_StandIn as S, ShaderClass__PresetAlphaShader, SurfaceClass, TerrainLOD, TextureClass,
-  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2_StandIn, VertexMaterialClass_PRELIT_DIFFUSE, W3DBridgeBuffer, W3DGround, W3DRoadBuffer, WWMath,
+  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2_StandIn, VertexMaterialClass_PRELIT_DIFFUSE, W3DBridgeBuffer, W3DGround, W3DRoadBuffer, W3DShroud, WWMath,
   WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round, fast_float_floor, ref, unlitShader,
   type CameraClass, type Coord3D, type DX8_CleanupHook_StandIn, type DrawableID, type FrustumClass, type GeometryInfo, type HoldsResources, type IRegion2D, type LightClass_StandIn,
   type Object, type ObjectID, type RGBColor, type RTS3DScene_StandIn, type RayCollisionTestClass, type RefCountClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
-  type W3DAssetManager, type W3DBibBuffer_StandIn, type W3DPropBuffer_StandIn, type W3DShroud_StandIn, type W3DTerrainLogic, type W3DTreeBuffer_StandIn, type W3DTreeDrawModuleData, type W3DWaypointBuffer_StandIn, type Xfer,
+  type W3DAssetManager, type W3DBibBuffer_StandIn, type W3DPropBuffer_StandIn, type W3DTerrainLogic, type W3DTreeBuffer_StandIn, type W3DTreeDrawModuleData, type W3DWaypointBuffer_StandIn, type Xfer,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -188,7 +188,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   m_waypointBuffer: W3DWaypointBuffer_StandIn | null = null
   m_roadBuffer: W3DRoadBuffer | null = null
   m_bridgeBuffer: W3DBridgeBuffer | null
-  m_shroud: W3DShroud_StandIn | null = null
+  m_shroud: W3DShroud | null = null
 
   /** all shoreline terrain. */
   m_shoreLineTilePositions: shoreLineTileInfo[] = []
@@ -214,7 +214,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     this.m_bibBuffer = parts.newW3DBibBuffer()
     this.m_waypointBuffer = parts.newW3DWaypointBuffer()
     this.m_roadBuffer = new W3DRoadBuffer()
-    this.m_shroud = parts.newW3DShroud()
+    this.m_shroud = new W3DShroud()
     W3DGround.DX8Wrapper!.SetCleanupHook(this)
   }
 
@@ -290,7 +290,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   }
 
   doTextures(flag: boolean): void { this.m_disableTextures = !flag }
-  getShroud(): W3DShroud_StandIn | null { return this.m_shroud }
+  getShroud(): W3DShroud | null { return this.m_shroud }
   getNumExtraBlendTiles(visible: boolean): number { return 0 }
   getNumShoreLineTiles(visible: boolean): number { return visible ? this.m_numVisibleShoreLineTiles : this.m_shoreLineTilePositions.length }
   /** return minimum height of entire terrain */

@@ -17,14 +17,14 @@
 */
 
 // Translated to TypeScript and changed: what the ground, its roads and its bridges need of dx8wrapper.h, dx8vertexbuffer.h, dx8indexbuffer.h, dx8fvf.h, shader.h, vertmaterial.h, light.h,
-// W3DShaderManager.h, W3DTreeBuffer.h, W3DPropBuffer.h, W3DBibBuffer.h, W3DWaypointBuffer.h, W3DShroud.h, W3DSnow.h and TerrainTex.cpp.
+// W3DShaderManager.h, W3DTreeBuffer.h, W3DPropBuffer.h, W3DBibBuffer.h, W3DWaypointBuffer.h, W3DSnow.h and TerrainTex.cpp.
 //
 // Vertices and indices lie in typed arrays, which need no graphics card. What only draws is an interface here, and whoever draws puts it into W3DGround. A run without a screen leaves
 // all of W3DGround null, as the reference does with -headless.
 
 import type {
   BaseHeightMapRenderObjClass, CameraClass, Coord3D, DrawableID, GeometryInfo, Matrix3D, Object, ObjectID, Ref, Region2D, RenderInfoClass, RenderObjClass, SmudgeManager, Snapshot,
-  TerrainTracksRenderObjClassSystem_StandIn, TextureClass, Vector3, W3DShadowManager_StandIn, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
+  TextureClass, Vector3, W3DShaderManager_ShaderTypes, W3DShadowManager_StandIn, W3DTreeDrawModuleData, WaterRenderObjClass, WorldHeightMap,
 } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
 import { SHADE_CNST } from './shader.ts'
@@ -115,14 +115,6 @@ export interface DX8Wrapper_StandIn {
   Invalidate_Cached_Render_States(): void
 }
 
-/** W3DShaderManager::ShaderTypes */
-export const W3DShaderManager_ShaderTypes = {
-  ST_INVALID: 0, ST_TERRAIN_BASE: 1, ST_TERRAIN_BASE_NOISE1: 2, ST_TERRAIN_BASE_NOISE2: 3, ST_TERRAIN_BASE_NOISE12: 4, ST_SHROUD_TEXTURE: 5, ST_MASK_TEXTURE: 6, ST_ROAD_BASE: 7,
-  ST_ROAD_BASE_NOISE1: 8, ST_ROAD_BASE_NOISE2: 9, ST_ROAD_BASE_NOISE12: 10, ST_CLOUD_TEXTURE: 11, ST_FLAT_TERRAIN_BASE: 12, ST_FLAT_TERRAIN_BASE_NOISE1: 13, ST_FLAT_TERRAIN_BASE_NOISE2: 14,
-  ST_FLAT_TERRAIN_BASE_NOISE12: 15, ST_FLAT_SHROUD_TEXTURE: 16, ST_MAX: 17,
-} as const
-export type W3DShaderManager_ShaderTypes = (typeof W3DShaderManager_ShaderTypes)[keyof typeof W3DShaderManager_ShaderTypes]
-
 export interface W3DShaderManager_StandIn {
   init(): void
   shutdown(): void
@@ -183,17 +175,6 @@ export interface W3DWaypointBuffer_StandIn {
   drawWaypoints(rinfo: RenderInfoClass): void
   freeWaypointBuffers(): void
 }
-export interface W3DShroud_StandIn {
-  destroy(): void
-  init(pMap: WorldHeightMap | null, worldCellSizeX: number, worldCellSizeY: number): void
-  reset(): void
-  setBorderShroudLevel(level: number): void
-  setShroudLevel(x: number, y: number, level: number, textureOnly?: boolean): void
-  render(cam: CameraClass | null): void
-  getShroudTexture(): TextureClass | null
-  ReleaseResources(): void
-  ReAcquireResources(): void
-}
 /** W3DSnowManager, and what else only holds things of the graphics card. */
 export interface HoldsResources {
   ReleaseResources(): void
@@ -206,9 +187,7 @@ export interface W3DGroundParts {
   newW3DPropBuffer(): W3DPropBuffer_StandIn
   newW3DBibBuffer(): W3DBibBuffer_StandIn
   newW3DWaypointBuffer(): W3DWaypointBuffer_StandIn
-  newW3DShroud(): W3DShroud_StandIn
   newWaterRenderObjClass(): WaterRenderObjClass
-  newTerrainTracksRenderObjClassSystem(): TerrainTracksRenderObjClassSystem_StandIn
   newW3DShadowManager(): W3DShadowManager_StandIn
   newW3DSmudgeManager(): SmudgeManager
   newLightClass(type: number): LightClass_StandIn

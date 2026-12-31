@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: W3DDisplay.h and W3DDisplay.cpp, and what the draw modules need of W3DScene.h, W3DDynamicLight.h, W3DShadow.h, W3DTerrainTracks.h, line3d.h and segline.h.
+// Translated to TypeScript and changed: W3DDisplay.h and W3DDisplay.cpp, and what the draw modules need of W3DScene.h, W3DDynamicLight.h, W3DShadow.h, line3d.h and segline.h.
 //
 // Render objects, bones and animations exist without a screen as well, since the simulation reads them: m_assetManager is always there. What only draws is an interface
 // here. A run without a screen leaves these null, as the reference does with -headless: m_3DScene, m_lines, G.TheW3DShadowManager, G.TheProjectedShadowManager and
@@ -66,23 +66,6 @@ export interface W3DShadowManager_StandIn extends HoldsResources {
   setShadowColor(color: number): void
   addShadow(robj: RenderObjClass | null, shadowInfo?: Shadow_ShadowTypeInfo | null, draw?: Drawable | null): Shadow | null
   removeShadow(shadow: Shadow): void
-}
-
-export interface TerrainTracksRenderObjClass_StandIn {
-  addEdgeToTrack(x: number, y: number): void
-  addCapEdgeToTrack(x: number, y: number): void
-  setAirborne(): void
-  setOwnerDrawable(owner: Drawable | null): void
-}
-
-export interface TerrainTracksRenderObjClassSystem_StandIn extends HoldsResources {
-  init(TerrainTracksScene: SceneClass): void
-  Reset(): void
-  destroy(): void
-  update(): void
-  setDetail(): void
-  bindTrack(renderObject: RenderObjClass, length: number, texturename: string): TerrainTracksRenderObjClass_StandIn | null
-  unbindTrack(mod: TerrainTracksRenderObjClass_StandIn): void
 }
 
 /** A straight beam (line3d.h). It keeps no Vector3 that it is given. */
