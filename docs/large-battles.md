@@ -83,6 +83,28 @@ In the original two that touch each other stop, one asks for a new way or is sen
 
 Two things serve both sets of rules, since they change nothing: a search for enemies passes by the squares of the map in which only friends stand (`PartitionFilter.getPlayers`), and the queue of the updates moves numbers instead of objects.
 
+## Small games
+
+These rules are the default, so they have to feel right with two players and ten tanks too. The same orders and games by both rules, on the evening of 2026-12-31:
+
+| | Original | Large battles |
+|---|---:|---:|
+| 130 skirmishes of 2 to 8 computers: earned by each up to frame 2,000 | 167 | 176 |
+| up to frame 4,000 | 2,558 | 2,637 |
+| up to frame 8,000 | 9,845 | 9,772 (±60) |
+| Buildings and units built up to frame 8,000 | 9.9, 27.6 | 10.0, 27.3 |
+| 24 duels of a hard computer against an easy one: won by the hard one, and frames until then | 24; 14,700 | 24; 13,600 |
+| One order to 5 tanks on four maps, frames until the last one is there | 945 | 969 |
+| 10 tanks | 1,265 | 1,270 |
+| 30 tanks; so many of 100 stay elsewhere | 1,756; 33 | 1,579; 1 |
+| Tanks, soldiers and light vehicles, 8 of them | 1,269 | 1,088 |
+| Three tanks against three, both on an attack move: frames until one side is gone | 752 | 728 |
+| Ten against ten | 859 | 775 |
+| Five soldiers into a house, eight into a vehicle | 359, 290 | 367, 296 |
+
+What differs by intention: a group goes all the way to the place that was clicked, where the original's stops around it, so 5 tanks take 120 frames for a short move in place of 90. And who stands idle in the way of a group makes room and
+comes back, where the original's group goes around him.
+
 ## The same on every machine
 
 Whole numbers in all costs, no clock, no order that depends on a hash or on equal keys. What is remembered (tiles, costs from gates) is a function of the ground alone, so a game that was loaded or caught up
