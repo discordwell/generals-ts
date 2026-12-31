@@ -982,7 +982,7 @@ export class PathfindCellList {
 /**
  * The open list of the reference, a heap in which each entry has up to four children. The lowest cost comes first and among equals the one that came first, as in
  * Electronic Arts' sorted list; with the repaired path finding the higher cost so far goes before that.
- * The cells lie in the order of the reference also inside, since `releaseOpenList` gives their infos back in it.
+ * `releaseOpenList` gives the cells' infos back in the order of the list, lowest cost first, as in Electronic Arts' code. That order decides which info the next cell gets.
  */
 export class PathfindOpenList {
   // One entry is one number of each array. What lies behind m_count is old.
@@ -1003,6 +1003,12 @@ export class PathfindOpenList {
   empty(): boolean { return this.m_count === 0 }
   size(): number { return this.m_count }
   at(i: number): PathfindCell { return this.m_cells[i]! }
+  /** Puts the cells into the order in which getHead would give them out. The places noted in the cells are wrong afterwards: only for a list that ends. */
+  sort(): void {
+    const order = Array.from({ length: this.m_count }, (_, i) => i).sort((a, b) => this.m_keys[a]! - this.m_keys[b]! || this.m_seqs[a]! - this.m_seqs[b]!)
+    const cells = order.map(i => this.m_cells[i]!)
+    for (let i = 0; i < cells.length; i++) this.m_cells[i] = cells[i]!
+  }
   push(cell: PathfindCell, useFixedPriority: boolean): void {
     const info = cell.m_info!
     const idx = this.m_count++
@@ -1409,6 +1415,7 @@ export class PathfindCell {
   /** remove all cells from "open" list */
   static releaseOpenList(list: PathfindOpenList): number {
     let count = 0
+    list.sort()
     for (let i = 0; i < list.size(); ++i) {
       count++
       const cur = list.at(i)

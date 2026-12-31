@@ -221,10 +221,10 @@ index bc7444443..a8c6e25c8 100644
  	DEBUG_LOG(( "%d: GetGameLogicRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/XferJudge.cpp b/Core/GameEngine/Source/Common/System/XferJudge.cpp
 new file mode 100644
-index 000000000..ad17e997b
+index 000000000..66b260037
 --- /dev/null
 +++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,130 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#include "PreRTS.h"
 +
@@ -236,12 +236,14 @@ index 000000000..ad17e997b
 +#include "Common/Team.h"
 +#include "Common/ThingTemplate.h"
 +#include "GameLogic/GameLogic.h"
++#include "GameLogic/LogicRandomValue.h"
 +#include "GameLogic/Object.h"
 +#include "GameLogic/PartitionManager.h"
 +#include "GameLogic/ScriptEngine.h"
 +#include "GameLogic/SidesList.h"
 +
 +#include <cstdlib>
++#include <cstring>
 +#include <dlfcn.h>
 +
 +extern UnsignedInt TheJudgeLogicDraws;		// RandomValue.cpp
@@ -318,6 +320,21 @@ index 000000000..ad17e997b
 +			stop = static_cast<UnsignedInt>( atol( end ) );
 +	}
 +	const UnsignedInt now = TheGameLogic->getFrame();
++	// A planted fault, which the comparison has to find: "77 draw" draws once more, "77 move 146" moves an object a little.
++	static const char *fault = getenv( "GENERALS_JUDGE_FAULT" );
++	unsigned int when = 0, id = 0;
++	char what[ 8 ] = "";
++	if( fault != nullptr && sscanf( fault, "%u %7s %u", &when, what, &id ) >= 2 && when == now )
++	{
++		if( strcmp( what, "draw" ) == 0 )
++			GameLogicRandomValue( 0, 1 );
++		else if( Object *moved = TheGameLogic->findObjectByID( static_cast<ObjectID>( id ) ) )
++		{
++			Coord3D pos = *moved->getPosition();
++			pos.x += 0.01f;
++			moved->setPosition( &pos );
++		}
++	}
 +	judge.m_detail = now >= first && now <= last;
 +	fprintf( judge.m_out, "frame %u draws %u seed %08x\n", now, TheJudgeLogicDraws, GetGameLogicRandomSeedCRC() );
 +
@@ -359,6 +376,23 @@ index 20cf58c96..a084b9caa 100644
 +#if !HAS_GAMEMATH
  #undef USE_DETERMINISTIC_MATH // Unfortunately cannot actually use deterministic math
  #endif
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
+index 8548b8630..ad2f96c4b 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
+@@ -1063,6 +1063,12 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
+ 		// (e.g. GAME_SKIRMISH vs GAME_REPLAY AIGroup allocation order) cause false positive mismatches.
+ 		if (mismatchFrame > 0 && newCRC != playbackCRC && !m_crcInfo.sawCRCMismatch())
+ 		{
++			// The judge of generals-ts plays recordings that were made with other rules: it says so once a checksum and goes on.
++			if (getenv("GENERALS_JUDGE") != nullptr)
++			{
++				fprintf(stderr, "[judge] checksum of frame %u: here 0x%08X, recorded 0x%08X\n", mismatchFrame, playbackCRC, newCRC);
++				return;
++			}
+ 			if (TheDebugIgnoreReplaySyncErrors)
+ 			{
+ 				DEBUG_LOG(("Replay CRC mismatch ignored\nInGame:%8.8X Replay:%8.8X\nFrame:%d",
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 index 200f1e61d..db14cbe79 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp

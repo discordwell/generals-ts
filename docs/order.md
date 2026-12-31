@@ -1,7 +1,7 @@
 # What the C++ leaves open
 
 A C++ program may leave open in which order it does something, or read a value that nobody has set. Two builds of the same source can then play two different games.
-This is the list of all such places that the simulation reaches, and what both sides do there: the port, and the reference that it is held against, GeneralsX with `judge.patch`, `w3d.patch` and `order.patch` from `tools/original`.
+This is the list of all such places that the simulation reaches, and what both sides do there: the port, and the reference that it is held against, GeneralsX with the four patches from `tools/original`.
 `RETAIL_COMPATIBLE_CRC` is 1 there, which brings back some values that nobody has set.
 
 Lines are those of the reference at `fec38713`, with Electronic Arts' line behind them where the place exists there. `ZH` is `GeneralsMD/Code/GameEngine/Source`, `Core` is `Core/GameEngine/Source`.
@@ -128,8 +128,8 @@ In today's reference the allocators are real calls, so nothing is lost yet, but 
 The order is the same in each: the pathfinder's open list (a heap with a counter for a sorted list: lower cost first, equals first in first out; with `s_useFixedPathfinding` the higher cost so far goes before that), the objects in a cell of the partition manager (an array walked from its end for a list that grows at
 its head), objects by ID and weapons by name (a hash map for a search).
 
-One thing about the pathfinder's open list is not the same. When a search ends, `PathfindCell::releaseOpenList` gives the cells' infos back: in Electronic Arts' code by rising cost, in the reference as they lie in the array of its heap.
-So the next search gets other infos, with other old values in them, and in a few cases that changes `costSoFar` through an old parent. The port follows the reference here: `PathfindOpenList` has to keep the same array, not only the same order.
+When a search ends, `PathfindCell::releaseOpenList` gives the cells' infos back by rising cost, as Electronic Arts' list does. GeneralsX gives them back as they lie in the array of its heap; `rules.patch` and the port sort first. The order decides
+which info, with which old values in it, the next search gets.
 
 ## How the list was made, and how to make it again
 
@@ -138,7 +138,7 @@ An expression is listed when one operand writes a field, a variable or memory th
 
 ```
 clang++ -std=c++17 -fno-rtti -O1 $(llvm-config-18 --cxxflags | sed 's/-std=[^ ]*//') tools/original/order.cpp -o order -L$(llvm-config-18 --libdir) -l:libclang-cpp.so.18.1 -lLLVM-18
-ORDER_TOOL=./order node tools/order.ts read <reference with the three patches, built> <folder for the facts>
+ORDER_TOOL=./order node tools/order.ts read <reference with the four patches, built> <folder for the facts>
 node tools/order.ts list <folder of the facts>
 ```
 
