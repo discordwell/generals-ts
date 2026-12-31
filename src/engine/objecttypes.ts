@@ -23,8 +23,8 @@ import { Player, Snapshot, ThingTemplate, Xfer, untranslated } from './all.ts'
 export class ObjectTypes extends Snapshot {
   m_listName: string = ''
   m_objectTypes: (string)[] = []
-  /** The C++ has others: (const AsciiString &) */
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
+  /** The C++ has two: () and (const AsciiString &) */
+  constructor(listName: string = '') { super(...([] as unknown as ConstructorParameters<typeof Snapshot>)); this.m_listName = listName }
   override destroy(): void { return untranslated('ObjectTypes::~ObjectTypes') }
   override crc(xfer: Xfer | null): void { return untranslated('ObjectTypes::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('ObjectTypes::xfer') }
