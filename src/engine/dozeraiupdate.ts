@@ -17,7 +17,6 @@
 */
 
 // Translated to TypeScript and changed: DozerAIUpdate.cpp and DozerAIUpdate.h.
-//
 // The reference also remembers the task that a disabled dozer had, and resumes it when RETAIL_COMPATIBLE_CRC is 0. That is not here.
 
 import {
@@ -47,7 +46,6 @@ const DozerActionType = {
 
 /** Dozer picks a position around the target to do the action */
 class DozerActionPickActionPosState extends State {
-  /** our task */
   m_task: DozerTask
   /** counter for successive unsuccessful attempts to pick and move to an action position */
   m_failedAttempts: number
@@ -71,7 +69,6 @@ class DozerActionPickActionPosState extends State {
 
   override loadPostProcess(): void {}
 
-  /** Pick a position around the target */
   override update(): StateReturnType {
     const machine = this.getMachine()!
     const dozer = machine.getOwner()!
@@ -90,15 +87,12 @@ class DozerActionPickActionPosState extends State {
       return StateReturnType.STATE_FAILURE
     }
 
-    // pick a location to move to
     const goalPos = new Coord3D()
     const pos = dozerAI.getDockPoint(this.m_task, DozerDockPoint.DOZER_DOCK_POINT_START)
     if (pos) goalPos.set(pos)
     else {
-      //
       // find the vector from goal object to us ... we will start our search on this angle so
       // that we "approach" a closer point rather than a point on a random side
-      //
       const v = new Coord2D()
       v.x = fround(dozer.getPosition()!.x - goalObject.getPosition()!.x)
       v.y = fround(dozer.getPosition()!.y - goalObject.getPosition()!.y)
@@ -113,14 +107,11 @@ class DozerActionPickActionPosState extends State {
         goalPos.set(goalObject.getPosition()!)
       }
 
-      //
       // we only ignore the goal object when we did the point selection in this more
       // "random" method cause we could pick a place inside the object
-      //
       ai.ignoreObstacle(goalObject)
     }
 
-    // set goal position and object
     machine.setGoalObject(goalObject)
     machine.setGoalPosition(goalPos)
     ai.ignoreObstacle(goalObject)
@@ -132,7 +123,6 @@ class DozerActionPickActionPosState extends State {
 
 /** Dozer moves to the action position */
 class DozerActionMoveToActionPosState extends State {
-  /** our task */
   m_task: DozerTask
 
   constructor(machine: StateMachine, task: DozerTask) {
@@ -160,7 +150,6 @@ class DozerActionMoveToActionPosState extends State {
     const goalObject = this.getMachineGoalObject()
     const dozer = this.getMachineOwner()
 
-    // sanity
     if (goalObject === null || dozer === null) return StateReturnType.STATE_FAILURE
 
     const ai = dozer.getAIUpdateInterface()
@@ -195,11 +184,9 @@ class DozerActionMoveToActionPosState extends State {
 
     if (distSqr <= allowableDistanceSqr) {
       if (this.m_task === DozerTask.DOZER_TASK_BUILD) {
-        //
         // the object is now no longer awaiting construction, it is being constructed ... note
         // that we might possibly be here multiple times for a single object being built
         // but the setting of the same model condition doesn't have any adverse effects
-        //
         goalObject.clearAndSetModelConditionFlags(
           MAKE_MODELCONDITION_MASK(ModelConditionFlagType.MODELCONDITION_AWAITING_CONSTRUCTION),
           MAKE_MODELCONDITION_MASK(ModelConditionFlagType.MODELCONDITION_PARTIALLY_CONSTRUCTED, ModelConditionFlagType.MODELCONDITION_ACTIVELY_BEING_CONSTRUCTED),
@@ -220,7 +207,6 @@ class DozerActionMoveToActionPosState extends State {
 
 /** Dozer does the "action" */
 class DozerActionDoActionState extends State {
-  /** our task */
   m_task: DozerTask
   /** frame we entered this state on */
   m_enterFrame: number
@@ -246,13 +232,11 @@ class DozerActionDoActionState extends State {
 
   override loadPostProcess(): void {}
 
-  /** Entering the do action state */
   override onEnter(): StateReturnType {
     const dozer = this.getMachineOwner()!
     const dozerAI = dozer.getAIUpdateInterface()!.getDozerAIInterface()
     if (!dozerAI) return StateReturnType.STATE_FAILURE
 
-    // record the frame we came in on
     this.m_enterFrame = G.TheGameLogic!.getFrame()
 
     // when building, we have additional movement that we will for docking
@@ -261,7 +245,6 @@ class DozerActionDoActionState extends State {
     return StateReturnType.STATE_CONTINUE
   }
 
-  /** Do the action */
   override update(): StateReturnType {
     const goalObject = this.getMachineGoalObject()
     const dozer = this.getMachineOwner()!
@@ -271,13 +254,11 @@ class DozerActionDoActionState extends State {
     const dozerAI = ai.getDozerAIInterface()
     if (!dozerAI) return StateReturnType.STATE_FAILURE
 
-    // check for object gone
     if (goalObject === null) return StateReturnType.STATE_FAILURE
 
     // Yipes, I've been sniped!
     if (dozer.isDisabledByType(DisabledType.DISABLED_UNMANNED)) return StateReturnType.STATE_FAILURE
 
-    // do the task
     let complete = false
     switch (this.m_task) {
       case DozerTask.DOZER_TASK_BUILD: {
@@ -305,36 +286,27 @@ class DozerActionDoActionState extends State {
 
         // only do the build if we've moved into the dock position
         if (dozerAI.getBuildSubTask() === DozerBuildSubTask.DOZER_DO_BUILD_AT_DOCK) {
-          // the builder is now actively constructing something
           dozer.setModelConditionState(ModelConditionFlagType.MODELCONDITION_ACTIVELY_CONSTRUCTING)
 
-          // increase the construction percent of the goal object
           const framesToBuild = goalObject.getTemplate()!.calcTimeToBuild(dozer.getControllingPlayer())
           const percentProgressThisFrame = WWMath.Div_Safe(100, fround(framesToBuild), 1)
           goalObject.setConstructionPercent(fround(goalObject.getConstructionPercent() + percentProgressThisFrame))
 
-          //
           // every time we construct a piece of the goal object, the goal object gets a little
           // bit o health, note that we're bypassing the regular healing/damage methods
           // here and going straight for the change of the health
-          //
           const body = goalObject.getBodyModule()!
           body.internalChangeHealth(fround(body.getMaxHealth() / fround(framesToBuild)))
 
-          //
           // since we've just actually contributed a "piece" to this building, we'll say that
           // we are now the producer and the builder
-          //
           goalObject.setProducer(dozer)
           goalObject.setBuilder(dozer)
 
-          // check for construction complete
           if (goalObject.getConstructionPercent() >= 100) {
-            // clear the under construction status
             goalObject.clearStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))
             goalObject.clearStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING))
 
-            // stop playing the construction sound!
             dozerAI.finishBuildingSound()
 
             // object will now be idle instead of in one of the construction actions
@@ -343,31 +315,24 @@ class DozerActionDoActionState extends State {
               ModelConditionFlagType.MODELCONDITION_ACTIVELY_BEING_CONSTRUCTED,
             ))
 
-            // set the construction at the 100% enum value
             goalObject.setConstructionPercent(CONSTRUCTION_COMPLETE)
 
-            //
             // now that we're done with construction we evaluate the visual condition of
             // the object since while under construction visual changes due to damage state
             // do not occur.  Note that is was important to call this after we cleared the
             // model conditions involving construction because part of this evaluation
             // is to auto populate the model with particle systems when special named
             // bones for the current given state are provided
-            //
             body.evaluateVisualCondition()
 
-            // this object now has energy influence in the player
             const player = goalObject.getControllingPlayer()
             if (player) {
-              // notification for build completion
               player.onStructureConstructionComplete(dozer, goalObject, dozerAI.getIsRebuild())
 
               player.getAcademyStats()!.recordProduction(goalObject, dozer)
 
-              //
               // Now onCreates were called at construction start.  Now at finish is when we
               // want the Game side of OnCreate
-              //
               for (const m of goalObject.getBehaviorModules()) {
                 const create = m.getCreate()
                 if (!create) continue
@@ -381,9 +346,7 @@ class DozerActionDoActionState extends State {
             // UnderConstruction just cleared, so update our upgrades
             goalObject.updateUpgradeModules()
 
-            // do some UI stuff for the controlling player
             if (dozer.isLocallyControlled()) {
-              // message the the building player
               const formatText = G.TheGameText!.fetch('DOZER:ConstructionComplete')
               let objectName = goalObject.getTemplate()!.getDisplayName()
               if (objectName === '') objectName = format(G.TheGameText!.fetch('INI:MissingDisplayName'), goalObject.getTemplate()!.getName())
@@ -399,7 +362,6 @@ class DozerActionDoActionState extends State {
               G.TheRadar!.createEvent(goalObject.getPosition(), RadarEventType.RADAR_EVENT_CONSTRUCTION)
             }
 
-            // this will allow us to exit the state machine with success
             complete = true
 
             // move off to the end dock position if present
@@ -423,7 +385,6 @@ class DozerActionDoActionState extends State {
           // issue repair complete message, we might want to remove this later cause it could be annoying
           G.TheInGameUI!.message_AsciiString('DOZER:RepairComplete')
 
-          // we're now complete
           complete = true
         } else {
           let canHeal = true
@@ -431,13 +392,10 @@ class DozerActionDoActionState extends State {
           // if we are repairing a bridge, create scaffolding over the bridge if we need to
           if (goalObject.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) dozerAI.createBridgeScaffolding(goalObject)
 
-          // the builder is now actively repairing something, we'll borrow the constructing animation
           dozer.setModelConditionState(ModelConditionFlagType.MODELCONDITION_ACTIVELY_CONSTRUCTING)
 
-          //
           // when repairing bridges, we cannot actually do any repairing until the
           // scaffolding is extended and all the way complete
-          //
           if (goalObject.isKindOf(KindOfType.KINDOF_BRIDGE_TOWER)) {
             const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(goalObject)!
             const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
@@ -446,9 +404,7 @@ class DozerActionDoActionState extends State {
             if (bbi.isScaffoldInMotion()) canHeal = false
           }
 
-          // do healing
           if (canHeal) {
-            // figure out how much health we will restore this frame
             const health = fround(fround(body.getMaxHealth() * dozerAI.getRepairHealthPerSecond()) / LOGICFRAMES_PER_SECOND)
 
             // try to give it a little bit-o-health
@@ -474,19 +430,15 @@ class DozerActionDoActionState extends State {
         return StateReturnType.STATE_FAILURE
     }
 
-    // if we're complete with the task we exit success
     if (complete) {
-      // this task is now complete, remove it from dozer consideration
       dozerAI.internalTaskComplete(this.m_task)
 
-      // to be clean get rid of the goal object we set
       this.getMachine()!.setGoalObject(null)
 
       this.getMachineOwner()!.setWeaponSetFlag(WeaponSetType.WEAPONSET_MINE_CLEARING_DETAIL) // maybe go clear some mines, if I feel like it
       return StateReturnType.STATE_SUCCESS
     }
 
-    // just continue sitting here for a while
     this.getMachineOwner()!.clearWeaponSetFlag(WeaponSetType.WEAPONSET_MINE_CLEARING_DETAIL) // no mine clearing fun while I'm on the job
 
     return StateReturnType.STATE_CONTINUE
@@ -495,13 +447,11 @@ class DozerActionDoActionState extends State {
 
 /** The Dozer action state machine */
 class DozerActionStateMachine extends StateMachine {
-  /** the task of this action state machine */
   m_task: DozerTask
 
   constructor(owner: Object | null, task: DozerTask) {
     super(owner, 'DozerActionStateMachine')
 
-    // initialize our task
     this.m_task = task
 
     const { DOZER_ACTION_PICK_ACTION_POS, DOZER_ACTION_MOVE_TO_ACTION_POS, DOZER_ACTION_DO_ACTION } = DozerActionType
@@ -526,7 +476,6 @@ class DozerActionStateMachine extends StateMachine {
 }
 
 function findObjectToRepair(dozer: Object | null): Object | null {
-  // sanity
   if (dozer === null) return null
   if (!dozer.getAIUpdateInterface()) return null
   const dozerAI = dozer.getAIUpdateInterface()!.getDozerAIInterface()!
@@ -541,15 +490,12 @@ function findObjectToRepair(dozer: Object | null): Object | null {
   let closestRepairTarget: Object | null = null
   let closestRepairTargetDistSqr = 0
   for (let obj = iter.first(); obj; obj = iter.next()) {
-    // ignore objects we cant repair
     if (!G.TheActionManager!.canRepairObject(dozer, obj, CommandSourceType.CMD_FROM_AI)) continue
 
-    // target the closest valid repair target
     if (closestRepairTarget === null) {
       closestRepairTarget = obj
       closestRepairTargetDistSqr = G.ThePartitionManager!.getDistanceSquared(dozer, obj, DistanceCalculationType.FROM_CENTER_2D)
     } else {
-      // only use this command center if it's closer than the last one we found
       const distSqr = G.ThePartitionManager!.getDistanceSquared(dozer, obj, DistanceCalculationType.FROM_CENTER_2D)
       if (distSqr < closestRepairTargetDistSqr) {
         closestRepairTarget = obj
@@ -563,7 +509,6 @@ function findObjectToRepair(dozer: Object | null): Object | null {
 }
 
 function findMine(dozer: Object | null): Object | null {
-  // sanity
   if (dozer === null) return null
   if (!dozer.getAIUpdateInterface()) return null
   const dozerAI = dozer.getAIUpdateInterface()!.getDozerAIInterface()!
@@ -619,12 +564,9 @@ class DozerPrimaryIdleState extends State {
 
   override loadPostProcess(): void {}
 
-  /** Upon entering the dozer primary idle state */
   override onEnter(): StateReturnType {
-    //
     // upon entering this state we begin tracking how long we're idle for to try to do something
     // about it every once in a while
-    //
     this.m_idleTooLongTimestamp = G.TheGameLogic!.getFrame()
     this.m_isMarkedAsIdle = false
 
@@ -633,7 +575,6 @@ class DozerPrimaryIdleState extends State {
     return StateReturnType.STATE_CONTINUE
   }
 
-  /** Upon exiting the dozer primary idle state */
   override onExit(status: StateExitType): void {
     if (this.m_isMarkedAsIdle) {
       G.TheInGameUI!.removeIdleWorker(this.getMachineOwner(), this.m_idlePlayerNumber)
@@ -642,7 +583,6 @@ class DozerPrimaryIdleState extends State {
     }
   }
 
-  /** Dozer idle behavior */
   override update(): StateReturnType {
     const dozer = this.getMachineOwner()!
     const ai = dozer.getAIUpdateInterface()
@@ -650,11 +590,9 @@ class DozerPrimaryIdleState extends State {
     const dozerAI = ai.getDozerAIInterface()
     if (!dozerAI) return StateReturnType.STATE_FAILURE
 
-    //
     // These are to add into the IngameUI idle worker button thingy
     // we don't want to add in if we're already in the list or if
     // we're "Effectively dead"
-    //
     if (ai.isIdle() && !this.m_isMarkedAsIdle && !dozer.isEffectivelyDead()) {
       this.m_idlePlayerNumber = dozer.getControllingPlayer()!.getPlayerIndex()
       G.TheInGameUI!.addIdleWorker(this.getMachineOwner())
@@ -667,31 +605,22 @@ class DozerPrimaryIdleState extends State {
       this.m_isMarkedAsIdle = false
     }
 
-    //
     // if our actual real AI state machine is not idle we're doing something so let's reset
     // our idle too long timestamp
-    //
     if (!ai.isIdle()) this.m_idleTooLongTimestamp = G.TheGameLogic!.getFrame()
 
-    //
     // if we're just sitting here in idle, and there is no task pending ... after so long we'll
     // try to go to the nearest command center
-    //
     if (fround((G.TheGameLogic!.getFrame() - this.m_idleTooLongTimestamp) >>> 0) > dozerAI.getBoredTime() && !dozerAI.isAnyTaskPending()) {
-      //
       // to prevent us from doing this potentially expensive logic to find objects every frame
       // we'll only try it every once in a while so set our idle too long timestamp to the
       // current frame
-      //
       this.m_idleTooLongTimestamp = G.TheGameLogic!.getFrame()
 
-      // try to find something around us that we can repair
       const repairTarget = findObjectToRepair(dozer)
       if (repairTarget) {
-        //
         // in theory we would need to "interrupt" whatever it is the Dozer is doing now, but
         // we know we're in the idle state doing nothing so we don't really need to
-        //
         ai.aiRepair(repairTarget, CommandSourceType.CMD_FROM_AI)
       } else {
         this.getMachineOwner()!.setWeaponSetFlag(WeaponSetType.WEAPONSET_MINE_CLEARING_DETAIL) // maybe go clear some mines, if I feel like it
@@ -742,25 +671,21 @@ class DozerActionState extends State {
   override loadPostProcess(): void {}
 
   override onEnter(): StateReturnType {
-    // save this as the current action of the dozer
     const dozer = this.getMachineOwner()!
     if (!dozer.getAIUpdateInterface()) return StateReturnType.STATE_FAILURE
     const dozerAI = dozer.getAIUpdateInterface()!.getDozerAIInterface()!
     dozerAI.setCurrentTask(this.m_task)
 
-    //
     // we have a machine within this state all it's own ...
     // note that during an onEnter, since the action machine is persistent, anytime we transition
     // into doing an action, we need to reset our state machine to do that action as it may
     // have been left in any state from the previous time we ran it
-    //
     this.m_actionMachine.resetToDefaultState()
 
     return StateReturnType.STATE_CONTINUE
   }
 
   override onExit(status: StateExitType): void {
-    // save the current action of the dozer as none
     const dozer = this.getMachineOwner()!
     if (!dozer.getAIUpdateInterface()) return
     const dozerAI = dozer.getAIUpdateInterface()!.getDozerAIInterface()!
@@ -815,7 +740,6 @@ export class DozerPrimaryStateMachine extends StateMachine {
 
     if (!ai.isIdle()) return false // busy doing something else
 
-    // if the most important task is us then return true
     const task = dozerAI.getMostRecentCommand()
     return task === DozerTask.DOZER_TASK_BUILD
   }
@@ -829,7 +753,6 @@ export class DozerPrimaryStateMachine extends StateMachine {
 
     if (!ai.isIdle()) return false // busy doing something else
 
-    // if the most important task is us then return true
     const task = dozerAI.getMostRecentCommand()
     return task === DozerTask.DOZER_TASK_REPAIR
   }
@@ -843,7 +766,6 @@ export class DozerPrimaryStateMachine extends StateMachine {
 
     if (!ai.isIdle()) return false // busy doing something else
 
-    // if the most important task is us then return true
     const task = dozerAI.getMostRecentCommand()
     return task === DozerTask.DOZER_TASK_FORTIFY
   }
@@ -873,7 +795,6 @@ export abstract class DozerAIInterface {
   // methods to override for the dozer behaviors
   abstract construct(what: ThingTemplate | null, pos: Coord3D | null, angle: number, owningPlayer: Player | null, isRebuild: boolean): Object | null
 
-  // get task information
   /** return task that was most recently issued */
   abstract getMostRecentCommand(): DozerTask
   /** is there a desire to do the requested task */
@@ -893,7 +814,6 @@ export abstract class DozerAIInterface {
   /** get whether or not this is a rebuild. */
   abstract getIsRebuild(): boolean
 
-  // task actions
   /** set a desire to do the requested task */
   abstract newTask(task: DozerTask, target: Object | null): void
   /** cancel this task from the queue, if it's the current task the dozer will stop working on it */
@@ -916,7 +836,6 @@ export abstract class DozerAIInterface {
   abstract setBuildSubTask(subTask: DozerBuildSubTask): void
   abstract getBuildSubTask(): DozerBuildSubTask
 
-  // repairing
   abstract canAcceptNewRepair(obj: Object | null): boolean
   abstract createBridgeScaffolding(bridgeTower: Object | null): void
   abstract removeBridgeScaffolding(bridgeTower: Object | null): void
@@ -979,20 +898,14 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
 
     this.m_buildSubTask = DozerBuildSubTask.DOZER_SELECT_BUILD_DOCK_LOCATION // irrelevant, but I want non-garbage value
 
-    //
-    // initialize the dozer machine to null, we want to do this and create it during the update
-    // implementation because at this point we don't have the object all setup
-    //
     this.m_dozerMachine = null
 
     this.createMachines()
   }
 
   override destroy(): void {
-    // delete our behavior state machine
     this.m_dozerMachine?.Release_Ref()
 
-    // no orders
     for (let i = 0; i < DozerTask.DOZER_NUM_TASKS; i++) {
       this.m_task[i]!.m_targetObjectID = ObjectID.INVALID_ID
       this.m_task[i]!.m_taskOrderFrame = 0
@@ -1015,12 +928,9 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
 
   override getDozerAIInterface(): DozerAIInterface | null { return this }
 
-  /** return the current task we're doing */
   getCurrentTask(): DozerTask { return this.m_currentTask }
-  /** set the current task of the dozer */
   setCurrentTask(task: DozerTask): void { this.m_currentTask = task }
 
-  /** get whether or not this building is a rebuild. */
   getIsRebuild(): boolean { return this.m_isRebuild }
 
   setBuildSubTask(subTask: DozerBuildSubTask): void { this.m_buildSubTask = subTask }
@@ -1036,10 +946,8 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
 
   /** Create the bridge scaffolding if necessary for the bridge that is attached to this tower */
   createBridgeScaffolding(bridgeTower: Object | null): void {
-    // sanity
     if (bridgeTower === null) return
 
-    // get the bridge behavior interface from the bridge object that this tower is a part of
     const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(bridgeTower)
     if (btbi === null) return
     const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
@@ -1047,16 +955,13 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridgeObject)
     if (bbi === null) return
 
-    // tell the bridge to create scaffolding if necessary
     bbi.createScaffolding()
   }
 
   /** Remove the bridge scaffolding from the bridge object that is attached to this tower */
   removeBridgeScaffolding(bridgeTower: Object | null): void {
-    // sanity
     if (bridgeTower === null) return
 
-    // get the bridge behavior interface from the bridge object that this tower is a part of
     const btbi = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(bridgeTower)
     if (btbi === null) return
     const bridgeObject = G.TheGameLogic!.findObjectByID(btbi.getBridgeID())
@@ -1064,7 +969,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     const bbi = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(bridgeObject)
     if (bbi === null) return
 
-    // tell the bridge to end any scaffolding from repairing
     bbi.removeScaffolding()
   }
 
@@ -1073,36 +977,26 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
    * WorkerAIUpdate as well ... sigh
    */
   override update(): UpdateSleepTime {
-    //
-    // now that we're really executing we have all the necessary object modules in place to
-    // correctly create a state machine and set the default state
-    //
     this.createMachines()
 
-    // extend the normal AI system
     super.update()
 
-    // do nothing if we're dead
     ///@todo shouldn't this be at a higher level?
     if (this.getObject()!.isEffectivelyDead()) return UpdateSleepTime.UPDATE_SLEEP_NONE
 
-    // get and validate our current task
     const currentTask = this.getCurrentTask()
     if (currentTask !== DozerTask.DOZER_TASK_INVALID) {
       const taskTarget = this.getTaskTarget(currentTask)
       const targetObject = G.TheGameLogic!.findObjectByID(taskTarget)
       let invalidTask = false
 
-      // validate the task and the target
       if (currentTask === DozerTask.DOZER_TASK_REPAIR && !G.TheActionManager!.canRepairObject(this.getObject(), targetObject, this.getLastCommandSource())) {
         invalidTask = true
       }
 
-      // cancel the task if it's now invalid
       if (invalidTask) this.cancelTask(currentTask)
     } else this.getObject()!.setWeaponSetFlag(WeaponSetType.WEAPONSET_MINE_CLEARING_DETAIL) // maybe go clear some mines, if I feel like it
 
-    // run our own state machine
     this.m_dozerMachine!.updateStateMachine()
 
     return UpdateSleepTime.UPDATE_SLEEP_NONE
@@ -1113,13 +1007,11 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
    * !!! NOTE: If you modify this you must modify the worker too !!!
    */
   override construct(what: ThingTemplate | null, pos: Coord3D | null, angle: number, owningPlayer: Player | null, isRebuild: boolean): Object | null {
-    // create our machines if they don't yet exist
     ///@todo make 'construct' a real AI command and you won't need a special case
     this.m_isRebuild = isRebuild
 
     this.createMachines()
 
-    // sanity
     if (what === null || pos === null || owningPlayer === null) return null
 
     // if we're not rebuilding, we have a few checks to pass first for sanity
@@ -1129,38 +1021,31 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
       if (dozerIsAI) {
         // Just build it.  The ai will validate, or cheat.  jba.
       } else {
-        // make sure the player is capable of building this
         if (G.TheBuildAssistant!.canMakeUnit(this.getObject(), what) !== CanMakeType.CANMAKE_OK) return null
 
-        // validate the the position to build at is valid
         const { TERRAIN_RESTRICTIONS, CLEAR_PATH, NO_OBJECT_OVERLAP, SHROUD_REVEALED } = BuildAssistant_LocalLegalToBuildOptions
         if (G.TheBuildAssistant!.isLocationLegalToBuild(pos, what, angle, TERRAIN_RESTRICTIONS | CLEAR_PATH | NO_OBJECT_OVERLAP | SHROUD_REVEALED,
           this.getObject(), null) !== LegalBuildCode.LBC_OK) return null
       }
     }
 
-    //
     // what will our initial status bits be, it is important to do this early
     // before the hooks add/subtract power from a player are executed
-    //
     const statusBits = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)
     if (isRebuild) statusBits.set(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)
 
-    // create an object at the destination location
     const obj = G.TheThingFactory!.newObject(what, owningPlayer.getDefaultTeam(), statusBits)!
 
     // even though we haven't actually built anything yet, this keeps things tidy
     obj.setProducer(this.getObject())
     obj.setBuilder(this.getObject())
 
-    // take the required money away from the player
     if (!isRebuild) {
       const money = owningPlayer.getMoney()!
 
       money.withdraw(what.calcCostToBuild(owningPlayer) >>> 0)
     }
 
-    // initialize object
     obj.setPosition(pos)
     obj.setOrientation(angle)
 
@@ -1182,13 +1067,11 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     const body = obj.getBodyModule()!
     body.internalChangeHealth(fround(-body.getHealth() + 1))
 
-    // set the model action state to awaiting construction
     obj.clearAndSetModelConditionFlags(
       MAKE_MODELCONDITION_MASK(ModelConditionFlagType.MODELCONDITION_PARTIALLY_CONSTRUCTED, ModelConditionFlagType.MODELCONDITION_ACTIVELY_BEING_CONSTRUCTED),
       MAKE_MODELCONDITION_MASK(ModelConditionFlagType.MODELCONDITION_AWAITING_CONSTRUCTION),
     )
 
-    // we have a construction pending
     this.newTask(DozerTask.DOZER_TASK_BUILD, obj)
 
     return obj
@@ -1196,17 +1079,14 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
 
   /** Given our current task and repair target, can we accept this as a new repair target */
   canAcceptNewRepair(obj: Object | null): boolean {
-    // sanity
     if (obj === null) return false
 
     // if we're not repairing right now, we don't have any accept restrictions
     if (this.getCurrentTask() !== DozerTask.DOZER_TASK_REPAIR) return true
 
-    // get current repair target
     const currentRepair = G.TheGameLogic!.findObjectByID(this.m_task[DozerTask.DOZER_TASK_REPAIR]!.m_targetObjectID)
 
     if (currentRepair) {
-      // check for same object
       if (currentRepair === obj) return false
 
       // check for repairing any tower on the same bridge
@@ -1214,7 +1094,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
         const currentTowerInterface = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(currentRepair)
         const newTowerInterface = BridgeTowerBehavior.getBridgeTowerBehaviorInterfaceFromObject(obj)
 
-        // sanity
         if (currentTowerInterface === null || newTowerInterface === null) return false
 
         // if they are part of the same bridge, ignore this repair command
@@ -1222,7 +1101,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
       }
     }
 
-    // all is well
     return true
   }
 
@@ -1230,7 +1108,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   override privateRepair(obj: Object | null, cmdSource: CommandSourceType): void {
     const dozer = this.getObject()!
 
-    // if we are already repairing this target do nothing
     if (!this.canAcceptNewRepair(obj)) return
 
     // sanity, if we can't repair the object then get out of there
@@ -1240,19 +1117,15 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     const currentRepairer = obj!.getSoleHealingBenefactor()
     if (currentRepairer !== ObjectID.INVALID_ID && currentRepairer !== dozer.getID()) return
 
-    // start the new task
     this.newTask(DozerTask.DOZER_TASK_REPAIR, obj)
   }
 
   /** Resume construction on a building */
   override privateResumeConstruction(obj: Object | null, cmdSource: CommandSourceType): void {
-    // sanity
     if (obj === null) return
 
-    // make sure we can resume construction on this
     if (!G.TheActionManager!.canResumeConstructionOf(this.getObject(), obj, cmdSource)) return
 
-    // start the new task for construction
     this.newTask(DozerTask.DOZER_TASK_BUILD, obj)
   }
 
@@ -1327,34 +1200,26 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     return target
   }
 
-  /** Issue and order to the dozer */
   newTask(task: DozerTask, target: Object | null): void {
-    // sanity
     if (target === null) return
 
-    //
     // special check for the build task, we should never be given more than one of them ...
     // for the other tasks we just forget what we were doing and the new target takes
     // precedence for the task
-    //
     if (task === DozerTask.DOZER_TASK_BUILD || task === DozerTask.DOZER_TASK_REPAIR) {
-      // handle getting two tasks
       if (this.isTaskPending(task)) this.cancelTask(task)
 
-      // get our object
       const me = this.getObject()!
 
       const position = new Coord3D()
       target = DozerAIUpdate.findGoodBuildOrRepairPositionAndTarget(me, target, position)
       if (target === null) return // could happen for some bridges
 
-      //
       // for building, we say that even "thinking" about building or rebuilding an object
       // sets us as the current builder of that object.  this allows any dozers that are
       // ordered later to resume construction on something to see that somebody is already taking
       // care of it and then they won't be even try to resume a build since we don't allow
       // multiple dozers/workers to double up on construction efforts
-      //
       if (task === DozerTask.DOZER_TASK_BUILD) target.setBuilder(me)
 
       const dockPoint = this.m_dockPoint[task]!
@@ -1370,7 +1235,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
       dockPoint[DozerDockPoint.DOZER_DOCK_POINT_END]!.location.set(position)
     }
 
-    // set the new task target and the frame in which we got this order
     this.m_task[task]!.m_targetObjectID = target.getID()
     this.m_task[task]!.m_taskOrderFrame = G.TheGameLogic!.getFrame()
 
@@ -1384,7 +1248,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
    * cancelled
    */
   cancelTask(task: DozerTask): void {
-    // clear the order
     this.internalCancelTask(task)
 
     // reset the machine to we can re-evaluate what we want to do
@@ -1403,21 +1266,17 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     return false
   }
 
-  /** Get the target object of a given task */
   getTaskTarget(task: DozerTask): ObjectID {
     return this.m_task[task]!.m_targetObjectID
   }
 
   /** Set a task as successfully completed */
   internalTaskComplete(task: DozerTask): void {
-    // call the single method that gets called for completing and canceling tasks
     this.internalTaskCompleteOrCancelled(task)
 
-    // remove the info for this task
     this.m_task[task]!.m_targetObjectID = ObjectID.INVALID_ID
     this.m_task[task]!.m_taskOrderFrame = 0
 
-    // remove dock point info for this task
     for (let i = 0; i < DozerDockPoint.DOZER_NUM_DOCK_POINTS; i++) this.m_dockPoint[task]![i]!.valid = false
   }
 
@@ -1428,14 +1287,11 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   internalCancelTask(task: DozerTask): void {
     if (task < 0 || task >= DozerTask.DOZER_NUM_TASKS) return // DAMNIT!  You CANNOT assert and then not handle the damn error!  The.  Code.  Must.  Not.  Crash.
 
-    // call the single method that gets called for completing and canceling tasks
     this.internalTaskCompleteOrCancelled(task)
 
-    // remove the info for this task
     this.m_task[task]!.m_targetObjectID = ObjectID.INVALID_ID
     this.m_task[task]!.m_taskOrderFrame = 0
 
-    // remove dock point info for this task
     for (let i = 0; i < DozerDockPoint.DOZER_NUM_DOCK_POINTS; i++) this.m_dockPoint[task]![i]!.valid = false
 
     // stop the dozer from moving
@@ -1469,7 +1325,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
 
   /** If we were building something, kill the active-construction flag on it */
   override onDelete(): void {
-    // cancel any of the tasks we had queued up
     for (let i: number = DozerTask.DOZER_TASK_FIRST; i < DozerTask.DOZER_NUM_TASKS; ++i) if (this.isTaskPending(i as DozerTask)) this.cancelTask(i as DozerTask)
 
     for (let i = 0; i < DozerTask.DOZER_NUM_TASKS; i++) {
@@ -1496,16 +1351,12 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   }
 
   getDockPoint(task: DozerTask, point: DozerDockPoint): Coord3D | null {
-    // sanity
     if (task < 0 || task >= DozerTask.DOZER_NUM_TASKS) return null
 
-    // sanity
     if (point < 0 || point >= DozerDockPoint.DOZER_NUM_DOCK_POINTS) return null
 
-    // if the point has been set (is valid) then return it
     if (this.m_dockPoint[task]![point]!.valid) return this.m_dockPoint[task]![point]!.location
 
-    // no valid point has been set for this dock point on this task
     return null
   }
 
@@ -1529,15 +1380,12 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
    * can exit the internal state machine and do whatever the player says
    */
   override aiDoCommand(parms: AICommandParms): void {
-    //
     // anytime we get a command, just remove any model condition that has us actively building
     // if we need to show that, that bit will be set anyway again during the build process
-    //
     this.getObject()!.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_ACTIVELY_CONSTRUCTING)
 
     if (!this.isAllowedToRespondToAiCommands(parms)) return
 
-    // if we haven't made the dozer machine yet, do so now
     this.createMachines()
 
     switch (parms.m_cmd) {
@@ -1548,7 +1396,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
         // We only want to do this if we aren't busy doing dozer things. jba.
         // Or if the other guy is a dozer too.
         if (!otherIsDozer && this.getCurrentTask() !== DozerTask.DOZER_TASK_INVALID) return // just ignore it.  jba.
-        // issue the command
         super.aiDoCommand(parms)
         break
       }
@@ -1557,7 +1404,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
         // if we have no task right now, go idle so we can immediately respond to this
         if (this.getCurrentTask() === DozerTask.DOZER_TASK_INVALID) this.aiIdle(CommandSourceType.CMD_FROM_AI)
 
-        // do the repair
         this.privateRepair(parms.m_obj, parms.m_cmdSource)
         break
 
@@ -1565,7 +1411,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
         // if we have no task right now, go idle so we can immediately respond to this
         if (this.getCurrentTask() === DozerTask.DOZER_TASK_INVALID) this.aiIdle(CommandSourceType.CMD_FROM_AI)
 
-        // do the command
         this.privateResumeConstruction(parms.m_obj, parms.m_cmdSource)
         break
 
@@ -1573,7 +1418,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
         // if this is from the player, cancel our current task
         if (parms.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER && this.getCurrentTask() !== DozerTask.DOZER_TASK_INVALID) this.cancelTask(this.getCurrentTask())
 
-        // issue the command
         super.aiDoCommand(parms)
 
         // when a player issues commands, this will cause the dozer to re-evaluate what it's doing
@@ -1593,7 +1437,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   }
 
   override crc(xfer: Xfer): void {
-    // extend base class
     super.crc(xfer)
   }
 
@@ -1602,7 +1445,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
-    // extend base class
     super.xfer(xfer)
 
     const numTasks = ref<number>(DozerTask.DOZER_NUM_TASKS)
@@ -1628,7 +1470,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
   }
 
   override loadPostProcess(): void {
-    // extend base class
     super.loadPostProcess()
   }
 }
