@@ -16,30 +16,52 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/GameMusic.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GameMusic.cpp and GameMusic.h.
+// Left out: the constructor and the destructor of MusicTrack and MusicManager::setVolume, which the C++ declares and does not have.
 
-import { type AudioEventRTS, type FieldParse, untranslated } from './all.ts'
+import { type AudioEventRTS, type FieldParse, INI, RequestType } from './all.ts'
+import { G } from './globals.ts'
 
+/**
+ * The MusicTrack struct holds all information about a music track.
+ * Place data in TrackInfo that is useful to the game code in determining what tracks to play.
+ */
 export class MusicTrack {
-  index: number = 0
-  name: string = ''
-  filename: string = ''
-  volume: number = 0
-  ambient: boolean = false
+  index = 0 // Track index
+  name = '' // Logical name of track
+  filename = '' // Filename with extension of music track
+  volume = 0 // Mixing level for this track
+  ambient = false // Game info about this track(public)
   next: MusicTrack | null = null
   prev: MusicTrack | null = null
-  static m_musicTrackFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
-  constructor() {  }
-  destroy(): void { return untranslated('MusicTrack::~MusicTrack') }
-  getFieldParse(): FieldParse | null { return untranslated('MusicTrack::getFieldParse') }
+
+  /** The INI data fields for music tracks */
+  static readonly m_musicTrackFieldParseTable: readonly FieldParse<MusicTrack>[] = [
+    ['Filename', INI.parseAsciiString, null, 'filename'],
+    ['Volume', INI.parsePercentToReal, null, 'volume'],
+    ['Ambient', INI.parseBool, null, 'ambient'],
+    [null, null, null, 0],
+  ]
+  getFieldParse(): readonly FieldParse<MusicTrack>[] { return MusicTrack.m_musicTrackFieldParseTable }
 }
 
 export class MusicManager {
-  constructor() {  }
-  destroy(): void { return untranslated('MusicManager::~MusicManager') }
-  playTrack(eventToUse: AudioEventRTS | null): void { return untranslated('MusicManager::playTrack') }
-  stopTrack(eventToRemove: number): void { return untranslated('MusicManager::stopTrack') }
-  addAudioEvent(eventToAdd: AudioEventRTS | null): void { return untranslated('MusicManager::addAudioEvent') }
-  removeAudioEvent(eventToRemove: number): void { return untranslated('MusicManager::removeAudioEvent') }
-  setVolume(m_volume: number): void { return untranslated('MusicManager::setVolume') }
+  destroy(): void {}
+
+  playTrack(eventToUse: AudioEventRTS | null): void {
+    const audioRequest = G.TheAudio!.allocateAudioRequest(true)
+    audioRequest.m_pendingEvent = eventToUse
+    audioRequest.m_request = RequestType.AR_Play
+    G.TheAudio!.appendAudioRequest(audioRequest)
+  }
+
+  stopTrack(eventToRemove: number): void {
+    const audioRequest = G.TheAudio!.allocateAudioRequest(false)
+    audioRequest.m_handleToInteractOn = eventToRemove
+    audioRequest.m_request = RequestType.AR_Stop
+    G.TheAudio!.appendAudioRequest(audioRequest)
+  }
+
+  addAudioEvent(eventToAdd: AudioEventRTS | null): void { this.playTrack(eventToAdd) }
+  removeAudioEvent(eventToRemove: number): void { this.stopTrack(eventToRemove) }
 }

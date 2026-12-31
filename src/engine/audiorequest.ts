@@ -18,10 +18,13 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/AudioRequest.h. Take this line away when the file is translated.
 
-import { RequestType, untranslated } from './all.ts'
+import { type AudioEventRTS, RequestType, untranslated } from './all.ts'
 
 export class AudioRequest {
   m_request: RequestType = 0 as RequestType
+  /** One place for both in the C++. m_usePendingEvent says which of the two counts. */
+  m_pendingEvent: AudioEventRTS | null = null
+  m_handleToInteractOn: number = 0
   m_usePendingEvent: boolean = false
   m_requiresCheckForSample: boolean = false
   destroy(): void { return untranslated('AudioRequest::~AudioRequest') }

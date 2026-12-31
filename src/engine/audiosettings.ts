@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/AudioSettings.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: AudioSettings.h.
 
 export class AudioSettings {
   m_audioRoot: string = ''

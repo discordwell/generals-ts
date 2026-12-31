@@ -46,6 +46,34 @@ export class AudioEventInfo {
   m_maxDistance: number = 0
   m_soundType: AudioType = 0 as AudioType
   static m_audioEventInfo: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
+  /** operator=, which the compiler writes in the C++ */
+  set(that: AudioEventInfo): this {
+    this.m_audioName = that.m_audioName
+    this.m_filename = that.m_filename
+    this.m_volume = that.m_volume
+    this.m_volumeShift = that.m_volumeShift
+    this.m_minVolume = that.m_minVolume
+    this.m_pitchShiftMin = that.m_pitchShiftMin
+    this.m_pitchShiftMax = that.m_pitchShiftMax
+    this.m_delayMin = that.m_delayMin
+    this.m_delayMax = that.m_delayMax
+    this.m_limit = that.m_limit
+    this.m_loopCount = that.m_loopCount
+    this.m_priority = that.m_priority
+    this.m_type = that.m_type
+    this.m_control = that.m_control
+    this.m_soundsMorning = that.m_soundsMorning.slice()
+    this.m_sounds = that.m_sounds.slice()
+    this.m_soundsNight = that.m_soundsNight.slice()
+    this.m_soundsEvening = that.m_soundsEvening.slice()
+    this.m_attackSounds = that.m_attackSounds.slice()
+    this.m_decaySounds = that.m_decaySounds.slice()
+    this.m_lowPassFreq = that.m_lowPassFreq
+    this.m_minDistance = that.m_minDistance
+    this.m_maxDistance = that.m_maxDistance
+    this.m_soundType = that.m_soundType
+    return this
+  }
   destroy(): void { return untranslated('AudioEventInfo::~AudioEventInfo') }
   isLevelSpecific(): boolean { return untranslated('AudioEventInfo::isLevelSpecific') }
   getDynamicAudioEventInfo(): DynamicAudioEventInfo | null { return untranslated('AudioEventInfo::getDynamicAudioEventInfo') }
