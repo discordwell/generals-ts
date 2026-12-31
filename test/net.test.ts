@@ -132,6 +132,40 @@ test('the others wait for a player who is gone until more than half of them go o
   assert.equal(table.robots[3]!.states[600], table.robots[0]!.states[600])
 })
 
+test('the others can go on without a machine that is too slow, and it counts again when it has caught up', () => {
+  const table = new Table(2)
+  const slow = table.join({}, { frame: 80 })
+  table.start()
+  table.wait(20)
+  assert.equal(table.room().slow, 4)
+  const before = table.frame()
+  table.wait(10)
+  assert.ok(table.frame() - before < 200)
+  for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
+  table.wait(30)
+  const frame = table.frame()
+  table.wait(10)
+  assert.ok(table.frame() - frame > 290, `${table.frame() - frame} frames`)
+  assert.deepEqual([table.room().slow, table.room().seats[2]!.isLetGo], [0, true])
+  slow['machine'].frame = 3
+  table.wait(20)
+  assert.equal(table.room().seats[2]!.isLetGo, false)
+})
+
+test('a game does not end when the lines of all its players break off for a while and somebody watches', () => {
+  const table = new Table(2)
+  table.start()
+  const watcher = table.join()
+  for (const robot of table.robots.slice(0, 2)) {
+    robot.isStopped = true
+    robot.client['line']!.close()
+  }
+  table.wait(20)
+  assert.equal(watcher.client.room!.phase, 'playing')
+  table.wait(20)
+  assert.equal(watcher.client.room!.phase, 'room')
+})
+
 test('a line that breaks off while a player catches up, and all wait for him, does not stop him', () => {
   const table = new Table(2)
   table.start()

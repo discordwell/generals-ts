@@ -292,7 +292,7 @@ export class RelayRoom {
   private view(me: number): Room {
     const watchers = this.members.map(({ seat }) => seat).filter(({ place }) => place >= SLOTS)
     const { code, host, phase, seed, rules, values, game } = this
-    return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, rules, values, seats: [...this.slots, ...watchers] }
+    return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, slow: game?.slow ?? 0, rules, values, seats: [...this.slots, ...watchers] }
   }
   private askForFile(): void {
     const host = this.members.find(({ seat }) => seat.place === this.host)

@@ -8,6 +8,10 @@ import { LARGEST_BLOCK, Store } from './streams.ts'
 
 /** After so many milliseconds without a connection a player is gone. */
 const GONE = 1000
+/** After so many milliseconds without any player a game is over, if somebody is in the room who may want another one. */
+const ABANDONED = 30_000
+/** Whom the others have let go they do not wait for again before so many milliseconds have passed. */
+const LET_GO = 10_000
 /** So many frames behind a player has caught up: while the clock stands still, and while it runs. */
 const CLOSE = 15
 const NEAR = 45
@@ -15,6 +19,8 @@ const NEAR = 45
 const SLOW = 5
 const SLOWEST = 20
 const RECOVERS = 4
+/** Below so many percent it is felt, and the others may go on without whoever is too slow. */
+const FELT = 80
 /** While it catches up it is slower still, by so many percent at most. */
 const CATCHES_UP = 10
 /** No more orders into a frame that has so many bytes. */
@@ -31,6 +37,8 @@ export class Game {
   held: Held | null = null
   /** The clock's speed in percent. */
   speed: number = 100
+  /** A mask of the slots whose machines are so slow that the others feel it. */
+  slow: number = 0
   closed: number = 0
   /** When the last frame was closed. */
   closedAt: number = 0
@@ -73,10 +81,10 @@ export class Game {
     for (const player of this.players) {
       if (player.seat.isLetGo && !player.connection && this.rules.out > 0 && now - player.goneAt > this.rules.out * 1000) this.leave(player)
     }
-    if (this.players.length === 0 || (isSomebodyHere && !this.players.some(player => player.connection))) return this.end()
+    if (this.players.length === 0 || (isSomebodyHere && this.players.every(player => !player.connection && now - player.goneAt > ABANDONED))) return this.end()
     for (const player of this.players) this.look(player, now)
     if (this.isPaused ? !this.players.some(player => player.seat.asksPause) : this.players.every(player => player.seat.asksPause || player.seat.isLetGo)) this.isPaused = !this.isPaused
-    for (const player of this.players) this.vote(player)
+    for (const player of this.players) this.vote(player, now)
     if (this.phase === 'loading' && this.players.every(player => player.seat.loaded === 100 || player.seat.isLetGo)) {
       this.phase = 'playing'
       this.isChanged = true
@@ -89,6 +97,7 @@ export class Game {
   private end(): void {
     this.phase = 'over'
     this.held = null
+    this.slow = 0
     this.shown = { frames: this.closed, end: this.stream.length }
     this.isChanged = true
   }
@@ -98,22 +107,25 @@ export class Game {
     if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && seat.loaded < 100
     else if (seat.isLetGo) {
       player.isWaitedFor = false
-      if (connection && seat.loaded === 100 && behind <= NEAR) {
+      if (connection && seat.loaded === 100 && behind <= NEAR && now - player.letGoAt > LET_GO) {
         seat.isLetGo = false
         this.isChanged = true
       }
     } else if (connection ? behind > this.rules.wait * FRAMES_PER_SECOND : now - player.goneAt > GONE) player.isWaitedFor = true
-    else if (connection && behind <= CLOSE && player.isWaitedFor) {
-      player.isWaitedFor = false
-      this.forgetVotes(player)
-    }
+    else if (connection && behind <= CLOSE) player.isWaitedFor = false
   }
-  private vote(player: Member): void {
+  private vote(player: Member, now: number): void {
     const { seat } = player
-    if (!player.isWaitedFor && !(this.isPaused && seat.asksPause)) return
+    const isSlow = (this.slow >> seat.place & 1) === 1
+    const isAgainst = (other: Member): boolean => (other.seat.without >> seat.place & 1) === 1
+    if (!player.isWaitedFor && !isSlow && !(this.isPaused && seat.asksPause)) {
+      if (this.players.some(isAgainst)) this.forgetVotes(player)
+      return
+    }
     const others = this.players.filter(other => other !== player && other.connection && !other.seat.isLetGo)
-    if (others.filter(other => other.seat.without >> seat.place & 1).length * 2 <= others.length) return
-    seat.isLetGo = player.isWaitedFor
+    if (others.filter(isAgainst).length * 2 <= others.length) return
+    seat.isLetGo = player.isWaitedFor || isSlow
+    player.letGoAt = now
     seat.asksPause = player.isWaitedFor = false
     this.forgetVotes(player)
   }
@@ -129,10 +141,18 @@ export class Game {
     if (held?.reason !== this.held?.reason || held?.slots !== this.held?.slots) this.isChanged = true
     this.held = held
     let speed = Math.min(100, this.speed + RECOVERS / FRAMES_PER_SECOND)
+    let slow = 0
     for (const player of this.players) {
-      if (player.connection && !player.seat.isLetGo && player.behind > SLOW) speed = Math.min(speed, player.rate * 100 / FRAMES_PER_SECOND - Math.min(CATCHES_UP, player.behind - SLOW))
+      if (!player.connection || player.seat.isLetGo || player.behind <= SLOW) continue
+      const rate = player.rate * 100 / FRAMES_PER_SECOND
+      if (rate < FELT) slow |= 1 << player.seat.place
+      speed = Math.min(speed, rate - Math.min(CATCHES_UP, player.behind - SLOW))
     }
     this.speed = Math.max(SLOWEST, speed)
+    // As long as the clock is slow it is slow for those who have made it so.
+    if (this.speed < FELT) slow |= this.slow & maskOf(this.players.filter(player => !player.seat.isLetGo))
+    if (slow !== this.slow) this.isChanged = true
+    this.slow = slow
   }
   private close(now: number): void {
     this.stream.block(toBytes(frameEntries, this.open))

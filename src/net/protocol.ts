@@ -8,7 +8,7 @@ import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, t
 import type { FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 
 export const FRAMES_PER_SECOND = 30
 export const SLOTS = 8
@@ -82,6 +82,8 @@ export interface Room {
   game: number
   seed: number
   held: Held | null
+  /** A mask of the slots whose machines are so slow that the clock goes slower for all. The others can go on without them too. */
+  slow: number
   rules: Rules
   /** The game's. */
   values: Values
@@ -114,7 +116,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 export const room: Field<Room> = record({
-  code: name, me: place, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), rules, values, seats: list(seat, PLACES),
+  code: name, me: place, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, rules, values, seats: list(seat, PLACES),
 })
 
 /** From a player to the relay. What he may not do, or what comes too late, changes nothing. */
@@ -148,7 +150,7 @@ export const upLetter = message({
   leave: { game: uint },
   /** The clock stands still when all players ask for it, and goes on when all have taken it back. */
   pause: { is: flag },
-  /** Go on without this slot. It happens when more than half of the others want it. */
+  /** Go on without this slot, for which the clock stands still or goes slower. It happens when more than half of the others want it. */
   without: { slot, is: flag },
   /** Asks for a file that somebody in the room has. */
   want: { name },

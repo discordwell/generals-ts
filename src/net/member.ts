@@ -42,6 +42,8 @@ export class Member {
   ran: number = 0
   /** The clock stands still for him. */
   isWaitedFor = false
+  /** When the others last went on without him. */
+  letGoAt: number = -Infinity
   owesConfirm = false
   /** The room has changed since he was told. */
   isStale = false
