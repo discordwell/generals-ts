@@ -29,17 +29,17 @@
 // Left out: shadows of the terrain (DO_TERRAIN_SHADOW_VOLUMES), of ShdMeshClass, which the game does not load, and what only debug builds draw and count.
 
 import {
-  AABoxClass, type Bool, CastResultStruct, CollisionMath, CollisionMath_OverlapType, D3D_OK, D3DBLEND_DESTCOLOR, D3DBLEND_ONE, D3DBLEND_ZERO, D3DCMP_ALWAYS,
-  D3DCMP_GREATEREQUAL, D3DCMP_LESSEQUAL, D3DCMP_NOTEQUAL, D3DCULL_CCW, D3DCULL_CW, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCK_DISCARD,
-  D3DLOCK_NOOVERWRITE, D3DPMISCCAPS_COLORWRITEENABLE, D3DPOINTER, D3DPOOL_DEFAULT, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE,
-  D3DRS_COLORWRITEENABLE, D3DRS_CULLMODE, D3DRS_DESTBLEND, D3DRS_FOGENABLE, D3DRS_LIGHTING, D3DRS_SHADEMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE, D3DRS_STENCILFAIL,
-  D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE,
-  D3DSHADE_FLAT, D3DSHADE_GOURAUD, D3DSTENCILOP_DECRSAT, D3DSTENCILOP_INCR, D3DSTENCILOP_KEEP, D3DTA_DIFFUSE, D3DTA_TEXTURE, D3DTOP_DISABLE, D3DTOP_SELECTARG2, D3DTS_WORLD,
-  D3DTSS_ALPHAOP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTSS_TEXCOORDINDEX, D3DUSAGE_DYNAMIC, D3DUSAGE_WRITEONLY, type Drawable, DX8Wrapper, FAILED, G,
-  type HLodClass, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DVertexBuffer8, type Int, KindOfType, LineSegClass,
-  MAP_XY_FACTOR, Matrix4x4, type Matrix3D, MAX_SHADOW_LIGHTS, type MeshClass, PI, projectBoxCorners, RayCollisionTestClass, type Real, REAL_TO_INT_CEIL, ref, RefCountClass,
-  type RenderObjClass, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_MESH, ShaderClass, Shadow, type Shadow_ShadowTypeInfo, SphereClass, toLower, Vector3,
-  VertexMaterialClass, VertexMaterialClass_PresetType, W3DShadowFile,
+  AABoxClass, type Bool, CastResultStruct, CollisionMath, CollisionMath_OverlapType, D3D_OK, D3DBLEND_DESTCOLOR, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_GREATEREQUAL,
+  D3DCMP_LESSEQUAL, D3DCMP_NOTEQUAL, D3DCULL_CCW, D3DCULL_CW, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_XYZ, D3DFVF_XYZRHW, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE,
+  D3DPOINTER, D3DPOOL_DEFAULT, D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_CULLMODE,
+  D3DRS_DESTBLEND, D3DRS_FOGENABLE, D3DRS_LIGHTING, D3DRS_SHADEMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE, D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK,
+  D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DSHADE_FLAT, D3DSHADE_GOURAUD,
+  D3DSTENCILOP_DECRSAT, D3DSTENCILOP_INCR, D3DSTENCILOP_KEEP, D3DTA_DIFFUSE, D3DTA_TEXTURE, D3DTOP_DISABLE, D3DTOP_SELECTARG2, D3DTS_WORLD, D3DTSS_ALPHAOP,
+  D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTSS_TEXCOORDINDEX, D3DUSAGE_DYNAMIC, D3DUSAGE_WRITEONLY, type Drawable, DX8Wrapper, FAILED, G, type HLodClass,
+  type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DVertexBuffer8, type Int, KindOfType, LineSegClass, MAP_XY_FACTOR, type Matrix3D, Matrix4x4,
+  MAX_SHADOW_LIGHTS, type MeshClass, PI, RayCollisionTestClass, type Real, REAL_TO_INT_CEIL, ref, RefCountClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
+  RenderObjClass_CLASSID_MESH, ShaderClass, Shadow, type Shadow_ShadowTypeInfo, SphereClass, toLower, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType,
+  W3DShadowFile,
 } from './all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 import { gm_asin, gm_cos, gm_tan } from './gamemath.ts'
@@ -77,39 +77,15 @@ const SHADOW_DYNAMIC_VOLUME_FVF = D3DFVF_XYZ
 const SHADOW_VERTEX_SIZE = 65532
 const SHADOW_INDEX_SIZE = 196608
 
-/** Projected shadows on the ground use the same two buffers. */
 export const W3DVolumetricShadowFile = {
   shadowVertexBufferD3D: null as IDirect3DVertexBuffer8 | null,
   shadowIndexBufferD3D: null as IDirect3DIndexBuffer8 | null,
   nShadowVertsInBuf: 0, // model vetices in vertex buffer
-  nShadowStartBatchVertex: 0,
-  nShadowIndicesInBuf: 0, // model vetices in vertex buffer
-  nShadowStartBatchIndex: 0,
+  nShadowIndicesInBuf: 0,
 
   // Rough bounding box around visible portion of the terrain
   // useful for quick culling
   visibleBox: new AABoxClass(),
-
-  /** Room for so many vertices behind those in the buffer, or at the start of a new one. */
-  lockShadowVertices(numVerts: Int, pvVertices: D3DPOINTER): Bool {
-    if (this.nShadowVertsInBuf > SHADOW_VERTEX_SIZE - numVerts) {
-      if (this.shadowVertexBufferD3D!.Lock(0, numVerts * SHADOW_DYNAMIC_VOLUME_VERTEX, pvVertices, D3DLOCK_DISCARD) !== D3D_OK) return false
-      this.nShadowVertsInBuf = 0
-      this.nShadowStartBatchVertex = 0
-      return true
-    }
-    return this.shadowVertexBufferD3D!.Lock(
-      this.nShadowVertsInBuf * SHADOW_DYNAMIC_VOLUME_VERTEX, numVerts * SHADOW_DYNAMIC_VOLUME_VERTEX, pvVertices, D3DLOCK_NOOVERWRITE) === D3D_OK
-  },
-  lockShadowIndices(numIndex: Int, pvIndices: D3DPOINTER): Bool {
-    if (this.nShadowIndicesInBuf > SHADOW_INDEX_SIZE - numIndex) {
-      if (this.shadowIndexBufferD3D!.Lock(0, numIndex * 2, pvIndices, D3DLOCK_DISCARD) !== D3D_OK) return false
-      this.nShadowIndicesInBuf = 0
-      this.nShadowStartBatchIndex = 0
-      return true
-    }
-    return this.shadowIndexBufferD3D!.Lock(this.nShadowIndicesInBuf * 2, numIndex * 2, pvIndices, D3DLOCK_NOOVERWRITE) === D3D_OK
-  },
 }
 const V = W3DVolumetricShadowFile
 
@@ -680,6 +656,37 @@ const pvVertices = new D3DPOINTER()
 const pvIndices = new D3DPOINTER()
 const identity = new Matrix4x4(true)
 
+const lightRay = new Vector3()
+
+/**
+ * project each box corner to base of object to determine rough extent of shadow: the first four are the top of the box, the others where their shadows meet the ground.
+ * The result is the maximum required extrusion length.
+ */
+function projectBoxCorners(box: AABoxClass, lightPos: Vector3, floorZ: Real, Corners: readonly Vector3[]): Real {
+  // Get vertices of top of bounding box
+  Vector3.Add(box.Center, box.Extent, Corners[0]!) // top right corner
+  Corners[1]!.set(Corners[0]!)
+  Corners[1]!.X = fround(Corners[1]!.X - fround(2 * box.Extent.X)) // top left corner
+  Corners[2]!.set(Corners[1]!)
+  Corners[2]!.Y = fround(Corners[2]!.Y - fround(2 * box.Extent.Y)) // bottom left corner
+  Corners[3]!.set(Corners[2]!)
+  Corners[3]!.X = fround(Corners[3]!.X + fround(2 * box.Extent.X)) // bottom right corner
+
+  // Project top volume corners onto ground plane
+  let vectorScaleMax = 0
+  for (let i = 0; i < 4; i++) {
+    const corner = Corners[i]!
+    Vector3.Subtract(corner, lightPos, lightRay) // vector light to corner
+    const length = fround(1 / lightRay.Length())
+    lightRay.timesEquals(length)
+    const vectorScale = Math.abs(fround(fround(corner.Z - floorZ) / lightRay.Z)) // length of vector from top corner to ground.
+    Corners[i + 4]!.Set(fround(corner.X + fround(lightRay.X * vectorScale)), fround(corner.Y + fround(lightRay.Y * vectorScale)), fround(corner.Z + fround(lightRay.Z * vectorScale)))
+    const extrusion = fround(vectorScale * length)
+    if (i === 0 || extrusion > vectorScaleMax) vectorScaleMax = extrusion // keep track of maximum required extrusion length.
+  }
+  return vectorScaleMax
+}
+
 // of Update, updateVolumes and updateMeshVolume
 const pos = new Vector3()
 const meshPos = new Vector3()
@@ -869,16 +876,17 @@ export class W3DVolumetricShadow extends Shadow {
     if (numVerts === 0 || numIndex === 0) return
 
     // check if room for model verts
-    if (V.nShadowVertsInBuf > SHADOW_VERTEX_SIZE - numVerts || V.nShadowIndicesInBuf > SHADOW_INDEX_SIZE - numIndex) {
+    if (V.nShadowVertsInBuf + numVerts > SHADOW_VERTEX_SIZE || V.nShadowIndicesInBuf + numIndex > SHADOW_INDEX_SIZE) {
       // Those so far are drawn from both sides at once, and both buffers begin anew.
       drawVolumes(m_pDev)
       setStencilPass(m_pDev, false)
       drawVolumes(m_pDev)
       setStencilPass(m_pDev, true)
-      forceDiscard()
+      V.nShadowVertsInBuf = V.nShadowIndicesInBuf = 0
     }
+    const Flags = V.nShadowVertsInBuf === 0 ? D3DLOCK_DISCARD : D3DLOCK_NOOVERWRITE
 
-    if (!V.lockShadowVertices(numVerts, pvVertices)) return
+    if (V.shadowVertexBufferD3D!.Lock(V.nShadowVertsInBuf * SHADOW_DYNAMIC_VOLUME_VERTEX, numVerts * SHADOW_DYNAMIC_VOLUME_VERTEX, pvVertices, Flags) !== D3D_OK) return
     const verts = geometry.m_verts!
     const { f32 } = pvVertices
     const m = meshXform.Row
@@ -893,7 +901,7 @@ export class W3DVolumetricShadow extends Shadow {
     }
     V.shadowVertexBufferD3D!.Unlock()
 
-    if (!V.lockShadowIndices(numIndex, pvIndices)) return
+    if (V.shadowIndexBufferD3D!.Lock(V.nShadowIndicesInBuf * 2, numIndex * 2, pvIndices, Flags) !== D3D_OK) return
     const indices = geometry.m_indices!
     const { u16 } = pvIndices
     const first = V.nShadowVertsInBuf
@@ -1098,12 +1106,6 @@ export class W3DVolumetricShadow extends Shadow {
   }
 }
 
-/** The next volume begins a new buffer. */
-function forceDiscard(): void {
-  V.nShadowIndicesInBuf = SHADOW_INDEX_SIZE
-  V.nShadowVertsInBuf = SHADOW_VERTEX_SIZE
-}
-
 /** Front sides count the shadows of a pixel up, then back sides count them down. */
 function setStencilPass(m_pDev: IDirect3DDevice8, front: Bool): void {
   m_pDev.SetRenderState(D3DRS_STENCILPASS, front ? D3DSTENCILOP_INCR : D3DSTENCILOP_DECRSAT)
@@ -1112,7 +1114,7 @@ function setStencilPass(m_pDev: IDirect3DDevice8, front: Bool): void {
 
 /** Draws all volumes that RenderDynamicMeshVolume has put into the buffer. */
 function drawVolumes(m_pDev: IDirect3DDevice8): void {
-  if (V.nShadowIndicesInBuf === SHADOW_INDEX_SIZE && V.nShadowVertsInBuf === SHADOW_VERTEX_SIZE) return // none yet
+  if (V.nShadowVertsInBuf === 0) return // none yet
   m_pDev.SetTransform(D3DTS_WORLD, identity.Row)
   m_pDev.SetStreamSource(0, V.shadowVertexBufferD3D, SHADOW_DYNAMIC_VOLUME_VERTEX)
   m_pDev.SetIndices(V.shadowIndexBufferD3D, 0)
@@ -1131,8 +1133,6 @@ export class W3DVolumetricShadowManager {
     this.ReleaseResources()
     this.m_W3DShadowGeometryManager.Free_All_Geoms()
   }
-
-  init(): Bool { return true }
 
   /** Reset our list of shadows to empty */
   reset(): void { this.m_W3DShadowGeometryManager.Free_All_Geoms() }
@@ -1192,7 +1192,9 @@ export class W3DVolumetricShadowManager {
     m_pDev.SetRenderState(D3DRS_ZWRITEENABLE, 1)
   }
 
-  renderShadows(forceStencilFill: Bool): void {
+  renderShadows(): void {
+    if (!this.m_shadowList || !G.TheWritableGlobalData!.m_useShadowVolumes) return
+
     // Get a bounding box around our visible universe.  Bounded by terrain and the sky
     // so much tighter fitting volume than what's actually visible.  This will cull
     // particles falling under the ground.
@@ -1201,102 +1203,92 @@ export class W3DVolumetricShadowManager {
     const m_pDev = DX8Wrapper._Get_D3D_Device8()
     if (!m_pDev) return // need device to render anything.
 
-    if (this.m_shadowList && G.TheWritableGlobalData!.m_useShadowVolumes) {
-      // According to Nvidia there's a D3D bug that happens if you don't start with a
-      // new dynamic VB each frame - so we force a DISCARD by overflowing the counter.
-      forceDiscard()
+    // Each frame begins a new dynamic VB.
+    V.nShadowVertsInBuf = V.nShadowIndicesInBuf = 0
 
-      setKnownState()
+    // Set W3D to some known state
+    const vmat = VertexMaterialClass.Get_Preset(VertexMaterialClass_PresetType.PRELIT_DIFFUSE)
+    DX8Wrapper.Set_Material(vmat)
+    vmat.Release_Ref()
+    DX8Wrapper.Set_Shader(ShaderClass._PresetOpaqueShader)
+    DX8Wrapper.Set_Texture(0, null) // turn off textures
+    DX8Wrapper.Set_Texture(1, null) // turn off textures
+    DX8Wrapper.Apply_Render_State_Changes() // force update of view and projection matrices
 
-      // turn off z writing
-      m_pDev.SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL)
-      m_pDev.SetRenderState(D3DRS_ZENABLE, 1)
-      m_pDev.SetRenderState(D3DRS_ZWRITEENABLE, 0)
-      m_pDev.SetRenderState(D3DRS_ALPHATESTENABLE, 0)
-      m_pDev.SetRenderState(D3DRS_FOGENABLE, 0)
+    // turn off z writing
+    m_pDev.SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL)
+    m_pDev.SetRenderState(D3DRS_ZENABLE, 1)
+    m_pDev.SetRenderState(D3DRS_ZWRITEENABLE, 0)
+    m_pDev.SetRenderState(D3DRS_ALPHATESTENABLE, 0)
+    m_pDev.SetRenderState(D3DRS_FOGENABLE, 0)
 
-      // setup the TMU to default
-      m_pDev.SetRenderState(D3DRS_SHADEMODE, D3DSHADE_FLAT)
-      m_pDev.SetRenderState(D3DRS_LIGHTING, 0)
-      m_pDev.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE)
-      m_pDev.SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE)
-      m_pDev.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2)
-      m_pDev.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_DISABLE)
-      m_pDev.SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0)
+    // setup the TMU to default
+    m_pDev.SetRenderState(D3DRS_SHADEMODE, D3DSHADE_FLAT)
+    m_pDev.SetRenderState(D3DRS_LIGHTING, 0)
+    m_pDev.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE)
+    m_pDev.SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE)
+    m_pDev.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2)
+    m_pDev.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_DISABLE)
+    m_pDev.SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0)
 
-      m_pDev.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE)
-      m_pDev.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE)
-      m_pDev.SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 1)
-      m_pDev.SetTexture(0, null)
-      m_pDev.SetTexture(1, null)
+    m_pDev.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE)
+    m_pDev.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE)
+    m_pDev.SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 1)
+    m_pDev.SetTexture(0, null)
+    m_pDev.SetTexture(1, null)
 
-      // disable writes to color buffer
-      const oldColorWriteEnable = ref(0x12345678)
-      if (DX8Wrapper.Get_Current_Caps()!.Get_DX8_Caps().PrimitiveMiscCaps & D3DPMISCCAPS_COLORWRITEENABLE) {
-        m_pDev.GetRenderState(D3DRS_COLORWRITEENABLE, oldColorWriteEnable)
-        DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, 0)
-      } else {
-        // device does not support disabling writes to color buffer so fake it through alpha blending
-        m_pDev.SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO)
-        m_pDev.SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE)
-        m_pDev.SetRenderState(D3DRS_ALPHABLENDENABLE, 1)
-      }
-      m_pDev.SetRenderState(D3DRS_STENCILENABLE, 1)
-      // Any pixels with stencil already set to 128 contains a potential occluder.  If this pixels also has any of the player
-      // color stencil bits also set, it means that it's an occluded player color and we need to NOT render shadows here.  We
-      // do this determination by comparing the value in the combined bits against a value containing only a potential occluder.
-      // If the value of just the potential occluder bit is >= than the combined bits, then we know none of the player color
-      // bits were set and it's okay to render shadow.
-      const stencilShadowMask = G.TheW3DShadowManager!.getStencilShadowMask() >>> 0
-      if (stencilShadowMask === 0x80808080) m_pDev.SetRenderState(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL) // in this mode, MSB indicates occluded player pixels.
-      else m_pDev.SetRenderState(D3DRS_STENCILFUNC, D3DCMP_GREATEREQUAL) // in this mode, multiple bits indicate occluded player pixels.
-      m_pDev.SetRenderState(D3DRS_STENCILREF, 0x80808080) // isolate MSB, it's used to indicate pixels containing potential occluders.
-      m_pDev.SetRenderState(D3DRS_STENCILMASK, stencilShadowMask) // isolate upper bits containing PotentialOccluderBit|PlayerColorBits
-      m_pDev.SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff)
-      m_pDev.SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP)
-      m_pDev.SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP)
-      setStencilPass(m_pDev, true)
+    // disable writes to color buffer
+    const oldColorWriteEnable = ref(0)
+    m_pDev.GetRenderState(D3DRS_COLORWRITEENABLE, oldColorWriteEnable)
+    DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, 0)
+    m_pDev.SetRenderState(D3DRS_STENCILENABLE, 1)
+    // Any pixels with stencil already set to 128 contains a potential occluder.  If this pixels also has any of the player
+    // color stencil bits also set, it means that it's an occluded player color and we need to NOT render shadows here.  We
+    // do this determination by comparing the value in the combined bits against a value containing only a potential occluder.
+    // If the value of just the potential occluder bit is >= than the combined bits, then we know none of the player color
+    // bits were set and it's okay to render shadow.
+    const stencilShadowMask = G.TheW3DShadowManager!.getStencilShadowMask() >>> 0
+    if (stencilShadowMask === 0x80808080) m_pDev.SetRenderState(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL) // in this mode, MSB indicates occluded player pixels.
+    else m_pDev.SetRenderState(D3DRS_STENCILFUNC, D3DCMP_GREATEREQUAL) // in this mode, multiple bits indicate occluded player pixels.
+    m_pDev.SetRenderState(D3DRS_STENCILREF, 0x80808080) // isolate MSB, it's used to indicate pixels containing potential occluders.
+    m_pDev.SetRenderState(D3DRS_STENCILMASK, stencilShadowMask) // isolate upper bits containing PotentialOccluderBit|PlayerColorBits
+    m_pDev.SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff)
+    m_pDev.SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP)
+    m_pDev.SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP)
+    setStencilPass(m_pDev, true)
 
-      m_pDev.SetVertexShader(SHADOW_DYNAMIC_VOLUME_FVF)
+    m_pDev.SetVertexShader(SHADOW_DYNAMIC_VOLUME_FVF)
 
-      // step through each of our shadows and render
-      for (let shadow: W3DVolumetricShadow | null = this.m_shadowList; shadow; shadow = shadow.m_next) {
-        if (shadow.m_isEnabled && !shadow.m_isInvisibleEnabled) shadow.Update(m_pDev)
-      }
-      drawVolumes(m_pDev)
-
-      // change the stencil op to decrement
-      //
-      // invert normals of shadow volumes so we can decrement in the
-      // stencil buffer and render
-      //
-      setStencilPass(m_pDev, false)
-      drawVolumes(m_pDev)
-
-      m_pDev.SetRenderState(D3DRS_CULLMODE, D3DCULL_CW)
-
-      if (oldColorWriteEnable.value !== 0x12345678) DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, oldColorWriteEnable.value)
-
-      //
-      // render the big transparent square of shadows in the stencil buffer
-      // to the screen
-      //
-      /// @todo: Put this check back in after water is fixed so it doesn't require shadow rendering to fix alpha.
-      this.renderStencilShadows(m_pDev)
-
-      m_pDev.SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD)
-      m_pDev.SetRenderState(D3DRS_ALPHABLENDENABLE, 0)
-      m_pDev.SetRenderState(D3DRS_LIGHTING, 0)
-
-      DX8Wrapper.Invalidate_Cached_Render_States()
-    } else if (forceStencilFill) {
-      // no shadows to render, but still need to fill stencil buffer
-      // for other effects.
-      setKnownState()
-      this.renderStencilShadows(m_pDev)
-
-      DX8Wrapper.Invalidate_Cached_Render_States()
+    // step through each of our shadows and render
+    for (let shadow: W3DVolumetricShadow | null = this.m_shadowList; shadow; shadow = shadow.m_next) {
+      if (shadow.m_isEnabled && !shadow.m_isInvisibleEnabled) shadow.Update(m_pDev)
     }
+    drawVolumes(m_pDev)
+
+    // change the stencil op to decrement
+    //
+    // invert normals of shadow volumes so we can decrement in the
+    // stencil buffer and render
+    //
+    setStencilPass(m_pDev, false)
+    drawVolumes(m_pDev)
+
+    m_pDev.SetRenderState(D3DRS_CULLMODE, D3DCULL_CW)
+
+    DX8Wrapper.Set_DX8_Render_State(D3DRS_COLORWRITEENABLE, oldColorWriteEnable.value)
+
+    //
+    // render the big transparent square of shadows in the stencil buffer
+    // to the screen
+    //
+    /// @todo: Put this check back in after water is fixed so it doesn't require shadow rendering to fix alpha.
+    this.renderStencilShadows(m_pDev)
+
+    m_pDev.SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD)
+    m_pDev.SetRenderState(D3DRS_ALPHABLENDENABLE, 0)
+    m_pDev.SetRenderState(D3DRS_LIGHTING, 0)
+
+    DX8Wrapper.Invalidate_Cached_Render_States()
   }
 
   /** forces shadow volumes to update regardless of last lightposition */
@@ -1395,17 +1387,6 @@ export class W3DVolumetricShadowManager {
       cur_shadow = next_shadow
     }
   }
-}
-
-/** Set W3D to some known state */
-function setKnownState(): void {
-  const vmat = VertexMaterialClass.Get_Preset(VertexMaterialClass_PresetType.PRELIT_DIFFUSE)!
-  DX8Wrapper.Set_Material(vmat)
-  vmat.Release_Ref()
-  DX8Wrapper.Set_Shader(ShaderClass._PresetOpaqueShader)
-  DX8Wrapper.Set_Texture(0, null) // turn off textures
-  DX8Wrapper.Set_Texture(1, null) // turn off textures
-  DX8Wrapper.Apply_Render_State_Changes() // force update of view and projection matrices
 }
 
 /**

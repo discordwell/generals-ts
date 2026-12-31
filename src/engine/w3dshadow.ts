@@ -38,23 +38,19 @@ export function PrepareShadows(): void {
   G.TheW3DProjectedShadowManager?.prepareShadows()
 }
 
+/** Once with the decals, which fall under all other objects, and at the end once with the volumes in the stencil buffer. */
 export function DoShadows(rinfo: RenderInfoClass, stencilPass: Bool): void {
   W3DShadowFile.shadowCameraFrustum = rinfo.Camera.Get_Frustum()
-  let projectionCount = 0
-  const { TheW3DShadowManager, TheW3DProjectedShadowManager, TheW3DVolumetricShadowManager } = G
+  const { TheW3DShadowManager } = G
 
-  // Projected shadows render first because they may fill the stencil buffer
-  // which will be used by the shadow volumes
-  if (!stencilPass && TheW3DProjectedShadowManager) {
-    if (TheW3DShadowManager!.isShadowScene()) projectionCount = TheW3DProjectedShadowManager.renderShadows(rinfo)
+  // This function gets called many times by the W3D renderer
+  // so we use this flag to make sure shadows rendered only once per frame.
+  if (!TheW3DShadowManager?.isShadowScene()) return
+  if (!stencilPass) G.TheW3DProjectedShadowManager!.renderShadows(rinfo)
+  else {
+    G.TheW3DVolumetricShadowManager!.renderShadows()
+    TheW3DShadowManager.queueShadows(false) // reset so no more shadow processing this frame.
   }
-
-  if (stencilPass && TheW3DVolumetricShadowManager) {
-    // This function gets called many times by the W3D renderer
-    // so we use this flag to make sure shadows rendered only once per frame.
-    if (TheW3DShadowManager!.isShadowScene()) TheW3DVolumetricShadowManager.renderShadows(projectionCount !== 0)
-  }
-  if (TheW3DShadowManager && stencilPass) TheW3DShadowManager.queueShadows(false) // reset so no more shadow processing this frame.
 }
 
 export class W3DShadowManager {
@@ -85,8 +81,7 @@ export class W3DShadowManager {
 
   /** Do one-time initilalization of shadow systems that need to be active for full duration of game. Must have valid D3D device. */
   init(): Bool {
-    if (G.TheW3DVolumetricShadowManager?.init()) G.TheW3DVolumetricShadowManager.ReAcquireResources()
-    if (G.TheW3DProjectedShadowManager?.init()) G.TheW3DProjectedShadowManager.ReAcquireResources()
+    this.ReAcquireResources()
     return true
   }
 
@@ -125,9 +120,8 @@ export class W3DShadowManager {
     switch (shadowInfo ? shadowInfo.m_type : ShadowType.SHADOW_VOLUME) {
       case ShadowType.SHADOW_VOLUME:
         return G.TheW3DVolumetricShadowManager?.addShadow(robj, shadowInfo, draw) ?? null
-      case ShadowType.SHADOW_PROJECTION:
       case ShadowType.SHADOW_DECAL:
-        return G.TheW3DProjectedShadowManager?.addShadow(robj, shadowInfo, draw) ?? null
+        return G.TheW3DProjectedShadowManager?.addShadow(robj, shadowInfo) ?? null
       default:
         return null
     }
@@ -144,7 +138,6 @@ export class W3DShadowManager {
   /** Force update of all shadows even when light source and object have not moved */
   invalidateCachedLightPositions(): void {
     G.TheW3DVolumetricShadowManager?.invalidateCachedLightPositions()
-    G.TheW3DProjectedShadowManager?.invalidateCachedLightPositions()
   }
 
   /** The position itself, not a copy. */

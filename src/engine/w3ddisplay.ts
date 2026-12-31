@@ -465,10 +465,8 @@ export class W3DDisplay extends Display {
         // It stands here so that the particle systems can look up the transforms of the render objects while they hold those of the client, and not yet those of the logic again.
         G.TheParticleSystemManager!.update()
 
-        if (G.TheWaterRenderObj && TheGlobalData.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!) // do a render into each texture
-
         // Can't render into textures while rendering to screen so these textures need to be updated before we enter main rendering loop.
-        if (G.TheW3DProjectedShadowManager) G.TheW3DProjectedShadowManager.updateRenderTargetTextures()
+        if (G.TheWaterRenderObj && TheGlobalData.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!) // do a render into each texture
       }
 
       Debug_Statistics.End_Statistics() // record number of polygons rendered in RenderTargetTextures.
@@ -490,7 +488,6 @@ export class W3DDisplay extends Display {
     const primaryW3DView = this.getFirstView() as W3DView
     primaryW3DView.updateBetween()
     if (G.TheWaterRenderObj && G.TheWritableGlobalData!.m_waterType === 2) G.TheWaterRenderObj.updateRenderTargetTextures(primaryW3DView.get3DCamera()!)
-    if (G.TheW3DProjectedShadowManager) G.TheW3DProjectedShadowManager.updateRenderTargetTextures()
     this.renderFrame(Clock.timeGetTime())
     G.TheFramePacer!.moveBack()
   }
