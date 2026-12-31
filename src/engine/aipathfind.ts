@@ -2374,7 +2374,7 @@ export class ZoneBlock {
       this.m_zonesAllocated = 4
     }
     while (this.m_zonesAllocated <= this.m_numZones) {
-      this.m_zonesAllocated *= 2
+      this.m_zonesAllocated = (this.m_zonesAllocated * 2) & 0xffff
     }
     this.m_groundCliffZones = new Uint16Array(this.m_zonesAllocated)
     this.m_groundWaterZones = new Uint16Array(this.m_zonesAllocated)
@@ -2919,7 +2919,7 @@ export class PathfindZoneManager {
       this.m_zonesAllocated = PathfindZoneManager_INITIAL_ZONES
     }
     while (this.m_zonesAllocated <= this.m_maxZone) {
-      this.m_zonesAllocated *= 2
+      this.m_zonesAllocated = (this.m_zonesAllocated * 2) & 0xffff
     }
     this.m_groundCliffZones = new Uint16Array(this.m_zonesAllocated)
     this.m_groundWaterZones = new Uint16Array(this.m_zonesAllocated)
