@@ -23,8 +23,9 @@
 
 import { toLower } from './asciistring.ts'
 import { AABoxClass } from './aabox.ts'
+import type { RayCollisionTestClass } from './coltest.ts'
 import type {
-  AABoxCollisionTestClass, AABoxIntersectionTestClass, CameraClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RayCollisionTestClass, RenderInfoClass,
+  AABoxCollisionTestClass, AABoxIntersectionTestClass, CameraClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RenderInfoClass,
   SceneClass, SpecialRenderInfoClass,
 } from './drawing.ts'
 import {

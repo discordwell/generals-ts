@@ -20,8 +20,9 @@
 
 import { AABoxClass, MinMaxAABoxClass } from './aabox.ts'
 import type {
-  AABoxCollisionTestClass, AABoxIntersectionTestClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RayCollisionTestClass, SceneClass,
+  AABoxCollisionTestClass, AABoxIntersectionTestClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, SceneClass,
 } from './drawing.ts'
+import type { RayCollisionTestClass } from './coltest.ts'
 import { RenderObjClass } from './rendobj.ts'
 import { SphereClass } from './sphere.ts'
 import { Vector3 } from './vector3.ts'

@@ -16,11 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: WWMath/tri.h. Only Point_In_Triangle_2D, which the simulation calls.
+// Translated to TypeScript and changed: WWMath/tri.h and WWMath/tri.cpp. Only what the game calls: Point_In_Triangle_2D and TriClass.
 
 import { TRI_RAYCAST_FLAG_HIT_EDGE } from './enums.ts'
 import type { Ref } from './ref.ts'
-import type { Vector3 } from './vector3.ts'
+import { Vector3 } from './vector3.ts'
 import { sum2 } from './wwmath.ts'
 
 const fround = Math.fround
@@ -95,4 +95,38 @@ export function Point_In_Triangle_2D(tri_point0: Vector3, tri_point1: Vector3, t
     return true
   }
   return false
+}
+
+/** A triangle of points that somebody else keeps. */
+export class TriClass {
+  readonly N = new Vector3()
+  V: [Vector3, Vector3, Vector3]
+
+  constructor(v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3()) { this.V = [v0, v1, v2] }
+
+  Compute_Normal(): void {
+    const [v0, v1, v2] = this.V
+    Vector3.Cross_Product(v1.minus(v0), v2.minus(v0), this.N)
+    this.N.Normalize()
+  }
+
+  /** Assumes that the point is in the plane of the triangle. */
+  Contains_Point(ipoint: Vector3): boolean {
+    // Find the largest component of the normal, and take the two axes perpendicular
+    const x = Math.abs(this.N.X)
+    const y = Math.abs(this.N.Y)
+    const z = Math.abs(this.N.Z)
+    const ni = z > (y > x ? y : x) ? 2 : y > x ? 1 : 0
+    const axis1 = ni === 0 ? 1 : 0
+    const axis2 = ni === 2 ? 1 : 2
+
+    const side = (va: Vector3, vb: Vector3): boolean => {
+      const cross = perpDot(fround(ipoint.at(axis1) - va.at(axis1)), fround(ipoint.at(axis2) - va.at(axis2)), fround(vb.at(axis1) - va.at(axis1)), fround(vb.at(axis2) - va.at(axis2)))
+      return cross >= 0
+    }
+    const [v0, v1, v2] = this.V
+    const side0 = side(v0, v1)
+    const side1 = side(v1, v2)
+    return side0 === side1 && side1 === side(v2, v0)
+  }
 }

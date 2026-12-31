@@ -16,15 +16,15 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: what is left of W3DGameClient, W3DDisplay, W3DTerrainVisual, W3DInGameUI and W3DSnow without a screen, with GameWindowDummy and GameWindowManagerDummy of the reference.
+// Translated to TypeScript and changed: what is left of W3DGameClient, W3DDisplay, W3DInGameUI and W3DSnow without a screen, with GameWindowDummy and GameWindowManagerDummy of the reference.
 //
 // GameClient of the reference stays W3DGameClient when it runs without a screen (-headless), but its scenes, water, shadows, trees and shroud are null. What each function does then is written here.
 // The dummies of the other parts stand beside their classes: DisplayStringManagerDummy, FontLibraryDummy, MouseDummy, ViewDummy, RadarDummy.
 
 import {
   Clock, Coord3D, Display, type DisplayStringManager, DisplayStringManagerDummy, Drawable, DrawableStatus, type FontLibrary, FontLibraryDummy, G, GameClient, GameWindow, GameWindowManager, InGameUI, type Keyboard,
-  type Mouse, MouseDummy, type Object, type Scorches, SnowManager, TerrainVisual, type ThingTemplate, type TimeOfDay, type VideoBuffer, VideoPlayer, type VideoPlayerInterface, type View, ViewDummy,
-  WindowLayoutInfo, WindowMsgHandledType, untranslated,
+  type Mouse, MouseDummy, type Object, type Scorches, SnowManager, type TerrainVisual, type ThingTemplate, type TimeOfDay, type VideoBuffer, VideoPlayer, type VideoPlayerInterface, type View, ViewDummy,
+  Vector3, W3DAssetManager, W3DDisplay, W3DFileSystem, W3DTerrainVisual, WWMath, WindowLayoutInfo, WindowMsgHandledType, _AggregateLoader, _ParticleEmitterLoader,
 } from './all.ts'
 
 const fround = Math.fround
@@ -96,6 +96,38 @@ export class GameWindowManagerDummy extends GameWindowManager {
 /** W3DDisplay without a screen. Its width and height stay 0, as in the reference. */
 export class DisplayDummy extends Display {
   m_averageFPS: number = G.TheWritableGlobalData!.m_framesPerSecondLimit
+  private m_initialized = false
+  private m_TheW3DFileSystem: W3DFileSystem | null = null
+
+  /** What W3DDisplay::init does without a screen: the simulation reads models, too. */
+  override init(): void {
+    // extending functionality
+    super.init()
+
+    if (this.m_initialized) return
+    // Override the W3D File system
+    this.m_TheW3DFileSystem = new W3DFileSystem()
+
+    // init the Westwood math library
+    WWMath.Init()
+
+    // create a new asset manager
+    const m_assetManager = new W3DAssetManager()
+    W3DDisplay.m_assetManager = m_assetManager
+    m_assetManager.Register_Prototype_Loader(_ParticleEmitterLoader)
+    m_assetManager.Register_Prototype_Loader(_AggregateLoader)
+    m_assetManager.Set_WW3D_Load_On_Demand(true)
+
+    // we're now online
+    this.m_initialized = true
+  }
+  override destroy(): void {
+    W3DDisplay.m_assetManager?.destroy()
+    W3DDisplay.m_assetManager = null
+    this.m_TheW3DFileSystem?.destroy()
+    this.m_TheW3DFileSystem = null
+    super.destroy()
+  }
 
   override draw(): void {}
 
@@ -166,40 +198,6 @@ export class DisplayDummy extends Display {
   override getLastFrameDrawCalls(): number { return 0 }
 }
 
-/** W3DTerrainVisual without water, trees, props, tracks and the ground under buildings. */
-export class TerrainVisualDummy extends TerrainVisual {
-  override isXferEnabled(): boolean { return false }
-
-  override load(filename: string): boolean { return untranslated('W3DTerrainVisual::load') }
-  override getTerrainColorAt(): void { return untranslated('W3DTerrainVisual::getTerrainColorAt') }
-  override getTerrainTile(): null { return untranslated('W3DTerrainVisual::getTerrainTile') }
-  override setRawMapHeight(): void { return untranslated('W3DTerrainVisual::setRawMapHeight') }
-  override getRawMapHeight(): number { return untranslated('W3DTerrainVisual::getRawMapHeight') }
-
-  override enableWaterGrid(): void {}
-  override setWaterGridHeightClamps(): void {}
-  override setWaterAttenuationFactors(): void {}
-  override setWaterTransform(): void {}
-  override setWaterTransform_Matrix3D(): void {}
-  override getWaterTransform(): void {}
-  override setWaterGridResolution(): void {}
-  override getWaterGridResolution(): void {}
-  override changeWaterHeight(): void {}
-  override addWaterVelocity(): void {}
-  override getWaterGridHeight(): boolean { return false }
-  override setTerrainTracksDetail(): void {}
-  override setShoreLineDetail(): void {}
-  override addFactionBib(): void {}
-  override removeFactionBib(): void {}
-  override addFactionBibDrawable(): void {}
-  override removeFactionBibDrawable(): void {}
-  override removeAllBibs(): void {}
-  override removeBibHighlighting(): void {}
-  override removeTreesAndPropsForConstruction(): void {}
-  override addProp(): void {}
-  override replaceSkyboxTextures(): void {}
-}
-
 export class SnowManagerDummy extends SnowManager {
   override update(): void {}
 }
@@ -266,7 +264,9 @@ export class HeadlessGameClient extends GameClient {
     if (TheGlobalData.m_textureReductionFactor < 0) TheGlobalData.m_textureReductionFactor = 0
   }
 
-  override addScorch(pos: Coord3D, radius: number, type: Scorches): void {}
+  override addScorch(pos: Coord3D, radius: number, type: Scorches): void {
+    G.TheTerrainRenderObject?.addScorch(new Vector3(pos.x, pos.y, pos.z), radius, type)
+  }
   override setTeamColor(red: number, green: number, blue: number): void {}
   /** Tells the trees and the grass that an object moved. */
   override notifyTerrainObjectMoved(obj: Object): void {}
@@ -279,7 +279,7 @@ export class HeadlessGameClient extends GameClient {
   override createDisplayStringManager(): DisplayStringManager { return new DisplayStringManagerDummy() }
   /** Without films. */
   override createVideoPlayer(): VideoPlayerInterface { return new VideoPlayer() }
-  override createTerrainVisual(): TerrainVisual { return new TerrainVisualDummy() }
+  override createTerrainVisual(): TerrainVisual { return new W3DTerrainVisual() }
   override createKeyboard(): Keyboard | null { return null }
   override createMouse(): Mouse { return new MouseDummy() }
   override createSnowManager(): SnowManager { return new SnowManagerDummy() }

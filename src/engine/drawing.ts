@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: what rendobj.cpp, hlod.cpp and animobj.cpp ask of the classes of camera.h, scene.h, rinfo.h, coltest.h, inttest.h, decalsys.h.
+// Translated to TypeScript and changed: what rendobj.cpp, hlod.cpp and animobj.cpp ask of the classes of camera.h, scene.h, rinfo.h, coltest.h (without its ray), inttest.h, decalsys.h.
 //
 // These classes only draw or pick with the mouse and are not translated yet. Whoever translates one makes a file for it and takes its interface away here.
 
@@ -29,9 +29,13 @@ export interface CameraClass {
   Get_Viewport(): { Width(): number; Height(): number }
   Get_View_Plane(set_min: Vector2, set_max: Vector2): void
 }
+/** SceneClass::RegType */
+export const SceneClass_ON_FRAME_UPDATE = 0
 export interface SceneClass {
   Add_Render_Object(obj: RenderObjClass): void
   Remove_Render_Object(obj: RenderObjClass): void
+  Register(obj: RenderObjClass, for_what: number): void
+  Unregister(obj: RenderObjClass, for_what: number): void
 }
 export interface RenderInfoClass {
   Camera: CameraClass
@@ -47,9 +51,6 @@ export interface DecalGeneratorClass {
 /** A test finds what it hits and keeps the nearest in Result. */
 export interface CollisionTestClass {
   CollisionType: number
-}
-export interface RayCollisionTestClass extends CollisionTestClass {
-  readonly Ray: object
 }
 export interface AABoxCollisionTestClass extends CollisionTestClass {
   readonly Box: object

@@ -108,6 +108,10 @@ export class MeshModelClass {
   /** X, Y and Z of each vertex, one after the other. */
   Get_Vertex_Array(): Float32Array { return this.Vertex }
   Get_Vertex_Normal_Array(): Float32Array { return this.VertexNorm }
+  /** U and V of each vertex. 0 is the first array of the file; the C++ counts equal arrays once. */
+  Get_UV_Array_By_Index(index: number): Float32Array {
+    return this.Data.DefMatDesc.Passes.flatMap(pass => pass.Stages.flatMap(stage => stage.UV ?? []))[index] ?? new Float32Array(2 * this.Get_Vertex_Count())
+  }
 
   Get_Bounding_Box(set_box: AABoxClass): void { set_box.Init_Min_Max(this.BoundBoxMin, this.BoundBoxMax) }
   Get_Bounding_Sphere(set_sphere: SphereClass): void { set_sphere.Init(this.BoundSphereCenter, this.BoundSphereRadius) }

@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: sphere.h, without the sphere around a cloud of points, which nobody calls.
+// Translated to TypeScript and changed: sphere.h.
 
 import type { Matrix3D } from './matrix3d.ts'
 import { Vector3 } from './vector3.ts'
@@ -38,6 +38,50 @@ export class SphereClass {
     return this
   }
   clone(): SphereClass { return new SphereClass(this.Center, this.Radius) }
+  /**
+   * The sphere around some points, by the algorithm of Graphics Gems I, page 301. It is supposed to be within 5% of the optimal one.
+   * The coordinates of the center and all differences are floats, the rest is double.
+   */
+  static of_Vector3_int(Position: readonly Vector3[], VertCount: number): SphereClass {
+    const distance2 = (a: Vector3, b: Vector3): number => fround(a.X - b.X) ** 2 + fround(a.Y - b.Y) ** 2 + fround(a.Z - b.Z) ** 2
+
+    // FIRST PASS: of the three pairs of points with the smallest and the largest X, Y and Z take the one that lies farthest apart.
+    let dia1 = Position[0]!
+    let dia2 = Position[0]!
+    let maxspan = -1
+    for (const axis of [0, 1, 2]) {
+      let min = Position[0]!
+      let max = Position[0]!
+      for (let i = 1; i < VertCount; i++) {
+        const p = Position[i]!
+        if (p.at(axis) < min.at(axis)) min = p
+        if (p.at(axis) > max.at(axis)) max = p
+      }
+      const span = distance2(max, min)
+      if (span > maxspan) {
+        maxspan = span
+        dia1 = min
+        dia2 = max
+      }
+    }
+    const center = new Vector3(fround(fround(dia1.X + dia2.X) / 2), fround(fround(dia1.Y + dia2.Y) / 2), fround(fround(dia1.Z + dia2.Z) / 2))
+    let radsqr = distance2(dia2, center)
+    let radius = Math.sqrt(radsqr)
+
+    // SECOND PASS: Increment current sphere if any points fall outside of it.
+    for (let i = 0; i < VertCount; i++) {
+      const p = Position[i]!
+      const testrad2 = distance2(p, center)
+      if (testrad2 > radsqr) {
+        const testrad = Math.sqrt(testrad2)
+        radius = (radius + testrad) / 2
+        radsqr = radius * radius
+        const oldtonew = testrad - radius
+        for (const axis of [0, 1, 2]) center.setAt(axis, fround((radius * center.at(axis) + oldtonew * p.at(axis)) / testrad))
+      }
+    }
+    return new SphereClass(center, fround(radius))
+  }
 
   Init(pos: Vector3, radius: number): void {
     this.Center.set(pos)

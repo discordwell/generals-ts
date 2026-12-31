@@ -22,7 +22,9 @@
 // here. A run without a screen leaves these null, as the reference does with -headless: m_3DScene, m_lines, G.TheW3DShadowManager, G.TheProjectedShadowManager and
 // G.TheTerrainTracksRenderObjClassSystem.
 
-import type { Drawable, RenderObjClass, Shadow, Shadow_ShadowTypeInfo, TextureClass, Vector2, Vector3, W3DAssetManager } from './all.ts'
+import type {
+  Drawable, HoldsResources, LightClass, RenderObjClass, SceneClass, Shadow, Shadow_ShadowTypeInfo, TextureClass, Vector2, Vector3, W3DAssetManager,
+} from './all.ts'
 
 export interface W3DDynamicLight {
   setEnabled(enabled: boolean): void
@@ -36,13 +38,17 @@ export interface W3DDynamicLight {
   setDecayColor(): void
 }
 
-export interface RTS3DScene {
-  Add_Render_Object(obj: RenderObjClass): void
-  Remove_Render_Object(obj: RenderObjClass): void
+export interface RTS3DScene extends SceneClass {
   getADynamicLight(): W3DDynamicLight | null
+  /** All lights but the dynamic ones: the C++ has createLightsIterator. */
+  getLightList(): readonly LightClass[]
+  getDynamicLights(): readonly LightClass[]
 }
 
-export interface W3DShadowManager {
+export interface W3DShadowManager extends HoldsResources {
+  init(): void
+  Reset(): void
+  destroy(): void
   /** sets the shadow color and alpha, value in ARGB format. */
   setShadowColor(color: number): void
   addShadow(robj: RenderObjClass | null, shadowInfo?: Shadow_ShadowTypeInfo | null, draw?: Drawable | null): Shadow | null
@@ -56,7 +62,11 @@ export interface TerrainTracksRenderObjClass {
   setOwnerDrawable(owner: Drawable | null): void
 }
 
-export interface TerrainTracksRenderObjClassSystem {
+export interface TerrainTracksRenderObjClassSystem extends HoldsResources {
+  init(TerrainTracksScene: SceneClass): void
+  Reset(): void
+  destroy(): void
+  setDetail(): void
   bindTrack(renderObject: RenderObjClass, length: number, texturename: string): TerrainTracksRenderObjClass | null
   unbindTrack(mod: TerrainTracksRenderObjClass): void
 }
