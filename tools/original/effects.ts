@@ -79,6 +79,15 @@ change('Core/Libraries/Source/WWVegas/WW3D2/sortingrenderer.cpp', ['\tsize_t sta
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DSmudge.cpp', ['verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+offset.Y);', 'verts[4].uv.Y=verts[0].uv.Y+uvSpanY*(0.5f+offset.X);		// generals-ts: X twice, as in the original'])
 
 // What stands around them
+const functionOf = (text: string, head: string): string => {
+  const start = text.indexOf(head)
+  if (start < 0) throw new Error(`not found: ${head}`)
+  return text.slice(start, text.indexOf('\n}\n', start) + 3)
+}
+const DRAWABLE = 'GeneralsMD/Code/GameEngine/Source/GameClient/Drawable.cpp'
+const drawable = read(reference, DRAWABLE)
+const sway = 'void Drawable::applyPhysicsXform(' // generals-ts: how a vehicle rocks and sways, not a frame later
+write(DRAWABLE, put(drawable, [functionOf(drawable, sway), modern(functionOf(read(original, 'GameEngine/Source/GameClient/Drawable.cpp'), sway))]))
 change('Core/GameEngine/Source/GameClient/FXList.cpp', ['\t\tif (TheGlobalData && !TheGlobalData->isExplosionDynamicLights())\n\t\t\treturn;\n', ''])
 change('GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Damage/TransitionDamageFX.cpp',
   ['getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );', 'pos = getLocalEffectPos( &modData->m_particleSystem[ newState ][ i ].locInfo, draw, LogicRandomValueClass() );\t\t// generals-ts: the place itself, as in the original'],
@@ -92,8 +101,10 @@ change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp',
   ['\tupdatePerformanceMetrics();\n\tif (TheGlobalData->m_enableDynamicLOD', '\ts_lastClientFrame = TheGameClient->getFrame();\n\tupdatePerformanceMetrics();\n\tif (TheGlobalData->m_enableDynamicLOD'],
   ['\t\t\tTheParticleSystemManager->DRAW();\n', ''])
 
+change('Core/GameEngineDevice/Source/W3DDevice/GameClient/BaseHeightMap.cpp', ['m_staticScorches->addScorch(location, radius, type);', 'm_scorches->addScorch(location, radius, type);\t\t// generals-ts: one list for the marks of the map and of the battle, as in the original'])
+change('Core/GameEngineDevice/Include/W3DDevice/GameClient/W3DScorch.h', ['MAX_SCORCH_VERTEX = 32768', 'MAX_SCORCH_VERTEX = 8194'], ['MAX_SCORCH_INDEX = 65535', 'MAX_SCORCH_INDEX = 6 * 8194'])
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp', ['\tTheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, nullptr );\n',
-  '\tif (WW3D::Get_Sync_Frame_Time())\t\t// generals-ts: make sure some time actually elapsed, as in the original\n\t\tTheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, nullptr );\n'])
+  '\tif (WW3D::Get_Sync_Frame_Time() && TheGameLogic->getFrame() > 0)\t\t// generals-ts: make sure some time actually elapsed, as in the original, whose first picture of a game is that of frame 1\n\t\tTheGameClient->iterateDrawablesInRegion( &axisAlignedRegion, drawDrawable, nullptr );\n'])
 change('Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DScorch.cpp', [/\(TheGlobalData->m_terrainAmbient\[0\]\.(\w+) \+ TheGlobalData->m_terrainDiffuse\[0\]\.\w+\) \/ 2\.0f/g,
   'TheGlobalData->m_terrainAmbient[0].$1 + TheGlobalData->m_terrainDiffuse[0].$1 / 2.0f'])
 change('GeneralsMD/Code/GameEngine/Include/GameClient/Drawable.h', ['InvalidShroudClearFrame = ~0u;', 'InvalidShroudClearFrame = 0;		// generals-ts: as in the original'])
