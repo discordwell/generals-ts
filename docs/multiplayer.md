@@ -129,10 +129,20 @@ A checksum goes to the relay every 100 frames. When two differ, each page keeps 
 picture in which the unit moves. Each part in milliseconds, middle and 95 of 100, 60 pictures a second, without the cost of drawing.
 
 The shortest that this design allows: the way there and back; one frame of the logic, since by the original's rules a unit that gets an order in one frame begins to move in the next; half a frame in the middle until that one closes, since
-the game has 30 a second; and half a picture until the next one is drawn. That is the way there and back and 33 + 17 + 8 = 58 ms. What moves is drawn where it was 0.6 frames before, so the picture has reached what the logic had some 20 ms later.
+the game has 30 a second; and half a picture until the next one is drawn. That is the way there and back and 33 + 17 + 8 = 58 ms. Some 10 more are lost to the drawing and to
+waiting for one's turn in the browser. What moves is drawn where it was 0.6 frames before, so the picture has reached what the logic had some 20 ms later.
 Without that it would be sooner, but whatever stops or is pushed would be drawn too far and go back again.
 
 <!-- tools/netpages.ts writes from here -->
+
+| Line | Click until it is on the line | up | until the frame closes | down | until it runs | until the unit moves | until a picture shows it | All | until the picture is where the logic was | Cushion | KB a second up, down |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 25 ms, 0 % lost | 1, 2 | 13, 14 | 0, 0 | 13, 14 | 0, 1 | 51, 67 | 10, 15 | 89, 103 | 105, 119 | 5, 5 | 2.6, 3.0 |
+| 25 ms, 1 % lost | 1, 3 | 13, 15 | 0, 0 | 13, 21 | 0, 2 | 53, 68 | 6, 18 | 92, 111 | 123, 132 | 5, 8 | 2.6, 3.0 |
+| 125 ms, 0 % lost | 1, 3 | 63, 66 | 0, 0 | 63, 68 | 0, 1 | 50, 66 | 11, 13 | 190, 206 | 206, 222 | 5, 5 | 2.6, 3.1 |
+| 125 ms, 1 % lost | 1, 2 | 63, 65 | 0, 0 | 63, 65 | 0, 2 | 50, 68 | 16, 32 | 196, 226 | 212, 244 | 5, 32 | 2.6, 3.1 |
+| 230 ms, 0 % lost | 1, 2 | 116, 117 | 0, 0 | 116, 118 | 0, 1 | 49, 64 | 15, 23 | 293, 312 | 320, 331 | 5, 5 | 2.6, 3.0 |
+| 230 ms, 1 % lost | 1, 5 | 116, 119 | 0, 0 | 116, 119 | 0, 13 | 49, 78 | 7, 37 | 306, 329 | 327, 361 | 5, 36 | 2.6, 3.0 |
 
 <!-- tools/netpages.ts to here -->
 
@@ -146,32 +156,32 @@ trip and a tenth of a second later. Orders are given 90 times a minute, some of 
 
 | Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB a second for a player: up, down | The same |
 |---|---|---|---|---|---|
-| 2 players, 50 ms, 0 % lost | 100, 100 | 0, 0 | 0.0 | 1.1, 3.3 | yes |
-| 2 players, 50 ms, 1 % lost | 117, 133 | 1, 167 | 0.0 | 1.1, 3.3 | yes |
-| 2 players, 50 ms, 5 % lost | 150, 183 | 39, 167 | 0.0 | 1.1, 3.3 | yes |
-| 2 players, 50 ms, 20 % lost | 300, 517 | 169, 3817 | 0.3 | 1.2, 3.4 | yes |
-| 2 players, 150 ms, 0 % lost | 200, 200 | 0, 0 | 0.0 | 1.2, 3.4 | yes |
-| 2 players, 150 ms, 1 % lost | 217, 250 | 4, 250 | 0.0 | 1.2, 3.3 | yes |
-| 2 players, 150 ms, 5 % lost | 267, 350 | 101, 533 | 0.0 | 1.3, 3.4 | yes |
-| 2 players, 150 ms, 20 % lost | 517, 733 | 413, 3300 | 3.5 | 1.2, 3.4 | yes |
-| 2 players, 300 ms, 0 % lost | 333, 350 | 0, 0 | 0.0 | 1.2, 3.3 | yes |
-| 2 players, 300 ms, 1 % lost | 367, 400 | 10, 400 | 0.0 | 1.3, 3.4 | yes |
-| 2 players, 300 ms, 5 % lost | 450, 650 | 188, 867 | 0.0 | 1.2, 3.4 | yes |
-| 2 players, 300 ms, 20 % lost | 817, 1561 | 790, 4933 | 34.7 | 1.2, 3.3 | yes |
-| 2 players, 50 ms, very uneven (100 ms) | 183, 233 | 1, 150 | 0.0 | 1.2, 3.5 | yes |
-| 8 players from 30 to 300 ms, 2 watch, 1 % lost | 167, 217 | 2, 400 | 0.0 | 0.8, 6.1 | yes |
-| 3 players, the line of one breaks off for 20 s | 100, 100 | 0, 0 | 17.3 | 1.1, 4.0 | yes |
-| - this one himself | 100, 100 | 0, 0 | 0.5 | 1.1, 4.0 | yes |
-| 3 players, the line of one breaks off for 20 s, the others go on without him | 100, 100 | 0, 0 | 4.1 | 1.1, 4.0 | yes |
-| - this one himself | 83, 100 | 1, 20567 | 0.0 | 1.1, 4.0 | yes |
-| 2 players, one loads his page again after 3 minutes | 100, 100 | 0, 0 | 26.6 | 1.1, 3.3 | yes |
-| - this one himself | 83, 100 | 0, 0 | 10.2 | 1.1, 3.3 | yes |
-| 3 players, one machine at half speed | 100, 133 | 0, 0 | 0.0 | 0.9, 2.3 | yes |
-| - this one himself | 528, 660 | 507, 528 | 0.0 | 0.9, 2.3 | yes |
-| 3 players, one machine at nine tenths | 83, 100 | 0, 0 | 0.0 | 0.9, 3.2 | yes |
-| - this one himself | 296, 444 | 2345, 296 | 0.0 | 0.9, 3.2 | yes |
-| 2 players, one watches a minute behind and comes after 2 minutes | 100, 100 | 0, 0 | 0.0 | 0.8, 3.2 | yes |
-| - this one himself |  | 0, 0 | 0.0 | 0.8, 3.2 | yes |
+| 2 players, 50 ms, 0 % lost | 67, 67 | 0, 0 | 0.0 | 3.2, 4.9 | yes |
+| 2 players, 50 ms, 1 % lost | 67, 67 | 1, 117 | 0.0 | 3.2, 4.9 | yes |
+| 2 players, 50 ms, 5 % lost | 67, 100 | 33, 200 | 0.0 | 3.3, 4.9 | yes |
+| 2 players, 50 ms, 20 % lost | 217, 433 | 190, 3283 | 0.3 | 3.3, 5.0 | yes |
+| 2 players, 150 ms, 0 % lost | 167, 167 | 0, 0 | 0.0 | 3.3, 5.0 | yes |
+| 2 players, 150 ms, 1 % lost | 167, 167 | 2, 233 | 0.0 | 3.3, 5.0 | yes |
+| 2 players, 150 ms, 5 % lost | 183, 267 | 83, 250 | 0.0 | 3.3, 5.0 | yes |
+| 2 players, 150 ms, 20 % lost | 433, 683 | 454, 3467 | 8.7 | 3.2, 5.0 | yes |
+| 2 players, 300 ms, 0 % lost | 317, 317 | 0, 0 | 0.0 | 3.3, 5.0 | yes |
+| 2 players, 300 ms, 1 % lost | 317, 317 | 4, 383 | 0.0 | 3.2, 4.9 | yes |
+| 2 players, 300 ms, 5 % lost | 350, 600 | 185, 783 | 0.0 | 3.3, 5.0 | yes |
+| 2 players, 300 ms, 20 % lost | 733, 1567 | 827, 3917 | 36.7 | 3.2, 5.0 | yes |
+| 2 players, 50 ms, very uneven (100 ms) | 100, 133 | 1, 117 | 0.0 | 3.2, 4.9 | yes |
+| 8 players from 30 to 300 ms, 2 watch, 1 % lost | 133, 317 | 2, 300 | 0.0 | 3.0, 8.9 | yes |
+| 3 players, the line of one breaks off for 20 s | 67, 67 | 0, 0 | 16.9 | 3.2, 5.5 | yes |
+| - this one himself | 67, 67 | 0, 0 | 0.5 | 3.2, 5.5 | yes |
+| 3 players, the line of one breaks off for 20 s, the others go on without him | 67, 67 | 0, 0 | 15.0 | 3.3, 5.6 | yes |
+| - this one himself | 67, 67 | 1, 20117 | 0.0 | 3.3, 5.6 | yes |
+| 2 players, one loads his page again after 3 minutes | 67, 67 | 0, 0 | 26.5 | 3.3, 5.0 | yes |
+| - this one himself | 67, 67 | 0, 0 | 10.2 | 3.3, 5.0 | yes |
+| 3 players, one machine at half speed | 67, 67 | 0, 0 | 0.0 | 2.8, 4.8 | NOT ALL |
+| - this one himself | 462, 792 | 6656, 528 | 0.0 | 2.8, 4.8 | NOT ALL |
+| 3 players, one machine at nine tenths | 67, 67 | 0, 0 | 0.0 | 2.9, 4.9 | yes |
+| - this one himself | 296, 370 | 0, 0 | 0.0 | 2.9, 4.9 | yes |
+| 2 players, one watches a minute behind and comes after 2 minutes | 67, 67 | 0, 0 | 0.0 | 2.9, 4.8 | yes |
+| - this one himself |  | 0, 0 | 0.0 | 2.9, 4.8 | yes |
 
 <!-- judge/net.ts to here -->
 
