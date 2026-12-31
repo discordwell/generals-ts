@@ -1,10 +1,10 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--pro NAME,NAME2] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--change 1:computer:900,1:back:1800] [--every 30] [--detail 77-79] [--large] [--pro NAME,NAME2] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
  *
  * <map> is a name, or the number of the map among all for so many. --large plays by the rules for large battles, --pro with rules of src/engine/prorules.ts, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
- * spoilt on the way, and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
+ * spoilt on the way, and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --change says what the relay writes of the player of a slot in a frame: CHANGES in src/net/line.ts. The others get the finished stream, each as another player with another machine: SEATS.
  */
 import { execFile } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ import {
   StaticGameLODLevel, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
-import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
+import type { FrameChange, FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import { SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Dice } from './dice.ts'
@@ -40,15 +40,15 @@ interface Seat {
   /** Plays the recording of this seat, and no stream. */
   recording?: string
 }
-/** A frame of the stream in the file: slot and bytes, or slot and null for somebody who has gone. */
-type Written = [slot: number, bytes: string | null][]
-interface Stream { settings: string; frames: Written[] }
+/** In the file the bytes of an order are written as text. */
+type Written = { slot: number; bytes: string } | FrameChange
+interface Stream { settings: string; frames: Written[][] }
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
-    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, generals: { type: 'boolean', default: false },
+    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, change: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, generals: { type: 'boolean', default: false },
     out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
   },
 })
@@ -402,10 +402,14 @@ function sit(seat: Seat): void {
   const isMaker = seat.name === 'maker'
   const stream: Stream = isMaker ? { settings: settings(), frames: [] } : JSON.parse(readFileSync(file, 'utf8')) as Stream
   const relayed = isMaker && values.over ? new RelayedGame(values.over) : null
-  const line = relayed ?? new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map(([slot, bytes]): FrameEntry => (bytes === null ? { slot, change: 'left' } : { slot, bytes: Buffer.from(bytes, 'base64') }))))
+  const line = relayed ?? new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map((entry): FrameEntry => ('change' in entry ? entry : { slot: entry.slot, bytes: Buffer.from(entry.bytes, 'base64') }))))
   const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
-  const mad = new Dice(seed + 99), [leaver, leaves] = values.leave.split(':').map(Number)
-  const isGone = (slot: number): boolean => slot === leaver && G.TheGameLogic!.getFrame() > leaves!
+  const mad = new Dice(seed + 99)
+  const changes = values.change.split(',').filter(Boolean).map(text => {
+    const [slot, change, frame] = text.split(':')
+    return { slot: Number(slot), change: change as FrameChange['change'], frame: Number(frame) }
+  })
+  const isGone = (slot: number): boolean => changes.some(({ slot: other, change, frame }) => other === slot && (change === 'left' || change === 'lost' || change === 'allies') && G.TheGameLogic!.getFrame() > frame)
   let people: Person[] = []
   let said = 0
   const talk = peopleSay(slots, new Dice(seed + 77), (slot, bytes) => {
@@ -413,7 +417,7 @@ function sit(seat: Seat): void {
     line.say({ slot, bytes })
   }, isGone)
   const speak = (): void => {
-    if (G.TheGameLogic!.getFrame() === leaves) line.say({ slot: leaver!, change: 'left' })
+    for (const { slot, change, frame } of changes) if (G.TheGameLogic!.getFrame() === frame) line.say({ slot, change })
     people = talk()
     const world = worldNow()
     for (const [slot, [kind]] of slots.entries()) {
@@ -432,7 +436,7 @@ function sit(seat: Seat): void {
     dump.finish()
     G.TheRecorder!.stopRecording()
     writeFileSync(join(values.out, `${seat.name}.rep`), XferDisk.files.get(recordingOf(G.TheRecorder!.getLastReplayFileName()))!)
-    if (isMaker) writeFileSync(file, JSON.stringify({ settings: stream.settings, frames: line.frames.map(entries => entries.map(e => [e.slot, 'change' in e ? null : Buffer.from(e.bytes).toString('base64')])) } satisfies Stream))
+    if (isMaker) writeFileSync(file, JSON.stringify({ settings: stream.settings, frames: line.frames.map(entries => entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: Buffer.from(entry.bytes).toString('base64') })) } satisfies Stream))
   }
   const sums = [...line.sums].map(([, sum]) => sum.toString(16))
   console.log(`${seat.name}: frame ${G.TheGameLogic!.getFrame()}, ${isMaker ? `${said} orders, ` : ''}${sums.length} checksums, the last ${sums.at(-1)}`)

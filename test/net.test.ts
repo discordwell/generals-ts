@@ -4,7 +4,7 @@ import { line, type LineKind, type Machine, Robot, runRelay, World } from '../ju
 import { toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import type { Connection } from '../src/net/member.ts'
-import { GAME, PROTOCOL, SLOTS, TO_ALL, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
+import { GAME, PROTOCOL, SLOTS, TO_ALL, TOURNAMENT, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Inflow } from '../src/net/streams.ts'
 
@@ -237,7 +237,7 @@ test('a player who goes away while the map loads does not keep the others from p
   table.wait(1)
   table.robots[1]!.isStopped = true
   table.robots[1]!.client['line']!.close()
-  table.wait(15)
+  table.wait(25)
   assert.equal(table.room().phase, 'loading')
   table.wait(10)
   assert.ok(table.frame() > 60)
@@ -273,15 +273,15 @@ test('the others can go on without a machine that is too slow, and it counts aga
   const table = new Table(2)
   const slow = table.join({}, { frame: 80 })
   table.start()
-  table.wait(20)
-  assert.equal(table.room().slow, 4)
+  table.wait(5)
   const before = table.frame()
   table.wait(10)
+  assert.equal(table.room().slow, 4)
   assert.ok(table.frame() - before < 200)
   for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
   table.wait(3)
-  assert.equal(table.room().seats[2]!.isLetGo, false, 'he has not cost them a minute yet')
-  table.wait(180)
+  assert.equal(table.room().seats[2]!.isLetGo, false, 'he has not cost them enough yet')
+  table.wait(30)
   const frame = table.frame()
   table.wait(10)
   assert.ok(table.frame() - frame > 290, `${table.frame() - frame} frames`)
@@ -289,6 +289,95 @@ test('the others can go on without a machine that is too slow, and it counts aga
   slow['machine'].frame = 3
   table.wait(20)
   assert.equal(table.room().seats[2]!.isLetGo, false)
+})
+
+/** The line of a player is cut, and he comes back on another page after so many seconds, or stays away. */
+function away(table: Table, who: number, seconds: number): void {
+  table.robots[who]!.isStopped = true
+  table.robots[who]!.client['line']!.close()
+  table.wait(seconds)
+  table.robots[who] = new Robot(table.world, table.page(table.tokens[who]!), {}, 0)
+}
+const changesOf = ({ changes }: Robot): string[] => changes.map(({ slot, change }) => `${slot} ${change}`)
+
+test('when the time of somebody who is gone is up a computer plays for him, in the same frame for all, and he has his army back when he has caught up', () => {
+  const table = new Table(3)
+  table.start()
+  const frame = table.frame()
+  away(table, 1, 28)
+  assert.ok(table.frame() - frame < 60)
+  table.wait(10)
+  assert.deepEqual(changesOf(table.robots[1]!), [])
+  away(table, 1, 40)
+  assert.ok(table.frame() - frame > 300, `${table.frame() - frame} frames`)
+  table.wait(15)
+  assert.deepEqual(table.robots.map(({ changes }) => changes.map(({ frame }) => frame)), Array(3).fill(table.robots[0]!.changes.map(({ frame }) => frame)))
+  assert.deepEqual(table.robots.map(changesOf), Array(3).fill(['1 computer', '1 back']))
+})
+
+test('whoever has used up his time in the whole game is no longer waited for', () => {
+  const table = new Table(2)
+  table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 30, inAll: 60, then: 'computer' } })
+  table.wait(1)
+  table.start()
+  for (let time = 0; time < 3; ++time) {
+    away(table, 1, 25)
+    table.wait(15)
+  }
+  assert.deepEqual(changesOf(table.robots[0]!), ['1 computer', '1 back'])
+  const frame = table.frame()
+  away(table, 1, 10)
+  assert.ok(table.frame() - frame > 260, `${table.frame() - frame} frames`)
+})
+
+test('in a tournament whoever is gone for too long has lost, but not sooner because the others want it, and he can see the rest', () => {
+  const table = new Table(2)
+  table.robots[0]!.client.tell({ kind: 'wait', wait: TOURNAMENT })
+  table.wait(1)
+  table.start()
+  table.robots[1]!.isStopped = true
+  table.robots[1]!.client['line']!.close()
+  table.wait(40)
+  table.robots[0]!.client.tell({ kind: 'without', slot: 1, is: true })
+  table.wait(10)
+  assert.deepEqual(changesOf(table.robots[0]!), ['1 stands'])
+  table.wait(20)
+  assert.deepEqual([changesOf(table.robots[0]!), table.room().seats[1]!.isOut], [['1 stands', '1 lost'], true])
+  table.wait(100)
+  table.robots[1] = new Robot(table.world, table.page(table.tokens[1]!), {}, 0)
+  table.wait(40)
+  assert.ok(table.frame() - table.frame(1) < 10)
+  assert.deepEqual(changesOf(table.robots[1]!), ['1 stands', '1 lost'])
+  table.robots[0]!.client.leave()
+  table.wait(2)
+  assert.ok(table.robots[1]!.events.some(event => event.includes('"over"')))
+})
+
+test('nobody loses while no other player is there to wait for him', () => {
+  const table = new Table(2)
+  table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 10, inAll: 20, then: 'lost' } })
+  table.wait(1)
+  table.start()
+  table.join()
+  for (const robot of table.robots.slice(0, 2)) robot.client['line']!.close()
+  for (const robot of table.robots.slice(0, 2)) robot.isStopped = true
+  table.wait(25)
+  table.robots[0] = new Robot(table.world, table.page(table.tokens[0]!), {}, 0)
+  table.wait(5)
+  table.robots[1] = new Robot(table.world, table.page(table.tokens[1]!), {}, 0)
+  table.wait(10)
+  assert.deepEqual([changesOf(table.robots[0]!), table.room().phase], [[], 'playing'])
+})
+
+test('a machine that is too slow uses up the time of its player, but not when most machines are', () => {
+  const played = [1, 2].map(count => {
+    const table = new Table(3)
+    for (const robot of table.robots.slice(-count)) robot['machine'].frame = 80
+    table.start()
+    table.wait(100)
+    return changesOf(table.robots[0]!)
+  })
+  assert.deepEqual(played, [['2 computer'], []])
 })
 
 test('a game does not end when the lines of all its players break off for a while and somebody watches', () => {
@@ -527,6 +616,31 @@ test('where the host wants nobody to watch only he does', () => {
   table.wait(6)
   assert.deepEqual([host!.room!.phase, guest!.slot, table.join().client.closed], ['playing', 1, 'full'])
   assert.ok(host!.progress.ran > 0)
+})
+
+test('whoever has been gone for so long that his place was free again goes on with the same page', () => {
+  const table = new Table(3)
+  table.robots[2]!.client.tell({ kind: 'move', from: 2, to: 8 })
+  table.robots[1]!.client.tell({ kind: 'set', place: 1, name: 'side', value: 'x' })
+  table.wait(1)
+  const breakLine = (who: number, seconds: number): void => {
+    const { now } = table.world
+    table.robots[who]!.client['options'].connect = line(table.world, table.relay, { roundTrip: 60, loss: 0, sockets: 3, breaks: [[now, now + seconds * 1000]] })
+    table.robots[who]!.client['line']!.close()
+    table.wait(seconds - 5)
+  }
+  breakLine(1, 90)
+  assert.equal(table.room().seats[1]!.kind, 'open')
+  table.wait(15)
+  assert.deepEqual([table.room().seats[1]!.kind, table.room().seats[1]!.values.get('side'), table.room(1).me], ['player', 'x', 1])
+  table.start()
+  table.wait(20)
+  breakLine(2, 90)
+  assert.equal(table.room().seats.length, SLOTS)
+  table.wait(30)
+  assert.deepEqual([table.robots[2]!.client.closed, table.room().seats.length], [null, SLOTS + 1])
+  assert.ok(table.frame() - table.frame(2) < 10)
+  assert.equal(table.robots[2]!.states[3000], table.robots[0]!.states[3000])
 })
 
 test('with the same token a second page takes the place of the first', () => {

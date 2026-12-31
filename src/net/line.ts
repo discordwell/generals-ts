@@ -5,10 +5,14 @@ export interface FrameOrder {
   slot: number
   bytes: Uint8Array
 }
-/** What the relay writes into the frames beside orders, so that it happens in the same frame for everybody. */
+/**
+ * What the relay writes into the frames beside orders, so that it happens in the same frame for everybody: a player has left, or has been gone or too slow for as long as the room allows. Then he has lost, or his allies
+ * get what he has, or a computer player plays for him, or his army stands still. After these two he may be back.
+ */
+export const CHANGES = ['left', 'lost', 'allies', 'computer', 'stands', 'back'] as const
 export interface FrameChange {
   slot: number
-  change: 'left'
+  change: (typeof CHANGES)[number]
 }
 export type FrameEntry = FrameOrder | FrameChange
 
@@ -23,7 +27,7 @@ export type LineEvent =
   | { kind: 'loads'; slot: number; percent: number }
   /** In this frame the players' states are no longer the same. */
   | { kind: 'differs'; frame: number; sums: { slot: number; sum: number }[] }
-  /** To somebody who watches: all have left, and this was the last frame. */
+  /** To somebody who has not left by himself: all others have, and this was the last frame. */
   | { kind: 'over' }
   | { kind: 'closed'; reason: string }
 

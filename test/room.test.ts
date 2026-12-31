@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { G, LANRoom, LANRoomFile, Money, enterRoom, sumOfMap } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
-import { type Room, type Seat, type UpLetter } from '../src/net/protocol.ts'
+import { type Room, type Seat, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
 
 /** What the room asks of the engine when no menu is open and no game's files are there. */
 const files = new Map<string, Uint8Array>()
@@ -31,7 +31,7 @@ beforeEach(() => {
 const player = (place: number, name: string): Seat => ({ ...emptySeat(place), kind: 'player', name, isHere: true, values: new Map([['side', '-1']]) })
 function roomOf(me: number, ...players: Seat[]): { room: LANRoom; told: UpLetter[] } {
   const seats = Array.from({ length: 8 }, (_, place) => players.find(seat => seat.place === place) ?? emptySeat(place))
-  const said: Room = { code: 'x', me, host: 0, phase: 'room', game: 0, seed: 0, held: null, slow: 0, watch: 0, changes: 0, values: new Map(), seats }
+  const said: Room = { code: 'x', me, host: 0, phase: 'room', game: 0, seed: 0, held: null, slow: 0, wait: usualWaiting(2), watch: 0, changes: 0, values: new Map(), seats }
   const told: UpLetter[] = []
   const room = new LANRoom({ room: said, closed: null, setup: null, isLost: false, tell: (letter: UpLetter) => void told.push(letter), step() {}, events: () => [] } as never)
   Object.assign(room, { m_room: said })

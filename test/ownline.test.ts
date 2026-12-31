@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Clock, type DisconnectMenu, G, LANRoom, Money } from '../src/engine/all.ts'
 import type { Lobby } from '../src/net/lobby.ts'
-import { type Held, type Room } from '../src/net/protocol.ts'
+import { type Held, type Room, usualWaiting } from '../src/net/protocol.ts'
 
 test('whoever is gone himself is told that, and hears nothing of the others until they had time to come back too', () => {
   let now = 1_000_000
   Clock.timeGetTime = () => now
-  const seat = (place: number) => ({ place, kind: 'player' as const, name: `P${place}`, isHere: true, isReady: false, loaded: 100, isOut: false, isLetGo: false, asksPause: false, without: 0, delay: 0, values: new Map() })
-  const roomWith = (held: Held | null): Room => ({ code: 'x', host: 0, phase: 'playing', game: 1, seed: 1, held, slow: 0, watch: 0, changes: 0, values: new Map(), seats: Array.from({ length: 8 }, (_, place) => seat(place)), me: 0 })
+  const seat = (place: number) => ({ place, kind: 'player' as const, name: `P${place}`, isHere: true, isReady: false, loaded: 100, isOut: false, isLetGo: false, left: 0, asksPause: false, without: 0, delay: 0, values: new Map() })
+  const roomWith = (held: Held | null): Room => ({ code: 'x', host: 0, phase: 'playing', game: 1, seed: 1, held, slow: 0, wait: usualWaiting(8), watch: 0, changes: 0, values: new Map(), seats: Array.from({ length: 8 }, (_, place) => seat(place)), me: 0 })
   const told: object[] = []
   const lobby = { room: roomWith(null), isLost: false, setup: roomWith(null), closed: null, step() {}, events: () => [], tell: (letter: object) => void told.push(letter) }
   let shown: string[] = []

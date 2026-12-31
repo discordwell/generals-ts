@@ -21,9 +21,9 @@
 // The original's ConnectionManager sends the orders of each player to all others, for a frame that lies ahead. Here a relay puts them into frames, and Line (src/net/line.ts) hands these over:
 // docs/multiplayer.md. What is left of the class is what the engine asks it, under the names of the C++.
 
-import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
+import type { FrameChange, FrameEntry, Line, LineEvent } from '../net/line.ts'
 import {
-  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
+  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
 } from './all.ts'
 
 type Held = Extract<LineEvent, { kind: 'held' }>
@@ -72,6 +72,8 @@ export class Network extends SubsystemInterface {
   private readonly m_isConnected: boolean[]
   /** Whoever shows what happens on the line: chat, for whom the others wait, who is gone. */
   onEvent: ((event: LineEvent) => void) | null = null
+  /** In the frame in which it happens. */
+  onChange: ((change: FrameChange) => void) | null = null
 
   constructor(line: Line, game: GameInfo, localSlot: number) {
     super()
@@ -174,9 +176,9 @@ export class Network extends SubsystemInterface {
       if (!player) continue
       let msg: GameMessage | null
       if ('change' in entry) {
-        this.m_isConnected[entry.slot] = false
-        msg = new GameMessage(GameMessage_Type.MSG_SELF_DESTRUCT)
-        msg.appendBooleanArgument(false)
+        msg = messageOfChange(entry.change)
+        if (msg?.getType() === GameMessage_Type.MSG_SELF_DESTRUCT) this.m_isConnected[entry.slot] = false
+        this.onChange?.(entry)
       } else msg = orderFromBytes(entry.bytes)
       if (!msg) continue
       msg.friend_setPlayerIndex(player.getPlayerIndex())
@@ -248,6 +250,15 @@ export class Network extends SubsystemInterface {
     this.m_line.ran(this.m_lastFrame, this.m_CRC)
     this.m_CRC = null
   }
+}
+
+/** What becomes of the army of somebody who has left, is gone for too long, or is back. Null: nothing. */
+function messageOfChange(change: FrameChange['change']): GameMessage | null {
+  if (change === 'stands') return null
+  const msg = new GameMessage(change === 'computer' ? MSG_TAKE_OVER : change === 'back' ? MSG_HAND_BACK : GameMessage_Type.MSG_SELF_DESTRUCT)
+  if (change === 'computer') msg.appendIntegerArgument(GameDifficulty.DIFFICULTY_NORMAL)
+  else if (change !== 'back') msg.appendBooleanArgument(change === 'allies')
+  return msg
 }
 
 /** Who has won, as this machine sees it when its player goes. Nobody as long as it is open. */

@@ -21,7 +21,7 @@ export function closeWith(connection: Connection, reason: Closed): void {
 }
 
 export const emptySeat = (place: number): Seat => ({
-  place, kind: 'open', name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, asksPause: false, without: 0, delay: 0, values: new Map(),
+  place, kind: 'open', name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: 0, delay: 0, values: new Map(),
 })
 
 /** So many bytes of letters may wait for somebody whose line is slow. */
@@ -52,7 +52,9 @@ export class Member {
   ran: number = 0
   /** The clock stands still for him. */
   isWaitedFor = false
-  /** Milliseconds that the others have lost by him: since the clock stands still for him, and in the whole game. */
+  /** Has left the game by himself, and wants nothing more of it. */
+  hasLeft = false
+  /** Milliseconds that the others have lost by him: since the clock stands still or is slow for him, and in the whole game. */
   waited: number = 0
   waitedInAll: number = 0
   troubledAt: number = -Infinity
@@ -98,7 +100,7 @@ export class Member {
     this.game = game
     this.frames = game && new Outflow(game.stream)
     this.ran = this.ranBefore = this.behindNow = this.behindBefore = 0
-    this.isWaitedFor = this.isToldOver = false
+    this.isWaitedFor = this.isToldOver = this.hasLeft = false
   }
   tell(letter: DownLetter): void {
     this.tellBytes(toBytes(downLetter, letter))

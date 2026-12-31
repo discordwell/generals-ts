@@ -5,10 +5,10 @@
 // twice or late, and after a new connection both go on where they were.
 
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
-import type { FrameEntry } from './line.ts'
+import { CHANGES, type FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 
 export const FRAMES_PER_SECOND = 30
 export const SLOTS = 8
@@ -42,6 +42,19 @@ export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'a
 /** The game's value with this name names others, with commas between them, and from then on nobody changes any of them in this room, whoever is the host. */
 export const FIXED = 'fixed'
 
+/** What becomes of the army of somebody for whom the others have waited for long enough. */
+export const THEN = ['computer', 'lost', 'allies', 'stands'] as const
+/** How many seconds the others wait for somebody who is gone or falls behind: each time, and in the whole game. */
+export interface Waiting {
+  each: number
+  inAll: number
+  then: (typeof THEN)[number]
+}
+export const TOURNAMENT: Waiting = { each: 60, inAll: 300, then: 'lost' }
+/** What holds when the host has not said anything else. Where many wait for one, they wait less. */
+export const usualWaiting = (players: number): Waiting => ({ ...(players < 16 ? { each: 30, inAll: 180 } : { each: 10, inAll: 60 }), then: 'computer' })
+export const isSameWaiting = (a: Waiting, b: Waiting): boolean => a.each === b.each && a.inAll === b.inAll && a.then === b.then
+
 export interface Seat {
   place: number
   kind: 'open' | 'closed' | 'player' | 'computer'
@@ -51,10 +64,12 @@ export interface Seat {
   isReady: boolean
   /** The map, in percent. */
   loaded: number
-  /** Has left the running game for good. */
+  /** Out of the running game for good: he has left, or has lost by being gone for too long. */
   isOut: boolean
   /** Nobody waits for him: the others went on without him, and he has not caught up yet. */
   isLetGo: boolean
+  /** Milliseconds that the others still wait for him. They run while the clock stands still for him, and a part of them while it goes slower. */
+  left: number
   asksPause: boolean
   /** A mask of the slots without whom he wants to go on. */
   without: number
@@ -79,6 +94,7 @@ export interface Room {
   held: Held | null
   /** A mask of the slots whose machines are so slow that the clock goes slower for all. The others can go on without them too. */
   slow: number
+  wait: Waiting
   /** Seconds that those who watch are behind the game. Null: nobody but the host may watch. */
   watch: number | null
   /** Is counted up with each change of what the players agree on. */
@@ -105,8 +121,9 @@ const slot = upTo(SLOTS - 1)
 const percent = upTo(100)
 const seconds = upTo(3600)
 const seat: Field<Seat> = record({
-  place, kind: oneOf('open', 'closed', 'player', 'computer'), name, isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, asksPause: flag, without: uint, delay: uint, values,
+  place, kind: oneOf('open', 'closed', 'player', 'computer'), name, isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, without: uint, delay: uint, values,
 })
+const waiting: Field<Waiting> = record({ each: seconds, inAll: seconds, then: oneOf(...THEN) })
 const orNull = <T>(of: Field<T>): Field<T | null> => ({
   write(to, value) {
     flag.write(to, value !== null)
@@ -115,7 +132,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 export const room: Field<Room> = record({
-  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, watch: orNull(seconds), changes: uint, values, seats: list(seat, PLACES), me: place,
+  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, wait: waiting, watch: orNull(seconds), changes: uint, values, seats: list(seat, PLACES), me: place,
 })
 
 /** The same room for another reader. Only `me` differs, which is the last byte. */
@@ -138,6 +155,8 @@ export const upLetter = message({
   rename: { name },
   /** A value of the player himself; of a computer player, by the host; with GAME for the place one of the game's, by the host. Empty is none. */
   set: { place: upTo(PLACES), name, value },
+  /** How long everybody waits for whoever is gone, by the host. Null: as usual for so many players. */
+  wait: { wait: orNull(waiting) },
   /** How many seconds those who watch are behind the game, by the host. With null they have to go. */
   watch: { seconds: orNull(seconds) },
   /** To an open slot, or to a place from 8 on to watch. A computer player is moved by the host. */
@@ -154,7 +173,7 @@ export const upLetter = message({
   leave: { game: uint },
   /** The clock stands still when all players ask for it, and goes on when all have taken it back, or half a minute after the first one. */
   pause: { is: flag },
-  /** Go on without this slot, for which the clock stands still or goes slower. It happens when more than half of the others want it and he has kept them waiting for long enough (PATIENCE in game.ts). */
+  /** Go on without this slot, for which the clock stands still or goes slower, before his time is up. It happens when more than half of the others want it and he has kept them waiting for long enough (SOONER in game.ts). */
   without: { slot, is: flag },
   /** Asks for a file that somebody in the room has. */
   want: { name },
@@ -174,7 +193,7 @@ export const downLetter = message({
   chat: { place, name, text: text(MOST.chat) },
   /** In this frame the states are no longer the same. */
   differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
-  /** To those who watch, when they have all of it: everybody has left this game, and it has so many frames. */
+  /** To those who watch, when they have all of it, and to whoever was gone at the end: everybody has left this game, and it has so many frames. */
   over: { game: uint, frames: uint },
   /** Somebody lacks this file: whoever has it sends it. */
   wanted: { name },
@@ -243,19 +262,21 @@ export type UpPacket = ValueOf<typeof upPacket>
 export type DownPacket = ValueOf<typeof downPacket>
 
 const order = blob(MOST.order)
+const change = oneOf(...CHANGES)
 /** The entries of one frame, without the length in front. */
 export const frameEntries: Field<readonly FrameEntry[]> = {
   write(to, entries) {
     for (const entry of entries) {
       to.byte('bytes' in entry ? entry.slot : entry.slot | 0x80)
       if ('bytes' in entry) order.write(to, entry.bytes)
+      else change.write(to, entry.change)
     }
   },
   read(from) {
     const entries: FrameEntry[] = []
     while (!from.isAtEnd) {
       const head = from.byte()
-      entries.push(head & 0x80 ? { slot: head & 0x7F, change: 'left' } : { slot: head, bytes: order.read(from) })
+      entries.push(head & 0x80 ? { slot: head & 0x7F, change: change.read(from) } : { slot: head, bytes: order.read(from) })
     }
     return entries
   },

@@ -1,6 +1,7 @@
 // Invented time and invented lines, so that hours of games over the relay run in seconds: the relay and the clients are the real ones.
 
 import type { Client, Connect } from '../src/net/client.ts'
+import { CHANGES } from '../src/net/line.ts'
 import type { Connection } from '../src/net/member.ts'
 import type { Relay } from '../src/net/relay.ts'
 
@@ -169,9 +170,13 @@ export class Robot {
   /** Milliseconds between two frames, when it was more than two and a half and the clock was running. */
   readonly stalls: number[] = []
   readonly events: string[] = []
+  /** What the relay has written into the frames, and when it ran here. */
+  readonly changes: { frame: number; slot: number; change: (typeof CHANGES)[number]; at: number }[] = []
   /** Milliseconds for which the clock stood still while he was there. */
   held: number = 0
   game: number = 0
+  /** His place in the game. In the room he may get another one before he has seen the end. */
+  private slot: number = -1
   ordersInMinute: number
   isStopped = false
   private isReloaded = false
@@ -208,7 +213,9 @@ export class Robot {
     if (!client.setup) return 0
     if (client.setup.game !== this.game) {
       this.game = client.setup.game
+      this.slot = client.slot
       this.states.length = 1
+      this.changes.length = 0
       this.orders = []
       this.loadedAt = now + machine.load
       return machine.load
@@ -228,11 +235,14 @@ export class Robot {
       let state = this.states[frame - 1]!
       for (const entry of entries) {
         state = Math.imul(state ^ entry.slot, 0x01000193)
-        if (!('bytes' in entry)) state ^= 0x5555
+        if (!('bytes' in entry)) {
+          state = Math.imul(state ^ CHANGES.indexOf(entry.change), 0x01000193)
+          this.changes.push({ frame, slot: entry.slot, change: entry.change, at: now })
+        }
         else {
           const sum = sumOf(entry.bytes)
           state = Math.imul(state ^ sum, 0x01000193)
-          if (entry.slot !== client.slot || this.orders.length === 0) continue
+          if (entry.slot !== this.slot || this.orders.length === 0) continue
           const place = this.orders.findIndex(order => order.sum === sum)
           if (place < 0 && this.isReloaded) continue // From the page before.
           if (place !== 0) throw new Error(`frame ${frame}: an order is lost, changed or out of its place`)

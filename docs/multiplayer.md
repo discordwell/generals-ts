@@ -9,9 +9,14 @@ wait for the slowest. Here a relay stands in the middle.
   This stream of frames is the game: whoever has it can play it from the first frame to the last.
 - A player never waits for another one. The delay of his orders is his own way to the relay and back, half a frame, and a cushion against uneven lines. The cushion is what the line has needed in the last
   half minute, but for one bad moment. What the player's own machine takes does not count.
-- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom. They can go on without him when more than half of them want it, but only when he
-  has kept them waiting for 15 seconds in one go or for a minute in the whole game: so a line that stumbles is no reason, and nobody can hold up a game again and again. Without him it goes on until he has caught up. When he has been gone for
-  three minutes he is out. While the map loads the game begins without whoever has been gone for 20 seconds, and after a minute without whoever has not loaded it.
+- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom.
+- How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: as usual 30 seconds and 3 minutes, and then a computer plays for him until he is back. Among 16 players and more it is 10
+  seconds and a minute. In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Whoever is too slow uses up the same time, as much of it as the others lose by
+  him, but not when most machines are too slow. Nobody's time runs while no other player is there.
+- The others can go on sooner when more than half of them want it, after half of the time for once or a third of that for the whole game: so a line that stumbles is no reason. They cannot make anybody lose before his time is up: until then his army
+  stands still.
+- What happens to a player stands in the stream (`FrameChange` in `src/net/line.ts`), so it happens in one frame for all, and for recordings and whoever comes later too. When he has caught up it says that he is back. Whoever has lost sees the rest when he comes back.
+- While the map loads the game begins without whoever is gone for as long, but 20 seconds at least, and without whoever has not loaded it two minutes after another one has.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
