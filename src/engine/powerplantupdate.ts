@@ -16,32 +16,106 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/PowerPlantUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: PowerPlantUpdate.cpp and PowerPlantUpdate.h.
 
-import { INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  type FieldParse, INI, MAKE_MODELCONDITION_MASK, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing, UPDATE_SLEEP, UpdateModule,
+  UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo,
+} from './all.ts'
+
+const nk = new StaticNameKey('PowerPlantUpdate')
+
+const { MODELCONDITION_POWER_PLANT_UPGRADING, MODELCONDITION_POWER_PLANT_UPGRADED } = ModelConditionFlagType
+const MODELCONDITION_MASK_POWER_PLANT = MAKE_MODELCONDITION_MASK(MODELCONDITION_POWER_PLANT_UPGRADING, MODELCONDITION_POWER_PLANT_UPGRADED)
+
+const dataFieldParse: readonly FieldParse<PowerPlantUpdateModuleData>[] = [
+  ['RodsExtendTime', INI.parseDurationUnsignedInt, null, 'm_rodsExtendTime'],
+  [null, null, null, 0],
+]
 
 export class PowerPlantUpdateModuleData extends UpdateModuleData {
-  m_rodsExtendTime: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('PowerPlantUpdateModuleData::buildFieldParse') }
+  /** in frames, time it takes the rods to be built */
+  m_rodsExtendTime = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
-export class PowerPlantUpdateInterface {
-  extendRods(extend: boolean): void { return untranslated('PowerPlantUpdateInterface::extendRods = 0') }
+export abstract class PowerPlantUpdateInterface {
+  abstract extendRods(extend: boolean): void
 }
 
+/** The control rods of a power plant: only how it looks. */
 export class PowerPlantUpdate extends UpdateModule implements PowerPlantUpdateInterface {
-  m_extended: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('PowerPlantUpdate::PowerPlantUpdate') }
-  override destroy(): void { return untranslated('PowerPlantUpdate::~PowerPlantUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('PowerPlantUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('PowerPlantUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('PowerPlantUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('PowerPlantUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('PowerPlantUpdate::loadPostProcess') }
-  getPowerPlantUpdateModuleData(): PowerPlantUpdateModuleData | null { return untranslated('PowerPlantUpdate::getPowerPlantUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('PowerPlantUpdate::friend_newModuleData') }
-  override getPowerPlantUpdateInterface(): PowerPlantUpdateInterface | null { return untranslated('PowerPlantUpdate::getPowerPlantUpdateInterface') }
-  extendRods(extend: boolean): void { return untranslated('PowerPlantUpdate::extendRods') }
-  override update(): UpdateSleepTime { return untranslated('PowerPlantUpdate::update') }
+  /** TRUE when extend is all done */
+  m_extended = false
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+  }
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PowerPlantUpdate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getPowerPlantUpdateModuleData(): PowerPlantUpdateModuleData { return this.getModuleData() as PowerPlantUpdateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new PowerPlantUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, PowerPlantUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  override getPowerPlantUpdateInterface(): PowerPlantUpdateInterface | null { return this }
+
+  extendRods(extend: boolean): void {
+    if (extend) {
+      if (!this.m_extended) {
+        const modData = this.getPowerPlantUpdateModuleData()
+
+        // set the model condition for radar extension
+        const draw = this.getObject()!.getDrawable()
+        if (draw) draw.setModelConditionState(MODELCONDITION_POWER_PLANT_UPGRADING)
+
+        this.m_extended = true
+        this.setWakeFrame(this.getObject(), UPDATE_SLEEP(modData.m_rodsExtendTime))
+      }
+    } else {
+      // they de-extend instantly.
+      const draw = this.getObject()!.getDrawable()
+      if (draw) draw.clearModelConditionFlags(MODELCONDITION_MASK_POWER_PLANT)
+
+      this.m_extended = false
+      this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+    }
+  }
+
+  override update(): UpdateSleepTime {
+    // remove the extending condition and set the extened condition
+    const draw = this.getObject()!.getDrawable()
+    if (draw) draw.clearAndSetModelConditionState(MODELCONDITION_POWER_PLANT_UPGRADING, MODELCONDITION_POWER_PLANT_UPGRADED)
+
+    this.m_extended = true
+    return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferBool(refTo(this, 'm_extended'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
