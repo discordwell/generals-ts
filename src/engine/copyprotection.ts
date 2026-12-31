@@ -16,15 +16,26 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/CopyProtection.h. Take this line away when the file is translated.
-
-import { untranslated } from './all.ts'
+// Translated to TypeScript and changed: CopyProtection.h and CopyProtection.cpp.
+//
+// The C++ asks Electronic Arts' launcher through Windows: a mutex, an event, a message and shared memory. There is none of these here, so each function gives what
+// the C++ gives where no launcher runs. The reference has neither the file nor its callers, which stand behind #ifdef DO_COPY_PROTECTION: leave them out. The one in
+// GameLogic::update would end the game in frame 1024.
 
 export class CopyProtect {
-  static s_protectedData: unknown = null
-  static isLauncherRunning(): boolean { return untranslated('CopyProtect::isLauncherRunning') }
-  static notifyLauncher(): boolean { return untranslated('CopyProtect::notifyLauncher') }
-  static checkForMessage(message: number, lParam: number): void { return untranslated('CopyProtect::checkForMessage') }
-  static validate(): boolean { return untranslated('CopyProtect::validate') }
-  static shutdown(): void { return untranslated('CopyProtect::shutdown') }
+  /** The text that the launcher shares with the game. */
+  static s_protectedData: string | null = null
+
+  static isLauncherRunning(): boolean { return false }
+
+  /** The C++ looks for the launcher's event for a minute before it gives up. */
+  static notifyLauncher(): boolean { return false }
+
+  static checkForMessage(message: number, lParam: number): void {
+    if (message === 0xbeef) CopyProtect.s_protectedData = null
+  }
+
+  static validate(): boolean { return CopyProtect.s_protectedData === 'Play the "Command & Conquer: Generals" Multiplayer Test.' }
+
+  static shutdown(): void { CopyProtect.s_protectedData = null }
 }
