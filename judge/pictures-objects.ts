@@ -56,6 +56,7 @@ export function prepareObjectOrders(): void {
     }
     if (found.isKindOf(KindOfType.KINDOF_PROP)) {
       G.TheTerrainVisual!.addProp(found, place, angle)
+      G.TheTacticalView!.forceRedraw() // It looks which ones are to be seen only when the camera moves.
       return
     }
     const obj = G.TheThingFactory!.newObject(found, G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam())
@@ -68,6 +69,7 @@ export function prepareObjectOrders(): void {
     if (damage >= 0) obj.getBodyModule()?.setDamageState(damage as BodyDamageType)
     if (isFree) return
     obj.setDisabled(Engine.DisabledType.DISABLED_HELD)
+    obj.setStatus(Engine.MAKE_OBJECT_STATUS_MASK(Engine.ObjectStatusTypes.OBJECT_STATUS_NO_ATTACK))
     const draw = obj.getDrawable()
     if (draw) held.push({ draw: draw.getID(), flags })
   }
@@ -84,7 +86,10 @@ export function prepareObjectOrders(): void {
     ahead: 30,
     carryOut(what, rest) {
       if (what === 'quiet') isQuiet = true
-      else if (what === 'bare') Engine.HideControlBar(true)
+      else if (what === 'bare') {
+        Engine.HideControlBar(true)
+        G.TheGameLogic!.setDrawIconUI(false)
+      }
       else if (what === 'ahead') orders.ahead = Number(rest)
       else if (what === 'sky') {
         const [time, weather] = rest.split(/\s+/).map(Number)
@@ -97,7 +102,12 @@ export function prepareObjectOrders(): void {
       return true
     },
     beginFrame() {
-      for (const { draw, flags } of held) G.TheGameClient!.findDrawableByID(draw)?.replaceModelConditionFlags(flags)
+      for (const [at, { draw, flags }] of held.entries()) {
+        const drawable = G.TheGameClient!.findDrawableByID(draw)
+        if (!drawable) continue
+        if (isQuiet) Engine.InitRandom(at)
+        drawable.replaceModelConditionFlags(flags)
+      }
       if (!isQuiet || !G.TheGameLogic!.isInGame()) return
       Engine.InitRandom(G.TheGameLogic!.getFrame())
       G.TheParticleSystemManager!.reset()

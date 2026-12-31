@@ -1523,8 +1523,9 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
       const barrels = this.m_curState.m_weaponBarrelInfoVec[wslot]!
       const recoils = this.m_weaponRecoilInfoVec[wslot]!
-      const count = Math.min(barrels.length, recoils.length)
-      for (let i = 0; i < count; ++i) {
+      // As in handleWeaponFireFX: still empty if the barrels were validated after the state was set. Without this a muzzle flash would stay to be seen.
+      while (recoils.length < barrels.length) recoils.push(new W3DModelDraw_WeaponRecoilInfo())
+      for (let i = 0; i < barrels.length; ++i) {
         const barrel = barrels[i]!
         const recoil = recoils[i]!
         if (barrel.m_muzzleFlashBone !== 0) barrel.setMuzzleFlashHidden(this.m_renderObject, recoil.m_state !== RECOIL_START)

@@ -25,28 +25,37 @@ const HALF_WIDTH = Math.tan((25 * Math.PI) / 180) // half of what a camera of th
 const SIZES = [30, 50, 80, 130, 200, 310, 600]
 const PICTURES_A_RUN = 24
 
-interface State { flags: string[], look: string }
-interface Template { name: string, extent: number, isDrawn: boolean, look: string, states: State[][] }
+interface State { flags: string[], look: string, extent: number }
+interface Template { name: string, isDrawn: boolean, look: string, states: State[][] }
 
 function readTemplates(file: string): Template[] {
   const templates: Template[] = []
   let infos = new Map<string, string>()
+  /** How far each model goes from its middle, to the side and up. */
+  const models = new Map<string, number>()
+  let [size, scale] = [0, 1]
   for (const line of readFileSync(file, 'latin1').split('\n')) {
     const [what, ...words] = line.split(' ')
-    if (what === 'T') {
-      const [name, scale, shadow, , major, minor, height, , modules] = words
+    if (what === 'B') {
+      const [x0, y0, , x1, y1, z1] = words.slice(1).map(Number)
+      models.set(words[0]!, Math.max(2.2 * Math.max(-x0!, -y0!, x1!, y1!), 1.2 * z1!))
+    } else if (what === 'T') {
+      const [name, factor, shadow, , major, minor, height, , modules] = words
+      scale = Number(factor)
       infos = new Map()
       // What draws without a model of its own list of states: trees, ropes, lasers.
       const isDrawn = modules!.split(',').some(module => module !== '-' && /Tree|Rope|Laser|Stream|Tracer|Debris/.test(module))
-      templates.push({ name: name!, extent: Math.max(25, 3.2 * Number(major), 3.2 * Number(minor), 1.7 * Number(height)), isDrawn, look: [isDrawn ? name : '', scale, shadow, modules].join(' '), states: [[], [], [], []] })
+      size = isDrawn ? Math.max(25, 3.2 * Number(major), 3.2 * Number(minor), 1.7 * Number(height)) : 25
+      templates.push({ name: name!, isDrawn, look: [isDrawn ? name : '', factor, shadow, modules].join(' '), states: [[], [], [], []] })
     } else if (what === 'I') {
       const [module, state, ...look] = words
       infos.set(`${module} ${state}`, look.join(' '))
       if (look[0] !== '-') templates.at(-1)!.isDrawn = true
     } else if (what === 'S') {
       const [night, snow, flags, states] = words
-      const look = states!.split(',').map((state, module) => infos.get(`${module} ${state}`) ?? '-').join(' | ')
-      templates.at(-1)!.states[Number(night) + 2 * Number(snow)]!.push({ flags: flags === '-' ? [] : flags!.split('+'), look })
+      const looks = states!.split(',').map((state, module) => infos.get(`${module} ${state}`) ?? '-')
+      const extent = Math.max(size, ...looks.map(look => scale * (models.get(look.split(' ')[0]!) ?? 0)))
+      templates.at(-1)!.states[Number(night) + 2 * Number(snow)]!.push({ flags: flags === '-' ? [] : flags!.split('+'), look: looks.join(' | '), extent })
     }
   }
   return templates.filter(({ isDrawn }) => isDrawn)
@@ -68,13 +77,13 @@ function plan(templates: Template[], out: string, place: Place, sky: number, onl
   // At night and with snow: once each template as it is, and beyond that only what is not to be seen by day.
   if (sky !== 0 && !isAll) for (const { look, states } of templates) for (const state of states[0]!) seen.add(`${look} ${state.look}`)
   const bySize = new Map<number, string[]>()
-  for (const { name, extent, look, states } of templates) {
+  for (const { name, look, states } of templates) {
     if (only !== '' && !new RegExp(only).test(name)) continue
-    const size = SIZES.find(size => size >= extent) ?? SIZES.at(-1)!
     states[sky]!.forEach((state, at) => {
       const key = `${look} ${state.look}`
       if (seen.has(key) && !isAll && (sky === 0 || at > 0)) return
       seen.add(key)
+      const size = SIZES.find(size => size >= state.extent) ?? SIZES.at(-1)!
       bySize.set(size, [...(bySize.get(size) ?? []), `${name} ${wordsOf(state.flags)}`.trim()])
     })
   }
