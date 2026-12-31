@@ -15,7 +15,7 @@ import {
 } from '../src/engine/all.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import { Dice } from './dice.ts'
-import { nodeFolder } from './disk.ts'
+import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 
@@ -160,7 +160,7 @@ function sit(seat: Seat): void {
   const isMaker = seat.name === 'maker'
   const stream: Stream = isMaker ? { settings: settings(), frames: [] } : JSON.parse(readFileSync(file, 'utf8')) as Stream
   const line = new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map(([slot, bytes]): FrameEntry => (bytes === null ? { slot, change: 'left' } : { slot, bytes: Buffer.from(bytes, 'base64') }))))
-  const dump = new XferNetwork(join(values.out, `${seat.name}.txt`), values.detail, Number(values.every))
+  const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
   const spoil = new Dice(seed + 77), garbage = Number(values.garbage), [leaver, leaves] = values.leave.split(':').map(Number)
   let people: Person[] | null = null
   let said = 0
