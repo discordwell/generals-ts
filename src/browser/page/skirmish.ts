@@ -37,6 +37,7 @@ export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORI
   if (!ParseAsciiStringToGameInfo(game, options)) throw new Error(`The game does not take these slots: ${slots}`)
   game.setRules(rules)
   game.setProRules(proRules)
+  game.setRepairs(null)
 
   G.TheWritableGlobalData!.m_mapName = game.getMap()
   game.startGame(0)

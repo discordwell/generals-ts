@@ -1,4 +1,4 @@
-// Ours and not translated: what the rule faultsClosed (prorules.ts) asks at more than one of the places where a known fault of the original begins. docs/pro-rules.md says what each fault is.
+// Ours and not translated: what the repairs of the original's known faults (Pro.repairs, prorules.ts) ask at more than one of the places where a fault begins. docs/repairs.md says what each fault is.
 
 import {
   AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, FindPositionOptions, G, type GeometryInfo, GeometryType, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path,

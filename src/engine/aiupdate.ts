@@ -779,7 +779,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (!objectToExit) return
 
     // A closed fault: whoever leaves something that he is not in is put to its door.
-    if (Pro.faultsClosed && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
+    if (Pro.repairs && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
 
     if (objectToExit.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return
 
@@ -799,7 +799,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (!objectToExit) return
 
     // A closed fault: whoever leaves something that he is not in is put to its door.
-    if (Pro.faultsClosed && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
+    if (Pro.repairs && !objectToExit.getContain()?.getContainedItemsList()?.includes(us)) return
 
     if (objectToExit.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return
 
@@ -1161,7 +1161,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     const p = parms!
     if (!this.isAllowedToRespondToAiCommands(p)) return
 
-    if (Pro.faultsClosed && p.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
+    if (Pro.repairs && p.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
       if (isArmedByPower(this.getObject()!)) return
       // He was let through a building for one errand, and this is another one. Whoever only lets his passengers out goes on with his own.
       if (p.m_cmd !== AICommandType.AICMD_EVACUATE && p.m_cmd !== AICommandType.AICMD_EVACUATE_INSTANTLY && !this.getObject()!.isKindOf(KindOfType.KINDOF_AIRCRAFT)) this.ignoreObstacle(null)

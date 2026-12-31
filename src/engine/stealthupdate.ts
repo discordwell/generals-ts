@@ -188,7 +188,7 @@ export class StealthUpdate extends UpdateModule {
 
   /** Still gets called, even if held */
   /** A closed fault: whoever is disabled while he is hidden is not found any more, whatever stands beside him. */
-  override getDisabledTypesToProcess(): DisabledMaskType { return Pro.faultsClosed ? DISABLEDMASK_ALL : HELD }
+  override getDisabledTypesToProcess(): DisabledMaskType { return Pro.repairs ? DISABLEDMASK_ALL : HELD }
 
   isDisguised(): boolean { return this.m_disguiseAsTemplate !== null }
   getDisguisedPlayerIndex(): number { return this.m_disguiseAsPlayerIndex }
@@ -513,7 +513,7 @@ export class StealthUpdate extends UpdateModule {
       if (this.m_framesGranted === 0) this.receiveGrant(false)
     }
 
-    if (Pro.faultsClosed && self.isDisabled() && !self.isDisabledByType(DisabledType.DISABLED_HELD)) {
+    if (Pro.repairs && self.isDisabled() && !self.isDisabledByType(DisabledType.DISABLED_HELD)) {
       // He neither hides nor comes out by himself, but he can be found. With no crew nobody hides the vehicle.
       if (self.isDisabledByType(DisabledType.DISABLED_UNMANNED)) self.clearStatus(STEALTHED)
     } else if (this.allowedToStealth(stealthOwner)) {

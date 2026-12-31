@@ -7816,7 +7816,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       return // Don't add bounds that are up in the air.... unless a blast crater wants to do just that
     }
     this.internal_classifyObjectFootprint(obj, insert)
-    if (insert && Pro.faultsClosed) lookForOtherWays(obj)
+    if (insert && Pro.repairs) lookForOtherWays(obj)
   }
   internal_classifyObjectFootprint(obj: Object | null, insert: boolean): void {
     obj = obj!

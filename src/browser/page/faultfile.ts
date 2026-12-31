@@ -44,6 +44,8 @@ export interface Beginning {
   settings: Record<string, boolean>
   campaign: { name: string; mission: string; difficulty: number; rankPoints: number; playerTemplate: number }
   seeds: Seeds
+  /** What new games have of the repairs in prorules.ts. A mission has no settings that would say it. */
+  repairs?: number
   /** The saved game that is loaded, or the recording that is played. */
   file?: KeptFile
   /** What lies in the folder of the map, with whole paths, when it is one of the player's own. Older files do not have it. */

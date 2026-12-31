@@ -1,135 +1,137 @@
-# Rules that players agree on
+# Known faults of the original that are repaired
 
-## Known faults closed
+In every new game that people play, in both games and by any rules, these faults do not exist. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. No window says so and nobody has to choose it.
 
-The name of the rule is `faultsClosed`. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. Without the rule the faults stay as they are in the original, since every result is held against it.
+A game says the number of its repairs at its head: `F1` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for recordings and saved games from before,
+and for the comparison with the original, which needs the faults. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, once this list
+is in use makes it one higher and asks for `Pro.repairs >= 2` there, so that recordings go on as they were.
 
-The rule is asked in the logic, at the place where the fault begins, and never on the screen. So an order that somebody has made himself does nothing either, and all machines come to the same state. `Pro.faultsClosed` is the question in the code,
+Each repair asks `Pro.repairs` in the logic, at the place where the fault begins, and never on the screen. So an order that somebody has made himself does nothing either, and all machines come to the same state.
 `src/engine/knownfaults.ts` has what several places need, `test/knownfaults.test.ts` has a test for each. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`.
 
-### Superweapons before their time
+## Superweapons before their time
 
 - **What players do:** they get the storm of rockets among other chosen units and order an attack on the ground. It fires all of its rockets at any time of its countdown.
 - **Why the original lets them:** the rockets are an ordinary weapon of a building with an ordinary `AIUpdateInterface`. Only the screen keeps orders to attack away from it.
-- **The rule:** `AIUpdateInterface::aiDoCommand` drops every command with `CMD_FROM_PLAYER` for a structure one of whose `OCLSpecialPower` modules has, in the list that `findOCL` gives, an `AttackNugget`. The power itself attacks with `CMD_FROM_AI`.
+- **The repair:** `AIUpdateInterface::aiDoCommand` drops every command with `CMD_FROM_PLAYER` for a structure one of whose `OCLSpecialPower` modules has, in the list that `findOCL` gives, an `AttackNugget`. The power itself attacks with `CMD_FROM_AI`.
   An order to stop is dropped too: a storm that is broken off keeps loaded rockets, which would fly without the wait at the next one.
 
-### Powers of unfinished buildings
+## Powers of unfinished buildings
 
 - **Why:** the countdown begins in `SpecialPowerCreate::onBuildComplete`. Until then the frame in which the power is ready is 0, so it counts as ready.
-- **The rule:** while its object is unfinished, `SpecialPowerModule::isReady` is false, `getPercentReady` is 0, and the four `doSpecialPower...` do nothing.
+- **The repair:** while its object is unfinished, `SpecialPowerModule::isReady` is false, `getPercentReady` is 0, and the four `doSpecialPower...` do nothing.
 
-### Supplies before their time
+## Supplies before their time
 
 - **What players do:** they disable their own drop zone, with a vehicle that cooks buildings, while the last piece is built. The first drop comes at once and not after two minutes.
 - **Why:** `OCLUpdate::update` adds 1 to `m_nextCreationFrame` in each frame in which the building is disabled. 0 stands there for a countdown that has not begun, and `shouldCreate` no longer finds it.
-- **The rule:** a disabled building adds 1 only if `m_nextCreationFrame` is not 0. The countdown begins in the first frame in which the building is finished and not disabled.
+- **The repair:** a disabled building adds 1 only if `m_nextCreationFrame` is not 0. The countdown begins in the first frame in which the building is finished and not disabled.
 
-### Tunnels that are not finished
+## Tunnels that are not finished
 
 - **What players do:** they begin a tunnel in the enemy's base and let everybody out of it, by the order to evacuate, by the one for a single unit, or by selling it.
 - **Why:** Zero Hour enters a tunnel in the player's `TunnelTracker` when the object is made, for the sake of the sneak attack, whose tunnel is finished from the start. And `TunnelContain` hands every question on to that tracker, whether it is entered there or not.
-- **The rule:** `onObjectCreated` enters only a tunnel that is not unfinished, `onBuildComplete` enters the others. A tunnel that is not entered has no list, no units, no room and no nemesis, heals nobody, and does nothing when it is sold, bombed or told to let
+- **The repair:** `onObjectCreated` enters only a tunnel that is not unfinished, `onBuildComplete` enters the others. A tunnel that is not entered has no list, no units, no room and no nemesis, heals nobody, and does nothing when it is sold, bombed or told to let
   somebody out. When the last finished tunnel falls, whoever is inside dies, also when another tunnel is being built; when it is sold, they come out of it.
 
-### Orders to unfinished buildings
+## Orders to unfinished buildings
 
 - **What players do:** they switch between two groups with their keys while they click. The button of the first building reaches the second, which is unfinished: it makes units, is sold, researches.
 - **Why:** nothing in the logic asks whether the building stands.
-- **The rule:** before an order is carried out, `logicMessageDispatcher` takes every unfinished object out of the group of the chosen, except for `MSG_DOZER_CANCEL_CONSTRUCT`. The player's choice itself stays. The point where units gather names its building in the
+- **The repair:** before an order is carried out, `logicMessageDispatcher` takes every unfinished object out of the group of the chosen, except for `MSG_DOZER_CANCEL_CONSTRUCT`. The player's choice itself stays. The point where units gather names its building in the
   order and may be set.
 
-### Leaving what one is not in
+## Leaving what one is not in
 
 - **Why:** `privateExit` believes the order. Whoever is told to leave a building that he is not in is put to its door, from anywhere.
-- **The rule:** `privateExit` and `privateExitInstantly` do nothing unless the unit is in `getContainedItemsList` of what it is to leave.
+- **The repair:** `privateExit` and `privateExitInstantly` do nothing unless the unit is in `getContainedItemsList` of what it is to leave.
 
-### Building from inside of something
+## Building from inside of something
 
 - **What players do:** a worker with two tasks, one to build and one to repair, gets into a car that stands beside the site. He builds from the inside, where nobody can shoot him, and goes on when the car drives away.
 - **Why:** an order and the change to being held both cancel the current task only. The other one begins as soon as his `AIUpdateInterface` is idle, and inside of a car it always is.
-- **The rule:** as long as `getContainedBy` is not null, `DozerPrimaryStateMachine` leaves its idle state for no task, and a `DozerActionState` ends with failure. The tasks stay and begin when he is out.
+- **The repair:** as long as `getContainedBy` is not null, `DozerPrimaryStateMachine` leaves its idle state for no task, and a `DozerActionState` ends with failure. The tasks stay and begin when he is out.
 
-### Through walls and inside of them
+## Through walls and inside of them
 
 - **What players do:** they order a dozer to repair a building, or a soldier to capture one, and then send him to the other side. He walks through it. Stopped in the middle he stands inside: a dozer nobody finds, or a soldier who captures the building from
   within.
 - **Why:** whoever repairs or captures ignores that building as an obstacle (`m_ignoreObstacleID`), and this ends only with the movement and not with the errand.
-- **The rule:** `aiDoCommand` with `CMD_FROM_PLAYER` first sets `m_ignoreObstacleID` to none, for all but aircraft and but for `AICMD_EVACUATE` and `AICMD_EVACUATE_INSTANTLY`. An errand that needs it sets it again itself.
+- **The repair:** `aiDoCommand` with `CMD_FROM_PLAYER` first sets `m_ignoreObstacleID` to none, for all but aircraft and but for `AICMD_EVACUATE` and `AICMD_EVACUATE_INSTANTLY`. An errand that needs it sets it again itself.
 - **Whoever stands inside comes out:** in the first update of `AIIdleState` after it was entered a unit goes to the place that `placeBeside` gives, with `CMD_FROM_AI`, when all of this is true: it can move, moves on the ground, is no aircraft, is on the ground layer and in
   nothing; the cell under it is an obstacle of a building whose shape covers its middle; it does not use an ability, has no task of a dozer and is no slave of that building.
 
-### Under one's own building
+## Under one's own building
 
 - **What players do:** a worker who is shut in between buildings puts a new one over himself, builds it from below, and stays there.
 - **Why:** the place where he works is looked for around him while the building already stands on him.
-- **The rule:** when the shape of the new building covers the builder's middle, `placeBeside` looks for his place before the building is made. With none, `isLocationLegalToBuild` with `CLEAR_PATH` says `LBC_NO_CLEAR_PATH`. Otherwise all three points of the task are
+- **The repair:** when the shape of the new building covers the builder's middle, `placeBeside` looks for his place before the building is made. With none, `isLocationLegalToBuild` with `CLEAR_PATH` says `LBC_NO_CLEAR_PATH`. Otherwise all three points of the task are
   that place.
 
-### A way that was there before the building
+## A way that was there before the building
 
 - **Why:** a way is found once. Whoever is under way when a building is begun on it walks through the building.
-- **The rule:** when `classifyObjectFootprint` has put in a structure, every unit that has a way, moves on the ground and does not ignore this structure looks for its way again, if a piece of it (between the nodes of `getNextOptimized`) comes nearer to the structure's middle than
+- **The repair:** when `classifyObjectFootprint` has put in a structure, every unit that has a way, moves on the ground and does not ignore this structure looks for its way again, if a piece of it (between the nodes of `getNextOptimized`) comes nearer to the structure's middle than
   the radius of its bounding circle and 10. It asks for the same way again (`m_waitingForPath`, `queueForPath`) and goes on by the old one until then. Whoever already waits for a way, needs no search, or only makes room for another unit, is left out.
 
-### Power for nothing, and power lost for ever
+## Power for nothing, and power lost for ever
 
 - **What players do:** they switch the overcharge of a reactor on while it is disabled. When it works again it gives the bonus twice, and one of the two stays when they switch it off. This can be repeated. An upgrade that is finished while its plant is disabled counts twice in
   the same way. Against others: they disable an unfinished power plant and then destroy it, and its owner lacks its power for the rest of the game.
 - **Why:** `Object::onDisabledEdge` takes away and gives back what the building yields *with* its bonus, and does so for an unfinished one too, which has given nothing. The bonus itself is added and taken away without a question whether the building is disabled.
-- **The rule:** `Energy::addPowerBonus` and `removePowerBonus` do nothing for an object that is disabled. `onDisabledEdge` changes nothing in the power of an unfinished building.
+- **The repair:** `Energy::addPowerBonus` and `removePowerBonus` do nothing for an object that is disabled. `onDisabledEdge` changes nothing in the power of an unfinished building.
 
-### Units for nothing
+## Units for nothing
 
 - **What players do:** two soldiers come for one price, one after the other. Between the two they cancel and have all of the money back.
-- **The rule:** `ProductionUpdate::cancelUnitCreate` gives back `floor(cost * (total - produced) / total)`, with the two numbers of the `ProductionEntry`. The same holds when the building is sold.
+- **The repair:** `ProductionUpdate::cancelUnitCreate` gives back `floor(cost * (total - produced) / total)`, with the two numbers of the `ProductionEntry`. The same holds when the building is sold.
 
-### One crate for several
+## One crate for several
 
 - **Why:** a crate that is taken goes at the end of the frame, and until then everybody who touches it takes it.
-- **The rule:** `CrateCollide::isValidToExecute` is false when its own object is destroyed. This also holds for whoever takes a vehicle or a building by touching it: he takes one.
+- **The repair:** `CrateCollide::isValidToExecute` is false when its own object is destroyed. This also holds for whoever takes a vehicle or a building by touching it: he takes one.
 
-### Shots without a reload
+## Shots without a reload
 
 - **What players do:** they drive in and out of the reach of a speaker tower. A nuke cannon then fires many times as often as it should. All others stop firing altogether when the bonus changes often enough.
 - **Why:** `Weapon::onWeaponBonusChange` begins the reload anew. When the weapons of a unit share their reload it also gives all of them the status `RELOADING_CLIP`, and at the next change the time for a clip counts, which is 0 for a weapon that has no clips.
-- **The rule:** let `now` be the frame, `whole` what the reload takes until now (`m_whenWeCanFireAgain - m_whenLastReloadStarted`) and `delay` the new time that the original computes. Then `left` is `ceil(delay * (m_whenWeCanFireAgain - now) / whole)`, `m_whenWeCanFireAgain` becomes `now + left`
+- **The repair:** let `now` be the frame, `whole` what the reload takes until now (`m_whenWeCanFireAgain - m_whenLastReloadStarted`) and `delay` the new time that the original computes. Then `left` is `ceil(delay * (m_whenWeCanFireAgain - now) / whole)`, `m_whenWeCanFireAgain` becomes `now + left`
   and `m_whenLastReloadStarted` becomes `now + left - delay`. The other weapons that share the reload get this weapon's status. When they share it, `WeaponSet::weaponSetOnWeaponBonusChange` asks only the weapon with the greatest `m_whenLastReloadStarted`, the first of them if several have it.
 
-### Supplies carried by nobody
+## Supplies carried by nobody
 
 - **What players do:** they shut a truck in beside a supply dock, with unfinished buildings for example. It takes supplies and is paid for them without going to its centre.
 - **Why:** whoever finds no way goes as near as he can. The state machine for docks takes the end of the way for the arrival.
-- **The rule:** `AIDockProcessDockState::onEnter` cancels the dock and fails when the distance from the unit to the dock (`FROM_BOUNDINGSPHERE_2D`) is more than 100. In crowds of trucks and workers it is 40 at most.
+- **The repair:** `AIDockProcessDockState::onEnter` cancels the dock and fails when the distance from the unit to the dock (`FROM_BOUNDINGSPHERE_2D`) is more than 100. In crowds of trucks and workers it is 40 at most.
 
-### Selling what has no button for it
+## Selling what has no button for it
 
 - **What players do:** as with unfinished buildings above, they sell an oil derrick, or a house in which their soldiers sit.
-- **The rule:** the orders that a game over a network leaves out (`isOrderHarmless`) are left out in every game that has this rule. One of them is `MSG_SELL` when anything that is chosen has no button to sell it.
+- **The repair:** the orders that a game over a network leaves out (`isOrderHarmless`) are left out in every game with the repairs. One of them is `MSG_SELL` when anything that is chosen has no button to sell it.
 
-### Buildings in one and the same place
+## Buildings in one and the same place
 
 - **What players do:** several workers get the order to build at one place in the same frame. All of these buildings stand in each other.
 - **Why:** a new object is entered in the cells of the partition with the next update only, and until then nobody who asks for a free place finds it.
-- **The rule:** `construct` of dozers and workers calls `updateCellsTouched` of the new object as soon as it has its place.
+- **The repair:** `construct` of dozers and workers calls `updateCellsTouched` of the new object as soon as it has its place.
 
-### Into a helicopter in the air
+## Into a helicopter in the air
 
 - **What players do:** they let soldiers out, the helicopter flies off, and an order puts them back into it from the ground.
 - **Why:** `AIEnterState` waits for the landing only if the soldier himself is not above the ground. For some time after he has come out he is, by a little.
-- **The rule:** it waits unless one of the two reaches to the height of the other: `z + getMaxHeightAbovePosition()` of each is at least `z` of the other.
+- **The repair:** it waits unless one of the two reaches to the height of the other: `z + getMaxHeightAbovePosition()` of each is at least `z` of the other.
 
-### Hidden for ever
+## Hidden for ever
 
 - **Why:** `StealthUpdate` does not run while its object is disabled. Whoever is hidden at that moment is not found by any detector and cannot be shot at. A vehicle that loses its crew while it is hidden stays hidden until somebody happens to get in.
-- **The rule:** it runs for everything that is disabled. If the object is disabled and not held it neither hides nor ends its hiding, and is found or lost as always. Without a crew (`DISABLED_UNMANNED`) it loses `OBJECT_STATUS_STEALTHED`.
+- **The repair:** it runs for everything that is disabled. If the object is disabled and not held it neither hides nor ends its hiding, and is found or lost as always. Without a crew (`DISABLED_UNMANNED`) it loses `OBJECT_STATUS_STEALTHED`.
 
-### A plan that stays with whoever has lost it
+## A plan that stays with whoever has lost it
 
 - **What happens:** when a strategy centre with a plan is captured its old owner keeps the plan, with a fifth more range for example, for the rest of the game. When the new owner loses the building he is one plan short: the next one that he chooses does nothing.
-- **The rule:** `BattlePlanUpdate::onCapture` calls `changeBattlePlan` with -1 for the old owner and with 1 for the new one, if a plan is in force. The old owner's call gets a copy of the bonuses, since it turns them round.
+- **The repair:** `BattlePlanUpdate::onCapture` calls `changeBattlePlan` with -1 for the old owner and with 1 for the new one, if a plan is in force. The old owner's call gets a copy of the bonuses, since it turns them round.
 
-### The place beside a building
+## The place beside a building
 
 `placeBeside` tries circles around the middle of the building, from its smaller radius and the unit's radius on, each 10 wider, up to the radius of the bounding circle and 100. On each it tries `ceil(6 * distance / 10)` places: the first in the direction of the unit, then by turns to
 the right and to the left of that, `2 * PI / count` farther each time. The first one that `PartitionManager::tryPosition` accepts, with the unit as `sourceToPathToDest` and `maxZDelta` 10, and that is not nearer to the shape than the unit's radius, is

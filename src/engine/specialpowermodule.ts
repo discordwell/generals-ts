@@ -211,7 +211,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
 
   /** Not in the C++: by the rules of prorules.ts its owner may not use it. A closed fault: until the building is finished 0 stands for the frame in which its power is ready. */
   isForbidden(): boolean {
-    return isPowerForbidden(this.getObject(), this.getSpecialPowerTemplate()) || (Pro.faultsClosed !== 0 && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))
+    return isPowerForbidden(this.getObject(), this.getSpecialPowerTemplate()) || (Pro.repairs !== 0 && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))
   }
   isLocked(): boolean { return this.getObject()!.isDisabled() || this.isForbidden() }
 

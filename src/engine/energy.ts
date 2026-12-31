@@ -88,12 +88,12 @@ export class Energy extends Snapshot {
   // A closed fault of these two: what a disabled building gives has been taken away as a whole and comes back as a whole (Object::onDisabledEdge), also when its bonus came or went in between.
 
   addPowerBonus(obj: Object | null): void {
-    if (obj === null || (Pro.faultsClosed && obj.isDisabled())) return
+    if (obj === null || (Pro.repairs && obj.isDisabled())) return
     this.addProduction(obj.getTemplate()!.getEnergyBonus())
   }
 
   removePowerBonus(obj: Object | null): void {
-    if (obj === null || (Pro.faultsClosed && obj.isDisabled())) return
+    if (obj === null || (Pro.repairs && obj.isDisabled())) return
     this.addProduction(-obj.getTemplate()!.getEnergyBonus())
   }
 

@@ -122,7 +122,7 @@ export abstract class CrateCollide extends CollideModule {
     if (other === null) return false
 
     // A closed fault: whoever touches it in the same frame gets it too.
-    if (Pro.faultsClosed && this.getObject()!.isDestroyed()) return false
+    if (Pro.repairs && this.getObject()!.isDestroyed()) return false
 
     // Nothing Neutral can pick up any type of crate
     if (other.isNeutralControlled()) return false

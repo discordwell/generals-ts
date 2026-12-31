@@ -2,7 +2,7 @@
 // It runs in Node without a screen as well as in the page. After each round it compares the generator of random numbers, and each 100 frames the checksum.
 
 import {
-  type AudioEventRTS, AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, Network, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SaveFileType, SkirmishGameInfo, XferDisk,
+  type AudioEventRTS, AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, Network, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SaveFileType, SkirmishGameInfo, XferDisk, newGames,
 } from '../../engine/all.ts'
 import type { Line } from '../../net/line.ts'
 import { type Answer, type Beginning, fromBase64, type Log, musicQuestion, type Order, seedSum, GlobalSettings, type Sum, type Theft } from './faultfile.ts'
@@ -43,9 +43,10 @@ function gameInfoOf(settings: string | null, slot = 0): GameInfo | null {
 }
 
 /** What the menus had done when the game began. */
-function beginAgain({ kind, mapName, pendingFile, frame = 0, skirmish, challenge, network, settings, campaign, seeds, file, map = [] }: Beginning): void {
+function beginAgain({ kind, mapName, pendingFile, frame = 0, skirmish, challenge, network, settings, campaign, seeds, repairs = 0, file, map = [] }: Beginning): void {
   for (const { name, content } of map) XferDisk.files.set(name, fromBase64(content))
   if (map.length > 0) G.TheMapCache!.updateCache()
+  newGames.repairs = repairs
   G.TheSkirmishGameInfo?.destroy()
   G.TheSkirmishGameInfo = gameInfoOf(skirmish) as typeof G.TheSkirmishGameInfo
   G.TheChallengeGameInfo = gameInfoOf(challenge) as typeof G.TheChallengeGameInfo

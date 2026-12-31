@@ -1,5 +1,13 @@
-// Ours and not translated: what a game forbids or limits beside its rules, as people who play against each other agree on it. GameInfo carries it, GameLogic::startNewGame puts it into force.
-// docs/pro-rules.md says of each rule exactly what it does.
+// Ours and not translated: what a game forbids or limits beside its rules, as people who play against each other agree on it, and whether the known faults of the original are repaired in it.
+// GameInfo carries both, GameLogic::startNewGame puts them into force. docs/pro-rules.md says of each rule exactly what it does, and docs/repairs.md of each repair.
+
+/**
+ * The number of the repairs, and what a game has that began with them. Every new game that people play has the newest, without a choice and without a word on the screen. Without them, 0, are recordings
+ * and saved games from before, and what is held against the original. A later repair makes the number one higher and asks for `Pro.repairs >= 2`, so that an older game goes on as it was.
+ */
+export const REPAIRS = 1
+/** What a game gets that begins here and says nothing of it. The page sets it to REPAIRS, a comparison leaves it. */
+export const newGames = { repairs: 0 }
 
 /**
  * All rules by the name that a game says them with. The number is the highest that the rule can have: 1 is a rule that is there or not. Recordings hold these names, so they stay, and each keeps its meaning.
@@ -27,12 +35,10 @@ export const PRO_RULES = {
   /** The rank from which the Air Force General may choose it */
   carpetBombing: 8,
   noAircraft: 1,
-  /** What the known faults of the original give a player who uses them */
-  faultsClosed: 1,
 } as const
 
 /** What the first game has of it. The others would change nothing there. */
-export const RULES_OF_GENERALS: ReadonlySet<string> = new Set(['noSuperweapons', 'silos', 'noAuroras', 'humvees', 'nukeCannons', 'hackers', 'blackMarkets', 'dropZones', 'noAircraft', 'faultsClosed'])
+export const RULES_OF_GENERALS: ReadonlySet<string> = new Set(['noSuperweapons', 'silos', 'noAuroras', 'humvees', 'nukeCannons', 'hackers', 'blackMarkets', 'dropZones', 'noAircraft'])
 
 const USUAL = 'noSuperweapons,silos1,oneCannon,noAuroras,noDemoBikes,noDemolitions,noNukeMigs'
 /** Ready sets, as people play them */
@@ -41,7 +47,6 @@ export const PRO_SETS: readonly (readonly [name: string, rules: string])[] = [
   ['Usual', USUAL],
   ['Free for all', `${USUAL},noStealthComanches,combatChinooks2,carpetBombing3`],
   ['Teams', 'noSuperweapons,silos1,noAuroras,noDemoBikes,noNukeMigs,noStealthComanches,combatChinooks2,carpetBombing3'],
-  ['Tournament', 'faultsClosed'],
 ]
 
 export type ProRule = keyof typeof PRO_RULES
@@ -51,7 +56,7 @@ const names = Object.keys(PRO_RULES) as ProRule[]
 const noRules = (): ProRules => Object.fromEntries(names.map(name => [name, 0])) as ProRules
 
 /** The rules of the game that runs, 0 for each that it does not have, and whether it has any. Set when a game starts, before the map loads, and taken back at the end of GameEngine::reset, as Large. */
-export const Pro: ProRules & { on: boolean } = { on: false, ...noRules() }
+export const Pro: ProRules & { on: boolean; repairs: number } = { on: false, repairs: 0, ...noRules() }
 
 /** As settings, recordings, saved games and rooms say them: names with a comma between them, and behind the name its number if it can be above 1. Without any it is ''. */
 export function writeProRules(rules: Partial<ProRules>): string {
@@ -74,7 +79,8 @@ export function readProRules(text: string): ProRules | null {
   return rules
 }
 
-export function enforceProRules(text: string): void {
+export function enforceProRules(text: string, repairs: number): void {
   Object.assign(Pro, readProRules(text) ?? noRules())
   Pro.on = writeProRules(Pro) !== ''
+  Pro.repairs = repairs
 }

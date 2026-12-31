@@ -87,7 +87,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** What all tunnels of his player share. A closed fault: an unfinished tunnel is none of them, so nobody comes out of it. */
   getTunnels(): TunnelTracker | null {
-    if (Pro.faultsClosed && !this.m_isCurrentlyRegistered) return null
+    if (Pro.repairs && !this.m_isCurrentlyRegistered) return null
     return this.getObject()!.getControllingPlayer()?.getTunnelSystem() ?? null
   }
 
@@ -282,7 +282,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   override onObjectCreated(): void {
     // The sneak attack makes a tunnel that is finished. One that is being built waits for onBuildComplete, as in Generals.
-    if (!RTS.GENERALS && !(Pro.faultsClosed && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))) this.register()
+    if (!RTS.GENERALS && !(Pro.repairs && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))) this.register()
   }
 
   register(): void {
@@ -303,7 +303,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** Zero Hour has done it in onObjectCreated before this function gets called. */
   onBuildComplete(): void {
-    if (RTS.GENERALS || Pro.faultsClosed) this.register()
+    if (RTS.GENERALS || Pro.repairs) this.register()
   }
 
   override onCapture(oldOwner: Player | null, newOwner: Player | null): void {

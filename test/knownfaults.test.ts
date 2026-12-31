@@ -1,4 +1,4 @@
-// The known faults of the original that the rule faultsClosed closes. docs/pro-rules.md says what each one is. With the rule the fault is gone, and without it the original's behaviour stays, which the comparison with the original needs.
+// The known faults of the original that every new game has repaired. docs/repairs.md says what each one is. With the repairs the fault is gone, and without them the original's behaviour stays, which the comparison with the original needs.
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
@@ -7,15 +7,15 @@ import {
   ObjectStatusTypes, OCLSpecialPower, OCLUpdate, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus,
 } from '../src/engine/all.ts'
 
-afterEach(() => void (Pro.faultsClosed = 0))
+afterEach(() => void (Pro.repairs = 0))
 
 /** A thing that says 0, false and nothing to every question but these. */
 const quiet = <T>(part: object = {}): T => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as T
 /** What happens without the rule and with it. */
 function both<T>(play: () => T): [open: T, closed: T] {
-  Pro.faultsClosed = 0
+  Pro.repairs = 0
   const open = play()
-  Pro.faultsClosed = 1
+  Pro.repairs = 1
   return [open, play()]
 }
 const UNFINISHED = ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION

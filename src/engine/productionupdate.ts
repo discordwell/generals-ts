@@ -444,7 +444,7 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
         const money = player.getMoney()!
         const cost = production.m_objectToProduce!.calcCostToBuild(player), quantity = production.m_productionQuantityTotal
         // A closed fault: for those that have come out already nothing is given back.
-        money.deposit(Pro.faultsClosed ? Math.floor(cost * (quantity - production.m_productionQuantityProduced) / quantity) : cost)
+        money.deposit(Pro.repairs ? Math.floor(cost * (quantity - production.m_productionQuantityProduced) / quantity) : cost)
 
         // remove from queue list
         this.removeFromProductionQueue(production)

@@ -3149,7 +3149,7 @@ export class Object extends Thing implements Snapshot {
     let powerToAdjust = this.getTemplate()!.getEnergyProduction()
 
     // A closed fault: an unfinished power plant has given nothing that could be taken away.
-    if (powerToAdjust > 0 && !(Pro.faultsClosed && this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))) {
+    if (powerToAdjust > 0 && !(Pro.repairs && this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))) {
       // We can't affect something that consumes, or else we go low power which removes the consumption
       // which makes us not low power so we add the consumption so we go low power...
       // This check also guaards the IsDisabled in friend_adjustPower above

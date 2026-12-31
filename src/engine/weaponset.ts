@@ -290,7 +290,7 @@ export class WeaponSet extends Snapshot {
 
   weaponSetOnWeaponBonusChange(source: Object | null): void {
     if (RTS.GENERALS) return
-    if (Pro.faultsClosed && source!.isReloadTimeShared()) {
+    if (Pro.repairs && source!.isReloadTimeShared()) {
       // A closed fault: the weapons share the reload of the one that has fired, and each of the others puts its own in the place of that.
       let last: Weapon | null = null
       for (const weapon of this.m_weapons) if (weapon && (!last || weapon.getLastReloadStartedFrame() > last.getLastReloadStartedFrame())) last = weapon

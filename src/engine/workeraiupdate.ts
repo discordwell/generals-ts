@@ -389,7 +389,7 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     const statusBits = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)
     if (isRebuild) statusBits.set(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)
 
-    const wayOut = Pro.faultsClosed ? wayOutOfSite(this.getObject()!, pos, what.getTemplateGeometryInfo(), angle) : null
+    const wayOut = Pro.repairs ? wayOutOfSite(this.getObject()!, pos, what.getTemplateGeometryInfo(), angle) : null
 
     const obj = G.TheThingFactory!.newObject(what, owningPlayer.getDefaultTeam(), statusBits)!
 
@@ -419,7 +419,7 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     adjustedPos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
     obj.setPosition(adjustedPos)
     // A closed fault: it is found there from the next frame on only, and until then others put their buildings into the same place.
-    if (Pro.faultsClosed) obj.friend_getPartitionData()!.updateCellsTouched()
+    if (Pro.repairs) obj.friend_getPartitionData()!.updateCellsTouched()
 
     // Note - very important that we add to map AFTER we flatten terrain. jba.
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)

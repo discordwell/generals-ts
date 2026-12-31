@@ -221,7 +221,7 @@ export class GameLogic_Dispatch {
           if (currentlySelectedGroup) if (currentlySelectedGroup.removeAnyObjectsNotOwnedByPlayer(thisPlayer)) currentlySelectedGroup = null
 
           // A closed fault: what is still being built can only be cancelled, and does nothing at any other order.
-          if (currentlySelectedGroup && Pro.faultsClosed && msg.getType() !== GameMessage_Type.MSG_DOZER_CANCEL_CONSTRUCT) {
+          if (currentlySelectedGroup && Pro.repairs && msg.getType() !== GameMessage_Type.MSG_DOZER_CANCEL_CONSTRUCT) {
             if (currentlySelectedGroup.removeAnyObjectsUnderConstruction()) currentlySelectedGroup = null
           }
 

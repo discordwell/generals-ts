@@ -18,12 +18,12 @@
 
 // Translated to TypeScript and changed: GameInfo.cpp and GameInfo.h. strtok_r stands in WWLib.
 //
-// Left out: the second isSlotLocalAlly(game, slot), which nobody calls. Added: the rules of the game (large.ts).
+// Left out: the second isSlotLocalAlly(game, slot), which nobody calls. Added: the rules of the game (large.ts, prorules.ts).
 
 import {
   Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, Money,
   MultiByteToWideCharSingleLine, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, type Ref, SlotState, type Snapshot, WideCharStringToMultiByte, type Xfer, XferMode, atoi,
-  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readProRules,
+  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readProRules, REPAIRS, newGames,
 } from './all.ts'
 
 // Network.cpp
@@ -353,6 +353,8 @@ export class GameInfo {
   m_rules: number = RULES_ORIGINAL
   /** Not in the C++: writeProRules */
   m_proRules: string = ''
+  /** Not in the C++: the number of the repairs (prorules.ts), or null for a game that has not begun: it gets those of new games */
+  m_repairs: number | null = null
 
   constructor() {
     GameInfo.prototype.reset.call(this)
@@ -383,6 +385,7 @@ export class GameInfo {
     this.m_superweaponRestriction = 0
     this.m_rules = RULES_ORIGINAL
     this.m_proRules = ''
+    this.m_repairs = null
     this.m_startingCash.set(G.TheWritableGlobalData!.m_defaultStartingCash)
 
     for (let i = 0; i < MAX_SLOTS; ++i) this.m_slot[i]?.reset()
@@ -647,6 +650,9 @@ export class GameInfo {
 
   getProRules(): string { return this.m_proRules }
   setProRules(proRules: string): void { this.m_proRules = proRules }
+
+  getRepairs(): number { return this.m_repairs ?? newGames.repairs }
+  setRepairs(repairs: number | null): void { this.m_repairs = repairs }
 }
 
 const slotListID = 'S'
@@ -654,6 +660,8 @@ const slotListID = 'S'
 const rulesID = 'R'
 /** Behind it, or in its place: only a game that has some of the rules of prorules.ts */
 const proRulesID = 'P'
+/** And only a game in which known faults are repaired */
+const repairsID = 'F'
 
 export function GameInfoToAsciiString(game: GameInfo | null): string {
   if (!game) return ''
@@ -709,6 +717,7 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
   }
   if (game.getRules() !== RULES_ORIGINAL) optionsString += `${rulesID}${game.getRules()}:`
   if (game.getProRules() !== '') optionsString += `${proRulesID}${game.getProRules()}:`
+  if (game.getRepairs() !== 0) optionsString += `${repairsID}${game.getRepairs()}:`
   optionsString += ';'
 
   return optionsString
@@ -753,6 +762,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
   let restriction = 0 // Always the default
   let rules = RULES_ORIGINAL
   let proRules = ''
+  let repairs = 0
 
   let sawMap = false
   let sawMapCRC = false
@@ -1044,8 +1054,9 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
       for (let behind; (behind = strtok_r(null, ':', pos)) !== null;) {
         if (behind[0] === rulesID) rules = atoi(behind.slice(1))
         else if (behind[0] === proRulesID) proRules = behind.slice(1)
+        else if (behind[0] === repairsID) repairs = atoi(behind.slice(1))
       }
-      if (rules < 0 || rules >= RULES_COUNT || readProRules(proRules) === null) optionsOk = false
+      if (rules < 0 || rules >= RULES_COUNT || readProRules(proRules) === null || repairs < 0 || repairs > REPAIRS) optionsOk = false
     } else {
       optionsOk = false
       break
@@ -1072,6 +1083,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
     game.setOldFactionsOnly(oldFactionsOnly)
     game.setRules(rules)
     game.setProRules(proRules)
+    game.setRepairs(repairs)
 
     return true
   }

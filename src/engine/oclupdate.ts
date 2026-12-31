@@ -96,7 +96,7 @@ export class OCLUpdate extends UpdateModule {
   override update(): UpdateSleepTime {
     if (!RTS.GENERALS && this.getObject()!.isDisabled()) {
       // 0 says that its time has not begun. A closed fault: whatever is disabled while it is finished counts up from there.
-      if (this.m_nextCreationFrame !== 0 || !Pro.faultsClosed) this.m_nextCreationFrame = (this.m_nextCreationFrame + 1) >>> 0
+      if (this.m_nextCreationFrame !== 0 || !Pro.repairs) this.m_nextCreationFrame = (this.m_nextCreationFrame + 1) >>> 0
       return UpdateSleepTime.UPDATE_SLEEP_NONE
     }
 

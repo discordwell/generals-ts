@@ -121,9 +121,9 @@ export class Warden {
   }
   private byTheRules(look: () => void): void {
     const before = writeProRules(Pro)
-    enforceProRules(this.rules)
+    enforceProRules(this.rules, Pro.repairs)
     look()
-    enforceProRules(before)
+    enforceProRules(before, Pro.repairs)
   }
 
   /** Planes that a power sends may come, those of a factory may not. */

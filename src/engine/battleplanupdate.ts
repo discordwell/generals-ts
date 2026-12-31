@@ -230,7 +230,7 @@ export class BattlePlanUpdate extends SpecialPowerUpdateModule {
 
   /** Not in the C++. A closed fault: whoever loses the building keeps its plan for ever, and who has it and loses it again is one plan short from then on. */
   override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
-    if (!Pro.faultsClosed || this.m_planAffectingArmy === PLANSTATUS_NONE) return
+    if (!Pro.repairs || this.m_planAffectingArmy === PLANSTATUS_NONE) return
     const taken = new BattlePlanBonuses() // changeBattlePlan turns what it takes away into its opposite.
     assignBonuses(taken, this.m_bonuses)
     oldOwner?.changeBattlePlan(this.m_planAffectingArmy, -1, taken)

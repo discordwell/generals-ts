@@ -628,6 +628,7 @@ export function SkirmishGameOptionsMenuInit(layout: WindowLayout, userData: unkn
   game.setSuperweaponRestriction(prefs.getSuperweaponRestricted() ? 1 : 0)
   game.setRules(prefs.getRules())
   game.setProRules(prefs.getProRules())
+  game.setRepairs(null)
 
   game.setMap(prefs.getPreferredMap())
   const md = G.TheMapCache!.findMap(game.getMap())

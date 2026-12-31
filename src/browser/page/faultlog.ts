@@ -1,6 +1,6 @@
 // Writes down each game while it runs, so that it can be played again without its player: faultfile.ts says what. The page's thread keeps it, since the worker may stop or never answer again.
 
-import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, NetworkFile, parentPath, pathKey, RandomValue, RecorderFile, ViewLocation, WouldMapTransfer, XferDisk } from '../../engine/all.ts'
+import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, NetworkFile, parentPath, pathKey, RandomValue, RecorderFile, ViewLocation, WouldMapTransfer, XferDisk, newGames } from '../../engine/all.ts'
 import type { Link } from '../link.ts'
 import type { RunningFile } from '../storage.ts'
 import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type KeptFile, type Piece, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64, toLine } from './faultfile.ts'
@@ -109,7 +109,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
         name: campaigns.getCurrentCampaign()?.m_name ?? '', mission: campaigns.getCurrentMission()?.m_name ?? '', difficulty: campaigns.getGameDifficulty(), rankPoints: campaigns.getRankPoints(),
         playerTemplate: G.TheChallengeGenerals?.getCurrentPlayerTemplateNum() ?? 0,
       },
-      seeds: seedsNow(),
+      seeds: seedsNow(), repairs: newGames.repairs,
       ...(content && { file: { name: file.name, content: toBase64(content) } }), map: ownMap(map),
     } satisfies Beginning)
   }

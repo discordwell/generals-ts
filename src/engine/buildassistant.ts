@@ -635,7 +635,7 @@ export class BuildAssistant extends SubsystemInterface {
       if (ai === null) return LBC_NO_CLEAR_PATH
 
       // A closed fault: whoever stands there himself must be able to come out from under the building.
-      if (Pro.faultsClosed && wayOutOfSite(builderObject, worldPos, build!.getTemplateGeometryInfo(), angle) === 'boxed in') return LBC_NO_CLEAR_PATH
+      if (Pro.repairs && wayOutOfSite(builderObject, worldPos, build!.getTemplateGeometryInfo(), angle) === 'boxed in') return LBC_NO_CLEAR_PATH
 
       // Zero Hour always asks for the quick path.
       if (RTS.GENERALS && !BitTest(options, USE_QUICK_PATHFIND)) {

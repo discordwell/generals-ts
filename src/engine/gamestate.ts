@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, REPAIRS, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -27,7 +27,7 @@ const MAX_SAVE_FILE_NUMBER = 99999999
 const GAME_STATE_BLOCK_STRING = 'CHUNK_GameState' // block of save game data with game info data
 const CAMPAIGN_BLOCK_STRING = 'CHUNK_Campaign' // block of game data that has campaign info
 const RULES_BLOCK_STRING = 'CHUNK_Rules' // Not in the C++, which passes over a block that it does not know: only a game with other rules than the original's has it.
-const PRO_RULES_BLOCK_STRING = 'CHUNK_ProRules' // The same for the rules of prorules.ts.
+const PRO_RULES_BLOCK_STRING = 'CHUNK_ProRules' // The same for the rules and the repairs of prorules.ts.
 const TAKE_OVER_BLOCK_STRING = 'CHUNK_TakeOver' // The same: only a game in which a computer plays for somebody who has gone has it.
 
 export type IterateSaveFileCallback<T> = (filename: string, userData: Ref<T>) => void
@@ -224,11 +224,16 @@ class GameRulesSnapshot extends Snapshot {
 class ProRulesSnapshot extends Snapshot {
   crc(_xfer: Xfer): void {}
   xfer(xfer: Xfer): void {
-    xfer.xferVersion(ref<number>(1), 1)
+    const version = ref<number>(2)
+    xfer.xferVersion(version, 2)
     const rules = ref(writeProRules(Pro))
     xfer.xferAsciiString(rules)
     if (readProRules(rules.value) === null) throw new Error('SC_INVALID_DATA')
     G.TheGameState!.m_savedProRules = rules.value
+    const repairs = ref(version.value >= 2 ? Pro.repairs : 0)
+    if (version.value >= 2) xfer.xferInt(repairs)
+    if (repairs.value < 0 || repairs.value > REPAIRS) throw new Error('SC_INVALID_DATA')
+    G.TheGameState!.m_savedRepairs = repairs.value
   }
   loadPostProcess(): void {}
 }
@@ -246,6 +251,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
   /** Of the saved game that is being loaded: RULES_... Its block stands before the map, which is loaded by these rules. */
   m_savedRules: number = RULES_ORIGINAL
   m_savedProRules: string = ''
+  m_savedRepairs: number = 0
 
   override destroy(): void {
     // clear our snapshot block list
@@ -475,6 +481,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     this.m_isInLoadGame = true
     this.m_savedRules = RULES_ORIGINAL
     this.m_savedProRules = ''
+    this.m_savedRepairs = 0
     try {
       // load the save data
       let error = false
@@ -794,7 +801,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
       for (const blockInfo of this.m_snapshotBlockList[which]!) {
         // get block name
         blockName.value = blockInfo.blockName
-        if ((blockName.value === RULES_BLOCK_STRING && !Large.on) || (blockName.value === PRO_RULES_BLOCK_STRING && writeProRules(Pro) === '')) continue
+        if ((blockName.value === RULES_BLOCK_STRING && !Large.on) || (blockName.value === PRO_RULES_BLOCK_STRING && writeProRules(Pro) === '' && Pro.repairs === 0)) continue
         if (blockName.value === TAKE_OVER_BLOCK_STRING && !wasTakenOver()) continue
 
         //

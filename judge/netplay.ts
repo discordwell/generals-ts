@@ -13,7 +13,7 @@ import { parseArgs, promisify } from 'node:util'
 import {
   AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CRC_RECALC, G, GameLogicRandomValue, GameMessage_Type, HeadlessGameEngine,
   KEYNAME, mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, type Player, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
-  StaticGameLODLevel, Version, XferDisk,
+  StaticGameLODLevel, Version, XferDisk, REPAIRS,
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line, LineEvent } from '../src/net/line.ts'
@@ -115,7 +115,7 @@ function settings(): string {
     kind.startsWith('H') ? `H${'ABCDEFGH'[i]},0,0,TT,${i},${template},${start},${team},1` : `${kind},${i},${template},${start},${team}`)
   while (list.length < 8) list.push('X')
   // The first game knows neither a limit of superweapons nor another cash than that of its rules.
-  return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? 'R1:' : ''}${values.pro ? `P${values.pro}:` : ''};`
+  return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? 'R1:' : ''}${values.pro ? `P${values.pro}:` : ''}F${REPAIRS}:;`
 }
 
 function gameOf(settings: string): SkirmishGameInfo {

@@ -389,7 +389,7 @@ export class AIIdleState extends State {
 
   /** Just sit there. */
   override update(): StateReturnType {
-    if (this.m_inited && Pro.faultsClosed && leaveWalls(this.getMachineOwner()!)) return StateReturnType.STATE_CONTINUE
+    if (this.m_inited && Pro.repairs && leaveWalls(this.getMachineOwner()!)) return StateReturnType.STATE_CONTINUE
 
     this.doInitIdleState()
 
@@ -3939,7 +3939,7 @@ export class AIEnterState extends AIInternalMoveToState {
 
     // if it's airborne, wait for it to land
     // A closed fault: whoever has just been let out counts as in the air himself for a while and gets back in at any height.
-    if (code === StateReturnType.STATE_SUCCESS && (Pro.faultsClosed ? !areAtOneHeight(goal, obj) : goal.isAboveTerrain() && !obj.isAboveTerrain())) code = StateReturnType.STATE_CONTINUE
+    if (code === StateReturnType.STATE_SUCCESS && (Pro.repairs ? !areAtOneHeight(goal, obj) : goal.isAboveTerrain() && !obj.isAboveTerrain())) code = StateReturnType.STATE_CONTINUE
 
     if (code === StateReturnType.STATE_SUCCESS) {
       // we didn't enter.  See if we're close.

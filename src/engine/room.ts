@@ -23,7 +23,7 @@
 
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
-  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_NUMBERS, RULES_ORIGINAL, Relationship,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, RULES_ORIGINAL, Relationship,
   ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions,
 } from './all.ts'
@@ -384,7 +384,7 @@ export class LANRoom {
   OnGameJoin(): void {
     const { me } = this.m_room!
     const { m_iniCRC, m_exeCRC } = G.TheWritableGlobalData!
-    this.tellFact(me, 'program', RULES_NUMBERS.join())
+    this.tellFact(me, 'program', RULES_NUMBERS.map(number => `${number}.${REPAIRS}`).join())
     this.tellFact(me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
     leaveMultiPlayerMenu(true)
     G.TheShell!.push('Menus/LanGameOptionsMenu.wnd')

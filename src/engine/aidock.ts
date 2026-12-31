@@ -425,7 +425,7 @@ export class AIDockProcessDockState extends State {
     if (dock === null) return STATE_FAILURE
 
     // A closed fault: whoever finds no way goes as far as he can and counts as arrived, so a truck that is shut in is paid from afar.
-    if (Pro.faultsClosed && G.ThePartitionManager!.getDistanceSquared(this.getMachineOwner(), goalObject, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D) > FARTHEST_DOCKER ** 2) {
+    if (Pro.repairs && G.ThePartitionManager!.getDistanceSquared(this.getMachineOwner(), goalObject, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D) > FARTHEST_DOCKER ** 2) {
       dock.cancelDock(this.getMachineOwner())
       return STATE_FAILURE
     }
