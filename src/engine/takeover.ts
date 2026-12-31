@@ -18,6 +18,7 @@ export const MSG_HAND_BACK = 1801 as GameMessage_Type
 const STAYS = MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE, KindOfType.KINDOF_DOZER, KindOfType.KINDOF_HARVESTER, KindOfType.KINDOF_DRONE, KindOfType.KINDOF_IGNORED_IN_GUI)
 const key_pilotFindVehicle = new StaticNameKey('PilotFindVehicleUpdate')
 
+const SETTLING = 90 * LOGICFRAMES_PER_SECOND
 const Need = { NOTHING: 0, CENTER: 1, GATHERER: 2 } as const
 type Need = (typeof Need)[keyof typeof Need]
 
@@ -30,28 +31,30 @@ export class StandInPlayer extends AISkirmishPlayer {
   /** Whether the player could build before. */
   m_couldBuildUnits = true
   m_couldBuildBase = true
-  /** The clock of the scripts stands at 0 when they begin. In the second round it is put where a computer would have it that has played from the start. */
-  m_rounds = 0
+  /** Until then at the latest he only sees to his income. The clock of the scripts stands at 0 meanwhile, as when a game begins, and is put to the time of the game behind it. The first frame does not count: the scripts have not begun yet. */
+  m_settles = 0
 
   /** What he lacks to have an income. */
-  m_need: Need = Need.NOTHING
+  m_need: Need = Need.CENTER
   /** The frames in which those whom no team wants may be sent again: to help, and against the enemy. */
   m_nextHelp = 0
   m_nextStrike = 0
 
   override update(): void {
-    const isTurn = G.TheGameLogic!.getFrame() % (2 * LOGICFRAMES_PER_SECOND) === this.m_player.getPlayerIndex()
-    if (isTurn || this.m_rounds === 0) this.seeToSupplies()
-    if (this.m_rounds === 0) this.m_rounds = 1
-    else if (this.m_rounds === 1 && this.m_need !== Need.CENTER) {
-      this.m_rounds = 2
-      windClock(this)
+    const frame = G.TheGameLogic!.getFrame(), isTurn = frame % (2 * LOGICFRAMES_PER_SECOND) === this.m_player.getPlayerIndex()
+    if (isTurn && frame > this.m_settles - SETTLING && this.m_settles > 0) {
+      this.seeToSupplies()
+      if (this.m_need === Need.NOTHING || frame > this.m_settles) {
+        this.m_need = Need.NOTHING
+        this.m_settles = 0
+        windClock(this)
+      }
     }
     super.update()
     if (isTurn) this.leadRest()
   }
 
-  /** Without supplies nothing lasts. As long as he has no building for them, or nobody who brings them, that comes before all else. */
+  /** Without supplies nothing lasts. Whoever takes over where there is no building for them, or nobody who brings them, sees to that before all else. */
   private seeToSupplies(): void {
     this.m_need = Need.NOTHING
     let center: Object | null = null, gatherers = 0
@@ -238,7 +241,7 @@ export class StandInPlayer extends AISkirmishPlayer {
     xfer.xferVersion(ref(1), 1)
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildUnits'))
     xfer.xferBool(refTo(this as StandInPlayer, 'm_couldBuildBase'))
-    xfer.xferInt(refTo(this as StandInPlayer, 'm_rounds'))
+    xfer.xferInt(refTo(this as StandInPlayer, 'm_settles'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_need') as Ref<number>)
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextHelp'))
     xfer.xferInt(refTo(this as StandInPlayer, 'm_nextStrike'))
@@ -265,7 +268,8 @@ export function takeOver(player: Player, level: GameDifficulty): void {
       obj.handleThreatMap()
     }
   }
-  ai.m_nextStrike = G.TheGameLogic!.getFrame() + 60 * LOGICFRAMES_PER_SECOND
+  ai.m_nextStrike = G.TheGameLogic!.getFrame() + 90 * LOGICFRAMES_PER_SECOND
+  ai.m_settles = G.TheGameLogic!.getFrame() + SETTLING
   learnBase(ai)
   learnUnits(ai)
 }
