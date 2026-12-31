@@ -64,7 +64,7 @@ export function GadgetListBoxGetSelected(listbox: GameWindow | null, selectList:
 
 export function GadgetListBoxReset(listbox: GameWindow | null): void { return untranslated('GadgetListBoxReset') }
 
-export function GadgetListBoxSetItemData(listbox: GameWindow | null, data: void | null, row: number, column?: number): void { return untranslated('GadgetListBoxSetItemData') }
+export function GadgetListBoxSetItemData(listbox: GameWindow | null, data: unknown, row: number, column?: number): void { return untranslated('GadgetListBoxSetItemData') }
 
 export function GadgetListBoxGetItemData(listbox: GameWindow | null, row: number, column?: number): void | null { return untranslated('GadgetListBoxGetItemData') }
 

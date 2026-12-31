@@ -16,9 +16,19 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/GameState.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { GameWindow, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, Xfer, blank, untranslated } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, type Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, ref, refTo, startsWithNoCase, toLower, translate_AsciiString } from './all.ts'
+
+const SAVE_FILE_EOF = 'SG_EOF'
+const SAVE_GAME_EXTENSION = '.sav'
+const ZERO_NAME_ONLY = '00000000'
+const MAX_SAVE_FILE_NUMBER = 99999999
+
+const GAME_STATE_BLOCK_STRING = 'CHUNK_GameState' // block of save game data with game info data
+const CAMPAIGN_BLOCK_STRING = 'CHUNK_Campaign' // block of game data that has campaign info
+
+export type IterateSaveFileCallback<T> = (filename: string, userData: Ref<T>) => void
 
 export class SaveDate {
   year: number = 0
@@ -29,77 +39,950 @@ export class SaveDate {
   minute: number = 0
   second: number = 0
   milliseconds: number = 0
-  constructor() {  }
-  isNewerThan(other: SaveDate | null): boolean { return untranslated('SaveDate::isNewerThan') }
+
+  set(that: SaveDate): SaveDate {
+    this.year = that.year
+    this.month = that.month
+    this.day = that.day
+    this.dayOfWeek = that.dayOfWeek
+    this.hour = that.hour
+    this.minute = that.minute
+    this.second = that.second
+    this.milliseconds = that.milliseconds
+    return this
+  }
+
+  /** Is this date newer than the other one passed in? */
+  isNewerThan(other: SaveDate): boolean {
+    if (this.year !== other.year) return this.year > other.year
+    if (this.month !== other.month) return this.month > other.month
+    if (this.day !== other.day) return this.day > other.day
+    if (this.hour !== other.hour) return this.hour > other.hour
+    if (this.minute !== other.minute) return this.minute > other.minute
+    if (this.second !== other.second) return this.second > other.second
+    return this.milliseconds > other.milliseconds
+  }
 }
 
 export class SaveGameInfo {
+  /** map name of the "scratch pad" map extracted from save file */
   saveGameMapName: string = ''
+  /** pristine map in the map or user maps directory */
   pristineMapName: string = ''
+  /** pretty name of this level set in the editor */
   mapLabel: string = ''
-  date: SaveDate = blank(() => new SaveDate())
+  /** date of file save */
+  date: SaveDate = new SaveDate()
+  /** which campaign side we're playing */
   campaignSide: string = ''
+  /** mission number in campaign */
   missionNumber: number = 0
+  /** user description for save game file */
   description: string = ''
-  saveFileType: SaveFileType = 0 as SaveFileType
+  /** type of save file we're dealing with */
+  saveFileType: SaveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
+  /** used for mission saves */
   missionMapName: string = ''
-  constructor() {  }
-  destroy(): void { return untranslated('SaveGameInfo::~SaveGameInfo') }
+
+  destroy(): void {}
+
+  set(that: SaveGameInfo): SaveGameInfo {
+    this.saveGameMapName = that.saveGameMapName
+    this.pristineMapName = that.pristineMapName
+    this.mapLabel = that.mapLabel
+    this.date.set(that.date)
+    this.campaignSide = that.campaignSide
+    this.missionNumber = that.missionNumber
+    this.description = that.description
+    this.saveFileType = that.saveFileType
+    this.missionMapName = that.missionMapName
+    return this
+  }
 }
 
 export class AvailableGameInfo {
   filename: string = ''
-  saveGameInfo: SaveGameInfo = blank(() => new SaveGameInfo())
+  saveGameInfo: SaveGameInfo = new SaveGameInfo()
   next: AvailableGameInfo | null = null
   prev: AvailableGameInfo | null = null
 }
 
-export class GameState extends SubsystemInterface implements Snapshot {
-  m_snapshotBlockList: ((GameState_SnapshotBlock)[])[] = Array.from({ length: 3 }, () => [])
-  m_gameInfo: SaveGameInfo = blank(() => new SaveGameInfo())
-  m_snapshotPostProcessList: (Snapshot | null)[] = []
-  m_availableGames: AvailableGameInfo | null = null
-  m_isInLoadGame: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override destroy(): void { return untranslated('GameState::~GameState') }
-  override init(): void { return untranslated('GameState::init') }
-  override reset(): void { return untranslated('GameState::reset') }
-  override update(): void { return untranslated('GameState::update') }
-  saveGame(filename: string, desc: string, saveType: SaveFileType, which?: SnapshotType): SaveCode { return untranslated('GameState::saveGame') }
-  missionSave(): SaveCode { return untranslated('GameState::missionSave') }
-  loadGame(gameInfo: AvailableGameInfo): SaveCode { return untranslated('GameState::loadGame') }
-  getSaveGameInfo(): SaveGameInfo | null { return untranslated('GameState::getSaveGameInfo') }
-  addPostProcessSnapshot(snapshot: Snapshot | null): void { return untranslated('GameState::addPostProcessSnapshot') }
-  doesSaveGameExist(filename: string): boolean { return untranslated('GameState::doesSaveGameExist') }
-  populateSaveGameListbox(listbox: GameWindow | null, layoutType: SaveLoadLayoutType): void { return untranslated('GameState::populateSaveGameListbox') }
-  getSaveGameInfoFromFile(filename: string, saveGameInfo: SaveGameInfo | null): void { return untranslated('GameState::getSaveGameInfoFromFile') }
-  friend_xferSaveDataForCRC(xfer: Xfer | null, which: SnapshotType): void { return untranslated('GameState::friend_xferSaveDataForCRC') }
-  isInLoadGame(): boolean { return untranslated('GameState::isInLoadGame') }
-  setPristineMapName(name: string): void { return untranslated('GameState::setPristineMapName') }
-  getPristineMapName(): string { return untranslated('GameState::getPristineMapName') }
-  getSaveDirectory(): string { return untranslated('GameState::getSaveDirectory') }
-  getFilePathInSaveDirectory(leaf: string): string { return untranslated('GameState::getFilePathInSaveDirectory') }
-  isInSaveDirectory(path: string): boolean { return untranslated('GameState::isInSaveDirectory') }
-  realMapPathToPortableMapPath(in_: string): string { return untranslated('GameState::realMapPathToPortableMapPath') }
-  portableMapPathToRealMapPath(in_: string): string { return untranslated('GameState::portableMapPathToRealMapPath') }
-  getMapLeafName(in_: string): string { return untranslated('GameState::getMapLeafName') }
-  crc(xfer: Xfer | null): void { return untranslated('GameState::crc') }
-  xfer(xfer: Xfer | null): void { return untranslated('GameState::xfer') }
-  loadPostProcess(): void { return untranslated('GameState::loadPostProcess') }
-  findNextSaveFilename(desc: string): string { return untranslated('GameState::findNextSaveFilename') }
-  iterateSaveFiles(callback: ((...args: any[]) => any) | null, userData: void | null): void { return untranslated('GameState::iterateSaveFiles') }
-  xferSaveData(xfer: Xfer | null, which: SnapshotType): void { return untranslated('GameState::xferSaveData') }
-  gameStatePostProcessLoad(): void { return untranslated('GameState::gameStatePostProcessLoad') }
-  clearAvailableGames(): void { return untranslated('GameState::clearAvailableGames') }
-  addSnapshotBlock(blockName: string, snapshot: Snapshot | null, which: SnapshotType): void { return untranslated('GameState::addSnapshotBlock') }
-  findBlockInfoByToken(token: string, which: SnapshotType): GameState_SnapshotBlock | null { return untranslated('GameState::findBlockInfoByToken') }
-}
-
 export class GameState_SnapshotBlock {
-  snapshot: Snapshot | null = null
-  blockName: string = ''
+  /** the snapshot object that handles this block */
+  snapshot: Snapshot
+  /** the block name */
+  blockName: string
+
+  constructor(snapshot: Snapshot, blockName: string) {
+    this.snapshot = snapshot
+    this.blockName = blockName
+  }
 }
 
-export function getUnicodeTimeBuffer(timeVal: unknown): string { return untranslated('getUnicodeTimeBuffer') }
+// Windows writes date and time as the settings of the user's country say. Intl does the same.
+const UTC = (timeVal: SYSTEMTIME): number => Date.UTC(timeVal.wYear, timeVal.wMonth - 1, timeVal.wDay, timeVal.wHour, timeVal.wMinute)
 
-export function getUnicodeDateBuffer(timeVal: unknown): string { return untranslated('getUnicodeDateBuffer') }
+export function getUnicodeDateBuffer(timeVal: SYSTEMTIME): string {
+  return new Date(UTC(timeVal)).toLocaleDateString(undefined, { timeZone: 'UTC' })
+}
+
+export function getUnicodeTimeBuffer(timeVal: SYSTEMTIME): string {
+  // The narrow space that Intl puts before AM and PM is in none of the game's fonts.
+  return new Date(UTC(timeVal)).toLocaleTimeString(undefined, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).replace('\u202f', ' ')
+}
+
+/** Given the filename of a save file, find the highest filename number */
+function findHighFileNumber(filename: string, highFileNumber: Ref<number>): void {
+  // sanity
+  if (filename === '') return
+
+  // sanity check for ".sav" at the end of the filename
+  if (!endsWithNoCase(filename, SAVE_GAME_EXTENSION)) return
+
+  // strip off the extension at the end of the filename
+  const nameOnly = filename.slice(0, -SAVE_GAME_EXTENSION.length)
+
+  // convert filename (which is only numbers) to a number
+  const fileNumber = parseInt(nameOnly, 10) | 0
+
+  // 0 also stands for what is no number, unless the filename is literally "00000000.sav"
+  if (fileNumber === 0 && nameOnly !== ZERO_NAME_ONLY) return
+
+  // compare against the file number we're keeping tally of in the user data parameter
+  if (fileNumber >= highFileNumber.value) highFileNumber.value = fileNumber
+}
+
+/** Create game info and add to available list */
+function addGameToAvailableList(filename: string, listHead: Ref<AvailableGameInfo | null>): void {
+  try {
+    // get header info from this file. The C++ gives the filename alone, since the save directory is the current one.
+    const saveGameInfo = new SaveGameInfo()
+    G.TheGameState!.getSaveGameInfoFromFile(G.TheGameState!.getFilePathInSaveDirectory(filename), saveGameInfo)
+
+    // allocate new info
+    const newInfo = new AvailableGameInfo()
+
+    // assign data
+    newInfo.saveGameInfo.set(saveGameInfo)
+    newInfo.filename = filename
+
+    // attach to list
+    if (listHead.value === null) listHead.value = newInfo
+    else {
+      let curr: AvailableGameInfo | null
+      let prev: AvailableGameInfo | null = null
+
+      // insert this info so that the most recent games are always at the top of this list
+      for (curr = listHead.value; curr !== null; curr = curr.next) {
+        // save current as previous
+        prev = curr
+
+        // check to see if curr is older than the new info, if so, put new info just ahead of curr
+        if (newInfo.saveGameInfo.date.isNewerThan(curr.saveGameInfo.date)) {
+          if (curr.prev) curr.prev.next = newInfo
+          else listHead.value = newInfo
+          newInfo.prev = curr.prev
+          curr.prev = newInfo
+          newInfo.next = curr
+          break
+        }
+      }
+
+      // if not inserted, put at end
+      if (curr === null) {
+        prev!.next = newInfo
+        newInfo.prev = prev
+      }
+    }
+  } catch {
+    // Do nothing - just return.
+  }
+}
+
+/** -1 for the C++'s NULL. */
+function findLastBackslashInRangeInclusive(s: string, start: number, end: number): number {
+  while (end >= start) {
+    if (s[end] === '\\') return end
+    --end
+  }
+  return -1
+}
+
+function getMapLeafAndDirName(in_: string): string {
+  const p = findLastBackslashInRangeInclusive(in_, 0, in_.length - 1)
+  if (p !== -1) {
+    const p2 = findLastBackslashInRangeInclusive(in_, 0, p - 1)
+    if (p2 !== -1) {
+      // we have something like:
+      //  maps\foo\foo.map
+      //  c:\mydocs\c&cdata\maps\foo\foo.map
+      return in_.slice(p2 + 1)
+    }
+    // we have something like:
+    //  save\foo.map
+    return in_
+  }
+  return in_
+}
+
+/** Nobody calls it, in the C++ either. */
+export function removeExtension(in_: string): string {
+  const p = in_.lastIndexOf('.')
+  return p === -1 ? in_ : in_.slice(0, p)
+}
+
+const PORTABLE_SAVE = 'Save\\'
+const PORTABLE_MAPS = 'Maps\\'
+const PORTABLE_USER_MAPS = 'UserData\\Maps\\'
+
+export class GameState extends SubsystemInterface implements Snapshot {
+  /** list of snapshot blocks of save file data */
+  m_snapshotBlockList: GameState_SnapshotBlock[][] = Array.from({ length: SnapshotType.SNAPSHOT_MAX }, () => [])
+  /** save game info struct */
+  m_gameInfo: SaveGameInfo = new SaveGameInfo()
+  m_snapshotPostProcessList: Snapshot[] = []
+  /** list of available games we can save over or load from */
+  m_availableGames: AvailableGameInfo | null = null
+  /** Brutal hack to allow bone pos validation while loading games */
+  m_isInLoadGame: boolean = false
+
+  override destroy(): void {
+    // clear our snapshot block list
+    for (let i = 0; i < SnapshotType.SNAPSHOT_MAX; ++i) this.m_snapshotBlockList[i]!.length = 0
+
+    // make certain that the post process list is clean
+    this.m_snapshotPostProcessList.length = 0
+
+    // clear any available game
+    this.clearAvailableGames()
+
+    super.destroy()
+  }
+
+  override update(): void {}
+
+  getSaveGameInfo(): SaveGameInfo {
+    return this.m_gameInfo
+  }
+  isInLoadGame(): boolean {
+    return this.m_isInLoadGame
+  }
+  setPristineMapName(name: string): void {
+    this.m_gameInfo.pristineMapName = name
+  }
+  getPristineMapName(): string {
+    return this.m_gameInfo.pristineMapName
+  }
+
+  crc(_xfer: Xfer): void {}
+  loadPostProcess(): void {}
+
+  /** Find a snapshot block info that matches the token passed in */
+  findBlockInfoByToken(token: string, which: SnapshotType): GameState_SnapshotBlock | null {
+    // sanity
+    if (token === '') return null
+
+    // search for match our list
+    for (const blockInfo of this.m_snapshotBlockList[which]!) if (blockInfo.blockName === token) return blockInfo
+
+    // not found
+    return null
+  }
+
+  /** Init the game state subsystem */
+  override init(): void {
+    const { SNAPSHOT_SAVELOAD, SNAPSHOT_DEEPCRC_LOGICONLY } = SnapshotType
+
+    // add all the snapshot objects to our list of data blocks for save game files
+    this.addSnapshotBlock(GAME_STATE_BLOCK_STRING, G.TheGameState, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock(CAMPAIGN_BLOCK_STRING, G.TheCampaignManager, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_GameStateMap', G.TheGameStateMap, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_TerrainLogic', G.TheTerrainLogic, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_TeamFactory', G.TheTeamFactory, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_Players', G.ThePlayerList, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_GameLogic', G.TheGameLogic, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_Radar', G.TheRadar, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_ScriptEngine', G.TheScriptEngine, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_SidesList', G.TheSidesList, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_TacticalView', G.TheTacticalView, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_GameClient', G.TheGameClient, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_InGameUI', G.TheInGameUI, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_Partition', G.ThePartitionManager, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_ParticleSystem', G.TheParticleSystemManager, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_TerrainVisual', G.TheTerrainVisual, SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock('CHUNK_GhostObject', G.TheGhostObjectManager, SNAPSHOT_SAVELOAD)
+
+    // add all the snapshot objects to our list of data blocks for deep CRCs of logic
+    this.addSnapshotBlock('CHUNK_TeamFactory', G.TheTeamFactory, SNAPSHOT_DEEPCRC_LOGICONLY)
+    this.addSnapshotBlock('CHUNK_Players', G.ThePlayerList, SNAPSHOT_DEEPCRC_LOGICONLY)
+    this.addSnapshotBlock('CHUNK_GameLogic', G.TheGameLogic, SNAPSHOT_DEEPCRC_LOGICONLY)
+    this.addSnapshotBlock('CHUNK_ScriptEngine', G.TheScriptEngine, SNAPSHOT_DEEPCRC_LOGICONLY)
+    this.addSnapshotBlock('CHUNK_SidesList', G.TheSidesList, SNAPSHOT_DEEPCRC_LOGICONLY)
+    this.addSnapshotBlock('CHUNK_Partition', G.ThePartitionManager, SNAPSHOT_DEEPCRC_LOGICONLY)
+
+    this.m_isInLoadGame = false
+  }
+
+  /** Reset */
+  override reset(): void {
+    // clear the post process snapshot list
+    this.m_snapshotPostProcessList.length = 0
+
+    // clear any available game
+    this.clearAvailableGames()
+
+    this.m_isInLoadGame = false
+  }
+
+  /** Clear any available games entries */
+  clearAvailableGames(): void {
+    this.m_availableGames = null
+  }
+
+  /** Add a snapshot and block name pair to the systems used to load and save */
+  addSnapshotBlock(blockName: string, snapshot: Snapshot | null, which: SnapshotType): void {
+    // sanity
+    if (blockName === '' || snapshot === null) return
+
+    // add to the list
+    this.m_snapshotBlockList[which]!.push(new GameState_SnapshotBlock(snapshot, blockName))
+  }
+
+  /** Given the save files on disk, find the "next" filename to use when saving a game */
+  findNextSaveFilename(_desc: string): string {
+    //
+    // This method has code to support two modes of finding the next filename, one of
+    // them starts with a filename of 00000000.sav and counts up the number looking for
+    // a file that doesn't exist and therefore a filename we can use (LOWEST_NUMBER).
+    // The other method iterates all save files and returns a filename that is one larger
+    // than the largest filename number encountered (HIGHEST_NUMBER)
+    //
+    const LOWEST_NUMBER = 0
+    const HIGHEST_NUMBER = 1
+    const searchType: number = LOWEST_NUMBER
+
+    if (searchType === HIGHEST_NUMBER) {
+      // iterate all the save files in the directory and find the highest file number
+      const highFileNumber = ref(-1)
+      this.iterateSaveFiles(findHighFileNumber, highFileNumber)
+
+      // check for a filename that is too big (this is unlikely but theoretically possible)
+      if (highFileNumber.value + 1 > MAX_SAVE_FILE_NUMBER) return ''
+
+      // construct filename with a number higher than the highest one we found
+      return format('%08d%s', highFileNumber.value + 1, SAVE_GAME_EXTENSION)
+    } else if (searchType === LOWEST_NUMBER) {
+      let i = 0
+
+      while (true) {
+        // construct filename (########.sav)
+        const filename = format('%08d%s', i, SAVE_GAME_EXTENSION)
+
+        // construct full path to file given the filename
+        const fullPath = this.getFilePathInSaveDirectory(filename)
+
+        // if file does not exist we're all good
+        if (XferDisk.files.get(fullPath) === undefined) return filename
+
+        // test the text filename
+        i++
+
+        // check for at the max limit (this is highly unlikely but possible)
+        if (i > MAX_SAVE_FILE_NUMBER) return ''
+      }
+    }
+
+    // no appropriate filename could be found, return the empty string
+    return ''
+  }
+
+  /**
+   * Save the current state of the engine in a save file
+   * NOTE: filename is a *filename only*
+   */
+  saveGame(filename: string, desc: string, saveType: SaveFileType, which: SnapshotType = SnapshotType.SNAPSHOT_SAVELOAD): SaveCode {
+    // if there is no filename, this is a new file being created, find an appropriate filename
+    if (filename === '') filename = this.findNextSaveFilename(desc)
+    if (filename === '') return SaveCode.SC_NO_FILE_AVAILABLE
+
+    // make absolutely sure the save directory exists
+    G.TheFileSystem!.createDirectory(this.getSaveDirectory())
+
+    // construct path to file
+    const filepath = this.getFilePathInSaveDirectory(filename)
+
+    // save description as current description in the game state
+    this.m_gameInfo.description = desc
+
+    // open the save file
+    const xferSave = new XferSave()
+    try {
+      xferSave.open(filepath)
+    } catch {
+      // print error message to the user
+      G.TheInGameUI!.message_AsciiString('GUI:Error')
+      return SaveCode.SC_ERROR
+    }
+
+    // save our save file type
+    const gameInfo = this.getSaveGameInfo()
+    gameInfo.saveFileType = saveType
+
+    // save our mission map name if applicable
+    if (saveType === SaveFileType.SAVE_FILE_TYPE_MISSION) gameInfo.missionMapName = G.TheCampaignManager!.getCurrentMap()
+    else gameInfo.missionMapName = ''
+
+    // write the save file
+    try {
+      // save file
+      this.xferSaveData(xferSave, which)
+    } catch (e) {
+      console.error(e)
+
+      const ufilepath = translate_AsciiString(filepath)
+
+      const msg = format(G.TheGameText!.fetch('GUI:ErrorSavingGame'), ufilepath)
+
+      MessageBoxOk(G.TheGameText!.fetch('GUI:Error'), msg, null)
+
+      // close the file and get out of here
+      xferSave.close()
+      return SaveCode.SC_ERROR
+    }
+
+    // close the file
+    xferSave.close()
+
+    // print message to the user for game successfully saved
+    const msg = G.TheGameText!.fetch('GUI:GameSaveComplete')
+    G.TheInGameUI!.message(msg)
+
+    return SaveCode.SC_OK
+  }
+
+  /** A mission save */
+  missionSave(): SaveCode {
+    // get campaign
+    const campaign = G.TheCampaignManager!.getCurrentCampaign()!
+
+    // get mission #
+    const missionNumber = G.TheCampaignManager!.getCurrentMissionNumber() + 1
+
+    // format a string for the mission save description
+    const desc = format(G.TheGameText!.fetch('GUI:MissionSave'), G.TheGameText!.fetch(campaign.m_campaignNameLabel), missionNumber)
+
+    // do an automatic mission save
+    return G.TheGameState!.saveGame('', desc, SaveFileType.SAVE_FILE_TYPE_MISSION)
+  }
+
+  /** Load the save game pointed to by filename */
+  loadGame(gameInfo: AvailableGameInfo): SaveCode {
+    // sanity check for file
+    if (!this.doesSaveGameExist(gameInfo.filename)) return SaveCode.SC_FILE_NOT_FOUND
+
+    // clear game data just like loading from the debug map load screen for mission saves
+    if (gameInfo.saveGameInfo.saveFileType === SaveFileType.SAVE_FILE_TYPE_MISSION) {
+      if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+    }
+
+    //
+    // clear the save directory of any temporary "scratch pad" maps that were extracted
+    // from any previously loaded save game files
+    //
+    G.TheGameStateMap!.clearScratchPadMaps()
+
+    // construct path to file
+    const filepath = this.getFilePathInSaveDirectory(gameInfo.filename)
+
+    // open the save file
+    const xferLoad = new XferLoad()
+    xferLoad.open(filepath)
+
+    // clear out the game engine
+    G.TheGameEngine!.reset()
+
+    // lock creation of new ghost objects
+    G.TheGhostObjectManager!.saveLockGhostObjects(true)
+
+    const valueToRestore = this.m_isInLoadGame
+    this.m_isInLoadGame = true
+    try {
+      // load the save data
+      let error = false
+      try {
+        // load file
+        this.xferSaveData(xferLoad, SnapshotType.SNAPSHOT_SAVELOAD)
+      } catch (e) {
+        console.error(e)
+        error = true
+      }
+
+      // close the file
+      xferLoad.close()
+
+      // un-savelock the ghost objects
+      G.TheGhostObjectManager!.saveLockGhostObjects(false)
+
+      try {
+        // do the post-process from a save game load
+        this.gameStatePostProcessLoad()
+      } catch (e) {
+        console.error(e)
+        error = true
+      }
+
+      // check for error
+      if (error) {
+        // clear it out, again
+        if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+        G.TheGameEngine!.reset()
+
+        // print error message to the user
+        const ufilepath = translate_AsciiString(filepath)
+
+        const msg = format(G.TheGameText!.fetch('GUI:ErrorLoadingGame'), ufilepath)
+
+        MessageBoxOk(G.TheGameText!.fetch('GUI:Error'), msg, null)
+
+        return SaveCode.SC_INVALID_DATA
+      }
+
+      //
+      // when loading a mission save, we want to do as much normal loading stuff as we
+      // can cause we don't have any real save game data to load other than the
+      // game state map info and campaign manager stuff
+      //
+      if (this.getSaveGameInfo().saveFileType === SaveFileType.SAVE_FILE_TYPE_MISSION) {
+        InitRandom(0)
+
+        G.TheWritableGlobalData!.m_pendingFile = this.getSaveGameInfo().missionMapName
+        const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)!
+        msg.appendIntegerArgument(GAME_SINGLE_PLAYER)
+        msg.appendIntegerArgument(G.TheCampaignManager!.getGameDifficulty())
+        msg.appendIntegerArgument(G.TheCampaignManager!.getRankPoints())
+
+        // remove the mission save data, we've got all we need and have started the load
+        const gameInfo = this.getSaveGameInfo()
+        gameInfo.saveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
+        gameInfo.missionMapName = ''
+      }
+
+      return SaveCode.SC_OK
+    } finally {
+      this.m_isInLoadGame = valueToRestore
+    }
+  }
+
+  getSaveDirectory(): string {
+    return G.TheWritableGlobalData!.getPath_UserData() + 'Save\\'
+  }
+
+  getFilePathInSaveDirectory(leaf: string): string {
+    return this.getSaveDirectory() + leaf
+  }
+
+  isInSaveDirectory(path: string): boolean {
+    return startsWithNoCase(path, this.getSaveDirectory())
+  }
+
+  getMapLeafName(in_: string): string {
+    // without a backslash this is the whole name
+    return in_.slice(in_.lastIndexOf('\\') + 1)
+  }
+
+  realMapPathToPortableMapPath(in_: string): string {
+    let prefix: string
+    if (startsWithNoCase(in_, this.getSaveDirectory())) prefix = PORTABLE_SAVE + this.getMapLeafName(in_)
+    else if (startsWithNoCase(in_, G.TheMapCache!.getMapDir())) prefix = PORTABLE_MAPS + getMapLeafAndDirName(in_)
+    else if (startsWithNoCase(in_, G.TheMapCache!.getUserMapDir())) prefix = PORTABLE_USER_MAPS + getMapLeafAndDirName(in_)
+    // uncaught exceptions crash us. better to just use a bad path.
+    else prefix = in_
+    return toLower(prefix)
+  }
+
+  portableMapPathToRealMapPath(in_: string): string {
+    let prefix: string
+    // the save dir ends with "\\"
+    if (startsWithNoCase(in_, PORTABLE_SAVE)) prefix = this.getSaveDirectory() + this.getMapLeafName(in_)
+    // the map dirs DO NOT end with "\\", must add it
+    else if (startsWithNoCase(in_, PORTABLE_MAPS)) prefix = G.TheMapCache!.getMapDir() + '\\' + getMapLeafAndDirName(in_)
+    else if (startsWithNoCase(in_, PORTABLE_USER_MAPS)) prefix = G.TheMapCache!.getUserMapDir() + '\\' + getMapLeafAndDirName(in_)
+    // uncaught exceptions crash us. better to just use a bad path.
+    else prefix = in_
+    return toLower(prefix)
+  }
+
+  /** Does the save game file exist */
+  doesSaveGameExist(filename: string): boolean {
+    // construct full path to file
+    const filepath = this.getFilePathInSaveDirectory(filename)
+
+    // open file
+    const xfer = new XferLoad()
+    try {
+      // try to open it
+      xfer.open(filepath)
+    } catch {
+      // unable to open file, it must not be here
+      return false
+    }
+
+    // close the file, we don't want to to anything with it right now
+    xfer.close()
+
+    return true
+  }
+
+  /** Get save game info from the filename specified */
+  getSaveGameInfoFromFile(filename: string, saveGameInfo: SaveGameInfo | null): void {
+    const token = ref('')
+    let done = false
+
+    // sanity
+    if (filename === '' || saveGameInfo === null) return
+
+    // open file for partial loading
+    const xferLoad = new XferLoad()
+    xferLoad.open(filename)
+
+    //
+    // disable post processing cause we're not really doing a load of game data that
+    // needs post processing and we don't want to keep track of any snapshots we loaded
+    //
+    xferLoad.setOptions(XferOptions.XO_NO_POST_PROCESSING)
+
+    // read all data blocks in the file
+    while (!done) {
+      // read next token
+      xferLoad.xferAsciiString(token)
+
+      // check for end of file token
+      if (compareNoCase(token.value, SAVE_FILE_EOF) === 0) {
+        // we should never get here, if we did, we didn't find block of data we needed
+        done = true
+      } else {
+        // find matching token in the save file lexicon
+        const blockInfo = this.findBlockInfoByToken(token.value, SnapshotType.SNAPSHOT_SAVELOAD)
+        if (blockInfo === null) throw new Error('SC_UNKNOWN_BLOCK')
+
+        // read the data size of this block
+        const blockSize = xferLoad.beginBlock()
+
+        // is this the block of game info data
+        if (compareNoCase(token.value, GAME_STATE_BLOCK_STRING) === 0) {
+          const tempGameState = new GameState()
+          try {
+            // load data
+            xferLoad.xferSnapshot(tempGameState)
+
+            // data was found, copy game state info over
+            saveGameInfo.set(tempGameState.getSaveGameInfo())
+          } finally {
+            tempGameState.destroy()
+          }
+
+          // we're all done with this file now
+          done = true
+        } else {
+          // not a block we care about, just skip it
+          xferLoad.skip(blockSize)
+
+          // end of block
+          xferLoad.endBlock()
+        }
+      }
+    }
+
+    // close the file
+    xferLoad.close()
+  }
+
+  /** Populate the listbox passed in with a list of the save games present on the hard drive */
+  populateSaveGameListbox(listbox: GameWindow | null, layoutType: SaveLoadLayoutType): void {
+    let index: number
+
+    // sanity
+    if (listbox === null) return
+
+    // first clear all entries in the listbox
+    GadgetListBoxReset(listbox)
+
+    // setup the first entry of the listbox to be a new game when saving is allowed
+    if (layoutType !== SaveLoadLayoutType.SLLT_LOAD_ONLY) {
+      const newGameText = G.TheGameText!.fetch('GUI:NewSaveGame')
+      const newGameColor = GameMakeColor(200, 200, 255, 255)
+
+      index = GadgetListBoxAddEntryText(listbox, newGameText, newGameColor, -1)
+      GadgetListBoxSetItemData(listbox, null, index)
+    }
+
+    // clear the available games
+    this.clearAvailableGames()
+
+    // iterate all the save files in the directory and populate the listbox
+    this.iterateSaveFiles(addGameToAvailableList, refTo(this as GameState, 'm_availableGames'))
+
+    // add all games found to the list box
+    const systemTime = new SYSTEMTIME()
+    let count = 0
+    for (let info = this.m_availableGames; info; info = info.next, count++) {
+      // get save game info
+      const saveGameInfo = info.saveGameInfo
+
+      // setup a system time structure given the data we saved in the file
+      systemTime.wYear = saveGameInfo.date.year
+      systemTime.wMonth = saveGameInfo.date.month
+      systemTime.wDayOfWeek = saveGameInfo.date.dayOfWeek
+      systemTime.wDay = saveGameInfo.date.day
+      systemTime.wHour = saveGameInfo.date.hour
+      systemTime.wMinute = saveGameInfo.date.minute
+      systemTime.wSecond = saveGameInfo.date.second
+      systemTime.wMilliseconds = saveGameInfo.date.milliseconds
+
+      // setup date buffer for local region date format
+      const displayDateBuffer = getUnicodeDateBuffer(systemTime)
+
+      // setup time buffer for local region time format
+      const displayTimeBuffer = getUnicodeTimeBuffer(systemTime)
+
+      // description string
+      let displayLabel = saveGameInfo.description
+      if (displayLabel === '') {
+        const exists = ref(false)
+
+        displayLabel = G.TheGameText!.fetch(saveGameInfo.mapLabel, exists)
+        if (!exists.value) displayLabel = format('%S', saveGameInfo.mapLabel)
+      }
+
+      // pick color for text (we alternate it each game)
+      let color: number
+      if (saveGameInfo.saveFileType === SaveFileType.SAVE_FILE_TYPE_MISSION) color = GameMakeColor(200, 255, 200, 255)
+      else if (count & 0x1) color = GameMakeColor(255, 255, 255, 255)
+      else color = GameMakeColor(170, 170, 235, 255)
+
+      // add string to listbox
+      index = GadgetListBoxAddEntryText(listbox, displayLabel, color, -1, 0)
+      GadgetListBoxAddEntryText(listbox, displayTimeBuffer, color, index, 1)
+      GadgetListBoxAddEntryText(listbox, displayDateBuffer, color, index, 2)
+
+      // add this available game info in the user data pointer of that listbox item
+      GadgetListBoxSetItemData(listbox, info, index)
+    }
+
+    // select the top "new game" entry
+    GadgetListBoxSetSelected(listbox, 0)
+  }
+
+  /** Iterate the save game files. The C++ asks Windows for what is in the save directory; here the files are those that XferLoad can open, in the order of Windows. */
+  iterateSaveFiles<T>(callback: IterateSaveFileCallback<T> | null, userData: Ref<T>): void {
+    // sanity
+    if (callback === null) return
+
+    // iterate all items in the directory
+    const saveDirectory = this.getSaveDirectory()
+    const items: string[] = []
+    for (const path of XferDisk.files.keys()) if (startsWithNoCase(path, saveDirectory)) items.push(path.slice(saveDirectory.length))
+    for (const item of items.sort(compareNoCase)) {
+      // see if this is a file, and therefore a possible save file
+      if (!item.includes('\\')) {
+        // see if there is a ".sav" at end of this filename
+        if (endsWithNoCase(item, '.sav')) callback(item, userData)
+      }
+    }
+  }
+
+  /** Save game to xfer or load game using xfer */
+  friend_xferSaveDataForCRC(xfer: Xfer | null, which: SnapshotType): void {
+    const gameInfo = this.getSaveGameInfo()
+    gameInfo.description = ''
+    gameInfo.saveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
+    gameInfo.missionMapName = ''
+    gameInfo.pristineMapName = ''
+    this.xferSaveData(xfer, which)
+  }
+
+  /** Save game to xfer or load game using xfer */
+  xferSaveData(xfer: Xfer | null, which: SnapshotType): void {
+    // sanity
+    if (xfer === null) throw new Error('SC_INVALID_XFER')
+
+    // save or load all blocks
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // save all blocks
+      const blockName = ref('')
+      for (const blockInfo of this.m_snapshotBlockList[which]!) {
+        // get block name
+        blockName.value = blockInfo.blockName
+
+        //
+        // for mission save files, we only save the game state block and campaign manager
+        // because anything else is not needed.
+        //
+        if (
+          this.getSaveGameInfo().saveFileType !== SaveFileType.SAVE_FILE_TYPE_MISSION ||
+          compareNoCase(blockName.value, GAME_STATE_BLOCK_STRING) === 0 ||
+          compareNoCase(blockName.value, CAMPAIGN_BLOCK_STRING) === 0
+        ) {
+          // xfer block name
+          xfer.xferAsciiString(blockName)
+
+          // begin new data block
+          xfer.beginBlock()
+
+          // xfer block data
+          xfer.xferSnapshot(blockInfo.snapshot)
+
+          // end this block
+          xfer.endBlock()
+        }
+      }
+
+      // write an end of file token
+      const eofToken = ref(SAVE_FILE_EOF)
+      xfer.xferAsciiString(eofToken)
+    } else {
+      const token = ref('')
+      let done = false
+
+      // read all data blocks in the file
+      while (!done) {
+        // read next token
+        xfer.xferAsciiString(token)
+
+        // check for end of file token
+        if (compareNoCase(token.value, SAVE_FILE_EOF) === 0) {
+          // all done
+          done = true
+        } else {
+          // find matching token in the save file lexicon
+          const blockInfo = this.findBlockInfoByToken(token.value, which)
+          if (blockInfo === null) {
+            //
+            // block was not found, this could have been a block from an older file
+            // format where the block was removed, skip the block data and try to continue
+            //
+            const dataSize = xfer.beginBlock()
+            xfer.skip(dataSize)
+
+            // continue with while loop reading block tokens
+            continue
+          }
+
+          // read block start
+          xfer.beginBlock()
+
+          // parse this data
+          xfer.xferSnapshot(blockInfo.snapshot)
+
+          // read block end
+          xfer.endBlock()
+        }
+      }
+    }
+  }
+
+  /** Add a snapshot to the post process list for later */
+  addPostProcessSnapshot(snapshot: Snapshot | null): void {
+    // sanity
+    if (snapshot === null) return
+
+    // add to the list
+    this.m_snapshotPostProcessList.push(snapshot)
+  }
+
+  /** Post process entry point after all game data has been xferd from disk */
+  gameStatePostProcessLoad(): void {
+    // post process each snapshot that registered with us
+    for (const snapshot of this.m_snapshotPostProcessList) snapshot.loadPostProcess()
+
+    // clear the snapshot post process list as we are now done with it
+    this.m_snapshotPostProcessList.length = 0
+
+    // evil... must ensure this is updated prior to the script engine running the first time.
+    G.ThePartitionManager!.update()
+  }
+
+  /**
+   * Xfer method for the game state itself
+   * Version Info:
+   * 1: Initial version
+   * 2: Added save file type and mission map name (regular save vs automatic mission save)
+   */
+  xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 2
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // get structure for our current game info
+    const saveGameInfo = this.getSaveGameInfo()
+
+    // version 2
+    if (version.value >= 2) {
+      // file type
+      xfer.xferUser_Ref(refTo(saveGameInfo, 'saveFileType') as Ref<number>, XferType.Enum)
+
+      // mission map name
+      xfer.xferAsciiString(refTo(saveGameInfo, 'missionMapName'))
+    }
+
+    // current system time
+    const systemTime = new SYSTEMTIME()
+    GetLocalTime(systemTime)
+
+    // date and time
+    const date = saveGameInfo.date
+    date.year = systemTime.wYear
+    xfer.xferUnsignedShort(refTo(date, 'year'))
+    date.month = systemTime.wMonth
+    xfer.xferUnsignedShort(refTo(date, 'month'))
+    date.day = systemTime.wDay
+    xfer.xferUnsignedShort(refTo(date, 'day'))
+    date.dayOfWeek = systemTime.wDayOfWeek
+    xfer.xferUnsignedShort(refTo(date, 'dayOfWeek'))
+    date.hour = systemTime.wHour
+    xfer.xferUnsignedShort(refTo(date, 'hour'))
+    date.minute = systemTime.wMinute
+    xfer.xferUnsignedShort(refTo(date, 'minute'))
+    date.second = systemTime.wSecond
+    xfer.xferUnsignedShort(refTo(date, 'second'))
+    date.milliseconds = systemTime.wMilliseconds
+    xfer.xferUnsignedShort(refTo(date, 'milliseconds'))
+
+    // user description
+    xfer.xferUnicodeString(refTo(saveGameInfo, 'description'))
+
+    const exists = ref(false)
+    const dict = MapObject.getWorldDict()
+    if (dict) saveGameInfo.mapLabel = dict.getAsciiString(TheKey_mapName.key(), exists)
+
+    // if no label was found, we'll use the map name (just filename, no directory info)
+    if (!exists.value || saveGameInfo.mapLabel === '') {
+      const mapName = G.TheWritableGlobalData!.m_mapName
+      saveGameInfo.mapLabel = mapName.slice(mapName.lastIndexOf('\\') + 1)
+    }
+
+    // xfer map label
+    xfer.xferAsciiString(refTo(saveGameInfo, 'mapLabel'))
+
+    // campaign info
+    const campaign: Campaign | null = G.TheCampaignManager!.getCurrentCampaign()
+    if (campaign) {
+      // campaign side
+      saveGameInfo.campaignSide = campaign.m_name
+      xfer.xferAsciiString(refTo(saveGameInfo, 'campaignSide'))
+
+      // campaign mission number
+      saveGameInfo.missionNumber = G.TheCampaignManager!.getCurrentMissionNumber()
+      xfer.xferInt(refTo(saveGameInfo, 'missionNumber'))
+    } else {
+      // write empty campaign side
+      saveGameInfo.campaignSide = ''
+      xfer.xferAsciiString(refTo(saveGameInfo, 'campaignSide'))
+
+      // invalid mission number
+      saveGameInfo.missionNumber = CampaignManager_INVALID_MISSION_NUMBER
+      xfer.xferInt(refTo(saveGameInfo, 'missionNumber'))
+    }
+  }
+}

@@ -436,7 +436,7 @@ export abstract class Xfer {
 }
 
 /** What fopen reaches: files by their names. The page and Node put their own store here; this one forgets. */
-export const XferDisk: { files: { get(name: string): Uint8Array | undefined, set(name: string, content: Uint8Array): unknown } } = {
+export const XferDisk: { files: { get(name: string): Uint8Array | undefined, set(name: string, content: Uint8Array): unknown, keys(): Iterable<string> } } = {
   files: new Map<string, Uint8Array>(),
 }
 
