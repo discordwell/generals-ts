@@ -21,13 +21,14 @@ index 471aca2c9..8e632dd7b 100644
  
  	if (TheGameLogic != nullptr)
 diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
-index cc909edf3..1567dec18 100644
+index a8c6e25c8..363c87c14 100644
 --- a/Core/GameEngine/Source/Common/RandomValue.cpp
 +++ b/Core/GameEngine/Source/Common/RandomValue.cpp
-@@ -61,6 +61,28 @@ static UnsignedInt theGameClientSeed[6] =
+@@ -57,6 +57,29 @@ static UnsignedInt theGameClientSeed[6] =
+ };
  
  UnsignedInt TheJudgeLogicDraws = 0;
- UnsignedInt TheJudgeClientDraws = 0;
++UnsignedInt TheJudgeClientDraws = 0;
 +
 +// Who asked for the client's random numbers since the last call, one line each: how often, file and line.
 +#include <map>
@@ -50,10 +51,10 @@ index cc909edf3..1567dec18 100644
 +	theClientDrawers.clear();
 +}
 +
- // With GENERALS_JUDGE_DETAIL: who drew which number since the frame before. XferJudge writes it and makes it empty.
- std::string *TheJudgeDrawLog = getenv("GENERALS_JUDGE_DETAIL") ? new std::string : nullptr;
- static void judgeDraw( const char *file, int line, const char *kind, double lo, double hi, double value )
-@@ -117,7 +139,7 @@ void InitRandom()
+ static UnsignedInt theGameLogicSeed[6] =
+ {
+ 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
+@@ -104,7 +127,7 @@ void InitRandom()
  	seedRandom(0, theGameLogicSeed);
  	theGameLogicBaseSeed = 0;
  #else
@@ -62,7 +63,7 @@ index cc909edf3..1567dec18 100644
  
  	seedRandom(seconds, theGameAudioSeed);
  	seedRandom(seconds, theGameClientSeed);
-@@ -136,6 +158,7 @@ void InitRandom( UnsignedInt seed )
+@@ -123,6 +146,7 @@ void InitRandom( UnsignedInt seed )
  	seedRandom(seed, theGameClientSeed);
  	seedRandom(seed, theGameLogicSeed);
  	theGameLogicBaseSeed = seed;
@@ -70,24 +71,30 @@ index cc909edf3..1567dec18 100644
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(("InitRandom %08lx", seed));
-@@ -245,7 +268,7 @@ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
- 	if (delta == 0)
- 		return hi;
- 
--	const Int rval = ((Int)(++TheJudgeClientDraws, randomValue(theGameClientSeed) % delta)) + lo;
+@@ -227,11 +251,10 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
+ //
+ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
+ {
+-	if (lo >= hi)
+-		return hi;
+-
+ 	const UnsignedInt delta = hi - lo + 1;
+-	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
++	if (delta == 0)
++		return hi;
 +	const Int rval = ((Int)(countClientDraw( file, line ), randomValue(theGameClientSeed) % delta)) + lo;
- 	if (TheJudgeDrawLog)
- 		judgeDraw(file, line, "client-i32", lo, hi, rval);
  
-@@ -267,7 +290,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
+ #ifdef DEBUG_RANDOM_CLIENT
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValue = %d (%d - %d), %s line %d",
+@@ -251,7 +274,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
  		return hi;
  
  	const Real delta = hi - lo;
--	const Real rval = ((Real)(++TheJudgeClientDraws, randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
+-	const Real rval = ((Real)(randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
 +	const Real rval = ((Real)(countClientDraw( file, line ), randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
- 	if (TheJudgeDrawLog)
- 		judgeDraw(file, line, "client-f32", lo, hi, rval);
  
+ #ifdef DEBUG_RANDOM_CLIENT
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/GameMemory.cpp b/Core/GameEngine/Source/Common/System/GameMemory.cpp
 index 52b563806..09499014f 100644
 --- a/Core/GameEngine/Source/Common/System/GameMemory.cpp
@@ -187,6 +194,20 @@ index 3cea590e6..ffbd16145 100644
  
  public:
  	ICoord2D	m_tileLocationInTexture;
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DModelDraw.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DModelDraw.cpp
+index 57de99ad7..f813fb1c4 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DModelDraw.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DModelDraw.cpp
+@@ -3589,6 +3589,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
+ 			// tie in our drawable as the user data pointer in the render object
+ 			m_renderObject->Set_User_Data(draw->getDrawableInfo());
+ 
++			// generals-ts: as in Electronic Arts' file. Without it a new colour takes the mark under the object away.
++			setTerrainDecal(draw->getTerrainDecalType());
++
+ 			//We created a new render object so we need to preserve the visibility state
+ 			//of the previous render object.
+ 			if (draw->isDrawableEffectivelyHidden())
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/TileData.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/TileData.cpp
 index ebea1beeb..87d884076 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/TileData.cpp
@@ -377,10 +398,10 @@ index 23aa566e2..a2869bb16 100644
  	m_yOffset += m_ySlidePerSecond * frame_time;
  
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-index 34fcee972..6820fef54 100644
+index 21ad56fd5..ba6bae50c 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-@@ -842,11 +842,26 @@ Real W3DView::getMaxZoom(Real x, Real y) const
+@@ -839,11 +839,26 @@ Real W3DView::getMaxZoom(Real x, Real y) const
  //-------------------------------------------------------------------------------------------------
  /** set the transform matrix of m_3DCamera, based on m_pos & m_angle */
  //-------------------------------------------------------------------------------------------------
@@ -407,7 +428,7 @@ index 34fcee972..6820fef54 100644
  	Vector3 sourcePos;
  	Vector3 targetPos;
  	buildCameraPosition(sourcePos, targetPos);
-@@ -1813,7 +1828,7 @@ void W3DView::update()
+@@ -1808,7 +1823,7 @@ void W3DView::update()
  	}
  
  	// (gth) C&C3 if m_isCameraSlaved then force the camera to update each frame
@@ -416,7 +437,7 @@ index 34fcee972..6820fef54 100644
  	{
  		updateCameraTransform();
  		m_recalcCamera = false;
-@@ -2398,6 +2413,7 @@ void W3DView::setCameraHeightAboveGroundLimitsToDefault(Real heightScale)
+@@ -2393,6 +2408,7 @@ void W3DView::setCameraHeightAboveGroundLimitsToDefault(Real heightScale)
  	}
  
  	aspectRatioScale *= horPlus.heightScale;
@@ -424,7 +445,7 @@ index 34fcee972..6820fef54 100644
  
  	m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * aspectRatioScale * heightScale;
  	m_minHeightAboveGround = TheGlobalData->m_minCameraHeight * aspectRatioScale;
-@@ -4091,7 +4107,7 @@ void W3DView::updateTerrain()
+@@ -4086,7 +4102,7 @@ void W3DView::updateTerrain()
  		// GeneralsX @bugfix ClaudeCode 22/11/2026 Enlarge the draw size to cover the visible ground on
  		// wide views and high cameras. setTerrainDrawSize() bounds it by the map extent.
  		ICoord2D footprintSize;
@@ -835,13 +856,13 @@ index 000000000..faa3f927d
 +}
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
 new file mode 100644
-index 000000000..d16161ef4
+index 000000000..a28ad08b4
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,248 @@
 +// Part of the judge of generals-ts: orders for Pictures.inl that place objects, to see every one of the game in each of its states. GPL v3, like the engine it is built into.
 +//   templates                                  writes templates.txt: every template with its draw modules, their states, and which flags lead to which states by day, at night, and with snow
-+//   bare                                       takes the control bar away and gives the whole picture to the view
++//   bare                                       takes the control bar and the marks over the objects away, and gives the whole picture to the view
 +//   ahead N                                    from now on nothing is drawn while the next order is due in more than N frames, not 30
 +//   quiet                                      from now on the client's random numbers begin anew with each picture, by the frame of the game, and there are no particles: so what each object
 +//                                              shows hangs on nothing but itself
@@ -858,6 +879,8 @@ index 000000000..d16161ef4
 +#include "GameLogic/Module/BodyModule.h"
 +#include "W3DDevice/GameClient/BaseHeightMap.h"
 +#include "W3DDevice/GameClient/Module/W3DModelDraw.h"
++#include "W3DDevice/GameClient/W3DAssetManager.h"
++#include "W3DDevice/GameClient/W3DDisplay.h"
 +#include <set>
 +
 +void HideControlBar( Bool immediate );
@@ -886,10 +909,23 @@ index 000000000..d16161ef4
 +	return text.empty() ? "-" : text;
 +}
 +
-+// Lines: T NAME SCALE SHADOW GEOMETRY MAJOR MINOR HEIGHT KINDS MODULES, then of each module I MODULE STATE MODEL ANIMATIONS SUBOBJECTS, then S NIGHT SNOW FLAGS STATES: the state of each module
++// The box around a model as its file has it, with everything that it can show.
++void writeModel( FILE *out, const std::string &name )
++{
++	RenderObjClass *model = W3DDisplay::m_assetManager->Create_Render_Obj( name.c_str(), 1.0f, 0 );
++	if( model == nullptr )
++		return;
++	AABoxClass box;
++	model->Get_Obj_Space_Bounding_Box( box );
++	fprintf( out, "B %s %g %g %g %g %g %g\n", name.c_str(), box.Center.X - box.Extent.X, box.Center.Y - box.Extent.Y, box.Center.Z - box.Extent.Z, box.Center.X + box.Extent.X, box.Center.Y + box.Extent.Y, box.Center.Z + box.Extent.Z );
++	model->Release_Ref();
++}
++
++// Lines: B MODEL and the corners of the box around it. T NAME SCALE SHADOW GEOMETRY MAJOR MINOR HEIGHT KINDS MODULES, then of each module I MODULE STATE MODEL ANIMATIONS SUBOBJECTS, then S NIGHT SNOW FLAGS STATES: the state of each module
 +void writeTemplates()
 +{
 +	FILE *out = fopen( ( std::string( pictureOut() ) + "/templates.txt" ).c_str(), "w" );
++	std::set<std::string> models;
 +	for( const ThingTemplate *first = TheThingFactory->firstTemplate(); first; first = first->friend_getNextTemplate() )
 +	{
 +		const ThingTemplate *thing = static_cast<const ThingTemplate *>( first->getFinalOverride() );
@@ -916,6 +952,8 @@ index 000000000..d16161ef4
 +			{
 +				const ModelConditionInfo &info = data->m_conditionStates[ j ];
 +				std::string animations, parts;
++				if( info.m_modelName.isNotEmpty() && models.insert( info.m_modelName.str() ).second )
++					writeModel( out, info.m_modelName.str() );
 +				for( const W3DAnimationInfo &animation : info.m_animations )
 +					animations += std::string( animations.empty() ? "" : "," ) + animation.getName().str();
 +				for( const auto &part : info.m_hideShowVec )
@@ -1001,6 +1039,7 @@ index 000000000..d16161ef4
 +	if( found->isKindOf( KINDOF_PROP ) )
 +	{
 +		TheTerrainVisual->addProp( found, &place, angle );
++		TheTacticalView->forceRedraw(); // It looks which ones are to be seen only when the camera moves.
 +		return;
 +	}
 +	Object *obj = TheThingFactory->newObject( found, ThePlayerList->getLocalPlayer()->getDefaultTeam() );
@@ -1018,6 +1057,7 @@ index 000000000..d16161ef4
 +	if( isFree )
 +		return;
 +	obj->setDisabled( DISABLED_HELD );
++	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_NO_ATTACK ) );
 +	if( obj->getDrawable() != nullptr )
 +		s_held.push_back( { obj->getDrawable()->getID(), flags } );
 +}
@@ -1038,7 +1078,11 @@ index 000000000..d16161ef4
 +{
 +	std::istringstream in( rest );
 +	if( what == "templates" ) writeTemplates();
-+	else if( what == "bare" ) HideControlBar( TRUE );
++	else if( what == "bare" )
++	{
++		HideControlBar( TRUE );
++		TheGameLogic->setDrawIconUI( FALSE );
++	}
 +	else if( what == "ahead" ) in >> s_ahead;
 +	else if( what == "quiet" ) s_quiet = true;
 +	else if( what == "sky" ) setSky( in );
@@ -1050,9 +1094,13 @@ index 000000000..d16161ef4
 +
 +void objectsBeginFrame()
 +{
-+	for( const HeldThing &held : s_held )
-+		if( Drawable *draw = TheGameClient->findDrawableByID( held.draw ) )
-+			draw->replaceModelConditionFlags( held.flags );
++	for( size_t i = 0; i < s_held.size(); ++i )
++		if( Drawable *draw = TheGameClient->findDrawableByID( s_held[ i ].draw ) )
++		{
++			if( s_quiet )
++				InitRandom( static_cast<UnsignedInt>( i ) );
++			draw->replaceModelConditionFlags( s_held[ i ].flags );
++		}
 +	if( !s_quiet || !TheGameLogic->isInGame() )
 +		return;
 +	InitRandom( TheGameLogic->getFrame() );
@@ -1568,10 +1616,10 @@ index d71814bf5..fbee8183e 100644
  }
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-index 9c988c44e..6ec219136 100644
+index 4562d37fe..ee3f3bcf2 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
-@@ -1081,7 +1081,7 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
+@@ -1064,7 +1064,7 @@ void RecorderClass::handleCRCMessage(UnsignedInt newCRC, Int playerIndex, Bool f
  		if (mismatchFrame > 0 && newCRC != playbackCRC && !m_crcInfo.sawCRCMismatch())
  		{
  			// The judge of generals-ts plays recordings that were made with other rules: it says so once a checksum and goes on.
