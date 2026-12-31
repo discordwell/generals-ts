@@ -16,53 +16,220 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/SpyVisionUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: SpyVisionUpdate.cpp and SpyVisionUpdate.h.
 
-import { INI, KindOfMaskType, Module, ModuleData, MultiIniFieldParse, NameKeyType, Player, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeMaskType, UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, Xfer, blank, mixin, untranslated } from './all.ts'
+import {
+  type FieldParse, G, INI, KINDOFMASK_NONE, KindOfMaskType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Player, Relationship, StaticNameKey, type Thing,
+  UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, type Xfer, mixin, ref, refTo,
+} from './all.ts'
+
+const UINT_MAX = 0xffffffff
+
+const nk = new StaticNameKey('SpyVisionUpdate')
+
+const dataFieldParse: readonly FieldParse<SpyVisionUpdateModuleData>[] = [
+  ['NeedsUpgrade', INI.parseBool, null, 'm_needsUpgrade'],
+  ['SelfPowered', INI.parseBool, null, 'm_selfPowered'],
+  ['SelfPoweredDuration', INI.parseDurationUnsignedInt, null, 'm_selfPoweredDuration'],
+  ['SelfPoweredInterval', INI.parseDurationUnsignedInt, null, 'm_selfPoweredInterval'],
+  ['SpyOnKindof', KindOfMaskType.parseFromINI, null, 'm_spyOnKindof'],
+  [null, null, null, 0],
+]
 
 export class SpyVisionUpdateModuleData extends UpdateModuleData {
-  m_upgradeMuxData: UpgradeMuxData = blank(() => new UpgradeMuxData())
-  m_needsUpgrade: boolean = false
-  m_selfPowered: boolean = false
-  m_selfPoweredDuration: number = 0
-  m_selfPoweredInterval: number = 0
-  m_spyOnKindof: KindOfMaskType = null as unknown as KindOfMaskType
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('SpyVisionUpdateModuleData::buildFieldParse') }
+  m_upgradeMuxData = new UpgradeMuxData()
+  m_needsUpgrade = false
+  m_selfPowered = false
+  m_selfPoweredDuration = 0
+  m_selfPoweredInterval = 0
+  m_spyOnKindof = KINDOFMASK_NONE.clone()
+
+  constructor() {
+    super()
+    this.m_spyOnKindof.flip()
+  }
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+    p.add(UpgradeMuxData.getFieldParse(), 'm_upgradeMuxData')
+  }
 }
 
 export interface SpyVisionUpdate extends UpgradeMux {}
+/** Special Power will spy on the vision of all enemy players. */
 export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
-  m_deactivateFrame: number = 0
-  m_disabledUntilFrame: number = 0
-  m_currentlyActive: boolean = false
-  m_resetTimersNextUpdate: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('SpyVisionUpdate::SpyVisionUpdate') }
-  override destroy(): void { return untranslated('SpyVisionUpdate::~SpyVisionUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('SpyVisionUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('SpyVisionUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('SpyVisionUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SpyVisionUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('SpyVisionUpdate::loadPostProcess') }
-  getSpyVisionUpdateModuleData(): SpyVisionUpdateModuleData | null { return untranslated('SpyVisionUpdate::getSpyVisionUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('SpyVisionUpdate::friend_newModuleData') }
-  override getSpyVisionUpdate(): SpyVisionUpdate | null { return untranslated('SpyVisionUpdate::getSpyVisionUpdate') }
-  static override getInterfaceMask(): number { return untranslated('SpyVisionUpdate::getInterfaceMask') }
-  override onDelete(): void { return untranslated('SpyVisionUpdate::onDelete') }
-  override onCapture(oldOwner: Player | null, newOwner: Player | null): void { return untranslated('SpyVisionUpdate::onCapture') }
-  override onDisabledEdge(nowDisabled: boolean): void { return untranslated('SpyVisionUpdate::onDisabledEdge') }
-  override getUpgrade(): UpgradeModuleInterface | null { return untranslated('SpyVisionUpdate::getUpgrade') }
-  override update(): UpdateSleepTime { return untranslated('SpyVisionUpdate::update') }
-  activateSpyVision(duration: number): void { return untranslated('SpyVisionUpdate::activateSpyVision') }
-  setDisabledUntilFrame(frame: number): void { return untranslated('SpyVisionUpdate::setDisabledUntilFrame') }
-  getDisabledUntilFrame(): number { return untranslated('SpyVisionUpdate::getDisabledUntilFrame') }
-  upgradeImplementation(): void { return untranslated('SpyVisionUpdate::upgradeImplementation') }
-  getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void { return untranslated('SpyVisionUpdate::getUpgradeActivationMasks') }
-  performUpgradeFX(): void { return untranslated('SpyVisionUpdate::performUpgradeFX') }
-  processUpgradeRemoval(): void { return untranslated('SpyVisionUpdate::processUpgradeRemoval') }
-  requiresAllActivationUpgrades(): boolean { return untranslated('SpyVisionUpdate::requiresAllActivationUpgrades') }
-  isUpgradeActive(): boolean { return untranslated('SpyVisionUpdate::isUpgradeActive') }
-  isSubObjectsUpgrade(): boolean { return untranslated('SpyVisionUpdate::isSubObjectsUpgrade') }
-  doActivationWork(playerToSetFor: Player | null, setting: boolean): void { return untranslated('SpyVisionUpdate::doActivationWork') }
+  m_upgradeExecuted = false
+  m_deactivateFrame = 0
+  /** sabotaged, emp'd, etc. */
+  m_disabledUntilFrame = 0
+  m_currentlyActive = false
+  m_resetTimersNextUpdate = false
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpyVisionUpdate(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getSpyVisionUpdateModuleData(): SpyVisionUpdateModuleData { return this.getModuleData() as SpyVisionUpdateModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new SpyVisionUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, SpyVisionUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  override getSpyVisionUpdate(): SpyVisionUpdate | null { return this }
+  static override getInterfaceMask(): number { return UpdateModule.getInterfaceMask() | ModuleInterfaceType.MODULEINTERFACE_UPGRADE }
+  override getUpgrade(): UpgradeModuleInterface | null { return this }
+  getDisabledUntilFrame(): number { return this.m_disabledUntilFrame }
+
+  getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void { this.getSpyVisionUpdateModuleData().m_upgradeMuxData.getUpgradeActivationMasks(activation, conflicting) }
+  performUpgradeFX(): void { this.getSpyVisionUpdateModuleData().m_upgradeMuxData.performUpgradeFX(this.getObject()) }
+  processUpgradeRemoval(): void { this.getSpyVisionUpdateModuleData().m_upgradeMuxData.muxDataProcessUpgradeRemoval(this.getObject()) }
+  requiresAllActivationUpgrades(): boolean { return this.getSpyVisionUpdateModuleData().m_upgradeMuxData.m_requiresAllTriggers }
+  isUpgradeActive(): boolean { return this.isAlreadyUpgraded() }
+  isSubObjectsUpgrade(): boolean { return false }
+
+  activateSpyVision(duration: number): void {
+    const now = G.TheGameLogic!.getFrame()
+    if (duration === 0) this.m_deactivateFrame = UINT_MAX
+    else this.m_deactivateFrame = (now + duration) >>> 0
+
+    this.doActivationWork(this.getObject()!.getControllingPlayer(), true)
+
+    if (duration === 0) this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+    else this.setWakeFrame(this.getObject(), UPDATE_SLEEP(duration))
+  }
+
+  setDisabledUntilFrame(frame: number): void {
+    const now = G.TheGameLogic!.getFrame()
+    if (frame > now) {
+      // Turn off the spy vision now since we are disabled
+      if (this.m_currentlyActive) this.doActivationWork(this.getObject()!.getControllingPlayer(), false)
+
+      // When should we wake up?
+      this.m_disabledUntilFrame = frame
+
+      // Mark it so we can turn it on again on next update.
+      this.m_resetTimersNextUpdate = true
+
+      // Now sleep until the disabled has expired. If it's expired again when we come back due to another
+      // sabotage or something else... we'll do the same thing over again.
+      this.setWakeFrame(this.getObject(), (this.m_disabledUntilFrame - now) | 0)
+    } else {
+      // Else it is a wakeup message.  Update does the turning on.
+      this.m_disabledUntilFrame = now
+      this.m_resetTimersNextUpdate = true
+      this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
+    }
+  }
+
+  override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
+    if (this.m_currentlyActive) {
+      // If on, flick the switch real fast to get everything to update for the new owner
+      this.doActivationWork(oldOwner, false)
+      this.doActivationWork(newOwner, true)
+    }
+  }
+
+  override onDisabledEdge(nowDisabled: boolean): void {
+    if (nowDisabled) this.setDisabledUntilFrame(UINT_MAX)
+    else this.setDisabledUntilFrame(0)
+  }
+
+  override update(): UpdateSleepTime {
+    const data = this.getSpyVisionUpdateModuleData()
+    const now = G.TheGameLogic!.getFrame()
+
+    // Once disable has complete and we are waking up from it, then reset the interval so
+    // it has to wait before going on again. If it doesn't have an interval, we turn it on
+    // immediately, but only for self powered objects.
+    if (this.m_resetTimersNextUpdate) {
+      this.m_resetTimersNextUpdate = false
+
+      if (data.m_selfPowered) {
+        if (data.m_selfPoweredInterval === 0) {
+          // It's an always on self-powered special. So turn it back on now.
+          this.doActivationWork(this.getObject()!.getControllingPlayer(), true)
+          return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+        } else {
+          // Reset the interval timer via sleeping (so we have to wait a longer time before going on)
+          return UPDATE_SLEEP(data.m_selfPoweredInterval)
+        }
+      }
+    }
+
+    if (this.m_currentlyActive && this.m_deactivateFrame <= G.TheGameLogic!.getFrame()) {
+      // Turn off SpyVision.
+      this.doActivationWork(this.getObject()!.getControllingPlayer(), false)
+
+      this.m_deactivateFrame = 0
+    } else if (!this.m_currentlyActive && data.m_selfPowered) {
+      this.doActivationWork(this.getObject()!.getControllingPlayer(), true)
+      if (data.m_selfPoweredDuration === 0) this.m_deactivateFrame = UINT_MAX
+      else this.m_deactivateFrame = (now + data.m_selfPoweredDuration) >>> 0
+    }
+
+    if (data.m_selfPowered) {
+      if (this.m_currentlyActive) return UPDATE_SLEEP(data.m_selfPoweredDuration)
+      else return UPDATE_SLEEP(data.m_selfPoweredInterval)
+    }
+
+    return UpdateSleepTime.UPDATE_SLEEP_FOREVER
+  }
+
+  doActivationWork(playerToSetFor: Player | null, setting: boolean): void {
+    const data = this.getSpyVisionUpdateModuleData()
+    if (playerToSetFor === null || G.ThePlayerList === null) return
+
+    for (let i = 0; i < G.ThePlayerList.getPlayerCount(); ++i) {
+      const player = G.ThePlayerList.getNthPlayer(i)!
+      if (playerToSetFor.getRelationship(player.getDefaultTeam()) === Relationship.ENEMIES) {
+        player.setUnitsVisionSpied(setting, data.m_spyOnKindof, playerToSetFor.getPlayerIndex())
+      }
+    }
+
+    this.m_currentlyActive = setting
+  }
+
+  override onDelete(): void {
+    // If I was left on at the time of death, then turn me off.
+    if (this.m_currentlyActive) this.doActivationWork(this.getObject()!.getControllingPlayer(), false)
+  }
+
+  upgradeImplementation(): void {
+    const data = this.getSpyVisionUpdateModuleData()
+    if (data.m_needsUpgrade && !this.isAlreadyUpgraded()) {
+      this.activateSpyVision(data.m_selfPoweredDuration) // If zero, will turn on permanently.  And it does the wake up setting
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Whether the upgrade was executed is not saved, as in the original. */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 2
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer!.xferUnsignedInt(refTo(this, 'm_deactivateFrame'))
+
+    xfer!.xferBool(refTo(this, 'm_currentlyActive'))
+
+    if (version.value >= 2) {
+      xfer!.xferBool(refTo(this, 'm_resetTimersNextUpdate'))
+      xfer!.xferUnsignedInt(refTo(this, 'm_disabledUntilFrame'))
+    }
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 mixin(SpyVisionUpdate, UpgradeMux)
