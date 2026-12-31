@@ -3499,14 +3499,12 @@ export class Object extends Thing implements Snapshot {
     this.look()
   }
   handleValueMap(): void {
-    if (Large.on && !G.ThePlayerList!.hasComputer()) return // Only they ask where the threat and the money are.
     this.removeValue()
-    this.addValue()
+    if (!Large.on || G.ThePlayerList!.hasComputer()) this.addValue() // Only they ask where the threat and the money are. When one takes over in the middle of a game, takeOver adds all.
   }
   handleThreatMap(): void {
-    if (Large.on && !G.ThePlayerList!.hasComputer()) return
     this.removeThreat()
-    this.addThreat()
+    if (!Large.on || G.ThePlayerList!.hasComputer()) this.addThreat()
   }
   findModule(key: NameKeyType): Module | null {
     let m: Module | null = null

@@ -1,7 +1,7 @@
 // Ours and not translated: a computer player takes the place of somebody who has gone in the middle of a game, and hands it back. docs/multiplayer.md says what it does.
 
 import {
-  AISkirmishPlayer, BuildListInfo, CanMakeType, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, GUICommandType, KEYNAME, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_COMMANDS_PER_SET, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
+  AISkirmishPlayer, BuildListInfo, CanMakeType, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, GUICommandType, KEYNAME, KindOfType, Large, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_COMMANDS_PER_SET, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
   type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
   ScriptList, Snapshot, StaticNameKey, type TeamPrototype, type ThingTemplate, UpdateSleepTime, type Xfer, XferMode,
   TheKey_playerFaction, TheKey_playerName, TheKey_teamEnemySightedScript, TheKey_teamAllClearScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript,
@@ -191,6 +191,13 @@ export function takeOver(player: Player, level: GameDifficulty): void {
   if (player.getPlayerType() !== PlayerType.PLAYER_HUMAN || !player.isPlayerActive()) return
   if (level < GameDifficulty.DIFFICULTY_EASY || level > GameDifficulty.DIFFICULTY_HARD) level = GameDifficulty.DIFFICULTY_NORMAL
   const ai = install(player, level)
+  // In a large battle nobody has counted what lies where as long as there was no computer to ask for it.
+  if (Large.on) {
+    for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+      obj.handleValueMap()
+      obj.handleThreatMap()
+    }
+  }
   ai.m_nextStrike = G.TheGameLogic!.getFrame() + 60 * LOGICFRAMES_PER_SECOND
   learnBase(ai)
   learnUnits(ai)
