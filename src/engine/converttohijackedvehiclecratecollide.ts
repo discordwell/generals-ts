@@ -118,8 +118,8 @@ export class ConvertToHijackedVehicleCrateCollide extends CrateCollide {
     const jackerExp = obj.getExperienceTracker()
     if (targetExp && jackerExp) {
       const highestLevel = Math.max(targetExp.getVeterancyLevel(), jackerExp.getVeterancyLevel()) as VeterancyLevel
-      jackerExp.setVeterancyLevel(highestLevel, false)
-      targetExp.setVeterancyLevel(highestLevel, false)
+      jackerExp.setVeterancyLevel(highestLevel, RTS.GENERALS) // Only Generals shows it and plays the sound.
+      targetExp.setVeterancyLevel(highestLevel, RTS.GENERALS)
     }
 
     let targetCanEject = false

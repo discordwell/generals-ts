@@ -216,7 +216,7 @@ export class ActiveBody extends BodyModule {
       else return 0
     }
 
-    if (damageInfo.m_damageType === DamageType.DAMAGE_SNIPER) {
+    if (!RTS.GENERALS && damageInfo.m_damageType === DamageType.DAMAGE_SNIPER) {
       // If we're a pathfinder shooting a stinger site under construction... don't. Special case code.
       if (this.getObject()!.isKindOf(KindOfType.KINDOF_STRUCTURE) && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return 0
     }

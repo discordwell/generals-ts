@@ -127,8 +127,8 @@ const step = (value: number, steps: readonly number[]): string | number => steps
 function honorTooltip(battleHonor: number, name: string, extraValue: number): string {
   const online = battleHonor & (BATTLE_HONOR_STREAK_ONLINE | BATTLE_HONOR_DOMINATION_ONLINE) ? 'Online' : ''
   let suffix: string | number = ''
-  if (battleHonor & BATTLE_HONOR_NOT_GAINED) suffix = 'Disabled'
-  else if (name === 'Streak') suffix = step(extraValue, [1000, 500, 100, 25, 10, 3])
+  if (battleHonor & BATTLE_HONOR_NOT_GAINED) suffix = RTS.GENERALS && name === 'Streak' ? '3Disabled' : 'Disabled'
+  else if (name === 'Streak') suffix = step(extraValue, RTS.GENERALS ? [25, 10, 3] : [1000, 500, 100, 25, 10, 3])
   else if (name === 'Domination') suffix = step(extraValue, [10000, 1000, 500, 100])
 
   if (suffix === 'Disabled') return `TOOLTIP:BattleHonor${name === 'Blitz10' && !RTS.GENERALS ? 'Blitz' : name}${online}Disabled`

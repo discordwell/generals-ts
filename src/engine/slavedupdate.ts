@@ -627,7 +627,7 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
     // mark selves as not selectable
     this.getObject()!.setStatus(UNSELECTABLE)
 
-    if (slaver.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
+    if (!RTS.GENERALS && slaver.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
       const myStealth = this.getObject()!.getStealth()
       if (myStealth) {
         // once stealth is granted to this drone (or such), let its own stealthupdate govern the allowedtostealth cases

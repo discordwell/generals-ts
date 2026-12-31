@@ -20,7 +20,7 @@
 
 import {
   ContextParent, ControlBar, format, G, GadgetProgressBarSetProgress, GadgetStaticTextSetText, KindOfType, LOGICFRAMES_PER_SECOND, mixin, NAMEKEY, type Object, type OCLUpdate, REAL_TO_INT,
-  StaticNameKey, WIN_STATUS_USE_OVERLAY_STATES,
+  RTS, StaticNameKey, WIN_STATUS_USE_OVERLAY_STATES,
 } from './all.ts'
 
 const fround = Math.fround
@@ -59,7 +59,7 @@ export class ControlBar_OCLTimer {
     // set the sell button
     const win = G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY('ControlBar.wnd:OCLTimerSellButton'))!
 
-    if (!creatorObject.isKindOf(KindOfType.KINDOF_TECH_BUILDING)) {
+    if (RTS.GENERALS || !creatorObject.isKindOf(KindOfType.KINDOF_TECH_BUILDING)) {
       // Surgical bug fix.  srj is right, this is stupid.
       this.setControlCommand(win, this.findCommandButton('Command_Sell'))
       win.winSetStatus(WIN_STATUS_USE_OVERLAY_STATES)
