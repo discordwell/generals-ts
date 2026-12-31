@@ -73,7 +73,7 @@ class Seconds {
 
 export class Pace {
   /** Milliseconds. */
-  cushion: number = 20
+  cushion: number = SHORTEST
   /** By the last packet: so many frames are closed, and the relay's clock stands at `stamp` when it is time for the last of them. */
   closed: number = 0
   private stamp: number = 0

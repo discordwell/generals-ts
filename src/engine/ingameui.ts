@@ -330,7 +330,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_pendingPlaceSourceObjectID: ObjectID = ObjectID.INVALID_ID
   m_preventLeftClickDeselectionInAlternateMouseModeForOneClick: boolean = false
   m_placeIcon: (Drawable | null)[] = []
-  private readonly m_placed: Drawable[][] = []
+  private readonly m_placed: { place: Coord3D; icons: Drawable[] }[] = []
   m_placeAnchorInProgress: boolean = false
   m_placeAnchorStart: ICoord2D = new ICoord2D()
   m_placeAnchorEnd: ICoord2D = new ICoord2D()
@@ -811,7 +811,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
     // remove any build available status
     this.placeBuildAvailable(null, null)
-    while (this.m_placed.length > 0) this.placedIsBack()
+    this.dropPlaced(this.m_placed.length)
 
     // free any message resources allocated
     this.freeMessageResources()
@@ -3089,15 +3089,18 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   /** Where the player has just placed something it is seen as it was under his hand, until the order for it is back from the relay. */
   keepPlaced(place: Coord3D, angle: number): void {
     const icons = this.m_placeIcon.filter(icon => icon !== null)
-    this.m_placed.push(icons)
+    this.m_placed.push({ place: place.clone(), icons })
     this.m_placeIcon.fill(null)
     if (icons.length !== 1) return // A line of walls stands already.
     icons[0]!.setPosition(place)
     icons[0]!.setOrientation(angle)
   }
-  /** The oldest of these orders is back. */
-  placedIsBack(): void {
-    for (const icon of this.m_placed.shift() ?? []) G.TheGameClient!.destroyDrawable(icon)
+  /** An order of the player for this place is back. They come in their order, so what was placed before it is no longer waited for either. */
+  placedIsBack({ x, y }: Coord3D): void {
+    this.dropPlaced(this.m_placed.findIndex(({ place }) => fround(place.x) === x && fround(place.y) === y) + 1)
+  }
+  private dropPlaced(count: number): void {
+    for (const { icons } of this.m_placed.splice(0, count)) for (const icon of icons) G.TheGameClient!.destroyDrawable(icon)
   }
 
   /** Destroy any drawables we have in our placement icon array and set to NULL */

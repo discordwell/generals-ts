@@ -153,7 +153,7 @@ export class Game {
     this.isChanged = true
   }
   private look(player: Member, now: number): void {
-    const { seat, connection } = player
+    const { seat, connection, isWaitedFor: wasWaitedFor } = player
     const behind = this.closed - player.ran
     if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && seat.loaded < 100
     else if (seat.isLetGo) {
@@ -167,8 +167,8 @@ export class Game {
       }
     } else if (connection ? behind > BEHIND : now - player.goneAt > GONE) player.isWaitedFor = true
     else if (connection && behind <= CLOSE) player.isWaitedFor = false
-    // Whoever is missing himself does not know who else is, and what he has said may have been on its way all the time.
-    if (player.isWaitedFor && seat.without.length > 0) {
+    // Whoever is missing himself does not know who else is, and what he has said may have been on its way all the time: it comes with the first packet of his new line.
+    if ((player.isWaitedFor || wasWaitedFor) && seat.without.length > 0) {
       seat.without = []
       this.isChanged = true
     }

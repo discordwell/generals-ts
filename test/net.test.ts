@@ -790,6 +790,24 @@ test('a vote that is cast while the own line is gone does not count: when both l
   assert.ok(table.frame() > frame + 100 && table.frame(1) > frame + 100)
 })
 
+test('nor does it count when the clock stood still already for the other one, so that the voter has nothing to catch up', () => {
+  const table = new Table(2)
+  table.start()
+  const breakFor = (who: number, seconds: number): void => {
+    const { client } = table.robots[who]!
+    client['options'].connect = line(table.world, table.relay, { roundTrip: 60, loss: 0, sockets: 3, breaks: [[table.world.now, table.world.now + seconds * 1000]] })
+    client['line']!.close()
+  }
+  breakFor(1, 25)
+  table.wait(14)
+  breakFor(0, 5)
+  table.wait(0.5)
+  table.robots[0]!.client.tell({ kind: 'without', slot: 1, is: true })
+  table.wait(8)
+  const { isLetGo, isHere } = table.room().seats[1]!
+  assert.deepEqual([table.room().seats[0]!.without, isLetGo, isHere], [[], false, false])
+})
+
 test("what holds up a player's own thread is no uneven line, though what came meanwhile is heard behind more work only", () => {
   const world = new World(1)
   const relay = new Relay(world.bytes)

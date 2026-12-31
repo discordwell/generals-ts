@@ -59,9 +59,27 @@ function sayBuildingPlaced(builder: Object): void {
   G.TheAudio!.addAudioEvent(placeBuilding)
 }
 
+/** There has to be a path from the object to the point, for the basic human locomotor. The locomotor that is made here draws three random numbers. */
+function canRallyTo(obj: Object, pos: Coord3D): boolean {
+  const locomotorSet = new LocomotorSet()
+  locomotorSet.addLocomotor(G.TheLocomotorStore!.findLocomotorTemplate(NAMEKEY('BasicHumanLocomotor')))
+  return G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExist(locomotorSet, obj.getPosition(), pos)
+}
+
+function sayRallyPointNoPath(obj: Object, pos: Coord3D): void {
+  G.TheInGameUI!.message(G.TheGameText!.fetch('GUI:RallyPointNoPath'))
+
+  const rallyNotSet = (S.rallyNotSet ??= new AudioEventRTS('UnableToSetRallyPoint'))
+  rallyNotSet.setPosition(pos)
+  if (Comfort.m_repairSounds) rallyNotSet.setPlayerIndex(obj.getControllingPlayer()!.getPlayerIndex()) // Else nobody hears it.
+  G.TheAudio!.addAudioEvent(rallyNotSet)
+}
+
 /** At the click, in a game over a network: the order is on its way to the relay and back, and the player shall not wait for it to know that his click was taken. The order itself is silent for him then. */
 export function answerRallyPoint(obj: Object, pos: Coord3D): void {
   if (!G.TheNetwork) return
+  // The random numbers that this takes of the logic are given back before its next frame (Network.restoreSeed).
+  if (!canRallyTo(obj, pos)) return sayRallyPointNoPath(obj, pos)
   G.TheControlBar!.showRallyPoint(pos)
   sayRallyPointSet(obj, pos)
 }
@@ -74,19 +92,10 @@ export function answerPlacing(builder: Object | null, place: Coord3D, angle: num
 function doSetRallyPoint(obj: Object, pos: Coord3D): void {
   const isLocalPlayer = obj.isLocallyControlled()
 
-  // There has to be a path from the object to the point, for the basic human locomotor. The locomotor that is made here draws three random numbers.
-  const key = NAMEKEY('BasicHumanLocomotor')
-  const locomotorSet = new LocomotorSet()
-  locomotorSet.addLocomotor(G.TheLocomotorStore!.findLocomotorTemplate(key))
-  if (G.TheAI!.pathfinder()!.clientSafeQuickDoesPathExist(locomotorSet, obj.getPosition(), pos) === false) {
+  if (!canRallyTo(obj, pos)) {
     if (isLocalPlayer) {
-      G.TheInGameUI!.message(G.TheGameText!.fetch('GUI:RallyPointNoPath'))
-
-      const rallyNotSet = (S.rallyNotSet ??= new AudioEventRTS('UnableToSetRallyPoint'))
-      rallyNotSet.setPosition(pos)
-      if (Comfort.m_repairSounds) rallyNotSet.setPlayerIndex(obj.getControllingPlayer()!.getPlayerIndex()) // Else nobody hears it.
-      G.TheAudio!.addAudioEvent(rallyNotSet)
-      if (G.TheNetwork) G.TheControlBar!.markUIDirty() // The mark stands there already.
+      if (!G.TheNetwork) sayRallyPointNoPath(obj, pos)
+      else G.TheControlBar!.markUIDirty() // There may have been a way when he was answered, and the mark stands there.
     }
     return
   }

@@ -128,7 +128,7 @@ line and not into the logic, and `GameEngine.update` runs a frame of the logic w
   is (`Line.time`), and the pictures show what moves where it is at that time: on its way between two frames, or as far beyond the last one as it will have gone by then. So a frame may come one frame late, and nobody sees it. Somebody who comes back
   runs frames for a tenth of a second between two pictures, without their sounds. While the clock of the game stands still the windows go on. When the page is hidden or covered no pictures are wanted, and then `worker.ts` runs the frames by a clock of its own.
 - **A click is answered at once** (`GameEngine.hearPlayer`), and not when the order is back: the mark on the ground, the voice, the button, what is chosen and the pointer as in the original; a building stands as a picture where it was placed
-  until its site is there, and a rally point has its mark, line and sound (`answerPlacing` and `answerRallyPoint` of `gamelogicdispatch.ts`). Nothing moves before its order counts: it might have to go back.
+  until its site is there, and a rally point has its mark, line and sound, or is refused where no way leads (`answerPlacing` and `answerRallyPoint` of `gamelogicdispatch.ts`). Nothing moves before its order counts: it might have to go back.
 - **The recording** is the one of a skirmish, and shows the same game when it is played.
 
 ## A computer in somebody's place

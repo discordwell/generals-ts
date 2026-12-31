@@ -373,7 +373,7 @@ export class LANRoom {
   getSlow(): { slot: number; name: string; time: string; canVote: boolean }[] {
     const { slow, seats, me } = this.m_room!
     const mine = this.mySeat()
-    if (!mine || me >= SLOTS || mine.isOut) return []
+    if (!mine || me >= SLOTS || mine.isOut || this.m_isLost) return []
     return seats.filter(({ place }) => slow.includes(place) && (place !== me || this.lossBy(me) > 0)).map(({ place, name }) => ({
       slot: place, name, time: this.lossBy(place) > 0 ? this.timeOf(place) : '', canVote: place !== me && !mine.without.includes(place),
     }))

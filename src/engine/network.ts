@@ -45,6 +45,8 @@ export type NetLocalStatus = 'PREGAME' | 'INGAME' | 'LEFT'
 
 /** These are the affair of one machine. They stay on TheCommandList for its recording, and the logic of a game does nothing with them. */
 const STAYS_HERE = new Set<GameMessage_Type>([GameMessage_Type.MSG_LOGIC_CRC, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE])
+/** With these a building is placed. */
+const PLACES = new Set<GameMessage_Type>([GameMessage_Type.MSG_DOZER_CONSTRUCT, GameMessage_Type.MSG_DOZER_CONSTRUCT_LINE, GameMessage_Type.MSG_DO_SPECIAL_POWER_AT_LOCATION])
 
 export class Network extends SubsystemInterface {
   readonly m_line: Line
@@ -198,7 +200,7 @@ export class Network extends SubsystemInterface {
         this.onChange?.(entry)
       } else msg = orderFromBytes(entry.bytes)
       if (!msg) continue
-      if (entry.slot === this.m_localSlot && (msg.getType() === GameMessage_Type.MSG_DOZER_CONSTRUCT || msg.getType() === GameMessage_Type.MSG_DOZER_CONSTRUCT_LINE)) G.TheInGameUI!.placedIsBack()
+      if (entry.slot === this.m_localSlot && PLACES.has(msg.getType())) G.TheInGameUI!.placedIsBack(msg.getArgument(1).location)
       if (this.m_standing.has(entry.slot) && msg.getType() !== GameMessage_Type.MSG_SELF_DESTRUCT) continue
       msg.friend_setPlayerIndex(player.getPlayerIndex())
       G.TheCommandList!.appendMessage(msg)

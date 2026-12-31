@@ -141,6 +141,7 @@ export class PlaceEventTranslator extends GameMessageTranslator {
                   placeMsg.appendObjectIDArgument(ObjectID.INVALID_ID) //There is no object in the way.
                   placeMsg.appendIntegerArgument(commandButton.getOptions()) //Command button options.
                   placeMsg.appendObjectIDArgument(builderObj.getID()) //The source object responsible for firing the special.
+                  answerPlacing(null, world, angle)
 
                   // get out of pending placement mode, this will also clear the arrow anchor status
                   TheInGameUI.placeBuildAvailable(null, null)
