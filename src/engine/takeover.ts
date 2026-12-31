@@ -12,7 +12,7 @@ const { INVALID_ID } = ObjectID
 const T = GameMessage_Type
 
 /** Goes up with each change after which a computer plays on otherwise in somebody's place: programs with different ones come to different games, so rooms compare it (ownProgram). */
-export const STAND_IN = 2
+export const STAND_IN = 3
 
 /** Two orders that no player can give: patternOf does not know them. One integer: the GameDifficulty. */
 export const MSG_TAKE_OVER = 1800 as GameMessage_Type
@@ -142,7 +142,7 @@ export class StandInPlayer extends AISkirmishPlayer {
       const owner = obj.getControllingPlayer()
       if (obj.isEffectivelyDead()) continue
       const isFighter = obj.isAbleToAttack() && !obj.isKindOf(KindOfType.KINDOF_PROJECTILE)
-      if (isFighter && owner === enemy) against += worthOf(obj)
+      if (isFighter && owner === enemy) against += obj.isKindOf(KindOfType.KINDOF_STRUCTURE) ? 2 * worthOf(obj) : worthOf(obj) // A tower is worth twice its price to whoever has to come to it.
       if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
         if (owner === enemy) {
           if (obj.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY) && (!target || near(obj.getPosition()!, middle) < near(target.getPosition()!, middle))) target = obj
