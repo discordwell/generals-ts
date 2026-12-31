@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: GameLOD.cpp and GameLOD.h.
 //
 // What the C++'s constructors set stands beside the fields here. Left out: m_staticGameLODFieldParseTable, which the header declares and nobody defines.
-// The reference adds a level VeryHigh to the static ones and no longer lowers the textures by what findStaticLODLevel recommends. Both are only drawing, and the original's way is kept.
+// Not taken over from the reference: a static level VeryHigh, and that findStaticLODLevel no longer has a say in how far the textures are reduced.
 
 import {
   ChipsetType, compareNoCase, CPUNames, CpuType, DynamicGameLODLevel, DynamicGameLODNames, type FieldParse, File_access, format, G, INI, INILoadType, MAX_BENCH_PROFILES, MAX_LOD_PRESETS_PER_LEVEL,
@@ -449,7 +449,7 @@ export class GameLODManager {
   }
 
   getStaticGameLODLevelName(level: StaticGameLODLevel): string {
-    return StaticGameLODNames[level]!
+    return StaticGameLODNames[level as number]!
   }
 
   /**
@@ -591,7 +591,7 @@ export class GameLODManager {
   }
 
   getDynamicGameLODLevelName(level: DynamicGameLODLevel): string {
-    return DynamicGameLODNames[level]!
+    return DynamicGameLODNames[level as number]!
   }
 
   /** Given an average fps, return the optimal dynamic LOD level that matches this fps. */
