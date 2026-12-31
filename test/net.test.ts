@@ -4,7 +4,7 @@ import { line, type LineKind, type Machine, Robot, runRelay, World } from '../ju
 import { toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import type { Connection } from '../src/net/member.ts'
-import { PROTOCOL, SLOTS, TO_ALL, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
+import { GAME, PROTOCOL, SLOTS, TO_ALL, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Inflow } from '../src/net/streams.ts'
 
@@ -36,7 +36,7 @@ class Table {
     this.world.runTo(this.world.now + seconds * 1000)
   }
   start(): void {
-    for (const { client } of this.robots) client.tell({ kind: 'ready', is: true })
+    for (const { client } of this.robots) client.ready()
     this.wait(1)
     this.robots[0]!.client.tell({ kind: 'start' })
     this.wait(5)
@@ -52,16 +52,16 @@ class Table {
 test('a colour that must be the only one goes to whoever asked first, and a choice takes the ready marks back', () => {
   const table = new Table(3)
   const [host, b, c] = table.robots.map(robot => robot.client)
-  b!.tell({ kind: 'ready', is: true })
+  b!.ready()
   table.wait(1)
   assert.equal(table.room().seats[1]!.isReady, true)
-  c!.tell({ kind: 'set', place: 2, name: 'color', value: '4', as: 'sole' })
+  c!.tell({ kind: 'set', place: 2, name: 'color', value: '4' })
   table.wait(1)
-  b!.tell({ kind: 'set', place: 1, name: 'color', value: '4', as: 'sole' })
-  b!.tell({ kind: 'set', place: 2, name: 'side', value: 'mine', as: 'choice' })
+  b!.tell({ kind: 'set', place: 1, name: 'color', value: '4' })
+  b!.tell({ kind: 'set', place: 2, name: 'side', value: 'mine' })
   b!.tell({ kind: 'slot', slot: 5, becomes: 'computer' })
   host!.tell({ kind: 'slot', slot: 4, becomes: 'computer' })
-  host!.tell({ kind: 'set', place: 4, name: 'side', value: 'x', as: 'choice' })
+  host!.tell({ kind: 'set', place: 4, name: 'side', value: 'x' })
   table.wait(1)
   const { seats } = table.room()
   assert.deepEqual(seats.map(seat => [seat.kind, seat.isReady, Object.fromEntries(seat.values)]).slice(1, 6), [['player', false, {}], ['player', false, { color: '4' }], ['open', false, {}], ['computer', false, { side: 'x' }], ['open', false, {}]])
@@ -77,6 +77,91 @@ test('nobody starts before all are ready, and all begin the same game', () => {
   assert.equal(setups[0]!.seed, setups[1]!.seed)
   assert.deepEqual(setups[0]!.seats, setups[1]!.seats)
   assert.ok(table.frame() > 20)
+})
+
+test('nobody is ready for something that he has not seen', () => {
+  const table = new Table(2)
+  const [host, guest] = table.robots.map(robot => robot.client)
+  guest!.ready()
+  table.wait(1)
+  host!.tell({ kind: 'set', place: GAME, name: 'cash', value: '50000' })
+  table.wait(1)
+  assert.equal(table.room().seats[1]!.isReady, false)
+  host!.tell({ kind: 'set', place: GAME, name: 'cash', value: '5000' })
+  host!.step()
+  guest!.ready()
+  table.wait(1)
+  assert.equal(table.room().seats[1]!.isReady, false)
+  guest!.ready()
+  guest!.tell({ kind: 'set', place: 1, name: 'has', value: 'the map' })
+  table.wait(1)
+  assert.equal(table.room().seats[1]!.isReady, true)
+})
+
+test('no two players look the same, and in a game nobody takes another name', () => {
+  const table = new Table(3)
+  const names = (): string[] => table.room().seats.slice(0, 3).map(seat => seat.name)
+  const rename = (who: number, name: string): void => {
+    table.robots[who]!.client.tell({ kind: 'rename', name })
+    table.wait(1)
+  }
+  rename(0, 'Player number one')
+  rename(1, ' \u200Bplayer  \u202Enumber one,')
+  rename(2, '\u200B:;')
+  assert.deepEqual(names(), ['Player numbe', 'player nu 2', 'P2'])
+  table.start()
+  rename(1, 'P2')
+  assert.equal(names()[1], 'player nu 2')
+})
+
+test('whoever is sent away twice does not come again, but another one from his house does', () => {
+  const relay = new Relay(new World(1).bytes)
+  const host = new Stranger(relay, '', 1)
+  const [room] = roomsOf(relay)
+  const come = (player: number, address: string): Stranger => new Stranger(relay, room!.code, player, 1, address)
+  for (const player of [2, 3]) {
+    assert.equal(come(player, 'x').isClosed, false)
+    host.tell(0, { kind: 'remove', place: 1 })
+  }
+  assert.deepEqual([come(4, 'x').isClosed, come(5, 'y').isClosed, come(6, '1').isClosed], [true, false, false])
+})
+
+test('a short break is no reason to go on without somebody, but many of them are', () => {
+  const table = new Table(2)
+  table.start()
+  const against = (): void => table.robots[0]!.client.tell({ kind: 'without', slot: 1, is: true })
+  const stumble = (): boolean => {
+    table.robots[1]!.isStopped = true
+    table.robots[1]!.client['line']!.close()
+    table.wait(3)
+    against()
+    table.wait(6)
+    const { isLetGo } = table.room().seats[1]!
+    table.robots[1] = new Robot(table.world, table.page(table.tokens[1]!), {}, 0)
+    table.wait(15)
+    return isLetGo
+  }
+  const all = Array.from({ length: 10 }, stumble)
+  assert.deepEqual([all[0], all[1], all.at(-1)], [false, false, true])
+})
+
+test('a pause ends half a minute after the first one wants to go on, and a wish for one does not last', () => {
+  const table = new Table(2)
+  table.start()
+  const [a, b] = table.robots.map(robot => robot.client)
+  a!.askPause(true)
+  table.wait(40)
+  b!.askPause(true)
+  table.wait(5)
+  assert.equal(table.room().held, null)
+  a!.askPause(true)
+  table.wait(60)
+  assert.deepEqual(table.room().held, { reason: 'pause', slots: 3 })
+  b!.askPause(false)
+  table.wait(20)
+  assert.deepEqual(table.room().held, { reason: 'pause', slots: 1 })
+  table.wait(12)
+  assert.deepEqual([table.room().held, table.room().seats[0]!.asksPause], [null, false])
 })
 
 test('the clock stands still when all ask for it, and goes on when all have taken it back', () => {
@@ -122,7 +207,7 @@ test('orders during a pause, however many, are all kept and do not keep the game
 
 test('a player who goes away while the map loads does not keep the others from playing', () => {
   const table = new Table(2)
-  for (const { client } of table.robots) client.tell({ kind: 'ready', is: true })
+  for (const { client } of table.robots) client.ready()
   table.wait(1)
   table.robots[0]!.client.tell({ kind: 'start' })
   table.wait(1)
@@ -148,7 +233,9 @@ test('the others wait for a player who is gone until more than half of them go o
   table.wait(3)
   assert.deepEqual([table.frame(), table.room().held], [frame, { reason: 'gone', slots: 8 }])
   without(1)
-  table.wait(10)
+  table.wait(3)
+  assert.equal(table.frame(), frame, 'he may still come')
+  table.wait(15)
   assert.ok(table.frame() - frame > 250, `${table.frame() - frame} frames`)
   assert.equal(table.room().seats[3]!.isLetGo, true)
   table.robots[3] = new Robot(table.world, table.page(table.tokens[3]!))
@@ -168,7 +255,9 @@ test('the others can go on without a machine that is too slow, and it counts aga
   table.wait(10)
   assert.ok(table.frame() - before < 200)
   for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
-  table.wait(30)
+  table.wait(3)
+  assert.equal(table.room().seats[2]!.isLetGo, false, 'he has not cost them a minute yet')
+  table.wait(180)
   const frame = table.frame()
   table.wait(10)
   assert.ok(table.frame() - frame > 290, `${table.frame() - frame} frames`)
@@ -271,10 +360,10 @@ class Stranger {
   private readonly connection: Connection
   private readonly relay: Relay
 
-  constructor(relay: Relay, code: string, player: number, life = 1) {
+  constructor(relay: Relay, code: string, player: number, life = 1, address = `${player}`) {
     this.relay = relay
     this.connection = { most: 0x4000, repeats: 0, send() {}, close: () => void (this.isClosed = true) }
-    relay.open(this.connection, `${player}`, 0)
+    relay.open(this.connection, address, 0)
     relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '' } }), 0)
   }
   tell(now: number, ...letters: UpLetter[]): void {
@@ -346,7 +435,7 @@ test('whoever leaves his room and makes another one gets another one', () => {
 
 test('those who watch come later than the players, and cannot speak to them', () => {
   const table = new Table(2)
-  table.robots[0]!.client.tell({ kind: 'rules', rules: { wait: 4, watch: 10, out: 0 } })
+  table.robots[0]!.client.tell({ kind: 'watch', seconds: 10 })
   table.wait(1)
   table.start()
   const watcher = table.join()
@@ -359,6 +448,48 @@ test('those who watch come later than the players, and cannot speak to them', ()
   table.wait(2)
   assert.deepEqual(table.robots.map(robot => robot.events.some(event => event.includes('hill'))), [false, false, true])
   assert.equal(watcher.states[600], table.robots[0]!.states[600])
+})
+
+test('those who watch see the end of a game as late and as slowly as all of it, and then the next one', () => {
+  const table = new Table(2)
+  table.robots[0]!.client.tell({ kind: 'watch', seconds: 10 })
+  table.wait(1)
+  table.start()
+  const watcher = table.join()
+  table.wait(30)
+  const first = watcher.client.progress.ran
+  const end = table.frame()
+  for (const { client } of table.robots.slice(0, 2)) client.leave()
+  table.wait(3)
+  const ran = watcher.client.progress.ran - first
+  assert.ok(ran > 80 && ran < 100, `${ran} frames in 3 seconds`)
+  table.start()
+  table.wait(5)
+  assert.equal(watcher.client.setup!.game, 1)
+  assert.ok(watcher.client.progress.ran >= end)
+  assert.deepEqual(watcher.events.map(event => JSON.parse(event.slice(event.indexOf('{'))).kind).filter(kind => kind !== 'loads' && kind !== 'held' && kind !== 'goes on'), ['over'])
+  watcher.client.leave()
+  table.wait(20)
+  const behind = table.frame() - watcher.client.progress.ran
+  assert.deepEqual([watcher.client.setup!.game, behind >= 300 && behind < 320], [2, true])
+})
+
+test('where the host wants nobody to watch only he does', () => {
+  const table = new Table(3)
+  const [host, guest, watcher] = table.robots.map(robot => robot.client)
+  host!.tell({ kind: 'move', from: 0, to: 8 })
+  watcher!.tell({ kind: 'move', from: 2, to: 9 })
+  table.wait(1)
+  host!.tell({ kind: 'watch', seconds: null })
+  table.wait(1)
+  assert.deepEqual([host!.room!.me, host!.room!.host, watcher!.closed], [8, 8, 'removed'])
+  guest!.tell({ kind: 'move', from: 1, to: 10 })
+  guest!.ready()
+  table.wait(1)
+  host!.tell({ kind: 'start' })
+  table.wait(6)
+  assert.deepEqual([host!.room!.phase, guest!.slot, table.join().client.closed], ['playing', 1, 'full'])
+  assert.ok(host!.progress.ran > 0)
 })
 
 test('with the same token a second page takes the place of the first', () => {

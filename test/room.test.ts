@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { G, LANRoom, Money, sumOfMap } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
-import { type Room, RULES, type Seat, type UpLetter } from '../src/net/protocol.ts'
+import { type Room, type Seat, type UpLetter } from '../src/net/protocol.ts'
 
 /** What the room asks of the engine when no menu is open and no game's files are there. */
 const files = new Map<string, Uint8Array>()
@@ -31,30 +31,12 @@ beforeEach(() => {
 const player = (place: number, name: string): Seat => ({ ...emptySeat(place), kind: 'player', name, isHere: true, values: new Map([['side', '-1']]) })
 function roomOf(me: number, ...players: Seat[]): { room: LANRoom; told: UpLetter[] } {
   const seats = Array.from({ length: 8 }, (_, place) => players.find(seat => seat.place === place) ?? emptySeat(place))
-  const said: Room = { code: 'x', me, host: 0, phase: 'room', game: 0, seed: 0, held: null, slow: 0, rules: RULES, values: new Map(), seats }
+  const said: Room = { code: 'x', me, host: 0, phase: 'room', game: 0, seed: 0, held: null, slow: 0, watch: 0, changes: 0, values: new Map(), seats }
   const told: UpLetter[] = []
   const room = new LANRoom({ room: said, closed: null, setup: null, isLost: false, tell: (letter: UpLetter) => void told.push(letter), step() {}, events: () => [] } as never)
   Object.assign(room, { m_room: said })
   return { room, told }
 }
-
-test('players who come with the same name at the same time get different ones', () => {
-  const names = [1, 2].map(me => {
-    const { room, told } = roomOf(me, player(0, 'Player'), player(1, 'Player'), player(2, 'Player 2'))
-    room.OnGameOptions()
-    return told.flatMap(letter => letter.kind === 'rename' ? [letter.name] : [])
-  })
-  assert.deepEqual(names, [['Player 3'], []])
-  const { room, told } = roomOf(2, player(0, 'Player'), player(1, 'Player 2'), player(2, 'Player 2'))
-  room.OnGameOptions()
-  assert.deepEqual(told.filter(letter => letter.kind === 'rename'), [{ kind: 'rename', name: 'Player 3' }])
-})
-
-test('a name has nothing that parts the list of the slots in a recording, whoever sends it', () => {
-  const { room } = roomOf(0, player(0, 'Player'), player(1, 'a,b:c;d'))
-  room.OnGameOptions()
-  assert.equal(room.GetMyGame().getSlot(1)!.getName(), 'abcd')
-})
 
 test('who has lost or only looks on does not tell those who play what he sees', () => {
   const { room } = roomOf(0, player(0, 'A'), player(1, 'B'))

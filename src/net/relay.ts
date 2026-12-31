@@ -7,9 +7,9 @@ import { RelayRoom } from './room.ts'
 
 export const LIMITS = {
   rooms: 500,
-  /** For one address: a whole house may play behind it. */
-  roomsOfAddress: 8,
-  connectionsOfAddress: 40,
+  /** For one address: a hall full of players may be behind it. */
+  roomsOfAddress: 24,
+  connectionsOfAddress: 120,
   /** Bytes of all games together. */
   bytes: 1 << 30,
   /** Milliseconds: a connection from which nothing comes, one that does not say who it is, a room with nobody in it, any room. */
@@ -117,8 +117,8 @@ export class Relay {
     if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
     const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
-    const member = kept.room.join(connection, token, hello.life, hello.name, now)
-    if (!member) return this.close(connection, 'full', now)
+    const member = kept.room.join(connection, token, hello.life, hello.name, peer.address, now)
+    if (typeof member === 'string') return this.close(connection, member, now)
     peer.room = kept.room
     peer.member = member
     kept.usedAt = now

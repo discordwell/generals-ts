@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
-import { downPacket, MOST, PLACES, PROTOCOL, type Rules, RULES, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
+import { downPacket, MOST, PLACES, PROTOCOL, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { dice, line, type LineKind, type Machine, Robot, runRelay, World } from './lines.ts'
 
@@ -29,7 +29,8 @@ interface Player {
 interface Scene {
   name: string
   players: Player[]
-  rules?: Partial<Rules>
+  /** Seconds that those who watch are behind. */
+  watch?: number
   /** Something that happens during the game. */
   events?: [number, (scenery: Scenery) => void][]
 }
@@ -65,7 +66,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
   world.runTo(3 * SECOND)
   const host = robots[0]!.client
   const { code } = host.room!
-  host.tell({ kind: 'rules', rules: { ...RULES, ...scene.rules } })
+  if (scene.watch) host.tell({ kind: 'watch', seconds: scene.watch })
   for (const [index, { comes = 3 * SECOND }] of scene.players.entries()) if (index > 0) world.at(comes, () => come(index, code))
   world.runTo(8 * SECOND)
   for (const [index, { isWatching, comes = 0 }] of scene.players.entries()) {
@@ -74,7 +75,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
     if (isWatching) client.tell({ kind: 'move', from: client.room!.me, to: 8 + index })
   }
   world.runTo(12 * SECOND)
-  for (const { client } of robots.slice(1)) client.tell({ kind: 'ready', is: true })
+  for (const { client } of robots.slice(1)) client.ready()
   world.runTo(16 * SECOND)
   host.tell({ kind: 'start' })
   for (const [at, happens] of scene.events ?? []) world.at(at, () => happens(scenery))
@@ -116,7 +117,7 @@ const scenes: Scene[] = [
   { name: '2 players, one loads his page again after 3 minutes', players: [{ line: usual(50) }, { line: usual(50), reloads: 3 * MINUTE }] },
   { name: '3 players, one machine at half speed', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 66 } }] },
   { name: '3 players, one machine at nine tenths', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 37 } }] },
-  { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), comes: 2 * MINUTE }], rules: { watch: 60 } },
+  { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), comes: 2 * MINUTE }], watch: 60 },
 ]
 
 /** A game in which lines break off, pages are loaded again, players pause, leave and are left behind. The last minute is quiet. */
@@ -156,7 +157,7 @@ function anything(seed: number): { scene: Scene; time: number; gone: Set<number>
     const held = scenery.robots.find((_, index) => !gone.has(index))?.client.room?.held
     if (held && held.reason !== 'pause') for (let slot = 0; slot < 8; ++slot) if (held.slots >> slot & 1) all(scenery, { kind: 'without', slot, is: true })
   }])
-  return { scene: { name: `${seed}`, players, events, rules: { wait: Math.floor(from(2, 8)), watch: is(0.3) ? 10 : 0 } }, time, gone }
+  return { scene: { name: `${seed}`, players, events, watch: is(0.3) ? 10 : 0 }, time, gone }
 }
 function many(count: number, first: number): void {
   let faults = 0, frames = 0
@@ -186,8 +187,8 @@ function nonsense(world: World, game: number): UpLetter {
   const is = world.random() < 0.5
   const all: UpLetter[] = [
     { kind: 'order', bytes: world.bytes(number(200)) }, { kind: 'loaded', game: game + number(1), percent: number(100) }, { kind: 'sum', game, frame: number(20_000), sum: number(0xFFFFFFFF) }, { kind: 'chat', to: number(511), text: 'x'.repeat(number(1000)) },
-    { kind: 'rename', name }, { kind: 'set', place: number(PLACES), name, value: 'y'.repeat(number(500)), as: (['choice', 'sole', 'fact'] as const)[number(2)]! }, { kind: 'rules', rules: { wait: number(3600), watch: number(3600), out: number(3600) } },
-    { kind: 'move', from: number(31), to: number(31) }, { kind: 'slot', slot: number(7), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', place: number(31) }, { kind: 'ready', is }, { kind: 'start' }, { kind: 'leave', game },
+    { kind: 'rename', name }, { kind: 'set', place: number(PLACES), name, value: 'y'.repeat(number(500)) }, { kind: 'watch', seconds: number(3600) },
+    { kind: 'move', from: number(31), to: number(31) }, { kind: 'slot', slot: number(7), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', place: number(31) }, { kind: 'ready', is, changes: number(5) }, { kind: 'start' }, { kind: 'leave', game },
     { kind: 'pause', is }, { kind: 'without', slot: number(7), is }, { kind: 'want', name }, { kind: 'file', name, size: number(MOST.file) }, { kind: 'piece', bytes: world.bytes(number(2000)) }, { kind: 'bye' },
   ]
   return all[number(all.length - 1)]!

@@ -27,6 +27,8 @@ export class LANGameInfo extends GameInfo {
   m_LANSlot: GameSlot[] = Array.from({ length: MAX_SLOTS }, () => new GameSlot())
   /** The first slot in the C++, whose player is gone when the game is. Here another one takes over. */
   m_hostSlot = 0
+  /** The host may watch, and then he has no slot. */
+  m_amIHost = false
 
   constructor() {
     super()
@@ -35,5 +37,5 @@ export class LANGameInfo extends GameInfo {
 
   override getHostSlotNum(): number { return this.m_hostSlot }
 
-  override amIHost(): boolean { return this.m_inGame && this.getLocalSlotNum() === this.m_hostSlot }
+  override amIHost(): boolean { return this.m_inGame && this.m_amIHost }
 }

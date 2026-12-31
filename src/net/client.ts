@@ -112,6 +112,10 @@ export class Client implements Line {
   private have: number = 0
   private hasRun: number = 0
   private differsAt: number = Infinity
+  /** The last frame of the game, when it is known. */
+  private lastFrame: number = Infinity
+  /** For whom the clock stands still, as it was last told. */
+  private toldHeld: Room['held'] = null
   /** When the orders went that have not come back. */
   private orders: number[] = []
   private measured: { delay: number; at: number } = { delay: 0, at: -Infinity }
@@ -135,6 +139,10 @@ export class Client implements Line {
   /** Asks the relay for something, or tells it. What may be asked for stands in `upLetter`. The answer is the changed room. */
   tell(letter: UpLetter): void {
     this.up.store.block(toBytes(upLetter, letter))
+  }
+  /** With the room as it is known here, or no longer. */
+  ready(is = true): void {
+    if (this.room) this.tell({ kind: 'ready', is, changes: this.room.changes })
   }
   /** Has a file for those who lack it. */
   offer(name: string, bytes: Uint8Array): void {
@@ -225,8 +233,14 @@ export class Client implements Line {
   }
   ran(frame: number, sum: number | null): void {
     this.hasRun = frame
+    this.lookForEnd()
     this.owesConfirm = true
     if (sum !== null) this.tell({ kind: 'sum', game: this.game, frame, sum: sum >>> 0 })
+  }
+  private lookForEnd(): void {
+    if (this.hasRun < this.lastFrame) return
+    this.lastFrame = Infinity
+    this.happened.push({ kind: 'over' })
   }
   loaded(percent: number): void {
     this.tell({ kind: 'loaded', game: this.game, percent: Math.floor(percent) })
@@ -368,6 +382,11 @@ export class Client implements Line {
         if (letter.game !== this.game || letter.frame >= this.differsAt) return
         this.differsAt = letter.frame
         return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
+      case 'over':
+        if (letter.game !== this.game) return
+        this.lastFrame = letter.frames
+        if (this.hasRun === 0) this.setup = null // Nobody has to begin a game that is over.
+        return this.lookForEnd()
       case 'wanted':
         this.wanted = letter.name
         return this.give()
@@ -401,13 +420,16 @@ export class Client implements Line {
   private compare(room: Room): void {
     const before = this.room
     this.room = room
-    for (const { place, isHere, loaded } of room.phase === 'room' ? [] : room.seats.slice(0, SLOTS)) {
+    // Who watches may still see the end of the game before this one.
+    const isOther = room.me >= SLOTS && this.game !== 0 && this.game !== room.game
+    for (const { place, isHere, loaded } of room.phase === 'room' || isOther ? [] : room.seats.slice(0, SLOTS)) {
       const old = before?.seats[place]
       if (loaded !== (old?.loaded ?? 0)) this.happened.push({ kind: 'loads', slot: place, percent: loaded })
       if (old?.kind === 'player' && old.isHere !== isHere) this.happened.push({ kind: isHere ? 'back' : 'gone', slot: place })
     }
-    const { held } = room
-    if (held?.reason === before?.held?.reason && held?.slots === before?.held?.slots) return
+    const held = isOther ? null : room.held
+    if (held?.reason === this.toldHeld?.reason && held?.slots === this.toldHeld?.slots) return
+    this.toldHeld = held
     this.happened.push(held ? { kind: 'held', reason: held.reason, slots: room.seats.flatMap(({ place }) => place < SLOTS && held.slots >> place & 1 ? [place] : []) } : { kind: 'goes on' })
   }
   private hearFrames({ game, closed, stamp, speed, piece }: NonNullable<DownPacket['frames']>, now: number): void {
@@ -419,7 +441,7 @@ export class Client implements Line {
       this.frames.clear()
       this.setup = null
       this.have = this.hasRun = 0
-      this.differsAt = Infinity
+      this.differsAt = this.lastFrame = Infinity
       this.orders = []
     }
     this.owesConfirm = true

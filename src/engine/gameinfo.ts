@@ -30,7 +30,7 @@ import {
 const NET_CRC_INTERVAL = 100
 
 // LANAPI.h
-export const g_lanPlayerNameLength = 12
+const g_lanPlayerNameLength = 12
 const g_lanLoginNameLength = 1
 const g_lanHostNameLength = 1
 const g_lanGameNameLength = 16

@@ -73,12 +73,14 @@ export interface InRoom {
   delay: number
   /** How far the game has come here and at the relay, or a map from there: null when there is nothing to wait for. */
   behind: { have: number; all: number } | null
-  /** So many seconds late is the game for those who watch it. */
-  watch: number
+  /** So many seconds late is the game for those who watch it. Null: nobody may. */
+  watch: number | null
   isHost: boolean
   /** Whose machines hold up the game. */
   slow: { slot: number; name: string }[]
 }
+
+const OFF = 'off'
 
 function copyText(text: string): Promise<void> | void {
   if (!isPlain) return navigator.clipboard.writeText(text)
@@ -99,9 +101,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     canvas.focus()
   })
   const watch = document.createElement('select')
-  watch.append(...[0, 60, 180].map(seconds => new Option(seconds === 0 ? 'Watch live' : `Watch ${seconds / 60} min late`, String(seconds))))
+  watch.append(...[0, 60, 180].map(seconds => new Option(seconds === 0 ? 'Watch live' : `Watch ${seconds / 60} min late`, String(seconds))), new Option('Watch off', OFF))
   watch.addEventListener('change', () => {
-    link.send('watch', Number(watch.value))
+    link.send('watch', watch.value === OFF ? null : Number(watch.value))
     canvas.focus()
   })
   const distance = document.createElement('span')
@@ -123,7 +125,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     }
     now = said
     copy.hidden = distance.hidden = watch.hidden = now.code === '' || now.isPlaying
-    watch.value = String(now.watch)
+    watch.value = String(now.watch ?? OFF)
     watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`
     bar.hidden = now.behind === null

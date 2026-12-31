@@ -143,15 +143,15 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       isKnown = true
       if (isHost) {
         for (let slot = 1; slot < SLOTS; slot++) if (slot >= people) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
-        line.tell({ kind: 'set', place: GAME, name: 'map', value: mapFor(options.map, people + computers), as: 'choice' })
-        line.tell({ kind: 'set', place: GAME, name: 'cash', value: String(options.cash), as: 'choice' })
+        line.tell({ kind: 'set', place: GAME, name: 'map', value: mapFor(options.map, people + computers) })
+        line.tell({ kind: 'set', place: GAME, name: 'cash', value: String(options.cash) })
         say({ kind: 'code', code: room.code })
       } else say({ kind: 'in the room' })
     }
     if (room?.phase === 'room' && performance.now() - askedAt > 500) {
       askedAt = performance.now()
       const there = room.seats.slice(0, SLOTS).filter(({ kind }) => kind === 'player')
-      if (!isHost && room.me < SLOTS && !room.seats[room.me]!.isReady) line.tell({ kind: 'ready', is: true })
+      if (!isHost && room.me < SLOTS && !room.seats[room.me]!.isReady) line.ready()
       else if (isHost && there.length === people && there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start' })
     }
     await breathe(5)

@@ -3,7 +3,7 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { Game } from './game.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
-import { downLetter, downPacket, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, RULES, type Seat, SLOTS, TO_ALL, TO_WATCHERS, type UpLetter, upLetter, type UpPacket, type Values } from './protocol.ts'
+import { downLetter, downPacket, FACTS, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, TO_ALL, TO_WATCHERS, type UpLetter, upLetter, type UpPacket, type Values } from './protocol.ts'
 import { HEAD, type Piece } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -15,10 +15,11 @@ const FORGOTTEN = 60_000
 /** All names and values of a seat and of the game, in bytes. */
 const SEAT_VALUES = 3000
 const GAME_VALUES = 16000
-/** What a letter costs beside its bytes: more, when all others get something for it. */
-const COSTLY = 4000
+/** What a letter costs beside its bytes: more, when all others get something for it. So nobody can say more than three lines or give more than 60 orders a second for long. */
+const COSTS: { readonly [K in UpLetter['kind']]?: number } = { chat: 16_000, rename: 4000, move: 4000, slot: 4000, watch: 4000, want: 4000, order: 700 }
 const CHEAP = 100
-const COSTLY_KINDS: ReadonlySet<UpLetter['kind']> = new Set(['chat', 'rename', 'move', 'slot', 'rules', 'want'])
+/** Whoever was sent away so often does not come again. */
+const SENT_AWAY = 2
 
 /** The player's own map, on its way to those who lack it. */
 interface File {
@@ -38,7 +39,9 @@ export class RelayRoom {
   /** Those of the members, and the empty ones. */
   private readonly slots: Seat[] = Array.from({ length: SLOTS }, (_, place) => emptySeat(place))
   private host: number = 0
-  private rules = RULES
+  private watch: number | null = 0
+  private changes: number = 0
+  private readonly sentAway: { token: string; address: string }[] = []
   private readonly values: Values = new Map()
   private seed: number = 0
   private game: Game | null = null
@@ -57,19 +60,21 @@ export class RelayRoom {
   }
   /** Bytes that it keeps. */
   get size(): number {
-    return (this.game?.stream.length ?? 0) + (this.file?.have ?? 0)
+    const games = new Set([this.game, ...this.members.map(({ game }) => game)])
+    return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), this.file?.have ?? 0)
   }
 
   // Coming and going
 
-  /** Whoever has this token, or somebody new. Null when there is no place. */
-  join(connection: Connection, token: string, life: number, name: string, now: number): Member | null {
+  /** Whoever has this token, or somebody new. `address` is only compared with others. */
+  join(connection: Connection, token: string, life: number, name: string, address: string, now: number): Member | 'full' | 'removed' {
     let member = this.members.find(member => member.token === token)
     if (!member) {
+      if (this.staysAway(token, address)) return 'removed'
       const place = (this.phase === 'room' ? this.slots.find(seat => seat.kind === 'open')?.place : undefined) ?? this.watchersPlace()
-      if (place === null) return null
-      member = new Member(token, life, { ...emptySeat(place), kind: 'player', name }, now)
-      member.watch(this.stream)
+      if (place === null) return 'full'
+      member = new Member(token, life, { ...emptySeat(place), kind: 'player', name: this.nameFor(name, null) || 'Player' }, now)
+      member.watch(this.running)
       this.members.push(member)
       this.sit(member, place)
       if (this.members.length === 1) this.host = place
@@ -78,13 +83,28 @@ export class RelayRoom {
     // Of the same page an older connection may come through last. Then the page has to come once more, but it is not told to stay away.
     if (member.connection && member.life === life) member.connection.close()
     else if (member.connection) closeWith(member.connection, 'elsewhere')
+    member.address = address
     if (member.connect(connection, life)) {
-      member.watch(member.seat.isOut ? null : this.stream)
+      member.watch(member.seat.isOut ? null : this.running)
       if (this.phase !== 'room') member.seat.loaded = 0
       if (member.seat.place === this.host) this.askNewHost()
     }
     this.isChanged = true
     return member
+  }
+  /** In a house or a hall all have one address, so it says nothing when somebody else is here with it. */
+  private staysAway(token: string, address: string): boolean {
+    const isShared = this.members.some(member => member.address === address)
+    return this.sentAway.filter(other => other.token === token || (other.address === address && !isShared)).length >= SENT_AWAY
+  }
+  /** Nothing that cannot be seen, nothing that stands between the names in a recording, and no two the same. '' when nothing is left. */
+  private nameFor(wanted: string, member: Member | null): string {
+    const name = wanted.normalize('NFKC').replace(/[\p{C}\p{Z}]+/gu, ' ').replace(/[,:;]/g, '').trim()
+    const others = new Set(this.members.filter(other => other !== member).map(({ seat }) => seat.name.toLowerCase()))
+    const cut = (length: number): string => name.slice(0, length).trim()
+    let own = cut(MOST.player)
+    for (let count = 2; own !== '' && others.has(own.toLowerCase()); ++count) own = `${cut(MOST.player - 3)} ${count}`
+    return own
   }
   disconnect(member: Member, now: number): void {
     member.connection = null
@@ -92,11 +112,11 @@ export class RelayRoom {
     member.seat.isHere = false
     this.isChanged = true
   }
-  /** What a page that knows nothing needs of a running game. */
-  private get stream(): Game['stream'] | null {
-    return this.phase === 'room' ? null : this.game!.stream
+  private get running(): Game | null {
+    return this.phase === 'room' ? null : this.game
   }
   private watchersPlace(): number | null {
+    if (this.watch === null) return null
     for (let place = SLOTS; place < PLACES; ++place) if (this.isFree(place)) return place
     return null
   }
@@ -108,6 +128,10 @@ export class RelayRoom {
     if (from < SLOTS && this.slots[from] === member.seat) this.slots[from] = emptySeat(from)
     member.seat.place = place
     if (place < SLOTS) this.slots[place] = member.seat
+  }
+  private sendAway(member: Member): void {
+    if (member.connection) closeWith(member.connection, 'removed')
+    this.remove(member)
   }
   private remove(member: Member): void {
     this.game?.leave(member)
@@ -134,9 +158,9 @@ export class RelayRoom {
       if (Math.abs(ping.delay - member.seat.delay) > 10 && now - this.toldAt > 3000) this.isChanged = true
       member.seat.delay = ping.delay
     }
-    if (frames && member.frames && frames.game === this.game?.number) {
+    if (frames && member.frames && frames.game === member.game!.number) {
       member.frames.confirm(frames.confirmed, now)
-      member.ran = Math.max(member.ran, Math.min(frames.ran, this.game.closed))
+      member.ran = Math.max(member.ran, Math.min(frames.ran, member.game!.closed))
       member.isBehind(frames.behind, now)
     }
     if (letters) {
@@ -152,7 +176,7 @@ export class RelayRoom {
       if (!block) return
       const letter = fromBytes(upLetter, block)
       member.owesConfirm = true
-      member.pay(COSTLY_KINDS.has(letter.kind) ? block.length + COSTLY : letter.kind === 'piece' ? block.length / 16 + CHEAP : block.length + CHEAP)
+      member.pay((letter.kind === 'piece' ? block.length / 16 : block.length) + (COSTS[letter.kind] ?? CHEAP))
       this.hear(member, letter, now)
     }
   }
@@ -173,12 +197,12 @@ export class RelayRoom {
         seat.loaded = letter.percent
         break
       case 'leave':
-        if (letter.game !== game?.number) return
+        if (letter.game !== member.game?.number) return
         if (isPlaying) game.leave(member)
-        else member.watch(null)
+        else member.watch(member.game === game ? null : this.running)
         break
       case 'pause':
-        if (phase === 'playing' && isPlaying) seat.asksPause = letter.is
+        if (isPlaying) game.askPause(member, letter.is, now)
         break
       case 'without':
         if (phase !== 'room' && isPlaying) seat.without = letter.is ? seat.without | 1 << letter.slot : seat.without & ~(1 << letter.slot)
@@ -193,15 +217,17 @@ export class RelayRoom {
         return
       }
       case 'rename':
-        seat.name = letter.name
+        // In a game nobody becomes somebody else.
+        if (phase === 'room') seat.name = this.nameFor(letter.name, member) || seat.name
         break
       case 'ready':
-        if (phase === 'room') seat.isReady = letter.is
+        if (phase === 'room' && letter.changes === this.changes) seat.isReady = letter.is
         break
       case 'set': return this.set(member, letter)
-      case 'rules':
+      case 'watch':
         if (!isHost || phase !== 'room') return
-        this.rules = { ...letter.rules, wait: Math.max(2, letter.rules.wait) }
+        this.watch = letter.seconds
+        if (this.watch === null) for (const other of this.members) if (other !== member && other.seat.place >= SLOTS) this.sendAway(other)
         return this.changeSetup()
       case 'move': return this.move(member, letter.from, letter.to)
       case 'slot':
@@ -211,8 +237,8 @@ export class RelayRoom {
       case 'remove': {
         const other = this.members.find(({ seat }) => seat.place === letter.place)
         if (!isHost || phase !== 'room' || !other || other === member) return
-        if (other.connection) closeWith(other.connection, 'removed')
-        return this.remove(other)
+        this.sentAway.push({ token: other.token, address: other.address })
+        return this.sendAway(other)
       }
       case 'start':
         if (isHost && phase === 'room') this.start(member)
@@ -243,23 +269,23 @@ export class RelayRoom {
     }
     this.isChanged = true
   }
-  private set(member: Member, { place, name, value, as }: Extract<UpLetter, { kind: 'set' }>): void {
+  private set(member: Member, { place, name, value }: Extract<UpLetter, { kind: 'set' }>): void {
     if (this.phase !== 'room') return
     const isHost = member.seat.place === this.host
     const seat = place === member.seat.place ? member.seat : this.slots[place]
     if (place === GAME ? !isHost : seat !== member.seat && !(isHost && seat?.kind === 'computer')) return
-    if (as === 'sole' && this.slots.some(other => other !== seat && other.values.get(name) === value)) return
+    if (SOLE.has(name) && value !== '' && this.slots.some(other => other !== seat && other.values.get(name) === value)) return
     const values = place === GAME ? this.values : seat!.values
     if (values.get(name) === value) return
     const size = [...values].reduce((sum, [other, value]) => other === name ? sum : sum + (other.length + value.length) * 3, (name.length + value.length) * 3)
     if (size > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
     values.set(name, value)
-    if (as === 'fact') this.isChanged = true
+    if (FACTS.has(name)) this.isChanged = true
     else this.changeSetup()
   }
   private move(member: Member, from: number, to: number): void {
-    if (this.phase !== 'room' || !this.isFree(to)) return
     const isHost = member.seat.place === this.host
+    if (this.phase !== 'room' || !this.isFree(to) || (to >= SLOTS && this.watch === null && !isHost)) return
     if (from === member.seat.place) {
       this.sit(member, to)
       if (isHost) this.host = to
@@ -273,6 +299,7 @@ export class RelayRoom {
   }
   /** The players have to look again whether they are ready. */
   private changeSetup(): void {
+    ++this.changes
     if (this.phase === 'room') for (const { seat } of this.members) seat.isReady = false
     this.isChanged = true
   }
@@ -284,7 +311,8 @@ export class RelayRoom {
     this.file = null
     for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, isLetGo: false, asksPause: false, without: 0 })
     this.game = new Game({ ...this.view(0), phase: 'loading', game: (this.game?.number ?? 0) + 1 }, players)
-    for (const member of this.members) member.watch(this.game.stream)
+    // Who still watches the end of the game before comes to this one when he has seen it.
+    for (const member of this.members) if (member.seat.place < SLOTS || !member.game || !member.connection || member.ran === 0) member.watch(this.game)
     this.isChanged = true
   }
 
@@ -292,8 +320,8 @@ export class RelayRoom {
 
   private view(me: number): Room {
     const watchers = this.members.map(({ seat }) => seat).filter(({ place }) => place >= SLOTS)
-    const { code, host, phase, seed, rules, values, game } = this
-    return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, slow: game?.slow ?? 0, rules, values, seats: [...this.slots, ...watchers] }
+    const { code, host, phase, seed, watch, changes, values, game } = this
+    return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, slow: game?.slow ?? 0, watch, changes, values, seats: [...this.slots, ...watchers] }
   }
   private askFor(name: string): void {
     const host = this.members.find(({ seat }) => seat.place === this.host)
@@ -345,6 +373,14 @@ export class RelayRoom {
       if (this.phase === 'room') this.changeSetup()
     }
     for (const member of this.members) {
+      const { game } = member
+      if (member.seat.place < SLOTS || game?.phase !== 'over' || member.isToldOver) continue
+      if (game.shown.at !== now) game.showRest(now)
+      if (game.shown.frames < game.closed) continue
+      member.isToldOver = true
+      member.tell({ kind: 'over', game: game.number, frames: game.closed })
+    }
+    for (const member of this.members) {
       if (!member.connection && now - member.goneAt > FORGOTTEN && !(this.phase !== 'room' && game!.players.includes(member))) this.remove(member)
     }
   }
@@ -365,10 +401,10 @@ export class RelayRoom {
     }
   }
   private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): { game: number; closed: number; stamp: number; speed: number; piece: Piece } | null {
-    const { game } = this
+    const { game } = member
     if (!game || !member.frames || member.seat.isOut) return null
-    const { frames, end } = member.seat.place < SLOTS ? { frames: game.closed, end: game.stream.length } : game.shown
+    const { frames, end, at } = member.seat.place < SLOTS ? { frames: game.closed, end: game.stream.length, at: game.closedAt } : game.shown
     const piece = member.frames.next(now, room, repeats, isFirst, end)
-    return piece && { game: game.number, closed: frames, stamp: Math.floor(game.closedAt) % 0x100000000, speed: Math.round(game.speed), piece }
+    return piece && { game: game.number, closed: frames, stamp: Math.floor(at) % 0x100000000, speed: Math.round(game.speed), piece }
   }
 }

@@ -23,6 +23,8 @@ export type LineEvent =
   | { kind: 'loads'; slot: number; percent: number }
   /** In this frame the players' states are no longer the same. */
   | { kind: 'differs'; frame: number; sums: { slot: number; sum: number }[] }
+  /** To somebody who watches: all have left, and this was the last frame. */
+  | { kind: 'over' }
   | { kind: 'closed'; reason: string }
 
 /**

@@ -23,13 +23,13 @@
 
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
-  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, RGBColor, RTS, RULES_COUNT, RULES_ORIGINAL,
-  ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, destroyLanMapSelectLayout, format, g_lanPlayerNameLength, lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame,
-  startsWithNoCase, strtoul, sumOfMap, trim, updateGameOptions,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_ORIGINAL,
+  ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, ref, startNetworkGame,
+  startsWithNoCase, strtoul, sumOfMap, updateGameOptions,
 } from './all.ts'
 import type { LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { GAME, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
+import { GAME, PLACES, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -56,11 +56,6 @@ function numberOf(text: string | undefined, least: number, end: number): number 
   return value >= least && value < end ? value : -1
 }
 
-/** The list of the slots in a recording has , : and ; between its parts, so the original's lobby allows none of them in a name. */
-function nameOf(text: string): string {
-  return trim(text.replace(/[,:;\p{Cc}]/gu, '')).slice(0, g_lanPlayerNameLength) || G.TheGameText!.fetch('GUI:Player')
-}
-
 export const LANRoomFile = {
   /** Makes a room, or goes into the one with that code. Null where there is no relay. */
   enter: null as ((code: string, name: string) => Lobby) | null,
@@ -84,7 +79,7 @@ export function sayWhyClosed(): void {
 export function enterRoom(code: string): void {
   if (!LANRoomFile.enter) return
   G.TheLAN?.destroy()
-  G.TheLAN = new LANRoom(LANRoomFile.enter(code, nameOf(new LANPreferences().getUserName())))
+  G.TheLAN = new LANRoom(LANRoomFile.enter(code, new LANPreferences().getUserName()))
 }
 
 /** What the room says of all players and of the game that they agree on. */
@@ -129,7 +124,7 @@ export class LANRoom {
 
   GetMyGame(): LANGameInfo { return this.m_currentGame }
   AmIHost(): boolean { return this.m_currentGame.amIHost() }
-  GetMyName(): string { return this.m_room ? nameOf(this.mySeat()?.name ?? '') : '' }
+  GetMyName(): string { return this.m_room ? this.mySeat()?.name ?? '' : '' }
 
   /** Each round of the engine, as LANAPI in the original. */
   update(): void {
@@ -152,11 +147,13 @@ export class LANRoom {
     if (this.m_currentGame.isGameInProgress()) this.OnGameState(old)
     else if (old !== room || this.m_isStale) this.OnGameOptions(old)
     this.m_isStale = false
+    if (old !== room) this.sayWhoWatches(old)
     this.lookAtLine()
     this.moveMap()
     const { setup } = this.m_lobby
-    if (room.phase !== 'room' && setup?.game === room.game && room.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap) {
-      this.m_begun = room.game
+    // Who watches with a delay may come to a game when it is over for those who have played it.
+    if (setup && (room.me >= SLOTS || (room.phase !== 'room' && setup.game === room.game)) && setup.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap) {
+      this.m_begun = setup.game
       this.OnGameStart(setup)
     }
 
@@ -166,6 +163,12 @@ export class LANRoom {
       this.ResetGameStartTimer()
       this.RequestGameStart()
     }
+  }
+
+  /** Those who play shall know it. */
+  private sayWhoWatches(old: Room | null): void {
+    const before = new Set(old?.seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name))
+    for (const { place, name } of this.m_room!.seats) if (place >= SLOTS && place !== this.m_room!.me && !before.has(name)) this.say(`${name}: ${G.TheGameText!.fetch('GUI:Observer')}`)
   }
 
   private lookAtLine(): void {
@@ -204,13 +207,13 @@ export class LANRoom {
   // What the menus ask for.
 
   /** The side or the team in a slot. The relay takes the ready marks back. */
-  RequestChoice(slot: number, name: 'side' | 'team', value: number): void { this.m_lobby.tell({ kind: 'set', place: slot, name, value: String(value), as: 'choice' }) }
+  RequestChoice(slot: number, name: 'side' | 'team', value: number): void { this.m_lobby.tell({ kind: 'set', place: slot, name, value: String(value) }) }
   /** A colour or a place on the map: only one may have it. */
-  RequestSole(slot: number, name: 'color' | 'start', value: number): void { this.m_lobby.tell({ kind: 'set', place: slot, name, value: value < 0 ? '' : String(value), as: value < 0 ? 'choice' : 'sole' }) }
+  RequestSole(slot: number, name: 'color' | 'start', value: number): void { this.m_lobby.tell({ kind: 'set', place: slot, name, value: value < 0 ? '' : String(value) }) }
 
   private tellFact(place: number, name: string, value: string): void {
     const values = place === GAME ? this.m_room!.values : this.m_room!.seats.find(seat => seat.place === place)?.values
-    if (values?.get(name) !== value) this.m_lobby.tell({ kind: 'set', place, name, value, as: 'fact' })
+    if (values?.get(name) !== value) this.m_lobby.tell({ kind: 'set', place, name, value })
   }
 
   RequestSlotState(slot: number, state: SlotState): void {
@@ -218,28 +221,27 @@ export class LANRoom {
     const level = Object.keys(levels).find(name => levels[name] === state)
     // Another level leaves a computer its side, color, team and place.
     if (!level || this.m_room!.seats[slot]!.kind !== 'computer') this.m_lobby.tell({ kind: 'slot', slot, becomes: level ? 'computer' : state === SlotState.SLOT_OPEN ? 'open' : 'closed' })
-    if (level) this.m_lobby.tell({ kind: 'set', place: slot, name: 'level', value: level, as: 'choice' })
+    if (level) this.m_lobby.tell({ kind: 'set', place: slot, name: 'level', value: level })
   }
 
   /** What stands in the game itself, by the host. */
   RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapCRC' | 'mapSize' | 'rules', value: string | number): void {
-    if (this.m_room!.values.get(name) !== String(value)) this.m_lobby.tell({ kind: 'set', place: GAME, name, value: String(value), as: 'choice' })
+    if (this.m_room!.values.get(name) !== String(value)) this.m_lobby.tell({ kind: 'set', place: GAME, name, value: String(value) })
   }
 
   /** Whether a host has chosen a map here before. */
   hasSettings(): boolean { return this.m_room!.values.has('map') }
 
-  /** So many seconds are those who watch behind the game, by the host. */
-  RequestWatchDelay(seconds: number): void { this.m_lobby.tell({ kind: 'rules', rules: { ...this.m_room!.rules, watch: seconds } }) }
+  /** So many seconds are those who watch behind the game, or null when nobody may watch, by the host. */
+  RequestWatchDelay(seconds: number | null): void { this.m_lobby.tell({ kind: 'watch', seconds }) }
 
   /** The host asks the others, or this player is ready. */
   RequestAccept(): void {
     if (this.AmIHost()) this.tellFact(GAME, 'asked', String(atoi(this.m_room!.values.get('asked') ?? '0') + 1))
-    else this.m_lobby.tell({ kind: 'ready', is: true })
+    else this.m_lobby.ready()
   }
 
-  RequestNameChange(text: string): void {
-    const name = nameOf(text)
+  RequestNameChange(name: string): void {
     this.m_lobby.tell({ kind: 'rename', name })
     const pref = new LANPreferences()
     pref.set('UserName', UnicodeStringToQuotedPrintable(name))
@@ -247,6 +249,11 @@ export class LANRoom {
   }
   /** To an open slot. */
   RequestSlot(slot: number): void { this.m_lobby.tell({ kind: 'move', from: this.m_room!.me, to: slot }) }
+  /** Out of the slot. An army of the original's for observers would see the game at once and could tell a player what it sees. */
+  RequestWatch(): void {
+    const { seats, me } = this.m_room!
+    for (let place = SLOTS; place < PLACES; ++place) if (!seats.some(seat => seat.place === place)) return this.m_lobby.tell({ kind: 'move', from: me, to: place })
+  }
   /** Between two games. */
   isOpen(): boolean { return this.m_room!.phase === 'room' }
   delayOf(slot: number): number { return this.m_room!.seats[slot]!.delay }
@@ -278,7 +285,7 @@ export class LANRoom {
     const { slow, seats, me } = this.m_room!
     const mine = this.mySeat()
     if (!mine || me >= SLOTS || mine.isOut) return []
-    return seats.filter(({ place }) => place < SLOTS && place !== me && ((slow & ~mine.without) >> place & 1) !== 0).map(({ place, name }) => ({ slot: place, name: nameOf(name) }))
+    return seats.filter(({ place }) => place < SLOTS && place !== me && ((slow & ~mine.without) >> place & 1) !== 0).map(({ place, name }) => ({ slot: place, name }))
   }
   /** The clock stands still when all have asked for it, and goes on when all have taken it back. */
   TogglePause(): void {
@@ -352,6 +359,7 @@ export class LANRoom {
     const { m_currentGame: game } = this
     const { me } = this.m_room!
     game.m_hostSlot = host
+    game.m_amIHost = me === host
     game.setLocalIP(me < SLOTS ? me + 1 : 0)
 
     const map = G.TheGameState!.portableMapPathToRealMapPath(values.get('map') ?? '')
@@ -362,14 +370,13 @@ export class LANRoom {
       const seat = seats[i]!
       const { name, isReady, isHere, values } = seat
       const slot = new GameSlot()
-      slot.setState(stateOf(seat), nameOf(name), i + 1)
+      slot.setState(stateOf(seat), name, i + 1)
       if (slot.isOccupied()) {
-        slot.setPlayerTemplate(numberOf(values.get('side'), PLAYERTEMPLATE_MIN, templates))
-        if (slot.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER) {
-          slot.setColor(numberOf(values.get('color'), 0, G.TheMultiplayerSettings!.getNumColors()))
-          slot.setTeamNumber(numberOf(values.get('team'), 0, MAX_SLOTS / 2))
-          slot.setStartPos(numberOf(values.get('start'), 0, places))
-        }
+        const side = numberOf(values.get('side'), 0, templates)
+        slot.setPlayerTemplate(canStartWith(game, side) ? side : PLAYERTEMPLATE_RANDOM)
+        slot.setColor(numberOf(values.get('color'), 0, G.TheMultiplayerSettings!.getNumColors()))
+        slot.setTeamNumber(numberOf(values.get('team'), 0, MAX_SLOTS / 2))
+        slot.setStartPos(numberOf(values.get('start'), 0, places))
       }
       if ((isReady && isHere) || i === host) slot.setAccept()
       game.getSlot(i)!.set(slot)
@@ -392,7 +399,8 @@ export class LANRoom {
 
   /** What differs from the host's: a word for the program, or for the files with the rules. */
   private differenceOf({ kind, values }: Seat): '' | 'version' | 'files' {
-    const other = this.m_room!.seats[this.m_room!.host]?.values
+    const { seats, host } = this.m_room!
+    const other = seats.find(({ place }) => place === host)?.values
     if (kind !== 'player' || !other?.has('files') || !values.has('files')) return ''
     return values.get('program') !== other.get('program') ? 'version' : values.get('files') !== other.get('files') ? 'files' : ''
   }
@@ -400,19 +408,7 @@ export class LANRoom {
   /** Whether all play the same program with the same files. */
   isSame(): boolean { return this.m_room!.seats.every(seat => this.differenceOf(seat) === '') }
   sayDifferences(): void {
-    for (const seat of this.m_room!.seats) if (this.differenceOf(seat) !== '') this.say(`${nameOf(seat.name)}: ${this.differenceOf(seat)}`)
-  }
-
-  /** Of two with the same name the one in the later place takes another. */
-  private keepNamesApart(): void {
-    const { me, seats } = this.m_room!
-    const name = this.GetMyName()
-    if (!seats.some(seat => seat.kind === 'player' && seat.place < me && nameOf(seat.name) === name)) return
-    const others = seats.map(({ name }) => nameOf(name))
-    const base = trim(name.replace(/ [0-9]+$/, '').slice(0, g_lanPlayerNameLength - 3))
-    let count = 2
-    while (others.includes(`${base} ${count}`)) count++
-    this.m_lobby.tell({ kind: 'rename', name: `${base} ${count}` })
+    for (const seat of this.m_room!.seats) if (this.differenceOf(seat) !== '') this.say(`${seat.name}: ${this.differenceOf(seat)}`)
   }
 
   OnGameOptions(old: Room | null = null): void {
@@ -423,14 +419,13 @@ export class LANRoom {
     if (old && shown === this.m_shown && !this.m_isStale) return
     this.m_shown = shown
     this.fillGame(this.m_room!)
-    if (phase === 'room') this.keepNamesApart()
 
     // The places on another map are others.
     if (old?.values.has('map') && old.values.get('map') !== values.get('map') && me < SLOTS && this.mySeat()!.values.get('start')) this.RequestSole(me, 'start', -1)
     if (me < SLOTS && values.has('mapCRC')) this.tellFact(me, 'has', this.m_hasMap ? values.get('mapCRC')! : '')
     if (me < SLOTS && !this.mySeat()!.values.has('side')) {
       const pref = new LANPreferences()
-      this.RequestChoice(me, 'side', pref.getPreferredFaction())
+      this.RequestChoice(me, 'side', Math.max(PLAYERTEMPLATE_RANDOM, pref.getPreferredFaction()))
       this.RequestSole(me, 'color', pref.getPreferredColor())
     }
     const playersIn = (room: Room): number => room.seats.filter(({ kind, place }) => kind === 'player' && place < SLOTS).length
@@ -442,7 +437,7 @@ export class LANRoom {
     if (old) {
       for (const seat of seats) {
         const before = old.seats.find(({ place }) => place === seat.place)
-        if (seat.values.has('files') && !before?.values.has('files') && this.differenceOf(seat) !== '') this.say(`${nameOf(seat.name)}: ${this.differenceOf(seat)}`)
+        if (seat.values.has('files') && !before?.values.has('files') && this.differenceOf(seat) !== '') this.say(`${seat.name}: ${this.differenceOf(seat)}`)
       }
       if (values.get('asked') !== old.values.get('asked') && !this.AmIHost()) this.say(G.TheGameText!.fetch('GUI:HostWantsToStart'))
       if (values.get('timer') && values.get('timer') !== old.values.get('timer')) this.OnGameStartTimer(atoi(values.get('timer')!))
@@ -459,10 +454,11 @@ export class LANRoom {
   private writePreferences(): void {
     const { m_currentGame: game } = this
     const slot = game.getSlot(game.getLocalSlotNum())
-    if (!slot) return
     const pref = new LANPreferences()
-    pref.set('PlayerTemplate', format('%d', slot.getPlayerTemplate()))
-    pref.set('Color', format('%d', slot.getColor()))
+    if (slot) {
+      pref.set('PlayerTemplate', format('%d', slot.getPlayerTemplate()))
+      pref.set('Color', format('%d', slot.getColor()))
+    }
     if (game.amIHost()) {
       pref.set('Map', AsciiStringToQuotedPrintable(game.getMap()))
       pref.setSuperweaponRestricted(game.getSuperweaponRestriction() > 0)
@@ -483,11 +479,12 @@ export class LANRoom {
 
   /** While a game runs: for whom the clock stands still, and who asks for a pause. */
   private OnGameState(old: Room | null): void {
-    const { held, seats, me, phase } = this.m_room!
+    const { seats, me, phase, game } = this.m_room!
+    const held = game === this.m_lobby.setup?.game ? this.m_room!.held : null // Who watches may still see the end of the game before.
     const now = Clock.timeGetTime()
     const menu = (G.TheDisconnectMenu ??= new DisconnectMenu())
     // Somebody whose page never ends to load holds up the others too.
-    const isLoading = phase === 'loading'
+    const isLoading = phase === 'loading' && game === this.m_lobby.setup?.game
     const isMissing = ({ place, kind, loaded, isLetGo, isOut }: Seat): boolean =>
       place < SLOTS && place !== me && (isLoading ? this.mySeat()?.loaded === 100 && kind === 'player' && loaded < 100 && !isLetGo && !isOut : held !== null && held.reason !== 'pause' && (held.slots & (1 << place)) !== 0)
     // Whoever is gone himself, or has to catch up, is told only that.
@@ -505,15 +502,17 @@ export class LANRoom {
     else {
       if (!menu.isScreenVisible()) menu.showScreen()
       menu.setPlayers(missing.map(({ place: slot, name }) => ({
-        slot, name: nameOf(name), seconds: Math.floor((now - this.m_missingSince[slot]!) / 1000), votes: seats.filter(({ without }) => without & (1 << slot)).length, isVoted: ((this.mySeat()?.without ?? 0) & (1 << slot)) !== 0,
+        slot, name, seconds: Math.floor((now - this.m_missingSince[slot]!) / 1000), votes: seats.filter(({ without }) => without & (1 << slot)).length, isVoted: ((this.mySeat()?.without ?? 0) & (1 << slot)) !== 0,
       })))
     }
 
-    if (!old || old === this.m_room) return
+    // Who sees the game later is told by the game itself what happens.
+    if (!old || old === this.m_room || (me >= SLOTS && this.m_room!.watch)) return
     if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.say(held?.reason === 'pause' ? 'Paused' : 'Resumed')
-    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${nameOf(name)}: Pause?`)
+    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${name}: Pause?`)
+    if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.say(`${name}: Resume?`)
     for (const { place, name, isOut } of seats) {
-      if (isOut && place < SLOTS && place !== me && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), nameOf(name)))
+      if (isOut && place < SLOTS && place !== me && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
     }
   }
 
@@ -538,11 +537,11 @@ export class LANRoom {
   OnEvent(event: LineEvent): void {
     if (event.kind === 'chat') this.OnChat(event.slot, event.name, event.text)
     else if (event.kind === 'differs') this.say('Out of sync')
+    else if (event.kind === 'over') this.QuitGame()
   }
 
-  OnChat(place: number, sender: string, text: string): void {
+  OnChat(place: number, name: string, text: string): void {
     const slot = this.m_currentGame.getSlot(place)
-    const name = nameOf(sender)
     if (G.TheNetwork?.isInGame() && !G.TheShell!.isShellActive()) return this.OnChatInGame(place, `[${name}] ${text}`)
     if (slot?.isMuted()) return
     // Do the language filtering.

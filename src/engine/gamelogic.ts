@@ -185,20 +185,19 @@ function startsLocked(pt: PlayerTemplate): boolean {
   return general ? !general.isStartingEnabled() : false
 }
 
-function populateRandomSideAndColor(game: GameInfo | null): void {
+/** Whether a player can have this side. Another player's machine may ask for any. */
+export function canStartWith(game: GameInfo, playerTemplate: number): boolean {
+  const pt = G.ThePlayerTemplateStore!.getNthPlayerTemplate(playerTemplate)
+  // Prevent from selecting the disabled Generals.
+  return pt !== null && pt.getStartingBuilding() !== '' && !(game.oldFactionsOnly() && !pt.isOldFaction()) && !startsLocked(pt)
+}
+
+export function populateRandomSideAndColor(game: GameInfo | null): void {
   if (!game) return
 
   const startSlots: number[] = []
   for (let i = 0; i < G.ThePlayerTemplateStore!.getPlayerTemplateCount(); ++i) {
-    const ptTest = G.ThePlayerTemplateStore!.getNthPlayerTemplate(i)
-    if (!ptTest || ptTest.getStartingBuilding() === '') continue
-
-    if (game.oldFactionsOnly() && !ptTest.isOldFaction()) continue
-
-    // Prevent from selecting the disabled Generals.
-    if (startsLocked(ptTest)) continue
-
-    startSlots.push(i)
+    if (canStartWith(game, i)) startSlots.push(i)
   }
 
   for (let i = 0; i < MAX_SLOTS; ++i) {
@@ -232,7 +231,7 @@ function populateRandomSideAndColor(game: GameInfo | null): void {
   }
 }
 
-function populateRandomStartPosition(game: GameInfo | null): void {
+export function populateRandomStartPosition(game: GameInfo | null): void {
   if (!game) return
 
   let numPlayers = MAX_SLOTS

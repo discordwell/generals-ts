@@ -236,7 +236,7 @@ function tellRoom(): void {
   isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
   const now: InRoom = {
     code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
-    watch: room?.rules.watch ?? 0, isHost: room != null && room.me === room.host,
+    watch: room ? room.watch : 0, isHost: room != null && room.me === room.host,
     slow: isPlaying && room ? G.TheLAN!.getSlow() : [],
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
@@ -249,7 +249,7 @@ function tellRoom(): void {
 }
 
 link.on<number>('without', slot => G.TheLAN?.RequestGoOnWithout(slot))
-link.on<number>('watch', seconds => G.TheLAN?.RequestWatchDelay(seconds))
+link.on<number | null>('watch', seconds => G.TheLAN?.RequestWatchDelay(seconds))
 
 /** What the player has chosen beside the game's options. It can change while the game runs. */
 let settings = ORIGINAL

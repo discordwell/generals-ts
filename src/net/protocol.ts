@@ -8,7 +8,7 @@ import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, t
 import type { FrameEntry } from './line.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 3
+export const PROTOCOL = 4
 
 export const FRAMES_PER_SECOND = 30
 export const SLOTS = 8
@@ -23,6 +23,8 @@ export const MOST = {
   order: 0x8000,
   chat: 1000,
   name: 60,
+  /** The name of a player, as in the original. */
+  player: 12,
   value: 500,
   values: 40,
   file: 8 << 20,
@@ -31,19 +33,12 @@ export const MOST = {
   packet: 0x10000,
 } as const
 
-/** What the players have chosen, or what their machines say of themselves. The relay does not understand it. */
+/** What the players have chosen, or what their machines say of themselves. The relay does not understand it, but for the two lists below. */
 export type Values = Map<string, string>
-
-/** How long the others wait. The relay does understand these. */
-export interface Rules {
-  /** Seconds that a player may be behind before the clock stands still for him. */
-  wait: number
-  /** Seconds that those who watch are behind the game. */
-  watch: number
-  /** Seconds after which a player who is gone, and without whom the others went on, is out for good. 0: never. */
-  out: number
-}
-export const RULES: Rules = { wait: 4, watch: 0, out: 600 }
+/** Of these only one slot may have the same. */
+export const SOLE: ReadonlySet<string> = new Set(['color', 'start'])
+/** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of them changes, everybody has to say again that he is ready. */
+export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer'])
 
 export interface Seat {
   place: number
@@ -82,7 +77,10 @@ export interface Room {
   held: Held | null
   /** A mask of the slots whose machines are so slow that the clock goes slower for all. The others can go on without them too. */
   slow: number
-  rules: Rules
+  /** Seconds that those who watch are behind the game. Null: nobody but the host may watch. */
+  watch: number | null
+  /** Is counted up with each change of what the players agree on. */
+  changes: number
   /** The game's. */
   values: Values
   /** The eight slots, and behind them those who watch. */
@@ -104,7 +102,6 @@ const place = upTo(PLACES - 1)
 const slot = upTo(SLOTS - 1)
 const percent = upTo(100)
 const seconds = upTo(3600)
-const rules: Field<Rules> = record({ wait: seconds, watch: seconds, out: seconds })
 const seat: Field<Seat> = record({
   place, kind: oneOf('open', 'closed', 'player', 'computer'), name, isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, asksPause: flag, without: uint, delay: uint, values,
 })
@@ -116,7 +113,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 export const room: Field<Room> = record({
-  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, rules, values, seats: list(seat, PLACES), me: place,
+  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots: uint })), slow: uint, watch: orNull(seconds), changes: uint, values, seats: list(seat, PLACES), me: place,
 })
 
 /** The same room for another reader. Only `me` differs, which is the last byte. */
@@ -137,27 +134,25 @@ export const upLetter = message({
   /** `to` is a mask of slots, TO_WATCHERS and TO_ALL. */
   chat: { to: upTo(TO_ALL), text: text(MOST.chat) },
   rename: { name },
-  /**
-   * A value of the player himself; of a computer player, by the host; with GAME for the place one of the game's, by the host.
-   * A choice takes the ready marks back. So does a sole one, and it is refused when another slot has the same (a colour, a place on the map). A fact is what a player's machine says of itself, and leaves the marks.
-   */
-  set: { place: upTo(PLACES), name, value, as: oneOf('choice', 'sole', 'fact') },
-  /** By the host. */
-  rules: { rules },
+  /** A value of the player himself; of a computer player, by the host; with GAME for the place one of the game's, by the host. Empty is none. */
+  set: { place: upTo(PLACES), name, value },
+  /** How many seconds those who watch are behind the game, by the host. With null they have to go. */
+  watch: { seconds: orNull(seconds) },
   /** To an open slot, or to a place from 8 on to watch. A computer player is moved by the host. */
   move: { from: place, to: place },
   /** What an empty slot is, or a computer's, by the host. */
   slot: { slot, becomes: oneOf('open', 'closed', 'computer') },
-  /** Sends somebody away, by the host. */
+  /** Sends somebody away, by the host. The second time he stays away. */
   remove: { place },
-  ready: { is: flag },
+  /** Counts only for what he has seen: `changes` is that of his room. */
+  ready: { is: flag, changes: uint },
   /** By the host, when all players are ready. */
   start: {},
   /** Out of the running game for good. He stays in the room. */
   leave: { game: uint },
-  /** The clock stands still when all players ask for it, and goes on when all have taken it back. */
+  /** The clock stands still when all players ask for it, and goes on when all have taken it back, or half a minute after the first one. */
   pause: { is: flag },
-  /** Go on without this slot, for which the clock stands still or goes slower. It happens when more than half of the others want it. */
+  /** Go on without this slot, for which the clock stands still or goes slower. It happens when more than half of the others want it and he has kept them waiting for long enough (PATIENCE in game.ts). */
   without: { slot, is: flag },
   /** Asks for a file that somebody in the room has. */
   want: { name },
@@ -177,6 +172,8 @@ export const downLetter = message({
   chat: { place, name, text: text(MOST.chat) },
   /** In this frame the states are no longer the same. */
   differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
+  /** To those who watch, when they have all of it: everybody has left this game, and it has so many frames. */
+  over: { game: uint, frames: uint },
   /** Somebody lacks this file: whoever has it sends it. */
   wanted: { name },
   file: { name, size: upTo(MOST.file) },

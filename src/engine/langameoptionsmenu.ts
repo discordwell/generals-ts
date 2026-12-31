@@ -217,19 +217,10 @@ function handlePlayerTemplateSelection(index: number): void {
   const playerTemplate = selectedData(file.comboBoxPlayerTemplate[index]!)
   const myGame = G.TheLAN!.GetMyGame()
   const slot = myGame.getSlot(index)!
-  const oldTemplate = slot.getPlayerTemplate()
-  if (playerTemplate === oldTemplate || !isMine(myGame, index)) return
+  if (playerTemplate === slot.getPlayerTemplate() || !isMine(myGame, index)) return
+  if (playerTemplate === PLAYERTEMPLATE_OBSERVER) return G.TheLAN!.RequestWatch()
 
   slot.setPlayerTemplate(playerTemplate)
-  // Who was observer or is becoming one: color, team and place are random again.
-  if (oldTemplate === PLAYERTEMPLATE_OBSERVER || playerTemplate === PLAYERTEMPLATE_OBSERVER) {
-    slot.setColor(-1)
-    slot.setTeamNumber(-1)
-    slot.setStartPos(-1)
-    G.TheLAN!.RequestSole(index, 'color', -1)
-    G.TheLAN!.RequestSole(index, 'start', -1)
-    G.TheLAN!.RequestChoice(index, 'team', -1)
-  }
   G.TheLAN!.RequestChoice(index, 'side', playerTemplate)
   lanUpdateSlotList()
 }
@@ -283,11 +274,8 @@ function handlePlayerSelection(index: number): void {
   const pos = ref(-1)
   GadgetComboBoxGetSelectedPos(file.comboBoxPlayer[index]!, pos)
   if (pos.value < 0 || pos.value === myGame.getSlot(index)!.getState()) return
-  if (!myGame.amIHost()) {
-    if (pos.value === SlotState.SLOT_PLAYER) G.TheLAN!.RequestSlot(index)
-    else lanUpdateSlotList()
-    return
-  }
+  if (pos.value === SlotState.SLOT_PLAYER && !myGame.getSlot(index)!.isOccupied()) return G.TheLAN!.RequestSlot(index)
+  if (!myGame.amIHost()) return lanUpdateSlotList()
   if (pos.value === SlotState.SLOT_PLAYER) return
   G.TheLAN!.RequestSlotState(index, pos.value as SlotState)
 }
@@ -397,8 +385,8 @@ function layOutControls(): void {
       editBox.winClearStatus(WIN_STATUS_NO_INPUT)
     } else {
       for (const label of ['GUI:Open', 'GUI:Closed', 'GUI:EasyAI', 'GUI:MediumAI', 'GUI:HardAI']) GadgetComboBoxAddEntry(combo, TheGameText.fetch(label), white)
-      // Who is not the host can go into an open slot.
-      if (!amIHost) GadgetComboBoxAddEntry(combo, file.myName, white)
+      // Who is not the host, or watches, can go into an open slot.
+      if (!amIHost || localSlot < 0) GadgetComboBoxAddEntry(combo, file.myName, white)
       GadgetComboBoxSetSelectedPos(combo, 0)
       editBox.winSetStatus(WIN_STATUS_NO_INPUT)
     }
@@ -406,8 +394,8 @@ function layOutControls(): void {
     for (const other of [file.comboBoxColor[i]!, file.comboBoxPlayerTemplate[i]!, file.comboBoxTeam[i]!]) other.winEnable(false)
   }
   file.buttonStart!.winSetText(TheGameText.fetch(amIHost ? 'GUI:Start' : 'GUI:Accept'))
-  file.buttonStart!.winEnable(localSlot >= 0)
-  file.buttonStart!.winHide(localSlot < 0)
+  file.buttonStart!.winEnable(amIHost || localSlot >= 0)
+  file.buttonStart!.winHide(!amIHost && localSlot < 0)
   file.buttonSelectMap!.winEnable(amIHost)
   // Can look but only host can touch
   file.checkboxLimitSuperweapons?.winEnable(amIHost)

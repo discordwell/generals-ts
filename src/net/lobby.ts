@@ -16,6 +16,8 @@ export interface Lobby extends Line {
   /** Frames that have run here, and that the relay has closed. */
   readonly progress: { ran: number; closed: number }
   tell(letter: UpLetter): void
+  /** Has seen the room as it is now, and is ready. */
+  ready(): void
   /** Has a file for those who lack it, as the host. */
   offer(name: string, bytes: Uint8Array): void
   /** Asks for a file, which comes into `file`. */

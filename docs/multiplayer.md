@@ -9,8 +9,9 @@ wait for the slowest. Here a relay stands in the middle.
   This stream of frames is the game: whoever has it can play it from the first frame to the last.
 - A player never waits for another one. The delay of his orders is his own way to the relay and back, half a frame, and a cushion against uneven lines. The cushion is what the line has needed in the last
   half minute, but for one bad moment. What the player's own machine takes does not count.
-- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom. They can go on without him, when more than half of them want it. While the map loads
-  nobody can vote: then the game begins without whoever has been gone for 20 seconds.
+- Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom. They can go on without him when more than half of them want it, but only when he
+  has kept them waiting for 15 seconds in one go or for a minute in the whole game: so a line that stumbles is no reason, and nobody can hold up a game again and again. Without him it goes on until he has caught up. When he has been gone for
+  three minutes he is out. While the map loads the game begins without whoever has been gone for 20 seconds, and after a minute without whoever has not loaded it.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
@@ -35,11 +36,19 @@ confirmations of TCP.
 - **What has to be the same** is said by each page and compared with the host's: the program (its commit) and the files with the rules (the checksums of the original). A map counts with the `map.ini` beside it, which the original does not compare. Whoever has something else is named with `version` or `files`, and the game does not start.
 - **A map of the host's own** goes to those who lack it (`src/browser/page/ownmap.ts`): what lies in its folder, as one archive, and never anything of the game's own files. The relay forgets it when the game starts.
 - **Who a player is** says a token of 16 random bytes that the browser keeps for each room (`src/browser/page/room.ts`). With it he comes back to his place, also into the running game. Two tabs are two players.
-- **Watching:** who opens the link of a running game, or finds no open slot, watches with the original's bar for observers. The army "Observer" watches from a slot, as in the original.
-- **In the game** Enter opens the chat, and shift and P asks for a pause: the clock stands still when all have asked. When somebody is missing for longer than a moment the original's window says who, since how many seconds, and has the button to go on without
+- **Watching:** who opens the link of a running game, or finds no open slot, or chooses the army "Observer", watches with the original's bar for observers. All see who does. The host can watch too, and so one person can run the games of others. The host
+  says how much later those who watch see the game, or that nobody may. They see all of it at that distance, also the end, and then the next game. While the others play they can speak only to each other.
+- **In the game** Enter opens the chat, and shift and P asks for a pause: the clock stands still when all have asked within half a minute, and goes on when all have taken it back, or half a minute after the first one has. When somebody is missing for longer than a moment the original's window says who, since how many seconds, and has the button to go on without
   him. Of a machine that is only too slow the page says it with a button in the corner, since the game goes on meanwhile. After the score screen the same room is open again.
+- **Recordings** of games against others stay, each under a name that says when it was and who played, with everybody who was there until the end. Whoever gets the file sees the same game, and who has won it.
+- **What is said is what counts.** What a player has chosen changes nothing any more once he is ready: when anything that has been agreed on changes, all have to say again that they are. Random sides, colors and places come from a number that the relay draws at the start.
 - **Chat** goes to all or to allies. What an observer or somebody who has lost says is not heard by those who still play, as in the original.
 - When the states differ the page says "Out of sync" and has the button for a fault file. The file has all orders of the game, so `tools/fault.ts` plays it again, and says at which object this machine has gone another way.
+
+## What it cannot prevent
+
+Each machine works out the whole game, so whoever changes his own page can see the whole map, and nobody notices. The other players' machines check his orders, so he can do nothing that the rules do not allow. Against looking other services need a
+program beside the game that watches over the player's machine, which a page cannot have. Against a friend who watches and tells, or a second window, there is the distance at which the host lets others watch.
 
 ## In the engine
 

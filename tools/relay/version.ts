@@ -188,7 +188,7 @@ async function tryOut(): Promise<void> {
   const guest = enter(host.room!.code)
   players.push(guest)
   await until('second player', () => guest.room !== null)
-  guest.tell({ kind: 'ready', is: true })
+  guest.ready()
   await until('readiness', () => host.room!.seats[1]!.isReady)
   host.tell({ kind: 'start' })
   await until('game', () => players.every(player => player.setup !== null))

@@ -111,7 +111,7 @@ async function play(): Promise<Report> {
     await until('room', () => host.room !== null)
     const guests = Array.from({ length: players - 1 }, () => enter(host.room!.code))
     await until('players', () => guests.every(guest => guest.room !== null))
-    for (const guest of guests) guest.tell({ kind: 'ready', is: true })
+    for (const guest of guests) guest.ready()
     await until('readiness', () => host.room!.seats.filter(seat => seat.isReady).length === guests.length)
     host.tell({ kind: 'start' })
     await until('game', () => [host, ...guests].every(client => client.setup !== null))

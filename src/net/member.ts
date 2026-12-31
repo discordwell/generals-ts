@@ -1,6 +1,7 @@
 // Somebody in a room of the relay, with or without a connection.
 
 import { toBytes } from './bytes.ts'
+import type { Game } from './game.ts'
 import { CLOSED, type Closed, type DownLetter, downLetter, downPacket, type Seat } from './protocol.ts'
 import { Inflow, Outflow, Store } from './streams.ts'
 
@@ -33,17 +34,27 @@ export class Member {
   readonly token: string
   seat: Seat
   connection: Connection | null = null
+  /** Where he came from last. It is compared and never told. */
+  address: string = ''
   goneAt: number
   /** Which page of the player it is that holds the other ends of the streams. */
   life: number
   inflow = new Inflow()
   letters = new Outflow(new Store())
-  /** The game that he plays or watches. */
+  /** The game that he plays or watches, and what he has of it. */
+  game: Game | null = null
   frames: Outflow | null = null
+  /** He knows that it is over. */
+  isToldOver = false
   /** Frames of it that he has run. */
   ran: number = 0
   /** The clock stands still for him. */
   isWaitedFor = false
+  /** Milliseconds that the others have lost by him: since the clock stands still for him, and in the whole game. */
+  waited: number = 0
+  waitedInAll: number = 0
+  troubledAt: number = -Infinity
+  asksPauseAt: number = 0
   /** When the others last went on without him. */
   letGoAt: number = -Infinity
   owesConfirm = false
@@ -81,10 +92,11 @@ export class Member {
     this.frames?.restart()
     return isNew
   }
-  watch(game: Store | null): void {
-    this.frames = game && new Outflow(game)
+  watch(game: Game | null): void {
+    this.game = game
+    this.frames = game && new Outflow(game.stream)
     this.ran = this.ranBefore = this.behindNow = this.behindBefore = 0
-    this.isWaitedFor = false
+    this.isWaitedFor = this.isToldOver = false
   }
   tell(letter: DownLetter): void {
     this.tellBytes(toBytes(downLetter, letter))
