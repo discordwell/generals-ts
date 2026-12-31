@@ -95,7 +95,8 @@ export function MapSelectMenuInit(layout: WindowLayout, userData: unknown): void
   // show menu
   layout.hide(false)
 
-  const usesSystemMapDir = new OptionPreferences().usesSystemMapDir()
+  // Electronic Arts' code asks the options, and lists the maps that its designers tried things on. The button that leads here came with a later patch, whose menu has the player's own maps only.
+  const usesSystemMapDir = false
 
   // get the listbox window
   file.mapList = TheWindowManager.winGetWindowFromId(null, key('ListboxMap'))
