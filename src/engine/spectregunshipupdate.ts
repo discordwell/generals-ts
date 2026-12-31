@@ -426,9 +426,9 @@ export class SpectreGunshipUpdate extends SpecialPowerUpdateModule {
               if (wt) {
                 const { attackPositionWithRandomOffset } = scratch
                 // The C++ calls the random number of whole numbers here, which cuts both limits off.
-                const offs = Math.trunc(data.m_randomOffsetForHowitzer)
-                attackPositionWithRandomOffset.x = fround(this.m_gattlingTargetPosition.x + fround(GameLogicRandomValue(-offs, offs)))
-                attackPositionWithRandomOffset.y = fround(this.m_gattlingTargetPosition.y + fround(GameLogicRandomValue(-offs, offs)))
+                const offs = data.m_randomOffsetForHowitzer
+                attackPositionWithRandomOffset.x = fround(this.m_gattlingTargetPosition.x + fround(GameLogicRandomValue(Math.trunc(-offs), Math.trunc(offs))))
+                attackPositionWithRandomOffset.y = fround(this.m_gattlingTargetPosition.y + fround(GameLogicRandomValue(Math.trunc(-offs), Math.trunc(offs))))
                 attackPositionWithRandomOffset.z = this.m_gattlingTargetPosition.z
                 G.TheWeaponStore!.createAndFireTempWeapon(wt, gunship, attackPositionWithRandomOffset)
 
