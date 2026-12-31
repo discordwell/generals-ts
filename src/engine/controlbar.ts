@@ -18,7 +18,9 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/ControlBar.h. Take this line away when the file is translated.
 
-import { AnimateWindowManager, type AudioEventRTS, CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandSourceType, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, DisplayString, Drawable, DrawableID, type FieldParse, GUICommandType, GadgetGameMessage, GameWindow, GameWindowTransitionsHandler, ICoord2D, INI, IRegion2D, Image, Object, ObjectID, Overridable, Player, PlayerTemplate, ProductionType, RadiusCursorType, type Ref, Relationship, ScienceType, SpecialPowerTemplate, SubsystemInterface, ThingTemplate, TimeOfDay, type UpgradeTemplate, WeaponSlotType, WindowLayout, WindowVideoManager, blank, untranslated } from './all.ts'
+import { AnimateWindowManager, type AudioEventRTS, CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandOption, CommandSourceType, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, DisplayString, Drawable, DrawableID, type FieldParse, GUICommandType, GadgetGameMessage, GameWindow, GameWindowTransitionsHandler, ICoord2D, INI, IRegion2D, Image, Object, ObjectID, Overridable, Player, PlayerTemplate, ProductionType, RadiusCursorType, type Ref, Relationship, ScienceType, SpecialPowerTemplate, SubsystemInterface, ThingTemplate, TimeOfDay, type UpgradeTemplate, WeaponSlotType, WindowLayout, WindowVideoManager, blank, untranslated } from './all.ts'
+
+export const COMMAND_OPTION_NEED_OBJECT_TARGET = CommandOption.NEED_TARGET_ENEMY_OBJECT | CommandOption.NEED_TARGET_NEUTRAL_OBJECT | CommandOption.NEED_TARGET_ALLY_OBJECT
 
 export class CommandButton extends Overridable {
   static s_commandButtonFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)

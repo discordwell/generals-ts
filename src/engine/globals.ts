@@ -105,6 +105,8 @@ export const G = {
   TheSmudgeManager: null as SmudgeManager | null,
   TheSnowManager: null as SnowManager | null,
   TheTerrainVisual: null as TerrainVisual | null,
+  /** BaseHeightMapRenderObjClass, which belongs to the drawing. */
+  TheTerrainRenderObject: null as { oversizeTerrain(tilesToOversize: number): void } | null,
   TheVideoPlayer: null as VideoPlayerInterface | null,
   TheAI: null as AI | null,
   TheTerrainLogic: null as TerrainLogic | null,
