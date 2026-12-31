@@ -19,8 +19,9 @@
 // Translated to TypeScript and changed: UpdateModule.cpp and UpdateModule.h.
 
 import {
-  BehaviorModule, BehaviorModuleData, type Coord3D, DISABLEDMASK_NONE, type DamageInfo, type DisabledMaskType, type ExitDoorType, FOREVER, G, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse,
-  type Object, type ObjectID, type ParticleSystemTemplate, type Ref, SleepyUpdatePhase, type Thing, type ThingTemplate, UPDATE_SLEEP, UpdateSleepTime, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref,
+  BehaviorModule, BehaviorModuleData, type Coord3D, DISABLEDMASK_NONE, type DamageInfo, type DisabledMaskType, type ExitDoorType, FOREVER, G, type INI, type ModuleData,
+  ModuleInterfaceType, type MultiIniFieldParse, type Object, type ObjectID, type ParticleSystemTemplate, type Ref, SleepyUpdatePhase, type ThingTemplate, UPDATE_SLEEP,
+  UpdateSleepTime, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, ref,
 } from './all.ts'
 
 export abstract class UpdateModuleInterface {
@@ -64,12 +65,6 @@ export class SleepyUpdate {
 export abstract class UpdateModule extends BehaviorModule implements UpdateModuleInterface {
   readonly m_sleepy = new SleepyUpdate(this)
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-  override destroy(): void {
-    super.destroy()
-  }
 
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new UpdateModuleData()

@@ -567,7 +567,6 @@ export class Script extends Snapshot {
   m_nextScript: Script | null = null
   m_isSubroutine = false
   m_isActive = true
-  m_curTime = 0
 
   m_scriptName = ''
   m_comment = ''

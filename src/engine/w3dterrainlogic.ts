@@ -37,10 +37,6 @@ export class W3DTerrainLogic extends TerrainLogic {
   /** Maximum terrain z value. */
   m_mapMaxZ = 1
 
-  constructor() {
-    super()
-  }
-
   override init(): void {
     // enhancing functionality
     super.init()

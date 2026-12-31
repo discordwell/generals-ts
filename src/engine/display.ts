@@ -25,11 +25,6 @@ import {
 
 const fround = Math.fround
 
-export class ShroudLevel {
-  m_currentShroud: number = 0
-  m_activeShroudLevel: number = 0
-}
-
 export abstract class Display extends SubsystemInterface {
   m_width: number = 0
   m_height: number = 0
