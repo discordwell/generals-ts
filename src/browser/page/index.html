@@ -34,6 +34,8 @@
   pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; font-size: .75rem; color: var(--dim) }
   #stage { position: fixed; inset: 0; background: #000; display: grid; grid-template: 100% / 100%; place-items: center }
   canvas { display: block; width: 100%; height: 100%; object-fit: contain; outline: none }
+  .fault { position: absolute; top: 0; right: 0; display: flex; align-items: baseline; gap: .8rem; padding: .4rem .7rem; background: #131310cc; color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums }
+  .fault button { padding: 0; border: 0; color: var(--ink); text-decoration: underline; text-underline-offset: .2em }
   #stage p { position: absolute; margin: 0; inset: auto 0 12vh; max-width: none; text-align: center; color: #bbb }
 </style>
 <main id="start">
@@ -62,6 +64,7 @@
         </select></label>
       </div>
       <p id="note" role="status"></p>
+      <p class="or">Something is wrong in the game? <b>F10</b> (on a Mac fn and F10), or the link in the corner while the game’s Escape menu is open, saves one file on your disk with which the game can be played again up to there. Nothing is sent anywhere.</p>
     </div>
     <pre id="error" hidden></pre>
   </div>

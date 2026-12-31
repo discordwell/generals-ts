@@ -24,6 +24,7 @@
 //   windows           the windows that can be seen, with their places and texts
 //   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file
 //   key NAME          as Playwright names it: Escape, Control+1       type TEXT
+//   fault NAME        saves the file of a fault as NAME.fault, for tools/fault.ts
 //   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
 //
 // Other tools take openGame() from here.
@@ -245,6 +246,11 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     }
     case 'key': return keyboard.press(rest!, { delay: 60 })
     case 'type': return keyboard.type(rest!, { delay: 60 })
+    case 'fault': {
+      const download = game.page.waitForEvent('download')
+      await keyboard.press('F10')
+      return (await download).saveAs(join(out, `${rest}.fault`))
+    }
     case 'eval': return console.log(await game.worker.evaluate(code => String(new Function('Engine', 'G', `return (${code})`)(Engine, Engine.G)), rest!))
   }
   throw new Error(`no such step: ${step}`)

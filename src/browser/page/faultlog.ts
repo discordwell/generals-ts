@@ -1,0 +1,206 @@
+// Writes down each game while it runs, so that it can be played again without its player: faultfile.ts says what. The page's thread keeps it, since the worker may stop or never answer again.
+
+import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, GameMessage_Type, RandomValue, RecorderFile, ViewLocation, XferDisk } from '../../engine/all.ts'
+import type { Link } from '../link.ts'
+import { type Answer, type Beginning, type Details, listen, type Order, type Place, seedSum, type Standing, type Sum, toBase64 } from './faultfile.ts'
+
+/** What the page gets every few seconds. */
+export interface Piece {
+  orders: Order[]
+  answers: Answer[]
+  sums: Sum[]
+  seeds: Uint32Array
+  end: Standing
+}
+
+/** So many rounds of the logic go to the page at once: three seconds. An order goes at once, before it is carried out. */
+const AT_ONCE = 90
+
+/** The name that WebGL gives the graphics card. */
+function graphicsOf(canvas: OffscreenCanvas | undefined): string {
+  const gl = canvas?.getContext('webgl2')
+  if (!gl) return ''
+  const names = gl.getExtension('WEBGL_debug_renderer_info')
+  return `${gl.getParameter(names?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}, ${gl.getParameter(gl.VERSION)}`
+}
+
+export interface FaultLog {
+  /** When the engine is ready. */
+  watch(): void
+  /** After each frame of the engine. */
+  round(): void
+  /** The engine has stopped. */
+  failed(): void
+}
+
+export function keepFaultLog(link: Link, times: number[], canvas: () => OffscreenCanvas | undefined): FaultLog {
+  let orders: Order[] = []
+  let answers: Answer[] = []
+  let sums: Sum[] = []
+  const seeds = new Uint32Array(AT_ONCE)
+  let waiting = 0
+  /** Rounds since the game began. -1 before the first game. */
+  let rounds = -1
+  let isInRound = false
+  let isBroken = false
+  let isMenuOpen = false
+
+  listen(text => link.send('fault said', text))
+
+  function standing(): Standing {
+    let camera: Place | null = null
+    if (G.TheTacticalView && G.TheGameLogic!.isInGame()) {
+      const at = new ViewLocation()
+      G.TheTacticalView.getLocation(at)
+      camera = { x: at.m_pos.x, y: at.m_pos.y, z: at.m_pos.z, angle: at.m_angle, pitch: at.m_pitch, zoom: at.m_zoom }
+    }
+    return { rounds, frame: G.TheGameLogic!.getFrame(), camera }
+  }
+
+  function send(): void {
+    if (rounds < 0) return
+    link.send('fault piece', { orders, answers, sums, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
+    orders = []
+    answers = []
+    sums = []
+    waiting = 0
+  }
+
+  function begin(kind: Beginning['kind'], mode: number, file?: { name: string; path: string }): void {
+    send()
+    rounds = 0
+    asked.clear()
+    const campaigns = G.TheCampaignManager!
+    const content = file && XferDisk.files.get(file.path)
+    link.send('fault begin', {
+      kind, mode, mapName: G.TheWritableGlobalData!.m_mapName, pendingFile: G.TheWritableGlobalData!.m_pendingFile,
+      skirmish: G.TheSkirmishGameInfo && GameInfoToAsciiString(G.TheSkirmishGameInfo), challenge: G.TheChallengeGameInfo && GameInfoToAsciiString(G.TheChallengeGameInfo),
+      campaign: {
+        name: campaigns.getCurrentCampaign()?.m_name ?? '', mission: campaigns.getCurrentMission()?.m_name ?? '', difficulty: campaigns.getGameDifficulty(), rankPoints: campaigns.getRankPoints(),
+        playerTemplate: G.TheChallengeGenerals?.getCurrentPlayerTemplateNum() ?? 0,
+      },
+      seeds: { client: [...RandomValue.theGameClientSeed], audio: [...RandomValue.theGameAudioSeed], logic: [...RandomValue.theGameLogicSeed], base: RandomValue.theGameLogicBaseSeed },
+      ...(content && { file: { name: file.name, content: toBase64(content) } }),
+    } satisfies Beginning)
+  }
+
+  /** What of the command list the logic will act upon. Its own checksum comes to it by the same way, and in each frame where the camera is, which only somebody who watches a recording needs. */
+  function takeOrders(): void {
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
+      const type = msg.getType()
+      if (type === GameMessage_Type.MSG_LOGIC_CRC || type === GameMessage_Type.MSG_SET_REPLAY_CAMERA) continue
+      if (type === GameMessage_Type.MSG_NEW_GAME) {
+        const mode = msg.getArgument(0).integer
+        const recording = mode === GAME_REPLAY ? G.TheRecorder!.getCurrentReplayFilename() : ''
+        begin('new', mode, recording === '' ? undefined : { name: recording, path: G.TheRecorder!.getReplayDir() + recording })
+      } else if (type !== GameMessage_Type.MSG_CLEAR_GAME_DATA && (type <= GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES || type >= GameMessage_Type.MSG_END_NETWORK_MESSAGES)) continue
+      if (rounds < 0) continue
+      const order: Order = [rounds, type, msg.getPlayerIndex()]
+      for (let arg = msg.m_argList; arg; arg = arg.m_next) order.push([arg.m_type, ...arg.m_data.ints])
+      orders.push(order)
+    }
+    if (orders.length > 0) send()
+  }
+
+  function watchRounds(): void {
+    const logic = G.TheGameLogic!
+    const update = logic.update.bind(logic)
+    logic.update = () => {
+      takeOrders()
+      const frame = logic.getFrame()
+      isInRound = isBroken = true
+      update()
+      isInRound = isBroken = false
+      if (rounds < 0) return
+      if (logic.getFrame() !== frame && frame % RecorderFile.REPLAY_CRC_INTERVAL === 0 && logic.getGameMode() !== GAME_SHELL && logic.getGameMode() !== GAME_NONE) sums.push([rounds, frame, logic.m_CRC >>> 0])
+      rounds++
+      seeds[waiting++] = seedSum()
+      if (waiting === AT_ONCE) send()
+    }
+    const state = G.TheGameState!
+    const loadGame = state.loadGame.bind(state)
+    state.loadGame = info => {
+      begin('load', GAME_NONE, { name: info.filename, path: state.getFilePathInSaveDirectory(info.filename) })
+      return loadGame(info)
+    }
+  }
+
+  /** By the question: the last answer, and how often it was asked in which round. */
+  const asked = new Map<string, { answer: Answer[3]; text: string; round: number; count: number }>()
+  function note(question: string, answer: Answer[3]): void {
+    let last = asked.get(question)
+    if (last === undefined) asked.set(question, (last = { answer: false, text: '', round: -1, count: 0 }))
+    if (last.round !== rounds) {
+      last.round = rounds
+      last.count = 0
+    }
+    const before = last.count++
+    if (last.text !== '' && last.answer === answer) return
+    const text = String(answer)
+    if (last.text === text) return
+    last.answer = answer
+    last.text = text
+    answers.push([rounds, before, question, answer])
+  }
+
+  /** The questions of the simulation to the client. faultplay.ts gives the same answers again. */
+  function watchQuestions(): void {
+    const watch = <A extends unknown[], R>(object: object, name: string, noteOf: (result: R, ...args: A) => void): void => {
+      const functions = object as Record<string, (...args: A) => R>
+      const ask = functions[name]!.bind(object)
+      functions[name] = (...args) => {
+        const result = ask(...args)
+        if (isInRound && rounds >= 0) noteOf(result, ...args)
+        return result
+      }
+    }
+    for (const name of ['isTimeFrozen', 'isCameraMovementFinished']) watch(G.TheTacticalView!, name, (is: boolean) => note(name, is))
+    watch(G.TheDisplay!, 'isMoviePlaying', (is: boolean) => note('isMoviePlaying', is))
+    watch(G.TheInGameUI!, 'getFrameSelectionChanged', (frame: number) => {
+      const last = asked.get('getFrameSelectionChanged')?.answer
+      note('getFrameSelectionChanged', frame)
+      if (frame !== last) note('getAllSelectedDrawables', G.TheInGameUI!.getAllSelectedDrawables().map(drawable => drawable.getObject()?.getID() ?? 0))
+    })
+    watch(G.TheAudio!, 'getAudioLengthMS', (length: number, event: AudioEventRTS) => note(`getAudioLengthMS ${event.getEventName()}`, length))
+    watch(G.TheAudio!, 'hasMusicTrackCompleted', (is: boolean, track: string, times: number) => note(`hasMusicTrackCompleted ${track} ${times}`, is))
+  }
+
+  function details(): Details {
+    const options = XferDisk.files.keys().find(name => name.endsWith('\\Options.ini'))
+    const isInGame = G.TheGameLogic?.isInGame() ?? false
+    return {
+      crc: isInGame && !isBroken ? G.TheGameLogic!.getCRC(CRC_RECALC) >>> 0 : null,
+      selected: isInGame ? G.TheInGameUI!.getAllSelectedDrawables().map(drawable => ({ id: drawable.getObject()?.getID() ?? 0, name: drawable.getTemplate()!.getName() })) : [],
+      times: times.slice(-300).map(time => Math.round(time * 10) / 10),
+      memory: (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null,
+      graphics: graphicsOf(canvas()), options: options === undefined ? '' : new TextDecoder().decode(XferDisk.files.get(options)),
+      width: G.TheDisplay?.getWidth() ?? 0, height: G.TheDisplay?.getHeight() ?? 0,
+    }
+  }
+  /** Something of it may be what has broken. */
+  function tell(): void {
+    send()
+    link.send('fault details', details())
+  }
+  link.on('fault', tell)
+
+  return {
+    watch() {
+      watchRounds()
+      watchQuestions()
+    },
+    round() {
+      const isOpen = G.TheInGameUI!.isQuitMenuVisible()
+      if (isOpen === isMenuOpen) return
+      isMenuOpen = isOpen
+      link.send('fault menu', isOpen ? G.TheGameLogic!.getFrame() : null)
+    },
+    failed() {
+      try {
+        tell()
+      } catch (error) {
+        console.error(error)
+      }
+    },
+  }
+}

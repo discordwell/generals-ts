@@ -4,6 +4,7 @@
 //   node tools/page.ts serve [PORT]       serves it on this machine (http://localhost:8000/), and builds it anew at each load
 
 import { build, type BuildOptions } from 'esbuild'
+import { spawnSync } from 'node:child_process'
 import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -16,9 +17,15 @@ const page = join(root, 'src/browser/page')
 const NOTICE = `/* The engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript and changed.
    GNU General Public License v3 with additional terms: see LICENSE.md. Not made or supported by Electronic Arts. */`
 
+/** The commit that the page is built from, for the files of src/browser/page/fault.ts. */
+function commit(): string {
+  const git = (...words: string[]): string => spawnSync('git', ['-C', root, ...words], { encoding: 'utf8' }).stdout?.trim() ?? ''
+  return `${git('rev-parse', 'HEAD') || 'unknown'}${git('status', '--porcelain', '--untracked-files=no') && ' and changes'}`
+}
+
 const settings = (isDevelopment: boolean): BuildOptions => ({
   entryPoints: { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: NOTICE },
-  define: { DEVELOPMENT: String(isDevelopment) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), COMMIT: JSON.stringify(commit()) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The whole file, or the part of it that the request asks for. */

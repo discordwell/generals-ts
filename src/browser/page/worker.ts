@@ -14,6 +14,7 @@ import { linkTo } from '../link.ts'
 import { startMiles } from '../miles.ts'
 import { KeptFiles } from '../stored.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
+import { keepFaultLog } from './faultlog.ts'
 import type { GameFile } from './folders.ts'
 import { changeSize } from './size.ts'
 import { startSkirmish, type Skirmish } from './skirmish.ts'
@@ -59,6 +60,7 @@ if (DEVELOPMENT) Object.assign(self, { Engine, times, missing })
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
 let canvas: OffscreenCanvas
+const faults = keepFaultLog(link, times.frames, () => canvas)
 
 const Languages = ['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish']
 
@@ -129,6 +131,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   G.TheGameEngine = starting
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
+  faults.watch()
   focus(true)
   if (skirmish) {
     G.TheWritableGlobalData!.m_playIntro = false
@@ -197,6 +200,7 @@ function frame(): void {
   if (wanted && changeSize(wanted.width, wanted.height)) wanted = null
   running.update()
   keep(times.frames, performance.now() - now)
+  faults.round()
   if (running.getQuitting()) {
     engine = null
     link.send('quit')
@@ -214,6 +218,7 @@ function focus(isActive: boolean): void {
 function failed(error: unknown): void {
   engine = null
   console.error(error)
+  faults.failed()
   link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' })
 }
 

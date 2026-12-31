@@ -5,6 +5,7 @@ import { attachDesktop } from '../desktop-page.ts'
 import { attachInput } from '../input-page.ts'
 import { linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
+import { watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import type { Start } from './worker.ts'
@@ -127,6 +128,8 @@ function play(more: Partial<Start> = {}): void {
   const miles = attachMiles(link)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], pictures: Number(pictures.value), ...more }
+  const faults = watchFaults(link, worker, canvas, start)
   const screen = canvas.getContext('bitmaprenderer')!
   let detachInput = (): void => {}
   let hasEnded = false
@@ -141,6 +144,7 @@ function play(more: Partial<Start> = {}): void {
     note.textContent = message
     element('error').hidden = details === ''
     element('error').textContent = details
+    faults.end(details === '' ? null : { message, details }, note)
   }
   worker.addEventListener('error', event => end('The game does not start.', event.message ?? ''))
   link.on<ImageBitmap>('picture', picture => {
@@ -181,7 +185,6 @@ function play(more: Partial<Start> = {}): void {
   document.addEventListener('visibilitychange', () => link.send('hidden', document.hidden))
   addEventListener('beforeunload', event => void (hasEnded || event.preventDefault())) // Or the game would be lost by a slip of the hand.
 
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], pictures: Number(pictures.value), ...more }
   canvas.width = start.width
   canvas.height = start.height
   detachInput = attachInput(link, canvas)

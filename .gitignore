@@ -5,6 +5,9 @@ build/
 claudepad.md
 oldpad.md
 
+# Files of players who hand over a fault: they hold a picture and texts of the game.
+*.fault
+
 # The game's data is never committed. A script fetches it into data/.
 /data/
 *.mix
