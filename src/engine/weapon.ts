@@ -25,10 +25,10 @@ import {
   AssistedTargetingUpdate, AudioEventRTS, Coord2D, Coord3D, DamageInfo, DamageInfoInput, DamageType, DamageTypeFlags, DeathType, DistanceCalculationType, FXList, type FieldParse, G,
   GameLogicRandomValue, GameLogicRandomValueReal, ConvertDurationFromMsecsToFrames, Cos, HUGE_DAMAGE_AMOUNT, INI, INILoadType, KindOfType, LaserUpdate, LocomotorSetType, Matrix3D,
   NO_MAX_SHOTS_LIMIT, NameKeyType, Object, ObjectCreationList, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, ParticleSystemTemplate, PathfindLayerEnum,
-  ProjectileStreamUpdate, ProjectileUpdateInterface, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Ref, Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, Sqrt, StaticNameKey,
+  ProjectileStreamUpdate, ProjectileUpdateInterface, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, type Ref, Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, Sqrt, StaticNameKey,
   SubsystemInterface, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames, TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames,
   TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, Vector3, VeterancyLevel, WWMATH_EPSILON, WWMath, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonusConditionType,
-  WeaponBonus_Field, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, isNone, ref, refTo, sqr, stricmp, sum3,
+  WeaponBonus_Field, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, isNone, ref, refTo, sqr, stricmp, sum3, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -241,20 +241,18 @@ export class WeaponTemplate {
 
   /** The assignment that the compiler of the C++ writes: member by member, so a pointer such as m_extraBonus is shared afterwards. */
   set(that: WeaponTemplate): this {
-    const { m_scatterTargets, m_fireSound, m_historicDamage } = this
-    globalThis.Object.assign(this, that)
-    m_scatterTargets.splice(0, Infinity, ...that.m_scatterTargets.map(target => target.clone()))
-    m_historicDamage.splice(0, Infinity, ...that.m_historicDamage.map(h => new HistoricWeaponDamageInfo(h.frame, h.location)))
-    this.m_scatterTargets = m_scatterTargets
-    this.m_historicDamage = m_historicDamage
-    this.m_fireSound = m_fireSound.set(that.m_fireSound)
-    this.m_fireOCLNames = [...that.m_fireOCLNames]
-    this.m_projectileDetonationOCLNames = [...that.m_projectileDetonationOCLNames]
-    this.m_projectileExhausts = [...that.m_projectileExhausts]
-    this.m_fireOCLs = [...that.m_fireOCLs]
-    this.m_projectileDetonationOCLs = [...that.m_projectileDetonationOCLs]
-    this.m_fireFXs = [...that.m_fireFXs]
-    this.m_projectileDetonateFXs = [...that.m_projectileDetonateFXs]
+    globalThis.Object.assign(this, that, {
+      m_scatterTargets: that.m_scatterTargets.map(target => target.clone()),
+      m_fireOCLNames: [...that.m_fireOCLNames],
+      m_projectileDetonationOCLNames: [...that.m_projectileDetonationOCLNames],
+      m_projectileExhausts: [...that.m_projectileExhausts],
+      m_fireOCLs: [...that.m_fireOCLs],
+      m_projectileDetonationOCLs: [...that.m_projectileDetonationOCLs],
+      m_fireFXs: [...that.m_fireFXs],
+      m_projectileDetonateFXs: [...that.m_projectileDetonateFXs],
+      m_fireSound: this.m_fireSound.set(that.m_fireSound),
+      m_historicDamage: that.m_historicDamage.map(h => new HistoricWeaponDamageInfo(h.frame, h.location)),
+    } satisfies Partial<WeaponTemplate>)
     return this
   }
 
@@ -402,7 +400,7 @@ export class WeaponTemplate {
 
       //Randomize the scatter radius (sometimes it can be more accurate than others)
       scatterRadius = GameLogicRandomValueReal(0, scatterRadius)
-      const scatterAngleRadian = GameLogicRandomValueReal(0, 2 * PI)
+      const scatterAngleRadian = GameLogicRandomValueReal(0, fround(2 * PI))
 
       const firingOffsetX = fround(scatterRadius * Cos(scatterAngleRadian))
       const firingOffsetY = fround(scatterRadius * Sin(scatterAngleRadian))
@@ -622,7 +620,7 @@ export class WeaponTemplate {
   getPrimaryDamageRadius(bonus: WeaponBonus): number { return fround(this.m_primaryDamageRadius * bonus.getField(WeaponBonus_Field.RADIUS)) }
   getSecondaryDamage(bonus: WeaponBonus): number { return fround(this.m_secondaryDamage * bonus.getField(WeaponBonus_Field.DAMAGE)) }
   getSecondaryDamageRadius(bonus: WeaponBonus): number { return fround(this.m_secondaryDamageRadius * bonus.getField(WeaponBonus_Field.RADIUS)) }
-  getPreAttackDelay(bonus: WeaponBonus): number { return REAL_TO_INT(fround(fround(this.m_preAttackDelay) * bonus.getField(WeaponBonus_Field.PRE_ATTACK))) }
+  getPreAttackDelay(bonus: WeaponBonus): number { return toInt(fround(fround(this.m_preAttackDelay) * bonus.getField(WeaponBonus_Field.PRE_ATTACK))) }
   isContactWeapon(): boolean { return fround(this.m_attackRange - UNDERSIZE) < PATHFIND_CELL_SIZE_F }
 
   getShockWaveAmount(): number { return this.m_shockWaveAmount }
@@ -1055,8 +1053,8 @@ export class WeaponTemplate {
 
     // No matter what we have now, we want to convert it to frames from msec.
     // ShotDelay used to use parseDurationUnsignedInt, and we are expanding on that.
-    self.m_minDelayBetweenShots = REAL_TO_INT(Math.ceil(ConvertDurationFromMsecsToFrames(fround(self.m_minDelayBetweenShots))))
-    self.m_maxDelayBetweenShots = REAL_TO_INT(Math.ceil(ConvertDurationFromMsecsToFrames(fround(self.m_maxDelayBetweenShots))))
+    self.m_minDelayBetweenShots = toInt(Math.ceil(ConvertDurationFromMsecsToFrames(fround(self.m_minDelayBetweenShots))))
+    self.m_maxDelayBetweenShots = toInt(Math.ceil(ConvertDurationFromMsecsToFrames(fround(self.m_maxDelayBetweenShots))))
   }
 
   /** the parse table for INI definition */
@@ -1671,9 +1669,9 @@ export class Weapon extends Snapshot {
         // Don't do a 180 degree turn.
         const angle = WWMath.Atan2(-dir.y, -dir.x)
         let relAngle = fround(source!.getOrientation() - angle)
-        if (relAngle > 2 * PI) relAngle = fround(relAngle - 2 * PI)
-        if (relAngle < -2 * PI) relAngle = fround(relAngle + 2 * PI)
-        if (Math.abs(relAngle) < PI / 2) {
+        if (relAngle > fround(2 * PI)) relAngle = fround(relAngle - fround(2 * PI))
+        if (relAngle < fround(-2 * PI)) relAngle = fround(relAngle + fround(2 * PI))
+        if (Math.abs(relAngle) < fround(PI / 2)) {
           dir.x = -dir.x
           dir.y = -dir.y
           dir.z = -dir.z
