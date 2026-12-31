@@ -20,7 +20,7 @@
 // that say so. What only a player at the screen reaches is not translated yet.
 
 import {
-  AnimateWindowManager, AudioEventRTS, type CBCommandStatus, type CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption,
+  AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, type CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption,
   type CommandSourceType, ContextParent, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT, type Drawable,
   DrawableID, DrawableStatus, type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound,
   GadgetButtonSetBorder, GadgetButtonSetData, GadgetButtonSetDisabledImage, GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage,
@@ -945,7 +945,20 @@ export class ControlBar extends SubsystemInterface {
   }
 
   togglePurchaseScience(): void { return untranslated('ControlBar::togglePurchaseScience') }
-  showSpecialPowerShortcut(): void { return untranslated('ControlBar::showSpecialPowerShortcut') }
+
+  showSpecialPowerShortcut(): void {
+    const player = G.ThePlayerList?.getLocalPlayer()
+    if (G.TheScriptEngine!.isGameEnding() || !this.m_specialPowerShortcutParent || !player) return
+    if (!this.anyShortcutButtonInUse() || (!player.hasAnyShortcutSpecialPower() && !this.hasAnyShortcutSelection())) return
+    this.m_specialPowerShortcutParent.winHide(false)
+    this.populateSpecialPowerShortcut(player)
+  }
+
+  /** The loop over the buttons that both functions around it have in the C++. */
+  private anyShortcutButtonInUse(): boolean {
+    for (let i = 0; i < this.m_currentlyUsedSpecialPowersButtons; ++i) if (this.m_specialPowerShortcutButtons[i]?.winGetUserData()) return true
+    return false
+  }
 
   hideSpecialPowerShortcut(): void {
     if (!this.m_specialPowerShortcutParent) return
@@ -953,7 +966,18 @@ export class ControlBar extends SubsystemInterface {
     this.m_specialPowerShortcutParent.winHide(true)
   }
 
-  animateSpecialPowerShortcut(isOn: boolean): void { return untranslated('ControlBar::animateSpecialPowerShortcut') }
+  animateSpecialPowerShortcut(isOn: boolean): void {
+    if (!this.m_specialPowerShortcutParent || !this.m_animateWindowManagerForGenShortcuts || !this.m_currentlyUsedSpecialPowersButtons) return
+    if (!this.anyShortcutButtonInUse()) return
+
+    if (isOn) {
+      this.m_animateWindowManagerForGenShortcuts.reset()
+      this.m_animateWindowManagerForGenShortcuts.registerGameWindow(this.m_specialPowerShortcutParent, AnimTypes.WIN_ANIMATION_SLIDE_RIGHT, true, 500, 0)
+    } else {
+      this.m_animateWindowManagerForGenShortcuts.reverseAnimateWindow()
+    }
+  }
+
   getControlBarSchemeManager(): ControlBarSchemeManager | null { return this.m_controlBarSchemeManager }
 
   /** set the control bar to the proper scheme based off a player template that's passed in */
