@@ -312,7 +312,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
   /** matches m_Data, indexes into m_blendedTiles.  0 means no blend info. */
   m_blendTileNdxes: Int16Array | null = null
   /** matches m_Data, indexes into m_cliffInfo.  0 means no cliff info. */
-  m_cliffInfoNdxes: Int16Array | null = null
+  m_cliffInfoNdxes: Uint16Array | null = null // Short in the C++, which has room for 32384: a large map of our own has more
   /** matches m_Data, indexes into m_blendedTiles.  0 means no blend info. */
   m_extraBlendTileNdxes: Int16Array | null = null
 
@@ -407,7 +407,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
       const m_blendTileNdxes = this.m_blendTileNdxes!
       const m_extraBlendTileNdxes = this.m_extraBlendTileNdxes!
       for (let i = 0; i < this.m_dataSize; i++) {
-        if (m_cliffInfoNdxes[i]! < 0 || m_cliffInfoNdxes[i]! >= this.m_numCliffInfo) m_cliffInfoNdxes[i] = 0
+        if (m_cliffInfoNdxes[i]! >= this.m_numCliffInfo) m_cliffInfoNdxes[i] = 0
         if (m_blendTileNdxes[i]! < 0 || m_blendTileNdxes[i]! >= this.m_numBlendedTiles) m_blendTileNdxes[i] = 0
         if (m_extraBlendTileNdxes[i]! < 0 || m_extraBlendTileNdxes[i]! >= this.m_numBlendedTiles) m_extraBlendTileNdxes[i] = 0
       }
@@ -764,7 +764,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     if (this.m_dataSize !== len) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
     const m_dataSize = this.m_dataSize
     const m_tileNdxes = (this.m_tileNdxes = new Int16Array(m_dataSize))
-    const m_cliffInfoNdxes = (this.m_cliffInfoNdxes = new Int16Array(m_dataSize))
+    const m_cliffInfoNdxes = (this.m_cliffInfoNdxes = new Uint16Array(m_dataSize))
     const m_blendTileNdxes = (this.m_blendTileNdxes = new Int16Array(m_dataSize))
     const m_extraBlendTileNdxes = (this.m_extraBlendTileNdxes = new Int16Array(m_dataSize))
     // Note - we have one less cell than the width & height. But for paranoia, allocate

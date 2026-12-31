@@ -5,6 +5,7 @@ import { Dict } from '../../src/engine/dict.ts'
 import { G } from '../../src/engine/globals.ts'
 import { NAMEKEY, NameKeyGenerator } from '../../src/engine/namekeygenerator.ts'
 import { CompressionManager, CompressionType } from '../../src/formats/compression.ts'
+import { layCliffs } from './cliffs.ts'
 import type { Point } from './shape.ts'
 import { type Texture, layTiles } from './tiles.ts'
 
@@ -91,12 +92,13 @@ export function writeMap(map: MapFile): Uint8Array {
 
   chunk('BlendTileData', 8, () => {
     const { tiles, blendOf, extraOf, blends, first, count } = layTiles(map.kinds, width, height, map.textures)
-    const cliffs = new Uint8Array(height * ((width + 7) >> 3))
-    for (let j = 0; j < height - 1; j++) for (let i = 0; i < width - 1; i++) if (isCliff(heights, width, j * width + i)) cliffs[j * ((width + 7) >> 3) + (i >> 3)]! |= 1 << (i & 7)
+    const { cliffOf, cliffs } = layCliffs(heights, map.kinds, width, border, map.textures, k => extraOf[k] !== 0)
+    const isClosed = new Uint8Array(height * ((width + 7) >> 3))
+    for (let j = 0; j < height - 1; j++) for (let i = 0; i < width - 1; i++) if (isCliff(heights, width, j * width + i)) isClosed[j * ((width + 7) >> 3) + (i >> 3)]! |= 1 << (i & 7)
     out.writeInt(size)
-    for (const numbers of [tiles, blendOf, extraOf, new Int16Array(size)]) out.writeArrayOfBytes(new Uint8Array(numbers.buffer), size * 2)
-    out.writeArrayOfBytes(cliffs, cliffs.length)
-    for (const value of [count, blends.length, 1, map.textures.length]) out.writeInt(value)
+    for (const numbers of [tiles, blendOf, extraOf, cliffOf]) out.writeArrayOfBytes(new Uint8Array(numbers.buffer), size * 2)
+    out.writeArrayOfBytes(isClosed, isClosed.length)
+    for (const value of [count, blends.length, cliffs.length, map.textures.length]) out.writeInt(value)
     map.textures.forEach(({ name, tiles }, n) => {
       for (const value of [first[n]!, tiles * tiles, tiles, 0]) out.writeInt(value)
       out.writeAsciiString(name)
@@ -108,6 +110,15 @@ export function writeMap(map: MapFile): Uint8Array {
       for (const value of [shape.horiz, shape.vert, shape.right, shape.left, shape.inverted, shape.long]) out.writeByte(value)
       out.writeInt(-1)
       out.writeInt(FLAG_VAL)
+    }
+    for (const { kind, corners } of cliffs.slice(1)) {
+      out.writeInt(first[kind]! << 2)
+      for (const [u, v] of corners) {
+        out.writeReal(u)
+        out.writeReal(v)
+      }
+      out.writeByte(1)
+      out.writeByte(0)
     }
   })
 
