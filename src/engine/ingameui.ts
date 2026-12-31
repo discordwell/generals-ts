@@ -64,6 +64,7 @@ const width = ref(0)
 const height = ref(0)
 const cellX = ref(0)
 const cellY = ref(0)
+const screenPos = new ICoord2D()
 
 const getFont = (name: string, pointSize: number, bold: boolean): GameFont | null =>
   G.TheFontLibrary!.getFont(name, G.TheGlobalLanguageData!.adjustFontSize(pointSize), bold)
@@ -251,8 +252,11 @@ export class SuperweaponInfo {
     this.m_timeDisplayString!.setText(time)
   }
 
-  drawName(x: number, y: number, color: number, dropColor: number): void { return untranslated('SuperweaponInfo::drawName') }
-  drawTime(x: number, y: number, color: number, dropColor: number): void { return untranslated('SuperweaponInfo::drawTime') }
+  drawName(x: number, y: number, color: number, dropColor: number): void {
+    this.m_nameDisplayString!.draw(x - this.m_nameDisplayString!.getWidth(), y, color === 0 ? this.m_color : color, dropColor)
+  }
+
+  drawTime(x: number, y: number, color: number, dropColor: number): void { this.m_timeDisplayString!.draw(x, y, color === 0 ? this.m_color : color, dropColor) }
   getHeight(): number { return fround(this.m_nameDisplayString!.getFont()!.height) }
 }
 
@@ -3526,7 +3530,31 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
     }
   }
 
-  drawFloatingText(): void { return untranslated('InGameUI::drawFloatingText') }
+  /** Itterates through and draws each floating text */
+  drawFloatingText(): void {
+    for (const ftd of this.m_floatingTextList) {
+      // get the local player's index
+      const playerNdx = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+
+      // which PartitionManager cells are we looking at?
+      G.ThePartitionManager!.worldToCell(ftd.m_pos3D.x, ftd.m_pos3D.y, cellX, cellY)
+
+      // translate it's 3d pos into a 2d screen pos
+      if (
+        G.TheTacticalView!.worldToScreen(ftd.m_pos3D, screenPos) && ftd.m_dString &&
+        G.ThePartitionManager!.getShroudStatusForPlayer(playerNdx, cellX.value, cellY.value) === CellShroudStatus.CELLSHROUD_CLEAR
+      ) {
+        const y = REAL_TO_INT(fround(screenPos.y - fround(ftd.m_frameCount * this.m_floatingTextMoveUpSpeed)))
+
+        // make drop color black, but use the alpha setting of the fill color specified (for fading)
+        GameGetColorComponents(ftd.m_color, r, g, b, a)
+        const dropColor = GameMakeColor(0, 0, 0, a.value)
+        ftd.m_dString.getSize(width, null)
+        // draw it!
+        ftd.m_dString.draw(screenPos.x - Math.trunc(width.value / 2), y, ftd.m_color, dropColor)
+      }
+    }
+  }
 
   /** ittereate through and clear out the list of floating text */
   clearFloatingText(): void {

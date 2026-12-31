@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
 
-import { GameWindow, WinInstanceData, WindowLayout, WindowMsgHandledType, untranslated } from './all.ts'
+import { GameWindow, untranslated, WindowLayout, WindowMsgHandledType, WinInstanceData } from './all.ts'
 
 export function OptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuInit') }
 
@@ -86,8 +86,6 @@ export function IMECandidateMainDraw(window: GameWindow | null, instData: WinIns
 
 export function IMECandidateTextAreaDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('IMECandidateTextAreaDraw') }
 
-export function ControlBarObserverSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ControlBarObserverSystem') }
-
 export function ReplayControlSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayControlSystem') }
 
 export function ReplayControlInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('ReplayControlInput') }
@@ -116,9 +114,7 @@ export function MessageBoxSystem(window: GameWindow | null, msg: number, mData1:
 
 export function QuitMessageBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('QuitMessageBoxSystem') }
 
-// Declared in FunctionLexicon.cpp and in no header. They stand in PopupLadderSelect.cpp, WOLBuddyOverlay.cpp, ControlBarBeacon.cpp, PopupReplay.cpp and ExtendedMessageBox.cpp.
-
-export function BeaconWindowInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('BeaconWindowInput') }
+// Declared in FunctionLexicon.cpp and in no header. They stand in PopupReplay.cpp and ExtendedMessageBox.cpp.
 
 export function PopupReplayInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupReplayInit') }
 

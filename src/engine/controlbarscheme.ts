@@ -16,12 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: ControlBarScheme.h and ControlBarScheme.cpp. What only draws is not translated yet.
+// Translated to TypeScript and changed: ControlBarScheme.h and ControlBarScheme.cpp.
 
 import {
-  AnimTypeNames, compareNoCase, ControlBarSchemeAnimation_CB_ANIM_SLIDE_RIGHT, ControlBarStages, Coord2D, type FieldParse, G, GAME_COLOR_UNDEFINED, GadgetButtonSetDisabledImage,
-  GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage, GameMakeColor, type GameWindow, ICoord2D, type Image, INI, INILoadType, INT_TO_REAL,
-  MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS, NAMEKEY, type Player, type PlayerTemplate, REAL_TO_INT, ref, type TimeOfDay, toLower, untranslated,
+  AnimTypeNames, compareNoCase, CONTROL_BAR_SCHEME_FOREGROUND_IMAGE_LAYERS, ControlBarSchemeAnimation_CB_ANIM_SLIDE_RIGHT, ControlBarStages, Coord2D, type FieldParse, G, GadgetButtonSetDisabledImage,
+  GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage, GAME_COLOR_UNDEFINED, GameMakeColor, type GameWindow, ICoord2D, type Image, INI, INILoadType,
+  INT_TO_REAL, MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS, NAMEKEY, type Player, type PlayerTemplate, REAL_TO_INT, ref, type TimeOfDay, toLower,
 } from './all.ts'
 
 const fround = Math.fround
@@ -245,8 +245,26 @@ export class ControlBarScheme {
     for (const anim of this.m_animations) this.updateAnim(anim)
   }
 
-  drawForeground(multi: Coord2D, offset: ICoord2D): void { return untranslated('ControlBarScheme::drawForeground') }
-  drawBackground(multi: Coord2D, offset: ICoord2D): void { return untranslated('ControlBarScheme::drawBackground') }
+  private drawLayers(first: number, last: number, multi: Coord2D, offset: ICoord2D): void {
+    for (let i = first; i >= last; i--) {
+      for (const { m_image, m_position, m_size } of this.m_layer[i]!) {
+        // if we don't have an image, don't try to draw it
+        if (!m_image) continue
+
+        // draw it
+        G.TheDisplay!.drawImage(
+          m_image,
+          REAL_TO_INT(fround(fround(m_position.x * multi.x) + offset.x)),
+          REAL_TO_INT(fround(fround(m_position.y * multi.y) + offset.y)),
+          REAL_TO_INT(fround(fround(((m_position.x + m_size.x) | 0) * multi.x) + offset.x)),
+          REAL_TO_INT(fround(fround(((m_position.y + m_size.y) | 0) * multi.y) + offset.y)),
+        )
+      }
+    }
+  }
+
+  drawForeground(multi: Coord2D, offset: ICoord2D): void { this.drawLayers(CONTROL_BAR_SCHEME_FOREGROUND_IMAGE_LAYERS - 1, 0, multi, offset) }
+  drawBackground(multi: Coord2D, offset: ICoord2D): void { this.drawLayers(MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS - 1, CONTROL_BAR_SCHEME_FOREGROUND_IMAGE_LAYERS, multi, offset) }
 
   /** The images and places of the buttons for the general, the attack and the size, and all colours, stay as they are. */
   reset(): void {
@@ -416,8 +434,8 @@ export class ControlBarSchemeManager {
     if (this.m_currentScheme) this.m_currentScheme.update()
   }
 
-  drawForeground(offset: ICoord2D): void { return untranslated('ControlBarSchemeManager::drawForeground') }
-  drawBackground(offset: ICoord2D): void { return untranslated('ControlBarSchemeManager::drawBackground') }
+  drawForeground(offset: ICoord2D): void { this.m_currentScheme?.drawForeground(this.m_multiplyer, offset) }
+  drawBackground(offset: ICoord2D): void { this.m_currentScheme?.drawBackground(this.m_multiplyer, offset) }
 
   setControlBarSchemeByPlayer(p: Player | null): void {
     const communicatorButton = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:PopupCommunicator'))

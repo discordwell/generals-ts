@@ -16,23 +16,22 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: ControlBar.h, ControlBar.cpp, and of ControlBarObserver.cpp, ControlBarPopupDescription.cpp, ControlBarCommand.cpp and INICommandButton.cpp the functions
-// that say so.
+// Translated to TypeScript and changed: ControlBar.h, ControlBar.cpp, and of INICommandButton.cpp the functions that say so.
 
 import {
-  AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption,
-  type CommandSourceType, ContextParent, type ControlBar_Command, ControlBarContext, ControlBarSchemeManager, ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT,
-  type Drawable, DrawableID, DrawableStatus, type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike, GadgetButtonGetData, GadgetButtonSetAltSound,
-  GadgetButtonSetBorder, GadgetButtonSetData, GadgetButtonSetDisabledImage, GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage,
-  GadgetButtonSetText, type GadgetGameMessage, GadgetProgressBarSetProgress, GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN,
-  GameMakeColor, type GameWindow, type GameWindowTransitionsHandler, GUICommandType, GWS_PUSH_BUTTON, ICoord2D, type Image, INI, INILoadType, IsInGameChatActive, KindOfType,
-  LOGICFRAMES_PER_SECOND, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8,
-  MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SLOTS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, NameKeyType, type Object, ObjectID, ObjectStatusTypes, Overridable,
-  type Player, type PlayerTemplate, PlayerType, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType, ref, type Ref, refTo, Relationship,
-  ScienceType, type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames,
-  TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, TimeOfDay, untranslated, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel,
-  WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON,
-  WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager, type WinInstanceData,
+  AnimateWindowManager, AnimTypes, AudioEventRTS, type CBCommandStatus, CommandAvailability, CommandButtonMappedBorderType, CommandButtonMappedBorderTypeNames, CommandOption, type CommandSourceType,
+  ContextParent, type ControlBar_Beacon, type ControlBar_Command, type ControlBar_CommandProcessing, type ControlBar_MultiSelect, type ControlBar_Observer, type ControlBar_OCLTimer,
+  type ControlBar_PopupDescription, type ControlBar_StructureInventory, type ControlBar_UnderConstruction, ControlBarContext, ControlBarPopupDescriptionUpdateFunc, ControlBarSchemeManager,
+  ControlBarStages, Coord3D, type DisplayString, DOUBLE_TO_INT, type Drawable, DrawableID, DrawableStatus, type FieldParse, format, G, GadgetButtonDrawOverlayImage, GadgetButtonEnableCheckLike,
+  GadgetButtonGetData, GadgetButtonSetAltSound, GadgetButtonSetBorder, GadgetButtonSetData, GadgetButtonSetDisabledImage, GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage,
+  GadgetButtonSetHiliteSelectedImage, GadgetButtonSetText, type GadgetGameMessage, GadgetProgressBarSetProgress, GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET,
+  GAME_LAN, GameMakeColor, type GameWindow, type GameWindowTransitionsHandler, GUICommandType, ICoord2D, type Image, INI, INILoadType, IsInGameChatActive, KindOfType, LOGICFRAMES_PER_SECOND,
+  MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3, MAX_PURCHASE_SCIENCE_RANK_8, MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SPECIAL_POWER_SHORTCUTS,
+  MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, type Object, ObjectID, ObjectStatusTypes, Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT,
+  RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType, type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames,
+  TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType,
+  WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout,
+  WindowVideoManager, type WinInstanceData,
 } from './all.ts'
 
 const fround = Math.fround
@@ -80,51 +79,6 @@ const beaconTemplate: (ThingTemplate | null)[] = [null]
 const beaconCount = [0]
 const mostReadyPercentage = ref(0)
 const overrideButton: Ref<CommandButton | null> = ref(null)
-
-// ControlBarObserver.cpp
-const MAX_BUTTONS = 8
-export const ControlBarObserverFile = {
-  buttonPlayerID: new Array<NameKeyType>(MAX_BUTTONS).fill(NameKeyType.NAMEKEY_INVALID),
-  staticTextPlayerID: new Array<NameKeyType>(MAX_BUTTONS).fill(NameKeyType.NAMEKEY_INVALID),
-  ObserverPlayerInfoWindow: null as GameWindow | null,
-  ObserverPlayerListWindow: null as GameWindow | null,
-  buttonPlayer: new Array<GameWindow | null>(MAX_BUTTONS).fill(null),
-  staticTextPlayer: new Array<GameWindow | null>(MAX_BUTTONS).fill(null),
-  buttonCancelID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
-  winFlag: null as GameWindow | null,
-  winGeneralPortrait: null as GameWindow | null,
-  staticTextNumberOfUnits: null as GameWindow | null,
-  staticTextNumberOfBuildings: null as GameWindow | null,
-  staticTextNumberOfUnitsKilled: null as GameWindow | null,
-  staticTextNumberOfUnitsLost: null as GameWindow | null,
-  staticTextPlayerName: null as GameWindow | null,
-}
-
-// ControlBarPopupDescription.cpp
-export const ControlBarPopupDescriptionFile = {
-  theAnimateWindowManager: null as AnimateWindowManager | null,
-  prevWindow: null as GameWindow | null,
-  useAnimation: false,
-}
-
-export function ControlBarPopupDescriptionUpdateFunc(layout: WindowLayout | null, param: unknown): void {
-  const file = ControlBarPopupDescriptionFile
-  const bar = G.TheControlBar!
-  if (G.TheScriptEngine!.isGameEnding()) bar.hideBuildTooltipLayout()
-
-  if (file.theAnimateWindowManager && !bar.getShowBuildTooltipLayout() && !file.theAnimateWindowManager.isReversed()) file.theAnimateWindowManager.reverseAnimateWindow()
-  else if (!bar.getShowBuildTooltipLayout() && (!G.TheWritableGlobalData!.m_animateWindows || !file.useAnimation)) bar.deleteBuildTooltipLayout()
-
-  if (file.useAnimation && file.theAnimateWindowManager && G.TheWritableGlobalData!.m_animateWindows) {
-    const wasFinished = file.theAnimateWindowManager.isFinished()
-    file.theAnimateWindowManager.update()
-    if (file.theAnimateWindowManager && file.theAnimateWindowManager.isFinished() && !wasFinished && file.theAnimateWindowManager.isReversed()) {
-      file.theAnimateWindowManager.destroy()
-      file.theAnimateWindowManager = null
-      bar.deleteBuildTooltipLayout()
-    }
-  }
-}
 
 function commandButtonTooltip(window: GameWindow | null, instData: WinInstanceData | null, mouse: number): void {
   G.TheControlBar!.showBuildTooltipLayout(window)
@@ -477,8 +431,9 @@ export class ControlBar_ContainEntry {
   objectID: ObjectID = ObjectID.INVALID_ID
 }
 
-/** The functions that fill and update the buttons of the selected object stand in ControlBarCommand.cpp. */
-export interface ControlBar extends ControlBar_Command {}
+/** The functions that stand in C++ files of their own come from the TypeScript files with the same names. */
+export interface ControlBar extends ControlBar_Beacon, ControlBar_Command, ControlBar_CommandProcessing, ControlBar_MultiSelect, ControlBar_Observer, ControlBar_OCLTimer,
+  ControlBar_PopupDescription, ControlBar_StructureInventory, ControlBar_UnderConstruction {}
 export class ControlBar extends SubsystemInterface {
   m_videoManager: WindowVideoManager | null = null
   m_animateWindowManager: AnimateWindowManager | null = null
@@ -1173,96 +1128,8 @@ export class ControlBar extends SubsystemInterface {
   /** Empty in the C++ too. */
   updatePurchaseScience(): void {}
 
-  /** Initialize the Observer controls Must be called after we've already loaded the window. Translated from ControlBarObserver.cpp. */
-  initObserverControls(): void {
-    const manager = G.TheWindowManager!
-    const file = ControlBarObserverFile
-    file.ObserverPlayerInfoWindow = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ObserverPlayerInfoWindow'))
-    file.ObserverPlayerListWindow = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ObserverPlayerListWindow'))
-
-    for (let i = 0; i < MAX_BUTTONS; i++) {
-      file.buttonPlayerID[i] = NAMEKEY(format('ControlBar.wnd:ButtonPlayer%d', i))
-      file.buttonPlayer[i] = manager.winGetWindowFromId(file.ObserverPlayerListWindow, file.buttonPlayerID[i]!)
-      file.staticTextPlayerID[i] = NAMEKEY(format('ControlBar.wnd:StaticTextPlayer%d', i))
-      file.staticTextPlayer[i] = manager.winGetWindowFromId(file.ObserverPlayerListWindow, file.staticTextPlayerID[i]!)
-    }
-
-    file.staticTextNumberOfUnits = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:StaticTextNumberOfUnits'))
-    file.staticTextNumberOfBuildings = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:StaticTextNumberOfBuildings'))
-    file.staticTextNumberOfUnitsKilled = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:StaticTextNumberOfUnitsKilled'))
-    file.staticTextNumberOfUnitsLost = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:StaticTextNumberOfUnitsLost'))
-    file.staticTextPlayerName = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:StaticTextPlayerName'))
-    file.winFlag = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:WinFlag'))
-    file.winGeneralPortrait = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:WinGeneralPortrait'))
-
-    file.buttonCancelID = NAMEKEY('ControlBar.wnd:ButtonCancel')
-  }
-
   setObserverLookAtPlayer(p: Player | null): void { this.m_observerLookAtPlayer = p }
   getObserverLookAtPlayer(): Player | null { return this.m_observerLookAtPlayer }
-  populateObserverInfoWindow(): void { return untranslated('ControlBar::populateObserverInfoWindow') }
-
-  /** Translated from ControlBarObserver.cpp. */
-  populateObserverList(): void {
-    const { buttonPlayer, staticTextPlayer } = ControlBarObserverFile
-    let currentButton = 0
-
-    const showPlayer = (p: Player): GameWindow => {
-      const button = buttonPlayer[currentButton]!
-      GadgetButtonSetData(button, p)
-      GadgetButtonSetEnabledImage(button, p.getPlayerTemplate()!.getEnabledImage())
-      button.winSetTooltip(p.getPlayerDisplayName())
-      button.winHide(false)
-      button.winSetStatus(WIN_STATUS_USE_OVERLAY_STATES)
-      return staticTextPlayer[currentButton]!
-    }
-    const showText = (staticText: GameWindow, p: Player): void => {
-      const playerColor = p.getPlayerColor()
-      const backColor = GameMakeColor(0, 0, 0, 255)
-      staticText.winSetEnabledTextColors(playerColor, backColor)
-      staticText.winHide(false)
-    }
-
-    if (G.TheRecorder!.isMultiplayer()) {
-      for (let i = 0; i < MAX_SLOTS; ++i) {
-        const p = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(format('player%d', i)))
-        if (p) {
-          if (p.isPlayerObserver()) continue
-          const staticText = showPlayer(p)
-
-          // A fault of the C++: with an observer or an empty slot before it, the team is that of another slot.
-          const slot = G.TheGameInfo!.getConstSlot(currentButton)!
-          showText(staticText, p)
-          let teamStr = format('Team:%d', slot.getTeamNumber() + 1)
-          if (slot.isAI() && slot.getTeamNumber() === -1) teamStr = 'Team:AI'
-
-          const text = format(G.TheGameText!.fetch('CONTROLBAR:ObsPlayerLabel'), p.getPlayerDisplayName(), G.TheGameText!.fetch(teamStr))
-
-          GadgetStaticTextSetText(staticText, text)
-
-          ++currentButton
-        }
-      }
-    } else {
-      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
-        const p = G.ThePlayerList!.getNthPlayer(i)
-        if (p && !p.isPlayerObserver() && p.getPlayerType() === PlayerType.PLAYER_HUMAN) {
-          const staticText = showPlayer(p)
-
-          showText(staticText, p)
-          GadgetStaticTextSetText(staticText, p.getPlayerDisplayName())
-
-          ++currentButton
-          break
-        }
-      }
-    }
-    for (; currentButton < MAX_BUTTONS; ++currentButton) {
-      buttonPlayer[currentButton]!.winHide(true)
-      staticTextPlayer[currentButton]!.winHide(true)
-    }
-  }
-
   isObserverControlBarOn(): boolean { return this.m_isObserverCommandBar }
 
   // Functions for repositioning/resizing the control bar
@@ -1681,7 +1548,6 @@ export class ControlBar extends SubsystemInterface {
     else this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, drawToEvaluateFor)
   }
 
-  addCommonCommands(draw: Drawable | null, firstDrawable: boolean): void { return untranslated('ControlBar::addCommonCommands') }
 
   /** hide/un-hide the windows of the contexts: all are hidden but the one given */
   private showOnly(shown: ContextParent | null): void {
@@ -1951,9 +1817,7 @@ export class ControlBar extends SubsystemInterface {
     for (let button = this.m_commandButtons; button; button = button.friend_getNext()) button.cacheButtonImage()
   }
 
-  resetCommonCommandData(): void { return untranslated('ControlBar::resetCommonCommandData') }
 
-  static populateButtonProc(obj: Object | null, userData: void | null): void { return untranslated('ControlBar::populateButtonProc') }
   /** The command sets with the sciences of rank 1, 3 and 8 for a player, null for one that does not exist. Null when the template of the player does not name all three. */
   private getPurchaseScienceCommandSets(player: Player | null): (CommandSet | null)[] | null {
     const pt = player && player.getPlayerTemplate()
@@ -2068,22 +1932,12 @@ export class ControlBar extends SubsystemInterface {
     }
   }
 
-  populateMultiSelect(): void { return untranslated('ControlBar::populateMultiSelect') }
-  populateStructureInventory(building: Object | null): void { return untranslated('ControlBar::populateStructureInventory') }
-  populateBeacon(beacon: Object | null): void { return untranslated('ControlBar::populateBeacon') }
-  populateUnderConstruction(objectUnderConstruction: Object | null): void { return untranslated('ControlBar::populateUnderConstruction') }
-  populateOCLTimer(creatorObject: Object | null): void { return untranslated('ControlBar::populateOCLTimer') }
-  updateContextMultiSelect(): void { return untranslated('ControlBar::updateContextMultiSelect') }
 
   updateContextPurchaseScience(): void {
     const win = G.TheWindowManager!.winGetWindowFromId(this.m_contextParent[ContextParent.CP_PURCHASE_SCIENCE]!, progressBarExperienceID.key())
     if (win) GadgetProgressBarSetProgress(win, getExperienceProgress(G.ThePlayerList!.getLocalPlayer()!))
   }
 
-  updateContextStructureInventory(): void { return untranslated('ControlBar::updateContextStructureInventory') }
-  updateContextBeacon(): void { return untranslated('ControlBar::updateContextBeacon') }
-  updateContextUnderConstruction(): void { return untranslated('ControlBar::updateContextUnderConstruction') }
-  updateContextOCLTimer(): void { return untranslated('ControlBar::updateContextOCLTimer') }
 
   populateSpecialPowerShortcut(player: Player | null): void {
     if (!player || !player.getPlayerTemplate() || !player.isLocalPlayer() || this.m_currentlyUsedSpecialPowersButtons === 0) return
@@ -2268,10 +2122,6 @@ export class ControlBar extends SubsystemInterface {
     return null
   }
 
-  processCommandUI(control: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processCommandUI') }
-  processCommandTransitionUI(control: GameWindow | null, gadgetMessage: GadgetGameMessage): CBCommandStatus { return untranslated('ControlBar::processCommandTransitionUI') }
-  updateConstructionTextDisplay(obj: Object | null): void { return untranslated('ControlBar::updateConstructionTextDisplay') }
-  updateOCLTimerTextDisplay(totalSeconds: number, percent: number): void { return untranslated('ControlBar::updateOCLTimerTextDisplay') }
 
   setUpDownImages(): void {
     const win = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:ButtonLarge'))
@@ -2300,34 +2150,8 @@ export class ControlBar extends SubsystemInterface {
     if (this.m_communicatorButton !== null) this.m_communicatorButton.winHide(b)
   }
 
-  showBuildTooltipLayout(cmdButton: GameWindow | null): void { return untranslated('ControlBar::showBuildTooltipLayout') }
-
-  /** Translated from ControlBarPopupDescription.cpp, as are deleteBuildTooltipLayout and repopulateBuildTooltipLayout. */
-  hideBuildTooltipLayout(): void {
-    const file = ControlBarPopupDescriptionFile
-    if (file.theAnimateWindowManager && file.theAnimateWindowManager.isReversed()) return
-    if (file.useAnimation && file.theAnimateWindowManager && G.TheWritableGlobalData!.m_animateWindows) file.theAnimateWindowManager.reverseAnimateWindow()
-    else this.deleteBuildTooltipLayout()
-  }
-
-  deleteBuildTooltipLayout(): void {
-    this.m_showBuildToolTipLayout = false
-    ControlBarPopupDescriptionFile.prevWindow = null
-    this.m_buildToolTipLayout!.hide(true)
-    if (ControlBarPopupDescriptionFile.theAnimateWindowManager) ControlBarPopupDescriptionFile.theAnimateWindowManager.destroy()
-    ControlBarPopupDescriptionFile.theAnimateWindowManager = null
-  }
 
   getShowBuildTooltipLayout(): boolean { return this.m_showBuildToolTipLayout }
-  populateBuildTooltipLayout(commandButton: CommandButton | null, tooltipWin?: GameWindow | null): void { return untranslated('ControlBar::populateBuildTooltipLayout') }
-
-  repopulateBuildTooltipLayout(): void {
-    const prevWindow = ControlBarPopupDescriptionFile.prevWindow
-    if (!prevWindow || !this.m_buildToolTipLayout) return
-    if ((prevWindow.winGetStyle() & GWS_PUSH_BUTTON) === 0) return
-    const commandButton = GadgetButtonGetData(prevWindow) as CommandButton | null
-    this.populateBuildTooltipLayout(commandButton)
-  }
 
   setCommandBarBorder(button: GameWindow | null, type: CommandButtonMappedBorderType): void {
     if (!button) return
