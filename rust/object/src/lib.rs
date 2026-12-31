@@ -313,6 +313,7 @@ pub mod ones {
     pub const SELECTIONS: usize = 8;
     /// What a loaded game has that no crate knows yet: it goes into the next saved one as it was.
     pub const KEPT: usize = 9;
+    pub const HOLES: usize = 10;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {

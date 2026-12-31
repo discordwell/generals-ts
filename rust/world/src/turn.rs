@@ -128,6 +128,11 @@ impl<'a> W<'a> {
     pub fn getFrame(&self) -> u32 {
         self.world().frame
     }
+    /// LOGICFRAMES_PER_SECOND of this game: 30 or 60. `object::frames` turns the original's frames into them.
+    #[inline(always)]
+    pub fn steps(&self) -> u32 {
+        self.world().steps()
+    }
     #[inline(always)]
     pub fn isExact(&self) -> bool {
         self.world().isExact()

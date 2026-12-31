@@ -26,8 +26,8 @@ use world::W;
 const ORIGINAL: u32 = 30;
 
 /// LOGICFRAMES_PER_SECOND of this game
-pub fn stepsPerSecond(_: &W) -> u32 {
-    ORIGINAL
+pub fn stepsPerSecond(w: &W) -> u32 {
+    w.steps()
 }
 /// So many frames of the original's 30 a second, in steps of this game: `now + frames(w, 10)`.
 pub fn frames(w: &W, frames: i32) -> u32 {

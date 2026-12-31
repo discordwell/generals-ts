@@ -19,8 +19,10 @@
 //! Translated to Rust and changed: of GameLogic.cpp and ThingFactory.cpp how somebody comes and goes and who has his turn. This crate knows all others: it has the list of the classes of modules, and puts the functions of
 //! the areas into the slots of those who call them.
 
+mod holes;
 mod modules;
 mod thingfactory;
+pub use holes::*;
 pub use modules::MODULES;
 pub use thingfactory::*;
 
@@ -30,6 +32,7 @@ use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
 use object::*;
 use std::sync::{Arc, Once};
+use thing::ObjectDisabled;
 use threads::Threads;
 use weapons::{ObjectWeapons, WeaponStoreState};
 use world::{Class, One, Order, Sees, World};
@@ -41,6 +44,7 @@ fn fill() {
         moving::fill();
         damage::fill();
         weapons::fill();
+        thing::fill();
         ai::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
@@ -133,6 +137,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(Ground(Box::new(|_, _| 0.0)));
     w.put(WeaponStoreState::default());
     w.put(GameLogic::default());
+    w.put(Holes::default());
     w.knows(&[Object::INFO, ObjectMore::INFO, Team::INFO, Weapon::INFO, AIAttackState::INFO, AIStates::INFO, Path::INFO, LocomotorSet::INFO, TurretAI::INFO]);
     w.knows(&MODULES.iter().map(|module| module.class).collect::<Vec<_>>());
     w.next_frame();
@@ -154,6 +159,9 @@ fn destroyObject(w: &mut Now, object: Obj) {
 /// What GameLogic::update does around the `update` of a module.
 fn turn(w: &mut W, module: Mine<UpdateModule>) -> SleepTime {
     let class = moduleClass(w, module.idx().up());
+    if !w.the::<Holes>().hasTurn(module.idx().class()) {
+        return UPDATE_SLEEP_NONE;
+    }
     let disabled = w[w.me()].m_disabledMask;
     match class.update {
         Some(update) if !disabled.any() || class.disabledTypesToProcess.is_some_and(|types| disabled.testForAny(types(w, module.idx().up()))) => {
@@ -164,21 +172,47 @@ fn turn(w: &mut W, module: Mine<UpdateModule>) -> SleepTime {
     }
 }
 
-/// GameLogic::update, as far as there is something to update.
+/// GameLogic::update, in the order of docs/fast-order.md, which is the original's. The orders of the players come before it, from whoever has them.
 pub fn update(w: &mut World) {
+    let parts = w.the::<Holes>().parts.clone();
+    let runs = |part: Part| parts.as_ref().is_none_or(|parts| parts.contains(&part));
+    // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
+    let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
+    head.into_iter().filter(|(part, _)| runs(*part)).for_each(|(_, update)| update(w));
     w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
-    // destroy all pending objects
+    let behind: [(Part, fn(&mut World)); 7] = [
+        (Part::paths, Pathfinder_processPathfindQueue),
+        (Part::players, PlayerList_update),
+        (Part::build, BuildAssistant_update),
+        (Part::touch, PartitionManager_update),
+        (Part::destroy, processDestroyList),
+        (Part::delayed, weapons::updateWeaponStore),
+        (Part::victory, VictoryConditions_update),
+    ];
+    behind.into_iter().filter(|(part, _)| runs(*part)).for_each(|(_, update)| update(w));
+    // Handle disabled statii (and re-enable objects once frame matches). The C++ begins with who came last.
+    let disabled: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().filter(|object| w[*object].m_disabledMask.any()).collect();
+    for object in disabled {
+        w.now(object, |w| Object::checkDisabledStatus(w, object))
+    }
+    w.next_frame()
+}
+/// GameLogic::processDestroyList: whoever is destroyed goes for good.
+fn processDestroyList(w: &mut World) {
     for object in w.take_gone::<Object>() {
         let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
+        for module in modules.iter() {
+            if let Some(onDelete) = w.the::<ModuleClasses>().get(module.class()).onDelete {
+                w.now(object, |w| onDelete(w, *module))
+            }
+        }
         w.leaveModules(object, &modules);
         weapons.into_iter().flatten().for_each(|weapon| w.give_back(weapon));
         w[object].m_more.take().into_iter().for_each(|more| w.give_back(more));
         modules.iter().for_each(|module| deleteModule(w, *module));
         w.end(object)
     }
-    w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)));
-    weapons::updateWeaponStore(w);
-    w.next_frame()
+    w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)))
 }
 
 pub fn at(x: Real, y: Real, z: Real) -> Matrix3D {

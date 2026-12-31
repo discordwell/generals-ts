@@ -433,7 +433,7 @@ impl ActiveBody {
             if isNowSubdued {
                 Object_setDisabledUntil(w, obj, DisabledType::DISABLED_SUBDUED, UPDATE_SLEEP_FOREVER)
             } else {
-                Object_clearDisabled(w, obj, DisabledType::DISABLED_SUBDUED)
+                Object_clearDisabled(w, obj, DisabledType::DISABLED_SUBDUED);
             }
             if w[obj].m_contain.is_some() {
                 notYet("OpenContain.orderAllPassengersToIdle")

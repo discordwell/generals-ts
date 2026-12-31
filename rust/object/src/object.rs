@@ -314,6 +314,10 @@ impl Object {
 
     // ---- questions that need more than the row
 
+    /// findModule: the first one of this class, by the class itself
+    pub fn findModule<T: world::Class + world::Is<BehaviorModule>>(w: &W, this: Obj) -> Option<Idx<T>> {
+        w[this].m_behaviors.iter().find_map(|module| module.down())
+    }
     /// Its body, if it is one that can be hurt.
     pub fn getActiveBody(w: &W, this: Obj) -> Option<Idx<ActiveBody>> {
         w[this].m_body.and_then(|body| w.down(body))

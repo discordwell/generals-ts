@@ -22,7 +22,7 @@ use crate::*;
 use enums::*;
 use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
-use world::{Idx, Mine, Now, W, calls};
+use world::{Idx, Mine, Now, W, World, calls};
 
 const EVERYWHERE: Region3D = Region3D { lo: Coord3D { x: -1e6, y: -1e6, z: 0.0 }, hi: Coord3D { x: 1e6, y: 1e6, z: 0.0 } };
 
@@ -35,9 +35,6 @@ calls! {
     fn Object_scoreTheKill(w: &mut Now, killer: Obj, victim: Obj);
     fn Object_onVeterancyLevelChanged(w: &mut Now, this: Obj, oldLevel: VeterancyLevel, newLevel: VeterancyLevel);
     // objects
-    /// For good with UPDATE_SLEEP_FOREVER as the frame
-    fn Object_setDisabledUntil(w: &mut Now, this: Obj, kind: DisabledType, frame: u32);
-    fn Object_clearDisabled(w: &mut Now, this: Obj, kind: DisabledType);
     /// Of ActiveBody::setCorrectDamageState, when a building has no health left: as high as its rubble, for the cells and the path finder too.
     fn Object_becomeRubble(w: &mut Now, this: Obj);
     /// Of onDie what comes behind the modules: handlePartitionCellMaintenance, and the team hears of it.
@@ -60,6 +57,24 @@ calls! {
     fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>);
     /// All objects are part of the partition manager system.
     fn PartitionManager_registerObject(w: &mut Now, object: Obj);
+    // thing
+    /// It cannot act until this frame, or NEVER. The deed of whoever disables it.
+    fn Object_setDisabledUntil(w: &mut Now, this: Obj, kind: DisabledType, frame: u32);
+    /// Whether it was disabled in this way
+    fn Object_clearDisabled(w: &mut Now, this: Obj, kind: DisabledType) -> bool = false;
+    // players: the object's player, if it has one
+    fn Player_addRadar(w: &mut Now, whose: Obj, disableProof: bool);
+    fn Player_removeRadar(w: &mut Now, whose: Obj, disableProof: bool);
+    /// Energy::adjustPower
+    fn Player_adjustPower(w: &mut Now, whose: Obj, powerDelta: i32, adding: bool);
+    // what a frame does beside the turns of the modules
+    fn ScriptEngine_update(w: &mut World);
+    fn TerrainLogic_update(w: &mut World);
+    fn Pathfinder_processPathfindQueue(w: &mut World);
+    fn PlayerList_update(w: &mut World);
+    fn BuildAssistant_update(w: &mut World);
+    fn PartitionManager_update(w: &mut World);
+    fn VictoryConditions_update(w: &mut World);
     // weapons
     /// WeaponSet::updateWeaponSet: the weapons for the conditions that hold now
     fn Object_updateWeaponSet(w: &mut Now, this: Obj);

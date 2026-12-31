@@ -82,6 +82,8 @@ pub struct ModuleClass {
     pub onDelete: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     /// Who owned it, and who owns it now
     pub onCapture: Option<fn(&mut Now, Idx<BehaviorModule>, u8, u8)>,
+    /// It has just been disabled in the first way, or in no way any more.
+    pub onDisabledEdge: Option<fn(&mut Now, Idx<BehaviorModule>, bool)>,
     /// CreateModuleInterface
     pub onCreate: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub onBuildComplete: Option<fn(&mut Now, Idx<BehaviorModule>)>,
@@ -130,6 +132,7 @@ impl ModuleClass {
             onObjectCreated: None,
             onDelete: None,
             onCapture: None,
+            onDisabledEdge: None,
             onCreate: None,
             onBuildComplete: None,
             onDie: None,
@@ -145,7 +148,7 @@ impl ModuleClass {
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain);
+        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.

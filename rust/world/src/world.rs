@@ -65,6 +65,8 @@ pub struct World {
     /// How often in this frame something was done from outside: each time with other random numbers.
     pub(crate) outside: u16,
     pub threads: Arc<Threads>,
+    /// How often in a second there is a frame: 30, the original's, or 60. It stays the same as long as the world does, and the rules were read for it.
+    pub(crate) steps: u32,
     /// For a test: every batch from its end.
     pub backwards: bool,
 }
@@ -95,11 +97,22 @@ impl World {
             later: Later::default(),
             outside: 0,
             threads,
+            steps: 30,
             backwards: false,
         }
     }
     pub fn order(&self) -> Order {
         self.order
+    }
+    /// LOGICFRAMES_PER_SECOND of this game
+    #[inline(always)]
+    pub fn steps(&self) -> u32 {
+        self.steps
+    }
+    /// Before anything is in the world.
+    pub fn setSteps(&mut self, steps: u32) {
+        assert!(steps == 30 || steps == 60, "a game has 30 or 60 frames a second");
+        self.steps = steps
     }
     /// What the files say.
     pub fn rules<R: 'static>(&self) -> &R {
