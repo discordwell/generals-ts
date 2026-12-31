@@ -1444,6 +1444,7 @@ const refX: Ref<number> = ref(0)
 const refY: Ref<number> = ref(0)
 const distSqr: Ref<number> = ref(0)
 const distVec = new Coord3D()
+const foundVec = new Coord3D()
 const closestVec = new Coord3D()
 const angleVec = new Coord3D()
 const behindDir = new Vector3()
@@ -2199,7 +2200,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_maxGcoRadius: number = 0
   m_radiusVec: ICoord2D[][] = []
 
-  /** With `iterArg` ALL satisfactory objects go into the iterator, and not just the single closest is returned. No filter may start another search. */
+  /** With `iterArg` ALL satisfactory objects go into the iterator, and none is returned. Without it the closest one is. No filter may start another search. */
   getClosestObjects(
     obj: Object | null, pos: Coord3D | null, maxDist: number, dc: DistanceCalculationType, filters: (PartitionFilter | null)[] | null,
     iterArg: SimpleObjectIterator | null, closestDistArg: Ref<number> | null, closestVecArg: Coord3D | null,
@@ -2258,7 +2259,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
           if (thisMod.friend_getDoneFlag() === statics.theIterFlag) continue
           thisMod.friend_setDoneFlag(statics.theIterFlag)
 
-          if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, distVec, closestDistSqr)) continue
+          if (!distProc(objPos, objToUse, thisObj.getPosition()!, thisObj, distSqr, foundVec, closestDistSqr)) continue
           const thisDistSqr = distSqr.value
 
           if (!filtersAllow(filters, thisObj)) continue
@@ -2273,7 +2274,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
             // rest of curRadius)
             closestObj = thisObj
             closestDistSqr = thisDistSqr
-            closestVec.set(distVec)
+            closestVec.set(foundVec)
 
             if (!foundAny) {
               // if not adding to iterArg, we want to stop once we have the closest object.
