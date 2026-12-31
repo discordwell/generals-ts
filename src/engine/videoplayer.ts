@@ -106,7 +106,7 @@ export class VideoPlayerInterface extends SubsystemInterface {
   getNumVideos(): number { return untranslated('VideoPlayerInterface::getNumVideos = 0') }
   getVideo(movieTitle: string): Video | null { return untranslated('VideoPlayerInterface::getVideo = 0') }
   getVideo_Int(index: number): Video | null { return untranslated('VideoPlayerInterface::getVideo(Int) = 0') }
-  getFieldParse(): FieldParse | null { return untranslated('VideoPlayerInterface::getFieldParse = 0') }
+  getFieldParse(): readonly FieldParse<Video>[] { return untranslated('VideoPlayerInterface::getFieldParse = 0') }
   notifyVideoPlayerOfNewProvider(nowHasValid: boolean): void { return untranslated('VideoPlayerInterface::notifyVideoPlayerOfNewProvider = 0') }
 }
 
@@ -131,7 +131,7 @@ export class VideoPlayer extends VideoPlayerInterface {
   override getNumVideos(): number { return untranslated('VideoPlayer::getNumVideos') }
   override getVideo(movieTitle: string): Video | null { return untranslated('VideoPlayer::getVideo') }
   override getVideo_Int(index: number): Video | null { return untranslated('VideoPlayer::getVideo(Int)') }
-  override getFieldParse(): FieldParse | null { return untranslated('VideoPlayer::getFieldParse') }
+  override getFieldParse(): readonly FieldParse<Video>[] { return untranslated('VideoPlayer::getFieldParse') }
   override notifyVideoPlayerOfNewProvider(nowHasValid: boolean): void { return untranslated('VideoPlayer::notifyVideoPlayerOfNewProvider') }
   remove(stream: VideoStream | null): void { return untranslated('VideoPlayer::remove') }
 }

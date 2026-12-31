@@ -81,7 +81,7 @@ export class TerrainVisual extends Snapshot implements SubsystemInterface {
   getRawMapHeight(gridPos: ICoord2D | null): number { return untranslated('TerrainVisual::getRawMapHeight = 0') }
   getLogicHeightMap(): unknown { return untranslated('TerrainVisual::getLogicHeightMap') }
   getClientHeightMap(): unknown { return untranslated('TerrainVisual::getClientHeightMap') }
-  replaceSkyboxTextures(oldTexName: string | null, newTexName: string | null): void { return untranslated('TerrainVisual::replaceSkyboxTextures = 0') }
+  replaceSkyboxTextures(oldTexName: readonly string[], newTexName: readonly string[]): void { return untranslated('TerrainVisual::replaceSkyboxTextures = 0') }
   override crc(xfer: Xfer | null): void { return untranslated('TerrainVisual::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('TerrainVisual::xfer') }
   override loadPostProcess(): void { return untranslated('TerrainVisual::loadPostProcess') }

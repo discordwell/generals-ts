@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/Water.h. Take this line away when the file is translated.
 
-import { type FieldParse, Overridable, RGBAColorInt, RGBColor, blank, untranslated } from './all.ts'
+import { type FieldParse, Overridable, RGBAColorInt, RGBColor, TimeOfDay, blank, untranslated } from './all.ts'
 
 export class WaterSetting {
   static m_waterSettingFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
@@ -36,7 +36,7 @@ export class WaterSetting {
   m_vScrollPerMs: number = 0
   constructor() {  }
   destroy(): void { return untranslated('WaterSetting::~WaterSetting') }
-  getFieldParse(): FieldParse | null { return untranslated('WaterSetting::getFieldParse') }
+  getFieldParse(): readonly FieldParse<WaterSetting>[] { return untranslated('WaterSetting::getFieldParse') }
 }
 
 export class WaterTransparencySetting extends Overridable {
@@ -54,5 +54,24 @@ export class WaterTransparencySetting extends Overridable {
   static m_waterTransparencySettingFieldParseTable: (FieldParse)[] = Array.from({ length: 0 }, () => null as unknown as FieldParse)
   constructor() { super(...([] as unknown as ConstructorParameters<typeof Overridable>));  }
   override destroy(): void { return untranslated('WaterTransparencySetting::~WaterTransparencySetting') }
-  getFieldParse(): FieldParse | null { return untranslated('WaterTransparencySetting::getFieldParse') }
+  getFieldParse(): readonly FieldParse<WaterTransparencySetting>[] { return untranslated('WaterTransparencySetting::getFieldParse') }
+  /** The operator= of the compiler, which copies the fields of Overridable, too. */
+  set(that: WaterTransparencySetting): this {
+    this.m_nextOverride = that.m_nextOverride
+    this.m_isOverride = that.m_isOverride
+    this.m_transparentWaterDepth = that.m_transparentWaterDepth
+    this.m_minWaterOpacity = that.m_minWaterOpacity
+    this.m_standingWaterColor.set(that.m_standingWaterColor)
+    this.m_radarColor.set(that.m_radarColor)
+    this.m_additiveBlend = that.m_additiveBlend
+    this.m_standingWaterTexture = that.m_standingWaterTexture
+    this.m_skyboxTextureN = that.m_skyboxTextureN
+    this.m_skyboxTextureE = that.m_skyboxTextureE
+    this.m_skyboxTextureS = that.m_skyboxTextureS
+    this.m_skyboxTextureW = that.m_skyboxTextureW
+    this.m_skyboxTextureT = that.m_skyboxTextureT
+    return this
+  }
 }
+
+export const WaterSettings: WaterSetting[] = Array.from({ length: TimeOfDay.TIME_OF_DAY_COUNT }, () => new WaterSetting())

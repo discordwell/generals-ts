@@ -105,8 +105,8 @@ export class TerrainRoadType {
   friend_setRepairedToFXString(state: BodyDamageType, index: number, s: string): void { return untranslated('TerrainRoadType::friend_setRepairedToFXString') }
   friend_setTransitionEffectsHeight(height: number): void { return untranslated('TerrainRoadType::friend_setTransitionEffectsHeight') }
   friend_setNumFXPerType(num: number): void { return untranslated('TerrainRoadType::friend_setNumFXPerType') }
-  getRoadFieldParse(): FieldParse | null { return untranslated('TerrainRoadType::getRoadFieldParse') }
-  getBridgeFieldParse(): FieldParse | null { return untranslated('TerrainRoadType::getBridgeFieldParse') }
+  getRoadFieldParse(): readonly FieldParse<TerrainRoadType>[] { return untranslated('TerrainRoadType::getRoadFieldParse') }
+  getBridgeFieldParse(): readonly FieldParse<TerrainRoadType>[] { return untranslated('TerrainRoadType::getBridgeFieldParse') }
   static parseTransitionToOCL(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('TerrainRoadType::parseTransitionToOCL') }
   static parseTransitionToFX(ini: INI | null, instance: void | null, store: void | null, userData: void | null): void { return untranslated('TerrainRoadType::parseTransitionToFX') }
 }
