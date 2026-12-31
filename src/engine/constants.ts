@@ -268,3 +268,14 @@ export const DEFAULT_PITCH_RATE = Math.fround(0.01)
 
 // GameLogic/Weapon.h
 export const NO_MAX_SHOTS_LIMIT = 2147483647
+
+// GameNetwork/NetworkDefs.h
+export const WOL_NAME_LEN = 64
+export const MAX_COMMANDS = 256
+export const MAX_SLOTS = 8
+export const MAX_PACKET_SIZE = 476
+export const MAX_MESSAGE_LEN = 1024
+export const MAX_MESSAGES = 128
+export const MAX_TRANSPORT_STATISTICS_SECONDS = 30
+export const GENERALS_MAGIC_NUMBER = 61453
+export const NETWORK_BASE_PORT_NUMBER = 8088

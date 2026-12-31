@@ -26,7 +26,7 @@ let depth = 0
 for (const line of stdout.split('\n')) {
   const marker = /^# \d+ "([^"]*)"/.exec(line)
   if (marker) { file = marker[1]!; continue }
-  const mine = /\/GameEngine\/Include\/(Common|GameLogic|GameClient)\/|\/Lib\/BaseType\.h$/.test(file)
+  const mine = /\/GameEngine\/Include\/((Common|GameLogic|GameClient)\/|GameNetwork\/NetworkDefs\.h)|\/Lib\/BaseType\.h$/.test(file)
   const define = /^#define (\w+) (.+)$/.exec(line)
   const constant = depth === 0 ? /^\s*(?:static |extern )?const\s+(?:char ?\*\s*(?:const\s+)?|\w+\s+)(\w+)\s*=\s*([^;]+);/.exec(line) : null
   const hit = define ?? constant
