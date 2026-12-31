@@ -28,7 +28,7 @@ const TURN_COS = Float64Array.of(1, 0.9397, 0.9397, 0.766, 0.766, 0.5, 0.5, 0.17
 const TURN_SIN = Float64Array.of(0, -0.342, 0.342, -0.6428, 0.6428, -0.866, 0.866, -0.9848, 0.9848, -0.9659, 0.9659)
 /** What a direction costs, as a part of the time that is free in it */
 const TURN_COST = Float64Array.of(0, 0.1, 0.12, 0.2, 0.22, 0.32, 0.34, 0.45, 0.47, 0.65, 0.67)
-const FIELDS = 9
+const FIELDS = 10
 /** Hundreds can die in a second, and each leaves several pieces that fly and roll. So many may come at once, and so many more in each frame. */
 const DEBRIS_AT_ONCE = 200
 const DEBRIS_IN_A_FRAME = 3
@@ -147,7 +147,7 @@ export class LargeCrowd {
   private aimY = new Float64Array(0)
   private aimSpeed = new Float64Array(0)
   private aimUntil = new Float64Array(0)
-  /** 1: who is in front of it stands and has no way to go */
+  /** The same for the last look: does somebody who has no way to go bar the straight way? */
   private behind = new Uint8Array(0)
 
   private readonly fromX: number
@@ -413,6 +413,7 @@ export class LargeCrowd {
       seen[at + 6] = size
       seen[at + 7] = goneX[j]!
       seen[at + 8] = goneY[j]!
+      seen[at + 9] = this.onWay[j]! < this.frame - 1 ? 1 : 0
       near[count++] = j
     }
     if (count === 0) {
@@ -421,6 +422,8 @@ export class LargeCrowd {
     }
     const wanted = speed
     const seen = this.seen, end = count * FIELDS
+    /** 1: whoever bars the straight way stands and has no way to go */
+    let bar = 0
 
     // How long each direction stays free
     let best = 0, bestValue = -1, bestTime = 0
@@ -444,7 +447,10 @@ export class LargeCrowd {
         if (closing <= 0.02) continue
         const gap = along - size * (myLong + MARGIN) - theirLong * facing - theirWide * aside
         const free = gap <= 0 ? 0 : gap / closing
-        if (free < time) time = free
+        if (free < time) {
+          time = free
+          if (k === 0) bar = seen[at + 9]!
+        }
         if (time === 0) break
       }
       const value = time / AHEAD - TURN_COST[k]! + extra
@@ -466,7 +472,6 @@ export class LargeCrowd {
 
     // Who is in front of it now, wherever it wants to go
     const x1 = headX[i]!, y1 = headY[i]!
-    let front = -1
     for (let at = 0; at < end; at += FIELDS) {
       const dx = seen[at]!, dy = seen[at + 1]!
       const along = dx * x1 + dy * y1
@@ -478,15 +483,12 @@ export class LargeCrowd {
       // Whoever is behind falls back until they no longer touch.
       const ahead = Math.max(0, seen[at + 7]! * x1 + seen[at + 8]! * y1)
       const most = gap > 0 ? ahead + gap * 0.15 : ahead * Math.max(0.5, 1 + gap * 0.1)
-      if (most < speed) {
-        speed = most
-        front = near[at / FIELDS]!
-      }
+      if (most < speed) speed = most
     }
-    this.behind[i] = front >= 0 && this.onWay[front]! < this.frame - 1 ? 1 : 0
+    this.behind[i] = bar
     if (bestTime === 0 && speed > 0.1) speed = 0.1
 
-    if (bestTime < 20 || best > 4) this.askToPass(i, count, wayX, wayY)
+    if (bestTime < 20 || best > 4 || (bar === 1 && this.nearestIn[i]! < this.frame - 30)) this.askToPass(i, count, wayX, wayY)
     // This holds for two frames, and for four when it stands and waits.
     this.aimSpeed[i] = speed < wanted ? speed : Infinity
     this.aimUntil[i] = this.frame + (speed === 0 ? 4 : 2) - (isNew ? i & 1 : 0) // not all in the same frame
@@ -508,10 +510,11 @@ export class LargeCrowd {
       this.askedIn[j] = frame
       const ai = this.objects[j]!.getAIUpdateInterface()!
       if (!ai.isIdle()) continue
-      // To the side on which he stands already, or else to the other one
-      const side = across > 0 || (across === 0 && (j & 1) === 0) ? 1 : -1
-      for (const to of [side * need - across, -side * need - across]) {
-        const toX = x[j]! - wayY * to, toY = y[j]! + wayX * to
+      // To the side on which he stands already, or else to the other one. When neighbours stand there, out of their row and to the side.
+      const side = across > 0 || (across === 0 && (j & 1) === 0) ? 1 : -1, out = this.reach[i]! + 2 * this.reach[j]! + MARGIN
+      for (let k = 0; k < 6; k++) {
+        const to = (k & 1 ? -side : side) * need - across, on = k < 2 ? 0 : k < 4 ? out : -out
+        const toX = x[j]! - wayY * to + wayX * on, toY = y[j]! + wayX * to + wayY * on
         if (!this.isFree(j, toX, toY)) continue
         if (this.aside[j] === STANDS) {
           this.homeX[j] = x[j]!
@@ -569,7 +572,23 @@ export class LargeCrowd {
     return to
   }
   isAside(i: number): boolean { return this.aside[i] !== STANDS }
-  isBehindStanding(i: number): boolean { return this.behind[i] === 1 }
+  /** How fast a unit that moves aside may go without running into somebody in front of it, as at the end of `steer` */
+  paceAside(i: number, speed: number): number {
+    const x = this.x[i]!, y = this.y[i]!, x1 = this.headX[i]!, y1 = this.headY[i]!, count = this.look(x, y, this.reach[i]! + LOOK), { near, kind } = this
+    for (let n = 0; n < count; n++) {
+      const j = near[n]!
+      if (i === j || (kind[j]! & DEAD) !== 0 || Math.abs(this.z[j]! - this.z[i]!) > 20) continue
+      const dx = this.x[j]! - x, dy = this.y[j]! - y, along = dx * x1 + dy * y1
+      if (along <= 0) continue
+      const facing = Math.abs(this.headX[j]! * x1 + this.headY[j]! * y1), aside = Math.abs(this.headX[j]! * y1 - this.headY[j]! * x1), size = (kind[i]! & kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1
+      if (Math.abs(dx * y1 - dy * x1) >= size * (this.wide[i]! + this.long[j]! * aside + this.wide[j]! * facing)) continue
+      const gap = along - size * (this.long[i]! + this.long[j]! * facing + this.wide[j]! * aside)
+      speed = Math.min(speed, Math.max(0, this.goneX[j]! * x1 + this.goneY[j]! * y1) + Math.max(0, gap * 0.15))
+    }
+    return speed
+  }
+  /** It has not come nearer for two seconds, and that is not since it waits in a queue. */
+  isBarred(i: number): boolean { return this.behind[i] === 1 && this.onWay[i]! >= this.frame - 1 && this.nearestIn[i]! < this.frame - 60 }
 
   /**
    * Shall a unit on its way stay where it is? The place is full: it has not come nearer for a while, and in front of it stands somebody of its own side who is not going anywhere. `within` is how far from its goal it may stay.

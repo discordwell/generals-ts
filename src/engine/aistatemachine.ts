@@ -593,8 +593,8 @@ export class AIInternalMoveToState extends State {
 
     let forceRecompute = false
     if (thePath === null) forceRecompute = true
-    if (ai.isBlockedAndStuck() || (ai.getNumFramesBlocked() > 2 * LOGICFRAMES_PER_SECOND && (!Large.on || ai.isBehindStanding()) &&
-      (!Large.on || G.TheGameLogic!.getFrame() - this.m_blockedRepathTimestamp > 5 * LOGICFRAMES_PER_SECOND))) {
+    const isStuck = Large.on ? ai.isBarred() && G.TheGameLogic!.getFrame() - this.m_blockedRepathTimestamp > 5 * LOGICFRAMES_PER_SECOND : ai.isBlockedAndStuck() || ai.getNumFramesBlocked() > 2 * LOGICFRAMES_PER_SECOND
+    if (isStuck) {
       forceRecompute = true
       this.m_blockedRepathTimestamp = G.TheGameLogic!.getFrame()
     }
@@ -651,7 +651,7 @@ export class AIInternalMoveToState extends State {
       }
     }
 
-    if (Large.on && !this.isAttack() && ai.isPlaceFull(this.m_goalPosition)) {
+    if (Large.on && this.canSettle() && ai.isPlaceFull(this.m_goalPosition)) {
       if (this.getAdjustsDestination()) ai.setLocomotorGoalNone()
       return StateReturnType.STATE_SUCCESS
     }
@@ -691,6 +691,8 @@ export class AIInternalMoveToState extends State {
     return STATE_SLEEP(6 - (G.TheGameLogic!.getFrame() + obj.getID()) % 6)
   }
   canRest(): boolean { return false }
+  /** In a large battle: is it good enough to stand near the goal? Not for who wants to get in somewhere, to dock or to attack. */
+  canSettle(): boolean { return !this.isAttack() && this.getAdjustsDestination() }
 
   setAdjustsDestination(b: boolean): void {
     this.m_adjustDestinations = b
@@ -2000,6 +2002,8 @@ export class AIFollowWaypointPathState extends AIInternalMoveToState {
     this.m_moveAsGroup = asGroup
   }
 
+  override canSettle(): boolean { return true }
+
   override onEnter(): StateReturnType {
     this.m_appendGoalPosition = false // not moving off the map at this point.
     this.m_priorWaypoint = null
@@ -2735,6 +2739,8 @@ export class AIFollowPathState extends AIInternalMoveToState {
   m_retryCount = 10
 
   constructor(machine: StateMachine | null, name = 'AIFollowPathState') { super(machine, name) }
+
+  override canSettle(): boolean { return true }
 
   override onEnter(): StateReturnType {
     const obj = this.getMachineOwner()!
