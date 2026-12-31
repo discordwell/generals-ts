@@ -559,7 +559,7 @@ export class W3DRadar extends Radar {
     this.m_reconstructViewBox = true
 
     // setup our water color
-    const waterColor = G.TheWaterTransparency!.getFinalOverride().m_radarColor
+    const waterColor = RTS.GENERALS ? new RGBColor(fround(0.55), fround(0.55), 1) : G.TheWaterTransparency!.getFinalOverride().m_radarColor
 
     // get the terrain surface to draw in
     const surface = this.m_terrainTexture!.Get_Surface_Level()!

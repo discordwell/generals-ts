@@ -1,9 +1,9 @@
-// Where the first game has less than Zero Hour: texts, a picture and a key.
+// Where the first game has less than Zero Hour: texts, a picture, a key and a colour.
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  G, GadgetGameMessage, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, RTS, SkirmishBattleHonors, SlotState,
+  G, GadgetGameMessage, GameMakeColor, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, RTS, SkirmishBattleHonors, SlotState, W3DRadar, WaterTransparencySetting,
   populateMapListboxNoReset,
 } from '../src/engine/all.ts'
 
@@ -62,4 +62,19 @@ test('F plays a recording fast, and what is said about it is no missing text', (
     assert.equal(G.TheWritableGlobalData!.m_TiVOFastMode, isFast)
   }
   assert.deepEqual(said, ['Fast Forward is on', 'Fast Forward is off'])
+})
+
+test('the radar shows water in the blue of the first game, whose files do not say one', () => {
+  const drawn = new Set<number>()
+  const radar = Object.assign(Object.create(W3DRadar.prototype) as W3DRadar, {
+    m_textureWidth: 2, m_textureHeight: 2, m_mapExtent: { lo: { z: 0 }, hi: { z: 50 } }, m_terrainTexture: { Get_Surface_Level: () => ({ DrawPixel: (_x: number, _y: number, color: number) => void drawn.add(color), Release_Ref: () => {} }) },
+    radarToWorld2D: () => {},
+  })
+  Object.assign(G, { TheWaterTransparency: new WaterTransparencySetting(), TheTerrainLogic: { findBridgeAt: () => null } })
+  radar.buildTerrainTexture({ isUnderwater: (_x: number, _y: number, water: { value: number } | null, ground?: { value: number }) => {
+    if (water) water.value = 10
+    if (ground) ground.value = 10
+    return true
+  } } as never)
+  assert.deepEqual([...drawn], [GameMakeColor(140, 140, 255, 255)])
 })
