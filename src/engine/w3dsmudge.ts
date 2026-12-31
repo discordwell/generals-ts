@@ -142,7 +142,8 @@ export class W3DSmudgeManager extends SmudgeManager {
           const { pos, uv } = verts[i]!
           pos.Set(vsVert.X + (i > 1 ? half : -half), vsVert.Y + (i === 0 || i === 3 ? half : -half), vsVert.Z)
           // Get uv coordinates for each vertex: from camera space, which is -1,-1 (bottom-left) to 1,1 (top-right), to uv space: 0,0 (top-left), 1,1 (bottom-right)
-          Matrix4x4.Transform_Vector_Matrix4x4_Vector3_Vector4(proj, pos, ssVert)
+          ssVert.Set(pos.X, pos.Y, pos.Z, 1)
+          Matrix4x4.Transform_Vector_Matrix4x4_Vector4_Vector4(proj, ssVert, ssVert)
           uv.Set((ssVert.X / ssVert.W + 1) * texScaleX, (1 - ssVert.Y / ssVert.W) * texScaleY)
           // Clamp coordinates so we're not referencing texels outside the view.
           if (uv.X > texClampX || uv.X < 0) smudge.m_offset.X = 0
