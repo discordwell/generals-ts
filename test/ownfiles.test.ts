@@ -30,3 +30,25 @@ test('medals and options go to the disk and come back, for each game, and take t
   await takeIn([file(`${ZERO_HOUR}/Skirmish.ini`, 'Map = a\n'), file('old/Skirmish.ini', 'Map = b\n')], never)
   assert.equal((await contents())[`${ZERO_HOUR}\\Skirmish.ini`], 'Map = a\n')
 })
+
+test('a data folder has another name in each language, and what lies in it says which game it belongs to', async () => {
+  const recording = new Uint8Array(1 << 7) // of the first game's version 1.8, played on the first of a month
+  recording.set(new TextEncoder().encode('GENREP'))
+  const view = new DataView(recording.buffer)
+  ;[2003, 5, 0, 1].forEach((part, i) => view.setUint16(30 + 2 * i, part, true))
+  view.setUint32(50, 0x10008, true)
+  const replay = { ...file('Der Erste/Replays/Eins.rep', ''), source: new File([recording], 'Eins.rep') }
+  await takeIn(
+    [
+      file('Die Zweite/Skirmish.ini', 'SlotList = a\nStartingCash = 5000\n'), file('Die Zweite/SkirmishStats.ini', 'Wins = 9\n'),
+      replay, file('Der Erste/SkirmishStats.ini', 'Wins = 4\n'), file('Der Erste/Maps/Insel/Insel.map', 'map'),
+      file('Encore/Options.ini', 'Gamma = 40\nUseAlternateMouse = no\n'),
+    ],
+    async () => true,
+  )
+  const all = await contents()
+  assert.equal(all[`${ZERO_HOUR}\\SkirmishStats.ini`], 'Wins = 9\n')
+  assert.equal(all[`${GENERALS}\\SkirmishStats.ini`], 'Wins = 4\n')
+  assert.equal(all[`${GENERALS}\\Maps\\Insel\\Insel.map`], 'map')
+  assert.equal(all[`${GENERALS}\\Options.ini`], 'Gamma = 40\nUseAlternateMouse = no\n')
+})

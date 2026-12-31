@@ -165,6 +165,25 @@ const BESIDE = /^[^\\._][^\\]*\.(map|tga|ini|str|txt|wak)$/i
 const isRecordFile = async (file: Blob): Promise<boolean> => /^\s*[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
 
 /**
+ * Which game's a data folder is, whose name is another one in each language: by the lines that Zero Hour alone writes into these files and by those that both games write, then by the saved games and recordings in it.
+ * Null when nothing there says it.
+ */
+async function isOfGenerals(folder: string, files: readonly { path: string; source: Blob }[]): Promise<boolean | null> {
+  const inside = files.filter(({ path }) => path.startsWith(folder)).map(({ path, source }) => ({ path: path.slice(folder.length), source }))
+  for (const { path, source } of inside) {
+    if (!recordName(path)) continue
+    const text = await source.text()
+    if (/^(StartingCash|Retaliation|(USA|CHINA|GLA)Campaign_\d|ChallengeCampaign\d+_\d) *=/m.test(text)) return false
+    if (/^(SlotList|UseAlternateMouse) *=/m.test(text)) return true
+  }
+  for (const { path, source } of inside) {
+    const about = /^(Save|Replays)\/[^/]+\.(sav|rep)$/i.test(path) && (await describe(source, endingOf(path)))
+    if (about) return about.isGenerals
+  }
+  return null
+}
+
+/**
  * Takes in what the player has chosen: saved games, recordings, maps, medals and options, folders with them and ZIP archives. Returns what came of it in words, also of what could not be taken, and nothing when there was none
  * of them. A game has its medals and options only once, so `mayReplace` asks the player before others take their place.
  */
@@ -194,11 +213,13 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
     placed.push({ path, source })
   }
   const counts = { Save: 0, Replays: 0, Maps: 0 }
-  const records = new Map<string, { isGenerals: boolean; isSure: boolean; path: string; source: Blob }>()
+  const records = new Map<string, { isGenerals: boolean; sureness: number; path: string; source: Blob }>()
   const folderOf = ({ path }: { path: string }): string => path.slice(0, path.lastIndexOf('/') + 1)
   for (const folder of new Set(files.map(folderOf))) {
     const inside = files.filter(file => folderOf(file) === folder)
-    const isGenerals = folder.includes(`${GENERALS}/`)
+    const isNamed = [GENERALS, ZERO_HOUR].some(name => folder.includes(`${name}/`))
+    const found = isNamed ? folder.includes(`${GENERALS}/`) : await isOfGenerals(folder.replace(/(^|\/)Maps\/([^/]*\/)?$/i, '$1'), files)
+    const isGenerals = found ?? false
     const names = inside.map(({ path }) => path.slice(folder.length))
     // A map lies in a folder of its own name. Where it does not, what else is there belongs to it, or to several of them by the name.
     const maps = names.filter(name => endingOf(name) === '.map' && BESIDE.test(name)).map(name => name.slice(0, -4))
@@ -208,10 +229,10 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
       const ending = endingOf(name)
       const record = recordName(name)
       if (record) {
-        const isSure = isGenerals || folder.includes(`${ZERO_HOUR}/`)
+        const sureness = isNamed ? 2 : found === null ? 0 : 1
         const path = `${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\${record}`
         if (!(await isRecordFile(source))) refused.push(name)
-        else if (isSure || !records.has(path)) records.set(path, { isGenerals, isSure, path, source }) // A copy that lies elsewhere does not take the place of the game's own.
+        else if (sureness > (records.get(path)?.sureness ?? -1)) records.set(path, { isGenerals, sureness, path, source }) // A copy that lies elsewhere does not take the place of the game's own.
       } else if (ending === '.sav' || ending === '.rep') {
         const about = await describe(source, ending)
         if (about === null) {
