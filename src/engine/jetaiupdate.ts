@@ -452,6 +452,8 @@ class JetOrHeliTaxiState extends AIMoveOutOfTheWayState {
   }
 
   override update(): StateReturnType {
+    if (RTS.GENERALS) return super.update() // It lacks this function.
+
     const jet = this.getMachineOwner()!
     if (jet.isEffectivelyDead()) return STATE_FAILURE
 
