@@ -31,7 +31,7 @@ in this game, one map cannot be right below a cliff as well as on it. It is in t
 ## Is it the same picture?
 
 `node tools/draw/run.ts compare FOLDER --map NAME --ground --shadows volumes` has both engines draw ten kinds of units, chosen from the player's files by what they are, from three sides. The colour that differs most in a point differs by
-0.5 of 255 on average. 2 to 4 points of 1,000 differ by more than 2: edges, and units that are half invisible, whose parts lie over each other in an order that the original leaves to chance.
+0.5 of 255 on average. 1 to 3 points of 1,000 differ by more than 2: edges, and units that are half invisible, whose parts lie over each other in an order that the original leaves to chance.
 
 ## What it costs
 

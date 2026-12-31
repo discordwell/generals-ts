@@ -210,8 +210,8 @@ mod tests {
         assert_eq!((head.width, head.height, head.levels, head.layers), (4, 2, 3, 2));
         assert_eq!(picture.bytes.len(), 2 * 4 * (8 + 2 + 1));
         assert_eq!(picture.bytes[..8], [40, 100, 200, 255, 40, 100, 200, 0]);
-        // Blue became red where one could see through, and as bright.
-        assert_eq!(picture.bytes[32..40], [40, 100, 200, 255, 200, 40, 40, 255]);
+        // Blue became red where one could see through, and as bright. What is left over is cut off.
+        assert_eq!(picture.bytes[32..40], [40, 100, 200, 255, 200, 39, 39, 255]);
         assert!(Picture::load(b"other.tga", [0, 0], &[0], false, &read).is_none());
     }
 

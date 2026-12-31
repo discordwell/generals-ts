@@ -124,6 +124,8 @@ The first is what a block of an INI file is read into, the second what a saved g
 | `files` | The player's folders, the archives in them and what the game writes; RefPack and zlib. `Disk` is what asks the operating system or the page |
 | `formats` | Models, bones, animations and where these have the bones in a frame, pictures, pointers, texts, heads of sounds, the chunks of maps and scripts: from the bytes of a file to plain structs |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |
+| `assets` | Models, animations and the pictures on them by their names, from the player's files, as `draw` takes them |
+| `draw`, `drawpage` | The picture of the world in WebGL 2, made for thousands of units ([rust-draw.md](rust-draw.md)), and that alone in a page, to be tried and measured |
 
 `node judge/rustfiles.ts <Zero Hour> [<Generals>]` reads all files of a player with both engines and compares every number; `--show NAME` finds the first one that differs, `--time` says how long each kind takes.
 `node judge/rustrules.ts <Zero Hour>` does it with the rules: every field of every template that the crate `rules` has, by its name, and its table of tokens. A new kind of template gets a line there and one in `rust/judge-files/src/templates.rs`. It also saves modules in this engine, and the Rust engine loads them and saves them again.
