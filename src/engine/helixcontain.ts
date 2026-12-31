@@ -174,14 +174,6 @@ export class HelixContain extends TransportContain {
     if (portable) portable.setTeam(newOwner!.getDefaultTeam())
   }
 
-  /** The part of AddToContain that inheritors can override (Can't do whole thing because of all the private stuff involved) */
-  override addToContainList(obj: Object | null): void {
-    if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && this.m_portableStructureID === INVALID_ID) {
-      this.m_portableStructureID = obj!.getID()
-      obj!.friend_setContainedBy(this.getObject()) //fool portable into thinking my object is his container
-    } else super.addToContainList(obj)
-  }
-
   /** add 'obj' to contain list */
   override addToContain(obj: Object | null): void {
     // As in the reference, without the search for an earlier portable structure to destroy: there is none when the ID is INVALID_ID.

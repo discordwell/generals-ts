@@ -198,16 +198,6 @@ export class OverlordContain extends TransportContain {
     return this.getRedirectedContain()!.isKickOutOnCapture()
   }
 
-  override addToContainList(obj: Object | null): void {
-    // Do you mean me the Overlord, or my behavior of passing stuff on to my passengers?
-    if (this.getRedirectedContain() === null) {
-      super.addToContainList(obj)
-      return
-    }
-
-    this.getRedirectedContain()!.addToContainList(obj)
-  }
-
   override addToContain(obj: Object | null): void {
     // Do you mean me the Overlord, or my behavior of passing stuff on to my passengers?
     if (this.getRedirectedContain() === null) {
