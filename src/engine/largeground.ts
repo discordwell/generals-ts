@@ -16,6 +16,9 @@ export const STEP_DIAGONAL = 14
 const EXTRA_TIGHT = 20
 const EXTRA_PINCHED = 10
 const EXTRA_CLIFF = 20
+/** For a crowd each cell of a place that is less than NARROW cells wide is dear, the most where it is one cell wide. */
+const NARROW = 14
+const EXTRA_NARROW = 90
 /** More than one step can cost */
 const RING = 256
 
@@ -157,6 +160,10 @@ export class LargeGround {
   readonly radius: number
   /** It has to stay inside the part of the map that the player sees. */
   readonly isInside: boolean
+  /** For a crowd: the ground for one alone, of which this one is made */
+  private readonly base: LargeGround | null
+  private baseVersion = 0
+  private crowd: LargeGround | null = null
   /** For each cell 0 if it is closed, otherwise 1 and what a step onto it costs more */
   readonly cells: Uint8Array
   /** What is made anew after each change gets another number. */
@@ -165,7 +172,7 @@ export class LargeGround {
   /** Tiles in which cells have changed since then */
   private readonly touched: Uint8Array
   private isTouched = true
-  // The gates of the border to the tile with the next x, and of the one with the next y: places along the border
+  // The gates of the border to the tile with the next x, and of the one with the next y: places along the border, and << 4 how many cells of it are the gate's
   private readonly gatesX: number[][] = []
   private readonly gatesY: number[][] = []
   private links: Link[] = []
@@ -175,13 +182,16 @@ export class LargeGround {
   /** gate << 1 | side */
   gateTile: Int32Array = new Int32Array(0)
   gateSlot: Uint8Array = new Uint8Array(0)
+  /** How many cells wide each gate is */
+  gateWidth: Uint8Array = new Uint8Array(0)
   /** Gates between which a way exists have the same number. */
   gatePart: Int32Array = new Int32Array(0)
   /** The gates of a tile in the order of their slots, from tileFirst[tile] on */
   tileFirst: Int32Array
   tileGates: Int32Array = new Int32Array(0)
 
-  constructor(map: LargeMap, surfaces: number, isCrusher: boolean, radius: number, isInside: boolean) {
+  constructor(map: LargeMap, surfaces: number, isCrusher: boolean, radius: number, isInside: boolean, base: LargeGround | null = null) {
+    this.base = base
     this.map = map
     this.surfaces = surfaces
     this.isCrusher = isCrusher
@@ -202,9 +212,20 @@ export class LargeGround {
     this.touched[tile] = 1
     this.isTouched = true
   }
+  /** The same ground for a crowd, to which a narrow place is dearer than a way around it */
+  forCrowd(): LargeGround {
+    this.crowd ??= new LargeGround(this.map, this.surfaces, this.isCrusher, this.radius, this.isInside, this)
+    this.crowd.renew()
+    return this.crowd
+  }
   /** Makes anew what the cells that have changed belong to. */
   renew(): void {
-    if (!this.isTouched) return
+    const changed = this.base ? this.readBase(this.base) : this.readTouched()
+    if (changed) this.renewTiles(changed)
+  }
+  /** Reads the cells of the map again where they have changed. Returns the tiles in which that makes a difference, or null. */
+  private readTouched(): Uint8Array | null {
+    if (!this.isTouched) return null
     this.isTouched = false
     const { tileSheet, tileX, tileY, tileCount } = this.map
     // A wall makes the cells near it dear, in the next tile too.
@@ -224,7 +245,33 @@ export class LargeGround {
       else changed[tile] = 0
     }
     // Which tiles lead onto a bridge depends on more than the cells that a mover sees.
-    if (!this.findLinks(changed) && isSame) return
+    return this.findLinks(changed) || !isSame ? changed : null
+  }
+  /** The same for a crowd: how wide each place is changes far along the rows and columns, so all cells are looked at. */
+  private readBase(base: LargeGround): Uint8Array | null {
+    if (this.baseVersion === base.version) return null
+    const isFirst = this.baseVersion === 0
+    this.baseVersion = base.version
+    const changed = new Uint8Array(this.map.tileCount)
+    if (isFirst) changed.fill(1)
+    for (const sheet of this.map.sheets) {
+      const { width, height, firstCell, firstTile, tilesY } = sheet
+      const across = widthsOf(base.cells, sheet)
+      for (let x = 0, cell = firstCell; x < width; x++) {
+        for (let y = 0; y < height; y++, cell++) {
+          const cost = base.cells[cell]!
+          const now = cost && across[cell - firstCell]! < NARROW ? cost + Math.round(EXTRA_NARROW * (NARROW - across[cell - firstCell]!) / (NARROW - 1)) : cost
+          if (this.cells[cell] === now) continue
+          this.cells[cell] = now
+          changed[firstTile + (x >> SHIFT) * tilesY + (y >> SHIFT)] = 1
+        }
+      }
+    }
+    this.findLinks(changed)
+    return changed
+  }
+  private renewTiles(changed: Uint8Array): void {
+    const { tileSheet, tileX, tileY, tileCount } = this.map
     const again = changed.slice()
     const isChanged = (gates: readonly number[], now: readonly number[]): boolean => gates.length !== now.length || gates.some((at, i) => at !== now[i])
     for (let tile = 0; tile < tileCount; tile++) {
@@ -357,7 +404,7 @@ export class LargeGround {
         const middle = (first + last) >> 1
         let best = middle
         for (let at = first; at <= last; at++) if (cost(at) < cost(best) || cost(at) === cost(best) && Math.abs(at - middle) < Math.abs(best - middle)) best = at
-        gates.push(best)
+        gates.push(last - first + 1 << 4 | best)
       }
       from = to
     }
@@ -378,6 +425,11 @@ export class LargeGround {
     this.gateTile = new Int32Array(this.gateCount * 2)
     this.gateSlot = new Uint8Array(this.gateCount * 2)
     this.tileGates = new Int32Array(this.gateCount * 2)
+    this.gateWidth = new Uint8Array(this.gateCount).fill(GATE_CELLS)
+    for (let tile = 0; tile < tileCount; tile++) {
+      this.gatesX[tile]!.forEach((gate, i) => void (this.gateWidth[firstX[tile]! + i] = gate >> 4))
+      this.gatesY[tile]!.forEach((gate, i) => void (this.gateWidth[firstY[tile]! + i] = gate >> 4))
+    }
     const linksOf = new Map<number, number[]>()
     this.links.forEach((link, i) => {
       for (const tile of [link.tile, link.otherTile]) linksOf.set(tile, [...linksOf.get(tile) ?? [], count + i])
@@ -407,7 +459,7 @@ export class LargeGround {
     let i = slot
     const take = (gates: readonly number[] | undefined): number => {
       if (!gates) return -1
-      if (i < gates.length) return gates[i]!
+      if (i < gates.length) return gates[i]! & 15
       i -= gates.length
       return -1
     }
@@ -479,6 +531,26 @@ export class LargeGround {
     const { firstCell, height } = this.map.tileSheet[tile]!
     return firstCell + (this.map.tileX[tile]! + (place >> 4)) * height + this.map.tileY[tile]! + (place & 15)
   }
+}
+
+/** For each open cell of a sheet how many cells it is open there, along x or along y, whichever is less. No more than NARROW counts. */
+function widthsOf(cells: Uint8Array, { width, height, firstCell }: LargeSheet): Uint8Array {
+  const across = new Uint8Array(width * height)
+  const stretch = (first: number, step: number, count: number, isFirst: boolean): void => {
+    for (let from = 0; from < count; from++) {
+      if (!cells[firstCell + first + from * step]) continue
+      let to = from
+      while (to < count && cells[firstCell + first + to * step]) ++to
+      const length = Math.min(to - from, NARROW)
+      for (; from < to; from++) {
+        const at = first + from * step
+        if (isFirst || across[at]! > length) across[at] = length
+      }
+    }
+  }
+  for (let x = 0; x < width; x++) stretch(x * height, 1, height, true)
+  for (let y = 0; y < height; y++) stretch(y, height, width, false)
+  return across
 }
 
 function isInLogicalMap(pathfinder: Pathfinder, x: number, y: number): boolean {
@@ -556,6 +628,6 @@ export function prepareGrounds(map: LargeMap): void {
     for (const locomotor of template.friend_getAIModuleInfo()?.findLocomotorTemplateVector(LocomotorSetType.LOCOMOTORSET_NORMAL) ?? []) surfaces |= locomotor?.m_surfaces ?? 0
     if (surfaces === 0 || surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) continue
     map.pathfinder.getRadiusAndCenter_Real(template.getTemplateGeometryInfo().getBoundingCircleRadius(), radius, center)
-    map.ground(surfaces, template.getCrusherLevel() > 0, radius.value, true)
+    map.ground(surfaces, template.getCrusherLevel() > 0, radius.value, true).forCrowd()
   }
 }

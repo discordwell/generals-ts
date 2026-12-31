@@ -1,7 +1,7 @@
 // This is ours and not translated: searches over the ground of src/engine/largeground.ts, from cell to cell. docs/large-battles.md has the whole.
 
 import { FAR, HERE, type LargeGround, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, TILE } from './largeground.ts'
-import { type Object, PathfindCell_CellFlags } from './all.ts'
+import { G, type Object, PathfindCell_CellFlags } from './all.ts'
 
 /** What it costs where no way leads */
 export const ENDLESS = 0x7fffffff
@@ -24,6 +24,48 @@ interface GateWays {
   readonly tile: Int32Array
   /** Costs below this are final: a search ends when it has reached the tile for which it was made. */
   readonly final: number
+}
+
+/** Each unit that goes through a gate before another one holds that one up by so much, on a gate one cell wide. */
+const DELAY = 45
+/** So many frames pass until the next one is through. */
+const THROUGH = 120
+/** Longer than this no wait counts: more than GATE_RING holds. */
+const LONGEST = 20000
+
+/** How many units of one order are on their way through each gate. Who asks later takes another way when the shortest one is full. It lives with the order and is not saved. */
+export class Flow {
+  private version = 0
+  private loads: Int32Array = new Int32Array(0)
+  /** What a gate costs more, as it was at the beginning of this frame */
+  private waits: Int32Array = new Int32Array(0)
+  private frame = -1
+  private began = 0
+  private readonly ways = new Map<number, GateWays>()
+
+  find(ground: LargeGround, key: number, goalTile: number, goalPlace: number): GateWays {
+    const now = G.TheGameLogic!.getFrame()
+    if (this.version !== ground.version) {
+      this.version = ground.version
+      this.loads = new Int32Array(ground.gateCount)
+      this.waits = new Int32Array(ground.gateCount)
+      this.began = now
+      this.frame = -1
+    }
+    if (this.frame !== now) {
+      this.frame = now
+      this.ways.clear()
+      for (let gate = 0; gate < ground.gateCount; gate++) {
+        const width = ground.gateWidth[gate]!
+        const left = this.loads[gate]! - (now - this.began) * width / THROUGH
+        this.waits[gate] = left > 0 ? Math.min(Math.round(left * DELAY / width), LONGEST) : 0
+      }
+    }
+    let ways = this.ways.get(key)
+    if (!ways) this.ways.set(key, ways = searchGates(ground, goalTile, goalPlace, -1, this.waits))
+    return ways
+  }
+  add(gate: number): void { ++this.loads[gate]! }
 }
 
 const kept = new WeakMap<LargeGround, { version: number; ways: Map<number, GateWays> }>()
@@ -110,13 +152,14 @@ export function partOf(ground: LargeGround, cell: number): number {
 }
 
 /** The ways of the gates to the part of the map where the goal lies, at least from those of the tile `from` */
-export function gateWays(ground: LargeGround, goal: number, from: number, shift: number): GateWays {
+export function gateWays(ground: LargeGround, goal: number, from: number, shift: number, flow: Flow | null = null): GateWays {
   let mine = kept.get(ground)
   if (!mine || mine.version !== ground.version) kept.set(ground, mine = { version: ground.version, ways: new Map() })
   const tile = tileOf(ground, goal)
   const place = placeOf(ground, goal)
   const slot = slotFrom(ground, tile, place)
   const key = ((tile * 4 + (place >> 4 + shift) * 2 + ((place & 15) >> shift)) * 2 + shift - GOAL_SHIFT) * 64 + slot
+  if (flow) return flow.find(ground, key, tile, middleOf(ground, tile, place, slot, shift))
   const old = mine.ways.get(key)
   if (old && isFinal(ground, old.cost, from, old.final)) return old
   if (!old && mine.ways.size >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
@@ -158,7 +201,7 @@ let waitingGate = new Int32Array(1 << 14)
 let waitingCost = new Int32Array(1 << 14)
 
 /** The ways of all gates to a place in a tile. With `only` it ends when those of the gates of this tile are known. */
-function searchGates(ground: LargeGround, goalTile: number, goalPlace: number, only: number): GateWays {
+function searchGates(ground: LargeGround, goalTile: number, goalPlace: number, only: number, waits: Int32Array | null = null): GateWays {
   const { gateCount, gateSlot, gateTile, tileFirst, tileGates } = ground
   const cost = new Int32Array(gateCount).fill(ENDLESS)
   const next = new Int32Array(gateCount).fill(-1)
@@ -188,9 +231,9 @@ function searchGates(ground: LargeGround, goalTile: number, goalPlace: number, o
     const first = fields.cost[slot << 8 | goalPlace]!
     if (first === FAR) continue
     const gate = tileGates[tileFirst[goalTile]! + slot]!
-    cost[gate] = first
+    cost[gate] = first + (waits ? waits[gate]! : 0)
     tile[gate] = goalTile
-    push(gate, first)
+    push(gate, cost[gate]!)
   }
   let final = ENDLESS
   for (let now = 0; waiting > 0; now++) {
@@ -217,7 +260,7 @@ function searchGates(ground: LargeGround, goalTile: number, goalPlace: number, o
           const way = between[row + slot]!
           if (way === FAR) continue
           const from = tileGates[first + slot]!
-          const all = base + way + STEP_STRAIGHT
+          const all = base + way + STEP_STRAIGHT + (waits ? waits[from]! : 0)
           if (all >= cost[from]!) continue
           cost[from] = all
           next[from] = gate
@@ -261,12 +304,12 @@ export function firstGate(ground: LargeGround, ways: GateWays, tile: number, pla
 }
 
 /** Writes the way over the gates into the trace. */
-function traceGates(ground: LargeGround, start: number, goal: number, shift: number): boolean {
+function traceGates(ground: LargeGround, start: number, goal: number, shift: number, flow: Flow | null): boolean {
   const goalTile = tileOf(ground, goal)
   const goalPlace = placeOf(ground, goal)
   if (slotFrom(ground, goalTile, goalPlace) < 0) return false
   let tile = tileOf(ground, start)
-  const ways = gateWays(ground, goal, tile, shift)
+  const ways = gateWays(ground, goal, tile, shift, flow)
   let place = placeOf(ground, start)
   let slot = firstGate(ground, ways, tile, place)
   if (slot < 0) return false
@@ -276,6 +319,7 @@ function traceGates(ground: LargeGround, start: number, goal: number, shift: num
   for (;;) {
     all = follow(ground, tile, slot, place, all)
     const gate = ground.tileGates[ground.tileFirst[tile]! + slot]!
+    flow?.add(gate)
     if (ways.tile[gate] !== tile) {
       // To the other side
       const side = ground.gateTile[gate << 1] === tile ? 1 : 0
@@ -499,7 +543,7 @@ function traceLine(height: number, start: number, dx: number, dy: number): void 
 }
 
 /** The way from one cell to another, into the trace */
-export function findTrace(ground: LargeGround, start: number, goal: number, shift: number = GOAL_SHIFT): boolean {
+export function findTrace(ground: LargeGround, start: number, goal: number, shift: number = GOAL_SHIFT, flow: Flow | null = null): boolean {
   const sheet = ground.map.sheetOf(start)
   if (sheet === ground.map.sheetOf(goal)) {
     const { height, firstCell } = sheet
@@ -514,7 +558,7 @@ export function findTrace(ground: LargeGround, start: number, goal: number, shif
     }
     if (Math.abs(dx) <= NEAR && Math.abs(dy) <= NEAR && traceNear(ground, start, goal)) return true
   }
-  return traceGates(ground, start, goal, shift)
+  return traceGates(ground, start, goal, shift, flow)
 }
 
 /** The cell nearest to this one for which `is` says yes, at most `most` away in both directions, or -1 */

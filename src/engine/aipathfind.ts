@@ -4277,19 +4277,10 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       if (!Large.on) return
     }
 
-    // Get the current logical extent.
-    G.TheTerrainLogic!.getExtent(queueTerrainExtent)
-    queueBounds.lo.x = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.lo.x / PATHFIND_CELL_SIZE_F))
-    queueBounds.hi.x = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.hi.x / PATHFIND_CELL_SIZE_F))
-    queueBounds.lo.y = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.lo.y / PATHFIND_CELL_SIZE_F))
-    queueBounds.hi.y = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.hi.y / PATHFIND_CELL_SIZE_F))
-    queueBounds.hi.x--
-    queueBounds.hi.y--
-    this.m_logicalExtent.set(queueBounds)
+    this.readLogicalExtent()
 
     this.m_cumulativeCellsAllocated = 0 // Number of pathfind cells examined.
     if (Large.on) {
-      if (!this.m_large) prepareGrounds(largeMap())
       Work.cells = 0
       for (let left = this.m_largeQueue.share; left > 0 && this.m_largeQueue.size > 0 && this.m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME && Work.cells < LargeQueue.CELLS; left--) {
         G.TheGameLogic!.findObjectByID(this.m_largeQueue.take())?.getAIUpdateInterface()?.doPathfind(this)
@@ -4310,6 +4301,18 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
         this.m_queuePRHead = 0
       }
     }
+  }
+  /** Out of processPathfindQueue */
+  private readLogicalExtent(): void {
+    // Get the current logical extent.
+    G.TheTerrainLogic!.getExtent(queueTerrainExtent)
+    queueBounds.lo.x = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.lo.x / PATHFIND_CELL_SIZE_F))
+    queueBounds.hi.x = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.hi.x / PATHFIND_CELL_SIZE_F))
+    queueBounds.lo.y = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.lo.y / PATHFIND_CELL_SIZE_F))
+    queueBounds.hi.y = REAL_TO_INT_FLOOR(fround(queueTerrainExtent.hi.y / PATHFIND_CELL_SIZE_F))
+    queueBounds.hi.x--
+    queueBounds.hi.y--
+    this.m_logicalExtent.set(queueBounds)
   }
   /** Force pathfind map recomputation. */
   forceMapRecalculation(): void {
@@ -5112,6 +5115,10 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
 
     this.m_isMapReady = true
+    if (Large.on) {
+      this.readLogicalExtent()
+      prepareGrounds(largeMap())
+    }
   }
   getCell(layer: PathfindLayerEnum, x: number, y: number): PathfindCell | null {
     if (x >= this.m_extent.lo.x && x <= this.m_extent.hi.x && y >= this.m_extent.lo.y && y <= this.m_extent.hi.y) {

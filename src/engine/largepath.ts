@@ -130,6 +130,33 @@ function moveCorner(ground: LargeGround, height: number, firstCell: number, at: 
   return true
 }
 
+/** The directions in which the way in the trace begins and ends, as two pairs of x and y of the length 1 */
+export function endsOfWay(ground: LargeGround): [number, number, number, number] {
+  const sheetOf = (at: number): LargeSheet => ground.map.sheetOf(trace.cells[at]!)
+  let last = 0
+  while (last + 1 < trace.count && sheetOf(last + 1) === sheetOf(0)) ++last
+  pullTaut(ground, 0, last)
+  const [outX, outY] = direction(0, 1)
+  let first = trace.count - 1
+  while (first > 0 && sheetOf(first - 1) === sheetOf(trace.count - 1)) --first
+  if (first > 0) pullTaut(ground, first, trace.count - 1)
+  const [backX, backY] = direction(cornerX.length - 1, -1)
+  return [outX, outY, -backX, -backY]
+}
+/** From a corner to the first one that is some cells away */
+function direction(from: number, step: number): [number, number] {
+  let x = 1
+  let y = 0
+  let length = 1
+  for (let to = from + step; to >= 0 && to < cornerX.length; to += step) {
+    x = cornerX[to]! - cornerX[from]!
+    y = cornerY[to]! - cornerY[from]!
+    length = Math.sqrt(x * x + y * y)
+    if (length > 12) break
+  }
+  return length > 0 ? [x / length, y / length] : [1, 0]
+}
+
 const nodePos = new Coord3D()
 
 /** The corners of a way on one sheet */
@@ -150,7 +177,6 @@ export function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCent
   }
   for (let i = 1; i < stretches.length; i++) crossOver(ground, stretches[i - 1]!, stretches[i]!)
   const path = Path.newInstance()
-  path.m_groundVersion = ground.version
   path.appendNode(from, obj.getLayer())
   path.markOptimized()
   const isInOpen = trace.cells[0] === cellAt(ground, obj.getLayer(), from, isCenter)

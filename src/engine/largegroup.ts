@@ -1,8 +1,9 @@
 // This is ours and not translated: the places of a group in a large battle. docs/large-battles.md has the whole.
 
 import { type LargeGround, STEP_X, STEP_Y } from './largeground.ts'
-import { isOpenBetween, partOf } from './largetrace.ts'
-import { largeCellOf, largeGroundOf, placeOfCell } from './largeway.ts'
+import { endsOfWay } from './largepath.ts'
+import { Flow, findTrace, isOpenBetween, partOf, wayCost } from './largetrace.ts'
+import { cellAt, largeCellOf, largeGroundOf, placeOfCell } from './largeway.ts'
 import { Coord3D, G, type Object, ObjectID, intRef, ref, refTo, type Xfer } from './all.ts'
 
 /** The block is so much wider than deep: WIDE to DEEP */
@@ -11,8 +12,9 @@ const DEEP = 2
 /** From so many units on each one takes its own way, and the lanes are as wide as the block. */
 const CROWDED = 40
 
-/** So many columns side by side a group that is not crowded forms on its way. */
+/** So many columns side by side a group that is not crowded forms on its way. From so many units on it shuns narrow places, as in the original. */
 const COLUMNS = 3
+const WIDE_WAY = 5
 
 /** What an order to a group has given to one of its units, for as long as it goes to this place or attacks this victim. */
 export class LargeOrder {
@@ -26,6 +28,10 @@ export class LargeOrder {
   width = 0
   /** Of 255, from right to left. -1 in a crowd, where the turn itself says who passes where: see takeLane in largepath.ts. */
   rank = -1
+  /** Is it a group to which a narrow place is dearer than a way around it? */
+  isWide = false
+  /** In a crowd: who goes where already */
+  flow: Flow | null = null
   /** When it attacks this one: so many cells further than to the edge of its range it should go. */
   victim: ObjectID = ObjectID.INVALID_ID
   depth = 0
@@ -38,6 +44,7 @@ export class LargeOrder {
     xfer.xferInt(refTo(this, 'block'))
     xfer.xferInt(refTo(this, 'width'))
     xfer.xferInt(refTo(this, 'rank'))
+    xfer.xferBool(refTo(this, 'isWide'))
     xfer.xferObjectID(refTo(this, 'victim'))
     xfer.xferInt(refTo(this, 'depth'))
   }
@@ -49,23 +56,12 @@ const outRadius = intRef()
 const outCenter = ref(false)
 
 /**
- * A place of its own for each of these units around `goal`, in a block that looks the way they come, over open ground that hangs together. Who is in front gets a place in front, who is on the left one on the left.
+ * A place of its own for each of these units around `goal`, in a block that looks the way they come, over open ground that hangs together. Who comes first gets one of those that lie deepest, by the way, so nobody
+ * stands where the others have to pass. Who is on the left gets one on the left.
  * Returns them in the order in which they should set off, the front first.
  */
 export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { unit: Object; pos: Coord3D }[] {
   const pathfinder = G.TheAI!.pathfinder()!
-  let x = 0
-  let y = 0
-  for (const unit of units) {
-    x += unit.getPosition()!.x
-    y += unit.getPosition()!.y
-  }
-  let aheadX = goal.x - x / units.length
-  let aheadY = goal.y - y / units.length
-  const length = Math.sqrt(aheadX * aheadX + aheadY * aheadY)
-  if (length < 1) aheadX = 1, aheadY = 0
-  else aheadX /= length, aheadY /= length
-
   // The widest ones first: the others find room around them.
   const widths = new Map<number, Object[]>()
   for (const unit of units) {
@@ -76,13 +72,17 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
     else widths.set(width, [unit])
   }
   const all: { unit: Object; pos: Coord3D }[] = []
+  const flow = units.length >= CROWDED ? new Flow() : null
   for (const width of [...widths.keys()].sort((a, b) => b - a)) {
     const same = widths.get(width)!
-    const places = findPlaces(same, width, goal, aheadX, aheadY)
+    const approach = approachOf(same, goal)
+    const places = approach ? findPlaces(same, width, approach) : []
     const inRow = Math.max(1, Math.round(Math.sqrt(same.length * WIDE / DEEP)))
     const movers = same.map((unit, number) => {
       const pos = unit.getPosition()!
-      return { unit, along: pos.x * aheadX + pos.y * aheadY, across: pos.y * aheadX - pos.x * aheadY, number }
+      if (!approach) return { unit, along: 0, across: 0, number }
+      const { ground, isCenter, goal, outX, outY } = approach
+      return { unit, along: -wayCost(ground, cellAt(ground, unit.getLayer(), pos, isCenter), goal), across: pos.y * outX - pos.x * outY, number }
     })
     const isCrowded = units.length >= CROWDED
     const columns = Math.min(COLUMNS, same.length)
@@ -100,12 +100,48 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
       order.block = (Math.min(inRow, same.length) - 1) * width
       order.width = isCrowded ? order.block : (columns - 1) * width
       order.rank = isCrowded ? -1 : ranks.get(unit)!
+      order.flow = flow
+      order.isWide = units.length >= WIDE_WAY
       unit.getAIUpdateInterface()!.m_largeOrder = units.length > 1 ? order : null
       if (places[i]) pathfinder.updateGoal(unit, pos, G.TheTerrainLogic!.getLayerForDestination(pos))
       all.push({ unit, pos })
     })
   }
   return all
+}
+
+/** How a group comes to its goal */
+interface Approach {
+  readonly ground: LargeGround
+  readonly isCenter: boolean
+  /** The cell of the unit in its middle, and that of the goal */
+  readonly start: number
+  readonly goal: number
+  /** Where its way begins, and where it ends */
+  readonly outX: number
+  readonly outY: number
+  readonly inX: number
+  readonly inY: number
+}
+function approachOf(units: readonly Object[], goal: Coord3D): Approach | null {
+  const pathfinder = G.TheAI!.pathfinder()!
+  let x = 0
+  let y = 0
+  for (const unit of units) {
+    x += unit.getPosition()!.x / units.length
+    y += unit.getPosition()!.y / units.length
+  }
+  const far = (unit: Object): number => (unit.getPosition()!.x - x) * (unit.getPosition()!.x - x) + (unit.getPosition()!.y - y) * (unit.getPosition()!.y - y)
+  const middle = units.reduce((best, unit) => far(unit) < far(best) ? unit : best)
+  const ground = largeGroundOf(pathfinder, middle, middle.getAIUpdateInterface()!.getLocomotorSet())
+  pathfinder.getRadiusAndCenter(middle, outRadius, outCenter)
+  const isCenter = outCenter.value
+  const start = largeCellOf(ground, middle.getLayer(), middle.getPosition()!, isCenter, -1)
+  if (start < 0) return null
+  const end = largeCellOf(ground, G.TheTerrainLogic!.getLayerForDestination(goal), goal, isCenter, partOf(ground, start))
+  if (end < 0) return null
+  const [outX, outY, inX, inY] = findTrace(ground, start, end) ? endsOfWay(ground) : [1, 0, 1, 0]
+  return { ground, isCenter, start, goal: end, outX, outY, inX, inY }
 }
 
 /** So many cells wide is the front of a group that attacks one victim. */
@@ -146,16 +182,10 @@ function inRows(list: { along: number; across: number; number: number }[], inRow
 }
 
 /** Goes outward from the goal in steps as wide as a unit, by the shortest way, and takes what is free. */
-function findPlaces(units: readonly Object[], width: number, goal: Coord3D, aheadX: number, aheadY: number): Place[] {
+function findPlaces(units: readonly Object[], width: number, { ground, isCenter, start, goal: middle, inX: aheadX, inY: aheadY }: Approach): Place[] {
   const pathfinder = G.TheAI!.pathfinder()!
   const [first] = units
-  const ai = first!.getAIUpdateInterface()!
-  const ground: LargeGround = largeGroundOf(pathfinder, first!, ai.getLocomotorSet())
-  pathfinder.getRadiusAndCenter(first!, outRadius, outCenter)
-  const isCenter = outCenter.value
-  const radius = outRadius.value
-  const middle = largeCellOf(ground, G.TheTerrainLogic!.getLayerForDestination(goal), goal, isCenter, partOf(ground, largeCellOf(ground, first!.getLayer(), first!.getPosition()!, isCenter, -1)))
-  if (middle < 0) return []
+  const { radius } = ground
   const sheet = ground.map.sheetOf(middle)
   const { height, firstCell } = sheet
   const middleX = ((middle - firstCell) / height) | 0
@@ -193,7 +223,7 @@ function findPlaces(units: readonly Object[], width: number, goal: Coord3D, ahea
     const y = cell - firstCell - x * height
     if (ground.cells[cell]! === 1 && pathfinder.checkDestination(first!, x + sheet.x, y + sheet.y, sheet.layer, radius, isCenter)) {
       const pos = placeOfCell(ground, cell, isCenter, new Coord3D())
-      places.push({ pos, along: (x - middleX) * aheadX + (y - middleY) * aheadY, across: (y - middleY) * aheadX - (x - middleX) * aheadY, number: places.length })
+      places.push({ pos, along: wayCost(ground, cell, start), across: (y - middleY) * aheadX - (x - middleX) * aheadY, number: places.length })
     }
     for (let i = 0; i < 8; i++) {
       const dx = STEP_X[i]! * width

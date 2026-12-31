@@ -38,15 +38,18 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 `largegroup.ts` gives each unit of an order a `LargeOrder`, which is saved with it.
 
 - **Places.** Each unit gets a place of its own in a block around the goal, wider than deep. The places are found by going outward from the goal, so nobody stands behind a wall that is near. Who is in front gets a place in
-  front, who is on the left one on the left: ways do not cross, and nobody has to pass through those who have arrived. A formation keeps its offsets.
+  front, who is on the left one on the left: ways do not cross. In front is what lies deepest by the way, not in a straight line, so nobody has to pass through those who have arrived. A formation keeps its offsets.
 - **Fewer than 40** stay together: one way for all to the goal, in three columns side by side, and only the last steps differ.
-- **From 40 on** each unit takes its own way, so a crowd uses all the gaps that there are. Where a way bends, everybody would graze the same corner. So who turns sharply passes close to it, who turns little passes further
-  out, up to 20 cells or as far as the ground is open.
+- **From 40 on** each unit takes its own way. Where a way bends, everybody would graze the same corner. So who turns sharply passes close to it, who turns little passes further out, up to 20 cells or as far as the ground
+  is open.
+- **Narrow places.** For one unit a gap of three cells is as good as a road, for 500 it is not. From 5 units on a group has a ground of its own, on which places less than 14 cells wide are dear. And each order counts how
+  many it has sent through each gate: the more, the longer the next one would have to wait there. So a large crowd divides itself among all the ways that there are, also longer ones.
 - **Attackers** follow the way to the victim until they come into range, and take the place in range and in sight that they reach first among those who stand there. When a group attacks one victim, the front goes in so
   far that the rows behind it come into range too. Who finds no place that is nearer waits, and asks again after two seconds.
 
 How long ways are, 400 random pairs of places on each of five maps, against the original's search: 99.5 to 100 of 100 in the middle, 102 at 95 of 100, 108 at most, and never none where the original has one.
 Groups of 1, 6 and 24 over four ways: one alone and six arrive as fast as the original's, within 3 of 100. Of the 24 all arrive within 3,300 frames; in the original 17, 24, 23 and 14 do.
+Of 500 with one order through the middle of an eight-player map 492 are there after 5,400 frames, where one alone needs 2,600. Without the prices for narrow places and for waiting it was 382.
 
 ## The same on every machine
 
