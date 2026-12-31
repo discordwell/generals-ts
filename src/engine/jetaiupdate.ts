@@ -19,14 +19,14 @@
 // Translated to TypeScript and changed: JetAIUpdate.h and JetAIUpdate.cpp.
 
 import {
-  AICommandParms, AICommandParmsStorage, AICommandType, AIFaceState, AIFollowPathState, AIInternalMoveToState, AIMoveOutOfTheWayState, AIStateMachine, AIStateType, AIUpdateInterface,
-  AIUpdateModuleData, AudioEventRTS, type Bool, CanEnterType, CommandSourceType, Coord3D, Cos, DamageInfo, DamageType, DeathType, DistanceCalculationType, Drawable, type FieldParse,
-  FindPositionOptions, G, HUGE_DIST, INI, type Int, JetAIUpdate_FlagType, KINDOFMASK_NONE, KindOfType, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D,
-  ModelConditionFlagType, Module, ModuleData, MultiIniFieldParse, NameKeyType, OBJECT_STATUS_MASK_NONE, Object, ObjectID, ObjectStatusTypes, PI, ParkingPlaceBehaviorInterface, ParkingPlaceBehaviorInterface_PPInfo, PartitionFilter,
-  PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterRejectByObjectStatus, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes,
-  PartitionFilterSameMapStatus, Path, PathfindLayerEnum, type Real, type Ref, RunwayReservationType, SECONDS_PER_LOGICFRAME_REAL, Sin, State, StateExitType, StateMachine, StateReturnType,
-  StaticNameKey, SuccessState, TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, blank, ref, refTo, sqr,
-  stdAngleDiff, toInt, LOGICFRAMES_PER_SECOND,
+  AICommandParms, AICommandParmsStorage, AICommandType, AIFaceState, AIFollowPathState, AIInternalMoveToState, AIMoveOutOfTheWayState, AIStateMachine, AIStateType,
+  AIUpdateInterface, AIUpdateModuleData, AudioEventRTS, type Bool, CanEnterType, CommandSourceType, Coord3D, Cos, DamageInfo, DamageType, DeathType, DistanceCalculationType,
+  Drawable, type FieldParse, FindPositionOptions, G, HUGE_DIST, INI, type Int, JetAIUpdate_FlagType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType,
+  MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, Module, ModuleData, MultiIniFieldParse, NameKeyType, OBJECT_STATUS_MASK_NONE, Object, ObjectID,
+  ObjectStatusTypes, PI, ParkingPlaceBehaviorInterface, ParkingPlaceBehaviorInterface_PPInfo, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterAlive,
+  PartitionFilterRejectByObjectStatus, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Path, PathfindLayerEnum,
+  type Real, type Ref, RunwayReservationType, SECONDS_PER_LOGICFRAME_REAL, Sin, State, StateExitType, StateMachine, StateReturnType, StaticNameKey, SuccessState,
+  TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, blank, ref, refTo, sqr, stdAngleDiff, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -63,7 +63,11 @@ const {
 } = JetAIStateType
 
 // For what the functions that run each frame keep on the stack.
-const scratchPos = new Coord3D()
+const scratchBestPos = new Coord3D()
+const scratchVector = new Coord3D()
+const scratchHoverloc = new Coord3D()
+const scratchDesiredPos = new Coord3D()
+const scratchLockonPos = new Coord3D()
 const scratchOldIndex = ref(0)
 const scratchNewIndex = ref(0)
 const scratchPPInfo = new ParkingPlaceBehaviorInterface_PPInfo()
@@ -170,7 +174,7 @@ class JetAwaitingRunwayState extends State {
       // runway, it's because we need to be at the front of the carrier queue.
       // Therefore, we need to move forward whenever possible until we are in
       // the front.
-      const bestPos = scratchPos
+      const bestPos = scratchBestPos
       if (pp.calcBestParkingAssignment(jet.getID(), bestPos)) {
         jetAI.friend_setTaxiInProgress(true)
         jetAI.friend_setAllowAirLoco(false)
@@ -458,7 +462,7 @@ class JetOrHeliTaxiState extends AIMoveOutOfTheWayState {
       // Keep checking to see if there is a better spot as it moves forward. If we find a better spot, then
       // append the position to our move.
       const pp = getPP(jet.getProducerID())
-      const bestPos = scratchPos
+      const bestPos = scratchBestPos
       // Check pp for null, as it is possible for your airfield to get destroyed while taxiing.jba [8/27/2003]
       if (pp !== null && pp.calcBestParkingAssignment(jet.getID(), bestPos, scratchOldIndex, scratchNewIndex)) {
         const path = jetAI.friend_getPath()
@@ -605,7 +609,7 @@ class JetTakeoffOrLandingState extends AIFollowPathState {
       ppinfo.runwayTakeoffDist = 0
       // A fault of the C++: without an airfield it stops here too.
       pp!.calcPPInfo(jet.getID(), ppinfo)
-      const vector = scratchPos.set(ppinfo.runwayEnd)
+      const vector = scratchVector.set(ppinfo.runwayEnd)
       vector.sub(jet.getPosition()!)
       const dist = vector.length()
 
@@ -834,7 +838,7 @@ class JetOrHeliParkOrientState extends State {
 
     // magically position it correctly.
     jet.getPhysics()!.scrubVelocity2D(0)
-    const hoverloc = scratchPos.set(ppinfo.parkingSpace)
+    const hoverloc = scratchHoverloc.set(ppinfo.parkingSpace)
     if (jet.testStatus(OBJECT_STATUS_DECK_HEIGHT_OFFSET)) hoverloc.set(ppinfo.runwayPrep)
 
     hoverloc.z = jet.getPosition()!.z
@@ -1519,7 +1523,7 @@ export class JetAIUpdate extends AIUpdateInterface {
     if ((this.getFlag(TAKEOFF_IN_PROGRESS) || this.getFlag(LANDING_IN_PROGRESS)) &&
         this.getFlag(ALLOW_AIR_LOCO) && !this.getFlag(ALLOW_CIRCLING)) {
       const jet = this.getObject()!
-      const desiredPos = scratchPos.set(jet.getPosition()!)
+      const desiredPos = scratchDesiredPos.set(jet.getPosition()!)
       const dir = jet.getUnitDirectionVector2D()!
       desiredPos.x = fround(desiredPos.x + fround(dir.x * 1000))
       desiredPos.y = fround(desiredPos.y + fround(dir.y * 1000))
@@ -1566,7 +1570,7 @@ export class JetAIUpdate extends AIUpdateInterface {
     const remaining = (this.m_untargetableExpireFrame - now) >>> 0
     const elapsed = (d.m_lockonTime - remaining) >>> 0
 
-    const pos = scratchPos.set(this.getObject()!.getPosition()!)
+    const pos = scratchLockonPos.set(this.getObject()!.getPosition()!)
     const frac = fround(fround(remaining) / fround(d.m_lockonTime))
     const finalDist = this.getObject()!.getGeometryInfo().getBoundingCircleRadius()
     const dist = fround(finalDist + fround(fround(d.m_lockonInitialDist - finalDist) * frac))
@@ -1893,7 +1897,8 @@ export class JetAIUpdate extends AIUpdateInterface {
       xfer!.xferBool(refTo(this, 'm_enginesOn'))
     } else {
       // We don't have to be accurate -- this is a patch.
-      if (this.getFlag(TAKEOFF_IN_PROGRESS) || this.getFlag(LANDING_IN_PROGRESS) || this.getObject()!.isSignificantlyAboveTerrain() || this.getObject()!.isKindOf(KINDOF_PRODUCED_AT_HELIPAD)) {
+      if (this.getFlag(TAKEOFF_IN_PROGRESS) || this.getFlag(LANDING_IN_PROGRESS) || this.getObject()!.isSignificantlyAboveTerrain() ||
+          this.getObject()!.isKindOf(KINDOF_PRODUCED_AT_HELIPAD)) {
         this.m_enginesOn = true
       } else {
         this.m_enginesOn = false
