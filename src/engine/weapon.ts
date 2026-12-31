@@ -417,7 +417,7 @@ export class WeaponTemplate {
       const vy = fround(victimPos.y - sourcePos.y)
       const vz = fround(victimPos.z - sourcePos.z)
       // don't round the result; we WANT a fractional-frame-delay in this case.
-      const delayInFrames = WWMath.Div_Safe(Sqrt(sum3(vx, vx, vy, vy, vz, vz)), this.getWeaponSpeed())
+      const delayInFrames = fround(Sqrt(sum3(vx, vx, vy, vy, vz, vz)) / this.getWeaponSpeed())
 
       let damageID = this.getDamageDealtAtSelfPosition() ? ObjectID.INVALID_ID : victimID
 
