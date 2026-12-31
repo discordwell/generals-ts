@@ -61,7 +61,6 @@ function rawMouseToWindowMessage(msg: GameMessage): GameWindowMessage {
 }
 
 export class WindowTranslator extends GameMessageTranslator {
-  override destroy(): void { super.destroy() }
   /** Window translator that monitors raw input messages on the stream and acts on anything relavant to the windowing system */
   override translateGameMessage(msg: GameMessage): GameMessageDisposition {
     let disp: GameMessageDisposition = GameMessageDisposition.KEEP_MESSAGE

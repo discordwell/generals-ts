@@ -18,12 +18,10 @@
 
 // Translated to TypeScript and changed: ClientUpdateModule.h.
 
-import { DrawableModule, type ModuleData, ModuleInterfaceType, ModuleType, type Thing } from './all.ts'
+import { DrawableModule, ModuleInterfaceType, ModuleType } from './all.ts'
 
 /** DRAWABLE CLIENT UPDATE MODULE base class. Its data is a plain ModuleData, which the C++ also calls ClientUpdateModuleData. */
 export abstract class ClientUpdateModule extends DrawableModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
-  override destroy(): void { super.destroy() }
   static getModuleType(): ModuleType { return ModuleType.MODULETYPE_CLIENT_UPDATE }
   static getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_CLIENT_UPDATE }
   abstract clientUpdate(): void

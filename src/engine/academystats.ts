@@ -49,7 +49,6 @@ export class AcademyStats extends Snapshot {
   m_firstUpdate = false
   m_dozerCommandSet: CommandSet | null = null
   m_unknownSide = false
-  m_commandCenterTemplate: ThingTemplate | null = null
 
   // Tier 1 (basic advice)
   m_spentCashBeforeBuildingSupplyCenter = false
@@ -124,7 +123,6 @@ export class AcademyStats extends Snapshot {
     this.m_dozerCommandSet = null as CommandSet | null
     player!.iterateObjects(findDozerCommandSet, this.m_dozerCommandSet)
 
-    this.m_commandCenterTemplate = null
     this.m_supplyCenterTemplate = null
 
     if (this.m_dozerCommandSet) {
@@ -136,9 +134,6 @@ export class AcademyStats extends Snapshot {
             if (thing.isKindOf(KindOfType.KINDOF_FS_SUPPLY_CENTER)) {
               this.m_supplyCenterTemplate = thing
               this.m_supplyCenterCost = this.m_supplyCenterTemplate.calcCostToBuild(player) >>> 0
-            } else if (thing.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) {
-              // We need this template pointer in order to fire special powers from the shortcut.
-              this.m_commandCenterTemplate = thing
             }
           }
         }

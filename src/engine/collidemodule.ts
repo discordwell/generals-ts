@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: CollideModule.cpp and CollideModule.h.
 
-import { BehaviorModule, BehaviorModuleData, type Coord3D, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object, type Thing, type Xfer, ref } from './all.ts'
+import { BehaviorModule, BehaviorModuleData, type Coord3D, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object, type Xfer, ref } from './all.ts'
 
 /**
  * OBJECT COLLIDE MODULE
@@ -44,14 +44,6 @@ export class CollideModuleData extends BehaviorModuleData {
 }
 
 export abstract class CollideModule extends BehaviorModule implements CollideModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new CollideModuleData()
     if (ini) ini.initFromINIMultiProc(data, CollideModuleData.buildFieldParse)
@@ -72,10 +64,6 @@ export abstract class CollideModule extends BehaviorModule implements CollideMod
   isRailroad(): boolean { return false }
   isSalvageCrateCollide(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -84,7 +72,4 @@ export abstract class CollideModule extends BehaviorModule implements CollideMod
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

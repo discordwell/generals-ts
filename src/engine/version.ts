@@ -26,7 +26,6 @@ export class Version {
   m_minor: number = 0
   m_buildNum: number = 0
   m_localBuildNum: number = 0
-  m_buildLocation: string = 'somewhere'
   m_buildUser: string = 'somebody'
   m_buildTime: string = ''
   m_buildDate: string = ''
@@ -42,7 +41,6 @@ export class Version {
     this.m_buildNum = buildNum
     this.m_localBuildNum = localBuildNum
     this.m_buildUser = user
-    this.m_buildLocation = location
     this.m_buildTime = buildTime
     this.m_buildDate = buildDate
   }

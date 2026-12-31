@@ -58,8 +58,6 @@ export class SupplyWarehouseCripplingBehavior extends UpdateModule implements Da
     this.setWakeFrame(this.getObject(), UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SupplyWarehouseCripplingBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return moduleNameKey.key() }
   getSupplyWarehouseCripplingBehaviorModuleData(): SupplyWarehouseCripplingBehaviorModuleData { return this.getModuleData() as SupplyWarehouseCripplingBehaviorModuleData }

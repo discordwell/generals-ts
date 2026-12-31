@@ -212,7 +212,6 @@ export class SequentialScript extends Snapshot {
   m_framesToWait: number = -1
   m_dontAdvanceInstruction: boolean = false
   m_nextScriptInSequence: SequentialScript | null = null
-  override destroy(): void { super.destroy() }
   override crc(xfer: Xfer): void {}
   /**
    * Version Info:
@@ -776,7 +775,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   m_namedObjects: ([string, Object | null])[] = []
   m_firstUpdate: boolean = true
   m_currentPlayer: Player | null = null
-  m_skirmishHumanPlayer: Player | null = null
   m_currentTrackName: string = ''
   m_fade: ScriptEngine_TFade = ScriptEngine_TFade.FADE_NONE
   m_minFade: number = 0
@@ -881,7 +879,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     this.m_conditionTeam = null
     this.m_conditionObject = null
     this.m_currentPlayer = null
-    this.m_skirmishHumanPlayer = null
     this.m_frameObjectCountChanged = 0
 
     this.m_shownMPLocalDefeatWindow = false
@@ -2492,7 +2489,6 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   }
   /** Executes a script. */
   executeScript(pScript: Script): void {
-    pScript.setCurTime(0)
     // If script is not active, return.
     if (!pScript.isActive()) {
       return

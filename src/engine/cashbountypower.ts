@@ -39,14 +39,6 @@ export class CashBountyPowerModuleData extends SpecialPowerModuleData {
 }
 
 export class CashBountyPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CashBountyPower(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getCashBountyPowerModuleData(): CashBountyPowerModuleData { return this.getModuleData() as CashBountyPowerModuleData }

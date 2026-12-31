@@ -35,8 +35,6 @@ export class PartitionSolver {
   declare m_howToSolve: SolutionType
   declare m_data: PairObjectIDAndUInt[]
   declare m_spacesForData: PairObjectIDAndUInt[]
-  m_currentSolution: PairObjectID[] = []
-  m_currentSolutionLeftovers: number = 0
   m_bestSolution: PairObjectID[] = []
 
   constructor(elements: PairObjectIDAndUInt[], spaces: PairObjectIDAndUInt[], solveHow: SolutionType) {
@@ -47,8 +45,6 @@ export class PartitionSolver {
 
   solve(): void {
     this.m_bestSolution = []
-    this.m_currentSolution = []
-    this.m_currentSolutionLeftovers = 0x7fffffff
 
     // we want to attempt to place the largest things first. This allows us to throw
     // out whole classes of solutions. What is equal stays in its order, see docs/order.md.

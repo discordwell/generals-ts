@@ -245,7 +245,6 @@ export class GameLODManager {
   m_intBenchIndex: number = 0
   m_floatBenchIndex: number = 0
   m_memBenchIndex: number = 0
-  m_compositeBenchIndex: number = 0
   m_currentTextureReduction: number = 0
   m_reallyLowMHz: number = 400
 
@@ -362,8 +361,6 @@ export class GameLODManager {
             fp.close()
           }
         }
-
-        this.m_compositeBenchIndex = fround(this.m_intBenchIndex + this.m_floatBenchIndex) ///@todo: Need to scale these based on our apps usage of int/float/mem ops.
 
         let currentLevel: StaticGameLODLevel = STATIC_GAME_LOD_LOW
         this.m_cpuType = CpuType.P3 //assume lowest spec.

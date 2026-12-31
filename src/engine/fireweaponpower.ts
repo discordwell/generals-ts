@@ -41,14 +41,6 @@ export class FireWeaponPowerModuleData extends SpecialPowerModuleData {
 
 /** Simply loads and fires a specific weapon controlled by a superweapon timer. */
 export class FireWeaponPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FireWeaponPower(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getFireWeaponPowerModuleData(): FireWeaponPowerModuleData { return this.getModuleData() as FireWeaponPowerModuleData }

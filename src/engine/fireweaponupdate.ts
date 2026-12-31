@@ -99,10 +99,6 @@ export class FireWeaponUpdate extends UpdateModule {
     return true
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
@@ -115,7 +111,4 @@ export class FireWeaponUpdate extends UpdateModule {
     if (version.value >= 2) xfer!.xferUnsignedInt(refTo(this, 'm_initialDelayFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -197,10 +197,6 @@ export class W3DProjectileStreamDraw extends DrawModule {
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {}
   override reactToGeometryChange(): void {}
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -211,7 +207,4 @@ export class W3DProjectileStreamDraw extends DrawModule {
     // Graham says there is no data that needs saving here
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

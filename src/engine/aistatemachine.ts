@@ -222,10 +222,6 @@ export class AIStateMachine extends StateMachine {
     return retType
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     xfer.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -264,9 +260,6 @@ export class AIStateMachine extends StateMachine {
     xfer.xferUnsignedInt(refTo(this, 'm_temporaryStateFramEnd'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 // The conditions of AttackStateMachine. They use the CONTINUE mode (not NEW) since we already have acquired the target.
@@ -322,10 +315,6 @@ export class AttackStateMachine extends StateMachine {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const cv = 1
     xfer.xferVersion(ref<number>(cv), cv)
@@ -333,9 +322,6 @@ export class AttackStateMachine extends StateMachine {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 const IDLE_COUNTDOWN_DELAY = LOGICFRAMES_PER_SECOND * 2
@@ -522,12 +508,6 @@ export class AIInternalMoveToState extends State {
   /** Adjust destinations to avoid stacking units on top of each other. Normally true, but occasionally false for things like car bombs. */
   m_adjustDestinations: boolean = true
   m_waitingForPath: boolean = false
-  /** If true, after we complete movement do another compute path. */
-  m_tryOneMoreRepath: boolean = false
-
-  constructor(machine: StateMachine | null, name: string) {
-    super(machine, name)
-  }
 
   /** We are initiating a moveTo action. Pathfind from m_goalPosition to goal. */
   override onEnter(): StateReturnType {
@@ -542,7 +522,6 @@ export class AIInternalMoveToState extends State {
       ai.getCurLocomotor()!.startMove()
       if (ai.getCurLocomotor()!.isUltraAccurate()) this.setAdjustsDestination(false) // if we're being ultra accurate, we can't adjust the destination. jba.
     }
-    this.m_tryOneMoreRepath = true // We may try one more repath after the first one is finished.
     ai.friend_startingMove()
 
     // get object physics state
@@ -619,7 +598,6 @@ export class AIInternalMoveToState extends State {
       this.m_pathGoalPosition.set(this.m_goalPosition)
       if (this.getAdjustsDestination()) G.TheAI!.pathfinder()!.updateGoal(obj, thePath.getLastNode()!.getPosition(), thePath.getLastNode()!.getLayer())
       else G.TheAI!.pathfinder()!.removeGoal(obj)
-      if (!ai.getRetryPath()) this.m_tryOneMoreRepath = false
     }
 
     let forceRecompute = false
@@ -998,10 +976,6 @@ export class AIAttackMoveStateMachine extends StateMachine {
     this.defineState(S.AI_ATTACK_OBJECT, new AIAttackState(this, false, true, false, null), S.AI_IDLE, S.AI_IDLE)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const cv = 1
     xfer.xferVersion(ref<number>(cv), cv)
@@ -1009,9 +983,6 @@ export class AIAttackMoveStateMachine extends StateMachine {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Move to the GoalPosition, or GoalObject. Has no crc/xfer as has no member vars. jba. */
@@ -1055,10 +1026,6 @@ export class AIMoveToState extends AIInternalMoveToState {
       }
     }
     return ret
-  }
-
-  override onExit(status: StateExitType): void {
-    super.onExit(status)
   }
 
   override update(): StateReturnType {
@@ -1203,10 +1170,6 @@ export class AIMoveAndTightenState extends AIInternalMoveToState {
     return true // just use the existing path.  See above.
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     xfer.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -1217,9 +1180,6 @@ export class AIMoveAndTightenState extends AIInternalMoveToState {
     xfer.xferBool(refTo(this, 'm_checkForPath'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Moves toward goal pos to get away from an enemy. */
@@ -1547,10 +1507,6 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -1564,10 +1520,6 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
     xfer.xferBool(refTo(this, 'm_isAttackingObject'))
     xfer.xferBool(refTo(this, 'm_stopIfInRange'))
     xfer.xferBool(refTo(this, 'm_isInitialApproach'))
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   updateInternal(): StateReturnType {
@@ -1806,10 +1758,6 @@ export class AIAttackPursueTargetState extends AIInternalMoveToState {
     return false
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -1823,10 +1771,6 @@ export class AIAttackPursueTargetState extends AIInternalMoveToState {
     xfer.xferBool(refTo(this, 'm_isAttackingObject'))
     xfer.xferBool(refTo(this, 'm_stopIfInRange'))
     xfer.xferBool(refTo(this, 'm_isInitialApproach'))
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   updateInternal(): StateReturnType {
@@ -1908,10 +1852,6 @@ export class AIPickUpCrateState extends AIInternalMoveToState {
     return StateReturnType.STATE_CONTINUE
   }
 
-  override onExit(status: StateExitType): void {
-    super.onExit(status)
-  }
-
   override update(): StateReturnType {
     if (this.m_delayCounter) {
       this.m_delayCounter--
@@ -1926,14 +1866,6 @@ export class AIPickUpCrateState extends AIInternalMoveToState {
     return status
   }
 
-  override computePath(): boolean {
-    return super.computePath()
-  }
-
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -1945,9 +1877,6 @@ export class AIPickUpCrateState extends AIInternalMoveToState {
     xfer.xferCoord3D(this.m_goalPosition)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Execute an Attack-Move */
@@ -2285,10 +2214,6 @@ export class AIFollowWaypointPathState extends AIInternalMoveToState {
     return status
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -2318,10 +2243,6 @@ export class AIFollowWaypointPathState extends AIInternalMoveToState {
     }
 
     xfer.xferBool(refTo(this, 'm_appendGoalPosition'))
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   computeGoal(_useGroupOffsets: boolean): void {
@@ -2488,10 +2409,6 @@ export class AIFollowWaypointPathExactState extends AIInternalMoveToState {
     return status
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -2508,9 +2425,6 @@ export class AIFollowWaypointPathExactState extends AIInternalMoveToState {
     }
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Follow a waypoint path, attacking targets encountered along the way */
@@ -2636,10 +2550,6 @@ export class AIWanderState extends AIFollowWaypointPathState {
     return ret
   }
 
-  override onExit(status: StateExitType): void {
-    super.onExit(status)
-  }
-
   override update(): StateReturnType {
     // do movement
     const obj = this.getMachineOwner()!
@@ -2682,10 +2592,6 @@ export class AIWanderState extends AIFollowWaypointPathState {
     return StateReturnType.STATE_CONTINUE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -2697,9 +2603,6 @@ export class AIWanderState extends AIFollowWaypointPathState {
     xfer.xferInt(refTo(this, 'm_timer'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Wanders around a point. */
@@ -2729,10 +2632,6 @@ export class AIWanderInPlaceState extends AIInternalMoveToState {
     this.m_waitFrames = 10 + (this.getMachineOwner()!.getID() & 0x7)
     const ret = super.onEnter()
     return ret
-  }
-
-  override onExit(status: StateExitType): void {
-    super.onExit(status)
   }
 
   override update(): StateReturnType {
@@ -2770,10 +2669,6 @@ export class AIWanderInPlaceState extends AIInternalMoveToState {
     return StateReturnType.STATE_CONTINUE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -2786,9 +2681,6 @@ export class AIWanderInPlaceState extends AIInternalMoveToState {
     xfer.xferInt(refTo(this, 'm_timer'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Runs around screaming following a waypoint path. onEnter, update and onExit call those of AIInternalMoveToState and leave out the base's in between. */
@@ -2873,10 +2765,6 @@ export class AIPanicState extends AIFollowWaypointPathState {
     AIInternalMoveToState.prototype.onExit.call(this, status)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -2888,9 +2776,6 @@ export class AIPanicState extends AIFollowWaypointPathState {
     xfer.xferInt(refTo(this, 'm_timer'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Follow simple list of points. */
@@ -3043,9 +2928,6 @@ export class AIFollowPathState extends AIInternalMoveToState {
   }
 
   setAdjustFinalDestination(b: boolean): void { this.m_adjustFinal = b }
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
 
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -3059,9 +2941,6 @@ export class AIFollowPathState extends AIInternalMoveToState {
     xfer.xferBool(refTo(this, 'm_adjustFinalOverride'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Move to and unload transport. */
@@ -3112,10 +2991,6 @@ export class AIMoveAndEvacuateState extends AIInternalMoveToState {
     return status
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -3126,9 +3001,6 @@ export class AIMoveAndEvacuateState extends AIInternalMoveToState {
     xfer.xferCoord3D(this.m_origin)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Move to and delete self.  Used for removing reinforcement transports. */
@@ -3178,10 +3050,6 @@ export class AIMoveAndDeleteState extends AIInternalMoveToState {
     return status
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -3192,9 +3060,6 @@ export class AIMoveAndDeleteState extends AIInternalMoveToState {
     xfer.xferBool(refTo(this, 'm_appendGoalPosition'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 export class AIAttackAimAtTargetState extends State {
@@ -3385,7 +3250,6 @@ const firedSlot = ref<WeaponSlotType>(WeaponSlotType.PRIMARY_WEAPON)
 
 export class AIWaitState extends State {
   constructor(machine: StateMachine | null) { super(machine, 'AIWaitState') }
-  override destroy(): void { super.destroy() }
   override update(): StateReturnType { return StateReturnType.STATE_CONTINUE }
   override crc(xfer: Xfer | null): void {}
   override xfer(xfer: Xfer | null): void {
@@ -3409,7 +3273,6 @@ export class AIAttackFireWeaponState extends State {
     super(machine, 'AIAttackFireWeaponState')
     this.m_att = att
   }
-  override destroy(): void { super.destroy() }
   override isAttack(): boolean { return true }
 
   /** Fire the owner's weapon once and exit. */
@@ -3761,7 +3624,6 @@ class AIAttackThenIdleStateMachine extends StateMachine {
     this.defineState(AIStateType.AI_PICK_UP_CRATE, new AIPickUpCrateState(this), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
     this.defineState(AIStateType.AI_IDLE, new AIIdleState(this, AIIdleState_AIIdleTargetingType.DO_NOT_LOOK_FOR_TARGETS), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
   }
-  override destroy(): void { super.destroy() }
   override crc(xfer: Xfer | null): void { super.crc(xfer!) }
   override xfer(xfer: Xfer | null): void {
     const cv = 1
@@ -3769,7 +3631,6 @@ class AIAttackThenIdleStateMachine extends StateMachine {
 
     super.xfer(xfer!)
   }
-  override loadPostProcess(): void { super.loadPostProcess() }
 }
 
 export class AIAttackSquadState extends State {
@@ -4062,7 +3923,6 @@ export class AIDockState extends State {
 export class AIEnterState extends AIInternalMoveToState {
   m_entryToClear: ObjectID = ObjectID.INVALID_ID
   constructor(machine: StateMachine | null) { super(machine, 'AIEnterState') }
-  override destroy(): void { super.destroy() }
   override crc(xfer: Xfer | null): void { super.crc(xfer!) }
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -4072,7 +3932,6 @@ export class AIEnterState extends AIInternalMoveToState {
 
     xfer!.xferObjectID(refTo(this, 'm_entryToClear'))
   }
-  override loadPostProcess(): void { super.loadPostProcess() }
   override onEnter(): StateReturnType {
     this.m_entryToClear = ObjectID.INVALID_ID
 
@@ -4177,7 +4036,6 @@ export class AIEnterState extends AIInternalMoveToState {
 export class AIExitState extends State {
   m_entryToClear: ObjectID = ObjectID.INVALID_ID
   constructor(machine: StateMachine | null) { super(machine, 'AIExitState') }
-  override destroy(): void { super.destroy() }
   override crc(xfer: Xfer | null): void {}
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -4238,7 +4096,6 @@ export class AIExitState extends State {
 export class AIExitInstantlyState extends State {
   m_entryToClear: ObjectID = ObjectID.INVALID_ID
   constructor(machine: StateMachine | null) { super(machine, 'AIExitInstantlyState') }
-  override destroy(): void { super.destroy() }
   override crc(xfer: Xfer | null): void {}
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -4686,7 +4543,6 @@ export class AIFaceState extends State {
     super(machine, 'AIFaceState')
     this.m_obj = obj
   }
-  override destroy(): void { super.destroy() }
   override onEnter(): StateReturnType {
     const source = this.getMachineOwner()!
 

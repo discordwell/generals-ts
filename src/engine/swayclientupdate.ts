@@ -46,10 +46,6 @@ export class SwayClientUpdate extends ClientUpdateModule {
     // don't do updateSway here; wait till the first time we go thru our update loop.
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new SwayClientUpdate(thing, moduleData)
   }

@@ -50,10 +50,6 @@ export class NeutronBlastBehavior extends UpdateModule implements DieModuleInter
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new NeutronBlastBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getNeutronBlastBehaviorModuleData(): NeutronBlastBehaviorModuleData { return this.getModuleData() as NeutronBlastBehaviorModuleData }
@@ -134,10 +130,6 @@ export class NeutronBlastBehavior extends UpdateModule implements DieModuleInter
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -146,7 +138,4 @@ export class NeutronBlastBehavior extends UpdateModule implements DieModuleInter
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

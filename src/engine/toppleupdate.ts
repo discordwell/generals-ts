@@ -124,10 +124,6 @@ export class ToppleUpdate extends UpdateModule implements CollideModuleInterface
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new ToppleUpdate(thing, moduleData)
   }
@@ -320,10 +316,6 @@ export class ToppleUpdate extends UpdateModule implements CollideModuleInterface
   isSalvageCrateCollide(): boolean { return false }
   isSabotageBuildingCrateCollide(): boolean { return false }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -343,7 +335,4 @@ export class ToppleUpdate extends UpdateModule implements CollideModuleInterface
     xfer.xferObjectID(refTo(this, 'm_stumpID'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

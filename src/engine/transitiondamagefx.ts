@@ -314,10 +314,6 @@ export class TransitionDamageFX extends DamageModule {
     this.m_particleSystemID = Array.from({ length: BODYDAMAGETYPE_COUNT }, (_, i) => memory.subarray(i * DAMAGE_MODULE_MAX_FX, (i + 1) * DAMAGE_MODULE_MAX_FX))
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new TransitionDamageFX(thing, moduleData)
   }
@@ -412,10 +408,6 @@ export class TransitionDamageFX extends DamageModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -426,7 +418,4 @@ export class TransitionDamageFX extends DamageModule {
     xfer!.xferUser(this.m_particleSystemID[0], 4 * BODYDAMAGETYPE_COUNT * DAMAGE_MODULE_MAX_FX)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

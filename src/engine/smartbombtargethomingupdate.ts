@@ -53,10 +53,6 @@ export class SmartBombTargetHomingUpdate extends UpdateModule {
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new SmartBombTargetHomingUpdate(thing, moduleData)
   }
@@ -108,10 +104,6 @@ export class SmartBombTargetHomingUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Neither the target nor whether there is one is saved, as in the C++. */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -121,7 +113,4 @@ export class SmartBombTargetHomingUpdate extends UpdateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

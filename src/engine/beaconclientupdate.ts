@@ -37,10 +37,6 @@ export class BeaconClientUpdateModuleData extends ModuleData {
   m_framesBetweenRadarPulses: number = 30
   m_radarPulseDuration: number = 15
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override buildFieldParse(p: MultiIniFieldParse): void {
     ModuleData.buildFieldParse(p)
     p.add(dataFieldParse)
@@ -84,10 +80,6 @@ export class BeaconClientUpdate extends ClientUpdateModule {
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
     this.m_lastRadarPulse = G.TheGameLogic!.getFrame()
-  }
-
-  override destroy(): void {
-    super.destroy()
   }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {

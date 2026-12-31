@@ -73,10 +73,6 @@ export class RebuildHoleBehavior extends UpdateModule implements DieModuleInterf
   /** what we are rebuilding */
   m_rebuildTemplate: ThingTemplate | null = null
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   override destroy(): void {
     // ensure that our generated worker is destroyed,
     // just in case someone decides to destroy (not kill) us...
@@ -296,10 +292,6 @@ export class RebuildHoleBehavior extends UpdateModule implements DieModuleInterf
     return rhbi
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 2
     const version = ref<number>(currentVersion)
@@ -340,7 +332,4 @@ export class RebuildHoleBehavior extends UpdateModule implements DieModuleInterf
     }
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

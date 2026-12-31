@@ -469,13 +469,7 @@ export class AITNGuardOuterState extends State {
 export class AITNGuardReturnState extends AIEnterState {
   m_nextReturnScanTime: number = 0
 
-  constructor(machine: StateMachine | null) { super(machine) }
-
   getGuardMachine(): AITNGuardMachine { return this.getMachine() as AITNGuardMachine }
-
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
 
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -484,10 +478,6 @@ export class AITNGuardReturnState extends AIEnterState {
     super.xfer(xfer)
 
     xfer.xferUnsignedInt(refTo(this, 'm_nextReturnScanTime'))
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   override onEnter(): StateReturnType {
@@ -545,14 +535,9 @@ export class AITNGuardReturnState extends AIEnterState {
     return STATE_SUCCESS
   }
 
-  override onExit(status: StateExitType): void {
-    super.onExit(status)
-  }
 }
 
 export class AITNGuardPickUpCrateState extends AIPickUpCrateState {
-  constructor(machine: StateMachine | null) { super(machine) }
-
   override onEnter(): StateReturnType {
     const owner = this.getMachineOwner()!
     const ai = owner.getAIUpdateInterface()!
@@ -565,10 +550,6 @@ export class AITNGuardPickUpCrateState extends AIPickUpCrateState {
     }
 
     return STATE_SUCCESS // no crate, so we're done.
-  }
-
-  override update(): StateReturnType {
-    return super.update()
   }
 
   /** The base's is not called. */

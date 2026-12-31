@@ -46,14 +46,6 @@ export class CreateObjectDieModuleData extends DieModuleData {
 
 /** When this object dies, create another object in its place */
 export class CreateObjectDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CreateObjectDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getCreateObjectDieModuleData(): CreateObjectDieModuleData { return this.getModuleData() as CreateObjectDieModuleData }
@@ -109,10 +101,6 @@ export class CreateObjectDie extends DieModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -121,7 +109,4 @@ export class CreateObjectDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

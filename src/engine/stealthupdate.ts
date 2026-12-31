@@ -169,10 +169,6 @@ export class StealthUpdate extends UpdateModule {
     else this.setWakeFrame(this.getObject(), UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new StealthUpdate(thing, moduleData)
   }
@@ -779,10 +775,6 @@ export class StealthUpdate extends UpdateModule {
 
     // couldn't possibly need to restore a disguise now :)
     this.m_xferRestoreDisguise = false
-  }
-
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer): void {

@@ -37,8 +37,6 @@ export class Win32Mouse extends Mouse {
   m_nextFreeIndex: number = 0
   /** events retrieved through getMouseEvent will come from this index, then it will be incremented to the next index */
   m_nextGetIndex: number = 0
-  /** keep track of last cursor image sent to D3D. */
-  m_currentWin32Cursor: Mouse_MouseCursor = Mouse_MouseCursor.NONE
   /** current frame of directional cursor (frome 0 points up). */
   m_directionFrame: number = 0
   /** flag if window has lost focues and mouse should stop being updated. */
@@ -201,7 +199,7 @@ export class Win32Mouse extends Mouse {
     else WinUser.user32?.SetCursor(Win32MouseFile.cursorResources[cursor]![this.m_directionFrame]!)
 
     // save current cursor
-    this.m_currentWin32Cursor = this.m_currentCursor = cursor
+    this.m_currentCursor = cursor
   }
 
   override capture(): void {}

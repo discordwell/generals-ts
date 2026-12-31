@@ -222,9 +222,6 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
   /** clearFlags/setFlags needs to be set into the model */
   m_flagsDirty = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
   override destroy(): void {
     // destroy any queued productions
     while (this.m_productionQueue) {
@@ -916,10 +913,6 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -1037,7 +1030,4 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
     xfer.xferInt(refTo(production, 'm_exitDoor') as Ref<number>)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

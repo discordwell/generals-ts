@@ -26,14 +26,6 @@ const nk = new StaticNameKey('PowerPlantUpgrade')
 
 /** The Power Plant upgrade module */
 export class PowerPlantUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PowerPlantUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -80,10 +72,6 @@ export class PowerPlantUpgrade extends UpgradeModule {
       const ppui = umi.getPowerPlantUpdateInterface()
       if (ppui) ppui.extendRods(true)
     }
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {

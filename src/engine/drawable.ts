@@ -249,8 +249,6 @@ export class TintEnvelope extends Snapshot {
   /** set TRUE if this has any effect (has a non 0,0,0 color). */
   m_affect: boolean = false
 
-  override destroy(): void { super.destroy() }
-
   /** operator= */
   set(that: TintEnvelope): this {
     this.m_attackRate.set(that.m_attackRate)
@@ -564,7 +562,6 @@ export class Drawable extends Thing implements Snapshot {
     this.m_groupNumber = null
     this.m_captionDisplayString = null
     this.m_drawableInfo.m_drawable = this
-    this.m_drawableInfo.m_ghostObject = null
 
     this.m_iconInfo = null // lazily allocate!
     this.m_selectionFlashEnvelope = null // lazily allocate!

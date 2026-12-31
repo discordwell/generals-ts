@@ -61,12 +61,6 @@ export class BridgeScaffoldBehavior extends UpdateModule implements BridgeScaffo
   /** current target position for our motion type */
   m_targetPos: Coord3D = new Coord3D()
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BridgeScaffoldBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -244,10 +238,6 @@ export class BridgeScaffoldBehavior extends UpdateModule implements BridgeScaffo
     return null
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -265,7 +255,4 @@ export class BridgeScaffoldBehavior extends UpdateModule implements BridgeScaffo
     xfer!.xferCoord3D(this.m_targetPos)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

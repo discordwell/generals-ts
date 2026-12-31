@@ -31,8 +31,6 @@ import {
 
 const fround = Math.fround
 
-export const PointGroupClass_PointModeEnum = { TRIS: 0, QUADS: 1, SCREENSPACE: 2 } as const
-export type PointGroupClass_PointModeEnum = (typeof PointGroupClass_PointModeEnum)[keyof typeof PointGroupClass_PointModeEnum]
 /** transform points w. modelview matrix (worldspace points) */
 export const PointGroupClass_FlagsType = { TRANSFORM: 0 } as const
 export type PointGroupClass_FlagsType = (typeof PointGroupClass_FlagsType)[keyof typeof PointGroupClass_FlagsType]
@@ -92,7 +90,6 @@ export class PointGroupClass {
   FrameRowColumnCountLog2 = 0
   Texture: TextureClass | null = null
   readonly Shader: ShaderClass = ShaderClass._PresetAdditiveSpriteShader.clone()
-  PointMode: PointGroupClass_PointModeEnum = PointGroupClass_PointModeEnum.QUADS
   Flags = 0
   // For points without an array of their own
   DefaultPointSize = 0
@@ -127,7 +124,6 @@ export class PointGroupClass {
   Set_Point_Color(color: Vector3): void { this.DefaultPointColor.set(color) }
   Set_Point_Alpha(alpha: number): void { this.DefaultPointAlpha = alpha }
   Set_Point_Frame(frame: number): void { this.DefaultPointFrame = frame }
-  Set_Point_Mode(mode: PointGroupClass_PointModeEnum): void { this.PointMode = mode }
   Set_Flag(flag: PointGroupClass_FlagsType, onoff: boolean): void { this.Flags = onoff ? this.Flags | (1 << flag) : this.Flags & ~(1 << flag) }
   Get_Flag(flag: PointGroupClass_FlagsType): number { return (this.Flags >> flag) & 1 }
   Set_Texture(texture: TextureClass | null): void {

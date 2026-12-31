@@ -47,7 +47,6 @@ export class PolygonTrigger extends Snapshot {
   m_boundsNeedsUpdate = false
   m_isWaterArea = false // Used to specify water areas in the map.
   m_isRiver = false // Used to specify that a water area is a river.
-  m_layerName = '' // Used to specify the layer in the World Builder.
 
   static ThePolygonTriggerListPtr: PolygonTrigger | null = null
   static s_currentID = 1 // Current id for new triggers.
@@ -101,7 +100,6 @@ export class PolygonTrigger extends Snapshot {
   /** read a polygon triggers chunk. */
   static ParsePolygonTriggersDataChunk(file: DataChunkInput, info: DataChunkInfo, _userData: unknown): boolean {
     let maxTriggerId = 0
-    let layerName = ''
     // Remove any existing polygon triggers, if any.
     PolygonTrigger.deleteTriggers() // just in case.
     let pPrevTrig: PolygonTrigger | null = null
@@ -110,7 +108,7 @@ export class PolygonTrigger extends Snapshot {
     while (count > 0) {
       count--
       const triggerName = file.readAsciiString()
-      if (info.version >= K_TRIGGERS_VERSION_4) layerName = file.readAsciiString()
+      if (info.version >= K_TRIGGERS_VERSION_4) file.readAsciiString() // the layer that the editor keeps it in
       const triggerID = file.readInt()
       let isWater = false
       if (info.version >= K_TRIGGERS_VERSION_2) isWater = file.readByte() !== 0
@@ -124,7 +122,6 @@ export class PolygonTrigger extends Snapshot {
       const numPoints = file.readInt()
       const pTrig = new PolygonTrigger((numPoints + 1) | 0)
       pTrig.setTriggerName(triggerName)
-      if (info.version >= K_TRIGGERS_VERSION_4) pTrig.setLayerName(layerName)
       pTrig.setWaterArea(isWater)
       pTrig.setRiver(isRiver)
       pTrig.setRiverStart(riverStart)
@@ -308,7 +305,6 @@ export class PolygonTrigger extends Snapshot {
   setNextPoly(nextPoly: PolygonTrigger | null): void { this.m_nextPolygonTrigger = nextPoly } // Link the next map object.
   setTriggerName(name: string): void { this.m_triggerName = name }
 
-  setLayerName(name: string): void { this.m_layerName = name }
 
   /** Get a point. */
   getPoint(ndx: number): ICoord3D | null {

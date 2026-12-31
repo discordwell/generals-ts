@@ -200,8 +200,6 @@ function doPlaceBeacon(command: CommandButton, mouse: ICoord2D): CommandStatus {
 }
 
 export class GUICommandTranslator extends GameMessageTranslator {
-  override destroy(): void { super.destroy() }
-
   override translateGameMessage(msg: GameMessage): GameMessageDisposition {
     let disp: GameMessageDisposition = GameMessageDisposition.KEEP_MESSAGE
     const TheInGameUI = G.TheInGameUI!

@@ -230,8 +230,6 @@ const oldFactions = [
 export class PlayerTemplateStore extends SubsystemInterface {
   m_playerTemplates: PlayerTemplate[] = []
 
-  override destroy(): void { super.destroy() }
-
   override init(): void {
     this.m_playerTemplates.length = 0
   }

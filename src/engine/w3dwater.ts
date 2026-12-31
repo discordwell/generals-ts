@@ -230,8 +230,6 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
   m_vOffset: number = 0
   /** time of last cloud update */
   m_LastUpdateTime: number = 0
-  /** flag if clouds are on/off */
-  m_useCloudLayer: boolean = true
   /** type of water being used */
   m_waterType: WaterRenderObjClass_WaterType = WATER_TYPE_0_TRANSLUCENT
   /** sort order after main scene is rendered */
@@ -277,15 +275,8 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
   /** vector along water grid's y-axis (scaled to world-space) */
   m_gridDirectionY: Vector2 = new Vector2(1, 0)
   m_gridOrigin: Vector2 = new Vector2(0, 0)
-  /** minimum height value allowed for water mesh */
-  m_minGridHeight: number = 0
-  /** maximum height value allowed for water mesh */
-  m_maxGridHeight: number = 0
   /** maximum range of changeGridHeight() method */
   m_gridChangeMaxRange: number = 0
-  m_gridChangeAtt0: number = 0
-  m_gridChangeAtt1: number = 0
-  m_gridChangeAtt2: number = 0
   /** world-space width/height of each cell. */
   m_gridCellSize: number = WATER_MESH_SPACING
   /** number of cells along width */
@@ -361,8 +352,6 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
   override Get_Sort_Level(): number { return this.m_sortLevel }
   override Set_Sort_Level(level: number): void { this.m_sortLevel = level }
 
-  /** enables/disables the cloud layer */
-  toggleCloudLayer(state: boolean): void { this.m_useCloudLayer = state }
 
   /** Create and fill a D3D vertex buffer with water surface vertices */
   generateVertexBuffer(sizeX: number, sizeY: number, vertexSize: number, doStatic: boolean): HRESULT {
@@ -1226,8 +1215,6 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
 
   /** set min/max height values alllowed in grid */
   setGridHeightClamps(minz: number, maxz: number): void {
-    this.m_minGridHeight = minz
-    this.m_maxGridHeight = maxz
   }
 
   /** Calls it for each point of the grid that lies no farther than m_gridChangeMaxRange from (gx, gy), in both directions. */
@@ -1267,9 +1254,6 @@ export class WaterRenderObjClass extends RenderObjClass implements Snapshot {
 
   /** adjust falloff parameters for grid change method. */
   setGridChangeAttenuationFactors(a: number, b: number, c: number, range: number): void {
-    this.m_gridChangeAtt0 = a
-    this.m_gridChangeAtt1 = b
-    this.m_gridChangeAtt2 = c
     this.m_gridChangeMaxRange = fround(range / this.m_gridCellSize) // convert range to grid space
   }
 

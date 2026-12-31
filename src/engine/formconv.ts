@@ -40,5 +40,3 @@ export const WW3DFormat_To_D3DFormat = (ww3d_format: WW3DFormat): D3DFORMAT => W
 /** WW3D_FORMAT_UNKNOWN if there is none */
 export const D3DFormat_To_WW3DFormat = (d3d_format: D3DFORMAT): WW3DFormat => Math.max(WW3DFormatToD3DFormatConversionArray.indexOf(d3d_format), 0) as WW3DFormat
 export const WW3DZFormat_To_D3DFormat = (ww3d_zformat: number): D3DFORMAT => WW3DZFormatToD3DFormatConversionArray[ww3d_zformat] ?? D3DFMT_UNKNOWN
-/** WW3D_ZFORMAT_UNKNOWN if there is none */
-export const D3DFormat_To_WW3DZFormat = (d3d_format: D3DFORMAT): number => Math.max(WW3DZFormatToD3DFormatConversionArray.indexOf(d3d_format), 0)

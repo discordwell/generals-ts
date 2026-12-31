@@ -27,7 +27,7 @@ import {
   D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DPOOL_SYSTEMMEM, type D3DPOOL, D3DSURFACE_DESC, type IDirect3DBaseTexture8, type IDirect3DSurface8, type IDirect3DTexture8,
 } from './d3d8.ts'
 import {
-  D3DFormat_To_WW3DFormat, D3DFormat_To_WW3DZFormat, DX8TextureManagerClass, DX8TextureTrackerClass, DX8Wrapper, DX8ZTextureTrackerClass, DX8_ErrorCode, TextureLoader, WW3D, type WW3DZFormat,
+  D3DFormat_To_WW3DFormat, DX8TextureManagerClass, DX8TextureTrackerClass, DX8Wrapper, DX8ZTextureTrackerClass, DX8_ErrorCode, TextureLoader, WW3D, type WW3DZFormat,
 } from './all.ts'
 import { ref } from './ref.ts'
 import { RefCountClass } from './refcount.ts'
@@ -58,7 +58,6 @@ const Is_DXT = (format: WW3DFormat): boolean => format >= Format.WW3D_FORMAT_DXT
 export abstract class TextureBaseClass extends RefCountClass {
   declare MipLevelCount: number
   protected Initialized = false
-  protected IsLightmap = false
   protected IsCompressionAllowed = false
   protected IsProcedural = false
   protected declare IsReducible: boolean
@@ -70,7 +69,6 @@ export abstract class TextureBaseClass extends RefCountClass {
   private FullPath = ''
   // Support for self-managed textures
   private declare readonly Pool: number
-  private Dirty = false
 
   constructor(width: number, height: number, mip_level_count: number = MIP_LEVELS_ALL, pool: number = POOL_MANAGED, _rendertarget = false, reducible = true) {
     super()
@@ -106,7 +104,6 @@ export abstract class TextureBaseClass extends RefCountClass {
   Is_Reducible(): boolean { return this.IsReducible }
   Is_Compression_Allowed(): boolean { return this.IsCompressionAllowed }
 
-  Set_Dirty(): void { this.Dirty = true }
 
   /** Lets the pictures go. The next Apply loads them again. */
   Invalidate(): void {
@@ -179,7 +176,6 @@ export class TextureClass extends TextureBaseClass {
       this.IsCompressionAllowed = Is_DXT(format)
       this.Poke_Texture(DX8Wrapper._Create_DX8_Texture(from, height, format, mip_level_count, d3dpools[pool]!, rendertarget))
       if (pool === POOL_DEFAULT) {
-        this.Set_Dirty()
         DX8TextureManagerClass.Add(new DX8TextureTrackerClass(from, height, format, mip_level_count, this, rendertarget))
       }
     } else if (typeof from === 'string') {
@@ -201,7 +197,6 @@ export class TextureClass extends TextureBaseClass {
       }
 
       if (from.includes('+')) {
-        this.IsLightmap = true
         // Set bilinear filtering for lightmaps (they are very stretched and low detail so we don't care for anisotropic or trilinear filtering...)
         this.Filter.Set_Min_Filter(TextureFilterClass_FILTER_TYPE_FAST)
         this.Filter.Set_Mag_Filter(TextureFilterClass_FILTER_TYPE_FAST)
@@ -279,14 +274,11 @@ export class TextureClass extends TextureBaseClass {
 
 /** depth stencil texture */
 export class ZTextureClass extends TextureBaseClass {
-  private declare DepthStencilTextureFormat: WW3DZFormat
 
   constructor(width: number, height: number, zformat: WW3DZFormat, mip_level_count: number = MIP_LEVELS_ALL, pool: number = POOL_MANAGED) {
     super(width, height, mip_level_count, pool, false, false)
-    this.DepthStencilTextureFormat = zformat
     this.Poke_Texture(DX8Wrapper._Create_DX8_ZTexture(width, height, zformat, mip_level_count, d3dpools[pool]!))
     if (pool === POOL_DEFAULT) {
-      this.Set_Dirty()
       DX8TextureManagerClass.Add(new DX8ZTextureTrackerClass(width, height, zformat, mip_level_count, this))
     }
     this.Initialized = true
@@ -298,7 +290,6 @@ export class ZTextureClass extends TextureBaseClass {
     if (!initialized) return
     this.Initialized = true
     DX8_ErrorCode(this.Peek_D3D_Texture()!.GetLevelDesc(0, d3d_desc))
-    this.DepthStencilTextureFormat = D3DFormat_To_WW3DZFormat(d3d_desc.Format) as WW3DZFormat
     this.Width = d3d_desc.Width
     this.Height = d3d_desc.Height
   }

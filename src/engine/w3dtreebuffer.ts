@@ -138,7 +138,6 @@ export class TTreeType {
   declare m_data: W3DTreeDrawModuleData
   /** Texture origin in the mega texture. */
   readonly m_textureOrigin = new ICoord2D()
-  m_numTiles = 0
   m_firstTile = 0
   /** Width in tiles of texture */
   m_tileWidth = 0
@@ -359,7 +358,6 @@ export class W3DTreeBuffer extends Snapshot {
     const halfTile = ref(false)
     for (let i = 0; i < this.m_numTreeTypes; i++) {
       const type = this.m_treeTypes[i]!
-      type.m_numTiles = 0
       const access = File_access.READ | File_access.BINARY
       const theFile = G.TheFileSystem!.openFile(TERRAIN_TGA_DIR_PATH + type.m_data.m_textureName, access) ?? G.TheFileSystem!.openFile(TGA_DIR_PATH + type.m_data.m_textureName, access)
       if (theFile !== null) {
@@ -374,7 +372,6 @@ export class W3DTreeBuffer extends Snapshot {
         if (this.sameTexture(i)) {
           type.m_firstTile = 0
           type.m_tileWidth = width
-          type.m_numTiles = 0
           theFile.close()
           continue
         }
@@ -382,20 +379,17 @@ export class W3DTreeBuffer extends Snapshot {
           theFile.seek(0, File_seekMode.START)
           type.m_firstTile = this.m_numTiles
           type.m_tileWidth = width
-          type.m_numTiles = numTiles
           type.m_halfTile = halfTile.value
           WorldHeightMap.readTiles(theFile, this.m_sourceTiles, width, type.m_firstTile)
           this.m_numTiles += numTiles
         } else {
           type.m_firstTile = 0
           type.m_tileWidth = 0
-          type.m_numTiles = 0
         }
         theFile.close()
       } else {
         type.m_firstTile = 0
         type.m_tileWidth = 0
-        type.m_numTiles = 0
       }
     }
 

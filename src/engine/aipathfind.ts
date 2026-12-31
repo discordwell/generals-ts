@@ -909,7 +909,6 @@ export class PathfindCellInfo {
   m_posUnitID: ObjectID = 0
   m_goalAircraftID: ObjectID = 0
   m_obstacleID: ObjectID = 0
-  m_isFree: boolean = false
   m_blockedByAlly: boolean = false
   m_obstacleIsFence: boolean = false
   m_obstacleIsTransparent: boolean = false
@@ -932,11 +931,9 @@ export class PathfindCellInfo {
     const infoArray = Array.from({ length: CELL_INFOS_TO_ALLOCATE }, () => new PathfindCellInfo())
     PathfindCellInfo.s_infoArray = infoArray
     infoArray[CELL_INFOS_TO_ALLOCATE - 1]!.m_pathParent = null
-    infoArray[CELL_INFOS_TO_ALLOCATE - 1]!.m_isFree = true
     PathfindCellInfo.s_firstFree = infoArray[0]!
     for (let i = 0; i < CELL_INFOS_TO_ALLOCATE - 1; i++) {
       infoArray[i]!.m_pathParent = infoArray[i + 1]!
-      infoArray[i]!.m_isFree = true
     }
   }
   /** Releases a pool of pathfind cell infos. */
@@ -949,7 +946,6 @@ export class PathfindCellInfo {
     const info = PathfindCellInfo.s_firstFree
     if (info) {
       PathfindCellInfo.s_firstFree = info.m_pathParent
-      info.m_isFree = false // Just allocated it.
       info.m_cell = cell
       info.m_pos.set(pos)
 
@@ -975,7 +971,6 @@ export class PathfindCellInfo {
   static releaseACellInfo(theInfo: PathfindCellInfo | null): void {
     theInfo!.m_pathParent = PathfindCellInfo.s_firstFree
     PathfindCellInfo.s_firstFree = theInfo
-    theInfo!.m_isFree = true
   }
 }
 
@@ -3167,7 +3162,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   m_closedList: PathfindCellList = new PathfindCellList()
   m_isMapReady: boolean = false
   m_isTunneling: boolean = false
-  m_frameToShowObstacles: number = 0
   debugPathPos: Coord3D = new Coord3D()
   debugPath: Path | null = null
   m_ignoreObstacleID: ObjectID = 0
@@ -3929,7 +3923,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     if (this.debugPath) this.debugPath.destroy()
 
     this.debugPath = null
-    this.m_frameToShowObstacles = 0
 
     for (this.m_queuePRHead = 0; this.m_queuePRHead < PATHFIND_QUEUE_LEN; this.m_queuePRHead++) {
       this.m_queuedPathfindRequests[this.m_queuePRHead] = ObjectID.INVALID_ID

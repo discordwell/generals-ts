@@ -58,10 +58,6 @@ export class FXListDie extends DieModule implements UpgradeMux {
     }
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FXListDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getFXListDieModuleData(): FXListDieModuleData { return this.getModuleData() as FXListDieModuleData }
@@ -126,10 +122,6 @@ export class FXListDie extends DieModule implements UpgradeMux {
 
   isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -138,8 +130,5 @@ export class FXListDie extends DieModule implements UpgradeMux {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 mixin(FXListDie, UpgradeMux)

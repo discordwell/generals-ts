@@ -219,11 +219,6 @@ export class AISkirmishPlayer extends AIPlayer {
     }
   }
 
-  /** Invoked when a unit I am training comes into existence */
-  override onUnitProduced(factory: Object | null, unit: Object): void {
-    super.onUnitProduced(factory, unit)
-  }
-
   /**
    * Search the computer player's buildings for one that can build the given request
    * and start training the unit.
@@ -277,16 +272,6 @@ export class AISkirmishPlayer extends AIPlayer {
       return false
     }
     return true
-  }
-
-  /** See if any existing teams need reinforcements, and have higher priority. */
-  override selectTeamToReinforce(minPriority: number): boolean {
-    return super.selectTeamToReinforce(minPriority)
-  }
-
-  /** Determine the next team to build.  Return true if one was selected. */
-  override selectTeamToBuild(): boolean {
-    return super.selectTeamToBuild()
   }
 
   /** Build a specific building. */
@@ -562,11 +547,6 @@ export class AISkirmishPlayer extends AIPlayer {
     return false
   }
 
-  /** Build a specific team.  If priorityBuild, put at front of queue with priority set. */
-  override buildSpecificAITeam(teamProto: TeamPrototype | null, priorityBuild: boolean): void {
-    super.buildSpecificAITeam(teamProto, priorityBuild)
-  }
-
   /** Recruit a specific team, within the specific radius of the home position. */
   override recruitSpecificAITeam(teamProto: TeamPrototype | null, recruitRadius: number): void {
     if (recruitRadius < 1) recruitRadius = 99999
@@ -672,16 +652,6 @@ export class AISkirmishPlayer extends AIPlayer {
     }
   }
 
-  /** See if any ready teams have finished moving to the rally point. */
-  override checkReadyTeams(): void {
-    super.checkReadyTeams()
-  }
-
-  /** See if any queued teams have finished building, or have run out of time. */
-  override checkQueuedTeams(): void {
-    super.checkQueuedTeams()
-  }
-
   /** See if it is time to start another ai team building. */
   override doTeamBuilding(): void {
     // See if any teams are expired.
@@ -710,11 +680,6 @@ export class AISkirmishPlayer extends AIPlayer {
         // Note that this timer gets shortcut when a unit or building is completed.
       }
     }
-  }
-
-  /** Perform computer-controlled player AI */
-  override update(): void {
-    super.update()
   }
 
   /** Adjusts the build list to match the starting position. */
@@ -843,16 +808,6 @@ export class AISkirmishPlayer extends AIPlayer {
         info.incrementNumRebuilds() // the initial build in the normal build list consumes a rebuild, so add one.
       }
     }
-  }
-
-  /** Queues up a dozer. */
-  override queueDozer(): void {
-    super.queueDozer()
-  }
-
-  /** Finds a dozer that isn't building or collecting resources. */
-  override findDozer(pos: Coord3D): Object | null {
-    return super.findDozer(pos)
   }
 
   /** Find a good spot to fire a superweapon. */

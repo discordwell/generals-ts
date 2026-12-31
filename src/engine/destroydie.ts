@@ -24,14 +24,6 @@ const nk = new StaticNameKey('DestroyDie')
 
 /** Default Die module */
 export class DestroyDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DestroyDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -39,10 +31,6 @@ export class DestroyDie extends DieModule {
     const obj = this.getObject()
     if (!this.isDieApplicable(damageInfo)) return
     G.TheGameLogic!.destroyObject(obj)
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {
@@ -53,7 +41,4 @@ export class DestroyDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

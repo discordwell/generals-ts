@@ -174,8 +174,6 @@ const accel = new Coord3D()
 
 /** Draws a truck: wheels that turn and steer, a cab and a trailer that lag behind, dust and dirt. */
 export class W3DTruckDraw extends W3DModelDraw {
-  m_effectsInitialized = false
-  m_wasAirborne = false
   m_isPowersliding = false
   /** debris emitters for when tank is moving */
   m_truckEffectIDs: TruckEffectIDs = noTruckEffects()
@@ -203,7 +201,6 @@ export class W3DTruckDraw extends W3DModelDraw {
   m_trailerBone = 0
   m_curTrailerRotation = 0
 
-  m_prevNumBones = 0
   m_powerslideSound = new AudioEventRTS()
   m_landingSound = new AudioEventRTS()
 
@@ -256,7 +253,6 @@ export class W3DTruckDraw extends W3DModelDraw {
     // don't check... if we are hidden the first time thru, then we'll never create the emitters.
     // eg, if we are loading a game and the unit is in a tunnel, he'll never get emitteres even when he exits.
     this.createEmitters()
-    this.m_effectsInitialized = true
     enableTruckEffects(this.m_truckEffectIDs, enable)
   }
 
@@ -308,7 +304,6 @@ export class W3DTruckDraw extends W3DModelDraw {
     }
 
     this.m_prevRenderObj = robj
-    this.m_prevNumBones = robj.Get_Num_Bones()
   }
 
   override setHidden(h: boolean): void {
@@ -493,8 +488,6 @@ export class W3DTruckDraw extends W3DModelDraw {
       this.enableEmitters(false)
     }
 
-    this.m_wasAirborne = obj.isSignificantlyAboveTerrain()
-
     if (!wasPowersliding && this.m_isPowersliding) {
       // start sound
       this.m_powerslideSound.setObjectID(obj.getID())
@@ -502,10 +495,6 @@ export class W3DTruckDraw extends W3DModelDraw {
     } else if (wasPowersliding && !this.m_isPowersliding) {
       G.TheAudio!.removeAudioEvent(this.m_powerslideSound.getPlayingHandle())
     }
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {

@@ -51,10 +51,8 @@ const error = (name: ErrorName, what = ''): Error => new Error(what ? `${name}: 
 
 /** `cause` is what the C++ loses here: the error inside the block. */
 export class INIException extends Error {
-  declare mFailureMessage: string
   constructor(errorMessage: string, cause?: unknown) {
     super(errorMessage, { cause })
-    this.mFailureMessage = errorMessage
   }
 }
 

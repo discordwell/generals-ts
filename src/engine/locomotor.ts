@@ -268,10 +268,6 @@ export class LocomotorTemplate extends Overridable {
   m_elevatorCorrectionDegree: number = 0
   m_elevatorCorrectionRate: number = 0
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   /** field table for loading the values from an INI */
   getFieldParse(): readonly FieldParse<LocomotorTemplate>[] {
     return TheFieldParse
@@ -488,10 +484,6 @@ export class Locomotor extends Snapshot {
       this.m_preferredHeightDamping = that.m_preferredHeightDamping
     }
     return this
-  }
-
-  override destroy(): void {
-    super.destroy()
   }
 
   getPreferredHeight(): number { return this.m_preferredHeight }

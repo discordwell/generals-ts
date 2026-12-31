@@ -43,14 +43,6 @@ const dataFieldParse: readonly FieldParse<CostModifierUpgradeModuleData>[] = [
 
 /** Upgrade that modifies the cost by a certain percentage */
 export class CostModifierUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CostModifierUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getCostModifierUpgradeModuleData(): CostModifierUpgradeModuleData { return this.getModuleData() as CostModifierUpgradeModuleData }
@@ -97,10 +89,6 @@ export class CostModifierUpgrade extends UpgradeModule {
 
   override isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -109,7 +97,4 @@ export class CostModifierUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

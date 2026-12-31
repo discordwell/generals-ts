@@ -24,8 +24,6 @@ const nk = new StaticNameKey('HealCrateCollide')
 
 /** A crate that heals everything owned by the collider */
 export class HealCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
-  override destroy(): void { super.destroy() }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HealCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -42,8 +40,6 @@ export class HealCrateCollide extends CrateCollide {
     return true
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -52,5 +48,4 @@ export class HealCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

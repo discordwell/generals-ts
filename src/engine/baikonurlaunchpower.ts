@@ -41,14 +41,6 @@ export class BaikonurLaunchPowerModuleData extends SpecialPowerModuleData {
 
 /** Triggers the beginning of the launch for the baikonur launch tower. This is used only by script to trigger the GLA end game. */
 export class BaikonurLaunchPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BaikonurLaunchPower(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getBaikonurLaunchPowerModuleData(): BaikonurLaunchPowerModuleData { return this.getModuleData() as BaikonurLaunchPowerModuleData }

@@ -276,7 +276,6 @@ export class NamedTimerInfo {
 
 export class FloatingTextData {
   m_color: number = 0
-  m_text: string = ''
   m_dString: DisplayString | null = null
   m_pos3D: Coord3D = new Coord3D()
   m_frameTimeOut: number = 0
@@ -2756,7 +2755,6 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       newFTD.m_frameCount = 0
       newFTD.m_color = color
       newFTD.m_pos3D.set(pos!)
-      newFTD.m_text = text
       newFTD.m_dString!.setText(text)
 
       if (this.m_floatingTextTimeOut <= 0) newFTD.m_frameTimeOut = (G.TheGameLogic!.getFrame() + DEFAULT_FLOATING_TEXT_TIMEOUT) | 0

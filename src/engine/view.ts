@@ -69,7 +69,6 @@ export abstract class View extends Snapshot {
     // default field of view
     this.m_FOV = fround(fround(50 * PI) / 180)
   }
-  override destroy(): void { super.destroy() }
   init(): void {
     this.m_width = DEFAULT_VIEW_WIDTH
     this.m_height = DEFAULT_VIEW_HEIGHT

@@ -45,14 +45,6 @@ export class GrantUpgradeCreateModuleData extends CreateModuleData {
 
 /** The GrantUpgrade create module */
 export class GrantUpgradeCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new GrantUpgradeCreate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getGrantUpgradeCreateModuleData(): GrantUpgradeCreateModuleData { return this.getModuleData() as GrantUpgradeCreateModuleData }
@@ -101,10 +93,6 @@ export class GrantUpgradeCreate extends CreateModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -114,7 +102,4 @@ export class GrantUpgradeCreate extends CreateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

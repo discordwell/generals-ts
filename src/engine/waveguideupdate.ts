@@ -129,14 +129,6 @@ export class WaveGuideUpdate extends UpdateModule {
   /** the final destination of the waveguide path */
   m_finalDestination = new Coord3D()
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new WaveGuideUpdate(thing, moduleData)
   }
@@ -627,10 +619,6 @@ export class WaveGuideUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -655,7 +643,4 @@ export class WaveGuideUpdate extends UpdateModule {
     xfer.xferCoord3D(this.m_finalDestination)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

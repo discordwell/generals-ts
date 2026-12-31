@@ -43,14 +43,6 @@ const dataFieldParse: readonly FieldParse<SupplyCenterDockUpdateModuleData>[] = 
 
 /** The action of this dock update is taking boxes and turning them into money for my ownerplayer */
 export class SupplyCenterDockUpdate extends DockUpdate {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new SupplyCenterDockUpdate(thing, moduleData)
   }
@@ -129,10 +121,6 @@ export class SupplyCenterDockUpdate extends DockUpdate {
     return result
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -140,7 +128,4 @@ export class SupplyCenterDockUpdate extends DockUpdate {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

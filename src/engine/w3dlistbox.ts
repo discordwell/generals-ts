@@ -40,7 +40,6 @@ const columnRegion = new IRegion2D()
 /** Draw image for the hilite bar */
 function drawHiliteBar(left: Image, right: Image, center: Image, smallCenter: Image, startX: number, startY: number, endX: number, endY: number): void {
   const TheWindowManager = G.TheWindowManager!
-  const barHeight = endY - startY
 
   // the bar window size will always be at least big enough to accommodate the left and right ends
   const barWidth = Math.max(endX - startX, left.getImageWidth() + right.getImageWidth())

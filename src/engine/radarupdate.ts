@@ -50,14 +50,6 @@ export class RadarUpdate extends UpdateModule {
   /** true when radar is actually online and generating radar information. */
   m_radarActive = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new RadarUpdate(thing, moduleData)
   }
@@ -109,10 +101,6 @@ export class RadarUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -125,7 +113,4 @@ export class RadarUpdate extends UpdateModule {
     xfer.xferBool(refTo(this, 'm_radarActive'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

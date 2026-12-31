@@ -62,10 +62,6 @@ export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
   m_curWobblePhase = 0
   m_curZOffset = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DRopeDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -167,10 +163,6 @@ export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {}
   override reactToGeometryChange(): void {}
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -219,7 +211,4 @@ export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
     if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.tossSegments()
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

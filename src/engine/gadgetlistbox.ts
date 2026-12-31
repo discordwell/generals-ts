@@ -42,8 +42,6 @@ export const GadgetListBoxFile = {
 }
 
 export class _RightClickStruct {
-  mouseX = 0
-  mouseY = 0
   pos = 0
 }
 
@@ -582,15 +580,12 @@ export function GadgetListBoxInput(window: GameWindow, msg: number, mData1: Wind
 /** GWM_RIGHT_UP of both kinds of list box */
 function rightClick(window: GameWindow, list: _ListboxData, mData1: number): void {
   G.TheWindowManager!.winSetFocus(window)
-  const mousex = mData1 & 0xffff
   const mousey = mData1 >>> 16
   const rc = new _RightClickStruct()
 
   const at = findEntryAt(window, list, mousey)
 
   rc.pos = at < 0 ? -1 : at
-  rc.mouseX = mousex
-  rc.mouseY = mousey
   G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GLM_RIGHT_CLICKED, window, rc)
 }
 

@@ -73,8 +73,6 @@ export class QueueProductionExitUpdate extends UpdateModule implements ExitInter
     if (md) this.m_currentBurstCount = md.m_initialBurst
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new QueueProductionExitUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getQueueProductionExitUpdateModuleData(): QueueProductionExitUpdateModuleData { return this.getModuleData() as QueueProductionExitUpdateModuleData }
@@ -267,8 +265,6 @@ export class QueueProductionExitUpdate extends UpdateModule implements ExitInter
     return true
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     // version
@@ -295,6 +291,5 @@ export class QueueProductionExitUpdate extends UpdateModule implements ExitInter
     xfer!.xferUnsignedInt(refTo(this, 'm_currentBurstCount'))
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }
 mixin(QueueProductionExitUpdate, ExitInterface)

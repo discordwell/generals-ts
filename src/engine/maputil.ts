@@ -270,7 +270,6 @@ export class MapMetaData {
   readonly m_waypoints = new WaypointMap()
   m_supplyPositions: Coord3D[] = []
   m_techPositions: Coord3D[] = []
-  m_fileName: string = ''
 }
 
 /** A std::map: whoever walks it sorts the keys. */
@@ -278,8 +277,6 @@ export class MapCache extends Map<string, MapMetaData> {
   static readonly m_mapCacheName = 'MapCache.ini'
   m_seen: Map<string, boolean> = new Map()
   m_allowedMaps: Set<string> = new Set()
-
-  constructor() { super() }
 
   getMapDir(): string { return 'Maps' }
   getUserMapDir(): string { return G.TheWritableGlobalData!.getPath_UserData() + this.getMapDir() }
@@ -461,7 +458,6 @@ export class MapCache extends Map<string, MapMetaData> {
 
     // The map is now loaded.  Pick out what we need.
     const md = new MapMetaData()
-    md.m_fileName = lowerFname
     md.m_filesize = filesize
     md.m_isOfficial = isOfficial
     md.m_waypoints.update()

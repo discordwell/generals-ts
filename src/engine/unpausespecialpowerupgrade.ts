@@ -44,14 +44,6 @@ export class UnpauseSpecialPowerUpgradeModuleData extends UpgradeModuleData {
  * like NEED_UPGRADE does on the client side by disabling the button.
  */
 export class UnpauseSpecialPowerUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new UnpauseSpecialPowerUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getUnpauseSpecialPowerUpgradeModuleData(): UnpauseSpecialPowerUpgradeModuleData { return this.getModuleData() as UnpauseSpecialPowerUpgradeModuleData }
@@ -72,10 +64,6 @@ export class UnpauseSpecialPowerUpgrade extends UpgradeModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -83,7 +71,4 @@ export class UnpauseSpecialPowerUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

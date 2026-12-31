@@ -42,14 +42,6 @@ export class LockWeaponCreateModuleData extends CreateModuleData {
 
 /** Locks the weapon choice to the slot specified on creation */
 export class LockWeaponCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new LockWeaponCreate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getLockWeaponCreateModuleData(): LockWeaponCreateModuleData { return this.getModuleData() as LockWeaponCreateModuleData }
@@ -69,10 +61,6 @@ export class LockWeaponCreate extends CreateModule {
     me.setWeaponLock(slot, WeaponLockType.LOCKED_PERMANENTLY)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -82,7 +70,4 @@ export class LockWeaponCreate extends CreateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

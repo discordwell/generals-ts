@@ -136,10 +136,6 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
     this.setWakeFrame(this.getObject(), UPDATE_SLEEP(GameLogicRandomValue(1, delay)))
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HordeUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getHordeUpdateModuleData(): HordeUpdateModuleData { return this.getModuleData() as HordeUpdateModuleData }
@@ -260,10 +256,6 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
     return isInfantry ? UPDATE_SLEEP(md.m_updateRate) : UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -275,7 +267,4 @@ export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {
     xfer.xferBool(refTo(this, 'm_hasFlag'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

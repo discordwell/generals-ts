@@ -26,14 +26,6 @@ const nk = new StaticNameKey('StealthUpgrade')
 
 /** An upgrade that sets the owner's OBJECT_STATUS_CAN_STEALTH status */
 export class StealthUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new StealthUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -51,10 +43,6 @@ export class StealthUpgrade extends UpgradeModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -62,7 +50,4 @@ export class StealthUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

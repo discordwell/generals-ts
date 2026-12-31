@@ -45,14 +45,6 @@ export class VeterancyGainCreateModuleData extends CreateModuleData {
 
 /** On creation, will set Object's veterancy level if required Science is present. */
 export class VeterancyGainCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new VeterancyGainCreate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getVeterancyGainCreateModuleData(): VeterancyGainCreateModuleData { return this.getModuleData() as VeterancyGainCreateModuleData }
@@ -77,10 +69,6 @@ export class VeterancyGainCreate extends CreateModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -90,7 +78,4 @@ export class VeterancyGainCreate extends CreateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

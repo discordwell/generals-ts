@@ -82,14 +82,6 @@ const dataFieldParse: readonly FieldParse<MobNexusContainModuleData>[] = [
 export class MobNexusContain extends OpenContain implements TransportPassengerInterface {
   m_extraSlotsInUse = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new MobNexusContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

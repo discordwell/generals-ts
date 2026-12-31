@@ -34,7 +34,6 @@ const LINE_LEN = 2048
 export class UserPreferences extends Map<string, string> {
   m_filename: string = ''
 
-  constructor() { super() }
   destroy(): void {}
 
   load(fname: string): boolean {

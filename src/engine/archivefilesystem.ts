@@ -24,13 +24,11 @@ import { type ArchiveFile, type File, type FileInfo, G, SubsystemInterface, next
 export const valuesInOrder = <T>(map: Map<string, T>): T[] => Array.from([...map.keys()].sort(), key => map.get(key)!)
 
 export class ArchivedDirectoryInfo {
-  m_directoryName: string = ''
   m_directories: Map<string, ArchivedDirectoryInfo> = new Map()
   /** first string is the file name, second one is the archive filename. */
   m_files: Map<string, string> = new Map()
 
   clear(): void {
-    this.m_directoryName = ''
     this.m_directories.clear()
     this.m_files.clear()
   }
@@ -112,7 +110,6 @@ export abstract class ArchiveFileSystem extends SubsystemInterface {
         let directory = dirInfo.m_directories.get(token.value)
         if (directory === undefined) {
           directory = new ArchivedDirectoryInfo()
-          directory.m_directoryName = token.value
           dirInfo.m_directories.set(token.value, directory)
         }
 

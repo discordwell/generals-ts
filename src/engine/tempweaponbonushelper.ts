@@ -35,9 +35,6 @@ export class TempWeaponBonusHelper extends ObjectHelper {
     super(thing, modData)
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
-  override destroy(): void {
-    super.destroy()
-  }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new TempWeaponBonusHelper(thing, moduleData)
@@ -83,10 +80,6 @@ export class TempWeaponBonusHelper extends ObjectHelper {
     this.setWakeFrame(this.getObject(), UPDATE_SLEEP(duration | 0))
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: the initial version. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -99,7 +92,4 @@ export class TempWeaponBonusHelper extends ObjectHelper {
     xfer!.xferUnsignedInt(refTo(this, 'm_frameToRemove'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

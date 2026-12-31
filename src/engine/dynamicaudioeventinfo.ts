@@ -36,10 +36,6 @@ export class DynamicAudioEventInfo extends AudioEventInfo {
     if (baseInfo) this.set(baseInfo)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   /** Override; dynamic audio events are used only for level-specific stuff at the moment */
   override isLevelSpecific(): boolean {
     return true

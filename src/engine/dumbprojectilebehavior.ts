@@ -399,10 +399,6 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
     return UpdateSleepTime.UPDATE_SLEEP_NONE // This no longer flys with physics, so it needs to not sleep
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** The flight path is not saved, and nobody makes it anew: after loading, a projectile in flight detonates in its next update. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -433,7 +429,4 @@ export class DumbProjectileBehavior extends UpdateModule implements ProjectileUp
     xfer!.xferUnsignedInt(refTo(this, 'm_lifespanFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

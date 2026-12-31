@@ -43,14 +43,6 @@ export class W3DPropDrawModuleData extends ModuleData {
 export class W3DPropDraw extends DrawModule {
   m_propAdded = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DPropDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -83,10 +75,6 @@ export class W3DPropDraw extends DrawModule {
   override setFullyObscuredByShroud(fullyObscured: boolean): void {}
   override reactToGeometryChange(): void {}
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -97,7 +85,4 @@ export class W3DPropDraw extends DrawModule {
     // no data to save here, nobody will ever notice
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

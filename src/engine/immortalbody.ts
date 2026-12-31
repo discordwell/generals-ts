@@ -25,14 +25,6 @@ const fround = Math.fround
 const nk = new StaticNameKey('ImmortalBody')
 
 export class ImmortalBody extends ActiveBody {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ImmortalBody(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -45,10 +37,6 @@ export class ImmortalBody extends ActiveBody {
     super.internalChangeHealth(delta)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -57,7 +45,4 @@ export class ImmortalBody extends ActiveBody {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

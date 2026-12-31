@@ -19,7 +19,8 @@
 // Translated to TypeScript and changed: DamageModule.cpp and DamageModule.h.
 
 import {
-  BehaviorModule, BehaviorModuleData, type BodyDamageType, type DamageInfo, type FieldParse, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Thing, type Xfer, ref,
+  BehaviorModule, BehaviorModuleData, type BodyDamageType, type DamageInfo, type FieldParse, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Xfer,
+  ref,
 } from './all.ts'
 
 export abstract class DamageModuleInterface {
@@ -36,10 +37,6 @@ const dataFieldParse: readonly FieldParse<DamageModuleData>[] = [
 ]
 
 export class DamageModuleData extends BehaviorModuleData {
-  constructor() {
-    super()
-  }
-
   static override buildFieldParse(p: MultiIniFieldParse): void {
     BehaviorModuleData.buildFieldParse(p)
     p.add(dataFieldParse)
@@ -48,14 +45,6 @@ export class DamageModuleData extends BehaviorModuleData {
 
 /** OBJECT DAMAGE MODULE base class */
 export abstract class DamageModule extends BehaviorModule implements DamageModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new DamageModuleData()
     if (ini) ini.initFromINIMultiProc(data, DamageModuleData.buildFieldParse)
@@ -74,10 +63,6 @@ export abstract class DamageModule extends BehaviorModule implements DamageModul
   abstract onHealing(damageInfo: DamageInfo | null): void
   abstract onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -85,7 +70,4 @@ export abstract class DamageModule extends BehaviorModule implements DamageModul
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -60,7 +60,6 @@ export class SmudgeManager {
   protected m_hardwareSupportStatus: SmudgeManager_HardwareSmudgeSupport = SmudgeManager_HardwareSmudgeSupport.SMUDGE_SUPPORT_UNKNOWN
   protected readonly m_usedSmudgeSetList: SmudgeSet[] = []
   private readonly m_freeSmudgeSetList: SmudgeSet[] = []
-  private m_smudgeCountLastFrame = 0
 
   destroy(): void { this.reset() }
   init(): void {}
@@ -80,6 +79,5 @@ export class SmudgeManager {
     return set
   }
 
-  setSmudgeCountLastFrame(count: number): void { this.m_smudgeCountLastFrame = count }
   getHardwareSupport(): boolean { return this.m_hardwareSupportStatus !== SmudgeManager_HardwareSmudgeSupport.SMUDGE_SUPPORT_NO }
 }

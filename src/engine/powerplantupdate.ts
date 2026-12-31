@@ -56,9 +56,6 @@ export class PowerPlantUpdate extends UpdateModule implements PowerPlantUpdateIn
     super(thing, moduleData)
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
-  override destroy(): void {
-    super.destroy()
-  }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PowerPlantUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -102,10 +99,6 @@ export class PowerPlantUpdate extends UpdateModule implements PowerPlantUpdateIn
     return UpdateSleepTime.UPDATE_SLEEP_FOREVER
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -115,7 +108,4 @@ export class PowerPlantUpdate extends UpdateModule implements PowerPlantUpdateIn
     xfer!.xferBool(refTo(this, 'm_extended'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

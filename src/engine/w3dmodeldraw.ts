@@ -2311,10 +2311,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     this.hideShowEach(this.m_subObjectVec)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /**
    * Version Info:
    * 1: Initial version
@@ -2469,9 +2465,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     if (xfer!.getXferMode() === XferMode.XFER_LOAD && this.m_subObjectVec.length > 0) this.updateSubObjects()
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 function copyPositions(transforms: readonly Matrix3D[], positions: readonly Coord3D[], posCount: number): void {

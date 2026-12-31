@@ -38,14 +38,6 @@ const dataFieldParse: readonly FieldParse<ActiveShroudUpgradeModuleData>[] = [
 
 /** An upgrade that modifies the object's ShroudRange */
 export class ActiveShroudUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ActiveShroudUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getActiveShroudUpgradeModuleData(): ActiveShroudUpgradeModuleData | null { return this.getModuleData() as ActiveShroudUpgradeModuleData | null }
@@ -66,10 +58,6 @@ export class ActiveShroudUpgrade extends UpgradeModule {
 
   override isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -78,7 +66,4 @@ export class ActiveShroudUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

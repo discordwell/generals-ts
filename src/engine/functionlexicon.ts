@@ -152,10 +152,6 @@ export class FunctionLexicon extends SubsystemInterface {
     return func
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   override init(): void {
     this.loadTable(gameWinDrawTable, FunctionLexicon_TableIndex.TABLE_GAME_WIN_DRAW)
     this.loadTable(gameWinSystemTable, FunctionLexicon_TableIndex.TABLE_GAME_WIN_SYSTEM)

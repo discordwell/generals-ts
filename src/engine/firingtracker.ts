@@ -279,10 +279,6 @@ export class FiringTracker extends UpdateModule {
     this.m_victimID = ObjectID.INVALID_ID
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** m_frameToForceReload and m_frameToStopLoopingSound are not saved. */
   override xfer(xfer: Xfer | null): void {
     // version
@@ -303,7 +299,4 @@ export class FiringTracker extends UpdateModule {
     xfer!.xferUnsignedInt(refTo(this, 'm_frameToStartCooldown'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

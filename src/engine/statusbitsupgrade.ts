@@ -42,14 +42,6 @@ export class StatusBitsUpgradeModuleData extends UpgradeModuleData {
 
 /** Sets and clears status bits of the object. */
 export class StatusBitsUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new StatusBitsUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getStatusBitsUpgradeModuleData(): StatusBitsUpgradeModuleData { return this.getModuleData() as StatusBitsUpgradeModuleData }
@@ -67,10 +59,6 @@ export class StatusBitsUpgrade extends UpgradeModule {
     obj.clearStatus(this.getStatusBitsUpgradeModuleData().m_statusToClear)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -78,7 +66,4 @@ export class StatusBitsUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

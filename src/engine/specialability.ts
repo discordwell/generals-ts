@@ -28,14 +28,6 @@ export class SpecialAbilityModuleData extends SpecialPowerModuleData {}
 
 /** This is the class that handles processing of any special attack from a unit. There are many different styles and rules for various attacks. */
 export class SpecialAbility extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpecialAbility(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {

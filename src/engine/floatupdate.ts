@@ -56,10 +56,6 @@ export class FloatUpdate extends UpdateModule {
     this.m_enabled = (moduleData as FloatUpdateModuleData).m_enabled
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FloatUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
@@ -106,10 +102,6 @@ export class FloatUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -120,7 +112,4 @@ export class FloatUpdate extends UpdateModule {
     xfer.xferBool(refTo(this, 'm_enabled'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

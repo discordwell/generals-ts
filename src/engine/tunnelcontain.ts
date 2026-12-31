@@ -58,16 +58,7 @@ const dataFieldParse: readonly FieldParse[] = [
  */
 export class TunnelContain extends OpenContain implements CreateModuleInterface {
   m_needToRunOnBuildComplete = true
-  m_isCurrentlyRegistered = false // Keeps track if this is registered with the player, so we don't double remove and mess up
-
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
+  m_isCurrentlyRegistered = false
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new TunnelContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

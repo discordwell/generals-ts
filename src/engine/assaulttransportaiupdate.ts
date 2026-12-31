@@ -140,8 +140,6 @@ export class AssaultTransportAIUpdate extends AIUpdateInterface implements Assau
     if (designatedTarget) this.m_designatedTarget = designatedTarget.getID()
   }
 
-  override isIdle(): boolean { return super.isIdle() }
-
   override update(): UpdateSleepTime {
     const transport = this.getObject()!
 
@@ -333,8 +331,6 @@ export class AssaultTransportAIUpdate extends AIUpdateInterface implements Assau
     }
   }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
-
   /**
    * Version Info:
    * 1: Initial version
@@ -365,5 +361,4 @@ export class AssaultTransportAIUpdate extends AIUpdateInterface implements Assau
     xfer.xferBool(refTo(this, 'm_isAttackObject'))
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

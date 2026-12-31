@@ -33,10 +33,6 @@ export class InactiveBody extends BodyModule {
     this.getObject()!.setEffectivelyDead(true)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new InactiveBody(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -110,10 +106,6 @@ export class InactiveBody extends BodyModule {
 
   override setDamageState(_newState: BodyDamageType): void {}
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -122,7 +114,4 @@ export class InactiveBody extends BodyModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

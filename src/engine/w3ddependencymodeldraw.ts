@@ -52,14 +52,6 @@ export class W3DDependencyModelDraw extends W3DModelDraw {
   /** The thing we depend on will clear this, and we will relatch it after we draw. */
   m_dependencyCleared = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DDependencyModelDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -118,10 +110,6 @@ export class W3DDependencyModelDraw extends W3DModelDraw {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -133,7 +121,4 @@ export class W3DDependencyModelDraw extends W3DModelDraw {
     xfer!.xferBool(refTo(this, 'm_dependencyCleared'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

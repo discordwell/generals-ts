@@ -131,14 +131,6 @@ export class HelicopterSlowDeathBehavior extends SlowDeathBehavior {
   m_hitGroundFrame = 0
   m_deathSound = new AudioEventRTS()
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HelicopterSlowDeathBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getHelicopterSlowDeathBehaviorModuleData(): HelicopterSlowDeathBehaviorModuleData { return this.getModuleData() as HelicopterSlowDeathBehaviorModuleData }
@@ -351,10 +343,6 @@ export class HelicopterSlowDeathBehavior extends SlowDeathBehavior {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -372,7 +360,4 @@ export class HelicopterSlowDeathBehavior extends SlowDeathBehavior {
     xfer.xferUnsignedInt(refTo(this, 'm_hitGroundFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

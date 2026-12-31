@@ -52,8 +52,6 @@ export abstract class GameEngine extends SubsystemInterface {
   m_maxFPS: number = 0
   /** true when we need to quit the game */
   m_quitting: boolean = false
-  /** app has OS focus. */
-  m_isActive: boolean = false
 
   /** The reference resets everything before it deletes anything, since the subsystems need each other. It also deletes the settings of a skirmish and of a challenge. */
   override destroy(): void {
@@ -353,9 +351,6 @@ export abstract class GameEngine extends SubsystemInterface {
   }
   /** service the native OS */
   serviceWindowsOS(): void {}
-  setIsActive(isActive: boolean): void {
-    this.m_isActive = isActive
-  }
 
   createFileSystem(): FileSystem {
     return new FileSystem()

@@ -3150,7 +3150,6 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   }
   setTmpValue(val: number): void { this.m_tmpInt = val }
   getTmpValue(): number { return this.m_tmpInt }
-  getRetryPath(): boolean { return this.m_retryPath }
   setAllowedToChase(allow: boolean): void { this.m_allowedToChase = allow }
   isAllowedToChase(): boolean { return this.m_allowedToChase }
   friend_notifyStateMachineChanged(): void { this.wakeUpNow() }

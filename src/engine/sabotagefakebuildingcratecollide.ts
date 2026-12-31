@@ -38,8 +38,6 @@ export class SabotageFakeBuildingCrateCollideModuleData extends CrateCollideModu
 
 /** A crate (actually a saboteur - mobile crate) that destroys a fake building. */
 export class SabotageFakeBuildingCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
-  override destroy(): void { super.destroy() }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageFakeBuildingCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -96,8 +94,6 @@ export class SabotageFakeBuildingCrateCollide extends CrateCollide {
     return true
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -106,5 +102,4 @@ export class SabotageFakeBuildingCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

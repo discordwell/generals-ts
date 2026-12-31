@@ -41,14 +41,6 @@ export class ObjectCreationUpgradeModuleData extends UpgradeModuleData {
 
 /** Makes the objects of an ObjectCreationList. */
 export class ObjectCreationUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ObjectCreationUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getObjectCreationUpgradeModuleData(): ObjectCreationUpgradeModuleData { return this.getModuleData() as ObjectCreationUpgradeModuleData }
@@ -68,10 +60,6 @@ export class ObjectCreationUpgrade extends UpgradeModule {
     if (data && data.m_ocl) ObjectCreationList.create_ObjectCreationList_Object_Object_UnsignedInt(data.m_ocl, this.getObject(), null)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -79,7 +67,4 @@ export class ObjectCreationUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -38,8 +38,6 @@ export class SabotageCommandCenterCrateCollideModuleData extends CrateCollideMod
 
 /** A crate (actually a saboteur - mobile crate) that resets the timers of all special powers of a command center. */
 export class SabotageCommandCenterCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
-  override destroy(): void { super.destroy() }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageCommandCenterCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -92,8 +90,6 @@ export class SabotageCommandCenterCrateCollide extends CrateCollide {
     return true
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -102,5 +98,4 @@ export class SabotageCommandCenterCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

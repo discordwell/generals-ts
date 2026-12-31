@@ -58,10 +58,6 @@ export class CommandButtonHuntUpdate extends UpdateModule {
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new CommandButtonHuntUpdate(thing, moduleData)
   }
@@ -290,10 +286,6 @@ export class CommandButtonHuntUpdate extends UpdateModule {
     return bestTarget
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -325,7 +317,4 @@ export class CommandButtonHuntUpdate extends UpdateModule {
     }
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

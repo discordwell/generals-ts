@@ -28,8 +28,6 @@ import {
 export interface TerrainVisual extends SubsystemInterface {}
 export abstract class TerrainVisual extends Snapshot implements SubsystemInterface {
   m_name = '' // of SubsystemInterface
-  /** file with terrain data */
-  m_filenameString = ''
 
   constructor() {
     super()
@@ -43,7 +41,6 @@ export abstract class TerrainVisual extends Snapshot implements SubsystemInterfa
   init(): void {}
 
   reset(): void {
-    this.m_filenameString = ''
   }
 
   update(): void {
@@ -53,8 +50,6 @@ export abstract class TerrainVisual extends Snapshot implements SubsystemInterfa
   load(filename: string): boolean {
     // save the filename
     if (filename === '') return false
-
-    this.m_filenameString = filename
 
     return true // success
   }

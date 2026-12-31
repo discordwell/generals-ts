@@ -80,22 +80,12 @@ export class WorkerStateMachine extends StateMachine {
     this.defineState(AS_SUPPLY_TRUCK, new ActAsSupplyTruckState(this), INVALID_STATE_ID, INVALID_STATE_ID, asTruckConditions)
   }
 
-  override destroy(): void { super.destroy() }
-
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const cv = 1
     const v = ref<number>(cv)
     xfer.xferVersion(v, cv)
 
     super.xfer(xfer)
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   static supplyTruckSubMachineWantsToEnter(thisState: State | null, userData: unknown): boolean {
@@ -494,11 +484,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     return true
   }
 
-  /** Does not set the busy state as the regular supply truck does: the worker's dozer brain would get completely screwed. */
-  override privateIdle(cmdSource: CommandSourceType): void {
-    super.privateIdle(cmdSource)
-  }
-
   override privateDock(dock: Object | null, cmdSource: CommandSourceType): void {
     super.privateDock(dock, cmdSource)
 
@@ -859,10 +844,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     return 0
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -903,9 +884,6 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     xfer.xferSnapshot(this.m_workerMachine)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 export class WorkerAIUpdate_DozerTaskInfo {

@@ -541,10 +541,6 @@ class ChinookMoveToBldgState extends AIMoveToState {
   m_newPreferredHeight = 0
   m_destZ = 0
 
-  constructor(machine: StateMachine) {
-    super(machine)
-  }
-
   override crc(xfer: Xfer): void {}
 
   /** Without what the base class saves, as in the C++. */
@@ -723,10 +719,6 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
   m_originalPos = new Coord3D()
   m_hasPendingCommand = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ChinookAIUpdate(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -772,10 +764,6 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
     }
 
     return result
-  }
-
-  override isCurrentlyFerryingSupplies(): boolean {
-    return super.isCurrentlyFerryingSupplies()
   }
 
   override isAvailableForSupplying(): boolean {
@@ -1009,10 +997,6 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
@@ -1026,10 +1010,6 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
     xfer.xferObjectID(refTo(this, 'm_airfieldForHealing'))
 
     if (version.value >= 2) xfer.xferCoord3D(this.m_originalPos)
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   /** Enter idle state. */

@@ -49,8 +49,6 @@ export class BaseRegenerateUpdate extends UpdateModule implements DamageModuleIn
     else this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BaseRegenerateUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {

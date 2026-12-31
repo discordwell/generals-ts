@@ -25,9 +25,6 @@ export abstract class ObjectHelper extends UpdateModule {
     super(thing, modData)
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
-  override destroy(): void {
-    super.destroy()
-  }
 
   abstract override update(): UpdateSleepTime
 
@@ -41,10 +38,6 @@ export abstract class ObjectHelper extends UpdateModule {
     this.setWakeFrame(this.getObject(), wakeDelay)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: the initial version. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -54,7 +47,4 @@ export abstract class ObjectHelper extends UpdateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

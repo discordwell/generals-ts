@@ -66,10 +66,6 @@ export class WeaponBonusUpdate extends UpdateModule {
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new WeaponBonusUpdate(thing, moduleData)
   }
@@ -114,10 +110,6 @@ export class WeaponBonusUpdate extends UpdateModule {
     return UPDATE_SLEEP(data.m_bonusDelay)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -126,7 +118,4 @@ export class WeaponBonusUpdate extends UpdateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

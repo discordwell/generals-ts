@@ -54,7 +54,6 @@ export class HotKeyTranslator extends GameMessageTranslator {
     }
     return disp
   }
-  override destroy(): void { super.destroy() }
 }
 
 export class HotKey {

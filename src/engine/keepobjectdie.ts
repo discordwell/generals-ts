@@ -27,14 +27,6 @@ const nk = new StaticNameKey('KeepObjectDie')
  * Garrison contains have a die module built in, so these buildings need something. Without it they default to the destroydie module which outright removes the object.
  */
 export class KeepObjectDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new KeepObjectDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -42,10 +34,6 @@ export class KeepObjectDie extends DieModule {
     if (!this.isDieApplicable(damageInfo)) {
       return
     }
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {
@@ -56,7 +44,4 @@ export class KeepObjectDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

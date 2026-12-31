@@ -153,10 +153,6 @@ export class LaserUpdate extends ClientUpdateModule {
   m_parentBoneName = ''
   m_laserRadius = new LaserRadiusUpdate()
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   override destroy(): void {
     if (this.m_particleSystemID !== INVALID_PARTICLE_SYSTEM_ID) G.TheParticleSystemManager!.destroyParticleSystemByID(this.m_particleSystemID)
     if (this.m_targetParticleSystemID !== INVALID_PARTICLE_SYSTEM_ID) G.TheParticleSystemManager!.destroyParticleSystemByID(this.m_targetParticleSystemID)
@@ -366,10 +362,6 @@ export class LaserUpdate extends ClientUpdateModule {
   setDirty(dirty: boolean): void { this.m_dirty = dirty }
   isDirty(): boolean { return this.m_dirty }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -388,7 +380,4 @@ export class LaserUpdate extends ClientUpdateModule {
     xfer!.xferAsciiString(refTo(this, 'm_parentBoneName'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

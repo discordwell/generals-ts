@@ -155,10 +155,6 @@ export class BunkerBusterBehavior extends UpdateModule implements DieModuleInter
     if (modData.m_shockwaveWeaponTemplate) G.TheWeaponStore!.createAndFireTempWeapon(modData.m_shockwaveWeaponTemplate, objectForFX, objectForFX.getPosition())
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -166,7 +162,4 @@ export class BunkerBusterBehavior extends UpdateModule implements DieModuleInter
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

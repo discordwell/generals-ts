@@ -138,7 +138,6 @@ export function parseMapCacheDefinition(ini: INI): void {
 
   if (G.TheMapCache && md.m_displayName !== '') {
     const lowerName = toLower(name)
-    md.m_fileName = lowerName
     G.TheMapCache.set(lowerName, md) // md ends here, so it is not copied
   }
 }

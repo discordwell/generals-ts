@@ -86,16 +86,7 @@ export class RiderChangeContain extends TransportContain {
   m_extraSlotsInUse_RiderChangeContain = 0
   m_frameExitNotBusy_RiderChangeContain = 0
   m_scuttledOnFrame = 0
-  m_containing = false //doesn't require xfer.
-
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
+  m_containing = false
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new RiderChangeContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

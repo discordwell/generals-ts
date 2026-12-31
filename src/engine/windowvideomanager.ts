@@ -27,7 +27,6 @@ export class WindowVideo {
   m_win: GameWindow | null = null
   m_videoBuffer: VideoBuffer | null = null
   m_videoStream: VideoStreamInterface | null = null
-  m_movieName: string = ''
   m_state: WindowVideoStates = WindowVideoStates.WINDOW_VIDEO_STATE_STOP
 
   destroy(): void {
@@ -44,7 +43,6 @@ export class WindowVideo {
 
   init(win: GameWindow | null, movieName: string, playType: WindowVideoPlayType, videoBuffer: VideoBuffer | null, videoStream: VideoStreamInterface | null): void {
     this.m_win = win
-    this.m_movieName = movieName
     this.m_playType = playType
     this.m_videoBuffer = videoBuffer
     this.m_videoStream = videoStream

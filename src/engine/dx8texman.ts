@@ -81,9 +81,6 @@ export class DX8TextureManagerClass {
 
   static Release_Textures(): void { for (const track of DX8TextureManagerClass.Managed_Textures.values()) track.Release() }
   static Recreate_Textures(): void {
-    for (const track of DX8TextureManagerClass.Managed_Textures.values()) {
-      track.Recreate()
-      track.Get_Texture().Set_Dirty()
-    }
+    for (const track of DX8TextureManagerClass.Managed_Textures.values()) track.Recreate()
   }
 }

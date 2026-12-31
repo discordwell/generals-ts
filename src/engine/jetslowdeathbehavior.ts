@@ -92,14 +92,6 @@ export class JetSlowDeathBehavior extends SlowDeathBehavior {
   m_rollRate = 0
   m_deathLoopSound = new AudioEventRTS()
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new JetSlowDeathBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getJetSlowDeathBehaviorModuleData(): JetSlowDeathBehaviorModuleData { return this.getModuleData() as JetSlowDeathBehaviorModuleData }
@@ -243,10 +235,6 @@ export class JetSlowDeathBehavior extends SlowDeathBehavior {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -263,7 +251,4 @@ export class JetSlowDeathBehavior extends SlowDeathBehavior {
     xfer!.xferReal(refTo(this, 'm_rollRate'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

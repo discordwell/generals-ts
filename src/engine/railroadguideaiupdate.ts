@@ -153,7 +153,6 @@ export class TrackPoint {
 
 export class TrainTrack {
   declare m_isLooping: boolean
-  declare m_isValid: boolean
   declare m_length: number
   declare m_pointList: TrackPoint[]
   declare m_refCount: number
@@ -166,7 +165,6 @@ export class TrainTrack {
   clear(): void {
     this.m_pointList = []
     this.m_isLooping = false
-    this.m_isValid = false
     this.m_refCount = 0
     this.m_length = 0
   }

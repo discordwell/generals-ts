@@ -30,10 +30,6 @@ export class CaveSystem extends SubsystemInterface implements Snapshot {
   /** The indexes are known by others, so it can have nulls in it to keep position. */
   m_tunnelTrackerVector: (TunnelTracker | null)[] = []
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   override init(): void {}
 
   override reset(): void {

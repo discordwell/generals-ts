@@ -542,15 +542,10 @@ export class AIGuardReturnState extends AIInternalMoveToState {
     return super.update()
   }
 
-  override onExit(status: StateExitType): void {
-    super.onExit(status)
-  }
 }
 
 /** Pick up a crate from an enemy we killed. */
 export class AIGuardPickUpCrateState extends AIPickUpCrateState {
-  constructor(machine: StateMachine | null) { super(machine) }
-
   override isAttack(): boolean { return false }
 
   override onEnter(): StateReturnType {
@@ -565,10 +560,6 @@ export class AIGuardPickUpCrateState extends AIPickUpCrateState {
     }
 
     return STATE_SUCCESS // no crate, so we're done.
-  }
-
-  override update(): StateReturnType {
-    return super.update()
   }
 
   /** The C++ does not call the base either. */

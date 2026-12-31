@@ -56,10 +56,6 @@ const textureNames: readonly string[] = [
  * or create new ones to pass along to the network and logic
  */
 export class GameClientMessageDispatcher extends GameMessageTranslator {
-  override destroy(): void {
-    super.destroy()
-  }
-
   override translateGameMessage(msg: GameMessage): GameMessageDisposition {
     if (msg.getType() >= GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES && msg.getType() <= GameMessage_Type.MSG_END_NETWORK_MESSAGES) return GameMessageDisposition.KEEP_MESSAGE
     if (msg.getType() === GameMessage_Type.MSG_NEW_GAME || msg.getType() === GameMessage_Type.MSG_CLEAR_GAME_DATA) return GameMessageDisposition.KEEP_MESSAGE

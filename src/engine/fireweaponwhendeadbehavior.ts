@@ -55,10 +55,6 @@ export class FireWeaponWhenDeadBehavior extends BehaviorModule implements Upgrad
     if (this.getFireWeaponWhenDeadBehaviorModuleData().m_initiallyActive) this.giveSelfUpgrade()
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FireWeaponWhenDeadBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getFireWeaponWhenDeadBehaviorModuleData(): FireWeaponWhenDeadBehaviorModuleData { return this.getModuleData() as FireWeaponWhenDeadBehaviorModuleData }

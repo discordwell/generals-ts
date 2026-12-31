@@ -59,10 +59,6 @@ export class CheckpointUpdate extends UpdateModule {
     this.m_enemyScanDelay = (this.m_enemyScanDelay + GameLogicRandomValue(0, this.getCheckpointUpdateModuleData().m_enemyScanDelayTime)) >>> 0
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new CheckpointUpdate(thing, moduleData)
   }
@@ -142,10 +138,6 @@ export class CheckpointUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -159,7 +151,4 @@ export class CheckpointUpdate extends UpdateModule {
     xfer.xferUnsignedInt(refTo(this, 'm_enemyScanDelay'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

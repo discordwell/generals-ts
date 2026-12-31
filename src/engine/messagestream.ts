@@ -333,9 +333,6 @@ export class MessageStream extends GameMessageList {
     super.destroy()
   }
 
-  override init(): void { super.init() }
-  override reset(): void { super.reset() }
-  override update(): void { super.update() }
 
   /**
    * Create a new message of the given message type and append it
@@ -474,8 +471,6 @@ export class CommandList extends GameMessageList {
     super.destroy()
   }
 
-  override init(): void { super.init() }
-
   /** Destroy all messages on the list, and reset list to empty. */
   override reset(): void {
     super.reset()
@@ -483,8 +478,6 @@ export class CommandList extends GameMessageList {
     // destroy all messages
     this.destroyAllMessages()
   }
-
-  override update(): void { super.update() }
 
   destroyAllMessages(): void {
     let next: GameMessage | null

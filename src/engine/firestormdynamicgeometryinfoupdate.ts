@@ -180,10 +180,6 @@ export class FirestormDynamicGeometryInfoUpdate extends DynamicGeometryInfoUpdat
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -196,7 +192,4 @@ export class FirestormDynamicGeometryInfoUpdate extends DynamicGeometryInfoUpdat
     xfer!.xferUnsignedInt(refTo(this, 'm_lastDamageFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

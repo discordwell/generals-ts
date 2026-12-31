@@ -48,14 +48,6 @@ const dataFieldParse: readonly FieldParse<ProneUpdateModuleData>[] = [
 export class ProneUpdate extends UpdateModule {
   m_proneFrames = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new ProneUpdate(thing, moduleData)
   }
@@ -100,10 +92,6 @@ export class ProneUpdate extends UpdateModule {
     me.clearStatus(NO_ATTACK)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -114,7 +102,4 @@ export class ProneUpdate extends UpdateModule {
     xfer.xferInt(refTo(this, 'm_proneFrames'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

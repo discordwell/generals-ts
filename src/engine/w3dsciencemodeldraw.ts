@@ -42,14 +42,6 @@ export class W3DScienceModelDrawModuleData extends W3DModelDrawModuleData {
 
 /** Draws only for a player with a certain science. */
 export class W3DScienceModelDraw extends W3DModelDraw {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DScienceModelDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -79,10 +71,6 @@ export class W3DScienceModelDraw extends W3DModelDraw {
     super.doDrawModule(transformMtx)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -91,7 +79,4 @@ export class W3DScienceModelDraw extends W3DModelDraw {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

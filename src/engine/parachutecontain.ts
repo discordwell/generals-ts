@@ -99,10 +99,6 @@ export class ParachuteContain extends OpenContain {
     this.getObject()!.setStatus(PARACHUTING)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ParachuteContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

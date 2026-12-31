@@ -24,14 +24,6 @@ const nk = new StaticNameKey('SpecialPowerCreate')
 
 /** When a building is created, tell special powers to start counting down */
 export class SpecialPowerCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpecialPowerCreate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -50,10 +42,6 @@ export class SpecialPowerCreate extends CreateModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -63,7 +51,4 @@ export class SpecialPowerCreate extends CreateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

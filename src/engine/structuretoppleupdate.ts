@@ -166,10 +166,6 @@ export class StructureToppleUpdate extends UpdateModule implements DieModuleInte
     this.m_buildingHeight = building.getGeometryInfo().getMaxHeightAbovePosition()
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new StructureToppleUpdate(thing, moduleData)
   }
@@ -497,10 +493,6 @@ export class StructureToppleUpdate extends UpdateModule implements DieModuleInte
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Without m_buildingHeight, as in the C++: a loaded building has the height of its state at that time. */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -520,7 +512,4 @@ export class StructureToppleUpdate extends UpdateModule implements DieModuleInte
     xfer.xferCoord3D(this.m_delayBurstLocation)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

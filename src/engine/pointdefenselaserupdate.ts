@@ -75,9 +75,6 @@ export class PointDefenseLaserUpdate extends UpdateModule {
     super(thing, moduleData)
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE) // No starting sleep, but we want to sleep later.
   }
-  override destroy(): void {
-    super.destroy()
-  }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PointDefenseLaserUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -287,10 +284,6 @@ export class PointDefenseLaserUpdate extends UpdateModule {
     return null
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -303,7 +296,4 @@ export class PointDefenseLaserUpdate extends UpdateModule {
     xfer!.xferInt(refTo(this, 'm_nextShotAvailableInFrames'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

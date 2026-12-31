@@ -306,10 +306,6 @@ export class BoneFXUpdate extends UpdateModule {
   m_bonesResolved = new Uint8Array(BODYDAMAGETYPE_COUNT)
   m_active = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   override destroy(): void {
     this.killRunningParticleSystems()
     super.destroy()
@@ -517,10 +513,6 @@ export class BoneFXUpdate extends UpdateModule {
     this.killRunningParticleSystems()
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -561,7 +553,4 @@ export class BoneFXUpdate extends UpdateModule {
     xfer!.xferBool(refTo(this, 'm_active'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

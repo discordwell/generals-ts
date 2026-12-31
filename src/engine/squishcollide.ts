@@ -33,14 +33,6 @@ const myGeom = new GeometryInfo(GeometryType.GEOMETRY_SPHERE, false, 0, 0, 0)
 const to = new Coord3D()
 
 export class SquishCollide extends CollideModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SquishCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -101,10 +93,6 @@ export class SquishCollide extends CollideModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -114,7 +102,4 @@ export class SquishCollide extends CollideModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

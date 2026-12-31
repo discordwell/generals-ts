@@ -78,14 +78,6 @@ export class BattleBusSlowDeathBehavior extends SlowDeathBehavior {
   /** If non zero, kill us with Penalty damage at this frame */
   m_penaltyDeathFrame = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BattleBusSlowDeathBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getBattleBusSlowDeathBehaviorModuleData(): BattleBusSlowDeathBehaviorModuleData { return this.getModuleData() as BattleBusSlowDeathBehaviorModuleData }
@@ -204,10 +196,6 @@ export class BattleBusSlowDeathBehavior extends SlowDeathBehavior {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -223,7 +211,4 @@ export class BattleBusSlowDeathBehavior extends SlowDeathBehavior {
     xfer!.xferUnsignedInt(refTo(this, 'm_penaltyDeathFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

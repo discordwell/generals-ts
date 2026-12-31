@@ -24,14 +24,6 @@ const nk = new StaticNameKey('ArmorUpgrade')
 
 /** An upgrade that sets the flag ARMORSET_PLAYER_UPGRADE, by which the object chooses its armor */
 export class ArmorUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ArmorUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -50,10 +42,6 @@ export class ArmorUpgrade extends UpgradeModule {
 
   override isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -62,7 +50,4 @@ export class ArmorUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

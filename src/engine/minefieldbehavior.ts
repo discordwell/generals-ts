@@ -111,10 +111,6 @@ export class MinefieldBehavior extends UpdateModule implements CollideModuleInte
     this.getObject()!.setStatus(noAttackFromAIMask)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new MinefieldBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getMinefieldBehaviorModuleData(): MinefieldBehaviorModuleData { return this.getModuleData() as MinefieldBehaviorModuleData }
@@ -504,10 +500,6 @@ export class MinefieldBehavior extends UpdateModule implements CollideModuleInte
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -549,9 +541,6 @@ export class MinefieldBehavior extends UpdateModule implements CollideModuleInte
     if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.m_detonators.length = 0
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 export class MinefieldBehavior_ImmuneInfo {

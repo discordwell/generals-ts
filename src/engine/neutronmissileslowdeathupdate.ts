@@ -151,14 +151,6 @@ export class NeutronMissileSlowDeathBehavior extends SlowDeathBehavior {
   m_completedScorchBlasts = Array.from({ length: MAX_NEUTRON_BLASTS }, () => false)
   m_scorchPlaced = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new NeutronMissileSlowDeathBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getNeutronMissileSlowDeathBehaviorModuleData(): NeutronMissileSlowDeathBehaviorModuleData { return this.getModuleData() as NeutronMissileSlowDeathBehaviorModuleData }
@@ -305,10 +297,6 @@ export class NeutronMissileSlowDeathBehavior extends SlowDeathBehavior {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -328,7 +316,4 @@ export class NeutronMissileSlowDeathBehavior extends SlowDeathBehavior {
     xfer!.xferBool(refTo(this, 'm_scorchPlaced'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

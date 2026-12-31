@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: CrateCollide.cpp and CrateCollide.h.
 
 import {
-  AudioEventRTS, CollideModule, CollideModuleData, type Coord3D, CrateCollide_SabotageVictimType, FXList, type FieldParse, G, INI, KindOfMaskType, KindOfType, ModuleData, type MultiIniFieldParse,
-  type Object, PlayerType, ScienceType, type Thing, WorldAnimationOptions, type Xfer, ref, RTS,
+  AudioEventRTS, CollideModule, CollideModuleData, type Coord3D, CrateCollide_SabotageVictimType, FXList, type FieldParse, G, INI, KindOfMaskType, KindOfType, ModuleData,
+  type MultiIniFieldParse, type Object, PlayerType, ScienceType, WorldAnimationOptions, type Xfer, ref, RTS,
 } from './all.ts'
 
 const dataFieldParse: readonly FieldParse<CrateCollideModuleData>[] = [
@@ -68,8 +68,6 @@ export class CrateCollideModuleData extends CollideModuleData {
 }
 
 export abstract class CrateCollide extends CollideModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
-  override destroy(): void { super.destroy() }
 
   getCrateCollideModuleData(): CrateCollideModuleData { return this.getModuleData() as CrateCollideModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
@@ -185,8 +183,6 @@ export abstract class CrateCollide extends CollideModule {
     if (draw) draw.flashAsSelected()
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -195,5 +191,4 @@ export abstract class CrateCollide extends CollideModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

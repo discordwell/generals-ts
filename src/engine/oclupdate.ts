@@ -84,14 +84,6 @@ export class OCLUpdate extends UpdateModule {
   m_isFactionNeutral = true
   m_currentPlayerColor = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new OCLUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getOCLUpdateModuleData(): OCLUpdateModuleData { return this.getModuleData() as OCLUpdateModuleData }
@@ -213,10 +205,6 @@ export class OCLUpdate extends UpdateModule {
 
   override getDisabledTypesToProcess(): DisabledMaskType { return DISABLEDMASK_ALL }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -230,7 +218,4 @@ export class OCLUpdate extends UpdateModule {
     xfer!.xferInt(refTo(this, 'm_currentPlayerColor'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -39,10 +39,6 @@ function isDisabledPortable(passenger: Object): boolean {
 }
 
 export class TransportAIUpdate extends AIUpdateInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new TransportAIUpdate(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -111,10 +107,6 @@ export class TransportAIUpdate extends AIUpdateInterface {
     return AIFreeToExitType.FREE_TO_EXIT
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -124,7 +116,4 @@ export class TransportAIUpdate extends AIUpdateInterface {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

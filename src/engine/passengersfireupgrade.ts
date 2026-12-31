@@ -26,14 +26,6 @@ const nk = new StaticNameKey('PassengersFireUpgrade')
 
 /** Sets the contain module's flag that passengers are allowed to fire. */
 export class PassengersFireUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PassengersFireUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -46,10 +38,6 @@ export class PassengersFireUpgrade extends UpgradeModule {
     if (contain) contain.setPassengerAllowedToFire(true)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -57,7 +45,4 @@ export class PassengersFireUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

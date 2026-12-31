@@ -168,7 +168,6 @@ export class RecorderClass extends SubsystemInterface {
   m_crcInfo: CRCInfo | null = null
   m_file: File | null = null
   m_fileName: string = ''
-  m_currentFilePosition: number = 0
   m_mode: RecorderModeType = RecorderModeType.RECORDERMODETYPE_RECORD
   /** valid during playback only */
   m_currentReplayFilename: string = ''
@@ -218,7 +217,6 @@ export class RecorderClass extends SubsystemInterface {
     this.m_mode = RecorderModeType.RECORDERMODETYPE_NONE
     this.m_file = null
     this.m_fileName = ''
-    this.m_currentFilePosition = 0
     this.m_gameInfo.clearSlotList()
     this.m_gameInfo.reset()
     if (G.TheWritableGlobalData!.m_pendingFile === '') this.m_gameInfo.setMap(G.TheWritableGlobalData!.m_mapName)

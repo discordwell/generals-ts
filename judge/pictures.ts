@@ -34,7 +34,7 @@ declare const windowOrders: WindowOrders
 
 /** Carries the orders out in the worker of a page that is held. The same as Pictures.inl of the reference, order for order. */
 function preparePlayer({ orders, recording, named, settings }: { orders: Order[], recording: string | null, named: boolean, settings: string[] }): void {
-  const { G, Clock, WinMainFile, W3DView, Vector3, Matrix3D, DX8Wrapper, WW3D } = Engine
+  const { G, Clock, WinMainFile, W3DView, Vector3, DX8Wrapper, WW3D } = Engine
   const shots: Shot[] = []
   let next = 0
   let frame = 0

@@ -42,14 +42,6 @@ export class ProjectileStreamUpdate extends UpdateModule {
   m_targetObject: ObjectID = ObjectID.INVALID_ID
   m_targetPosition = new Coord3D()
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new ProjectileStreamUpdate(thing, moduleData)
   }
@@ -166,10 +158,6 @@ export class ProjectileStreamUpdate extends UpdateModule {
     me.setPosition(newPosition)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = RTS.GENERALS ? 1 : 2
     const version = ref<number>(currentVersion)
@@ -188,7 +176,4 @@ export class ProjectileStreamUpdate extends UpdateModule {
     }
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

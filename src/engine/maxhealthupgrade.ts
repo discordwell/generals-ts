@@ -45,14 +45,6 @@ const dataFieldParse: readonly FieldParse<MaxHealthUpgradeModuleData>[] = [
 
 /** UpgradeModule that increases an object's maximum health */
 export class MaxHealthUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new MaxHealthUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getMaxHealthUpgradeModuleData(): MaxHealthUpgradeModuleData { return this.getModuleData() as MaxHealthUpgradeModuleData }
@@ -75,10 +67,6 @@ export class MaxHealthUpgrade extends UpgradeModule {
 
   override isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -87,7 +75,4 @@ export class MaxHealthUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -40,10 +40,6 @@ export class ExperienceTracker extends Snapshot {
     this.m_parent = parent
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   getVeterancyLevel(): VeterancyLevel { return this.m_currentLevel }
   getExperienceScalar(): number { return this.m_experienceScalar }
   setExperienceScalar(scalar: number): void { this.m_experienceScalar = scalar }

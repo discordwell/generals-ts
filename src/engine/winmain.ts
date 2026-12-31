@@ -129,8 +129,6 @@ export function WndProc(message: number, wParam: number, lParam: number): number
       if ((wParam !== 0) !== WinMainFile.isWinMainActive) {
         WinMainFile.isWinMainActive = wParam !== 0
 
-        if (G.TheGameEngine) G.TheGameEngine.setIsActive(WinMainFile.isWinMainActive)
-
         if (WinMainFile.isWinMainActive) {
           //restore mouse cursor to our custom version.
           if (TheWin32Mouse) TheWin32Mouse.setCursor(TheWin32Mouse.getMouseCursor())

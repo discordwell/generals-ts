@@ -82,10 +82,6 @@ export class RadiusDecalUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -98,7 +94,4 @@ export class RadiusDecalUpdate extends UpdateModule {
     xfer.xferBool(refTo(this, 'm_killWhenNoLongerAttacking'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -660,10 +660,6 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
     this.m_victimID = INVALID_ID
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = RTS.GENERALS ? 4 : 6
     const version = ref<number>(currentVersion)
@@ -710,9 +706,6 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
     if (version.value >= 6) xfer!.xferBool(refTo(this, 'm_isJammed'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** What detonate() of the C++ writes out twice: damage that kills the missile for certain. */

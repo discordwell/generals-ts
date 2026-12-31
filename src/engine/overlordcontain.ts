@@ -56,10 +56,6 @@ export class OverlordContain extends TransportContain {
     this.m_payloadCreated = false
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new OverlordContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

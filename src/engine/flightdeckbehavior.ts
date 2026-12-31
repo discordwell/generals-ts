@@ -153,8 +153,6 @@ export class FlightDeckBehavior extends AIUpdateInterface implements ParkingPlac
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void { super.destroy() }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FlightDeckBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return moduleNameKey.key() }
   getFlightDeckBehaviorModuleData(): FlightDeckBehaviorModuleData { return this.getModuleData() as FlightDeckBehaviorModuleData }

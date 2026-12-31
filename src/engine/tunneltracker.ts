@@ -35,12 +35,7 @@ export class TunnelTracker extends Snapshot {
   m_containListSize = 0 // size of the contain list
   m_tunnelCount = 0 // How many tunnels have registered so we know when we should kill our contain list
   m_curNemesisID: ObjectID = ObjectID.INVALID_ID // If we have team(s) guarding a tunnel network system, this is one of the current targets.
-  m_nemesisTimestamp = 0 // We only keep nemesis for a couple of seconds.
-
-  constructor() {
-    super()
-  }
-
+  m_nemesisTimestamp = 0
   override destroy(): void {
     this.m_tunnelIDs.length = 0
     super.destroy()

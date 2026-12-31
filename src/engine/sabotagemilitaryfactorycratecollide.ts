@@ -41,8 +41,6 @@ export class SabotageMilitaryFactoryCrateCollideModuleData extends CrateCollideM
 
 /** A crate (actually a saboteur - mobile crate) that temporarily disables a barracks, war factory or airfield. */
 export class SabotageMilitaryFactoryCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
-  override destroy(): void { super.destroy() }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageMilitaryFactoryCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -96,8 +94,6 @@ export class SabotageMilitaryFactoryCrateCollide extends CrateCollide {
     return true
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -106,5 +102,4 @@ export class SabotageMilitaryFactoryCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

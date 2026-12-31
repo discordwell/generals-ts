@@ -712,8 +712,6 @@ const meshZ: Ref<number> = { value: 0 }
 export interface TerrainLogic extends SubsystemInterface {}
 export class TerrainLogic extends Snapshot implements SubsystemInterface {
   m_name = ''
-  /** array of height samples */
-  m_mapData: Uint8Array | null = null
   /** width of map samples */
   m_mapDX = 0
   /** height of map samples */
@@ -729,8 +727,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
 
   /** filename for terrain data */
   m_filenameString = ''
-
-  m_waterGridEnabled = false
 
   /** water handle for the grid water (we only presently have one) */
   static m_gridWaterHandle = new WaterHandle()
@@ -827,7 +823,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
   /** enable/disable the water grid */
   enableWaterGrid(enable: boolean): void {
     // set our internal variable we can query
-    this.m_waterGridEnabled = enable
 
     // set the vertex animated water properties, that is, the clamps, the water position,
     // the grid resolution etc ...

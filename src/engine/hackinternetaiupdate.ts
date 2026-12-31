@@ -331,10 +331,6 @@ export class HackInternetAIUpdate extends AIUpdateInterface implements HackInter
   m_pendingCommand: AICommandParmsStorage = new AICommandParmsStorage()
   m_hasPendingCommand: boolean = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HackInternetAIUpdate(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -428,10 +424,6 @@ export class HackInternetAIUpdate extends AIUpdateInterface implements HackInter
   getHeroicCashAmount(): number { return this.getHackInternetAIUpdateModuleData().m_heroicCashAmount }
   getXpPerCashUpdate(): number { return this.getHackInternetAIUpdateModuleData().m_xpPerCashUpdate }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -442,7 +434,4 @@ export class HackInternetAIUpdate extends AIUpdateInterface implements HackInter
     if (this.m_hasPendingCommand) this.m_pendingCommand.doXfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

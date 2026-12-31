@@ -48,14 +48,6 @@ export class SpyVisionSpecialPowerModuleData extends SpecialPowerModuleData {
 
 /** Special Power will spy on the vision of all enemy players. */
 export class SpyVisionSpecialPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpyVisionSpecialPower(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getSpyVisionSpecialPowerModuleData(): SpyVisionSpecialPowerModuleData { return this.getModuleData() as SpyVisionSpecialPowerModuleData }
@@ -94,10 +86,6 @@ export class SpyVisionSpecialPower extends SpecialPowerModule {
     update.activateSpyVision(duration)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -106,7 +94,4 @@ export class SpyVisionSpecialPower extends SpecialPowerModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

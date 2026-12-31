@@ -88,10 +88,6 @@ export class EnemyNearUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -102,7 +98,4 @@ export class EnemyNearUpdate extends UpdateModule {
     xfer!.xferBool(refTo(this, 'm_enemyNear'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -1147,7 +1147,6 @@ export class TextTypeTransition extends Transition {
 export class CountUpTransition extends Transition {
   m_pos: ICoord2D = new ICoord2D()
   m_size: ICoord2D = new ICoord2D()
-  m_drawState: number = 0
   m_fullText: string = ''
   m_intValue: number = 0
   m_currentValue: number = 0
@@ -1157,7 +1156,6 @@ export class CountUpTransition extends Transition {
     super()
     this.m_frameLength = COUNTUPTRANSITION_END
     this.m_win = null
-    this.m_drawState = -1
     this.m_isForward = true
   }
 
@@ -1201,7 +1199,6 @@ export class CountUpTransition extends Transition {
   }
 
   override update(frame: number): void {
-    this.m_drawState = -1
     if (!this.m_win) {
       this.m_isFinished = true
       return
@@ -1223,7 +1220,6 @@ export class CountUpTransition extends Transition {
     if (frame >= this.m_frameLength) this.m_win.winHide(false)
     if (frame > COUNTUPTRANSITION_START && frame < this.m_frameLength) {
       this.m_win.winHide(false)
-      this.m_drawState = frame
       G.TheAudio?.addAudioEvent(new AudioEventRTS('GUIScoreScreenTick'))
       this.m_currentValue = (this.m_currentValue + this.m_countState) | 0
       if (this.m_currentValue > this.m_intValue) this.m_currentValue = this.m_intValue

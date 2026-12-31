@@ -147,20 +147,12 @@ export class SupplyTruckStateMachine extends StateMachine {
     this.defineState(ST_DOCKING, new DockingState(this), ST_BUSY, ST_BUSY, dockingConditions)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const cv = 1
     const v = ref<number>(cv)
     xfer.xferVersion(v, cv)
 
     super.xfer(xfer)
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   static isForcedIntoWantingState(thisState: State, userData: unknown): boolean {
@@ -596,10 +588,6 @@ export class SupplyTruckAIUpdate extends AIUpdateInterface implements SupplyTruc
     return this.getSupplyTruckAIUpdateModuleData().m_warehouseScanDistance
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -614,7 +602,4 @@ export class SupplyTruckAIUpdate extends AIUpdateInterface implements SupplyTruc
     xfer.xferBool(refTo(this, 'm_forcePending'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

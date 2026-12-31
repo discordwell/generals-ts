@@ -673,7 +673,6 @@ export class Script extends Snapshot {
   setFalseAction(pAction: ScriptAction | null): void { this.m_actionFalse = pAction }
 
   setFrameToEvaluate(frame: number): void { this.m_frameToEvaluateAt = frame }
-  setCurTime(time: number): void { this.m_curTime = time }
 
   getFrameToEvaluate(): number { return this.m_frameToEvaluateAt }
   getDelayEvalSeconds(): number { return this.m_delayEvaluationSeconds }

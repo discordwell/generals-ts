@@ -104,10 +104,6 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
     }
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   getDockUpdateModuleData(): DockUpdateModuleData {
     return this.getModuleData() as DockUpdateModuleData
   }
@@ -443,10 +439,6 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** The original does not save m_numberApproachPositionBones: after loading it is -1, and a building without bones no longer biases towards the caller. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -480,7 +472,4 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
     xfer!.xferBool(refTo(this, 'm_dockOpen'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

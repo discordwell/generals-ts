@@ -46,14 +46,6 @@ export class UndeadBody extends ActiveBody {
   /** false until I detect death the first time, then I change my Max, Initial, and Current health and stop intercepting anything */
   m_isSecondLife = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new UndeadBody(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -120,10 +112,6 @@ export class UndeadBody extends ActiveBody {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -134,7 +122,4 @@ export class UndeadBody extends ActiveBody {
     xfer.xferBool(refTo(this, 'm_isSecondLife'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

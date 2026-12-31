@@ -19,14 +19,11 @@
 // Translated to TypeScript and changed: DrawModule.h and DrawModule.cpp. Bones are given in lists whose elements the caller makes.
 
 import {
-  type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, type ModuleData, ModuleInterfaceType, ModuleType, type RGBColor, type Ref, type ShadowType,
-  type TerrainDecalType, type Thing, type WeaponSlotType, type WhichTurretType, type Xfer, ref,
+  type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, ModuleInterfaceType, ModuleType, type RGBColor, type Ref, type ShadowType,
+  type TerrainDecalType, type WeaponSlotType, type WhichTurretType, type Xfer, ref,
 } from './all.ts'
 
 export abstract class DrawModule extends DrawableModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
-  override destroy(): void { super.destroy() }
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -35,7 +32,6 @@ export abstract class DrawModule extends DrawableModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
   static getModuleType(): ModuleType { return ModuleType.MODULETYPE_DRAW }
   static getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_DRAW }
   abstract doDrawModule(transformMtx: Matrix3D | null): void

@@ -32,14 +32,6 @@ export class DamDieModuleData extends DieModuleData {
 
 /** The big water dam dying */
 export class DamDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DamDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
@@ -61,10 +53,6 @@ export class DamDie extends DieModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -73,7 +61,4 @@ export class DamDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -212,7 +212,7 @@ Object.assign(G, {
   TheGameText: { fetch: (label: string) => label },
   TheScriptEngine: { getFade: () => fade },
   TheGameClient: { getFrame: () => frame },
-  TheGameEngine: { setIsActive() {}, getQuitting: () => false },
+  TheGameEngine: { getQuitting: () => false },
   TheAudio: { loseFocus() {}, regainFocus() {} },
   TheMessageStream: { appendMessage_GameMessage_Type: (type: number) => (put(1, type), message) },
   TheDisplay: {

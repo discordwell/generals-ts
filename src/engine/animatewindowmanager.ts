@@ -42,8 +42,6 @@ export class AnimateWindow {
   /** time we should end the time-based anim */
   m_endTime: number = 0
   m_animType: AnimTypes = AnimTypes.WIN_ANIMATION_NONE
-  /** Flag to tell the manager if we need to finish before it's done with it's animation */
-  m_needsToFinish: boolean = false
   m_isFinished: boolean = false
 
   destroy(): void {
@@ -83,7 +81,6 @@ export class AnimateWindow {
 
   setFinished(finished: boolean): void { this.m_isFinished = finished }
   isFinished(): boolean { return this.m_isFinished }
-  setNeedsToFinish(needsToFinish: boolean): void { this.m_needsToFinish = needsToFinish }
 }
 
 function clearWinList(winList: AnimateWindow[]): void {
@@ -178,7 +175,6 @@ export class AnimateWindowManager extends SubsystemInterface {
     const animWin = new AnimateWindow()
     animWin.setGameWindow(win)
     animWin.setAnimType(animType)
-    animWin.setNeedsToFinish(needsToFinish)
     animWin.setDelay(delayMs)
 
     // Run the window through the processAnim's init function.

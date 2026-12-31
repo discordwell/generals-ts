@@ -45,14 +45,6 @@ const healInfo = new DamageInfo()
 
 /** The healing container ... bright white light ahhhhh goes here */
 export class HealContain extends OpenContain {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HealContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

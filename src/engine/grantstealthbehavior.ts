@@ -149,10 +149,6 @@ export class GrantStealthBehavior extends UpdateModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -166,7 +162,4 @@ export class GrantStealthBehavior extends UpdateModule {
     xfer!.xferReal(refTo(this, 'm_currentScanRadius'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

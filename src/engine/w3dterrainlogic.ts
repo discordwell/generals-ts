@@ -39,7 +39,6 @@ export class W3DTerrainLogic extends TerrainLogic {
 
   constructor() {
     super()
-    this.m_mapData = null
   }
 
   override init(): void {
@@ -63,10 +62,6 @@ export class W3DTerrainLogic extends TerrainLogic {
   override newMap(saveGame: boolean): void {
     G.TheTerrainRenderObject!.loadRoadsAndBridges(this, saveGame)
     super.newMap(saveGame)
-  }
-
-  override update(): void {
-    super.update()
   }
 
   /** Device DEPENDENT implementation for load details of logical terrain. */

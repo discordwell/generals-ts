@@ -91,8 +91,6 @@ export class Eva extends SubsystemInterface {
 
   m_localPlayer: Player | null = null
 
-  m_previousBuildingCount: number = 0
-  m_previousUnitCount: number = 0
   /** Used by the generic hooks so they can figure out which flag to test. */
   m_messageBeingTested: EvaMessage = 0
   /** These aren't all used, but some of them are. */
@@ -112,8 +110,6 @@ export class Eva extends SubsystemInterface {
   }
 
   override reset(): void {
-    this.m_previousUnitCount = 0
-    this.m_previousBuildingCount = 0
 
     // remove all pending counters, etc, here.
     this.m_checks.length = 0

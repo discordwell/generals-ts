@@ -40,14 +40,6 @@ export class ReplaceObjectUpgradeModuleData extends UpgradeModuleData {
 
 /** Creates a new Object in our exact location and then deletes our object */
 export class ReplaceObjectUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ReplaceObjectUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getReplaceObjectUpgradeModuleData(): ReplaceObjectUpgradeModuleData { return this.getModuleData() as ReplaceObjectUpgradeModuleData }
@@ -91,10 +83,6 @@ export class ReplaceObjectUpgrade extends UpgradeModule {
     if (player) player.onStructureConstructionComplete(me, replacementObject, false)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -102,7 +90,4 @@ export class ReplaceObjectUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

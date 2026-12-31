@@ -156,7 +156,6 @@ export class SelectionTranslator extends GameMessageTranslator {
     super()
     G.TheSelectionTranslator = this
   }
-  override destroy(): void { super.destroy() }
 
   /**
    * The SelectionTranslator is responsible for all selection semantics,

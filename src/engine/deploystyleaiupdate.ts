@@ -79,8 +79,6 @@ export class DeployStyleAIUpdate extends AIUpdateInterface {
   doTurretsFunctionOnlyWhenDeployed(): boolean { return this.getDeployStyleAIUpdateModuleData().m_turretsFunctionOnlyWhenDeployed }
   doTurretsHaveToCenterBeforePacking(): boolean { return this.getDeployStyleAIUpdateModuleData().m_turretsMustCenterBeforePacking }
 
-  override isIdle(): boolean { return super.isIdle() }
-
   override aiDoCommand(parms: AICommandParms | null): void {
     if (!this.isAllowedToRespondToAiCommands(parms)) return
 
@@ -327,8 +325,6 @@ export class DeployStyleAIUpdate extends AIUpdateInterface {
     }
   }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
-
   /**
    * Version Info:
    * 1: Initial version
@@ -379,5 +375,4 @@ export class DeployStyleAIUpdate extends AIUpdateInterface {
     }
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

@@ -54,10 +54,6 @@ export class SupplyWarehouseDockUpdate extends DockUpdate {
     this.m_boxesStored = this.getSupplyWarehouseDockUpdateModuleData().m_startingBoxesData
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new SupplyWarehouseDockUpdate(thing, moduleData)
   }
@@ -151,10 +147,6 @@ export class SupplyWarehouseDockUpdate extends DockUpdate {
     this.m_boxesStored = toInt(Math.ceil(fround(fround(cashValue) / fround(G.TheWritableGlobalData!.m_baseValuePerSupplyBox))))
     const draw = this.getObject()!.getDrawable()
     if (draw) draw.updateDrawableSupplyStatus(this.getSupplyWarehouseDockUpdateModuleData().m_startingBoxesData, this.m_boxesStored)
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {

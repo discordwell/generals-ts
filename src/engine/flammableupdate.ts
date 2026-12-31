@@ -216,10 +216,6 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
     return false
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -235,7 +231,4 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
     xfer.xferUnsignedInt(refTo(this, 'm_lastFlameDamageDealt'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

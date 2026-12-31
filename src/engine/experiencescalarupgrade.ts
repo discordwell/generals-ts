@@ -40,14 +40,6 @@ const dataFieldParse: readonly FieldParse<ExperienceScalarUpgradeModuleData>[] =
 
 /** UpgradeModule that adds a scalar to the object's experience gain */
 export class ExperienceScalarUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ExperienceScalarUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getExperienceScalarUpgradeModuleData(): ExperienceScalarUpgradeModuleData { return this.getModuleData() as ExperienceScalarUpgradeModuleData }
@@ -70,10 +62,6 @@ export class ExperienceScalarUpgrade extends UpgradeModule {
 
   override isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -82,7 +70,4 @@ export class ExperienceScalarUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

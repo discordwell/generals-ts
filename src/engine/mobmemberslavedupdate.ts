@@ -256,10 +256,6 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
     this.getObject()!.clearDisabled(DisabledType.DISABLED_HELD)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -276,7 +272,4 @@ export class MobMemberSlavedUpdate extends UpdateModule implements SlavedUpdateI
     xfer!.xferUnsignedInt(refTo(this, 'm_catchUpCrisisTimer'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

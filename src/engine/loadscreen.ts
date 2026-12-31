@@ -127,7 +127,6 @@ export class SinglePlayerLoadScreen extends LoadScreen {
 
   m_currentObjectiveLine: number = 0
   m_currentObjectiveLineCharacter: number = 0
-  m_currentObjectiveWidthOffset: number = 0
   m_finishedObjectiveText: boolean = false
 
   readonly m_unicodeObjectiveLines: string[] = new Array<string>(MAX_OBJECTIVE_LINES).fill('')
@@ -258,7 +257,6 @@ export class SinglePlayerLoadScreen extends LoadScreen {
     GadgetStaticTextSetText(this.m_location, G.TheGameText!.fetch(mission.m_locationNameLabel))
 
     this.m_currentObjectiveLine = 0
-    this.m_currentObjectiveWidthOffset = 0
     this.m_currentObjectiveLineCharacter = 0
     this.m_finishedObjectiveText = false
 

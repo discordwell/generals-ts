@@ -54,14 +54,6 @@ export class RepairDockUpdate extends DockUpdate {
   /** health to add per frame to current docked object */
   m_healthToAddPerFrame = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new RepairDockUpdate(thing, moduleData)
   }
@@ -140,10 +132,6 @@ export class RepairDockUpdate extends DockUpdate {
     return true
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -153,7 +141,4 @@ export class RepairDockUpdate extends DockUpdate {
     xfer!.xferReal(refTo(this, 'm_healthToAddPerFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

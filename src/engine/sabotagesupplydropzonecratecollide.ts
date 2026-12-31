@@ -44,14 +44,6 @@ export class SabotageSupplyDropzoneCrateCollideModuleData extends CrateCollideMo
 
 /** A crate (actually a saboteur - mobile crate) that resets the timer on the target supply dropzone. */
 export class SabotageSupplyDropzoneCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageSupplyDropzoneCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getSabotageSupplyDropzoneCrateCollideModuleData(): SabotageSupplyDropzoneCrateCollideModuleData { return this.getModuleData() as SabotageSupplyDropzoneCrateCollideModuleData }
@@ -135,10 +127,6 @@ export class SabotageSupplyDropzoneCrateCollide extends CrateCollide {
 
   override isSabotageBuildingCrateCollide(): boolean { return true }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -147,7 +135,4 @@ export class SabotageSupplyDropzoneCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

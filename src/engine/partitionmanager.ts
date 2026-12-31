@@ -512,8 +512,6 @@ class PartitionContactListNode {
   m_obj: PartitionData | null = null
   /** the other object */
   m_other: PartitionData | null = null
-  /** index into hash table */
-  m_hashValue: Int = 0
 }
 
 const PartitionContactList_SOCKET_COUNT = 5381
@@ -549,7 +547,6 @@ class PartitionContactList {
     this.m_freeNodes = ncd.m_next
     ncd.m_obj = obj
     ncd.m_other = other
-    ncd.m_hashValue = hashValue
 
     // add to hash table
     ncd.m_nextHash = this.m_contactHash[hashValue]!
@@ -2010,13 +2007,11 @@ export class PartitionFilterThing extends PartitionFilter {
 
 /** Accept all objects that can/cannot be garrisoned by anyone. */
 export class PartitionFilterGarrisonable extends PartitionFilter {
-  declare m_player: Player | null
   declare m_match: boolean
 
   constructor(match: boolean) {
     super()
     this.m_match = match
-    this.m_player = null
   }
 
   override allow(other: Object): boolean {

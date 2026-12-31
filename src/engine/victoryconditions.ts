@@ -64,7 +64,6 @@ export abstract class VictoryConditionsInterface extends SubsystemInterface {
 export class VictoryConditions extends VictoryConditionsInterface {
   m_players: (Player | null)[] = new Array<Player | null>(MAX_PLAYER_COUNT).fill(null)
   m_localSlotNum: number = -1
-  m_endFrame: number = 0
   m_isDefeated: boolean[] = new Array<boolean>(MAX_PLAYER_COUNT).fill(false)
   /** prevents condition from being signaled each frame */
   m_localPlayerDefeated: boolean = false
@@ -91,7 +90,6 @@ export class VictoryConditions extends VictoryConditionsInterface {
     this.m_localPlayerDefeated = false
     this.m_singleAllianceRemaining = false
     this.m_isObserver = false
-    this.m_endFrame = 0
 
     this.m_victoryConditions = VICTORY_NOBUILDINGS | VICTORY_NOUNITS
   }
@@ -120,7 +118,6 @@ export class VictoryConditions extends VictoryConditionsInterface {
 
       if (!multipleAlliances) {
         this.m_singleAllianceRemaining = true // don't check again
-        this.m_endFrame = G.TheGameLogic!.getFrame()
       }
     }
 

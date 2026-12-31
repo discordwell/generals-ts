@@ -63,14 +63,6 @@ export class CleanupHazardUpdate extends UpdateModule {
   m_pos = new Coord3D()
   m_moveRange = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new CleanupHazardUpdate(thing, moduleData)
   }
@@ -244,10 +236,6 @@ export class CleanupHazardUpdate extends UpdateModule {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Without m_weaponTemplate: it's retrieved in onObjectCreated. */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -264,7 +252,4 @@ export class CleanupHazardUpdate extends UpdateModule {
     xfer.xferReal(refTo(this, 'm_moveRange'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

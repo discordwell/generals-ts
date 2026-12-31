@@ -317,8 +317,6 @@ export class DeployStyleAIUpdate_Generals extends AIUpdateInterface {
     G.TheAudio!.addAudioEvent(soundToPlay)
   }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
-
   /** Version Info: 1: Initial version. 2: Added support for attack move. 3: Added improved support for guard, and support for hunt AI. */
   override xfer(xfer: Xfer): void {
     const currentVersion = 3
@@ -349,5 +347,4 @@ export class DeployStyleAIUpdate_Generals extends AIUpdateInterface {
     if (version.value < 2) new AICommandParmsStorage().doXfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

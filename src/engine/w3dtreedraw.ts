@@ -89,14 +89,6 @@ export class W3DTreeDrawModuleData extends ModuleData {
 export class W3DTreeDraw extends DrawModule {
   m_treeAdded = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DTreeDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -131,10 +123,6 @@ export class W3DTreeDraw extends DrawModule {
   override setFullyObscuredByShroud(fullyObscured: boolean): void {}
   override reactToGeometryChange(): void {}
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -145,7 +133,4 @@ export class W3DTreeDraw extends DrawModule {
     // no data to save here, nobody will ever notice
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

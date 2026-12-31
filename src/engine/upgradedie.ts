@@ -40,14 +40,6 @@ export class UpgradeDieModuleData extends DieModuleData {
 
 /** When object dies, the parent object is freed of the specified object upgrade field. */
 export class UpgradeDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new UpgradeDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getUpgradeDieModuleData(): UpgradeDieModuleData { return this.getModuleData() as UpgradeDieModuleData }
@@ -75,10 +67,6 @@ export class UpgradeDie extends DieModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -87,7 +75,4 @@ export class UpgradeDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

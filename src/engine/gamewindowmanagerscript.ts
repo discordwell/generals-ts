@@ -937,10 +937,6 @@ function createWindow(
     // save strings for edit data if present
     const editData = window.winGetEditData()
     if (editData) {
-      editData.systemCallbackString = S.theSystemString
-      editData.inputCallbackString = S.theInputString
-      editData.tooltipCallbackString = S.theTooltipString
-      editData.drawCallbackString = S.theDrawString
     }
   }
 

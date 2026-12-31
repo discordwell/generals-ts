@@ -452,10 +452,6 @@ export class NeutronMissileUpdate extends UpdateModule implements DieModuleInter
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -494,7 +490,4 @@ export class NeutronMissileUpdate extends UpdateModule implements DieModuleInter
     }
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -420,8 +420,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   /** Cache of previous CRC value */
   m_CRC: number = 0
   m_loadingMap: boolean = false
-  m_loadingSave: boolean = false
-  m_clearingGameData: boolean = false
   m_isInUpdate: boolean = false
   m_rankPointsToAddAtGameStart: number = 0
   m_isScoringEnabled: boolean = false
@@ -2516,8 +2514,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   setObjectIDCounter(nextObjID: ObjectID): void { this.m_nextObjID = nextObjID }
   getObjectIDCounter(): ObjectID { return this.m_nextObjID }
   setLoadingMap(loading: boolean): void { this.m_loadingMap = loading }
-  setLoadingSave(loading: boolean): void { this.m_loadingSave = loading }
-  setClearingGameData(clearing: boolean): void { this.m_clearingGameData = clearing }
   /** Whenever a map is in the process of loading. */
   isLoadingMap(): boolean { return this.m_loadingMap }
   enableScoring(score: boolean): void { this.m_isScoringEnabled = score }

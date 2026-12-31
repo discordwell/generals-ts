@@ -52,12 +52,6 @@ export class AutoFindHealingUpdateModuleData extends ModuleData {
 export class AutoFindHealingUpdate extends UpdateModule {
   m_nextScanFrames: number = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new AutoFindHealingUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getAutoFindHealingUpdateModuleData(): AutoFindHealingUpdateModuleData { return this.getModuleData() as AutoFindHealingUpdateModuleData }

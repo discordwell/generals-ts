@@ -19,12 +19,13 @@
 // Translated to TypeScript and changed: BehaviorModule.cpp and BehaviorModule.h.
 
 import {
-  type AIUpdateInterface, type BodyModuleInterface, type BridgeBehaviorInterface, type BridgeScaffoldBehaviorInterface, type BridgeTowerBehaviorInterface, type CollideModuleInterface,
-  type ContainModuleInterface, Coord3D, type CountermeasuresBehaviorInterface, type CreateModuleInterface, type DamageModuleInterface, type DestroyModuleInterface, type DieModuleInterface,
-  type DockUpdateInterface, type ExitInterface, type HordeUpdateInterface, ModuleData, ModuleType, type MultiIniFieldParse, type Object, type ObjectID, ObjectModule, type OverchargeBehaviorInterface,
-  type PowerPlantUpdateInterface, type ProductionUpdateInterface, type ProjectileUpdateInterface, type RailedTransportDockUpdateInterface, type RebuildHoleBehaviorInterface, type Ref,
-  type RunwayReservationType, type SlavedUpdateInterface, type SlowDeathBehaviorInterface, type SpawnBehaviorInterface, type SpecialPowerModuleInterface, type SpecialPowerUpdateInterface,
-  type SpyVisionUpdate, type StealthUpdate, type Team, type Thing, type ThingTemplate, type UpdateModuleInterface, type UpgradeModuleInterface, type Xfer, ref,
+  type AIUpdateInterface, type BodyModuleInterface, type BridgeBehaviorInterface, type BridgeScaffoldBehaviorInterface, type BridgeTowerBehaviorInterface,
+  type CollideModuleInterface, type ContainModuleInterface, Coord3D, type CountermeasuresBehaviorInterface, type CreateModuleInterface, type DamageModuleInterface,
+  type DestroyModuleInterface, type DieModuleInterface, type DockUpdateInterface, type ExitInterface, type HordeUpdateInterface, ModuleData, ModuleType, type MultiIniFieldParse,
+  type Object, type ObjectID, ObjectModule, type OverchargeBehaviorInterface, type PowerPlantUpdateInterface, type ProductionUpdateInterface, type ProjectileUpdateInterface,
+  type RailedTransportDockUpdateInterface, type RebuildHoleBehaviorInterface, type Ref, type RunwayReservationType, type SlavedUpdateInterface, type SlowDeathBehaviorInterface,
+  type SpawnBehaviorInterface, type SpecialPowerModuleInterface, type SpecialPowerUpdateInterface, type SpyVisionUpdate, type StealthUpdate, type Team, type ThingTemplate,
+  type UpdateModuleInterface, type UpgradeModuleInterface, type Xfer, ref,
 } from './all.ts'
 
 export class BehaviorModuleData extends ModuleData {
@@ -69,12 +70,6 @@ export abstract class BehaviorModuleInterface {
 }
 
 export abstract class BehaviorModule extends ObjectModule implements BehaviorModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-  override destroy(): void {
-    super.destroy()
-  }
 
   static getInterfaceMask(): number { return 0 }
   static getModuleType(): ModuleType { return ModuleType.MODULETYPE_BEHAVIOR }
@@ -114,10 +109,6 @@ export abstract class BehaviorModule extends ObjectModule implements BehaviorMod
   getSpawnBehaviorInterface(): SpawnBehaviorInterface | null { return null }
   getCountermeasuresBehaviorInterface(): CountermeasuresBehaviorInterface | null { return null }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -125,9 +116,6 @@ export abstract class BehaviorModule extends ObjectModule implements BehaviorMod
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 export abstract class ParkingPlaceBehaviorInterface {

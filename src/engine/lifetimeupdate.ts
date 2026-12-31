@@ -87,10 +87,6 @@ export class LifetimeUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_FOREVER
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -100,7 +96,4 @@ export class LifetimeUpdate extends UpdateModule {
     xfer!.xferUnsignedInt(refTo(this, 'm_dieFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

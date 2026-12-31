@@ -490,10 +490,6 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)

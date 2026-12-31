@@ -125,14 +125,6 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
   m_repairState: RepairStates = RepairStates.REPAIRSTATE_NONE
   m_repairing = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new SlavedUpdate(thing, moduleData)
   }
@@ -661,10 +653,6 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
     this.getObject()!.clearDisabled(DisabledType.DISABLED_HELD)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -679,7 +667,4 @@ export class SlavedUpdate extends UpdateModule implements SlavedUpdateInterface 
     xfer.xferBool(refTo(this, 'm_repairing'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -109,10 +109,6 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
     G.TheGameLogic!.friend_awakenUpdateModule(obj!, this.m_sleepy, (now + wakeDelay) >>> 0)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -132,9 +128,6 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
     if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.m_sleepy.m_indexInLogic = -1
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 export abstract class SlavedUpdateInterface {

@@ -32,10 +32,6 @@ export class W3DPoliceCarDraw extends W3DTruckDraw {
   m_light: W3DDynamicLight | null = null
   m_curFrame = GameClientRandomValueReal(0, 10)
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   override destroy(): void {
     // disable the light ... the scene will re-use it later
     if (this.m_light) {
@@ -122,10 +118,6 @@ export class W3DPoliceCarDraw extends W3DTruckDraw {
     super.doDrawModule(transformMtx)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -136,7 +128,4 @@ export class W3DPoliceCarDraw extends W3DTruckDraw {
     // John A says there is no data for these to save
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

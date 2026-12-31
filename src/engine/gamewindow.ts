@@ -52,10 +52,6 @@ export class WindowMessageBoxData {
 
 /** Data attached to each window specifically for the editor */
 export class GameWindowEditData {
-  systemCallbackString = ''
-  inputCallbackString = ''
-  tooltipCallbackString = ''
-  drawCallbackString = ''
 }
 
 // for winPointInWindow
@@ -70,15 +66,11 @@ export abstract class GameWindow {
   m_size = new ICoord2D()
   /** Current region occupied by window. Low x,y is the window's origin */
   m_region = new IRegion2D()
-  declare m_cursorX: number
-  declare m_cursorY: number
 
   /** User defined data area */
   declare m_userData: unknown
   /** Class data, varies by window type */
   m_instData = new WinInstanceData()
-  /** Client data */
-  declare m_inputData: unknown
 
   m_input: GameWinInputFunc | null = null
   m_system: GameWinSystemFunc | null = null
@@ -107,12 +99,8 @@ export abstract class GameWindow {
   constructor() {
     this.m_status = WIN_STATUS_NONE
 
-    this.m_cursorX = 0
-    this.m_cursorY = 0
 
     this.m_userData = null
-
-    this.m_inputData = null
 
     this.winSetDrawFunc(G.TheWindowManager!.getDefaultDraw())
     this.winSetInputFunc(G.TheWindowManager!.getDefaultInput())
@@ -135,7 +123,6 @@ export abstract class GameWindow {
   }
 
   destroy(): void {
-    this.m_inputData = null
     this.m_editData = null
 
     this.unlinkFromTransitionWindows()
@@ -244,8 +231,6 @@ export abstract class GameWindow {
   }
 
   winSetCursorPosition(x: number, y: number): number {
-    this.m_cursorX = x
-    this.m_cursorY = y
 
     return WIN_ERR_OK
   }

@@ -204,10 +204,6 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Whether the upgrade was executed is not saved, as in the original. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = RTS.GENERALS ? 1 : 2
@@ -227,8 +223,5 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
     }
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 mixin(SpyVisionUpdate, UpgradeMux)

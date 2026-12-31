@@ -72,14 +72,6 @@ export class HeightDieUpdate extends UpdateModule {
   /** Earliest we are allowed to think about dying */
   m_earliestDeathFrame = UINT_MAX
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HeightDieUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getHeightDieUpdateModuleData(): HeightDieUpdateModuleData { return this.getModuleData() as HeightDieUpdateModuleData }
@@ -187,10 +179,6 @@ export class HeightDieUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** 2: m_earliestDeathFrame */
   override xfer(xfer: Xfer): void {
     const currentVersion = 2
@@ -207,7 +195,4 @@ export class HeightDieUpdate extends UpdateModule {
     else this.m_earliestDeathFrame = 0
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

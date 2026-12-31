@@ -137,14 +137,6 @@ function crushLocationCheck(crusherObject: Object | null, victimObject: Object |
 }
 
 export class CrushDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CrushDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getCrushDieModuleData(): CrushDieModuleData { return this.getModuleData() as CrushDieModuleData }
@@ -189,10 +181,6 @@ export class CrushDie extends DieModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -201,7 +189,4 @@ export class CrushDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

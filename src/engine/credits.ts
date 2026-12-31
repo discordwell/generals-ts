@@ -39,7 +39,6 @@ export class CreditsLine {
   m_style: number = CREDIT_STYLE_BLANK
   m_text: string = ''
   m_secondText: string = ''
-  m_useSecond: boolean = false
   m_done: boolean = false
 
   // drawing variables
@@ -307,7 +306,6 @@ export class CreditsManager extends SubsystemInterface {
         if (!rcLine || rcLine.m_style !== CREDIT_STYLE_COLUMN || rcLine.m_done) {
           cLine.m_text = this.getUnicodeString(text)
           cLine.m_style = CREDIT_STYLE_COLUMN
-          cLine.m_useSecond = true
           this.m_creditLineList.push(cLine)
         } else {
           rcLine.m_secondText = this.getUnicodeString(text)

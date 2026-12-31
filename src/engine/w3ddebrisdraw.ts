@@ -61,10 +61,6 @@ export class W3DDebrisDraw extends DrawModule implements DebrisDrawInterface {
   /** Updates/Renders shadows of this object */
   m_shadow: Shadow | null = null
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   override destroy(): void {
     if (G.TheW3DShadowManager && this.m_shadow) {
       G.TheW3DShadowManager.removeShadow(this.m_shadow)
@@ -189,10 +185,6 @@ export class W3DDebrisDraw extends DrawModule implements DebrisDrawInterface {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -231,7 +223,4 @@ export class W3DDebrisDraw extends DrawModule implements DebrisDrawInterface {
     xfer!.xferBool(refTo(this, 'm_finalStop'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

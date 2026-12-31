@@ -686,8 +686,6 @@ export class CommandTranslator extends GameMessageTranslator {
   /** when the mouse up happened */
   m_mouseRightUp: number = 0
 
-  override destroy(): void { super.destroy() }
-
   /** Create DO_MOVE_TO messages for each selected object, instructing it to move to the given location. */
   issueMoveToLocationCommand(pos: Coord3D, drawableInWay: Drawable | null, commandType: CommandTranslator_CommandEvaluateType): GameMessage_Type {
     const TheInGameUI = G.TheInGameUI!

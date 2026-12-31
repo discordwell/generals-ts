@@ -51,14 +51,6 @@ export class HijackerUpdate extends UpdateModule {
   m_isInVehicle = false
   m_wasTargetAirborne = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HijackerUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getHijackerUpdateModuleData(): HijackerUpdateModuleData { return this.getModuleData() as HijackerUpdateModuleData }
@@ -140,10 +132,6 @@ export class HijackerUpdate extends UpdateModule {
 
   setUpdate(u: boolean): void { this.m_update = u }
   setIsInVehicle(i: boolean): void { this.m_isInVehicle = i }
-
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
 
   override xfer(xfer: Xfer): void {
     const currentVersion = 1

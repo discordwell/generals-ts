@@ -42,14 +42,6 @@ const dataFieldParse: readonly FieldParse<CommandSetUpgradeModuleData>[] = [
 
 /** UpgradeModule that sets a new override string for Command Set look ups */
 export class CommandSetUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CommandSetUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getCommandSetUpgradeModuleData(): CommandSetUpgradeModuleData { return this.getModuleData() as CommandSetUpgradeModuleData }
@@ -92,10 +84,6 @@ export class CommandSetUpgrade extends UpgradeModule {
 
   override isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -104,7 +92,4 @@ export class CommandSetUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

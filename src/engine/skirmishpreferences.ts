@@ -34,10 +34,6 @@ export class SkirmishPreferences extends UserPreferences {
     this.load('Skirmish.ini')
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   getSlotList(): string {
     return this.getAsciiString('SlotList', '')
   }

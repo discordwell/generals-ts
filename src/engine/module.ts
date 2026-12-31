@@ -56,8 +56,6 @@ export abstract class Module extends Snapshot {
     this.m_moduleData = moduleData
   }
 
-  override destroy(): void { super.destroy() }
-
   /** For a module without data of its own. It is only for use by ModuleFactory. */
   static friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new ModuleData()
@@ -107,14 +105,10 @@ export abstract class ObjectModule extends Module {
     this.m_object = AsObject(thing)
   }
 
-  override destroy(): void { super.destroy() }
-
   onCapture(oldOwner: Player | null, newOwner: Player | null): void {}
   onDisabledEdge(nowDisabled: boolean): void {}
 
   getObject(): Object | null { return this.m_object }
-
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
 
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -124,7 +118,6 @@ export abstract class ObjectModule extends Module {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }
 
 /** Module interface specific for Drawables. */
@@ -139,11 +132,7 @@ export abstract class DrawableModule extends Module {
     this.m_drawable = AsDrawable(thing)
   }
 
-  override destroy(): void { super.destroy() }
-
   getDrawable(): Drawable | null { return this.m_drawable }
-
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
 
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -153,5 +142,4 @@ export abstract class DrawableModule extends Module {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

@@ -67,10 +67,6 @@ export class OverchargeBehavior extends UpdateModule implements DamageModuleInte
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new OverchargeBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getOverchargeBehaviorModuleData(): OverchargeBehaviorModuleData { return this.getModuleData() as OverchargeBehaviorModuleData }
@@ -207,10 +203,6 @@ export class OverchargeBehavior extends UpdateModule implements DamageModuleInte
 
     // add power bonus to the new owner
     if (newOwner) newOwner.addPowerBonus(this.getObject())
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {

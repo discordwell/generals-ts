@@ -53,10 +53,6 @@ export class DeletionUpdate extends UpdateModule {
     this.setWakeFrame(this.getObject(), UPDATE_SLEEP(delay))
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new DeletionUpdate(thing, moduleData)
   }
@@ -89,10 +85,6 @@ export class DeletionUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_FOREVER
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -103,7 +95,4 @@ export class DeletionUpdate extends UpdateModule {
     xfer.xferUnsignedInt(refTo(this, 'm_dieFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

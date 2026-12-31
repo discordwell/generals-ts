@@ -43,14 +43,6 @@ export class SabotageSupplyCenterCrateCollideModuleData extends CrateCollideModu
 
 /** A crate (actually a saboteur - mobile crate) that steals cash from the target supply center. */
 export class SabotageSupplyCenterCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageSupplyCenterCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getSabotageSupplyCenterCrateCollideModuleData(): SabotageSupplyCenterCrateCollideModuleData { return this.getModuleData() as SabotageSupplyCenterCrateCollideModuleData }
@@ -129,10 +121,6 @@ export class SabotageSupplyCenterCrateCollide extends CrateCollide {
 
   override isSabotageBuildingCrateCollide(): boolean { return true }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -141,7 +129,4 @@ export class SabotageSupplyCenterCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -64,14 +64,6 @@ export class DemoTrapUpdate extends UpdateModule {
   m_nextScanFrames = 0
   m_detonated = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new DemoTrapUpdate(thing, moduleData)
   }
@@ -201,10 +193,6 @@ export class DemoTrapUpdate extends UpdateModule {
     this.m_detonated = true
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -216,7 +204,4 @@ export class DemoTrapUpdate extends UpdateModule {
     xfer.xferBool(refTo(this, 'm_detonated'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

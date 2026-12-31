@@ -60,8 +60,6 @@ export class AssistedTargetingUpdate extends UpdateModule {
     }
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new AssistedTargetingUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getAssistedTargetingUpdateModuleData(): AssistedTargetingUpdateModuleData { return this.getModuleData() as AssistedTargetingUpdateModuleData }

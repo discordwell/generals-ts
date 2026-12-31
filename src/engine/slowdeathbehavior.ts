@@ -158,8 +158,6 @@ export class SlowDeathBehavior extends UpdateModule implements DieModuleInterfac
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SlowDeathBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getSlowDeathBehaviorModuleData(): SlowDeathBehaviorModuleData { return this.getModuleData() as SlowDeathBehaviorModuleData }
@@ -410,8 +408,6 @@ export class SlowDeathBehavior extends UpdateModule implements DieModuleInterfac
     }
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -425,5 +421,4 @@ export class SlowDeathBehavior extends UpdateModule implements DieModuleInterfac
     xfer!.xferUnsignedInt(refTo(this, 'm_flags'))
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

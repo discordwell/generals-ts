@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: UpgradeModule.cpp and UpgradeModule.h, and from Module.cpp the four functions of UpgradeMuxData.
 
 import {
-  BehaviorModule, BehaviorModuleData, FXList, type FieldParse, G, INI, ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object, type Thing, UpgradeMaskType, type Xfer, mixin,
+  BehaviorModule, BehaviorModuleData, FXList, type FieldParse, G, INI, ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object, UpgradeMaskType, type Xfer, mixin,
   ref, refTo, stricmp,
 } from './all.ts'
 
@@ -252,14 +252,6 @@ export class UpgradeModuleData extends BehaviorModuleData {
 export interface UpgradeModule extends UpgradeMux {}
 export abstract class UpgradeModule extends BehaviorModule implements UpgradeMux {
   m_upgradeExecuted = false
-
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
 
   getUpgradeModuleData(): UpgradeModuleData { return this.getModuleData() as UpgradeModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {

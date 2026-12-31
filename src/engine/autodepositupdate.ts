@@ -87,8 +87,6 @@ export class AutoDepositUpdate extends UpdateModule {
     this.m_depositOnFrame = (G.TheGameLogic!.getFrame() + this.getAutoDepositUpdateModuleData().m_depositFrame) >>> 0
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new AutoDepositUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getAutoDepositUpdateModuleData(): AutoDepositUpdateModuleData { return this.getModuleData() as AutoDepositUpdateModuleData }

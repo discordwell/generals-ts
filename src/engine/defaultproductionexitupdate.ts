@@ -60,8 +60,6 @@ export class DefaultProductionExitUpdate extends UpdateModule implements ExitInt
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DefaultProductionExitUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getDefaultProductionExitUpdateModuleData(): DefaultProductionExitUpdateModuleData { return this.getModuleData() as DefaultProductionExitUpdateModuleData }
@@ -184,8 +182,6 @@ export class DefaultProductionExitUpdate extends UpdateModule implements ExitInt
     return true
   }
 
-  override crc(xfer: Xfer | null): void { super.crc(xfer) }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     // version
@@ -203,6 +199,5 @@ export class DefaultProductionExitUpdate extends UpdateModule implements ExitInt
     xfer!.xferBool(refTo(this, 'm_rallyPointExists'))
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }
 mixin(DefaultProductionExitUpdate, ExitInterface)

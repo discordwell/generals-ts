@@ -111,10 +111,6 @@ export class DynamicGeometryInfoUpdate extends UpdateModule {
     this.m_finalMinorRadius = modData.m_finalMinorRadius
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new DynamicGeometryInfoUpdate(thing, moduleData)
   }
@@ -185,10 +181,6 @@ export class DynamicGeometryInfoUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -211,7 +203,4 @@ export class DynamicGeometryInfoUpdate extends UpdateModule {
     xfer.xferReal(refTo(this, 'm_finalMinorRadius'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

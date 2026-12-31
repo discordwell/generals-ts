@@ -46,14 +46,6 @@ export class W3DSupplyDraw extends W3DModelDraw {
   m_totalBones = -1
   m_lastNumberShown = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DSupplyDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -98,10 +90,6 @@ export class W3DSupplyDraw extends W3DModelDraw {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -112,7 +100,4 @@ export class W3DSupplyDraw extends W3DModelDraw {
     // Graham says there's no data to save here
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

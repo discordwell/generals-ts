@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: CreateModule.cpp and CreateModule.h.
 
-import { BehaviorModule, BehaviorModuleData, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Thing, type Xfer, ref, refTo } from './all.ts'
+import { BehaviorModule, BehaviorModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Xfer, ref, refTo } from './all.ts'
 
 export abstract class CreateModuleInterface {
   /** This is called when you become a code Object */
@@ -39,14 +39,6 @@ export abstract class CreateModule extends BehaviorModule implements CreateModul
   /** Prevent the multiple calling of onBuildComplete */
   m_needToRunOnBuildComplete: boolean = true
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_CREATE }
 
   override getCreate(): CreateModuleInterface | null { return this }
@@ -54,10 +46,6 @@ export abstract class CreateModule extends BehaviorModule implements CreateModul
   abstract onCreate(): void
   onBuildComplete(): void { this.m_needToRunOnBuildComplete = false }
   shouldDoOnBuildComplete(): boolean { return this.m_needToRunOnBuildComplete }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
 
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
@@ -71,7 +59,4 @@ export abstract class CreateModule extends BehaviorModule implements CreateModul
     xfer!.xferBool(refTo(this, 'm_needToRunOnBuildComplete'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

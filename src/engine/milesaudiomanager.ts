@@ -112,7 +112,6 @@ export class MilesAudioManager extends AudioManager {
   m_provider3D: ProviderInfo[] = []
   m_providerCount = 0
   m_selectedProvider = NO_PROVIDER
-  m_lastProvider = NO_PROVIDER
   m_selectedSpeakerType = 0
   m_pref3DProvider = ''
   m_prefSpeaker = ''
@@ -168,8 +167,6 @@ export class MilesAudioManager extends AudioManager {
     // Now, set the file callbacks to load the streams from Biggie files
     this.mss.AIL_set_file_callbacks(streamingFileOpen, streamingFileClose, streamingFileSeek, streamingFileRead)
   }
-
-  override postProcessLoad(): void { super.postProcessLoad() }
 
   override reset(): void {
     super.reset()
@@ -680,9 +677,6 @@ export class MilesAudioManager extends AudioManager {
 
     this.selectProvider(G.TheAudio!.getProviderIndex(this.m_pref3DProvider))
 
-    // Now that we're all done, update the cached variables so that everything is in sync.
-    G.TheAudio!.refreshCachedVariables()
-
     if (!this.isValidProvider()) return
 
     this.initDelayFilter()
@@ -756,11 +750,6 @@ export class MilesAudioManager extends AudioManager {
     if (flags === PAT_3DSample) for (const playing of this.m_playing3DSounds) if (playing.m_3DSample === audioCompleted) return playing
     if (flags === PAT_Stream) for (const playing of this.m_playingStreams) if (playing.m_stream === audioCompleted) return playing
     return null
-  }
-
-  override getProviderName(providerNum: number): string {
-    if (this.isOn(AudioAffect_Sound3D) && providerNum < this.m_providerCount) return this.m_provider3D[providerNum]!.name
-    return ''
   }
 
   override getProviderIndex(providerName: string): number {
@@ -848,12 +837,9 @@ export class MilesAudioManager extends AudioManager {
     this.m_listener = 0
 
     this.mss.AIL_close_3D_provider(this.m_provider3D[this.m_selectedProvider]!.id)
-    this.m_lastProvider = this.m_selectedProvider
 
     this.m_selectedProvider = NO_PROVIDER
   }
-
-  override getSelectedProvider(): number { return this.m_selectedProvider }
 
   override setSpeakerType(speakerType: number): void {
     if (!this.isValidProvider()) return
@@ -861,8 +847,6 @@ export class MilesAudioManager extends AudioManager {
     this.mss.AIL_set_3D_speaker_type(this.m_provider3D[this.m_selectedProvider]!.id, speakerType)
     this.m_selectedSpeakerType = speakerType
   }
-
-  override getSpeakerType(): number { return this.isValidProvider() ? this.m_selectedSpeakerType : 0 }
 
   override getNum2DSamples(): number { return this.m_num2DSamples }
   override getNum3DSamples(): number { return this.m_num3DSamples }

@@ -110,7 +110,6 @@ function xferVersion1(xfer: Xfer): void {
 }
 
 export abstract class TurretState extends State {
-  constructor(machine: TurretStateMachine | null, name: string) { super(machine, name) }
   getTurretAI(): TurretAI { return (this.getMachine() as TurretStateMachine).getTurretAI()! }
 }
 

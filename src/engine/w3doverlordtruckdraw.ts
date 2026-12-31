@@ -39,14 +39,6 @@ export class W3DOverlordTruckDrawModuleData extends W3DTruckDrawModuleData {
 
 /** W3DOverlordTankDraw for a truck. */
 export class W3DOverlordTruckDraw extends W3DTruckDraw {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DOverlordTruckDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -69,10 +61,6 @@ export class W3DOverlordTruckDraw extends W3DTruckDraw {
     hideRider(this.getDrawable()!, h)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -81,7 +69,4 @@ export class W3DOverlordTruckDraw extends W3DTruckDraw {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

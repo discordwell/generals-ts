@@ -89,8 +89,6 @@ export class TCliffInfo {
   u3 = 0
   v3 = 0
   flip = false
-  /** Mutant mapping needed to get this to fit. */
-  mutant = false
   /** Tile texture. */
   tileIndex = 0
 }
@@ -362,8 +360,6 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
 
   /** The texture that contains custom blend edge tiles. */
   m_alphaEdgeTex: AlphaEdgeTextureClass | null = null
-  /** Height of m_alphaEdgeTex allocated. */
-  m_alphaEdgeHeight = 0
 
   // Drawing info - re the part of the map that is being drawn.
   m_drawOriginX = 0
@@ -874,7 +870,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
         cliff.u3 = file.readReal()
         cliff.v3 = file.readReal()
         cliff.flip = file.readByte() !== 0
-        cliff.mutant = file.readByte() !== 0
+        file.readByte() // whether the piece had to be bent to fit
       }
     }
     // Resize me.
@@ -1386,7 +1382,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
       while (pow2Height < edgeHeight.value) pow2Height *= 2
       this.m_alphaEdgeTex?.Release_Ref()
       this.m_alphaEdgeTex = new AlphaEdgeTextureClass(pow2Height)
-      this.m_alphaEdgeHeight = this.m_alphaEdgeTex.update(this)
+      this.m_alphaEdgeTex.update(this)
 
       // Generate lookup table for determining triangle order in each terrain cell.
       // Not the best place to put this but getAlphaUVData() requires a valid terrain

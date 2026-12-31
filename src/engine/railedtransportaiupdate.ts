@@ -248,8 +248,6 @@ export class RailedTransportAIUpdate extends AIUpdateInterface {
     rtdui.unloadAll()
   }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -268,5 +266,4 @@ export class RailedTransportAIUpdate extends AIUpdateInterface {
     xfer.xferBool(refTo(this, 'm_waypointDataLoaded'))
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

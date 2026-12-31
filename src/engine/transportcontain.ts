@@ -96,14 +96,6 @@ export class TransportContain extends OpenContain {
   m_extraSlotsInUse = 0
   m_frameExitNotBusy = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new TransportContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

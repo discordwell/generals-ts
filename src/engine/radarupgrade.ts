@@ -42,14 +42,6 @@ export class RadarUpgradeModuleData extends UpgradeModuleData {
 
 /** The Radar upgrade module */
 export class RadarUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new RadarUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getRadarUpgradeModuleData(): RadarUpgradeModuleData { return this.getModuleData() as RadarUpgradeModuleData }
@@ -113,10 +105,6 @@ export class RadarUpgrade extends UpgradeModule {
     if (radarUpdate) radarUpdate.extendRadar()
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -124,7 +112,4 @@ export class RadarUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

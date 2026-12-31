@@ -99,10 +99,6 @@ export class FireWeaponCollide extends CollideModule {
     return true
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -122,7 +118,4 @@ export class FireWeaponCollide extends CollideModule {
     xfer!.xferBool(refTo(this, 'm_everFired'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

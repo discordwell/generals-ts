@@ -24,14 +24,6 @@ const nk = new StaticNameKey('WeaponBonusUpgrade')
 
 /** UpgradeModule that gives its object the weapon bonus of a player upgrade */
 export class WeaponBonusUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new WeaponBonusUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -44,10 +36,6 @@ export class WeaponBonusUpgrade extends UpgradeModule {
 
   override isSubObjectsUpgrade(): boolean { return false }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -56,7 +44,4 @@ export class WeaponBonusUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

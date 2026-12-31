@@ -39,10 +39,6 @@ export abstract class GhostObject extends Snapshot {
     this.m_parentPosition.zero()
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   abstract snapShot(playerIndex: number): void
   abstract updateParentObject(object: Object | null, mod: PartitionData | null): void
   abstract freeSnapShot(playerIndex: number): void
@@ -104,14 +100,6 @@ export class GhostObjectManager extends Snapshot {
   m_lockGhostObjects: boolean = false
   /** used to lock the ghost object system during a save/load */
   m_saveLockGhostObjects: boolean = false
-
-  constructor() {
-    super()
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
 
   reset(): void {}
 

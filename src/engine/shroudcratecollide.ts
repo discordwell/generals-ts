@@ -26,14 +26,6 @@ const nk = new StaticNameKey('ShroudCrateCollide')
 
 /** A crate that clears the shroud for the pickerupper */
 export class ShroudCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ShroudCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -49,10 +41,6 @@ export class ShroudCrateCollide extends CrateCollide {
     return true
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -61,7 +49,4 @@ export class ShroudCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

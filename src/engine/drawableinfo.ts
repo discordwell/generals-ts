@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: DrawableInfo.h.
 
-import { type Drawable, DrawableInfo_ExtraRenderFlags, type GhostObject, ObjectID } from './all.ts'
+import { type Drawable, DrawableInfo_ExtraRenderFlags, ObjectID } from './all.ts'
 
 /** Binds the render objects of W3D to our own drawables. */
 export class DrawableInfo {
@@ -26,8 +26,6 @@ export class DrawableInfo {
   m_shroudStatusObjectID: ObjectID = ObjectID.INVALID_ID
   /** back to the drawable containing this DrawableInfo */
   m_drawable: Drawable | null = null
-  /** ghostObject for this drawable used for fogged versions. */
-  m_ghostObject: GhostObject | null = null
   /** extra render settings flags that are tied to render objects with drawables. */
   m_flags: number = DrawableInfo_ExtraRenderFlags.ERF_IS_NORMAL
 }

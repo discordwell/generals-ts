@@ -46,12 +46,6 @@ export class AnimationSteeringUpdate extends UpdateModule {
   m_currentTurnAnim: ModelConditionFlagType = ModelConditionFlagType.MODELCONDITION_INVALID
   m_nextTransitionFrame: number = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new AnimationSteeringUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getAnimationSteeringUpdateModuleData(): AnimationSteeringUpdateModuleData { return this.getModuleData() as AnimationSteeringUpdateModuleData }

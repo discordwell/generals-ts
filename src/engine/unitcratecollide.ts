@@ -43,14 +43,6 @@ export class UnitCrateCollideModuleData extends CrateCollideModuleData {
 
 /** A crate that gives n units of type m to the pickerupper */
 export class UnitCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new UnitCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getUnitCrateCollideModuleData(): UnitCrateCollideModuleData { return this.getModuleData() as UnitCrateCollideModuleData }
@@ -90,10 +82,6 @@ export class UnitCrateCollide extends CrateCollide {
     return true
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -102,7 +90,4 @@ export class UnitCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

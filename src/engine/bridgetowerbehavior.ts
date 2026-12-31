@@ -42,12 +42,6 @@ export class BridgeTowerBehavior extends BehaviorModule implements BridgeTowerBe
   /** type of tower (positioning) we are. The C++ does not set it in the constructor. */
   m_type: BridgeTowerType = BridgeTowerType.BRIDGE_TOWER_FROM_LEFT
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new BridgeTowerBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -159,10 +153,6 @@ export class BridgeTowerBehavior extends BehaviorModule implements BridgeTowerBe
     return null
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -175,9 +165,6 @@ export class BridgeTowerBehavior extends BehaviorModule implements BridgeTowerBe
     xfer!.xferUser_Ref(refTo(this, 'm_type'), XferType.Enum as XferType<BridgeTowerType>)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** The C++ writes this loop out in onDamage and in onHealing. */

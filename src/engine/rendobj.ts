@@ -197,7 +197,6 @@ export abstract class RenderObjClass implements MultiListObject {
 
   Set_Animation_HAnimClass_float_int(_motion: HAnimClass | null, _frame: number, _anim_mode: number = RenderObjClass_AnimMode.ANIM_MODE_MANUAL): void {}
   Peek_Animation(): HAnimClass | null { return null }
-  Get_Num_Bones(): number { return 0 }
   Get_Bone_Index(_bonename: string): number { return 0 }
   Get_Bone_Transform_int(_boneindex: number): Matrix3D { return this.Get_Transform() }
   Capture_Bone(_bindex: number): void {}

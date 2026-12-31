@@ -37,14 +37,6 @@ const dataFieldParse: readonly FieldParse<InternetHackContainModuleData>[] = [
 ]
 
 export class InternetHackContain extends TransportContain {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new InternetHackContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

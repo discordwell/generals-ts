@@ -40,14 +40,6 @@ export class StructureBody extends ActiveBody {
   /** object that built this structure */
   m_constructorObjectID: ObjectID = ObjectID.INVALID_ID
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new StructureBody(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -55,10 +47,6 @@ export class StructureBody extends ActiveBody {
     const data = new StructureBodyModuleData()
     if (ini) ini.initFromINIMultiProc(data, StructureBodyModuleData.buildFieldParse)
     return data
-  }
-
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
   }
 
   /** Version 1: Initial version */
@@ -72,7 +60,4 @@ export class StructureBody extends ActiveBody {
     xfer.xferObjectID(refTo(this, 'm_constructorObjectID'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

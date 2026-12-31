@@ -113,10 +113,6 @@ export class StealthDetectorUpdate extends UpdateModule {
     this.setWakeFrame(this.getObject(), this.m_enabled ? UPDATE_SLEEP(GameLogicRandomValue(1, data.m_updateRate)) : UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new StealthDetectorUpdate(thing, moduleData)
   }
@@ -314,10 +310,6 @@ export class StealthDetectorUpdate extends UpdateModule {
     return UPDATE_SLEEP(data.m_updateRate)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -328,7 +320,4 @@ export class StealthDetectorUpdate extends UpdateModule {
     xfer.xferBool(refTo(this, 'm_enabled'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

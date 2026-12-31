@@ -156,7 +156,6 @@ export class W3DGhostObject extends GhostObject {
   attach(object: Object | null, pd: PartitionData | null): void {
     this.m_parentObject = object
     this.m_drawableInfo.m_drawable = null // these dummy render objects don't have drawables.
-    this.m_drawableInfo.m_ghostObject = this
     this.m_partitionData = pd
   }
   hasSnapShot(playerIndex: number): boolean { return this.m_parentSnapshots[playerIndex] !== null }
@@ -239,7 +238,6 @@ export class W3DGhostObject extends GhostObject {
   /** used to get the partition manager to update ghost objects without parent objects. */
   getShroudStatus(playerIndex: number): void { this.m_partitionData!.getShroudedStatus(playerIndex) }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
   override xfer(xfer: Xfer): void {
     // version
     const currentVersion = 1
@@ -323,7 +321,6 @@ export class W3DGhostObject extends GhostObject {
       }
     }
   }
-  override loadPostProcess(): void { super.loadPostProcess() }
 }
 
 /** What the local player remembers of the buildings that lie in the fog of war. */
@@ -437,7 +434,6 @@ export class W3DGhostObjectManager extends GhostObjectManager {
     }
   }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
   override xfer(xfer: Xfer): void {
     // version
     const currentVersion = 1
@@ -473,5 +469,4 @@ export class W3DGhostObjectManager extends GhostObjectManager {
       xfer.xferSnapshot(ghostObject)
     }
   }
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

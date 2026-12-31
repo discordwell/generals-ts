@@ -332,7 +332,6 @@ export class Device implements IDirect3DDevice8 {
   private pointsNow = false
   private rhwNow = false
   private anisotropy: EXT_texture_filter_anisotropic | null = null
-  private targetFramebuffer: WebGLFramebuffer | null = null
   private hasDepth = false
   private hasStencil = false
 
@@ -349,7 +348,6 @@ export class Device implements IDirect3DDevice8 {
 
   /** Counts since the last Present, and those of the picture before, for whoever measures. */
   counts = { draws: 0, triangles: 0, programs: 0 }
-  shown = this.counts
 
   constructor(d3d: Direct3D8, parameters: D3DPRESENT_PARAMETERS) {
     this.d3d = d3d
@@ -514,7 +512,6 @@ export class Device implements IDirect3DDevice8 {
     }
     this.dirty |= DIRTY_TARGET
     this.screen.present()
-    this.shown = this.counts
     this.counts = { draws: 0, triangles: 0, programs: 0 }
     return D3D_OK
   }
@@ -724,7 +721,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       target.container!.ready()
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, entry.framebuffer)
     }
-    this.targetFramebuffer = entry.framebuffer
     this.hasDepth = depth !== null
     this.hasStencil = depth !== null && depthFormat(gl, depth.format).stencil
     this.dirty &= ~DIRTY_TARGET

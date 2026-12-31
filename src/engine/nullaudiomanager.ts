@@ -36,13 +36,10 @@ export class NullAudioManager extends AudioManager {
   override openDevice(): void {}
   override closeDevice(): void {}
   override notifyOfAudioCompletion(_audioCompleted: number, _flags: number): void {}
-  override getProviderName(_providerNum: number): string { return '' }
   override getProviderIndex(_providerName: string): number { return PROVIDER_ERROR }
   override selectProvider(_providerNdx: number): void {}
   override unselectProvider(): void {}
-  override getSelectedProvider(): number { return PROVIDER_ERROR }
   override setSpeakerType(_speakerType: number): void {}
-  override getSpeakerType(): number { return 0 }
   override getNum2DSamples(): number { return 0 }
   override getNum3DSamples(): number { return 0 }
   override getNumStreams(): number { return 0 }

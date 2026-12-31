@@ -47,10 +47,6 @@ export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
   /** opacity of the tracer */
   m_opacity = 1
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new W3DTracerDraw(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -121,10 +117,6 @@ export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
   override setFullyObscuredByShroud(fullyObscured: boolean): void {}
   override reactToGeometryChange(): void {}
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -135,7 +127,4 @@ export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
     // no data to save here, nobody will ever notice
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

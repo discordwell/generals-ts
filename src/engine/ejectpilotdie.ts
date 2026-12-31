@@ -45,14 +45,6 @@ export class EjectPilotDieModuleData extends DieModuleData {
 
 /** When this object dies, create another object in its place */
 export class EjectPilotDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new EjectPilotDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getEjectPilotDieModuleData(): EjectPilotDieModuleData { return this.getModuleData() as EjectPilotDieModuleData }
@@ -87,10 +79,6 @@ export class EjectPilotDie extends DieModule {
 
   override getEjectPilotDieInterface(): DieModuleInterface | null { return this }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -99,7 +87,4 @@ export class EjectPilotDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

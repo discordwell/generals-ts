@@ -19,9 +19,9 @@
 // Translated to TypeScript and changed: Common/MapObject.h, and MapObject from WorldHeightMap.cpp.
 
 import {
-  BridgeTowerType, Coord3D, Dict, MapObject_MO_LIGHT, MapObject_MO_SCORCH, MapObject_MO_SELECTED, MapObject_MO_WAYPOINT, type Shadow, TheKey_objectEnabled,
-  TheKey_objectIndestructible, TheKey_objectInitialHealth, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectTargetable, TheKey_objectUnsellable, TheKey_waypointID,
-  TheKey_waypointName, type ThingTemplate, type WaypointID, normalizeAngle,
+  BridgeTowerType, Coord3D, Dict, MapObject_MO_LIGHT, MapObject_MO_SCORCH, MapObject_MO_SELECTED, MapObject_MO_WAYPOINT, TheKey_objectEnabled, TheKey_objectIndestructible,
+  TheKey_objectInitialHealth, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectTargetable, TheKey_objectUnsellable, TheKey_waypointID, TheKey_waypointName,
+  type ThingTemplate, type WaypointID, normalizeAngle,
 } from './all.ts'
 
 export abstract class WorldHeightMapInterfaceClass {
@@ -48,9 +48,6 @@ export class MapObject {
   // This data is runtime data, not saved in the map file.
   /** Display color. */
   m_color = 0xff << 8 // Bright green.
-  /** object that renders in the 3d scene, a RenderObjClass. Only the World Builder sets it and the towers. */
-  m_renderObj: unknown = null
-  m_shadowObj: Shadow | null = null
   m_bridgeTowers: unknown[] = Array.from({ length: BridgeTowerType.BRIDGE_MAX_TOWERS }, () => null)
   m_runtimeFlags = 0
 
@@ -81,8 +78,6 @@ export class MapObject {
 
   /** Note that deleting the head of a list deletes all linked objects in the list. */
   destroy(): void {
-    this.setRenderObj(null)
-    this.setShadowObj(null)
     if (this.m_nextMapObject) {
       let cur: MapObject | null = this.m_nextMapObject
       while (cur) {
@@ -136,8 +131,6 @@ export class MapObject {
   setIsWaypoint(): void { this.m_runtimeFlags |= MapObject_MO_WAYPOINT }
   setIsScorch(): void { this.m_runtimeFlags |= MapObject_MO_SCORCH }
 
-  setRenderObj(pObj: unknown): void { this.m_renderObj = pObj }
-  setShadowObj(pObj: Shadow | null): void { this.m_shadowObj = pObj }
 
   setBridgeRenderObject(type: BridgeTowerType, renderObj: unknown): void {
     if (type >= 0 && type < BridgeTowerType.BRIDGE_MAX_TOWERS) this.m_bridgeTowers[type] = renderObj

@@ -24,14 +24,6 @@ const nk = new StaticNameKey('PreorderCreate')
 
 /** When a building is created, set the preorder status if necessary */
 export class PreorderCreate extends CreateModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PreorderCreate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -46,10 +38,6 @@ export class PreorderCreate extends CreateModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version Info: 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -59,7 +47,4 @@ export class PreorderCreate extends CreateModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -55,10 +55,6 @@ export abstract class SpecialPowerUpdateModule extends UpdateModule implements S
   abstract setSpecialPowerOverridableDestination(loc: Coord3D | null): void
   abstract isPowerCurrentlyInUse(command?: CommandButton | null): boolean
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     if (RTS.GENERALS) return super.xfer(xfer) // It lacks this class.
     const currentVersion = 1
@@ -67,7 +63,4 @@ export abstract class SpecialPowerUpdateModule extends UpdateModule implements S
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

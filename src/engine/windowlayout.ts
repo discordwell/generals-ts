@@ -24,8 +24,6 @@ type WindowLayoutFunc = ((...args: any[]) => any) | null
 
 /** The representation of a screen layout loaded from a .wnd layout script file */
 export class WindowLayout {
-  /** layout filename */
-  m_filenameString = 'EmptyLayout'
   /** list of windows in this layout */
   m_windowList: GameWindow | null = null
   /** end of m_windowList */
@@ -156,7 +154,6 @@ export class WindowLayout {
     for (const window of info.windows) this.addWindow(window)
 
     // copy filename
-    this.m_filenameString = filename
 
     // assign script info to the layout
     this.setInit(info.init)

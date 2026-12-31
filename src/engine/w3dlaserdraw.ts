@@ -328,10 +328,6 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
   override reactToGeometryChange(): void {}
   override getLaserDrawInterface(): LaserDrawInterface | null { return this }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)

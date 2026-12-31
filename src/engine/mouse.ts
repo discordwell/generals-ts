@@ -60,7 +60,6 @@ export class MouseIO {
 }
 
 export class CursorInfo {
-  cursorName: string = ''
   cursorText: string = ''
   cursorTextColor: RGBAColorInt = new RGBAColorInt()
   cursorTextDropColor: RGBAColorInt = new RGBAColorInt()
@@ -110,10 +109,6 @@ export abstract class Mouse extends SubsystemInterface {
   m_dragTolerance: number = 0
   m_dragTolerance3D: number = 0
   m_dragToleranceMS: number = 0
-  m_numButtons: number = 0
-  m_numAxes: number = 0
-  m_forceFeedback: boolean = false
-  m_tooltipString: string = ''
   m_tooltipDisplayString: DisplayString | null = null
   m_displayTooltip: boolean = false
   m_isTooltipEmpty: boolean = false
@@ -125,7 +120,6 @@ export abstract class Mouse extends SubsystemInterface {
   m_minY: number = 0
   m_maxY: number = 0
   m_inputFrame: number = 0
-  m_deadInputFrame: number = 0
   m_inputMovesAbsolute: boolean = false
   m_visible: boolean = false
   m_currentCursor: Mouse_MouseCursor = 0 as Mouse_MouseCursor
@@ -187,11 +181,7 @@ export abstract class Mouse extends SubsystemInterface {
     if (G.TheWritableGlobalData && G.TheWritableGlobalData.m_winCursors) this.m_currentRedrawMode = Mouse_RedrawMode.RM_WINDOWS
 
     // device info
-    this.m_numButtons = 2 // by default just have 2 buttons
-    this.m_numAxes = 2 // by default a normal mouse moves in a 2d plane
-    this.m_forceFeedback = false
     this.mouseNotifyResolutionChange()
-    this.m_tooltipString = '' // redundant
     this.m_displayTooltip = false
 
     // initialize all the mouse io data
@@ -205,7 +195,6 @@ export abstract class Mouse extends SubsystemInterface {
     this.m_maxY = 599
 
     this.m_inputFrame = 0
-    this.m_deadInputFrame = 0
 
     this.m_inputMovesAbsolute = false
     this.m_eventsThisFrame = 0
@@ -504,7 +493,6 @@ export abstract class Mouse extends SubsystemInterface {
     } while (result !== MOUSE_NONE && index < Mouse_NUM_MOUSE_EVENTS)
 
     this.m_eventsThisFrame = index - 1
-    this.m_deadInputFrame = this.m_inputFrame
   }
   /** Combine mouse events into the main mouse variables */
   processMouseEvent(index: number): void {
@@ -660,7 +648,6 @@ theTypeTable.MouseCursor = (ini: INI): void => {
     const index = G.TheMouse.getCursorIndex(name)
     if (index !== Mouse_MouseCursor.INVALID_MOUSE_CURSOR) {
       const cursorInfo = G.TheMouse.m_cursorInfo[index]!
-      cursorInfo.cursorName = name
       ini.initFromINI(cursorInfo, TheMouseCursorFieldParseTable)
     }
   }

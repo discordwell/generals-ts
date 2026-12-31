@@ -42,14 +42,6 @@ export class SubObjectsUpgradeModuleData extends UpgradeModuleData {
 
 /** Shows or hides a list of subobjects based on upgrade statii. It will override any animation subobjects states. */
 export class SubObjectsUpgrade extends UpgradeModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SubObjectsUpgrade(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getSubObjectsUpgradeModuleData(): SubObjectsUpgradeModuleData { return this.getModuleData() as SubObjectsUpgradeModuleData }
@@ -95,10 +87,6 @@ export class SubObjectsUpgrade extends UpgradeModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -106,7 +94,4 @@ export class SubObjectsUpgrade extends UpgradeModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

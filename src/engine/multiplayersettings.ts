@@ -93,7 +93,6 @@ export class MultiplayerSettings extends SubsystemInterface {
   readonly m_randomColor = new MultiplayerColorDefinition()
   readonly m_startingMoneyList: Money[] = []
   readonly m_defaultStartingMoney = new Money()
-  m_gotDefaultStartingMoney: boolean = false
 
   override init(): void {}
   override update(): void {}
@@ -142,7 +141,6 @@ export class MultiplayerSettings extends SubsystemInterface {
     this.m_startingMoneyList.push(new Money().set(money))
     if (isDefault) {
       this.m_defaultStartingMoney.set(money)
-      this.m_gotDefaultStartingMoney = true
     }
   }
 }

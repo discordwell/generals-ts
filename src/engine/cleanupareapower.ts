@@ -42,14 +42,6 @@ export class CleanupAreaPowerModuleData extends SpecialPowerModuleData {
 
 /** Makes use of the cleanup hazard update by augmenting the cleanup range until there is nothing left to cleanup at which time it goes idle. */
 export class CleanupAreaPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CleanupAreaPower(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getCleanupAreaPowerModuleData(): CleanupAreaPowerModuleData { return this.getModuleData() as CleanupAreaPowerModuleData }

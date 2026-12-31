@@ -42,14 +42,6 @@ export class DefectorSpecialPowerModuleData extends SpecialPowerModuleData {
 
 /** General can click command cursor on any enemy, and it becomes his */
 export class DefectorSpecialPower extends SpecialPowerModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DefectorSpecialPower(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {

@@ -56,14 +56,6 @@ export class SalvageCrateCollideModuleData extends CrateCollideModuleData {
 
 /** The salvage system can give a Weaponset bonus, a level, or money. Salvagers create them by killing marked units, and only WeaponSalvagers can get the WeaponSet bonus */
 export class SalvageCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SalvageCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getSalvageCrateCollideModuleData(): SalvageCrateCollideModuleData { return this.getModuleData() as SalvageCrateCollideModuleData }
@@ -215,10 +207,6 @@ export class SalvageCrateCollide extends CrateCollide {
     }
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -227,7 +215,4 @@ export class SalvageCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

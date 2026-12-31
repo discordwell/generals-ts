@@ -104,10 +104,6 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
   m_upgraded = false
   m_mineList: ObjectID[] = []
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   override destroy(): void {
     this.m_mineList.length = 0
     super.destroy()

@@ -230,10 +230,6 @@ export class DynamicShroudClearingRangeUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** The state itself is not saved. */
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
@@ -254,7 +250,4 @@ export class DynamicShroudClearingRangeUpdate extends UpdateModule {
     xfer!.xferReal(refTo(this, 'm_currentClearingRange'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

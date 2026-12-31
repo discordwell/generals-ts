@@ -57,8 +57,6 @@ export class PoisonedBehavior extends UpdateModule implements DamageModuleInterf
     this.setWakeFrame(this.getObject(), UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PoisonedBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return moduleNameKey.key() }
   getPoisonedBehaviorModuleData(): PoisonedBehaviorModuleData { return this.getModuleData() as PoisonedBehaviorModuleData }

@@ -48,16 +48,7 @@ const dataFieldParse: readonly FieldParse<CaveContainModuleData>[] = [
 export class CaveContain extends OpenContain implements CreateModuleInterface, CaveInterface {
   m_needToRunOnBuildComplete = true
   m_caveIndex = 0
-  m_originalTeam: Team | null = null // our original team before we were garrisoned
-
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
+  m_originalTeam: Team | null = null
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new CaveContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

@@ -19,8 +19,9 @@
 // Translated to TypeScript and changed: W3DParticleSys.h and W3DParticleSys.cpp.
 
 import {
-  AABoxClass, G, GameClientRandomValueReal, PI, type Particle, ParticlePriorityType, ParticleRows, type ParticleSystem, ParticleSystemInfo_ParticleShaderType, ParticleSystemManager, PointGroupClass,
-  PointGroupClass_FlagsType, PointGroupClass_PointModeEnum, type RenderInfoClass, ShaderClass, StreakLineClass, W3DDisplay, type W3DSmudgeManager, type W3DSnowManager, WW3D,
+  AABoxClass, G, GameClientRandomValueReal, PI, type Particle, ParticlePriorityType, ParticleRows, type ParticleSystem, ParticleSystemInfo_ParticleShaderType,
+  ParticleSystemManager, PointGroupClass, PointGroupClass_FlagsType, type RenderInfoClass, ShaderClass, StreakLineClass, W3DDisplay, type W3DSmudgeManager, type W3DSnowManager,
+  WW3D,
 } from './all.ts'
 
 const fround = Math.fround
@@ -81,7 +82,6 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     // reset each frame
     this.m_onScreenParticleCount = 0
     this.m_fieldParticleCount = 0
-    G.TheSmudgeManager?.setSmudgeCountLastFrame(0) // keep track of visible smudges
 
     // Get a bounding box around our visible universe. Bounded by terrain and the sky, so much tighter fitting volume than what's actually visible.
     // This will cull particles falling under the ground.
@@ -104,7 +104,6 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     if (G.TheSmudgeManager) {
       ;(G.TheSmudgeManager as W3DSmudgeManager).render(rinfo)
       G.TheSmudgeManager.reset() // clear all the smudges after rendering since we fill again each frame.
-      G.TheSmudgeManager.setSmudgeCountLastFrame(visibleSmudgeCount)
     }
   }
 
@@ -165,7 +164,6 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
       m_pointGroup.Set_Texture(texture)
       m_pointGroup.Set_Flag(PointGroupClass_FlagsType.TRANSFORM, true) // transform to screen space
       if (shader) m_pointGroup.Set_Shader(shader)
-      m_pointGroup.Set_Point_Mode(PointGroupClass_PointModeEnum.QUADS)
       m_pointGroup.Set_Arrays(m_posBuffer, m_RGBABuffer, null, m_sizeBuffer, m_angleBuffer, null, count)
       m_pointGroup.Set_Billboard(sys.shouldBillboard())
       m_pointGroup.Set_Point_Frame(0)

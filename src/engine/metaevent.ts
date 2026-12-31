@@ -58,8 +58,6 @@ const TheMetaMapFieldParseTable: readonly FieldParse<MetaMapRec>[] = [
 const pixelRegion = new IRegion2D()
 
 export class MetaEventTranslator extends GameMessageTranslator {
-  /** really a MappableKeyType */
-  declare m_lastKeyDown: number
   /** really a MappableKeyModState */
   declare m_lastModState: number
   m_mouseDownPosition: ICoord2D[] = Array.from({ length: NUM_MOUSE_BUTTONS }, () => new ICoord2D())
@@ -67,10 +65,8 @@ export class MetaEventTranslator extends GameMessageTranslator {
 
   constructor() {
     super()
-    this.m_lastKeyDown = MappableKeyType.MK_NONE
     this.m_lastModState = 0
   }
-  override destroy(): void { super.destroy() }
 
   override translateGameMessage(msg: GameMessage): GameMessageDisposition {
     let disp: GameMessageDisposition = GameMessageDisposition.KEEP_MESSAGE
@@ -147,8 +143,6 @@ export class MetaEventTranslator extends GameMessageTranslator {
           break
         }
       }
-
-      if (t === GameMessage_Type.MSG_RAW_KEY_DOWN) this.m_lastKeyDown = key
 
       this.m_lastModState = newModState
     }

@@ -65,10 +65,6 @@ export class StickyBombUpdate extends UpdateModule {
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new StickyBombUpdate(thing, moduleData)
   }
@@ -241,10 +237,6 @@ export class StickyBombUpdate extends UpdateModule {
     this.getObject()!.kill() // Most things just fire weapons in their death modules
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -257,7 +249,4 @@ export class StickyBombUpdate extends UpdateModule {
     xfer.xferUnsignedInt(refTo(this, 'm_nextPingFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

@@ -117,7 +117,6 @@ export class W3DTerrainVisual extends TerrainVisual {
         // add water render object to the post-pass scene (to be rendered after main scene)
         m_3DScene.Add_Render_Object(this.m_waterRenderObject)
       }
-      this.m_waterRenderObject.toggleCloudLayer(TheGlobalData.m_useCloudPlane)
     }
 
     // set the vertex animated water properties

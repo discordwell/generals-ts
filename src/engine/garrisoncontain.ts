@@ -144,16 +144,7 @@ export class GarrisonContain extends OpenContain {
   m_garrisonPointsInitialized = false // TRUE once we have loaded the garrison point positions from the art
   m_hideGarrisonedStateFromNonallies = false // if T, don't appear to be garrisoned (all stealthy)
   m_rallyValid = false // TRUE when m_exitRallyPoint is valid
-  m_evacDisposition: EvacDisposition = EvacDisposition.EVAC_BURST_FROM_CENTER // default, anyway
-
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
+  m_evacDisposition: EvacDisposition = EvacDisposition.EVAC_BURST_FROM_CENTER
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new GarrisonContain(thing, moduleData) }
 
   override getModuleNameKey(): NameKeyType { return nk.key() }

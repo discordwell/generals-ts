@@ -422,10 +422,6 @@ export class DX8Wrapper {
       const id = desc.AdapterIdentifier
       if (D3DInterface.GetAdapterIdentifier(adapter_index, D3DENUM_NO_WHQL_LEVEL, id) !== D3D_OK) continue
 
-      desc.set_device_name(id.Description)
-      desc.set_driver_name(id.Driver)
-      const { HighPart, LowPart } = id.DriverVersion
-      desc.set_driver_version(`${HighPart >>> 16}.${HighPart & 0xffff}.${LowPart >>> 16}.${LowPart & 0xffff}`)
       D3DInterface.GetDeviceCaps(adapter_index, D3DDEVTYPE_HAL, desc.Caps)
 
       // Enumerate the resolutions

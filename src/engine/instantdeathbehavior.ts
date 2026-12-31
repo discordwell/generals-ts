@@ -65,14 +65,6 @@ export class InstantDeathBehaviorModuleData extends DieModuleData {
 }
 
 export class InstantDeathBehavior extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new InstantDeathBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getInstantDeathBehaviorModuleData(): InstantDeathBehaviorModuleData { return this.getModuleData() as InstantDeathBehaviorModuleData }
@@ -118,10 +110,6 @@ export class InstantDeathBehavior extends DieModule {
     G.TheGameLogic!.destroyObject(this.getObject())
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref(currentVersion), currentVersion)
@@ -129,7 +117,4 @@ export class InstantDeathBehavior extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

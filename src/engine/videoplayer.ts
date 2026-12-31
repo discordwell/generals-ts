@@ -124,7 +124,6 @@ export abstract class VideoPlayerInterface extends SubsystemInterface {
   abstract override reset(): void
   abstract override update(): void
   abstract deinit(): void
-  override destroy(): void { super.destroy() }
   abstract open(movieTitle: string): VideoStreamInterface | null
   abstract load(movieTitle: string): VideoStreamInterface | null
   abstract firstStream(): VideoStreamInterface | null

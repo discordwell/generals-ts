@@ -118,9 +118,6 @@ export class GameStateMap extends SubsystemInterface implements Snapshot {
    *    needs to set up the player list based on it.
    */
   xfer(xfer: Xfer): void {
-    // An error below leaves this set, as in the original, where nobody asks for it.
-    if (xfer.getXferMode() === XferMode.XFER_LOAD) G.TheGameLogic!.setLoadingSave(true)
-
     // version
     const currentVersion = 2
     const version = ref<number>(currentVersion)
@@ -261,10 +258,7 @@ export class GameStateMap extends SubsystemInterface implements Snapshot {
     // things in the map file that don't change (terrain, triggers, teams, script
     // definitions) etc
     //
-    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
-      G.TheGameLogic!.startNewGame(true)
-      G.TheGameLogic!.setLoadingSave(false)
-    }
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) G.TheGameLogic!.startNewGame(true)
   }
 
   loadPostProcess(): void {}

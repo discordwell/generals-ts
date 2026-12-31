@@ -27,14 +27,6 @@ const key_BoneFXUpdate = new StaticNameKey('BoneFXUpdate')
 
 /** Damage module that goes with BoneFXUpdate. */
 export class BoneFXDamage extends DamageModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new BoneFXDamage(thing, moduleData)
   }
@@ -56,10 +48,6 @@ export class BoneFXDamage extends DamageModule {
     if (bfxu) bfxu.changeBodyDamageState(oldState, newState)
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -67,7 +55,4 @@ export class BoneFXDamage extends DamageModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

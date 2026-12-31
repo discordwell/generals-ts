@@ -23,9 +23,9 @@
 // A character is kept as an array of its own and not in buffers for many of them.
 
 import {
-  ANTIALIASED_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, type D3DLOCKED_RECT, DX8Wrapper, ETO_OPAQUE, FW_BOLD, FW_NORMAL, type HDC, MIP_LEVELS_1, OUT_DEFAULT_PRECIS, RECT, RGB, RectClass,
-  type Ref, Render2DClass, SIZE, SurfaceClass, SurfaceClass_SurfaceDescription, TEXTMETRIC, TextureClass, TextureFilterClass_FILTER_TYPE_NONE, TextureFilterClass_TEXTURE_ADDRESS_CLAMP,
-  VARIABLE_PITCH, Vector2, WinGdi, compareNoCase, format, ref,
+  ANTIALIASED_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, type D3DLOCKED_RECT, DX8Wrapper, ETO_OPAQUE, FW_BOLD, FW_NORMAL, type HDC, MIP_LEVELS_1, OUT_DEFAULT_PRECIS, RECT, RGB,
+  RectClass, type Ref, Render2DClass, SIZE, SurfaceClass, SurfaceClass_SurfaceDescription, TEXTMETRIC, TextureClass, TextureFilterClass_FILTER_TYPE_NONE,
+  TextureFilterClass_TEXTURE_ADDRESS_CLAMP, VARIABLE_PITCH, Vector2, WinGdi, compareNoCase, ref,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -54,7 +54,6 @@ export class FontCharsClass {
   /** The font for the characters from 256 on. TR: Hack for unicode font support */
   AlternateUnicodeFont: FontCharsClass | null = null
 
-  private Name = ''
   private GDIFontName = ''
   private PointSize = 0
   private IsBold = false
@@ -178,7 +177,6 @@ export class FontCharsClass {
 
   Initialize_GDI_Font(font_name: string, point_size: number, is_bold: boolean): void {
     // Build a unique name from the font name and its size
-    this.Name = format('%s%d', font_name, point_size)
 
     // Remember these settings
     this.GDIFontName = font_name

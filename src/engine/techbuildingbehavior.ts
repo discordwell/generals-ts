@@ -54,8 +54,6 @@ export class TechBuildingBehavior extends UpdateModule implements DieModuleInter
     this.setWakeFrame(this.getObject(), UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new TechBuildingBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return moduleNameKey.key() }
   getTechBuildingBehaviorModuleData(): TechBuildingBehaviorModuleData { return this.getModuleData() as TechBuildingBehaviorModuleData }

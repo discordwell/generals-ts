@@ -47,14 +47,6 @@ export class VeterancyCrateCollideModuleData extends CrateCollideModuleData {
 
 /** A crate that gives a level of experience to all within n distance */
 export class VeterancyCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new VeterancyCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getVeterancyCrateCollideModuleData(): VeterancyCrateCollideModuleData { return this.getModuleData() as VeterancyCrateCollideModuleData }
@@ -138,10 +130,6 @@ export class VeterancyCrateCollide extends CrateCollide {
     return true
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -150,7 +138,4 @@ export class VeterancyCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

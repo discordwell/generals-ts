@@ -43,14 +43,6 @@ export class SpecialPowerCompletionDie extends DieModule {
   m_creatorID: ObjectID = ObjectID.INVALID_ID
   m_creatorSet = false
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SpecialPowerCompletionDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getSpecialPowerCompletionDieModuleData(): SpecialPowerCompletionDieModuleData { return this.getModuleData() as SpecialPowerCompletionDieModuleData }
@@ -82,10 +74,6 @@ export class SpecialPowerCompletionDie extends DieModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -98,7 +86,4 @@ export class SpecialPowerCompletionDie extends DieModule {
     xfer!.xferBool(refTo(this, 'm_creatorSet'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

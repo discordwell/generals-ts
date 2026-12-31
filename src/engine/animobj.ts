@@ -99,7 +99,6 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
     this.Set_Hierarchy_Valid(false)
   }
 
-  override Get_Num_Bones(): number { return this.HTree ? this.HTree.Num_Pivots() : 1 }
   override Get_Bone_Index(bonename: string): number { return this.HTree ? this.HTree.Get_Bone_Index(bonename) : 0 }
 
   override Set_Animation_HAnimClass_float_int(motion: HAnimClass | null, frame: number, mode: number = RenderObjClass_AnimMode.ANIM_MODE_MANUAL): void {

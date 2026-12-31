@@ -1538,10 +1538,6 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 2
     const version = ref<number>(currentVersion)
@@ -1579,7 +1575,4 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
     xfer!.xferReal(refTo(this, 'm_velMag'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

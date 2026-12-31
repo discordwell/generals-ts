@@ -84,10 +84,6 @@ export class PropagandaTowerBehavior extends UpdateModule implements DieModuleIn
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PropagandaTowerBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getPropagandaTowerBehaviorModuleData(): PropagandaTowerBehaviorModuleData { return this.getModuleData() as PropagandaTowerBehaviorModuleData }
@@ -334,10 +330,6 @@ export class PropagandaTowerBehavior extends UpdateModule implements DieModuleIn
     iter.destroy()
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -372,7 +364,4 @@ export class PropagandaTowerBehavior extends UpdateModule implements DieModuleIn
     }
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

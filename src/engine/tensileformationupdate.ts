@@ -99,10 +99,6 @@ export class TensileFormationUpdate extends UpdateModule {
     G.TheAI!.pathfinder()!.createAWallFromMyFootprint(this.getObject()) // Temporarily treat this object as an obstacle.
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new TensileFormationUpdate(thing, moduleData)
   }
@@ -266,10 +262,6 @@ export class TensileFormationUpdate extends UpdateModule {
     iter.destroy()
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -280,7 +272,4 @@ export class TensileFormationUpdate extends UpdateModule {
     xfer.xferBool(refTo(this, 'm_enabled'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

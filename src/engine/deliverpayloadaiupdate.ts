@@ -71,8 +71,6 @@ export class DeliverPayloadStateMachine extends StateMachine {
     return ai.isOffMap()
   }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer): void {
     const cv = 1
     const v = ref<number>(cv)
@@ -81,7 +79,6 @@ export class DeliverPayloadStateMachine extends StateMachine {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }
 
 /** Approaching the drop zone */
@@ -950,8 +947,6 @@ export class DeliverPayloadAIUpdate extends AIUpdateInterface {
     return false
   }
 
-  override crc(xfer: Xfer): void { super.crc(xfer) }
-
   /**
    * Version Info:
    * 1: Initial version
@@ -1014,5 +1009,4 @@ export class DeliverPayloadAIUpdate extends AIUpdateInterface {
     if (version.value >= 4) xfer.xferReal(refTo(this, 'm_previousDistanceSqr'))
   }
 
-  override loadPostProcess(): void { super.loadPostProcess() }
 }

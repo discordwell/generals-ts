@@ -66,20 +66,12 @@ export class AIDockMachine extends StateMachine {
     super.halt()
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const cv = 1
     xfer.xferVersion(ref<number>(cv), cv)
 
     super.xfer(xfer)
     xfer.xferInt(refTo(this, 'm_approachPosition'))
-  }
-
-  override loadPostProcess(): void {
-    super.loadPostProcess()
   }
 
   /** Condition for scooting forward in line while waiting. */
@@ -581,7 +573,4 @@ export class AIDockMoveToRallyState extends AIInternalMoveToState {
     return super.update()
   }
 
-  override onExit(status: StateExitType): void {
-    super.onExit(status)
-  }
 }

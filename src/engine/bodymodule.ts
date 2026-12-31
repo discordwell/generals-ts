@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: BodyModule.cpp and BodyModule.h.
 
 import {
-  type ArmorSetType, BehaviorModule, BehaviorModuleData, type BodyDamageType, type DamageInfo, type DamageInfoInput, type MaxHealthChangeType, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, ObjectID, type Thing,
-  type VeterancyLevel, type Xfer, ref, refTo,
+  type ArmorSetType, BehaviorModule, BehaviorModuleData, type BodyDamageType, type DamageInfo, type DamageInfoInput, type MaxHealthChangeType, ModuleInterfaceType,
+  type MultiIniFieldParse, ObjectID, type VeterancyLevel, type Xfer, ref, refTo,
 } from './all.ts'
 
 const fround = Math.fround
@@ -87,14 +87,6 @@ export abstract class BodyModuleInterface {
 export abstract class BodyModule extends BehaviorModule implements BodyModuleInterface {
   m_damageScalar = 1
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_BODY }
 
   override getBody(): BodyModuleInterface | null { return this }
@@ -151,10 +143,6 @@ export abstract class BodyModule extends BehaviorModule implements BodyModuleInt
   evaluateVisualCondition(): void {}
   updateBodyParticleSystems(): void {}
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -165,7 +153,4 @@ export abstract class BodyModule extends BehaviorModule implements BodyModuleInt
     xfer.xferReal(refTo(this, 'm_damageScalar'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

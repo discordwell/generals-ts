@@ -118,10 +118,6 @@ export class StructureCollapseUpdate extends UpdateModule implements DieModuleIn
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new StructureCollapseUpdate(thing, moduleData)
   }
@@ -279,10 +275,6 @@ export class StructureCollapseUpdate extends UpdateModule implements DieModuleIn
     if (bfxu !== null) bfxu.stopAllBoneFX()
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -297,7 +289,4 @@ export class StructureCollapseUpdate extends UpdateModule implements DieModuleIn
     xfer.xferReal(refTo(this, 'm_currentHeight'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

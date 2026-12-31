@@ -29,10 +29,6 @@ export class ObjectTypes extends Snapshot {
     this.m_listName = listName
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   addObjectType(objectType: string): void {
     if (this.isInSet(objectType)) return
 

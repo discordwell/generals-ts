@@ -19,13 +19,12 @@
 // Translated to TypeScript and changed: W3DRadioButton.cpp.
 
 import {
-  G, GadgetRadioGetDisabledBorderColor, GadgetRadioGetDisabledCheckedBoxBorderColor, GadgetRadioGetDisabledCheckedBoxColor, GadgetRadioGetDisabledCheckedBoxImage, GadgetRadioGetDisabledColor,
-  GadgetRadioGetDisabledImage, GadgetRadioGetDisabledUncheckedBoxBorderColor, GadgetRadioGetDisabledUncheckedBoxColor, GadgetRadioGetDisabledUncheckedBoxImage, GadgetRadioGetEnabledBorderColor,
-  GadgetRadioGetEnabledCheckedBoxBorderColor, GadgetRadioGetEnabledCheckedBoxColor, GadgetRadioGetEnabledCheckedBoxImage, GadgetRadioGetEnabledColor, GadgetRadioGetEnabledImage,
-  GadgetRadioGetEnabledUncheckedBoxBorderColor, GadgetRadioGetEnabledUncheckedBoxColor, GadgetRadioGetEnabledUncheckedBoxImage, GadgetRadioGetHiliteBorderColor,
-  GadgetRadioGetHiliteCheckedBoxBorderColor, GadgetRadioGetHiliteCheckedBoxColor, GadgetRadioGetHiliteCheckedBoxImage, GadgetRadioGetHiliteColor, GadgetRadioGetHiliteImage,
-  GadgetRadioGetHiliteUncheckedBoxBorderColor, GadgetRadioGetHiliteUncheckedBoxColor, GadgetRadioGetHiliteUncheckedBoxImage, GadgetRadioGetSelectedCheckedBoxImage,
-  GadgetRadioGetSelectedImage, GadgetRadioGetSelectedUncheckedBoxImage, type GameWindow, IRegion2D, type Image, WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_ENABLED,
+  G, GadgetRadioGetDisabledBorderColor, GadgetRadioGetDisabledCheckedBoxColor, GadgetRadioGetDisabledCheckedBoxImage, GadgetRadioGetDisabledColor, GadgetRadioGetDisabledImage,
+  GadgetRadioGetDisabledUncheckedBoxColor, GadgetRadioGetDisabledUncheckedBoxImage, GadgetRadioGetEnabledBorderColor, GadgetRadioGetEnabledCheckedBoxColor,
+  GadgetRadioGetEnabledCheckedBoxImage, GadgetRadioGetEnabledColor, GadgetRadioGetEnabledImage, GadgetRadioGetEnabledUncheckedBoxColor, GadgetRadioGetEnabledUncheckedBoxImage,
+  GadgetRadioGetHiliteBorderColor, GadgetRadioGetHiliteCheckedBoxColor, GadgetRadioGetHiliteCheckedBoxImage, GadgetRadioGetHiliteColor, GadgetRadioGetHiliteImage,
+  GadgetRadioGetHiliteUncheckedBoxColor, GadgetRadioGetHiliteUncheckedBoxImage, GadgetRadioGetSelectedCheckedBoxImage, GadgetRadioGetSelectedImage,
+  GadgetRadioGetSelectedUncheckedBoxImage, type GameWindow, IRegion2D, type Image, WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_ENABLED,
   type WinInstanceData, ref,
 } from './all.ts'
 
@@ -82,7 +81,6 @@ export function W3DGadgetRadioButtonDraw(window: GameWindow, instData: WinInstan
   let backColor: number
   let backBorder: number
   let boxColor: number
-  let boxBorder: number
 
   // get screen position and size
   window.winGetScreenPosition(x, y)
@@ -98,30 +96,24 @@ export function W3DGadgetRadioButtonDraw(window: GameWindow, instData: WinInstan
     backBorder = GadgetRadioGetDisabledBorderColor(window)
     if (BitTest(instData.getState(), WIN_STATE_SELECTED)) {
       boxColor = GadgetRadioGetDisabledCheckedBoxColor(window)
-      boxBorder = GadgetRadioGetDisabledCheckedBoxBorderColor(window)
     } else {
       boxColor = GadgetRadioGetDisabledUncheckedBoxColor(window)
-      boxBorder = GadgetRadioGetDisabledUncheckedBoxBorderColor(window)
     }
   } else if (BitTest(instData.getState(), WIN_STATE_HILITED)) {
     backColor = GadgetRadioGetHiliteColor(window)
     backBorder = GadgetRadioGetHiliteBorderColor(window)
     if (BitTest(instData.getState(), WIN_STATE_SELECTED)) {
       boxColor = GadgetRadioGetHiliteCheckedBoxColor(window)
-      boxBorder = GadgetRadioGetHiliteCheckedBoxBorderColor(window)
     } else {
       boxColor = GadgetRadioGetHiliteUncheckedBoxColor(window)
-      boxBorder = GadgetRadioGetHiliteUncheckedBoxBorderColor(window)
     }
   } else {
     backColor = GadgetRadioGetEnabledColor(window)
     backBorder = GadgetRadioGetEnabledBorderColor(window)
     if (BitTest(instData.getState(), WIN_STATE_SELECTED)) {
       boxColor = GadgetRadioGetEnabledCheckedBoxColor(window)
-      boxBorder = GadgetRadioGetEnabledCheckedBoxBorderColor(window)
     } else {
       boxColor = GadgetRadioGetEnabledUncheckedBoxColor(window)
-      boxBorder = GadgetRadioGetEnabledUncheckedBoxBorderColor(window)
     }
   }
 

@@ -19,9 +19,9 @@
 // Translated to TypeScript and changed: LookAtXlat.h and LookAtXlat.cpp.
 
 import {
-  Comfort, Coord2D, DrawableID, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
-  LookAtTranslator_MAX_VIEW_LOCS as MAX_VIEW_LOCS, LookAtTranslator_SCROLL_NONE, LookAtTranslator_SCROLL_KEY, LookAtTranslator_SCROLL_RMB, LookAtTranslator_SCROLL_SCREENEDGE, Mouse_MouseCursor,
-  ViewLocation, format,
+  Comfort, Coord2D, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
+  LookAtTranslator_MAX_VIEW_LOCS as MAX_VIEW_LOCS, LookAtTranslator_SCROLL_NONE, LookAtTranslator_SCROLL_KEY, LookAtTranslator_SCROLL_RMB, LookAtTranslator_SCROLL_SCREENEDGE,
+  Mouse_MouseCursor, ViewLocation, format,
 } from './all.ts'
 
 const fround = Math.fround
@@ -53,15 +53,12 @@ export class LookAtTranslator extends GameMessageTranslator {
   m_isScrolling: boolean = false
   m_isRotating: boolean = false
   m_isPitching: boolean = false
-  m_isChangingFOV: boolean = false
   m_timestamp: number = 0
-  m_lastPlaneID: DrawableID = 0 as DrawableID
   m_viewLocation: ViewLocation[] = Array.from({ length: MAX_VIEW_LOCS }, () => new ViewLocation())
   m_scrollType: number = 0
   m_lastMouseMoveFrame: number = 0
   constructor() {
     super()
-    this.m_lastPlaneID = DrawableID.INVALID_DRAWABLE_ID
     this.m_scrollType = LookAtTranslator_SCROLL_NONE
 
     G.TheLookAtTranslator = this
@@ -289,7 +286,6 @@ export class LookAtTranslator extends GameMessageTranslator {
     this.m_isScrolling = false
     this.m_isRotating = false
     this.m_isPitching = false
-    this.m_isChangingFOV = false
   }
   setScrolling(arg0: number): void {
     if (!G.TheInGameUI!.getInputEnabled()) return

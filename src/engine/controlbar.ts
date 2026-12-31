@@ -475,7 +475,6 @@ export class ControlBar extends SubsystemInterface {
   static m_containData: ControlBar_ContainEntry[] = Array.from({ length: MAX_COMMANDS_PER_SET }, () => new ControlBar_ContainEntry())
   m_queueData: ControlBar_QueueEntry[] = Array.from({ length: MAX_BUILD_QUEUE_BUTTONS }, () => new ControlBar_QueueEntry())
   m_flash: boolean = false
-  m_sideSelectAnimateDown: boolean = false
   m_animateDownWindow: GameWindow | null = null
   m_buildUpClockColor: number = GameMakeColor(0, 0, 0, 100)
   m_isObserverCommandBar: boolean = false
@@ -572,7 +571,6 @@ export class ControlBar extends SubsystemInterface {
   /** Initialzie the control bar, this is our interface to the context sinsitive GUI */
   override init(): void {
     const ini = new INI()
-    this.m_sideSelectAnimateDown = false
     // load the command buttons
     ini.load('Data\\INI\\Default\\CommandButton.ini', INILoadType.INI_LOAD_OVERWRITE, null)
     ini.load('Data\\INI\\CommandButton.ini', INILoadType.INI_LOAD_OVERWRITE, null)
@@ -721,7 +719,6 @@ export class ControlBar extends SubsystemInterface {
 
     // go back to default context
     this.switchToContext(ControlBarContext.CB_CONTEXT_NONE, null)
-    this.m_sideSelectAnimateDown = false
     if (this.m_animateDownWindow) {
       G.TheWindowManager!.winDestroy(this.m_animateDownWindow)
       this.m_animateDownWindow = null

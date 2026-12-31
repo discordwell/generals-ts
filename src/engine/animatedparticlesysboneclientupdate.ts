@@ -25,14 +25,6 @@ const nk = new StaticNameKey('AnimatedParticleSysBoneClientUpdate')
 export class AnimatedParticleSysBoneClientUpdate extends ClientUpdateModule {
   m_life: number = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new AnimatedParticleSysBoneClientUpdate(thing, moduleData)
   }

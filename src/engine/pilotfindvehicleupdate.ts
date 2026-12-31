@@ -57,9 +57,6 @@ export class PilotFindVehicleUpdate extends UpdateModule {
     super(thing, moduleData)
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
   }
-  override destroy(): void {
-    super.destroy()
-  }
 
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PilotFindVehicleUpdate(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
@@ -135,10 +132,6 @@ export class PilotFindVehicleUpdate extends UpdateModule {
     return null
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
@@ -148,7 +141,4 @@ export class PilotFindVehicleUpdate extends UpdateModule {
     xfer!.xferBool(refTo(this, 'm_didMoveToBase'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

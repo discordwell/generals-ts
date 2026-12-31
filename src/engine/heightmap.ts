@@ -91,9 +91,6 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
   m_numVBTilesY = 0
   /** number of vertex buffers needed to store this heightmap */
   m_numVertexBufferTiles = 0
-  /** a VB tile may be partially filled, this indicates how many 2x2 vertex blocks are filled. */
-  m_numBlockColumnsInLastVB = 0
-  m_numBlockRowsInLastVB = 0
 
   constructor() {
     super()
@@ -571,8 +568,6 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
       this.m_numVBTilesY = 1
       for (let j = VERTEX_BUFFER_TILE_LENGTH + 1; j < y; j += VERTEX_BUFFER_TILE_LENGTH) this.m_numVBTilesY++
 
-      this.m_numBlockColumnsInLastVB = (x - 1) % VERTEX_BUFFER_TILE_LENGTH // right border within last VB
-      this.m_numBlockRowsInLastVB = (y - 1) % VERTEX_BUFFER_TILE_LENGTH // bottom border within last VB
 
       this.m_numVertexBufferTiles = this.m_numVBTilesX * this.m_numVBTilesY
       this.m_x = x

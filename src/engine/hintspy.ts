@@ -98,5 +98,4 @@ export class HintSpyTranslator extends GameMessageTranslator {
     }
     return disp
   }
-  override destroy(): void { super.destroy() }
 }

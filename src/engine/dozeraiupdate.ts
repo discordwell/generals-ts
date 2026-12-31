@@ -717,10 +717,6 @@ export class DozerPrimaryStateMachine extends StateMachine {
     this.defineState(DOZER_PRIMARY_GO_HOME, new DozerPrimaryGoingHomeState(this), DOZER_PRIMARY_IDLE, DOZER_PRIMARY_IDLE)
   }
 
-  override destroy(): void { super.destroy() }
-
-  override crc(xfer: Xfer): void { super.crc(xfer) }
-
   override xfer(xfer: Xfer): void {
     const cv = 1
     const v = ref<number>(cv)
@@ -728,8 +724,6 @@ export class DozerPrimaryStateMachine extends StateMachine {
 
     super.xfer(xfer)
   }
-
-  override loadPostProcess(): void { super.loadPostProcess() }
 
   static isBuildMostImportant(thisState: State | null, userData: unknown): boolean {
     const dozer = thisState!.getMachineOwner()!
@@ -1440,10 +1434,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     G.TheAudio!.removeAudioEvent(this.m_buildingSound.getPlayingHandle())
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -1473,9 +1463,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     xfer.xferUser_Ref(refTo(this, 'm_buildSubTask'), XferType.Enum)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 export class DozerAIUpdate_DozerTaskInfo {

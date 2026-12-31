@@ -84,14 +84,6 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
   /** count used to govern unloading 1 or all objects */
   m_unloadCount = UNLOAD_ALL
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
     return new RailedTransportDockUpdate(thing, moduleData)
   }
@@ -425,10 +417,6 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -441,9 +429,6 @@ export class RailedTransportDockUpdate extends DockUpdate implements RailedTrans
     xfer!.xferInt(refTo(this, 'm_unloadCount'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }
 
 /** Iterate callback for the finding the first contained object */

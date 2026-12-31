@@ -181,10 +181,6 @@ export class BridgeBehavior extends UpdateModule implements BridgeBehaviorInterf
   /** frame we died on */
   m_deathFrame: number = 0
 
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
   override destroy(): void {
     //
     // destroy our four towers if they are still present in the world (they wouldn't be if we
@@ -960,10 +956,6 @@ export class BridgeBehavior extends UpdateModule implements BridgeBehaviorInterf
     return false
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer | null): void {
     const us = this.getObject()!
@@ -1020,7 +1012,4 @@ export class BridgeBehavior extends UpdateModule implements BridgeBehaviorInterf
     xfer!.xferUnsignedInt(refTo(this, 'm_deathFrame'))
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

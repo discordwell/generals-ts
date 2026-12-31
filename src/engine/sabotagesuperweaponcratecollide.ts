@@ -38,14 +38,6 @@ export class SabotageSuperweaponCrateCollideModuleData extends CrateCollideModul
 
 /** A crate (actually a saboteur - mobile crate) that resets a target superweapon. */
 export class SabotageSuperweaponCrateCollide extends CrateCollide {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new SabotageSuperweaponCrateCollide(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
@@ -98,10 +90,6 @@ export class SabotageSuperweaponCrateCollide extends CrateCollide {
 
   override isSabotageBuildingCrateCollide(): boolean { return true }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -110,7 +98,4 @@ export class SabotageSuperweaponCrateCollide extends CrateCollide {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

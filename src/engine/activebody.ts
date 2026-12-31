@@ -147,10 +147,6 @@ export class ActiveBody extends BodyModule {
     this.setCorrectDamageState()
   }
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ActiveBody(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -1073,10 +1069,6 @@ export class ActiveBody extends BodyModule {
     this.updateBodyParticleSystems()
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -1149,7 +1141,4 @@ export class ActiveBody extends BodyModule {
     this.m_curArmorSetFlags.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

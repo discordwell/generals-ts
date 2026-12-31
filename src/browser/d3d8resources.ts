@@ -117,7 +117,6 @@ abstract class Buffer extends Resource {
   readonly memory = new D3DPOINTER()
   declare readonly size: number
   declare readonly usage: number
-  declare readonly pool: D3DPOOL
   declare readonly dynamic: boolean
   name: WebGLBuffer | null = null
   /** the bytes that were locked since the last draw */
@@ -131,7 +130,6 @@ abstract class Buffer extends Resource {
     super(card)
     this.size = this.to = size
     this.usage = usage
-    this.pool = pool
     this.dynamic = (usage & D3DUSAGE_DYNAMIC) !== 0
     this.memory.alloc(size)
   }
@@ -189,12 +187,10 @@ abstract class Buffer extends Resource {
 }
 
 export class VertexBuffer extends Buffer implements IDirect3DVertexBuffer8 {
-  declare readonly FVF: number
   /** A vertex array for each layout and, in a static buffer, each first vertex that was drawn with, so that a mesh costs one call and not one for each attribute. */
   readonly arrays = new Map<number, VertexArray>()
   constructor(card: Card, size: number, usage: number, FVF: number, pool: D3DPOOL) {
     super(card, size, usage, pool)
-    this.FVF = FVF
   }
   GetType(): D3DRESOURCETYPE { return D3DRTYPE_VERTEXBUFFER }
   override free(): void {
@@ -579,10 +575,8 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
   declare readonly height: number
   declare readonly depth: number
   declare readonly levels: number
-  declare readonly faces: number
   declare readonly format: D3DFORMAT
   declare readonly usage: number
-  declare readonly pool: D3DPOOL
   readonly surfaces: Surface[] = []
   /** a level has something that the card lacks */
   stale = false
@@ -599,10 +593,8 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
     this.height = height
     this.depth = depth
     this.levels = levels ? Math.min(levels, all) : all
-    this.faces = faces
     this.format = format
     this.usage = usage
-    this.pool = pool
     const { gl } = card
     for (let face = 0; face < faces; face++) {
       for (let level = 0; level < this.levels; level++) {

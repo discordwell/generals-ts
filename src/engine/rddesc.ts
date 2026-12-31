@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: rddesc.h. Of the names only those that Direct3D tells: of the device and of its driver.
+// Translated to TypeScript and changed: rddesc.h. Left out: the names of the device and of its driver, which nobody reads.
 
 import { D3DADAPTER_IDENTIFIER8, D3DCAPS8 } from './d3d8.ts'
 
@@ -33,18 +33,11 @@ export class ResolutionDescClass {
 }
 
 export class RenderDeviceDescClass {
-  private DeviceName = ''
-  private DriverName = ''
-  private DriverVersion = ''
   readonly Caps = new D3DCAPS8()
   readonly AdapterIdentifier = new D3DADAPTER_IDENTIFIER8()
   private readonly ResArray: ResolutionDescClass[] = []
 
   Enumerate_Resolutions(): readonly ResolutionDescClass[] { return this.ResArray }
-
-  set_device_name(name: string): void { this.DeviceName = name }
-  set_driver_name(name: string): void { this.DriverName = name }
-  set_driver_version(name: string): void { this.DriverVersion = name }
 
   reset_resolution_list(): void { this.ResArray.length = 0 }
   add_resolution(w: number, h: number, bits: number): void {

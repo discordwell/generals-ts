@@ -87,8 +87,6 @@ export class ParkingPlaceBehavior extends UpdateModule implements DieModuleInter
     this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_NONE)
   }
 
-  override destroy(): void { super.destroy() }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new ParkingPlaceBehavior(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return moduleNameKey.key() }
   getParkingPlaceBehaviorModuleData(): ParkingPlaceBehaviorModuleData { return this.getModuleData() as ParkingPlaceBehaviorModuleData }

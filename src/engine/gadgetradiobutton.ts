@@ -223,10 +223,8 @@ export function GadgetRadioGetEnabledColor(g: GameWindow | null): number { retur
 export function GadgetRadioGetEnabledBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(0) }
 export function GadgetRadioGetEnabledUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
 export function GadgetRadioGetEnabledUncheckedBoxColor(g: GameWindow | null): number { return g!.winGetEnabledColor(1) }
-export function GadgetRadioGetEnabledUncheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(1) }
 export function GadgetRadioGetEnabledCheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(2) }
 export function GadgetRadioGetEnabledCheckedBoxColor(g: GameWindow | null): number { return g!.winGetEnabledColor(2) }
-export function GadgetRadioGetEnabledCheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(2) }
 export function GadgetRadioSetDisabledImage(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(0, image) }
 export function GadgetRadioSetDisabledColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(0, color) }
 export function GadgetRadioSetDisabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(0, color) }
@@ -241,10 +239,8 @@ export function GadgetRadioGetDisabledColor(g: GameWindow | null): number { retu
 export function GadgetRadioGetDisabledBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(0) }
 export function GadgetRadioGetDisabledUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(1) }
 export function GadgetRadioGetDisabledUncheckedBoxColor(g: GameWindow | null): number { return g!.winGetDisabledColor(1) }
-export function GadgetRadioGetDisabledUncheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(1) }
 export function GadgetRadioGetDisabledCheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(2) }
 export function GadgetRadioGetDisabledCheckedBoxColor(g: GameWindow | null): number { return g!.winGetDisabledColor(2) }
-export function GadgetRadioGetDisabledCheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(2) }
 export function GadgetRadioSetHiliteImage(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(0, image) }
 export function GadgetRadioSetHiliteColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(0, color) }
 export function GadgetRadioSetHiliteBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(0, color) }
@@ -259,10 +255,8 @@ export function GadgetRadioGetHiliteColor(g: GameWindow | null): number { return
 export function GadgetRadioGetHiliteBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(0) }
 export function GadgetRadioGetHiliteUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }
 export function GadgetRadioGetHiliteUncheckedBoxColor(g: GameWindow | null): number { return g!.winGetHiliteColor(1) }
-export function GadgetRadioGetHiliteUncheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(1) }
 export function GadgetRadioGetHiliteCheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(2) }
 export function GadgetRadioGetHiliteCheckedBoxColor(g: GameWindow | null): number { return g!.winGetHiliteColor(2) }
-export function GadgetRadioGetHiliteCheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(2) }
 export function GadgetRadioGetSelectedImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(3) }
 export function GadgetRadioGetSelectedUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(4) }
 export function GadgetRadioGetSelectedCheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(5) }

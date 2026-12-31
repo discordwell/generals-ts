@@ -54,7 +54,6 @@ function isPointOnMap(testPos: Coord3D): boolean {
 }
 
 export class ActionManager extends SubsystemInterface {
-  override destroy(): void { super.destroy() }
   override init(): void {}
   override reset(): void {}
   override update(): void {}

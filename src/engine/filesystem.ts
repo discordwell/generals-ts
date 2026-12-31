@@ -43,10 +43,6 @@ export function insertFilename(filenameList: string[], filename: string): void {
 export class FileSystem extends SubsystemInterface {
   m_fileExist: Map<string, boolean> = new Map()
 
-  override destroy(): void {
-    super.destroy()
-  }
-
   override init(): void {
     G.TheLocalFileSystem!.init()
     G.TheArchiveFileSystem!.init()

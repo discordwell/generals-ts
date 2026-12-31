@@ -68,8 +68,6 @@ export class RenderObjClass_Material_Override {
 }
 
 export class TreadObjectInfo {
-  /** sub-object for tread */
-  m_robj: RenderObjClass | null = null
   /** kind of tread */
   m_type = TREAD_LEFT
   m_materialSettings = new RenderObjClass_Material_Override()
@@ -99,7 +97,6 @@ export function findTreads(robj: RenderObjClass, treads: readonly TreadObjectInf
       if (mapper && mapper.Mapper_ID() === TextureMapperClass_MAPPER_ID_LINEAR_OFFSET) {
         mapper.Set_UV_Offset_Delta(new Vector2(0, 0)) // disable automatic scrolling
         const tread = treads[treadCount]!
-        tread.m_robj = subObj
         tread.m_type = TREAD_MIDDLE // default type
         subObj.Set_User_Data(tread.m_materialSettings) // tell W3D about custom material settings
         tread.m_materialSettings.customUVOffset.Set(0, 0)
@@ -151,10 +148,6 @@ export class W3DTankDraw extends W3DModelDraw {
   m_treadCount = 0
   /** orientation of tank last time it was drawn. Assume all things face along x axis when created. */
   m_lastDirection = new Coord3D(1, 0, 0)
-
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
 
   override destroy(): void {
     this.tossTreadEmitters()
@@ -234,8 +227,6 @@ export class W3DTankDraw extends W3DModelDraw {
   updateTreadObjects(): void {
     const robj = this.getRenderObject()
 
-    // clear all previous tread pointers
-    for (let i = 0; i < this.m_treadCount; i++) this.m_treads[i]!.m_robj = null
     this.m_treadCount = 0
 
     // Make sure this object has defined a speed for tread scrolling.
@@ -326,10 +317,6 @@ export class W3DTankDraw extends W3DModelDraw {
     }
 
     super.doDrawModule(transformMtx)
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {

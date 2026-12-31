@@ -47,14 +47,6 @@ export class RebuildHoleExposeDieModuleData extends DieModuleData {
 
 /** When a structure dies with this module, a rebuild hole will be created in place of the structure that will automatically rebuild the structure */
 export class RebuildHoleExposeDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new RebuildHoleExposeDie(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
   getRebuildHoleExposeDieModuleData(): RebuildHoleExposeDieModuleData { return this.getModuleData() as RebuildHoleExposeDieModuleData }
@@ -115,10 +107,6 @@ export class RebuildHoleExposeDie extends DieModule {
     }
   }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -127,7 +115,4 @@ export class RebuildHoleExposeDie extends DieModule {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

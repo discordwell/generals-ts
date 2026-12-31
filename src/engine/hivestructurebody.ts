@@ -43,14 +43,6 @@ export class HiveStructureBodyModuleData extends StructureBodyModuleData {
 
 /** Gives certain damage types to its slaves or riders. If there are none, the structure takes the damage. */
 export class HiveStructureBody extends StructureBody {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   static override friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new HiveStructureBody(thing, moduleData) }
   override getModuleNameKey(): NameKeyType { return nk.key() }
 
@@ -109,10 +101,6 @@ export class HiveStructureBody extends StructureBody {
     super.attemptDamage(damageInfo)
   }
 
-  override crc(xfer: Xfer): void {
-    super.crc(xfer)
-  }
-
   /** Version 1: Initial version */
   override xfer(xfer: Xfer): void {
     const currentVersion = 1
@@ -121,7 +109,4 @@ export class HiveStructureBody extends StructureBody {
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

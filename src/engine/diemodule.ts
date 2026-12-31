@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: DieModule.cpp and DieModule.h.
 
 import {
-  BehaviorModule, BehaviorModuleData, DEATH_TYPE_FLAGS_ALL, type DamageInfo, type FieldParse, INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object, ObjectStatusMaskType, type Thing,
-  VETERANCY_LEVEL_FLAGS_ALL, type Xfer, getDeathTypeFlag, getVeterancyLevelFlag, ref,
+  BehaviorModule, BehaviorModuleData, DEATH_TYPE_FLAGS_ALL, type DamageInfo, type FieldParse, INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object,
+  ObjectStatusMaskType, VETERANCY_LEVEL_FLAGS_ALL, type Xfer, getDeathTypeFlag, getVeterancyLevelFlag, ref,
 } from './all.ts'
 
 export abstract class DieModuleInterface {
@@ -79,14 +79,6 @@ export class DieModuleData extends BehaviorModuleData {
 
 /** OBJECT DIE MODULE base class */
 export abstract class DieModule extends BehaviorModule implements DieModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) {
-    super(thing, moduleData)
-  }
-
-  override destroy(): void {
-    super.destroy()
-  }
-
   getDieModuleData(): DieModuleData { return this.getModuleData() as DieModuleData }
   static override friend_newModuleData(ini: INI | null): ModuleData | null {
     const data = new DieModuleData()
@@ -102,10 +94,6 @@ export abstract class DieModule extends BehaviorModule implements DieModuleInter
 
   isDieApplicable(damageInfo: DamageInfo | null): boolean { return this.getDieModuleData().isDieApplicable(this.getObject(), damageInfo) }
 
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
-  }
-
   override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
@@ -114,7 +102,4 @@ export abstract class DieModule extends BehaviorModule implements DieModuleInter
     super.xfer(xfer)
   }
 
-  override loadPostProcess(): void {
-    super.loadPostProcess()
-  }
 }

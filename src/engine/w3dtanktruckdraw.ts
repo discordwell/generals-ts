@@ -93,8 +93,6 @@ const accel = new Coord3D()
 
 /** Draws a vehicle with wheels in front and treads behind. */
 export class W3DTankTruckDraw extends W3DModelDraw {
-  m_effectsInitialized = false
-  m_wasAirborne = false
   m_isPowersliding = false
   /** debris emitters for when tank is moving */
   m_truckEffectIDs: TruckEffectIDs = noTruckEffects()
@@ -172,7 +170,6 @@ export class W3DTankTruckDraw extends W3DModelDraw {
     // don't check... if we are hidden the first time thru, then we'll never create the emitters.
     // eg, if we are loading a game and the unit is in a tunnel, he'll never get emitteres even when he exits.
     this.createEmitters()
-    this.m_effectsInitialized = true
     enableTruckEffects(this.m_truckEffectIDs, enable)
   }
 
@@ -227,8 +224,6 @@ export class W3DTankTruckDraw extends W3DModelDraw {
   updateTreadObjects(): void {
     const robj = this.getRenderObject()
 
-    // clear all previous tread pointers
-    for (let i = 0; i < this.m_treadCount; i++) this.m_treads[i]!.m_robj = null
     this.m_treadCount = 0
 
     // Make sure this object has defined a speed for tread scrolling.
@@ -361,8 +356,6 @@ export class W3DTankTruckDraw extends W3DModelDraw {
       this.enableEmitters(false)
     }
 
-    this.m_wasAirborne = obj.isSignificantlyAboveTerrain()
-
     if (!wasPowersliding && this.m_isPowersliding) {
       // start sound
       this.m_powerslideSound.setObjectID(obj.getID())
@@ -386,10 +379,6 @@ export class W3DTankTruckDraw extends W3DModelDraw {
         }
       }
     }
-  }
-
-  override crc(xfer: Xfer | null): void {
-    super.crc(xfer)
   }
 
   override xfer(xfer: Xfer | null): void {

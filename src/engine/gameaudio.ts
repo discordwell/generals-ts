@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: GameAudio.cpp and GameAudio.h. Left out: the music on a CD.
 
 import {
-  AudioAffect, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, MAX_HW_PROVIDERS, Matrix3D, MiscAudio, MusicManager,
-  OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, ref, theTypeTable, RTS,
+  AudioAffect, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, Matrix3D, MiscAudio,
+  MusicManager, OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, ref, theTypeTable, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -117,8 +117,6 @@ export abstract class AudioManager extends SubsystemInterface {
   m_sound3DOn = true
   m_musicOn = true
   m_volumeHasChanged = false
-  m_hardwareAccel = false
-  m_surroundSpeakers = false
   m_disallowSpeech = false
 
   override destroy(): void {
@@ -444,13 +442,10 @@ export abstract class AudioManager extends SubsystemInterface {
   abstract openDevice(): void
   abstract closeDevice(): void
   abstract notifyOfAudioCompletion(audioCompleted: number, flags: number): void
-  abstract getProviderName(providerNum: number): string
   abstract getProviderIndex(providerName: string): number
   abstract selectProvider(providerNdx: number): void
   abstract unselectProvider(): void
-  abstract getSelectedProvider(): number
   abstract setSpeakerType(speakerType: number): void
-  abstract getSpeakerType(): number
 
   translateSpeakerTypeToUnsignedInt(speakerType: string): number {
     for (let i = 0; TheSpeakerTypes[i]; ++i) if (TheSpeakerTypes[i] === speakerType) return i
@@ -593,11 +588,6 @@ export abstract class AudioManager extends SubsystemInterface {
   getFieldParseTable(): readonly FieldParse<AudioSettings>[] { return audioSettingsFieldParseTable }
   getValidSilentAudioEvent(): AudioEventRTS | null { return this.m_silentAudioEvent }
 
-  refreshCachedVariables(): void {
-    this.m_hardwareAccel = this.isCurrentProviderHardwareAccelerated()
-    this.m_surroundSpeakers = this.isCurrentSpeakerTypeSurroundSound()
-  }
-
   abstract setPreferredProvider(providerNdx: string): void
   abstract setPreferredSpeaker(speakerType: string): void
 
@@ -636,15 +626,6 @@ export abstract class AudioManager extends SubsystemInterface {
   setDisallowSpeech(disallowSpeech: boolean): void { this.m_disallowSpeech = disallowSpeech }
 
   getAllAudioEvents(): Map<string, AudioEventInfo | null> { return this.m_allAudioEventInfo }
-
-  isCurrentProviderHardwareAccelerated(): boolean {
-    for (let i = 0; i < MAX_HW_PROVIDERS; ++i) {
-      if (this.getProviderName(this.getSelectedProvider()) === G.TheAudio!.getAudioSettings()!.m_preferred3DProvider[i]) return true
-    }
-    return false
-  }
-
-  isCurrentSpeakerTypeSurroundSound(): boolean { return this.getSpeakerType() === G.TheAudio!.getAudioSettings()!.m_defaultSpeakerType3D }
 
   shouldPlayLocally(audioEvent: AudioEventRTS | null): boolean {
     let localPlayer = G.ThePlayerList!.getLocalPlayer()
