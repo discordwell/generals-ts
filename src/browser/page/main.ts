@@ -195,7 +195,10 @@ function play(more: Partial<Start> = {}): void {
   resized.observe(element('stage'))
   addEventListener('focus', () => link.send('focus', true))
   addEventListener('blur', () => link.send('focus', false))
-  document.addEventListener('visibilitychange', () => link.send('hidden', document.hidden))
+  document.addEventListener('visibilitychange', () => {
+    link.send('hidden', document.hidden)
+    if (document.hasFocus()) link.send('focus', true)
+  })
   addEventListener('beforeunload', event => void (hasEnded || event.preventDefault())) // Or the game would be lost by a slip of the hand.
 
   canvas.width = start.width

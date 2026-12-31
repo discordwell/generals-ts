@@ -11,7 +11,9 @@ export const SAMPLE_RATE = 44100
 const GESTURES = ['pointerdown', 'pointerup', 'keydown']
 
 /** Seconds in which a volume changes, and a sound that is cut off falls silent, so that nothing clicks. */
-const GLIDE = 0.01
+export const GLIDE = 0.01
+/** After so many seconds of falling nothing is heard any more. */
+export const SILENT = 6 * GLIDE
 
 /** The volumes of the two sides of a voice. */
 class Sides {
@@ -33,14 +35,21 @@ class Sides {
     this.gains[0]!.gain.setTargetAtTime(left, currentTime, GLIDE)
     this.gains[1]!.gain.setTargetAtTime(right, currentTime, GLIDE)
   }
+  /** Whatever the volumes are, the voice falls silent. */
+  mute(): void { this.input.gain.setTargetAtTime(0, this.context.currentTime, GLIDE) }
+  /** It comes back from silence. */
+  unmute(): void {
+    const { currentTime } = this.context
+    this.input.gain.cancelScheduledValues(currentTime)
+    this.input.gain.setValueAtTime(0, currentTime)
+    this.input.gain.setTargetAtTime(1, currentTime, GLIDE)
+  }
 }
 
 interface Voice {
-  readonly sides: Sides
-  /** The time in the context at which it ends, or 0 when it has not begun. */
-  ends: number
   /** The browser lets the page sound from now on. */
   begin(): void
+  setVolumes(left: number, right: number): void
   setRate(rate: number): void
   pause(pause: boolean): void
   stop(): void
@@ -48,8 +57,9 @@ interface Voice {
 
 /** A sound in memory: an effect, or speech. */
 class Clip implements Voice {
-  readonly sides: Sides
+  /** The time in the context at which it ends, or 0 when it has not begun. */
   ends = 0
+  private readonly sides: Sides
   private readonly context: BaseAudioContext
   private readonly loop: boolean
   private readonly muffle: number
@@ -62,16 +72,23 @@ class Clip implements Voice {
   private place: number
   private paused = false
   private stopped = false
-  private readonly earliest: number
+  /** What the same handle still plays. This one comes behind it, and both are one for the engine. */
+  private after: Clip | null
 
-  constructor(context: BaseAudioContext, sides: Sides, options: { rate?: number; place?: number; muffle?: number; earliest?: number; loop?: boolean }) {
+  constructor(context: BaseAudioContext, sides: Sides, options: { rate?: number; place?: number; muffle?: number; after?: Clip | null; loop?: boolean }) {
     this.context = context
     this.sides = sides
     this.rate = options.rate ?? 1
     this.place = options.place ?? 0
     this.muffle = options.muffle ?? 0
-    this.earliest = options.earliest ?? 0
+    this.after = options.after ?? null
+    this.after?.forget()
     this.loop = options.loop ?? false
+  }
+
+  /** Else each sound of a loop would keep all those before it. */
+  private forget(): void {
+    if (this.after && this.after.ends <= this.context.currentTime) this.after = null
   }
 
   setBuffer(buffer: AudioBuffer): void {
@@ -92,9 +109,15 @@ class Clip implements Voice {
     this.source = new AudioBufferSourceNode(context, { buffer, loop, playbackRate: this.rate })
     if (muffle > 0 && muffle < context.sampleRate / 2) this.source.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: muffle })).connect(this.sides.input)
     else this.source.connect(this.sides.input)
-    const start = Math.max(this.earliest, context.currentTime)
+    if (this.place > 0) this.sides.unmute() // In the middle of a wave
+    const start = Math.max(this.after?.ends ?? 0, context.currentTime)
     this.source.start(start, this.place)
     this.ends = loop ? Infinity : start + (buffer.duration - this.place) / this.rate
+  }
+
+  setVolumes(left: number, right: number): void {
+    this.sides.set(left, right)
+    this.after?.setVolumes(left, right)
   }
 
   setRate(rate: number): void {
@@ -114,23 +137,30 @@ class Clip implements Voice {
     if (pause && this.source) {
       const left = (this.ends - this.context.currentTime) * this.rate
       this.place = this.loop ? 0 : Math.max(0, this.buffer!.duration - left)
-      this.source.stop()
+      this.fall()
       this.source = null
     }
-    if (!pause) this.begin()
+    if (!pause) {
+      this.sides.unmute()
+      this.begin()
+    }
   }
 
   stop(): void {
     this.stopped = true
-    this.sides.set(0, 0)
-    this.source?.stop(this.context.currentTime + 6 * GLIDE)
+    this.fall()
+    this.after?.stop()
+  }
+
+  private fall(): void {
+    this.sides.mute()
+    this.source?.stop(this.context.currentTime + SILENT)
   }
 }
 
 /** An MP3. The browser reads it from the player's file as it goes. */
 class Track implements Voice {
-  readonly sides: Sides
-  readonly ends = 0
+  private readonly sides: Sides
   private readonly context: AudioContext
   private readonly element: HTMLAudioElement
   private paused = false
@@ -148,17 +178,30 @@ class Track implements Voice {
     // It is refused when the voice is stopped meanwhile.
     this.element.play().catch(() => {})
   }
+  setVolumes(left: number, right: number): void { this.sides.set(left, right) }
   setRate(): void {}
   pause(pause: boolean): void {
+    if (this.paused === pause) return
     this.paused = pause
-    if (pause) this.element.pause()
-    else this.begin()
+    if (pause) {
+      this.sides.mute()
+      setTimeout(() => {
+        if (this.paused) this.element.pause()
+      }, SILENT * 1000)
+    } else {
+      this.sides.unmute()
+      this.begin()
+    }
   }
   stop(): void {
-    this.element.pause()
-    URL.revokeObjectURL(this.element.src)
-    this.element.removeAttribute('src')
-    this.element.load()
+    this.sides.mute()
+    this.paused = true
+    setTimeout(() => {
+      this.element.pause()
+      URL.revokeObjectURL(this.element.src)
+      this.element.removeAttribute('src')
+      this.element.load()
+    }, SILENT * 1000)
   }
 }
 
@@ -189,7 +232,7 @@ export class MilesPage {
     for (const order of orders) this.obey(order)
     for (let i = 0; i < changes.length; i += 4) {
       const voice = this.voices.get(changes[i]!)
-      voice?.sides.set(changes[i + 1]!, changes[i + 2]!)
+      voice?.setVolumes(changes[i + 1]!, changes[i + 2]!)
       voice?.setRate(changes[i + 3]!)
     }
   }
@@ -210,8 +253,9 @@ export class MilesPage {
       case 'play': {
         const buffer = sounds.get(order.sound)
         if (!buffer) break
-        const earliest = order.after ? voices.get(order.handle)?.ends : 0
-        const clip = new Clip(context, new Sides(context, output, order.left, order.right), { rate: order.rate / buffer.sampleRate, place: order.from / buffer.sampleRate, muffle: order.muffle, earliest })
+        const before = voices.get(order.handle)
+        const after = order.after && before instanceof Clip ? before : null
+        const clip = new Clip(context, new Sides(context, output, order.left, order.right), { rate: order.rate / buffer.sampleRate, place: order.from / buffer.sampleRate, muffle: order.muffle, after })
         voices.set(order.handle, clip)
         clip.setBuffer(buffer)
         break

@@ -210,7 +210,11 @@ function frame(): void {
   }
 }
 
+let hasFocus = false
+/** Windows tells of each change once. */
 function focus(isActive: boolean): void {
+  if (isActive === hasFocus) return
+  hasFocus = isActive
   const time = Clock.timeGetTime()
   PostMessage(WM_ACTIVATEAPP, isActive ? 1 : 0, 0, time)
   PostMessage(WM_ACTIVATE, isActive ? WA_ACTIVE : WA_INACTIVE, 0, time)
@@ -253,5 +257,15 @@ link.on<{ width: number; height: number }>('size', size => {
   if (chosenResolution(XferDisk.files, RTS.GENERALS) === null) wanted = size
 })
 link.on<boolean>('hidden', isHidden => {
+  if (isHidden && engine) {
+    // No tick comes while nobody sees the page. As in the C++, the engine learns that it is put away and runs once more before it waits, and so the sound falls silent.
+    focus(false)
+    try {
+      engine.serviceWindowsOS()
+      engine.update()
+    } catch (error) {
+      failed(error)
+    }
+  }
   WinMainFile.IsIconic = isHidden
 })

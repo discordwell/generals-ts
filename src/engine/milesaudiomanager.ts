@@ -1433,7 +1433,7 @@ export class MilesAudioManager extends AudioManager {
       // Prep any sort of filtering, etc, here
       mss.AIL_register_3D_EOS_callback(sample3D, set3DSampleCompleted)
 
-      // Set the position values of the sample here. Miles wants the greater distance first: so a sound has its full volume as far as it is heard at all.
+      // Set the position values of the sample here. Miles wants the greater distance first, but takes them the other way round too.
       const info = event.getAudioEventInfo()!
       if (info.m_type & SoundType.ST_GLOBAL) {
         mss.AIL_set_3D_sample_distances(sample3D, G.TheAudio!.getAudioSettings()!.m_globalMinRange, G.TheAudio!.getAudioSettings()!.m_globalMaxRange)

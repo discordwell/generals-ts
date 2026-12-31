@@ -24,8 +24,14 @@ const DEFAULT_RATE = 11025
 const SERVE = 20
 /** A sound has ended for the engine so long before its end, in milliseconds. What its callback starts on the same handle then follows without a gap, and the end is still heard. */
 const AHEAD = 80
+/** When frames take long the timer comes late, and an effect has to end for the engine earlier, but never more than this. */
+const MOST_AHEAD = 400
 /** A change of the volume below this is not told. */
 const CHANGE = 1 / 1024
+/** Volumes are linear in loudness since Miles 6.5: a half is 10 decibels down. */
+const LOUDNESS = 10 / 6
+/** 3 decibels less for what is behind the listener */
+const BEHIND = Math.SQRT1_2
 
 const DONE = 0
 const PLAYING = 1
@@ -63,13 +69,15 @@ abstract class Voice {
   /** Computes left and right. */
   abstract mix(listener: Listener): void
 
-  /** `pan` goes from 0, left, to 1, right. In the middle both sides have the whole volume. */
-  protected setSides(volume: number, pan: number): void {
-    this.left = volume * Math.min(1, 2 * (1 - pan))
-    this.right = volume * Math.min(1, 2 * pan)
+  /** `pan` goes from 0, left, to 1, right. Both sides together have the same power everywhere, so in the middle each is 3 decibels down. `scale` is one of the amplitude. */
+  protected setSides(volume: number, pan: number, scale = 1): void {
+    const amplitude = volume ** LOUDNESS * scale
+    this.left = amplitude * Math.cos((pan * Math.PI) / 2)
+    this.right = amplitude * Math.sin((pan * Math.PI) / 2)
   }
 
-  position(now: number): number { return this.status === PLAYING ? this.place + now - this.since : this.place }
+  /** What follows another sound begins in the future. */
+  position(now: number): number { return this.status === PLAYING ? this.place + Math.max(0, now - this.since) : this.place }
 }
 
 class Sample extends Voice {
@@ -88,15 +96,16 @@ class Sample3D extends Sample {
   max_dist = 0
   min_dist = 0
 
-  /** Miles' provider for two loudspeakers: beyond min_dist the volume falls as the distance grows, and the side comes from the direction. */
+  /** Miles' provider for two loudspeakers: up to min_dist the volume is whole, then it falls as the distance grows, and from max_dist on there is silence. The side comes from the direction. */
   override mix(listener: Listener): void {
     const x = this.at.x - listener.at.x
     const y = this.at.y - listener.at.y
     const z = this.at.z - listener.at.z
     const distance = Math.hypot(x, y, z)
-    const { right } = listener
-    const volume = distance <= this.min_dist ? this.volume : this.max_dist > this.min_dist && distance >= this.max_dist ? 0 : (this.volume * this.min_dist) / distance
-    this.setSides(volume, distance === 0 ? 0.5 : 0.5 + (x * right.x + y * right.y + z * right.z) / distance / 2)
+    const { face, right } = listener
+    let scale = distance <= this.min_dist ? 1 : distance >= this.max_dist ? 0 : this.min_dist / distance
+    if (x * face.x + y * face.y + z * face.z < 0) scale *= BEHIND
+    this.setSides(this.volume, distance === 0 ? 0.5 : 0.5 + (x * right.x + y * right.y + z * right.z) / distance / 2, scale)
   }
 
   override muffle(): number { return this.occlusion === 0 ? 0 : ((1 - this.occlusion) * this.sound!.wav.rate) / 2 }
@@ -120,6 +129,7 @@ class Stream extends Voice {
 
 interface Listener {
   readonly at: { x: number; y: number; z: number }
+  readonly face: { x: number; y: number; z: number }
   readonly right: { x: number; y: number; z: number }
 }
 
@@ -130,7 +140,7 @@ export class Miles implements MilesSoundSystem {
   private readonly voices = new Map<number, Voice>()
   private readonly sounds = new WeakMap<Uint8Array, Sound>()
   private readonly gone = new FinalizationRegistry<Sound>(sound => this.forget(sound))
-  private readonly listener: Listener = { at: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 } }
+  private readonly listener: Listener = { at: { x: 0, y: 0, z: 0 }, face: { x: 0, y: 0, z: 1 }, right: { x: 1, y: 0, z: 0 } }
   private listenerHandle = 0
   private lastHandle = DIGITAL_DRIVER
   private lastSound = 0
@@ -138,6 +148,9 @@ export class Miles implements MilesSoundSystem {
   private transfer: Transferable[] = []
   private readonly changes: number[] = []
   private waiting = false
+  /** When the timer came last, and how long it was kept from coming of late */
+  private served = 0
+  private busy = 0
   private files: { open: AIL_file_open_callback; close: AIL_file_close_callback; seek: AIL_file_seek_callback; read: AIL_file_read_callback } | null = null
 
   constructor(send: (orders: Orders, transfer: Transferable[]) => void, now: () => number, pieceOf: (file: File) => Blob) {
@@ -149,10 +162,13 @@ export class Miles implements MilesSoundSystem {
   /** Ends what has ended, in the order of the handles. */
   serve(ahead = AHEAD): void {
     const now = this.now()
+    this.busy = Math.max(now - this.served, this.busy * 0.998)
+    this.served = now
+    const aheadOfEffects = ahead && Math.max(ahead, Math.min(2 * this.busy, MOST_AHEAD))
     for (const voice of this.voices.values()) {
       if (voice.status !== PLAYING) continue
       const ends = voice.since + voice.length() - voice.place
-      if (ends - now > ahead) continue
+      if (ends - now > (voice instanceof Stream ? ahead : aheadOfEffects)) continue
       voice.status = DONE
       voice.place = 0
       voice.ends = ends
@@ -501,7 +517,10 @@ export class Miles implements MilesSoundSystem {
   AIL_set_3D_orientation(obj: number, X_face: number, Y_face: number, Z_face: number, X_up: number, Y_up: number, Z_up: number): void {
     if (obj !== this.listenerHandle) return
     // Miles' space is left-handed: right is up times face.
-    const { right } = this.listener
+    const { face, right } = this.listener
+    face.x = X_face
+    face.y = Y_face
+    face.z = Z_face
     right.x = Y_up * Z_face - Z_up * Y_face
     right.y = Z_up * X_face - X_up * Z_face
     right.z = X_up * Y_face - Y_up * X_face
@@ -539,8 +558,9 @@ export class Miles implements MilesSoundSystem {
   AIL_set_3D_sample_distances(sample: number, max_dist: number, min_dist: number): void {
     const voice = this.sample3D(sample)
     if (!voice) return
-    voice.max_dist = max_dist
-    voice.min_dist = min_dist
+    // Miles puts them right when they come the wrong way round, as MilesAudioManager gives them.
+    voice.max_dist = Math.max(max_dist, min_dist)
+    voice.min_dist = Math.min(max_dist, min_dist)
   }
   AIL_register_3D_EOS_callback(sample: number, EOS: ((sample: number) => void) | null): void { this.AIL_register_EOS_callback(sample, EOS) }
 }
