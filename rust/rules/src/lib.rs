@@ -128,3 +128,5 @@ pub fn parseAudioEventRTS(ini: &mut INI, name: &mut AsciiString) -> Result<()> {
 pub fn signed(parse: fn(&mut INI) -> Result<u32>) -> impl Fn(&mut INI) -> Result<i32> {
     move |ini| parse(ini).map(|n| n as i32)
 }
+/// x
+pub fn zz() {}

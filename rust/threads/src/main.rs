@@ -8,8 +8,9 @@ fn main() {
     let word = |at: usize, usual: usize| std::env::args().nth(at).and_then(|word| word.parse().ok()).unwrap_or(usual);
     let (count, steps) = (word(1, 2000), word(2, 50));
     let threads = Threads::from_environment();
-    let mut x: Vec<f32> = (0..count).map(|body| (body * 7919 % 4001) as f32 * 0.25).collect();
-    let mut y: Vec<f32> = (0..count).map(|body| (body * 104729 % 4001) as f32 * 0.25).collect();
+    let place = |body: usize, factor: u32| (body as u32 + 1).wrapping_mul(factor) as f32 / u32::MAX as f32 * 1000.0;
+    let mut x: Vec<f32> = (0..count).map(|body| place(body, 0x9e37_79b1)).collect();
+    let mut y: Vec<f32> = (0..count).map(|body| place(body, 0x85eb_ca77)).collect();
     let (mut dx, mut dy) = (vec![0.0_f32; count], vec![0.0_f32; count]);
     let mut outside = Gathered::default();
     let mut sum = 0_u32;
@@ -29,7 +30,8 @@ fn main() {
         });
         threads.gather(&mut outside, count, 256, |rows, outside| outside.extend(rows.filter(|&row| x[row] > 500.0)));
         for &row in outside.iter() {
-            sum = sum.rotate_left(5) ^ x[row].to_bits() ^ y[row].to_bits();
+            sum = (sum ^ x[row].to_bits()).wrapping_mul(0x0100_0193);
+            sum = (sum ^ y[row].to_bits()).wrapping_mul(0x0100_0193);
         }
         times.push(start.elapsed().as_secs_f64() * 1e3);
     }

@@ -9,7 +9,6 @@
 // BROWSER=firefox  or webkit. Without it Chromium
 // ALONE=no         the page is handed out as by a server that knows nothing of shared memory: the program for several threads then runs on one
 
-import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -45,6 +44,7 @@ export async function inNode(file: string, words: string[], threads: number): Pr
 }
 
 export async function inPage(file: string, words: string[], threads: number, name: 'chromium' | 'firefox' | 'webkit', isAlone: boolean): Promise<number> {
+  const { build } = await import('esbuild')
   const { outputFiles } = await build({
     entryPoints: { worker: join(root, 'tools/rust/page-worker.ts'), thread: join(root, 'tools/rust/page-thread.ts') }, outdir: root, bundle: true, format: 'esm', target: 'es2023', write: false, logLevel: 'warning',
   })

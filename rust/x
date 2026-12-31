@@ -41,9 +41,10 @@ export CARGO_TARGET_DIR=$slot/target ENGINE_ROOT=$slot/rust ENGINE_TARGET=$slot/
   flock 8
   ENGINE_RUSTC=$(rustc -vV) # The first time rustup gets it.
   tool=$home/cache-$(cat tools/cache.rs - <<< "$ENGINE_RUSTC" | git hash-object --stdin | cut -c1-16)
-  # Once a day what nobody has used for two days goes, and the folder of a branch in which nobody has built for so long.
-  if [ -z "$(find "$home/cleaned" -mtime -1 2> /dev/null)" ]; then
+  # Once an hour what nobody has used for two days goes, the oldest of what is more than 8 GB, and the folder of a branch in which nobody has built for so long.
+  if [ -z "$(find "$home/cleaned" -mmin -60 2> /dev/null)" ]; then
     find "$home/store" -type f -mtime +1 -delete 2> /dev/null || true
+    find "$home/store" -type f -printf '%T@ %s %p\n' 2> /dev/null | sort -rn | awk '(sum += $2) > 8e9 { sub(/^[^ ]* [^ ]* /, ""); print }' | tr '\n' '\0' | xargs -0 rm -f || true
     find "$home" -maxdepth 1 -name '*.lock' ! -name tool.lock -mtime +1 | while read -r old; do rm -rf "${old%.lock}" "$old"; done
     touch "$home/cleaned"
   fi
