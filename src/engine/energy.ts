@@ -16,31 +16,138 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/Energy.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: Energy.h, Energy.cpp.
 
-import { Object, Player, Snapshot, Xfer, untranslated } from './all.ts'
+import { G, type Object, type Player, Snapshot, type Xfer, XferMode, ref, refTo } from './all.ts'
 
+const fround = Math.fround
+
+/** What a player's buildings give and take of power, in kilowatts. */
 export class Energy extends Snapshot {
-  m_energyProduction: number = 0
-  m_energyConsumption: number = 0
-  m_powerSabotagedTillFrame: number = 0
+  m_energyProduction = 0
+  m_energyConsumption = 0
+  /** If power is sabotaged, the frame will be greater than now. */
+  m_powerSabotagedTillFrame = 0
   m_owner: Player | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  init(owner: Player | null): void { return untranslated('Energy::init') }
-  getProduction(): number { return untranslated('Energy::getProduction') }
-  getConsumption(): number { return untranslated('Energy::getConsumption') }
-  hasSufficientPower(): boolean { return untranslated('Energy::hasSufficientPower') }
-  adjustPower(powerDelta: number, adding: boolean): void { return untranslated('Energy::adjustPower') }
-  objectEnteringInfluence(obj: Object | null): void { return untranslated('Energy::objectEnteringInfluence') }
-  objectLeavingInfluence(obj: Object | null): void { return untranslated('Energy::objectLeavingInfluence') }
-  addPowerBonus(obj: Object | null): void { return untranslated('Energy::addPowerBonus') }
-  removePowerBonus(obj: Object | null): void { return untranslated('Energy::removePowerBonus') }
-  setPowerSabotagedTillFrame(frame: number): void { return untranslated('Energy::setPowerSabotagedTillFrame') }
-  getPowerSabotagedTillFrame(): number { return untranslated('Energy::getPowerSabotagedTillFrame') }
-  getEnergySupplyRatio(): number { return untranslated('Energy::getEnergySupplyRatio') }
-  override crc(xfer: Xfer | null): void { return untranslated('Energy::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('Energy::xfer') }
-  override loadPostProcess(): void { return untranslated('Energy::loadPostProcess') }
-  addProduction(amt: number): void { return untranslated('Energy::addProduction') }
-  addConsumption(amt: number): void { return untranslated('Energy::addConsumption') }
+
+  /** Leaves m_powerSabotagedTillFrame alone, as Electronic Arts does: a sabotage at the end of one game goes on in the next. The reference sets it to 0. */
+  init(owner: Player | null): void {
+    this.m_energyProduction = 0
+    this.m_energyConsumption = 0
+    this.m_owner = owner
+  }
+
+  getProduction(): number {
+    // Power sabotaged, therefore no power.
+    if (G.TheGameLogic!.getFrame() < this.m_powerSabotagedTillFrame) return 0
+    return this.m_energyProduction
+  }
+
+  getConsumption(): number {
+    return this.m_energyConsumption
+  }
+
+  hasSufficientPower(): boolean {
+    if (G.TheGameLogic!.getFrame() < this.m_powerSabotagedTillFrame) return false
+    return this.m_energyProduction >= this.m_energyConsumption
+  }
+
+  /** If adding is false, we're supposed to be removing this. */
+  adjustPower(powerDelta: number, adding: boolean): void {
+    if (powerDelta === 0) return
+
+    if (powerDelta > 0) {
+      if (adding) this.addProduction(powerDelta)
+      else this.addProduction(-powerDelta)
+    } else {
+      // Negative power is positive consumption.
+      if (adding) this.addConsumption(-powerDelta)
+      else this.addConsumption(powerDelta)
+    }
+  }
+
+  objectEnteringInfluence(obj: Object | null): void {
+    if (obj === null) return
+
+    const energy = obj.getTemplate()!.getEnergyProduction()
+
+    if (energy < 0) this.addConsumption(-energy)
+    else if (energy > 0) this.addProduction(energy)
+  }
+
+  objectLeavingInfluence(obj: Object | null): void {
+    if (obj === null) return
+
+    const energy = obj.getTemplate()!.getEnergyProduction()
+
+    if (energy < 0) this.addConsumption(energy)
+    else if (energy > 0) this.addProduction(-energy)
+  }
+
+  addPowerBonus(obj: Object | null): void {
+    if (obj === null) return
+    this.addProduction(obj.getTemplate()!.getEnergyBonus())
+  }
+
+  removePowerBonus(obj: Object | null): void {
+    if (obj === null) return
+    this.addProduction(-obj.getTemplate()!.getEnergyBonus())
+  }
+
+  setPowerSabotagedTillFrame(frame: number): void {
+    this.m_powerSabotagedTillFrame = frame
+  }
+  getPowerSabotagedTillFrame(): number {
+    return this.m_powerSabotagedTillFrame
+  }
+
+  /** How much of the energy needed is produced. Without consumption it is the production itself. */
+  getEnergySupplyRatio(): number {
+    // Power sabotaged, therefore no power, no ratio.
+    if (G.TheGameLogic!.getFrame() < this.m_powerSabotagedTillFrame) return 0
+
+    if (this.m_energyConsumption === 0) return fround(this.m_energyProduction)
+
+    return fround(fround(this.m_energyProduction) / fround(this.m_energyConsumption))
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 3
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // From version 2 on the buildings give their energy anew when they are loaded.
+    if (version.value < 2) xfer.xferInt(refTo(this, 'm_energyProduction'))
+    if (version.value < 2) xfer.xferInt(refTo(this, 'm_energyConsumption'))
+
+    // owning player index
+    const owningPlayerIndex = ref(0)
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) owningPlayerIndex.value = this.m_owner!.getPlayerIndex()
+    xfer.xferInt(owningPlayerIndex)
+    this.m_owner = G.ThePlayerList!.getNthPlayer(owningPlayerIndex.value)
+
+    if (version.value >= 3) xfer.xferUnsignedInt(refTo(this, 'm_powerSabotagedTillFrame'))
+  }
+
+  override loadPostProcess(): void {}
+
+  addProduction(amt: number): void {
+    this.m_energyProduction = (this.m_energyProduction + amt) | 0
+
+    if (this.m_owner === null) return
+
+    // A repeated Brownout signal does nothing bad, and we need to handle more than just edge cases.
+    // Like low power, now even more low power, refresh disable.
+    this.m_owner.onPowerBrownOutChange(!this.hasSufficientPower())
+  }
+
+  addConsumption(amt: number): void {
+    this.m_energyConsumption = (this.m_energyConsumption + amt) | 0
+
+    if (this.m_owner === null) return
+
+    this.m_owner.onPowerBrownOutChange(!this.hasSufficientPower())
+  }
 }

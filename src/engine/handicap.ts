@@ -16,15 +16,50 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/Handicap.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: Handicap.h, Handicap.cpp.
 
-import { Dict, Handicap_HandicapType, Handicap_ThingType, ThingTemplate, untranslated } from './all.ts'
+import { type Dict, G, Handicap_HandicapType, Handicap_ThingType, Handicap_htNames, Handicap_ttNames, KindOfType, type ThingTemplate, ref } from './all.ts'
 
+/** Factors for the cost and the time of building, by the kind of the thing. */
 export class Handicap {
-  m_handicaps: ((number)[])[] = Array.from({ length: 2 }, () => Array.from({ length: 2 }, () => 0))
-  constructor() {  }
-  init(): void { return untranslated('Handicap::init') }
-  readFromDict(d: Dict | null): void { return untranslated('Handicap::readFromDict') }
-  getHandicap(t: Handicap_HandicapType, tmpl: ThingTemplate | null): number { return untranslated('Handicap::getHandicap') }
-  static getBestThingType(tmpl: ThingTemplate | null): Handicap_ThingType { return untranslated('Handicap::getBestThingType') }
+  m_handicaps: number[][] = Array.from({ length: Handicap_HandicapType.HANDICAP_TYPE_COUNT }, () => Array.from({ length: Handicap_ThingType.THING_TYPE_COUNT }, () => 0))
+
+  constructor() {
+    this.init()
+  }
+
+  /** operator= */
+  set(that: Handicap): this {
+    that.m_handicaps.forEach((row, t) => row.forEach((x, tt) => (this.m_handicaps[t]![tt] = x)))
+    return this
+  }
+
+  init(): void {
+    for (let i = 0; i < Handicap_HandicapType.HANDICAP_TYPE_COUNT; ++i) {
+      for (let j = 0; j < Handicap_ThingType.THING_TYPE_COUNT; ++j) this.m_handicaps[i]![j] = 1
+    }
+  }
+
+  /** Does not call init(): only what the Dict has is set. */
+  readFromDict(d: Dict): void {
+    const exists = ref(false)
+    for (let i = 0; i < Handicap_HandicapType.HANDICAP_TYPE_COUNT; ++i) {
+      for (let j = 0; j < Handicap_ThingType.THING_TYPE_COUNT; ++j) {
+        const k = G.TheNameKeyGenerator!.nameToKey(`HANDICAP_${Handicap_htNames[i]}_${Handicap_ttNames[j]}`)
+        const r = d.getReal(k, exists)
+        if (exists.value) this.m_handicaps[i]![j] = r
+      }
+    }
+  }
+
+  getHandicap(ht: Handicap_HandicapType, tmpl: ThingTemplate): number {
+    const tt = Handicap.getBestThingType(tmpl)
+    return this.m_handicaps[ht]![tt]!
+  }
+
+  static getBestThingType(tmpl: ThingTemplate): Handicap_ThingType {
+    if (tmpl.isKindOf(KindOfType.KINDOF_STRUCTURE)) return Handicap_ThingType.BUILDINGS
+
+    return Handicap_ThingType.GENERIC
+  }
 }

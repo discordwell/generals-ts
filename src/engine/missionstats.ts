@@ -16,18 +16,42 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/MissionStats.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: MissionStats.h, MissionStats.cpp.
 
-import { Snapshot, Xfer, untranslated } from './all.ts'
+import { MAX_PLAYER_COUNT, Snapshot, type Xfer, ref, refTo } from './all.ts'
 
 export class MissionStats extends Snapshot {
-  m_unitsKilled: (number)[] = Array.from({ length: 16 }, () => 0)
-  m_unitsLost: number = 0
-  m_buildingsKilled: (number)[] = Array.from({ length: 16 }, () => 0)
-  m_buildingsLost: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  init(): void { return untranslated('MissionStats::init') }
-  override crc(xfer: Xfer | null): void { return untranslated('MissionStats::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('MissionStats::xfer') }
-  override loadPostProcess(): void { return untranslated('MissionStats::loadPostProcess') }
+  readonly m_unitsKilled = new Int32Array(MAX_PLAYER_COUNT)
+  m_unitsLost = 0
+  readonly m_buildingsKilled = new Int32Array(MAX_PLAYER_COUNT)
+  m_buildingsLost = 0
+
+  constructor() {
+    super()
+    this.init()
+  }
+
+  init(): void {
+    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+      this.m_unitsKilled[i] = 0
+      this.m_buildingsKilled[i] = 0
+    }
+    this.m_unitsLost = 0
+    this.m_buildingsLost = 0
+  }
+
+  override crc(_xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    xfer.xferUser(this.m_unitsKilled, 4 * MAX_PLAYER_COUNT)
+    xfer.xferInt(refTo(this, 'm_unitsLost'))
+    xfer.xferUser(this.m_buildingsKilled, 4 * MAX_PLAYER_COUNT)
+    xfer.xferInt(refTo(this, 'm_buildingsLost'))
+  }
+
+  override loadPostProcess(): void {}
 }
