@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: CrateCollide.cpp and CrateCollide.h.
 
 import {
-  AudioEventRTS, CollideModule, CollideModuleData, type Coord3D, CrateCollide_SabotageVictimType, FXList, type FieldParse, G, INI, KindOfMaskType, KindOfType, type ModuleData, type MultiIniFieldParse,
+  AudioEventRTS, CollideModule, CollideModuleData, type Coord3D, CrateCollide_SabotageVictimType, FXList, type FieldParse, G, INI, KindOfMaskType, KindOfType, ModuleData, type MultiIniFieldParse,
   type Object, PlayerType, ScienceType, type Thing, WorldAnimationOptions, type Xfer, ref,
 } from './all.ts'
 
@@ -62,7 +62,7 @@ export class CrateCollideModuleData extends CollideModuleData {
   m_executeAnimationFades = true
 
   static override buildFieldParse(p: MultiIniFieldParse): void {
-    CollideModuleData.buildFieldParse(p)
+    ModuleData.buildFieldParse(p)
     p.add(dataFieldParse)
   }
 }
