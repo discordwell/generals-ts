@@ -115,6 +115,7 @@ export class ProcessAnimateWindowSlideFromRight extends ProcessAnimateWindow {
     const vel = s_vel.set(animWin.getVel())
     curPos.x = (curPos.x + toInt(vel.x)) | 0
     if (curPos.x < endPos.x) {
+      // The original does not move the window there: it can stop short of its place. The reference does.
       curPos.x = endPos.x
       animWin.setFinished(true)
       return true
@@ -216,6 +217,7 @@ export class ProcessAnimateWindowSlideFromLeft extends ProcessAnimateWindow {
     const vel = s_vel.set(animWin.getVel())
     curPos.x = (curPos.x + toInt(vel.x)) | 0
     if (curPos.x > endPos.x) {
+      // The original does not move the window there: it can stop short of its place. The reference does.
       curPos.x = endPos.x
       animWin.setFinished(true)
       return true
@@ -817,6 +819,7 @@ export class ProcessAnimateWindowSlideFromRightFast extends ProcessAnimateWindow
     const vel = s_vel.set(animWin.getVel())
     curPos.x = (curPos.x + toInt(vel.x)) | 0
     if (curPos.x < endPos.x) {
+      // The original does not move the window there: it can stop short of its place. The reference does.
       curPos.x = endPos.x
       animWin.setFinished(true)
       return true
