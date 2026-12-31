@@ -56,6 +56,8 @@ export class Game {
   held: Held | null = null
   /** The clock's speed in percent. */
   speed: number = 100
+  /** The clock would go quicker now but for the machine of somebody who counts. */
+  private isHeldUp = false
   /** The slots whose machines are so slow that the others feel it. */
   slow: readonly number[] = []
   closed: number = 0
@@ -151,8 +153,9 @@ export class Game {
     if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && seat.loaded < 100
     else if (seat.isLetGo) {
       player.isWaitedFor = false
-      // Not while the clock is still slow because of him: any machine keeps up with that.
-      if (connection && seat.loaded === 100 && behind <= NEAR && now - player.letGoAt > LET_GO && this.speed === 100) {
+      // Whoever was too slow is not back while the clock is still slow because of him: any machine keeps up with that. When others hold it up it does not get quicker.
+      const isSettled = this.speed === 100 || this.isHeldUp || player.letGoAt === -Infinity
+      if (connection && seat.loaded === 100 && behind <= NEAR && now - player.letGoAt > LET_GO && isSettled) {
         seat.isLetGo = false
         this.add({ slot: seat.place, change: 'back' })
         this.isChanged = true
@@ -250,7 +253,7 @@ export class Game {
     this.held = held
     const isFree = this.players.every(player => player.behind === 0 || !player.connection || player.seat.isLetGo)
     let speed = Math.min(100, this.speed + (isFree ? RECOVERS_FREELY : RECOVERS) / FRAMES_PER_SECOND)
-    const slow: number[] = []
+    const slow: number[] = [], free = speed
     for (const player of this.players) {
       if (!player.connection || player.seat.isLetGo || player.behind <= SLOW) continue
       const rate = player.rate * 100 / FRAMES_PER_SECOND
@@ -258,6 +261,7 @@ export class Game {
       speed = Math.min(speed, rate - Math.min(CATCHES_UP, player.behind - SLOW))
     }
     this.speed = Math.max(SLOWEST, speed)
+    this.isHeldUp = speed < free
     // As long as the clock is slow it is slow for those who have made it so.
     if (this.speed < FELT) for (const player of this.players) if (this.isSlow(player) && !player.seat.isLetGo && !slow.includes(player.seat.place)) slow.push(player.seat.place)
     slow.sort((a, b) => a - b)

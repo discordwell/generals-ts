@@ -315,6 +315,21 @@ test('when the time of somebody who is gone is up a computer plays for him, in t
   assert.deepEqual(table.robots.map(changesOf), Array(3).fill(['1 computer', '1 back']))
 })
 
+test('whoever was gone or too slow is back also when the clock never goes at full speed, since the machine of another one holds it up', () => {
+  for (const isSlow of [false, true]) {
+    const table = new Table(4)
+    table.robots[3]!['machine'].frame = 38
+    if (isSlow) table.robots[1]!['machine'].frame = 80
+    table.start()
+    if (isSlow) table.wait(100)
+    else away(table, 1, 40)
+    assert.deepEqual(changesOf(table.robots[0]!), ['1 computer'])
+    table.robots[1]!['machine'].frame = 3
+    table.wait(40)
+    assert.deepEqual(changesOf(table.robots[0]!), ['1 computer', '1 back'])
+  }
+})
+
 test('whoever has used up his time in the whole game is no longer waited for', () => {
   const table = new Table(2)
   table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 30, inAll: 60, then: 'computer' } })

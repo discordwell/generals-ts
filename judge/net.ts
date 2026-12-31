@@ -174,7 +174,11 @@ function wrongWaits(robots: Robot[], gone: Set<number>, { players, wait = usualW
       if (!/^((computer|stands) back ?)*((computer|stands)|((stands )?(left|lost|allies))|computer left)?$/.test(row)) return `${slot}: ${row}`
     }
   }
-  const isOut = (index: number): boolean => robots[index]!.changes.some(({ slot, change }) => slot === index && change !== 'computer' && change !== 'stands' && change !== 'back')
+  const lastOf = (index: number): string => robots[index]!.changes.findLast(({ slot }) => slot === robots[index]!.client.slot)?.change ?? ''
+  const isOut = (index: number): boolean => /left|lost|allies/.test(lastOf(index))
+  // The last minute is quiet, so whoever has a quick machine is back.
+  const missing = players.findIndex(({ machine, isWatching }, index) => !isWatching && !gone.has(index) && machine!.frame! < 12 && /computer|stands/.test(lastOf(index)))
+  if (missing >= 0 && robots[missing]!.client.room!.phase === 'playing') return `${missing} is not back`
   const index = players.findIndex(({ line, reloads, isWatching }, index) => !line.breaks?.length && !reloads && !isWatching && !gone.has(index) && !isOut(index))
   let since = Infinity, longest = 0, all = 0
   for (const event of robots[index]?.events ?? []) {
