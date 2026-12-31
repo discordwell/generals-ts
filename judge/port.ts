@@ -10,6 +10,7 @@
  * With --save 100,500 --to <folder> the game is saved at the end of these frames, as <folder>/100.sav and so on. --record <file.rep> keeps what the port has recorded. --client adds to the dump what the client puts into a saved game,
  * --client-draws how many random numbers it has drawn.
  * --orders <file> gives the player of a mission the orders that judge/orders.ts --mission has written.
+ * --scripts 15:40 runs every script of the map, one in 15 frames, beginning with the 40th: judge/scripts.ts.
  * --view gives the game a camera, which its scripts move: judge/view.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -19,11 +20,12 @@ import { G, GameLogicRandomValue, HeadlessGameEngine, mountFolder, playGenerals,
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { Speed } from './speed.ts'
+import { runScript, scriptsRun } from './scripts.ts'
 import { giveOrders, start as begin } from './start.ts'
 import { giveView, updateView, viewState } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
-  start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' } } })
+  start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' } } })
 const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
 if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
@@ -80,6 +82,7 @@ try {
     speed?.begin()
     G.TheGameClient!.updateHeadless()
     if (values.view && G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() > 0) updateView()
+    if (values.scripts && G.TheGameLogic!.isInGame()) runScript(values.scripts)
     if (!replay) G.TheMessageStream!.propagateMessages()
     G.TheGameLogic!.UPDATE()
     if (speed) await speed.end()
@@ -93,6 +96,7 @@ try {
   dump?.finish()
   await speed?.finish()
   console.log(`${frames} frames, the logic stands at frame ${G.TheGameLogic?.getFrame()}, after ${seconds()}`)
+  if (scriptsRun()) console.log(scriptsRun())
 }
 if (values.record) {
   G.TheRecorder!.stopRecording()
