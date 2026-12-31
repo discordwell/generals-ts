@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ScriptEngine.cpp and ScriptEngine.h.
 
-import { ActionTemplate, AudioEventRTS, Condition, ConditionTemplate, Condition_ConditionType, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, ENEMY_INNER_PERIMETER, ENEMY_OUTER_PERIMETER, type FieldParse, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, INI, INNER_PERIMETER, type Int, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND, MAX_PLAYER_COUNT, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL, Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Player, PlayerType, PolygonTrigger, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, type Ref, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES, ScriptEngine_MAX_COUNTERS, ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, Sin, Snapshot, SubsystemInterface, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, Xfer, XferMode, blank, ref, refTo, theTypeTable, untranslated } from './all.ts'
+import { ActionTemplate, AudioEventRTS, Condition, ConditionTemplate, Condition_ConditionType, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, ENEMY_INNER_PERIMETER, ENEMY_OUTER_PERIMETER, EmissionVelocityTypeNames, EmissionVolumeTypeNames, type FieldParse, File, File_access, G, GameClientRandomVariable, GameDifficulty, GameLogicRandomValue, GameMessage_Type, INI, INILoadType, INI_MAX_CHARS_PER_LINE, INNER_PERIMETER, type Int, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, MAX_KEYFRAMES, MAX_PLAYER_COUNT, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL, Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, ParticlePriorityNames, ParticleShaderTypeNames, ParticleSystemInfo_EmissionVelocityType, ParticleSystemInfo_EmissionVolumeType, ParticleSystemTemplate, ParticleTypeNames, Player, PlayerType, PolygonTrigger, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, type Ref, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES, ScriptEngine_MAX_COUNTERS, ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface, TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, WindMotionNames, Xfer, XferMode, XferType, asciiBytes, blank, format, ref, refTo, theTypeTable, untranslated } from './all.ts'
 
 import { ParticleSystem } from './all.ts'
 
@@ -45,6 +45,8 @@ export const ScriptEngineFile = {
 
 const MAX_SPIN_COUNT = 20
 const FRAMES_TO_FADE_IN_AT_START = 33
+const FORMAT_STRING = '%.2f'
+const FORMAT_STRING_LEADING_STRING = '%s%.2f'
 const NONE_STRING = '<none>'
 const FRAMES_TO_SHOW_WIN_LOSE_MESSAGE = 120
 
@@ -196,18 +198,68 @@ const TheTemplateFieldParseTable: readonly FieldParse<Template>[] = [
 
 export class SequentialScript extends Snapshot {
   m_teamToExecOn: Team | null = null
-  m_objectID: ObjectID = 0 as ObjectID
+  m_objectID: ObjectID = ObjectID.INVALID_ID
   m_scriptToExecuteSequentially: Script | null = null
-  m_currentInstruction: number = 0
+  m_currentInstruction: number = SequentialScript_START_INSTRUCTION
   m_timesToLoop: number = 0
-  m_framesToWait: number = 0
+  m_framesToWait: number = -1
   m_dontAdvanceInstruction: boolean = false
   m_nextScriptInSequence: SequentialScript | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('SequentialScript::~SequentialScript') }
-  override crc(xfer: Xfer | null): void { return untranslated('SequentialScript::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('SequentialScript::xfer') }
-  override loadPostProcess(): void { return untranslated('SequentialScript::loadPostProcess') }
+  override destroy(): void { super.destroy() }
+  override crc(xfer: Xfer): void {}
+  /**
+   * Version Info:
+   * 1: Initial version
+   */
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // team
+    const teamID = ref(this.m_teamToExecOn ? this.m_teamToExecOn.getID() : TEAM_ID_INVALID)
+    xfer.xferUser_Ref(teamID, XferType.UnsignedInt)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      // tie up pointer
+      this.m_teamToExecOn = G.TheTeamFactory!.findTeamByID(teamID.value)
+
+      // sanity
+      if (teamID.value !== TEAM_ID_INVALID && this.m_teamToExecOn === null) {
+        throw new Error('SC_INVALID_DATA')
+      }
+    }
+
+    // object id
+    xfer.xferObjectID(refTo(this, 'm_objectID'))
+
+    // saving
+    const scriptName = ref('')
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // write script name
+      scriptName.value = this.m_scriptToExecuteSequentially!.getName()
+      xfer.xferAsciiString(scriptName)
+    } else {
+      // read script name
+      xfer.xferAsciiString(scriptName)
+
+      // find script
+      this.m_scriptToExecuteSequentially = G.TheScriptEngine!.findScriptByName(scriptName.value)
+    }
+
+    // current instruction
+    xfer.xferInt(refTo(this, 'm_currentInstruction'))
+
+    // times to loop
+    xfer.xferInt(refTo(this, 'm_timesToLoop'))
+
+    // frames to wait
+    xfer.xferInt(refTo(this, 'm_framesToWait'))
+
+    // dont advance instruction
+    xfer.xferBool(refTo(this, 'm_dontAdvanceInstruction'))
+  }
+  override loadPostProcess(): void {}
 }
 
 /** m_internalName, m_uiName, m_parameters and m_uiStrings, and behind them m_numParameters and m_numUiStrings where the C++ gives other numbers than there are. */
@@ -1033,14 +1085,93 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       this.m_sequentialScripts.push(newSequentialScript)
     }
   }
-  removeSequentialScript(scriptToRemove: SequentialScript | null): void { return untranslated('ScriptEngine::removeSequentialScript') }
-  notifyOfTeamDestruction(teamDestroyed: Team | null): void { return untranslated('ScriptEngine::notifyOfTeamDestruction') }
-  notifyOfObjectCreationOrDestruction(): void { return untranslated('ScriptEngine::notifyOfObjectCreationOrDestruction') }
+  removeSequentialScript(scriptToRemove: SequentialScript | null): void {}
+  notifyOfTeamDestruction(teamDestroyed: Team | null): void {
+    if (!teamDestroyed) {
+      return
+    }
+
+    let it: number
+    for (it = 0; it < this.m_sequentialScripts.length; /* empty */) {
+      const seqScript = this.m_sequentialScripts[it]!
+      if (!seqScript) {
+        // The C++ stays here for ever. No entry is null: cleanupSequentialScript takes it out.
+        continue
+      }
+
+      if (seqScript.m_teamToExecOn === teamDestroyed) {
+        it = this.cleanupSequentialScript(it, true)
+        continue
+      }
+      ++it
+    }
+
+    if (this.m_callingTeam === teamDestroyed) this.m_callingTeam = null
+    if (this.m_conditionTeam === teamDestroyed) this.m_conditionTeam = null
+  }
+  notifyOfObjectCreationOrDestruction(): void {
+    this.m_frameObjectCountChanged = G.TheGameLogic!.getFrame()
+  }
   getFrameObjectCountChanged(): number { return this.m_frameObjectCountChanged }
-  setSequentialTimer(obj: Object | null, frameCount: number): void { return untranslated('ScriptEngine::setSequentialTimer') }
-  setSequentialTimer_Team_Int(team: Team | null, frameCount: number): void { return untranslated('ScriptEngine::setSequentialTimer(Team *, Int)') }
-  removeAllSequentialScripts(obj: Object | null): void { return untranslated('ScriptEngine::removeAllSequentialScripts') }
-  removeAllSequentialScripts_Team(team: Team | null): void { return untranslated('ScriptEngine::removeAllSequentialScripts(Team *)') }
+  setSequentialTimer(obj: Object | null, frameCount: number): void {
+    if (!obj) {
+      return
+    }
+
+    const id = obj.getID()
+    for (let it = 0; it < this.m_sequentialScripts.length; ++it) {
+      const seqScript = this.m_sequentialScripts[it]!
+      if (!seqScript) {
+        continue
+      }
+
+      if (seqScript.m_objectID === id) {
+        // this is it.
+        seqScript.m_framesToWait = frameCount
+        return
+      }
+    }
+  }
+  setSequentialTimer_Team_Int(team: Team | null, frameCount: number): void {
+    if (!team) {
+      return
+    }
+
+    for (let it = 0; it < this.m_sequentialScripts.length; ++it) {
+      const seqScript = this.m_sequentialScripts[it]!
+      if (!seqScript) {
+        continue
+      }
+
+      if (seqScript.m_teamToExecOn === team) {
+        // this is it.
+        seqScript.m_framesToWait = frameCount
+        return
+      }
+    }
+  }
+  removeAllSequentialScripts(obj: Object | null): void {
+    if (!obj) {
+      return
+    }
+
+    const id = obj.getID()
+    let it: number
+    for (it = 0; it < this.m_sequentialScripts.length; /* empty */) {
+      const seqScript = this.m_sequentialScripts[it]!
+      if (!seqScript) {
+        ++it
+        continue
+      }
+      if (seqScript.m_objectID === id) {
+        it = this.cleanupSequentialScript(it, true)
+      } else ++it
+    }
+  }
+  removeAllSequentialScripts_Team(team: Team | null): void {
+    // this function will remove all pending scripts for this team, so just call it.
+    this.notifyOfTeamDestruction(team)
+  }
   getStats(curTime: Ref<number> | null, script1Time: Ref<number> | null, script2Time: Ref<number> | null): string {
     curTime!.value = 0
     script1Time!.value = 0
@@ -1288,8 +1419,12 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   getObjectsShouldReceiveDifficultyBonus(): boolean { return this.m_objectsShouldReceiveDifficultyBonus }
   setChooseVictimAlwaysUsesNormal(receive: boolean): void { this.m_ChooseVictimAlwaysUsesNormal = receive }
   getChooseVictimAlwaysUsesNormal(): boolean { return this.m_ChooseVictimAlwaysUsesNormal }
-  hasShownMPLocalDefeatWindow(): boolean { return untranslated('ScriptEngine::hasShownMPLocalDefeatWindow') }
-  markMPLocalDefeatWindowShown(): void { return untranslated('ScriptEngine::markMPLocalDefeatWindowShown') }
+  hasShownMPLocalDefeatWindow(): boolean {
+    return this.m_shownMPLocalDefeatWindow
+  }
+  markMPLocalDefeatWindowShown(): void {
+    this.m_shownMPLocalDefeatWindow = true
+  }
   getObjectTypes(objectTypeList: string): ObjectTypes | null {
     for (const it of this.m_allObjectTypeLists) {
       if (it === null) {
@@ -1708,14 +1843,72 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   findScriptByName(scriptName: string): Script | null { return this.findScript(scriptName) }
   getBreezeInfo(): BreezeInfo { return this.m_breezeInfo }
   turnBreezeOff(): void { this.m_breezeInfo.m_intensity = 0 }
-  isTimeFrozenScript(): boolean { return untranslated('ScriptEngine::isTimeFrozenScript') }
-  doFreezeTime(): void { return untranslated('ScriptEngine::doFreezeTime') }
-  doUnfreezeTime(): void { return untranslated('ScriptEngine::doUnfreezeTime') }
-  isTimeFrozenDebug(): boolean { return untranslated('ScriptEngine::isTimeFrozenDebug') }
-  isTimeFast(): boolean { return untranslated('ScriptEngine::isTimeFast') }
-  forceUnfreezeTime(): void { return untranslated('ScriptEngine::forceUnfreezeTime') }
-  AppendDebugMessage(strToAdd: string, forcePause: boolean): void { return untranslated('ScriptEngine::AppendDebugMessage') }
-  AdjustDebugVariableData(variableName: string, value: number, forcePause: boolean): void { return untranslated('ScriptEngine::AdjustDebugVariableData') }
+  isTimeFrozenScript(): boolean {
+    return this.m_freezeByScript
+  }
+  doFreezeTime(): void {
+    this.m_freezeByScript = true
+  }
+  doUnfreezeTime(): void {
+    this.m_freezeByScript = false
+  }
+  isTimeFrozenDebug(): boolean {
+    if (ScriptEngineFile.st_DebugDLL) {
+      if (ScriptEngineFile.st_LastCurrentFrame !== ScriptEngineFile.st_CurrentFrame) {
+        ScriptEngineFile.st_LastCurrentFrame = ScriptEngineFile.st_CurrentFrame
+
+        const proc = GetProcAddress(ScriptEngineFile.st_DebugDLL, 'CanAppContinue')
+        if (proc) {
+          ScriptEngineFile.st_CanAppCont = proc()
+        }
+      }
+      return !ScriptEngineFile.st_CanAppCont
+    }
+    return false
+  }
+  isTimeFast(): boolean {
+    if (ScriptEngineFile.st_DebugDLL) {
+      const proc = GetProcAddress(ScriptEngineFile.st_DebugDLL, 'RunAppFast')
+      if (proc && proc()) {
+        ScriptEngineFile.st_AppIsFast = true
+      } else {
+        if (ScriptEngineFile.st_AppIsFast) {
+          ScriptEngineFile.st_AppIsFast = false
+        }
+      }
+      if (ScriptEngineFile.st_AppIsFast) {
+        if (G.TheGameLogic!.getFrame() % 10 === 0) {
+          return false
+        }
+        return true
+      } else {
+        return false
+      }
+    }
+    return false
+  }
+  forceUnfreezeTime(): void {
+    if (ScriptEngineFile.st_DebugDLL) {
+      const proc = GetProcAddress(ScriptEngineFile.st_DebugDLL, 'ForceAppContinue')
+      if (proc) {
+        proc()
+      }
+    }
+  }
+  AppendDebugMessage(strToAdd: string, forcePause: boolean): void {
+    if (!ScriptEngineFile.st_DebugDLL) {
+      return
+    }
+    const proc = GetProcAddress(ScriptEngineFile.st_DebugDLL, forcePause ? 'AppendMessageAndPause' : 'AppendMessage')
+
+    if (!proc) {
+      return
+    }
+    proc(format('%d ', G.TheGameLogic!.getFrame()) + strToAdd)
+  }
+  AdjustDebugVariableData(variableName: string, value: number, forcePause: boolean): void {
+    _adjustVariable(variableName, value, forcePause)
+  }
   clearTeamFlags(): void {
     this.clearFlag('USA Team is Building')
     this.clearFlag('USA Air Team Is Building')
@@ -1742,7 +1935,9 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   getCurrentTrackName(): string { return this.m_currentTrackName }
   setCurrentTrackName(a: string): void { this.m_currentTrackName = a }
   getGlobalDifficulty(): GameDifficulty { return this.m_gameDifficulty }
-  setGlobalDifficulty(difficulty: GameDifficulty): void { return untranslated('ScriptEngine::setGlobalDifficulty') }
+  setGlobalDifficulty(difficulty: GameDifficulty): void {
+    this.m_gameDifficulty = difficulty
+  }
   /** Returns the default attack priority info.  Never returns null. */
   getDefaultAttackInfo(): AttackPriorityInfo {
     // Note - m_attackPriorityInfo[0] is the default info, with an empty name.
@@ -1860,9 +2055,14 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       pObj = pObj.getNextObject()
     }
   }
-  setEnableVTune(value: boolean): void { return untranslated('ScriptEngine::setEnableVTune') }
-  getEnableVTune(): boolean { return untranslated('ScriptEngine::getEnableVTune') }
-  debugVictory(): void { return untranslated('ScriptEngine::debugVictory') }
+  setEnableVTune(value: boolean): void {}
+  getEnableVTune(): boolean {
+    return false
+  }
+  debugVictory(): void {
+    const action = new ScriptAction(ScriptAction_ScriptActionType.VICTORY)
+    G.TheScriptActions!.executeAction(action)
+  }
   /**
    * Parse script action entry.  The InternalName has to match the action's internal name, and then it
    * overrides the ui name and help text.  If no entry is present in the ini file, the default code
@@ -1887,9 +2087,367 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       G.TheScriptEngine.addConditionTemplateInfo(scriptTemplate)
     }
   }
-  crc(xfer: Xfer | null): void { return untranslated('ScriptEngine::crc') }
-  xfer(xfer: Xfer | null): void { return untranslated('ScriptEngine::xfer') }
-  loadPostProcess(): void { return untranslated('ScriptEngine::loadPostProcess') }
+  crc(xfer: Xfer): void {}
+  /**
+   * Version Info:
+   * 1: Initial version
+   * 2: Added m_namedReveals and m_allObjectTypeLists (CBD)
+   * 3: Added m_objectsShouldReceiveDifficultyBonus (JKMCD)
+   * 4: current music track info
+   * 5: add ChooseVictimAlwaysUsesNormal
+   */
+  xfer(xfer: Xfer): void {
+    let i: number
+
+    // version
+    const currentVersion = 5
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // sequential script count and data
+    const sequentialScriptCount = ref(this.m_sequentialScripts.length & 0xffff)
+    xfer.xferUnsignedShort(sequentialScriptCount)
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // save each element
+      for (const sequentialScript of this.m_sequentialScripts) {
+        // xfer data
+        xfer.xferSnapshot(sequentialScript)
+      }
+    } else {
+      // this list should be empty on loading
+      if (this.m_sequentialScripts.length !== 0) {
+        throw new Error('SC_INVALID_DATA')
+      }
+
+      // read each entry
+      for (let i = 0; i < sequentialScriptCount.value; ++i) {
+        // allocate new sequential script and put on our list
+        const sequentialScript = new SequentialScript()
+
+        // tie to our list
+        this.m_sequentialScripts.push(sequentialScript)
+
+        // xfer data
+        xfer.xferSnapshot(sequentialScript)
+      }
+    }
+
+    // counters
+    const countersSize = ref(this.m_numCounters & 0xffff)
+    xfer.xferUnsignedShort(countersSize)
+    if (countersSize.value > ScriptEngine_MAX_COUNTERS) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < countersSize.value; ++i) {
+      // value
+      xfer.xferInt(refTo(this.m_counters[i]!, 'value'))
+
+      // name
+      xfer.xferAsciiString(refTo(this.m_counters[i]!, 'name'))
+
+      // countdown timer
+      xfer.xferBool(refTo(this.m_counters[i]!, 'isCountdownTimer'))
+    }
+
+    // num counters
+    xfer.xferInt(refTo(this, 'm_numCounters'))
+
+    // flags
+    const flagsSize = ref(this.m_numFlags & 0xffff)
+    xfer.xferUnsignedShort(flagsSize)
+    if (flagsSize.value > ScriptEngine_MAX_FLAGS) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < flagsSize.value; ++i) {
+      // value
+      xfer.xferBool(refTo(this.m_flags[i]!, 'value'))
+
+      // name
+      xfer.xferAsciiString(refTo(this.m_flags[i]!, 'name'))
+    }
+
+    // num flags
+    xfer.xferInt(refTo(this, 'm_numFlags'))
+
+    // attack priority info
+    const attackPriorityInfoSize = ref(this.m_numAttackInfo & 0xffff)
+    xfer.xferUnsignedShort(attackPriorityInfoSize)
+    if (attackPriorityInfoSize.value > ScriptEngine_MAX_ATTACK_PRIORITIES) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < attackPriorityInfoSize.value; ++i) {
+      // xfer each data
+      xfer.xferSnapshot(this.m_attackPriorityInfo[i]!)
+    }
+
+    // num attack info
+    xfer.xferInt(refTo(this, 'm_numAttackInfo'))
+
+    // end game timers
+    xfer.xferInt(refTo(this, 'm_endGameTimer'))
+    xfer.xferInt(refTo(this, 'm_closeWindowTimer'))
+
+    // named objects
+    const namedObjectsCount = ref(this.m_namedObjects.length & 0xffff)
+    xfer.xferUnsignedShort(namedObjectsCount)
+    const namedObjectName = ref('')
+    let obj: Object | null
+    const objectID = ref<number>(0)
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // iterate elemnts
+      for (const it of this.m_namedObjects) {
+        // write name
+        namedObjectName.value = it[0]
+        xfer.xferAsciiString(namedObjectName)
+
+        // write object id (note that object may be NULL)
+        obj = it[1]
+        objectID.value = obj ? obj.getID() : ObjectID.INVALID_ID
+        xfer.xferObjectID(objectID)
+      }
+    } else {
+      //
+      // list should be empty, it is legal for it to not be empty at this point
+      // according to John M., so we're clearing it now
+      //
+      this.m_namedObjects.length = 0
+
+      // read each element
+      for (let i = 0; i < namedObjectsCount.value; ++i) {
+        // read name
+        xfer.xferAsciiString(namedObjectName)
+
+        // read object id and turn into object pointer
+        xfer.xferObjectID(objectID)
+        obj = G.TheGameLogic!.findObjectByID(objectID.value)
+        if (obj === null && objectID.value !== ObjectID.INVALID_ID) {
+          throw new Error('SC_INVALID_DATA')
+        }
+
+        // assign
+        this.m_namedObjects.push([namedObjectName.value, obj])
+      }
+    }
+
+    // first update
+    xfer.xferBool(refTo(this, 'm_firstUpdate'))
+
+    // trade (this needs a better descriptive name (CBD)
+    xfer.xferUser_Ref(refTo(this, 'm_fade'), XferType.Enum)
+
+    // min fade
+    xfer.xferReal(refTo(this, 'm_minFade'))
+
+    // max fade
+    xfer.xferReal(refTo(this, 'm_maxFade'))
+
+    // curr fade value
+    xfer.xferReal(refTo(this, 'm_curFadeValue'))
+
+    // current fade frame
+    xfer.xferInt(refTo(this, 'm_curFadeFrame'))
+
+    // fade frames increase
+    xfer.xferInt(refTo(this, 'm_fadeFramesIncrease'))
+
+    // fade frames hold
+    xfer.xferInt(refTo(this, 'm_fadeFramesHold'))
+
+    // fade frames decrease
+    xfer.xferInt(refTo(this, 'm_fadeFramesDecrease'))
+
+    // complete video
+    xferListAsciiString(xfer, this.m_completedVideo)
+
+    // testing speech
+    xferListAsciiStringUINT(xfer, this.m_testingSpeech)
+
+    // testing audio
+    xferListAsciiStringUINT(xfer, this.m_testingAudio)
+
+    // ui interactions
+    xferListAsciiString(xfer, this.m_uiInteractions)
+
+    // triggered special powers
+    const triggeredSpecialPowersSize = ref<number>(MAX_PLAYER_COUNT)
+    xfer.xferUnsignedShort(triggeredSpecialPowersSize)
+    if (triggeredSpecialPowersSize.value !== MAX_PLAYER_COUNT) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < triggeredSpecialPowersSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_triggeredSpecialPowers[i]!)
+
+    // midway special powers
+    const midwaySpecialPowersSize = ref<number>(MAX_PLAYER_COUNT)
+    xfer.xferUnsignedShort(midwaySpecialPowersSize)
+    if (midwaySpecialPowersSize.value !== MAX_PLAYER_COUNT) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < midwaySpecialPowersSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_midwaySpecialPowers[i]!)
+
+    // finished special powers
+    const finishedSpecialPowersSize = ref<number>(MAX_PLAYER_COUNT)
+    xfer.xferUnsignedShort(finishedSpecialPowersSize)
+    if (finishedSpecialPowersSize.value !== MAX_PLAYER_COUNT) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < finishedSpecialPowersSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_finishedSpecialPowers[i]!)
+
+    // completed upgrades
+    const completedUpgradesSize = ref<number>(MAX_PLAYER_COUNT)
+    xfer.xferUnsignedShort(completedUpgradesSize)
+    if (completedUpgradesSize.value !== MAX_PLAYER_COUNT) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < completedUpgradesSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_completedUpgrades[i]!)
+
+    // acquired sciences
+    const acquiredSciencesSize = ref<number>(MAX_PLAYER_COUNT)
+    xfer.xferUnsignedShort(acquiredSciencesSize)
+    if (acquiredSciencesSize.value !== MAX_PLAYER_COUNT) {
+      throw new Error('SC_INVALID_DATA')
+    }
+    for (i = 0; i < acquiredSciencesSize.value; ++i) xfer.xferScienceVec(this.m_acquiredSciences[i]!)
+
+    // topple directions
+    xferListAsciiStringCoord3D(xfer, this.m_toppleDirections)
+
+    // breeze info
+    xfer.xferReal(refTo(this.m_breezeInfo, 'm_direction'))
+    xfer.xferReal(refTo(this.m_breezeInfo.m_directionVec, 'x'))
+    xfer.xferReal(refTo(this.m_breezeInfo.m_directionVec, 'y'))
+    xfer.xferReal(refTo(this.m_breezeInfo, 'm_intensity'))
+    xfer.xferReal(refTo(this.m_breezeInfo, 'm_lean'))
+    xfer.xferReal(refTo(this.m_breezeInfo, 'm_randomness'))
+    xfer.xferShort(refTo(this.m_breezeInfo, 'm_breezePeriod'))
+    xfer.xferShort(refTo(this.m_breezeInfo, 'm_breezeVersion'))
+
+    // game difficulty
+    xfer.xferUser_Ref(refTo(this, 'm_gameDifficulty'), XferType.Enum)
+
+    // freeze by script
+    xfer.xferBool(refTo(this, 'm_freezeByScript'))
+
+    // version 2
+    if (version.value >= 2) {
+      // number of entries in named reveals
+      const namedRevealCount = ref(this.m_namedReveals.length & 0xffff)
+      xfer.xferUnsignedShort(namedRevealCount)
+
+      // named reveal data
+      if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+        // iterate vector
+        for (const it of this.m_namedReveals) {
+          // name
+          xfer.xferAsciiString(refTo(it, 'm_revealName'))
+
+          // waypoint name
+          xfer.xferAsciiString(refTo(it, 'm_waypointName'))
+
+          // radius
+          xfer.xferReal(refTo(it, 'm_radiusToReveal'))
+
+          // player name
+          xfer.xferAsciiString(refTo(it, 'm_playerName'))
+        }
+      } else {
+        // the vector should be emtpy now
+        if (this.m_namedReveals.length !== 0) {
+          throw new Error('SC_INVALID_DATA')
+        }
+
+        // read all entries
+        for (let i = 0; i < namedRevealCount.value; ++i) {
+          const reveal = new NamedReveal()
+
+          // read name
+          xfer.xferAsciiString(refTo(reveal, 'm_revealName'))
+
+          // read waypoint name
+          xfer.xferAsciiString(refTo(reveal, 'm_waypointName'))
+
+          // read radius
+          xfer.xferReal(refTo(reveal, 'm_radiusToReveal'))
+
+          // read player name
+          xfer.xferAsciiString(refTo(reveal, 'm_playerName'))
+
+          // put on list
+          this.m_namedReveals.push(reveal)
+        }
+      }
+
+      // all object type lists size
+      const allObjectTypesCount = ref(this.m_allObjectTypeLists.length & 0xffff)
+      xfer.xferUnsignedShort(allObjectTypesCount)
+
+      // all object type lists data
+      if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+        // iterate list
+        for (const objectTypes of this.m_allObjectTypeLists) {
+          // save object types
+          xfer.xferSnapshot(objectTypes)
+        }
+      } else {
+        // sanity, the list should be empty now
+        if (this.m_allObjectTypeLists.length !== 0) {
+          throw new Error('SC_INVALID_DATA')
+        }
+
+        // read all data
+        for (let i = 0; i < allObjectTypesCount.value; ++i) {
+          // allocate a new object types
+          const objectTypes = new ObjectTypes()
+
+          // xfer object types data
+          xfer.xferSnapshot(objectTypes)
+
+          // put on list
+          this.m_allObjectTypeLists.push(objectTypes)
+        }
+      }
+    }
+
+    if (version.value >= 3) {
+      xfer.xferBool(refTo(this, 'm_objectsShouldReceiveDifficultyBonus'))
+    } else {
+      this.m_objectsShouldReceiveDifficultyBonus = true
+    }
+
+    if (version.value >= 4) {
+      xfer.xferAsciiString(refTo(this, 'm_currentTrackName'))
+    }
+
+    if (version.value >= 5) {
+      xfer.xferBool(refTo(this, 'm_ChooseVictimAlwaysUsesNormal'))
+    } else {
+      this.m_ChooseVictimAlwaysUsesNormal = false
+    }
+
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      // We are doing a load.  If there is no fade active, do a black fade in to start.
+      if (this.m_fade === ScriptEngine_TFade.FADE_NONE) {
+        this.m_fade = ScriptEngine_TFade.FADE_MULTIPLY // default to a fade in from black.
+        this.m_curFadeFrame = 0
+        this.m_minFade = 1
+        this.m_maxFade = 0
+        this.m_fadeFramesIncrease = 0
+        this.m_fadeFramesHold = 0
+        this.m_fadeFramesDecrease = FRAMES_TO_FADE_IN_AT_START
+        this.m_curFadeValue = 0
+      }
+    }
+  }
+  loadPostProcess(): void {
+    // Now that we've loaded everything, go through and set them all back in sync with what we
+    // currently think they should be.
+    G.TheScriptActions!.doEnableOrDisableObjectDifficultyBonuses(this.m_objectsShouldReceiveDifficultyBonus)
+
+    if (this.m_currentTrackName !== '') {
+      const event = new AudioEventRTS(this.m_currentTrackName)
+      event.setPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+      G.TheAudio!.addAudioEvent(event)
+    }
+  }
   addActionTemplateInfo(actionTemplate: Template): void {
     for (let i = 0; i < ScriptAction_ScriptActionType.NUM_ITEMS; i++) {
       if (this.m_actionTemplates[i].m_internalName === actionTemplate.m_internalName) {
@@ -2501,7 +3059,87 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     // remove it from the main array of stuff
     this.m_allObjectTypeLists.splice(it, 1)
   }
-  particleEditorUpdate(): void { return untranslated('ScriptEngine::particleEditorUpdate') }
+  particleEditorUpdate(): void {
+    if (!ScriptEngineFile.st_ParticleDLL) {
+      return
+    }
+
+    _updateCurrentParticleCount()
+
+    let busyWait = false
+    do {
+      if (this.m_firstUpdate) {
+        _appendAllParticleSystems()
+        _appendAllThingTemplates()
+      } else {
+        switch (_getEditorBehavior()) {
+          case 0x00: {
+            busyWait = false
+            return
+          }
+
+          case 0x01:
+          case 0x02: {
+            _updateAndSetCurrentSystem()
+            busyWait = false
+            break
+          }
+
+          case 0x03: {
+            const particleSystemName = _getParticleSystemName()
+            _addUpdatedParticleSystem(particleSystemName)
+            const pTemp = G.TheParticleSystemManager!.findTemplate(particleSystemName)
+            if (pTemp) {
+              // make sure that this system is fully up to date.
+              _updateAsciiStringParmsToSystem(pTemp)
+            }
+            _writeOutINI()
+            busyWait = false
+            break
+          }
+
+          case 0x04: {
+            const particleSystemName = _getParticleSystemName()
+            _reloadParticleSystemFromINI(particleSystemName)
+            busyWait = false
+            return
+          }
+
+          // The C++ has no break behind 0x05 and 0x07.
+          case 0x05: {
+            const newCap = _getNewCurrentParticleCap()
+            if (newCap >= 0) {
+              G.TheWritableGlobalData!.m_maxParticleCount = newCap
+            }
+            busyWait = false
+          }
+
+          case 0x06: {
+            _reloadTextures()
+            busyWait = false
+            break
+          }
+
+          // destroy all particle systems
+          case 0x07: {
+            G.TheParticleSystemManager!.reset()
+
+            _updateCurrentParticleCount() // probably don't need this...
+          }
+
+          case 0xfe: {
+            busyWait = true
+            break
+          }
+
+          case 0xff: {
+            busyWait = false
+            break
+          }
+        }
+      }
+    } while (busyWait)
+  }
   updateFades(): void {
     this.m_curFadeFrame++
     let fade = this.m_curFadeFrame
@@ -2542,16 +3180,930 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     }
     return null
   }
-  evaluateAndProgressAllSequentialScripts(): void { return untranslated('ScriptEngine::evaluateAndProgressAllSequentialScripts') }
-  cleanupSequentialScript(it: number, cleanDanglers: boolean): number { return untranslated('ScriptEngine::cleanupSequentialScript') }
-  hasUnitCompletedSequentialScript(object: Object | null, sequentialScriptName: string): boolean { return untranslated('ScriptEngine::hasUnitCompletedSequentialScript') }
-  hasTeamCompletedSequentialScript(team: Team | null, sequentialScriptName: string): boolean { return untranslated('ScriptEngine::hasTeamCompletedSequentialScript') }
+  evaluateAndProgressAllSequentialScripts(): void {
+    // The iterators of the C++ are places in the vector here. An action can take scripts out of it or append some while we walk: then `it` stands on another
+    // script, as in the C++, or behind the end, where the C++ would read on.
+    let it: number
+    let lastIt = this.m_sequentialScripts.length
+
+    let spinCount = 0
+    for (it = 0; it < this.m_sequentialScripts.length; /* empty */) {
+      if (it === lastIt) {
+        ++spinCount
+      } else {
+        spinCount = 0
+      }
+
+      if (spinCount > MAX_SPIN_COUNT) {
+        ++it
+        continue
+      }
+
+      lastIt = it
+
+      let itAdvanced = false
+
+      const seqScript = this.m_sequentialScripts[it]!
+      if (seqScript === null) {
+        it = this.cleanupSequentialScript(it, false)
+        continue
+      }
+
+      const team = seqScript.m_teamToExecOn
+      const obj = G.TheGameLogic!.findObjectByID(seqScript.m_objectID)
+      if (!(obj || team)) {
+        it = this.cleanupSequentialScript(it, false)
+        itAdvanced = true
+        continue
+      }
+      this.m_currentPlayer = null
+      if (obj) {
+        this.m_currentPlayer = obj.getControllingPlayer()
+      } else if (team) {
+        this.m_currentPlayer = team.getControllingPlayer()
+      }
+      if (this.m_currentPlayer && !this.m_currentPlayer.isSkirmishAIPlayer()) {
+        this.m_currentPlayer = null
+      }
+
+      const ai = obj ? obj.getAIUpdateInterface() : null
+      let aigroup = team ? G.TheAI!.createGroup() : null
+      if (aigroup) {
+        team!.getTeamAsAIGroup(aigroup)
+      }
+
+      if (ai || aigroup) {
+        if ((((ai && ai.isIdle()) || (aigroup && aigroup.isIdle())) && seqScript.m_framesToWait < 1) || seqScript.m_framesToWait === 0) {
+          // We want to supress messages if we're repeatedly waiting for an event to occur, cause
+          // it KILLS our debug framerate.
+          let displayMessage = true
+
+          // Time to progress to the next task.
+          if (seqScript.m_dontAdvanceInstruction) {
+            seqScript.m_dontAdvanceInstruction = false
+            displayMessage = false
+          } else {
+            ++seqScript.m_currentInstruction
+          }
+
+          let msg = "Advancing SeqScript '"
+          msg += seqScript.m_scriptToExecuteSequentially!.getName()
+          msg += "' on "
+          let name = ''
+          if (team) name = team.getName()
+          if (obj) name = obj.getName()
+          msg += name
+          msg += ' -- '
+
+          let instruction = seqScript.m_currentInstruction
+          let action = seqScript.m_scriptToExecuteSequentially!.getAction()
+          while (action && instruction) {
+            --instruction
+            action = action.getNext()
+          }
+
+          if (action) {
+            this.m_conditionTeam = team
+            this.m_conditionObject = obj
+            seqScript.m_framesToWait = -1
+
+            // Save off the next action
+            const nextAction = action.getNext()
+            action.setNextAction(null)
+            if (action.getActionType() === ScriptAction_ScriptActionType.SKIRMISH_WAIT_FOR_COMMANDBUTTON_AVAILABLE_ALL) {
+              if (!G.TheScriptConditions!.evaluateSkirmishCommandButtonIsReady(null, action.getParameter(1), action.getParameter(2), true)) {
+                seqScript.m_dontAdvanceInstruction = true
+              }
+            } else if (action.getActionType() === ScriptAction_ScriptActionType.SKIRMISH_WAIT_FOR_COMMANDBUTTON_AVAILABLE_PARTIAL) {
+              if (!G.TheScriptConditions!.evaluateSkirmishCommandButtonIsReady(null, action.getParameter(1), action.getParameter(2), false)) {
+                seqScript.m_dontAdvanceInstruction = true
+              }
+            } else if (action.getActionType() === ScriptAction_ScriptActionType.TEAM_WAIT_FOR_NOT_CONTAINED_ALL) {
+              if (G.TheScriptConditions!.evaluateTeamIsContained(action.getParameter(0), true)) {
+                seqScript.m_dontAdvanceInstruction = true
+              }
+            } else if (action.getActionType() === ScriptAction_ScriptActionType.TEAM_WAIT_FOR_NOT_CONTAINED_PARTIAL) {
+              if (G.TheScriptConditions!.evaluateTeamIsContained(action.getParameter(0), false)) {
+                seqScript.m_dontAdvanceInstruction = true
+              }
+            } else {
+              this.executeActions(action)
+            }
+
+            if (displayMessage) {
+              msg += action.getUiText()
+              this.AppendDebugMessage(msg, false)
+            } else {
+              msg = ''
+            }
+
+            action.setNextAction(nextAction)
+
+            // Check to see if executing our action told us to wait. If so, skip to the next Sequential script
+            if (seqScript.m_dontAdvanceInstruction) {
+              ++it
+              itAdvanced = true
+              continue
+            }
+
+            if (ai && ai.isIdle()) {
+              // pretend like we've already advanced to allow multiple checks on this object this frame.
+              itAdvanced = true
+            } else if (team) {
+              // attempt to rebuild the aigroup, as it probably expired during the action execution
+              aigroup = team ? G.TheAI!.createGroup() : null
+              team.getTeamAsAIGroup(aigroup)
+            }
+
+            if (aigroup && aigroup.isIdle()) {
+              // pretend like we've already advanced to allow multiple checks on this object this frame.
+              itAdvanced = true
+            }
+
+            if (itAdvanced) {
+              // check to make sure they aren't dead.
+              if (obj && obj.isEffectivelyDead()) {
+                it = this.cleanupSequentialScript(it, true)
+                continue
+              }
+
+              if (aigroup && aigroup.isGroupAiDead()) {
+                it = this.cleanupSequentialScript(it, true)
+                continue
+              }
+            }
+          } else {
+            if (seqScript.m_timesToLoop !== 0) {
+              if (seqScript.m_timesToLoop !== -1) {
+                --seqScript.m_timesToLoop
+              }
+
+              seqScript.m_framesToWait = -1
+              this.appendSequentialScript(seqScript)
+            }
+
+            it = this.cleanupSequentialScript(it, false)
+            itAdvanced = true
+          }
+        } else if (seqScript.m_framesToWait > 0) {
+          --seqScript.m_framesToWait
+        }
+      }
+
+      if (!itAdvanced) {
+        ++it
+      }
+    }
+    this.m_currentPlayer = null
+  }
+  cleanupSequentialScript(it: number, cleanDanglers: boolean): number {
+    let seqScript = this.m_sequentialScripts[it] ?? null
+    if (!seqScript) {
+      return it
+    }
+
+    let scriptToDelete = seqScript
+    if (cleanDanglers) {
+      while (seqScript) {
+        scriptToDelete = seqScript
+        seqScript = seqScript.m_nextScriptInSequence
+        scriptToDelete.destroy()
+      }
+      this.m_sequentialScripts[it] = null
+    } else {
+      // we want to make sure to not delete any dangling scripts.
+      this.m_sequentialScripts[it] = scriptToDelete.m_nextScriptInSequence
+      scriptToDelete.destroy()
+    }
+
+    if (this.m_sequentialScripts[it] === null) {
+      this.m_sequentialScripts.splice(it, 1)
+      return it
+    }
+
+    return it
+  }
+  hasUnitCompletedSequentialScript(object: Object | null, sequentialScriptName: string): boolean {
+    return false
+  }
+  hasTeamCompletedSequentialScript(team: Team | null, sequentialScriptName: string): boolean {
+    return false
+  }
 }
 
-function _appendMessage(str: string, isTrueMessage = true, shouldPause = false): void { return untranslated('_appendMessage') }
-function _adjustVariable(str: string, value: number, shouldPause = false): void { return untranslated('_adjustVariable') }
-function _updateFrameNumber(): void { return untranslated('_updateFrameNumber') }
-function _updateCurrentParticleCap(): void { return untranslated('_updateCurrentParticleCap') }
+/**
+ * Version Info:
+ * 1: Initial version
+ */
+function xferListAsciiString(xfer: Xfer, list: string[]): void {
+  // version
+  const currentVersion = 1
+  const version = ref<number>(currentVersion)
+  xfer.xferVersion(version, currentVersion)
+
+  // size of list
+  const count = ref(list.length & 0xffff)
+  xfer.xferUnsignedShort(count)
+
+  // list data
+  const string = ref('')
+  if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+    // write each string
+    for (const it of list) {
+      string.value = it
+      xfer.xferAsciiString(string)
+    }
+  } else {
+    // this list should be empty upon loading
+    if (list.length !== 0) {
+      throw new Error('SC_INVALID_DATA')
+    }
+
+    // read each string
+    for (let i = 0; i < count.value; ++i) {
+      // read string
+      xfer.xferAsciiString(string)
+
+      // put on list
+      list.push(string.value)
+    }
+  }
+}
+
+/**
+ * Version Info:
+ * 1: Initial version
+ */
+function xferListAsciiStringUINT(xfer: Xfer, list: [string, number][]): void {
+  // version
+  const currentVersion = 1
+  const version = ref<number>(currentVersion)
+  xfer.xferVersion(version, currentVersion)
+
+  // size of list
+  const count = ref(list.length & 0xffff)
+  xfer.xferUnsignedShort(count)
+
+  // list data
+  const string = ref('')
+  const unsignedIntData = ref(0)
+  if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+    // write each string
+    for (const it of list) {
+      // string
+      string.value = it[0]
+      xfer.xferAsciiString(string)
+
+      // unsigned int data
+      unsignedIntData.value = it[1]
+      xfer.xferUnsignedInt(unsignedIntData)
+    }
+  } else {
+    // this list should be empty upon loading
+    if (list.length !== 0) {
+      throw new Error('SC_INVALID_DATA')
+    }
+
+    // read each string
+    for (let i = 0; i < count.value; ++i) {
+      // read string
+      xfer.xferAsciiString(string)
+
+      // read unsigned int data
+      xfer.xferUnsignedInt(unsignedIntData)
+
+      // put on list
+      list.push([string.value, unsignedIntData.value])
+    }
+  }
+}
+
+/**
+ * Version Info:
+ * 1: Initial version
+ */
+function xferListAsciiStringObjectID(xfer: Xfer, list: [string, ObjectID][]): void {
+  // version
+  const currentVersion = 1
+  const version = ref<number>(currentVersion)
+  xfer.xferVersion(version, currentVersion)
+
+  // size of list
+  const count = ref(list.length & 0xffff)
+  xfer.xferUnsignedShort(count)
+
+  // list data
+  const string = ref('')
+  const objectID = ref<number>(0)
+  if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+    // write each string
+    for (const it of list) {
+      // string
+      string.value = it[0]
+      xfer.xferAsciiString(string)
+
+      // object id
+      objectID.value = it[1]
+      xfer.xferObjectID(objectID)
+    }
+  } else {
+    // this list should be empty upon loading
+    if (list.length !== 0) {
+      throw new Error('SC_INVALID_DATA')
+    }
+
+    // read each string
+    for (let i = 0; i < count.value; ++i) {
+      // read string
+      xfer.xferAsciiString(string)
+
+      // read object id data
+      xfer.xferObjectID(objectID)
+
+      // put on list
+      list.push([string.value, objectID.value])
+    }
+  }
+}
+
+/**
+ * Version Info:
+ * 1: Initial version
+ */
+function xferListAsciiStringCoord3D(xfer: Xfer, list: [string, Coord3D][]): void {
+  // version
+  const currentVersion = 1
+  const version = ref<number>(currentVersion)
+  xfer.xferVersion(version, currentVersion)
+
+  // size of list
+  const count = ref(list.length & 0xffff)
+  xfer.xferUnsignedShort(count)
+
+  // list data
+  const string = ref('')
+  const coord = new Coord3D()
+  if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+    // write each string
+    for (const it of list) {
+      // string
+      string.value = it[0]
+      xfer.xferAsciiString(string)
+
+      // coord
+      coord.set(it[1])
+      xfer.xferCoord3D(coord)
+    }
+  } else {
+    // this list should be empty upon loading
+    if (list.length !== 0) {
+      throw new Error('SC_INVALID_DATA')
+    }
+
+    // read each string
+    for (let i = 0; i < count.value; ++i) {
+      // read string
+      xfer.xferAsciiString(string)
+
+      // read coord
+      xfer.xferCoord3D(coord)
+
+      // put on list
+      list.push([string.value, coord.clone()])
+    }
+  }
+}
+
+/* Misc helper functions (ParticleEdit, etc) */
+
+function _appendMessage(str: string, isTrueMessage = true, shouldPause = false): void {
+  let msg = format('%d ', G.TheGameLogic!.getFrame())
+  if (isTrueMessage) {
+    msg += 'Run script - '
+  } else {
+    msg += 'Run script false -'
+  }
+  msg += str
+
+  if (!ScriptEngineFile.st_DebugDLL) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_DebugDLL, shouldPause ? 'AppendMessageAndPause' : 'AppendMessage')
+  if (!proc) {
+    return
+  }
+
+  proc(msg)
+}
+
+function _adjustVariable(str: string, value: number, shouldPause = false): void {
+  if (!ScriptEngineFile.st_DebugDLL) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_DebugDLL, shouldPause ? 'AdjustVariableAndPause' : 'AdjustVariable')
+  if (!proc) {
+    return
+  }
+
+  proc(str, format('%d', value))
+}
+
+function _updateFrameNumber(): void {
+  if (G.TheScriptEngine!.isTimeFast()) return
+  if (!ScriptEngineFile.st_DebugDLL) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_DebugDLL, 'SetFrameNumber')
+  if (!proc) {
+    return
+  }
+
+  proc(G.TheGameLogic!.getFrame())
+}
+
+function _appendAllParticleSystems(): void {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return
+  }
+
+  let proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'RemoveAllParticleSystems')
+  if (proc) {
+    proc()
+  } else {
+    return
+  }
+
+  proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'AppendParticleSystem')
+  if (!proc) {
+    return
+  }
+
+  // Copy just the names for the list of particle system templates
+  for (const [name] of G.TheParticleSystemManager!.beginParticleSystemTemplate()) {
+    proc(name)
+  }
+}
+
+// all ThingTemplates can be thrown with a particle system, so...
+function _appendAllThingTemplates(): void {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return
+  }
+
+  let proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'RemoveAllThingTemplates')
+  if (proc) {
+    proc()
+  } else {
+    return
+  }
+
+  proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'AppendThingTemplate')
+  if (!proc) {
+    return
+  }
+
+  let pTemplate = G.TheThingFactory!.firstTemplate()
+  while (pTemplate) {
+    proc(pTemplate.getName())
+    pTemplate = pTemplate.friend_getNextTemplate()
+  }
+}
+
+function _addUpdatedParticleSystem(particleSystemName: string): void {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return
+  }
+
+  if (G.TheParticleSystemManager!.findTemplate(particleSystemName)) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'AppendParticleSystem')
+  if (!proc) {
+    return
+  }
+
+  const proc2 = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'UpdateSystemUseParameters')
+  if (!proc2) {
+    return
+  }
+
+  const pTemplate = G.TheParticleSystemManager!.newTemplate(particleSystemName)
+  if (!pTemplate) {
+    return
+  }
+
+  proc(pTemplate.getName())
+  proc2(pTemplate)
+}
+
+function _getParticleSystemName(): string {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return ''
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'GetSelectedParticleSystemName')
+  if (!proc) {
+    return ''
+  }
+
+  const buff = ref('')
+  proc(buff)
+  return buff.value
+}
+
+function _updatePanelParameters(particleTemplate: ParticleSystemTemplate | null): void {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'UpdateCurrentParticleSystem')
+  if (!proc) {
+    return
+  }
+
+  proc(particleTemplate)
+}
+
+export function _updateAsciiStringParmsToSystem(particleTemplate: ParticleSystemTemplate | null): void {
+  if (!ScriptEngineFile.st_ParticleDLL || !particleTemplate) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'GetSelectedParticleAsciiStringParm')
+
+  if (!proc) {
+    return
+  }
+
+  const buff = ref('')
+  const otherTemp = ref<ParticleSystemTemplate | null>(null)
+
+  proc(0, buff, otherTemp) // PARM_ParticleTypeName
+  if (otherTemp.value === particleTemplate) {
+    particleTemplate.m_particleTypeName = buff.value
+  }
+
+  proc(1, buff, otherTemp) // PARM_SlaveSystemName
+  if (otherTemp.value === particleTemplate) {
+    particleTemplate.m_slaveSystemName = buff.value
+  }
+
+  proc(2, buff, otherTemp) // PARM_AttachedSystemName
+  if (otherTemp.value === particleTemplate) {
+    particleTemplate.m_attachedSystemName = buff.value
+  }
+}
+
+export function _updateAsciiStringParmsFromSystem(particleTemplate: ParticleSystemTemplate | null): void {
+  if (!ScriptEngineFile.st_ParticleDLL || !particleTemplate) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'UpdateParticleAsciiStringParm')
+
+  if (!proc) {
+    return
+  }
+
+  proc(0, particleTemplate.m_particleTypeName, null) // PARM_ParticleTypeName
+  proc(1, particleTemplate.m_slaveSystemName, null) // PARM_SlaveSystemName
+  proc(2, particleTemplate.m_attachedSystemName, null) // PARM_AttachedSystemName
+}
+
+const BACKUP_FILE_NAME = 'Data\\INI\\ParticleSystem'
+const BACKUP_EXT = 'BAK'
+function _writeOutINI(): void {
+  // currently, this uses NO intelligence. It blindly iterates through all of the
+  // particle system templates and writes out every field that it thinks it should.
+  let buff: string
+
+  let saveFile: File | null = null
+
+  let i = 0
+  do {
+    if (saveFile) {
+      saveFile.close()
+      saveFile = null
+    }
+    buff = format('%s%d.%s', BACKUP_FILE_NAME, i, BACKUP_EXT)
+    saveFile = G.TheFileSystem!.openFile(buff, File_access.READ | File_access.TEXT)
+    ++i
+  } while (saveFile)
+
+  saveFile = G.TheFileSystem!.openFile(buff, File_access.WRITE | File_access.TEXT)
+  if (!saveFile) {
+    return
+  }
+
+  // save the old file
+  const oldINI = G.TheFileSystem!.openFile('Data\\INI\\ParticleSystem.ini', File_access.READ | File_access.TEXT)
+
+  if (oldINI) {
+    const singleChar = new Uint8Array(1)
+    while (oldINI.position() !== oldINI.size()) {
+      oldINI.read(singleChar, 1)
+      saveFile.write(singleChar, 1)
+    }
+    oldINI.close()
+    saveFile.close()
+    saveFile = null
+  }
+
+  // open the .ini file for writing, truncate.
+  const newINI = G.TheFileSystem!.openFile('Data\\INI\\ParticleSystem.ini', File_access.WRITE | File_access.TEXT)
+
+  if (!newINI) {
+    return
+  }
+
+  for (const [, templ] of G.TheParticleSystemManager!.beginParticleSystemTemplate()) {
+    _writeSingleParticleSystem(newINI, templ)
+  }
+
+  newINI.close()
+}
+
+export function _writeSingleParticleSystem(out: File | null, templ: ParticleSystemTemplate | null): void {
+  if (!templ || !out || templ.getName() === '') {
+    // sanity
+    return
+  }
+
+  let thisEntry = ''
+  const field = (name: string, ...values: string[]): void => {
+    thisEntry += '  ' + name + ' = ' + values.join(' ') + '\n'
+  }
+  const real = (value: number): string => format(FORMAT_STRING, value)
+  const range = (value: GameClientRandomVariable): string[] => [real(value.getMinimumValue()), real(value.getMaximumValue())]
+  const xyz = (value: Coord3D): string[] => [format(FORMAT_STRING_LEADING_STRING, 'X:', value.x), format(FORMAT_STRING_LEADING_STRING, 'Y:', value.y), format(FORMAT_STRING_LEADING_STRING, 'Z:', value.z)]
+  const color = (leading: string, value: number): string => format('%s%d', leading, value)
+  const yesNo = (value: boolean): string => (value ? 'Yes' : 'No')
+
+  thisEntry += 'ParticleSystem ' + templ.getName() + '\n'
+  field('Priority', ParticlePriorityNames[templ.m_priority]!)
+  field('IsOneShot', yesNo(templ.m_isOneShot))
+  field('Shader', ParticleShaderTypeNames[templ.m_shaderType]!)
+  field('Type', ParticleTypeNames[templ.m_particleType]!)
+  field('ParticleName', templ.m_particleTypeName)
+  field('AngleZ', ...range(templ.m_angleZ))
+  field('AngularRateZ', ...range(templ.m_angularRateZ))
+  field('AngularDamping', ...range(templ.m_angularDamping))
+  field('VelocityDamping', ...range(templ.m_velDamping))
+  field('Gravity', real(templ.m_gravity))
+  if (templ.m_slaveSystemName !== '') {
+    field('SlaveSystem', templ.m_slaveSystemName)
+    field('SlavePosOffset', ...xyz(templ.m_slavePosOffset))
+  }
+  if (templ.m_attachedSystemName !== '') {
+    field('PerParticleAttachedSystem', templ.m_attachedSystemName)
+  }
+  field('Lifetime', ...range(templ.m_lifetime))
+  field('SystemLifetime', format('%d', templ.m_systemLifetime))
+  field('Size', ...range(templ.m_startSize))
+  field('StartSizeRate', ...range(templ.m_startSizeRate))
+  field('SizeRate', ...range(templ.m_sizeRate))
+  field('SizeRateDamping', ...range(templ.m_sizeRateDamping))
+  for (let i = 0; i < MAX_KEYFRAMES; ++i) {
+    field(`Alpha${i + 1}`, ...range(templ.m_alphaKey[i]!.var), format('%d', templ.m_alphaKey[i]!.frame))
+  }
+  for (let i = 0; i < MAX_KEYFRAMES; ++i) {
+    field(`Color${i + 1}`, color('R:', REAL_TO_INT(Math.fround(templ.m_colorKey[i]!.color.red * 255) + 0.5)), color('G:', REAL_TO_INT(Math.fround(templ.m_colorKey[i]!.color.green * 255) + 0.5)), color('B:', REAL_TO_INT(Math.fround(templ.m_colorKey[i]!.color.blue * 255) + 0.5)), format('%d', templ.m_colorKey[i]!.frame))
+  }
+  field('ColorScale', ...range(templ.m_colorScale))
+  field('BurstDelay', ...range(templ.m_burstDelay))
+  field('BurstCount', ...range(templ.m_burstCount))
+  field('InitialDelay', ...range(templ.m_initialDelay))
+  field('DriftVelocity', ...xyz(templ.m_driftVelocity))
+  field('VelocityType', EmissionVelocityTypeNames[templ.m_emissionVelocityType]!)
+  if (templ.m_emissionVelocityType === ParticleSystemInfo_EmissionVelocityType.ORTHO) {
+    field('VelOrthoX', ...range(templ.m_emissionVelocity.ortho.x))
+    field('VelOrthoY', ...range(templ.m_emissionVelocity.ortho.y))
+    field('VelOrthoZ', ...range(templ.m_emissionVelocity.ortho.z))
+  } else if (templ.m_emissionVelocityType === ParticleSystemInfo_EmissionVelocityType.SPHERICAL) {
+    field('VelSpherical', ...range(templ.m_emissionVelocity.spherical.speed))
+  } else if (templ.m_emissionVelocityType === ParticleSystemInfo_EmissionVelocityType.HEMISPHERICAL) {
+    field('VelHemispherical', ...range(templ.m_emissionVelocity.hemispherical.speed))
+  } else if (templ.m_emissionVelocityType === ParticleSystemInfo_EmissionVelocityType.CYLINDRICAL) {
+    field('VelCylindricalRadial', ...range(templ.m_emissionVelocity.cylindrical.radial))
+    field('VelCylindricalNormal', ...range(templ.m_emissionVelocity.cylindrical.normal))
+  } else if (templ.m_emissionVelocityType === ParticleSystemInfo_EmissionVelocityType.OUTWARD) {
+    field('VelOutward', ...range(templ.m_emissionVelocity.outward.speed))
+    field('VelOutwardOther', ...range(templ.m_emissionVelocity.outward.otherSpeed))
+  }
+  field('VolumeType', EmissionVolumeTypeNames[templ.m_emissionVolumeType]!)
+  if (templ.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.POINT) {
+    // nothing to output here for lines
+  } else if (templ.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.LINE) {
+    field('VolLineStart', ...xyz(templ.m_emissionVolume.line.start))
+    field('VolLineEnd', ...xyz(templ.m_emissionVolume.line.end))
+  } else if (templ.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.BOX) {
+    field('VolBoxHalfSize', ...xyz(templ.m_emissionVolume.box.halfSize))
+  } else if (templ.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.SPHERE) {
+    field('VolSphereRadius', real(templ.m_emissionVolume.sphere.radius))
+  } else if (templ.m_emissionVolumeType === ParticleSystemInfo_EmissionVolumeType.CYLINDER) {
+    field('VolCylinderRadius', real(templ.m_emissionVolume.cylinder.radius))
+    field('VolCylinderLength', real(templ.m_emissionVolume.cylinder.length))
+  }
+  field('IsHollow', yesNo(templ.m_isEmissionVolumeHollow))
+  field('IsGroundAligned', yesNo(templ.m_isGroundAligned))
+  field('IsEmitAboveGroundOnly', yesNo(templ.m_isEmitAboveGroundOnly))
+  field('IsParticleUpTowardsEmitter', yesNo(templ.m_isParticleUpTowardsEmitter))
+  // wind angle and stuff
+  field('WindMotion', WindMotionNames[templ.m_windMotion]!)
+  field('WindAngleChangeMin', format('%f', templ.m_windAngleChangeMin))
+  field('WindAngleChangeMax', format('%f', templ.m_windAngleChangeMax))
+  field('WindPingPongStartAngleMin', format('%f', templ.m_windMotionStartAngleMin))
+  field('WindPingPongStartAngleMax', format('%f', templ.m_windMotionStartAngleMax))
+  field('WindPingPongEndAngleMin', format('%f', templ.m_windMotionEndAngleMin))
+  field('WindPingPongEndAngleMax', format('%f', templ.m_windMotionEndAngleMax))
+  thisEntry += 'End\n\n'
+  out.write(asciiBytes(thisEntry), thisEntry.length)
+}
+
+function _getEditorBehavior(): number {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return 0x00
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'NextParticleEditorBehavior')
+
+  if (!proc) {
+    return 0x00
+  }
+
+  return proc()
+}
+
+function _updateAndSetCurrentSystem(): void {
+  const particleSystemName = _getParticleSystemName()
+  _addUpdatedParticleSystem(particleSystemName)
+  const pTemp = G.TheParticleSystemManager!.findTemplate(particleSystemName)
+  if (pTemp) {
+    _updateAsciiStringParmsToSystem(pTemp)
+    _updateAsciiStringParmsFromSystem(pTemp)
+    _updatePanelParameters(pTemp)
+
+    if (ScriptEngineFile.st_particleSystemNeedsStopping) {
+      ScriptEngineFile.st_particleSystem!.stop()
+      ScriptEngineFile.st_particleSystem!.destroy_ParticleSystem()
+      ScriptEngineFile.st_particleSystemNeedsStopping = false
+    }
+    ScriptEngineFile.st_particleSystem = G.TheParticleSystemManager!.createParticleSystem(pTemp)
+    if (ScriptEngineFile.st_particleSystem) {
+      if (ScriptEngineFile.st_particleSystem.isSystemForever()) ScriptEngineFile.st_particleSystemNeedsStopping = true // Only infinite lifetime systems need to be stopped.
+      // You can't stop others, because you can't know if they have deleted themselves.  That used
+      // to be a tiny memory overwrite, now it is a crash since destroy() now has a function call.
+
+      const parentTemp = G.TheParticleSystemManager!.findParentTemplate(pTemp.getName(), 0)
+      if (parentTemp) {
+        const parentSystem = G.TheParticleSystemManager!.createParticleSystem(parentTemp)
+
+        if (parentSystem) {
+          ParticleSystem.mergeRelatedParticleSystems(parentSystem, ScriptEngineFile.st_particleSystem, true)
+          parentSystem.stop()
+          parentSystem.destroy_ParticleSystem()
+        }
+      }
+
+      const pos = new Coord3D()
+      pos.x = pos.y = Math.fround(50 * MAP_XY_FACTOR)
+      pos.z = Math.fround(G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y) + Math.fround(5 * MAP_XY_FACTOR))
+      ScriptEngineFile.st_particleSystem.setPosition(pos)
+    }
+  }
+}
+
+function _reloadParticleSystemFromINI(particleSystemName: string): void {
+  if (!ScriptEngineFile.st_ParticleDLL || particleSystemName === '') {
+    return
+  }
+
+  // Here's what we're doing
+  // Find the entry in Data\\INI\\ParticleSystem.ini
+  // put that whole entry into a temp file
+  // force the INI to reload with INI_LOAD_OVERWRITE
+  // force the particle system editor to recognize that the system has changed without its consent.
+
+  const linebuff = ref('')
+
+  // save the old file
+  const iniFile = G.TheFileSystem!.openFile('Data\\INI\\ParticleSystem.ini', File_access.READ | File_access.TEXT)
+  let outTempINI: File | null = null
+
+  if (!iniFile) {
+    return
+  }
+
+  try {
+    // find the entry
+    while (!(iniFile.eof() || INI.isDeclarationOfType('ParticleSystem', particleSystemName, linebuff.value))) {
+      iniFile.nextLine(linebuff, INI_MAX_CHARS_PER_LINE)
+    }
+
+    {
+      // copy it to a temp file
+      if (iniFile.eof()) {
+        throw 0
+      }
+
+      outTempINI = G.TheFileSystem!.openFile('temporary.ini', File_access.WRITE | File_access.TEXT)
+      if (!outTempINI) {
+        throw 0
+      }
+
+      while (!(iniFile.eof() || INI.isEndOfBlock(linebuff.value))) {
+        outTempINI.write(asciiBytes(linebuff.value), linebuff.value.length)
+        iniFile.nextLine(linebuff, INI_MAX_CHARS_PER_LINE)
+      }
+
+      if (iniFile.eof()) {
+        throw 1
+      }
+
+      // write out the closing "END"
+      outTempINI.write(asciiBytes(linebuff.value), linebuff.value.length)
+      outTempINI.close()
+      outTempINI = null
+    }
+
+    // force the current system to stop.
+    if (ScriptEngineFile.st_particleSystemNeedsStopping) {
+      ScriptEngineFile.st_particleSystem!.stop()
+      ScriptEngineFile.st_particleSystem!.destroy_ParticleSystem()
+      ScriptEngineFile.st_particleSystemNeedsStopping = false
+    }
+    // reload that entry
+    const ini = new INI()
+    ini.load('temporary.ini', INILoadType.INI_LOAD_OVERWRITE, null)
+
+    // force the particle system to update itself
+    const pTemp = G.TheParticleSystemManager!.findTemplate(particleSystemName)
+    _updateAsciiStringParmsFromSystem(pTemp)
+    _updatePanelParameters(pTemp)
+  } catch (why) {
+    switch (why) {
+      case 2:
+      case 1: if (outTempINI) { outTempINI.close() }
+      case 0: if (iniFile) { iniFile.close() }
+        break
+      default: throw why // no int, so the C++ does not catch it
+    }
+  }
+}
+
+function _getNewCurrentParticleCap(): number {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return -1
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'GetNewParticleCap')
+
+  if (!proc) {
+    return -1
+  }
+
+  return proc()
+}
+
+function _updateCurrentParticleCap(): void {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'UpdateCurrentParticleCap')
+
+  if (!proc) {
+    return
+  }
+
+  proc(G.TheWritableGlobalData!.m_maxParticleCount)
+}
+
+function _updateCurrentParticleCount(): void {
+  if (!ScriptEngineFile.st_ParticleDLL) {
+    return
+  }
+
+  const proc = GetProcAddress(ScriptEngineFile.st_ParticleDLL, 'UpdateCurrentNumParticles')
+
+  if (!proc) {
+    return
+  }
+
+  proc(G.TheParticleSystemManager!.getParticleCount())
+}
+
+function _reloadTextures(): void {
+  // Need no interaction with the particle editor now.
+  // The C++ calls ReloadAllTextures() of W3DDevice. Textures belong to the drawing, which the engine does not call.
+}
+
+theTypeTable.ScriptAction = ScriptEngine.parseScriptAction
+theTypeTable.ScriptCondition = ScriptEngine.parseScriptCondition
 
 theTypeTable.ScriptAction = ScriptEngine.parseScriptAction
 theTypeTable.ScriptCondition = ScriptEngine.parseScriptCondition
