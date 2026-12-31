@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
-  ZERO_HOUR_REGISTRY_PATH, mountFolder, setStringInRegistry } from '../../engine/all.ts'
+  ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry } from '../../engine/all.ts'
 import { startDesktop } from '../desktop.ts'
 import { startBink } from '../bink.ts'
 import { filesFolder } from '../disk.ts'
@@ -15,6 +15,8 @@ import { Painter } from './painter.ts'
 import { startSkirmish, type Skirmish } from './skirmish.ts'
 
 export interface Start {
+  /** The first game and not Zero Hour. */
+  isGenerals?: boolean
   zeroHour: GameFile[]
   generals: GameFile[]
   width: number
@@ -55,9 +57,9 @@ let canvas: OffscreenCanvas
 const Languages = ['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish']
 
 /** The language in which the player's copy is: the archive with its texts is named after it. */
-function languageOf(files: readonly GameFile[]): string {
+function languageOf(files: readonly GameFile[], end: string): string {
   const names = new Set(files.map(({ path }) => path.toLowerCase()))
-  return Languages.find(language => names.has(`${language}zh.big`)) ?? 'english'
+  return Languages.find(language => names.has(`${language}${end}`)) ?? 'english'
 }
 
 /** At the end of each picture, also of those that the engine draws while it loads. */
@@ -67,13 +69,13 @@ function present(): void {
 }
 
 /** The resolution that the player has once chosen in the options of the game. It counts more than the size of the window. */
-function chosenResolution(kept: KeptFiles): { width: number; height: number } | null {
-  const name = kept.keys().find(path => path.endsWith('\\Options.ini'))
+function chosenResolution(kept: KeptFiles, isGenerals: boolean): { width: number; height: number } | null {
+  const name = kept.keys().find(path => path.endsWith('\\Options.ini') && path.includes('Zero Hour') !== isGenerals)
   const found = name === undefined ? null : /^Resolution = ([0-9]+) ([0-9]+)/m.exec(new TextDecoder().decode(kept.get(name)))
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-async function start({ zeroHour, generals, width, height, words, skirmish, pass, fast, held }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, pass, fast, held }: Start): Promise<void> {
   const began = performance.now()
   if (pass) {
     Missing.reached = name => {
@@ -85,18 +87,24 @@ async function start({ zeroHour, generals, width, height, words, skirmish, pass,
   const kept = new KeptFiles()
   await kept.open()
   XferDisk.files = kept
-  ;({ width, height } = chosenResolution(kept) ?? { width, height })
+  ;({ width, height } = chosenResolution(kept, isGenerals) ?? { width, height })
   startDesktop(link)
   startBink(link)
   if (!DEVELOPMENT) startGameLOD() // A browser of a test draws with the processor, and should show everything.
   Clock.timeGetTime = () => performance.now() >>> 0
   Clock.now = () => new Date()
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
-  mountFolder('', filesFolder(zeroHour))
-  mountFolder('C:\\Generals\\', filesFolder(generals))
-  setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
-  setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour))
-  await startGDI(zeroHour)
+  if (isGenerals) {
+    playGenerals()
+    mountFolder('', filesFolder(generals))
+    setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', languageOf(generals, '.big'))
+  } else {
+    mountFolder('', filesFolder(zeroHour))
+    mountFolder('C:\\Generals\\', filesFolder(generals))
+    setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
+    setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big'))
+  }
+  await startGDI(isGenerals ? generals : zeroHour)
 
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width
@@ -105,7 +113,7 @@ async function start({ zeroHour, generals, width, height, words, skirmish, pass,
 
   // WinMain
   G.TheVersion = new Version()
-  G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+  G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]

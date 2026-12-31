@@ -1073,6 +1073,8 @@ export class Player extends Snapshot {
   }
 
   findMostReadyShortcutSpecialPowerOfType(spType: SpecialPowerType): Object | null {
+    // Generals has shortcuts to the powers of the command center only.
+    if (RTS.GENERALS) return this.findNaturalCommandCenter()
     const info = new PlayerObjectFindInfo()
     info.player = this
     info.spType = spType
@@ -1111,6 +1113,7 @@ export class Player extends Snapshot {
 
   /** Finds a short-cut firing special power of any type arbitrarily. */
   hasAnyShortcutSpecialPower(): boolean {
+    if (RTS.GENERALS) return this.findNaturalCommandCenter() !== null
     const info = new PlayerObjectFindInfo()
     info.player = this
     info.spType = SpecialPowerType.SPECIAL_INVALID // Invalid dictates that we don't care about the type.
@@ -1120,6 +1123,7 @@ export class Player extends Snapshot {
   }
 
   countReadyShortcutSpecialPowersOfType(spType: SpecialPowerType): number {
+    if (RTS.GENERALS) return 0
     const info = new PlayerObjectFindInfo()
     info.spType = spType
     info.numReady = 0

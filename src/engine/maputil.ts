@@ -27,7 +27,7 @@ import {
   GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected_GameWindow_Int_Int, GadgetListBoxSetTopVisibleEntry, GameMakeColor, type GameWindow, ICoord2D,
   INI, INILoadType, Image, ImageStatus, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4, K_OBJECTS_VERSION_2, KindOfType, MAP_PREVIEW_DIR_PATH, MAP_XY_FACTOR, MAX_SLOTS, MapObject, Region2D, Region3D,
   SkirmishBattleHonors, SlotState, TheKey_InitialCameraPosition, TheKey_mapName, TheKey_waypointID, AsciiStringToQuotedPrintable, compare, endsWithNoCase, format, insertFilename, ref, setFPMode,
-  startsWithNoCase, toInt, toLower, translate_AsciiString,
+  startsWithNoCase, toInt, toLower, translate_AsciiString, RTS, UnicodeStringToQuotedPrintable,
 } from './all.ts'
 
 const fround = Math.fround
@@ -320,7 +320,7 @@ export class MapCache extends Map<string, MapMetaData> {
         text += format('  extentMax = X:%2.2f Y:%2.2f Z:%2.2f\n', md.m_extent.hi.x, md.m_extent.hi.y, md.m_extent.hi.z)
 
         // the mapcache.ini should not contain localized data... using the lookup tag instead
-        text += format('  nameLookupTag = %s\n', md.m_nameLookupTag)
+        text += RTS.GENERALS ? format('  displayName = %s\n', UnicodeStringToQuotedPrintable(md.m_displayName)) : format('  nameLookupTag = %s\n', md.m_nameLookupTag)
 
         for (const [waypoint, pos] of inOrder(md.m_waypoints)) text += format('  %s = X:%2.2f Y:%2.2f Z:%2.2f\n', waypoint, pos.x, pos.y, pos.z)
         for (const pos of md.m_techPositions) text += format('  techPosition = X:%2.2f Y:%2.2f Z:%2.2f\n', pos.x, pos.y, pos.z)
@@ -433,6 +433,7 @@ export class MapCache extends Map<string, MapMetaData> {
     if (it) {
       // Found the map in our cache.  Check to see if it has changed.
       if (it.m_filesize === filesize && it.m_CRC !== 0) {
+        if (RTS.GENERALS) return false
         // Force a lookup so that we don't display the English localization in all builds.
         if (it.m_nameLookupTag === '') {
           // unofficial maps or maps without names
@@ -561,7 +562,7 @@ export function populateMapListboxNoReset(listbox: GameWindow | null, useSystemM
       const md = G.TheMapCache.get(asciiMapName)!
 
       //Patch 1.03 -- Purposely filter out these broken maps that exist in Generals.
-      if (asciiMapName === 'maps\\armored fury\\armored fury.map' || asciiMapName === 'maps\\scorched earth\\scorched earth.map') continue
+      if (!RTS.GENERALS && (asciiMapName === 'maps\\armored fury\\armored fury.map' || asciiMapName === 'maps\\scorched earth\\scorched earth.map')) continue
 
       if (startsWithNoCase(asciiMapName, mapDir) && isMultiplayer === md.m_isMultiplayer && md.m_displayName !== '') {
         const mapDisplayName = md.m_displayName

@@ -31,7 +31,7 @@ import {
   RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType, type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames,
   TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType,
   WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout,
-  WindowVideoManager, type WinInstanceData,
+  WindowVideoManager, type WinInstanceData, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -319,6 +319,7 @@ export class CommandButton extends Overridable {
   }
 
   copyButtonTextFrom(button: CommandButton, shortcutButton: boolean, markUIDirtyIfChanged: boolean): void {
+    if (RTS.GENERALS) return
     //This function was added to change the strings when you upgrade from a DaisyCutter to a MOAB. All other special
     //powers are the same.
     let change = false
@@ -1882,6 +1883,11 @@ export class ControlBar extends SubsystemInterface {
     let win = G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY('GeneralsExpPoints.wnd:StaticTextRankPointsAvailable'))
     if (win) GadgetStaticTextSetText(win, `${player!.getSciencePurchasePoints()}`)
 
+    if (RTS.GENERALS) {
+      win = G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY('GeneralsExpPoints.wnd:StaticTextLevel'))
+      if (win) GadgetStaticTextSetText(win, format(G.TheGameText!.fetch('SCIENCE:Rank'), player!.getRankLevel()))
+    }
+
     win = G.TheWindowManager!.winGetWindowFromId(parent, progressBarExperienceID.key())
     if (win) GadgetProgressBarSetProgress(win, getExperienceProgress(player!))
 
@@ -2102,6 +2108,7 @@ export class ControlBar extends SubsystemInterface {
         //We do! So now check to see what the veterancy level would be.
         if (data.m_startingLevel > level) level = data.m_startingLevel
       }
+      if (RTS.GENERALS) break
     }
 
     return ControlBar.veterancyIcon(level)

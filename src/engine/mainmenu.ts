@@ -24,7 +24,7 @@ import {
   G, GAME_SINGLE_PLAYER, GadgetGameMessage, GameDifficulty, GameMessage_Type, type GameWindow, GameWindowMessage, InitRandom, MSG_BOX_CANCEL, MSG_BOX_OK, MessageBoxOk, NAMEKEY,
   NameKeyType, OptionPreferences, OptionsMenuFile, QuitMessageBoxYesNo, type Ref, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_SELECTED,
   SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_SELECTED,
-  SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED, ScoreScreenFile, Shell, TheShellHookNames, type WindowLayout, WindowMsgHandledType,
+  SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED, ScoreScreenFile, Shell, TheShellHookNames, type WindowLayout, WindowMsgHandledType, RTS,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -212,7 +212,7 @@ export function MainMenuInit(layout: WindowLayout, userData: unknown): void {
   file.optionsID = NAMEKEY('MainMenu.wnd:ButtonOptions')
   file.exitID = NAMEKEY('MainMenu.wnd:ButtonExit')
   file.worldBuilderID = NAMEKEY('MainMenu.wnd:ButtonWorldBuilder')
-  file.buttonChallengeID = NAMEKEY('MainMenu.wnd:ButtonChallenge')
+  file.buttonChallengeID = NAMEKEY(RTS.GENERALS ? 'MainMenu.wnd:ButtonTRAINING' : 'MainMenu.wnd:ButtonChallenge')
   file.buttonUSAID = NAMEKEY('MainMenu.wnd:ButtonUSA')
   file.buttonGLAID = NAMEKEY('MainMenu.wnd:ButtonGLA')
   file.buttonChinaID = NAMEKEY('MainMenu.wnd:ButtonChina')
@@ -595,14 +595,16 @@ export function MainMenuSystem(window: GameWindow, msg: number, mData1: unknown,
           if (file.campaignSelected || file.dontAllowTransitions) break
 
           // set up for the difficulty select into challenge menu
+          if (RTS.GENERALS) G.TheCampaignManager!.setCampaign('TRAINING')
           TheTransitionHandler.setGroup('MainMenuFactionTraining')
+          if (RTS.GENERALS) TheTransitionHandler.remove('MainMenuFactionTraining', true)
           find('MainMenu.wnd:WinFactionTraining')?.winHide(true)
           TheTransitionHandler.reverse('MainMenuSinglePlayerMenuBackTraining')
           TheTransitionHandler.setGroup('MainMenuDifficultyMenuTraining')
           file.campaignSelected = true
           file.showLogo = false
           file.showSide = SHOW_TRAINING
-          file.launchChallengeMenu = true
+          file.launchChallengeMenu = !RTS.GENERALS
           break
         case file.buttonUSAID:
           selectCampaign('USA', SHOW_USA)

@@ -26,7 +26,7 @@ import {
   LocomotorAppearance, LocomotorBehaviorZ, LocomotorPriority, LocomotorSurfaceType, Locomotor_LocoFlag, LOGICFRAMES_PER_SECOND, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, NAMEKEY,
   NameKeyType, normalizeAngle, type Object, ObjectStatusTypes, Overridable, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PathfindLayerEnum, type PhysicsBehavior, PhysicsTurningType, PI, ref, type Ref, refTo,
   SECONDS_PER_LOGICFRAME_REAL, Sin, Snapshot, sqr, stdAngleDiff, SubsystemInterface, sum2, sum3, TheLocomotorAppearanceNames, TheLocomotorBehaviorZNames, TheLocomotorPriorityNames,
-  TheLocomotorSurfaceTypeNames, theTypeTable, Vector3, WWMath, type Xfer,
+  TheLocomotorSurfaceTypeNames, theTypeTable, Vector3, WWMath, type Xfer, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -503,7 +503,7 @@ export class Locomotor extends Snapshot {
   getTemplateName(): string { return this.finalTemplate.m_name }
   getMinSpeed(): number { return this.finalTemplate.m_minSpeed }
   getAccelPitchLimit(): number { return this.finalTemplate.m_accelPitchLimit }
-  getDecelPitchLimit(): number { return this.finalTemplate.m_decelPitchLimit }
+  getDecelPitchLimit(): number { return RTS.GENERALS ? this.finalTemplate.m_accelPitchLimit : this.finalTemplate.m_decelPitchLimit }
   getBounceKick(): number { return this.finalTemplate.m_bounceKick }
   getPitchStiffness(): number { return this.finalTemplate.m_pitchStiffness }
   getRollStiffness(): number { return this.finalTemplate.m_rollStiffness }

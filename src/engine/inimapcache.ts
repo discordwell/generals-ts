@@ -20,7 +20,7 @@
 
 import {
   Coord3D, type FieldParse, G, INI, MAX_SLOTS, MapMetaData, QuotedPrintableToAsciiString, type Ref, Region3D, TheKey_InitialCameraPosition, WinTimeStamp,
-  format, ref, theTypeTable, toLower, translate_AsciiString,
+  format, ref, theTypeTable, toLower, translate_AsciiString, QuotedPrintableToUnicodeString, RTS,
 } from './all.ts'
 
 class MapMetaDataReader {
@@ -107,7 +107,8 @@ export function parseMapCacheDefinition(ini: INI): void {
   // m_asciiDisplayName is never to be used, but we'll leave it in to allow people with an old mapcache.ini to parse it
   md.m_nameLookupTag = QuotedPrintableToAsciiString(mdr.m_asciiNameLookupTag)
 
-  if (md.m_nameLookupTag === '') {
+  if (RTS.GENERALS) md.m_displayName = QuotedPrintableToUnicodeString(mdr.m_asciiDisplayName)
+  else if (md.m_nameLookupTag === '') {
     // maps without localized name tags. The original knows only the backslash and ends at a name without one. As in the reference, a slash counts too, and a name without a folder is taken whole.
     const tempdisplayname = name.slice(Math.max(name.lastIndexOf('\\'), name.lastIndexOf('/')) + 1)
     md.m_displayName = translate_AsciiString(tempdisplayname)

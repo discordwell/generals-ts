@@ -20,7 +20,7 @@
 
 import {
   CommandSourceType, type FieldParse, G, INI, type LaserUpdate, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, StaticNameKey, TheWeaponSlotTypeNamesLookupList, type Thing, type ThingTemplate,
-  UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponLockType, WeaponSlotType, WeaponStatus, type Xfer, ref,
+  UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponLockType, WeaponSlotType, WeaponStatus, type Xfer, ref, RTS,
 } from './all.ts'
 
 const nk = new StaticNameKey('AssistedTargetingUpdate')
@@ -54,6 +54,10 @@ export class AssistedTargetingUpdate extends UpdateModule {
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
+    if (RTS.GENERALS) {
+      this.findLasers()
+      this.setWakeFrame(this.getObject(), UpdateSleepTime.UPDATE_SLEEP_FOREVER)
+    }
   }
 
   override destroy(): void { super.destroy() }
@@ -97,7 +101,7 @@ export class AssistedTargetingUpdate extends UpdateModule {
     if (!laser) return
 
     // Give it a good basis in reality to ensure it can draw when on screen.
-    laser.setPosition(from!.getPosition())
+    if (!RTS.GENERALS) laser.setPosition(from!.getPosition())
 
     const draw = laser.getDrawable()!
     const update = draw.findClientUpdateModule(key_LaserUpdate.key()) as LaserUpdate | null
@@ -114,12 +118,12 @@ export class AssistedTargetingUpdate extends UpdateModule {
     return UpdateSleepTime.UPDATE_SLEEP_FOREVER
   }
 
-  /** A fault of the C++ that stays: both lasers get the template of LaserFromAssisted, and nobody reads LaserToTarget. */
+  /** A fault of Zero Hour that stays: both lasers get the template of LaserFromAssisted, and nobody reads LaserToTarget. */
   private findLasers(): void {
     const d = this.getAssistedTargetingUpdateModuleData()
 
     this.m_laserFromAssisted = G.TheThingFactory!.findTemplate(d.m_laserFromAssistedName)
-    this.m_laserToTarget = G.TheThingFactory!.findTemplate(d.m_laserFromAssistedName)
+    this.m_laserToTarget = G.TheThingFactory!.findTemplate(RTS.GENERALS ? d.m_laserToTargetName : d.m_laserFromAssistedName)
   }
 
   override crc(xfer: Xfer | null): void {

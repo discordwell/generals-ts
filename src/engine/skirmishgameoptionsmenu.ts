@@ -32,7 +32,7 @@ import {
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, type Ref, SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED,
   SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME, SHELL_SCRIPT_HOOK_SKIRMISH_OPENED, SUPPLY_TECH_SIZE, ShowUnderlyingGUIElements, SignalUIInteraction, SkirmishBattleHonors, SkirmishGameInfo,
   SkirmishPreferences, SlotState, TechAndSupplyImages, UpdateSlotList, WIN_STATUS_IMAGE, type WinInstanceData, type WindowLayout, WindowMsgHandledType, findDrawPositions, format,
-  getMapPreviewImage, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString,
+  getMapPreviewImage, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -461,7 +461,7 @@ export function InitSkirmishGameGadgets(): void {
   file.staticTextGameSpeed = TheWindowManager.winGetWindowFromId(parent, file.staticTextGameSpeedID)
   file.checkBoxLimitSuperweapons = TheWindowManager.winGetWindowFromId(parent, file.checkBoxLimitSuperweaponsID)
   file.comboBoxStartingCash = TheWindowManager.winGetWindowFromId(parent, file.comboBoxStartingCashID)
-  PopulateStartingCashComboBox(file.comboBoxStartingCash, game)
+  if (!RTS.GENERALS) PopulateStartingCashComboBox(file.comboBoxStartingCash, game)
 
   file.textEntryPlayerNameID = key('TextEntryPlayerName')
   file.textEntryPlayerName = TheWindowManager.winGetWindowFromId(null, file.textEntryPlayerNameID)
@@ -556,6 +556,7 @@ export function updateSkirmishGameOptions(): void {
     for (let i = 1; i < MAX_SLOTS; ++i) GadgetComboBoxSetSelectedPos(file.comboBoxPlayer[i]!, 0)
   }
 
+  if (RTS.GENERALS) return
   GadgetCheckBoxSetChecked(file.checkBoxLimitSuperweapons, game.getSuperweaponRestriction() !== 0)
   const itemCount = GadgetComboBoxGetLength(file.comboBoxStartingCash)
   for (let index = 0; index < itemCount; index++) {
@@ -888,23 +889,26 @@ function populateSkirmishBattleHonors(): void {
   const { DIFFICULTY_EASY, DIFFICULTY_NORMAL, DIFFICULTY_HARD } = GameDifficulty
 
   // CAMPAIGN HONORS (GOLD, SILVER, BRONZE or GREYED OUT)
-  const insertCampaign = (image: string, isComplete: (difficulty: GameDifficulty) => boolean, honor: number): void => {
-    if (isComplete(DIFFICULTY_HARD)) insert(`${image}_G`, true, honor)
-    else if (isComplete(DIFFICULTY_NORMAL)) insert(`${image}_S`, true, honor)
-    else insert(`${image}_B`, isComplete(DIFFICULTY_EASY) || has(honor), honor)
+  const insertCampaign = (side: string, isComplete: (difficulty: GameDifficulty) => boolean, honor: number): void => {
+    if (RTS.GENERALS) insert(`HonorCampaign${side}`, has(honor), honor)
+    else if (isComplete(DIFFICULTY_HARD)) insert(`${side}Campaign_G`, true, honor)
+    else if (isComplete(DIFFICULTY_NORMAL)) insert(`${side}Campaign_S`, true, honor)
+    else insert(`${side}Campaign_B`, isComplete(DIFFICULTY_EASY) || has(honor), honor)
   }
-  insertCampaign('ChinaCampaign', difficulty => stats.getCHINACampaignComplete(difficulty), BATTLE_HONOR_CAMPAIGN_CHINA)
-  insertCampaign('GLACampaign', difficulty => stats.getGLACampaignComplete(difficulty), BATTLE_HONOR_CAMPAIGN_GLA)
-  insertCampaign('USACampaign', difficulty => stats.getUSACampaignComplete(difficulty), BATTLE_HONOR_CAMPAIGN_USA)
+  insertCampaign('China', difficulty => stats.getCHINACampaignComplete(difficulty), BATTLE_HONOR_CAMPAIGN_CHINA)
+  insertCampaign('GLA', difficulty => stats.getGLACampaignComplete(difficulty), BATTLE_HONOR_CAMPAIGN_GLA)
+  insertCampaign('USA', difficulty => stats.getUSACampaignComplete(difficulty), BATTLE_HONOR_CAMPAIGN_USA)
 
   // TEST FOR GENERALS CHALLENGE HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
   const completedOn = (difficulty: GameDifficulty): boolean => {
     for (let i = 0; i < MAX_GLOBAL_GENERAL_TYPES; ++i) if (stats.getChallengeCampaignComplete(i, difficulty)) return true
     return false
   }
-  if (completedOn(DIFFICULTY_HARD)) insert('Challenge_Gold', true, BATTLE_HONOR_CHALLENGE_MODE)
-  else if (completedOn(DIFFICULTY_NORMAL)) insert('Challenge_Silver', true, BATTLE_HONOR_CHALLENGE_MODE)
-  else insert('Challenge_Bronz', completedOn(DIFFICULTY_EASY), BATTLE_HONOR_CHALLENGE_MODE)
+  if (!RTS.GENERALS) {
+    if (completedOn(DIFFICULTY_HARD)) insert('Challenge_Gold', true, BATTLE_HONOR_CHALLENGE_MODE)
+    else if (completedOn(DIFFICULTY_NORMAL)) insert('Challenge_Silver', true, BATTLE_HONOR_CHALLENGE_MODE)
+    else insert('Challenge_Bronz', completedOn(DIFFICULTY_EASY), BATTLE_HONOR_CHALLENGE_MODE)
+  }
 
   insert('HonorAirWing', has(BATTLE_HONOR_AIR_WING), BATTLE_HONOR_AIR_WING)
   insert('HonorBattleTank', has(BATTLE_HONOR_BATTLE_TANK), BATTLE_HONOR_BATTLE_TANK)
@@ -933,9 +937,9 @@ function populateSkirmishBattleHonors(): void {
     if (!hard) missingBrutal = true
     if (numBrutalOpponentsBeaten < md.m_numPlayers - 1) perfect = false
   }
-  if (!missingBrutal) insert('Endurance_G', true, BATTLE_HONOR_ENDURANCE)
-  else if (!missingMedium) insert('Endurance_S', true, BATTLE_HONOR_ENDURANCE)
-  else insert('Endurance_B', !missingEasy, BATTLE_HONOR_ENDURANCE)
+  if (!missingBrutal) insert(RTS.GENERALS ? 'Challenge_Gold' : 'Endurance_G', true, BATTLE_HONOR_ENDURANCE)
+  else if (!missingMedium) insert(RTS.GENERALS ? 'Challenge_Silver' : 'Endurance_S', true, BATTLE_HONOR_ENDURANCE)
+  else insert(RTS.GENERALS ? 'Challenge_Bronz' : 'Endurance_B', !missingEasy, BATTLE_HONOR_ENDURANCE)
 
   insert('Apocalypse', has(BATTLE_HONOR_APOCALYPSE), BATTLE_HONOR_APOCALYPSE)
 
@@ -945,14 +949,16 @@ function populateSkirmishBattleHonors(): void {
 
   // TEST FOR STREAK HONOR
   const streak = stats.getBestWinStreak()
-  const [, streakImage] = ([[1000, '1000'], [500, '500'], [100, '100'], [25, 'G'], [10, 'S']] as const).find(([least]) => streak >= least) ?? [0, 'B']
+  const [, streakImage] = ([[1000, '1000'], [500, '500'], [100, '100'], [25, 'G'], [10, 'S']] as const).find(([least]) => streak >= least && !(RTS.GENERALS && least > 25)) ?? [0, 'B']
   insert(`HonorStreak_${streakImage}`, streak >= 3, BATTLE_HONOR_STREAK, streak)
 
-  // TEST FOR DOMINATION HONOR
-  const totalWins = stats.getWins()
-  insert(`Domination_${[10000, 1000, 500].find(least => totalWins >= least) ?? 100}`, totalWins >= 100, BATTLE_HONOR_DOMINATION, totalWins)
+  if (!RTS.GENERALS) {
+    // TEST FOR DOMINATION HONOR
+    const totalWins = stats.getWins()
+    insert(`Domination_${[10000, 1000, 500].find(least => totalWins >= least) ?? 100}`, totalWins >= 100, BATTLE_HONOR_DOMINATION, totalWins)
 
-  insert('Ultimate', perfect, BATTLE_HONOR_ULTIMATE)
+    insert('Ultimate', perfect, BATTLE_HONOR_ULTIMATE)
+  }
 
   if (isPreorder()) insert('OfficersClub', true, BATTLE_HONOR_OFFICERSCLUB)
 }

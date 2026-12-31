@@ -28,7 +28,7 @@ import {
   ObjectStatusTypes, PI, PhysicsTurningType, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL,
   SUSTAIN_INDEFINITELY, ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate,
   TimeOfDay, TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType,
-  type WhichTurretType, type Xfer, XferMode, XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt,
+  type WhichTurretType, type Xfer, XferMode, XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -2687,7 +2687,7 @@ export class Drawable extends Thing implements Snapshot {
 
       // given our scaled width and height we need to find the bottom left point to draw the image at
       screen.x = toInt(fround(fround(fround(healthBarRegion.lo.x) + fround(fround(barWidth) * 0.25)) - fround(fround(frameWidth) * 0.5)))
-      screen.y = toInt(healthBarRegion.hi.y + frameHeight * 0.25)
+      screen.y = toInt(healthBarRegion.hi.y + (RTS.GENERALS ? 0 : frameHeight * 0.25))
       icon.draw_Int_Int_Int_Int(screen.x, screen.y, frameWidth, frameHeight)
     } else {
       this.killIcon(ICON_ENTHUSIASTIC)
@@ -3965,7 +3965,7 @@ function placeBombIcon(icon: Anim2D, healthBarRegion: IRegion2D, part: number): 
 
   // given our scaled width and height we need to find the top left point to draw the image at
   screen.x = toInt(fround(fround(fround(healthBarRegion.lo.x) + fround(fround(barWidth) * 0.5)) - fround(fround(frameWidth) * 0.5)))
-  screen.y = (toInt(fround(fround(healthBarRegion.lo.y) + fround(fround(barHeight) * 0.5))) + BOMB_ICON_EXTRA_OFFSET) | 0
+  screen.y = (toInt(fround(fround(healthBarRegion.lo.y) + fround(fround(barHeight) * 0.5))) + (RTS.GENERALS ? 0 : BOMB_ICON_EXTRA_OFFSET)) | 0
   widthRef.value = frameWidth
   heightRef.value = frameHeight
 }

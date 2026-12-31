@@ -22,6 +22,7 @@ function show(): boolean {
   const found = findGames(files)
   const games = { zeroHour: 'INIZH.big', generals: 'INI.big' } as const
   let isWhole = true
+  element<HTMLButtonElement>('first').disabled = found.generals === null || missingArchives('generals', found.generals).length > 0
   for (const game of ['zeroHour', 'generals'] as const) {
     const line = element(game)
     const missing = found[game] === null ? null : missingArchives(game, found[game])
@@ -157,7 +158,7 @@ function play(more: Partial<Start> = {}): void {
   document.addEventListener('visibilitychange', () => link.send('hidden', document.hidden))
   addEventListener('beforeunload', event => void (hasEnded || event.preventDefault())) // Or the game would be lost by a slip of the hand.
 
-  const start: Start = { zeroHour: zeroHour!, generals: generals!, ...sizeOfPicture(), words: [], ...more }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], ...more }
   canvas.width = start.width
   canvas.height = start.height
   link.send('start', start)
@@ -165,6 +166,7 @@ function play(more: Partial<Start> = {}): void {
 }
 
 element('play').addEventListener('click', () => play())
+element('first').addEventListener('click', () => play({ isGenerals: true }))
 element('full').addEventListener('click', async () => {
   element('stage').hidden = false
   await element('stage').requestFullscreen({ navigationUI: 'hide' }).catch(console.warn)
@@ -175,7 +177,8 @@ element('full').addEventListener('click', async () => {
 async function playFromServer(): Promise<void> {
   const list = (await (await fetch('games/index.json')).json()) as { path: string; size: number; time: number }[]
   files = list.map(file => ({ ...file, source: new URL(`games/${file.path.split('/').map(encodeURIComponent).join('/')}`, document.baseURI).href }))
-  if (show()) play(JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>)
+  const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
+  if (show() || start.isGenerals) play(start)
 }
 
 Object.assign(window, { isStarted: true })

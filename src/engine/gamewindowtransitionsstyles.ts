@@ -71,7 +71,7 @@ import {
   ButtonFlashTransition_BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_2 as BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_2,
   ButtonFlashTransition_BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_3 as BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_3,
   ButtonFlashTransition_BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_4 as BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_4, ButtonFlashTransition_BUTTONFLASHTRANSITION_END as BUTTONFLASHTRANSITION_END,
-  ButtonFlashTransition_BUTTONFLASHTRANSITION_SHOW_BACKGROUND as BUTTONFLASHTRANSITION_SHOW_BACKGROUND,
+  ButtonFlashTransition_BUTTONFLASHTRANSITION_SHOW_BACKGROUND as BUTTONFLASHTRANSITION_SHOW_BACKGROUND, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -116,6 +116,8 @@ export abstract class Transition {
     if (this.m_win === win) this.m_win = null
   }
 }
+
+function flashColor(alpha: number): number { return RTS.GENERALS ? GameMakeColor(255, 203, 45, alpha) : GameMakeColor(255, 255, 255, alpha) }
 
 export class FlashTransition extends Transition {
   m_pos: ICoord2D = new ICoord2D()
@@ -194,32 +196,32 @@ export class FlashTransition extends Transition {
     if (!this.m_win) return
     switch (this.m_drawState) {
       case FLASHTRANSITION_FADE_IN_1:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, GameMakeColor(255, 255, 255, 100))
-        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, GameMakeColor(255, 255, 255, 33))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, flashColor(100))
+        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, flashColor(33))
         break
       case FLASHTRANSITION_FADE_IN_2:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, GameMakeColor(255, 255, 255, 150))
-        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, GameMakeColor(255, 255, 255, 66))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, flashColor(150))
+        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, flashColor(66))
         break
       case FLASHTRANSITION_FADE_IN_3:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, GameMakeColor(255, 255, 255, 200))
-        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, GameMakeColor(255, 255, 255, 99))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, flashColor(200))
+        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, flashColor(99))
         break
       case FLASHTRANSITION_FADE_TO_BACKGROUND_1:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, GameMakeColor(255, 255, 255, 75))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, flashColor(75))
         break
       case FLASHTRANSITION_FADE_TO_BACKGROUND_2:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, GameMakeColor(255, 255, 255, 50))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, flashColor(50))
         break
       case FLASHTRANSITION_FADE_TO_BACKGROUND_3:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, GameMakeColor(255, 255, 255, 25))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, flashColor(25))
         break
       case FLASHTRANSITION_FADE_TO_BACKGROUND_4:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, GameMakeColor(255, 255, 255, 10))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x + 1, this.m_pos.y + 1, this.m_size.x - 2, this.m_size.y, flashColor(10))
         break
     }
   }
@@ -405,36 +407,36 @@ export class ButtonFlashTransition extends Transition {
     if (!this.m_win) return
     switch (this.m_drawState) {
       case BUTTONFLASHTRANSITION_FADE_IN_1:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(255, 255, 255, 100))
-        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(255, 255, 255, 75))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, flashColor(100))
+        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, flashColor(75))
         break
       case BUTTONFLASHTRANSITION_FADE_IN_2:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(255, 255, 255, 150))
-        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(255, 255, 255, 150))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, flashColor(150))
+        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, flashColor(150))
         break
       case BUTTONFLASHTRANSITION_FADE_IN_3:
-        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(255, 255, 255, 200))
-        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(255, 255, 255, 200))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, flashColor(200))
+        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, flashColor(200))
         break
       case BUTTONFLASHTRANSITION_FADE_TO_BACKGROUND_1:
         PushButtonImageDrawThree(this.m_win, 255)
-        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(255, 255, 255, 150))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, flashColor(150))
         break
       case BUTTONFLASHTRANSITION_FADE_TO_BACKGROUND_2:
         PushButtonImageDrawThree(this.m_win, 255)
-        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(255, 255, 255, 100))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, flashColor(100))
         break
       case BUTTONFLASHTRANSITION_FADE_TO_BACKGROUND_3:
         PushButtonImageDrawThree(this.m_win, 255)
-        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(255, 255, 255, 50))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, flashColor(50))
         break
       case BUTTONFLASHTRANSITION_FADE_TO_BACKGROUND_4:
         PushButtonImageDrawThree(this.m_win, 255)
-        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(255, 255, 255, 250))
-        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(255, 255, 255, 15))
+        G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, flashColor(250))
+        G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, flashColor(15))
         break
       case BUTTONFLASHTRANSITION_FADE_TO_GRADE_IN_1:
         if (this.m_isForward) PushButtonImageDrawThree(this.m_win, 255)
@@ -1472,7 +1474,7 @@ export class FullFadeTransition extends Transition {
     }
     if (alpha > 255) alpha = 255
     G.TheDisplay!.drawFillRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, GameMakeColor(0, 0, 0, alpha))
-    G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, GameMakeColor(60, 60, 180, alpha))
+    G.TheDisplay!.drawOpenRect(this.m_pos.x, this.m_pos.y, this.m_size.x, this.m_size.y, 1, RTS.GENERALS ? GameMakeColor(255, 190, 0, alpha) : GameMakeColor(60, 60, 180, alpha))
   }
 
   override skip(): void {

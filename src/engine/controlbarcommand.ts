@@ -22,7 +22,7 @@ import {
   BattlePlanStatus, type BattlePlanUpdate, BuildableStatus, CanMakeType, type CommandButton, CommandAvailability, CommandOption, type CommandSet, ContextParent, ControlBar, DisabledType, DozerTask, G,
   GadgetButtonDrawInverseClock, GadgetButtonDrawOverlayImage, GadgetButtonGetData, GadgetButtonSetEnabledImage, GadgetButtonSetText, GadgetCheckLikeButtonSetVisualCheck, type GameWindow, GUICommandType,
   KindOfType, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, type Object, ObjectID, ObjectScriptStatusBit, PlayerType, ProductionID, ProductionType, REAL_TO_INT, ScienceType, SpecialPowerType,
-  StaticNameKey, UpgradeType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_NOT_READY, WIN_STATUS_USE_OVERLAY_STATES, WeaponSetType, WeaponStatus, buildQueueIDs, mixin, setCommandAvailability,
+  StaticNameKey, UpgradeType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_NOT_READY, WIN_STATUS_USE_OVERLAY_STATES, WeaponSetType, WeaponStatus, buildQueueIDs, mixin, setCommandAvailability, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -227,8 +227,8 @@ export class ControlBar_Command {
       if ((commandButton.getOptions() & CommandOption.NEED_SPECIAL_POWER_SCIENCE) !== 0) {
         const power = commandButton.getSpecialPowerTemplate()
         if (
-          power && power.getRequiredScience() !== ScienceType.SCIENCE_INVALID && commandType !== GUICommandType.GUI_COMMAND_PURCHASE_SCIENCE &&
-          commandType !== GUICommandType.GUI_COMMAND_PLAYER_UPGRADE && commandType !== GUICommandType.GUI_COMMAND_OBJECT_UPGRADE
+          power && power.getRequiredScience() !== ScienceType.SCIENCE_INVALID && (RTS.GENERALS || (commandType !== GUICommandType.GUI_COMMAND_PURCHASE_SCIENCE &&
+          commandType !== GUICommandType.GUI_COMMAND_PLAYER_UPGRADE && commandType !== GUICommandType.GUI_COMMAND_OBJECT_UPGRADE))
         ) {
           //Hide the power
           if (!player!.hasScience(power.getRequiredScience())) win.winHide(true)
@@ -603,7 +603,7 @@ export class ControlBar_Command {
         // if this is an upgrade create we must be able to build it.
         if (!G.TheUpgradeCenter!.canAffordUpgrade(player, upgradeT)) return COMMAND_RESTRICTED
 
-        for (const st of command.getScienceVec()) if (!player.hasScience(st)) return COMMAND_RESTRICTED
+        if (!RTS.GENERALS) for (const st of command.getScienceVec()) if (!player.hasScience(st)) return COMMAND_RESTRICTED
         break
       }
 

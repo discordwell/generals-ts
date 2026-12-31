@@ -26,7 +26,7 @@ import {
   AudioAffect, type AudioSettings, G, GAME_SHELL, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetSelectedPos, GadgetComboBoxReset, GadgetComboBoxSetSelectedPos,
   GadgetGameMessage, GadgetSliderGetMinMax, GadgetSliderGetPosition, GadgetSliderSetPosition, GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, GetRegistryVersion, KEY_STATE_UP,
   KeyDefType, NAMEKEY, NameKeyType, OptionPreferences, REAL_TO_INT, type Ref, SHELL_SCRIPT_HOOK_OPTIONS_CLOSED, SHELL_SCRIPT_HOOK_OPTIONS_OPENED, Shell, SignalUIInteraction, StaticGameLODLevel,
-  type WindowLayout, type WindowMsgData, WindowMsgHandledType, DoResolutionDialog, _DisplaySettings, atoi, destroyQuitMenu, format, ref,
+  type WindowLayout, type WindowMsgData, WindowMsgHandledType, DoResolutionDialog, _DisplaySettings, atoi, destroyQuitMenu, format, ref, RTS,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -139,7 +139,7 @@ function showAdvancedSettings(textureReduction: number): void {
   GadgetCheckBoxSetChecked(win.checkExtraAnimations, !globalData.m_useDrawModuleLOD)
   GadgetCheckBoxSetChecked(win.checkNoDynamicLod, !globalData.m_enableDynamicLOD)
   GadgetCheckBoxSetChecked(win.checkUnlockFps, !globalData.m_useFpsLimit)
-  GadgetCheckBoxSetChecked(win.checkHeatEffects, globalData.m_useHeatEffects)
+  if (!RTS.GENERALS) GadgetCheckBoxSetChecked(win.checkHeatEffects, globalData.m_useHeatEffects)
   GadgetCheckBoxSetChecked(win.checkBuildingOcclusion, globalData.m_enableBehindBuildingMarkers)
   GadgetSliderSetPosition(win.sliderParticleCap, globalData.m_maxParticleCount)
   GadgetCheckBoxSetChecked(win.checkProps, globalData.m_useTrees)
@@ -175,8 +175,10 @@ function setDefaults(): void {
 
   // Mouse Mode
   GadgetCheckBoxSetChecked(win.checkAlternateMouse, false)
-  GadgetCheckBoxSetChecked(win.checkRetaliation, true)
-  GadgetCheckBoxSetChecked(win.checkDoubleClickAttackMove, false)
+  if (!RTS.GENERALS) {
+    GadgetCheckBoxSetChecked(win.checkRetaliation, true)
+    GadgetCheckBoxSetChecked(win.checkDoubleClickAttackMove, false)
+  }
 
   // scroll speed val
   GadgetSliderSetPosition(win.sliderScrollSpeed, REAL_TO_INT(fround(G.TheWritableGlobalData!.m_keyboardDefaultScrollFactor * 100)))
@@ -244,8 +246,10 @@ function saveOptions(): void {
     globalData.m_enableDynamicLOD = !GadgetCheckBoxIsChecked(win.checkNoDynamicLod)
     pref.set('DynamicLOD', yesNo(globalData.m_enableDynamicLOD))
 
-    globalData.m_useHeatEffects = GadgetCheckBoxIsChecked(win.checkHeatEffects)
-    pref.set('HeatEffects', yesNo(globalData.m_useHeatEffects))
+    if (!RTS.GENERALS) {
+      globalData.m_useHeatEffects = GadgetCheckBoxIsChecked(win.checkHeatEffects)
+      pref.set('HeatEffects', yesNo(globalData.m_useHeatEffects))
+    }
 
     // Never write the FPS limit out
 
@@ -340,11 +344,13 @@ function saveOptions(): void {
   globalData.m_useAlternateMouse = GadgetCheckBoxIsChecked(win.checkAlternateMouse)
   pref.set('UseAlternateMouse', yesNo(globalData.m_useAlternateMouse))
 
-  globalData.m_clientRetaliationModeEnabled = GadgetCheckBoxIsChecked(win.checkRetaliation)
-  pref.set('Retaliation', yesNo(globalData.m_clientRetaliationModeEnabled))
+  if (!RTS.GENERALS) {
+    globalData.m_clientRetaliationModeEnabled = GadgetCheckBoxIsChecked(win.checkRetaliation)
+    pref.set('Retaliation', yesNo(globalData.m_clientRetaliationModeEnabled))
 
-  globalData.m_doubleClickAttackMove = GadgetCheckBoxIsChecked(win.checkDoubleClickAttackMove)
-  pref.set('UseDoubleClickAttackMove', yesNo(globalData.m_doubleClickAttackMove))
+    globalData.m_doubleClickAttackMove = GadgetCheckBoxIsChecked(win.checkDoubleClickAttackMove)
+    pref.set('UseDoubleClickAttackMove', yesNo(globalData.m_doubleClickAttackMove))
+  }
 
   // scroll speed val
   val = GadgetSliderGetPosition(win.sliderScrollSpeed)
@@ -548,8 +554,10 @@ export function OptionsMenuInit(layout: WindowLayout | null, userData: unknown):
 
   // set the mouse mode
   GadgetCheckBoxSetChecked(win.checkAlternateMouse, globalData.m_useAlternateMouse)
-  GadgetCheckBoxSetChecked(win.checkRetaliation, globalData.m_clientRetaliationModeEnabled)
-  GadgetCheckBoxSetChecked(win.checkDoubleClickAttackMove, globalData.m_doubleClickAttackMove)
+  if (!RTS.GENERALS) {
+    GadgetCheckBoxSetChecked(win.checkRetaliation, globalData.m_clientRetaliationModeEnabled)
+    GadgetCheckBoxSetChecked(win.checkDoubleClickAttackMove, globalData.m_doubleClickAttackMove)
+  }
 
   // set scroll speed slider
   GadgetSliderSetPosition(win.sliderScrollSpeed, REAL_TO_INT(fround(globalData.m_keyboardScrollFactor * 100)))

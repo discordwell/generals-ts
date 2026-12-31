@@ -24,7 +24,7 @@ import {
   AudioEventRTS, AudioHandleSpecialValues, Clock, G, GadgetProgressBarSetEnabledBarColor, GadgetProgressBarSetProgress, GadgetStaticTextGetText, GadgetStaticTextSetText,
   CalculateRank, GameClient, type GameInfo, type GameSpyGameSlot, type GameWindow, type GeneralPersona, GetAdditionalDisconnectsFromUserFile, GetFavoriteSide, type Image, LookupSmallRankImage,
   MAX_DISPLAYED_UNITS, MAX_OBJECTIVE_LINES, MAX_SLOTS, NAMEKEY, type PerGeneralMap, type PlayerTemplate, type VideoBuffer, type VideoStreamInterface, WIN_STATUS_IMAGE, WindowVideoManager,
-  WindowVideoPlayType, compareNoCase, format, getMapPreviewImage, playMovieAndWait, positionStartSpots, setFPMode, translate_AsciiString, updateMapStartSpots,
+  WindowVideoPlayType, compareNoCase, format, getMapPreviewImage, playMovieAndWait, positionStartSpots, setFPMode, translate_AsciiString, updateMapStartSpots, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -156,7 +156,7 @@ export class SinglePlayerLoadScreen extends LoadScreen {
     super.destroy()
   }
 
-  /** Nobody calls it: the only call is a comment in init. */
+  /** Only Generals calls it. */
   moveWindows(frame: number): void {
     const STATE_BEGIN = 250
     const STATE_SHOW_LOCATION = 251
@@ -288,7 +288,9 @@ export class SinglePlayerLoadScreen extends LoadScreen {
     const campaignName = G.TheCampaignManager!.getCurrentCampaign()!.m_name
     const backgroundWin = winOf(loadScreen, 'SinglePlayerLoadScreen.wnd:ParentSinglePlayerLoadScreen')!
     const TheMappedImageCollection = G.TheMappedImageCollection!
-    if (compareNoCase(campaignName, 'USA') === 0) {
+    if (RTS.GENERALS) {
+      // Its film goes on behind the bar.
+    } else if (compareNoCase(campaignName, 'USA') === 0) {
       backgroundWin.winSetEnabledImage(0, TheMappedImageCollection.findImageByName('MissionLoad_USA'))
       this.m_progressBar!.winSetEnabledImage(6, TheMappedImageCollection.findImageByName('LoadingBar_ProgressCenter2'))
     } else if (compareNoCase(campaignName, 'GLA') === 0) {
@@ -321,8 +323,10 @@ export class SinglePlayerLoadScreen extends LoadScreen {
           GadgetProgressBarSetProgress(this.m_progressBar, percent)
           GadgetStaticTextSetText(this.m_percent, per)
         }
+        if (RTS.GENERALS) this.moveWindows(frame)
         G.TheWindowManager!.update()
       }, () => {
+        if (RTS.GENERALS) return behind()
         // let the background image show through
         videoStream.close()
         this.m_videoStream = null
@@ -842,14 +846,19 @@ export class MultiPlayerLoadScreen extends LoadScreen {
     this.m_mapPreview = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:WinMapPreview')
     const pt = localPlayerTemplate(game!)
 
-    // add portrait, features, and name for the local player's general
-    const { portrait, localName } = localGeneralOf(pt, 'SAFactionLogoLg_US', 'SUFactionLogoLg_GLA', 'SNFactionLogoLg_China')
-    this.m_portraitLocalGeneral = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:LocalGeneralPortrait')
-    this.m_portraitLocalGeneral!.winSetEnabledImage(0, portrait)
-    this.m_featuresLocalGeneral = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:LocalGeneralFeatures')
-    GadgetStaticTextSetText(this.m_featuresLocalGeneral, localGeneralFeatures(pt))
-    this.m_nameLocalGeneral = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:LocalGeneralName')
-    GadgetStaticTextSetText(this.m_nameLocalGeneral, localName)
+    if (RTS.GENERALS) {
+      const loadScreenImage = G.TheMappedImageCollection!.findImageByName(pt.getLoadScreen())
+      if (loadScreenImage) loadScreen.winSetEnabledImage(0, loadScreenImage)
+    } else {
+      // add portrait, features, and name for the local player's general
+      const { portrait, localName } = localGeneralOf(pt, 'SAFactionLogoLg_US', 'SUFactionLogoLg_GLA', 'SNFactionLogoLg_China')
+      this.m_portraitLocalGeneral = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:LocalGeneralPortrait')
+      this.m_portraitLocalGeneral!.winSetEnabledImage(0, portrait)
+      this.m_featuresLocalGeneral = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:LocalGeneralFeatures')
+      GadgetStaticTextSetText(this.m_featuresLocalGeneral, localGeneralFeatures(pt))
+      this.m_nameLocalGeneral = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:LocalGeneralName')
+      GadgetStaticTextSetText(this.m_nameLocalGeneral, localName)
+    }
 
     const musicName = pt.getLoadScreenMusic()
     if (musicName !== '') {
@@ -889,7 +898,8 @@ export class MultiPlayerLoadScreen extends LoadScreen {
       const houseColor = G.TheMultiplayerSettings!.getColor(slot.getApparentColor())!.getColor()
 
       // format the progress bar to house colors
-      this.m_progressBars[netSlot]!.winSetEnabledImage(6, houseImageOf(slot.getApparentColor()))
+      if (RTS.GENERALS) GadgetProgressBarSetEnabledBarColor(this.m_progressBars[netSlot]!, houseColor)
+      else this.m_progressBars[netSlot]!.winSetEnabledImage(6, houseImageOf(slot.getApparentColor()))
 
       const name = slot.getName()
       const playerName = this.m_playerNames[netSlot]!
@@ -1010,14 +1020,19 @@ export class GameSpyLoadScreen extends LoadScreen {
     this.m_mapPreview = winOf(loadScreen, 'GameSpyLoadScreen.wnd:WinMapPreview')
     const pt = localPlayerTemplate(game!)
 
-    // add portrait, features, and name for the local player's general
-    const { portrait, localName } = localGeneralOf(pt, 'SAFactionLogo144_US', 'SUFactionLogo144_GLA', 'SNFactionLogo144_China')
-    this.m_portraitLocalGeneral = winOf(loadScreen, 'GameSpyLoadScreen.wnd:LocalGeneralPortrait')
-    this.m_portraitLocalGeneral!.winSetEnabledImage(0, portrait)
-    this.m_featuresLocalGeneral = winOf(loadScreen, 'GameSpyLoadScreen.wnd:LocalGeneralFeatures')
-    GadgetStaticTextSetText(this.m_featuresLocalGeneral, localGeneralFeatures(pt))
-    this.m_nameLocalGeneral = winOf(loadScreen, 'GameSpyLoadScreen.wnd:LocalGeneralName')
-    GadgetStaticTextSetText(this.m_nameLocalGeneral, localName)
+    if (RTS.GENERALS) {
+      const loadScreenImage = G.TheMappedImageCollection!.findImageByName(pt.getLoadScreen())
+      if (loadScreenImage) loadScreen.winSetEnabledImage(0, loadScreenImage)
+    } else {
+      // add portrait, features, and name for the local player's general
+      const { portrait, localName } = localGeneralOf(pt, 'SAFactionLogo144_US', 'SUFactionLogo144_GLA', 'SNFactionLogo144_China')
+      this.m_portraitLocalGeneral = winOf(loadScreen, 'GameSpyLoadScreen.wnd:LocalGeneralPortrait')
+      this.m_portraitLocalGeneral!.winSetEnabledImage(0, portrait)
+      this.m_featuresLocalGeneral = winOf(loadScreen, 'GameSpyLoadScreen.wnd:LocalGeneralFeatures')
+      GadgetStaticTextSetText(this.m_featuresLocalGeneral, localGeneralFeatures(pt))
+      this.m_nameLocalGeneral = winOf(loadScreen, 'GameSpyLoadScreen.wnd:LocalGeneralName')
+      GadgetStaticTextSetText(this.m_nameLocalGeneral, localName)
+    }
 
     const teamWin = slots()
 
@@ -1063,7 +1078,8 @@ export class GameSpyLoadScreen extends LoadScreen {
       const houseColor = G.TheMultiplayerSettings!.getColor(slot.getApparentColor())!.getColor()
 
       // format the progress bar to house colors
-      this.m_progressBars[netSlot]!.winSetEnabledImage(6, houseImageOf(slot.getApparentColor()))
+      if (RTS.GENERALS) GadgetProgressBarSetEnabledBarColor(this.m_progressBars[netSlot]!, houseColor)
+      else this.m_progressBars[netSlot]!.winSetEnabledImage(6, houseImageOf(slot.getApparentColor()))
 
       const name = slot.getName()
       const playerName = this.m_playerNames[netSlot]!

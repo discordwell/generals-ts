@@ -26,7 +26,7 @@ import {
   BATTLE_HONOR_GLOBAL_GENERAL, BATTLE_HONOR_LOYALTY_CHINA, BATTLE_HONOR_LOYALTY_GLA, BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_NOT_GAINED, BATTLE_HONOR_OFFICERSCLUB, BATTLE_HONOR_STREAK,
   BATTLE_HONOR_STREAK_ONLINE, BATTLE_HONOR_ULTIMATE, G, GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color, GadgetListBoxGetEntryBasedOnXY, GadgetListBoxGetItemData,
   GadgetListBoxGetNumColumns, GadgetListBoxSetItemData, type GameDifficulty, GameMakeColor, type GameWindow, HILONGTOSHORT, type Image, LOLONGTOSHORT, MAX_BATTLE_HONOR_IMAGE_HEIGHT,
-  MAX_BATTLE_HONOR_IMAGE_WIDTH, type Ref, UserPreferences, type WinInstanceData, ref, toInt,
+  MAX_BATTLE_HONOR_IMAGE_WIDTH, type Ref, UserPreferences, type WinInstanceData, ref, toInt, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -97,8 +97,8 @@ const enabledColor = -1
 const disabledColor = GameMakeColor(80, 80, 80, 255)
 
 export function InsertBattleHonor(list: GameWindow | null, image: Image | null, enabled: boolean, itemData: number, row: Ref<number>, column: Ref<number>, extra = 0): void {
-  const width = toInt(fround(MAX_BATTLE_HONOR_IMAGE_WIDTH * fround(G.TheDisplay!.getWidth() / 800)))
-  const height = toInt(fround(MAX_BATTLE_HONOR_IMAGE_HEIGHT * fround(G.TheDisplay!.getHeight() / 600)))
+  const width = toInt(fround((RTS.GENERALS ? 50 : MAX_BATTLE_HONOR_IMAGE_WIDTH) * fround(G.TheDisplay!.getWidth() / 800)))
+  const height = toInt(fround((RTS.GENERALS ? 51 : MAX_BATTLE_HONOR_IMAGE_HEIGHT) * fround(G.TheDisplay!.getHeight() / 600)))
 
   if (!enabled) itemData |= BATTLE_HONOR_NOT_GAINED
 

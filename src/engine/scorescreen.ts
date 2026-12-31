@@ -26,7 +26,7 @@ import {
   BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText, GameMakeColor,
   GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom, KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND,
   MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, type Player, PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship,
-  SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, playMovieAndWait, setFPMode,
+  SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout, WindowMsgHandledType, compareNoCase, format, playMovieAndWait, setFPMode, RTS,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -716,14 +716,14 @@ function grabSinglePlayerInfo(): void {
   // We have no way of telling what sides we have in the game.  Hence, the hardcoding.
   // Keep friends with friends, enemys with enemys
   for (const isFriend of [true, false]) {
-    for (const side of ['USA', 'China', 'GLA']) {
+    for (const side of [RTS.GENERALS ? 'America' : 'USA', 'China', 'GLA']) {
       let sideImage: Image | null = null
       let color = 0
       let populate = false
       const sums = { UnitsBuilt: 0, UnitsLost: 0, UnitsDestroyed: 0, BuildingsBuilt: 0, BuildingsLost: 0, BuildingsDestroyed: 0, Resources: 0 }
       for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
         const player = ThePlayerList.getNthPlayer(i)
-        if (!player || player === localPlayer || side !== player.getBaseSide()) continue
+        if (!player || player === localPlayer || side !== (RTS.GENERALS ? player.getSide() : player.getBaseSide())) continue
         if (G.TheGameLogic!.isInSinglePlayerGame() && !player.getListInScoreScreen()) continue
         if (localPlayer.getRelationship(player.getDefaultTeam()) !== (isFriend ? Relationship.ALLIES : Relationship.ENEMIES)) continue
 

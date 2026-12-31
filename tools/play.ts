@@ -3,6 +3,7 @@
 //   node tools/play.ts FOLDER [options] [step ...]
 //
 // FOLDER holds Zero Hour and Generals, wherever they lie in it.
+//   --generals        plays Generals, the first game
 //   --map NAME        the folder of a map. Without it the game begins with its menu
 //   --seed 1 --cash 10000 --speed 30
 //   --slots LIST      one for each player with : between them, H = the player, C = computer. See src/browser/page/skirmish.ts
@@ -254,7 +255,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     options: {
       map: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, browser: { type: 'string', default: 'chromium' },
-      pass: { type: 'boolean', default: false }, fast: { type: 'boolean', default: false }, words: { type: 'string', default: '' }, out: { type: 'string', default: '.audit/play' },
+      generals: { type: 'boolean', default: false }, pass: { type: 'boolean', default: false }, fast: { type: 'boolean', default: false }, words: { type: 'string', default: '' }, out: { type: 'string', default: '.audit/play' },
     },
   })
   const [games, ...steps] = positionals
@@ -264,7 +265,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), pass: values.pass, fast: values.fast, ...(skirmish && { skirmish }),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, words: values.words.split(' ').filter(word => word !== ''), pass: values.pass, fast: values.fast, ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)

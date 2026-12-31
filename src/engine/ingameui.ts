@@ -2121,7 +2121,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
                   // Yes, integer math.  We can't have float imprecision display 4:01 on a disabled superweapon.
 
                   // Only if we actually changed the ready status do we want to play an Eva event.
-                  if (isReady && !info.m_evaReadyPlayed) {
+                  if (!RTS.GENERALS && isReady && !info.m_evaReadyPlayed) {
                     if (frame > 0) sayThatSuperweaponIsReady(module.getSpecialPowerTemplate()!.getSpecialPowerType(), owningObject)
                     info.m_evaReadyPlayed = true
                   } else {
@@ -3053,7 +3053,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
    */
   xfer(xfer: Xfer): void {
     // version
-    const currentVersion = 3
+    const currentVersion = RTS.GENERALS ? 2 : 3
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
