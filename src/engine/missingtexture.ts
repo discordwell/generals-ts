@@ -18,11 +18,11 @@
 
 // Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/missingtexture.h. Take this line away when the file is translated.
 
-import { untranslated } from './all.ts'
+import { type IDirect3DSurface8, untranslated } from './all.ts'
 
 export class MissingTexture {
   static _Init(): void { return untranslated('MissingTexture::_Init') }
   static _Deinit(): void { return untranslated('MissingTexture::_Deinit') }
   static _Get_Missing_Texture(): unknown { return untranslated('MissingTexture::_Get_Missing_Texture') }
-  static _Create_Missing_Surface(): unknown { return untranslated('MissingTexture::_Create_Missing_Surface') }
+  static _Create_Missing_Surface(): IDirect3DSurface8 { return untranslated('MissingTexture::_Create_Missing_Surface') }
 }

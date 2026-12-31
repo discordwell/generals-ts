@@ -18,6 +18,7 @@
 
 // Translated to TypeScript and changed: matinfo.cpp and matinfo.h (MaterialInfoClass), and of vertmaterial.cpp and mapper.h what the game changes in a material.
 
+import { RefCountClass } from './refcount.ts'
 import { CRC, Matrix4x4, type Ref, TextureMapperClass, blank, untranslated } from './all.ts'
 import type { W3dVertexMaterial } from '../formats/w3d.ts'
 import { W3DVERTMAT_STAGE0_MAPPING_LINEAR_OFFSET, W3DVERTMAT_STAGE0_MAPPING_MASK } from '../formats/w3d_file.ts'
@@ -62,7 +63,7 @@ export class LinearOffsetTextureMapperClass {
 }
 
 /** How the surface of a mesh reflects light. Of what the file says only Ambient and Diffuse are ever changed; all else stays in Data. */
-export class VertexMaterialClass {
+export class VertexMaterialClass extends RefCountClass {
   readonly Data: W3dVertexMaterial
   private readonly Ambient = new Vector3()
   private readonly Diffuse = new Vector3()
@@ -71,6 +72,7 @@ export class VertexMaterialClass {
   private Mapper: LinearOffsetTextureMapperClass | null
 
   constructor(data: W3dVertexMaterial) {
+    super()
     this.Data = data
     this.Mapper = (data.Info.Attributes & W3DVERTMAT_STAGE0_MAPPING_MASK) === W3DVERTMAT_STAGE0_MAPPING_LINEAR_OFFSET ? new LinearOffsetTextureMapperClass() : null
     const { Ambient, Diffuse } = data.Info
@@ -108,7 +110,7 @@ export class VertexMaterialClass {
   UseLighting: boolean = false
   static Presets: (VertexMaterialClass | null)[] = Array.from({ length: 2 }, () => null)
   glueEnforcer(): number { return untranslated('VertexMaterialClass::glueEnforcer') }
-  destroy(): void { return untranslated('VertexMaterialClass::~VertexMaterialClass') }
+  override destroy(): void { return untranslated('VertexMaterialClass::~VertexMaterialClass') }
   set(src: VertexMaterialClass): VertexMaterialClass { return untranslated('VertexMaterialClass::operator=') }
   Clone(): VertexMaterialClass | null { return untranslated('VertexMaterialClass::Clone') }
   Set_Name(name: string | null): void { return untranslated('VertexMaterialClass::Set_Name') }

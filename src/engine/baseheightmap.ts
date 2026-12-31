@@ -23,7 +23,7 @@
 
 import {
   AABoxClass, CastResultStruct, CollisionMath, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN, D3DCOLORWRITEENABLE_RED, D3DRS_COLORWRITEENABLE,
-  D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1, DX8_FVF_XYZNDUV2, G, HeightMapRenderObjClass, INVALID_WATER_HEIGHT, LightClass_LightType,
+  D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1_StandIn, DX8_FVF_XYZNDUV2_StandIn, G, HeightMapRenderObjClass, INVALID_WATER_HEIGHT, LightClass_LightType,
   LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MIP_LEVELS_1, Matrix3D, MinMaxAABoxClass, PI, PlaneClass, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Region2D,
   RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ON_FRAME_UPDATE, ShaderClass_StandIn as S, ShaderClass__PresetAlphaShader, SurfaceClass, TerrainLOD, TextureClass,
   TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2_StandIn, VertexMaterialClass_PRELIT_DIFFUSE, W3DBridgeBuffer, W3DGround, W3DRoadBuffer, WWMath,
@@ -1322,7 +1322,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
 
   /** Allocates the vertex buffer and texture for scorches. */
   allocateScorchBuffers(): void {
-    this.m_vertexScorch = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1, MAX_SCORCH_VERTEX)
+    this.m_vertexScorch = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1_StandIn, MAX_SCORCH_VERTEX)
     this.m_indexScorch = new DX8IndexBufferClass_StandIn(MAX_SCORCH_INDEX)
     this.m_scorchTexture = W3DGround.parts!.newScorchTextureClass()
     this.m_scorchesInBuffer = 0 // If we just allocated the buffers, we got no scorches in the buffer.
@@ -1401,7 +1401,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
           u[curVb + 3] = diffuse
           f[curVb + 4] = fround(uOffset + 0.5 + fround(fround(X - loc.X) / fround(2 * radius))) / (SCORCH_PER_ROW + 1)
           f[curVb + 5] = fround(vOffset + 0.5 + fround(fround(Y - loc.Y) / fround(2 * radius))) / (SCORCH_PER_ROW + 1)
-          curVb += DX8_FVF_XYZDUV1
+          curVb += DX8_FVF_XYZDUV1_StandIn
           this.m_curNumScorchVertices++
         }
       }
@@ -1664,10 +1664,10 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   }
   /** Writes a tile behind the `count` that are in the buffers already. */
   private addShoreLineTile(count: number, shoreInfo: shoreLineTileInfo, flip: boolean): void {
-    const { f, u } = (shoreBuffers.vb ??= new DX8VertexBufferClass_StandIn(DX8_FVF_XYZNDUV2, DEFAULT_MAX_BATCH_SHORELINE_TILES * 4))
+    const { f, u } = (shoreBuffers.vb ??= new DX8VertexBufferClass_StandIn(DX8_FVF_XYZNDUV2_StandIn, DEFAULT_MAX_BATCH_SHORELINE_TILES * 4))
     const ib = (shoreBuffers.ib ??= new DX8IndexBufferClass_StandIn(DEFAULT_MAX_BATCH_SHORELINE_TILES * 6)).indices
     for (let i = 0; i < 4; i++) {
-      const vb = (count * 4 + i) * DX8_FVF_XYZNDUV2
+      const vb = (count * 4 + i) * DX8_FVF_XYZNDUV2_StandIn
       f[vb] = shoreInfo.verts[3 * i]!
       f[vb + 1] = shoreInfo.verts[3 * i + 1]!
       f[vb + 2] = shoreInfo.verts[3 * i + 2]!

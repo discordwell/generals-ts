@@ -16,14 +16,224 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: ww3d.cpp and ww3d.h, as far as objects and animations ask for it. The rest opens a window and draws.
+// Translated to TypeScript and changed: ww3d.cpp and ww3d.h. Left out, since the game does not use it: layers, movies and screen shots, the registry, the swap interval, the pixel
+// center, the materials of debug builds, the shaders for looking at light maps, NPatches, the kinds of drawing meshes that were tried out, dazzles and sounds of animations.
 
-import { CameraClass, LayerClass, type Ref, RenderDeviceDescClass, RenderInfoClass, RenderObjClass, SceneClass, ShaderClass, StaticSortListClass, Vector3, VertexMaterialClass, blank, untranslated } from './all.ts'
+import {
+  type CameraClass, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DFILL_POINT, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DRS_FILLMODE, D3DVIEWPORT8, D3D_OK, DX8TextureManagerClass, DX8Wrapper,
+  Debug_Statistics, DefaultStaticSortListClass, DynamicIBAccessClass, DynamicVBAccessClass, PredictiveLODOptimizerClass, type Ref, type RenderDeviceDescClass, RenderInfoClass, type RenderObjClass,
+  type SceneClass, SceneClass_PolyRenderType, SortingRendererClass, type StaticSortListClass, TextureFilterClass, TextureFilterClass_TextureFilterMode, TextureLoader, TheDX8MeshRenderer, Vector3,
+  WW3DAssetManager, WW3DErrorType, ref,
+} from './all.ts'
+
+const { WW3D_ERROR_OK, WW3D_ERROR_GENERIC, WW3D_ERROR_INITIALIZATION_FAILED } = WW3DErrorType
+const Success = (success: boolean): WW3DErrorType => (success ? WW3D_ERROR_OK : WW3D_ERROR_INITIALIZATION_FAILED)
+
+/** How the light of a vertex and light maps go together. */
+export const WW3D_PrelitModeEnum = { PRELIT_MODE_VERTEX: 0, PRELIT_MODE_LIGHTMAP_MULTI_PASS: 1, PRELIT_MODE_LIGHTMAP_MULTI_TEXTURE: 2 } as const
+export type WW3D_PrelitModeEnum = (typeof WW3D_PrelitModeEnum)[keyof typeof WW3D_PrelitModeEnum]
+
+let _Hwnd: unknown = null
+let _TextureReduction = 0
+let _TextureMinDim = 1
+let _LargeTextureExtraReductionEnabled = false
+
+const viewport = new D3DVIEWPORT8()
+const target_width = ref(0)
+const target_height = ref(0)
+const target_bits = ref(0)
+const target_windowed = ref(false)
 
 export class WW3D {
+  /** The absolute synchronized frame time (in milliseconds) supplied by the application at the start of every frame, and the one before. */
   private static SyncTime = 0
   private static PreviousSyncTime = 0
+  private static IsInitted = false
+  private static Lite = false
+  private static IsRendering = false
+  private static IsSortingEnabled = true
+  private static IsScreenUVBiased = false
+  private static AreDecalsEnabled = true
+  private static DecalRejectionDistance = 1000000
+  private static AreStaticSortListsEnabled = false
+  private static MungeSortOnLoad = false
+  private static OverbrightModifyOnLoad = false
+  private static FrameCount = 0
   private static DefaultNativeScreenSize = 1
+  private static DefaultStaticSortLists: StaticSortListClass | null = null
+  private static CurrentStaticSortLists: StaticSortListClass | null = null
+  private static PrelitMode: WW3D_PrelitModeEnum = WW3D_PrelitModeEnum.PRELIT_MODE_LIGHTMAP_MULTI_PASS
+  private static ExposePrelit = false
+  private static ThumbnailEnabled = true
+  private static IsTexturingEnabled = true
+  private static IsColoringEnabled = false
+  private static TextureFilter = 0
+
+  static Init(hwnd: unknown, _defaultpal: string | null = null, lite = false): WW3DErrorType {
+    _Hwnd = hwnd
+    WW3D.Lite = lite
+
+    // Initialize d3d, this also enumerates the available devices and resolutions.
+    if (!DX8Wrapper.Init(_Hwnd, lite)) return WW3D_ERROR_INITIALIZATION_FAILED
+
+    // Initialize the default static sort lists
+    WW3D.DefaultStaticSortLists = new DefaultStaticSortListClass()
+    WW3D.Reset_Current_Static_Sort_Lists_To_Default()
+
+    if (!lite) WW3D.IsInitted = true
+    return WW3D_ERROR_OK
+  }
+
+  static Shutdown(): WW3DErrorType {
+    // Free memory in predictive LOD optimizer
+    PredictiveLODOptimizerClass.Free()
+
+    // Release all of our assets
+    WW3DAssetManager.Get_Instance()?.Free_Assets()
+
+    DX8TextureManagerClass.Shutdown()
+    if (!WW3D.Lite) DX8Wrapper.Shutdown()
+
+    WW3D.DefaultStaticSortLists = WW3D.CurrentStaticSortLists = null
+    WW3D.IsInitted = false
+    return WW3D_ERROR_OK
+  }
+  static Is_Initted(): boolean { return WW3D.IsInitted }
+  static Get_Window(): unknown { return _Hwnd }
+
+  // ---- the graphics card
+
+  static Get_Render_Device_Count(): number { return DX8Wrapper.Get_Render_Device_Count() }
+  static Get_Render_Device_Name(device_index: number): string { return DX8Wrapper.Get_Render_Device_Name(device_index) }
+  static Get_Render_Device_Desc(device = -1): RenderDeviceDescClass { return DX8Wrapper.Get_Render_Device_Desc(device) }
+  static Get_Render_Device(): number { return DX8Wrapper.Get_Render_Device() }
+  static Set_Render_Device(dev = -1, resx = -1, resy = -1, bits = -1, windowed = -1, resize_window = false, reset_device = false, restore_assets = true): WW3DErrorType {
+    return Success(DX8Wrapper.Set_Render_Device(dev, resx, resy, bits, windowed, resize_window, reset_device, restore_assets))
+  }
+  static Is_Windowed(): boolean { return DX8Wrapper.Is_Windowed() }
+  static Set_Device_Resolution(w = -1, h = -1, bits = -1, windowed = -1, resize_window = false): WW3DErrorType {
+    return Success(DX8Wrapper.Set_Device_Resolution(w, h, bits, windowed, resize_window))
+  }
+  static Get_Render_Target_Resolution(set_w: Ref<number>, set_h: Ref<number>, get_bits: Ref<number>, get_windowed: Ref<boolean>): void {
+    DX8Wrapper.Get_Render_Target_Resolution(set_w, set_h, get_bits, get_windowed)
+  }
+  static Get_Device_Resolution(set_w: Ref<number>, set_h: Ref<number>, get_bits: Ref<number>, get_windowed: Ref<boolean>): void {
+    DX8Wrapper.Get_Device_Resolution(set_w, set_h, get_bits, get_windowed)
+  }
+  static Set_Gamma(gamma: number, bright: number, contrast: number, calibrate = true): void { DX8Wrapper.Set_Gamma(gamma, bright, contrast, calibrate) }
+
+  // ---- a picture: Begin_Render, then Render for each scene, then End_Render
+
+  static Begin_Render(clear = false, clearz = true, color = new Vector3(0, 0, 0), dest_alpha = 0, network_callback: (() => void) | null = null): WW3DErrorType {
+    if (!WW3D.IsInitted) return WW3D_ERROR_OK
+
+    const hr = DX8Wrapper.D3DDevice?.TestCooperativeLevel() ?? D3D_OK
+    if (hr !== D3D_OK) {
+      // If the device was lost, do not render until we get it back
+      if (hr === D3DERR_DEVICELOST) return WW3D_ERROR_GENERIC
+      // Check if the device needs to be reset
+      if (hr === D3DERR_DEVICENOTRESET) DX8Wrapper.Reset_Device()
+      return WW3D_ERROR_GENERIC
+    }
+
+    TextureLoader.Update(network_callback)
+    DynamicVBAccessClass._Reset(true)
+    DynamicIBAccessClass._Reset(true)
+    Debug_Statistics.Begin_Statistics()
+
+    WW3D.IsRendering = true
+
+    // If we want to clear the screen, we need to set the viewport to include the entire screen:
+    if (clear || clearz) {
+      WW3D.Get_Render_Target_Resolution(target_width, target_height, target_bits, target_windowed)
+      viewport.Width = target_width.value
+      viewport.Height = target_height.value
+      DX8Wrapper.Set_Viewport(viewport)
+      DX8Wrapper.Clear(clear, clearz, color, dest_alpha)
+    }
+
+    // Notify D3D that we are beginning to render the frame
+    DX8Wrapper.Begin_Scene()
+    return WW3D_ERROR_OK
+  }
+
+  static Render_SceneClass_CameraClass_bool_bool_Vector3(scene: SceneClass, cam: CameraClass, clear = false, clearz = false, color = new Vector3(0, 0, 0)): WW3DErrorType {
+    if (!WW3D.IsInitted) return WW3D_ERROR_OK
+    cam.On_Frame_Update()
+
+    const rinfo = new RenderInfoClass(cam)
+
+    // Apply the camera and viewport (including depth range)
+    cam.Apply()
+
+    // Clear the viewport
+    if (clear || clearz) DX8Wrapper.Clear(clear, clearz, color)
+
+    // set the rendering mode
+    const mode = scene.Get_Polygon_Mode()
+    DX8Wrapper.Set_DX8_Render_State(D3DRS_FILLMODE,
+      mode === SceneClass_PolyRenderType.POINT ? D3DFILL_POINT : mode === SceneClass_PolyRenderType.LINE ? D3DFILL_WIREFRAME : D3DFILL_SOLID)
+
+    // Set the global ambient light value here.  If the scene is using the LightEnvironment system
+    // this setting will get overriden.
+    DX8Wrapper.Set_Ambient(scene.Get_Ambient_Light())
+
+    // render the scene
+    TheDX8MeshRenderer.Set_Camera(rinfo.Camera)
+    scene.Render(rinfo)
+    WW3D.Flush(rinfo)
+    return WW3D_ERROR_OK
+  }
+
+  static Render_RenderObjClass_RenderInfoClass(obj: RenderObjClass, rinfo: RenderInfoClass): WW3DErrorType {
+    if (!WW3D.IsInitted) return WW3D_ERROR_OK
+    rinfo.Camera.On_Frame_Update()
+
+    // Apply the camera and viewport (including depth range)
+    rinfo.Camera.Apply()
+
+    // set the rendering mode
+    DX8Wrapper.Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_SOLID)
+
+    // Install the lighting environment if one is supplied
+    if (rinfo.light_environment) DX8Wrapper.Set_Light_Environment(rinfo.light_environment)
+
+    // Render the object
+    TheDX8MeshRenderer.Set_Camera(rinfo.Camera)
+    obj.Render(rinfo)
+    WW3D.Flush(rinfo)
+    return WW3D_ERROR_OK
+  }
+
+  /** Draws what was collected: meshes with the same texture together, then what has an order of its own, then what is transparent, from the back to the front. */
+  static Flush(rinfo: RenderInfoClass): void {
+    TheDX8MeshRenderer.Flush()
+    WW3D.Render_And_Clear_Static_Sort_Lists(rinfo) //draws things like water
+    SortingRendererClass.Flush()
+    TheDX8MeshRenderer.Clear_Pending_Delete_Lists()
+  }
+
+  static End_Render(flip_frame = true): WW3DErrorType {
+    if (!WW3D.IsInitted) return WW3D_ERROR_OK
+
+    // If sorting renderer flush isn't called from within any of the render functions
+    // the sorting arrays will overflow!
+    SortingRendererClass.Flush()
+
+    WW3D.IsRendering = false
+    DX8Wrapper.End_Scene(flip_frame)
+    WW3D.FrameCount++
+    Debug_Statistics.End_Statistics()
+
+    // (gth) I've found some cases where its not safe to rely on our "shadow" copy (of
+    // matrices for example) across multiple frames.  So even though this is slightly
+    // less "optimal", lets just reset the caches each frame.
+    DX8Wrapper.Invalidate_Cached_Render_States()
+    return WW3D_ERROR_OK
+  }
+  static Is_Rendering(): boolean { return WW3D.IsRendering }
+
+  // ---- time
 
   /** The time of all animations, in milliseconds. Whoever draws sets it before each picture. */
   static Sync(sync_time: number): void {
@@ -32,161 +242,101 @@ export class WW3D {
   }
   static Get_Sync_Time(): number { return WW3D.SyncTime }
   static Get_Frame_Time(): number { return (WW3D.SyncTime - WW3D.PreviousSyncTime) >>> 0 }
+  static Get_Frame_Count(): number { return WW3D.FrameCount }
+  static Get_Last_Frame_Poly_Count(): number { return Debug_Statistics.Get_DX8_Polygons() }
+  static Get_Last_Frame_Vertex_Count(): number { return Debug_Statistics.Get_DX8_Vertices() }
+
+  // ---- textures
+
+  static _Invalidate_Mesh_Cache(): void { TheDX8MeshRenderer.Invalidate() }
+  static _Invalidate_Textures(): void {
+    const manager = WW3DAssetManager.Get_Instance()
+    if (!manager) return
+    TextureLoader.Flush_Pending_Load_Tasks()
+    for (const tex of manager.Texture_Hash().values()) tex.Invalidate()
+  }
+
+  /** 0 = bilinear, 1 = trilinear, 2 = anisotropic */
+  static Set_Texture_Filter(texture_filter: number): void {
+    WW3D.TextureFilter = Math.max(0, Math.min(TextureFilterClass_TextureFilterMode.TEXTURE_FILTER_ANISOTROPIC, texture_filter))
+    TextureFilterClass._Init_Filters(WW3D.TextureFilter)
+  }
+  static Get_Texture_Filter(): number { return WW3D.TextureFilter }
+
+  /** 1 makes all textures half as wide and high, 2 a quarter, and so on, down to min_dim. */
+  static Set_Texture_Reduction(value: number, min_dim = 1): void {
+    if (_TextureReduction === value && _TextureMinDim === min_dim) return
+    _TextureReduction = value
+    _TextureMinDim = min_dim
+    WW3D._Invalidate_Textures()
+  }
+  static Get_Texture_Reduction(): number { return _TextureReduction }
+  static Get_Texture_Min_Dimension(): number { return _TextureMinDim }
+  static Enable_Large_Texture_Extra_Reduction(onoff: boolean): void {
+    if (_LargeTextureExtraReductionEnabled === onoff) return
+    _LargeTextureExtraReductionEnabled = onoff
+    WW3D._Invalidate_Textures()
+  }
+  static Is_Large_Texture_Extra_Reduction_Enabled(): boolean { return _LargeTextureExtraReductionEnabled }
+  static Set_Thumbnail_Enabled(b: boolean): void { WW3D.ThumbnailEnabled = b }
+  static Get_Thumbnail_Enabled(): boolean { return WW3D.ThumbnailEnabled }
+  static Set_Texture_Bitdepth(bitdepth: number): void { DX8Wrapper.Set_Texture_Bitdepth(bitdepth) }
+  static Get_Texture_Bitdepth(): number { return DX8Wrapper.Get_Texture_Bitdepth() }
+
+  static Enable_Texturing(b: boolean): void { WW3D.IsTexturingEnabled = b }
+  static Is_Texturing_Enabled(): boolean { return WW3D.IsTexturingEnabled }
+  /** when non-zero color is passed, it will override vertex colors */
+  static Enable_Coloring(color: number): void { WW3D.IsColoringEnabled = color !== 0 }
+  static Is_Coloring_Enabled(): boolean { return WW3D.IsColoringEnabled }
+
+  // ---- settings
+
+  static Enable_Sorting(onoff: boolean): void {
+    WW3D.IsSortingEnabled = onoff
+    // Have to invalidate mesh rendering system because
+    // meshes are put into different fvfs depending on their sort state
+    TheDX8MeshRenderer.Invalidate()
+  }
+  static Is_Sorting_Enabled(): boolean { return WW3D.IsSortingEnabled }
+
+  static Set_Screen_UV_Bias(onoff: boolean): void { WW3D.IsScreenUVBiased = onoff }
+  static Is_Screen_UV_Biased(): boolean { return WW3D.IsScreenUVBiased }
 
   static Set_Default_Native_Screen_Size(dnss: number): void { WW3D.DefaultNativeScreenSize = dnss }
   static Get_Default_Native_Screen_Size(): number { return WW3D.DefaultNativeScreenSize }
 
-  // Not translated yet.
-  static UserStat0: number = 0
-  static UserStat1: number = 0
-  static UserStat2: number = 0
-  static PixelCenterX: number = 0
-  static PixelCenterY: number = 0
-  static IsInitted: boolean = false
-  static IsRendering: boolean = false
-  static IsCapturing: boolean = false
-  static IsSortingEnabled: boolean = false
-  static IsScreenUVBiased: boolean = false
-  static IsBackfaceDebugEnabled: boolean = false
-  static AreDecalsEnabled: boolean = false
-  static DecalRejectionDistance: number = 0
-  static AreStaticSortListsEnabled: boolean = false
-  static MungeSortOnLoad: boolean = false
-  static OverbrightModifyOnLoad: boolean = false
-  static Movie: unknown = null
-  static PauseRecord: boolean = false
-  static RecordNextFrame: boolean = false
-  static FrameCount: number = 0
-  static DefaultDebugMaterial: VertexMaterialClass | null = null
-  static BackfaceDebugMaterial: VertexMaterialClass | null = null
-  static DefaultDebugShader: ShaderClass = null as unknown as ShaderClass
-  static LightmapDebugShader: ShaderClass = null as unknown as ShaderClass
-  static PrelitMode: unknown = null
-  static ExposePrelit: boolean = false
-  static TextureFilter: number = 0
-  static SnapshotActivated: boolean = false
-  static ThumbnailEnabled: boolean = false
-  static MeshDrawMode: unknown = null
-  static NPatchesGapFillingMode: unknown = null
-  static NPatchesLevel: number = 0
-  static IsTexturingEnabled: boolean = false
-  static IsColoringEnabled: boolean = false
-  static Lite: boolean = false
-  static DefaultStaticSortLists: StaticSortListClass | null = null
-  static CurrentStaticSortLists: StaticSortListClass | null = null
-  static LastFrameMemoryAllocations: number = 0
-  static LastFrameMemoryFrees: number = 0
-  static Init(hwnd: void | null, defaultpal?: string | null, lite?: boolean): unknown { return untranslated('WW3D::Init') }
-  static Shutdown(): unknown { return untranslated('WW3D::Shutdown') }
-  static Is_Initted(): boolean { return untranslated('WW3D::Is_Initted') }
-  static Get_Render_Device_Count(): number { return untranslated('WW3D::Get_Render_Device_Count') }
-  static Get_Render_Device_Name(device_index: number): string | null { return untranslated('WW3D::Get_Render_Device_Name') }
-  static Get_Render_Device_Desc(device?: number): RenderDeviceDescClass { return untranslated('WW3D::Get_Render_Device_Desc') }
-  static Get_Render_Device(): number { return untranslated('WW3D::Get_Render_Device') }
-  static Set_Render_Device(dev?: number, resx?: number, resy?: number, bits?: number, windowed?: number, resize_window?: boolean, reset_device?: boolean, restore_assets?: boolean): unknown { return untranslated('WW3D::Set_Render_Device') }
-  static Set_Render_Device_char_int_int_int_int_bool(dev_name: string | null, resx?: number, resy?: number, bits?: number, windowed?: number, resize_window?: boolean): unknown { return untranslated('WW3D::Set_Render_Device(const char *, int, int, int, int, bool)') }
-  static Set_Next_Render_Device(): unknown { return untranslated('WW3D::Set_Next_Render_Device') }
-  static Set_Any_Render_Device(): unknown { return untranslated('WW3D::Set_Any_Render_Device') }
-  static Get_Pixel_Center(x: Ref<number>, y: Ref<number>): void { return untranslated('WW3D::Get_Pixel_Center') }
-  static Get_Render_Target_Resolution(set_w: Ref<number>, set_h: Ref<number>, get_bits: Ref<number>, get_windowed: Ref<boolean>): void { return untranslated('WW3D::Get_Render_Target_Resolution') }
-  static Get_Device_Resolution(set_w: Ref<number>, set_h: Ref<number>, get_bits: Ref<number>, get_windowed: Ref<boolean>): void { return untranslated('WW3D::Get_Device_Resolution') }
-  static Set_Device_Resolution(w?: number, h?: number, bits?: number, windowed?: number, resize_window?: boolean): unknown { return untranslated('WW3D::Set_Device_Resolution') }
-  static Is_Windowed(): boolean { return untranslated('WW3D::Is_Windowed') }
-  static Toggle_Windowed(): unknown { return untranslated('WW3D::Toggle_Windowed') }
-  static Set_Window(hwnd: void | null): void { return untranslated('WW3D::Set_Window') }
-  static Get_Window(): void | null { return untranslated('WW3D::Get_Window') }
-  static On_Activate_App(): unknown { return untranslated('WW3D::On_Activate_App') }
-  static On_Deactivate_App(): unknown { return untranslated('WW3D::On_Deactivate_App') }
-  static Registry_Save_Render_Device(sub_key: string | null): unknown { return untranslated('WW3D::Registry_Save_Render_Device') }
-  static Registry_Save_Render_Device_char_int_int_int_int_bool_int(sub_key: string | null, device: number, width: number, height: number, depth: number, windowed: boolean, texture_depth: number): unknown { return untranslated('WW3D::Registry_Save_Render_Device(const char *, int, int, int, int, bool, int)') }
-  static Registry_Load_Render_Device(sub_key: string | null, resize_window?: boolean): unknown { return untranslated('WW3D::Registry_Load_Render_Device') }
-  static Registry_Load_Render_Device_char_char_int_int_int_int_int_int(sub_key: string | null, device: string | null, device_len: number, width: Ref<number>, height: Ref<number>, depth: Ref<number>, windowed: Ref<number>, texture_depth: Ref<number>): boolean { return untranslated('WW3D::Registry_Load_Render_Device(const char *, char *, int, int &, int &, int &, int &, int &)') }
-  static Set_Texture_Filter(filter: number): void { return untranslated('WW3D::Set_Texture_Filter') }
-  static Get_Texture_Filter(): number { return untranslated('WW3D::Get_Texture_Filter') }
-  static Begin_Render(clear?: boolean, clearz?: boolean, color?: Vector3, dest_alpha?: number, network_callback?: ((...args: any[]) => any) | null): unknown { return untranslated('WW3D::Begin_Render') }
-  static Render(layerlist: unknown): unknown { return untranslated('WW3D::Render') }
-  static Render_LayerClass(layer: LayerClass): unknown { return untranslated('WW3D::Render(const LayerClass &)') }
-  static Render_SceneClass_CameraClass_bool_bool_Vector3(scene: SceneClass | null, cam: CameraClass | null, clear?: boolean, clearz?: boolean, color?: Vector3): unknown { return untranslated('WW3D::Render(SceneClass *, CameraClass *, bool, bool, const Vector3 &)') }
-  static Render_RenderObjClass_RenderInfoClass(obj: RenderObjClass, rinfo: RenderInfoClass): unknown { return untranslated('WW3D::Render(RenderObjClass &, RenderInfoClass &)') }
-  static Flush(rinfo: RenderInfoClass): void { return untranslated('WW3D::Flush') }
-  static End_Render(flip_frame?: boolean): unknown { return untranslated('WW3D::End_Render') }
-  static Is_Rendering(): boolean { return untranslated('WW3D::Is_Rendering') }
-  static Flip_To_Primary(): void { return untranslated('WW3D::Flip_To_Primary') }
-  static Get_Frame_Count(): number { return untranslated('WW3D::Get_Frame_Count') }
-  static Get_Last_Frame_Poly_Count(): number { return untranslated('WW3D::Get_Last_Frame_Poly_Count') }
-  static Get_Last_Frame_Vertex_Count(): number { return untranslated('WW3D::Get_Last_Frame_Vertex_Count') }
-  static Make_Screen_Shot(filename?: string | null, gamma?: number, format?: unknown): void { return untranslated('WW3D::Make_Screen_Shot') }
-  static Start_Movie_Capture(filename_base?: string | null, frame_rate?: number): void { return untranslated('WW3D::Start_Movie_Capture') }
-  static Stop_Movie_Capture(): void { return untranslated('WW3D::Stop_Movie_Capture') }
-  static Toggle_Movie_Capture(filename_base?: string | null, frame_rate?: number): void { return untranslated('WW3D::Toggle_Movie_Capture') }
-  static Start_Single_Frame_Movie_Capture(filename_base?: string | null): void { return untranslated('WW3D::Start_Single_Frame_Movie_Capture') }
-  static Capture_Next_Movie_Frame(): void { return untranslated('WW3D::Capture_Next_Movie_Frame') }
-  static Update_Movie_Capture(): void { return untranslated('WW3D::Update_Movie_Capture') }
-  static Get_Movie_Capture_Frame_Rate(): number { return untranslated('WW3D::Get_Movie_Capture_Frame_Rate') }
-  static Pause_Movie(mode: boolean): void { return untranslated('WW3D::Pause_Movie') }
-  static Is_Movie_Paused(): boolean { return untranslated('WW3D::Is_Movie_Paused') }
-  static Is_Recording_Next_Frame(): boolean { return untranslated('WW3D::Is_Recording_Next_Frame') }
-  static Is_Movie_Ready(): boolean { return untranslated('WW3D::Is_Movie_Ready') }
-  static Set_Ext_Swap_Interval(swap: number): void { return untranslated('WW3D::Set_Ext_Swap_Interval') }
-  static Get_Ext_Swap_Interval(): number { return untranslated('WW3D::Get_Ext_Swap_Interval') }
-  static Set_Texture_Reduction(value: number, min_dim?: number): void { return untranslated('WW3D::Set_Texture_Reduction') }
-  static Get_Texture_Reduction(): number { return untranslated('WW3D::Get_Texture_Reduction') }
-  static Get_Texture_Min_Dimension(): number { return untranslated('WW3D::Get_Texture_Min_Dimension') }
-  static Enable_Large_Texture_Extra_Reduction(onoff: boolean): void { return untranslated('WW3D::Enable_Large_Texture_Extra_Reduction') }
-  static Is_Large_Texture_Extra_Reduction_Enabled(): boolean { return untranslated('WW3D::Is_Large_Texture_Extra_Reduction_Enabled') }
-  static _Invalidate_Mesh_Cache(): void { return untranslated('WW3D::_Invalidate_Mesh_Cache') }
-  static _Invalidate_Textures(): void { return untranslated('WW3D::_Invalidate_Textures') }
-  static Set_Thumbnail_Enabled(b: boolean): void { return untranslated('WW3D::Set_Thumbnail_Enabled') }
-  static Get_Thumbnail_Enabled(): boolean { return untranslated('WW3D::Get_Thumbnail_Enabled') }
-  static Enable_Sorting(onoff: boolean): void { return untranslated('WW3D::Enable_Sorting') }
-  static Is_Sorting_Enabled(): boolean { return untranslated('WW3D::Is_Sorting_Enabled') }
-  static Set_Screen_UV_Bias(onoff: boolean): void { return untranslated('WW3D::Set_Screen_UV_Bias') }
-  static Is_Screen_UV_Biased(): boolean { return untranslated('WW3D::Is_Screen_UV_Biased') }
-  static Set_Collision_Box_Display_Mask(mask: number): void { return untranslated('WW3D::Set_Collision_Box_Display_Mask') }
-  static Get_Collision_Box_Display_Mask(): number { return untranslated('WW3D::Get_Collision_Box_Display_Mask') }
-  static Normalize_Coordinates(x: number, y: number, fx: Ref<number>, fy: Ref<number>): void { return untranslated('WW3D::Normalize_Coordinates') }
-  static Peek_Default_Debug_Material(): VertexMaterialClass | null { return untranslated('WW3D::Peek_Default_Debug_Material') }
-  static Peek_Default_Debug_Shader(): ShaderClass { return untranslated('WW3D::Peek_Default_Debug_Shader') }
-  static Peek_Backface_Debug_Shader(): ShaderClass { return untranslated('WW3D::Peek_Backface_Debug_Shader') }
-  static Peek_Lightmap_Debug_Shader(): ShaderClass { return untranslated('WW3D::Peek_Lightmap_Debug_Shader') }
-  static Set_Prelit_Mode(mode: unknown): void { return untranslated('WW3D::Set_Prelit_Mode') }
-  static Get_Prelit_Mode(): unknown { return untranslated('WW3D::Get_Prelit_Mode') }
-  static Supports_Prelit_Mode(mode: unknown): boolean { return untranslated('WW3D::Supports_Prelit_Mode') }
-  static Expose_Prelit(onoff: boolean): void { return untranslated('WW3D::Expose_Prelit') }
-  static Expose_Prelit_void(): boolean { return untranslated('WW3D::Expose_Prelit()') }
-  static Set_Texture_Bitdepth(bitdepth: number): void { return untranslated('WW3D::Set_Texture_Bitdepth') }
-  static Get_Texture_Bitdepth(): number { return untranslated('WW3D::Get_Texture_Bitdepth') }
-  static Set_Mesh_Draw_Mode(mode: unknown): void { return untranslated('WW3D::Set_Mesh_Draw_Mode') }
-  static Get_Mesh_Draw_Mode(): unknown { return untranslated('WW3D::Get_Mesh_Draw_Mode') }
-  static Set_NPatches_Gap_Filling_Mode(mode: unknown): void { return untranslated('WW3D::Set_NPatches_Gap_Filling_Mode') }
-  static Get_NPatches_Gap_Filling_Mode(): unknown { return untranslated('WW3D::Get_NPatches_Gap_Filling_Mode') }
-  static Set_NPatches_Level(level: number): void { return untranslated('WW3D::Set_NPatches_Level') }
-  static Get_NPatches_Level(): number { return untranslated('WW3D::Get_NPatches_Level') }
-  static Enable_Texturing(b: boolean): void { return untranslated('WW3D::Enable_Texturing') }
-  static Is_Texturing_Enabled(): boolean { return untranslated('WW3D::Is_Texturing_Enabled') }
-  static Is_Coloring_Enabled(): boolean { return untranslated('WW3D::Is_Coloring_Enabled') }
-  static Enable_Coloring(color: number): void { return untranslated('WW3D::Enable_Coloring') }
-  static Get_Last_Frame_Memory_Allocation_Count(): number { return untranslated('WW3D::Get_Last_Frame_Memory_Allocation_Count') }
-  static Get_Last_Frame_Memory_Free_Count(): number { return untranslated('WW3D::Get_Last_Frame_Memory_Free_Count') }
-  static Enable_Decals(onoff: boolean): void { return untranslated('WW3D::Enable_Decals') }
-  static Are_Decals_Enabled(): boolean { return untranslated('WW3D::Are_Decals_Enabled') }
-  static Set_Decal_Rejection_Distance(d: number): void { return untranslated('WW3D::Set_Decal_Rejection_Distance') }
-  static Get_Decal_Rejection_Distance(): number { return untranslated('WW3D::Get_Decal_Rejection_Distance') }
-  static Enable_Static_Sort_Lists(onoff: boolean): void { return untranslated('WW3D::Enable_Static_Sort_Lists') }
-  static Are_Static_Sort_Lists_Enabled(): boolean { return untranslated('WW3D::Are_Static_Sort_Lists_Enabled') }
-  static Enable_Munge_Sort_On_Load(onoff: boolean): void { return untranslated('WW3D::Enable_Munge_Sort_On_Load') }
-  static Is_Munge_Sort_On_Load_Enabled(): boolean { return untranslated('WW3D::Is_Munge_Sort_On_Load_Enabled') }
-  static Add_To_Static_Sort_List(robj: RenderObjClass | null, sort_level: number): void { return untranslated('WW3D::Add_To_Static_Sort_List') }
-  static Render_And_Clear_Static_Sort_Lists(rinfo: RenderInfoClass): void { return untranslated('WW3D::Render_And_Clear_Static_Sort_Lists') }
-  static Override_Current_Static_Sort_Lists(sort_list: StaticSortListClass | null): void { return untranslated('WW3D::Override_Current_Static_Sort_Lists') }
-  static Reset_Current_Static_Sort_Lists_To_Default(): void { return untranslated('WW3D::Reset_Current_Static_Sort_Lists_To_Default') }
-  static Enable_Overbright_Modify_On_Load(onoff: boolean): void { return untranslated('WW3D::Enable_Overbright_Modify_On_Load') }
-  static Is_Overbright_Modify_On_Load_Enabled(): boolean { return untranslated('WW3D::Is_Overbright_Modify_On_Load_Enabled') }
-  static Is_Snapshot_Activated(): boolean { return untranslated('WW3D::Is_Snapshot_Activated') }
-  static Activate_Snapshot(b: boolean): void { return untranslated('WW3D::Activate_Snapshot') }
-  static Set_Gamma(gamma: number, bright: number, contrast: number, calibrate?: boolean): void { return untranslated('WW3D::Set_Gamma') }
-  static Read_Gerd_Render_Device_Description(desc: RenderDeviceDescClass): void { return untranslated('WW3D::Read_Gerd_Render_Device_Description') }
-  static Update_Pixel_Center(): void { return untranslated('WW3D::Update_Pixel_Center') }
-  static Allocate_Debug_Resources(): void { return untranslated('WW3D::Allocate_Debug_Resources') }
-  static Release_Debug_Resources(): void { return untranslated('WW3D::Release_Debug_Resources') }
+  static Set_Prelit_Mode(mode: WW3D_PrelitModeEnum): void { WW3D.PrelitMode = mode }
+  static Get_Prelit_Mode(): WW3D_PrelitModeEnum { return WW3D.PrelitMode }
+  static Supports_Prelit_Mode(_mode: WW3D_PrelitModeEnum): boolean { return true }
+  static Expose_Prelit(onoff: boolean): void { WW3D.ExposePrelit = onoff }
+  static Expose_Prelit_void(): boolean { return WW3D.ExposePrelit }
+
+  // whether decals are rendered at all and at what distance to stop rendering/creating decals
+  static Enable_Decals(onoff: boolean): void { WW3D.AreDecalsEnabled = onoff }
+  static Are_Decals_Enabled(): boolean { return WW3D.AreDecalsEnabled }
+  static Set_Decal_Rejection_Distance(d: number): void { WW3D.DecalRejectionDistance = d }
+  static Get_Decal_Rejection_Distance(): number { return WW3D.DecalRejectionDistance }
+
+  static Enable_Munge_Sort_On_Load(onoff: boolean): void { WW3D.MungeSortOnLoad = onoff }
+  static Is_Munge_Sort_On_Load_Enabled(): boolean { return WW3D.MungeSortOnLoad }
+  /** All shaders which originally had the primary gradient set to MODULATE will be changed to MODULATE2X instead when a mesh is loaded. */
+  static Enable_Overbright_Modify_On_Load(onoff: boolean): void { WW3D.OverbrightModifyOnLoad = onoff }
+  static Is_Overbright_Modify_On_Load_Enabled(): boolean { return WW3D.OverbrightModifyOnLoad }
+
+  // ---- static sort lists: objects which have a static sorting order. They get drawn after opaque meshes and before normally sorted meshes.
+
+  static Enable_Static_Sort_Lists(onoff: boolean): void { WW3D.AreStaticSortListsEnabled = onoff }
+  static Are_Static_Sort_Lists_Enabled(): boolean { return WW3D.AreStaticSortListsEnabled }
+  static Add_To_Static_Sort_List(robj: RenderObjClass, sort_level: number): void { WW3D.CurrentStaticSortLists!.Add_To_List(robj, sort_level) }
+  static Render_And_Clear_Static_Sort_Lists(rinfo: RenderInfoClass): void {
+    // The ststic sort lists need to be disabled while we are rendering from them otherwise the
+    // Render() function will just dump the objects right back on the same lists.
+    const old_enable = WW3D.AreStaticSortListsEnabled
+    WW3D.AreStaticSortListsEnabled = false
+    WW3D.CurrentStaticSortLists!.Render_And_Clear(rinfo)
+    WW3D.AreStaticSortListsEnabled = old_enable
+  }
+  /** For a picture in the picture. After this override is called, the default sort list must be restored. */
+  static Override_Current_Static_Sort_Lists(sort_list: StaticSortListClass): void { WW3D.CurrentStaticSortLists = sort_list }
+  static Reset_Current_Static_Sort_Lists_To_Default(): void { WW3D.CurrentStaticSortLists = WW3D.DefaultStaticSortLists }
 }

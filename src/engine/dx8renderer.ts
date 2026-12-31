@@ -140,3 +140,5 @@ export class DX8MeshRendererClass {
   Invalidate(shutdown?: boolean): void { return untranslated('DX8MeshRendererClass::Invalidate') }
   Render_Decal_Meshes(): void { return untranslated('DX8MeshRendererClass::Render_Decal_Meshes') }
 }
+
+export const TheDX8MeshRenderer = new DX8MeshRendererClass()

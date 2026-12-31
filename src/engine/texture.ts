@@ -20,7 +20,7 @@
 //
 // A texture is a name, how it is to be drawn, and its pictures once somebody has loaded them. Nothing here loads or draws.
 
-import { SurfaceClass_SurfaceDescription, untranslated } from './all.ts'
+import { type IDirect3DSurface8, SurfaceClass_SurfaceDescription, untranslated } from './all.ts'
 import type { WW3DFormat } from '../formats/dds.ts'
 import { WW3DFormat as Format } from '../formats/dds.ts'
 import type { W3dTexture } from '../formats/w3d.ts'
@@ -39,6 +39,7 @@ export const TEX_REGULAR = 0
 export const TEX_CUBEMAP = 1
 export const TEX_VOLUME = 2
 
+export const TextureFilterClass_TextureFilterMode = { TEXTURE_FILTER_BILINEAR: 0, TEXTURE_FILTER_TRILINEAR: 1, TEXTURE_FILTER_ANISOTROPIC: 2 } as const
 export const TextureFilterClass_FILTER_TYPE_NONE = 0
 export const TextureFilterClass_FILTER_TYPE_FAST = 1
 export const TextureFilterClass_FILTER_TYPE_BEST = 2
@@ -150,6 +151,7 @@ export class TextureClass {
   Get_Surface_Level(level: number = 0): SurfaceClass | null { return this.Surfaces[level] ?? null }
 
   // Not translated yet.
+  Invalidate(): void { return untranslated('TextureClass::Invalidate') }
   glueEnforcer(): number { return untranslated('TextureClass::glueEnforcer') }
   Init(): void { return untranslated('TextureClass::Init') }
   Get_D3D_Surface_Level(level?: number): unknown { return untranslated('TextureClass::Get_D3D_Surface_Level') }
@@ -177,6 +179,13 @@ export class VolumeTextureClass extends TextureClass {
 /** Whoever draws puts in what reads the file of a texture. */
 export const TextureLoader = {
   Request_Foreground_Loading(_texture: TextureClass): void {},
+
+  // Not translated yet.
+  Init(): void { return untranslated('TextureLoader::Init') },
+  Deinit(): void { return untranslated('TextureLoader::Deinit') },
+  Update(network_callback: (() => void) | null = null): void { return untranslated('TextureLoader::Update') },
+  Flush_Pending_Load_Tasks(): void { return untranslated('TextureLoader::Flush_Pending_Load_Tasks') },
+  Load_Surface_Immediate(filename: string, surface_format: WW3DFormat, allow_compression: boolean): IDirect3DSurface8 { return untranslated('TextureLoader::Load_Surface_Immediate') },
 }
 
 /** Load_Texture, for a texture that src/formats/w3d.ts has read from its chunk. */

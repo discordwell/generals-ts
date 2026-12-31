@@ -16,27 +16,43 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/static_sort_list.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: static_sort_list.cpp and static_sort_list.h. References to render objects are not counted, as in rendobj.ts.
 
-import { RenderInfoClass, RenderObjClass, untranslated } from './all.ts'
+import { MAX_SORT_LEVEL } from '../formats/w3d_file.ts'
+import { type RenderInfoClass, type RenderObjClass, TheDX8MeshRenderer } from './all.ts'
 
-export class StaticSortListClass {
-  constructor() {  }
-  destroy(): void { return untranslated('StaticSortListClass::~StaticSortListClass') }
-  Add_To_List(robj: RenderObjClass | null, sort_level: number): void { return untranslated('StaticSortListClass::Add_To_List = 0') }
-  Render_And_Clear(rinfo: RenderInfoClass): void { return untranslated('StaticSortListClass::Render_And_Clear = 0') }
+/** Just defines the interface for the class as used by WW3D.. */
+export interface StaticSortListClass {
+  Add_To_List(robj: RenderObjClass, sort_level: number): void
+  Render_And_Clear(rinfo: RenderInfoClass): void
 }
 
-export class DefaultStaticSortListClass extends StaticSortListClass {
-  MinSort: number = 0
-  MaxSort: number = 0
-  SortLists: (unknown)[] = Array.from({ length: 33 }, () => null)
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof StaticSortListClass>));  }
-  override destroy(): void { return untranslated('DefaultStaticSortListClass::~DefaultStaticSortListClass') }
-  override Add_To_List(robj: RenderObjClass | null, sort_level: number): void { return untranslated('DefaultStaticSortListClass::Add_To_List') }
-  override Render_And_Clear(rinfo: RenderInfoClass): void { return untranslated('DefaultStaticSortListClass::Render_And_Clear') }
-  Get_Min_Sort(): number { return untranslated('DefaultStaticSortListClass::Get_Min_Sort') }
-  Get_Max_Sort(): number { return untranslated('DefaultStaticSortListClass::Get_Max_Sort') }
-  Set_Min_Sort(value: number): void { return untranslated('DefaultStaticSortListClass::Set_Min_Sort') }
-  Set_Max_Sort(value: number): void { return untranslated('DefaultStaticSortListClass::Set_Max_Sort') }
+/** The actual implementation for the standard ww3d StaticSortList. */
+export class DefaultStaticSortListClass implements StaticSortListClass {
+  private MinSort = 1
+  private MaxSort = MAX_SORT_LEVEL
+  /** An array of lists - each object in a given list has same SortLevel. */
+  private readonly SortLists: RenderObjClass[][] = Array.from({ length: MAX_SORT_LEVEL + 1 }, () => [])
+
+  Add_To_List(robj: RenderObjClass, sort_level: number): void {
+    if (sort_level < 1 || sort_level > MAX_SORT_LEVEL) return
+    this.SortLists[sort_level]!.push(robj)
+  }
+
+  Render_And_Clear(rinfo: RenderInfoClass): void {
+    // We go from higher sort level to lower, since lower sort level means higher priority (in
+    // front), so lower sort level meshes need to be rendered later.
+    for (let sort_level = this.MaxSort; sort_level >= this.MinSort; sort_level--) {
+      const list = this.SortLists[sort_level]!
+      if (list.length === 0) continue
+      for (let i = 0; i < list.length; i++) list[i]!.Render(rinfo)
+      list.length = 0
+      TheDX8MeshRenderer.Flush()
+    }
+  }
+
+  Get_Min_Sort(): number { return this.MinSort }
+  Get_Max_Sort(): number { return this.MaxSort }
+  Set_Min_Sort(value: number): void { this.MinSort = Math.min(value, MAX_SORT_LEVEL) }
+  Set_Max_Sort(value: number): void { this.MaxSort = Math.min(value, MAX_SORT_LEVEL) }
 }

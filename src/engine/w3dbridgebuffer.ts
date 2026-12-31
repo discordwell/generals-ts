@@ -22,7 +22,7 @@
 
 import { SphereClass, blank } from './all.ts'
 import {
-  BodyDamageType, BridgeInfo, BridgeTowerType, Coord2D, Coord3D, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZNDUV1, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G, MAX_GLOBAL_LIGHTS,
+  BodyDamageType, BridgeInfo, BridgeTowerType, Coord2D, Coord3D, DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZNDUV1_StandIn, FLAG_BRIDGE_POINT1, FLAG_BRIDGE_POINT2, G, MAX_GLOBAL_LIGHTS,
   MIP_LEVELS_3, MapObject, Matrix3D, ModelConditionFlags, PI, REAL_TO_INT_FLOOR, SHADE_CNST, ShaderClass_StandIn as S, ShaderClass__PresetOpaqueShader, Vector3, VertexFormatXYZDUV2_StandIn,
   VertexMaterialClass_PRELIT_DIFFUSE, W3DGround, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
   type CameraClass, type Dict, type LightClass_StandIn, type MeshClass, type Ref, type RenderObjClass, type SceneClass, type TextureClass, type W3DAssetManager, type W3DTerrainLogic,
@@ -327,7 +327,7 @@ export class W3DBridge {
 
     const uvs = pMesh.Peek_Model().Get_UV_Array_By_Index(0)
     const { f, u } = destination_vb
-    let curVb = curVertex * DX8_FVF_XYZNDUV1
+    let curVb = curVertex * DX8_FVF_XYZNDUV1_StandIn
 
     for (let i = 0; i < numVertex; i++) {
       const vertex = transformedVertex(mtx, pVert, i)
@@ -354,7 +354,7 @@ export class W3DBridge {
       u[curVb + 6] = vb.diffuse | 0xff000000
       f[curVb + 7] = uvs[2 * i]!
       f[curVb + 8] = uvs[2 * i + 1]!
-      curVb += DX8_FVF_XYZNDUV1
+      curVb += DX8_FVF_XYZNDUV1_StandIn
     }
     return numVertex
   }
@@ -630,7 +630,7 @@ export class W3DBridgeBuffer {
   /** Allocates the index and vertex buffers. */
   allocateBridgeBuffers(): void {
     if (G.TheWritableGlobalData!.m_headless) return
-    this.m_vertexBridge = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZNDUV1, W3DBridgeBuffer_MAX_BRIDGE_VERTEX + 4)
+    this.m_vertexBridge = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZNDUV1_StandIn, W3DBridgeBuffer_MAX_BRIDGE_VERTEX + 4)
     this.m_indexBridge = new DX8IndexBufferClass_StandIn(W3DBridgeBuffer_MAX_BRIDGE_INDEX + 4)
     this.m_vertexMaterial = VertexMaterialClass_PRELIT_DIFFUSE
     this.m_curNumBridgeVertices.value = 0

@@ -29,9 +29,9 @@ import type {
 import type { WW3DFormat } from '../formats/dds.ts'
 
 /** Fields of 4 bytes in each vertex: x, y, z, the normal if there is an N, diffuse (A8R8G8B8), and two for each U and V. */
-export const DX8_FVF_XYZDUV1 = 6
-export const DX8_FVF_XYZNDUV1 = 9
-export const DX8_FVF_XYZNDUV2 = 11
+export const DX8_FVF_XYZDUV1_StandIn = 6
+export const DX8_FVF_XYZNDUV1_StandIn = 9
+export const DX8_FVF_XYZNDUV2_StandIn = 11
 
 /** Many vertices, one after the other. */
 export class DX8VertexBufferClass_StandIn {

@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/intersec.h. Take this line away when the file is translated.
 
-import { LayerClass, Matrix3D, Object, type Ref, RenderObjClass, SphereClass, Vector2, Vector3, Vector4, blank, untranslated } from './all.ts'
+import { Matrix3D, Object, type Ref, RenderObjClass, SphereClass, Vector2, Vector3, Vector4, blank, untranslated } from './all.ts'
 
 export class IntersectionResultClass {
   IntersectedRenderObject: RenderObjClass | null = null
@@ -57,7 +57,7 @@ export class IntersectionClass {
   set(source: IntersectionClass | null): IntersectionClass | null { return untranslated('IntersectionClass::operator=') }
   Intersect_Sphere_Quick(Sphere: SphereClass, FinalResult: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_Sphere_Quick') }
   Intersect_Sphere(Sphere: SphereClass, FinalResult: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_Sphere') }
-  Get_Screen_Ray(ScreenX: number, ScreenY: number, Layer: LayerClass): void { return untranslated('IntersectionClass::Get_Screen_Ray') }
+  Get_Screen_Ray(ScreenX: number, ScreenY: number, Layer: unknown): void { return untranslated('IntersectionClass::Get_Screen_Ray') }
   Calculate_Intersection(Result: IntersectionResultClass | null): void { return untranslated('IntersectionClass::Calculate_Intersection') }
   Interpolate_Intersection_Normal(FinalResult: IntersectionResultClass | null): void { return untranslated('IntersectionClass::Interpolate_Intersection_Normal') }
   Intersect_Plane(Result: IntersectionResultClass | null, Plane_Normal: Vector3, Plane_Point: Vector3): boolean { return untranslated('IntersectionClass::Intersect_Plane') }
@@ -73,15 +73,15 @@ export class IntersectionClass {
   Intersect_Object_Array(ObjectCount: number, ObjectArray: RenderObjClass | null, FinalResult: IntersectionResultClass | null, Test_Bounding_Sphere: boolean, Convex: boolean): boolean { return untranslated('IntersectionClass::Intersect_Object_Array') }
   Intersect_Object_Array_int_RenderObjClass_IntersectionResultClass_IntersectionResultClass_bool_bool(ObjectCount: number, ObjectArray: RenderObjClass | null, FinalResult: IntersectionResultClass | null, TemporaryResults: IntersectionResultClass | null, Test_Bounding_Sphere: boolean, Convex: boolean): boolean { return untranslated('IntersectionClass::Intersect_Object_Array(int, RenderObjClass **, IntersectionResultClass *, IntersectionResultClass *, bool, bool)') }
   Intersect_RenderObject(RObj: RenderObjClass | null, FinalResult?: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_RenderObject') }
-  Intersect_Screen_Point_RenderObject(screen_x: number, screen_y: number, Layer: LayerClass, RObj: RenderObjClass | null, FinalResult: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_Screen_Point_RenderObject') }
-  Intersect_Screen_Point_Layer_Range(ScreenX: number, ScreenY: number, TopLayer: LayerClass, BackLayer: LayerClass): boolean { return untranslated('IntersectionClass::Intersect_Screen_Point_Layer_Range') }
-  Intersect_Screen_Point_Layer(ScreenX: number, ScreenY: number, Layer: LayerClass): boolean { return untranslated('IntersectionClass::Intersect_Screen_Point_Layer') }
-  Intersect_Layer(Layer: LayerClass, Test_All?: boolean): boolean { return untranslated('IntersectionClass::Intersect_Layer') }
+  Intersect_Screen_Point_RenderObject(screen_x: number, screen_y: number, Layer: unknown, RObj: RenderObjClass | null, FinalResult: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_Screen_Point_RenderObject') }
+  Intersect_Screen_Point_Layer_Range(ScreenX: number, ScreenY: number, TopLayer: unknown, BackLayer: unknown): boolean { return untranslated('IntersectionClass::Intersect_Screen_Point_Layer_Range') }
+  Intersect_Screen_Point_Layer(ScreenX: number, ScreenY: number, Layer: unknown): boolean { return untranslated('IntersectionClass::Intersect_Screen_Point_Layer') }
+  Intersect_Layer(Layer: unknown, Test_All?: boolean): boolean { return untranslated('IntersectionClass::Intersect_Layer') }
   Intersect_Box(Box_Min: Vector3, Box_Max: Vector3, FinalResult: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_Box') }
   Intersect_Hierarchy(Hierarchy: RenderObjClass | null, FinalResult: IntersectionResultClass | null, Test_Bounding_Sphere?: boolean, Convex?: boolean): boolean { return untranslated('IntersectionClass::Intersect_Hierarchy') }
   Intersect_Hierarchy_Sphere(Hierarchy: RenderObjClass | null, FinalResult: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_Hierarchy_Sphere') }
   Intersect_Hierarchy_Sphere_Quick(Hierarchy: RenderObjClass | null, FinalResult: IntersectionResultClass | null): boolean { return untranslated('IntersectionClass::Intersect_Hierarchy_Sphere_Quick') }
-  Intersect_Sub_Object(screenx: number, screeny: number, layer: LayerClass, robj: RenderObjClass | null, result: IntersectionResultClass | null): RenderObjClass | null { return untranslated('IntersectionClass::Intersect_Sub_Object') }
+  Intersect_Sub_Object(screenx: number, screeny: number, layer: unknown, robj: RenderObjClass | null, result: IntersectionResultClass | null): RenderObjClass | null { return untranslated('IntersectionClass::Intersect_Sub_Object') }
   static _Find_Polygon_Dominant_Plane(Normal: Vector3, Axis_1: Ref<number>, Axis_2: Ref<number>): void { return untranslated('IntersectionClass::_Find_Polygon_Dominant_Plane') }
   static _Largest_Normal_Index(v: Vector3): number { return untranslated('IntersectionClass::_Largest_Normal_Index') }
   static _Point_In_Polygon(FinalResult: IntersectionResultClass | null, Normal: Vector3, loc1: Vector3, loc2: Vector3, loc3: Vector3): boolean { return untranslated('IntersectionClass::_Point_In_Polygon') }

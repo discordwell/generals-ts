@@ -23,7 +23,7 @@
 
 import { untranslated } from './all.ts'
 import {
-  DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1, FLAG_ROAD_POINT2, G, IRegion2D,
+  DX8IndexBufferClass_StandIn, DX8VertexBufferClass_StandIn, DX8_FVF_XYZDUV1_StandIn, FLAG_ROAD_CORNER_ANGLED, FLAG_ROAD_CORNER_TIGHT, FLAG_ROAD_JOIN, FLAG_ROAD_POINT1, FLAG_ROAD_POINT2, G, IRegion2D,
   LightClass_LightType, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MIP_LEVELS_3, MapObject, PI, REAL_TO_INT, Region2D, SphereClass, Spheres_Intersect, TextureClass,
   TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_TEXTURE_ADDRESS_REPEAT, Vector2, Vector3, W3DGround, W3DShaderManager_ShaderTypes, WW3DAssetManager, WWMath, WorldHeightMap, ref,
   type CameraClass, type LightClass_StandIn,
@@ -185,11 +185,11 @@ export class RoadSegment {
       this.m_numVertex = 0
     }
     if (numVertex < 1 || numVertex > MAX_SEG_VERTEX) return
-    this.m_vb = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1, numVertex)
+    this.m_vb = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1_StandIn, numVertex)
     this.m_numVertex = numVertex
-    this.m_vb.u.set(vb!.u.subarray(0, numVertex * DX8_FVF_XYZDUV1))
+    this.m_vb.u.set(vb!.u.subarray(0, numVertex * DX8_FVF_XYZDUV1_StandIn))
     const { f } = this.m_vb
-    const verts = Array.from({ length: numVertex }, (_, i) => new Vector3(f[i * DX8_FVF_XYZDUV1]!, f[i * DX8_FVF_XYZDUV1 + 1]!, f[i * DX8_FVF_XYZDUV1 + 2]!))
+    const verts = Array.from({ length: numVertex }, (_, i) => new Vector3(f[i * DX8_FVF_XYZDUV1_StandIn]!, f[i * DX8_FVF_XYZDUV1_StandIn + 1]!, f[i * DX8_FVF_XYZDUV1_StandIn + 2]!))
     this.m_bounds.set(SphereClass.of_Vector3_int(verts, numVertex))
   }
 
@@ -208,7 +208,7 @@ export class RoadSegment {
   GetVertices(destination_vb: DX8VertexBufferClass_StandIn, at: number, numToCopy: number): number {
     if (this.m_vb === null || numToCopy < 1) return 0
     if (numToCopy > this.m_numVertex) return 0
-    destination_vb.u.set(this.m_vb.u.subarray(0, numToCopy * DX8_FVF_XYZDUV1), at * DX8_FVF_XYZDUV1)
+    destination_vb.u.set(this.m_vb.u.subarray(0, numToCopy * DX8_FVF_XYZDUV1_StandIn), at * DX8_FVF_XYZDUV1_StandIn)
     return numToCopy
   }
 
@@ -226,7 +226,7 @@ export class RoadSegment {
   updateSegLighting(): void {
     const borderSizeInLine = G.TheTerrainRenderObject!.getMap()!.getBorderSizeInline()
     for (let i = 0; i < this.m_numVertex; i++) {
-      const at = i * DX8_FVF_XYZDUV1
+      const at = i * DX8_FVF_XYZDUV1_StandIn
       let x = toInt(fround(this.m_vb!.f[at]! / MAP_XY_FACTOR) + 0.5)
       let y = toInt(fround(this.m_vb!.f[at + 1]! / MAP_XY_FACTOR) + 0.5)
       x += borderSizeInLine
@@ -282,7 +282,7 @@ export class RoadType {
     this.m_roadTexture = WW3DAssetManager.Get_Instance()!.Get_Texture(path, MIP_LEVELS_3)!
     this.setFilter()
 
-    this.m_vertexRoad = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1, G.TheWritableGlobalData!.m_maxRoadVertex + 4)
+    this.m_vertexRoad = new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1_StandIn, G.TheWritableGlobalData!.m_maxRoadVertex + 4)
     this.m_indexRoad = new DX8IndexBufferClass_StandIn(G.TheWritableGlobalData!.m_maxRoadIndex + 4)
     this.m_numRoadVertices = 0
     this.m_numRoadIndices = 0
@@ -347,7 +347,7 @@ interface RoadMesh {
 
 /** The arrays on the stack of loadFloat4PtSection. The C++ writes behind the end of its vertices when they are more than MAX_SEG_VERTEX. Then nothing is drawn. */
 const segment: RoadMesh = {
-  vb: new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1, MAX_SEG_INDEX + 1), ib: new Uint16Array(MAX_SEG_INDEX + 6), numVertices: 0, numIndices: 0, maxVertices: MAX_SEG_INDEX, maxIndices: MAX_SEG_INDEX,
+  vb: new DX8VertexBufferClass_StandIn(DX8_FVF_XYZDUV1_StandIn, MAX_SEG_INDEX + 1), ib: new Uint16Array(MAX_SEG_INDEX + 6), numVertices: 0, numIndices: 0, maxVertices: MAX_SEG_INDEX, maxIndices: MAX_SEG_INDEX,
 }
 
 /**
@@ -440,7 +440,7 @@ function loadColumns(
         const curVector = new Vector2(fround(vtx.X - loc.X), fround(vtx.Y - loc.Y))
         const V = Vector2.Dot_Product(roadNormal, curVector)
         const U = Vector2.Dot_Product(roadVector, curVector)
-        const vb = mesh.numVertices * DX8_FVF_XYZDUV1
+        const vb = mesh.numVertices * DX8_FVF_XYZDUV1_StandIn
         f[vb] = vtx.X
         f[vb + 1] = vtx.Y
         f[vb + 2] = vtx.Z + FLOAT_AMOUNT

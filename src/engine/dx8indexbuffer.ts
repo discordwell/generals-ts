@@ -16,84 +16,251 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/dx8indexbuffer.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: dx8indexbuffer.cpp and dx8indexbuffer.h. Left out: Copy, which nobody calls, and IndexBufferExceptionFunc, which only kept a compiler from removing a try.
+//
+// How indices are written, with the locks as in dx8vertexbuffer.ts:
+//
+//     const lock = new IndexBufferClass_WriteLockClass(ib)
+//     const { u16, offset } = lock.Get_Index_Array()
+//     let index = offset >> 1
+//     for (...) { u16[index++] = a; u16[index++] = b; u16[index++] = c }
+//     lock.destroy()
 
-import { RefCountClass, untranslated } from './all.ts'
+import {
+  BUFFER_TYPE_DX8, BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_SORTING, D3DFMT_INDEX16, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT, D3DPOOL_MANAGED, D3DUSAGE_DYNAMIC,
+  D3DUSAGE_NPATCHES, D3DUSAGE_SOFTWAREPROCESSING, D3DUSAGE_WRITEONLY, DX8Wrapper, DX8_ErrorCode, type IDirect3DIndexBuffer8, RefCountClass, SUCCEEDED, TextureBaseClass, WW3D, ref,
+} from './all.ts'
 
-export class IndexBufferClass extends RefCountClass {
-  engine_refs: number = 0
-  index_count: number = 0
-  type: number = 0
-  constructor(type: number, index_count: number) { super(...([] as unknown as ConstructorParameters<typeof RefCountClass>)); untranslated('IndexBufferClass::IndexBufferClass') }
-  override destroy(): void { return untranslated('IndexBufferClass::~IndexBufferClass') }
-  Copy(indices: number | null, start_index: number, index_count: number): void { return untranslated('IndexBufferClass::Copy') }
-  Copy_unsignedshort_unsignedint_unsignedint(indices: number | null, start_index: number, index_count: number): void { return untranslated('IndexBufferClass::Copy(unsigned short *, unsigned int, unsigned int)') }
-  Get_Index_Count(): number { return untranslated('IndexBufferClass::Get_Index_Count') }
-  Type(): number { return untranslated('IndexBufferClass::Type') }
-  Add_Engine_Ref(): void { return untranslated('IndexBufferClass::Add_Engine_Ref') }
-  Release_Engine_Ref(): void { return untranslated('IndexBufferClass::Release_Engine_Ref') }
-  Engine_Refs(): number { return untranslated('IndexBufferClass::Engine_Refs') }
-  static Get_Total_Buffer_Count(): number { return untranslated('IndexBufferClass::Get_Total_Buffer_Count') }
-  static Get_Total_Allocated_Indices(): number { return untranslated('IndexBufferClass::Get_Total_Allocated_Indices') }
-  static Get_Total_Allocated_Memory(): number { return untranslated('IndexBufferClass::Get_Total_Allocated_Memory') }
+const DEFAULT_IB_SIZE = 5000
+/** See SORTING_VERTEX_ARRAY_SIZE. */
+const SORTING_INDEX_ARRAY_SIZE = 65535
+const MAX_RETIRED_SORTING_INDEX_ARRAYS = 16
+
+let _DynamicSortingIndexArray: SortingIndexBufferClass | null = null
+let _DynamicSortingIndexArrayOffset = 0
+const _RetiredSortingIndexArrays: SortingIndexBufferClass[] = []
+
+let _DynamicDX8IndexBuffer: DX8IndexBufferClass | null = null
+let _DynamicDX8IndexBufferSize = DEFAULT_IB_SIZE
+let _DynamicDX8IndexBufferOffset = 0
+
+/** The base of DX8IndexBufferClass and SortingIndexBufferClass. */
+export abstract class IndexBufferClass extends RefCountClass {
+  private engine_refs = 0
+  /** number of indices */
+  protected readonly index_count: number
+  protected readonly type: number
+  /** What a lock gives out. One is enough, since a buffer is locked once at a time. */
+  readonly Locked = new D3DPOINTER()
+
+  constructor(type: number, index_count: number) {
+    super()
+    this.type = type
+    this.index_count = index_count
+  }
+
+  Get_Index_Count(): number { return this.index_count }
+  Type(): number { return this.type }
+
+  Add_Engine_Ref(): void { this.engine_refs++ }
+  Release_Engine_Ref(): void { this.engine_refs-- }
+  Engine_Refs(): number { return this.engine_refs }
 }
 
-export class IndexBufferClass_WriteLockClass {
-  index_buffer: IndexBufferClass | null = null
-  indices: number | null = null
-  constructor(index_buffer: IndexBufferClass | null, flags?: number) { untranslated('IndexBufferClass::WriteLockClass::IndexBufferClass::WriteLockClass') }
-  destroy(): void { return untranslated('IndexBufferClass::WriteLockClass::~WriteLockClass') }
-  Get_Index_Array(): number | null { return untranslated('IndexBufferClass::WriteLockClass::Get_Index_Array') }
+abstract class IndexBufferLockClass {
+  protected readonly index_buffer: IndexBufferClass
+  protected readonly indices: D3DPOINTER
+
+  constructor(index_buffer: IndexBufferClass) {
+    this.index_buffer = index_buffer
+    this.indices = index_buffer.Locked
+    index_buffer.Add_Ref()
+  }
+  /** Of 16 bits each. */
+  Get_Index_Array(): D3DPOINTER { return this.indices }
+
+  destroy(): void {
+    if (this.index_buffer instanceof DX8IndexBufferClass) DX8_ErrorCode(this.index_buffer.Get_DX8_Index_Buffer().Unlock())
+    this.index_buffer.Release_Ref()
+  }
 }
 
-export class IndexBufferClass_AppendLockClass {
-  index_buffer: IndexBufferClass | null = null
-  indices: number | null = null
-  constructor(index_buffer: IndexBufferClass | null, start_index: number, index_range: number) { untranslated('IndexBufferClass::AppendLockClass::IndexBufferClass::AppendLockClass') }
-  destroy(): void { return untranslated('IndexBufferClass::AppendLockClass::~AppendLockClass') }
-  Get_Index_Array(): number | null { return untranslated('IndexBufferClass::AppendLockClass::Get_Index_Array') }
+export class IndexBufferClass_WriteLockClass extends IndexBufferLockClass {
+  constructor(index_buffer: IndexBufferClass, flags = 0) {
+    super(index_buffer)
+    if (index_buffer instanceof DX8IndexBufferClass) DX8_ErrorCode(index_buffer.Get_DX8_Index_Buffer().Lock(0, index_buffer.Get_Index_Count() * 2, this.indices, flags))
+    else if (index_buffer instanceof SortingIndexBufferClass) this.indices.set(index_buffer.index_buffer)
+  }
 }
 
-export class DynamicIBAccessClass {
-  Type: number = 0
-  IndexCount: number = 0
-  IndexBufferOffset: number = 0
-  IndexBuffer: IndexBufferClass | null = null
-  constructor(type: number, index_count: number) { untranslated('DynamicIBAccessClass::DynamicIBAccessClass') }
-  glueEnforcer(): number { return untranslated('DynamicIBAccessClass::glueEnforcer') }
-  Allocate_Sorting_Dynamic_Buffer(): void { return untranslated('DynamicIBAccessClass::Allocate_Sorting_Dynamic_Buffer') }
-  Allocate_DX8_Dynamic_Buffer(): void { return untranslated('DynamicIBAccessClass::Allocate_DX8_Dynamic_Buffer') }
-  destroy(): void { return untranslated('DynamicIBAccessClass::~DynamicIBAccessClass') }
-  Get_Type(): number { return untranslated('DynamicIBAccessClass::Get_Type') }
-  Get_Index_Count(): number { return untranslated('DynamicIBAccessClass::Get_Index_Count') }
-  static _Deinit(): void { return untranslated('DynamicIBAccessClass::_Deinit') }
-  static _Reset(frame_changed: boolean): void { return untranslated('DynamicIBAccessClass::_Reset') }
-  static Get_Default_Index_Count(): number { return untranslated('DynamicIBAccessClass::Get_Default_Index_Count') }
+export class IndexBufferClass_AppendLockClass extends IndexBufferLockClass {
+  constructor(index_buffer: IndexBufferClass, start_index: number, index_range: number) {
+    super(index_buffer)
+    if (index_buffer instanceof DX8IndexBufferClass) DX8_ErrorCode(index_buffer.Get_DX8_Index_Buffer().Lock(start_index * 2, index_range * 2, this.indices, 0))
+    else if (index_buffer instanceof SortingIndexBufferClass) this.indices.set(index_buffer.index_buffer, start_index * 2)
+  }
 }
 
-export class DynamicIBAccessClass_WriteLockClass {
-  DynamicIBAccess: DynamicIBAccessClass | null = null
-  Indices: number | null = null
-  constructor(ib_access: DynamicIBAccessClass | null) { untranslated('DynamicIBAccessClass::WriteLockClass::DynamicIBAccessClass::WriteLockClass') }
-  destroy(): void { return untranslated('DynamicIBAccessClass::WriteLockClass::~WriteLockClass') }
-  Get_Index_Array(): number | null { return untranslated('DynamicIBAccessClass::WriteLockClass::Get_Index_Array') }
-}
+export const DX8IndexBufferClass_UsageType = { USAGE_DEFAULT: 0, USAGE_DYNAMIC: 1, USAGE_SOFTWAREPROCESSING: 2, USAGE_NPATCHES: 4 } as const
+/** The usages together. */
+export type DX8IndexBufferClass_UsageType = number
+const { USAGE_DEFAULT, USAGE_DYNAMIC, USAGE_SOFTWAREPROCESSING, USAGE_NPATCHES } = DX8IndexBufferClass_UsageType
 
+/** This class wraps a DX8 index buffer. */
 export class DX8IndexBufferClass extends IndexBufferClass {
-  index_buffer: unknown = null
-  constructor(index_count: number, usage?: unknown) { super(...([] as unknown as ConstructorParameters<typeof IndexBufferClass>)); untranslated('DX8IndexBufferClass::DX8IndexBufferClass') }
-  glueEnforcer(): number { return untranslated('DX8IndexBufferClass::glueEnforcer') }
-  override destroy(): void { return untranslated('DX8IndexBufferClass::~DX8IndexBufferClass') }
-  override Copy(indices: number | null, start_index: number, index_count: number): void { return untranslated('DX8IndexBufferClass::Copy') }
-  override Copy_unsignedshort_unsignedint_unsignedint(indices: number | null, start_index: number, index_count: number): void { return untranslated('DX8IndexBufferClass::Copy(unsigned short *, unsigned int, unsigned int)') }
-  Get_DX8_Index_Buffer(): unknown { return untranslated('DX8IndexBufferClass::Get_DX8_Index_Buffer') }
+  /** actual dx8 index buffer */
+  private readonly index_buffer: IDirect3DIndexBuffer8
+
+  constructor(index_count: number, usage: DX8IndexBufferClass_UsageType = USAGE_DEFAULT) {
+    super(BUFFER_TYPE_DX8, index_count)
+    let usage_flags =
+      D3DUSAGE_WRITEONLY |
+      (usage & USAGE_DYNAMIC ? D3DUSAGE_DYNAMIC : 0) |
+      (usage & USAGE_NPATCHES ? D3DUSAGE_NPATCHES : 0) |
+      (usage & USAGE_SOFTWAREPROCESSING ? D3DUSAGE_SOFTWAREPROCESSING : 0)
+    if (!DX8Wrapper.Get_Current_Caps().Support_TnL()) usage_flags |= D3DUSAGE_SOFTWAREPROCESSING
+
+    const index_buffer = ref<IDirect3DIndexBuffer8 | null>(null)
+    const create = (): number =>
+      DX8Wrapper._Get_D3D_Device8().CreateIndexBuffer(2 * index_count, usage_flags, D3DFMT_INDEX16, usage & USAGE_DYNAMIC ? D3DPOOL_DEFAULT : D3DPOOL_MANAGED, index_buffer)
+    let result = create()
+    if (!SUCCEEDED(result)) {
+      // Index buffer creation failed, so try releasing least used textures and flushing the mesh cache.
+
+      // Free all textures that haven't been used in the last 5 seconds
+      TextureBaseClass.Invalidate_Old_Unused_Textures(5000)
+
+      // Invalidate the mesh cache
+      WW3D._Invalidate_Mesh_Cache()
+
+      result = create()
+      // If it still fails it is fatal
+      DX8_ErrorCode(result)
+    }
+    this.index_buffer = index_buffer.value!
+  }
+  override destroy(): void { this.index_buffer.Release() }
+
+  Get_DX8_Index_Buffer(): IDirect3DIndexBuffer8 { return this.index_buffer }
 }
 
 export class SortingIndexBufferClass extends IndexBufferClass {
-  index_buffer: number | null = null
-  constructor(index_count: number) { super(...([] as unknown as ConstructorParameters<typeof IndexBufferClass>)); untranslated('SortingIndexBufferClass::SortingIndexBufferClass') }
-  glueEnforcer(): number { return untranslated('SortingIndexBufferClass::glueEnforcer') }
-  override destroy(): void { return untranslated('SortingIndexBufferClass::~SortingIndexBufferClass') }
+  readonly index_buffer: D3DPOINTER
+
+  constructor(index_count: number) {
+    super(BUFFER_TYPE_SORTING, index_count)
+    this.index_buffer = new D3DPOINTER().alloc(index_count * 2)
+  }
 }
 
-export function IndexBufferExceptionFunc(): number { return untranslated('IndexBufferExceptionFunc') }
+export class DynamicIBAccessClass {
+  private readonly Type: number
+  private readonly IndexCount: number
+  /** in indices */
+  IndexBufferOffset = 0
+  IndexBuffer: IndexBufferClass
+
+  /** type is BUFFER_TYPE_DYNAMIC_DX8 or BUFFER_TYPE_DYNAMIC_SORTING. */
+  constructor(type: number, index_count: number) {
+    this.Type = type
+    this.IndexCount = index_count
+    this.IndexBuffer = type === BUFFER_TYPE_DYNAMIC_DX8 ? this.Allocate_DX8_Dynamic_Buffer() : this.Allocate_Sorting_Dynamic_Buffer()
+    this.IndexBuffer.Add_Ref()
+  }
+
+  destroy(): void {
+    this.IndexBuffer.Release_Ref()
+    if (this.Type === BUFFER_TYPE_DYNAMIC_DX8) _DynamicDX8IndexBufferOffset += this.IndexCount
+    else _DynamicSortingIndexArrayOffset += this.IndexCount
+  }
+
+  Get_Type(): number { return this.Type }
+  Get_Index_Count(): number { return this.IndexCount }
+
+  /** Call at the end of the execution, or at whatever time you wish to release the recycled dynamic index buffer. */
+  static _Deinit(): void {
+    _DynamicDX8IndexBuffer?.Release_Ref()
+    _DynamicDX8IndexBuffer = null
+    _DynamicDX8IndexBufferSize = DEFAULT_IB_SIZE
+    _DynamicDX8IndexBufferOffset = 0
+
+    _DynamicSortingIndexArray?.Release_Ref()
+    _DynamicSortingIndexArray = null
+    for (const array of _RetiredSortingIndexArrays) array.Release_Ref()
+    _RetiredSortingIndexArrays.length = 0
+    _DynamicSortingIndexArrayOffset = 0
+  }
+
+  static _Reset(frame_changed: boolean): void {
+    _DynamicSortingIndexArrayOffset = 0
+    if (frame_changed) _DynamicDX8IndexBufferOffset = 0
+  }
+
+  /** current size of dynamic index buffer */
+  static Get_Default_Index_Count(): number { return _DynamicDX8IndexBufferSize }
+
+  private Allocate_DX8_Dynamic_Buffer(): IndexBufferClass {
+    // If requesting more indices than dynamic index buffer can fit, delete the ib
+    // and adjust the size to the new count.
+    if (this.IndexCount > _DynamicDX8IndexBufferSize) {
+      _DynamicDX8IndexBuffer?.Release_Ref()
+      _DynamicDX8IndexBuffer = null
+      _DynamicDX8IndexBufferSize = this.IndexCount
+    }
+
+    // Create a new ib if one doesn't exist currently
+    if (!_DynamicDX8IndexBuffer) {
+      let usage: DX8IndexBufferClass_UsageType = USAGE_DYNAMIC
+      if (DX8Wrapper.Get_Current_Caps().Support_NPatches()) usage |= USAGE_NPATCHES
+      _DynamicDX8IndexBuffer = new DX8IndexBufferClass(_DynamicDX8IndexBufferSize, usage)
+      _DynamicDX8IndexBufferOffset = 0
+    }
+
+    // Any room at the end of the buffer?
+    if (this.IndexCount + _DynamicDX8IndexBufferOffset > _DynamicDX8IndexBufferSize) _DynamicDX8IndexBufferOffset = 0
+
+    this.IndexBufferOffset = _DynamicDX8IndexBufferOffset
+    return _DynamicDX8IndexBuffer
+  }
+
+  private Allocate_Sorting_Dynamic_Buffer(): IndexBufferClass {
+    if (_DynamicSortingIndexArray && _DynamicSortingIndexArrayOffset + this.IndexCount > SORTING_INDEX_ARRAY_SIZE) {
+      if (_RetiredSortingIndexArrays.length < MAX_RETIRED_SORTING_INDEX_ARRAYS) _RetiredSortingIndexArrays.push(_DynamicSortingIndexArray)
+      else _DynamicSortingIndexArray.Release_Ref()
+      _DynamicSortingIndexArray = null
+    }
+
+    if (!_DynamicSortingIndexArray) {
+      const free = _RetiredSortingIndexArrays.findIndex(array => array.Num_Refs() === 1)
+      _DynamicSortingIndexArray = free >= 0 ? _RetiredSortingIndexArrays.splice(free, 1)[0]! : new SortingIndexBufferClass(SORTING_INDEX_ARRAY_SIZE)
+      _DynamicSortingIndexArrayOffset = 0
+    }
+
+    this.IndexBufferOffset = _DynamicSortingIndexArrayOffset
+    return _DynamicSortingIndexArray
+  }
+}
+
+/** To lock the index buffer, create an instance of this. destroy() unlocks. */
+export class DynamicIBAccessClass_WriteLockClass {
+  private readonly DynamicIBAccess: DynamicIBAccessClass
+  private readonly Indices: D3DPOINTER
+
+  constructor(ib_access: DynamicIBAccessClass) {
+    this.DynamicIBAccess = ib_access
+    const { IndexBuffer, IndexBufferOffset } = ib_access
+    IndexBuffer.Add_Ref()
+    this.Indices = IndexBuffer.Locked
+    if (IndexBuffer instanceof DX8IndexBufferClass) {
+      DX8_ErrorCode(IndexBuffer.Get_DX8_Index_Buffer().Lock(IndexBufferOffset * 2, ib_access.Get_Index_Count() * 2, this.Indices, !IndexBufferOffset ? D3DLOCK_DISCARD : D3DLOCK_NOOVERWRITE))
+    } else if (IndexBuffer instanceof SortingIndexBufferClass) this.Indices.set(IndexBuffer.index_buffer, IndexBufferOffset * 2)
+  }
+  destroy(): void {
+    const { IndexBuffer } = this.DynamicIBAccess
+    if (IndexBuffer instanceof DX8IndexBufferClass) DX8_ErrorCode(IndexBuffer.Get_DX8_Index_Buffer().Unlock())
+    IndexBuffer.Release_Ref()
+  }
+
+  /** Of 16 bits each. */
+  Get_Index_Array(): D3DPOINTER { return this.Indices }
+}

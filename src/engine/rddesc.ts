@@ -16,60 +16,43 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/rddesc.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: rddesc.h. Of the names only those that Direct3D tells: of the device and of its driver.
 
-import { untranslated } from './all.ts'
+import { D3DADAPTER_IDENTIFIER8, D3DCAPS8 } from './d3d8.ts'
 
 export class ResolutionDescClass {
-  Width: number = 0
-  Height: number = 0
-  BitDepth: number = 0
-  RefreshRate: number = 0
-  /** The C++ has others: (int, int, int) */
-  constructor() {  }
-  equals(src: ResolutionDescClass): boolean { return untranslated('ResolutionDescClass::operator==') }
-  notEquals(src: ResolutionDescClass): boolean { return untranslated('ResolutionDescClass::operator!=') }
+  readonly Width: number
+  readonly Height: number
+  readonly BitDepth: number
+
+  constructor(w = 0, h = 0, bits = 0) {
+    this.Width = w
+    this.Height = h
+    this.BitDepth = bits
+  }
 }
 
 export class RenderDeviceDescClass {
-  DeviceName: unknown = null
-  DeviceVendor: unknown = null
-  DevicePlatform: unknown = null
-  DriverName: unknown = null
-  DriverVendor: unknown = null
-  DriverVersion: unknown = null
-  HardwareName: unknown = null
-  HardwareVendor: unknown = null
-  HardwareChipset: unknown = null
-  Caps: unknown = null
-  AdapterIdentifier: unknown = null
-  ResArray: unknown = null
-  constructor() {  }
-  destroy(): void { return untranslated('RenderDeviceDescClass::~RenderDeviceDescClass') }
-  set(src: RenderDeviceDescClass): RenderDeviceDescClass { return untranslated('RenderDeviceDescClass::operator=') }
-  equals(arg0: RenderDeviceDescClass): boolean { return untranslated('RenderDeviceDescClass::operator==') }
-  notEquals(arg0: RenderDeviceDescClass): boolean { return untranslated('RenderDeviceDescClass::operator!=') }
-  Get_Device_Name(): string | null { return untranslated('RenderDeviceDescClass::Get_Device_Name') }
-  Get_Device_Vendor(): string | null { return untranslated('RenderDeviceDescClass::Get_Device_Vendor') }
-  Get_Device_Platform(): string | null { return untranslated('RenderDeviceDescClass::Get_Device_Platform') }
-  Get_Driver_Name(): string | null { return untranslated('RenderDeviceDescClass::Get_Driver_Name') }
-  Get_Driver_Vendor(): string | null { return untranslated('RenderDeviceDescClass::Get_Driver_Vendor') }
-  Get_Driver_Version(): string | null { return untranslated('RenderDeviceDescClass::Get_Driver_Version') }
-  Get_Hardware_Name(): string | null { return untranslated('RenderDeviceDescClass::Get_Hardware_Name') }
-  Get_Hardware_Vendor(): string | null { return untranslated('RenderDeviceDescClass::Get_Hardware_Vendor') }
-  Get_Hardware_Chipset(): string | null { return untranslated('RenderDeviceDescClass::Get_Hardware_Chipset') }
-  Enumerate_Resolutions(): unknown { return untranslated('RenderDeviceDescClass::Enumerate_Resolutions') }
-  Get_Caps(): unknown { return untranslated('RenderDeviceDescClass::Get_Caps') }
-  Get_Adapter_Identifier(): unknown { return untranslated('RenderDeviceDescClass::Get_Adapter_Identifier') }
-  set_device_name(name: string | null): void { return untranslated('RenderDeviceDescClass::set_device_name') }
-  set_device_vendor(name: string | null): void { return untranslated('RenderDeviceDescClass::set_device_vendor') }
-  set_device_platform(name: string | null): void { return untranslated('RenderDeviceDescClass::set_device_platform') }
-  set_driver_name(name: string | null): void { return untranslated('RenderDeviceDescClass::set_driver_name') }
-  set_driver_vendor(name: string | null): void { return untranslated('RenderDeviceDescClass::set_driver_vendor') }
-  set_driver_version(name: string | null): void { return untranslated('RenderDeviceDescClass::set_driver_version') }
-  set_hardware_name(name: string | null): void { return untranslated('RenderDeviceDescClass::set_hardware_name') }
-  set_hardware_vendor(name: string | null): void { return untranslated('RenderDeviceDescClass::set_hardware_vendor') }
-  set_hardware_chipset(name: string | null): void { return untranslated('RenderDeviceDescClass::set_hardware_chipset') }
-  reset_resolution_list(): void { return untranslated('RenderDeviceDescClass::reset_resolution_list') }
-  add_resolution(w: number, h: number, bits: number): void { return untranslated('RenderDeviceDescClass::add_resolution') }
+  private DeviceName = ''
+  private DriverName = ''
+  private DriverVersion = ''
+  readonly Caps = new D3DCAPS8()
+  readonly AdapterIdentifier = new D3DADAPTER_IDENTIFIER8()
+  private readonly ResArray: ResolutionDescClass[] = []
+
+  Get_Device_Name(): string { return this.DeviceName }
+  Get_Driver_Name(): string { return this.DriverName }
+  Get_Driver_Version(): string { return this.DriverVersion }
+  Enumerate_Resolutions(): readonly ResolutionDescClass[] { return this.ResArray }
+  Get_Caps(): D3DCAPS8 { return this.Caps }
+  Get_Adapter_Identifier(): D3DADAPTER_IDENTIFIER8 { return this.AdapterIdentifier }
+
+  set_device_name(name: string): void { this.DeviceName = name }
+  set_driver_name(name: string): void { this.DriverName = name }
+  set_driver_version(name: string): void { this.DriverVersion = name }
+
+  reset_resolution_list(): void { this.ResArray.length = 0 }
+  add_resolution(w: number, h: number, bits: number): void {
+    if (!this.ResArray.some(r => r.Width === w && r.Height === h && r.BitDepth === bits)) this.ResArray.push(new ResolutionDescClass(w, h, bits))
+  }
 }

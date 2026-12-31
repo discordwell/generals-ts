@@ -16,96 +16,72 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/dx8caps.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: dx8caps.cpp and dx8caps.h. What the graphics card can do is what src/browser/d3d8.ts says of itself, and that is true: so the lists of cards of 2003, what
+// their drivers got wrong and the report for a log are left out.
 
-import { format, untranslated } from './all.ts'
+import {
+  D3DCAPS2_FULLSCREENGAMMA, D3DCAPS8, D3DDEVCAPS_HWTRANSFORMANDLIGHT, D3DDEVCAPS_NPATCHES, D3DPRASTERCAPS_ZBIAS, D3DPTEXTURECAPS_CUBEMAP, D3DPTFILTERCAPS_MAGFANISOTROPIC,
+  D3DPTFILTERCAPS_MINFANISOTROPIC, D3DRTYPE_TEXTURE, D3DTEXOPCAPS_BUMPENVMAP, D3DTEXOPCAPS_BUMPENVMAPLUMINANCE, D3DTEXOPCAPS_DOTPRODUCT3, D3DTEXOPCAPS_MODULATEALPHA_ADDCOLOR,
+  D3DUSAGE_DEPTHSTENCIL, D3DUSAGE_RENDERTARGET, type D3DFORMAT, type IDirect3D8, type IDirect3DDevice8, SUCCEEDED, WW3DFormat, WW3DFormat_To_D3DFormat, WW3DZFormat, WW3DZFormat_To_D3DFormat,
+} from './all.ts'
 
 export class DX8Caps {
-  MaxDisplayWidth: number = 0
-  MaxDisplayHeight: number = 0
-  Caps: unknown = null
-  SupportTnL: boolean = false
-  SupportDXTC: boolean = false
-  supportGamma: boolean = false
-  SupportNPatches: boolean = false
-  SupportBumpEnvmap: boolean = false
-  SupportBumpEnvmapLuminance: boolean = false
-  SupportTextureFormat: (boolean)[] = Array.from({ length: 25 }, () => false)
-  SupportRenderToTextureFormat: (boolean)[] = Array.from({ length: 25 }, () => false)
-  SupportDepthStencilFormat: (boolean)[] = Array.from({ length: 8 }, () => false)
-  SupportZBias: boolean = false
-  SupportAnisotropicFiltering: boolean = false
-  SupportModAlphaAddClr: boolean = false
-  SupportDot3: boolean = false
-  SupportPointSprites: boolean = false
-  SupportCubemaps: boolean = false
-  CanDoMultiPass: boolean = false
-  IsFogAllowed: boolean = false
-  MaxTexturesPerPass: number = 0
-  VertexShaderVersion: number = 0
-  PixelShaderVersion: number = 0
-  MaxSimultaneousTextures: number = 0
-  DeviceId: number = 0
-  DriverBuildVersion: number = 0
-  DriverVersionStatus: unknown = null
-  VendorId: unknown = null
-  DriverDLL: unknown = null
-  Direct3D: unknown = null
-  CapsLog: unknown = null
-  CompactLog: unknown = null
-  /** The C++ has others: (IDirect3D8 *, IDirect3DDevice8 *, WW3DFormat, const D3DADAPTER_IDENTIFIER8 &) */
-  constructor(direct3d: unknown, caps: unknown, display_format: unknown, adapter_id: unknown) { untranslated('DX8Caps::DX8Caps') }
-  static Shutdown(): void { return untranslated('DX8Caps::Shutdown') }
-  Compute_Caps(display_format: unknown, adapter_id: unknown): void { return untranslated('DX8Caps::Compute_Caps') }
-  Support_TnL(): boolean { return untranslated('DX8Caps::Support_TnL') }
-  Support_DXTC(): boolean { return untranslated('DX8Caps::Support_DXTC') }
-  Support_Gamma(): boolean { return untranslated('DX8Caps::Support_Gamma') }
-  Support_NPatches(): boolean { return untranslated('DX8Caps::Support_NPatches') }
-  Support_Bump_Envmap(): boolean { return untranslated('DX8Caps::Support_Bump_Envmap') }
-  Support_Bump_Envmap_Luminance(): boolean { return untranslated('DX8Caps::Support_Bump_Envmap_Luminance') }
-  Support_ZBias(): boolean { return untranslated('DX8Caps::Support_ZBias') }
-  Support_Anisotropic_Filtering(): boolean { return untranslated('DX8Caps::Support_Anisotropic_Filtering') }
-  Support_ModAlphaAddClr(): boolean { return untranslated('DX8Caps::Support_ModAlphaAddClr') }
-  Support_Dot3(): boolean { return untranslated('DX8Caps::Support_Dot3') }
-  Support_PointSprites(): boolean { return untranslated('DX8Caps::Support_PointSprites') }
-  Support_Cubemaps(): boolean { return untranslated('DX8Caps::Support_Cubemaps') }
-  Can_Do_Multi_Pass(): boolean { return untranslated('DX8Caps::Can_Do_Multi_Pass') }
-  Is_Fog_Allowed(): boolean { return untranslated('DX8Caps::Is_Fog_Allowed') }
-  Is_Valid_Display_Format(width: number, height: number, format: unknown): boolean { return untranslated('DX8Caps::Is_Valid_Display_Format') }
-  Get_Max_Textures_Per_Pass(): number { return untranslated('DX8Caps::Get_Max_Textures_Per_Pass') }
-  Get_Vertex_Shader_Major_Version(): number { return untranslated('DX8Caps::Get_Vertex_Shader_Major_Version') }
-  Get_Vertex_Shader_Minor_Version(): number { return untranslated('DX8Caps::Get_Vertex_Shader_Minor_Version') }
-  Get_Pixel_Shader_Major_Version(): number { return untranslated('DX8Caps::Get_Pixel_Shader_Major_Version') }
-  Get_Pixel_Shader_Minor_Version(): number { return untranslated('DX8Caps::Get_Pixel_Shader_Minor_Version') }
-  Get_Max_Simultaneous_Textures(): number { return untranslated('DX8Caps::Get_Max_Simultaneous_Textures') }
-  Support_Texture_Format(format: unknown): boolean { return untranslated('DX8Caps::Support_Texture_Format') }
-  Support_Render_To_Texture_Format(format: unknown): boolean { return untranslated('DX8Caps::Support_Render_To_Texture_Format') }
-  Support_Depth_Stencil_Format(format: unknown): boolean { return untranslated('DX8Caps::Support_Depth_Stencil_Format') }
-  Get_DX8_Caps(): unknown { return untranslated('DX8Caps::Get_DX8_Caps') }
-  Get_Log(): unknown { return untranslated('DX8Caps::Get_Log') }
-  Get_Compact_Log(): unknown { return untranslated('DX8Caps::Get_Compact_Log') }
-  Get_Vendor(): number { return untranslated('DX8Caps::Get_Vendor') }
-  Get_Device(): number { return untranslated('DX8Caps::Get_Device') }
-  Get_Driver_Name(): unknown { return untranslated('DX8Caps::Get_Driver_Name') }
-  Get_Driver_Build_Version(): number { return untranslated('DX8Caps::Get_Driver_Build_Version') }
-  Get_Driver_Version_Status(): unknown { return untranslated('DX8Caps::Get_Driver_Version_Status') }
-  static Define_Vendor(vendor_id: number): unknown { return untranslated('DX8Caps::Define_Vendor') }
-  static Get_ATI_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_ATI_Device') }
-  static Get_3DLabs_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_3DLabs_Device') }
-  static Get_NVidia_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_NVidia_Device') }
-  static Get_3Dfx_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_3Dfx_Device') }
-  static Get_Matrox_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_Matrox_Device') }
-  static Get_PowerVR_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_PowerVR_Device') }
-  static Get_S3_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_S3_Device') }
-  static Get_Intel_Device(device_id: number): unknown { return untranslated('DX8Caps::Get_Intel_Device') }
-  Init_Caps(D3DDevice: unknown): void { return untranslated('DX8Caps::Init_Caps') }
-  Check_Texture_Format_Support(display_format: unknown, caps: unknown): void { return untranslated('DX8Caps::Check_Texture_Format_Support') }
-  Check_Render_To_Texture_Support(display_format: unknown, caps: unknown): void { return untranslated('DX8Caps::Check_Render_To_Texture_Support') }
-  Check_Depth_Stencil_Support(display_format: unknown, caps: unknown): void { return untranslated('DX8Caps::Check_Depth_Stencil_Support') }
-  Check_Texture_Compression_Support(caps: unknown): void { return untranslated('DX8Caps::Check_Texture_Compression_Support') }
-  Check_Bumpmap_Support(caps: unknown): void { return untranslated('DX8Caps::Check_Bumpmap_Support') }
-  Check_Shader_Support(caps: unknown): void { return untranslated('DX8Caps::Check_Shader_Support') }
-  Check_Maximum_Texture_Support(caps: unknown): void { return untranslated('DX8Caps::Check_Maximum_Texture_Support') }
-  Check_Driver_Version_Status(): void { return untranslated('DX8Caps::Check_Driver_Version_Status') }
-  Vendor_Specific_Hacks(adapter_id: unknown): void { return untranslated('DX8Caps::Vendor_Specific_Hacks') }
+  private readonly Caps = new D3DCAPS8()
+  private readonly SupportTextureFormat: boolean[] = []
+  private readonly SupportRenderToTextureFormat: boolean[] = []
+  private readonly SupportDepthStencilFormat: boolean[] = []
+  private readonly SupportDXTC: boolean
+
+  constructor(direct3d: IDirect3D8, D3DDevice: IDirect3DDevice8, display_format: WW3DFormat) {
+    const caps = this.Caps
+    D3DDevice.GetDeviceCaps(caps)
+
+    const d3d_display_format = WW3DFormat_To_D3DFormat(display_format)
+    const check = (usage: number, format: D3DFORMAT): boolean =>
+      SUCCEEDED(direct3d.CheckDeviceFormat(caps.AdapterOrdinal, caps.DeviceType, d3d_display_format, usage, D3DRTYPE_TEXTURE, format))
+    for (let i = 0; i < WW3DFormat.WW3D_FORMAT_COUNT; ++i) {
+      const format = WW3DFormat_To_D3DFormat(i as WW3DFormat)
+      const known = i !== WW3DFormat.WW3D_FORMAT_UNKNOWN
+      this.SupportTextureFormat[i] = known && check(0, format)
+      this.SupportRenderToTextureFormat[i] = known && check(D3DUSAGE_RENDERTARGET, format)
+    }
+    for (let i = 0; i < WW3DZFormat.WW3D_ZFORMAT_COUNT; ++i) {
+      this.SupportDepthStencilFormat[i] = i !== WW3DZFormat.WW3D_ZFORMAT_UNKNOWN && check(D3DUSAGE_DEPTHSTENCIL, WW3DZFormat_To_D3DFormat(i as WW3DZFormat))
+    }
+    this.SupportDXTC = this.SupportTextureFormat.slice(WW3DFormat.WW3D_FORMAT_DXT1, WW3DFormat.WW3D_FORMAT_DXT5 + 1).includes(true)
+  }
+
+  Support_TnL(): boolean { return (this.Caps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT) !== 0 }
+  Support_DXTC(): boolean { return this.SupportDXTC }
+  Support_Gamma(): boolean { return (this.Caps.Caps2 & D3DCAPS2_FULLSCREENGAMMA) !== 0 }
+  Support_NPatches(): boolean { return (this.Caps.DevCaps & D3DDEVCAPS_NPATCHES) !== 0 }
+  Support_Bump_Envmap(): boolean { return (this.Caps.TextureOpCaps & D3DTEXOPCAPS_BUMPENVMAP) !== 0 }
+  Support_Bump_Envmap_Luminance(): boolean { return (this.Caps.TextureOpCaps & D3DTEXOPCAPS_BUMPENVMAPLUMINANCE) !== 0 }
+  Support_ZBias(): boolean { return (this.Caps.RasterCaps & D3DPRASTERCAPS_ZBIAS) !== 0 }
+  Support_Anisotropic_Filtering(): boolean {
+    const both = D3DPTFILTERCAPS_MAGFANISOTROPIC | D3DPTFILTERCAPS_MINFANISOTROPIC
+    return (this.Caps.TextureFilterCaps & both) === both
+  }
+  Support_ModAlphaAddClr(): boolean { return (this.Caps.TextureOpCaps & D3DTEXOPCAPS_MODULATEALPHA_ADDCOLOR) !== 0 }
+  Support_Dot3(): boolean { return (this.Caps.TextureOpCaps & D3DTEXOPCAPS_DOTPRODUCT3) !== 0 }
+  Support_PointSprites(): boolean { return this.Caps.MaxPointSize > 1 }
+  Support_Cubemaps(): boolean { return (this.Caps.TextureCaps & D3DPTEXTURECAPS_CUBEMAP) !== 0 }
+  Can_Do_Multi_Pass(): boolean { return true }
+  Is_Fog_Allowed(): boolean { return true }
+
+  Get_Max_Textures_Per_Pass(): number { return this.Caps.MaxSimultaneousTextures }
+  Get_Max_Simultaneous_Textures(): number { return this.Caps.MaxSimultaneousTextures }
+
+  // Vertex shader support. Version number is split in major and minor, such that 1.0 would
+  // have 1 as major and 0 as minor version number.
+  Get_Vertex_Shader_Major_Version(): number { return 0xff & (this.Caps.VertexShaderVersion >> 8) }
+  Get_Vertex_Shader_Minor_Version(): number { return 0xff & this.Caps.VertexShaderVersion }
+  Get_Pixel_Shader_Major_Version(): number { return 0xff & (this.Caps.PixelShaderVersion >> 8) }
+  Get_Pixel_Shader_Minor_Version(): number { return 0xff & this.Caps.PixelShaderVersion }
+
+  Support_Texture_Format(format: WW3DFormat): boolean { return this.SupportTextureFormat[format]! }
+  Support_Render_To_Texture_Format(format: WW3DFormat): boolean { return this.SupportRenderToTextureFormat[format]! }
+  Support_Depth_Stencil_Format(format: WW3DZFormat): boolean { return this.SupportDepthStencilFormat[format]! }
+
+  Get_DX8_Caps(): D3DCAPS8 { return this.Caps }
 }

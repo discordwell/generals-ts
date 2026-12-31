@@ -29,10 +29,10 @@
 
 import {
   CellShroudStatus, ClipLine2D, Clock, type Coord3D, D3DLOCKED_RECT, D3DLOCK_READONLY, D3DSURFACE_DESC, D3D_OK, DX8Wrapper, Display, Display_DrawImageMode, type DisplayString, type Drawable, DynamicGameLODLevel, File_access, G, GameMakeColor, type HoldsResources,
-  ICoord2D, type IDirect3DDevice8, type IDirect3DSurface8, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, type LightClass_StandIn, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
+  ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, type LightClass_StandIn, Matrix3D, PATHFIND_CELL_SIZE_F, PredictiveLODOptimizerClass, type RGBColor,
   RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass, type SceneClass, type Shadow, type Shadow_ShadowTypeInfo, SortingRendererClass, StaticGameLODLevel, TerrainLOD,
   type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, W3DAssetManager, W3DFileSystem, type W3DProjectedShadowManager, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile,
-  WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
+  WW3D, WW3DErrorType, WW3D_PrelitModeEnum, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt, translate_AsciiString,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -120,8 +120,6 @@ const W3D_DISPLAY_DEFAULT_BIT_DEPTH = 32
 /** LightEnvironmentClass::MAX_LIGHTS */
 const MAX_LIGHTS = 4
 const MIN_DISPLAY_RESOLUTION_X = 800
-/** WW3D::PrelitModeEnum */
-const PRELIT_MODE_LIGHTMAP_MULTI_PASS = 1
 /** 1000 ms. */
 const LETTER_BOX_FADE_TIME = 1000
 
@@ -244,13 +242,13 @@ export class W3DDisplay extends Display {
   /** Return number of screen modes supported by the current device */
   override getDisplayModeCount(): number {
     let numResolutions = 0
-    for (const res of (WW3D.Get_Render_Device_Desc(0).Enumerate_Resolutions() as readonly ResolutionDescClass[])) if (isResolutionSupported(res)) numResolutions++
+    for (const res of WW3D.Get_Render_Device_Desc(0).Enumerate_Resolutions()) if (isResolutionSupported(res)) numResolutions++
     return numResolutions
   }
 
   override getDisplayModeDescription(modeIndex: number, xres: Ref<number>, yres: Ref<number>, bitDepth: Ref<number>): void {
     let numResolutions = 0
-    for (const res of (WW3D.Get_Render_Device_Desc(0).Enumerate_Resolutions() as readonly ResolutionDescClass[])) {
+    for (const res of WW3D.Get_Render_Device_Desc(0).Enumerate_Resolutions()) {
       // Is this the resolution we are looking for?
       if (isResolutionSupported(res) && numResolutions++ === modeIndex) {
         // found the mode
@@ -343,8 +341,7 @@ export class W3DDisplay extends Display {
     if (TheGlobalData.m_incrementalAGPBuf) SortingRendererClass.SetMinVertexBufferSize(1)
     if (WW3D.Init(null) !== WW3DErrorType.WW3D_ERROR_OK) throw new Error('ERROR_INVALID_D3D') // failed to initialize.
 
-    WW3D.Set_Prelit_Mode(PRELIT_MODE_LIGHTMAP_MULTI_PASS)
-    WW3D.Set_Collision_Box_Display_Mask(0x00) // set to 0xff to make collision boxes visible
+    WW3D.Set_Prelit_Mode(WW3D_PrelitModeEnum.PRELIT_MODE_LIGHTMAP_MULTI_PASS)
     WW3D.Enable_Static_Sort_Lists(true)
     WW3D.Set_Thumbnail_Enabled(false)
     WW3D.Set_Screen_UV_Bias(true) // this makes text look good :)
@@ -542,7 +539,7 @@ export class W3DDisplay extends Display {
       }
 
       // update all views of the world - recomputes data which will affect drawing
-      if ((DX8Wrapper._Get_D3D_Device8() as IDirect3DDevice8 | null)?.TestCooperativeLevel() === D3D_OK) {
+      if (DX8Wrapper.D3DDevice?.TestCooperativeLevel() === D3D_OK) {
         // Checking if we have the device before updating views because the heightmap crashes otherwise while trying to refresh the visible terrain geometry.
         this.updateViews()
         // It stands here so that the particle systems can look up the transforms of the render objects while they hold those of the client, and not yet those of the logic again.
@@ -1084,7 +1081,7 @@ export class W3DDisplay extends Display {
 
   override createVideoBuffer(): VideoBuffer | null {
     let format: VideoBuffer_Type = VideoBuffer_Type.TYPE_UNKNOWN
-    const caps = DX8Wrapper.Get_Current_Caps()!
+    const caps = DX8Wrapper.Get_Current_Caps()
 
     // first try to use the native format
     const displayFormat = DX8Wrapper.getBackBufferFormat()
@@ -1154,7 +1151,7 @@ export class W3DDisplay extends Display {
     } while (G.TheFileSystem!.doesFileExist(pathname))
 
     // Lock front buffer and copy
-    const fb = DX8Wrapper._Get_DX8_Front_Buffer() as IDirect3DSurface8
+    const fb = DX8Wrapper._Get_DX8_Front_Buffer()
     const desc = new D3DSURFACE_DESC()
     fb.GetDesc(desc)
     const lrect = new D3DLOCKED_RECT()
@@ -1171,8 +1168,8 @@ export class W3DDisplay extends Display {
     G.TheInGameUI!.message(G.TheGameText!.fetch('GUI:ScreenCapture'), leafname)
   }
 
-  /** Start/Stop campturing an AVI movie */
-  override toggleMovieCapture(): void { WW3D.Toggle_Movie_Capture('Movie', 30) }
+  /** Start/Stop campturing an AVI movie. That stays with the computer that the page runs on. */
+  override toggleMovieCapture(): void {}
 
   /** Preload using the W3D asset manager the model referenced by the string parameter */
   override preloadModelAssets(model: string): void { W3DDisplay.m_assetManager?.Load_3D_Assets(`${model}.w3d`) }
