@@ -15,6 +15,19 @@ export const GLIDE = 0.01
 /** After so many seconds of falling nothing is heard any more. */
 export const SILENT = 6 * GLIDE
 
+/** In a battle all sounds together are louder than a loudspeaker can be. Up to this the sum stays as it is, and what is above comes ever closer to 1 instead of being cut off. */
+const LINEAR = 0.7
+/** What is above this is cut off. */
+const RANGE = 4
+
+function softCurve(): Float32Array<ArrayBuffer> {
+  return Float32Array.from({ length: 8193 }, (_, i) => {
+    const x = (i / 4096 - 1) * RANGE
+    const loud = Math.abs(x)
+    return loud <= LINEAR ? x : Math.sign(x) * (LINEAR + (1 - LINEAR) * Math.tanh((loud - LINEAR) / (1 - LINEAR)))
+  })
+}
+
 /** The volumes of the two sides of a voice. */
 class Sides {
   readonly input: GainNode
@@ -214,8 +227,8 @@ export class MilesPage {
 
   constructor(context: AudioContext) {
     this.context = context
-    this.output = new GainNode(context)
-    this.output.connect(context.destination)
+    this.output = new GainNode(context, { gain: 1 / RANGE })
+    this.output.connect(new WaveShaperNode(context, { curve: softCurve() })).connect(context.destination)
     context.addEventListener('statechange', () => {
       if (context.state === 'running') for (const voice of this.voices.values()) voice.begin()
     })
