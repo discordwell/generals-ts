@@ -118,7 +118,7 @@ function look(frame: number): void {
 
 const dump = values.dump ? new XferJudge(values.dump, undefined) : null
 const last = Number(values.last ?? Infinity)
-const playing = (): boolean => G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== -1
+const playing = (): boolean => G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== 0xffffffff
 let frames = 0
 while (playing() && G.TheGameLogic!.getFrame() <= last) {
   look(G.TheGameLogic!.getFrame())

@@ -68,7 +68,7 @@ function save(frame: number): void {
 }
 let frames = 0
 const replay = what.startsWith('replay ')
-const playing = (): boolean => replay ? G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== -1 : frames === 0 || G.TheGameLogic!.isInGame()
+const playing = (): boolean => replay ? G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== 0xffffffff : frames === 0 || G.TheGameLogic!.isInGame()
 try {
   // A saved game begins with the state in which it was loaded.
   if (what.startsWith('load ')) dump?.frame()
