@@ -1170,8 +1170,13 @@ export class PathfindCellBlock {
   declare readonly m_onLine: Int32Array
   /** In a large battle: who has to know when m_type, m_pinched or m_connectsToLayer change */
   declare m_sheet: LargeSheet | null
+  /** In a large battle: which unit stands in a cell and which one has its place there. The original keeps that in the infos, of which there are not enough for thousands. */
+  declare readonly m_posUnit: Int32Array | null
+  declare readonly m_goalUnit: Int32Array | null
   constructor(count: number) {
     this.m_sheet = null
+    this.m_posUnit = Large.on ? new Int32Array(count).fill(ObjectID.INVALID_ID) : null
+    this.m_goalUnit = Large.on ? new Int32Array(count).fill(ObjectID.INVALID_ID) : null
     this.m_info = new Uint16Array(count)
     this.m_type = new Uint8Array(count).fill(PathfindCell_CellType.CELL_CLEAR)
     this.m_flags = new Uint8Array(count).fill(PathfindCell_CellFlags.NO_UNITS)
@@ -1251,6 +1256,7 @@ export class PathfindCell {
 
     this.m_connectsToLayer = PathfindLayerEnum.LAYER_INVALID
     this.m_layer = PathfindLayerEnum.LAYER_GROUND
+    if (this.m_block.m_posUnit) this.m_block.m_posUnit[this.m_index] = this.m_block.m_goalUnit![this.m_index] = ObjectID.INVALID_ID
   }
   destroy(): void {
     if (this.m_info) {
@@ -1598,7 +1604,7 @@ export class PathfindCell {
     if (this.m_type === PathfindCell_CellType.CELL_OBSTACLE) {
       return
     }
-    if (this.m_flags !== PathfindCell_CellFlags.NO_UNITS) {
+    if (this.m_flags !== PathfindCell_CellFlags.NO_UNITS && !this.m_block.m_posUnit) {
       return
     }
     if (this.m_aircraftGoal) {
@@ -1619,7 +1625,10 @@ export class PathfindCell {
   setZone(zone: number): void { this.m_zone = zone & 0x3fff }
   /** Sets the goal unit into the info record for a cell. */
   setGoalUnit(unitID: ObjectID, pos: ICoord2D): void {
-    if (unitID === ObjectID.INVALID_ID) {
+    if (this.m_block.m_goalUnit) {
+      this.m_block.m_goalUnit[this.m_index] = unitID
+      this.setFlagsOfUnits()
+    } else if (unitID === ObjectID.INVALID_ID) {
       // removing goal.
       if (this.m_info) {
         infoIDs[this.m_info << 2 | m_goalUnitID] = ObjectID.INVALID_ID
@@ -1672,7 +1681,13 @@ export class PathfindCell {
   }
   /** Sets the position unit into the info record for a cell. */
   setPosUnit(unitID: ObjectID, pos: ICoord2D): void {
-    if (unitID === ObjectID.INVALID_ID) {
+    const { m_posUnit, m_goalUnit } = this.m_block
+    if (m_posUnit) {
+      const here = m_posUnit[this.m_index]!
+      if (unitID !== ObjectID.INVALID_ID && here !== ObjectID.INVALID_ID && here === m_goalUnit![this.m_index]) return // as below
+      m_posUnit[this.m_index] = unitID
+      this.setFlagsOfUnits()
+    } else if (unitID === ObjectID.INVALID_ID) {
       // removing position.
       if (this.m_info) {
         infoIDs[this.m_info << 2 | m_posUnitID] = ObjectID.INVALID_ID
@@ -1706,9 +1721,21 @@ export class PathfindCell {
       }
     }
   }
-  getGoalUnit(): ObjectID { return this.m_info ? infoIDs[this.m_info << 2 | m_goalUnitID]! : ObjectID.INVALID_ID }
+  /** In a large battle: as setGoalUnit and setPosUnit set them, from the two arrays. */
+  private setFlagsOfUnits(): void {
+    const here = this.m_block.m_posUnit![this.m_index]!, goal = this.m_block.m_goalUnit![this.m_index]!
+    const { NO_UNITS, UNIT_GOAL, UNIT_PRESENT_MOVING, UNIT_PRESENT_FIXED, UNIT_GOAL_OTHER_MOVING } = PathfindCell_CellFlags
+    this.m_flags = here === goal ? here === ObjectID.INVALID_ID ? NO_UNITS : UNIT_PRESENT_FIXED : here === ObjectID.INVALID_ID ? UNIT_GOAL : goal === ObjectID.INVALID_ID ? UNIT_PRESENT_MOVING : UNIT_GOAL_OTHER_MOVING
+  }
+  getGoalUnit(): ObjectID {
+    if (this.m_block.m_goalUnit) return this.m_block.m_goalUnit[this.m_index]!
+    return this.m_info ? infoIDs[this.m_info << 2 | m_goalUnitID]! : ObjectID.INVALID_ID
+  }
   getGoalAircraft(): ObjectID { return this.m_info ? infoIDs[this.m_info << 2 | m_goalAircraftID]! : ObjectID.INVALID_ID }
-  getPosUnit(): ObjectID { return this.m_info ? infoIDs[this.m_info << 2 | m_posUnitID]! : ObjectID.INVALID_ID }
+  getPosUnit(): ObjectID {
+    if (this.m_block.m_posUnit) return this.m_block.m_posUnit[this.m_index]!
+    return this.m_info ? infoIDs[this.m_info << 2 | m_posUnitID]! : ObjectID.INVALID_ID
+  }
   getObstacleID(): ObjectID {
     if (AIPathfind.s_useFixedPathfinding) {
       return this.m_obstacleID
@@ -4792,6 +4819,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     clearPosUnit(this, obj!, layer, curCell, radius, numCellsAbove)
   }
   moveAllies(obj: Object | null, path: Path | null): boolean {
+    if (Large.on) return false // LargeCrowd asks those who stand in the way.
     if (!obj!.isKindOf(KindOfType.KINDOF_DOZER) && !obj!.isKindOf(KindOfType.KINDOF_HARVESTER)) {
       // Harvesters & dozers want a clear path.
       if (!path!.getBlockedByAlly()) return false // Only move units if it is required.
@@ -5251,6 +5279,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     return ret === 0
   }
   moveAlliesAwayFromDestination(obj: Object | null, destination: Coord3D): void {
+    if (Large.on) return // LargeCrowd asks those who stand in the way.
     // A new one each time: the allies that move away can come back here.
     const info = new MADStruct(obj!, obj!.getAI()!.getIgnoredObstacleID())
     let layer = obj!.getLayer()
@@ -6709,6 +6738,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     let numAlly = 0
 
     if (!obj) return true // not object can move there.
+    if (Large.on) return true // A way looks at the ground only, and LargeCrowd leads around those who stand on it.
 
     let numCellsAbove = info.radius
     if (info.centerInCell) numCellsAbove++

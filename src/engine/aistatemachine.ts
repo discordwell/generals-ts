@@ -25,7 +25,7 @@ import {
   AttackStateMachine_StateType, AudioHandleSpecialValues, BodyDamageType, CONVERT_SLEEP_TO_CONTINUE, CanAttackResult, CanEnterType, CommandSourceType, ContinueState, Coord2D,
   Coord3D, Cos, DisabledType, DistanceCalculationType, EXIT_MACHINE_WITH_FAILURE, ExitDoorType, FAST_AS_POSSIBLE, FXList, FailureState, FindPositionOptions, FormationID, G,
   GameDifficulty, GameLogicRandomValue, GameLogicRandomValueReal, GeometryType, GuardTargetType, HUGE_DIST, INVALID_STATE_ID, IS_CONDITION_WORSE, KindOfType,
-  LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction,
+  LOGICFRAMES_PER_SECOND, Large, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction,
   MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad,
   PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType,
   REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint,
@@ -648,6 +648,11 @@ export class AIInternalMoveToState extends State {
         if (ai.getPath() !== null) ai.setLocomotorGoalPositionOnPath()
         else return StateReturnType.STATE_CONTINUE
       }
+    }
+
+    if (Large.on && !this.isAttack() && ai.isPlaceFull(this.m_goalPosition)) {
+      if (this.getAdjustsDestination()) ai.setLocomotorGoalNone()
+      return StateReturnType.STATE_SUCCESS
     }
 
     // Check if we have reached our destination

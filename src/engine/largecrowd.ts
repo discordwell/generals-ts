@@ -23,6 +23,10 @@ const TURN_COS = Float64Array.of(1, 0.9397, 0.9397, 0.766, 0.766, 0.5, 0.5, 0.17
 const TURN_SIN = Float64Array.of(0, -0.342, 0.342, -0.6428, 0.6428, -0.866, 0.866, -0.9848, 0.9848, -0.9659, 0.9659)
 /** What a direction costs, as a part of the time that is free in it */
 const TURN_COST = Float64Array.of(0, 0.1, 0.12, 0.2, 0.22, 0.32, 0.34, 0.45, 0.47, 0.65, 0.67)
+// What a unit without an order does
+const STANDS = 0
+const GOES = 1
+const RETURNS = 2
 /** For who has turned to one side already and goes on */
 const SAME_SIDE = 0.15
 
@@ -64,6 +68,18 @@ export class LargeCrowd {
   private reach = new Float64Array(0)
   /** The place in TURN_COS of the direction that it took last */
   private turn = new Uint8Array(0)
+
+  // Who is on his way: when he was last, how near he has come, and since when he has not come nearer
+  private onWay = new Float64Array(0)
+  private nearest = new Float64Array(0)
+  private nearestIn = new Float64Array(0)
+  // Who stands and lets somebody pass: the place to which he moves aside or back again, the place where he stood, when he was asked last
+  private aside = new Uint8Array(0)
+  private asideX = new Float64Array(0)
+  private asideY = new Float64Array(0)
+  private homeX = new Float64Array(0)
+  private homeY = new Float64Array(0)
+  private askedIn = new Float64Array(0)
 
   private movers: number[] = []
   private moversBefore: number[] = []
@@ -112,6 +128,8 @@ export class LargeCrowd {
     this.turn[i] = 0
     this.put(i, obj)
     this.goneX[i] = this.goneY[i] = 0
+    this.onWay[i] = this.askedIn[i] = -1000
+    this.aside[i] = STANDS
     return i
   }
   remove(i: number): void {
@@ -128,6 +146,15 @@ export class LargeCrowd {
     this.crusher = largerBytes(this.crusher, size)
     this.crushable = largerBytes(this.crushable, size)
     this.turn = largerBytes(this.turn, size)
+    this.aside = largerBytes(this.aside, size)
+    this.onWay = larger(this.onWay, size)
+    this.nearest = larger(this.nearest, size)
+    this.nearestIn = larger(this.nearestIn, size)
+    this.asideX = larger(this.asideX, size)
+    this.asideY = larger(this.asideY, size)
+    this.homeX = larger(this.homeX, size)
+    this.homeY = larger(this.homeY, size)
+    this.askedIn = larger(this.askedIn, size)
     this.x = larger(this.x, size)
     this.y = larger(this.y, size)
     this.z = larger(this.z, size)
@@ -229,8 +256,15 @@ export class LargeCrowd {
 
   /**
    * On its way to `goal` a unit goes around whoever stands or drives there. `goal` becomes the point to drive to now, and the return value is how fast: `speed`, or less when somebody is in front of it.
+   * `left` is how far it has to go.
    */
-  steer(i: number, ai: AIUpdateInterface, goal: Coord3D, speed: number): number {
+  steer(i: number, ai: AIUpdateInterface, goal: Coord3D, left: number, speed: number): number {
+    if (this.onWay[i]! < this.frame - 1 || left < this.nearest[i]! - 4 || left > this.nearest[i]! + 60) {
+      this.nearest[i] = left
+      this.nearestIn[i] = this.frame
+    }
+    this.onWay[i] = this.frame
+    this.aside[i] = STANDS
     const obj = this.objects[i]!, pos = obj.getPosition()!
     const x = pos.x, y = pos.y, z = pos.z
     let wayX = goal.x - x, wayY = goal.y - y
@@ -311,7 +345,103 @@ export class LargeCrowd {
       if (most < speed) speed = most
     }
     if (bestTime === 0 && speed > 0.1) speed = 0.1
+
+    if (bestTime < 20 || best > 4) this.askToPass(i, count, wayX, wayY)
     return speed
+  }
+
+  /** Who stands in the way of `i` and has nothing to do shall let him pass. `near` has his neighbours. */
+  private askToPass(i: number, count: number, wayX: number, wayY: number): void {
+    const { near, x, y, frame } = this
+    for (let n = 0; n < count; n++) {
+      const j = near[n]!
+      if (this.player[i] !== this.player[j] || this.onWay[j]! >= frame - 1 || this.askedIn[j]! > frame - 20) continue
+      const dx = x[j]! - x[i]!, dy = y[j]! - y[i]!
+      const along = dx * wayX + dy * wayY
+      if (along <= 0 || along > this.reach[i]! + this.reach[j]! + 30) continue
+      const across = dy * wayX - dx * wayY
+      const need = this.wide[i]! + this.long[j]! * Math.abs(this.headX[j]! * wayY - this.headY[j]! * wayX) + this.wide[j]! * Math.abs(this.headX[j]! * wayX + this.headY[j]! * wayY) + 2 * MARGIN
+      if (Math.abs(across) >= need) continue
+      this.askedIn[j] = frame
+      const ai = this.objects[j]!.getAIUpdateInterface()!
+      if (!ai.isIdle()) continue
+      // To the side on which he stands already, or else to the other one
+      const side = across > 0 || (across === 0 && (j & 1) === 0) ? 1 : -1
+      for (const to of [side * need - across, -side * need - across]) {
+        const toX = x[j]! - wayY * to, toY = y[j]! + wayX * to
+        if (!this.isFree(j, toX, toY)) continue
+        if (this.aside[j] === STANDS) {
+          this.homeX[j] = x[j]!
+          this.homeY[j] = y[j]!
+        }
+        this.aside[j] = GOES
+        this.asideX[j] = toX
+        this.asideY[j] = toY
+        ai.wakeUpNow()
+        break
+      }
+    }
+  }
+
+  /** Can unit `j` stand there, beside all that do not move? */
+  private isFree(j: number, toX: number, toY: number): boolean {
+    const obj = this.objects[j]!
+    if (!this.isOpen(obj, obj.getAIUpdateInterface()!, toX, toY)) return false
+    const { first, sorted, squaresX, squaresY, wide, objects } = this
+    const square = Math.min(squaresX - 1, Math.max(0, Math.floor((toX - this.fromX) / SQUARE))), row = Math.min(squaresY - 1, Math.max(0, Math.floor((toY - this.fromY) / SQUARE)))
+    for (let sx = Math.max(0, square - 1); sx <= square + 1 && sx < squaresX; sx++) {
+      for (let at = first[sx * squaresY + Math.max(0, row - 1)]!, end = first[sx * squaresY + Math.min(squaresY - 1, row + 1) + 1]!; at < end; at++) {
+        const k = sorted[at]!
+        if (k === j || objects[k] === null || (this.kind[k]! & DEAD) !== 0) continue
+        const dx = this.x[k]! - toX, dy = this.y[k]! - toY, apart = wide[j]! + wide[k]! + MARGIN
+        if (dx * dx + dy * dy < apart * apart) return false
+      }
+    }
+    return true
+  }
+
+  /** For a unit without an order: the place to which it should go now to let somebody pass, or back again. Null if it can stay where it is. */
+  placeAside(i: number, to: Coord3D): Coord3D | null {
+    const { aside, frame } = this
+    if (aside[i] === STANDS) return null
+    const dx = this.asideX[i]! - this.x[i]!, dy = this.asideY[i]! - this.y[i]!
+    if (dx * dx + dy * dy < 9 || this.askedIn[i]! < frame - 150) {
+      if (aside[i] === RETURNS) {
+        aside[i] = STANDS
+        return null
+      }
+      if (this.askedIn[i]! > frame - 60) return null
+      if (!this.isFree(i, this.homeX[i]!, this.homeY[i]!)) {
+        if (this.askedIn[i]! < frame - 600) aside[i] = STANDS
+        return null
+      }
+      aside[i] = RETURNS
+      this.askedIn[i] = frame
+      this.asideX[i] = this.homeX[i]!
+      this.asideY[i] = this.homeY[i]!
+    }
+    to.x = Math.fround(this.asideX[i]!)
+    to.y = Math.fround(this.asideY[i]!)
+    to.z = Math.fround(this.z[i]!)
+    return to
+  }
+  isAside(i: number): boolean { return this.aside[i] !== STANDS }
+
+  /**
+   * Shall a unit on its way stay where it is? The place is full: it has not come nearer for a while, and in front of it stands somebody of its own side who is not going anywhere. `within` is how far from its goal it may stay.
+   */
+  isPlaceFull(i: number, goal: Coord3D, within: number): boolean {
+    const { frame } = this
+    if (this.onWay[i]! < frame - 1 || this.nearestIn[i]! > frame - 45) return false
+    const wayX = goal.x - this.x[i]!, wayY = goal.y - this.y[i]!, left = Math.sqrt(wayX * wayX + wayY * wayY)
+    if (left > within) return false
+    const count = this.look(this.x[i]!, this.y[i]!, this.reach[i]! + 12)
+    for (let n = 0; n < count; n++) {
+      const j = this.near[n]!
+      if (j === i || this.player[i] !== this.player[j] || this.onWay[j]! >= frame - 1 || (this.kind[j]! & DEAD) !== 0) continue
+      if ((this.x[j]! - this.x[i]!) * wayX + (this.y[j]! - this.y[i]!) * wayY > 0) return true
+    }
+    return false
   }
 
   private isOpen(obj: Object, ai: AIUpdateInterface, x: number, y: number): boolean {

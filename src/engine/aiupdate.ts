@@ -1970,6 +1970,13 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   }
   getNumFramesBlocked(): number { return this.m_blockedFrames }
   isBlockedAndStuck(): boolean { return this.m_isBlockedAndStuck }
+  /** In a large battle: does this unit stay where it is, since those who came before it stand on its place or around it? Near its own place always, and in a group anywhere at the edge of the block. */
+  isPlaceFull(goal: Coord3D): boolean {
+    const place = Large.on ? this.getObject()!.friend_getPartitionData()?.m_place ?? -1 : -1
+    if (place < 0) return false
+    const block = this.m_laneX === goal.x && this.m_laneY === goal.y ? this.m_laneWidth * PATHFIND_CELL_SIZE_F * 1.3 : 0
+    return G.ThePartitionManager!.m_crowd!.isPlaceFull(place, goal, 60 + block)
+  }
   /** See if we can do a quick path without pathfinding. */
   canComputeQuickPath(): boolean {
     /* Basically, if a unit is moving through the air, we can quick path.  jba. */
@@ -2941,7 +2948,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
 
             const place = Large.on ? obj.friend_getPartitionData()?.m_place ?? -1 : -1
             if (place >= 0 && !this.m_canPathThroughUnits && this.isDoingGroundMovement()) {
-              const free = fround(G.ThePartitionManager!.m_crowd!.steer(place, this, goalPos, speed))
+              const free = fround(G.ThePartitionManager!.m_crowd!.steer(place, this, goalPos, onPathDistToGoal, speed))
               blocked.value = free < speed
               if (blocked.value) this.m_isBlocked = free < fround(speed * fround(0.1)) // It counts as blocked when it hardly moves.
               speed = free
@@ -2970,9 +2977,24 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
             this.m_doFinalPosition = false
             break
 
-          case AIUpdateInterface_LocoGoalType.NONE:
+          case AIUpdateInterface_LocoGoalType.NONE: {
+            const place = Large.on ? obj.friend_getPartitionData()?.m_place ?? -1 : -1
+            const crowd = G.ThePartitionManager!.m_crowd
+            if (place >= 0 && crowd!.isAside(place)) {
+              const to = crowd!.placeAside(place, doLocomotor_goalPos)
+              if (to) {
+                const maxSpeed = this.m_curLocomotor.getMaxSpeedForCondition(obj.getBodyModule()!.getDamageState())
+                blocked.value = false
+                obj.setModelConditionState(ModelConditionFlagType.MODELCONDITION_MOVING)
+                this.m_curLocomotor.locoUpdate_moveTowardsPosition(obj, to, 0, maxSpeed, blocked)
+                break
+              }
+              obj.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_MOVING)
+            }
             requiresConstantCalling = this.m_curLocomotor.locoUpdate_maintainCurrentPosition(obj)
+            if (place >= 0 && crowd!.isAside(place)) requiresConstantCalling = true
             break
+          }
         }
       }
 
