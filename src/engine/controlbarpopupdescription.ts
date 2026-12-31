@@ -96,8 +96,12 @@ function describeState(commandButton: CommandButton, selectedObject: Object, pla
         return '\n\n' + fetch('TOOLTIP:TooltipCannotPurchaseBecauseQueueFull')
       case CanMakeType.CANMAKE_PARKING_PLACES_FULL:
         return '\n\n' + fetch('TOOLTIP:TooltipCannotBuildUnitBecauseParkingFull')
-      case CanMakeType.CANMAKE_MAXED_OUT_FOR_PLAYER:
-        return '\n\n' + fetch(thingTemplate.isKindOf(KindOfType.KINDOF_STRUCTURE) ? 'TOOLTIP:TooltipCannotBuildBuildingBecauseMaximumNumber' : 'TOOLTIP:TooltipCannotBuildUnitBecauseMaximumNumber')
+      case CanMakeType.CANMAKE_MAXED_OUT_FOR_PLAYER: {
+        // As in the reference: Generals has no text of its own for buildings.
+        const exists = ref(false)
+        const text = thingTemplate.isKindOf(KindOfType.KINDOF_STRUCTURE) ? G.TheGameText!.fetch('TOOLTIP:TooltipCannotBuildBuildingBecauseMaximumNumber', exists) : ''
+        return '\n\n' + (exists.value ? text : fetch('TOOLTIP:TooltipCannotBuildUnitBecauseMaximumNumber'))
+      }
     }
   }
   //Special case: When building upgrades

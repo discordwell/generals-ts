@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: InGameUI.h and InGameUI.cpp. What only draws is not translated yet: SuperweaponInfo's drawName and drawTime, and drawFloatingText.
+// Translated to TypeScript and changed: InGameUI.h and InGameUI.cpp.
 
 import {
   AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanSelectDrawable,
