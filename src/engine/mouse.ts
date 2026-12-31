@@ -16,10 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated in part to TypeScript and changed: Mouse.h and Mouse.cpp, with MouseDummy of the reference. Missing: Mouse.ini, the events of a real mouse, the names of the pointers and the drawing of the texts.
+// Translated to TypeScript and changed: Mouse.h and Mouse.cpp, with MouseDummy of the reference.
 
 import {
-  Clock, type DisplayString, G, ICoord2D, MOUSE_NONE, type MouseButtonState, Mouse_MouseCursor, Mouse_RedrawMode, REAL_TO_INT, RGBAColorInt, type RGBColor, SubsystemInterface, toInt, untranslated,
+  Clock, type DisplayString, type FieldParse, G, GameMakeColor, type GameMessage, GameMessage_Type, GameWindowMessage, ICoord2D, INI, INILoadType, IRegion2D, MOUSE_EVENT_NONE, MOUSE_LOST,
+  MOUSE_MOVE_ABSOLUTE, MOUSE_MOVE_RELATIVE, MOUSE_NONE, MOUSE_WHEEL_DELTA, MouseButtonState, Mouse_CursorININames, Mouse_MouseCursor, Mouse_NUM_MOUSE_EVENTS, Mouse_RedrawMode, REAL_TO_INT, RGBAColorInt,
+  type RGBColor, ScriptEngine_TFade, SubsystemInterface, compareNoCase, ref, theTypeTable, toInt,
 } from './all.ts'
 
 const fround = Math.fround
@@ -38,6 +40,23 @@ export class MouseIO {
   middleState: MouseButtonState = 0 as MouseButtonState
   middleEvent: number = 0
   middleFrame: number = 0
+
+  set(that: MouseIO): this {
+    this.pos.set(that.pos)
+    this.time = that.time
+    this.wheelPos = that.wheelPos
+    this.deltaPos.set(that.deltaPos)
+    this.leftState = that.leftState
+    this.leftEvent = that.leftEvent
+    this.leftFrame = that.leftFrame
+    this.rightState = that.rightState
+    this.rightEvent = that.rightEvent
+    this.rightFrame = that.rightFrame
+    this.middleState = that.middleState
+    this.middleEvent = that.middleEvent
+    this.middleFrame = that.middleFrame
+    return this
+  }
 }
 
 export class CursorInfo {
@@ -68,7 +87,6 @@ export class CursorInfo {
 }
 
 export abstract class Mouse extends SubsystemInterface {
-  static RedrawModeName: (string | null)[] = ['Mouse:Windows', 'Mouse:W3D', 'Mouse:Poly', 'Mouse:DX8']
   m_cursorInfo: CursorInfo[] = Array.from({ length: 40 }, () => new CursorInfo())
   m_tooltipFontName: string = ''
   m_tooltipFontSize: number = 0
@@ -160,7 +178,11 @@ export abstract class Mouse extends SubsystemInterface {
     this.m_cursorTextDisplayString = null
     super.destroy()
   }
-  parseIni(): void { return untranslated('Mouse::parseIni') }
+  /**
+   * Had to move this out of main init() because I need this data to properly initialize the Win32 version of the mouse (by preloading
+   * resources before D3D device is created).
+   */
+  parseIni(): void { new INI().load('Data\\INI\\Mouse.ini', INILoadType.INI_LOAD_OVERWRITE, null) }
   override init(): void {
     if (G.TheWritableGlobalData && G.TheWritableGlobalData.m_winCursors) this.m_currentRedrawMode = Mouse_RedrawMode.RM_WINDOWS
 
@@ -205,13 +227,102 @@ export abstract class Mouse extends SubsystemInterface {
     this.updateMouseData()
   }
   abstract initCursorResources(): void
-  createStreamMessages(): void { return untranslated('Mouse::createStreamMessages') }
+  /**
+   * Given the current state of this input device, turn the raw input data into raw stream messages and place those messages on the stream.
+   * NOTE that the click messages replace up messages in the mouse, so we are going to propagate those click messages in addition to up messages
+   */
+  createStreamMessages(): void {
+    const { TheMessageStream } = G
+    if (TheMessageStream === null) return // no place to put messages
+
+    const { m_currMouse } = this
+    const now = Clock.timeGetTime()
+
+    // basic position messages are always created
+    let msg = TheMessageStream.appendMessage_GameMessage_Type(GameMessage_Type.MSG_RAW_MOUSE_POSITION)
+    msg.appendPixelArgument(m_currMouse.pos)
+    msg.appendIntegerArgument(G.TheKeyboard!.getModifierFlags())
+
+    let delay = this.m_tooltipDelayTime
+    if (this.m_tooltipDelay >= 0) delay = this.m_tooltipDelay
+    if (G.TheWritableGlobalData!.m_scriptDebug) delay = 0 // No delay while scriptdebugging!
+
+    if ((now - this.m_stillTime) >>> 0 >= delay >>> 0) {
+      if (!this.m_displayTooltip) {
+        this.m_highlightPos = 0
+        this.m_highlightUpdateStart = Clock.timeGetTime()
+      }
+
+      // display tooltip for current window
+      this.m_displayTooltip = true
+    } else {
+      this.m_displayTooltip = false
+    }
+
+    for (let i = 0; i < this.m_eventsThisFrame; ++i) {
+      this.processMouseEvent(i)
+      if (m_currMouse.deltaPos.x || m_currMouse.deltaPos.y) this.m_stillTime = now
+
+      // button messages
+      switch (m_currMouse.leftEvent) {
+        case GameWindowMessage.GWM_LEFT_DOWN: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_LEFT_BUTTON_DOWN); break
+        case GameWindowMessage.GWM_LEFT_DOUBLE_CLICK: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK); break
+        case GameWindowMessage.GWM_LEFT_UP: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_LEFT_BUTTON_UP); break
+        case GameWindowMessage.GWM_LEFT_DRAG: this.appendDragMessage(GameMessage_Type.MSG_RAW_MOUSE_LEFT_DRAG); break
+      }
+      switch (m_currMouse.middleEvent) {
+        case GameWindowMessage.GWM_MIDDLE_DOWN: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN); break
+        case GameWindowMessage.GWM_MIDDLE_DOUBLE_CLICK: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_DOUBLE_CLICK); break
+        case GameWindowMessage.GWM_MIDDLE_UP: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_BUTTON_UP); break
+        case GameWindowMessage.GWM_MIDDLE_DRAG: this.appendDragMessage(GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_DRAG); break
+      }
+      switch (m_currMouse.rightEvent) {
+        case GameWindowMessage.GWM_RIGHT_DOWN: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN); break
+        case GameWindowMessage.GWM_RIGHT_DOUBLE_CLICK: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK); break
+        case GameWindowMessage.GWM_RIGHT_UP: this.appendButtonMessage(GameMessage_Type.MSG_RAW_MOUSE_RIGHT_BUTTON_UP); break
+        case GameWindowMessage.GWM_RIGHT_DRAG: this.appendDragMessage(GameMessage_Type.MSG_RAW_MOUSE_RIGHT_DRAG); break
+      }
+
+      // wheel pos
+      if (m_currMouse.wheelPos !== 0) {
+        msg = TheMessageStream.appendMessage_GameMessage_Type(GameMessage_Type.MSG_RAW_MOUSE_WHEEL)
+        msg.appendPixelArgument(m_currMouse.pos)
+        msg.appendIntegerArgument((m_currMouse.wheelPos / MOUSE_WHEEL_DELTA) | 0) // wheel delta
+        msg.appendIntegerArgument(G.TheKeyboard!.getModifierFlags())
+      }
+    }
+  }
+  private appendButtonMessage(type: GameMessage_Type): void {
+    const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(type)
+    msg.appendPixelArgument(this.m_currMouse.pos)
+    msg.appendIntegerArgument(G.TheKeyboard!.getModifierFlags())
+    msg.appendIntegerArgument(this.m_currMouse.time)
+  }
+  private appendDragMessage(type: GameMessage_Type): void {
+    const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(type)
+    msg.appendPixelArgument(this.m_currMouse.pos)
+    msg.appendPixelArgument(this.m_currMouse.deltaPos)
+    msg.appendIntegerArgument(G.TheKeyboard!.getModifierFlags())
+  }
   override draw(): void {}
   setPosition(x: number, y: number): void {
     this.m_currMouse.pos.x = x
     this.m_currMouse.pos.y = y
   }
-  abstract setCursor(cursor: Mouse_MouseCursor): void
+  /** The heirs show the cursor, and begin with this. */
+  setCursor(cursor: Mouse_MouseCursor): void {
+    // if cursor has not changed do nothing
+    if (this.m_currentCursor === cursor) return
+
+    // only if we have a display cursor do we do anything with mouse text
+    if (this.m_cursorTextDisplayString !== null) {
+      const cursorInfo = this.m_cursorInfo[cursor]!
+
+      // if there is text present into the cursor info, set it into the mouse, otherwise just clear out the text for the cursor text
+      if (cursorInfo.cursorText !== '') this.setMouseText(G.TheGameText!.fetch(cursorInfo.cursorText), cursorInfo.cursorTextColor, cursorInfo.cursorTextDropColor)
+      else this.setMouseText('', null, null)
+    }
+  }
   abstract capture(): void
   abstract releaseCapture(): void
   getMouseStatus(): MouseIO { return this.m_currMouse }
@@ -292,9 +403,65 @@ export abstract class Mouse extends SubsystemInterface {
   getRedrawMode(): Mouse_RedrawMode { return this.m_currentRedrawMode }
   setVisibility(visible: boolean): void { this.m_visible = visible }
   getVisibility(): boolean { return this.m_visible }
-  drawTooltip(): void { return untranslated('Mouse::drawTooltip') }
-  drawCursorText(): void { return untranslated('Mouse::drawCursorText') }
-  getCursorIndex(name: string): number { return untranslated('Mouse::getCursorIndex') }
+  /** Draw the mouse tooltip if one is set */
+  drawTooltip(): void {
+    if (G.TheScriptEngine!.getFade() !== ScriptEngine_TFade.FADE_NONE) return
+
+    const { m_tooltipDisplayString } = this
+    if (!this.m_displayTooltip || !G.TheDisplay || !m_tooltipDisplayString || m_tooltipDisplayString.getTextLength() <= 0 || this.m_isTooltipEmpty) return
+
+    m_tooltipDisplayString.getSize(textWidth, textHeight)
+    const width = textWidth.value
+    const height = textHeight.value
+    let xPos = (this.m_currMouse.pos.x + 20) | 0
+    let yPos = this.m_currMouse.pos.y
+
+    // +4 for spill
+    if (xPos + width + 4 > this.m_maxX) xPos -= 20 + width
+    if (yPos + height + 4 > this.m_maxY) yPos -= height
+
+    const boxWidth = this.m_tooltipAnimateBackground ? Math.min(width, this.m_highlightPos) : width
+
+    const shadow = colorOf(this.m_tooltipColorShadow)
+    G.TheDisplay.drawFillRect(xPos, yPos, boxWidth + 2, height + 2, colorOf(this.m_tooltipBackColor))
+    G.TheDisplay.drawOpenRect(xPos, yPos, boxWidth + 2, height + 2, 1, colorOf(this.m_tooltipColorBorder))
+
+    // build clip rect
+    clipRegion.lo.x = xPos + 2
+    clipRegion.lo.y = yPos + 1
+    clipRegion.hi.x = xPos + 2 + this.m_highlightPos
+    clipRegion.hi.y = yPos + 1 + height
+    m_tooltipDisplayString.setClipRegion(clipRegion)
+    m_tooltipDisplayString.draw(xPos + 2, yPos + 1, colorOf(this.m_tooltipTextColor), shadow)
+
+    // highlight section
+    const HIGHLIGHT_WIDTH = 15
+    clipRegion.lo.x = xPos + 2 + this.m_highlightPos - HIGHLIGHT_WIDTH
+    m_tooltipDisplayString.setClipRegion(clipRegion)
+    m_tooltipDisplayString.draw(xPos + 2, yPos + 1, colorOf(this.m_tooltipColorHighlight), shadow)
+
+    // get ready for the next part of the anim
+    if (this.m_highlightPos < width + HIGHLIGHT_WIDTH) {
+      const now = Clock.timeGetTime()
+      this.m_highlightPos = ((Math.imul(width, now - this.m_highlightUpdateStart) >>> 0) / this.m_tooltipFillTime) | 0
+    }
+  }
+  /** Draw the cursor text at the mouse position.  Note that this is *NOT* the tooltip text */
+  drawCursorText(): void {
+    if (this.m_cursorTextDisplayString === null) return
+
+    // get the size of the text to draw
+    this.m_cursorTextDisplayString.getSize(textWidth, textHeight)
+
+    // draw the text around the cursor position
+    const x = this.m_currMouse.pos.x - ((textWidth.value / 2) | 0)
+    const y = this.m_currMouse.pos.y - ((textHeight.value / 2) | 0)
+    this.m_cursorTextDisplayString.draw(x, y, colorOf(this.m_cursorTextColor), colorOf(this.m_cursorTextDropColor))
+  }
+  getCursorIndex(name: string): number {
+    if (name === '') return Mouse_MouseCursor.INVALID_MOUSE_CURSOR
+    return Mouse_CursorININames.findIndex(cursor => compareNoCase(name, cursor) === 0)
+  }
   resetTooltipDelay(): void {
     this.m_stillTime = Clock.timeGetTime()
     this.m_displayTooltip = false
@@ -327,10 +494,185 @@ export abstract class Mouse extends SubsystemInterface {
     return true
   }
   abstract getMouseEvent(result: MouseIO | null, flush: boolean): number
-  updateMouseData(): void { return untranslated('Mouse::updateMouseData') }
-  processMouseEvent(eventToProcess: number): void { return untranslated('Mouse::processMouseEvent') }
-  checkForDrag(): void { return untranslated('Mouse::checkForDrag') }
-  moveMouse(x: number, y: number, relOrAbs: number): void { return untranslated('Mouse::moveMouse') }
+  /** Get the current information for the mouse from the device */
+  updateMouseData(): void {
+    let index = 0
+    let result: number
+
+    // Get latest mouse events
+    do {
+      do {
+        result = this.getMouseEvent(this.m_mouseEvents[index]!, true)
+      } while (result === MOUSE_LOST)
+      index++
+    } while (result !== MOUSE_NONE && index < Mouse_NUM_MOUSE_EVENTS)
+
+    this.m_eventsThisFrame = index - 1
+    this.m_deadInputFrame = this.m_inputFrame
+  }
+  /** Combine mouse events into the main mouse variables */
+  processMouseEvent(index: number): void {
+    const { m_currMouse, m_prevMouse } = this
+    const event = this.m_mouseEvents[index]!
+
+    m_currMouse.leftEvent = MOUSE_EVENT_NONE
+    m_currMouse.rightEvent = MOUSE_EVENT_NONE
+    m_currMouse.middleEvent = MOUSE_EVENT_NONE
+    m_currMouse.wheelPos = 0
+
+    // set the time of this event to the correct time
+    m_currMouse.time = event.time
+
+    if (index === 0) this.checkForDrag()
+
+    // add Mouse Position Changes to Master Position
+    this.moveMouse(event.pos.x, event.pos.y, this.m_inputMovesAbsolute ? MOUSE_MOVE_ABSOLUTE : MOUSE_MOVE_RELATIVE)
+
+    // Cumulate Wheel Adjustments
+    m_currMouse.wheelPos = (m_currMouse.wheelPos + event.wheelPos) | 0
+
+    // Check Left Mouse State
+    if (event.leftFrame) {
+      if (m_currMouse.leftState !== event.leftState) {
+        // State Change
+        if (event.leftState === MouseButtonState.MBS_Down) m_currMouse.leftEvent = GameWindowMessage.GWM_LEFT_DOWN
+        else if (event.leftState === MouseButtonState.MBS_DoubleClick) m_currMouse.leftEvent = GameWindowMessage.GWM_LEFT_DOUBLE_CLICK
+        else m_currMouse.leftEvent = GameWindowMessage.GWM_LEFT_UP
+        m_currMouse.leftState = event.leftState
+        m_currMouse.leftFrame = this.m_inputFrame
+      }
+    } else if (
+      m_currMouse.leftState !== MouseButtonState.MBS_Up && (m_prevMouse.leftEvent === GameWindowMessage.GWM_LEFT_DOWN || m_prevMouse.leftEvent === GameWindowMessage.GWM_LEFT_DRAG)
+    ) {
+      m_currMouse.leftEvent = GameWindowMessage.GWM_LEFT_DRAG
+    }
+
+    // Check Right Mouse State
+    if (event.rightFrame) {
+      if (m_currMouse.rightState !== event.rightState) {
+        // State Change
+        if (event.rightState === MouseButtonState.MBS_Down) m_currMouse.rightEvent = GameWindowMessage.GWM_RIGHT_DOWN
+        else if (event.rightState === MouseButtonState.MBS_DoubleClick) m_currMouse.rightEvent = GameWindowMessage.GWM_RIGHT_DOUBLE_CLICK
+        else m_currMouse.rightEvent = GameWindowMessage.GWM_RIGHT_UP
+        m_currMouse.rightState = event.rightState
+        m_currMouse.rightFrame = this.m_inputFrame
+      }
+    } else if (
+      m_currMouse.rightState !== MouseButtonState.MBS_Up && (m_prevMouse.rightEvent === GameWindowMessage.GWM_RIGHT_DOWN || m_prevMouse.rightEvent === GameWindowMessage.GWM_RIGHT_DRAG)
+    ) {
+      m_currMouse.rightEvent = GameWindowMessage.GWM_RIGHT_DRAG
+    }
+
+    // Check Middle Mouse State
+    if (event.middleFrame) {
+      if (m_currMouse.middleState !== event.middleState) {
+        // State Change
+        if (event.middleState === MouseButtonState.MBS_Down) m_currMouse.middleEvent = GameWindowMessage.GWM_MIDDLE_DOWN
+        else if (event.middleState === MouseButtonState.MBS_DoubleClick) m_currMouse.middleEvent = GameWindowMessage.GWM_MIDDLE_DOUBLE_CLICK
+        else m_currMouse.middleEvent = GameWindowMessage.GWM_MIDDLE_UP
+        m_currMouse.middleState = event.middleState
+        m_currMouse.middleFrame = this.m_inputFrame
+      }
+    } else if (
+      m_currMouse.middleState !== MouseButtonState.MBS_Up && (m_prevMouse.middleEvent === GameWindowMessage.GWM_MIDDLE_DOWN || m_prevMouse.middleEvent === GameWindowMessage.GWM_MIDDLE_DRAG)
+    ) {
+      m_currMouse.middleEvent = GameWindowMessage.GWM_MIDDLE_DRAG
+    }
+
+    m_currMouse.deltaPos.x = (m_currMouse.pos.x - m_prevMouse.pos.x) | 0
+    m_currMouse.deltaPos.y = (m_currMouse.pos.y - m_prevMouse.pos.y) | 0
+
+    m_prevMouse.set(m_currMouse)
+  }
+  /** Check for mouse drag */
+  checkForDrag(): void {
+    const { m_currMouse, m_prevMouse } = this
+    if (m_currMouse.leftState && (m_prevMouse.leftEvent === GameWindowMessage.GWM_LEFT_DOWN || m_prevMouse.leftEvent === GameWindowMessage.GWM_LEFT_DRAG)) m_currMouse.leftEvent = GameWindowMessage.GWM_LEFT_DRAG
+    if (m_currMouse.rightState && (m_prevMouse.rightEvent === GameWindowMessage.GWM_RIGHT_DOWN || m_prevMouse.rightEvent === GameWindowMessage.GWM_RIGHT_DRAG)) m_currMouse.rightEvent = GameWindowMessage.GWM_RIGHT_DRAG
+    if (m_currMouse.middleState && (m_prevMouse.middleEvent === GameWindowMessage.GWM_MIDDLE_DOWN || m_prevMouse.middleEvent === GameWindowMessage.GWM_MIDDLE_DRAG)) m_currMouse.middleEvent = GameWindowMessage.GWM_MIDDLE_DRAG
+  }
+  /** Move the mouse in either relative or absolute coords */
+  moveMouse(x: number, y: number, relOrAbs: number): void {
+    const { pos } = this.m_currMouse
+    if (relOrAbs === MOUSE_MOVE_RELATIVE) {
+      pos.x = (pos.x + x) | 0
+      pos.y = (pos.y + y) | 0
+    } else {
+      pos.x = x
+      pos.y = y
+    }
+
+    if (pos.x > this.m_maxX) pos.x = this.m_maxX
+    else if (pos.x < this.m_minX) pos.x = this.m_minX
+
+    if (pos.y > this.m_maxY) pos.y = this.m_maxY
+    else if (pos.y < this.m_minY) pos.y = this.m_minY
+  }
+}
+
+const textWidth = ref(0)
+const textHeight = ref(0)
+const clipRegion = new IRegion2D()
+const colorOf = (c: RGBAColorInt): number => GameMakeColor(c.red, c.green, c.blue, c.alpha)
+
+const TheMouseCursorFieldParseTable: FieldParse<CursorInfo>[] = [
+  ['CursorText', INI.parseAsciiString, null, 'cursorText'],
+  ['CursorTextColor', INI.parseRGBAColorInt, null, 'cursorTextColor'],
+  ['CursorTextDropColor', INI.parseRGBAColorInt, null, 'cursorTextDropColor'],
+  ['W3DModel', INI.parseAsciiString, null, 'W3DModelName'],
+  ['W3DAnim', INI.parseAsciiString, null, 'W3DAnimName'],
+  ['W3DScale', INI.parseReal, null, 'W3DScale'],
+  ['Loop', INI.parseBool, null, 'loop'],
+  ['Image', INI.parseAsciiString, null, 'imageName'],
+  ['Texture', INI.parseAsciiString, null, 'textureName'],
+  ['HotSpot', INI.parseICoord2D, null, 'hotSpotPosition'],
+  ['Frames', INI.parseInt, null, 'numFrames'],
+  ['FPS', INI.parseReal, null, 'fps'],
+  ['Directions', INI.parseInt, null, 'numDirections'],
+]
+
+const TheMouseFieldParseTable: FieldParse<Mouse>[] = [
+  ['TooltipFontName', INI.parseAsciiString, null, 'm_tooltipFontName'],
+  ['TooltipFontSize', INI.parseInt, null, 'm_tooltipFontSize'],
+  ['TooltipFontIsBold', INI.parseBool, null, 'm_tooltipFontIsBold'],
+  ['TooltipAnimateBackground', INI.parseBool, null, 'm_tooltipAnimateBackground'],
+  ['TooltipFillTime', INI.parseInt, null, 'm_tooltipFillTime'],
+  ['TooltipDelayTime', INI.parseInt, null, 'm_tooltipDelayTime'],
+  ['TooltipTextColor', INI.parseRGBAColorInt, null, 'm_tooltipColorText'],
+  ['TooltipHighlightColor', INI.parseRGBAColorInt, null, 'm_tooltipColorHighlight'],
+  ['TooltipShadowColor', INI.parseRGBAColorInt, null, 'm_tooltipColorShadow'],
+  ['TooltipBackgroundColor', INI.parseRGBAColorInt, null, 'm_tooltipColorBackground'],
+  ['TooltipBorderColor', INI.parseRGBAColorInt, null, 'm_tooltipColorBorder'],
+  ['TooltipWidth', INI.parsePercentToReal, null, 'm_tooltipWidth'],
+  ['CursorMode', INI.parseInt, null, 'm_currentRedrawMode'],
+  ['UseTooltipAltTextColor', INI.parseBool, null, 'm_useTooltipAltTextColor'],
+  ['UseTooltipAltBackColor', INI.parseBool, null, 'm_useTooltipAltBackColor'],
+  ['AdjustTooltipAltColor', INI.parseBool, null, 'm_adjustTooltipAltColor'],
+  ['OrthoCamera', INI.parseBool, null, 'm_orthoCamera'],
+  ['OrthoZoom', INI.parseReal, null, 'm_orthoZoom'],
+  ['DragTolerance', INI.parseUnsignedInt, null, 'm_dragTolerance'],
+  ['DragTolerance3D', INI.parseUnsignedInt, null, 'm_dragTolerance3D'],
+  ['DragToleranceMS', INI.parseUnsignedInt, null, 'm_dragToleranceMS'],
+]
+
+/** INI::parseMouseCursorDefinition */
+theTypeTable.MouseCursor = (ini: INI): void => {
+  // read the name
+  const name = ini.getNextToken()
+
+  if (G.TheMouse) {
+    const index = G.TheMouse.getCursorIndex(name)
+    if (index !== Mouse_MouseCursor.INVALID_MOUSE_CURSOR) {
+      const cursorInfo = G.TheMouse.m_cursorInfo[index]!
+      cursorInfo.cursorName = name
+      ini.initFromINI(cursorInfo, TheMouseCursorFieldParseTable)
+    }
+  }
+}
+
+/** INI::parseMouseDefinition */
+theTypeTable.Mouse = (ini: INI): void => {
+  if (G.TheMouse) ini.initFromINI(G.TheMouse, TheMouseFieldParseTable)
 }
 
 /** Of the reference: a Mouse that does nothing, for a run without a screen. */

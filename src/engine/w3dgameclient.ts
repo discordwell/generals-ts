@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngineDevice/Include/W3DDevice/GameClient/W3DGameClient.h. Take this line away when the file is translated.
 
-import { Coord3D, Display, DisplayStringManager, Drawable, DrawableStatus, FontLibrary, GameClient, GameWindowManager, InGameUI, Keyboard, Mouse, Object, Scorches, SnowManager, TerrainVisual, ThingTemplate, TimeOfDay, VideoPlayerInterface, untranslated } from './all.ts'
+import { Coord3D, DirectInputKeyboard, Display, DisplayStringManager, Drawable, DrawableStatus, FontLibrary, GameClient, GameWindowManager, InGameUI, Keyboard, Mouse, Object, Scorches, SnowManager, TerrainVisual, ThingTemplate, TimeOfDay, VideoPlayerInterface, W3DMouse, WinMainFile, untranslated } from './all.ts'
 
 export class W3DGameClient extends GameClient {
   constructor() { super(...([] as unknown as ConstructorParameters<typeof GameClient>));  }
@@ -33,8 +33,12 @@ export class W3DGameClient extends GameClient {
   override setTeamColor(red: number, green: number, blue: number): void { return untranslated('W3DGameClient::setTeamColor') }
   override adjustLOD(adj: number): void { return untranslated('W3DGameClient::adjustLOD') }
   override notifyTerrainObjectMoved(obj: Object | null): void { return untranslated('W3DGameClient::notifyTerrainObjectMoved') }
-  override createKeyboard(): Keyboard | null { return untranslated('W3DGameClient::createKeyboard') }
-  override createMouse(): Mouse | null { return untranslated('W3DGameClient::createMouse') }
+  override createKeyboard(): Keyboard { return new DirectInputKeyboard() }
+  override createMouse(): Mouse {
+    const mouse = new W3DMouse()
+    WinMainFile.TheWin32Mouse = mouse // global cheat for the WndProc()
+    return mouse
+  }
   override createGameDisplay(): Display | null { return untranslated('W3DGameClient::createGameDisplay') }
   override createInGameUI(): InGameUI | null { return untranslated('W3DGameClient::createInGameUI') }
   override createWindowManager(): GameWindowManager | null { return untranslated('W3DGameClient::createWindowManager') }

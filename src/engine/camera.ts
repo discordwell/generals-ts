@@ -29,6 +29,9 @@ export class ViewportClass {
   Height(): number { return untranslated('ViewportClass::Height') }
 }
 
+export const CameraClass_ProjectionType = { PERSPECTIVE: 0, ORTHO: 1 } as const
+export type CameraClass_ProjectionType = (typeof CameraClass_ProjectionType)[keyof typeof CameraClass_ProjectionType]
+
 export class CameraClass extends RenderObjClass {
   Projection: unknown = null
   Viewport: ViewportClass = blank(() => new ViewportClass())
@@ -54,8 +57,8 @@ export class CameraClass extends RenderObjClass {
   override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('CameraClass::Get_Obj_Space_Bounding_Sphere') }
   override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('CameraClass::Get_Obj_Space_Bounding_Box') }
   Get_Depth(): number { return untranslated('CameraClass::Get_Depth') }
-  Set_Projection_Type(ptype: unknown): void { return untranslated('CameraClass::Set_Projection_Type') }
-  Get_Projection_Type(): unknown { return untranslated('CameraClass::Get_Projection_Type') }
+  Set_Projection_Type(ptype: CameraClass_ProjectionType): void { return untranslated('CameraClass::Set_Projection_Type') }
+  Get_Projection_Type(): CameraClass_ProjectionType { return untranslated('CameraClass::Get_Projection_Type') }
   Set_Clip_Planes(znear: number, zfar: number): void { return untranslated('CameraClass::Set_Clip_Planes') }
   Get_Clip_Planes(znear: Ref<number>, zfar: Ref<number>): void { return untranslated('CameraClass::Get_Clip_Planes') }
   Set_Zbuffer_Range(znear: number, zfar: number): void { return untranslated('CameraClass::Set_Zbuffer_Range') }

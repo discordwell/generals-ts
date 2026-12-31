@@ -25,7 +25,8 @@ export const LanguageFile = {
   OurLanguage: LanguageID.LANGUAGE_ID_US as LanguageID,
 }
 
-// Greater than 0 for yes. Windows asks its table of all characters, so letters and digits are not only the English ones.
+// Greater than 0 for yes, GameIsAlpha a boolean. Windows asks its table of all characters, so letters and digits are not only the English ones.
 export const GameIsDigit = (c: number): number => (/^\p{Nd}$/u.test(String.fromCharCode(c)) ? 1 : 0)
 export const GameIsAscii = (c: number): number => (c >= 0 && c < 0x80 ? 1 : 0)
 export const GameIsAlNum = (c: number): number => (/^[\p{L}\p{Nd}]$/u.test(String.fromCharCode(c)) ? 1 : 0)
+export const GameIsAlpha = (c: number): boolean => /^\p{L}$/u.test(String.fromCharCode(c))

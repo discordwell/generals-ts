@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: surfaceclass.cpp and surfaceclass.h, as far as W3DAssetManager.cpp needs them. The pixels lie in memory and not in Direct3D.
 
-import { type Ref, SurfaceClass_SurfaceDescription, untranslated } from './all.ts'
+import { type IDirect3DSurface8, type Ref, SurfaceClass_SurfaceDescription, untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import type { Vector3 } from './vector3.ts'
 
@@ -102,7 +102,7 @@ export class SurfaceClass {
   FindBB(min: unknown, max: unknown): void { return untranslated('SurfaceClass::FindBB') }
   Is_Transparent_Column(column: number): boolean { return untranslated('SurfaceClass::Is_Transparent_Column') }
   CreateCopy(width: Ref<number> | null, height: Ref<number> | null, size: Ref<number> | null, flip?: boolean): number | null { return untranslated('SurfaceClass::CreateCopy') }
-  Peek_D3D_Surface(): unknown { return untranslated('SurfaceClass::Peek_D3D_Surface') }
+  Peek_D3D_Surface(): IDirect3DSurface8 | null { return untranslated('SurfaceClass::Peek_D3D_Surface') }
   Attach(surface: unknown): void { return untranslated('SurfaceClass::Attach') }
   Detach(): void { return untranslated('SurfaceClass::Detach') }
   DrawHLine(y: number, x1: number, x2: number, color: number): void { return untranslated('SurfaceClass::DrawHLine') }

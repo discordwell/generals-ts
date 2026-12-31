@@ -106,5 +106,7 @@ export interface W3DLines {
 export const W3DDisplay = {
   m_assetManager: null as W3DAssetManager | null,
   m_3DScene: null as RTS3DScene_StandIn | null,
+  /** our 3D interface scene that contains the 3D mouse */
+  m_3DInterfaceScene: null as SceneClass | null,
   m_lines: null as W3DLines | null,
 }

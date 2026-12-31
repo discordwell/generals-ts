@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/dx8wrapper.h. Take this line away when the file is translated.
 
-import { DX8Caps, DynamicIBAccessClass, DynamicVBAccessClass, IndexBufferClass, LightClass, LightEnvironmentClass, Matrix3D, Matrix4x4, type Ref, RenderDeviceDescClass, RenderInfoClass, ShaderClass, SurfaceClass, TextureBaseClass, TextureClass, Vector3, Vector4, VertexBufferClass, VertexMaterialClass, ZTextureClass, blank, format, untranslated } from './all.ts'
+import { DX8Caps, DynamicIBAccessClass, DynamicVBAccessClass, type IDirect3DDevice8, IndexBufferClass, LightClass, LightEnvironmentClass, Matrix3D, Matrix4x4, type Ref, RenderDeviceDescClass, RenderInfoClass, ShaderClass, SurfaceClass, TextureBaseClass, TextureClass, Vector3, Vector4, VertexBufferClass, VertexMaterialClass, ZTextureClass, blank, format, untranslated } from './all.ts'
 
 export class DX8_CleanupHook {
   ReleaseResources(): void { return untranslated('DX8_CleanupHook::ReleaseResources = 0') }
@@ -222,7 +222,7 @@ export class DX8Wrapper {
   static Get_Vertex_Processing_Behavior(): number { return untranslated('DX8Wrapper::Get_Vertex_Processing_Behavior') }
   static Set_Ambient(color: Vector3): void { return untranslated('DX8Wrapper::Set_Ambient') }
   static Get_Ambient(): Vector3 { return untranslated('DX8Wrapper::Get_Ambient') }
-  static _Get_D3D_Device8(): unknown { return untranslated('DX8Wrapper::_Get_D3D_Device8') }
+  static _Get_D3D_Device8(): IDirect3DDevice8 | null { return untranslated('DX8Wrapper::_Get_D3D_Device8') }
   static _Get_D3D8(): unknown { return untranslated('DX8Wrapper::_Get_D3D8') }
   static getBackBufferFormat(): unknown { return untranslated('DX8Wrapper::getBackBufferFormat') }
   static Reset_Device(reload_assets?: boolean): boolean { return untranslated('DX8Wrapper::Reset_Device') }
