@@ -98,6 +98,30 @@ test('nobody is ready for something that he has not seen', () => {
   assert.equal(table.room().seats[1]!.isReady, true)
 })
 
+test('the rules change until the host fixes them, and then nobody changes them any more, not even another host', () => {
+  const table = new Table(2)
+  const [host, guest] = table.robots.map(robot => robot.client)
+  const set = (who: Client | undefined, name: string, value: string): string | undefined => {
+    who!.tell({ kind: 'set', place: GAME, name, value })
+    table.wait(1)
+    return table.room(1).values.get(name)
+  }
+  assert.equal(set(host, 'rules', '1'), '1')
+  assert.equal(set(guest, 'fixed', 'rules'), undefined)
+  assert.equal(set(host, 'rules', '0'), '0')
+  guest!.ready()
+  table.wait(1)
+  assert.equal(set(host, 'fixed', 'rules'), 'rules')
+  assert.equal(table.room().seats[1]!.isReady, true)
+  assert.equal(set(host, 'rules', '1'), '0')
+  assert.equal(set(host, 'fixed', ''), 'rules')
+  assert.equal(set(host, 'cash', '5000'), '5000')
+  host!.tell({ kind: 'bye' })
+  table.wait(1)
+  assert.equal(table.room(1).host, 1)
+  assert.equal(set(guest, 'rules', '1'), '0')
+})
+
 test('no two players look the same, and in a game nobody takes another name', () => {
   const table = new Table(3)
   const names = (): string[] => table.room().seats.slice(0, 3).map(seat => seat.name)

@@ -29,7 +29,7 @@ import {
 } from './all.ts'
 import type { LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { GAME, PLACES, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
+import { FIXED, GAME, PLACES, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -244,6 +244,10 @@ export class LANRoom {
   RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapCRC' | 'mapSize' | 'rules', value: string | number): void {
     if (this.m_room!.values.get(name) !== String(value)) this.m_lobby.tell({ kind: 'set', place: GAME, name, value: String(value) })
   }
+
+  /** For all games of this room, whoever is the host. */
+  FixRules(): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: FIXED, value: 'rules' }) }
+  areRulesFixed(): boolean { return this.m_room!.values.get(FIXED) === 'rules' }
 
   /** Whether a host has chosen a map here before. */
   hasSettings(): boolean { return this.m_room!.values.has('map') }
@@ -479,6 +483,7 @@ export class LANRoom {
       pref.set('Map', AsciiStringToQuotedPrintable(game.getMap()))
       pref.setSuperweaponRestricted(game.getSuperweaponRestriction() > 0)
       pref.setStartingCash(game.getStartingCash())
+      pref.setRules(game.getRules())
     }
     pref.write()
   }

@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, Version, WA_ACTIVE,
+  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
   setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
@@ -274,16 +274,24 @@ let rulesNow: RulesNow | null = null
 function showRules(): void {
   const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
-  const isMine = game?.amIHost()
-  if (game?.getRules() === rulesNow?.rules && isMine === rulesNow?.isMine) return
-  rulesNow = game ? { rules: game.getRules(), isMine: isMine! } : null
+  const now = game ? { rules: game.getRules(), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null } : null
+  if (now?.rules === rulesNow?.rules && now?.isMine === rulesNow?.isMine && now?.isFixed === rulesNow?.isFixed) return
+  rulesNow = now
   link.send('rules', rulesNow)
 }
 link.on<number>('rules', rules => {
   if (!rulesNow?.isMine) return
-  if (G.TheLAN) G.TheLAN.RequestGameSetting('rules', rules)
-  else G.TheSkirmishGameInfo?.setRules(rules)
+  if (!G.TheLAN) {
+    G.TheSkirmishGameInfo!.setRules(rules)
+    new SkirmishPreferences().write()
+    return
+  }
+  G.TheLAN.RequestGameSetting('rules', rules)
+  const pref = new LANPreferences()
+  pref.setRules(rules)
+  pref.write()
 })
+link.on('fix rules', () => G.TheLAN?.FixRules())
 
 /** So many times are kept, of the last ten seconds and more. */
 const KEPT = 600

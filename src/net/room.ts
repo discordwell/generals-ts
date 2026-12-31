@@ -3,7 +3,7 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { Game } from './game.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
-import { downLetter, downPacket, FACTS, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, TO_ALL, TO_WATCHERS, type UpLetter, upLetter, type UpPacket, type Values } from './protocol.ts'
+import { downLetter, downPacket, FACTS, FIXED, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, TO_ALL, TO_WATCHERS, type UpLetter, upLetter, type UpPacket, type Values } from './protocol.ts'
 import { HEAD, type Piece } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -315,6 +315,7 @@ export class RelayRoom {
     if (SOLE.has(name) && value !== '' && this.slots.some(other => other !== seat && other.values.get(name) === value)) return
     const values = place === GAME ? this.values : seat!.values
     if (values.get(name) === value) return
+    if (place === GAME && values.has(FIXED) && (name === FIXED || name === values.get(FIXED))) return
     const size = [...values].reduce((sum, [other, value]) => other === name ? sum : sum + (other.length + value.length) * 3, (name.length + value.length) * 3)
     if (size > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
     values.set(name, value)

@@ -422,6 +422,7 @@ function setPreferredGame(): void {
   const pref = new LANPreferences()
   G.TheLAN!.RequestGameSetting('cash', pref.getStartingCash().countMoney())
   G.TheLAN!.RequestGameSetting('limit', pref.getSuperweaponRestricted() ? 1 : 0)
+  G.TheLAN!.RequestGameSetting('rules', pref.getRules())
   G.TheLAN!.RequestMap(pref.getPreferredMap())
 }
 

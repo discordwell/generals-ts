@@ -51,6 +51,7 @@ export class SkirmishPreferences extends GameOptionsPreferences {
 
     this.setStartingCash(G.TheSkirmishGameInfo.getStartingCash())
     this.setSuperweaponRestricted(G.TheSkirmishGameInfo.getSuperweaponRestriction() !== 0)
+    this.setRules(G.TheSkirmishGameInfo.getRules())
 
     this.setSlotList()
 

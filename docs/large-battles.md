@@ -10,7 +10,8 @@ is taken down under its own rules. A mission is always the original's.
 - **Settings of a game**, as they are sent, kept and written at the head of a recording: `R1:` behind the eighth slot (`S=...:X:X:R1:;`). The original reads eight slots and passes over what follows.
 - **Saved games**: a block `CHUNK_Rules` before the map. The original passes over a block that it does not know.
 - A game by the original's rules says nothing in either place: its files are the same byte for byte.
-- The player chooses in the menu of a skirmish or in the room, in a box of the page beside the game's window (`src/browser/page/rules.ts`).
+- **They are the default** in a skirmish and in a room. The box of the page beside the game's window (`src/browser/page/rules.ts`) takes them away, and `Rules` in `Skirmish.ini` or `Network.ini` remembers that.
+- In a room the host chooses and all see it. With the lock beside the box he fixes the rules for all games of the room, whoever is the host then: `fixed` in `src/net/protocol.ts`.
 
 To try it: `node judge/many.ts <folder> --scene block --count 2000 --large` without a screen, or `node tools/play.ts <folder> --map <name> --large "many block 2000" "wait 60" look times` in a page.
 `tools/many.ts` has the scenes. `node judge/netplay.ts <folder> <map> --large` plays one such game in several engines and compares their states.
