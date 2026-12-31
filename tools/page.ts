@@ -1,7 +1,8 @@
 // Builds the page, or serves it to somebody who works on it.
 //
 //   node tools/page.ts build              writes dist/, which any web server can hand out. The player chooses the game's folder on their own disk
-//   node tools/page.ts serve [PORT]       serves it on this machine (http://localhost:8000/), and builds it anew at each load
+//   node tools/page.ts serve [PORT] [FOLDER]   serves it on this machine (http://localhost:8000/), and builds it anew at each load
+//                                         With a folder in which both games lie, the address with #{} behind it begins without a choice. What may stand there is Start in worker.ts
 
 import { build, type BuildOptions } from 'esbuild'
 import { spawnSync } from 'node:child_process'
@@ -78,8 +79,8 @@ async function writeDist(): Promise<void> {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [command, port = '8000'] = process.argv.slice(2)
+  const [command, port = '8000', games] = process.argv.slice(2)
   if (command === 'build') await writeDist()
-  else if (command === 'serve') console.log((await serve(Number(port))).address)
-  else throw new Error('usage: node tools/page.ts build | serve [PORT]')
+  else if (command === 'serve') console.log((await serve(Number(port), games)).address + (games === undefined ? '' : '#{}'))
+  else throw new Error('usage: node tools/page.ts build | serve [PORT] [FOLDER]')
 }

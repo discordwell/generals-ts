@@ -157,6 +157,7 @@ function play(more: Partial<Start> = {}): void {
     screen.transferFromImageBitmap(picture)
   })
   link.on('ready', () => void (progress.textContent = 'Beginning …'))
+  link.on<string>('unable', message => end(message, ''))
   link.on('quit', () => end('Until next time.', ''))
   link.on<{ message: string; stack: string }>('failed', ({ message, stack }) => end('The game has stopped with an error.', `${message}\n\n${stack}`))
 

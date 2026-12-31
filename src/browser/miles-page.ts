@@ -179,7 +179,7 @@ export class MilesPage {
     // A browser may also stop the sound later, as a telephone does for a call.
     const resume = (): void => {
       if (context.state === 'closed') for (const event of GESTURES) removeEventListener(event, resume, { capture: true })
-      else if (context.state !== 'running') void context.resume()
+      else if (context.state !== 'running') context.resume().catch(() => {}) // It fails when the game ends before.
     }
     for (const event of GESTURES) addEventListener(event, resume, { capture: true })
     resume()

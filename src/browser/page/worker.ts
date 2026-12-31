@@ -120,6 +120,8 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width
   WinMainFile.clientHeight = height
+  // Asked of another one, since a canvas keeps the kind of its first context. Older versions of Safari have none in a worker.
+  if (!new OffscreenCanvas(1, 1).getContext('webgl2')) return link.send('unable', 'This browser cannot draw the game: it has no WebGL 2 in a worker. Chrome, Edge, Firefox and Safari from version 17 on have it, unless the graphics card is switched off in the settings.')
   installDirect3D({ canvas, present, desktop: { Width: width, Height: height } })
 
   startMiles(link)
@@ -134,6 +136,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   faults.watch()
   focus(true)
   if (skirmish) {
+    // As GameEngine::init does for a map on the command line. The film of the maker would hold up the new game, while the logic takes it for begun.
     G.TheWritableGlobalData!.m_playIntro = false
     G.TheWritableGlobalData!.m_afterIntro = true
     starting.update() // The menu comes first, and goes when the game begins.

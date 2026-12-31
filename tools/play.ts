@@ -151,7 +151,12 @@ function describeTimes(): string {
 
 export async function openGame(games: string, { browser = 'chromium', onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
   const { address, server } = await serve(0, resolve(games))
-  const launched = await { chromium, firefox, webkit }[browser].launch(browser === 'chromium' ? { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] } : {})
+  const launched = await { chromium, firefox, webkit }[browser].launch({
+    chromium: { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] },
+    // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
+    firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
+    webkit: {},
+  }[browser])
   const context = await launched.newContext({ viewport: { width, height } })
   const page = await context.newPage()
   page.on('console', message => onMessage(message.text()))
