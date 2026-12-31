@@ -32,6 +32,8 @@ const File = { READ: 0x01, TEXT: 0x20, BINARY: 0x40 } as const
 // WinMain.cpp
 const g_strFile = 'data\\Generals.str'
 const g_csfFile = (language: string): string => `data\\${language}\\Generals.csf`
+/** The last patch of the game brought it, in an archive of its own. Its texts go before all others. Electronic Arts' release does not read it, this is the reference's. */
+const PATCH_STR_FILE = 'data\\patch.str'
 
 /** Game text interface object for localised text. */
 export interface GameTextInterface extends SubsystemInterface {
@@ -80,6 +82,7 @@ export class GameTextManager implements GameTextInterface {
   m_stringLUT: StringInfo[] | null = null
   m_initialized = false
   m_failed = '***FATAL*** String Manager failed to initilaize properly'
+  m_patchStringLUT: StringInfo[] = []
   m_mapStringInfo: StringInfo[] | null = null
   m_mapStringLUT: StringInfo[] | null = null
   m_mapTextCount = 0
@@ -114,11 +117,16 @@ export class GameTextManager implements GameTextInterface {
       return
     }
     this.m_stringLUT = stringInfo.toSorted(compareLUT)
+
+    const patchStringInfo = newStringInfo(readFile(PATCH_STR_FILE, File.TEXT, getStringCount) ?? 0)
+    readFile(PATCH_STR_FILE, File.TEXT, (file) => parseStringFile(file, patchStringInfo))
+    this.m_patchStringLUT = patchStringInfo.filter(({ label }) => label !== '').sort(compareLUT)
   }
 
   deinit(): void {
     this.m_stringInfo = null
     this.m_stringLUT = null
+    this.m_patchStringLUT = []
     this.m_textCount = 0
     this.m_initialized = false
   }
@@ -158,7 +166,7 @@ export class GameTextManager implements GameTextInterface {
       if (exists) exists.value = false
       return this.m_failed
     }
-    let lookUp = bsearch(label, this.m_stringLUT!, this.m_textCount)
+    let lookUp = bsearch(label, this.m_patchStringLUT, this.m_patchStringLUT.length) ?? bsearch(label, this.m_stringLUT!, this.m_textCount)
     if (lookUp === null && this.m_mapStringLUT && this.m_mapTextCount) {
       lookUp = bsearch(label, this.m_mapStringLUT, this.m_mapTextCount)
     }
@@ -172,6 +180,9 @@ export class GameTextManager implements GameTextInterface {
       for (let i = 0; i < this.m_textCount; ++i) {
         if (this.m_stringLUT[i]!.label.startsWith(label)) this.m_asciiStringVec.push(this.m_stringLUT[i]!.label)
       }
+    }
+    for (const info of this.m_patchStringLUT) {
+      if (info.label.startsWith(label) && !this.m_asciiStringVec.includes(info.label)) this.m_asciiStringVec.push(info.label)
     }
     if (this.m_mapStringLUT) {
       for (let i = 0; i < this.m_mapTextCount; ++i) {
