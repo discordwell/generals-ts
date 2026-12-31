@@ -54,18 +54,27 @@ pub trait RandomStream {
 
 /** The state of one of the original's generators: add with carry. */
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Seed(pub [u32; 6]);
+pub struct Seed {
+    pub words: [u32; 6],
+    /** How many numbers it has given since the program began. The judge's dump says it for each frame, as TheJudgeLogicDraws and TheJudgeClientDraws do in the TypeScript. */
+    pub draws: u32,
+}
 
 impl Default for Seed {
     /** Initial seed values. */
     fn default() -> Seed {
-        Seed([0xf22d0e56, 0x883126e9, 0xc624dd2f, 0x702c49c, 0x9e353f7d, 0x6fdf3b64])
+        Seed { words: [0xf22d0e56, 0x883126e9, 0xc624dd2f, 0x702c49c, 0x9e353f7d, 0x6fdf3b64], draws: 0 }
     }
 }
 
 impl Seed {
-    pub fn seedRandom(SEED: u32) -> Seed {
-        Seed(Seed::default().0.map(|initial| initial.wrapping_add(SEED)))
+    pub fn new(SEED: u32) -> Seed {
+        let mut seed = Seed::default();
+        seed.seedRandom(SEED);
+        seed
+    }
+    pub fn seedRandom(&mut self, SEED: u32) {
+        self.words = Seed::default().words.map(|initial| initial.wrapping_add(SEED));
     }
 }
 
@@ -76,7 +85,8 @@ impl RandomStream for Seed {
      */
     #[inline]
     fn randomValue(&mut self) -> u32 {
-        let seed = &mut self.0;
+        self.draws = self.draws.wrapping_add(1);
+        let seed = &mut self.words;
         let (mut ax, mut c) = seed[5].overflowing_add(seed[4]);
         seed[4] = ax;
         for i in (0..4).rev() {
@@ -93,7 +103,7 @@ impl RandomStream for Seed {
             }
         }
         // The result has the last carry too.
-        self.0[0]
+        self.words[0]
     }
 }
 
@@ -118,7 +128,7 @@ impl RandomValue {
     /** Get the seed (used for CRCs) */
     pub fn GetGameLogicRandomSeedCRC(&self) -> u32 {
         let mut c = CRC::new();
-        for word in self.theGameLogicSeed.0 {
+        for word in self.theGameLogicSeed.words {
             c.computeCRC(&word.to_le_bytes());
         }
         c.get()
@@ -126,14 +136,14 @@ impl RandomValue {
 
     /** The C++ has a second one, called once when the program starts: this one with time(NULL) as the seed. */
     pub fn InitRandom(&mut self, seed: u32) {
-        self.theGameAudioSeed = Seed::seedRandom(seed);
-        self.theGameClientSeed = Seed::seedRandom(seed);
+        self.theGameAudioSeed.seedRandom(seed);
+        self.theGameClientSeed.seedRandom(seed);
         self.InitGameLogicRandom(seed);
     }
 
     /** Set the GameLogic seed to a known value at game start */
     pub fn InitGameLogicRandom(&mut self, seed: u32) {
-        self.theGameLogicSeed = Seed::seedRandom(seed);
+        self.theGameLogicSeed.seedRandom(seed);
         self.theGameLogicBaseSeed = seed;
     }
 

@@ -95,7 +95,7 @@ pub fn run() {
     });
 
     let mut numbers = vec![0; COUNT];
-    let mut seed = Seed::seedRandom(5);
+    let mut seed = Seed::new(5);
     time("the original's random number", || {
         numbers.iter_mut().for_each(|n| *n = seed.randomValue());
         black_box(&mut numbers);
