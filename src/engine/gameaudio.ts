@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: GameAudio.cpp and GameAudio.h. Left out: the music on a CD.
 
 import {
-  AudioAffect, AudioControl, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, Matrix3D, MiscAudio,
+  AudioAffect, AudioControl, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Comfort, Coord3D, type FieldParse, INI, INILoadType, Matrix3D, MiscAudio,
   MusicManager, OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, isNetworkGame, ref, theTypeTable, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
@@ -498,6 +498,7 @@ export abstract class AudioManager extends SubsystemInterface {
       else this.m_scriptSpeechVolume = volume
 
       this.m_speechVolume = fround(this.m_scriptSpeechVolume * this.m_systemSpeechVolume)
+      if (Comfort.m_repairSounds) G.TheVideoPlayer?.setVolume(this.m_speechVolume)
     }
 
     this.m_volumeHasChanged = true
@@ -520,7 +521,8 @@ export abstract class AudioManager extends SubsystemInterface {
     if (this.m_sound3DVolume < 0) this.m_sound3DVolume = 0
     if (this.m_sound3DVolume > 1) this.m_sound3DVolume = 1
 
-    if (RTS.GENERALS || !this.has3DSensitiveStreamsPlaying()) this.m_volumeHasChanged = true
+    // The C++ is afraid of a fault of Miles, and sounds keep their volume while somebody speaks and the camera moves.
+    if (RTS.GENERALS || Comfort.m_repairSounds || !this.has3DSensitiveStreamsPlaying()) this.m_volumeHasChanged = true
   }
 
   abstract has3DSensitiveStreamsPlaying(): boolean

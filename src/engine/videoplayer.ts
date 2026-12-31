@@ -130,6 +130,8 @@ export abstract class VideoPlayerInterface extends SubsystemInterface {
   abstract getVideo(movieTitle: string): Video | null
   abstract getFieldParse(): readonly FieldParse<Video>[]
   abstract notifyVideoPlayerOfNewProvider(nowHasValid: boolean): void
+  /** The reference's: the volume of speech has changed. */
+  abstract setVolume(volume: number): void
 }
 
 export class VideoPlayer extends VideoPlayerInterface {
@@ -178,6 +180,7 @@ export class VideoPlayer extends VideoPlayerInterface {
   override getVideo(movieTitle: string): Video | null { return this.mVideosAvailableForPlay.find(video => video.m_internalName === movieTitle) ?? null }
   override getFieldParse(): readonly FieldParse<Video>[] { return VideoPlayer.m_videoFieldParseTable }
   override notifyVideoPlayerOfNewProvider(nowHasValid: boolean): void {}
+  override setVolume(_volume: number): void {}
   remove(streamToRemove: VideoStream | null): void {
     let last: VideoStream | null = null
     let stream = this.firstStream() as VideoStream | null

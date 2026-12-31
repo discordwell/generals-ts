@@ -20,7 +20,7 @@
 // Left out: what only debug builds have, and the mutex of the cache, since here everything runs in one thread.
 
 import {
-  AudioAffect, AudioControl, type AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioManager, AudioPriority, type AudioRequest, AudioType, Coord3D, type File,
+  AudioAffect, AudioControl, type AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioManager, AudioPriority, type AudioRequest, AudioType, CellShroudStatus, Comfort, Coord3D, type File,
   File_access, ICoord2D, Large, MSEC_PER_LOGICFRAME_REAL, PROVIDER_ERROR, PortionToPlay, RequestType, SoundType, ref,
 } from './all.ts'
 import {
@@ -68,6 +68,8 @@ export class PlayingAudio {
   m_requestStop = false
   m_cleanupAudioEventRTS = true
   m_framesFaded = 0
+  /** Ours: its place is out of sight now. */
+  m_isShrouded = false
 }
 
 export class ProviderInfo {
@@ -454,6 +456,9 @@ export class MilesAudioManager extends AudioManager {
         if (release.m_stream) {
           mss.AIL_register_stream_callback(release.m_stream, null)
           mss.AIL_close_stream(release.m_stream)
+          // Speech that must not be interrupted keeps all other from beginning until it ends. In the C++ also when it is taken away before.
+          const event = release.m_audioEventRTS!
+          if (Comfort.m_repairSounds && event.getAudioEventInfo()!.m_soundType === AT_Streaming && event.getUninterruptable()) this.setDisallowSpeech(false)
         }
         break
     }
@@ -514,7 +519,7 @@ export class MilesAudioManager extends AudioManager {
       mss.AIL_sample_volume_pan(audio.m_sample, null, pan)
       mss.AIL_set_sample_volume_pan(audio.m_sample, fround(this.m_soundVolume * desiredVolume), pan.value)
     } else if (audio.m_type === PAT_3DSample) {
-      mss.AIL_set_3D_sample_volume(audio.m_3DSample, fround(this.m_sound3DVolume * desiredVolume))
+      mss.AIL_set_3D_sample_volume(audio.m_3DSample, audio.m_isShrouded ? 0 : fround(this.m_sound3DVolume * desiredVolume))
     } else if (audio.m_type === PAT_Stream) {
       mss.AIL_stream_volume_pan(audio.m_stream, null, pan)
       if (event.getAudioEventInfo()!.m_soundType === AT_Music) {
@@ -956,6 +961,14 @@ export class MilesAudioManager extends AudioManager {
   /** The volume that the player has chosen is not in the new one until it changes, as in the C++. */
   override adjustVolumeOfPlayingAudio(eventName: string, newVolume: number): void {
     const { mss } = this
+    if (Comfort.m_repairSounds) {
+      for (const playing of [...this.m_playingSounds, ...this.m_playing3DSounds, ...this.m_playingStreams]) {
+        if (playing.m_audioEventRTS!.getEventName() !== eventName) continue
+        playing.m_audioEventRTS!.setVolume(newVolume)
+        this.adjustPlayingVolume(playing)
+      }
+      return
+    }
     for (const playing of this.m_playingSounds) {
       const event = playing.m_audioEventRTS!
       if (event.getEventName() === eventName) {
@@ -1088,6 +1101,7 @@ export class MilesAudioManager extends AudioManager {
               continue
             } else {
               mss.AIL_set_3D_position(playing.m_3DSample, pos.x, pos.y, pos.z)
+              if (Comfort.m_repairSounds && !playAnyways) this.watchShroud(playing, pos)
             }
           }
         } else {
@@ -1114,6 +1128,16 @@ export class MilesAudioManager extends AudioManager {
     }
 
     if (this.m_volumeHasChanged) this.m_volumeHasChanged = false
+  }
+
+  /** A loop that is not to be heard out of what nobody sees: the C++ asks only when it begins, and one hears where a helicopter is that has flown into the fog. */
+  private watchShroud(playing: PlayingAudio, pos: Coord3D): void {
+    const { m_type, m_control } = playing.m_audioEventRTS!.getAudioEventInfo()!
+    if (!(m_type & SoundType.ST_SHROUDED) || !(m_control & AudioControl.AC_LOOP)) return
+    const isShrouded = G.ThePartitionManager!.getShroudStatusForPlayer_Int_Coord3D(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex(), pos) !== CellShroudStatus.CELLSHROUD_CLEAR
+    if (isShrouded === playing.m_isShrouded) return
+    playing.m_isShrouded = isShrouded
+    this.adjustPlayingVolume(playing)
   }
 
   // Patch for a rare bug (only on about 5% of in-studio machines suffer, and not all the time) .

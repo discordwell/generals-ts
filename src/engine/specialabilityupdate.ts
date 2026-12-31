@@ -25,7 +25,7 @@ import {
   type ParticleSystemTemplate, RGBColor, Relationship, SPECIAL_ABILITY_HUGE_DISTANCE, SpecialAbilityUpdate_PackingState, type SpecialPowerModuleInterface, type SpecialPowerTemplate, SpecialPowerType, type SpecialPowerUpdateInterface,
   SpecialPowerUpdateModule, StaticNameKey, type StickyBombUpdate, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponLockType, WeaponSlotType, type Waypoint, type Xfer, XferType, format, ref, refTo,
   toInt, RTS,
-  isTruce,
+  isTruce, Comfort,
 } from './all.ts'
 
 const fround = Math.fround
@@ -804,6 +804,7 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
     if (this.getObject()!.getAI()) this.getObject()!.getAI()!.aiIdle(CommandSourceType.CMD_FROM_AI) // just in case.  jba.
     this.getObject()!.setStatus(IS_USING_ABILITY)
 
+    if (Comfort.m_repairSounds && this.m_prepSoundLoop.getPlayingHandle()) G.TheAudio!.removeAudioEvent(this.m_prepSoundLoop.getPlayingHandle()) // Who begins anew has not ended the first one, and nobody else would.
     this.m_prepSoundLoop.set(data.m_prepSoundLoop)
     this.m_prepSoundLoop.setObjectID(this.getObject()!.getID())
     this.m_prepSoundLoop.setPlayingHandle(G.TheAudio!.addAudioEvent(this.m_prepSoundLoop))

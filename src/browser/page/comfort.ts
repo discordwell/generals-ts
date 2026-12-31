@@ -31,6 +31,7 @@ export function applyComfort({ camera, wheel, edge, moreKeys }: ComfortSettings,
   Comfort.m_wheelSteps = wheel === 'quick' ? 6 : 0
   Comfort.m_edgeScroll = edge === 'always' || (edge === 'full' && isFull)
   Comfort.m_moreKeys = moreKeys
+  Comfort.m_repairSounds = true
   Comfort.m_noMissions = 'No maps yet. Add some under “Saves” on the start page.'
   if (Comfort.m_translator === null) G.TheMessageStream?.attachTranslator(new ComfortTranslator(), 15) // before the game's own keys
   limitCamera()

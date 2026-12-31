@@ -44,6 +44,8 @@ export const Comfort = {
   m_centerWindows: false,
   /** What stands in the list of CUSTOM MISSION when it is empty. In the original nothing does, and START GAME can be pressed all the same. */
   m_noMissions: '',
+  /** Faults of the original that are only heard are gone. docs/holes.md lists them. */
+  m_repairSounds: false,
   /** The keys of ComfortTranslator. */
   m_moreKeys: false,
   m_translator: null as ComfortTranslator | null,

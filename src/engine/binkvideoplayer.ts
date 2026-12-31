@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: BinkVideoPlayer.cpp and BinkVideoPlayer.h.
 
 import { AudioAffect, BINKPRELOADALL, BINKSURFACE24, BINKSURFACE32, BINKSURFACE555, BINKSURFACE565, BINKW32, G, GetRegistryLanguage, type HBINK, type VideoBuffer, VideoBuffer_Type, VideoPlayer, VideoStream,
-  type VideoStreamInterface } from './all.ts'
+  type VideoStreamInterface, Comfort } from './all.ts'
 
 const fround = Math.fround
 
@@ -111,6 +111,17 @@ export class BinkVideoPlayer extends VideoPlayer {
     super.deinit()
   }
 
+  private setVolumeOf(stream: BinkVideoStream, speech: number): void {
+    // never let volume go to 0, as Bink will interpret that as "play at full volume".
+    const mod = Math.trunc(fround(fround(speech * fround(0.8)) * 100)) + 1
+    const volume = Math.trunc((32768 * mod) / 100)
+    BINKW32.dll!.BinkSetVolume(stream.m_handle, 0, Comfort.m_repairSounds && speech === 0 ? 0 : volume)
+  }
+
+  override setVolume(volume: number): void {
+    for (let stream = this.firstStream(); stream; stream = stream.next()) this.setVolumeOf(stream as BinkVideoStream, volume)
+  }
+
   createStream(handle: HBINK | null): VideoStreamInterface | null {
     if (handle === null) return null
 
@@ -119,10 +130,7 @@ export class BinkVideoPlayer extends VideoPlayer {
     stream.m_player = this
     this.m_firstStream = stream
 
-    // never let volume go to 0, as Bink will interpret that as "play at full volume".
-    const mod = Math.trunc(fround(fround(G.TheAudio!.getVolume(AudioAffect.AudioAffect_Speech) * fround(0.8)) * 100)) + 1
-    const volume = Math.trunc((32768 * mod) / 100)
-    BINKW32.dll!.BinkSetVolume(stream.m_handle, 0, volume)
+    this.setVolumeOf(stream, G.TheAudio!.getVolume(AudioAffect.AudioAffect_Speech))
 
     return stream
   }
