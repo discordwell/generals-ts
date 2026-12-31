@@ -9,14 +9,12 @@ export interface GameFile {
   readonly source: File | string
 }
 
-export interface Games {
-  zeroHour: GameFile[] | null
-  generals: GameFile[] | null
-}
+export type Game = 'zeroHour' | 'generals'
+export type Games = Record<Game, GameFile[] | null>
 
 /** Archives without which the game has no rules, models, maps or windows, and the last two, without which it ends at once as the original does (GameEngine::init). It plays without those that only sound or speak. */
-const ZERO_HOUR = ['inizh.big', 'windowzh.big', 'w3dzh.big', 'textureszh.big', 'terrainzh.big', 'mapszh.big', 'genseczh.big', 'musiczh.big']
-const GENERALS = ['ini.big', 'window.big', 'w3d.big', 'textures.big', 'terrain.big', 'maps.big', 'gensec.big', 'music.big']
+const ZERO_HOUR = ['INIZH.big', 'WindowZH.big', 'W3DZH.big', 'TexturesZH.big', 'TerrainZH.big', 'MapsZH.big', 'GensecZH.big', 'MusicZH.big']
+const GENERALS = ['INI.big', 'Window.big', 'W3D.big', 'Textures.big', 'Terrain.big', 'Maps.big', 'Gensec.big', 'Music.big']
 
 const leafOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const folderOf = (path: string): string => path.slice(0, path.length - leafOf(path).length)
@@ -38,7 +36,7 @@ export function findGames(files: readonly GameFile[]): Games {
   const best = (mark: string, wanted: readonly string[]): string | undefined => {
     const count = (folder: string): number => {
       const names = namesIn(under(real, folder))
-      return wanted.filter(name => names.has(name)).length
+      return wanted.filter(name => names.has(name.toLowerCase())).length
     }
     return foldersWith(real, mark).map(folder => [folder, count(folder)] as const).reduce<readonly [string, number] | undefined>((a, b) => (a && a[1] >= b[1] ? a : b), undefined)?.[0]
   }
@@ -53,10 +51,31 @@ export function findGames(files: readonly GameFile[]): Games {
 }
 
 /** The archives that a game lacks. */
-export function missingArchives(game: 'zeroHour' | 'generals', files: readonly GameFile[]): string[] {
+export function missingArchives(game: Game, files: readonly GameFile[]): string[] {
   const names = namesIn(files)
-  return (game === 'zeroHour' ? ZERO_HOUR : GENERALS).filter(name => !names.has(name))
+  return (game === 'zeroHour' ? ZERO_HOUR : GENERALS).filter(name => !names.has(name.toLowerCase()))
 }
+
+/** What can be played. Zero Hour reads the archives of Generals too. */
+export function playable({ zeroHour, generals }: Games): Game[] {
+  if (generals === null || missingArchives('generals', generals).length > 0) return []
+  return zeroHour === null || missingArchives('zeroHour', zeroHour).length > 0 ? ['generals'] : ['zeroHour', 'generals']
+}
+
+/** A game takes the place of the one that was chosen before, unless it lacks more. */
+export function replaceGames(games: Games, found: Games): void {
+  const lack = (game: Game, files: GameFile[] | null): number => (files === null ? Infinity : missingArchives(game, files).length)
+  for (const game of ['zeroHour', 'generals'] as const) if (lack(game, found[game]) <= lack(game, games[game])) games[game] = found[game]
+}
+
+/** One line that names what is not there, or nothing. */
+export function missingLine({ zeroHour, generals }: Games): string {
+  const names = [...(zeroHour ? missingArchives('zeroHour', zeroHour) : []), ...(generals ? missingArchives('generals', generals) : zeroHour ? ['Generals'] : [])]
+  return names.length === 0 ? '' : `Missing: ${inShort(names)}`
+}
+
+/** The first of them, and how many more there are. */
+export const inShort = (names: readonly string[]): string => names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '')
 
 const fileOf = (path: string, file: File): GameFile => ({ path, size: file.size, time: file.lastModified, source: file })
 

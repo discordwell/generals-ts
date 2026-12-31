@@ -5,51 +5,49 @@ import { openStorage } from '../storage.ts'
 import { button } from './fault.ts'
 import type { GameFile } from './folders.ts'
 import { filesOfInput } from './folders.ts'
-import { gameName, inWords, type Kind, type OwnFile, ownFiles, removeOwn, takeIn, writeAll } from './ownfiles.ts'
+import { gameName, type Kind, type OwnFile, ownFiles, removeOwn, takeIn, writeAll } from './ownfiles.ts'
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const megabytes = (bytes: number): string => `${bytes < 1e5 ? '0.1' : (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`
 
-const TITLES: Record<Kind, string> = { Save: 'Saved games', Replays: 'Recordings', Maps: 'Maps', Record: 'Medals, wins and options' }
-/** Less than this may not be enough for the next saved games. */
-const LITTLE = 50e6
+const TITLES: Record<Kind, string> = { Save: 'Saved games', Replays: 'Recordings', Maps: 'Maps', Record: 'Medals' }
 
-const titleOf = ({ kind, isGenerals, name, title }: OwnFile): string => (kind === 'Record' ? gameName(isGenerals) : kind === 'Maps' ? name : kind === 'Replays' ? `${/^0*\.rep$/i.test(name) ? 'the last game' : name.slice(0, -4)}${title && `, ${title}`}` : title || name)
+const titleOf = ({ kind, isGenerals, name, title }: OwnFile): string => (kind === 'Record' ? gameName(isGenerals) : kind === 'Maps' ? name : kind === 'Replays' ? `${/^0*\.rep$/i.test(name) ? 'Last game' : name.slice(0, -4)}${title && `, ${title}`}` : title || name)
 
 async function saveOwn(file: OwnFile): Promise<void> {
   if (file.kind === 'Maps') saveFile(`${file.name}.zip`, await writeAll([file]))
-  else if (file.kind === 'Record') saveFile(`${gameName(file.isGenerals)}, medals and options.zip`, await writeAll([file]))
+  else if (file.kind === 'Record') saveFile(`${gameName(file.isGenerals)} medals.zip`, await writeAll([file]))
   else saveFile(file.name, file.parts[0]!.file)
 }
 
-/** How safe the files are here. */
-async function promise(): Promise<(string | HTMLElement)[]> {
-  if (await openStorage() === null) return ['This browser keeps nothing for this page: they are gone when you close it. Save to your disk what you want to have again.']
-  const { quota = Infinity, usage = 0 } = await navigator.storage.estimate()
-  const words: (string | HTMLElement)[] = ['They lie in this browser, for this page alone. A private window forgets them when it closes. ', quota - usage < LITTLE ? 'There is hardly any room left for more. ' : '']
-  if (await navigator.storage.persisted()) return [...words, 'The browser keeps them until you delete them, or its data of this page.']
-  const ask = button('Ask it to keep them', async () => ask.replaceWith(await navigator.storage.persist() ? 'It keeps them now.' : 'It does not promise it. What you save to your disk is safe.'))
-  ask.className = 'link'
-  // https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/
-  return [...words, navigator.vendor === 'Apple Computer, Inc.' ? 'Safari deletes them after seven days on which you use it, but not this page. ' : 'The browser may delete them when the disk is nearly full. ', ask]
+function ask(question: string): Promise<boolean> {
+  const dialog = element<HTMLDialogElement>('ask')
+  element('question').textContent = question
+  dialog.returnValue = ''
+  dialog.showModal()
+  return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue !== ''), { once: true }))
 }
 
-export function bindOwnFiles(): { show(): Promise<void>; take(files: readonly GameFile[]): ReturnType<typeof takeIn> } {
+/** `take` returns what there is to say about it, and nothing when there was no file of these kinds. */
+export function bindOwnFiles(): { take(files: readonly GameFile[]): Promise<string> } {
   const dialog = element<HTMLDialogElement>('own')
-  const list = element('ownList')
-  const line = element('ownLine')
+  const answer = element('ownNote')
 
   function row(file: OwnFile): HTMLElement {
+    const title = titleOf(file)
     const words = document.createElement('span')
-    words.textContent = titleOf(file)
+    words.textContent = title
     const more = document.createElement('small')
     more.textContent = `${file.time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${megabytes(file.size)}${file.isGenerals && file.kind !== 'Record' ? ' · Generals' : ''}`
     const remove = button('Delete', () => {
-      if (remove.textContent === 'Delete') return void (remove.textContent = 'Really delete')
+      if (remove.textContent === 'Delete') return void (remove.textContent = 'Sure?')
       void removeOwn(file).then(show)
     })
-    const save = button('Save to disk', () => void saveOwn(file))
-    save.className = remove.className = 'link'
+    const save = button('Save', () => void saveOwn(file))
+    for (const act of [save, remove]) {
+      act.className = 'link'
+      act.setAttribute('aria-description', title)
+    }
     const item = document.createElement('li')
     item.append(words, more, save, remove)
     return item
@@ -57,29 +55,31 @@ export function bindOwnFiles(): { show(): Promise<void>; take(files: readonly Ga
 
   async function show(): Promise<void> {
     const files = await ownFiles()
-    const counts = { Save: 0, Replays: 0, Maps: 0, Record: 0 }
-    for (const { kind } of files) counts[kind]++
-    line.textContent = files.length === 0 ? 'none here yet. Some from your disk can be chosen or dropped here too' : inWords(counts)
-    element('ownPromise').replaceChildren(...await promise())
-    element<HTMLButtonElement>('ownAll').disabled = files.length === 0
-    list.replaceChildren(...(Object.keys(TITLES) as Kind[]).filter(kind => counts[kind] > 0).flatMap(kind => {
+    element('ownAll').hidden = files.length < 2
+    element('ownList').replaceChildren(...(Object.keys(TITLES) as Kind[]).flatMap(kind => {
+      const some = files.filter(file => file.kind === kind)
+      if (some.length === 0) return []
       const title = document.createElement('h3')
       title.textContent = TITLES[kind]
       const rows = document.createElement('ul')
-      rows.append(...files.filter(file => file.kind === kind).map(row))
+      rows.append(...some.map(row))
       return [title, rows]
     }))
+    if (files.length === 0) return
+    if (await openStorage() === null) answer.textContent = 'Kept only until you close the page.'
+    // Firefox asks the player, and here it is clear what about. Others were asked when the game began.
+    else if (navigator.vendor === '') void navigator.storage.persist()
   }
 
-  async function take(files: readonly GameFile[]): ReturnType<typeof takeIn> {
+  async function take(files: readonly GameFile[]): Promise<string> {
     try {
-      return await takeIn(files, question => confirm(question))
-    } finally {
-      await show()
+      return await takeIn(files, ask)
+    } catch (error) {
+      console.warn(error)
+      return 'No room left in this browser.'
     }
   }
 
-  const answer = element('ownNote')
   element('ownOpen').addEventListener('click', () => {
     answer.textContent = ''
     void show().then(() => dialog.showModal())
@@ -88,10 +88,10 @@ export function bindOwnFiles(): { show(): Promise<void>; take(files: readonly Ga
   const chooser = element<HTMLInputElement>('ownFiles')
   element('ownBring').addEventListener('click', () => chooser.click())
   chooser.addEventListener('change', async () => {
-    answer.textContent = 'Reading …'
-    const words = await take(filesOfInput(chooser.files!)).then(({ words }) => words, (error: Error) => `That did not work: ${error.message}.`)
-    answer.textContent = words || 'There was no saved game, no recording, no map and no medals in it.'
+    const words = await take(filesOfInput(chooser.files!))
     chooser.value = '' // Or the same file could not be chosen twice.
+    await show()
+    answer.textContent = words || 'Nothing to add in there.'
   })
-  return { show, take }
+  return { take }
 }

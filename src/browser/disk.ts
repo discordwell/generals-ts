@@ -11,10 +11,19 @@ declare class FileReaderSync {
 /** The table of an archive and small files are read in pieces of a few bytes. */
 const AHEAD = 1 << 16
 
+/** A file of the player that is gone or was changed since the folder was chosen. */
+export class Unreadable extends Error {
+  readonly file: string
+  constructor(path: string, reason: string) {
+    super(`${path}: ${reason}`)
+    this.file = path.slice(path.lastIndexOf('/') + 1)
+  }
+}
+
 /** Fills the buffer from the place on, and returns how much was there. */
 type Read = (offset: number, buffer: Uint8Array) => number
 
-function readerOf({ source, size }: GameFile): Read {
+function readerOf({ path, source, size }: GameFile): Read {
   if (typeof source === 'string') {
     return (offset, buffer) => {
       const request = new XMLHttpRequest()
@@ -29,7 +38,12 @@ function readerOf({ source, size }: GameFile): Read {
   }
   const reader = new FileReaderSync()
   return (offset, buffer) => {
-    const bytes = new Uint8Array(reader.readAsArrayBuffer(source.slice(offset, offset + buffer.length)))
+    let bytes: Uint8Array
+    try {
+      bytes = new Uint8Array(reader.readAsArrayBuffer(source.slice(offset, offset + buffer.length)))
+    } catch (error) {
+      throw new Unreadable(path, String(error))
+    }
     buffer.set(bytes)
     return bytes.length
   }

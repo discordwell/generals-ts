@@ -28,6 +28,19 @@ function read(): Settings {
   }
 }
 
+/** A box that stands alone and is remembered. */
+export function bindBox(box: HTMLInputElement): void {
+  const key = `generals-ts ${box.id}`
+  try {
+    box.checked = localStorage.getItem(key) === 'true'
+  } catch {} // As in read().
+  box.addEventListener('change', () => {
+    try {
+      localStorage.setItem(key, String(box.checked))
+    } catch {}
+  })
+}
+
 /** The settings of the form, kept from one visit to the next. Each field has the name of what it sets. */
 export function bindSettings(form: HTMLFormElement, onChange: (settings: Settings) => void): Settings {
   const settings = read()

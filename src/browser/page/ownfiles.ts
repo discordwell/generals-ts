@@ -3,7 +3,7 @@
 import { readZip, writeZip } from '../../formats/zip.ts'
 import { linkTo } from '../link.ts'
 import { decodePath, encodePath, openNews, openStorage } from '../storage.ts'
-import type { GameFile } from './folders.ts'
+import { type GameFile, inShort } from './folders.ts'
 
 const DOCUMENTS = 'C:\\Documents\\'
 /** As in the original below the player's documents, so the files of the archive that writeAll() makes are where the original looks for them too. */
@@ -12,10 +12,9 @@ const GENERALS = 'Command and Conquer Generals Data'
 
 export type Kind = 'Save' | 'Replays' | 'Maps' | 'Record'
 
-/** The files that a game has once, and what they hold: finished campaigns and the stars of the maps are among the medals. */
-const RECORD = { 'SkirmishStats.ini': 'medals and wins', 'Skirmish.ini': 'the setup of the last skirmish', 'Options.ini': 'options' } as const
-type RecordName = keyof typeof RECORD
-const recordName = (name: string): RecordName | undefined => (Object.keys(RECORD) as RecordName[]).find(own => own.toLowerCase() === name.toLowerCase())
+/** The files that a game has once: medals with wins, finished campaigns and the stars of the maps, the setup of the last skirmish, and options. */
+const RECORD = ['SkirmishStats.ini', 'Skirmish.ini', 'Options.ini']
+const recordName = (name: string): string | undefined => RECORD.find(own => own.toLowerCase() === name.toLowerCase())
 export const gameName = (isGenerals: boolean): string => (isGenerals ? 'Generals' : 'Zero Hour')
 
 /** A saved game, a recording, a map with all that lies in its folder, or the medals and options of a game. */
@@ -87,7 +86,7 @@ async function describe(file: Blob, ending: string): Promise<About | null> {
       const map = /(?:^|;)M=..([^;]*)/.exec(head.skip(8).text(1))?.[1] ?? ''
       const minutes = Math.round(frames / 30 / 60)
       // The newest version of Zero Hour is 1.4, and that of Generals 1.8.
-      return { isGenerals: (version & 0xffff) > 6, title: `${map.slice(map.lastIndexOf('/') + 1)}${frames === 0 ? ', broken off' : minutes > 0 ? `, ${minutes} min` : ''}`, time }
+      return { isGenerals: (version & 0xffff) > 6, title: `${map.slice(map.lastIndexOf('/') + 1)}${minutes > 0 ? `, ${minutes} min` : ''}`, time }
     }
     if (head.text(1, head.number(1)) !== 'CHUNK_GameState') return null
     const size = head.number(4)
@@ -163,21 +162,24 @@ const BESIDE = /^[^\\._][^\\]*\.(map|tga|ini|str|txt|wak)$/i
 const isRecordFile = async (file: Blob): Promise<boolean> => /^\s*[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
 
 /**
- * Takes in what the player has chosen: saved games, recordings, maps, medals and options, folders with them and ZIP archives. `words` say what came of it, also of what could not be taken, and nothing when there was none
+ * Takes in what the player has chosen: saved games, recordings, maps, medals and options, folders with them and ZIP archives. Returns what came of it in words, also of what could not be taken, and nothing when there was none
  * of them. A game has its medals and options only once, so `mayReplace` asks the player before others take their place.
  */
-export async function takeIn(chosen: readonly GameFile[], mayReplace: (question: string) => boolean): Promise<{ isTaken: boolean; words: string }> {
+export async function takeIn(chosen: readonly GameFile[], mayReplace: (question: string) => Promise<boolean>): Promise<string> {
   const files: { path: string; source: Blob }[] = []
+  const packed: string[] = []
   const refused: string[] = []
   for (const { path, source } of chosen) {
     if (!(source instanceof File)) continue
-    if (/\.(rar|7z)$/i.test(path)) refused.push(`${path.slice(path.lastIndexOf('/') + 1)} is an archive that a browser cannot unpack: unpack it, and choose the folder`)
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    if (/\.(rar|7z)$/i.test(path)) packed.push(name)
     else if (endingOf(path) !== '.zip') files.push({ path, source })
     else {
       try {
         for (const { name, content } of await readZip(source)) files.push({ path: name, source: new Blob([content]) })
       } catch (error) {
-        refused.push(`${path.slice(path.lastIndexOf('/') + 1)}: ${error instanceof Error ? error.message : error}`)
+        console.warn(name, error)
+        refused.push(name)
       }
     }
   }
@@ -188,8 +190,8 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
     there.set(path.toLowerCase(), source)
     placed.push({ path, source })
   }
-  const counts = { Save: 0, Replays: 0, Maps: 0, Record: 0 }
-  const records = new Map<string, { name: RecordName; isGenerals: boolean; isSure: boolean; path: string; source: Blob }>()
+  const counts = { Save: 0, Replays: 0, Maps: 0 }
+  const records = new Map<string, { isGenerals: boolean; isSure: boolean; path: string; source: Blob }>()
   const folderOf = ({ path }: { path: string }): string => path.slice(0, path.lastIndexOf('/') + 1)
   for (const folder of new Set(files.map(folderOf))) {
     const inside = files.filter(file => folderOf(file) === folder)
@@ -205,15 +207,15 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
       if (record) {
         const isSure = isGenerals || folder.includes(`${ZERO_HOUR}/`)
         const path = `${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\${record}`
-        if (!(await isRecordFile(source))) refused.push(`${name} is damaged`)
-        else if (isSure || !records.has(path)) records.set(path, { name: record, isGenerals, isSure, path, source }) // A copy that lies elsewhere does not take the place of the game's own.
+        if (!(await isRecordFile(source))) refused.push(name)
+        else if (isSure || !records.has(path)) records.set(path, { isGenerals, isSure, path, source }) // A copy that lies elsewhere does not take the place of the game's own.
       } else if (ending === '.sav' || ending === '.rep') {
         const about = await describe(source, ending)
         if (about === null) {
-          refused.push(`${name} is no ${ending === '.sav' ? 'saved game' : 'recording'} of this game, or damaged`)
+          refused.push(name)
           continue
         }
-        const kind: Kind = ending === '.sav' ? 'Save' : 'Replays'
+        const kind = ending === '.sav' ? 'Save' : 'Replays'
         const pathOf = (leaf: string): string => `${DOCUMENTS}${about.isGenerals ? GENERALS : ZERO_HOUR}\\${kind}\\${leaf}${ending}`
         const pad = (part: number): string => String(part).padStart(2, '0')
         const stem = name.slice(0, -4)
@@ -231,36 +233,24 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
       }
     }
   }
-  const takenRecords: string[] = []
-  for (const isGenerals of [false, true]) {
-    const chosen = [...records.values()].filter(record => record.isGenerals === isGenerals)
-    if (chosen.length === 0) continue
-    const listOf = (records: typeof chosen): string => [...new Set(records.map(({ name }) => RECORD[name]))].join(', ')
-    const others: typeof chosen = []
-    for (const record of chosen) {
-      const before = there.get(record.path.toLowerCase())
-      if (before && !(await isSame(before, record.source))) others.push(record)
-    }
-    const isAllowed = others.length === 0 || mayReplace(`${gameName(isGenerals)} has others of these here already: ${listOf(others)}. Shall those from your disk take their place?`)
-    const taken = isAllowed ? chosen : chosen.filter(record => !others.includes(record))
-    for (const { path, source } of taken) place(path, source)
-    if (taken.length > 0) takenRecords.push(`${listOf(taken)} of ${gameName(isGenerals)}`)
-    if (!isAllowed) refused.push(`${listOf(others)} of ${gameName(isGenerals)}, which stay as they were here`)
+  const others: string[] = []
+  for (const { path, source } of records.values()) {
+    const before = there.get(path.toLowerCase())
+    if (before && !(await isSame(before, source))) others.push(path)
   }
+  const mayAll = others.length === 0 || await mayReplace(`Replace ${numberOf(others.length, 'file')}?`)
+  const taken = [...records.values()].filter(({ path }) => mayAll || !others.includes(path))
+  for (const { path, source } of taken) place(path, source)
   if (await openStorage() === null) for (const { path, source } of placed) hold(path, source)
   else if (placed.length > 0) await write(placed)
-  const taken = [inWords(counts), ...takenRecords].filter(Boolean).join('; ')
-  const more = refused.length - NAMED
-  const not = [...refused.slice(0, NAMED), ...(more > 0 ? [`and ${more} more`] : [])].join('; ')
-  return { isTaken: taken !== '', words: [taken && `Taken in: ${taken}.`, not && `Not taken: ${not}.`, [...records.values()].some(({ isSure }) => !isSure) && `If the medals and options belong to Generals, choose their folder: ${GENERALS}.`].filter(Boolean).join(' ') }
+  const added = [
+    ...([[counts.Save, 'saved game'], [counts.Replays, 'recording'], [counts.Maps, 'map']] as const).filter(([count]) => count > 0).map(([count, what]) => numberOf(count, what)),
+    ...[false, true].filter(isGenerals => taken.some(record => record.isGenerals === isGenerals)).map(isGenerals => `${gameName(isGenerals)} medals`),
+  ]
+  return [added.length > 0 && `Added: ${added.join(', ')}.`, packed.length > 0 && `Unpack first: ${inShort(packed)}.`, refused.length > 0 && `Cannot read: ${inShort(refused)}.`].filter(Boolean).join(' ')
 }
-/** So many files that cannot be taken are named. */
-const NAMED = 3
 
-export const inWords = (counts: Record<Kind, number>): string => {
-  const words = ([[counts.Save, 'saved game'], [counts.Replays, 'recording'], [counts.Maps, 'map']] as const).filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}${count > 1 ? 's' : ''}`)
-  return [...words, ...(counts.Record > 0 ? ['medals and options'] : [])].join(', ')
-}
+const numberOf = (count: number, what: string): string => `${count} ${what}${count === 1 ? '' : 's'}`
 
 /** A worker does it, since only there every browser can write files. */
 function write(files: { path: string; source: Blob }[]): Promise<void> {

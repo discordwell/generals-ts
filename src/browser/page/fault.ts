@@ -22,18 +22,15 @@ const LEFT = 'generals-ts left '
 
 export interface Faults {
   /** Says something in the corner, with a button behind it or not. */
-  show(message: string, act?: HTMLElement): void
-  /** The game is over. With an error the button stands beside its message. */
-  end(error: FaultFile['error'], beside: HTMLElement): void
+  show: Say
+  /** The game is over, and the start page says why. */
+  end(error: FaultFile['error'], say: Say): void
 }
+
+export type Say = (words: string, act?: HTMLElement) => void
 
 let told = new Told()
 listen(text => told.take['fault said'](text))
-
-const timeOf = (frame: number): string => {
-  const seconds = Math.floor(frame / 30)
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(part => String(part).padStart(2, '0')).join(':')
-}
 
 export function button(text: string, act: () => void): HTMLButtonElement {
   const element = document.createElement('button')
@@ -43,41 +40,29 @@ export function button(text: string, act: () => void): HTMLButtonElement {
   return element
 }
 
-const saved = (name: string): string => `The file ${name} is on your disk now, and nothing was sent anywhere. It holds parts of the game, such as its texts and a picture: keep it, and do not publish it.`
+const SAVE = 'Save fault file'
+const SAVED = 'Fault file saved. It replays your game up to here. It holds a picture of the game, so do not make it public.'
 
 const nameOf = (told: Told, time: Date): string =>
   `generals-${time.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-frame-${told.games.at(-1)?.end.frame ?? 0}${ENDING}`
 
-/** Of the game before, when the whole page went away without a word: the browser or the computer has stopped, or the player has closed a page that did not answer. */
-export async function offerLost({ running }: Storage, journal: FileSystemFileHandle, beside: HTMLElement): Promise<void> {
+/** Of the game before, when the whole page went away without a word: the browser or the computer has stopped, or the player has closed a page that did not answer. It is said once. */
+export async function offerLost({ running }: Storage, journal: FileSystemFileHandle, say: Say): Promise<void> {
   const file = await journal.getFile()
   const time = new Date(file.lastModified)
   const lost = readJournal(await file.text())
   const isLeft = lost !== null && localStorage.getItem(LEFT + lost.visit) !== null
   for (const key of Object.keys(localStorage)) if (key.startsWith(LEFT)) localStorage.removeItem(key)
-  if (lost === null || isLeft) return running.removeEntry(journal.name)
-  const line = document.createElement('p')
-  line.id = 'offer'
-  const forget = (words: string): void => {
-    line.textContent = words
-    void running.removeEntry(journal.name).catch(console.warn)
-  }
-  const { frame } = lost.games.at(-1)!.end
-  line.append(
-    `Your game of ${time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} broke off after ${timeOf(frame)}. Was it a fault? `,
-    button('Save what is needed to repeat it', async () => {
-      const name = nameOf(lost, time)
-      saveFile(name, await lost.file('lost', time, null, null))
-      forget(saved(name))
-    }),
-    ' ', button('Forget it', () => forget('')),
-  )
-  beside.after(line)
+  await running.removeEntry(journal.name)
+  if (lost === null || isLeft) return
+  say('The last game crashed.', button(SAVE, async () => {
+    saveFile(nameOf(lost, time), await lost.file('lost', time, null, null))
+    say(SAVED)
+  }))
 }
 
 /** `more` stands in the corner beside the link. `onMenu` hears when the game's Escape menu opens and closes. */
 export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElement, start: Start, more: HTMLElement, onMenu: (isOpen: boolean) => void): Faults {
-  document.querySelector('#offer')?.remove() // of the game before
   const { said } = told // of the page
   told = new Told()
   told.said.push(...said)
@@ -109,27 +94,25 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   corner.className = 'fault'
   corner.hidden = true
   const words = document.createElement('span')
-  const save = button('Save this for a fault report', () => void keep('link'))
+  const save = button(`${SAVE} (${KEY})`, () => void keep('link'))
   corner.append(words, save, more)
   canvas.after(corner)
   // What is done here is not for the game.
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
 
   let isMenuOpen = false
-  let frame = 0
   let isSilent = false
   let shown: ReturnType<typeof setTimeout> | undefined
-  const show = (message = '', act: HTMLElement | '' = ''): void => {
+  const show = (message = '', act?: HTMLElement): void => {
     clearTimeout(shown)
-    words.replaceChildren(message !== '' ? message : isSilent ? 'The game does not answer any more.' : `frame ${frame} · ${timeOf(frame)}`, ' ', act)
+    words.replaceChildren(message || (isSilent ? 'The game does not respond.' : ''), ' ', act ?? '')
     save.hidden = more.hidden = message !== ''
     corner.hidden = message === '' && !isMenuOpen && !isSilent
-    if (message !== '') shown = setTimeout(show, act === '' ? 12_000 : 60_000)
+    if (message !== '') shown = setTimeout(show, act ? 60_000 : 12_000)
   }
   link.on<number | null>('fault menu', now => {
     isMenuOpen = now !== null
     onMenu(isMenuOpen)
-    frame = now ?? frame
     if (save.hidden && !corner.hidden) return // The words that are there go by themselves.
     show()
   })
@@ -155,19 +138,19 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     return told.file(reason, new Date(), error, picture)
   }
 
-  /** Says the name of the file, or why there is none. */
+  /** Returns what there is to say about it. */
   async function write(reason: FaultFile['reason']): Promise<string> {
     try {
       const file = await collect(reason) // Then the last frame is known too.
-      const name = nameOf(told, new Date())
-      saveFile(name, file)
-      return saved(name)
-    } catch (reason) {
-      return `The file could not be written: ${reason instanceof Error ? reason.message : reason}`
+      saveFile(nameOf(told, new Date()), file)
+      return SAVED
+    } catch (error) {
+      console.error(error)
+      return 'The fault file cannot be saved.'
     }
   }
   async function keep(reason: 'key' | 'link'): Promise<void> {
-    show('One moment …')
+    show('Saving')
     canvas.focus()
     show(await write(isSilent ? 'silence' : reason))
   }
@@ -188,7 +171,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
 
   return {
     show,
-    end(what, beside) {
+    end(what, say) {
       error = what
       hasEnded = true
       clearInterval(watch)
@@ -196,16 +179,8 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
       clearTimeout(shown)
       corner.remove()
       for (const kind of ['keydown', 'keyup'] as const) removeEventListener(kind, keyDown, { capture: true })
-      if (error === null) return
-      const offer = button('Save what is needed to repeat it', async () => {
-        offer.disabled = true
-        const words = document.createElement('p')
-        words.id = 'offer'
-        words.textContent = await write('error')
-        offer.replaceWith(words)
-      })
-      offer.id = 'offer'
-      beside.after(offer)
+      if (error === null) say('')
+      else say(error.message, button(SAVE, async () => say(await write('error'))))
     },
   }
 }

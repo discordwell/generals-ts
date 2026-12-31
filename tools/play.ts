@@ -193,7 +193,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
     await page.goto(address)
     await page.locator('#folder').setInputFiles(resolve(games))
     const play = page.locator(more.isGenerals ? '#first' : '#play')
-    await play.and(page.locator(':enabled')).waitFor({ timeout: 120_000 })
+    await play.waitFor({ timeout: 120_000 })
     if (isByHand) await play.click()
     else await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(JSON.parse(more) as Partial<Start>), JSON.stringify(start))
   }
@@ -201,9 +201,7 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
 
   /** The page takes the worker away when the engine has stopped, and says why. */
   const check = async (): Promise<void> => {
-    const error = page.locator('#error')
-    if (await error.isVisible()) throw new Error((await error.textContent()) ?? '')
-    if (await page.locator('#start').isVisible()) throw new Error(`the game has ended: ${await page.locator('#note').textContent()}`)
+    if (await page.locator('#start').isVisible()) throw new Error(await page.evaluate(() => (window as { failure?: string }).failure) ?? 'the game has ended')
   }
   // Firefox crashes when its debugger asks the worker something while that reads a file. So there the page asks, and the answer comes between two frames.
   const evaluate = <T>(code: string): Promise<T> =>

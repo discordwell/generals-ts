@@ -7,131 +7,138 @@ import { type Link, linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
-import { button, offerLost, watchFaults } from './fault.ts'
-import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
+import { button, offerLost, type Say, watchFaults } from './fault.ts'
+import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, type Games, missingLine, playable, replaceGames } from './folders.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
-import { rememberFolders, rememberedFolders } from './remember.ts'
-import { bindSettings, ORIGINAL } from './settings.ts'
-import type { NotKept, Start, Tick } from './worker.ts'
+import { type Remembered, rememberFolders, rememberedFolders } from './remember.ts'
+import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
+import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const canvas = document.querySelector('canvas')!
-const note = element('note')
 
-/** Everything chosen so far. The two games may come one after the other. */
-let files: GameFile[] = []
-let folders: FileSystemDirectoryHandle[] = []
+/** The one line of the start page. */
+const say: Say = (words, act) => element('note').replaceChildren(words, act ?? '')
+
+/** What the player has chosen so far. The two games may come one after the other. */
+const games: Games = { zeroHour: null, generals: null }
+/** The folders in which they lie, as far as the browser gives them again at the next visit. */
+let folders: { handle: FileSystemDirectoryHandle; files: GameFile[] }[] = []
+/** The folders of the last visit, until they are read. `reading` is null as long as the browser wants a click before it gives them. */
+let last: (Remembered & { reading: Promise<void> | null }) | null = null
 let canDraw = true
 
-/** Shows what is there. Says whether the game can start. */
-function show(): boolean {
-  const found = findGames(files)
-  const games = { zeroHour: 'INIZH.big', generals: 'INI.big' } as const
-  let isWhole = true
-  const isFirstWhole = canDraw && found.generals !== null && missingArchives('generals', found.generals).length === 0
-  for (const id of ['first', 'firstFull']) element<HTMLButtonElement>(id).disabled = !isFirstWhole
-  for (const game of ['zeroHour', 'generals'] as const) {
-    const line = element(game)
-    const missing = found[game] === null ? null : missingArchives(game, found[game])
-    line.className = missing === null ? (files.length === 0 ? '' : 'bad') : missing.length === 0 ? 'good' : 'bad'
-    if (missing === null) {
-      if (files.length > 0) line.textContent = `not in what you chose: a folder with ${games[game]} is missing`
-      if (game === 'zeroHour' && isFirstWhole) {
-        line.className = ''
-        line.textContent = 'not in what you chose. Generals, the first game, can be played without it'
-      }
-    } else line.textContent = missing.length === 0 ? 'complete' : `these files are missing: ${missing.join(', ')}`
-    isWhole &&= missing?.length === 0
-  }
-  isWhole &&= canDraw
-  for (const id of ['play', 'full']) element<HTMLButtonElement>(id).disabled = !isWhole
-  element('play').className = isWhole ? 'main' : ''
-  element('first').className = isFirstWhole && !isWhole ? 'main' : ''
-  element('choose').className = isWhole || isFirstWhole || !canDraw ? '' : 'main'
-  return isWhole
+function show(): void {
+  const offers = last?.offers ?? playable(games)
+  element('play').hidden = !offers.includes('zeroHour')
+  element('first').hidden = !offers.includes('generals')
+  const isReady = offers.length > 0
+  element('games').hidden = element('row').hidden = !isReady
+  element('choose').hidden = isReady
+  area.classList.toggle('empty', !isReady)
+  for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
 }
 
-/** A folder that is chosen again replaces what was read of it before. */
-async function add(what: string, more: () => Promise<GameFile[]>): Promise<void> {
-  note.textContent = what
+const area = element('area')
+const own = bindOwnFiles()
+
+async function add(read: Promise<GameFile[]>): Promise<void> {
+  area.ariaBusy = 'true'
   try {
-    const added = await more()
-    const games = findGames(added)
-    const { isTaken, words } = games.zeroHour === null && games.generals === null ? await own.take(added) : { isTaken: false, words: '' }
-    note.textContent = added.length === 0 ? 'There were no files in it.' : words
-    if (isTaken) return
-    const paths = new Set(added.map(({ path }) => path))
-    files = [...files.filter(({ path }) => !paths.has(path)), ...added]
+    const files = await read
+    const found = findGames(files)
+    if (found.zeroHour === null && found.generals === null) say((await own.take(files)) || 'No game in that folder.')
+    else {
+      replaceGames(games, found)
+      const missing = missingLine({ zeroHour: found.zeroHour ?? games.zeroHour, generals: found.generals ?? games.generals })
+      if (missing !== '') say(missing)
+    }
   } catch (error) {
-    note.textContent = `That did not work: ${error instanceof Error ? error.message : error}`
+    console.warn(error)
+    say('Cannot read that folder.')
   }
+  area.ariaBusy = 'false'
+  if (playable(games).length > 0) last = null
   show()
 }
 
-const own = bindOwnFiles()
-
 async function addFolders(handles: FileSystemDirectoryHandle[]): Promise<void> {
-  await add('Reading the folder …', async () => (await Promise.all(handles.map(handle => filesOfHandle(handle)))).flat())
-  // What was chosen by mistake would be read again at each visit.
-  const { zeroHour, generals } = findGames(files)
-  const used = new Set([...(zeroHour ?? []), ...(generals ?? [])].map(({ source }) => source))
-  folders = [...folders.filter(({ name }) => !handles.some(handle => handle.name === name)), ...handles].filter(({ name }) => files.some(({ path, source }) => path.startsWith(`${name}/`) && used.has(source)))
-  await rememberFolders(folders).catch(console.warn)
+  const added = Promise.all(handles.map(async handle => ({ handle, files: await filesOfHandle(handle) })))
+  await add(added.then(added => added.flatMap(({ files }) => files)))
+  const used = new Set([...(games.zeroHour ?? []), ...(games.generals ?? [])].map(({ source }) => source))
+  folders = [...folders, ...(await added.catch(() => []))].filter(({ files }) => files.some(({ source }) => used.has(source)))
+  if (folders.length > 0) await rememberFolders({ folders: folders.map(({ handle }) => handle), offers: playable(games) }).catch(console.warn)
 }
 
-element('choose').addEventListener('click', async () => {
-  if (window.showDirectoryPicker === undefined) return element('folder').click()
+const folder = element<HTMLInputElement>('folder')
+async function choose(): Promise<void> {
+  say('')
+  if (window.showDirectoryPicker === undefined) {
+    area.ariaBusy = 'true' // The browser reads the folder before it hands it over.
+    return folder.click()
+  }
   const handle = await window.showDirectoryPicker({ id: 'game' }).catch(() => null) // It fails when the player chooses nothing.
   if (handle) await addFolders([handle])
-})
-element<HTMLInputElement>('folder').addEventListener('change', ({ target }) => void add('Reading the folder …', async () => filesOfInput((target as HTMLInputElement).files!)))
+}
+folder.addEventListener('cancel', () => void (area.ariaBusy = 'false'))
+folder.addEventListener('change', () => void add(Promise.resolve(filesOfInput(folder.files!))))
+element('choose').addEventListener('click', choose)
 
-const drop = element('drop')
 addEventListener('dragover', event => {
   event.preventDefault()
-  drop.classList.add('over')
+  area.classList.add('over')
 })
-addEventListener('dragleave', () => drop.classList.remove('over'))
+addEventListener('dragleave', () => area.classList.remove('over'))
 addEventListener('drop', async event => {
   event.preventDefault()
-  drop.classList.remove('over')
+  area.classList.remove('over')
+  if (element('start').hidden) return // A game runs.
+  say('')
   const items = [...(event.dataTransfer?.items ?? [])].filter(({ kind }) => kind === 'file')
   // Both have to be asked before the first wait, or the browser has forgotten what was dropped.
   const entries = items.map(item => item.webkitGetAsEntry())
-  const handles = (await Promise.all(items.map(item => item.getAsFileSystemHandle?.()))).filter(handle => handle?.kind === 'directory')
+  const handles = (await Promise.all(items.map(item => item.getAsFileSystemHandle?.().catch(() => null)))).filter(handle => handle?.kind === 'directory')
   if (handles.length > 0) return addFolders(handles)
-  await add('Reading what you dropped …', async () => (await Promise.all(entries.map(entry => (entry ? filesOfEntry(entry) : [])))).flat())
+  await add(Promise.all(entries.map(entry => (entry ? filesOfEntry(entry) : []))).then(files => files.flat()))
 })
 
 async function offerLastFolders(): Promise<void> {
-  const last = await rememberedFolders().catch(() => [])
-  if (last.length === 0) return
-  const allowed = await Promise.all(last.map(async handle => (await handle.queryPermission?.({ mode: 'read' })) === 'granted'))
-  if (allowed.every(Boolean)) return addFolders(last)
-  const again = element('again')
-  again.textContent = `Use ${last.map(({ name }) => name).join(' and ')} again`
-  again.hidden = false
-  again.addEventListener('click', async () => {
-    for (const handle of last) if ((await handle.requestPermission?.({ mode: 'read' })) !== 'granted') return void (note.textContent = 'Your browser does not let this page read the folder.')
-    again.hidden = true
-    await addFolders(last)
-  })
+  const { folders, offers } = await rememberedFolders()
+  if (folders.length === 0 || offers.length === 0) return
+  const allowed = await Promise.all(folders.map(async handle => (await handle.queryPermission?.({ mode: 'read' })) === 'granted'))
+  last = { folders, offers, reading: null }
+  if (allowed.every(Boolean)) last.reading = addFolders(folders).finally(forgetLast)
+}
+function forgetLast(): void {
+  last = null
+  show()
 }
 
 const dialog = element<HTMLDialogElement>('settings')
 // What is done in it is not for the game.
 for (const kind of ['keydown', 'mousedown', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
-element('choices').addEventListener('click', () => dialog.showModal())
+function openSettings(): void {
+  element('change').hidden = element('start').hidden // A game that runs stays with its folder.
+  dialog.showModal()
+}
+element('choices').addEventListener('click', openSettings)
+element('change').querySelector('button')!.addEventListener('click', () => {
+  dialog.close()
+  void choose()
+})
+if (/^Mac/.test(navigator.platform)) for (const key of dialog.querySelectorAll('dd')) key.textContent = key.textContent!.replace('Ctrl', '⌘')
 /** Of the game that runs. */
 let applySettings = (): void => {}
 const chosen = bindSettings(dialog.querySelector('form')!, () => applySettings())
 
-const fillScreen = async (): Promise<void> => void (await element('stage').requestFullscreen({ navigationUI: 'hide' }).catch(console.warn))
-if (!document.fullscreenEnabled) for (const id of ['full', 'firstFull']) element(id).hidden = true // As on an iPhone.
+const full = element<HTMLInputElement>('full')
+bindBox(full)
+full.parentElement!.hidden = !document.fullscreenEnabled // As on an iPhone.
+const fillScreen = (): Promise<void> => element('stage').requestFullscreen({ navigationUI: 'hide' })
 
 /** The original draws no smaller picture than 800 by 600. */
 function sizeOfPicture(): { width: number; height: number } {
@@ -146,22 +153,42 @@ function prepare(): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
   const link = linkTo(worker)
   link.on('unable', () => {
     canDraw = false
-    element('unable').hidden = false
+    say('This browser cannot draw the game: it has no WebGL 2.')
     show()
   })
   return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }
 }
 let prepared = prepare()
 
+/** From the start page to the game and back. */
+function toStage(is: boolean): void {
+  element('start').hidden = is
+  element('stage').hidden = !is
+  element('progress').hidden = false
+  if (!is && document.fullscreenElement) void document.exitFullscreen()
+}
+
+async function begin(isGenerals: boolean): Promise<void> {
+  say('')
+  if (last && last.reading === null) {
+    // One after the other, and before the full screen, which the browser leaves for its question.
+    for (const handle of last.folders) if ((await handle.requestPermission?.({ mode: 'read' }).catch(console.warn)) !== 'granted') return forgetLast()
+    last.reading = addFolders(last.folders).finally(forgetLast)
+  }
+  const reading = last?.reading
+  toStage(true)
+  // A browser that wants another click for it gets the first one in the game.
+  if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
+  await reading
+  if (playable(games).includes(isGenerals ? 'generals' : 'zeroHour')) play({ isGenerals })
+  else toStage(false)
+}
+
 function play(more: Partial<Start> = {}): void {
-  const { zeroHour, generals } = findGames(files)
+  const { zeroHour, generals } = games
   if (navigator.vendor !== '') void navigator.storage?.persist?.() // Firefox would ask the player, with a box on top of the game: there owndialog.ts offers it.
-  element('start').hidden = true
-  element('stage').hidden = false
-  element('error').hidden = true
+  toStage(true)
   const progress = element('progress')
-  progress.hidden = false
-  progress.textContent = 'Reading the game …'
 
   const { worker, link, error } = prepared
   attachDesktop(link)
@@ -174,12 +201,12 @@ function play(more: Partial<Start> = {}): void {
   let isMenuOpen = false
   const full = button('', () => {
     canvas.focus()
-    void (document.fullscreenElement ? document.exitFullscreen() : fillScreen())
+    void (document.fullscreenElement ? document.exitFullscreen() : fillScreen().catch(console.warn))
   })
   full.hidden = !document.fullscreenEnabled
   const links = document.createElement('span')
   links.className = 'links'
-  links.append(full, button('Settings', () => dialog.showModal()))
+  links.append(full, button('Settings', openSettings))
   const faults = watchFaults(link, worker, canvas, start, links, isOpen => {
     isMenuOpen = isOpen
     applySettings()
@@ -189,7 +216,7 @@ function play(more: Partial<Start> = {}): void {
   let input: Input | null = null
   let hasEnded = false
   const ended = new AbortController()
-  const end = (message: string, details: string): void => {
+  const end = (error: { message: string; details: string } | null): void => {
     hasEnded = true
     applySettings = () => {}
     ended.abort()
@@ -198,16 +225,11 @@ function play(more: Partial<Start> = {}): void {
     worker.terminate()
     prepared = prepare()
     miles.close()
-    if (document.fullscreenElement) void document.exitFullscreen()
-    element('stage').hidden = true
-    element('start').hidden = false
-    note.textContent = message
-    void own.show().catch(console.warn)
-    element('error').hidden = details === ''
-    element('error').textContent = details
-    faults.end(details === '' ? null : { message, details }, note)
+    toStage(false)
+    faults.end(error, say)
+    if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
   }
-  void error.then(event => hasEnded || end('The game does not start.', event.message ?? ''))
+  void error.then(event => hasEnded || end({ message: 'The game does not start.', details: event.message ?? '' }))
   link.on<ImageBitmap>('picture', picture => {
     progress.hidden = true
     // The player can choose another resolution in the options of the game.
@@ -219,35 +241,32 @@ function play(more: Partial<Start> = {}): void {
     screen.transferFromImageBitmap(picture)
     clock.count()
   })
-  link.on<NotKept>('not kept', ({ name, content, hasStorage, reason }) => {
+  link.on<NotKept>('not kept', ({ name, content }) => {
     hold(name, content)
     if (content === null) return
     const leaf = name.slice(name.lastIndexOf('\\') + 1)
     const isSaved = /\.sav$/i.test(leaf)
     if (!isSaved && !/\.rep$/i.test(leaf)) return
-    const why = !hasStorage ? 'This browser keeps no files for this page' : reason.startsWith('QuotaExceededError') ? 'The browser has no more room' : 'The browser could not write it'
-    const act = button(`Save ${leaf} to your disk`, () => {
+    faults.show(`This ${isSaved ? 'saved game' : 'recording'} is gone when you close the page.`, button('Save to disk', () => {
       saveFile(leaf, content)
       faults.show('')
-    })
-    faults.show(`${why}: the ${isSaved ? 'saved game' : 'recording'} is gone when you close this page.`, act)
+    }))
   })
   let isTold: ReturnType<typeof setTimeout> | undefined
   link.on<boolean>('card', hasCard => {
     clearTimeout(isTold)
     if (hasCard) return faults.show('')
     // Mostly it is there again at once.
-    isTold = setTimeout(() => faults.show('The browser has taken the graphics card away, and the game waits for it. If it does not come back:', button('Save the game', () => {
+    isTold = setTimeout(() => faults.show('The graphics card is gone.', button('Save game', () => {
       link.send('save now', new Date().toLocaleString())
-      faults.show('The game is saved. Load this page again and go on with it.')
+      faults.show('Game saved. Reload the page.')
     })), 2000)
   })
   link.on('ready', () => {
-    progress.textContent = 'Beginning …'
     input?.refit()
   })
-  link.on('quit', () => end('Until next time.', ''))
-  link.on<{ message: string; stack: string }>('failed', ({ message, stack }) => end('The game has stopped with an error.', `${message}\n\n${stack}`))
+  link.on('quit', () => end(null))
+  link.on<Failure>('failed', ({ message, stack, file }) => end({ message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}.`, details: `${message}\n\n${stack}` }))
 
   if (DEVELOPMENT) {
     const waiting = new Map<number, (answer: { value?: unknown; error?: string }) => void>()
@@ -306,7 +325,7 @@ function play(more: Partial<Start> = {}): void {
   canvas.height = start.height
   input = attachInput(link, canvas)
   applySettings = () => {
-    full.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'
+    full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })
     input!.holdMouse(settings.holdMouse && !isMenuOpen)
   }
@@ -327,11 +346,10 @@ function play(more: Partial<Start> = {}): void {
 const playAsTold = (start: Partial<Start>): void => play({ ...start, settings: start.settings ?? {} })
 
 for (const isGenerals of [false, true]) {
-  element(isGenerals ? 'first' : 'play').addEventListener('click', () => play({ isGenerals }))
-  element(isGenerals ? 'firstFull' : 'full').addEventListener('click', async () => {
-    element('stage').hidden = false
-    await fillScreen()
-    play({ isGenerals })
+  element(isGenerals ? 'first' : 'play').addEventListener('click', async () => {
+    element('start').inert = true // One click is enough.
+    await begin(isGenerals)
+    element('start').inert = false
   })
 }
 
@@ -342,11 +360,11 @@ for (const isGenerals of [false, true]) {
 async function playFromServer(): Promise<boolean> {
   const list = (await (await fetch('games/index.json')).json()) as { path: string; size: number; time: number }[]
   if (list.length === 0) return false
-  files = list.map(file => ({ ...file, source: new URL(`games/${file.path.split('/').map(encodeURIComponent).join('/')}`, document.baseURI).href }))
-  const isWhole = show()
+  replaceGames(games, findGames(list.map(file => ({ ...file, source: new URL(`games/${file.path.split('/').map(encodeURIComponent).join('/')}`, document.baseURI).href }))))
+  show()
   if (location.hash.length > 1) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
-    if (isWhole || start.isGenerals) playAsTold(start)
+    if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) playAsTold(start)
   }
   return true
 }
@@ -354,14 +372,8 @@ async function playFromServer(): Promise<boolean> {
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
-void (async () => {
-  const storage = await openStorage()
-  if (storage === null) {
-    element('nothingKept').hidden = false
-    return
-  }
-  const journal = await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))
-  await own.show()
-  if (journal) await offerLost(storage, journal, note)
-})().catch(console.warn)
-if (!DEVELOPMENT || !(await playFromServer())) void offerLastFolders()
+if (!DEVELOPMENT || !(await playFromServer())) await offerLastFolders().catch(console.warn)
+show()
+const storage = await openStorage()
+const journal = storage && await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))
+if (journal) await offerLost(storage, journal, say)

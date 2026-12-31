@@ -8,7 +8,7 @@ import {
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
 import { startDesktop } from '../desktop.ts'
-import { filesFolder } from '../disk.ts'
+import { filesFolder, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
@@ -57,6 +57,14 @@ export interface NotKept {
   content: Blob | null
   hasStorage: boolean
   reason: string
+}
+
+/** An error that has ended the game. */
+export interface Failure {
+  message: string
+  stack: string
+  /** The player's file that could not be read, if it was that. */
+  file: string | null
 }
 
 export interface Times {
@@ -302,7 +310,8 @@ function failed(error: unknown): void {
   engine = null
   console.error(error)
   faults.failed()
-  void settled().then(() => link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' }))
+  const [message, stack] = error instanceof Error ? [error.message, error.stack ?? ''] : [String(error), '']
+  void settled().then(() => link.send('failed', { message, stack, file: error instanceof Unreadable ? error.file : null } satisfies Failure))
 }
 
 /** Asked of a canvas of its own, since one keeps the kind of its first context. Safari has none in a worker before macOS 14 and iOS 17. */

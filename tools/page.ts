@@ -23,13 +23,13 @@ const git = (...words: string[]): string =>
   spawnSync('git', ['-C', root, ...words], { encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(resolve(root)) } }).stdout?.trim() ?? ''
 
 /** What the page says about itself. */
-function origin(): { commit: string; repository: string; source: string } {
+function origin(): { commit: string; source: string } {
   const head = git('rev-parse', 'HEAD')
   const hasChanges = git('status', '--porcelain', '--untracked-files=no') !== ''
   // The licence asks everybody who hands the page on to say where its source is. Whoever changes the program puts the place of their own into package.json.
   const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }
   const isPublished = !hasChanges && git('branch', '--remotes', '--contains', 'HEAD') !== ''
-  return { commit: `${head || 'unknown'}${hasChanges ? ' and changes' : ''}`, repository, source: isPublished ? `${repository}/tree/${head}` : repository }
+  return { commit: `${head || 'unknown'}${hasChanges ? ' and changes' : ''}`, source: isPublished ? `${repository}/tree/${head}` : repository }
 }
 
 const notice = (source: string): string => `/* generals-ts: a changed version of the engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript.
@@ -40,10 +40,7 @@ const notice = (source: string): string => `/* generals-ts: a changed version of
    GameMath, Copyright (C) 1993 by Sun Microsystems, Inc., 1992-2018 The FreeBSD Project, 2011 David Schultz. The Mersenne twister, Copyright (C) 1997-2002 Makoto Matsumoto and Takuji Nishimura.
    puff, Copyright (C) 2002-2013 Mark Adler. */`
 
-const html = (): string => {
-  const { repository, source } = origin()
-  return readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%REPOSITORY%', repository).replaceAll('%SOURCE%', source)
-}
+const html = (): string => readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%SOURCE%', origin().source)
 
 const settings = (isDevelopment: boolean, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },

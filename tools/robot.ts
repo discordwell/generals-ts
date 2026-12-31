@@ -1316,7 +1316,8 @@ class Robot {
     await page.mouse.up()
     await this.ask(() => eyes.wait(20), null).catch(() => {}) // The worker goes in the middle of it.
     await page.locator('#start').waitFor({ timeout: 15000 })
-    this.say(`the start page says: ${await page.locator('#note').textContent()}`)
+    const said = await page.locator('#note').textContent()
+    if (said) this.fault('the start page says something after the end of a game', said)
     await page.locator('#play').click()
     const worker = await begun
     const menu = async (): Promise<boolean> => (await worker.evaluate('typeof Engine !== "undefined" && Engine.G.TheShell?.top() != null')) as boolean
