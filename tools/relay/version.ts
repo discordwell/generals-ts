@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
-import type { Count, FromVersion, ToVersion } from '../relay.ts'
+import { type Count, Front, type FromVersion, type ToVersion } from '../relay.ts'
 import { Page, relayServer } from './server.ts'
 import { tryPage } from './trial.ts'
 import { WebSocketLine } from './websocket.ts'
@@ -64,12 +64,17 @@ function serve(sign: string, isProxied: boolean): void {
   say({ kind: 'ready' })
 }
 
-/** Stands in a server of its own, so that the running one notices nothing. */
+/** Stands on a port of its own, so that the running one notices nothing, and behind the front of this version, since that one runs too as soon as the service starts again. */
 async function tryOut(): Promise<void> {
-  const sign = 'zz'
-  const { server } = relayServer(new Page(dist, sign), sign, false)
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  await tryPage(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, dist)
+  setTimeout(() => {
+    console.error('Error: no answer for a minute')
+    exit(1)
+  }, 60_000)
+  const front = new Front(false, () => fileURLToPath(new URL('../..', import.meta.url)))
+  await front.start('0'.repeat(40))
+  await new Promise<void>(resolve => front.server.listen(0, '127.0.0.1', resolve))
+  front.look()
+  await tryPage(`http://127.0.0.1:${(front.server.address() as AddressInfo).port}/`, dist)
   exit()
 }
 

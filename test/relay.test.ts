@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { type AddressInfo, connect, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test, { after, before } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
+import { Front } from '../tools/relay.ts'
+
+/** A version that says its sign and nothing else, and breaks off when it is asked for /SIGN/end. */
+const VERSION = `
+const sign = process.argv[3]
+process.on('disconnect', () => process.exit())
+process.on('message', ({ kind, head }, socket) => {
+  if (kind !== 'visit') return
+  if (head.includes('/end')) process.exit(1)
+  socket.end('HTTP/1.1 200 OK\\r\\ncontent-length: 2\\r\\nconnection: close\\r\\n\\r\\n' + sign)
+})
+process.send({ kind: 'ready' })
+`
+const folder = realpathSync(mkdtempSync(join(tmpdir(), 'relay-')))
+const front = new Front(false, () => folder)
+const line = (): Socket => connect((front.server.address() as AddressInfo).port, '127.0.0.1').on('error', () => {})
+const ask = (path: string): Promise<string> => new Promise(resolve => {
+  let said = ''
+  line().on('data', piece => (said += piece)).on('close', () => resolve(said)).write(`GET ${path} HTTP/1.1\r\n\r\n`)
+})
+
+before(async () => {
+  mkdirSync(join(folder, 'tools/relay'), { recursive: true })
+  writeFileSync(join(folder, 'tools/relay/version.ts'), VERSION)
+  await front.start('0'.repeat(40))
+  await new Promise<void>(resolve => front.server.listen(0, '127.0.0.1', resolve))
+})
+after(() => {
+  rmSync(folder, { recursive: true })
+  setTimeout(() => process.exit(), 100) // With it go the processes of the version.
+})
+
+test('the pages of a process that has broken off wait until it is there again, and hear nothing from another one', async () => {
+  const sign = (await ask('/')).slice(-2)
+  await ask(`/${sign}/end`)
+  await pause(200)
+  assert.match(await ask(`/${sign}/line`), /^HTTP\/1.1 503 /)
+  for (const end = Date.now() + 10_000; Date.now() < end && !(await ask(`/${sign}/line`)).endsWith(sign);) await pause(100)
+  assert.ok((await ask(`/${sign}/line`)).endsWith(sign))
+})
+
+test('connections that never say what they want keep nobody else out', async () => {
+  const silent = Array.from({ length: 1500 }, line)
+  for (const socket of silent) socket.write('GET / HT')
+  await pause(500)
+  assert.match(await ask('/'), /^HTTP\/1.1 200 /)
+  for (const socket of silent) socket.destroy()
+})

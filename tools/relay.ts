@@ -11,7 +11,7 @@
 import { type ChildProcess, fork, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
-import { availableParallelism, homedir, totalmem } from 'node:os'
+import { availableParallelism, homedir, totalmem, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Door, tell } from './relay/door.ts'
@@ -47,6 +47,8 @@ const programOf = (folder: string): string => ['tools/relay.ts', 'tools/relay/do
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz023456789'
 const HOUR = 3_600_000
 const SECOND = 1000
+/** For one step of an update. */
+const LONGEST = HOUR / 6
 
 const memory = Math.min(totalmem(), process.constrainedMemory() || Infinity)
 /** Above the first part of the memory there are no new rooms, above the second one the largest room ends. */
@@ -56,6 +58,10 @@ const PROCESSES = Math.min(availableParallelism(), 4)
 /** So long, and so many of them, versions that have been replaced still make rooms, for those who have their page open. */
 const STAYS = 2 * HOUR
 const STAY = 3
+/** So many connections may be about to say what they want. One more, and the oldest has to go: whoever means it says it at once. */
+const UNREAD = 1000
+/** So long it takes until the memory of a room that has ended is free. */
+const FREED = 30 * SECOND
 
 function log(line: string): void {
   const text = `${new Date().toISOString().slice(0, 16)}Z ${line}`
@@ -75,12 +81,12 @@ function git(...words: string[]): string {
   if (status !== 0) throw new Error(`git ${words[0]}: ${stderr.trim()}`)
   return stdout.trim()
 }
-/** With what the running games leave of the processor. */
+/** With what the running games leave of the processor. What hangs ends some time, or no update would ever come again. */
 function run(folder: string, ...words: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const env = { ...process.env, CI: 'true', COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' }
     let said = ''
-    const child = spawn('nice', ['-n', '15', ...words], { cwd: folder, stdio: ['ignore', 'inherit', 'pipe'], env }).once('error', reject).once('close', code => {
+    const child = spawn('nice', ['-n', '15', ...words], { cwd: folder, stdio: ['ignore', 'inherit', 'pipe'], env, timeout: LONGEST, killSignal: 'SIGKILL' }).once('error', reject).once('close', code => {
       const why = /^(?:\w*Error:|.*\[ERROR\]|\s*ERR_).*$/m.exec(said)?.[0].trim().slice(0, 300)
       if (code === 0) resolve()
       else reject(new Error(`${words.slice(1).join(' ')} has failed${why ? `: ${why}` : ''}`))
@@ -134,10 +140,9 @@ class Worker {
   visits: number = 0
   private readonly child: ChildProcess
 
-  constructor(commit: string, sign: string, isProxied: boolean) {
+  constructor(commit: string, folder: string, sign: string, isProxied: boolean) {
     this.commit = commit
     this.sign = sign
-    const folder = folderOf(commit)
     // It can read its own folder and nothing else, write nothing, and start nothing.
     this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, ...(isProxied ? ['--proxy'] : [])], {
       cwd: folder, env: {}, execArgv: ['--permission', `--allow-fs-read=${folder}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
@@ -186,9 +191,16 @@ class Worker {
   }
 }
 
-class Front {
+export class Front {
+  /** Somebody has to let it listen. */
+  readonly server: Server = createServer(socket => this.receive(socket))
   private readonly isProxied: boolean
+  private readonly folderOf: (commit: string) => string
   private readonly workers = new Map<string, Worker>()
+  /** Signs of processes that have broken off and come again. Their pages have to wait for them: another one would say that they are of an old version. */
+  private readonly missing = new Set<string>()
+  private readonly unread = new Set<Socket>()
+  private shrunkAt: number = -Infinity
   private newest: { commit: string; workers: Worker[] } | null = null
   /** The versions before it, the oldest first. */
   private readonly older: { commit: string; workers: Worker[]; since: number }[] = []
@@ -198,8 +210,9 @@ class Front {
   private patience: number = 1
   private hour = { at: Date.now(), rooms: 0, before: new Map<Worker, Count>(), gone: { processor: 0, up: 0, down: 0 } }
 
-  constructor(isProxied: boolean) {
+  constructor(isProxied: boolean, folder = folderOf) {
     this.isProxied = isProxied
+    this.folderOf = folder
   }
 
   /** From now on new rooms are on this version. */
@@ -207,6 +220,7 @@ class Front {
     const workers = Array.from({ length: PROCESSES }, () => this.launch(commit))
     try {
       await Promise.all(workers.map(worker => worker.isReady))
+      if (workers.some(({ sign }) => !this.workers.has(sign))) throw new Error('it has ended at once')
     } catch (error) {
       for (const worker of workers) worker.end()
       throw error
@@ -215,8 +229,8 @@ class Front {
     this.newest = { commit, workers }
     log(`version ${commit.slice(0, 8)} is ready`)
   }
-  private launch(commit: string): Worker {
-    const worker = new Worker(commit, this.signFor(commit), this.isProxied)
+  private launch(commit: string, sign = this.signFor(commit)): Worker {
+    const worker = new Worker(commit, this.folderOf(commit), sign, this.isProxied)
     this.workers.set(worker.sign, worker)
     worker.onEnd(() => this.ended(worker))
     return worker
@@ -224,18 +238,19 @@ class Front {
   private signFor(commit: string): string {
     for (let number = parseInt(commit.slice(0, 8), 16); ; ++number) {
       const sign = LETTERS[(number >> 5) & 31]! + LETTERS[number & 31]!
-      if (!this.workers.has(sign)) return sign
+      if (!this.workers.has(sign) && !this.missing.has(sign)) return sign
     }
   }
   private ended(worker: Worker): void {
-    const { commit, count } = worker
-    this.workers.delete(worker.sign)
+    const { commit, count, sign } = worker
+    this.workers.delete(sign)
     for (const what of ['processor', 'up', 'down'] as const) this.hour.gone[what] += count[what] - (this.hour.before.get(worker)?.[what] ?? 0)
     if (this.newest?.workers.includes(worker)) {
       log(`version ${commit.slice(0, 8)} has broken off with ${count.rooms} rooms`)
       this.newest.workers = this.newest.workers.filter(other => other !== worker)
       this.patience = Date.now() - worker.startedAt > HOUR / 6 ? 1 : Math.min(60, this.patience * 2)
-      setTimeout(() => this.replace(commit), this.patience * SECOND)
+      this.missing.add(sign)
+      setTimeout(() => this.replace(commit, sign), this.patience * SECOND)
       return
     }
     const at = this.older.findIndex(version => version.workers.includes(worker))
@@ -247,36 +262,48 @@ class Front {
     log(`version ${commit.slice(0, 8)} has ended`)
     if (![...this.workers.values()].some(other => other.commit === commit)) drop(commit)
   }
-  private replace(commit: string): void {
-    if (this.newest?.commit !== commit) return
-    const worker = this.launch(commit)
+  private replace(commit: string, sign: string): void {
+    if (this.newest?.commit !== commit) return void this.missing.delete(sign)
+    const worker = this.launch(commit, sign)
     worker.isReady.then(() => {
+      this.missing.delete(sign)
       if (this.newest?.commit === commit) this.newest.workers.push(worker)
       else worker.retire()
-    }, () => setTimeout(() => this.replace(commit), 60 * SECOND))
+    }, () => setTimeout(() => this.replace(commit, sign), 60 * SECOND))
   }
 
   /** Reads the first line of a request, and nothing behind what has come with it. */
-  receive(socket: Socket): void {
+  private receive(socket: Socket): void {
     let head = ''
+    this.unread.add(socket)
+    if (this.unread.size > UNREAD) {
+      const [oldest] = this.unread
+      this.unread.delete(oldest!)
+      oldest!.destroy()
+    }
     const timer = setTimeout(() => socket.destroy(), 10 * SECOND)
     const read = (piece: Buffer): void => {
       head += piece.toString('latin1')
       if (!head.includes('\n')) return void (head.length > 4000 && socket.destroy())
       socket.off('data', read)
       clearTimeout(timer)
+      this.unread.delete(socket)
       // Node has no public word for it: what comes from now on stays in the system, for the process that gets the connection.
       ;(socket as unknown as { _handle: { readStop(): void } | null })._handle?.readStop()
       this.handOn(socket, head)
     }
     socket.on('error', () => {})
-    socket.on('close', () => clearTimeout(timer))
+    socket.on('close', () => {
+      clearTimeout(timer)
+      this.unread.delete(socket)
+    })
     socket.on('data', read)
   }
   private handOn(socket: Socket, head: string): void {
     const [, first = ''] = /^[A-Z]+ \/([^/? ]*)/.exec(head) ?? []
     const load = ({ count, visits }: Worker): number => count.players + visits
-    const worker = this.workers.get(first.slice(0, 2)) ?? this.newest?.workers.toSorted((a, b) => load(a) - load(b))[0]
+    const sign = first.slice(0, 2)
+    const worker = this.workers.get(sign) ?? (this.missing.has(sign) ? null : this.newest?.workers.toSorted((a, b) => load(a) - load(b))[0])
     if (first === 'health') answer(socket, '200 OK', 'application/json', JSON.stringify(this.health()))
     else if (worker) worker.visit(socket, head)
     else answer(socket, '503 Service Unavailable\r\nrefresh: 3', 'text/plain', 'Starting')
@@ -311,7 +338,10 @@ class Front {
     for (const worker of workers) if (now - worker.heardAt > 60 * SECOND) worker.end()
     const used = this.sum('memory')
     for (const worker of workers) worker.tell({ kind: 'full', is: used > FULL })
-    if (used > TOO_FULL) workers.toSorted((a, b) => b.count.memory - a.count.memory)[0]?.tell({ kind: 'shrink' })
+    if (used > TOO_FULL && now - this.shrunkAt > FREED) {
+      this.shrunkAt = now
+      workers.toSorted((a, b) => b.count.memory - a.count.memory)[0]?.tell({ kind: 'shrink' })
+    }
     for (const [at, version] of this.older.entries()) if (now - version.since > STAYS || at < this.older.length - STAY) for (const worker of version.workers) worker.retire()
     this.hour.rooms = Math.max(this.hour.rooms, this.sum('rooms'))
     if (Math.floor(now / HOUR) !== Math.floor(this.hour.at / HOUR)) {
@@ -353,9 +383,7 @@ const FAILED = 'It stays as it was: '
 async function serve(port: number, isProxied: boolean): Promise<void> {
   const front = new Front(isProxied)
   await new Door(root, commit => front.update(commit).catch(error => FAILED + reason(error))).open()
-  const server = createServer(socket => front.receive(socket))
-  server.maxConnections = 1000
-  await listen(server, port, ...(isProxied ? ['127.0.0.1'] : []) as [string?])
+  await listen(front.server, port, ...(isProxied ? ['127.0.0.1'] : []) as [string?])
   log(`starts on port ${port}`)
   // Whatever goes wrong with one of them, the games of the others go on.
   process.on('uncaughtException', error => log(`a fault: ${reason(error)}`))
@@ -398,10 +426,12 @@ NoNewPrivileges=yes
 [Install]
 WantedBy=default.target
 `)
+  // First, since it also starts the systemd of a user who has not signed in. By name, since a program outside of a session has none of its own.
+  await run(root, 'loginctl', 'enable-linger', userInfo().username)
+  process.env.XDG_RUNTIME_DIR ??= `/run/user/${process.getuid!()}`
   await run(root, 'systemctl', '--user', 'daemon-reload')
   await run(root, 'systemctl', '--user', 'enable', 'generals-relay')
   await run(root, 'systemctl', '--user', 'restart', 'generals-relay')
-  await run(root, 'loginctl', 'enable-linger')
 }
 
 if (process.argv[1] === import.meta.filename) {
