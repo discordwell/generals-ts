@@ -25,7 +25,7 @@ const git = (...words: string[]): string =>
   spawnSync('git', ['-C', root, ...words], { encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(resolve(root)) } }).stdout?.trim() ?? ''
 
 /** What the page says about itself. */
-function origin(): { commit: string; source: string } {
+export function origin(): { commit: string; source: string } {
   const head = git('rev-parse', 'HEAD')
   const hasChanges = git('status', '--porcelain', '--untracked-files=no') !== ''
   // The licence asks everybody who hands the page on to say where its source is. Whoever changes the program puts the place of their own into package.json.

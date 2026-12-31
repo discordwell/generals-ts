@@ -30,6 +30,18 @@ interface File {
   usedAt: number
 }
 
+/** What whoever runs the relay may see of a room. */
+export interface RoomNow {
+  code: string
+  phase: Room['phase']
+  /** The games of a room are counted from 1. */
+  game: number
+  /** Of the running game. */
+  seconds: number
+  players: string[]
+  watchers: string[]
+}
+
 export class RelayRoom {
   readonly code: string
   members: Member[] = []
@@ -64,10 +76,16 @@ export class RelayRoom {
     return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), this.file?.have ?? 0)
   }
 
+  get now(): RoomNow {
+    const { code, phase, game } = this
+    const names = (isPlayer: boolean): string[] => this.members.map(({ seat }) => seat).filter(({ place }) => place < SLOTS === isPlayer).toSorted((a, b) => a.place - b.place).map(({ name }) => name)
+    return { code, phase, game: game?.number ?? 0, seconds: phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0, players: names(true), watchers: names(false) }
+  }
+
   // Coming and going
 
-  /** Whoever has this token, or somebody new. `address` is only compared with others. */
-  join(connection: Connection, token: string, life: number, name: string, address: string, now: number): Member | 'full' | 'removed' {
+  /** Whoever has this token, or somebody new. `address` is only compared with others. `isOwner`: whoever came first, the room is his. */
+  join(connection: Connection, token: string, life: number, name: string, address: string, now: number, isOwner = false): Member | 'full' | 'removed' {
     let member = this.members.find(member => member.token === token)
     if (!member) {
       if (this.staysAway(token, address)) return 'removed'
@@ -78,6 +96,11 @@ export class RelayRoom {
       this.members.push(member)
       this.sit(member, place)
       if (this.members.length === 1) this.host = place
+      else if (isOwner && !this.members.some(({ isOwner }) => isOwner)) {
+        this.host = place
+        this.askNewHost()
+      }
+      member.isOwner = isOwner
       this.changeSetup()
     }
     // Of the same page an older connection may come through last. Then the page has to come once more, but it is not told to stay away.

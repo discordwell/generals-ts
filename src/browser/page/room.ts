@@ -82,8 +82,17 @@ export interface InRoom {
 
 const OFF = 'off'
 
-function copyText(text: string): Promise<void> | void {
-  if (!isPlain) return navigator.clipboard.writeText(text)
+/** Whoever hosts plays at an address of his own machine, which is good for nobody else, and the server knows the right one (tools/host/server.ts). */
+async function linkForOthers(): Promise<string> {
+  const { href, hostname, pathname, hash } = location
+  const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
+  return answer && answer.ok ? await answer.text() + pathname + hash : href
+}
+
+async function copyLink(): Promise<void> {
+  // Safari wants to be asked before the first wait.
+  if (!isPlain) return navigator.clipboard.write([new ClipboardItem({ 'text/plain': linkForOthers().then(link => new Blob([link], { type: 'text/plain' })) })])
+  const text = await linkForOthers()
   const field = document.createElement('textarea')
   field.value = text
   document.body.append(field)
@@ -95,7 +104,7 @@ function copyText(text: string): Promise<void> | void {
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
 export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, isGenerals: boolean): { readonly delay: number | null; end(): void } {
   const copy = button('Copy link', async () => {
-    await copyText(location.href)
+    await copyLink()
     copy.textContent = 'Copied'
     setTimeout(() => (copy.textContent = 'Copy link'), 2000)
     canvas.focus()

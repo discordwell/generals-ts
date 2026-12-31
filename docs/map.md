@@ -13,7 +13,7 @@ What the original asked of Windows, DirectX and its libraries is asked here thro
 | `src/browser` | What stands in for Windows: Direct3D 8 on WebGL 2, sound, films, fonts, mouse, keyboard, files |
 | `src/browser/page` | The page: choosing the folders, starting the engine, the page's own settings, the file for a fault that a player hands over |
 | `judge` | Programs that compare the port with the original C++ |
-| `tools` | Building and playing the page, finding wrong roundings, and the programs that write generated files. `tools/relay` runs the rooms for everybody ([relay.md](relay.md)). `tools/original` has the patches with which the C++ is built for a comparison |
+| `tools` | Building and playing the page, finding wrong roundings, and the programs that write generated files. `tools/relay` runs the rooms for everybody ([relay.md](relay.md)), and `tools/host` is the program that a player downloads to host an evening. `tools/original` has the patches with which the C++ is built for a comparison |
 | `test` | Tests for what no comparison with the original can see |
 
 A few files are written by a program and not by hand; their first lines say by which: `enums.ts`, `constants.ts`, `gamemath.ts`, `d3d8types.ts` and `src/formats/w3d_file.ts`.

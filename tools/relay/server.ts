@@ -1,0 +1,110 @@
+// The page and the rooms of one version of the program as a web server. version.ts and tools/host start it, each in its own way.
+
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { brotliCompress, constants, gzip } from 'node:zlib'
+import { household, visitor, Visitors } from './limits.ts'
+import { Rooms } from './rooms.ts'
+
+const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2' }
+
+/** Connections of any kind. */
+const CONNECTIONS = 6000
+
+interface Content {
+  type: string
+  isForEver: boolean
+  plain: Buffer
+  br?: Buffer
+  gzip?: Buffer
+}
+/** The files of a folder that tools/page.ts has written. */
+export class Page {
+  /** All that is ever handed out, by its address. */
+  private readonly contents = new Map<string, Content>()
+  private readonly start: Content
+  private readonly heads: { [name: string]: string }
+  sent: number = 0
+
+  /** `head` comes into the head of the page. */
+  constructor(dist: string, sign: string, head = '') {
+    const names = new Set(readdirSync(dist))
+    const read = (name: string): Buffer | undefined => (names.has(name) ? readFileSync(join(dist, name)) : undefined)
+    for (const name of names) {
+      const type = TYPES[name.split('.').at(-1)!]
+      if (type) this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: read(name)!, br: read(`${name}.br`), gzip: read(`${name}.gz`) })
+    }
+    // Whoever follows the link of a room has its code for an address. The files lie below the sign.
+    const html = read('index.html')!.toString().replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)
+    this.start = { type: 'text/html; charset=utf-8', isForEver: false, plain: Buffer.from(html) }
+    for (const content of [this.start, ...this.contents.values()]) if (!content.br && content.type !== TYPES.woff2) void this.compress(content)
+    const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
+    this.heads = {
+      'content-security-policy': `default-src 'none'; script-src 'self' ${scripts.join(' ')}; worker-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
+      'cross-origin-opener-policy': 'same-origin',
+      'cross-origin-resource-policy': 'same-origin',
+      // The address of a room is for those who got it.
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff',
+    }
+  }
+  /** Until it is done the file goes out as it is. */
+  private async compress(content: Content): Promise<void> {
+    const { plain } = content
+    content.gzip = await promisify(gzip)(plain)
+    content.br = await promisify(brotliCompress)(plain, { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: plain.length } })
+  }
+  answer({ method, url = '', headers }: IncomingMessage, response: ServerResponse): void {
+    // The next request may be for another version.
+    response.shouldKeepAlive = false
+    if (method !== 'GET' && method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
+    const path = url.replace(/\?.*/, '')
+    const content = /^\/[a-z0-9]*$/i.test(path) ? this.start : this.contents.get(path)
+    if (!content) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
+    const coding = (['br', 'gzip'] as const).find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
+    const body = coding ? content[coding]! : content.plain
+    response.writeHead(200, {
+      ...this.heads, 'content-type': content.type, 'content-length': body.length, vary: 'accept-encoding', ...(coding && { 'content-encoding': coding }),
+      'cache-control': content.isForEver ? 'public, max-age=31536000, immutable' : 'no-cache',
+    })
+    if (method === 'HEAD') return void response.end()
+    this.sent += body.length
+    response.end(body)
+  }
+}
+
+const isLoopback = (address: string): boolean => /^(::ffff:)?127\.|^::1$/.test(address)
+/** Whether a browser on this very machine asks, and not somebody who comes through a proxy on it. */
+export const isFromHere = ({ headers, socket }: IncomingMessage): boolean =>
+  isLoopback(socket.remoteAddress ?? '') && headers['x-forwarded-for'] === undefined && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(headers.host ?? '')
+
+/** `isProxied`: whoever comes from this machine may be a proxy, which says who has come to it. `answer` is asked before the page, and says whether it has taken the request. */
+export function relayServer(page: Page, sign: string, isProxied: boolean, answer: (request: IncomingMessage, response: ServerResponse) => boolean = () => false): { server: Server; rooms: Rooms } {
+  const visitors = new Visitors()
+  setInterval(() => visitors.forget(performance.now()), 60_000)
+  let connections = 0
+  const addressOf = ({ headers, socket: { remoteAddress = '' } }: IncomingMessage): string =>
+    household((isProxied && isLoopback(remoteAddress) && visitor(String(headers['x-forwarded-for'] ?? ''))) || remoteAddress)
+  /** Counts the connection until it ends, unless there are too many. */
+  const comes = (request: IncomingMessage): boolean => {
+    const address = addressOf(request)
+    if (connections >= CONNECTIONS || !visitors.comes(address, performance.now())) return false
+    connections += 1
+    request.socket.once('close', () => {
+      connections -= 1
+      visitors.gone(address)
+    })
+    return true
+  }
+  const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 5000, maxHeaderSize: 16_384 }, (request, response) => {
+    request.socket.setTimeout(30_000, () => request.socket.destroy())
+    if (!comes(request)) response.writeHead(429, { 'retry-after': '60', connection: 'close' }).end()
+    else if (!answer(request, response)) page.answer(request, response)
+  })
+  const rooms = new Rooms(sign, addressOf, isFromHere)
+  rooms.take(server, comes)
+  return { server, rooms }
+}

@@ -20,13 +20,15 @@ export class Rooms {
   isShortOfMemory = false
   private readonly path: string
   private readonly addressOf: (request: IncomingMessage) => string
+  private readonly isOwner: (request: IncomingMessage) => boolean
   private readonly lines = new Set<WebSocketLine>()
   private readonly bundles = new Bundles()
 
-  constructor(sign = '', addressOf = ({ socket }: IncomingMessage): string => socket.remoteAddress ?? '') {
+  constructor(sign = '', addressOf = ({ socket }: IncomingMessage): string => socket.remoteAddress ?? '', isOwner: (request: IncomingMessage) => boolean = () => false) {
     this.relay = new Relay(randomBytes, {}, sign)
     this.path = sign && `/${sign}`
     this.addressOf = addressOf
+    this.isOwner = isOwner
     this.step()
     let before = performance.eventLoopUtilization()
     setInterval(() => {
@@ -75,7 +77,7 @@ export class Rooms {
       }
     }
     if (!isFirst) return
-    if (request.url!.startsWith(`${this.path}/line`)) relay.open(connection, this.addressOf(request), now())
+    if (request.url!.startsWith(`${this.path}/line`)) relay.open(connection, this.addressOf(request), now(), this.isOwner(request))
     // The page is of a version that has ended.
     else closeWith(connection, 'version')
   }

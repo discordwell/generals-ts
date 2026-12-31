@@ -3,7 +3,7 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket } from './protocol.ts'
-import { RelayRoom } from './room.ts'
+import { RelayRoom, type RoomNow } from './room.ts'
 
 export const LIMITS = {
   rooms: 500,
@@ -24,6 +24,8 @@ export const LIMITS = {
 
 interface Peer {
   address: string
+  /** Sits at the machine on which this runs. */
+  isOwner: boolean
   room: RelayRoom | null
   member: Member | null
   openedAt: number
@@ -48,6 +50,8 @@ export class Relay {
   private readonly limits: typeof LIMITS
   private readonly sign: string
   private readonly rooms = new Map<string, Kept>()
+  /** Codes that are good before anybody is there, and again after everybody has gone. */
+  private readonly standing = new Set<string>()
   private readonly peers = new Map<Connection, Peer>()
   private lookAt: number = 0
   /** No new rooms, for the sake of those that are there. */
@@ -66,14 +70,24 @@ export class Relay {
     const players = places.filter(place => place < SLOTS).length
     return { rooms: this.rooms.size, players, watchers: places.length - players }
   }
+  /** For whoever runs it, about all rooms with somebody in them. */
+  get list(): RoomNow[] {
+    return [...this.rooms.values()].flatMap(({ room }) => room.members.length > 0 ? [room.now] : [])
+  }
+  /** The code of a room whose link can be given away at once. It is the owner's as soon as he is there. */
+  stand(): string {
+    const code = this.newCode()
+    this.standing.add(code)
+    return code
+  }
   private get bytes(): number {
     return [...this.rooms.values()].reduce((sum, { room }) => sum + room.size, 0)
   }
 
   /** `address` is only compared with others. */
-  open(connection: Connection, address: string, now: number): void {
+  open(connection: Connection, address: string, now: number, isOwner = false): void {
     if ([...this.peers.values()].filter(peer => peer.address === address).length >= this.limits.connectionsOfAddress) return closeWith(connection, 'busy')
-    this.peers.set(connection, { address, room: null, member: null, openedAt: now, heardAt: now, packets: this.limits.packetsAtOnce })
+    this.peers.set(connection, { address, isOwner, room: null, member: null, openedAt: now, heardAt: now, packets: this.limits.packetsAtOnce })
   }
   /** Something came from it that shows only that it is there. */
   heard(connection: Connection, now: number): void {
@@ -115,9 +129,10 @@ export class Relay {
     }
     const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
     if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
-    const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code)
+    const isStanding = this.standing.has(hello.code)
+    const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code) ?? (isStanding ? this.add(hello.code, '', '', now) : null)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
-    const member = kept.room.join(connection, token, hello.life, hello.name, peer.address, now)
+    const member = kept.room.join(connection, token, hello.life, hello.name, peer.address, now, isStanding && peer.isOwner)
     if (typeof member === 'string') return this.close(connection, member, now)
     peer.room = kept.room
     peer.member = member
@@ -129,7 +144,12 @@ export class Relay {
     const made = rooms.find(kept => kept.maker === maker && now - kept.madeAt < 60_000)
     if (made) return made
     if (this.isFull || rooms.length >= this.limits.rooms || rooms.filter(kept => kept.address === address).length >= this.limits.roomsOfAddress) return null
-    const code = this.sign + Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
+    return this.add(this.newCode(), address, maker, now)
+  }
+  private newCode(): string {
+    return this.sign + Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
+  }
+  private add(code: string, address: string, maker: string, now: number): Kept {
     const kept = { room: new RelayRoom(code, this.random, now), address, maker, madeAt: now, usedAt: now }
     this.rooms.set(code, kept)
     return kept
