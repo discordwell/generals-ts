@@ -369,7 +369,12 @@ export class MapCache extends Map<string, MapMetaData> {
       fp.close()
       ini.load(fname, INILoadType.INI_LOAD_OVERWRITE, null)
     }
-    for (const name of MapUtilFile.m_ownMaps) ini.load(`${this.getMapDir()}\\${name}\\${MapCache.m_mapCacheName}`, INILoadType.INI_LOAD_OVERWRITE, null)
+    for (const name of MapUtilFile.m_ownMaps) {
+      ini.load(`${this.getMapDir()}\\${name}\\${MapCache.m_mapCacheName}`, INILoadType.INI_LOAD_OVERWRITE, null)
+      // The name as it is written, in place of the file's in lower case.
+      const md = this.findMap(`${this.getMapDir()}\\${name}\\${name}${mapExtension}`)
+      if (md) md.m_displayName = name + md.m_displayName.slice(md.m_displayName.lastIndexOf(' ('))
+    }
   }
 
   /** returns true if we needed to (re)parse a map */

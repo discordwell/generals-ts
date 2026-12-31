@@ -16,6 +16,9 @@ The page has them beside its scripts (`maps.json` and `map-...`), and a map is l
 `tools/maps/maker.ts`: hills, plateaus, mountains, passes and ramps, rivers, lakes and fords, starts with their supplies, oil, tech buildings, roads with their bridges, towns, crops, woods, rocks, burnt ground. Each part comes once for each
 turn. Places are cells from the middle of the map, x to the east and y to the north, heights are the steps of the file.
 
+Starts are numbered so that who stands beside each other has numbers beside each other: of 32 starts and 4 teams the first eight are one team. A plan that numbers them otherwise says so in `teams`. The file of the map has it as `teams2`,
+`teams4` and so on among its own values (`WorldInfo`), which the original passes over. A game with fewer players takes the lowest numbers.
+
 The order of the calls counts: ground, water, starts, roads and towns, woods. What is flat for a base, a road or a town pulls the ground beside it up or down.
 
 ## A landscape
@@ -46,6 +49,14 @@ hundredths, and nobody sees that one half is the other one turned. The table of 
 | Whitehorn | 16 | A valley in winter around a mountain, and four passes up to the town under its peak |
 
 Starts are numbered so that neighbours follow each other: the first eight stand together, and blocks of 8, 16 and 32 are fair teams. The one to show first is Meridian from above; from a player's place it is Lantern City.
+
+## Is it fair?
+
+`tools/maps.ts` prints for each start how far it is to supplies, oil, tech buildings and neighbours by land, how much room it has and how high it lies, and names what differs by more than an eighth.
+`node tools/maps/games.ts <Zero Hour> --map "Ring of Rivers"` lets computer players of one side play a hundred games on eight of the starts, dealt out anew each time, and counts who wins from where.
+
+Not all that differs is the map's. All computer players place their buildings at the same angle to the camera, and look for a free place from the south-west on. So the way of the supply trucks differs with the side of the base on which the
+supplies lie, by a few of a hundred.
 
 ## What the game needs of a map
 

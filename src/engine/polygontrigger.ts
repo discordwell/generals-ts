@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: GameLogic/Map/PolygonTrigger.cpp and GameLogic/PolygonTrigger.h.
 
 import {
-  type Coord3D, type DataChunkInfo, type DataChunkInput, G, ICoord3D, IRegion2D, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,
+  type Coord3D, type DataChunkInfo, type DataChunkInput, G, ICoord3D, IRegion2D, Large, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,
   MAP_XY_FACTOR, Snapshot, type Xfer, ref, refTo, toInt, RTS,
 } from './all.ts'
 
@@ -174,7 +174,8 @@ export class PolygonTrigger extends Snapshot {
     }
     this.m_boundsNeedsUpdate = false
     const halfWidth = fround(fround((hi.x - lo.x) | 0) / 2)
-    const halfHeight = fround(fround((hi.y + lo.y) | 0) / 2) // + as in the original: so the radius depends on where the area lies
+    // + as in the original: so the radius grows with the distance from the southern edge. Computer players in the north of a large map would guard and look for supplies as far as the whole map.
+    const halfHeight = fround(fround((Large.on ? hi.y - lo.y : hi.y + lo.y) | 0) / 2)
 
     this.m_radius = fround(Math.sqrt(fround(fround(halfHeight * halfHeight) + fround(halfWidth * halfWidth))))
   }

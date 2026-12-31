@@ -3,7 +3,7 @@
 
 import { Land } from './land.ts'
 import type { House, Look, Role } from './looks.ts'
-import type { MapArea, MapThing, Value } from './mapfile.ts'
+import type { MapArea, MapFile, MapThing, Value } from './mapfile.ts'
 import { Chance, type Point, SYMMETRIES, type Symmetry, type Turn, ahead, along, angleTo, between, clamp, curve, distance, lengths, pieces, smooth, turned, turnedAngle } from './shape.ts'
 
 /** The game's units in a cell. */
@@ -22,8 +22,7 @@ export interface MapPlan {
   /** Height of the plain and of the water. */
   ground?: number
   water?: number
-  /** Which starts belong together when so many teams play. */
-  teams?: Record<number, readonly (readonly number[])[]>
+  teams?: NonNullable<MapFile['teams']>
   build(map: Maker): void
 }
 

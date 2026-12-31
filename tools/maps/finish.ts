@@ -33,10 +33,9 @@ export function make(plan: MapPlan): MapFile {
   const { look } = plan, roles = look.layers.map(({ role }) => role), kinds = chooseTextures(maker, heights, (role: Role) => roles.indexOf(role)), { width, border } = land
   const starts = maker.starts.map(({ number, at, front }): MapStart => ({ number, at: maker.units(at), front: maker.units(front) }))
   const ways = waysFor({ width, height: width, border, heights, areas: maker.areas, things, starts })
-  const teams = Object.entries(plan.teams ?? {}).map(([count, sides]) => [`teams${count}`, sides.map(side => side.join(' ')).join(', ')])
   return {
     width, height: width, border, heights, kinds, textures: look.layers, things: [...ways.things, ...things, ...trees], areas: [...maker.areas, ...ways.areas], links: ways.links, starts,
-    world: { weather: look.isSnowing ? 1 : 0, compression: 1, ...Object.fromEntries(teams) },
+    ...(plan.teams && { teams: plan.teams }), world: { weather: look.isSnowing ? 1 : 0, compression: 1 },
     timeOfDay: look.timeOfDay, lights: [look.lights, look.lights, look.lights, look.lights], shadow: 0x7fa0a0a0,
   }
 }

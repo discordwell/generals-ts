@@ -44,13 +44,15 @@ export function draw(file: MapFile, size: number, isPlan = size > 200): Picture 
   return { width: size, height: size, rgb }
 }
 
-/** As the game wants it beside the map: 24 bits, the lowest row first, blue before green and red. */
+/** As the game wants it beside the map: 32 bits, the lowest row first, blue before green and red, and the end that the format has since 1989. */
 export function writeTga({ width, height, rgb }: Picture): Uint8Array {
-  const file = new Uint8Array(18 + rgb.length)
-  file.set([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, width & 255, width >> 8, height & 255, height >> 8, 24, 0])
+  const end = new TextEncoder().encode('\0\0\0\0\0\0\0\0TRUEVISION-XFILE.\0'), file = new Uint8Array(18 + width * height * 4 + end.length)
+  file.set([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, width & 255, width >> 8, height & 255, height >> 8, 32, 0])
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const from = ((height - 1 - y) * width + x) * 3, to = 18 + (y * width + x) * 3
+    const from = ((height - 1 - y) * width + x) * 3, to = 18 + (y * width + x) * 4
     for (let c = 0; c < 3; c++) file[to + c] = rgb[from + 2 - c]!
+    file[to + 3] = 255
   }
+  file.set(end, file.length - end.length)
   return file
 }

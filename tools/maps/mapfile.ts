@@ -36,6 +36,8 @@ export interface MapFile {
   things: readonly MapThing[]
   areas: readonly MapArea[]
   starts: readonly MapStart[]
+  /** Which starts belong together when so many teams play. What is not said here goes by the numbers: of 32 starts and 4 teams the first eight are the first team. */
+  teams?: Record<number, readonly (readonly number[])[]>
   /** Pairs of way points, from the first to the second. */
   links: readonly (readonly [from: number, to: number])[]
   world: Record<string, Value>
@@ -122,7 +124,13 @@ export function writeMap(map: MapFile): Uint8Array {
     }
   })
 
-  chunk('WorldInfo', 1, () => writeProperties(out, map.world))
+  // The original passes over what it does not know: teams2 is '1 2 3 4, 5 6 7 8' on a map for eight.
+  const teams: Record<string, string> = {}, numbers = map.starts.map(({ number }) => number).sort((p, q) => p - q)
+  for (let count = 2; count * 2 <= numbers.length; count *= 2) {
+    const many = numbers.length / count, sides = map.teams?.[count] ?? Array.from({ length: count }, (_, n) => numbers.slice(n * many, (n + 1) * many))
+    teams[`teams${count}`] = sides.map(side => side.join(' ')).join(', ')
+  }
+  chunk('WorldInfo', 1, () => writeProperties(out, { ...map.world, ...teams }))
 
   chunk('SidesList', 3, () => {
     out.writeInt(SIDES.length)
