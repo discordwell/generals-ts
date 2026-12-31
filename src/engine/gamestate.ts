@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, type Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, ref, refTo, startsWithNoCase, toLower, translate_AsciiString } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, type Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -600,15 +600,27 @@ export class GameState extends SubsystemInterface implements Snapshot {
     return toLower(prefix)
   }
 
+  /** Empty for a path that begins otherwise or leads out of its folder, as in the reference: it can come from a stranger's saved game or recording. The original took any path. */
   portableMapPathToRealMapPath(in_: string): string {
-    let prefix: string
-    // the save dir ends with "\\"
-    if (startsWithNoCase(in_, PORTABLE_SAVE)) prefix = this.getSaveDirectory() + this.getMapLeafName(in_)
-    // the map dirs DO NOT end with "\\", must add it
-    else if (startsWithNoCase(in_, PORTABLE_MAPS)) prefix = G.TheMapCache!.getMapDir() + '\\' + getMapLeafAndDirName(in_)
-    else if (startsWithNoCase(in_, PORTABLE_USER_MAPS)) prefix = G.TheMapCache!.getUserMapDir() + '\\' + getMapLeafAndDirName(in_)
-    // uncaught exceptions crash us. better to just use a bad path.
-    else prefix = in_
+    let containingBasePath: string
+    let leaf: string
+    if (startsWithNoCase(in_, PORTABLE_SAVE)) {
+      // the save dir ends with "\\"
+      containingBasePath = this.getSaveDirectory()
+      leaf = this.getMapLeafName(in_)
+    } else if (startsWithNoCase(in_, PORTABLE_MAPS)) {
+      // the map dir DOES NOT end with "\\", must add it
+      containingBasePath = G.TheMapCache!.getMapDir() + '\\'
+      leaf = getMapLeafAndDirName(in_)
+    } else if (startsWithNoCase(in_, PORTABLE_USER_MAPS)) {
+      // the map dir DOES NOT end with "\\", must add it
+      containingBasePath = G.TheMapCache!.getUserMapDir() + '\\'
+      leaf = getMapLeafAndDirName(in_)
+    } else {
+      return ''
+    }
+    const prefix = containingBasePath + leaf
+    if (!isPathInDirectory(prefix, containingBasePath)) return ''
     return toLower(prefix)
   }
 

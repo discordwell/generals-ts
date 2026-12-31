@@ -6,6 +6,7 @@
  * The list goes outside the repository. A file inside an archive is written as `archive.big:name`.
  */
 import { createHash } from 'node:crypto'
+import { readSync } from 'node:fs'
 import { open, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -32,7 +33,12 @@ async function list(root: string, path: string): Promise<string[]> {
     }
     const lines = [`${name}\t${size}\t${await sum(0, size)}`]
     if (/\.big$/i.test(name)) {
-      for (const e of await readBigEntries(read)) lines.push(`${name}:${e.name}\t${e.size}\t${await sum(e.offset, e.size)}`)
+      const entries = readBigEntries((offset, length) => {
+        const bytes = new Uint8Array(length)
+        return bytes.subarray(0, readSync(file.fd, bytes, 0, length, offset))
+      })
+      if (!entries) throw new Error(`${name} is not a whole BIG archive`)
+      for (const e of entries) lines.push(`${name}:${e.name}\t${e.size}\t${await sum(e.offset, e.size)}`)
     }
     return lines
   } finally {

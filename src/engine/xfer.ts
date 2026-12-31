@@ -31,6 +31,7 @@ import { XferMode, XferOptions, XferStatus } from './enums.ts'
 import { G } from './globals.ts'
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
+import { StoredFiles } from './storedfiles.ts'
 import type { UpgradeTemplate } from './upgrade.ts'
 
 
@@ -436,9 +437,7 @@ export abstract class Xfer {
 }
 
 /** What fopen reaches: files by their names. The page and Node put their own store here; this one forgets. */
-export const XferDisk: { files: { get(name: string): Uint8Array | undefined, set(name: string, content: Uint8Array): unknown, keys(): Iterable<string>, delete(name: string): unknown } } = {
-  files: new Map<string, Uint8Array>(),
-}
+export const XferDisk = { files: new StoredFiles() }
 
 /** As much of the C library's FILE as the xfers need, held in memory. */
 export class XferFile {

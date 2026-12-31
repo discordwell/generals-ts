@@ -5,6 +5,7 @@
  *
  * A kind is written as the way to it: MESH/VERTICES for W3D_CHUNK_VERTICES inside W3D_CHUNK_MESH. At the end come the objects by their classes, and all files that could not be read.
  */
+import { readSync } from 'node:fs'
 import { open, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { HAnimClass } from '../src/engine/hanim.ts'
@@ -68,14 +69,17 @@ for (const entry of await readdir(root, { recursive: true, withFileTypes: true }
   const path = join(entry.parentPath, entry.name)
   if (!entry.isFile() || !/\.(big|w3d)$/i.test(entry.name)) continue
   const file = await open(path)
-  const part = async (offset: number, length: number): Promise<Uint8Array> => {
+  const part = (offset: number, length: number): Uint8Array => {
     const bytes = new Uint8Array(length)
-    await file.read(bytes, 0, length, offset)
-    return bytes
+    return bytes.subarray(0, readSync(file.fd, bytes, 0, length, offset))
   }
   const name = relative(root, path)
-  if (w3d.test(name)) read(name, await part(0, (await file.stat()).size))
-  else for (const e of (await readBigEntries(part)).filter(e => w3d.test(e.name))) read(`${name}:${e.name}`, await part(e.offset, e.size))
+  if (w3d.test(name)) read(name, part(0, (await file.stat()).size))
+  else {
+    const entries = readBigEntries(part)
+    if (!entries) throw new Error(`${name} is not a whole BIG archive`)
+    for (const e of entries.filter(e => w3d.test(e.name))) read(`${name}:${e.name}`, part(e.offset, e.size))
+  }
   await file.close()
 }
 

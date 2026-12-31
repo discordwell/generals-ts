@@ -18,8 +18,8 @@
 
 // Translated to TypeScript and changed: Win32BIGFileSystem.cpp, openArchiveFile.
 
-/** A piece of a file on the player's disk. An archive is never read whole. */
-export type ReadAt = (offset: number, length: number) => Promise<Uint8Array>
+/** A piece of a file on the player's disk, shorter where the file ends. An archive is never read whole. */
+export type ReadAt = (offset: number, length: number) => Uint8Array
 
 export interface BigEntry {
   /** As it stands in the archive, with backslashes. */
@@ -28,27 +28,43 @@ export interface BigEntry {
   size: number
 }
 
-/** The table of contents of a `.big` archive: numbers in it are big-endian, except the size of the archive. */
-export async function readBigEntries(read: ReadAt): Promise<BigEntry[]> {
-  const head = await read(0, 16)
-  const magic = String.fromCharCode(...head.subarray(0, 4))
-  if (magic !== 'BIGF') throw new Error(`not a BIG archive: it begins with ${JSON.stringify(magic)}`)
-  const view = new DataView(head.buffer, head.byteOffset, head.byteLength)
-  const count = view.getUint32(8)
-  const end = view.getUint32(12)
-  const table = await read(16, end - 16)
-  const numbers = new DataView(table.buffer, table.byteOffset, table.byteLength)
-  const entries: BigEntry[] = []
+const PIECE = 1 << 16
+const _MAX_PATH = 260
+
+/**
+ * The table of contents of a `.big` archive, or `null` when the file is none, or when the table breaks off or has a name that is too long. Numbers in it are big-endian, except the size of the
+ * archive. The head also says where the table ends; the original does not look at that, since the number of files is enough.
+ */
+export function readBigEntries(read: ReadAt): BigEntry[] | null {
+  let start = 0
+  let piece = read(0, PIECE)
   let at = 0
+  /** -1 at the end of the file */
+  const byte = (): number => {
+    if (at === piece.length) {
+      start += at
+      piece = read(start, PIECE)
+      at = 0
+      if (piece.length === 0) return -1
+    }
+    return piece[at++]!
+  }
+  const number = (): number => ((byte() << 24) | (byte() << 16) | (byte() << 8) | byte()) >>> 0
+
+  if (piece.length < 16 || String.fromCharCode(...piece.subarray(0, 4)) !== 'BIGF') return null
+  at = 8
+  const count = number()
+  at = 16
+
+  const entries: BigEntry[] = []
   for (let i = 0; i < count; i++) {
-    const offset = numbers.getUint32(at)
-    const size = numbers.getUint32(at + 4)
-    const stop = table.indexOf(0, at + 8)
-    if (stop < 0) throw new Error(`the table of contents ends inside entry ${i} of ${count}`)
+    const offset = number()
+    const size = number()
     let name = ''
-    for (let c = at + 8; c < stop; c++) name += String.fromCharCode(table[c]!)
+    let c: number
+    while ((c = byte()) > 0) name += String.fromCharCode(c)
+    if (c < 0 || name.length >= _MAX_PATH) return null
     entries.push({ name, offset, size })
-    at = stop + 1
   }
   return entries
 }
