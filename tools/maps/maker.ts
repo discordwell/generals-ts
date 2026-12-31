@@ -4,7 +4,7 @@
 import { Land } from './land.ts'
 import type { House, Look, Role } from './looks.ts'
 import type { MapArea, MapFile, MapThing, Value } from './mapfile.ts'
-import { Chance, type Point, SYMMETRIES, type Symmetry, type Turn, ahead, along, angleTo, between, clamp, curve, distance, lengths, pieces, smooth, turned, turnedAngle } from './shape.ts'
+import { Chance, type Point, SYMMETRIES, type Symmetry, type Turn, ahead, along, angleTo, between, clamp, curve, distance, lengths, pieces, smooth, supplySide, turned, turnedAngle } from './shape.ts'
 
 /** The game's units in a cell. */
 export const CELL = 10
@@ -204,7 +204,10 @@ export class Maker {
     })
     this.turns.forEach((turn, n) => this.starts.push({ number: numbers[n]!, at: turned(turn, at), front: turned(turn, front) }))
     const way = angleTo(at, front)
-    this.supply(ahead(at, way + 2.5, 32))
+    for (const turn of this.turns) {
+      const middle = turned(turn, at), side = supplySide(angleTo(middle, turned(turn, front)))
+      this.putOne('SupplyDock', ahead(middle, side, 32), side + Math.PI, 'teamPlyrCivilian')
+    }
     this.supply(ahead(at, way - 1.9, 50))
     for (let n = 0; n < oil; n++) this.oil(ahead(at, way + (n ? 0.75 : -0.75), 54))
   }
@@ -281,6 +284,7 @@ export class Maker {
     const outline = [corner(-0.6, -0.6), corner(columns - 0.4, -0.6), corner(columns - 0.4, rows - 0.4), corner(-0.6, rows - 0.4)]
     const { heights } = this.land, warp = this.land.field(12, 2, 9)
     this.land.nearArea(outline, 9, (k, d) => {
+      if (this.taken[k]! & Taken.Wet) return // A river goes on through a town.
       const by = slack(Math.max(0, d))
       heights[k] = clamp(heights[k]!, height - by, height + by)
       this.floor[k] = clamp(this.floor[k]!, height - by, height + by)

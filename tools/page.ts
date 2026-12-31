@@ -9,7 +9,7 @@
 import { build, type BuildOptions } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
@@ -65,7 +65,7 @@ const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, 
 /** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. */
 function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
   const files = new Map<string, Uint8Array>()
-  const maps = readdirSync(folder).filter(name => name !== 'plans').map((name): PageMap => ({
+  const maps = readdirSync(folder).filter(name => existsSync(join(folder, name, `${name}.map`))).map((name): PageMap => ({
     name,
     files: readdirSync(join(folder, name)).map(file => {
       const content = readFileSync(join(folder, name, file)), hash = createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()

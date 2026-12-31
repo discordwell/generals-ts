@@ -14,6 +14,11 @@ export interface Plan {
   /** The name of the map, also of its folder. */
   name: string
   players: number
+  /**
+   * The starts that get the numbers 1 to 8, by the order in which they are made, from 1 on. A game for eight plays there, so they have to be worth the same without the others: eight neighbours of a ring would be an arc
+   * with two ends. The others follow in their order. Without it the first eight are the first.
+   */
+  first?: readonly number[]
   make: () => Scene
   look: (scene: Scene) => Look
 }

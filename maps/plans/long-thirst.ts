@@ -143,7 +143,7 @@ const DRY: Palette = {
 const RIVER: Palette = { ...DRY, ground: 'sandPale', patches: [{ ground: 'sand', size: 900, share: 0.36 }, { ground: 'sandCracked', size: 620, share: 0.4 }, { ground: 'sandWaves', size: 700, share: 0.2 }, { ground: 'sandBush', size: 420, share: 0.12 }] }
 
 export const plan = {
-  name: 'The Long Thirst', players: 32, make,
+  name: 'The Long Thirst', players: 32, first: [3, 5, 11, 13, 19, 21, 27, 29], make,
   look: ({ land }) => ({
     order: ['sand', 'sandPale', 'sandRocky', 'sandCracked', 'sandWaves', 'sandWet', 'sandGrass', 'sandBush', 'sandStones', 'earth', 'sandScree', 'sandTop', 'sandCliff', 'sandCliffPale'],
     palette: at => (land.height[at]! < 33 && land.far[at] === 0 ? RIVER : DRY),

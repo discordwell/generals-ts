@@ -100,7 +100,7 @@ function make(): Scene {
     const at = local(k), put = (far: number, degrees: number): Place => make.place(at(far, degrees))
     for (let i = 0; i < 8; i++) {
       const toGate = i % 2 === 0 ? -1 : 1, degrees = i * 45 + 22.5
-      make.base(at(RING, degrees), at(0, 0), -toGate, { dock: [-360, 200], piles: [-120, -390] })
+      make.base(at(RING, degrees), at(0, 0), -toGate, { piles: [-120, -390] })
       make.dock(put(1130, degrees + toGate * 10.5), put(RING, degrees))
       make.derrick(put(1250, degrees - toGate * 12.5))
     }

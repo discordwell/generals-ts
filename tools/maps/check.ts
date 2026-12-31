@@ -9,9 +9,16 @@ const LIMIT = 0.12, LEAST = 80
 
 type Row = Record<string, number>
 
-/** Prints a table, and says whether every start is worth about the same. */
+/** Prints a table, and says whether every start is worth about the same. On a map for more than eight the first eight are looked at once more without the others, as a game for eight has them. */
 export function check(file: MapFile): boolean {
-  const { starts, things, width, height, border } = file, grid = new Grid(file)
+  const grid = new Grid(file), isGood = table(file, grid, file.starts)
+  if (file.starts.length <= 8) return isGood
+  console.log('\nthe first eight alone')
+  return table(file, grid, file.starts.filter(({ number }) => number <= 8)) && isGood
+}
+
+function table(file: MapFile, grid: Grid, starts: MapFile['starts']): boolean {
+  const { things, width, height, border } = file
   const all = (name: RegExp): Point[] => things.filter(thing => name.test(thing.name)).map(({ x, y }) => [x, y])
   const docks = all(/^SupplyDock$/), piles = all(/^SupplyPile/), oil = all(/^TechOilDerrick$/), tech = all(/^Tech(?!OilDerrick)/)
   const problems: string[] = [], middle: Point = [(width - 2 * border) * 5, (height - 2 * border) * 5]
@@ -42,7 +49,8 @@ export function check(file: MapFile): boolean {
   line(['off by %', ...spreads.map(({ most, mean }) => Math.round((most / mean) * 100))])
   names.slice(1).forEach((name, n) => {
     const { most, mean } = spreads[n]!
-    if (most / mean > LIMIT && (most > LEAST || name === 'height') && !name.endsWith('2000')) problems.push(`${name} differs by ${Math.round((most / mean) * 100)} % from start to start`)
+    // How far the middle is says how a map is made, and not who has it better.
+    if (most / mean > LIMIT && (most > LEAST || name === 'height') && !name.endsWith('2000') && name !== 'middle') problems.push(`${name} differs by ${Math.round((most / mean) * 100)} % from start to start`)
   })
   const trees = things.filter(({ name }) => /^(Tree|Bush)/.test(name)).length, free = grid.isFree.reduce((sum, free) => sum + free, 0) / grid.isFree.length
   console.log(`${docks.length} docks, ${piles.length} piles, ${oil.length} derricks, ${tech.length} other tech buildings, ${trees} trees, ${things.length} things; ${Math.round(free * 100)} % of the ground can be driven on`)

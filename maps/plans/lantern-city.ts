@@ -98,8 +98,8 @@ function make(): Scene {
   // Goods. In each borough a village with oil between the four, tech at the squares of the city, one kind for each fourth borough.
   bases.forEach(({ front, back, at, side }) => {
     const place = (far: number, degrees: number): Place => make.place(at(far, degrees))
-    make.base(front, [0, 0], side, { dock: [-250, -330], piles: [-60, 400] })
-    make.base(back, [0, 0], side, { dock: [-250, -330], piles: [-60, 400] })
+    make.base(front, [0, 0], side, { piles: [-60, 400] })
+    make.base(back, [0, 0], side, { piles: [-60, 400] })
     make.dock(place(5520, 8), make.place(front))
     make.dock(place(8620, 3.6), make.place(back))
     make.derrick(place(4620, 5))
@@ -219,7 +219,7 @@ const TOWN: Palette = { ...LAND_, ground: 'slabs', bank: 'concreteWorn', patches
 const GARDENS: Palette = { ...LAND_, patches: [{ ground: 'grass', size: 500, share: 0.4 }, { ground: 'concreteWorn', size: 300, share: 0.12 }, { ground: 'grassMown', size: 380, share: 0.16 }] }
 
 export const plan = {
-  name: 'Lantern City', players: 64, make,
+  name: 'Lantern City', players: 64, first: [4, 16, 20, 32, 36, 48, 52, 64], make,
   look: scene => {
     const r = scene.from([0, 0]), rag = scene.layers(55, 260, 3)
     return {

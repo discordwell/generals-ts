@@ -1,6 +1,7 @@
 // What stands on the land: roads with their bridges, houses along streets, goods, woods. All places here are those of the map, in units of the world from its lower left corner, border included.
 
 import type { MapThing, Value } from '../mapfile.ts'
+import { supplySide } from '../shape.ts'
 import type { GroundName } from './grounds.ts'
 import { CELL } from './land.ts'
 import { Making } from './making.ts'
@@ -80,6 +81,11 @@ export class Scene extends Making {
     this.spread(place, 95, 'yard')
     this.thing('SupplyDock', place, angle)
   }
+  /** The first supplies of a base at a place of the map, on the side where every base has them. */
+  supplies([x, y]: Place, front: number, far = 410): void {
+    const side = supplySide(front)
+    this.dock([x + far * Math.cos(side), y + far * Math.sin(side)], [x, y])
+  }
   piles(place: Place, count = 4): void {
     this.land.flat(place, 60, 30)
     const first = this.dice.from(0, 6)
@@ -99,13 +105,13 @@ export class Scene extends Making {
   derrick(place: Place, angle = this.dice.from(0, 6.28)): void { this.tech('TechOilDerrick', place, angle, 26, 26) }
 
   /**
-   * What each base has: a flat place, supplies behind it, small heaps at one side. `front` is where its enemies come from, and `side`, 1 or -1, says which copy is mirrored.
+   * What each base has: a flat place, supplies beside it (supplySide says why always in the south-east), small heaps at one side. `front` is where its enemies come from, and `side`, 1 or -1, says which copy is mirrored.
    * Gives a function for places seen from the base, so far ahead and so far to its left.
    */
-  base(start: Place, front: Place, side: number, { room = 470, dock = [-330, 250], piles = [-90, -400] }: { room?: number; dock?: Place; piles?: Place } = {}): (ahead: number, left: number) => Place {
+  base(start: Place, front: Place, side: number, { room = 470, dock = 410, piles = [-90, -400] }: { room?: number; dock?: number; piles?: Place } = {}): (ahead: number, left: number) => Place {
     const [x, y] = this.place(start), [fx, fy] = this.place(front), a = Math.atan2(fy - y, fx - x), c = Math.cos(a), s = Math.sin(a)
     const at = (ahead: number, left: number): Place => [x + ahead * c - left * side * s, y + ahead * s + left * side * c]
-    this.dock(at(...dock), at(0, 0))
+    this.supplies([x, y], a, dock)
     this.piles(at(...piles), 4)
     this.claim(this.near([at(0, 0)], room), Taken.base)
     this.spread(at(0, 0), 150, 'worn', 0.8)

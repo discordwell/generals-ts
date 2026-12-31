@@ -2611,8 +2611,11 @@ export class PathfindZoneManager {
       bounds.hi.y = globalBounds.hi.y
     }
 
-    for (let xBlock = 0; xBlock < this.m_zoneBlockExtent.x; xBlock++) {
-      for (let yBlock = 0; yBlock < this.m_zoneBlockExtent.y; yBlock++) {
+    // The C++ looks at all blocks and passes over those that do not touch the bounds.
+    const blockOf = (cell: number): number => Math.max(0, Math.floor(cell / PathfindZoneManager_ZONE_BLOCK_SIZE))
+    const lastX = Math.min(this.m_zoneBlockExtent.x - 1, blockOf(bounds.hi.x - globalBounds.lo.x)), lastY = Math.min(this.m_zoneBlockExtent.y - 1, blockOf(bounds.hi.y - globalBounds.lo.y))
+    for (let xBlock = blockOf(bounds.lo.x - globalBounds.lo.x); xBlock <= lastX; xBlock++) {
+      for (let yBlock = blockOf(bounds.lo.y - globalBounds.lo.y); yBlock <= lastY; yBlock++) {
         const blockBounds = modifiedBlockBounds
         blockBounds.lo.x = globalBounds.lo.x + xBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
         blockBounds.lo.y = globalBounds.lo.y + yBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
@@ -2729,30 +2732,31 @@ export class PathfindZoneManager {
         this.m_zoneBlocks![xBlock]![yBlock]!.setInteractsWithBridge(false)
         for (j = bounds.lo.y; j <= bounds.hi.y; j++) {
           for (i = bounds.lo.x; i <= bounds.hi.x; i++) {
-            const cell = i * column + j
-            zones[cell] = 0
+            const cell = i * column + j, type = types[cell]!
 
-            if (i > bounds.lo.x) {
-              if (types[cell] === types[cell - column]) {
-                applyZone(zones, cell, cell - column, zoneEquivalency)
+            // The C++ calls applyZone for the cell to the left and for the one above it. Nearly always both have the same zone, or one of them is of another type.
+            let zone = i > bounds.lo.x && type === types[cell - column] ? zones[cell - column]! : 0
+            if (j > bounds.lo.y && type === types[cell - 1]) {
+              const above = zones[cell - 1]!
+              if (zone === 0) zone = above
+              else if (zone !== above) {
+                const one = zoneOf(zoneEquivalency, zone), other = zoneOf(zoneEquivalency, above)
+                if (one !== other) combineTwoZones(zoneEquivalency, other, one)
               }
             }
-            if (j > bounds.lo.y) {
-              if (types[cell] === types[cell - 1]) {
-                applyZone(zones, cell, cell - 1, zoneEquivalency)
-              }
-            }
-            if (zones[cell] === 0) {
+            if (zone === 0) {
               if (this.m_maxZone === zoneEquivalency.length) {
                 scratchZoneEquivalency = new Uint32Array(this.m_maxZone * 2)
                 scratchCollapsedZones = new Int32Array(this.m_maxZone * 2)
                 scratchZoneEquivalency.set(zoneEquivalency)
                 zoneEquivalency = scratchZoneEquivalency
               }
-              zones[cell] = zoneEquivalency[this.m_maxZone] = this.m_maxZone
+              zone = zoneEquivalency[this.m_maxZone] = this.m_maxZone
+              zones[cell] = zone
               this.m_maxZone++
               if (RTS.GENERALS && this.m_maxZone >= maxZones) break
             }
+            zones[cell] = zone
             if (connects[cell]! > PathfindLayerEnum.LAYER_GROUND) {
               this.m_zoneBlocks![xBlock]![yBlock]!.setInteractsWithBridge(true)
             }

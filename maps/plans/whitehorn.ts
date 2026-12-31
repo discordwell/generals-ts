@@ -84,7 +84,7 @@ function make(): Scene {
   // Goods.
   for (let k = 0; k < 16; k++) {
     const isLater = k % 2 === 1, alp = isLater ? k + 1 : k, side = isLater ? 1 : -1
-    make.base(at(k + 0.5, 160), at(k + 0.5, -900), side, { dock: [-330, 230], piles: [-60, -410] })
+    make.base(at(k + 0.5, 160), at(k + 0.5, -900), side, { piles: [-60, -410] })
     // Beside the mouth of the side valley, and up on the alp that two share.
     make.dock(make.place(at(k + 0.5 - side * 0.34, -330)), make.place(at(k + 0.5, 100)))
     make.derrick(make.place(at(k + 0.5 + side * 0.36, -150)))
@@ -145,7 +145,7 @@ const WINTER: Palette = {
 }
 
 export const plan = {
-  name: 'Whitehorn', players: 16, make,
+  name: 'Whitehorn', players: 16, first: [2, 4, 6, 8, 10, 12, 14, 16], make,
   look: () => ({
     order: ['snow', 'snowRough', 'snowGrass', 'snowMeadow', 'snowStones', 'snowDirt', 'ice', 'iceBlue', 'snowRocks', 'snowCliff', 'snowPeak'], palette: () => WINTER,
     time: 1, isSnowing: false, lights: day([1, 0.94, 0.86], [0.42, 0.45, 0.55], [0.72, 0.4, -0.6], [0.2, 0.24, 0.34]),

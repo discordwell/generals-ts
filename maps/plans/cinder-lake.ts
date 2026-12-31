@@ -89,8 +89,9 @@ function make(): Scene {
     make.piles(make.place(pair(polar(4470, 1.6))), 3)
     for (const isMirrored of [false, true]) {
       const at = (far: number, degrees: number): Place => make.place(turn(k * 45, isMirrored)(polar(far, degrees)))
-      make.dock(at(START + 400, 12.6), at(START, 11.25))
-      make.dock(at(SHORE + 330, 8.2), at(START, 11.25))
+      const base = at(START, 11.25), shore = at(SHORE, 11.25)
+      make.supplies(base, Math.atan2(shore[1] - base[1], shore[0] - base[0]))
+      make.dock(at(SHORE + 330, 8.2), base)
       make.piles(at(START - 60, 4.9), 4)
       make.derrick(at(SHORE + 70, 17.2))
       make.claim(make.near([at(START, 11.25)], 470), Taken.base)
@@ -145,7 +146,7 @@ const ASHES: Palette = {
 }
 
 export const plan = {
-  name: 'Cinder Lake', players: 16, make,
+  name: 'Cinder Lake', players: 16, first: [1, 3, 5, 7, 9, 11, 13, 15], make,
   look: () => ({
     order: ['bedDark', 'ash', 'heath', 'heathGreen', 'ashSand', 'mud', 'cinders', 'lava', 'lavaBlue', 'lavaTop'], palette: () => ASHES,
     time: 3, lights: day([1, 0.72, 0.46], [0.38, 0.33, 0.42], [-0.8, -0.24, -0.55], [0.24, 0.22, 0.34]),

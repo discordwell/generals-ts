@@ -54,7 +54,7 @@ function make(): Scene {
   // Goods. Each base has supplies of its own, one more place of them outside, and a derrick that its neighbour sees too.
   bases.forEach(([front, back], n) => {
     const side = n % 2 ? -1 : 1, k = n >> 1, at = (far: number, degrees: number): Place => make.place(turn(k * 45 + 22.5, n % 2 === 1)(polar(far, degrees)))
-    const f = make.base(front, [0, 0], side, { dock: [-400, 60], piles: [-370, -240] }), b = make.base(back, [0, 0], side)
+    const f = make.base(front, [0, 0], side, { piles: [-370, -240] }), b = make.base(back, [0, 0], side)
     make.dock(at(2560, 6.4), f(0, 0))
     make.dock(at(5820, 7), b(0, 0))
     make.derrick(at(2600, 12.4))
@@ -148,7 +148,7 @@ const MEADOW: Palette = {
 }
 
 export const plan = {
-  name: 'Reedwater', players: 32, make,
+  name: 'Reedwater', players: 32, first: [2, 8, 10, 16, 18, 24, 26, 32], make,
   look: () => ({
     order: ['bedDark', 'grass', 'grassLight', 'grassDry', 'grassFlowers', 'grassOlive', 'grassDark', 'grassDeep', 'mud', 'earth', 'stubble', 'plough', 'crops', 'cobbles', 'greenCliff'], palette: () => MEADOW,
     time: 1, lights: day([1, 0.92, 0.74], [0.4, 0.4, 0.42], [0.72, 0.35, -0.62]),
