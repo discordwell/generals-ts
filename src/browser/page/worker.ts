@@ -60,6 +60,7 @@ if (DEVELOPMENT) Object.assign(self, { Engine, times, missing })
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
 let canvas: OffscreenCanvas
+const kept = new KeptFiles()
 const faults = keepFaultLog(link, times.frames, () => canvas)
 
 const Languages = ['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish']
@@ -92,7 +93,6 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
       return undefined
     }
   }
-  const kept = new KeptFiles()
   await kept.open()
   XferDisk.files = kept
   ;({ width, height } = chosenResolution(kept, isGenerals) ?? { width, height })
@@ -175,13 +175,17 @@ let pictures = 30
 let due = 0
 let last = 0
 
-/** Whether it is time for the next frame. GameEngine::execute waits for that, a worker may not. */
-function isDue(now: number): boolean {
+/** Whether GameEngine::execute runs one frame after the other without a wait. */
+function isUnlimited(): boolean {
   const TheGlobalData = G.TheWritableGlobalData!
-  const isUnlimited = isFast || !TheGlobalData.m_useFpsLimit || G.TheTacticalView!.getTimeMultiplier() > 1 || G.TheScriptEngine!.isTimeFast() ||
+  return isFast || !TheGlobalData.m_useFpsLimit || G.TheTacticalView!.getTimeMultiplier() > 1 || G.TheScriptEngine!.isTimeFast() ||
     // always allow this cheatkey if we're in a replaygame.
     (TheGlobalData.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
-  if (isUnlimited) {
+}
+
+/** Whether it is time for the next frame. GameEngine::execute waits for that, a worker may not. */
+function isDue(now: number): boolean {
+  if (isUnlimited()) {
     due = now
     return true
   }
@@ -193,11 +197,12 @@ function isDue(now: number): boolean {
   return true
 }
 
-function frame(): void {
-  const running = engine!
-  if (running.isIconic()) return
+/** Says whether there was one to run. */
+function frame(): boolean {
+  const running = engine
+  if (!running || running.isIconic()) return false
   const now = performance.now()
-  if (!isDue(now)) return
+  if (!isDue(now)) return false
   G.TheFramePacer!.update((now - last) / 1000, running.getFramesPerSecondLimit())
   last = now
   if (wanted && changeSize(wanted.width, wanted.height)) wanted = null
@@ -206,9 +211,14 @@ function frame(): void {
   faults.round()
   if (running.getQuitting()) {
     engine = null
-    link.send('quit')
+    void kept.settled().then(() => link.send('quit'))
   }
+  return true
 }
+
+/** Milliseconds of a tick that may be filled with frames when more are due than the screen shows: it comes sixty times a second, and mostly not more often. */
+const FILLED = 12
+const isHurried = (): boolean => isUnlimited() || (G.TheFramePacer!.isCoupled() && engine!.getFramesPerSecondLimit() > 60)
 
 let hasFocus = false
 /** Windows tells of each change once. */
@@ -226,7 +236,8 @@ function failed(error: unknown): void {
   engine = null
   console.error(error)
   faults.failed()
-  link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' })
+  // The page takes the worker away when it hears of it, and with it what is not in the storage yet.
+  void kept.settled().then(() => link.send('failed', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? (error.stack ?? '') : '' }))
 }
 
 startInput(link)
@@ -244,7 +255,8 @@ link.on<Start>('start', data => void start(data).catch(failed))
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on('tick', () => {
   try {
-    if (engine) frame()
+    const end = performance.now() + FILLED
+    while (frame() && engine && isHurried() && performance.now() < end);
   } catch (error) {
     failed(error)
   }

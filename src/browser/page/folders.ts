@@ -14,7 +14,7 @@ export interface Games {
   generals: GameFile[] | null
 }
 
-/** Archives without which the game has no rules, texts, models or windows. Those that only sound or speak are not among them: it plays without. */
+/** Archives without which the game has no rules, models, maps or windows, and the last two, without which it ends at once as the original does (GameEngine::init). It plays without those that only sound or speak. */
 const ZERO_HOUR = ['inizh.big', 'windowzh.big', 'w3dzh.big', 'textureszh.big', 'terrainzh.big', 'mapszh.big', 'genseczh.big', 'musiczh.big']
 const GENERALS = ['ini.big', 'window.big', 'w3d.big', 'textures.big', 'terrain.big', 'maps.big', 'gensec.big', 'music.big']
 

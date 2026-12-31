@@ -16,7 +16,7 @@ export class KeptFiles extends StoredFiles {
   #folder: FileSystemDirectoryHandle | null = null
   /** The last word on each file that is not in the storage yet. `null` takes it away. */
   readonly #waiting = new Map<string, Uint8Array | null>()
-  #writing = false
+  #writing: Promise<void> | null = null
 
   /** Before the engine starts. Without a storage, as in some private windows, the files live as long as the page. Says whether they are kept. */
   async open(): Promise<boolean> {
@@ -48,13 +48,17 @@ export class KeptFiles extends StoredFiles {
 
   #later(name: string, content: Uint8Array | null): void {
     this.#waiting.set(name, content)
-    if (!this.#writing) void this.#write()
+    this.#writing ??= this.#write().finally(() => void (this.#writing = null))
+  }
+
+  /** When all that was written is in the storage. */
+  async settled(): Promise<void> {
+    await this.#writing
   }
 
   async #write(): Promise<void> {
     const folder = this.#folder
     if (folder === null) return
-    this.#writing = true
     // The engine opens a file, writes and closes it in one go. When it is done with its frame, the last state is what counts.
     await Promise.resolve()
     for (const [name, content] of this.#waiting) {
@@ -63,15 +67,17 @@ export class KeptFiles extends StoredFiles {
         if (content === null) await folder.removeEntry(encode(name))
         else {
           const handle = await (await folder.getFileHandle(encode(name), { create: true })).createSyncAccessHandle()
-          handle.truncate(0)
-          handle.write(content, { at: 0 })
-          handle.flush()
-          handle.close()
+          try {
+            handle.truncate(0)
+            handle.write(content, { at: 0 })
+            handle.flush()
+          } finally {
+            handle.close() // Or nobody could write this file again.
+          }
         }
       } catch (error) {
         console.warn(`${name} is not kept.`, error)
       }
     }
-    this.#writing = false
   }
 }

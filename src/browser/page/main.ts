@@ -58,7 +58,10 @@ async function add(what: string, more: () => Promise<GameFile[]>): Promise<void>
 
 async function addFolders(handles: FileSystemDirectoryHandle[]): Promise<void> {
   await add('Reading the folder …', async () => (await Promise.all(handles.map(handle => filesOfHandle(handle)))).flat())
-  folders = [...folders.filter(({ name }) => !handles.some(handle => handle.name === name)), ...handles]
+  // What was chosen by mistake would be read again at each visit.
+  const { zeroHour, generals } = findGames(files)
+  const used = new Set([...(zeroHour ?? []), ...(generals ?? [])].map(({ source }) => source))
+  folders = [...folders.filter(({ name }) => !handles.some(handle => handle.name === name)), ...handles].filter(({ name }) => files.some(({ path, source }) => path.startsWith(`${name}/`) && used.has(source)))
   await rememberFolders(folders).catch(console.warn)
 }
 
