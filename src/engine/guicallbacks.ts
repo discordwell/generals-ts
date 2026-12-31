@@ -38,10 +38,6 @@ export function IMECandidateMainDraw(window: GameWindow | null, instData: WinIns
 
 export function IMECandidateTextAreaDraw(window: GameWindow | null, instData: WinInstanceData | null): void { return untranslated('IMECandidateTextAreaDraw') }
 
-export function GeneralsExpPointsSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GeneralsExpPointsSystem') }
-
-export function GeneralsExpPointsInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GeneralsExpPointsInput') }
-
 export function ShowDisconnectWindow(): void { return untranslated('ShowDisconnectWindow') }
 
 export function HideDisconnectWindow(): void { return untranslated('HideDisconnectWindow') }

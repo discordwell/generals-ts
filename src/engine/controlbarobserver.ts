@@ -135,8 +135,8 @@ export class ControlBar_Observer {
           if (p.isPlayerObserver()) continue
           const staticText = showPlayer(p)
 
-          // A fault of the C++: with an observer or an empty slot before it, the team is that of another slot.
-          const slot = G.TheGameInfo!.getConstSlot(currentButton)!
+          // As in the reference. The C++ takes slot currentButton: with an observer or an empty slot before it, the team is that of another player.
+          const slot = G.TheGameInfo!.getConstSlot(i)!
           showText(staticText, p)
           let teamStr = format('Team:%d', slot.getTeamNumber() + 1)
           if (slot.isAI() && slot.getTeamNumber() === -1) teamStr = 'Team:AI'
