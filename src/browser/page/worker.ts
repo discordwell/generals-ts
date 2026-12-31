@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import { Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, Missing, PostMessage, RTS, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk,
-  ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry } from '../../engine/all.ts'
+  ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, setStringInRegistry, setUnsignedIntInRegistry } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { installDirect3D } from '../d3d8.ts'
 import { startDesktop } from '../desktop.ts'
@@ -105,11 +105,13 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     playGenerals()
     mountFolder('', filesFolder(generals))
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', languageOf(generals, '.big'))
+    setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Version', (1 << 16) | 8)
   } else {
     mountFolder('', filesFolder(zeroHour))
     mountFolder('C:\\Generals\\', filesFolder(generals))
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
     setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big'))
+    setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)
   }
   await startGDI(isGenerals ? generals : zeroHour)
 
