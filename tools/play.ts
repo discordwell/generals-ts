@@ -192,8 +192,9 @@ export async function openGame(games: string, { browser = 'chromium', isUnlimite
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
     await page.goto(address)
     await page.locator('#folder').setInputFiles(resolve(games))
-    await page.locator('#play:enabled').waitFor({ timeout: 120_000 })
-    if (isByHand) await page.locator('#play').click()
+    const play = page.locator(more.isGenerals ? '#first' : '#play')
+    await play.and(page.locator(':enabled')).waitFor({ timeout: 120_000 })
+    if (isByHand) await play.click()
     else await page.evaluate(more => (window as unknown as { play(more: Partial<Start>): void }).play(JSON.parse(more) as Partial<Start>), JSON.stringify(start))
   }
   const worker = await begun

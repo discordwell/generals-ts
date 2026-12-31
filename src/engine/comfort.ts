@@ -22,8 +22,8 @@
 // Nothing of it is on until somebody switches it on: the page does (src/browser/page/settings.ts), and the comparisons with the original do not. All of it belongs to the client.
 
 import {
-  G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType, LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR,
-  PI, WorldHeightMap_NORMAL_DRAW_WIDTH, gm_cos, gm_sin, gm_tan,
+  G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType,
+  LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, gm_cos, gm_sin, gm_tan,
 } from './all.ts'
 
 const fround = Math.fround
@@ -96,12 +96,31 @@ function pause(): void {
   G.TheInGameUI!.message(isPaused ? 'Pause' : 'The game goes on')
 }
 
+/** The button of the menu in front that leads back. */
+function wayBack(first: GameWindow | null): GameWindow | null {
+  for (let window = first; window; window = window.winGetNext()) {
+    if (window.winIsHidden() || !window.winGetEnabled()) continue
+    if (/:Button\w*(Back|Cancel|No)$/.test(window.winGetInstanceData()!.m_decoratedNameString)) return window
+    const inside = wayBack(window.winGetChild())
+    if (inside) return inside
+  }
+  return null
+}
+
+/** Between games. Many of the menus wait for Escape in the original too, but have not got the keyboard. */
+function leaveMenu(): boolean {
+  if (!G.TheShell!.isShellActive() || G.TheDisplay!.isMoviePlaying()) return false
+  const button = wayBack(G.TheWindowManager!.winGetWindowList())
+  if (button) G.TheWindowManager!.winSendSystemMsg(button.winGetOwner(), GadgetGameMessage.GBM_SELECTED, button, 0)
+  return button !== null
+}
+
 /** So many frames at 30 a second does an eighth of a circle take. */
 const TURN_FRAMES = 12
 
 /**
  * Keys that the original does not have: control and I the next worker without work, control and + or - the speed of the game, shift and P a pause, control and 4 or 6 of the number pad, or control, shift and an arrow,
- * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first.
+ * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first. Escape leaves every menu.
  */
 export class ComfortTranslator extends GameMessageTranslator {
   /** What is left of the turn. */
@@ -115,6 +134,7 @@ export class ComfortTranslator extends GameMessageTranslator {
 
   override translateGameMessage(msg: GameMessage): GameMessageDisposition {
     const logic = G.TheGameLogic!
+    if (Comfort.m_moreKeys && msg.getType() === GameMessage_Type.MSG_RAW_KEY_UP && (msg.getArgument(0).integer & 0xff) === KeyDefType.KEY_ESC && leaveMenu()) return GameMessageDisposition.DESTROY_MESSAGE
     if (!Comfort.m_moreKeys || msg.getType() !== GameMessage_Type.MSG_RAW_KEY_DOWN || !logic.isInGame() || logic.isInShellGame() || G.TheGameClient!.getFrame() < 1) return GameMessageDisposition.KEEP_MESSAGE
     const state = msg.getArgument(1).integer
     const act = state & KEY_STATE_ALT ? null : this.actOf(msg.getArgument(0).integer & 0xff, (state & KEY_STATE_CONTROL) !== 0, (state & KEY_STATE_SHIFT) !== 0)
