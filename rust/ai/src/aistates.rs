@@ -379,6 +379,12 @@ impl AIUpdateInterface {
         let (path, set) = (w.add(Path::default(), me), w.add(LocomotorSet::default(), me));
         let isRider = Object::isKindOf(w, me, KindOfType::KINDOF_PORTABLE_STRUCTURE) && Object::isKindOf(w, me, KindOfType::KINDOF_CAN_ATTACK);
         w[attack].m_canApproach = !Object::isKindOf(w, me, KindOfType::KINDOF_IMMOBILE) && !isRider;
+        let turrets = &data::<AIUpdateModuleData>(w, this).m_turretData;
+        let turret = |(i, data): (usize, &Option<Box<TurretAIData>>)| data.as_ref().map(|data| TurretAI::new(WhichTurretType(i as i32), data));
+        for (i, turret) in turrets.iter().enumerate().map(turret).enumerate() {
+            let turret = turret.map(|turret| w.add(turret, me));
+            w[this].m_turretAI[i] = turret
+        }
         let ai = &mut w[this];
         ai.m_stateMachine.m_defaultStateID = AIStateType::AI_IDLE.0 as u32;
         (ai.m_attackState, ai.m_states, ai.m_path, ai.m_locomotorSet, ai.m_canTurnInPlace) = (Some(attack), Some(states), Some(path), Some(set), true)

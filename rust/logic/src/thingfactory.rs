@@ -79,12 +79,9 @@ fn initObject(w: &mut Now, me: Obj) {
         Object_updateUpgradeModules(w, me, level)
     }
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change.
-    if canPossiblyHaveAnyWeapon(Object::getTemplate(w, me)) {
+    if Object::getTemplate(w, me).canPossiblyHaveAnyWeapon() {
         Object_updateWeaponSet(w, me)
     }
-}
-fn canPossiblyHaveAnyWeapon(template: &ThingTemplate) -> bool {
-    template.m_weaponTemplateSets.iter().any(|set| set.hasAnyWeapons())
 }
 
 /// Its modules that have turns, and when in a frame
@@ -99,6 +96,11 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, m_team: Option<Idx<Tea
     let m_template = factory.getFinalOverride(template);
     let template = &factory[m_template];
     let me = w.begin(Object { m_team, m_status, base: Thing { m_template, ..Default::default() }, ..Default::default() });
+    let object = &mut w[me];
+    object.m_geometryInfo = template.m_geometryInfo.clone();
+    object.m_visionRange = template.m_visionRange;
+    // Backwards compatible, and perfectly logical default to assign
+    object.m_shroudClearingRange = if template.m_shroudClearingRange == -1.0 { template.m_visionRange } else { template.m_shroudClearingRange };
     let more = w.add(ObjectMore::default(), me);
     w[me].m_more = Some(more);
 
@@ -117,7 +119,7 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, m_team: Option<Idx<Tea
     if template.m_kindof.testForNone(KindOfMaskType::bit(KindOfType::KINDOF_SHRUBBERY.0)) {
         w[more].m_defectionHelper = Some(addHelper(w, me, classes::OBJECT_DEFECTION_HELPER))
     }
-    if canPossiblyHaveAnyWeapon(template) {
+    if template.canPossiblyHaveAnyWeapon() {
         // we only need a firingtracker and wshelper if we can possibly have a weapon.
         w[more].m_wsHelper = Some(addHelper(w, me, classes::OBJECT_WEAPON_STATUS_HELPER));
         w[more].m_firingTracker = Some(addHelper(w, me, classes::FIRING_TRACKER));

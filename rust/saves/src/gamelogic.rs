@@ -139,7 +139,7 @@ fn whose(w: &mut World, object: Obj, error: Error) -> Error {
 pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     let kept = w.the::<Kept>();
     let mut names = Names::new(rules);
-    (names.unknown, names.upgrades) = (kept.unknown.clone(), kept.upgrades.clone());
+    names.unknown = kept.unknown.clone();
     names.isLargeBattle = kept.game.isLargeBattle();
     w.the::<GameLogic>().objects.iter().for_each(|object| names.addObject(*object, ObjectID(w.number(*object) as i32)));
     w.all::<Team>().for_each(|team| names.addTeam(team, w[team].m_id));

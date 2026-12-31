@@ -8,6 +8,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+page = { path = "../page" }
+files = { path = "../files" }
 bitflags = { path = "../bitflags" }
 enums = { path = "../enums" }
 logic = { path = "../logic" }

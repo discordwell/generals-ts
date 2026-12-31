@@ -47,14 +47,12 @@ pub struct Names {
     pub rules: Arc<Rules>,
     objects: (BTreeMap<u32, u32>, BTreeMap<u32, u32>),
     teams: (BTreeMap<u32, u32>, BTreeMap<u32, u32>),
-    /// By the bits of an UpgradeMaskType, in the order of TheUpgradeCenter's list
-    pub upgrades: Vec<(u32, AsciiString)>,
     pub unknown: Unknown,
     pub isLargeBattle: bool,
 }
 impl Names {
     pub fn new(rules: Arc<Rules>) -> Self {
-        Names { rules, objects: Default::default(), teams: Default::default(), upgrades: Vec::new(), unknown: Unknown::default(), isLargeBattle: false }
+        Names { rules, objects: Default::default(), teams: Default::default(), unknown: Unknown::default(), isLargeBattle: false }
     }
     pub fn addObject(&mut self, object: Obj, id: ObjectID) {
         self.objects.0.insert(object.bits(), id.0 as u32);
@@ -77,6 +75,9 @@ impl Names {
             Pointed::ThingTemplate => rules.TheThingFactory[Ref::new(i)].m_nameString.clone(),
             Pointed::WeaponTemplate => rules.TheWeaponStore[Ref::new(i)].m_name.clone(),
             Pointed::LocomotorTemplate => rules.TheLocomotorStore[Ref::new(i)].m_name.clone(),
+            Pointed::UpgradeTemplate => rules.TheUpgradeCenter[Ref::new(i)].m_name.clone(),
+            Pointed::ParticleSystemTemplate => rules.TheParticleSystemManager[Ref::new(i)].m_name.clone(),
+            Pointed::CommandButton => rules.TheCommandButtons[Ref::new(i)].m_name.clone(),
             _ => return Err(Error("XFER_POINTER")),
         })
     }
@@ -89,6 +90,9 @@ impl Names {
             Pointed::ThingTemplate => at(&self.rules.TheThingFactory, key),
             Pointed::WeaponTemplate => at(&self.rules.TheWeaponStore, key),
             Pointed::LocomotorTemplate => at(&self.rules.TheLocomotorStore, key),
+            Pointed::UpgradeTemplate => at(&self.rules.TheUpgradeCenter, key),
+            Pointed::ParticleSystemTemplate => at(&self.rules.TheParticleSystemManager, key),
+            Pointed::CommandButton => at(&self.rules.TheCommandButtons, key),
             _ => {
                 let known = self.unknown.0.iter().position(|it| *it == name);
                 let place = known.unwrap_or_else(|| {
@@ -146,6 +150,8 @@ impl Xfer for Linked<'_> {
     }
     fn xferPointer(&mut self, to: Pointed, at: &mut Option<u32>) -> Result<()> {
         let isLoading = self.getXferMode() == XferMode::XFER_LOAD;
+        // What a place of a new list has before it is read is nobody.
+        *at = at.filter(|_| !isLoading);
         if let Pointed::Object | Pointed::Team = to {
             let table = if to == Pointed::Object { &self.names.objects } else { &self.names.teams };
             // INVALID_ID and TEAM_ID_INVALID are 0.
@@ -165,21 +171,23 @@ impl Xfer for Linked<'_> {
     }
     fn xferUpgradeMask(&mut self, bits: &mut u128) -> Result<()> {
         xfer::xferVersion(&mut *self.xfer, 1)?;
-        let has = |bits: u128, bit: u32| bits >> bit & 1 != 0;
-        let mut count = self.names.upgrades.iter().filter(|(bit, _)| has(*bits, *bit)).count() as u16;
+        // TheUpgradeCenter's list has the last one first.
+        let all: Vec<(u128, &AsciiString)> = self.names.rules.TheUpgradeCenter.iter().map(|(_, it)| (it.m_upgradeMask.0, &it.m_name)).collect();
+        let has = |bits: u128, mask: u128| mask != 0 && bits & mask == mask;
+        let mut count = all.iter().filter(|(mask, _)| has(*bits, *mask)).count() as u16;
         count.xfer(&mut *self.xfer)?;
-        if self.getXferMode() == XferMode::XFER_LOAD {
+        if self.xfer.getXferMode() == XferMode::XFER_LOAD {
             *bits = 0;
             for _ in 0..count {
                 let mut name = AsciiString::default();
                 self.xfer.xferAsciiString(&mut name)?;
-                let (bit, _) = self.names.upgrades.iter().find(|(_, it)| *it == name).ok_or(Error("XFER_UNKNOWN_STRING"))?;
-                *bits |= 1 << bit
+                let (mask, _) = all.iter().find(|(_, it)| **it == name).ok_or(Error("XFER_UNKNOWN_STRING"))?;
+                *bits |= mask
             }
             return Ok(());
         }
-        for (_, name) in self.names.upgrades.iter().filter(|(bit, _)| has(*bits, *bit)) {
-            self.xfer.xferAsciiString(&mut name.clone())?
+        for (_, name) in all.iter().rev().filter(|(mask, _)| has(*bits, *mask)) {
+            self.xfer.xferAsciiString(&mut (*name).clone())?
         }
         Ok(())
     }

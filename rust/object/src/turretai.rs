@@ -83,3 +83,16 @@ impl AIUpdateInterface {
         true
     }
 }
+impl TurretAI {
+    /// A turret MUST specify controlled weapon slots: the reader of the files has seen to it.
+    pub fn new(m_whichTurret: WhichTurretType, data: &TurretAIData) -> Self {
+        TurretAI {
+            m_whichTurret,
+            m_enabled: !data.m_initiallyDisabled,
+            m_firesWhileTurning: data.m_firesWhileTurning,
+            m_angle: data.m_naturalTurretAngle,
+            m_pitch: data.m_naturalTurretPitch,
+            ..Default::default()
+        }
+    }
+}
