@@ -97,29 +97,29 @@ export abstract class UpdateModule extends BehaviorModule implements UpdateModul
   /** Modules should only wake themselves up. */
   setWakeFrame(obj: Object | null, wakeDelay: UpdateSleepTime): void {
     const now = G.TheGameLogic!.getFrame()
-    G.TheGameLogic!.friend_awakenUpdateModule(obj, this, (now + wakeDelay) >>> 0)
+    G.TheGameLogic!.friend_awakenUpdateModule(obj!, this, (now + wakeDelay) >>> 0)
   }
 
-  override crc(xfer: Xfer): void {
+  override crc(xfer: Xfer | null): void {
     super.crc(xfer)
   }
 
-  override xfer(xfer: Xfer): void {
+  override xfer(xfer: Xfer | null): void {
     const currentVersion = 1
     const version = ref<number>(currentVersion)
-    xfer.xferVersion(version, currentVersion)
+    xfer!.xferVersion(version, currentVersion)
 
     super.xfer(xfer)
 
-    xfer.xferUnsignedInt(refTo(this, 'm_nextCallFrameAndPhase'))
+    xfer!.xferUnsignedInt(refTo(this, 'm_nextCallFrameAndPhase'))
 
-    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+    if (xfer!.getXferMode() === XferMode.XFER_LOAD) {
       // ensure the phase matches.
       this.m_nextCallFrameAndPhase = ((this.m_nextCallFrameAndPhase & ~3) | this.getUpdatePhase()) >>> 0
     }
 
     // m_indexInLogic is not saved -- it's restored by GameLogic when it has loaded.
-    if (xfer.getXferMode() === XferMode.XFER_LOAD) this.m_indexInLogic = -1
+    if (xfer!.getXferMode() === XferMode.XFER_LOAD) this.m_indexInLogic = -1
   }
 
   override loadPostProcess(): void {
