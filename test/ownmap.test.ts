@@ -24,6 +24,19 @@ test('a map from another player stays in its own folder', async () => {
   await assert.rejects(unpackMap(files, `${MAPS}hill\\hill.map`, await archive('other.map')))
 })
 
+test('a map that this player has under the same name is only covered until the page goes', async () => {
+  const files = new KeptFiles()
+  for (const name of ['hill.map', 'map.ini']) files.set(`${MAPS}hill\\${name}`, bytes('mine'))
+  await files.settled()
+  const written: string[] = []
+  files.onLost = name => void written.push(name)
+  await unpackMap(files, `${MAPS}hill\\hill.map`, await archive('hill.map'))
+  await files.settled()
+  assert.deepEqual(files.get(`${MAPS}hill\\hill.map`), bytes('hill.map'))
+  assert.equal(files.has(`${MAPS}hill\\map.ini`), false)
+  assert.deepEqual(written, [])
+})
+
 test('an archive from somebody else is unpacked up to a size and no further', async () => {
   const packed = await writeZip([{ name: 'a.map', content: new Uint8Array(1 << 20), time: new Date() }, { name: 'b.map', content: new Uint8Array(1 << 20), time: new Date() }])
   assert.ok(packed.size < 1 << 14)
