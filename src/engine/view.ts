@@ -94,6 +94,9 @@ export abstract class View extends Snapshot {
   reset(): void {
     // Only fixing the reported bug.  Who knows what side effects resetting the rest could have.
     this.m_zoomLimited = true
+    // Repair: in the original the camera follows in the next game whoever has the number of the one that it followed.
+    this.m_cameraLock = ObjectID.INVALID_ID
+    this.m_cameraLockDrawable = null
   }
   getID(): number { return this.m_id }
   setZoomLimited(limit: boolean): void { this.m_zoomLimited = limit }

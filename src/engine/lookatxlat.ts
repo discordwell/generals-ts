@@ -19,9 +19,9 @@
 // Translated to TypeScript and changed: LookAtXlat.h and LookAtXlat.cpp.
 
 import {
-  Comfort, Coord2D, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
+  Comfort, Coord2D, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D, KEY_STATE_DOWN, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND,
   LookAtTranslator_MAX_VIEW_LOCS as MAX_VIEW_LOCS, LookAtTranslator_SCROLL_NONE, LookAtTranslator_SCROLL_KEY, LookAtTranslator_SCROLL_RMB, LookAtTranslator_SCROLL_SCREENEDGE,
-  Mouse_MouseCursor, ViewLocation, WinUser, format,
+  MouseButtonState, Mouse_MouseCursor, ViewLocation, WinUser, format,
 } from './all.ts'
 
 const fround = Math.fround
@@ -30,6 +30,9 @@ const DIR_UP = 0
 const DIR_DOWN = 1
 const DIR_LEFT = 2
 const DIR_RIGHT = 3
+
+/** In the order of the four above. */
+const ARROWS = [KeyDefType.KEY_UP, KeyDefType.KEY_DOWN, KeyDefType.KEY_LEFT, KeyDefType.KEY_RIGHT]
 
 const SCROLL_AMT = 100
 
@@ -385,8 +388,20 @@ export class LookAtTranslator extends GameMessageTranslator {
     else G.TheInGameUI!.setScrollAmount(offset)
   }
 
+  /**
+   * Repair: a window can use up the message that a key or a button has gone up, as the line for the name of a saved game does. In the original the view goes on turning then, and scrolls to the
+   * end of the map with the next key, whatever that is.
+   */
+  private letGo(): void {
+    const { scrollDir } = LookAtXlatFile
+    for (let i = 0; i < 4; i++) if (scrollDir[i] && !G.TheKeyboard!.getKeyStateBit(ARROWS[i]!, KEY_STATE_DOWN)) scrollDir[i] = false
+    if (this.m_isScrolling && this.m_scrollType === LookAtTranslator_SCROLL_KEY && !scrollDir.includes(true)) this.stopScrolling()
+    if (this.m_isRotating && G.TheMouse!.getMouseStatus().middleState === MouseButtonState.MBS_Up) this.m_isRotating = false
+  }
+
   /** The case MSG_FRAME_TICK of translateGameMessage. */
   frameTick(): void {
+    this.letGo()
     this.scroll()
 
     if (G.TheWritableGlobalData!.m_saveCameraInReplay && (G.TheGameLogic!.isInSinglePlayerGame() || G.TheGameLogic!.isInSkirmishGame())) {

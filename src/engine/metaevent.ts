@@ -232,6 +232,13 @@ export class MetaMap extends SubsystemInterface {
     return GameMessage_Type.MSG_INVALID
   }
 
+  /** Is the key held down that this message belongs to? */
+  isKeyDown(t: GameMessage_Type): boolean {
+    let map = this.m_metaMaps
+    while (map && map.m_meta !== t) map = map.m_next
+    return map !== null && G.TheKeyboard!.getKeyStateBit(map.m_key, KEY_STATE_DOWN)
+  }
+
   getMetaMapRec(t: GameMessage_Type): MetaMapRec {
     for (let map = this.m_metaMaps; map; map = map.m_next) if (map.m_meta === t) return map
 

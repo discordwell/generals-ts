@@ -758,6 +758,12 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     const fpsRatio = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
     //Handle keyboard camera rotations
     const rotateAngle = fround(G.TheWritableGlobalData!.m_keyboardCameraRotateSpeed * fpsRatio)
+    // Repair: in the original the camera goes on when shift is held while the key goes up, or when another window gets to hear of it.
+    const TheMetaMap = G.TheMetaMap!
+    this.m_cameraRotatingLeft &&= TheMetaMap.isKeyDown(GameMessage_Type.MSG_META_BEGIN_CAMERA_ROTATE_LEFT)
+    this.m_cameraRotatingRight &&= TheMetaMap.isKeyDown(GameMessage_Type.MSG_META_BEGIN_CAMERA_ROTATE_RIGHT)
+    this.m_cameraZoomingIn &&= TheMetaMap.isKeyDown(GameMessage_Type.MSG_META_BEGIN_CAMERA_ZOOM_IN)
+    this.m_cameraZoomingOut &&= TheMetaMap.isKeyDown(GameMessage_Type.MSG_META_BEGIN_CAMERA_ZOOM_OUT)
     //Keyboard rotate left
     if (this.m_cameraRotatingLeft && !this.m_cameraRotatingRight) view.setAngle(fround(view.getAngle() - rotateAngle))
     //Keyboard rotate right

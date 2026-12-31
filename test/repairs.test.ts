@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   AIStateMachine, CanAttackResult, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CreditsManager, CreditsMenuInit, CreditsMenuUpdate, type Drawable, G, GAME_SHELL, GAME_SKIRMISH, GadgetGameMessage,
-  GameMessage_Type, KindOfType, OverchargeBehavior, PowerPlantUpgrade, QuitMenuFile, QuitMenuSystem, RandomValue, type State, StateMachine, StateReturnType, type WindowLayout,
+  GameMessage_Type, ICoord2D, InGameUI, KeyDefType, KindOfType, LookAtTranslator, MappableKeyType, MetaMap, MouseButtonState, OverchargeBehavior, PowerPlantUpgrade, QuitMenuFile, QuitMenuSystem, RandomValue, type State,
+  StateMachine, StateReturnType, type WindowLayout,
 } from '../src/engine/all.ts'
 
 /** A part of the engine that does nothing but this. */
@@ -91,4 +92,47 @@ test('the music of the credits waits until the game behind the menu has ended, w
   mode = 0
   for (let i = 0; i < 3; i++) CreditsMenuUpdate(layout, null)
   assert.deepEqual(asked, ['Credits'])
+})
+
+test('a key or a button that goes up while a window has the keyboard and the mouse moves the camera no more', () => {
+  const down = new Set<number>([KeyDefType.KEY_DOWN, KeyDefType.KEY_KP4])
+  const mouse = { middleState: MouseButtonState.MBS_Down as MouseButtonState }
+  let scrolled = 0
+  let angle = 0
+  const TheMetaMap = new MetaMap()
+  TheMetaMap.getMetaMapRec(GameMessage_Type.MSG_META_BEGIN_CAMERA_ROTATE_LEFT).m_key = MappableKeyType.MK_KP4
+  Object.assign(G, {
+    TheMetaMap, TheShell: null, TheStatsCollector: null, TheGameLogic: quiet({ getFrame: () => 1 }), TheGameClient: quiet({ getFrame: () => 1 }),
+    TheDisplay: { getWidth: () => 800, getHeight: () => 600 },
+    TheKeyboard: { getKeyStateBit: (key: number) => down.has(key) },
+    TheMouse: quiet({ getMouseStatus: () => mouse }),
+    TheFramePacer: { getBaseOverUpdateFpsRatio: () => 1 },
+    TheWritableGlobalData: { m_horizontalScrollSpeedFactor: 1, m_verticalScrollSpeedFactor: 1, m_keyboardScrollFactor: 1, m_keyboardCameraRotateSpeed: 1 },
+    TheInGameUI: quiet({ getInputEnabled: () => true, isScrolling: () => true }),
+    TheTacticalView: quiet({ scrollBy: () => void scrolled++, getAngle: () => angle, setAngle: (to: number) => void (angle = to) }),
+  })
+  const translator = new LookAtTranslator()
+  const tell = (type: GameMessage_Type, integer = 0, x = 0): void => void translator.translateGameMessage({ getType: () => type, getArgument: () => ({ integer, pixel: new ICoord2D(x, 300) }) } as never)
+  const ui = Object.assign(Object.create(InGameUI.prototype) as InGameUI, { m_cameraRotatingLeft: true })
+  tell(GameMessage_Type.MSG_RAW_KEY_DOWN, KeyDefType.KEY_DOWN)
+  tell(GameMessage_Type.MSG_RAW_MOUSE_MIDDLE_BUTTON_DOWN, 0, 400)
+  tell(GameMessage_Type.MSG_FRAME_TICK)
+  tell(GameMessage_Type.MSG_RAW_MOUSE_POSITION, 0, 410)
+  assert.equal(scrolled, 1)
+  assert.notEqual(angle, 0)
+  angle = 0
+  ui.moveCameraByKeys()
+  assert.notEqual(angle, 0)
+
+  down.clear()
+  mouse.middleState = MouseButtonState.MBS_Up
+  angle = 0
+  for (let i = 0; i < 2; i++) {
+    tell(GameMessage_Type.MSG_FRAME_TICK)
+    tell(GameMessage_Type.MSG_RAW_KEY_DOWN, KeyDefType.KEY_Q)
+    tell(GameMessage_Type.MSG_RAW_MOUSE_POSITION, 0, 420)
+    ui.moveCameraByKeys()
+  }
+  assert.equal(scrolled, 1)
+  assert.equal(angle, 0)
 })
