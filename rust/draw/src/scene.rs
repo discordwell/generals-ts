@@ -7,7 +7,7 @@ use crate::frame::{Frames, Group, Instance};
 use crate::gl;
 use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, Stage, Vertex, Words};
-use crate::pose::{Pose, Vector, dot};
+use crate::pose::{Pose, Vector, add, dot, rotate};
 use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, FROM_SUN, LIGHTS, Picture, Program, SETS, SHADED, Traits, VEILED};
 use crate::shadow::{self, Rim, ShadowMap, Shadows, SunView};
 use crate::store::{Skin, SkinHead, Table, round_up};
@@ -76,11 +76,45 @@ struct Run {
 }
 
 /// Something that has to be drawn after what stands behind it.
+#[derive(Clone, Copy)]
 struct Item {
+    /// Middle and radius of what it covers of the picture, whose sides are at -1 and 1; then how far it is from the camera
+    place: [f32; 3],
     depth: f32,
     turn: u32,
     is_veiled: bool,
+    /// How many others have to be there before: `layers`
+    layer: u32,
     instance: Instance,
+}
+
+/// Rows and columns of the board on which `layers` notes what covers which part of the picture
+const BOARD: [usize; 2] = [192, 128];
+
+/// Things that one sees through, from the back to the front, get the number of a layer: all of one layer can be drawn in any order, since they lie beside each other or are of one kind and in the right order.
+/// So a thousand lamps on a thousand vehicles take a few calls and not a thousand.
+fn layers(items: &mut [Item], board: &mut Vec<(u32, u32)>) {
+    board.clear();
+    board.resize(BOARD[0] * BOARD[1], (0, u32::MAX));
+    for item in items {
+        let kind = item.turn << 1 | item.is_veiled as u32;
+        let [x, y, radius] = item.place;
+        let span = |middle: f32, cells: usize| {
+            let cell = |at: f32| (((at + 1.0) * 0.5 * cells as f32) as i32).clamp(0, cells as i32 - 1) as usize;
+            cell(middle - radius)..cell(middle + radius) + 1
+        };
+        let (columns, rows) = (span(x, BOARD[0]), span(y, BOARD[1]));
+        let mut layer = 0;
+        for row in rows.clone() {
+            for &(below, of) in &board[row * BOARD[0] + columns.start..row * BOARD[0] + columns.end] {
+                layer = layer.max(if of == kind || of == u32::MAX { below } else { below + 1 });
+            }
+        }
+        for row in rows {
+            board[row * BOARD[0] + columns.start..row * BOARD[0] + columns.end].fill((layer, kind));
+        }
+        item.layer = layer;
+    }
 }
 
 /// What WebGL is set to. Only what differs is said again.
@@ -125,6 +159,7 @@ pub struct Scene {
     instances: Vec<Instance>,
     runs: Vec<[Run; 2]>,
     items: Vec<Item>,
+    board: Vec<(u32, u32)>,
     casters: Vec<Run>,
     pub visible: usize,
 }
@@ -173,6 +208,7 @@ impl Scene {
             instances: Vec::new(),
             runs: Vec::new(),
             items: Vec::new(),
+            board: Vec::new(),
             casters: Vec::new(),
             visible: 0,
         }
@@ -387,7 +423,7 @@ impl Scene {
         self.runs = runs;
         let mut first = self.visible;
         let items = std::mem::take(&mut self.items);
-        for same in items.chunk_by(|a, b| a.turn == b.turn && a.is_veiled == b.is_veiled) {
+        for same in items.chunk_by(|a, b| (a.layer, a.turn, a.is_veiled) == (b.layer, b.turn, b.is_veiled)) {
             let Turn { look, model, batch } = self.turns[same[0].turn as usize];
             self.draw_run(&mut state, view, &look, model, batch, same[0].is_veiled, Run { first: first as u32, count: same.len() as u32 });
             first += same.len();
@@ -408,7 +444,10 @@ impl Scene {
         self.instances.clear();
         self.runs.clear();
         self.items.clear();
-        let forward = view.camera[3];
+        let models = &self.models;
+        // How much larger something is in the picture than its size over its distance
+        let wide =
+            view.camera[0..2].iter().map(|row| dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt()).fold(0.0, |a, b| if b > a { b } else { a });
         for &Group { model, first, veiled, end } in &self.frames.groups {
             let sorted: Vec<u32> =
                 (0..self.turns.len()).filter(|&at| self.turns[at].model == model && self.turns[at].look.stage == Stage::Sorted).map(|at| at as u32).collect();
@@ -421,8 +460,20 @@ impl Scene {
                     }
                     let instance = self.frames.instances[at];
                     self.instances.push(instance);
-                    let depth = forward[0] * sphere[0] + forward[1] * sphere[1] + forward[2] * sphere[2];
-                    self.items.extend(sorted.iter().map(|&turn| Item { depth, turn, is_veiled, instance }));
+                    let unit = self.frames.unit(at);
+                    for &turn in &sorted {
+                        let Batch { meshes, ball, .. } = models[model].batches[self.turns[turn as usize].batch];
+                        if meshes != 0 && unit.hidden & meshes == meshes {
+                            continue;
+                        }
+                        let middle = add(
+                            [sphere[0], sphere[1], sphere[2]],
+                            rotate(unit.turn.map(|k| k as f32 / 32767.0), [ball[0], ball[1], ball[2]].map(|k| k * unit.scale)),
+                        );
+                        let [x, y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
+                        let radius = ball[3] * unit.scale * wide / depth;
+                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, is_veiled, layer: 0, instance });
+                    }
                 }
                 Run { first: first as u32, count: (self.instances.len() - first) as u32 }
             });
@@ -430,6 +481,8 @@ impl Scene {
         }
         self.visible = self.instances.len();
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
+        layers(&mut self.items, &mut self.board);
+        self.items.sort_by_key(|item| (item.layer, item.turn, item.is_veiled));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 
         self.casters.clear();

@@ -76,7 +76,7 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
 }
 
 /** The whole file, or the part of it that the request asks for. */
-function sendFile(file: string, request: IncomingMessage, response: ServerResponse): void {
+export function sendFile(file: string, request: IncomingMessage, response: ServerResponse): void {
   const { size } = statSync(file)
   const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range ?? '')
   const start = range ? Number(range[1]) : 0

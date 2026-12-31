@@ -1,12 +1,12 @@
-//! What the page calls. It puts what it hands over into a block that `room` gives, and then says what it is.
+//! The crate `draw` alone in a page, for whoever tries it, measures it or compares its pictures (tools/draw): the functions that src/rust/drawing.ts calls. The page puts what it hands over into a block that `room` gives, and then says what it is.
 
 use std::cell::RefCell;
 
-use crate::format::{Plain, rows};
-use crate::pose::Pose;
-use crate::scene::{Scene, View, Weather};
-use crate::shadow::Shadows;
-use crate::store::SkinHead;
+use draw::format::{Plain, rows};
+use draw::pose::Pose;
+use draw::scene::{Scene, View, Weather};
+use draw::shadow::Shadows;
+use draw::store::SkinHead;
 
 struct Page {
     scene: Scene,
@@ -14,19 +14,6 @@ struct Page {
 }
 
 thread_local! { static PAGE: RefCell<Page> = RefCell::new(Page { scene: Scene::new(), block: Vec::new() }); }
-
-#[cfg(target_arch = "wasm32")]
-unsafe extern "C" {
-    fn __wasm_call_ctors();
-}
-
-/// The page calls it once, before all else. Without it the linker would put it into each of the functions below.
-#[cfg(target_arch = "wasm32")]
-#[unsafe(no_mangle)]
-pub extern "C" fn _initialize() {
-    // SAFETY: the linker makes this function, and nobody else calls it.
-    unsafe { __wasm_call_ctors() }
-}
 
 /// Room for so many words, until the next call of `room`.
 #[unsafe(no_mangle)]

@@ -4,30 +4,39 @@
 //        ten kinds of units drawn by the TypeScript engine and by the crate: NAME-engine.png, NAME-crate.png and NAME-difference.png, and how much they differ
 //        --ground            also the ground below them
 //        --shadows map       and their shadows: none, map or volumes
+//   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
+//        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with both ways of them. Pictures of it in --out
+//        --pictures 120      so many for each line of the table; --shadows map only this way of them
+//        --idle-card         a card that draws nothing and counts: what our own code costs
+//        --serve             only serves the page, for whoever wants to see it. Its last line says what the address may ask for
 //
-// FOLDER holds Zero Hour and Generals, wherever they lie in it. Before it: rust/x wasm draw
+// FOLDER holds Zero Hour and Generals, wherever they lie in it. Before it: FAST=1 rust/x wasm drawpage
 
 import { build } from 'esbuild'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, type Page } from 'playwright'
 import { writePng } from '../../judge/png.ts'
 import { findGames } from '../../src/browser/page/folders.ts'
-import { serve } from '../page.ts'
+import { SHADOWS } from '../../src/rust/drawing.ts'
+import { sendFile, serve } from '../page.ts'
 import type { Compared, CompareOrder } from './compare.ts'
+import type { Measured, Scene } from './field-draw.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { ground: { type: 'boolean', default: false }, shadows: { type: 'string', default: 'none' }, map: { type: 'string' }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
-if (!folder || !values.map) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME')
-const [width, height] = values.size.split('x').map(Number) as [number, number]
+if (!folder || (command === 'compare' && !values.map)) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME | field FOLDER')
+const [width, height] = (values.size ?? (command === 'field' ? '1440x900' : '1024x768')).split('x').map(Number) as [number, number]
 mkdirSync(values.out, { recursive: true })
 
 async function bundle(name: string): Promise<string> {
@@ -49,12 +58,12 @@ async function open(): Promise<{ page: Page; games: { zeroHour: object[]; genera
   return { page, games: { zeroHour, generals }, close: async () => { await browser.close(); server.close() } }
 }
 
-const wasm = readFileSync(join(root, 'build/rust/draw.wasm')).toString('base64')
+const wasm = readFileSync(join(root, 'build/rust/drawpage.wasm'))
 
 async function compare(): Promise<void> {
   const { page, games, close } = await open()
   const order: Omit<CompareOrder, 'wasm'> = {
-    ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: values.shadows as CompareOrder['shadows'],
+    ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: (values.shadows ?? 'none') as CompareOrder['shadows'],
     shots: [{ rounds: 40, distance: 260, pitch: 38, angle: 0 }, { rounds: 5, distance: 130, pitch: 30, angle: 60 }, { rounds: 5, distance: 420, pitch: 60, angle: 200 }],
   }
   const answers = await page.evaluate(async ({ code, order, wasm }) => {
@@ -71,7 +80,7 @@ async function compare(): Promise<void> {
       return btoa(all)
     }
     return compared.map(({ engine, crate, ...more }) => ({ ...more, engine: text(engine), crate: text(crate) }))
-  }, { code: await bundle('compare.ts'), order, wasm })
+  }, { code: await bundle('compare.ts'), order, wasm: wasm.toString('base64') })
   answers.forEach(({ units, ...pictures }, number) => {
     const [engine, crate] = [pictures.engine, pictures.crate].map(text => Buffer.from(text, 'base64')) as [Buffer, Buffer]
     const at = (bytes: Buffer, i: number, k: number): number => bytes[4 * ((height - 1 - Math.floor(i / width)) * width + (i % width)) + k]!
@@ -101,5 +110,56 @@ async function compare(): Promise<void> {
   await close()
 }
 
+/** The page of the field with the games below games/. */
+async function serveField(): Promise<{ address: string; close: () => void }> {
+  const files = readdirSync(folder!, { recursive: true, encoding: 'utf8' }).flatMap(name => {
+    const stats = statSync(join(folder!, name), { throwIfNoEntry: false })
+    return stats?.isFile() ? [{ path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs }] : []
+  })
+  const names = new Set(files.map(file => file.path))
+  const made: Record<string, string | Uint8Array> = { 'index.html': '<!doctype html><title>A field</title><style>body{margin:0;background:#222;color:#ddd;font:14px sans-serif}p{margin:8px}</style><script type="module" src="field-page.js"></script>', 'draw.wasm': wasm, 'games/index.json': JSON.stringify(files) }
+  for (const name of ['field-page', 'field-models', 'field-draw']) made[`${name}.js`] = await bundle(`${name}.ts`)
+  const server = createServer((request, response) => {
+    const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1) || 'index.html'
+    const type = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' }[path.split('.').at(-1)!]
+    if (made[path] !== undefined) response.writeHead(200, { 'content-type': type! }).end(made[path])
+    else if (path.startsWith('games/') && names.has(path.slice(6))) sendFile(join(folder!, path.slice(6)), request, response)
+    else response.writeHead(404).end()
+  })
+  await new Promise<void>(resolve => server.listen(values.serve ? 8001 : 0, '127.0.0.1', resolve))
+  return { address: `http://localhost:${(server.address() as AddressInfo).port}/`, close: () => server.close() }
+}
+
+declare const measure: (scene: Scene) => Promise<Measured>
+declare const renderer: string | undefined
+declare const failure: string | undefined
+
+async function field(): Promise<void> {
+  const { address, close } = await serveField()
+  if (values.serve) return console.log(address)
+  const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-swiftshader'] })
+  const page = await browser.newPage({ viewport: { width, height: height + 40 } })
+  page.on('console', message => console.log(message.text()))
+  page.on('pageerror', error => console.log(String(error)))
+  const words = new URLSearchParams({ measure: '', size: `${width}x${height}`, ...(values.map && { map: values.map }), ...(values['idle-card'] && { idle: '' }) })
+  await page.goto(`${address}?${words}`)
+  await page.waitForFunction(() => (typeof renderer !== 'undefined') || (typeof failure !== 'undefined'), null, { timeout: 300_000 })
+  const failed = await page.evaluate(() => (typeof failure === 'undefined' ? null : failure))
+  if (failed) throw new Error(failed)
+  console.log(`${await page.evaluate(() => renderer)}, ${width}x${height}. Milliseconds in the middle / for 95 of 100`)
+  console.log(`${'units'.padStart(6)}  ${'view'.padEnd(5)}${'shadows'.padEnd(9)}${'in it'.padStart(6)}${'take a frame'.padStart(15)}${'say a picture'.padStart(15)}${'until drawn'.padStart(15)}${'KB a frame'.padStart(12)}${values['idle-card'] ? `${'calls'.padStart(7)}${'draws'.padStart(7)}${'triangles'.padStart(11)}${'KB sent'.padStart(9)}` : ''}`)
+  const two = ([middle, most]: [number, number]): string => `${middle.toFixed(2)} / ${most.toFixed(2)}`.padStart(15)
+  for (const units of values.units.split(',').map(Number)) for (const view of ['all', 'near'] as const) for (const shadows of SHADOWS) {
+    if (values.shadows && shadows !== values.shadows) continue
+    const measured = await page.evaluate(scene => measure(scene), { units, view, shadows, pictures: Number(values.pictures) })
+    const { drawn, take, say, card, counts, handed } = measured
+    console.log(`${String(units).padStart(6)}  ${view.padEnd(5)}${shadows.padEnd(9)}${String(drawn).padStart(6)}${two(take)}${two(say)}${values['idle-card'] ? '-'.padStart(15) : two(card)}${handed.toFixed(0).padStart(12)}${counts ? `${String(counts.calls).padStart(7)}${String(counts.draws).padStart(7)}${String(counts.triangles).padStart(11)}${counts.kilobytes.toFixed(0).padStart(9)}` : ''}`)
+    if (!values['idle-card'] && shadows !== 'none') await page.locator('canvas').screenshot({ path: join(values.out, `field-${units}-${view}-${shadows}.png`) })
+  }
+  await browser.close()
+  close()
+}
+
 if (command === 'compare') await compare()
+else if (command === 'field') await field()
 else throw new Error(`What is ${command}?`)

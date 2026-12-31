@@ -13,7 +13,8 @@ const { Clock, Coord3D, G, KindOfType, Version, Win32GameEngine, WinMainFile, mo
 export interface Place {
   zeroHour: GameFile[]
   generals: GameFile[]
-  map: string
+  /** The largest of the game's own if none is said */
+  map?: string | undefined
   width: number
   height: number
 }
@@ -36,9 +37,16 @@ export function start(canvas: OffscreenCanvas, { zeroHour, generals, map, width,
   G.TheGameEngine = engine
   engine.init_int_char(7, ['generals', '-xres', String(width), '-yres', String(height), '-noshellmap', '-quickstart'])
   engine.update()
-  startSkirmish({ map, seed: 1, slots: 'CE,0,2,0,-1:CE,1,3,1,-1', cash: 10000, speed: 30 })
+  startSkirmish({ map: map ?? largestMap(), seed: 1, slots: 'CE,0,2,0,-1:CE,1,3,1,-1', cash: 10000, speed: 30 })
   round()
   while (G.TheGameLogic!.getFrame() < 5) round()
+}
+
+/** The folder of the largest map that came with the game. */
+function largestMap(): string {
+  const maps = [...G.TheMapCache!].filter(([, { m_isOfficial, m_numPlayers }]) => m_isOfficial && m_numPlayers >= 2)
+  const size = ([, { m_extent: { lo, hi } }]: (typeof maps)[number]): number => (hi.x - lo.x) * (hi.y - lo.y)
+  return maps.reduce((a, b) => (size(b) > size(a) ? b : a))[0].split('\\').at(-2)!
 }
 
 export function round(): void {

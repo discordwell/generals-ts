@@ -63,7 +63,7 @@ export class IdleCard {
     const others = new Proxy({}, {
       get: (_target, name, card) => {
         const value = /^[A-Z]/.test(String(name)) ? (last += 16) : () => void this.now.calls++
-        Object.defineProperty(card, name, { value })
+        Object.defineProperty(card, name, { value, writable: true })
         return value
       },
     })
@@ -105,7 +105,7 @@ export class IdleCard {
       this.now.waits++
       return result
     }
-    const pixel = (type: number): number => (type === gl.UNSIGNED_BYTE ? 4 : type === gl.FLOAT ? 16 : 2)
+    const pixel = (type: number): number => (type === gl.UNSIGNED_BYTE ? 4 : type === gl.FLOAT || type === gl.UNSIGNED_INT ? 16 : 2)
 
     Object.assign(gl, {
       getParameter: (name: number) => (name === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : name === gl.MAX_TEXTURE_SIZE ? 8192 : 16),
@@ -158,11 +158,13 @@ export class IdleCard {
         this.now.attributes++
         array.vertices[location] = bound.get(gl.ARRAY_BUFFER) ?? null
       },
+      vertexAttribIPointer: count('attributes'),
       bindTexture: count('textures'),
       bufferData: (target: number, data: number | ArrayBufferView | null, _usage: number, start = 0, length = 0) => fill(target, data, start, length),
       bufferSubData: (target: number, _at: number, data: ArrayBufferView, start = 0, length = 0) => fill(target, data, start, length),
       drawArrays: (mode: number, _first: number, count: number) => draw(mode, count, false),
       drawElements: (mode: number, count: number) => draw(mode, count, true),
+      drawElementsInstanced: (mode: number, count: number, _type: number, _at: number, instances: number) => draw(mode, count * instances, true),
       texSubImage2D: (_target: number, _level: number, _x: number, _y: number, width: number, height: number, _format: number, type: number) => upload(width, height, pixel(type)),
       texSubImage3D: (_target: number, _level: number, _x: number, _y: number, _z: number, width: number, height: number, depth: number, _format: number, type: number) => upload(width, height * depth, pixel(type)),
       compressedTexSubImage2D: (_target: number, _level: number, _x: number, _y: number, width: number, height: number) => upload(width, height, 1),

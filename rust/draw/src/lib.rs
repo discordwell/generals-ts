@@ -6,7 +6,6 @@ pub mod frame;
 pub mod gl;
 pub mod ground;
 pub mod model;
-pub mod page;
 pub mod pose;
 pub mod scene;
 pub mod shader;

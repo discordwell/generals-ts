@@ -97,6 +97,11 @@ impl Frames {
         self.places[self.now].frame
     }
 
+    /// The row that `instances` has at this place
+    pub fn unit(&self, at: usize) -> &Unit {
+        &self.places[self.now].units[self.order[at] as usize]
+    }
+
     pub fn take(&mut self, frame: &Frame, models: &[Model]) {
         let old = self.now;
         let new = (old + 1) % PLACES;

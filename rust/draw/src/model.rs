@@ -101,6 +101,10 @@ pub struct Batch {
     /// In the triangles of all models
     pub first: u32,
     pub count: u32,
+    /// The bits of its meshes in `Unit::hidden`. 0 if one of them has none.
+    pub meshes: u32,
+    /// Around all of it in the pose of rest: middle and radius
+    pub ball: [f32; 4],
 }
 
 /// `W3dMeshHeader3Struct` and more, as the page says it
@@ -256,6 +260,9 @@ struct Part {
 struct Heap {
     look: Look,
     indices: Vec<u32>,
+    /// None if one of its meshes has no bit
+    meshes: Option<u32>,
+    bounds: [Vector; 2],
 }
 
 impl Model {
@@ -289,9 +296,11 @@ impl Model {
             geometry.indices.extend_from_slice(indices);
             (first, indices.len() as u32)
         };
-        for Heap { look, indices } in heaps {
+        for Heap { look, indices, meshes, bounds: [least, most] } in heaps {
             let (first, count) = place(&indices);
-            model.batches.push(Batch { look, first, count });
+            let half: Vector = std::array::from_fn(|k| (most[k] - least[k]) * 0.5);
+            let ball = [least[0] + half[0], least[1] + half[1], least[2] + half[2], dot(half, half).sqrt()];
+            model.batches.push(Batch { look, first, count, meshes: meshes.unwrap_or(0), ball });
         }
         model.shadow = place(&casting);
         model.walls.1 = geometry.rims.1.len() as u32 - model.walls.0;
@@ -358,6 +367,7 @@ impl Model {
             let part_of = from.words(triangles as usize)?;
             // Materials do not know the gradient, which is the shader's. Meshes whose shaders differ in it do not differ in anything else that is seen.
             let has_gradient = parts.iter().any(|part| part.shader.has_gradient());
+            let mut resting: Vec<Vector> = Vec::with_capacity(count);
             for v in 0..count {
                 let material = materials.get(material_of[v] as usize)?;
                 let bone = links.get(v).map_or(own, |&link| self.bone(link));
@@ -377,6 +387,7 @@ impl Model {
                 }
                 let hung = rest[self.seen[bone as usize] as usize];
                 let place = add(hung.place, rotate(hung.turn, vertex.place));
+                resting.push(place);
                 self.radius = [self.radius, dot(place, place).sqrt() * 1.1].into_iter().fold(0.0, |a, b| if b > a { b } else { a });
                 geometry.vertices.push(vertex);
             }
@@ -402,7 +413,7 @@ impl Model {
                         scroll,
                     };
                     heaps.iter().position(|heap| heap.look == look).unwrap_or_else(|| {
-                        heaps.push(Heap { look, indices: Vec::new() });
+                        heaps.push(Heap { look, indices: Vec::new(), meshes: Some(0), bounds: [[f32::MAX; 3], [f32::MIN; 3]] });
                         heaps.len() - 1
                     })
                 };
@@ -411,7 +422,16 @@ impl Model {
                     let material = &materials[material_of[corners[0] as usize] as usize];
                     let moves = material.mapper == MAPPER_LINEAR_OFFSET && marks & (TREADS[0] | TREADS[1]) == 0;
                     let heap = heap_of(heaps, if moves { material.scroll } else { [0.0; 2] });
-                    heaps[heap].indices.extend(corners.iter().map(|corner| first + corner));
+                    let heap = &mut heaps[heap];
+                    heap.indices.extend(corners.iter().map(|corner| first + corner));
+                    heap.meshes = heap.meshes.filter(|_| mesh != NO_MESH).map(|meshes| meshes | 1 << mesh);
+                    for corner in corners {
+                        let place = resting[*corner as usize];
+                        for (k, &value) in place.iter().enumerate() {
+                            heap.bounds[0][k] = if value < heap.bounds[0][k] { value } else { heap.bounds[0][k] };
+                            heap.bounds[1][k] = if value > heap.bounds[1][k] { value } else { heap.bounds[1][k] };
+                        }
+                    }
                 }
             }
             // A skin throws no such shadow, as in the original: a soldier has a dark spot below him.

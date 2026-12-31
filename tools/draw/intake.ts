@@ -336,6 +336,8 @@ export class Intake {
     return number
   }
 
+  framesOf(robj: RenderObjClass): number { return robj.Peek_Animation()?.Get_Num_Frames() ?? 1 }
+
   /** All that is seen of an object of the scene. Null for what is no model. */
   row(robj: RenderObjClass): UnitRow | null {
     const { Engine } = this
