@@ -45,6 +45,30 @@ pub fn unitRandomReal4(seed: u32, unit: I32x4, frame: u32, count: u32, lo: F32x4
     delta.le(F32x4::splat(0.0)).select(hi, value)
 }
 
+/** One number out of one other, without a pattern, and never the same for two: the finish of Austin Appleby's MurmurHash3. */
+#[inline]
+pub fn mix(h: u32) -> u32 {
+    let h = (h ^ h >> 16).wrapping_mul(0x85ebca6b);
+    let h = (h ^ h >> 13).wrapping_mul(0xc2b2ae35);
+    h ^ h >> 16
+}
+/** The same for four. */
+#[inline]
+pub fn mix4(h: I32x4) -> I32x4 {
+    let h = (h ^ h.unsigned_shr::<16>()) * I32x4::splat(0x85ebca6b_u32 as i32);
+    let h = (h ^ h.unsigned_shr::<13>()) * I32x4::splat(0xc2b2ae35_u32 as i32);
+    h ^ h.unsigned_shr::<16>()
+}
+
+/**
+ * Who comes first, drawn by lot anew in each batch of a frame: ascending by `mix(lots(seed, frame, batch) ^ number)`. No two numbers draw the same lot.
+ * So nobody shoots first because he was built first.
+ */
+#[inline]
+pub fn lots(seed: u32, frame: u32, batch: u32) -> u32 {
+    mix(mix(seed ^ 0x9e3779b9) ^ frame.wrapping_mul(8).wrapping_add(batch))
+}
+
 /**
  * The stream of a unit in one batch of a frame. A unit that thinks, moves and shoots in one frame does it in three batches, and each has its own numbers: `batch` tells them apart.
  * Nothing of it has to be kept or saved: the next frame begins anew.

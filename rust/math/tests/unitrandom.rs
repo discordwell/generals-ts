@@ -1,7 +1,7 @@
 //! No unit is favoured by its number, and nobody can tell from one number what the next one is, be it that of the neighbour, of the next frame or of the next draw. The inputs are fixed, so the result is too.
 #![allow(non_snake_case)]
 use math::randomvalue::RandomStream;
-use math::unitrandom::UnitRandom;
+use math::unitrandom::{UnitRandom, lots, mix};
 
 const UNITS: u32 = 1000;
 const FRAMES: u32 = 4000;
@@ -87,4 +87,39 @@ fn duels_are_fair() {
     let of = (won[0] + won[1]) as f64;
     let away = (won[0] as f64 - of / 2.0) / (of / 4.0).sqrt();
     assert!(away.abs() < 4.0, "{won:?}: {away:.1}");
+}
+
+/** Of two neighbours each is first in half of the batches, and of eight each is first in an eighth of them. */
+#[test]
+fn lots_are_fair() {
+    const BATCHES: u32 = 200_000;
+    for (first, step) in [(1, 1), (1000, 1), (1, 8), (4096, 256)] {
+        let mut won = [0; 8];
+        for at in 0..BATCHES {
+            let lots = lots(1234567, at / 5, at % 5);
+            won[(0..8).min_by_key(|number| mix(lots ^ (first + number * step))).unwrap() as usize] += 1;
+        }
+        let expected = BATCHES as f64 / 8.0;
+        let away = deviations(&won, expected, expected);
+        assert!(away.abs() < 4.0, "numbers from {first} by {step}: {won:?}, {away:.1}");
+    }
+}
+
+/** test/unitrandom.test.ts has the same sum: both engines draw the same numbers in the fast order. */
+#[test]
+fn both_engines_draw_the_same() {
+    let mut sum = 2166136261_u32;
+    let mut add = |word: u32| sum = (sum ^ word).wrapping_mul(16777619).rotate_left(5);
+    for n in 0..100_000_u32 {
+        let (seed, unit, frame) = (mix(n), n.wrapping_mul(77), n.wrapping_mul(2654435761));
+        let mut stream = UnitRandom::new(seed, unit, frame, n as u16);
+        add(stream.randomValue());
+        add(stream.int(-3, (n % 1000) as i32) as u32);
+        add(stream.real(-1.5, n as f32 * 0.25).to_bits());
+        add(stream.int(5, 5) as u32);
+        add(stream.real(2.0, 2.0).to_bits());
+        add(stream.randomValue());
+        add(lots(seed, frame, n % 5));
+    }
+    assert_eq!(format!("{sum:08x}"), "746e1f1e");
 }

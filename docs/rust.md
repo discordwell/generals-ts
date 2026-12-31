@@ -77,6 +77,18 @@ The crate `math` has what `src/engine` keeps in `gamemath.ts`, `wwmath.ts`, `mat
 `node judge/rust-math.ts <GeneralsX> <GameMath> <GameEngine> --ways native,node,chromium,firefox,webkit` holds all of it against the compiled C and C++, over the inputs of `judge/numbers.ts`, `judge/wwmath.ts` and `judge/random.ts`.
 With `--every 4096` the functions of one float are compared for every float there is. The tests `same:` hold the functions for four numbers against those for one. `rust/x test mathjudge` does the first block of each, without the C.
 
+### The random numbers of the fast order
+
+They belong to the rules, so both engines draw the same: `rust/math/src/unitrandom.rs` and `src/engine/unitrandom.ts`, held against each other by one checksum in the tests of both. All is of 32 bits without a sign and wraps.
+
+- **A number** is made of four: the seed of the game, the ObjectID of the unit, the frame and a count. `x, y, z, w = unit, frame, count, seed`, each times 1664525 plus 1013904223. Then twice `x += y * w; y += z * x; z += x * y; w += y * z`, one after the
+  other, and between the two rounds `v ^= v >> 16` for each of the four. The number is `w ^ w >> 16`.
+- **The count** begins in each batch of a frame at `batch * 65536` and goes up by one with each number that is drawn. A number becomes an int or a real as in the original (`GetGameLogicRandomValue`), and where that takes none, as between equal reals, none is drawn.
+- **The lot** decides where somebody has to be first: ascending by `mix(lots ^ number)`, with `lots = mix(mix(seed ^ 0x9e3779b9) ^ (frame * 8 + batch))`. `mix(h)` is `h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16`, and never gives the same
+  for two different numbers.
+
+TestU01's Crush, 144 statistics, finds no pattern in the numbers, forwards or with their bits turned around, whether one goes from unit to unit, from frame to frame, from draw to draw, or to every 256th unit once a second. `rust/math/tests/unitrandom.rs` asks what a player would: does any unit or place in the row win more often?
+
 ## The rules, saved games and the judge: one declaration
 
 A class is declared once, with the macro `fields!` of the crate `fields`, whose head has all of its forms:

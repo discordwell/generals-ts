@@ -6,7 +6,7 @@ use math::matrix3d::{Matrix3D, makeAlignToNormalMatrix, orientationMatrix};
 use math::randomvalue::RandomStream;
 use math::real::{realBits, toInt};
 use math::trig::{ACos, Cos, Sin, normalizeAngle};
-use math::unitrandom::{UnitRandom, unitRandomReal4, unitRandomValue, unitRandomValue4};
+use math::unitrandom::{UnitRandom, mix, mix4, unitRandomReal4, unitRandomValue, unitRandomValue4};
 use math::vector3::Vector3;
 use math::wwmath::WWMath;
 
@@ -163,6 +163,7 @@ fn random(_: u32, j: &mut Judge) {
         let count = (batch as u32) << 16;
         let four = unitRandomValue4(seed, I32x4::from_array(unit), frame, count).to_array();
         j.hash += (four.map(|v| v as u32) != unit.map(|unit| unitRandomValue(seed, unit as u32, frame, count))) as u32;
+        j.hash += (mix4(I32x4::from_array(unit)).to_array() != unit.map(|unit| mix(unit as u32) as i32)) as u32;
         let four = unitRandomReal4(seed, I32x4::from_array(unit), frame, count, F32x4::from_array(lo), F32x4::from_array(hi));
         j.compare(four.to_array(), std::array::from_fn(|lane| UnitRandom::new(seed, unit[lane] as u32, frame, batch).real(lo[lane], hi[lane])));
     }
