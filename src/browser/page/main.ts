@@ -12,7 +12,7 @@ import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, 
 import { bindOwnFiles } from './owndialog.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import { bindSettings, ORIGINAL } from './settings.ts'
-import type { Lost, Start, Tick } from './worker.ts'
+import type { NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -203,7 +203,7 @@ function play(more: Partial<Start> = {}): void {
     screen.transferFromImageBitmap(picture)
     clock.count()
   })
-  link.on<Lost>('lost', ({ name, hasStorage, reason }) => {
+  link.on<NotKept>('not kept', ({ name, hasStorage, reason }) => {
     const leaf = name.slice(name.lastIndexOf('\\') + 1)
     const isSaved = /\.sav$/i.test(leaf)
     if (!isSaved && !/\.rep$/i.test(leaf)) return

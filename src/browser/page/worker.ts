@@ -50,7 +50,7 @@ export interface Start {
 }
 
 /** A file that the browser does not keep. */
-export interface Lost {
+export interface NotKept {
   name: string
   hasStorage: boolean
   reason: string
@@ -79,7 +79,7 @@ const kept = new KeptFiles()
 const faults = keepFaultLog(link, times.frames, () => canvas)
 let journal: RunningFile | null = null
 
-kept.onLost = (name, reason) => link.send('lost', { name, hasStorage: kept.storage !== null, reason: String(reason) } satisfies Lost)
+kept.onLost = (name, reason) => link.send('not kept', { name, hasStorage: kept.storage !== null, reason: String(reason) } satisfies NotKept)
 /** What could not be kept is still in memory. */
 link.on<string>('take out', name => saveOut(link, name, kept.get(name)!))
 
