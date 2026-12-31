@@ -16,39 +16,76 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/CollideModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: CollideModule.cpp and CollideModule.h.
 
-import { BehaviorModule, BehaviorModuleData, Coord3D, INI, ModuleData, MultiIniFieldParse, Object, Thing, Xfer, untranslated } from './all.ts'
+import { BehaviorModule, BehaviorModuleData, type Coord3D, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object, type Thing, type Xfer, ref } from './all.ts'
 
-export class CollideModuleInterface {
-  onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void { return untranslated('CollideModuleInterface::onCollide = 0') }
-  wouldLikeToCollideWith(other: Object | null): boolean { return untranslated('CollideModuleInterface::wouldLikeToCollideWith = 0') }
-  isHijackedVehicleCrateCollide(): boolean { return untranslated('CollideModuleInterface::isHijackedVehicleCrateCollide = 0') }
-  isSabotageBuildingCrateCollide(): boolean { return untranslated('CollideModuleInterface::isSabotageBuildingCrateCollide = 0') }
-  isCarBombCrateCollide(): boolean { return untranslated('CollideModuleInterface::isCarBombCrateCollide = 0') }
-  isRailroad(): boolean { return untranslated('CollideModuleInterface::isRailroad = 0') }
-  isSalvageCrateCollide(): boolean { return untranslated('CollideModuleInterface::isSalvageCrateCollide = 0') }
+/**
+ * OBJECT COLLIDE MODULE
+ * - Called when two objects collide (or when object collides with ground)
+ * - Note in the 'collide' method that 'other' can be NULL, this indicates a collision with the ground
+ * - Also note the 'collide' method is the response for the object that THIS module belongs to, we do not need to worry about the collision module of 'other',
+ *   it will have its own collide action called separately
+ */
+export abstract class CollideModuleInterface {
+  abstract onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void
+  abstract wouldLikeToCollideWith(other: Object | null): boolean
+  abstract isHijackedVehicleCrateCollide(): boolean
+  abstract isSabotageBuildingCrateCollide(): boolean
+  abstract isCarBombCrateCollide(): boolean
+  abstract isRailroad(): boolean
+  abstract isSalvageCrateCollide(): boolean
 }
 
 export class CollideModuleData extends BehaviorModuleData {
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('CollideModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    BehaviorModuleData.buildFieldParse(p)
+  }
 }
 
-export class CollideModule extends BehaviorModule implements CollideModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof BehaviorModule>)); untranslated('CollideModule::CollideModule') }
-  override destroy(): void { return untranslated('CollideModule::~CollideModule') }
-  override crc(xfer: Xfer | null): void { return untranslated('CollideModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('CollideModule::xfer') }
-  override loadPostProcess(): void { return untranslated('CollideModule::loadPostProcess') }
-  getCollideModuleData(): CollideModuleData | null { return untranslated('CollideModule::getCollideModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('CollideModule::friend_newModuleData') }
-  static override getInterfaceMask(): number { return untranslated('CollideModule::getInterfaceMask') }
-  override getCollide(): CollideModuleInterface | null { return untranslated('CollideModule::getCollide') }
-  onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void { return untranslated('CollideModule::onCollide = 0') }
-  wouldLikeToCollideWith(other: Object | null): boolean { return untranslated('CollideModule::wouldLikeToCollideWith') }
-  isHijackedVehicleCrateCollide(): boolean { return untranslated('CollideModule::isHijackedVehicleCrateCollide') }
-  isSabotageBuildingCrateCollide(): boolean { return untranslated('CollideModule::isSabotageBuildingCrateCollide') }
-  isCarBombCrateCollide(): boolean { return untranslated('CollideModule::isCarBombCrateCollide') }
-  isRailroad(): boolean { return untranslated('CollideModule::isRailroad') }
-  isSalvageCrateCollide(): boolean { return untranslated('CollideModule::isSalvageCrateCollide') }
+export abstract class CollideModule extends BehaviorModule implements CollideModuleInterface {
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  getCollideModuleData(): CollideModuleData { return this.getModuleData() as CollideModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new CollideModuleData()
+    if (ini) ini.initFromINIMultiProc(data, CollideModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_COLLIDE }
+
+  override getCollide(): CollideModuleInterface | null { return this }
+
+  abstract onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void
+
+  /** this is used for things like pilots, to determine if they can "enter" something */
+  wouldLikeToCollideWith(other: Object | null): boolean { return false }
+  isHijackedVehicleCrateCollide(): boolean { return false }
+  isSabotageBuildingCrateCollide(): boolean { return false }
+  isCarBombCrateCollide(): boolean { return false }
+  isRailroad(): boolean { return false }
+  isSalvageCrateCollide(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

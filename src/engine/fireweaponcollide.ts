@@ -16,31 +16,113 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/FireWeaponCollide.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: FireWeaponCollide.cpp and FireWeaponCollide.h.
 
-import { CollideModule, CollideModuleData, Coord3D, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Object, ObjectStatusMaskType, Thing, Weapon, WeaponTemplate, Xfer, untranslated } from './all.ts'
+import {
+  CollideModule, CollideModuleData, type Coord3D, type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusMaskType, StaticNameKey,
+  type Thing, type Weapon, WeaponSlotType, type WeaponTemplate, type Xfer, ref, refTo,
+} from './all.ts'
+
+const nk = new StaticNameKey('FireWeaponCollide')
+
+const dataFieldParse: readonly FieldParse<FireWeaponCollideModuleData>[] = [
+  ['CollideWeapon', INI.parseWeaponTemplate, null, 'm_collideWeaponTemplate'],
+  ['FireOnce', INI.parseBool, null, 'm_fireOnce'],
+  ['RequiredStatus', ObjectStatusMaskType.parseFromINI, null, 'm_requiredStatus'],
+  ['ForbiddenStatus', ObjectStatusMaskType.parseFromINI, null, 'm_forbiddenStatus'],
+  [null, null, null, 0],
+]
 
 export class FireWeaponCollideModuleData extends CollideModuleData {
   m_collideWeaponTemplate: WeaponTemplate | null = null
-  m_requiredStatus: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  m_forbiddenStatus: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  m_fireOnce: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof CollideModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('FireWeaponCollideModuleData::buildFieldParse') }
+  m_requiredStatus = new ObjectStatusMaskType()
+  m_forbiddenStatus = new ObjectStatusMaskType()
+  m_fireOnce = false
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    CollideModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Shoot something that collides with me every frame with my weapon */
 export class FireWeaponCollide extends CollideModule {
   m_collideWeapon: Weapon | null = null
-  m_everFired: boolean = false
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof CollideModule>)); untranslated('FireWeaponCollide::FireWeaponCollide') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('FireWeaponCollide::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('FireWeaponCollide::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('FireWeaponCollide::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('FireWeaponCollide::xfer') }
-  override loadPostProcess(): void { return untranslated('FireWeaponCollide::loadPostProcess') }
-  getFireWeaponCollideModuleData(): FireWeaponCollideModuleData | null { return untranslated('FireWeaponCollide::getFireWeaponCollideModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('FireWeaponCollide::friend_newModuleData') }
-  override destroy(): void { return untranslated('FireWeaponCollide::~FireWeaponCollide') }
-  override onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void { return untranslated('FireWeaponCollide::onCollide') }
-  shouldFireWeapon(): boolean { return untranslated('FireWeaponCollide::shouldFireWeapon') }
+  m_everFired: boolean
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    this.m_collideWeapon = G.TheWeaponStore!.allocateNewWeapon(this.getFireWeaponCollideModuleData().m_collideWeaponTemplate, WeaponSlotType.PRIMARY_WEAPON)
+    this.m_everFired = false
+  }
+
+  override destroy(): void {
+    if (this.m_collideWeapon) this.m_collideWeapon.destroy()
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FireWeaponCollide(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getFireWeaponCollideModuleData(): FireWeaponCollideModuleData { return this.getModuleData() as FireWeaponCollideModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new FireWeaponCollideModuleData()
+    if (ini) ini.initFromINIMultiProc(data, FireWeaponCollideModuleData.buildFieldParse)
+    return data
+  }
+
+  override onCollide(other: Object | null, loc: Coord3D | null, normal: Coord3D | null): void {
+    if (other === null) return // Don't shoot the ground
+
+    const me = this.getObject()
+
+    // This will fire at you every frame, because multiple people could be colliding and we want to hurt them all.
+    if (this.shouldFireWeapon()) {
+      this.m_collideWeapon!.loadAmmoNow(me)
+      this.m_collideWeapon!.fireWeapon(me, other)
+    }
+  }
+
+  shouldFireWeapon(): boolean {
+    const d = this.getFireWeaponCollideModuleData()
+
+    const status = this.getObject()!.getStatusBits()
+
+    // We need all required status or else we fail
+    if (!status.testForAll(d.m_requiredStatus)) return false
+
+    // If we have any forbidden statii, then fail
+    if (status.testForAny(d.m_forbiddenStatus)) return false
+
+    // can only fire once ever. The original never sets m_everFired, so FireOnce does nothing
+    if (this.m_everFired && d.m_fireOnce) return false
+
+    return true
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  /** Version Info: 1: Initial version */
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    // weapon
+    const collideWeaponPresent = ref(this.m_collideWeapon ? true : false)
+    xfer!.xferBool(collideWeaponPresent)
+    if (collideWeaponPresent.value) {
+      xfer!.xferSnapshot(this.m_collideWeapon)
+    }
+
+    // ever fired
+    xfer!.xferBool(refTo(this, 'm_everFired'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
