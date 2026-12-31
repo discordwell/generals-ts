@@ -3,7 +3,7 @@
 The engine of Command & Conquer Generals and of its expansion Zero Hour (2003), translated into TypeScript from the C++ that Electronic Arts published in 2025.
 It runs in a browser and plays both games from the files of your own copy: campaigns, Generals Challenge, skirmishes against the computer, saved games and recordings, with sound and films.
 
-This is the program only. No picture, sound, text or map of the game is in this repository, and none can be added to it. Without a copy of the game there is nothing to play.
+This is the program only. No picture, sound, text or map of the game is in this repository, and none is accepted. Without a copy of the game there is nothing to play.
 
 ## Play
 
@@ -24,7 +24,7 @@ Saved games, recordings and options are kept by the browser, for this page. Noth
 
 `pnpm build` writes the page into `dist/`. Any web server can hand it out; it needs no program on the server.
 
-Not here: games over a network or the internet, and the map editor. What a player of today may miss in the original (a wider view, more pictures a second, a few keys) stands in the page's settings, and each of them can be switched back.
+Not here: games over a network or the internet, and the map editor. What a player of today may miss in the original (a wider view, more pictures a second, a few keys) is in the page's settings, and each of them can be switched back.
 
 ## How closely it plays
 

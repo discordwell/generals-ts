@@ -911,11 +911,6 @@ export class BinkAudio {
     return bits.left() >= 0
   }
 
-  /** Begins anew: the next block does not go over from the one before. */
-  flush(): void {
-    this.first = true
-  }
-
   private readCoeffs(): void {
     const { bits, bands, coeffs, frame_len, quant } = this
     coeffs[0] = bits.float() * this.root
