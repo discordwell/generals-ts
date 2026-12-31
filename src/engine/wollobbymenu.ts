@@ -25,7 +25,7 @@ import {
   G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset,
   GadgetListBoxSetItemData, GadgetListBoxSetListLength, GadgetListBoxSetSelected, GadgetListBoxSetTopVisibleEntry, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow,
   GameWindowMessage, KEY_STATE_UP, KeyDefType, LANPreferences, LANRoomFile, NAMEKEY, NameKeyType, RULES_LARGE_BATTLES, RTS, type Ref, UnicodeStringToQuotedPrintable,
-  WIN_STATUS_ONE_LINE, type WindowLayout, WindowMsgHandledType, type _EntryData, type _ListboxData, atoi, enterRoom, nameOfProRules, ownFiles, ownProgram, readProRules, ref, sayWhyClosed, titleOfGame, translate_AsciiString,
+  WIN_STATUS_ONE_LINE, type WindowLayout, WindowMsgHandledType, type _EntryData, type _ListboxData, atoi, enterRoom, nameOfProRules, ownFiles, readProRules, ref, sayWhyClosed, titleOfGame, translate_AsciiString,
   trim,
 } from './all.ts'
 import type { Listed } from '../net/listing.ts'
@@ -51,7 +51,7 @@ const ROWS = 500
 const STEP = 5
 
 const COLOR_OPEN = GameMakeColor(255, 255, 255, 255)
-/** GSCOLOR_GAME_FULL: nobody can go in, or the program or the files are others. */
+/** GSCOLOR_GAME_FULL: nobody can go in, or the files are others. */
 const COLOR_CLOSED = GameMakeColor(128, 128, 128, 255)
 
 const invalid = (): NameKeyType => NameKeyType.NAMEKEY_INVALID
@@ -246,11 +246,8 @@ function showSortIcons(): void {
 
 // The list
 
-/** The program and the files are those of this player, or the game would not start with him. */
-function isSame({ values }: Listed): boolean {
-  const rules = atoi(values.get('rules')!)
-  return values.get('files') === ownFiles() && values.get('program')!.split(',')[rules] === ownProgram().split(',')[rules] && readProRules(values.get('pro')!) !== null
-}
+/** The files are those of this player, and the rules are known here, or the game would not start with him. */
+const isSame = ({ values }: Listed): boolean => values.get('files') === ownFiles() && readProRules(values.get('pro')!) !== null
 const isOpen = ({ hasBegun, taken, places }: Listed): boolean => !hasBegun && taken < places
 const canEnter = (room: Listed): boolean => (isOpen(room) || room.canWatch) && isSame(room)
 

@@ -53,14 +53,19 @@ async function look(lookers: number, changes: number): Promise<void> {
   const all = new Set<{ step(): void }>()
   setInterval(() => all.forEach(one => one.step()), 100)
   const connect = webSocket(line.replace(/line$/, 'rooms'))
-  const looks = Array.from({ length: lookers }, () => new Looker(events => connect({
-    ...events, packet(bytes) {
-      down.bytes += bytes.length
-      down.packets += 1
-      events.packet(bytes)
-    },
-  })))
-  for (const looker of looks) all.add(looker)
+  const looks: Looker[] = []
+  while (looks.length < lookers) {
+    const looker = new Looker(events => connect({
+      ...events, packet(bytes) {
+        down.bytes += bytes.length
+        down.packets += 1
+        events.packet(bytes)
+      },
+    }))
+    looks.push(looker)
+    all.add(looker)
+    await pause(5)
+  }
   const enter = (code: string): Client => {
     const client = new Client({ connect: abreast(line), code, token: randomBytes(16), name: 'Somebody' })
     all.add(client)
@@ -76,22 +81,26 @@ async function look(lookers: number, changes: number): Promise<void> {
     for (const [name, value] of [['map', 'Maps\\A map with a name\\A map with a name.map'], ['rules', '1'], [LISTED, 'zerohour']] as const) host.tell({ kind: 'set', place: GAME, name, value })
     await pause(20)
   }
-  await until('rooms', () => hosts.every(({ room }) => room))
+  await until('rooms', () => {
+    const refused = hosts.find(({ closed }) => closed)
+    if (refused) throw new Error(`the relay makes no more rooms: ${refused.closed}`)
+    return hosts.every(({ room }) => room)
+  })
   await until('list', () => looks.every(looker => looker.rooms.size >= Math.min(rooms, 500)))
   console.log(`${lookers} look at ${looks[0]!.rooms.size} rooms. All of the list and the rooms on their way: ${Math.round(down.bytes / lookers)} bytes for each`)
   await pause(5000)
   down.bytes = down.packets = 0
   const guests: Client[] = []
-  const end = now() + seconds * 1000
-  while (now() < end) {
+  const start = now()
+  while (now() < start + seconds * 1000) {
     const old = guests.length >= rooms ? guests.shift() : undefined
     if (old) {
       old.quit()
       all.delete(old)
     } else guests.push(enter(hosts[Math.floor(Math.random() * hosts.length)]!.room!.code))
-    await pause(1000 / changes)
+    await pause(Math.min(seconds, 1 / changes) * 1000)
   }
-  const each = (count: number): number => count / lookers / seconds
+  const each = (count: number): number => count / lookers / (now() - start) * 1000
   console.log(`${changes} changes a second. Each who looks gets ${Math.round(each(down.bytes))} bytes in ${each(down.packets).toFixed(2)} packets a second, with the heads of all layers ${Math.round(each(down.bytes + down.packets * 76))}`)
   console.log(`broken off: ${looks.filter(({ distance }) => distance === null).length}`)
 }

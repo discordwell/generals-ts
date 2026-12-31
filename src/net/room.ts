@@ -84,6 +84,8 @@ export class RelayRoom {
   private isLineChanged = false
   private readonly news = new News()
   private toldAt: number = 0
+  private list: Listed | null = null
+  private listedAt: number = -1
   private file: File | null = null
 
   constructor(code: string, random: (size: number) => Uint8Array, now: number, games = 0) {
@@ -116,15 +118,20 @@ export class RelayRoom {
     return { code, phase, game: game?.number ?? 0, seconds: phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0, players: names(true), watchers: names(false), people: this.members.length + (phase === 'room' ? this.slots.filter(({ kind }) => kind === 'open').length : 0) }
   }
 
-  /** What everybody may see of it, when the host wants that and somebody is here. */
+  /** What everybody may see of it, when the host wants that and somebody is here. The same object as long as nobody in the room has been told of a change. */
   get listed(): Listed | null {
+    if (this.listedAt !== this.toldAt) this.list = this.asListed()
+    this.listedAt = this.toldAt
+    return this.list
+  }
+  private asListed(): Listed | null {
     const { code, host, phase, slots, values } = this
-    if (!values.get(LISTED) || !this.members.some(({ connection }) => connection)) return null
-    const { name, values: ofHost } = this.members.find(({ seat }) => seat.place === host)!.seat
+    const owner = this.members.find(({ seat }) => seat.place === host)?.seat
+    if (!values.get(LISTED) || !owner || !this.members.some(({ connection }) => connection)) return null
     const used = slots.filter(({ kind }) => kind !== 'closed')
     return {
-      code, name, hasBegun: phase !== 'room', canWatch: this.watchersPlace() !== null, places: used.length, taken: used.filter(({ kind }) => kind !== 'open').length,
-      players: used.filter(({ kind }) => kind === 'player').map(({ name }) => name), values: new Map([...SHOWN.map(name => [name, values.get(name) ?? ''] as const), ...SHOWN_OF_HOST.map(name => [name, ofHost.get(name) ?? ''] as const)]),
+      code, name: owner.name, hasBegun: phase !== 'room', canWatch: this.watchersPlace() !== null, places: used.length, taken: used.filter(({ kind }) => kind !== 'open').length,
+      players: used.filter(({ kind }) => kind === 'player').map(({ name }) => name), values: new Map([...SHOWN.map(name => [name, values.get(name) ?? ''] as const), [SHOWN_OF_HOST, owner.values.get(SHOWN_OF_HOST) ?? '']]),
     }
   }
 

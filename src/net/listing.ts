@@ -8,10 +8,10 @@ import { LISTED, MOST, SLOTS, type Values } from './protocol.ts'
 /** Both sides have to have the same. It goes up with each change of what they say to each other here. */
 export const LISTING = 1
 
-/** The game's values, and those of the host's machine, that everybody may see. */
+/** The game's values, and that of the host's machine, that everybody may see. The program is no question: a relay has only rooms of the one that it hands out. */
 export const SHOWN = [LISTED, 'map', 'rules', 'pro'] as const
-export const SHOWN_OF_HOST = ['program', 'files'] as const
-const NAMES = [...SHOWN, ...SHOWN_OF_HOST]
+export const SHOWN_OF_HOST = 'files'
+const NAMES = [...SHOWN, SHOWN_OF_HOST]
 
 export interface Listed {
   code: string
@@ -68,7 +68,7 @@ const LOOKERS = 120
 
 /** A room and its bytes, as text for those who can send only that from one process to another. */
 export type Told = [code: string, bytes: string]
-const isSame = (a: Uint8Array | undefined, b: Uint8Array): boolean => a?.length === b.length && b.every((byte, at) => byte === a[at])
+const isSame = (a: Uint8Array | undefined, b: Uint8Array): boolean => a === b || (a?.length === b.length && b.every((byte, at) => byte === a[at]))
 
 /** The relay's end. */
 export class Listing {
@@ -77,6 +77,8 @@ export class Listing {
   /** Those of this process, and of others that hand out the same program. */
   private own = new Map<string, Uint8Array>()
   private readonly others = new Map<string, Map<string, Uint8Array>>()
+  /** Rooms mostly stay as they were. */
+  private readonly bytes = new WeakMap<Listed, Uint8Array>()
   /** What all who look have been told. */
   private shown = new Map<string, Uint8Array>()
   private readonly lookers = new Map<Single, { address: string; askedAt: number }>()
@@ -125,11 +127,17 @@ export class Listing {
     this.others.set(from, new Map(rooms.map(([code, bytes]) => [code, Uint8Array.from(bytes, letter => letter.charCodeAt(0))])))
   }
 
+  private bytesOf(room: Listed): Uint8Array {
+    const bytes = this.bytes.get(room) ?? toBytes(listed, room)
+    this.bytes.set(room, bytes)
+    return bytes
+  }
+
   /** Now and then. It looks at the rooms only when somebody looks at them. */
   step(now: number): void {
     if (now < this.next || (this.lookers.size === 0 && !this.tell)) return
     this.next = now + Math.max(EACH, this.lookers.size * EACH_LOOKER)
-    const own = new Map(this.rooms().map(room => [room.code, toBytes(listed, room)]))
+    const own = new Map(this.rooms().map(room => [room.code, this.bytesOf(room)]))
     if (this.tell && (own.size !== this.own.size || [...own].some(([code, bytes]) => !isSame(this.own.get(code), bytes)))) this.tell([...own].map(([code, bytes]) => [code, String.fromCharCode(...bytes)]))
     this.own = own
     const shown = new Map([own, ...this.others.values()].flatMap(rooms => [...rooms]).slice(0, ROOMS))

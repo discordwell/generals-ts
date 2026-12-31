@@ -38,7 +38,8 @@ test('strangers see the rooms whose hosts want it and nothing else of anybody, a
   }, () => now)
   const later = async (): Promise<Listed[]> => {
     await null
-    for (const end = now + 5000; now < end; now += 100) {
+    for (const end = now + 3000; now < end; now += 100) {
+      relay.step(now)
       listing.step(now)
       looker.step()
     }
