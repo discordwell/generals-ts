@@ -21,18 +21,18 @@ index 471aca2c9..8e632dd7b 100644
  
  	if (TheGameLogic != nullptr)
 diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
-index a8c6e25c8..49cbdc22c 100644
+index 53923b52e..11602e4d7 100644
 --- a/Core/GameEngine/Source/Common/RandomValue.cpp
 +++ b/Core/GameEngine/Source/Common/RandomValue.cpp
-@@ -57,6 +57,7 @@ static UnsignedInt theGameClientSeed[6] =
+@@ -60,6 +60,7 @@ static UnsignedInt theGameClientSeed[6] =
  };
  
  UnsignedInt TheJudgeLogicDraws = 0;
 +UnsignedInt TheJudgeClientDraws = 0;
- static UnsignedInt theGameLogicSeed[6] =
- {
- 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
-@@ -104,7 +105,7 @@ void InitRandom()
+ // With GENERALS_JUDGE_DETAIL: who drew which number since the frame before. XferJudge writes it and makes it empty.
+ std::string *TheJudgeDrawLog = getenv("GENERALS_JUDGE_DETAIL") ? new std::string : nullptr;
+ static void judgeDraw( const char *file, int line, const char *kind, double lo, double hi, double value )
+@@ -116,7 +117,7 @@ void InitRandom()
  	seedRandom(0, theGameLogicSeed);
  	theGameLogicBaseSeed = 0;
  #else
@@ -41,7 +41,7 @@ index a8c6e25c8..49cbdc22c 100644
  
  	seedRandom(seconds, theGameAudioSeed);
  	seedRandom(seconds, theGameClientSeed);
-@@ -123,6 +124,7 @@ void InitRandom( UnsignedInt seed )
+@@ -135,6 +136,7 @@ void InitRandom( UnsignedInt seed )
  	seedRandom(seed, theGameClientSeed);
  	seedRandom(seed, theGameLogicSeed);
  	theGameLogicBaseSeed = seed;
@@ -49,22 +49,16 @@ index a8c6e25c8..49cbdc22c 100644
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(("InitRandom %08lx", seed));
-@@ -227,11 +229,10 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
- //
- Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
- {
--	if (lo >= hi)
--		return hi;
--
- 	const UnsignedInt delta = hi - lo + 1;
+@@ -244,7 +246,7 @@ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
+ 	if (delta == 0)
+ 		return hi;
+ 
 -	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
-+	if (delta == 0)
-+		return hi;
 +	const Int rval = ((Int)(++TheJudgeClientDraws, randomValue(theGameClientSeed) % delta)) + lo;
  
  #ifdef DEBUG_RANDOM_CLIENT
  	DEBUG_LOG(( "%d: GetGameClientRandomValue = %d (%d - %d), %s line %d",
-@@ -251,7 +252,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
+@@ -264,7 +266,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
  		return hi;
  
  	const Real delta = hi - lo;

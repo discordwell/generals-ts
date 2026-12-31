@@ -9,6 +9,7 @@ export class XferJudge extends Xfer {
   private detail = false
   private readonly file: number
   private text = ''
+  private draws: string[] = []
   private readonly first: number
   private readonly last: number
   private readonly every: number
@@ -24,6 +25,7 @@ export class XferJudge extends Xfer {
     this.last = range ? Number(range[2]) : 0
     this.every = every
     this.from = from
+    if (range) RandomValue.TheJudgeDrawLog = (kind, lo, hi, value) => { this.draws.push(`draw ${where()} ${kind} ${lo} ${hi} ${value}\n`) }
   }
 
   override close(): void {}
@@ -88,6 +90,8 @@ export class XferJudge extends Xfer {
     const now = G.TheGameLogic!.getFrame()
     this.detail = now >= this.first && now <= this.last
     this.write(`frame ${now} draws ${RandomValue.TheJudgeLogicDraws} seed ${hex(GetGameLogicRandomSeedCRC())}\n`)
+    if (this.detail) this.write(this.draws.join(''))
+    this.draws = []
     if (now % this.every !== 0 && now < this.from && !this.detail) return
     for (const [name, block] of [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
       ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager]] as [string, Snapshot | null][]) {
@@ -100,9 +104,9 @@ export class XferJudge extends Xfer {
 
 const hex = (n: number): string => (n >>> 0).toString(16).padStart(8, '0')
 
-/** The function that handed the field over, for the comparison to name. */
+/** The function that handed the field over or drew the number, for the comparison to name. */
 function where(): string {
-  const line = new Error().stack!.split('\n').slice(3).find(l => !/xfer\.ts|dump\.ts/.test(l)) ?? ''
+  const line = new Error().stack!.split('\n').slice(3).find(l => !/xfer\.ts|dump\.ts|randomvalue\.ts/.test(l)) ?? ''
   const m = /at (?:async )?([\w.$<>]+).*?(\w+\.ts:\d+)/.exec(line)
   return m ? `${m[1]}@${m[2]}` : '?'
 }

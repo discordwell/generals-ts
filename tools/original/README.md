@@ -1,10 +1,12 @@
 # The reference
 
-`judge.patch`, `w3d.patch` and `order.patch` go onto GeneralsX at `fec38713cca42044277636d72a242d8191302779`, in any order. `w3d.patch` moves bones as Electronic Arts' release does. `order.patch` settles what the C++ leaves open (`docs/order.md`). `judge.patch` changes three things:
+`judge.patch`, `w3d.patch` and `order.patch` go onto GeneralsX at `fec38713cca42044277636d72a242d8191302779`, in any order. `w3d.patch` moves bones as Electronic Arts' release does. `order.patch` settles what the C++ leaves open (`docs/order.md`). `judge.patch` changes this:
 
 - `RETAIL_COMPATIBLE_CRC` and all switches `PRESERVE_...` are 1, so the rules are those of Electronic Arts' release, and the deterministic mathematics stays on.
 - It counts the draws of the simulation's random generator.
-- `XferJudge` writes the state of the simulation at the end of each frame: the draws, the generator's state, a checksum for each block and each object, and for chosen frames each field with the address of the code that handed it over. `addr2line` turns that into file and line.
+- `XferJudge` writes the state of the simulation at the end of each frame: the draws, the generator's state, a checksum for each block and each object, and for chosen frames each field with the address of the code that handed it over. `addr2line` turns that into file and line. An index in `NameKeyGenerator` saves the dump nine tenths of its time.
+- The client's generator draws for `lo == hi`, as in Electronic Arts' release: the simulation asks it, too.
+- Without a recording it can play a mission in which nobody gives orders.
 
 `w3d.patch` belongs on top of it: animations then move the bones as in Electronic Arts' release (see `docs/translating.md`). `judge/w3d.ts` applies it to its own copies.
 `order.patch` belongs on top of both: every walk and every value that the C++ leaves open is settled as in `docs/order.md`.
@@ -13,12 +15,15 @@
 | Variable | Meaning |
 |---|---|
 | `GENERALS_JUDGE` | the file to write; without it the program runs as always |
-| `GENERALS_JUDGE_DETAIL` | first and last frame with all fields: `77-79` |
+| `GENERALS_JUDGE_DETAIL` | first and last frame with all fields and all random draws (file, line, bounds, number): `77-79` |
 | `GENERALS_JUDGE_LAST` | the frame after which the program ends |
+| `GENERALS_JUDGE_EVERY`, `GENERALS_JUDGE_FROM` | blocks and objects only in each n-th frame, and in all from this one on; the draws are in every frame |
+| `GENERALS_JUDGE_FAULT` | a planted fault, which a comparison has to find: `77 draw`, `77 move 146` |
+| `GENERALS_JUDGE_MISSION` | instead of a recording: `campaign mission difficulty [rank points]` |
 
 `pictures.patch` goes on top of the four when the reference shall draw. It works on a machine without a screen and without a graphics card: Xvfb, and Mesa's `lavapipe` for Vulkan. `GENERALS_PICTURES` names a file with orders, `GENERALS_PICTURES_OUT` the folder for the pictures.
 An order says when it is due and what to do: take a picture, put the camera somewhere, move and press the mouse, start a skirmish or a mission. The head of `Pictures.inl` in the patch lists them. The clock goes on by one frame with each picture and the generators of random numbers
 begin with a fixed seed, so the same orders give the same picture. `judge/pictures.ts` has the same orders carried out in our page and compares. Switch the additions of GeneralsX off in `Options.ini`: `AdvancedShadows`, `AdvancedLighting`, `WaterReflections`, `EnablePostProcessing`,
 `AirUnitGroundIndicator`, all `= no`. The pictures show the game's art: they never go into the repository.
 
-`build.sh` builds it in a container. The other C and C++ files here each belong to the script of the same name in `judge/`, which compiles them and compares: `numbers.c` to `judge/numbers.ts`, and so on.
+`build.sh` builds it in a container, `play.sh` plays a recording with it. The other C and C++ files here each belong to the script of the same name in `judge/`, which compiles them and compares: `numbers.c` to `judge/numbers.ts`, and so on.

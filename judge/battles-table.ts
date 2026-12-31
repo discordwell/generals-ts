@@ -1,0 +1,51 @@
+/** The tables of judge/battles.ts: a short one at the top of README.md, a long one in docs/battles.md. */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+interface Result { battle: number; group: string; map: number; sides: number[]; levels: string; last: number; same: number; parts?: { frame: number; cause: string }; stopped?: string }
+
+const BEGIN = '<!-- node judge/battles.ts <results> --table writes from here -->', END = '<!-- to here -->'
+const line = (...cells: (string | number)[]): string => `| ${cells.join(' | ')} |`
+const percent = (part: number, whole: number): string => `${Math.floor(part / whole * 1000) / 10} %`
+
+export function writeTables(all: Result[], groups: Record<string, string>, root: string): void {
+  if (!all.length) throw new Error('there are no results')
+  const whole = (r: Result): boolean => !r.parts && !r.stopped
+  const sum = (rs: Result[], of: (r: Result) => number): number => rs.reduce((n, r) => n + of(r), 0)
+  const row = (name: string, rs: Result[]): string => line(name, rs.length, rs.filter(whole).length, sum(rs, r => r.last).toLocaleString('en'), percent(sum(rs, r => Math.min(r.same, r.last)), sum(rs, r => r.last)))
+  const short = [
+    line('Battles', 'Number', 'The same to the end', 'Frames', 'Frames before a first difference'), line('---', '---:', '---:', '---:', '---:'),
+    ...Object.entries(groups).flatMap(([group, name]) => { const rs = all.filter(r => r.group === group); return rs.length ? [row(name, rs)] : [] }),
+    row('**All**', all),
+  ].join('\n')
+
+  const readme = join(root, 'README.md')
+  const text = readFileSync(readme, 'utf8')
+  const from = text.indexOf(BEGIN), to = text.indexOf(END)
+  if (from === -1 || to < from) throw new Error('README.md has lost the two marks between which the table stands')
+  writeFileSync(readme, `${text.slice(0, from + BEGIN.length)}\n${short}\n${text.slice(to)}`)
+
+  const causes = new Map<string, Result[]>()
+  for (const r of all) if (r.parts) causes.set(r.parts.cause, [...causes.get(r.parts.cause) ?? [], r])
+  const earliest = (rs: Result[]): Result => rs.reduce((a, b) => a.parts!.frame <= b.parts!.frame ? a : b)
+  const STRENGTH: Record<string, string> = { E: 'easy', M: 'medium', H: 'hard' }
+  writeFileSync(join(root, 'docs/battles.md'), `# Battles against the original
+
+Written by \`node judge/battles.ts <results> --table\`. Computer players fight in the reference (\`tools/original\`) and in the port. After every frame the state of all objects, players, teams, scripts and
+of the random generator is compared. A battle counts as the same up to the first frame in which one bit differs.
+
+Maps are numbered in the order of their names, sides in the order of the game's rules: 0 USA, 1 China, 2 GLA, 3 to 5 the generals of the USA, 6 to 8 those of China, 9 to 11 those of the GLA.
+"The cause as one frame shows it" is the first random number or field that differs in the first frame that differs. What led to it can lie elsewhere.
+
+## First differences
+
+${causes.size ? [line('The cause as one frame shows it', 'Battles', 'Earliest', 'in battle'), line('---', '---:', '---:', '---:'),
+  ...[...causes].sort((a, b) => b[1].length - a[1].length).map(([cause, rs]) => line(cause, rs.length, earliest(rs).parts!.frame, earliest(rs).battle))].join('\n') : 'None.'}
+
+## All battles
+
+${[line('Battle', 'Map', 'Sides', 'Strength', 'Frames', 'The same', 'First difference'), line('---:', '---:', '---', '---', '---:', '---:', '---'),
+  ...all.map(r => line(r.battle, r.map, r.sides.join(' '), [...r.levels].map(l => STRENGTH[l]).join(' '), r.last, whole(r) ? 'all' : r.same, r.parts ? r.parts.cause : r.stopped ? r.stopped.split(':')[0]! : ''))].join('\n')}
+`)
+  console.log(short)
+}

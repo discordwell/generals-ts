@@ -119,10 +119,10 @@ index 186be224a..5fb152727 100644
  public:
 diff --git a/Core/GameEngine/Include/Common/XferJudge.h b/Core/GameEngine/Include/Common/XferJudge.h
 new file mode 100644
-index 000000000..46a8804f3
+index 000000000..c060fa364
 --- /dev/null
 +++ b/Core/GameEngine/Include/Common/XferJudge.h
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,68 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#pragma once
 +
@@ -140,11 +140,13 @@ index 000000000..46a8804f3
 + * GENERALS_JUDGE        the file to write
 + * GENERALS_JUDGE_DETAIL first and last frame with all fields, as in 77-79
 + * GENERALS_JUDGE_LAST   the frame after which the program ends
++ * GENERALS_JUDGE_MISSION  instead of a recording: "campaign mission difficulty [rank points]", a mission that begins as from the menus and that nobody plays
 + */
 +class XferJudge : public Xfer
 +{
 +public:
 +	static void frame();		///< called at the end of GameLogic::update
++	static Int mission( const char *what );		///< called by GameMain instead of the recordings
 +
 +	virtual void open( AsciiString identifier ) override { Xfer::open( identifier ); }
 +	virtual void close() override {}
@@ -190,63 +192,109 @@ index 000000000..46a8804f3
 +	UnsignedInt m_sum = 2166136261u;
 +};
 diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
-index bc7444443..a8c6e25c8 100644
+index bc7444443..53923b52e 100644
 --- a/Core/GameEngine/Source/Common/RandomValue.cpp
 +++ b/Core/GameEngine/Source/Common/RandomValue.cpp
-@@ -56,6 +56,7 @@ static UnsignedInt theGameClientSeed[6] =
+@@ -27,6 +27,9 @@
+ // Author: Michael S. Booth, January 1998
+ 
+ #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
++#include <cstdlib>
++#include <cstring>
++#include <string>
+ 
+ #include "Common/RandomValue.h"
+ #include "Common/crc.h"
+@@ -56,6 +59,16 @@ static UnsignedInt theGameClientSeed[6] =
  	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
  };
  
 +UnsignedInt TheJudgeLogicDraws = 0;
++// With GENERALS_JUDGE_DETAIL: who drew which number since the frame before. XferJudge writes it and makes it empty.
++std::string *TheJudgeDrawLog = getenv("GENERALS_JUDGE_DETAIL") ? new std::string : nullptr;
++static void judgeDraw( const char *file, int line, const char *kind, double lo, double hi, double value )
++{
++	const char *slash = strrchr( file, '/' );
++	char text[ 256 ];
++	snprintf( text, sizeof( text ), "draw %s:%d %s %.9g %.9g %.9g\n", slash ? slash + 1 : file, line, kind, lo, hi, value );
++	*TheJudgeDrawLog += text;
++}
  static UnsignedInt theGameLogicSeed[6] =
  {
  	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
-@@ -277,7 +278,7 @@ Int GetGameLogicRandomValue( int lo, int hi, const char *file, int line )
+@@ -226,10 +239,11 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
+ //
+ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
+ {
+-	if (lo >= hi)
++	// generals-ts: Electronic Arts' release draws for lo == hi too. The logic calls this, so both sides have to keep the same numbers.
++	const UnsignedInt delta = hi - lo + 1;
++	if (delta == 0)
+ 		return hi;
+ 
+-	const UnsignedInt delta = hi - lo + 1;
+ 	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
+ 
+ #ifdef DEBUG_RANDOM_CLIENT
+@@ -277,7 +291,9 @@ Int GetGameLogicRandomValue( int lo, int hi, const char *file, int line )
  	const UnsignedInt delta = hi - lo + 1;
  #endif
  
 -	const Int rval = ((Int)(randomValue(theGameLogicSeed) % delta)) + lo;
 +	const Int rval = ((Int)(++TheJudgeLogicDraws, randomValue(theGameLogicSeed) % delta)) + lo;
++	if (TheJudgeDrawLog)
++		judgeDraw(file, line, "i32", lo, hi, rval);
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(( "%d: GetGameLogicRandomValue = %d (%d - %d), %s line %d",
-@@ -304,7 +305,7 @@ Real GetGameLogicRandomValueReal( Real lo, Real hi, const char *file, int line )
+@@ -304,7 +320,9 @@ Real GetGameLogicRandomValueReal( Real lo, Real hi, const char *file, int line )
  	const Real delta = hi - lo;
  #endif
  
 -	const Real rval = ((Real)(randomValue(theGameLogicSeed)) * theMultFactor) * delta + lo;
 +	const Real rval = ((Real)(++TheJudgeLogicDraws, randomValue(theGameLogicSeed)) * theMultFactor) * delta + lo;
++	if (TheJudgeDrawLog)
++		judgeDraw(file, line, "f32", lo, hi, rval);
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(( "%d: GetGameLogicRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/XferJudge.cpp b/Core/GameEngine/Source/Common/System/XferJudge.cpp
 new file mode 100644
-index 000000000..66b260037
+index 000000000..22d8fd5ce
 --- /dev/null
 +++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,203 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#include "PreRTS.h"
 +
 +#include "Common/XferJudge.h"
 +#include "Common/GameEngine.h"
++#include "Common/GameState.h"
++#include "Common/MessageStream.h"
 +#include "Common/PlayerList.h"
++#include "Common/PlayerTemplate.h"
 +#include "Common/RandomValue.h"
 +#include "Common/Snapshot.h"
 +#include "Common/Team.h"
 +#include "Common/ThingTemplate.h"
++#include "GameClient/CampaignManager.h"
++#include "GameClient/ChallengeGenerals.h"
++#include "GameClient/GameClient.h"
 +#include "GameLogic/GameLogic.h"
 +#include "GameLogic/LogicRandomValue.h"
 +#include "GameLogic/Object.h"
 +#include "GameLogic/PartitionManager.h"
 +#include "GameLogic/ScriptEngine.h"
 +#include "GameLogic/SidesList.h"
++#include "GameNetwork/GameInfo.h"
 +
 +#include <cstdlib>
 +#include <cstring>
 +#include <dlfcn.h>
 +
 +extern UnsignedInt TheJudgeLogicDraws;		// RandomValue.cpp
++extern std::string *TheJudgeDrawLog;
++static UnsignedInt theWrittenFrames = 0;
 +
 +void XferJudge::field( void *from, const char *kind, const void *data, Int size )
 +{
@@ -305,7 +353,7 @@ index 000000000..66b260037
 +	if( path == nullptr || TheGameLogic->isInShellGame() )
 +		return;
 +	static XferJudge judge;
-+	static UnsignedInt first = 1, last = 0, stop = 0xffffffffu;
++	static UnsignedInt first = 1, last = 0, stop = 0xffffffffu, every = 1, from = 0xffffffffu;
 +	if( judge.m_out == nullptr )
 +	{
 +		judge.m_out = fopen( path, "w" );
@@ -318,8 +366,13 @@ index 000000000..66b260037
 +			sscanf( range, "%u-%u", &first, &last );
 +		if( const char *end = getenv( "GENERALS_JUDGE_LAST" ) )
 +			stop = static_cast<UnsignedInt>( atol( end ) );
++		if( const char *n = getenv( "GENERALS_JUDGE_EVERY" ) )
++			every = atoi( n ) > 0 ? atoi( n ) : 1;
++		if( const char *n = getenv( "GENERALS_JUDGE_FROM" ) )
++			from = static_cast<UnsignedInt>( atol( n ) );
 +	}
 +	const UnsignedInt now = TheGameLogic->getFrame();
++	++theWrittenFrames;
 +	// A planted fault, which the comparison has to find: "77 draw" draws once more, "77 move 146" moves an object a little.
 +	static const char *fault = getenv( "GENERALS_JUDGE_FAULT" );
 +	unsigned int when = 0, id = 0;
@@ -337,6 +390,12 @@ index 000000000..66b260037
 +	}
 +	judge.m_detail = now >= first && now <= last;
 +	fprintf( judge.m_out, "frame %u draws %u seed %08x\n", now, TheJudgeLogicDraws, GetGameLogicRandomSeedCRC() );
++	if( TheJudgeDrawLog != nullptr )
++	{
++		if( judge.m_detail )
++			fputs( TheJudgeDrawLog->c_str(), judge.m_out );
++		TheJudgeDrawLog->clear();
++	}
 +
 +	const struct { const char *name; Snapshot *snapshot; } blocks[] = {
 +		{ "TeamFactory", TheTeamFactory }, { "Players", ThePlayerList }, { "GameLogic", TheGameLogic }, { "ScriptEngine", TheScriptEngine },
@@ -344,6 +403,8 @@ index 000000000..66b260037
 +	};
 +	for( const auto &block : blocks )
 +	{
++		if( now % every != 0 && now < from && !judge.m_detail )
++			break;
 +		judge.m_sum = 2166136261u;
 +		judge.xferSnapshot( block.snapshot );
 +		judge.end( "block", block.name );
@@ -354,6 +415,57 @@ index 000000000..66b260037
 +		fclose( judge.m_out );
 +		_Exit( 0 );
 +	}
++}
++
++/** startNextCampaignGame of ScoreScreen.cpp without its windows, and then GameEngine::update without what only a screen needs. */
++Int XferJudge::mission( const char *what )
++{
++	char campaign[ 64 ], mission[ 64 ];
++	Int difficulty = DIFFICULTY_NORMAL, rankPoints = 0;
++	if( sscanf( what, "%63s %63s %d %d", campaign, mission, &difficulty, &rankPoints ) >= 2 )
++		TheCampaignManager->setCampaignAndMission( campaign, mission );
++	if( TheCampaignManager->getCurrentMission() == nullptr )
++	{
++		fprintf( stderr, "[judge] there is no mission \"%s\"\n", what );
++		return 2;
++	}
++	TheCampaignManager->setGameDifficulty( static_cast<GameDifficulty>( difficulty ) );
++	TheCampaignManager->setRankPoints( rankPoints );
++	const AsciiString map = TheCampaignManager->getCurrentMap();
++	if( TheCampaignManager->getCurrentCampaign()->isChallengeCampaign() )
++	{
++		const GeneralPersona *general = TheChallengeGenerals->getPlayerGeneralByCampaignName( TheCampaignManager->getCurrentCampaign()->m_name );
++		const Int templateNum = ThePlayerTemplateStore->getTemplateNumByName( general->getPlayerTemplateName() );
++		TheChallengeGenerals->setCurrentPlayerTemplateNum( templateNum );
++		TheChallengeGameInfo = NEW SkirmishGameInfo;
++		TheChallengeGameInfo->init();
++		TheChallengeGameInfo->clearSlotList();
++		TheChallengeGameInfo->reset();
++		TheChallengeGameInfo->enterGame();
++		TheChallengeGameInfo->setMap( map );
++		GameSlot slot;
++		slot.setState( SLOT_PLAYER, ThePlayerTemplateStore->getNthPlayerTemplate( templateNum )->getDisplayName() );
++		slot.setPlayerTemplate( templateNum );
++		TheChallengeGameInfo->setSlot( 0, slot );
++	}
++	TheWritableGlobalData->m_pendingFile = map;
++	TheGameState->queueOfflineSimulationRate( 30 );
++	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
++	msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
++	msg->appendIntegerArgument( difficulty );
++	msg->appendIntegerArgument( rankPoints );
++	InitRandom( 0 );
++	do
++	{
++		TheGameClient->updateHeadless();
++		TheMessageStream->propagateMessages();
++		const UnsignedInt written = theWrittenFrames;
++		TheGameLogic->UPDATE();
++		if( theWrittenFrames == written )
++			frame();		// The scripts have frozen the time and run on alone.
++	}
++	while( TheGameLogic->isInGame() );
++	return 0;
 +}
 diff --git a/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h b/Core/Libraries/Source/Lib/Include/Lib/BaseDefines.h
 index 20cf58c96..a084b9caa 100644
@@ -376,6 +488,74 @@ index 20cf58c96..a084b9caa 100644
 +#if !HAS_GAMEMATH
  #undef USE_DETERMINISTIC_MATH // Unfortunately cannot actually use deterministic math
  #endif
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp b/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp
+index d3e44afe5..ad8bddee6 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/GameMain.cpp
+@@ -31,6 +31,7 @@
+ #include "Common/FramePacer.h"
+ #include "Common/GameEngine.h"
+ #include "Common/ReplaySimulation.h"
++#include "Common/XferJudge.h"
+ #include "ICU/IcuLoader.h"
+ 
+ 
+@@ -50,6 +51,10 @@ Int GameMain()
+ 	{
+ 		exitcode = ReplaySimulation::simulateReplays(TheGlobalData->m_simulateReplays, TheGlobalData->m_simulateReplayJobs);
+ 	}
++	else if (const char *mission = getenv("GENERALS_JUDGE_MISSION"))
++	{
++		exitcode = XferJudge::mission(mission);
++	}
+ 	else
+ 	{
+ 		// run it
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/NameKeyGenerator.cpp b/GeneralsMD/Code/GameEngine/Source/Common/NameKeyGenerator.cpp
+index ddf1b626c..93c700770 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/NameKeyGenerator.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/NameKeyGenerator.cpp
+@@ -73,8 +73,12 @@ void NameKeyGenerator::reset()
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
++// The judge of generals-ts writes names instead of keys, each frame: an index saves it the walk through all sockets.
++static std::vector<const AsciiString *> TheNamesByKey;
++
+ void NameKeyGenerator::freeSockets()
+ {
++	TheNamesByKey.clear();
+ 	for (Int i = 0; i < SOCKET_COUNT; ++i)
+ 	{
+ 		Bucket *next;
+@@ -111,15 +115,8 @@ inline UnsignedInt calcHashForLowercaseString(const char* p)
+ //-------------------------------------------------------------------------------------------------
+ AsciiString NameKeyGenerator::keyToName(NameKeyType key)
+ {
+-	for (Int i = 0; i < SOCKET_COUNT; ++i)
+-	{
+-		for (Bucket *b = m_sockets[i]; b; b = b->m_nextInSocket)
+-		{
+-			if (key == b->m_key)
+-				return b->m_nameString;
+-		}
+-	}
+-	return AsciiString::TheEmptyString;
++	const size_t index = static_cast<size_t>(key);
++	return index < TheNamesByKey.size() && TheNamesByKey[index] ? *TheNamesByKey[index] : AsciiString::TheEmptyString;
+ }
+ 
+ //-------------------------------------------------------------------------------------------------
+@@ -226,6 +223,9 @@ NameKeyType NameKeyGenerator::createNameKey(UnsignedInt hash, const AsciiString&
+ 	Bucket *b = newInstance(Bucket);
+ 	b->m_key = (NameKeyType)m_nextID++;
+ 	b->m_nameString = name;
++	if (TheNamesByKey.size() <= static_cast<size_t>(b->m_key))
++		TheNamesByKey.resize(b->m_key + 1024, nullptr);
++	TheNamesByKey[b->m_key] = &b->m_nameString;
+ 	b->m_nextInSocket = m_sockets[hash];
+ 	m_sockets[hash] = b;
+ 
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp b/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
 index 8548b8630..ad2f96c4b 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/Recorder.cpp
@@ -394,7 +574,7 @@ index 8548b8630..ad2f96c4b 100644
  			{
  				DEBUG_LOG(("Replay CRC mismatch ignored\nInGame:%8.8X Replay:%8.8X\nFrame:%d",
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index 200f1e61d..db14cbe79 100644
+index 200f1e61d..44d91e772 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 @@ -82,6 +82,7 @@ int GeneralsXBrowserShouldHoldMatch(void);
@@ -405,7 +585,18 @@ index 200f1e61d..db14cbe79 100644
  #include "Common/XferDeepCRC.h"
  #include "Common/GameSpyMiscPreferences.h"
  
-@@ -4282,6 +4283,8 @@ void GameLogic::update()
+@@ -707,6 +708,10 @@ static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, P
+ // ------------------------------------------------------------------------------------------------
+ LoadScreen *GameLogic::getLoadScreen( Bool loadingSaveGame )
+ {
++	// The judge of generals-ts plays missions without a screen, and their load screen would play a film.
++	if (TheGlobalData->m_headless && m_gameMode == GAME_SINGLE_PLAYER)
++		return nullptr;
++
+ 	switch (m_gameMode)
+ 	{
+ 	case GAME_SHELL:
+@@ -4282,6 +4287,8 @@ void GameLogic::update()
  		m_frame++;
  		m_hasUpdated = TRUE;
  	}
