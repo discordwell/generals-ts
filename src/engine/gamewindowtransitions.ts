@@ -336,7 +336,7 @@ export class GameWindowTransitionsHandler extends SubsystemInterface {
   /** reverse the animations for the current group. */
   reverse(groupName: string): void {
     const g = this.findGroup(groupName)
-    if (!g) return
+    if (!g) return // The original follows the null pointer.
     if (this.m_currentGroup === g) {
       this.m_currentGroup.reverse()
       return
@@ -358,7 +358,7 @@ export class GameWindowTransitionsHandler extends SubsystemInterface {
   /** remove the animation from the current or pending groups. */
   remove(groupName: string, skipPending = false): void {
     const g = this.findGroup(groupName)
-    if (!g) return
+    if (!g) return // The original follows the null pointer.
     if (this.m_pendingGroup === g) {
       if (skipPending) this.m_pendingGroup.skip()
 

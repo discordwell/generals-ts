@@ -261,7 +261,7 @@ export class ButtonFlashTransition extends Transition {
     this.update(BUTTONFLASHTRANSITION_START)
     this.m_isFinished = false
     this.m_isForward = true
-    this.m_gradient = (Image *)G.TheMappedImageCollection!.findImageByName('Gradient')
+    this.m_gradient = G.TheMappedImageCollection!.findImageByName('Gradient')
   }
 
   override update(frame: number): void {
@@ -781,8 +781,8 @@ export class MainMenuScaleUpTransition extends Transition {
   override init(win: GameWindow | null): void {
     this.m_win = win
     if (win) {
-      getSize(this.m_win, this.m_size)
-      getScreenPosition(this.m_win, this.m_pos)
+      getSize(win, this.m_size)
+      getScreenPosition(win, this.m_pos)
     }
     this.m_growWin = G.TheWindowManager!.winGetWindowFromId(null, G.TheNameKeyGenerator!.nameToKey('MainMenu.wnd:WinGrowMarker'))
     if (!this.m_win || !this.m_growWin) {
@@ -875,18 +875,15 @@ export class MainMenuMediumScaleUpTransition extends Transition {
 
   override init(win: GameWindow | null): void {
     this.m_win = win
-    if (win) {
-      getSize(this.m_win, this.m_size)
-      getScreenPosition(this.m_win, this.m_pos)
-    }
     if (!this.m_win) {
       this.m_isFinished = true
       return
     }
+    getSize(this.m_win, this.m_size)
+    getScreenPosition(this.m_win, this.m_pos)
     const growWinName = this.m_win.winGetInstanceData()!.m_decoratedNameString + 'Medium'
     this.m_growWin = G.TheWindowManager!.winGetWindowFromId(null, G.TheNameKeyGenerator!.nameToKey(growWinName))
     if (!this.m_growWin) {
-      this.m_incrementSize.zero()
       this.m_isFinished = true
       return
     }
@@ -931,8 +928,10 @@ export class MainMenuMediumScaleUpTransition extends Transition {
   override reverse(): void {
     this.m_isFinished = !this.m_win || !this.m_growWin
     this.m_isForward = false
-    this.m_win.winHide(true)
-    this.m_growWin.winHide(true)
+    if (this.m_win && this.m_growWin) {
+      this.m_win.winHide(true)
+      this.m_growWin.winHide(true)
+    }
   }
 
   override draw(): void {
@@ -975,18 +974,15 @@ export class MainMenuSmallScaleDownTransition extends Transition {
 
   override init(win: GameWindow | null): void {
     this.m_win = win
-    if (win) {
-      getSize(this.m_win, this.m_size)
-      getScreenPosition(this.m_win, this.m_pos)
-    }
     if (!this.m_win) {
       this.m_isFinished = true
       return
     }
+    getSize(this.m_win, this.m_size)
+    getScreenPosition(this.m_win, this.m_pos)
     const growWinName = this.m_win.winGetInstanceData()!.m_decoratedNameString + 'Small'
     this.m_growWin = G.TheWindowManager!.winGetWindowFromId(null, G.TheNameKeyGenerator!.nameToKey(growWinName))
     if (!this.m_growWin) {
-      this.m_incrementSize.zero()
       this.m_isFinished = true
       return
     }
@@ -1075,6 +1071,7 @@ export class TextTypeTransition extends Transition {
     this.m_win = null
     if (this.m_dStr) G.TheDisplayStringManager!.freeDisplayString(this.m_dStr)
     this.m_dStr = null
+    super.destroy()
   }
 
   override init(win: GameWindow | null): void {
@@ -1095,6 +1092,7 @@ export class TextTypeTransition extends Transition {
     this.m_frameLength = Math.min(length, TEXTTYPETRANSITION_END)
   }
 
+  /** A text of fewer letters than TEXTTYPETRANSITION_END never gets to that frame, so it is shown in full but never finished. That is in the original. */
   override update(frame: number): void {
     this.m_drawState = -1
     if (!this.m_win) {
@@ -1212,11 +1210,9 @@ export class CountUpTransition extends Transition {
     switch (frame) {
       case COUNTUPTRANSITION_START:
         if (this.m_isForward) break
-        if (this.m_win) {
-          this.m_currentValue = 0
-          GadgetStaticTextSetText(this.m_win, format('%d', this.m_currentValue))
-          this.m_win.winHide(true)
-        }
+        this.m_currentValue = 0
+        GadgetStaticTextSetText(this.m_win, format('%d', this.m_currentValue))
+        this.m_win.winHide(true)
         this.m_isFinished = true
         break
       case COUNTUPTRANSITION_END:
@@ -1337,6 +1333,7 @@ export class ControlBarArrowTransition extends Transition {
   override destroy(): void {
     this.m_win = null
     this.m_arrowImage = null
+    super.destroy()
   }
 
   override init(win: GameWindow | null): void {
@@ -1453,13 +1450,8 @@ export class FullFadeTransition extends Transition {
         this.m_isFinished = true
     }
     if (frame === FULLFADETRANSITION_END / 2) {
-      if (this.m_win) {
-        if (this.m_isForward) {
-          this.m_win.winHide(false)
-        } else {
-          this.m_win.winHide(true)
-        }
-      }
+      if (this.m_isForward) this.m_win.winHide(false)
+      else this.m_win.winHide(true)
     }
     this.m_drawState = frame
   }
