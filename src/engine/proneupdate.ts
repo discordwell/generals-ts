@@ -16,29 +16,105 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/ProneUpdate.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ProneUpdate.cpp and ProneUpdate.h.
 
-import { DamageInfo, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  type DamageInfo, type FieldParse, INI, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UpdateModule,
+  UpdateSleepTime, type Xfer, ref, refTo, toInt,
+} from './all.ts'
+
+const fround = Math.fround
+
+const nk = new StaticNameKey('ProneUpdate')
+
+const NO_ATTACK = MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_NO_ATTACK)
 
 export class ProneUpdateModuleData extends ModuleData {
-  m_damageToFramesRatio: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof ModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('ProneUpdateModuleData::buildFieldParse') }
+  /** Conversion from damage dealt to number of frames we cower */
+  m_damageToFramesRatio = 1
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    ModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+const dataFieldParse: readonly FieldParse<ProneUpdateModuleData>[] = [
+  ['DamageToFramesRatio', INI.parseReal, null, 'm_damageToFramesRatio'],
+  [null, null, null, 0],
+]
+
+/** What it means to be "prone" */
 export class ProneUpdate extends UpdateModule {
-  m_proneFrames: number = 0
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('ProneUpdate::ProneUpdate') }
-  override destroy(): void { return untranslated('ProneUpdate::~ProneUpdate') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('ProneUpdate::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('ProneUpdate::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('ProneUpdate::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('ProneUpdate::xfer') }
-  override loadPostProcess(): void { return untranslated('ProneUpdate::loadPostProcess') }
-  getProneUpdateModuleData(): ProneUpdateModuleData | null { return untranslated('ProneUpdate::getProneUpdateModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('ProneUpdate::friend_newModuleData') }
-  goProne(damageInfo: DamageInfo | null): void { return untranslated('ProneUpdate::goProne') }
-  override update(): UpdateSleepTime { return untranslated('ProneUpdate::update') }
-  startProneEffects(): void { return untranslated('ProneUpdate::startProneEffects') }
-  stopProneEffects(): void { return untranslated('ProneUpdate::stopProneEffects') }
+  m_proneFrames = 0
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new ProneUpdate(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+  getProneUpdateModuleData(): ProneUpdateModuleData {
+    return this.getModuleData() as ProneUpdateModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new ProneUpdateModuleData()
+    if (ini) ini.initFromINIMultiProc(data, ProneUpdateModuleData.buildFieldParse)
+    return data
+  }
+
+  override update(): UpdateSleepTime {
+    if (this.m_proneFrames > 0) {
+      this.m_proneFrames--
+      if (this.m_proneFrames === 0) this.stopProneEffects()
+    }
+    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  goProne(damageInfo: DamageInfo): void {
+    // add to the prone time
+    const wasProne = this.m_proneFrames > 0
+    const damageTaken = toInt(damageInfo.out.m_actualDamageDealt)
+    this.m_proneFrames = toInt(fround(fround(this.m_proneFrames) + fround(fround(damageTaken) * this.getProneUpdateModuleData().m_damageToFramesRatio)))
+
+    if (!wasProne && this.m_proneFrames > 0) this.startProneEffects()
+  }
+
+  startProneEffects(): void {
+    const me = this.getObject()!
+    me.getDrawable()!.setModelConditionState(ModelConditionFlagType.MODELCONDITION_PRONE)
+    me.setStatus(NO_ATTACK)
+  }
+
+  stopProneEffects(): void {
+    const me = this.getObject()!
+    me.getDrawable()!.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_PRONE)
+    me.clearStatus(NO_ATTACK)
+  }
+
+  override crc(xfer: Xfer): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+
+    xfer.xferInt(refTo(this, 'm_proneFrames'))
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
