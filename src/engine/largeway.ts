@@ -993,7 +993,7 @@ function nearestWhere(ground: LargeGround, cell: number, most: number, is: (cell
 
 /** So many cells ahead a unit looks for walls. */
 const LOOK = 12
-/** So far ahead on its path a unit goes that was pushed aside. */
+/** So far ahead on its path a unit looks before a corner, and goes when it was pushed aside. */
 const AHEAD = 4 * PATHFIND_CELL_SIZE_F
 
 const wayPoint = new Coord3D()
@@ -1021,15 +1021,31 @@ function lookAhead(ground: LargeGround, cell: number, pos: Coord3D, isCenter: bo
  * Corners that lie behind the unit are taken from the path: it never turns back to one, and the path that is saved says by itself how far the unit has come.
  */
 export function largePointOnPath(path: Path, obj: Object, locomotorSet: LocomotorSet, pos: Coord3D, out: ClosestPointOnPathInfo): void {
+  const pathfinder = G.TheAI!.pathfinder()!
+  const ground = largeGroundOf(pathfinder, obj, locomotorSet)
+  const isCenter = outCenter.value
+  const cell = cellAt(ground, obj.getLayer(), pos, isCenter)
   let node = path.m_path!
   let next = node.getNextOptimized()
+  /** Is there a corner so near that the unit already heads for wayPoint behind it? */
+  let isTurning = false
   for (; next; node = path.m_path!, next = node.getNextOptimized()) {
     const after = next.getNextOptimized()
     if (!after) break
-    const length = node.m_nextOptiDist2D
-    const { x: dirX, y: dirY } = node.m_nextOptiDirNorm2D
-    const left = length - ((pos.x - node.m_pos.x) * dirX + (pos.y - node.m_pos.y) * dirY)
-    if (left > PATHFIND_CELL_SIZE_F / 2) break
+    const left = node.m_nextOptiDist2D - ((pos.x - node.m_pos.x) * node.m_nextOptiDirNorm2D.x + (pos.y - node.m_pos.y) * node.m_nextOptiDirNorm2D.y)
+    if (left > PATHFIND_CELL_SIZE_F / 2) {
+      if (left > AHEAD || next.getLayer() !== after.getLayer() || next.getLayer() !== node.getLayer()) break
+      const { x: dirX, y: dirY } = next.m_nextOptiDirNorm2D
+      const passed = (pos.x - next.m_pos.x) * dirX + (pos.y - next.m_pos.y) * dirY
+      const at = Math.min(Math.max(passed, 0) + AHEAD - left, next.m_nextOptiDist2D)
+      wayPoint.x = fround(next.m_pos.x + dirX * at)
+      wayPoint.y = fround(next.m_pos.y + dirY * at)
+      wayPoint.z = next.m_pos.z
+      isTurning = ground.cells[cell]! > 0 && lookAhead(ground, cell, pos, isCenter, wayPoint) === 0
+      // Around the corner on the inner side
+      if (!isTurning || passed < 0) break
+      isTurning = false
+    }
     path.dropFirstNode()
   }
   out.layer = next && next.getLayer() > PathfindLayerEnum.LAYER_GROUND ? next.getLayer() : node.getLayer()
@@ -1044,13 +1060,8 @@ export function largePointOnPath(path: Path, obj: Object, locomotorSet: Locomoto
   let left = Math.sqrt(dx * dx + dy * dy)
   for (let from = next, to = from.getNextOptimized(); to; from = to, to = from.getNextOptimized()) left += from.m_nextOptiDist2D
   out.distAlongPath = fround(left)
-  out.posOnPath.set(goal)
-
-  const pathfinder = G.TheAI!.pathfinder()!
-  const ground = largeGroundOf(pathfinder, obj, locomotorSet)
-  const isCenter = outCenter.value
-  const cell = cellAt(ground, obj.getLayer(), pos, isCenter)
-  if (!ground.cells[cell]) return
+  out.posOnPath.set(isTurning ? wayPoint : goal)
+  if (isTurning || !ground.cells[cell]) return
   const straight = lookAhead(ground, cell, pos, isCenter, goal)
   if (straight === 0) return
   // It was pushed aside, or the way itself is narrow: back to the path, some steps ahead.

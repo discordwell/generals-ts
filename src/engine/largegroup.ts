@@ -144,7 +144,10 @@ function inRows(list: { along: number; across: number; number: number }[], inRow
   }
 }
 
-/** Goes outward from the goal in steps as wide as a unit, nearest first, and takes what is free. */
+const STEP_X = [1, -1, 0, 0, 1, 1, -1, -1]
+const STEP_Y = [0, 0, 1, -1, 1, -1, 1, -1]
+
+/** Goes outward from the goal in steps as wide as a unit, by the shortest way, and takes what is free. */
 function findPlaces(units: readonly Object[], width: number, goal: Coord3D, aheadX: number, aheadY: number): Place[] {
   const pathfinder = G.TheAI!.pathfinder()!
   const [first] = units
@@ -157,25 +160,23 @@ function findPlaces(units: readonly Object[], width: number, goal: Coord3D, ahea
   if (middle < 0) return []
   const sheet = ground.map.sheetOf(middle)
   const { height, firstCell } = sheet
-  const places: Place[] = []
-  const seen = new Set<number>([middle])
-  // A heap, the lowest distance first and among equals the one that was found first
-  const heap: { cell: number; distance: number; number: number }[] = []
-  const isBefore = (a: { distance: number; number: number }, b: { distance: number; number: number }): boolean => a.distance < b.distance || a.distance === b.distance && a.number < b.number
-  const push = (cell: number, distance: number): void => {
-    const entry = { cell, distance, number: seen.size }
-    let at = heap.push(entry) - 1
-    while (at > 0 && isBefore(entry, heap[(at - 1) >> 1]!)) {
-      heap[at] = heap[(at - 1) >> 1]!
-      at = (at - 1) >> 1
-    }
-    heap[at] = entry
-  }
   const middleX = ((middle - firstCell) / height) | 0
   const middleY = middle - firstCell - middleX * height
-  push(middle, 0)
+  // A step ahead is dearer than one to the side, and so the block is wider than deep.
+  const steps = STEP_X.map((x, i) => {
+    const along = (x * aheadX + STEP_Y[i]! * aheadY) * WIDE
+    const across = (STEP_Y[i]! * aheadX - x * aheadY) * DEEP
+    return Math.round(100 * Math.sqrt(along * along + across * across))
+  })
+  const places: Place[] = []
+  const distances = new Map<number, number>([[middle, 0]])
+  // A heap, the lowest distance first and among equals the one that was found first. A cell stands in it again each time that a shorter way to it is found.
+  interface Entry { cell: number; distance: number; number: number }
+  const heap: Entry[] = [{ cell: middle, distance: 0, number: 0 }]
+  const isBefore = (a: Entry, b: Entry): boolean => a.distance < b.distance || a.distance === b.distance && a.number < b.number
+  let number = 0
   while (heap.length > 0 && places.length < units.length) {
-    const { cell } = heap[0]!
+    const { cell, distance } = heap[0]!
     const last = heap.pop()!
     if (heap.length > 0) {
       let at = 0
@@ -189,22 +190,28 @@ function findPlaces(units: readonly Object[], width: number, goal: Coord3D, ahea
       }
       heap[at] = last
     }
+    if (distance !== distances.get(cell)) continue
     const x = ((cell - firstCell) / height) | 0
     const y = cell - firstCell - x * height
     if (ground.cells[cell]! === 1 && pathfinder.checkDestination(first!, x + sheet.x, y + sheet.y, sheet.layer, radius, isCenter)) {
       const pos = placeOfCell(ground, cell, isCenter, new Coord3D())
       places.push({ pos, along: (x - middleX) * aheadX + (y - middleY) * aheadY, across: (y - middleY) * aheadX - (x - middleX) * aheadY, number: places.length })
     }
-    for (let i = 0; i < 4; i++) {
-      const dx = i === 0 ? width : i === 1 ? -width : 0
-      const dy = i === 2 ? width : i === 3 ? -width : 0
+    for (let i = 0; i < 8; i++) {
+      const dx = STEP_X[i]! * width
+      const dy = STEP_Y[i]! * width
       if (x + dx < 0 || y + dy < 0 || x + dx >= sheet.width || y + dy >= height) continue
       const to = cell + dx * height + dy
-      if (seen.has(to) || !isOpenBetween(ground, height, cell, dx, dy)) continue
-      seen.add(to)
-      const alongTo = (x + dx - middleX) * aheadX + (y + dy - middleY) * aheadY
-      const acrossTo = (y + dy - middleY) * aheadX - (x + dx - middleX) * aheadY
-      push(to, Math.max(Math.abs(alongTo) * WIDE, Math.abs(acrossTo) * DEEP))
+      const all = distance + steps[i]!
+      if (all >= (distances.get(to) ?? Infinity) || !isOpenBetween(ground, height, cell, dx, dy)) continue
+      distances.set(to, all)
+      const entry = { cell: to, distance: all, number: ++number }
+      let at = heap.push(entry) - 1
+      while (at > 0 && isBefore(entry, heap[(at - 1) >> 1]!)) {
+        heap[at] = heap[(at - 1) >> 1]!
+        at = (at - 1) >> 1
+      }
+      heap[at] = entry
     }
   }
   return places
