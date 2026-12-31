@@ -16,86 +16,306 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GadgetTextEntry.cpp and GadgetTextEntry.h.
 
-import { GameFont, GameWindow, Image, untranslated } from './all.ts'
+import {
+  type _EntryData, G, GadgetGameMessage, GameDarkenColor, type GameFont, type GameWindow, GameWindowMessage, GWS_COMBO_BOX, GWS_ENTRY_FIELD, GWS_MOUSE_TRACK, type Image, KEY_STATE_ALT, KEY_STATE_CONTROL,
+  KEY_STATE_DOWN, KeyDefType, type Ref, ref, WIN_STATE_HILITED, WIN_STATE_SELECTED, type WindowMsgData, WindowMsgHandledType,
+} from './all.ts'
 
-export function GadgetTextEntrySetText(g: GameWindow | null, text: string): void { return untranslated('GadgetTextEntrySetText') }
+const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
-export function GadgetTextEntryGetText(textentry: GameWindow | null): string { return untranslated('GadgetTextEntryGetText') }
+/** VK_RETURN of Windows */
+const VK_RETURN = 0x0d
+/** L'*' */
+const ASTERISK = 0x2a
 
-export function GadgetTextEntrySetFont(g: GameWindow | null, font: GameFont | null): void { return untranslated('GadgetTextEntrySetFont') }
+/** Handle input for text entry field */
+export function GadgetTextEntryInput(window: GameWindow, msg: number, mData1: WindowMsgData, mData2: WindowMsgData): WindowMsgHandledType {
+  const e = window.winGetUserData() as _EntryData
+  const instData = window.winGetInstanceData()
 
-export function GadgetTextEntrySetTextColor(g: GameWindow | null, color: number): void { return untranslated('GadgetTextEntrySetTextColor') }
+  if (G.TheIMEManager && G.TheIMEManager.isAttachedTo(window) && G.TheIMEManager.isComposing()) {
+    // ignore input while IME has focus
+    return MSG_HANDLED
+  }
 
-export function GadgetTextEntrySetEnabledImageLeft(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetEnabledImageLeft') }
+  switch (msg) {
+    case GameWindowMessage.GWM_IME_CHAR: {
+      const ch = (mData1 as number) & 0xffff
 
-export function GadgetTextEntrySetEnabledImageRight(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetEnabledImageRight') }
+      if (ch === VK_RETURN) {
+        // Done with this edit
+        G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GEM_EDIT_DONE, window, 0)
+        return MSG_HANDLED
+      }
 
-export function GadgetTextEntrySetEnabledImageCenter(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetEnabledImageCenter') }
+      if (ch) {
+        // Constrain keys based on rules for entry box.
+        if (e.numericalOnly) {
+          if (G.TheWindowManager!.winIsDigit(ch) === 0) return MSG_HANDLED
+        }
+        if (e.alphaNumericalOnly) {
+          if (G.TheWindowManager!.winIsAlNum(ch) === 0) return MSG_HANDLED
+        }
+        if (e.aSCIIOnly) {
+          if (G.TheWindowManager!.winIsAscii(ch) === 0) return MSG_HANDLED
+        }
 
-export function GadgetTextEntrySetEnabledImageSmallCenter(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetEnabledImageSmallCenter') }
+        if (e.charPos < e.maxTextLen - 1) {
+          e.text!.appendChar(ch)
+          e.sText!.appendChar(ASTERISK)
+          e.charPos = (e.charPos + 1) & 0xffff
 
-export function GadgetTextEntrySetEnabledColor(g: GameWindow | null, color: number): void { return untranslated('GadgetTextEntrySetEnabledColor') }
+          G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GEM_UPDATE_TEXT, window, 0)
+        }
+      }
+      break
+    }
 
-export function GadgetTextEntrySetEnabledBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetTextEntrySetEnabledBorderColor') }
+    case GameWindowMessage.GWM_CHAR: {
+      const state = mData2 as number
 
-export function GadgetTextEntryGetEnabledImageLeft(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetEnabledImageLeft') }
+      if (state & KEY_STATE_DOWN && state & (KEY_STATE_ALT | KEY_STATE_CONTROL)) return MSG_IGNORED // text extries shouldn't care about CTRL+* or ALT+*
 
-export function GadgetTextEntryGetEnabledImageRight(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetEnabledImageRight') }
+      switch (mData1) {
+        // Don't process these keys
+        case KeyDefType.KEY_ESC:
+        case KeyDefType.KEY_PGUP:
+        case KeyDefType.KEY_PGDN:
+        case KeyDefType.KEY_HOME:
+        case KeyDefType.KEY_END:
+        case KeyDefType.KEY_F1:
+        case KeyDefType.KEY_F2:
+        case KeyDefType.KEY_F3:
+        case KeyDefType.KEY_F4:
+        case KeyDefType.KEY_F5:
+        case KeyDefType.KEY_F6:
+        case KeyDefType.KEY_F7:
+        case KeyDefType.KEY_F8:
+        case KeyDefType.KEY_F9:
+        case KeyDefType.KEY_F10:
+        case KeyDefType.KEY_F11:
+        case KeyDefType.KEY_F12:
+        case KeyDefType.KEY_CAPS:
+        case KeyDefType.KEY_DEL:
+          return MSG_IGNORED
 
-export function GadgetTextEntryGetEnabledImageCenter(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetEnabledImageCenter') }
+        case KeyDefType.KEY_DOWN:
+        case KeyDefType.KEY_RIGHT:
+        case KeyDefType.KEY_TAB:
+          if (state & KEY_STATE_DOWN) {
+            let parent = window.winGetParent()
+            if (parent && !(parent.winGetStyle() & GWS_COMBO_BOX)) parent = null
+            if (parent) G.TheWindowManager!.winNextTab(parent)
+            else G.TheWindowManager!.winNextTab(window)
+          }
+          break
 
-export function GadgetTextEntryGetEnabledImageSmallCenter(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetEnabledImageSmallCenter') }
+        case KeyDefType.KEY_UP:
+        case KeyDefType.KEY_LEFT:
+          if (state & KEY_STATE_DOWN) {
+            let parent = window.winGetParent()
+            if (parent && !(parent.winGetStyle() & GWS_COMBO_BOX)) parent = null
+            if (parent) G.TheWindowManager!.winPrevTab(parent)
+            else G.TheWindowManager!.winPrevTab(window)
+          }
+          break
 
-export function GadgetTextEntryGetEnabledColor(g: GameWindow | null): number { return untranslated('GadgetTextEntryGetEnabledColor') }
+        case KeyDefType.KEY_BACKSPACE:
+          if (state & KEY_STATE_DOWN) {
+            // if conCharPos != 0 this will fall through to next case.
+            // it should be noted that conCharPos can only != 0 in Jap & Kor
+            if (e.conCharPos === 0) {
+              if (e.charPos > 0) {
+                e.text!.removeLastChar()
+                e.sText!.removeLastChar()
+                e.charPos--
+                G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GEM_UPDATE_TEXT, window, 0)
+              }
+            }
+          }
+          break
+      }
+      break
+    }
 
-export function GadgetTextEntryGetEnabledBorderColor(g: GameWindow | null): number { return untranslated('GadgetTextEntryGetEnabledBorderColor') }
+    case GameWindowMessage.GWM_LEFT_DOWN:
+      instData.m_state |= WIN_STATE_HILITED
+      G.TheWindowManager!.winSetFocus(window)
+      break
 
-export function GadgetTextEntrySetDisabledImageLeft(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetDisabledImageLeft') }
+    case GameWindowMessage.GWM_MOUSE_ENTERING:
+      if (instData.getStyle() & GWS_MOUSE_TRACK) {
+        instData.m_state |= WIN_STATE_HILITED
+        G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GBM_MOUSE_ENTERING, window, 0)
+      }
+      break
 
-export function GadgetTextEntrySetDisabledImageRight(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetDisabledImageRight') }
+    case GameWindowMessage.GWM_MOUSE_LEAVING:
+      if (instData.getStyle() & GWS_MOUSE_TRACK) {
+        instData.m_state &= ~WIN_STATE_HILITED
+        G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GBM_MOUSE_LEAVING, window, 0)
+      }
+      break
 
-export function GadgetTextEntrySetDisabledImageCenter(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetDisabledImageCenter') }
+    case GameWindowMessage.GWM_LEFT_DRAG:
+      if (instData.getStyle() & GWS_MOUSE_TRACK) G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GGM_LEFT_DRAG, window, 0)
+      break
 
-export function GadgetTextEntrySetDisabledImageSmallCenter(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetDisabledImageSmallCenter') }
+    default:
+      return MSG_IGNORED
+  }
 
-export function GadgetTextEntrySetDisabledColor(g: GameWindow | null, color: number): void { return untranslated('GadgetTextEntrySetDisabledColor') }
+  return MSG_HANDLED
+}
 
-export function GadgetTextEntrySetDisabledBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetTextEntrySetDisabledBorderColor') }
+/** Handle system messages for entry field */
+export function GadgetTextEntrySystem(window: GameWindow, msg: number, mData1: WindowMsgData, mData2: WindowMsgData): WindowMsgHandledType {
+  const e = window.winGetUserData() as _EntryData
+  const instData = window.winGetInstanceData()
 
-export function GadgetTextEntryGetDisabledImageLeft(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetDisabledImageLeft') }
+  switch (msg) {
+    case GadgetGameMessage.GEM_GET_TEXT:
+      ;(mData2 as Ref<string>).value = e.text!.getText()
+      break
 
-export function GadgetTextEntryGetDisabledImageRight(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetDisabledImageRight') }
+    case GadgetGameMessage.GEM_SET_TEXT: {
+      const ustr = (mData1 as Ref<string>).value
+      e.text!.setText(ustr)
+      e.charPos = ustr.length & 0xffff
 
-export function GadgetTextEntryGetDisabledImageCenter(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetDisabledImageCenter') }
+      e.constructText!.setText('')
+      e.conCharPos = 0
 
-export function GadgetTextEntryGetDisabledImageSmallCenter(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetDisabledImageSmallCenter') }
+      // set our secret text string to be filled with '*' the same length
+      e.sText!.setText('')
+      const len = ustr.length
+      for (let i = 0; i < len; i++) e.sText!.appendChar(ASTERISK)
+      break
+    }
 
-export function GadgetTextEntryGetDisabledColor(g: GameWindow | null): number { return untranslated('GadgetTextEntryGetDisabledColor') }
+    case GameWindowMessage.GWM_CREATE:
+      break
 
-export function GadgetTextEntryGetDisabledBorderColor(g: GameWindow | null): number { return untranslated('GadgetTextEntryGetDisabledBorderColor') }
+    case GameWindowMessage.GWM_DESTROY:
+      // delete the edit display string
+      G.TheDisplayStringManager!.freeDisplayString(e.text)
+      G.TheDisplayStringManager!.freeDisplayString(e.sText)
+      G.TheDisplayStringManager!.freeDisplayString(e.constructText)
 
-export function GadgetTextEntrySetHiliteImageLeft(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetHiliteImageLeft') }
+      // delete construct list
+      if (e.constructList) G.TheWindowManager!.winDestroy(e.constructList)
 
-export function GadgetTextEntrySetHiliteImageRight(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetHiliteImageRight') }
+      // free all edit data
+      window.winSetUserData(null)
+      break
 
-export function GadgetTextEntrySetHiliteImageCenter(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetHiliteImageCenter') }
+    case GameWindowMessage.GWM_INPUT_FOCUS:
+      if (!mData1) {
+        // If we're losing focus
 
-export function GadgetTextEntrySetHiliteImageSmallCenter(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetTextEntrySetHiliteImageSmallCenter') }
+        instData.m_state &= ~WIN_STATE_SELECTED
+        instData.m_state &= ~WIN_STATE_HILITED
 
-export function GadgetTextEntrySetHiliteColor(g: GameWindow | null, color: number): void { return untranslated('GadgetTextEntrySetHiliteColor') }
+        if (e.constructList) e.constructList.winHide(true)
 
-export function GadgetTextEntrySetHiliteBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetTextEntrySetHiliteBorderColor') }
+        e.constructText!.setText('')
+        e.conCharPos = 0
+        if (G.TheIMEManager && G.TheIMEManager.isAttachedTo(window)) G.TheIMEManager.attach(null)
+      } else {
+        if (G.TheIMEManager) G.TheIMEManager.attach(window)
 
-export function GadgetTextEntryGetHiliteImageLeft(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetHiliteImageLeft') }
+        instData.m_state |= WIN_STATE_SELECTED
+        instData.m_state |= WIN_STATE_HILITED
+      }
 
-export function GadgetTextEntryGetHiliteImageRight(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetHiliteImageRight') }
+      G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GGM_FOCUS_CHANGE, mData1, window.winGetWindowId())
+      ;(mData2 as Ref<boolean>).value = true
+      break
 
-export function GadgetTextEntryGetHiliteImageCenter(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetHiliteImageCenter') }
+    default:
+      return MSG_IGNORED
+  }
 
-export function GadgetTextEntryGetHiliteImageSmallCenter(g: GameWindow | null): Image | null { return untranslated('GadgetTextEntryGetHiliteImageSmallCenter') }
+  return MSG_HANDLED
+}
 
-export function GadgetTextEntryGetHiliteColor(g: GameWindow | null): number { return untranslated('GadgetTextEntryGetHiliteColor') }
+/** Set the font for a text entry control, we need to set the window text font, the tooltip font, and the edit text display strings for the text data itself and the secret text */
+export function GadgetTextEntrySetFont(g: GameWindow | null, font: GameFont | null): void {
+  const entryData = g!.winGetUserData() as _EntryData | null
 
-export function GadgetTextEntryGetHiliteBorderColor(g: GameWindow | null): number { return untranslated('GadgetTextEntryGetHiliteBorderColor') }
+  // set the font for the display strings all windows have
+  let dString = g!.winGetInstanceData().getTextDisplayString()
+  if (dString) dString.setFont(font)
+  dString = g!.winGetInstanceData().getTooltipDisplayString()
+  if (dString) dString.setFont(font)
+
+  // text entry specific
+  if (entryData) {
+    dString = entryData.text
+    if (dString) dString.setFont(font)
+    dString = entryData.sText
+    if (dString) dString.setFont(font)
+  }
+}
+
+/** Get the text for a Text entry */
+export function GadgetTextEntryGetText(textentry: GameWindow | null): string {
+  // sanity
+  if (textentry === null) return ''
+
+  // verify that this is a text entry
+  if (!(textentry.winGetStyle() & GWS_ENTRY_FIELD)) return ''
+
+  const result = ref('')
+  G.TheWindowManager!.winSendSystemMsg(textentry, GadgetGameMessage.GEM_GET_TEXT, 0, result)
+  return result.value
+}
+
+export function GadgetTextEntrySetText(g: GameWindow | null, text: string): void { G.TheWindowManager!.winSendSystemMsg(g, GadgetGameMessage.GEM_SET_TEXT, ref(text), 0) }
+
+export function GadgetTextEntrySetTextColor(g: GameWindow | null, color: number): void {
+  const back = g!.winGetEnabledTextBorderColor()
+  g!.winSetEnabledTextColors(color, back)
+  g!.winSetDisabledTextColors(GameDarkenColor(color, 25), back)
+}
+
+// GadgetTextEntry.h
+
+export function GadgetTextEntrySetEnabledImageLeft(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(0, image) }
+export function GadgetTextEntrySetEnabledImageRight(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(1, image) }
+export function GadgetTextEntrySetEnabledImageCenter(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(2, image) }
+export function GadgetTextEntrySetEnabledImageSmallCenter(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(3, image) }
+export function GadgetTextEntrySetEnabledColor(g: GameWindow | null, color: number): void { g!.winSetEnabledColor(0, color) }
+export function GadgetTextEntrySetEnabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetEnabledBorderColor(0, color) }
+export function GadgetTextEntryGetEnabledImageLeft(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(0) }
+export function GadgetTextEntryGetEnabledImageRight(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
+export function GadgetTextEntryGetEnabledImageCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(2) }
+export function GadgetTextEntryGetEnabledImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(3) }
+export function GadgetTextEntryGetEnabledColor(g: GameWindow | null): number { return g!.winGetEnabledColor(0) }
+export function GadgetTextEntryGetEnabledBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(0) }
+export function GadgetTextEntrySetDisabledImageLeft(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(0, image) }
+export function GadgetTextEntrySetDisabledImageRight(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(1, image) }
+export function GadgetTextEntrySetDisabledImageCenter(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(2, image) }
+export function GadgetTextEntrySetDisabledImageSmallCenter(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(3, image) }
+export function GadgetTextEntrySetDisabledColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(0, color) }
+export function GadgetTextEntrySetDisabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(0, color) }
+export function GadgetTextEntryGetDisabledImageLeft(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(0) }
+export function GadgetTextEntryGetDisabledImageRight(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(1) }
+export function GadgetTextEntryGetDisabledImageCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(2) }
+export function GadgetTextEntryGetDisabledImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(3) }
+export function GadgetTextEntryGetDisabledColor(g: GameWindow | null): number { return g!.winGetDisabledColor(0) }
+export function GadgetTextEntryGetDisabledBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(0) }
+export function GadgetTextEntrySetHiliteImageLeft(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(0, image) }
+export function GadgetTextEntrySetHiliteImageRight(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(1, image) }
+export function GadgetTextEntrySetHiliteImageCenter(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(2, image) }
+export function GadgetTextEntrySetHiliteImageSmallCenter(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(3, image) }
+export function GadgetTextEntrySetHiliteColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(0, color) }
+export function GadgetTextEntrySetHiliteBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(0, color) }
+export function GadgetTextEntryGetHiliteImageLeft(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(0) }
+export function GadgetTextEntryGetHiliteImageRight(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }
+export function GadgetTextEntryGetHiliteImageCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(2) }
+export function GadgetTextEntryGetHiliteImageSmallCenter(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(3) }
+export function GadgetTextEntryGetHiliteColor(g: GameWindow | null): number { return g!.winGetHiliteColor(0) }
+export function GadgetTextEntryGetHiliteBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(0) }

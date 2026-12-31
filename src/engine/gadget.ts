@@ -16,187 +16,315 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/Gadget.h. Take this line away when the file is translated.
 
-import { DisplayString, GameWindow, Image, WindowMsgHandledType, untranslated } from './all.ts'
+// Translated to TypeScript and changed: Gadget.h. The functions stand in the files of their C++ files. The C++'s other name of each struct is without the _.
+// memcpy of a gadget's data is clone(): it copies the numbers and the pointers, and not what these point to.
+
+import { type DisplayString, type GameWindow, type Image, NUM_TAB_PANES } from './all.ts'
 
 export class _GadgetMsg {
+  /** Originator of message */
   window: GameWindow | null = null
-  data: number = 0
-  data2: number = 0
+  data = 0
+  data2 = 0
 }
 
 export class _SliderMsg {
+  /** Originator of message */
   window: GameWindow | null = null
-  minVal: number = 0
-  maxVal: number = 0
-  position: number = 0
+  minVal = 0
+  maxVal = 0
+  position = 0
 }
 
 export class _ListboxMsg {
+  /** Originator of message */
   window: GameWindow | null = null
-  position: number = 0
+  position = 0
 }
 
 export class _SliderData {
-  minVal: number = 0
-  maxVal: number = 0
-  numTicks: number = 0
-  position: number = 0
+  minVal = 0
+  maxVal = 0
+  /** Number of ticks between min and max, a Real */
+  numTicks = 0
+  /** Current position of the slider */
+  position = 0
+
+  clone(): _SliderData {
+    const that = new _SliderData()
+    that.minVal = this.minVal
+    that.maxVal = this.maxVal
+    that.numTicks = this.numTicks
+    that.position = this.position
+    return that
+  }
 }
 
 export class _EntryData {
+  /** the entry text */
   text: DisplayString | null = null
+  /** for displaying 'secret' text */
   sText: DisplayString | null = null
+  /** for foriegn text construction */
   constructText: DisplayString | null = null
-  secretText: boolean = false
-  numericalOnly: boolean = false
-  alphaNumericalOnly: boolean = false
-  aSCIIOnly: boolean = false
-  maxTextLen: number = 0
-  receivedUnichar: boolean = false
-  drawTextFromStart: boolean = false
+  /** If TRUE text appears as astericks */
+  secretText = false
+  numericalOnly = false
+  alphaNumericalOnly = false
+  aSCIIOnly = false
+  /** Max length of edit text, a Short */
+  maxTextLen = 0
+  /** If TRUE system just processed a UniChar */
+  receivedUnichar = false
+  /** if FALSE, make sure end of text is visible */
+  drawTextFromStart = false
+  /** Listbox for construct list. */
   constructList: GameWindow | null = null
-  charPos: number = 0
-  conCharPos: number = 0
+  /** Position of current character, an UnsignedShort */
+  charPos = 0
+  /** Position of current contruct character, an UnsignedShort */
+  conCharPos = 0
+
+  clone(): _EntryData {
+    const that = new _EntryData()
+    that.text = this.text
+    that.sText = this.sText
+    that.constructText = this.constructText
+    that.secretText = this.secretText
+    that.numericalOnly = this.numericalOnly
+    that.alphaNumericalOnly = this.alphaNumericalOnly
+    that.aSCIIOnly = this.aSCIIOnly
+    that.maxTextLen = this.maxTextLen
+    that.receivedUnichar = this.receivedUnichar
+    that.drawTextFromStart = this.drawTextFromStart
+    that.constructList = this.constructList
+    that.charPos = this.charPos
+    that.conCharPos = this.conCharPos
+    return that
+  }
 }
 
 export class _TextData {
   text: DisplayString | null = null
-  centered: boolean = false
-  centeredVertically: boolean = false
-  leftMargin: number = 0
-  topMargin: number = 0
+  /** horizontal */
+  centered = false
+  /** vertical */
+  centeredVertically = false
+  /** left justification margin width */
+  leftMargin = 0
+  /** top justification margin width */
+  topMargin = 0
+
+  clone(): _TextData {
+    const that = new _TextData()
+    that.text = this.text
+    that.centered = this.centered
+    that.centeredVertically = this.centeredVertically
+    that.leftMargin = this.leftMargin
+    that.topMargin = this.topMargin
+    return that
+  }
 }
 
 export class _ListEntryCell {
-  cellType: number = 0
-  color: number = 0
-  data: void | null = null
-  userData: void | null = null
-  width: number = 0
-  height: number = 0
+  /** Holds either LISTBOX_TEXT or LISTBOX_IMAGE */
+  cellType = 0
+  color = 0
+  /** either a DisplayString or an Image */
+  data: unknown = null
+  /** Attach user data to the cell */
+  userData: unknown = null
+  /** Used if this is an image and we don't want to use the default */
+  width = 0
+  height = 0
 }
 
 export class _ListEntryRow {
-  listHeight: number = 0
-  height: number = 0
-  cell: _ListEntryCell | null = null
+  /** calculated total Height at the bottom of this entry */
+  listHeight = 0
+  /** Maintain the height of the row, a Byte */
+  height = 0
+  /** Holds the array of ListEntry Cells */
+  cell: _ListEntryCell[] | null = null
+
+  /** memcpy: both rows have the same cells afterwards */
+  set(that: _ListEntryRow): this { this.listHeight = that.listHeight; this.height = that.height; this.cell = that.cell; return this }
 }
 
 export class _ListboxData {
-  listLength: number = 0
-  columns: number = 0
+  /** Max Number of entries in the list, a Short */
+  listLength = 0
+  /** Number of Columns each line has, a Short */
+  columns = 0
+  /** Holds the percentage value of each column */
   columnWidthPercentage: number[] | null = null
-  autoScroll: boolean = false
-  autoPurge: boolean = false
-  scrollBar: boolean = false
-  multiSelect: boolean = false
-  forceSelect: boolean = false
-  scrollIfAtEnd: boolean = false
-  audioFeedback: boolean = false
+  /** If add exceeds number of lines in display scroll up automatically */
+  autoScroll = false
+  /** If add exceeds number of entries in list delete top entry automatically */
+  autoPurge = false
+  /** Automatically create the up/down/slider buttons */
+  scrollBar = false
+  /** Allow for multiple selections */
+  multiSelect = false
+  /** Do not allow users to unselect from a listbox */
+  forceSelect = false
+  /** If we're looking at the bottom of the listbox when a new entry is added, scroll up automatically */
+  scrollIfAtEnd = false
+  /** Audio click feedback? */
+  audioFeedback = false
+  /** column widths based off of user input */
   columnWidth: number[] | null = null
-  listData: _ListEntryRow | null = null
+  /** ListEntryRows that we create when we first create the List */
+  listData: _ListEntryRow[] | null = null
   upButton: GameWindow | null = null
   downButton: GameWindow | null = null
   slider: GameWindow | null = null
-  totalHeight: number = 0
-  endPos: number = 0
-  insertPos: number = 0
-  selectPos: number = 0
-  selections: number | null = null
-  displayHeight: number = 0
-  doubleClickTime: number = 0
-  displayPos: number = 0
+  /** total height of all entries */
+  totalHeight = 0
+  /** End Insertion position, a Short */
+  endPos = 0
+  /** Insertion position, a Short */
+  insertPos = 0
+  /** Position of current selected entry (for SINGLE select) */
+  selectPos = 0
+  /** selections (for MULTI select) */
+  selections: number[] | null = null
+  /** Height in pixels of listbox display region this is computed based on the existance of a title or not. A Short */
+  displayHeight = 0
+  doubleClickTime = 0
+  /** Position of current display entry in pixels, a Short */
+  displayPos = 0
+
+  clone(): _ListboxData {
+    const that = new _ListboxData()
+    that.listLength = this.listLength
+    that.columns = this.columns
+    that.columnWidthPercentage = this.columnWidthPercentage
+    that.autoScroll = this.autoScroll
+    that.autoPurge = this.autoPurge
+    that.scrollBar = this.scrollBar
+    that.multiSelect = this.multiSelect
+    that.forceSelect = this.forceSelect
+    that.scrollIfAtEnd = this.scrollIfAtEnd
+    that.audioFeedback = this.audioFeedback
+    that.columnWidth = this.columnWidth
+    that.listData = this.listData
+    that.upButton = this.upButton
+    that.downButton = this.downButton
+    that.slider = this.slider
+    that.totalHeight = this.totalHeight
+    that.endPos = this.endPos
+    that.insertPos = this.insertPos
+    that.selectPos = this.selectPos
+    that.selections = this.selections
+    that.displayHeight = this.displayHeight
+    that.doubleClickTime = this.doubleClickTime
+    that.displayPos = this.displayPos
+    return that
+  }
 }
 
 export class _ComboBoxData {
-  isEditable: boolean = false
-  maxDisplay: number = 0
-  maxChars: number = 0
-  asciiOnly: boolean = false
-  lettersAndNumbersOnly: boolean = false
+  /** Determines if the Combo box is a combo box or a dropdown box */
+  isEditable = false
+  /** Holds the count for the maximum displayed in the lisbox before the slider appears */
+  maxDisplay = 0
+  /** Holds how many characters can be in the listbox/edit box. */
+  maxChars = 0
+  asciiOnly = false
+  lettersAndNumbersOnly = false
+  /** Needed for the listbox component of the combo box */
   listboxData: _ListboxData | null = null
+  /** Needed for the text entry component of the combo box */
   entryData: _EntryData | null = null
-  dontHide: boolean = false
-  entryCount: number = 0
+  /** A flag we'll use that'll determine if we hide the listbox or not when selected */
+  dontHide = false
+  /** Current number of entries. */
+  entryCount = 0
   dropDownButton: GameWindow | null = null
   editBox: GameWindow | null = null
   listBox: GameWindow | null = null
+
+  clone(): _ComboBoxData {
+    const that = new _ComboBoxData()
+    that.isEditable = this.isEditable
+    that.maxDisplay = this.maxDisplay
+    that.maxChars = this.maxChars
+    that.asciiOnly = this.asciiOnly
+    that.lettersAndNumbersOnly = this.lettersAndNumbersOnly
+    that.listboxData = this.listboxData
+    that.entryData = this.entryData
+    that.dontHide = this.dontHide
+    that.entryCount = this.entryCount
+    that.dropDownButton = this.dropDownButton
+    that.editBox = this.editBox
+    that.listBox = this.listBox
+    return that
+  }
 }
 
 export class _RadioButtonData {
-  screen: number = 0
-  group: number = 0
+  /** screen identifier */
+  screen = 0
+  /** group identifier */
+  group = 0
+
+  clone(): _RadioButtonData {
+    const that = new _RadioButtonData()
+    that.screen = this.screen
+    that.group = this.group
+    return that
+  }
 }
 
 export class _PushButtonData {
-  drawClock: number = 0
-  percentClock: number = 0
-  colorClock: number = 0
-  drawBorder: boolean = false
-  colorBorder: number = 0
+  /** We only want to draw the clock if, well, we want to. An UnsignedByte */
+  drawClock = 0
+  /** The percentage of the clock we want to draw */
+  percentClock = 0
+  colorClock = 0
+  drawBorder = false
+  colorBorder = 0
+  /** random additional data we can set */
   userData: unknown = null
+  /** An overlay image (like a veterancy symbol) */
   overlayImage: Image | null = null
-  altSound: string = ''
+  /** use an alternitive sound if one is set */
+  altSound = ''
 }
 
 export class _TabControlData {
-  tabOrientation: number = 0
-  tabEdge: number = 0
-  tabWidth: number = 0
-  tabHeight: number = 0
-  tabCount: number = 0
-  subPanes: (GameWindow | null)[] = Array.from({ length: 8 }, () => null)
-  subPaneDisabled: (boolean)[] = Array.from({ length: 8 }, () => false)
-  paneBorder: number = 0
-  activeTab: number = 0
-  tabsLeftLimit: number = 0
-  tabsRightLimit: number = 0
-  tabsTopLimit: number = 0
-  tabsBottomLimit: number = 0
+  tabOrientation = 0
+  tabEdge = 0
+  tabWidth = 0
+  tabHeight = 0
+  tabCount = 0
+  subPanes: (GameWindow | null)[] = Array.from({ length: NUM_TAB_PANES }, () => null)
+  /** tabCount will control how many even exist. Individual ones can be disabled */
+  subPaneDisabled: boolean[] = Array.from({ length: NUM_TAB_PANES }, () => false)
+  paneBorder = 0
+  activeTab = 0
+  tabsLeftLimit = 0
+  tabsRightLimit = 0
+  tabsTopLimit = 0
+  tabsBottomLimit = 0
+
+  clone(): _TabControlData {
+    const that = new _TabControlData()
+    that.tabOrientation = this.tabOrientation
+    that.tabEdge = this.tabEdge
+    that.tabWidth = this.tabWidth
+    that.tabHeight = this.tabHeight
+    that.tabCount = this.tabCount
+    that.subPanes = this.subPanes.slice()
+    that.subPaneDisabled = this.subPaneDisabled.slice()
+    that.paneBorder = this.paneBorder
+    that.activeTab = this.activeTab
+    that.tabsLeftLimit = this.tabsLeftLimit
+    that.tabsRightLimit = this.tabsRightLimit
+    that.tabsTopLimit = this.tabsTopLimit
+    that.tabsBottomLimit = this.tabsBottomLimit
+    return that
+  }
 }
-
-export function GadgetCheckBoxInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetCheckBoxInput') }
-
-export function GadgetCheckBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetCheckBoxSystem') }
-
-export function GadgetRadioButtonInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetRadioButtonInput') }
-
-export function GadgetRadioButtonSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetRadioButtonSystem') }
-
-export function GadgetTabControlInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetTabControlInput') }
-
-export function GadgetTabControlSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetTabControlSystem') }
-
-export function GadgetListBoxInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetListBoxInput') }
-
-export function GadgetListBoxMultiInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetListBoxMultiInput') }
-
-export function GadgetListBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetListBoxSystem') }
-
-export function GadgetHorizontalSliderInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetHorizontalSliderInput') }
-
-export function GadgetHorizontalSliderSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetHorizontalSliderSystem') }
-
-export function GadgetVerticalSliderInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetVerticalSliderInput') }
-
-export function GadgetVerticalSliderSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetVerticalSliderSystem') }
-
-export function GadgetProgressBarSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetProgressBarSystem') }
-
-export function GadgetTextEntryInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetTextEntryInput') }
-
-export function GadgetTextEntrySystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetTextEntrySystem') }
-
-export function GadgetComboBoxInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetComboBoxInput') }
-
-export function GadgetComboBoxSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GadgetComboBoxSystem') }
-
-export function InitializeEntryGadget(): boolean { return untranslated('InitializeEntryGadget') }
-
-export function ShutdownEntryGadget(): boolean { return untranslated('ShutdownEntryGadget') }
-
-export function InformEntry(c: number): void { return untranslated('InformEntry') }
-
-export function GetListboxTopEntry(list: _ListboxData): number { return untranslated('GetListboxTopEntry') }

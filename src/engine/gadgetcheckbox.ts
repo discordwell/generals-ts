@@ -16,122 +16,220 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from a header. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GadgetCheckBox.cpp and GadgetCheckBox.h.
 
-import { GameWindow, Image, untranslated } from './all.ts'
+import {
+  G, GadgetGameMessage, type GameWindow, GameWindowMessage, GWS_MOUSE_TRACK, type Image, KEY_STATE_DOWN, KeyDefType, type Ref, ref, WIN_STATE_HILITED, WIN_STATE_SELECTED, type WindowMsgData, WindowMsgHandledType,
+} from './all.ts'
 
-export function GadgetCheckBoxSetText(g: GameWindow | null, text: string): void { return untranslated('GadgetCheckBoxSetText') }
+const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
-export function GadgetCheckBoxIsChecked(g: GameWindow | null): boolean { return untranslated('GadgetCheckBoxIsChecked') }
+/** Handle input for check box */
+export function GadgetCheckBoxInput(window: GameWindow, msg: number, mData1: WindowMsgData, mData2: WindowMsgData): WindowMsgHandledType {
+  const instData = window.winGetInstanceData()
 
-export function GadgetCheckBoxSetChecked(g: GameWindow | null, isChecked: boolean): void { return untranslated('GadgetCheckBoxSetChecked') }
+  switch (msg) {
+    case GameWindowMessage.GWM_MOUSE_ENTERING:
+      if (instData.getStyle() & GWS_MOUSE_TRACK) {
+        instData.m_state |= WIN_STATE_HILITED
+        G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GBM_MOUSE_ENTERING, window, mData1)
+      }
+      break
 
-export function GadgetCheckBoxToggle(g: GameWindow | null): void { return untranslated('GadgetCheckBoxToggle') }
+    case GameWindowMessage.GWM_MOUSE_LEAVING:
+      if (instData.getStyle() & GWS_MOUSE_TRACK) {
+        instData.m_state &= ~WIN_STATE_HILITED
+        G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GBM_MOUSE_LEAVING, window, mData1)
+      }
+      break
 
-export function GadgetCheckBoxSetEnabledImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetEnabledImage') }
+    case GameWindowMessage.GWM_LEFT_DRAG:
+      G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GGM_LEFT_DRAG, window, mData1)
+      break
 
-export function GadgetCheckBoxSetEnabledColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetEnabledColor') }
+    case GameWindowMessage.GWM_LEFT_DOWN:
+      break
 
-export function GadgetCheckBoxSetEnabledBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetEnabledBorderColor') }
+    case GameWindowMessage.GWM_LEFT_UP:
+      if (!(instData.getState() & WIN_STATE_HILITED)) {
+        // this up click was not meant for this button
+        return MSG_IGNORED
+      }
 
-export function GadgetCheckBoxSetEnabledUncheckedBoxImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetEnabledUncheckedBoxImage') }
+      // Toggle the check state
+      instData.m_state ^= WIN_STATE_SELECTED
 
-export function GadgetCheckBoxSetEnabledUncheckedBoxColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetEnabledUncheckedBoxColor') }
+      G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GBM_SELECTED, window, mData1)
+      break
 
-export function GadgetCheckBoxSetEnabledUncheckedBoxBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetEnabledUncheckedBoxBorderColor') }
+    case GameWindowMessage.GWM_RIGHT_DOWN:
+      break
 
-export function GadgetCheckBoxSetEnabledCheckedBoxImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetEnabledCheckedBoxImage') }
+    case GameWindowMessage.GWM_RIGHT_UP:
+      // Need to be specially marked to care about right mouse events
+      if (instData.getState() & WIN_STATE_SELECTED) {
+        G.TheWindowManager!.winSendSystemMsg(instData.getOwner(), GadgetGameMessage.GBM_SELECTED_RIGHT, window, mData1)
 
-export function GadgetCheckBoxSetEnabledCheckedBoxColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetEnabledCheckedBoxColor') }
+        instData.m_state &= ~WIN_STATE_SELECTED
+      } else {
+        // this up click was not meant for this button
+        return MSG_IGNORED
+      }
+      break
 
-export function GadgetCheckBoxSetEnabledCheckedBoxBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetEnabledCheckedBoxBorderColor') }
+    case GameWindowMessage.GWM_CHAR: {
+      const keyDown = ((mData2 as number) & KEY_STATE_DOWN) !== 0
+      switch (mData1) {
+        case KeyDefType.KEY_ENTER:
+        case KeyDefType.KEY_SPACE:
+          if (keyDown) {
+            // Toggle the check state
+            instData.m_state ^= WIN_STATE_SELECTED
 
-export function GadgetCheckBoxGetEnabledImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetEnabledImage') }
+            G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GBM_SELECTED, window, 0)
+          }
+          break
 
-export function GadgetCheckBoxGetEnabledColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetEnabledColor') }
+        case KeyDefType.KEY_DOWN:
+        case KeyDefType.KEY_RIGHT:
+        case KeyDefType.KEY_TAB:
+          if (keyDown) G.TheWindowManager!.winNextTab(window)
+          break
 
-export function GadgetCheckBoxGetEnabledBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetEnabledBorderColor') }
+        case KeyDefType.KEY_UP:
+        case KeyDefType.KEY_LEFT:
+          if (keyDown) G.TheWindowManager!.winPrevTab(window)
+          break
 
-export function GadgetCheckBoxGetEnabledUncheckedBoxImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetEnabledUncheckedBoxImage') }
+        default:
+          return MSG_IGNORED
+      }
+      break
+    }
 
-export function GadgetCheckBoxGetEnabledUncheckedBoxColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetEnabledUncheckedBoxColor') }
+    default:
+      return MSG_IGNORED
+  }
 
-export function GadgetCheckBoxGetEnabledUncheckedBoxBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetEnabledUncheckedBoxBorderColor') }
+  return MSG_HANDLED
+}
 
-export function GadgetCheckBoxGetEnabledCheckedBoxImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetEnabledCheckedBoxImage') }
+/** Handle system messages for check box */
+export function GadgetCheckBoxSystem(window: GameWindow, msg: number, mData1: WindowMsgData, mData2: WindowMsgData): WindowMsgHandledType {
+  const instData = window.winGetInstanceData()
 
-export function GadgetCheckBoxGetEnabledCheckedBoxColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetEnabledCheckedBoxColor') }
+  switch (msg) {
+    case GadgetGameMessage.GGM_SET_LABEL:
+      window.winSetText((mData1 as Ref<string>).value)
+      break
 
-export function GadgetCheckBoxGetEnabledCheckedBoxBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetEnabledCheckedBoxBorderColor') }
+    case GameWindowMessage.GWM_CREATE:
+      break
 
-export function GadgetCheckBoxSetDisabledImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetDisabledImage') }
+    case GameWindowMessage.GWM_DESTROY:
+      break
 
-export function GadgetCheckBoxSetDisabledColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetDisabledColor') }
+    case GameWindowMessage.GWM_INPUT_FOCUS:
+      if (!mData1) instData.m_state &= ~WIN_STATE_HILITED
+      else instData.m_state |= WIN_STATE_HILITED
+      G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GGM_FOCUS_CHANGE, mData1, window.winGetWindowId())
+      if (!mData1) (mData2 as Ref<boolean>).value = false
+      else (mData2 as Ref<boolean>).value = true
+      break
 
-export function GadgetCheckBoxSetDisabledBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetDisabledBorderColor') }
+    default:
+      return MSG_IGNORED
+  }
 
-export function GadgetCheckBoxSetDisabledUncheckedBoxImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetDisabledUncheckedBoxImage') }
+  return MSG_HANDLED
+}
 
-export function GadgetCheckBoxSetDisabledUncheckedBoxColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetDisabledUncheckedBoxColor') }
+/** Set the text for the control */
+export function GadgetCheckBoxSetText(g: GameWindow | null, text: string): void {
+  // sanity
+  if (g === null) return
 
-export function GadgetCheckBoxSetDisabledUncheckedBoxBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetDisabledUncheckedBoxBorderColor') }
+  G.TheWindowManager!.winSendSystemMsg(g, GadgetGameMessage.GGM_SET_LABEL, ref(text), 0)
+}
 
-export function GadgetCheckBoxSetDisabledCheckedBoxImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetDisabledCheckedBoxImage') }
+/** Set the check state for the check box */
+export function GadgetCheckBoxSetChecked(g: GameWindow | null, isChecked: boolean): void {
+  const instData = g!.winGetInstanceData()
+  if (isChecked) instData.m_state |= WIN_STATE_SELECTED
+  else instData.m_state &= ~WIN_STATE_SELECTED
 
-export function GadgetCheckBoxSetDisabledCheckedBoxColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetDisabledCheckedBoxColor') }
+  G.TheWindowManager!.winSendSystemMsg(g!.winGetOwner(), GadgetGameMessage.GBM_SELECTED, g, 0)
+}
 
-export function GadgetCheckBoxSetDisabledCheckedBoxBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetDisabledCheckedBoxBorderColor') }
+/** Toggle the check state for the check box */
+export function GadgetCheckBoxToggle(g: GameWindow | null): void {
+  const instData = g!.winGetInstanceData()
+  const isChecked = (instData.m_state & WIN_STATE_SELECTED) !== 0
+  if (isChecked) instData.m_state &= ~WIN_STATE_SELECTED
+  else instData.m_state |= WIN_STATE_SELECTED
 
-export function GadgetCheckBoxGetDisabledImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetDisabledImage') }
+  G.TheWindowManager!.winSendSystemMsg(g!.winGetOwner(), GadgetGameMessage.GBM_SELECTED, g, 0)
+}
 
-export function GadgetCheckBoxGetDisabledColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetDisabledColor') }
+/** Check the check state */
+export function GadgetCheckBoxIsChecked(g: GameWindow | null): boolean {
+  const instData = g!.winGetInstanceData()
+  return (instData.m_state & WIN_STATE_SELECTED) !== 0
+}
 
-export function GadgetCheckBoxGetDisabledBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetDisabledBorderColor') }
+// GadgetCheckBox.h
 
-export function GadgetCheckBoxGetDisabledUncheckedBoxImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetDisabledUncheckedBoxImage') }
-
-export function GadgetCheckBoxGetDisabledUncheckedBoxColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetDisabledUncheckedBoxColor') }
-
-export function GadgetCheckBoxGetDisabledUncheckedBoxBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetDisabledUncheckedBoxBorderColor') }
-
-export function GadgetCheckBoxGetDisabledCheckedBoxImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetDisabledCheckedBoxImage') }
-
-export function GadgetCheckBoxGetDisabledCheckedBoxColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetDisabledCheckedBoxColor') }
-
-export function GadgetCheckBoxGetDisabledCheckedBoxBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetDisabledCheckedBoxBorderColor') }
-
-export function GadgetCheckBoxSetHiliteImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetHiliteImage') }
-
-export function GadgetCheckBoxSetHiliteColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetHiliteColor') }
-
-export function GadgetCheckBoxSetHiliteBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetHiliteBorderColor') }
-
-export function GadgetCheckBoxSetHiliteUncheckedBoxImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetHiliteUncheckedBoxImage') }
-
-export function GadgetCheckBoxSetHiliteUncheckedBoxColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetHiliteUncheckedBoxColor') }
-
-export function GadgetCheckBoxSetHiliteUncheckedBoxBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetHiliteUncheckedBoxBorderColor') }
-
-export function GadgetCheckBoxSetHiliteCheckedBoxImage(g: GameWindow | null, image: Image | null): void { return untranslated('GadgetCheckBoxSetHiliteCheckedBoxImage') }
-
-export function GadgetCheckBoxSetHiliteCheckedBoxColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetHiliteCheckedBoxColor') }
-
-export function GadgetCheckBoxSetHiliteCheckedBoxBorderColor(g: GameWindow | null, color: number): void { return untranslated('GadgetCheckBoxSetHiliteCheckedBoxBorderColor') }
-
-export function GadgetCheckBoxGetHiliteImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetHiliteImage') }
-
-export function GadgetCheckBoxGetHiliteColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetHiliteColor') }
-
-export function GadgetCheckBoxGetHiliteBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetHiliteBorderColor') }
-
-export function GadgetCheckBoxGetHiliteUncheckedBoxImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetHiliteUncheckedBoxImage') }
-
-export function GadgetCheckBoxGetHiliteUncheckedBoxColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetHiliteUncheckedBoxColor') }
-
-export function GadgetCheckBoxGetHiliteUncheckedBoxBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetHiliteUncheckedBoxBorderColor') }
-
-export function GadgetCheckBoxGetHiliteCheckedBoxImage(g: GameWindow | null): Image | null { return untranslated('GadgetCheckBoxGetHiliteCheckedBoxImage') }
-
-export function GadgetCheckBoxGetHiliteCheckedBoxColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetHiliteCheckedBoxColor') }
-
-export function GadgetCheckBoxGetHiliteCheckedBoxBorderColor(g: GameWindow | null): number { return untranslated('GadgetCheckBoxGetHiliteCheckedBoxBorderColor') }
+export function GadgetCheckBoxSetEnabledImage(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(0, image) }
+export function GadgetCheckBoxSetEnabledColor(g: GameWindow | null, color: number): void { g!.winSetEnabledColor(0, color) }
+export function GadgetCheckBoxSetEnabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetEnabledBorderColor(0, color) }
+export function GadgetCheckBoxSetEnabledUncheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(1, image) }
+export function GadgetCheckBoxSetEnabledUncheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetEnabledColor(1, color) }
+export function GadgetCheckBoxSetEnabledUncheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetEnabledBorderColor(1, color) }
+export function GadgetCheckBoxSetEnabledCheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetEnabledImage(2, image) }
+export function GadgetCheckBoxSetEnabledCheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetEnabledColor(2, color) }
+export function GadgetCheckBoxSetEnabledCheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetEnabledBorderColor(2, color) }
+export function GadgetCheckBoxGetEnabledImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(0) }
+export function GadgetCheckBoxGetEnabledColor(g: GameWindow | null): number { return g!.winGetEnabledColor(0) }
+export function GadgetCheckBoxGetEnabledBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(0) }
+export function GadgetCheckBoxGetEnabledUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(1) }
+export function GadgetCheckBoxGetEnabledUncheckedBoxColor(g: GameWindow | null): number { return g!.winGetEnabledColor(1) }
+export function GadgetCheckBoxGetEnabledUncheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(1) }
+export function GadgetCheckBoxGetEnabledCheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetEnabledImage(2) }
+export function GadgetCheckBoxGetEnabledCheckedBoxColor(g: GameWindow | null): number { return g!.winGetEnabledColor(2) }
+export function GadgetCheckBoxGetEnabledCheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetEnabledBorderColor(2) }
+export function GadgetCheckBoxSetDisabledImage(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(0, image) }
+export function GadgetCheckBoxSetDisabledColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(0, color) }
+export function GadgetCheckBoxSetDisabledBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(0, color) }
+export function GadgetCheckBoxSetDisabledUncheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(1, image) }
+export function GadgetCheckBoxSetDisabledUncheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(1, color) }
+export function GadgetCheckBoxSetDisabledUncheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(1, color) }
+export function GadgetCheckBoxSetDisabledCheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetDisabledImage(2, image) }
+export function GadgetCheckBoxSetDisabledCheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetDisabledColor(2, color) }
+export function GadgetCheckBoxSetDisabledCheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetDisabledBorderColor(2, color) }
+export function GadgetCheckBoxGetDisabledImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(0) }
+export function GadgetCheckBoxGetDisabledColor(g: GameWindow | null): number { return g!.winGetDisabledColor(0) }
+export function GadgetCheckBoxGetDisabledBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(0) }
+export function GadgetCheckBoxGetDisabledUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(1) }
+export function GadgetCheckBoxGetDisabledUncheckedBoxColor(g: GameWindow | null): number { return g!.winGetDisabledColor(1) }
+export function GadgetCheckBoxGetDisabledUncheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(1) }
+export function GadgetCheckBoxGetDisabledCheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetDisabledImage(2) }
+export function GadgetCheckBoxGetDisabledCheckedBoxColor(g: GameWindow | null): number { return g!.winGetDisabledColor(2) }
+export function GadgetCheckBoxGetDisabledCheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetDisabledBorderColor(2) }
+export function GadgetCheckBoxSetHiliteImage(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(0, image) }
+export function GadgetCheckBoxSetHiliteColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(0, color) }
+export function GadgetCheckBoxSetHiliteBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(0, color) }
+export function GadgetCheckBoxSetHiliteUncheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(1, image) }
+export function GadgetCheckBoxSetHiliteUncheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(1, color) }
+export function GadgetCheckBoxSetHiliteUncheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(1, color) }
+export function GadgetCheckBoxSetHiliteCheckedBoxImage(g: GameWindow | null, image: Image | null): void { g!.winSetHiliteImage(2, image) }
+export function GadgetCheckBoxSetHiliteCheckedBoxColor(g: GameWindow | null, color: number): void { g!.winSetHiliteColor(2, color) }
+export function GadgetCheckBoxSetHiliteCheckedBoxBorderColor(g: GameWindow | null, color: number): void { g!.winSetHiliteBorderColor(2, color) }
+export function GadgetCheckBoxGetHiliteImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(0) }
+export function GadgetCheckBoxGetHiliteColor(g: GameWindow | null): number { return g!.winGetHiliteColor(0) }
+export function GadgetCheckBoxGetHiliteBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(0) }
+export function GadgetCheckBoxGetHiliteUncheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(1) }
+export function GadgetCheckBoxGetHiliteUncheckedBoxColor(g: GameWindow | null): number { return g!.winGetHiliteColor(1) }
+export function GadgetCheckBoxGetHiliteUncheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(1) }
+export function GadgetCheckBoxGetHiliteCheckedBoxImage(g: GameWindow | null): Image | null { return g!.winGetHiliteImage(2) }
+export function GadgetCheckBoxGetHiliteCheckedBoxColor(g: GameWindow | null): number { return g!.winGetHiliteColor(2) }
+export function GadgetCheckBoxGetHiliteCheckedBoxBorderColor(g: GameWindow | null): number { return g!.winGetHiliteBorderColor(2) }

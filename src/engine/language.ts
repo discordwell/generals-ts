@@ -24,3 +24,8 @@ export const LanguageFile = {
   /** our current language definition. The game asks for it and never changes it. */
   OurLanguage: LanguageID.LANGUAGE_ID_US as LanguageID,
 }
+
+// Greater than 0 for yes. Windows asks its table of all characters, so letters and digits are not only the English ones.
+export const GameIsDigit = (c: number): number => (/^\p{Nd}$/u.test(String.fromCharCode(c)) ? 1 : 0)
+export const GameIsAscii = (c: number): number => (c >= 0 && c < 0x80 ? 1 : 0)
+export const GameIsAlNum = (c: number): number => (/^[\p{L}\p{Nd}]$/u.test(String.fromCharCode(c)) ? 1 : 0)
