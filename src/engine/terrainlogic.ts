@@ -1801,7 +1801,10 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     G.TheTacticalView!.forceCameraConstraintRecalc()
   }
 
-  /** Flatten the terrain under a building. */
+  /**
+   * Flatten the terrain under a building. The rows begin at 0 as in Electronic Arts' code. The reference begins at the building, which is something else for a
+   * box without width or length: Point_In_Triangle_2D also finds points on its line behind its ends.
+   */
   flattenTerrain(obj: Object | null): void {
     if (obj!.getGeometryInfo().getIsSmall()) return
 
@@ -1834,10 +1837,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         if (maxX < bottomRight.X) maxX = bottomRight.X
         if (maxX < bottomLeft.X) maxX = bottomLeft.X
 
-        let minY = topLeft.Y
-        if (minY > topRight.Y) minY = topRight.Y
-        if (minY > bottomRight.Y) minY = bottomRight.Y
-        if (minY > bottomLeft.Y) minY = bottomLeft.Y
         let maxY = topLeft.Y
         if (maxY < topRight.Y) maxY = topRight.Y
         if (maxY < bottomRight.Y) maxY = bottomRight.Y
@@ -1846,7 +1845,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         const iMin = new ICoord2D()
         const iMax = new ICoord2D()
         iMin.x = REAL_TO_INT_FLOOR(fround(minX / MAP_XY_FACTOR))
-        iMin.y = Math.max(0, REAL_TO_INT_FLOOR(fround(minY / MAP_XY_FACTOR))) // The original begins at 0. No row below this one lies in the building.
         iMax.x = REAL_TO_INT_FLOOR(fround(maxX / MAP_XY_FACTOR))
         iMax.y = REAL_TO_INT_FLOOR(fround(maxY / MAP_XY_FACTOR))
 
@@ -1860,7 +1858,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         let totalHeight = 0
         let numSamples = 0
         for (let i = iMin.x; i <= iMax.x; i++) {
-          for (let j = iMin.y; j <= iMax.y; j++) {
+          for (let j = 0; j <= iMax.y; j++) {
             testPt.Set(fround(i * MAP_XY_FACTOR), fround(j * MAP_XY_FACTOR), 0)
             if (matches()) {
               totalHeight = fround(totalHeight + this.getGroundHeight(testPt.X, testPt.Y))
@@ -1878,7 +1876,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         if (rawDataHeight > centerHeight) rawDataHeight = centerHeight
 
         for (let i = iMin.x; i <= iMax.x; i++) {
-          for (let j = iMin.y; j <= iMax.y; j++) {
+          for (let j = 0; j <= iMax.y; j++) {
             testPt.Set(fround(i * MAP_XY_FACTOR), fround(j * MAP_XY_FACTOR), 0)
             if (matches()) setRawMapHeightAround(i, j, rawDataHeight)
           }
@@ -1894,7 +1892,6 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         const iMin = new ICoord2D()
         const iMax = new ICoord2D()
         iMin.x = REAL_TO_INT_FLOOR(fround(fround(pos.x - radius) / MAP_XY_FACTOR))
-        iMin.y = Math.max(0, REAL_TO_INT_FLOOR(fround(fround(pos.y - radius) / MAP_XY_FACTOR))) // as above
         iMax.x = REAL_TO_INT_FLOOR(fround(fround(pos.x + radius) / MAP_XY_FACTOR))
         iMax.y = REAL_TO_INT_FLOOR(fround(fround(pos.y + radius) / MAP_XY_FACTOR))
 
@@ -1907,7 +1904,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         let totalHeight = 0
         let numSamples = 0
         for (let i = iMin.x; i <= iMax.x; i++) {
-          for (let j = iMin.y; j <= iMax.y; j++) {
+          for (let j = 0; j <= iMax.y; j++) {
             testPt.Set(fround(i * MAP_XY_FACTOR), fround(j * MAP_XY_FACTOR), 0)
             if (matches()) {
               totalHeight = fround(totalHeight + this.getGroundHeight(testPt.X, testPt.Y))
@@ -1919,7 +1916,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         const avgHeight = fround(totalHeight / numSamples)
         const rawDataHeight = REAL_TO_INT_FLOOR(fround(0.5 + fround(avgHeight / MAP_HEIGHT_SCALE)))
         for (let i = iMin.x; i <= iMax.x; i++) {
-          for (let j = iMin.y; j <= iMax.y; j++) {
+          for (let j = 0; j <= iMax.y; j++) {
             testPt.Set(fround(i * MAP_XY_FACTOR), fround(j * MAP_XY_FACTOR), 0)
             if (matches()) setRawMapHeightAround(i, j, rawDataHeight)
           }
@@ -1942,12 +1939,11 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     const iMin = new ICoord2D()
     const iMax = new ICoord2D()
     iMin.x = REAL_TO_INT_FLOOR(fround(fround(pos.x - radius) / MAP_XY_FACTOR))
-    iMin.y = Math.max(0, REAL_TO_INT_FLOOR(fround(fround(pos.y - radius) / MAP_XY_FACTOR))) // as in flattenTerrain
     iMax.x = REAL_TO_INT_FLOOR(fround(fround(pos.x + radius) / MAP_XY_FACTOR))
     iMax.y = REAL_TO_INT_FLOOR(fround(fround(pos.y + radius) / MAP_XY_FACTOR))
 
     for (let i = iMin.x; i <= iMax.x; i++) {
-      for (let j = iMin.y; j <= iMax.y; j++) {
+      for (let j = 0; j <= iMax.y; j++) {
         const deltaX = fround(fround(i * MAP_XY_FACTOR) - pos.x)
         const deltaY = fround(fround(j * MAP_XY_FACTOR) - pos.y)
 
