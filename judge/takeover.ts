@@ -17,12 +17,12 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  G, GameDifficulty, GameMessage, GameMessage_Type, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, PolygonTrigger, SaveCode, SaveFileType, setStringInRegistry, mountFolder, playGenerals, Version, XferDisk,
+  BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, G, GameDifficulty, GameMessage, GameMessageArgumentDataType, GameMessage_Type, HeadlessGameEngine, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Object as GameObject, type Player, PlayerType, PolygonTrigger, SaveCode, SaveFileType, setStringInRegistry, mountFolder, playGenerals, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
-import { messageOf, Person, worldNow } from './people.ts'
+import { type Argument, buttonsOf, messageOf, Person, worldNow } from './people.ts'
 import { start } from './start.ts'
 
 const { values, positionals } = parseArgs({
@@ -160,7 +160,10 @@ async function play(number: number, kind: string): Promise<Result> {
           next = frame + Math.floor(dice.between(5, kind === 'back' ? 120 : 40) * LOGICFRAMES_PER_SECOND)
         }
       }
-      if (person && me.getPlayerType() === PlayerType.PLAYER_HUMAN && frame > 1) person.frame(worldNow())
+      if (person && me.getPlayerType() === PlayerType.PLAYER_HUMAN && frame > 1) {
+        if (kind === 'calm' && frame % 300 === 60) buildAtSupplies(me)
+        person.frame(worldNow())
+      }
       if (frame % MINUTE === 0 && result.standings.length < frame / MINUTE) result.standings.push(standingsOf(players))
       const lives = players.map(p => !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(p))
       const isIn = (team: number): boolean => lives.some((l, i) => l && i % 2 === team)
@@ -182,6 +185,28 @@ async function play(number: number, kind: string): Promise<Result> {
   }
   result.standings.push(standingsOf(players))
   return result
+}
+
+/** What nobody forgets: a building for supplies beside the nearest source that has none. */
+function buildAtSupplies(player: Player): void {
+  const all = worldNow().all, own = all.filter(o => o.getControllingPlayer() === player)
+  const builder = own.find(o => o.isKindOf(KindOfType.KINDOF_DOZER) && !o.getAI()?.getDozerAIInterface()?.isAnyTaskPending()), start = own[0]?.getPosition()
+  if (!builder || !start) return
+  const thing = buttonsOf(builder.getCommandSetString()).map(b => b.getThingTemplate()).find(t => t?.isKindOf(KindOfType.KINDOF_STRUCTURE) && t.isKindOf(KindOfType.KINDOF_CASH_GENERATOR))
+  const centers = own.filter(o => o.getTemplate() === thing)
+  if (!thing || centers.length > 1 || G.TheBuildAssistant!.canMakeUnit(builder, thing) !== CanMakeType.CANMAKE_OK) return
+  const far = (a: Coord3D, b: Coord3D): number => Math.hypot(a.x - b.x, a.y - b.y)
+  const sources = all.filter(o => o.isKindOf(KindOfType.KINDOF_SUPPLY_SOURCE) && o.isKindOf(KindOfType.KINDOF_STRUCTURE) && !centers.some(c => far(c.getPosition()!, o.getPosition()!) < 400)).sort((a, b) => far(a.getPosition()!, start) - far(b.getPosition()!, start))
+  const L = BuildAssistant_LocalLegalToBuildOptions, angle = thing.getPlacementViewAngle()
+  for (let i = 0; i < 100 && sources[0]; i++) {
+    const { x, y } = sources[0].getPosition()!, away = 100 + i * 2, place = new Coord3D(Math.fround(x + away * Math.cos(i * 2.4)), Math.fround(y + away * Math.sin(i * 2.4)), 0)
+    if (G.TheBuildAssistant!.isLocationLegalToBuild(place, thing, angle, L.TERRAIN_RESTRICTIONS | L.CLEAR_PATH | L.NO_OBJECT_OVERLAP, builder, player) !== LegalBuildCode.LBC_OK) continue
+    const A = GameMessageArgumentDataType
+    const say = (type: GameMessage_Type, args: Argument[]): void => G.TheCommandList!.appendMessage(messageOf(player, type, args))
+    say(GameMessage_Type.MSG_CREATE_SELECTED_GROUP, [[A.ARGUMENTDATATYPE_BOOLEAN, true], [A.ARGUMENTDATATYPE_OBJECTID, builder.getID()]])
+    say(GameMessage_Type.MSG_DOZER_CONSTRUCT, [[A.ARGUMENTDATATYPE_INTEGER, thing.getTemplateID()], [A.ARGUMENTDATATYPE_LOCATION, place], [A.ARGUMENTDATATYPE_REAL, angle]])
+    return
+  }
 }
 
 /** The map as somebody makes one who does not think of computer players. */
