@@ -27,10 +27,6 @@ const { TERRAIN_RESTRICTIONS, NO_OBJECT_OVERLAP } = BuildAssistant_LocalLegalToB
 
 const HUGE_DIST_SQR = fround(HUGE_DIST * HUGE_DIST)
 
-const acquireEnemy_bounds = new Region2D()
-const acquireEnemy_enemyPos = new Coord3D()
-const checkBridges_unitPos = new Coord3D()
-
 /**
  * The computer-controlled opponent.
  */
@@ -180,7 +176,7 @@ export class AISkirmishPlayer extends AIPlayer {
           }
           continue
         }
-        // A fault of the C++: it asks for bldgPlan, which is null until a building is chosen, and not for curPlan.
+        // A fault of the C++: it asks for bldgPlan and not for curPlan. With null the answer is no, so only priority builds and power plants are ever chosen.
         if (G.TheBuildAssistant!.canMakeUnit(dozer, bldgPlan) !== CanMakeType.CANMAKE_OK) {
           if (info.isBuildable()) {
             G.TheScriptEngine!.AppendDebugMessage(`${info.getTemplateName()} - Dozer unable to build - money or technology missing.`, false)
@@ -363,8 +359,8 @@ export class AISkirmishPlayer extends AIPlayer {
         // If a player is out of units, or out of build facilities, we can lower his priority.
         const inBadShape = !curPlayer.hasAnyUnits() || !curPlayer.hasAnyBuildFacility()
 
-        const enemyPos = acquireEnemy_enemyPos.set(this.m_baseCenter)
-        const bounds = acquireEnemy_bounds
+        const enemyPos = this.m_baseCenter.clone()
+        const bounds = new Region2D()
         AIPlayer.getPlayerStructureBounds(bounds, i)
         enemyPos.x = fround(bounds.lo.x + fround(bounds.width() / 2))
         enemyPos.y = fround(bounds.lo.y + fround(bounds.height() / 2))
@@ -549,7 +545,7 @@ export class AISkirmishPlayer extends AIPlayer {
    * If there is no bridge problem, returns false.
    */
   override checkBridges(unit: Object, way: Waypoint | null): boolean {
-    const unitPos = checkBridges_unitPos.set(unit.getPosition()!)
+    const unitPos = unit.getPosition()!.clone()
     const ai = unit.getAI()
     if (!ai) return false // no ai
     const locoSet = ai.getLocomotorSet()
