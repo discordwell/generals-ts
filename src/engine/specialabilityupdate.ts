@@ -25,6 +25,7 @@ import {
   type ParticleSystemTemplate, RGBColor, Relationship, SPECIAL_ABILITY_HUGE_DISTANCE, SpecialAbilityUpdate_PackingState, type SpecialPowerModuleInterface, type SpecialPowerTemplate, SpecialPowerType, type SpecialPowerUpdateInterface,
   SpecialPowerUpdateModule, StaticNameKey, type StickyBombUpdate, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponLockType, WeaponSlotType, type Waypoint, type Xfer, XferType, format, ref, refTo,
   toInt, RTS,
+  isTruce,
 } from './all.ts'
 
 const fround = Math.fround
@@ -252,7 +253,8 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
       const target = G.TheGameLogic!.findObjectByID(this.m_targetID)
 
       if (target !== null) {
-        if (target.isEffectivelyDead()) shouldAbort = true
+        // Somebody else has taken a neutral building meanwhile: during a truce it is his.
+        if (target.isEffectivelyDead() || isTruce(this.getObject()!.getControllingPlayer(), target.getControllingPlayer())) shouldAbort = true
         else {
           switch (data.m_specialPowerTemplate!.getSpecialPowerType()) {
             case SpecialPowerType.SPECIAL_INFANTRY_CAPTURE_BUILDING:

@@ -101,4 +101,20 @@ test('the settings of a game have only the keys that the first game reads, and t
   const read = new SkirmishGameInfo()
   assert.ok(ParseAsciiStringToGameInfo(read, settings))
   assert.equal(read.getRules(), RULES_LARGE_BATTLES)
+  assert.equal(read.getProRules(), '')
+})
+
+test('a game says the rules that its players have agreed on, and one that nobody here knows is refused', () => {
+  const game = new SkirmishGameInfo()
+  game.setMap('maps\\small\\small.map')
+  const before = GameInfoToAsciiString(game)
+  game.setProRules('noSuperweapons,silos1,hackers4')
+  const settings = GameInfoToAsciiString(game)
+  assert.equal(settings, before.replace(/;$/, 'PnoSuperweapons,silos1,hackers4:;'))
+  const read = new SkirmishGameInfo()
+  assert.ok(ParseAsciiStringToGameInfo(read, settings))
+  assert.equal(read.getProRules(), 'noSuperweapons,silos1,hackers4')
+  for (const wrong of ['aRuleOfTomorrow', 'hackers', 'hackers0', 'hackers100', 'noSuperweapons1', 'silos3', 'hackers4,']) {
+    assert.ok(!ParseAsciiStringToGameInfo(new SkirmishGameInfo(), settings.replace(/P[^:]*:/, `P${wrong}:`)), wrong)
+  }
 })

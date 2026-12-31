@@ -58,6 +58,26 @@ test('who has lost or only looks on does not tell those who play what he sees', 
   G.TheNetwork = null
 })
 
+test('a program that does not know a rule of the room says that it is another one', () => {
+  const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
+  const { seats, values } = (room as unknown as { m_room: Room }).m_room
+  /** As the relay keeps it. */
+  const says = (): string | undefined => {
+    told.length = 0
+    room.tellProgram()
+    const letter = told.find(({ kind }) => kind === 'set') as Extract<UpLetter, { kind: 'set' }> | undefined
+    if (letter) seats[1]!.values.set('program', letter.value)
+    return seats[1]!.values.get('program')
+  }
+  values.set('pro', 'noAuroras,hackers4')
+  seats[0]!.values.set('program', says()!)
+  for (const seat of seats.slice(0, 2)) seat.values.set('files', '1 2')
+  assert.ok(room.isSame())
+  values.set('pro', 'noAuroras,aRuleOfTomorrow')
+  says()
+  assert.ok(!room.isSame())
+})
+
 test('the same map with other rules beside it is another one', () => {
   const alone = sumOfMap('maps\\hill\\hill.map')
   files.set('maps\\hill\\map.ini', new TextEncoder().encode('Object'))

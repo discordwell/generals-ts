@@ -22,6 +22,7 @@ import {
   Coord3D, type DamageInfo, type DieModuleInterface, DisabledType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, GameLogicRandomValueReal, INI, KindOfMaskType, KindOfType, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, PI, type ParticleSystemTemplate, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RGBColor, Relationship, type SimpleObjectIterator, StaticNameKey, type Thing,
   TheWeaponAffectsMaskNames, TintStatus, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponAffectsMaskType, type Xfer, ref, refTo, toInt, RTS,
+  isTruce,
 } from './all.ts'
 
 const fround = Math.fround
@@ -191,6 +192,7 @@ export class EMPUpdate extends UpdateModule {
     for (; curVictim !== null; curVictim = iter ? iter.nextWithNumeric() : null) {
       if (curVictim !== object) {
         if (onlyEffectAirborne && !curVictim.isAirborneTarget()) continue
+        if (isTruce(object.getControllingPlayer(), curVictim.getControllingPlayer())) continue
 
         // Some EMP attacks don't affect our own buildings.
         if (data.m_doesNotAffectMyOwnBuildings && curVictim.isKindOf(KindOfType.KINDOF_STRUCTURE)) {

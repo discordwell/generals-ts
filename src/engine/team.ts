@@ -32,6 +32,7 @@ import {
   TheKey_teamUnitMinCount4, TheKey_teamUnitMinCount5, TheKey_teamUnitMinCount6, TheKey_teamUnitMinCount7, TheKey_teamUnitType1, TheKey_teamUnitType2, TheKey_teamUnitType3, TheKey_teamUnitType4,
   TheKey_teamUnitType5, TheKey_teamUnitType6, TheKey_teamUnitType7, TheKey_teamVeterancy,
   ThingTemplate, VeterancyLevel, Waypoint, Xfer, XferMode, XferType, ref, refTo, sum2, toInt, RTS,
+  Pro, orTruce,
 } from './all.ts'
 
 const fround = Math.fround
@@ -469,7 +470,7 @@ export class Team extends Snapshot {
     if (this.m_teamRelations.m_map.size !== 0 && that !== null) {
       const it = this.m_teamRelations.m_map.get(that.getID())
       if (it !== undefined) {
-        return it
+        return Pro.truce === 0 ? it : orTruce(it, this.getControllingPlayer(), that.getControllingPlayer())
       }
     }
 
@@ -479,7 +480,7 @@ export class Team extends Snapshot {
       if (thatPlayer !== null) {
         const it = this.m_playerRelations.m_map.get(thatPlayer.getPlayerIndex())
         if (it !== undefined) {
-          return it
+          return Pro.truce === 0 ? it : orTruce(it, this.getControllingPlayer(), thatPlayer)
         }
       }
     }

@@ -24,6 +24,8 @@ import {
   MAX_OUTER_NODES, Matrix3D, ModelConditionFlagType, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectShroudStatus, ObjectStatusTypes, PI, PUCStatus, PartitionFilterAlive,
   ParticleSystemID, ScienceType, Scorches, type SpecialPowerModuleInterface, type SpecialPowerTemplate, type SpecialPowerUpdateInterface, SpecialPowerUpdateModule, StaticNameKey, TWO_PI, TheDeathNames,
   type Thing, UpdateModule, UpdateSleepTime, Vector2, Vector3, WWMath, type Waypoint, WaypointID, type Xfer, XferMode, XferType, ref, refTo, RTS,
+  isHarmForbidden,
+  Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -586,7 +588,7 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
             current, damageRadius, DistanceCalculationType.FROM_CENTER_2D, filters)!
           for (let obj = iter.first(); obj; obj = iter.next()) {
             const body = obj.getBodyModule()
-            if (body) body.attemptDamage(damageInfo)
+            if (body && !(Pro.truce !== 0 && isHarmForbidden(obj, damageInfo))) body.attemptDamage(damageInfo)
           }
 
           if (data.m_damagePulseRemnantObjectName !== '') {

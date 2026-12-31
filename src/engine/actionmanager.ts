@@ -22,6 +22,7 @@ import {
   AbleToAttackType, CanAttackResult, CanEnterType, CellShroudStatus, CommandSourceType, Coord3D, DamageType, DisabledType, DockUpdateInterface, DozerTask, G,
   KindOfType, Object, ObjectShroudStatus, ObjectStatusTypes, Player, PlayerType, RailedTransportDockUpdate, RailroadBehavior, Region3D, Relationship,
   SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, SupplyCenterDockUpdate, SupplyWarehouseDockUpdate, WeaponSlotType, RTS,
+  isTruce,
 } from './all.ts'
 
 const key_warehouseUpdate = new StaticNameKey('SupplyWarehouseDockUpdate')
@@ -328,6 +329,7 @@ export class ActionManager extends SubsystemInterface {
 
   canCaptureBuilding(obj: Object | null, objectToCapture: Object | null, commandSource: CommandSourceType): boolean {
     if (obj === null || objectToCapture === null) return false
+    if (isTruce(obj.getControllingPlayer(), objectToCapture.getControllingPlayer())) return false
     const isOwnerBlackLotus = obj.hasSpecialPower(SpecialPowerType.SPECIAL_BLACKLOTUS_CAPTURE_BUILDING)
     if (!obj.hasSpecialPower(SpecialPowerType.SPECIAL_INFANTRY_CAPTURE_BUILDING) && !isOwnerBlackLotus) return false
     if (objectToCapture.isKindOf(KindOfType.KINDOF_IMMUNE_TO_CAPTURE)) return false

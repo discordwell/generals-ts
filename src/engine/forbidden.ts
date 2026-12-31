@@ -2,7 +2,7 @@
 // What a rule speaks of is recognised by its modules, kinds and powers, and only where they do not tell it by its name.
 
 import {
-  type CommandButton, G, GUICommandType, KindOfType, LocomotorSetType, type Object, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, type ScienceType,
+  type CommandButton, type DamageInfo, G, GUICommandType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, type Object, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, Relationship, type ScienceType,
   SpecialPowerModuleData, SpecialPowerType, type SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate,
 } from './all.ts'
 
@@ -150,6 +150,22 @@ export const isRiderForbidden = (rider: ThingTemplate | null): boolean => Pro.no
 export function findRiderInstead(names: readonly string[]): ThingTemplate | null {
   const riders = names.map(name => G.TheThingFactory!.findTemplate(name)).filter(rider => rider !== null && !isRiderForbidden(rider))
   return riders.find(rider => (kindsOf(rider!) & CAPTURER) !== 0) ?? riders[0] ?? null
+}
+
+/** Seconds until the truce is over */
+export const truceLeft = (): number => (Pro.truce === 0 ? 0 : Math.max(0, Pro.truce * 60 - Math.floor(G.TheGameLogic!.getFrame() / LOGICFRAMES_PER_SECOND)))
+
+/** Whether two have to leave each other alone: both play, and they are no allies. Who belongs to the map may be fought. */
+export function isTruce(one: Player | null, other: Player | null): boolean {
+  return Pro.truce !== 0 && one !== null && other !== null && one !== other && truceLeft() > 0 && one.isPlayableSide() && other.isPlayableSide() && one.getRelationship(other.getDefaultTeam()) !== Relationship.ALLIES
+}
+/** During the truce enemies are neutral to each other, so nobody aims at another by himself. */
+export const orTruce = (relationship: Relationship, one: Player | null, other: Player | null): Relationship =>
+  relationship === Relationship.ENEMIES && truceLeft() > 0 && one !== other && one?.isPlayableSide() && other?.isPlayableSide() ? Relationship.NEUTRAL : relationship
+
+export function isHarmForbidden(victim: Object, { in: { m_sourceID, m_sourcePlayerMask } }: DamageInfo): boolean {
+  const source = G.TheGameLogic!.findObjectByID(m_sourceID)
+  return isTruce(source ? source.getControllingPlayer() : G.ThePlayerList!.getPlayerFromMask(m_sourcePlayerMask), victim.getControllingPlayer())
 }
 
 export function isCommandForbidden(player: Player, object: Object, command: CommandButton): boolean {

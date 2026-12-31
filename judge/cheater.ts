@@ -1,7 +1,7 @@
 /** For judge/netplay.ts --cheat: somebody who tries to get around the rules of src/engine/prorules.ts, a map that gives what they forbid, and a warden who looks after each frame whether anybody has got what he may not have. */
 import {
   type CommandButton, COUNTED, Coord3D, G, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GUICommandType, KindOfType, type Object as GameObject, type Player, Pro, ProductionType, SpecialPowerModuleData, type ThingTemplate,
-  UPGRADES_OF_RULES, enforceProRules, isForbidden, isPowerForbidden, isRiderForbidden, isScienceTooEarly, kindsOf, writeProRules,
+  UPGRADES_OF_RULES, enforceProRules, isForbidden, isPowerForbidden, isRiderForbidden, isScienceTooEarly, isTruce, kindsOf, writeProRules,
 } from '../src/engine/all.ts'
 import type { Dice } from './dice.ts'
 import { type Argument, buttonsOf, messageOf, type World } from './people.ts'
@@ -98,6 +98,7 @@ export class Warden {
   private readonly rules: string
   private readonly players: readonly Player[]
   private last = 0
+  private readonly owners = new Map<number, Player>()
   launched = 0
 
   constructor(rules: string, players: readonly Player[]) {
@@ -145,6 +146,11 @@ export class Warden {
       if (!player || !this.players.includes(player)) continue
       if (object.getContainedBy()?.getContain()?.isRiderChangeContain() && isRiderForbidden(thing)) this.find('a terrorist rides')
       for (const [name, rule] of UPGRADES_OF_RULES) if (Pro[rule] && object.hasUpgrade(G.TheUpgradeCenter!.findUpgrade(name))) this.find(`${rule}: a building has it`)
+      const harm = object.getBodyModule()?.getLastDamageInfo(), by = harm && G.TheGameLogic!.findObjectByID(harm.in.m_sourceID)?.getControllingPlayer()
+      if (by && isTruce(by, player)) this.find('harmed during the truce')
+      const before = this.owners.get(object.getID())
+      if (before && isTruce(before, player) && !gifts.has(object.getID())) this.find(`${thing.getName()} taken during the truce`)
+      this.owners.set(object.getID(), player)
       if (object.getID() <= this.last) continue
       newest = Math.max(newest, object.getID())
       if (gifts.has(object.getID())) continue

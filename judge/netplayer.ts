@@ -7,7 +7,7 @@ import { Client, type Connect } from '../src/net/client.ts'
 import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
 import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
-import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
 import { XferNetwork } from './netdump.ts'
 import { mapFor, messageOf, Person, worldNow } from './people.ts'
@@ -131,7 +131,7 @@ function settingsOf(setup: Room, { isGenerals }: PlayerOptions): string {
     return kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
   })
   const { values } = setup, isLarge = values.get('rules') === String(RULES_LARGE_BATTLES)
-  const map = `M=07maps/${values.get('map')!.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=${setup.seed | 0};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''}${values.get('pro') ? `P${values.get('pro')}:` : ''};`
+  const map = `M=07maps/${values.get('map')!.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=${setup.seed | 0};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''}${values.get('pro') ? `P${values.get('pro')}:` : ''}F${REPAIRS}:;`
   return isGenerals ? map + players : `US=1;${map}SR=0;SC=${values.get('cash')};O=N;${players}`
 }
 function gameOf(settings: string): SkirmishGameInfo {

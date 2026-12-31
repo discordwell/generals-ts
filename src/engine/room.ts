@@ -379,13 +379,18 @@ export class LANRoom {
     this.adjustSlotsForMap(md)
   }
 
+  /** What this program says of itself. An older one that does not know a rule of the room would play another game, so it is none that can play here. */
+  tellProgram(): void {
+    const { me, values } = this.m_room!
+    this.tellFact(me, 'program', readProRules(values.get('pro') ?? '') === null ? '?' : RULES_NUMBERS.map(number => `${number}.${REPAIRS}`).join())
+  }
+
   // What the room says.
 
   OnGameJoin(): void {
-    const { me } = this.m_room!
     const { m_iniCRC, m_exeCRC } = G.TheWritableGlobalData!
-    this.tellFact(me, 'program', RULES_NUMBERS.map(number => `${number}.${REPAIRS}`).join())
-    this.tellFact(me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
+    this.tellProgram()
+    this.tellFact(this.m_room!.me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
     leaveMultiPlayerMenu(true)
     G.TheShell!.push('Menus/LanGameOptionsMenu.wnd')
   }
@@ -481,6 +486,7 @@ export class LANRoom {
 
     // The places on another map are others.
     if (old?.values.has('map') && old.values.get('map') !== values.get('map') && me < SLOTS && this.mySeat()!.values.get('start')) this.RequestSole(me, 'start', -1)
+    if (old && old.values.get('pro') !== values.get('pro')) this.tellProgram()
     if (me < SLOTS && values.has('mapCRC')) this.tellFact(me, 'has', this.m_hasMap ? values.get('mapCRC')! : '')
     if (me < SLOTS && !this.mySeat()!.values.has('side')) {
       const pref = new LANPreferences()

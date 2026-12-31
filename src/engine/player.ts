@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Player.h, Player.cpp.
 
-import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, RTS, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, isNetworkGame, ref, refTo, Large, foundBuilding, hasEnough, isForbidden, isPowerForbidden } from './all.ts'
+import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, RTS, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, isNetworkGame, ref, refTo, Large, foundBuilding, hasEnough, isForbidden, isPowerForbidden, Pro, orTruce } from './all.ts'
 
 const fround = Math.fround
 
@@ -542,7 +542,10 @@ export class Player extends Snapshot {
 
       this.m_handicap.set(pt.getHandicap()!)
 
-      if (this.m_money.countMoney() === 0) {
+      if (Pro.startingMoney !== 0) {
+        this.m_money.init()
+        this.m_money.deposit(Pro.startingMoney * 1000, false)
+      } else if (this.m_money.countMoney() === 0) {
         // Takes over the player index of the starting cash too, so that this money's sounds and its income for the academy go to player 0.
         if (RTS.GENERALS) this.m_money.deposit(G.TheWritableGlobalData!.m_defaultStartingCash.countMoney(), false)
         else this.m_money.set(G.TheGameInfo ? G.TheGameInfo.getStartingCash() : G.TheWritableGlobalData!.m_defaultStartingCash)
@@ -633,7 +636,7 @@ export class Player extends Snapshot {
       // do we have an override for that particular team? if so, return it.
       if (this.m_teamRelations.m_map.size !== 0) {
         const it = this.m_teamRelations.m_map.get(that.getID())
-        if (it !== undefined) return it
+        if (it !== undefined) return Pro.truce === 0 ? it : orTruce(it, this, that.getControllingPlayer())
       }
 
       // hummm... well, do we have something for that team's player?
@@ -641,7 +644,7 @@ export class Player extends Snapshot {
         const thatPlayer = that.getControllingPlayer()
         if (thatPlayer !== null) {
           const it = this.m_playerRelations.m_map.get(thatPlayer.getPlayerIndex())
-          if (it !== undefined) return it
+          if (it !== undefined) return Pro.truce === 0 ? it : orTruce(it, this, thatPlayer)
         }
       }
     }

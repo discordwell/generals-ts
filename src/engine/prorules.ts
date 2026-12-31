@@ -35,10 +35,14 @@ export const PRO_RULES = {
   /** The rank from which the Air Force General may choose it */
   carpetBombing: 8,
   noAircraft: 1,
+  /** So many minutes nobody can harm another player who is not his ally. */
+  truce: 60,
+  /** Thousands. Zero Hour has a choice of its own for it. */
+  startingMoney: 999,
 } as const
 
 /** What the first game has of it. The others would change nothing there. */
-export const RULES_OF_GENERALS: ReadonlySet<string> = new Set(['noSuperweapons', 'silos', 'noAuroras', 'humvees', 'nukeCannons', 'hackers', 'blackMarkets', 'dropZones', 'noAircraft'])
+export const RULES_OF_GENERALS: ReadonlySet<string> = new Set(['noSuperweapons', 'silos', 'noAuroras', 'humvees', 'nukeCannons', 'hackers', 'blackMarkets', 'dropZones', 'noAircraft', 'truce', 'startingMoney'])
 
 const USUAL = 'noSuperweapons,silos1,oneCannon,noAuroras,noDemoBikes,noDemolitions,noNukeMigs'
 /** Ready sets, as people play them */

@@ -32,6 +32,7 @@ This is the program only. No picture, sound, text or map of the game is in this 
 - **Folder.** Generals may lie inside the folder of Zero Hour or beside it, or be chosen by itself. The page only reads, and sends none of the files anywhere.
 - **Browsers.** From 2024 or later. Safari should work from macOS 14 and iOS 17 on, before that it has no WebGL 2 in a worker. Only the WebKit of Playwright on a Mac has been tried, not Safari itself.
 - **Large battles.** Skirmishes and games against others have rules for thousands of units; without the tick at "Large battles" they have the original's, which missions always have. [docs/large-battles.md](docs/large-battles.md)
+- **Pro rules.** What players agree on, such as no superweapons, is a choice beside the menu of a skirmish or a room, and nobody can get around it. [docs/pro-rules.md](docs/pro-rules.md)
 - **Large maps.** Seven of our own, with room for 16, 32 and 64, stand among the maps of the game. Eight play on them today. [docs/maps.md](docs/maps.md) shows how to make one.
 - **Against others.** Orders, names and chat go through the machine of whoever hosts, and a map of the host's own. `pnpm start` has rooms for windows on the same machine: MULTIPLAYER, NETWORK, and open the link. [docs/relay.md](docs/relay.md) says how to run a relay all year.
 - **Mods.** Put the `.big` files of the mod into the folder of Zero Hour beside the game's own, and load the page anew. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.

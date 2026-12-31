@@ -40,7 +40,7 @@ What else a player of today expects beside the original, such as a higher camera
 The original reads the models of a kind of object when the first one is made, and the picture stands still for that long. Here `readahead.ts` reads them in the loading screen and in the time that is left between two frames.
 Which frames take long all the same, and why, say `node judge/port.ts ... --speed 1000 --slow 16` for the logic and `node tools/drawing.ts ... --whole --slow 16` for a round with its picture.
 
-A game says by which rules it is played. Beside the original's there are those for large battles: [large-battles.md](large-battles.md).
+A game says by which rules it is played. Beside the original's there are those for large battles: [large-battles.md](large-battles.md). With both it can have rules that players agree on: [pro-rules.md](pro-rules.md).
 
 The logic never asks the client, the clock or `Math.random` for anything that changes the game. That is why a recording needs only the orders of the players, and why the port can be compared with the original frame by frame.
 

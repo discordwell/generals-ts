@@ -41,7 +41,7 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, Pro } from './all.ts'
+  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, isHarmForbidden, Pro } from './all.ts'
 
 const fround = Math.fround
 
@@ -1262,6 +1262,7 @@ export class Object extends Thing implements Snapshot {
     G.TheAudio!.addAudioEvent(deathSound)
   }
   attemptDamage(damageInfo: DamageInfo | null): void {
+    if (Pro.truce !== 0 && isHarmForbidden(this, damageInfo!)) return
     const body = this.getBodyModule()
     if (body) body.attemptDamage(damageInfo)
 

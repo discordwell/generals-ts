@@ -1,0 +1,116 @@
+# Pro rules
+
+What people agree on before they play against each other, as part of the logic: a game carries a set of rules, and an order that they forbid does nothing on any machine. Whoever has tampered with his own machine only leaves the
+others. None of this is translated. With no rule in force none of it runs, so the original's rules and those for [large battles](large-battles.md) both stay as they are, and both can have pro rules beside them.
+
+This chapter says exactly what each rule does, so that a second engine plays the same game. `src/engine/prorules.ts` has the list, `src/engine/forbidden.ts` the decisions, and the translated functions ask there at the place where the
+original decides.
+
+## How a game says it
+
+As a text: the names of its rules with a comma between them, in the order of the table, and behind the name its number if the rule can have one above 1. `noSuperweapons,silos1,combatChinooks2`. No rule is the empty text.
+
+- **Settings of a game**, as they are kept, sent and written at the head of a recording: `P<text>:` behind the eighth slot, or behind `R1:`. The original reads eight slots and passes over what follows.
+- **Saved games:** a block `CHUNK_ProRules` before the map, with the text and the number of the [repairs](repairs.md). The original passes over a block that it does not know.
+- **A room:** the value `pro` of the game. When the host changes it everybody has to say again that he is ready. The lock beside the choice fixes it together with `rules`.
+  A program that does not know one of the rules says so in its place (`program` is `?`), and the game does not start.
+- **A game without any says nothing of them:** its settings and recordings are the same byte for byte as before there were such rules.
+- **A name or a number that is not in the table** means another version of the program. Such a game is refused, not played in another way.
+
+The rules come into force when a game starts, before the map loads, and go when the engine is reset. Missions have none.
+
+`--pro <text>` gives them to `judge/orders.ts`, `judge/netplay.ts`, `judge/many.ts` and `tools/play.ts`.
+
+## What the rules speak of
+
+A thing is what its description makes of it, not what it is called. Only the Humvee and five upgrades have nothing of their own but their name.
+
+| Kind | How it is recognised |
+|---|---|
+| Particle cannon | A module with a special power of the type `SPECIAL_PARTICLE_UPLINK_CANNON`, `SUPW_...` or `LAZR_...` |
+| Nuclear missile silo | The same with `SPECIAL_NEUTRON_MISSILE`, `NUKE_...` or `SUPW_...` |
+| Other superweapon | The same with `SPECIAL_SCUD_STORM` or `SUPR_SPECIAL_CRUISE_MISSILE` |
+| Aurora | `JetAIUpdate` that attacks with `LOCOMOTORSET_SUPERSONIC` |
+| Terrorist | `ConvertToCarBombCrateCollide` |
+| Combat Chinook | `ChinookAIUpdate`, `KINDOF_HARVESTER`, and passengers who fire |
+| Battle Bus | `UndeadBody`, and passengers who fire |
+| Nuke Cannon | `DeployStyleAIUpdate` without `KINDOF_DRONE` |
+| Hacker | `HackInternetAIUpdate` |
+| Black Market | `AutoDepositUpdate` and `KINDOF_FS_TECHNOLOGY`: neither the fake one nor an oil derrick |
+| Supply Drop Zone | `OCLUpdate` and `KINDOF_FS_TECHNOLOGY` |
+| Aircraft | `KINDOF_AIRCRAFT` without `KINDOF_HARVESTER`, and the Combat Chinook |
+| Humvee | The name ends in `AmericaVehicleHumvee` |
+| Upgrades | `Demo_Upgrade_SuicideBomb`, `Upgrade_ChinaTacticalNukeMig`, `Upgrade_ChinaNeutronShells` and `Upgrade_ChinaEMPMines`, `AirF_Upgrade_StealthComanche` |
+
+A general is the side of the player, not of the builder: `AmericaSuperWeaponGeneral`, `China`, `ChinaTankGeneral`. "Every Chinese general" is the base side `China`, in the first game the side.
+
+## The rules
+
+| Rule | What it does | First game |
+|---|---|---|
+| `noSuperweapons` | Nobody builds a superweapon, and nobody fires one | yes |
+| `silos` 1, 2 | With the rule above: who may have one silo all the same. 1: China and its Tank General. 2: every Chinese general. Nobody ever fires it | yes |
+| `oneCannon` | With `noSuperweapons`: the Superweapon General may have one particle cannon and fire it | |
+| `noAuroras` | Nobody builds an Aurora | yes |
+| `noDemoBikes` | No Terrorist gets onto a Combat Cycle | |
+| `noDemolitions` | The upgrade cannot be bought | |
+| `noNukeMigs` | The same | |
+| `noNeutron` | The same for shells and mines | |
+| `noStealthComanches` | The same | |
+| `combatChinooks`, `humvees`, `battleBuses`, `nukeCannons`, `hackers`, `blackMarkets`, `dropZones` 1 to 99 | A player who has as many builds no more | without the first and the third |
+| `carpetBombing` 1 to 8 | The Air Force General cannot choose his carpet bombing below this rank | |
+| `noAircraft` | Nobody builds aircraft. Those that a power sends come all the same | yes |
+| `truce` 1 to 60 | So many minutes players who are no allies cannot harm each other | yes |
+| `startingMoney` 1 to 999 | Everybody begins with so many thousands, whatever the game or its rules say. Zero Hour has a choice of its own in its menu, so the page offers this one in the first game only | yes |
+
+**Building.** `Player.canBuild` says no to what is forbidden, before it asks anything else, and `Player.canBuildMoreOfType` to one thing too many. So neither a factory nor a builder takes the order, wherever he has it from: a stolen builder
+or a captured factory builds what its new owner may have. `BuildAssistant.buildObjectNow` asks too, for a building that a script puts there. A crate with a unit that its finder may not have stays where it is.
+
+**Counting.** Everything of the kind that the player has and that is not dead counts, also what is under construction, sits in a transport, or was captured, and each order in one of his factories counts as one. It is asked when
+something is ordered and not later. So a capture can make it more than allowed, as with the original's own limits.
+
+**Firing a superweapon** (`isPowerForbidden`). A power of a superweapon that its owner may not fire is never ready: `isReady` is false, `getPercentReady` 0 and `getReadyFrame` 0xffffffff. All else follows from it: orders, scripts and computer
+players find it not ready, the silo keeps its door shut. The functions that carry out a power refuse as well. This asks for the owner of the moment, so it is the same for a building that was captured, that the map has put there, or
+that was given away. With `oneCannon` the Superweapon General fires the cannon with the lowest number of all that are his, which after a capture can be more than one. When that one is lost the next one fires, and it is as far as its own clock has come.
+
+**Upgrades.** `Object.canProduceUpgrade` says no, which every way to buy one asks. What a map's script gives away is not bought.
+
+**Cycles.** `RiderChangeContain.isValidContainerFor` refuses the Terrorist, also on a stolen cycle and in all armies. A cycle that would come with one comes with that one of its other riders who can capture buildings, a Rebel. Jarmen Kell, a
+Worker and the others ride as before. With the Demolitions upgrade a cycle explodes when it dies, as everything of that general does.
+
+**The rank for a science.** `ScienceStore.playerHasPrereqsForScience` says no for the sciences that a power of the type `AIRF_SPECIAL_CARPET_BOMB` asks for.
+
+**The truce** holds in each frame below 1800 times its number, between two players of playable sides who are not allied. Who belongs to the map may be fought, and neutral buildings may be taken.
+Who would be an enemy is neutral (`Player.getRelationship`, `Team.getRelationship`), so nobody aims at another by himself, hijacks, hacks or sabotages. An attack on something of the other is not possible, also when it is forced
+(`WeaponSet.getAbleToAttackSpecificObject`), damage from the other does nothing and pushes nothing (`Object.attemptDamage`), whoever dealt it: a shot, a mine, a fire, a wheel. His buildings cannot be captured, and an EMP pulse passes over them.
+Who is on the way to capture a neutral building, or at it, gives up when somebody else has taken it.
+
+## What a player sees
+
+A button for something that is forbidden is not there (`ControlBar.getCommandAvailability`), and its place stays empty. A button for something of which he has enough is grey, as in the original. A superweapon that cannot be fired has no countdown on
+anybody's screen, no place among the shortcuts, and is not announced. The truce has a clock where the timers of a mission stand.
+
+In the menu of a skirmish and in a room the page has a choice of ready sets beside the game's window, and behind it a dialog with each rule (`src/browser/page/rules.ts`). Who is not the host sees the same and cannot change it.
+
+| Set | Rules |
+|---|---|
+| Usual | `noSuperweapons,silos1,oneCannon,noAuroras,noDemoBikes,noDemolitions,noNukeMigs` |
+| Free for all | Usual, and `noStealthComanches,combatChinooks2,carpetBombing3` |
+| Teams | Free for all without `oneCannon` and `noDemolitions` |
+
+## Computer players
+
+They keep the rules by the same functions. So that none of them waits for what never comes, they leave it out (`isOutOfReach`, forbidden or enough of it):
+
+- A building is passed over in the list of the base, and the next one is built (`AISkirmishPlayer.processBaseBuilding`).
+- A team is chosen without the members that are out of reach, and not at all when nobody is left (`AIPlayer.isPossibleToBuildTeam`).
+- An order for a unit that has come out of reach since then counts as done (`AIPlayer.queueUnits`), so the team sets out with those who are there.
+
+## Tried
+
+`node judge/netplay.ts <folder> <map> --pro <text> --cheat 0.3` plays with somebody who tries to get around them (`judge/cheater.ts`). For each slot he sends orders that no client would let him send: for whatever the rules forbid, from anything that has a
+button for it, and fires each superweapon in every way there is. The map gives each player a cannon more than he may have, a silo, a SCUD Storm, a Terrorist and a cycle, and later they change hands. After each frame a warden looks whether anybody has something
+that he may not have. The game is played by an engine for each player and out of a recording, and all have to be the same. `node judge/world.ts <folder> <world> <map> --ruled` makes a world for it, in which the
+builders and factories of all sides offer such things for little money.
+
+With `--warden <text>` in place of `--pro` the same people play without the rules, and the warden has to find something. Otherwise nobody has tried.

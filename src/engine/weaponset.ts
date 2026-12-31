@@ -23,7 +23,7 @@ import {
   AbleToAttackType, CanAttackResult, CLEAR_KINDOFMASK, CommandSourceType, Coord3D, DamageType, DamageTypeFlags, type FieldParse, G, INI, isForcedAttack, KINDOFMASK_ANY_SET, KINDOFMASK_NONE,
   KindOfMaskType, KindOfType, ModelConditionFlags, ModelConditionFlagType, Object, ObjectScriptStatusBit, ObjectStatusTypes, ref, refTo, Relationship, Snapshot, TheCommandSourceMaskNames,
   TheWeaponSlotTypeNames, ThingTemplate, Weapon, WeaponAntiMaskType, WeaponChoiceCriteria, WeaponLockType, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus,
-  WeaponTemplate, Xfer, XferMode, XferType, RTS, Pro,
+  WeaponTemplate, Xfer, XferMode, XferType, RTS, Pro, isTruce,
 } from './all.ts'
 
 const { PRIMARY_WEAPON, WEAPONSLOT_COUNT } = WeaponSlotType
@@ -320,6 +320,8 @@ export class WeaponSet extends Snapshot {
   getAbleToAttackSpecificObject(attackType: AbleToAttackType, source: Object | null, victim: Object | null, commandSource: CommandSourceType, specificSlot: WeaponSlotType | -1 = -1): CanAttackResult {
     // basic sanity checks.
     if (!source || !victim || source.isEffectivelyDead() || victim.isEffectivelyDead() || source.isDestroyed() || victim.isDestroyed() || victim === source) return CanAttackResult.ATTACKRESULT_NOT_POSSIBLE
+
+    if (Pro.truce !== 0 && isTruce(source.getControllingPlayer(), victim.getControllingPlayer())) return CanAttackResult.ATTACKRESULT_NOT_POSSIBLE
 
     const sameOwnerForceAttack = source.getControllingPlayer() === victim.getControllingPlayer() && isForcedAttack(attackType)
 

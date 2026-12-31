@@ -31,6 +31,7 @@ import {
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS, sizeOfPart,
   isPowerForbidden,
+  truceLeft,
 } from './all.ts'
 
 const fround = Math.fround
@@ -800,6 +801,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
     // free any message resources allocated
     this.freeMessageResources()
+    if (this.m_truceText) G.TheDisplayStringManager!.freeDisplayString(this.m_truceText)
+    this.m_truceText = null
 
     for (const superweapons of this.m_superweapons) {
       for (const swList of superweapons.values()) for (const info of swList) info.destroy()
@@ -1532,6 +1535,19 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     insert(this.m_namedTimers, timerName, info)
   }
 
+  /** Not in the C++: how long the truce of prorules.ts still holds, as the first of the timers. Returns the height. */
+  m_truceText: DisplayString | null = null
+  private drawTruce(seconds: number, x: number, y: number): number {
+    const text = (this.m_truceText ??= G.TheDisplayStringManager!.newDisplayString()!)
+    const line = format('Truce %d:%2.2d', Math.trunc(seconds / 60), seconds % 60)
+    if (text.getText() !== line) {
+      text.setFont(getFont(this.m_namedTimerNormalFont, this.m_namedTimerNormalPointSize, this.m_namedTimerNormalBold))
+      text.setText(line)
+    }
+    text.draw(x, y, this.m_namedTimerNormalColor, GameMakeColor(0, 0, 0, 255))
+    return text.getFont()!.height
+  }
+
   removeNamedTimer(timerName: string): void {
     const info = this.m_namedTimers.get(timerName)
     if (info !== undefined) {
@@ -2119,6 +2135,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       const startX = REAL_TO_INT(fround(this.m_namedTimerPosition.x * fround(G.TheDisplay!.getWidth())))
       let startY = REAL_TO_INT(fround(this.m_namedTimerPosition.y * fround(G.TheDisplay!.getHeight())))
       const bgColor = GameMakeColor(0, 0, 0, 255)
+      const truce = truceLeft()
+      if (truce > 0) startY -= this.drawTruce(truce, startX, startY)
       for (const [timerName, info] of this.m_namedTimers) {
         if (info) {
           // found one - draw it
