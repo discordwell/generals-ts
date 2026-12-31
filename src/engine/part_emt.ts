@@ -136,7 +136,6 @@ export class ParticleEmitterClass extends RenderObjClass {
   Get_Merge_Abort_Factor(): number { return untranslated('ParticleEmitterClass::Get_Merge_Abort_Factor') }
   Get_Texture_Tile_Factor(): number { return untranslated('ParticleEmitterClass::Get_Texture_Tile_Factor') }
   Get_UV_Offset_Rate(): Vector2 { return untranslated('ParticleEmitterClass::Get_UV_Offset_Rate') }
-  override Add_Dependencies_To_List(file_list: Ref<unknown>, textures_only?: boolean): void { return untranslated('ParticleEmitterClass::Add_Dependencies_To_List') }
   Update_On_Visibilty(): void { return untranslated('ParticleEmitterClass::Update_On_Visibilty') }
   override Update_Cached_Bounding_Volumes(): void { return untranslated('ParticleEmitterClass::Update_Cached_Bounding_Volumes') }
   Create_New_Particles(curr_quat: Quaternion, curr_orig: Vector3): void { return untranslated('ParticleEmitterClass::Create_New_Particles') }

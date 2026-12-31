@@ -15,6 +15,11 @@ extern "C" int rand() noexcept { return ((holdrand = holdrand * 214013u + 253101
 #include "matrix4.cpp"
 #include "quat.cpp"
 #include "wwmath.cpp"
+#include "aabox.h"
+#include "colmathinlines.h"
+#include "obbox.h"
+#include "sphere.h"
+#include "tri.h"
 typedef char16_t unichar;
 #include <Precompiled/BaseMacros.h>
 #include <Precompiled/BaseTypes.h>
@@ -519,6 +524,51 @@ TEST(regions3) {
   put(d.contains(q.x, q.y, q.z)); put(d.containsWithin(q.x, q.y, q.z)); put(d.contains(q)); put(d.containsWithin(q)); put(d.contains(e)); put(d.containsWithin(e));
   put(d.contains(q.asICoord2D())); put(d.containsWithin(q.asICoord2D())); put(d.contains(d));
   g = d; g.uniteWith(q); put(g.contains(q)); put(g.containsWithin(q)); put(g.contains(q.asICoord2D())); put(g.containsWithin(q.asICoord2D())); g.zero(); put(g);
+}
+
+/* Shapes that lie close together, some of them on a grid, so that edges and corners touch. */
+static float near() { return number(kind % 3 == 0 ? 4 : kind % 3 == 1 ? 5 : 1); }
+static Vector3 near3() { float x = near(), y = near(), z = near(); return Vector3(x, y, z); }
+static Vector3 extent3() { Vector3 v = near3(); return Vector3(WWMath::Fabsf(v.X), WWMath::Fabsf(v.Y), WWMath::Fabsf(v.Z)); }
+static void put(const CastResultStruct &r, LINE) { put(r.StartBad, line); put(r.Fraction, line); put(r.Normal, line); put(r.ContactPoint, line); }
+
+TEST(collisions) {
+  Vector3 center = near3(), extent = extent3();
+  AABoxClass a(center, extent);
+  center = near3(); extent = extent3();
+  AABoxClass b(center, extent);
+  center = near3(); extent = extent3();
+  Matrix3x3 basis;
+  if (kind & 4) basis.Set(turn()); else basis.Make_Identity();
+  OBBoxClass o(center, extent, basis);
+  Vector3 p0 = near3(), p1 = near3(), v[3], n;
+  LineSegClass line(p0, p1);
+  for (int i = 0; i < 3; i++) v[i] = near3();
+  TriClass tri; tri.N = &n;
+  for (int i = 0; i < 3; i++) tri.V[i] = &v[i];
+  tri.Compute_Normal(); put(n);
+
+  put((int)CollisionMath::Overlap_Test(a, p0)); put((int)CollisionMath::Overlap_Test(a, b)); put((int)CollisionMath::Overlap_Test(a, line)); put((int)CollisionMath::Overlap_Test(p0, p1, line));
+  put(CollisionMath::Intersection_Test(a, b)); put(CollisionMath::Intersection_Test(o, a)); put(CollisionMath::Intersection_Test(o, tri));
+  SphereClass s(p0, WWMath::Fabsf(near())), t(p1, WWMath::Fabsf(near()));
+  put((int)CollisionMath::Overlap_Test(s, t)); put((int)CollisionMath::Overlap_Test(s, s));
+
+  Matrix3D tm; { Quaternion q = turn(); tm.Set(q, near3()); }
+  float left = near(), bottom = near(), width = WWMath::Fabsf(near()), height = WWMath::Fabsf(near()), znear = WWMath::Fabsf(near()) + 0.125f, depth = WWMath::Fabsf(near()) + 0.125f;
+  FrustumClass frustum; frustum.Init(tm, Vector2(left, bottom), Vector2(left + width, bottom + height), znear, znear + depth);
+  for (int i = 0; i < 6; i++) { put(frustum.Planes[i].N); put(frustum.Planes[i].D); }
+  for (int i = 0; i < 8; i++) put(frustum.Corners[i]);
+  put(frustum.Get_Bound_Min()); put(frustum.Get_Bound_Max());
+  put((int)CollisionMath::Overlap_Test(frustum, p0)); put((int)CollisionMath::Overlap_Test(frustum, s)); put((int)CollisionMath::Overlap_Test(frustum, a)); put((int)CollisionMath::Overlap_Test(frustum, o));
+  int passed = 0; put((int)CollisionMath::Overlap_Test(frustum, a, passed)); put(passed); put((int)CollisionMath::Overlap_Test(frustum, b, passed)); put(passed);
+
+  LineSegClass moved(line, tm); put(moved.Get_P0()); put(moved.Get_P1()); put(moved.Get_DP()); put(moved.Get_Dir()); put(moved.Get_Length());
+  CastResultStruct r; r.ComputeContactPoint = true; r.ContactPoint.Set(0, 0, 0); r.Normal.Set(0, 0, 0);
+  CastResultStruct fresh = r;
+  put(CollisionMath::Collide(line, tri, &r)); put(r); r = fresh;
+  put(CollisionMath::Collide(line, a, &r)); put(r); r = fresh;
+  put(CollisionMath::Collide(line, o, &r)); put(r); r = fresh;
+  r.Fraction = 0.5f; put(CollisionMath::Collide(line, o, &r)); put(CollisionMath::Collide(line, tri, &r)); put(CollisionMath::Collide(line, a, &r)); put(r);
 }
 
 int main(int argc, char **argv) {

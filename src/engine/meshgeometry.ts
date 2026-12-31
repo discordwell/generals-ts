@@ -18,7 +18,8 @@
 
 // Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/meshgeometry.h. Take this line away when the file is translated.
 
-import { AABTreeClass, AABoxClass, AABoxCollisionTestClass, HTreeClass, Matrix3D, OBBoxClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, PlaneClass, RayCollisionTestClass, type Ref, RefCountClass, RenderInfoClass, SphereClass, Vector3, Vector4, blank, untranslated } from './all.ts'
+import type { W3dAABTree } from '../formats/w3d.ts'
+import { AABoxClass, HTreeClass, Matrix3D, OBBoxClass, OBBoxIntersectionTestClass, PlaneClass, RayCollisionTestClass, type Ref, RefCountClass, RenderInfoClass, SphereClass, Vector3, Vector4, blank, untranslated } from './all.ts'
 
 export class MeshGeometryClass extends RefCountClass {
   MeshName: unknown = null
@@ -39,7 +40,7 @@ export class MeshGeometryClass extends RefCountClass {
   BoundBoxMax: Vector3 = blank(() => new Vector3())
   BoundSphereCenter: Vector3 = blank(() => new Vector3())
   BoundSphereRadius: number = 0
-  CullTree: AABTreeClass | null = null
+  CullTree: W3dAABTree | null = null
   /** The C++ has others: (const MeshGeometryClass &) */
   constructor() { super(...([] as unknown as ConstructorParameters<typeof RefCountClass>));  }
   override destroy(): void { return untranslated('MeshGeometryClass::~MeshGeometryClass') }
@@ -71,12 +72,8 @@ export class MeshGeometryClass extends RefCountClass {
   Generate_Rigid_APT_OBBoxClass_SimpleDynVecClass(local_box: OBBoxClass, apt: Ref<unknown>): void { return untranslated('MeshGeometryClass::Generate_Rigid_APT(const OBBoxClass &, SimpleDynVecClass<uint32> &)') }
   Generate_Rigid_APT_OBBoxClass_Vector3_SimpleDynVecClass(local_box: OBBoxClass, view_dir: Vector3, apt: Ref<unknown>): void { return untranslated('MeshGeometryClass::Generate_Rigid_APT(const OBBoxClass &, const Vector3 &, SimpleDynVecClass<uint32> &)') }
   Generate_Skin_APT(world_box: OBBoxClass, apt: Ref<unknown>, world_vertex_locs: Vector3 | null): void { return untranslated('MeshGeometryClass::Generate_Skin_APT') }
-  Contains(point: Vector3): boolean { return untranslated('MeshGeometryClass::Contains') }
   Cast_Ray(raytest: RayCollisionTestClass): boolean { return untranslated('MeshGeometryClass::Cast_Ray') }
-  Cast_AABox(boxtest: AABoxCollisionTestClass): boolean { return untranslated('MeshGeometryClass::Cast_AABox') }
-  Cast_OBBox(boxtest: OBBoxCollisionTestClass): boolean { return untranslated('MeshGeometryClass::Cast_OBBox') }
   Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean { return untranslated('MeshGeometryClass::Intersect_OBBox') }
-  Cast_World_Space_AABox(boxtest: AABoxCollisionTestClass, transform: Matrix3D): boolean { return untranslated('MeshGeometryClass::Cast_World_Space_AABox') }
   Load_W3D(cload: Ref<unknown>): unknown { return untranslated('MeshGeometryClass::Load_W3D') }
   Scale(sc: Vector3): void { return untranslated('MeshGeometryClass::Scale') }
   get_polys(): unknown { return untranslated('MeshGeometryClass::get_polys') }
@@ -84,15 +81,8 @@ export class MeshGeometryClass extends RefCountClass {
   get_shade_indices(create?: boolean): number | null { return untranslated('MeshGeometryClass::get_shade_indices') }
   get_planes(create?: boolean): Vector4 | null { return untranslated('MeshGeometryClass::get_planes') }
   get_bone_links(create?: boolean): number | null { return untranslated('MeshGeometryClass::get_bone_links') }
-  cast_semi_infinite_axis_aligned_ray(start_point: Vector3, axis_dir: number, flags: Ref<number>): number { return untranslated('MeshGeometryClass::cast_semi_infinite_axis_aligned_ray') }
-  cast_aabox_identity(boxtest: AABoxCollisionTestClass, trans: Vector3): boolean { return untranslated('MeshGeometryClass::cast_aabox_identity') }
-  cast_aabox_z90(boxtest: AABoxCollisionTestClass, trans: Vector3): boolean { return untranslated('MeshGeometryClass::cast_aabox_z90') }
-  cast_aabox_z180(boxtest: AABoxCollisionTestClass, trans: Vector3): boolean { return untranslated('MeshGeometryClass::cast_aabox_z180') }
-  cast_aabox_z270(boxtest: AABoxCollisionTestClass, trans: Vector3): boolean { return untranslated('MeshGeometryClass::cast_aabox_z270') }
   intersect_obbox_brute_force(localtest: OBBoxIntersectionTestClass): boolean { return untranslated('MeshGeometryClass::intersect_obbox_brute_force') }
   cast_ray_brute_force(raytest: RayCollisionTestClass): boolean { return untranslated('MeshGeometryClass::cast_ray_brute_force') }
-  cast_aabox_brute_force(boxtest: AABoxCollisionTestClass): boolean { return untranslated('MeshGeometryClass::cast_aabox_brute_force') }
-  cast_obbox_brute_force(boxtest: OBBoxCollisionTestClass): boolean { return untranslated('MeshGeometryClass::cast_obbox_brute_force') }
   Compute_Plane_Equations(array: Vector4 | null): void { return untranslated('MeshGeometryClass::Compute_Plane_Equations') }
   Compute_Vertex_Normals(array: Vector3 | null): void { return untranslated('MeshGeometryClass::Compute_Vertex_Normals') }
   Compute_Bounds(verts: Vector3 | null): void { return untranslated('MeshGeometryClass::Compute_Bounds') }

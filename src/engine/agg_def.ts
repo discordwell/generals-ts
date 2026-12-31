@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: agg_def.cpp and agg_def.h, without what only the tools call: making a definition from an object, and writing it.
 
-import { AggregateDefClass, untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Aggregate, type W3dAggregate } from '../formats/w3d.ts'
 import { W3D_CHUNK_AGGREGATE } from '../formats/w3d_file.ts'
@@ -55,12 +54,6 @@ export class AggregatePrototypeClass extends PrototypeClass {
     }
     return pmodel
   }
-
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: DeleteSelf, destroy.
-  glueEnforcer(): number { return untranslated('AggregatePrototypeClass::glueEnforcer') }
-  Get_Definition(): AggregateDefClass | null { return untranslated('AggregatePrototypeClass::Get_Definition') }
-  Set_Definition(pdef: AggregateDefClass | null): void { return untranslated('AggregatePrototypeClass::Set_Definition') }
 }
 export class AggregateLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return W3D_CHUNK_AGGREGATE }

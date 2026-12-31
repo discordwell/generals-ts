@@ -28,8 +28,8 @@ import {
   AABoxClass, Animatable3DObjClass, MinMaxAABoxClass, OBBoxRenderObjClass, PredictiveLODOptimizerClass, PrototypeClass, PrototypeLoaderClass, RENDER_SHADOW, RenderObjClass,
   RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, RenderObjClass_CLASSID_HMODEL, RenderObjClass_CLASSID_NULL, RenderObjClass_CLASSID_OBBOX,
   RenderObjClass_CLASSID_PARTICLEEMITTER, Matrix3D, SphereClass, WW3DAssetManager, WWMATH_FLOAT_MAX, toLower,
-  type AABoxCollisionTestClass, type AABoxIntersectionTestClass, type CameraClass, type DecalGeneratorClass, type HAnimClass, type HAnimComboClass, type HModelDefClass,
-  type OBBoxCollisionTestClass, type OBBoxIntersectionTestClass, type ProxyClass, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type SpecialRenderInfoClass,
+  type AABoxIntersectionTestClass, type CameraClass, type DecalGeneratorClass, type HAnimClass, type HAnimComboClass, type HModelDefClass,
+  type ProxyClass, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type SpecialRenderInfoClass,
   type Vector3,
 } from './all.ts'
 
@@ -512,32 +512,11 @@ export class HLodClass extends Animatable3DObjClass {
     for (const { Model } of this.AdditionalModels.Nodes) res = Model.Cast_Ray(raytest) || res
     return res
   }
-  override Cast_AABox(boxtest: AABoxCollisionTestClass): boolean {
-    if (this.Are_Sub_Object_Transforms_Dirty()) this.Update_Sub_Object_Transforms()
-    let res = false
-    for (const { Model } of this.Lod.at(-1)!.Nodes) res = Model.Cast_AABox(boxtest) || res
-    for (const { Model } of this.AdditionalModels.Nodes) res = Model.Cast_AABox(boxtest) || res
-    return res
-  }
-  override Cast_OBBox(boxtest: OBBoxCollisionTestClass): boolean {
-    if (this.Are_Sub_Object_Transforms_Dirty()) this.Update_Sub_Object_Transforms()
-    let res = false
-    for (const { Model } of this.Lod.at(-1)!.Nodes) res = Model.Cast_OBBox(boxtest) || res
-    for (const { Model } of this.AdditionalModels.Nodes) res = Model.Cast_OBBox(boxtest) || res
-    return res
-  }
   override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean {
     if (this.Are_Sub_Object_Transforms_Dirty()) this.Update_Sub_Object_Transforms()
     let res = false
     for (const { Model } of this.Lod.at(-1)!.Nodes) res = Model.Intersect_AABox(boxtest) || res
     for (const { Model } of this.AdditionalModels.Nodes) res = Model.Intersect_AABox(boxtest) || res
-    return res
-  }
-  override Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean {
-    if (this.Are_Sub_Object_Transforms_Dirty()) this.Update_Sub_Object_Transforms()
-    let res = false
-    for (const { Model } of this.Lod.at(-1)!.Nodes) res = Model.Intersect_OBBox(boxtest) || res
-    for (const { Model } of this.AdditionalModels.Nodes) res = Model.Intersect_OBBox(boxtest) || res
     return res
   }
 

@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: the loader and the prototype of distlod.cpp and distlod.h.
 
-import { untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_DistLOD, type W3dDistLOD } from '../formats/w3d.ts'
 import { W3D_CHUNK_LODMODEL } from '../formats/w3d_file.ts'
@@ -38,10 +37,6 @@ export class DistLODPrototypeClass extends PrototypeClass {
     const { Name, Lods } = this.Definition
     return new HLodClass(Name, Lods.map(lod => WW3DAssetManager.Get_Instance()!.Create_Render_Obj(lod.Name)!).reverse())
   }
-
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: DeleteSelf, destroy.
-  glueEnforcer(): number { return untranslated('DistLODPrototypeClass::glueEnforcer') }
 }
 export class DistLODLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return W3D_CHUNK_LODMODEL }

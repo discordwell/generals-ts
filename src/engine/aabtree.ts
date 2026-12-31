@@ -16,80 +16,86 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/aabtree.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: aabtree.cpp and aabtree.h. A tree is the W3dAABTree of src/formats/w3d.ts, flat arrays that all copies of a mesh share, and its mesh is given with
+// each call. Left out is what nobody calls: boxes that are cast, rays along an axis (they ask whether a mesh contains a point), lists of the triangles in a box, and bounding boxes that are
+// computed anew.
 
-import { AABTreeBuilderClass, AABTreeBuilderClass_CullNodeStruct, AABoxCollisionTestClass, MeshGeometryClass, OBBoxClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RayCollisionTestClass, type Ref, RefCountClass, Vector3, blank, untranslated } from './all.ts'
+import type { W3dAABTree } from '../formats/w3d.ts'
+import { TriClass, Vector3, type OBBoxIntersectionTestClass, type RayCollisionTestClass } from './all.ts'
 
-export class AABTreeClass extends RefCountClass {
-  NodeCount: number = 0
-  Nodes: AABTreeClass_CullNodeStruct | null = null
-  PolyCount: number = 0
-  PolyIndices: number | null = null
-  Mesh: MeshGeometryClass | null = null
-  /** The C++ has others: (AABTreeBuilderClass *) and (const AABTreeClass &) */
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof RefCountClass>));  }
-  glueEnforcer(): number { return untranslated('AABTreeClass::glueEnforcer') }
-  override destroy(): void { return untranslated('AABTreeClass::~AABTreeClass') }
-  Load_W3D(cload: Ref<unknown>): void { return untranslated('AABTreeClass::Load_W3D') }
-  Scale(scale: number): void { return untranslated('AABTreeClass::Scale') }
-  Get_Node_Count(): number { return untranslated('AABTreeClass::Get_Node_Count') }
-  Get_Poly_Count(): number { return untranslated('AABTreeClass::Get_Poly_Count') }
-  Compute_Ram_Size(): number { return untranslated('AABTreeClass::Compute_Ram_Size') }
-  Generate_APT(box: OBBoxClass, apt: Ref<unknown>): void { return untranslated('AABTreeClass::Generate_APT') }
-  Generate_APT_OBBoxClass_Vector3_SimpleDynVecClass(box: OBBoxClass, viewdir: Vector3, apt: Ref<unknown>): void { return untranslated('AABTreeClass::Generate_APT(const OBBoxClass &, const Vector3 &, SimpleDynVecClass<uint32> &)') }
-  Cast_Ray(raytest: RayCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_Ray') }
-  Cast_Semi_Infinite_Axis_Aligned_Ray(start_point: Vector3, axis_dir: number, flags: Ref<number>): number { return untranslated('AABTreeClass::Cast_Semi_Infinite_Axis_Aligned_Ray') }
-  Cast_AABox(boxtest: AABoxCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_AABox') }
-  Cast_OBBox(boxtest: OBBoxCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_OBBox') }
-  Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean { return untranslated('AABTreeClass::Intersect_OBBox') }
-  Set_Mesh(mesh: MeshGeometryClass | null): void { return untranslated('AABTreeClass::Set_Mesh') }
-  set(that: AABTreeClass): AABTreeClass { return untranslated('AABTreeClass::operator=') }
-  Read_Poly_Indices(cload: Ref<unknown>): void { return untranslated('AABTreeClass::Read_Poly_Indices') }
-  Read_Nodes(cload: Ref<unknown>): void { return untranslated('AABTreeClass::Read_Nodes') }
-  Build_Tree_Recursive(node: AABTreeBuilderClass_CullNodeStruct | null, curpolyindex: Ref<number>): void { return untranslated('AABTreeClass::Build_Tree_Recursive') }
-  Reset(): void { return untranslated('AABTreeClass::Reset') }
-  Update_Bounding_Boxes(): void { return untranslated('AABTreeClass::Update_Bounding_Boxes') }
-  Update_Min_Max(index: number, min: Vector3, max: Vector3): void { return untranslated('AABTreeClass::Update_Min_Max') }
-  Generate_OBBox_APT_Recursive(node: AABTreeClass_CullNodeStruct | null, context: AABTreeClass_OBBoxAPTContextStruct): void { return untranslated('AABTreeClass::Generate_OBBox_APT_Recursive') }
-  Generate_OBBox_APT_Recursive_CullNodeStruct_OBBoxRayAPTContextStruct(node: AABTreeClass_CullNodeStruct | null, context: AABTreeClass_OBBoxRayAPTContextStruct): void { return untranslated('AABTreeClass::Generate_OBBox_APT_Recursive(CullNodeStruct *, OBBoxRayAPTContextStruct &)') }
-  Cast_Ray_Recursive(node: AABTreeClass_CullNodeStruct | null, raytest: RayCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_Ray_Recursive') }
-  Cast_Semi_Infinite_Axis_Aligned_Ray_Recursive(node: AABTreeClass_CullNodeStruct | null, start_point: Vector3, axis_r: number, axis_1: number, axis_2: number, direction: number, flags: Ref<number>): number { return untranslated('AABTreeClass::Cast_Semi_Infinite_Axis_Aligned_Ray_Recursive') }
-  Cast_AABox_Recursive(node: AABTreeClass_CullNodeStruct | null, boxtest: AABoxCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_AABox_Recursive') }
-  Cast_OBBox_Recursive(node: AABTreeClass_CullNodeStruct | null, boxtest: OBBoxCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_OBBox_Recursive') }
-  Intersect_OBBox_Recursive(node: AABTreeClass_CullNodeStruct | null, boxtest: OBBoxIntersectionTestClass): boolean { return untranslated('AABTreeClass::Intersect_OBBox_Recursive') }
-  Cast_Ray_To_Polys(node: AABTreeClass_CullNodeStruct | null, raytest: RayCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_Ray_To_Polys') }
-  Cast_Semi_Infinite_Axis_Aligned_Ray_To_Polys(node: AABTreeClass_CullNodeStruct | null, start_point: Vector3, axis_r: number, axis_1: number, axis_2: number, direction: number, flags: Ref<number>): number { return untranslated('AABTreeClass::Cast_Semi_Infinite_Axis_Aligned_Ray_To_Polys') }
-  Cast_AABox_To_Polys(node: AABTreeClass_CullNodeStruct | null, boxtest: AABoxCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_AABox_To_Polys') }
-  Cast_OBBox_To_Polys(node: AABTreeClass_CullNodeStruct | null, boxtest: OBBoxCollisionTestClass): boolean { return untranslated('AABTreeClass::Cast_OBBox_To_Polys') }
-  Intersect_OBBox_With_Polys(node: AABTreeClass_CullNodeStruct | null, boxtest: OBBoxIntersectionTestClass): boolean { return untranslated('AABTreeClass::Intersect_OBBox_With_Polys') }
-  Update_Bounding_Boxes_Recursive(node: AABTreeClass_CullNodeStruct | null): void { return untranslated('AABTreeClass::Update_Bounding_Boxes_Recursive') }
+const AABTREE_LEAF_FLAG = 0x80000000
+
+const tri = new TriClass()
+const min = new Vector3()
+const max = new Vector3()
+
+/** Of MeshGeometryClass. */
+interface TreeMesh {
+  Get_Vertex_Array(): Float32Array
+  Get_Polygon_Array(): Uint16Array
+  Get_Poly_Surface_Type(poly_index: number): number
 }
 
-export class AABTreeClass_CullNodeStruct {
-  Min: Vector3 = blank(() => new Vector3())
-  Max: Vector3 = blank(() => new Vector3())
-  FrontOrPoly0: number = 0
-  BackOrPolyCount: number = 0
-  Is_Leaf(): boolean { return untranslated('AABTreeClass::CullNodeStruct::Is_Leaf') }
-  Get_Back_Child(): number { return untranslated('AABTreeClass::CullNodeStruct::Get_Back_Child') }
-  Get_Front_Child(): number { return untranslated('AABTreeClass::CullNodeStruct::Get_Front_Child') }
-  Get_Poly0(): number { return untranslated('AABTreeClass::CullNodeStruct::Get_Poly0') }
-  Get_Poly_Count(): number { return untranslated('AABTreeClass::CullNodeStruct::Get_Poly_Count') }
-  Set_Front_Child(index: number): void { return untranslated('AABTreeClass::CullNodeStruct::Set_Front_Child') }
-  Set_Back_Child(index: number): void { return untranslated('AABTreeClass::CullNodeStruct::Set_Back_Child') }
-  Set_Poly0(index: number): void { return untranslated('AABTreeClass::CullNodeStruct::Set_Poly0') }
-  Set_Poly_Count(count: number): void { return untranslated('AABTreeClass::CullNodeStruct::Set_Poly_Count') }
+/** Puts the vertices of a triangle into tri.V, which must be tri's own. */
+export function Get_Triangle(loc: Float32Array, polyverts: Uint16Array, poly_index: number, tri: TriClass): void {
+  for (let i = 0; i < 3; i++) {
+    const at = 3 * polyverts[3 * poly_index + i]!
+    tri.V[i]!.Set(loc[at]!, loc[at + 1]!, loc[at + 2]!)
+  }
 }
 
-export class AABTreeClass_OBBoxAPTContextStruct {
-  Box: OBBoxClass = blank(() => new OBBoxClass())
-  APT: unknown = null
-  constructor(box: OBBoxClass, apt: Ref<unknown>) { untranslated('AABTreeClass::OBBoxAPTContextStruct::AABTreeClass::OBBoxAPTContextStruct') }
+function Get_Min_Max({ Bounds }: W3dAABTree, node: number): void {
+  const at = 6 * node
+  min.Set(Bounds[at]!, Bounds[at + 1]!, Bounds[at + 2]!)
+  max.Set(Bounds[at + 3]!, Bounds[at + 4]!, Bounds[at + 5]!)
 }
 
-export class AABTreeClass_OBBoxRayAPTContextStruct {
-  Box: OBBoxClass = blank(() => new OBBoxClass())
-  ViewVector: Vector3 = blank(() => new Vector3())
-  APT: unknown = null
-  constructor(box: OBBoxClass, viewdir: Vector3, apt: Ref<unknown>) { untranslated('AABTreeClass::OBBoxRayAPTContextStruct::AABTreeClass::OBBoxRayAPTContextStruct') }
+function Cast_Ray_Recursive(tree: W3dAABTree, mesh: TreeMesh, node: number, raytest: RayCollisionTestClass): boolean {
+  // Cull the collision test against the bounding volume of this node. If it is culled, stop descending the tree.
+  Get_Min_Max(tree, node)
+  if (raytest.Cull(min, max)) return false
+
+  const front = tree.FrontOrPoly0[node]!
+  const back = tree.BackOrPolyCount[node]!
+  if (front >= AABTREE_LEAF_FLAG) return Cast_Ray_To_Polys(tree, mesh, front - AABTREE_LEAF_FLAG, back, raytest)
+  const res = Cast_Ray_Recursive(tree, mesh, front, raytest)
+  return Cast_Ray_Recursive(tree, mesh, back, raytest) || res
+}
+function Cast_Ray_To_Polys({ PolyIndices }: W3dAABTree, mesh: TreeMesh, poly0: number, polycount: number, raytest: RayCollisionTestClass): boolean {
+  const loc = mesh.Get_Vertex_Array()
+  const polyverts = mesh.Get_Polygon_Array()
+  let polyhit = -1
+  for (let i = poly0; i < poly0 + polycount; i++) {
+    const poly_index = PolyIndices[i]!
+    Get_Triangle(loc, polyverts, poly_index, tri)
+    tri.Compute_Normal()
+    if (raytest.Cast_To_Triangle(tri)) polyhit = poly_index
+    if (raytest.Result.StartBad) return true
+  }
+  if (polyhit === -1) return false
+  raytest.Result.SurfaceType = mesh.Get_Poly_Surface_Type(polyhit)
+  return true
+}
+
+function Intersect_OBBox_Recursive(tree: W3dAABTree, mesh: TreeMesh, node: number, test: OBBoxIntersectionTestClass): boolean {
+  Get_Min_Max(tree, node)
+  if (test.Cull(min, max)) return false
+
+  const front = tree.FrontOrPoly0[node]!
+  const back = tree.BackOrPolyCount[node]!
+  if (front < AABTREE_LEAF_FLAG) return Intersect_OBBox_Recursive(tree, mesh, front, test) || Intersect_OBBox_Recursive(tree, mesh, back, test)
+  const loc = mesh.Get_Vertex_Array()
+  const polyverts = mesh.Get_Polygon_Array()
+  const poly0 = front - AABTREE_LEAF_FLAG
+  for (let i = poly0; i < poly0 + back; i++) {
+    Get_Triangle(loc, polyverts, tree.PolyIndices[i]!, tri)
+    if (test.Intersect_Triangle(tri)) return true
+  }
+  return false
+}
+
+/** Boxes in boxes around the triangles of a mesh, so that few of them have to be looked at. */
+export const AABTreeClass = {
+  Cast_Ray: (tree: W3dAABTree, mesh: TreeMesh, raytest: RayCollisionTestClass): boolean => Cast_Ray_Recursive(tree, mesh, 0, raytest),
+  Intersect_OBBox: (tree: W3dAABTree, mesh: TreeMesh, boxtest: OBBoxIntersectionTestClass): boolean => Intersect_OBBox_Recursive(tree, mesh, 0, boxtest),
 }

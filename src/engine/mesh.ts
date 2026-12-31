@@ -122,10 +122,7 @@ export class MeshClass extends RenderObjClass {
   override Create_Decal(): void { untranslated('MeshClass::Create_Decal') }
   override Delete_Decal(): void { untranslated('MeshClass::Delete_Decal') }
   override Cast_Ray(): boolean { return untranslated('MeshClass::Cast_Ray') }
-  override Cast_AABox(): boolean { return untranslated('MeshClass::Cast_AABox') }
-  override Cast_OBBox(): boolean { return untranslated('MeshClass::Cast_OBBox') }
   override Intersect_AABox(): boolean { return untranslated('MeshClass::Intersect_AABox') }
-  override Intersect_OBBox(): boolean { return untranslated('MeshClass::Intersect_OBBox') }
 
   // Not translated yet.
   // It also overrides, and here the base class still answers: destroy, Add_Dependencies_To_List.

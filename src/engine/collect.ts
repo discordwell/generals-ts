@@ -18,7 +18,6 @@
 
 // Translated to TypeScript and changed: collect.cpp and collect.h.
 
-import { AABoxClass, AABoxCollisionTestClass, AABoxIntersectionTestClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RayCollisionTestClass, SphereClass, blank, untranslated } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Collection, type W3dCollection } from '../formats/w3d.ts'
 import { W3D_CHUNK_COLLECTION } from '../formats/w3d_file.ts'
@@ -166,13 +165,6 @@ export class CollectionClass extends CompositeRenderObjClass {
     proxy.Set_Transform(from.Get_Transform())
     return true
   }
-
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: destroy, Get_Num_Polys, Cast_Ray, Cast_AABox, Cast_OBBox, Intersect_AABox, Intersect_OBBox, Get_Obj_Space_Bounding_Sphere, Get_Obj_Space_Bounding_Box.
-  BoundSphere: SphereClass = blank(() => new SphereClass())
-  BoundBox: AABoxClass = blank(() => new AABoxClass())
-  set_CollectionClass(arg0: CollectionClass): CollectionClass { return untranslated('CollectionClass::operator=(const CollectionClass &)') }
-  Free(): void { return untranslated('CollectionClass::Free') }
 }
 
 export class CollectionPrototypeClass extends PrototypeClass {

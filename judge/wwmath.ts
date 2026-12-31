@@ -14,13 +14,21 @@ import { parseArgs, promisify } from 'node:util'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import * as bt from '../src/engine/basetype.ts'
 import { Coord2D, Coord3D, ICoord2D, ICoord3D, IRegion2D, IRegion3D, Region2D, Region3D } from '../src/engine/basetype.ts'
+import { AABoxClass } from '../src/engine/aabox.ts'
+import { CastResultStruct } from '../src/engine/castres.ts'
+import { CollisionMath } from '../src/engine/colmath.ts'
+import { FrustumClass } from '../src/engine/frustum.ts'
+import { LineSegClass } from '../src/engine/lineseg.ts'
 import * as m3x3 from '../src/engine/matrix3.ts'
 import { Matrix3x3 } from '../src/engine/matrix3.ts'
 import { DynamicMatrix3D, Matrix3D, To_D3DMATRIX } from '../src/engine/matrix3d.ts'
 import { Matrix4x4, To_D3DMATRIX_Matrix4x4, To_Matrix4x4 } from '../src/engine/matrix4.ts'
+import { OBBoxClass } from '../src/engine/obbox.ts'
 import * as qt from '../src/engine/quat.ts'
 import { Quaternion, SlerpInfoStruct } from '../src/engine/quat.ts'
 import { ref } from '../src/engine/ref.ts'
+import { SphereClass } from '../src/engine/sphere.ts'
+import { TriClass } from '../src/engine/tri.ts'
 import * as trig from '../src/engine/trig.ts'
 import * as vec2 from '../src/engine/vector2.ts'
 import { Vector2 } from '../src/engine/vector2.ts'
@@ -101,6 +109,10 @@ const i3 = (): ICoord3D => new ICoord3D(integer(), integer(), integer())
 const r2 = (): Region2D => { const r = new Region2D(); r.lo.set(c2()); r.hi.set(c2()); return r }
 const r3 = (): Region3D => { const r = new Region3D(); r.lo.set(c3()); r.hi.set(c3()); return r }
 const ir2 = (): IRegion2D => { const r = new IRegion2D(); r.lo.set(i2()); r.hi.set(i2()); return r }
+/** Shapes that lie close together, some of them on a grid, so that edges and corners touch. */
+const near = (): number => number(kind % 3 === 0 ? 4 : kind % 3 === 1 ? 5 : 1)
+const near3 = (): Vector3 => new Vector3(near(), near(), near())
+const extent3 = (): Vector3 => new Vector3(Math.abs(near()), Math.abs(near()), Math.abs(near()))
 const ir3 = (): IRegion3D => { const r = new IRegion3D(); r.lo.set(i3()); r.hi.set(i3()); return r }
 
 let hash = 0
@@ -133,6 +145,7 @@ const v = (a: Vector2 | Vector3 | Vector4 | Quaternion): void => { put(a.X); put
 const m = (a: Matrix3x3 | Matrix3D | Matrix4x4): void => rows(a.Row)
 const rows = (a: Float32Array): void => { for (const x of a) put(x) }
 const c = (a: Coord2D | Coord3D): void => { put(a.x); put(a.y); if ('z' in a) put(a.z) }
+const hit = (a: CastResultStruct): void => { bool(a.StartBad); put(a.Fraction); v(a.Normal); v(a.ContactPoint) }
 const i = (a: ICoord2D | ICoord3D): void => { int(a.x); int(a.y); if ('z' in a) int(a.z) }
 const r = (a: Region2D | Region3D): void => { c(a.lo); c(a.hi) }
 const ir = (a: IRegion2D | IRegion3D): void => { i(a.lo); i(a.hi) }
@@ -519,6 +532,35 @@ const tests: Record<string, () => void> = {
     bool(d.contains(q.asICoord2D())); bool(d.containsWithin(q.asICoord2D())); bool(d.contains_IRegion3D(d))
     g.set(d); g.uniteWith(q); bool(g.contains_ICoord3D(q)); bool(g.containsWithin_ICoord3D(q)); bool(g.contains(q.asICoord2D())); bool(g.containsWithin(q.asICoord2D())); g.zero(); ir(g)
   },
+
+  collisions() {
+    const a = new AABoxClass(near3(), extent3()), b = new AABoxClass(near3(), extent3()), o = new OBBoxClass(near3(), extent3())
+    if (kind & 4) o.Basis.Set_Quaternion(turn())
+    const p0 = near3(), p1 = near3(), line = new LineSegClass(p0, p1)
+    const tri = new TriClass(near3(), near3(), near3())
+    tri.Compute_Normal(); v(tri.N)
+
+    int(CollisionMath.Overlap_Test_AABoxClass_Vector3(a, p0)); int(CollisionMath.Overlap_Test_AABoxClass_AABoxClass(a, b)); int(CollisionMath.Overlap_Test_AABoxClass_LineSegClass(a, line)); int(CollisionMath.Overlap_Test_Vector3_Vector3_LineSegClass(p0, p1, line))
+    bool(CollisionMath.Intersection_Test_AABoxClass_AABoxClass(a, b)); bool(CollisionMath.Intersection_Test_OBBoxClass_AABoxClass(o, a)); bool(CollisionMath.Intersection_Test_OBBoxClass_TriClass(o, tri))
+    const s = new SphereClass(p0, Math.abs(near())), t = new SphereClass(p1, Math.abs(near()))
+    int(CollisionMath.Overlap_Test_SphereClass_SphereClass(s, t)); int(CollisionMath.Overlap_Test_SphereClass_SphereClass(s, s))
+
+    const tm = new Matrix3D(); tm.Set_Quaternion_Vector3(turn(), near3())
+    const left = near(), bottom = near(), width = Math.abs(near()), height = Math.abs(near()), znear = fround(Math.abs(near()) + 0.125), depth = fround(Math.abs(near()) + 0.125)
+    const frustum = new FrustumClass(); frustum.Init(tm, new Vector2(left, bottom), new Vector2(fround(left + width), fround(bottom + height)), znear, fround(znear + depth))
+    for (const { N, D } of frustum.Planes) { v(N); put(D) }
+    for (const corner of frustum.Corners) v(corner)
+    v(frustum.Get_Bound_Min()); v(frustum.Get_Bound_Max())
+    int(CollisionMath.Overlap_Test_FrustumClass_Vector3(frustum, p0)); int(CollisionMath.Overlap_Test_FrustumClass_SphereClass(frustum, s)); int(CollisionMath.Overlap_Test_FrustumClass_AABoxClass(frustum, a)); int(CollisionMath.Overlap_Test_FrustumClass_OBBoxClass(frustum, o))
+    const passed = ref(0); int(CollisionMath.Overlap_Test_FrustumClass_AABoxClass_int(frustum, a, passed)); int(passed.value); int(CollisionMath.Overlap_Test_FrustumClass_AABoxClass_int(frustum, b, passed)); int(passed.value)
+    const moved = new LineSegClass(); moved.Set_LineSegClass_Matrix3D(line, tm); v(moved.Get_P0()); v(moved.Get_P1()); v(moved.Get_DP()); v(moved.Get_Dir()); put(moved.Get_Length())
+    const r = new CastResultStruct()
+    const fresh = (): void => { r.Reset(); r.ComputeContactPoint = true }
+    fresh(); bool(CollisionMath.Collide_LineSegClass_TriClass(line, tri, r)); hit(r)
+    fresh(); bool(CollisionMath.Collide_LineSegClass_AABoxClass(line, a, r)); hit(r)
+    fresh(); bool(CollisionMath.Collide_LineSegClass_OBBoxClass(line, o, r)); hit(r)
+    fresh(); r.Fraction = 0.5; bool(CollisionMath.Collide_LineSegClass_OBBoxClass(line, o, r)); bool(CollisionMath.Collide_LineSegClass_TriClass(line, tri, r)); bool(CollisionMath.Collide_LineSegClass_AABoxClass(line, a, r)); hit(r)
+  },
 }
 
 if (values.fault) {
@@ -579,7 +621,7 @@ async function compile(): Promise<void> {
   // What the files need of the rest of the engine
   write('WWLib/always.h', '#pragma once\n#include <assert.h>\n#include <stdint.h>\n#include <Utility/compat.h>\n#define WWINLINE inline\n#define W3DMPO_CODE(c)\n')
   write('WWLib/win.h', '')
-  write('WWDebug/wwdebug.h', '#pragma once\n#define WWASSERT(x)\n')
+  write('WWDebug/wwdebug.h', '#pragma once\n#define WWASSERT(x)\n#define WWDEBUG_SAY(x)\n')
   write('WWDebug/wwprofile.h', '')
   write('d3d8types.h', '#pragma once\ntypedef struct _D3DMATRIX { float m[4][4]; } D3DMATRIX;\n')
   write('d3dx8math.h', '#pragma once\nstruct D3DXMATRIX : _D3DMATRIX {};\n')
@@ -590,6 +632,9 @@ async function compile(): Promise<void> {
   // Div_Safe hangs on the switch of the mathematics, but it is a rule: with RETAIL_COMPATIBLE_CRC the reference divides as it stands.
   change(join(WWMathFolder, 'wwmath.h'), 'wwmath.h', ['#if USE_DETERMINISTIC_MATH\n\treturn dividend / std::max', '#if 0\n\treturn dividend / std::max'])
   for (const file of ['vector2.h', 'vector3.h', 'vector4.h', 'matrix3.h', 'matrix3.cpp', 'matrix3d.h', 'matrix3d.cpp', 'matrix4.h', 'matrix4.cpp', 'quat.h', 'quat.cpp']) change(join(WWMathFolder, file), file)
+  const shapes = ['aabox', 'colmath', 'colmathaabox', 'colmathaabtri', 'colmathfrustum', 'colmathline', 'colmathobbobb', 'colmathobbox', 'colmathobbtri', 'colmathplane', 'colmathsphere', 'frustum', 'lineseg', 'obbox', 'tri']
+  for (const file of [...shapes.map((shape) => `${shape}.cpp`), 'aabox.h', 'aaplane.h', 'castres.h', 'colmath.h', 'colmathaabox.h', 'colmathfrustum.h', 'colmathinlines.h', 'colmathline.h', 'colmathplane.h', 'frustum.h', 'lineseg.h', 'obbox.h', 'plane.h', 'sphere.h', 'tri.h']) change(join(WWMathFolder, file), file)
+  write('WWLib/bittype.h', '#pragma once\ntypedef uint8_t uint8;\ntypedef uint16_t uint16;\ntypedef uint32_t uint32;\n')
   copyFileSync('tools/original/wwmath.cpp', join(build, 'main.cpp'))
 
   const run = promisify(execFile)
@@ -600,7 +645,7 @@ async function compile(): Promise<void> {
   const objects = sources.map((file) => join(build, 'gamemath', file.replace(/.*\//, '').replace(/\.c$/, '.o')))
   const include = [build, join(reference!, 'Dependencies/Utility'), join(Lib, 'Include'), Lib, join(gamemath!, 'include')].flatMap((folder) => ['-I', folder])
   await Promise.all([['zerohour', 'RTS_ZEROHOUR'], ['generals', 'RTS_GENERALS']].map(([program, game]) =>
-    run('g++', ['-std=c++20', '-O2', '-ffp-contract=off', '-fwrapv', '-fno-strict-aliasing', '-DNDEBUG', `-D${game}=1`, '-w', ...include, join(build, 'main.cpp'), ...objects, '-o', join(build, program!)])))
+    run('g++', ['-std=c++20', '-O2', '-ffp-contract=off', '-fwrapv', '-fno-strict-aliasing', '-DNDEBUG', `-D${game}=1`, '-w', ...include, join(build, 'main.cpp'), ...shapes.map((shape) => join(build, `${shape}.cpp`)), ...objects, '-o', join(build, program!)])))
   write('stamp', stamp)
 }
 

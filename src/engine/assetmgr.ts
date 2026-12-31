@@ -20,14 +20,14 @@
 //
 // References are counted for textures only. What the game calls nowhere is left out: Font3D, the metal maps with Load_Procedural_Textures, and the lists of textures for the log.
 
-import { MetalMapManagerClass, untranslated } from './all.ts'
+import { untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import { ChunkLoadClass, MemoryFile } from '../formats/chunkio.ts'
 import { Load_3D_Assets } from '../formats/w3d.ts'
 import {
   FileFactoryFile, FontCharsClass, HAnimManagerClass, HTreeManagerClass, MIP_LEVELS_1, MIP_LEVELS_ALL, MeshClass, NullPrototypeClass, PrimitivePrototypeClass,
-  TEX_REGULAR, TextureClass, W3DExclusionListClass, _AggregateLoader, _BoxLoader, _CollectionLoader, _DazzleLoader, _DistLODLoader,
-  _HLodLoader, _HModelLoader, _MeshLoader, _NullLoader, _RingLoader, _SphereLoader, toLower,
+  TEX_REGULAR, TextureClass, W3DExclusionListClass, _AggregateLoader, _BoxLoader, _CollectionLoader, _DistLODLoader,
+  _HLodLoader, _HModelLoader, _MeshLoader, _NullLoader, toLower,
   type FileClass, type HAnimClass, type HTreeClass, type PrototypeClass, type PrototypeLoaderClass, type RenderObjClass,
 } from './all.ts'
 
@@ -108,7 +108,7 @@ export class WW3DAssetManager {
     WW3DAssetManager.TheInstance = this
     // install the default loaders
     for (const loader of [
-      _MeshLoader, _HModelLoader, _CollectionLoader, _BoxLoader, _HLodLoader, _DistLODLoader, _AggregateLoader, _NullLoader, _DazzleLoader, _RingLoader, _SphereLoader,
+      _MeshLoader, _HModelLoader, _CollectionLoader, _BoxLoader, _HLodLoader, _DistLODLoader, _AggregateLoader, _NullLoader,
     ]) WW3DAssetManager.prototype.Register_Prototype_Loader.call(this, loader)
   }
   destroy(): void {
@@ -337,10 +337,7 @@ export class WW3DAssetManager {
   // Not translated yet.
   TextureCache: unknown = null
   Font3DDatas: unknown = null
-  MetalManager: MetalMapManagerClass | null = null
   static Log_Texture_Statistics(): void { return untranslated('WW3DAssetManager::Log_Texture_Statistics') }
-  Load_Procedural_Textures(): void { return untranslated('WW3DAssetManager::Load_Procedural_Textures') }
-  Peek_Metal_Map_Manager(): MetalMapManagerClass | null { return untranslated('WW3DAssetManager::Peek_Metal_Map_Manager') }
   Get_Font3DInstance(name: string | null): unknown { return untranslated('WW3DAssetManager::Get_Font3DInstance') }
   Log_All_Textures(): void { return untranslated('WW3DAssetManager::Log_All_Textures') }
   Create_Font3DData_Iterator(): AssetIterator | null { return untranslated('WW3DAssetManager::Create_Font3DData_Iterator') }

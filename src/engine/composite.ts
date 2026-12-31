@@ -18,9 +18,8 @@
 
 // Translated to TypeScript and changed: composite.cpp and composite.h.
 
-import { untranslated } from './all.ts'
 import { AABoxClass, MinMaxAABoxClass } from './aabox.ts'
-import type { AABoxCollisionTestClass, AABoxIntersectionTestClass, DecalGeneratorClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, SceneClass } from './all.ts'
+import type { AABoxIntersectionTestClass, DecalGeneratorClass, SceneClass } from './all.ts'
 import type { RayCollisionTestClass } from './coltest.ts'
 import { RenderObjClass } from './rendobj.ts'
 import { SphereClass } from './sphere.ts'
@@ -76,24 +75,9 @@ export abstract class CompositeRenderObjClass extends RenderObjClass {
     for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) res = this.Get_Sub_Object(i)!.Cast_Ray(raytest) || res
     return res
   }
-  override Cast_AABox(boxtest: AABoxCollisionTestClass): boolean {
-    let res = false
-    for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) res = this.Get_Sub_Object(i)!.Cast_AABox(boxtest) || res
-    return res
-  }
-  override Cast_OBBox(boxtest: OBBoxCollisionTestClass): boolean {
-    let res = false
-    for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) res = this.Get_Sub_Object(i)!.Cast_OBBox(boxtest) || res
-    return res
-  }
   override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean {
     let res = false
     for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) res = this.Get_Sub_Object(i)!.Intersect_AABox(boxtest) || res
-    return res
-  }
-  override Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean {
-    let res = false
-    for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) res = this.Get_Sub_Object(i)!.Intersect_OBBox(boxtest) || res
     return res
   }
 
@@ -142,8 +126,4 @@ export abstract class CompositeRenderObjClass extends RenderObjClass {
     super.Set_User_Data(value)
     if (recursive) for (let i = 0; i < this.Get_Num_Sub_Objects(); i++) this.Get_Sub_Object(i)!.Set_User_Data(value, recursive)
   }
-
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: destroy.
-  set_CompositeRenderObjClass(that: CompositeRenderObjClass): CompositeRenderObjClass { return untranslated('CompositeRenderObjClass::operator=(const CompositeRenderObjClass &)') }
 }

@@ -16,19 +16,20 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: boxrobj.cpp and boxrobj.h. Drawing a box and hitting one with a ray or another box are not translated yet.
+// Translated to TypeScript and changed: boxrobj.cpp and boxrobj.h. The boxes are never drawn: the mask that says which are is 0 in the game, and nobody makes another one.
 
-import { AABoxCollisionTestClass, AABoxIntersectionTestClass, Matrix3D, OBBoxClass, OBBoxCollisionTestClass, OBBoxIntersectionTestClass, RayCollisionTestClass, RenderInfoClass, SpecialRenderInfoClass, blank } from './all.ts'
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Box } from '../formats/w3d.ts'
 import * as F from '../formats/w3d_file.ts'
 import {
-  PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_OBBOX, Vector3, untranslated,
-  AABoxClass, type SphereClass,
+  AABoxClass, CollisionMath, Matrix3D, OBBoxClass, PrototypeClass, PrototypeLoaderClass, RenderObjClass, RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_OBBOX, Vector3,
+  type AABoxIntersectionTestClass, type RayCollisionTestClass, type SphereClass,
 } from './all.ts'
 
 const fround = Math.fround
-
+/** CachedBox of whoever is asked just now. */
+const aabox = new AABoxClass()
+const obbox = new OBBoxClass()
 
 /** A box that stands for a mesh when something is to hit it. */
 export abstract class BoxRenderObjClass extends RenderObjClass {
@@ -78,13 +79,12 @@ export abstract class BoxRenderObjClass extends RenderObjClass {
   override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { sphere.Init(this.ObjSpaceCenter, this.ObjSpaceExtent.Length()) }
   override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { box.Init(this.ObjSpaceCenter, this.ObjSpaceExtent) }
 
-  Render(): void { untranslated('BoxRenderObjClass::render_box') }
-  override Special_Render(): void { untranslated('BoxRenderObjClass::vis_render_box') }
-  override Cast_Ray(): boolean { return untranslated('BoxRenderObjClass::Cast_Ray') }
-  override Cast_AABox(): boolean { return untranslated('BoxRenderObjClass::Cast_AABox') }
-  override Cast_OBBox(): boolean { return untranslated('BoxRenderObjClass::Cast_OBBox') }
-  override Intersect_AABox(): boolean { return untranslated('BoxRenderObjClass::Intersect_AABox') }
-  override Intersect_OBBox(): boolean { return untranslated('BoxRenderObjClass::Intersect_OBBox') }
+  Render(): void {}
+
+  /** Can the ray meet this object? */
+  protected Is_Ray_Target(raytest: RayCollisionTestClass): boolean {
+    return (this.Get_Collision_Type() & raytest.CollisionType) !== 0 && !this.Is_Animation_Hidden() && !raytest.Result.StartBad
+  }
 }
 
 /** The box stays along the axes of the world and only its place follows the transform. */
@@ -92,26 +92,44 @@ export class AABoxRenderObjClass extends BoxRenderObjClass {
   Clone(): RenderObjClass { return new AABoxRenderObjClass(this) }
   override Class_ID(): number { return RenderObjClass_CLASSID_AABOX }
 
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: Set_Transform, Set_Position, Get_Obj_Space_Bounding_Sphere, Get_Obj_Space_Bounding_Box.
-  CachedBox: AABoxClass = blank(() => new AABoxClass())
-  glueEnforcer(): number { return untranslated('AABoxRenderObjClass::glueEnforcer') }
-  set_AABoxRenderObjClass(arg0: AABoxRenderObjClass): AABoxRenderObjClass { return untranslated('AABoxRenderObjClass::operator=(const AABoxRenderObjClass &)') }
-  Get_Box(): AABoxClass { return untranslated('AABoxRenderObjClass::Get_Box') }
-  update_cached_box(): void { return untranslated('AABoxRenderObjClass::update_cached_box') }
+  /** The C++ does this whenever the object is moved, but few boxes are ever asked. */
+  private update_cached_box(): AABoxClass {
+    this.Transform.Get_Translation(aabox.Center).plusEquals(this.ObjSpaceCenter)
+    aabox.Extent.set(this.ObjSpaceExtent)
+    return aabox
+  }
+  override Cast_Ray(raytest: RayCollisionTestClass): boolean {
+    if (!this.Is_Ray_Target(raytest)) return false
+    if (!CollisionMath.Collide_LineSegClass_AABoxClass(raytest.Ray, this.update_cached_box(), raytest.Result)) return false
+    raytest.CollidedRenderObj = this
+    return true
+  }
+  override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean {
+    if ((this.Get_Collision_Type() & boxtest.CollisionType) === 0) return false
+    return CollisionMath.Intersection_Test_AABoxClass_AABoxClass(this.update_cached_box(), boxtest.Box)
+  }
 }
 /** The box turns with its transform. */
 export class OBBoxRenderObjClass extends BoxRenderObjClass {
   Clone(): RenderObjClass { return new OBBoxRenderObjClass(this) }
   override Class_ID(): number { return RenderObjClass_CLASSID_OBBOX }
 
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: Set_Transform, Set_Position, Get_Obj_Space_Bounding_Sphere, Get_Obj_Space_Bounding_Box.
-  CachedBox: OBBoxClass = blank(() => new OBBoxClass())
-  glueEnforcer(): number { return untranslated('OBBoxRenderObjClass::glueEnforcer') }
-  set_OBBoxRenderObjClass(arg0: OBBoxRenderObjClass): OBBoxRenderObjClass { return untranslated('OBBoxRenderObjClass::operator=(const OBBoxRenderObjClass &)') }
-  Get_Box(): OBBoxClass { return untranslated('OBBoxRenderObjClass::Get_Box') }
-  update_cached_box(): void { return untranslated('OBBoxRenderObjClass::update_cached_box') }
+  private update_cached_box(): OBBoxClass {
+    Matrix3D.Transform_Vector(this.Transform, this.ObjSpaceCenter, obbox.Center)
+    obbox.Extent.set(this.ObjSpaceExtent)
+    obbox.Basis.Set_Matrix3D(this.Transform)
+    return obbox
+  }
+  override Cast_Ray(raytest: RayCollisionTestClass): boolean {
+    if (!this.Is_Ray_Target(raytest)) return false
+    if (!CollisionMath.Collide_LineSegClass_OBBoxClass(raytest.Ray, this.update_cached_box(), raytest.Result)) return false
+    raytest.CollidedRenderObj = this
+    return true
+  }
+  override Intersect_AABox(boxtest: AABoxIntersectionTestClass): boolean {
+    if ((this.Get_Collision_Type() & boxtest.CollisionType) === 0) return false
+    return CollisionMath.Intersection_Test_OBBoxClass_AABoxClass(this.update_cached_box(), boxtest.Box)
+  }
 }
 
 export class BoxPrototypeClass extends PrototypeClass {
@@ -125,10 +143,6 @@ export class BoxPrototypeClass extends PrototypeClass {
   Create(): RenderObjClass {
     return this.Definition.Attributes & F.W3D_BOX_ATTRIBUTE_ORIENTED ? new OBBoxRenderObjClass(this.Definition) : new AABoxRenderObjClass(this.Definition)
   }
-
-  // Not translated yet.
-  // It also overrides, and here the base class still answers: DeleteSelf.
-  glueEnforcer(): number { return untranslated('BoxPrototypeClass::glueEnforcer') }
 }
 export class BoxLoaderClass extends PrototypeLoaderClass {
   Chunk_Type(): number { return F.W3D_CHUNK_BOX }

@@ -77,7 +77,10 @@ export class LineSegClass {
   Get_Dir(): Vector3 { return this.Dir }
   Get_Length(): number { return this.Length }
 
-  Compute_Point(t: number, set: Vector3): void { Vector3.Add(this.P0, this.DP.times(t), set) }
+  Compute_Point(t: number, set: Vector3): void {
+    const { P0, DP } = this
+    set.Set(fround(P0.X + fround(DP.X * t)), fround(P0.Y + fround(DP.Y * t)), fround(P0.Z + fround(DP.Z * t)))
+  }
 
   Find_Point_Closest_To(pos: Vector3): Vector3 {
     // Get a vector from one line endpoint to point in question.

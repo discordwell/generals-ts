@@ -24,6 +24,8 @@ import { Vector3 } from './vector3.ts'
 import { sum2 } from './wwmath.ts'
 
 const fround = Math.fround
+const edge1 = new Vector3()
+const edge2 = new Vector3()
 /** Vector2::Perp_Dot_Product */
 const perpDot = (aX: number, aY: number, bX: number, bY: number): number => sum2(aX, -bY, aY, bX)
 
@@ -105,8 +107,9 @@ export class TriClass {
   constructor(v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3()) { this.V = [v0, v1, v2] }
 
   Compute_Normal(): void {
-    const [v0, v1, v2] = this.V
-    Vector3.Cross_Product(v1.minus(v0), v2.minus(v0), this.N)
+    Vector3.Subtract(this.V[1], this.V[0], edge1)
+    Vector3.Subtract(this.V[2], this.V[0], edge2)
+    Vector3.Cross_Product(edge1, edge2, this.N)
     this.N.Normalize()
   }
 
