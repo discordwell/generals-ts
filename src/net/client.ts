@@ -127,11 +127,14 @@ export class Client implements Line {
   private freeAt: number = -Infinity
   private calledAt: number = 0
   private readonly whenFree: (then: () => void) => void
+  private readonly whenHeard: (then: () => void) => void
+  private isTelling = false
 
   constructor(options: ClientOptions) {
     this.options = options
     this.now = options.now ?? (() => performance.now())
     this.whenFree = options.whenFree ?? (options.now ? then => then() : behindAll())
+    this.whenHeard = options.now ? then => then() : behindAll()
     this.life = options.life ?? crypto.getRandomValues(new Uint32Array(1))[0]!
     this.step()
   }
@@ -372,7 +375,17 @@ export class Client implements Line {
       if (!(error instanceof Malformed)) throw error
       this.end('malformed')
     }
-    if (this.have > this.hasRun) this.options.onFrames?.()
+    if (this.have > this.hasRun) this.tellFrames()
+  }
+  /** When all is heard that came together: a frame that runs before would make the rest look late. */
+  private tellFrames(): void {
+    const { onFrames } = this.options
+    if (!onFrames || this.isTelling) return
+    this.isTelling = true
+    this.whenHeard(() => this.whenHeard(() => {
+      this.isTelling = false
+      if (this.have > this.hasRun) onFrames()
+    }))
   }
   private end(reason: Closed): void {
     // Whoever has a room comes again. A new one is refused for good, and the player hears why.

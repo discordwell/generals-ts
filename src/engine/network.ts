@@ -293,8 +293,8 @@ export function startNetworkGame(game: GameInfo, localSlot: number, line: Line):
   NetworkFile.difference = null
   game.startGame(0)
 
-  // The logic would wait for the end of a film and take the game for begun.
-  Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false })
+  // The logic would wait for the end of a film and take the game for begun, and what is left of a film that was broken off would keep the screen black.
+  Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false, m_breakTheMovie: false })
   if (G.TheDisplay!.isMoviePlaying()) G.TheDisplay!.stopMovie()
 
   // Names in the scripts of a map mean the local player when the last campaign was the Generals Challenge.

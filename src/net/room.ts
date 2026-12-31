@@ -433,7 +433,14 @@ export class RelayRoom {
     }
     // The same for all but for one byte, and long when many are here.
     const news = this.members.some(member => member.isStale && member.connection) ? toBytes(downLetter, { kind: 'room', room: this.view(0) }) : null
-    for (const member of this.members) if (member.connection) this.send(member, member.connection, news, now)
+    for (const member of this.members) {
+      const { connection, seat } = member
+      if (!connection) continue
+      this.send(member, connection, news, now)
+      // A player's own order comes back over another line too: the packet may be lost, or the line held up by one that was.
+      if (connection.repeats === 2 && this.game?.answers.has(seat.place)) this.send(member, connection, null, now)
+    }
+    this.game?.answers.clear()
     if (this.file && now - this.file.usedAt > FORGOTTEN) this.file = null
   }
   private tick(now: number): void {

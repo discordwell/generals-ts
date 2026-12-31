@@ -267,7 +267,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
       const mine = passed.filter(({ slot }) => slot === i)
       const ways = clicks.filter(click => click.full > 0).flatMap(click => {
         const at = mine.find(({ came }) => came > click.ordered - 2)
-        const pressed = presses.filter(at => at <= click.ordered + 1).at(-1)
+        const pressed = presses.filter(at => at <= click.ordered + 5).at(-1)
         return at && pressed ? [{ ...click, pressed, came: at.came, closed: at.closed }] : []
       })
       const now = network?.traffic(i)

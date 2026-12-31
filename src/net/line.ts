@@ -46,7 +46,7 @@ export interface Line {
   due(now: number, most: number): number
   /** Milliseconds until the next frame that has come is due, 0 or less when it is, and Infinity when none has come. */
   wait(now: number): number
-  /** The frame whose time it is, with the part of the next one that has passed: what a picture shows. The logic may be up to one frame before it, and behind it when a frame is late. */
+  /** The frame whose time it is, with the part of the next one that has passed: what a picture shows. The logic may be somewhat before it, and behind it when a frame is late. */
   time(now: number): number
   send(order: Uint8Array): void
   /** After each frame of the logic, with the checksum of the state when there is one. */

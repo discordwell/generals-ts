@@ -1,5 +1,5 @@
 // Which time it is in the game. The relay closes 30 frames a second, and each packet says how many it has closed and when. The quickest packets show how the two clocks lie to each other. The time of the pictures
-// is a cushion later than a frame would come over the quickest line, so that one that is a little late is still in time. An order does not wait for that: the logic runs a frame when it comes, up to one frame before
+// is a cushion later than a frame would come over the quickest line, so that one that is a little late is still in time. An order does not wait for that: the logic runs a frame when it comes, up to 1.4 before
 // its time, and the pictures show the way to it (FramePacer).
 
 import { BRIDGED } from './line.ts'
@@ -9,12 +9,12 @@ const PERIOD = 1000 / FRAMES_PER_SECOND
 /** Milliseconds. What is later than the longest cushion is a line that has broken off, and nobody plays that much later for it. */
 const SHORTEST = 5
 const LONGEST = 500
-/** The logic may be so many frames before the time of the pictures. */
-const AHEAD = 1
+/** The logic may be so many frames before the time of the pictures. They know the way of the last two and show it where it was 0.6 frames before (FramePacer), so nothing leaps. */
+const AHEAD = 1.4
 /** So many seconds are remembered. In one of them a frame may come too late: a single hitch is over when it is noticed, and a longer cushion would make each order later for nothing. */
 const MEMORY = 30
 /** Milliseconds by which the cushion shrinks in a second when it is no longer needed. */
-const SHRINKS = 10
+const SHRINKS = 30
 /** So long the quickest packet counts: clocks drift, and lines change. */
 const QUICKEST = 30_000
 

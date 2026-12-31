@@ -8,8 +8,8 @@ wait for the slowest. Here a relay stands in the middle.
 - The relay has a clock with 30 frames a second. An order that reaches it goes into the frame that is open at that moment. When the frame closes, its orders go to everybody, in the order in which they came. A frame with an order in it is closed at once, but only
   one before its time, so the clock keeps its pace.
   This stream of frames is the game: whoever has it can play it from the first frame to the last.
-- A player never waits for another one. The delay of his orders is his own way to the relay and back, and hardly more. A cushion against uneven lines holds up only the pictures, when a line needs more than a frame of it. It is
-  what the line has needed in the last half minute, but for one bad moment. What the player's own machine takes does not count.
+- A player never waits for another one. The delay of his orders is his own way to the relay and back, and hardly more. A cushion against uneven lines holds up the pictures, and an order only where a line needs more than a frame and a
+  half of it. It is what the line has needed in the last half minute, but for one bad moment. What the player's own machine takes does not count.
 - Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom.
 - How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: as usual 30 seconds and 3 minutes, and then a computer plays for him until he is back. Among 16 players and more it is 10
   seconds and a minute, from 32 on 5 seconds and half a minute (see the table below). In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Whoever is too slow uses up the same time, as much of it as the others lose by
