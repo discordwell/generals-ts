@@ -126,8 +126,7 @@ export async function showWindow(program: URL): Promise<void> {
   async function change(way: () => Promise<void>): Promise<void> {
     if (isBusy) return
     isBusy = true
-    await way()
-    isBusy = false
+    await way().finally(() => (isBusy = false))
     tell({ kind: 'link', address: best() })
   }
 
@@ -154,8 +153,7 @@ export async function showWindow(program: URL): Promise<void> {
     else if (/[1-9]/.test(key)) {
       const room = allRooms()[Number(key) - 1]
       if (room) openHere(room.code)
-    }
-    else if (key === 'q' || key === '\x03') {
+    } else if (key === 'q' || key === '\x03') {
       if (wasAsked || rooms.every(({ phase }) => phase === 'room')) return end()
       isAsked = true
       say('A game is on. [Q] again ends it for all.')
