@@ -24,7 +24,7 @@ mkdirSync(values.out, { recursive: true })
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
 const NAMES = ['one', 'one-again', 'two']
 const games = await Promise.all(NAMES.map(name => openGame(folder, {
-  width, height, held: true, draw: name === 'two' ? 'new' : undefined, onMessage: text => /15 seconds/.test(text) || console.log(`[${name}] ${text.slice(0, 500)}`),
+  width, height, held: true, draw: name === 'two' ? 'new' : 'old', onMessage: text => /15 seconds/.test(text) || console.log(`[${name}] ${text.slice(0, 500)}`),
   skirmish: { map: values.map!, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30 },
 })))
 const all = <T>(code: string): Promise<T[]> => Promise.all(games.map(game => game.evaluate<T>(code)))

@@ -147,9 +147,12 @@ function chosenResolution(kept: StoredFiles, isGenerals: boolean): { width: numb
   return found && { width: Number(found[1]), height: Number(found[2]) }
 }
 
-/** Waits for the first letter of the worker that draws. Null when it cannot. */
+/** Waits for the first letter of the worker that draws. Null when it cannot, or has not even begun. */
 async function meetPainter(port: MessagePort): Promise<Card | null> {
-  const card = new Promise<Card | null>(resolve => linkTo(port).on('card', resolve))
+  const card = new Promise<Card | null>(resolve => {
+    linkTo(port).on('card', resolve)
+    link.on('no painter', () => resolve(null))
+  })
   port.start()
   cardThere = await card
   isDivided = cardThere !== null
@@ -568,11 +571,7 @@ startInput(link, () => run(running => running.hearPlayer()))
 if (DEVELOPMENT) {
   // For tools/play.ts: a question arrives between two frames of the engine.
   link.on<{ id: number; code: string }>('ask', ({ id, code }) => {
-    try {
-      link.send('answer', { id, value: new Function(`return (${code})`)() as unknown })
-    } catch (error) {
-      link.send('answer', { id, error: String(error) })
-    }
+    void new Promise(resolve => resolve(new Function(`return (${code})`)())).then(value => link.send('answer', { id, value })).catch((error: unknown) => link.send('answer', { id, error: String(error) }))
   })
 }
 /** Before a game: what the player adds to the storage. */

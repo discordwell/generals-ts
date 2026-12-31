@@ -203,6 +203,7 @@ function play(more: Partial<Start> = {}): void {
   brush?.on<string>('failed', message => hasEnded || end({ message: 'The game stopped with an error.', details: message }))
   brush?.on('ticked', () => void (isPainted = true))
   brush?.on('borne', rememberBorne)
+  painter?.addEventListener('error', () => link.send('no painter')) // Then the engine draws by itself.
   ended.signal.addEventListener('abort', () => painter?.terminate())
   const showPicture = (picture: ImageBitmap): void => {
     progress.hidden = true

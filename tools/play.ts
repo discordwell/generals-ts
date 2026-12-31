@@ -449,7 +449,7 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
       return console.log(seen ? `${ours.replace('pictures', 'tapes')}\n${seen}` : ours)
     }
     case 'armies':
-      await game.evaluate(`{ const middle = (${middleOfMap})(Engine); (${placeArmies})(Engine, ${x}, middle); Engine.G.TheTacticalView.lookAt(middle) }`)
+      await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${x}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
       return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
     case 'many': {
       const [scene, count, kinds = ''] = rest!.split(' ')

@@ -319,7 +319,7 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   })
   const file = join(reference, 'game.rep')
   const recording = existsSync(file) ? readFileSync(file).toString('base64') : null
-  const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: words!.split(' ').filter(word => word !== ''), held: true })
+  const game = await openGame(folder, { ...options, draw: 'old', width: Number(width), height: Number(height), words: words!.split(' ').filter(word => word !== ''), held: true })
   const lines: string[] = []
   let settings = ''
   rmSync(join(out, 'effects.txt'), { force: true })

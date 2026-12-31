@@ -50,12 +50,12 @@ function placeTown(): void {
   })
 }
 
-const open = (draw: string | undefined): Promise<Game> => openGame(folder, {
+const open = (draw: string): Promise<Game> => openGame(folder, {
   width, height, draw, held: true, skirmish: { map: values.map!, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: 0 },
-  onMessage: text => { if (!/15 seconds|404/.test(text)) console.log(`${draw ?? 'usual'}: ${text.slice(0, 400)}`) },
+  onMessage: text => { if (!/15 seconds|404/.test(text)) console.log(`${draw}: ${text.slice(0, 400)}`) },
 })
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
-const games = await Promise.all([open(undefined), open('new')])
+const games = await Promise.all([open('old'), open('new')])
 const both = <T>(code: string): Promise<T[]> => Promise.all(games.map(game => game.evaluate<T>(code)))
 /** So many frames of the game; only the last ones are drawn. */
 const rounds = (count: number): Promise<unknown> => both(`{ const display = Engine.G.TheDisplay, { DRAW } = display; for (let i = 0; i < ${count}; i++) { display.DRAW = i < ${count - 6} ? () => {} : DRAW; passes(); Engine.G.TheGameEngine.update() } }`)
