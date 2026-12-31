@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: SimpleObjectIterator.cpp, and its class in ObjectIter.h.
 
-import { IterOrderType, type Object, ObjectIterator, type Ref } from './all.ts'
+import { type IterOrderType, type Object, ObjectIterator, type Ref } from './all.ts'
 
 const fround = Math.fround
 
