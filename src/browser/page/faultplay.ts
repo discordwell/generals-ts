@@ -2,8 +2,9 @@
 // It runs in Node without a screen as well as in the page. After each round it compares the generator of random numbers, and each 100 frames the checksum.
 
 import {
-  type AudioEventRTS, AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SaveFileType, SkirmishGameInfo, XferDisk,
+  type AudioEventRTS, AvailableGameInfo, G, GameMessage, GameMessage_Type, type GameInfo, Network, ParseAsciiStringToGameInfo, RandomValue, SaveCode, SaveFileType, SkirmishGameInfo, XferDisk,
 } from '../../engine/all.ts'
+import type { Line } from '../../net/line.ts'
 import { type Answer, type Beginning, fromBase64, type Log, musicQuestion, type Order, seedSum, GlobalSettings, type Sum, type Theft } from './faultfile.ts'
 import { States } from './faultstate.ts'
 import { behindReset, firstNew, Trail } from './faulttrail.ts'
@@ -23,7 +24,12 @@ export interface Draw {
 /** The rounds from the first to the last are kept as faultstate.ts does it. */
 export type Watched = readonly [first: number, last: number]
 
-function gameInfoOf(settings: string | null): GameInfo | null {
+/** Of a game against others all orders are in the file, and nobody else is there. */
+const silentLine = (slot: number): Line => ({
+  slot, delay: 0, take: () => [], due: () => 1, events: () => [], send() {}, ran() {}, loaded() {}, chat() {}, askPause() {}, leave() {},
+})
+
+function gameInfoOf(settings: string | null, slot = 0): GameInfo | null {
   if (settings === null) return null
   const info = new SkirmishGameInfo()
   info.init()
@@ -31,18 +37,19 @@ function gameInfoOf(settings: string | null): GameInfo | null {
   info.reset()
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('the settings of the game are not understood')
-  info.setLocalIP(info.getSlot(0)!.getIP())
+  info.setLocalIP(info.getSlot(slot)?.getIP() ?? 0)
   info.startGame(0)
   return info
 }
 
 /** What the menus had done when the game began. */
-function beginAgain({ kind, mapName, pendingFile, frame = 0, skirmish, challenge, settings, campaign, seeds, file, map = [] }: Beginning): void {
+function beginAgain({ kind, mapName, pendingFile, frame = 0, skirmish, challenge, network, settings, campaign, seeds, file, map = [] }: Beginning): void {
   for (const { name, content } of map) XferDisk.files.set(name, fromBase64(content))
   if (map.length > 0) G.TheMapCache!.updateCache()
   G.TheSkirmishGameInfo?.destroy()
   G.TheSkirmishGameInfo = gameInfoOf(skirmish) as typeof G.TheSkirmishGameInfo
   G.TheChallengeGameInfo = gameInfoOf(challenge) as typeof G.TheChallengeGameInfo
+  G.TheNetwork = network ? new Network(silentLine(network.slot), gameInfoOf(network.settings, network.slot)!) : null
   const campaigns = G.TheCampaignManager!
   campaigns.setCampaignAndMission(campaign.name, campaign.mission)
   campaigns.setGameDifficulty(campaign.difficulty as Parameters<typeof campaigns.setGameDifficulty>[0])

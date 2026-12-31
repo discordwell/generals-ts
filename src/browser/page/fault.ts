@@ -116,6 +116,8 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     if (save.hidden && !corner.hidden) return // The words that are there go by themselves.
     show()
   })
+  // In a game against others.
+  link.on('differs', () => show('Out of sync.', button(SAVE, () => void keep('link'))))
   const watch = setInterval(() => {
     // Seconds in which this page ran. By the clock they would be many when the computer has slept.
     const is = !document.hidden && ++silent > SILENCE

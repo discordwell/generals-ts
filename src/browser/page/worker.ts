@@ -224,6 +224,7 @@ function openLines({ address, token }: Rooms): void {
 /** So many frames behind the others is worth a bar. */
 const BEHIND = 90
 let isBehind = false
+let hasToldDifference = false
 /** What the page has heard of it last. */
 let told = ''
 function tellRoom(): void {
@@ -234,6 +235,8 @@ function tellRoom(): void {
     code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
+  if (!hasToldDifference && G.TheNetwork?.sawCRCMismatch()) link.send('differs')
+  hasToldDifference = G.TheNetwork?.sawCRCMismatch() ?? false
   const text = JSON.stringify(now)
   if (text === told) return
   told = text

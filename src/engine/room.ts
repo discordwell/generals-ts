@@ -30,6 +30,9 @@ import type { LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { GAME, type Room, SLOTS, type Seat, TO_ALL } from '../net/protocol.ts'
 
+/** Milliseconds. Mostly whoever is missing is there again at once. */
+const PATIENCE = 1500
+
 const chatSystemColor = GameMakeColor(255, 255, 255, 255)
 
 const levels: Record<string, SlotState> = { easy: SlotState.SLOT_EASY_AI, medium: SlotState.SLOT_MED_AI, hard: SlotState.SLOT_BRUTAL_AI }
@@ -410,8 +413,8 @@ export class LANRoom {
     const now = Clock.timeGetTime()
     const menu = (G.TheDisconnectMenu ??= new DisconnectMenu())
     const isMissing = (slot: number): boolean => held !== null && held.reason !== 'pause' && slot !== me && (held.slots & (1 << slot)) !== 0 && !G.TheGameLogic!.isLoadingMap()
-    const missing = seats.filter(({ place }) => place < SLOTS && isMissing(place))
     for (let slot = 0; slot < SLOTS; slot++) this.m_missingSince[slot] = isMissing(slot) ? this.m_missingSince[slot] || now : 0
+    const missing = seats.filter(({ place }) => place < SLOTS && this.m_missingSince[place] !== 0 && now - this.m_missingSince[place]! > PATIENCE)
     if (missing.length === 0 || !G.TheGameLogic!.isInMultiplayerGame()) menu.hideScreen()
     else {
       if (!menu.isScreenVisible()) menu.showScreen()
@@ -421,7 +424,7 @@ export class LANRoom {
     }
 
     if (!old || old === this.m_room) return
-    if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.say(held?.reason === 'pause' ? 'Pause' : 'The game goes on')
+    if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.say(held?.reason === 'pause' ? 'Paused' : 'Resumed')
     else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${name}: Pause?`)
     for (const { place, name, isOut } of seats) {
       if (isOut && place < SLOTS && place !== me && !old.seats.find(seat => seat.place === place)?.isOut) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))

@@ -12,7 +12,7 @@ import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, ty
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { type Remembered, rememberFolders, rememberedFolders } from './remember.ts'
-import { codeOfLink, isLinkToGenerals, openRooms, watchRoom } from './room.ts'
+import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
@@ -385,7 +385,7 @@ async function playFromServer(): Promise<boolean> {
   if (list.length === 0) return false
   replaceGames(games, findGames(list.map(file => ({ ...file, source: new URL(`games/${file.path.split('/').map(encodeURIComponent).join('/')}`, document.baseURI).href }))))
   show()
-  if (location.hash.length > 1) {
+  if (/^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
     if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) await playAsTold(start)
   }
@@ -397,6 +397,9 @@ Object.assign(window, { isStarted: true })
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
 if (!DEVELOPMENT || !(await playFromServer())) await offerLastFolders().catch(console.warn)
 show()
+// Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
+const hasFolder = (): boolean => playable(games).length > 0 || (last !== null && last.reading !== null)
+if (wasInRoom() && canDraw && hasFolder()) void begin(isLinkToGenerals())
 const storage = await openStorage()
 const journal = storage && await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))
 if (journal) await offerLost(storage, journal, say)

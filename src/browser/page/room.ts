@@ -19,6 +19,9 @@ export interface Rooms {
 export const codeOfLink = (): string => (RELAY ? location.pathname.slice(1) : '')
 export const isLinkToGenerals = (): boolean => location.hash === '#generals'
 
+/** Whether this tab was in the room of the link when it was last here. */
+export const wasInRoom = (): boolean => codeOfLink() !== '' && sessionStorage.getItem('room') === codeOfLink()
+
 const LOCK = 'generals-ts seat '
 const SEATS = 'seats'
 /** So many rooms are remembered. */
@@ -93,6 +96,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
     if (now.code === code) return
     history.replaceState(null, '', new URL(now.code === '' ? '/' : `/${now.code}${isGenerals ? '#generals' : ''}`, location.href))
+    sessionStorage.setItem('room', now.code)
     if (now.code === '') return
     const seat: Seat = [now.code, await token!]
     localStorage.setItem(SEATS, JSON.stringify([seat, ...seats().filter(([, token]) => token !== seat[1])].slice(0, KEPT)))
@@ -103,6 +107,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     },
     end() {
       bar.remove()
+      sessionStorage.removeItem('room')
       if (RELAY) history.replaceState(null, '', new URL('/', location.href))
     },
   }

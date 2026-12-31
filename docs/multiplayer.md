@@ -24,6 +24,18 @@ The packets go over three WebSockets side by side (`src/net/abreast.ts`). Over a
 later by the way there and back. With three, each packet goes over the next one and carries again what the two before it brought. So the loss holds up one of them, and the others have it already. That is nearly as good as packets that may
 be lost (WebRTC, WebTransport) and needs nothing but a web server. `node tools/loss.ts` measures the ways against each other, on lines that the kernel of a Linux machine makes bad.
 
+## The room
+
+- MULTIPLAYER, NETWORK in the main menu makes a room. Its link is the address of the page with a code behind it, and whoever opens it stands in the room at once. The window is the original's for a local network
+  (`src/engine/langameoptionsmenu.ts`), and `src/engine/room.ts` stands where the original has LANAPI. The relay keeps what each player has chosen, and each page makes the same `GameInfo` of it. When the host goes another player is the host.
+- **What has to be the same** is said by each page and compared with the host's: the program (its commit) and the files with the rules (the checksums of the original). Whoever has something else is named with `version` or `files`, and the game does not start.
+- **A map of the host's own** goes to those who lack it (`src/browser/page/ownmap.ts`): what lies in its folder, as one archive, and never anything of the game's own files. The relay forgets it when the game starts.
+- **Who a player is** says a token of 16 random bytes that the browser keeps for each room (`src/browser/page/room.ts`). With it he comes back to his place, also into the running game. Two tabs are two players.
+- **Watching:** who opens the link of a running game, or finds no open slot, watches with the original's bar for observers. The army "Observer" watches from a slot, as in the original.
+- **In the game** Enter opens the chat, and shift and P asks for a pause: the clock stands still when all have asked. When somebody is missing for longer than a moment the original's window says who, since how many seconds, and has the button to go on without
+  him. After the score screen the same room is open again.
+- When the states differ the page says "Out of sync" and has the button for a fault file. The file has all orders of the game, so `tools/fault.ts` plays it again, and says at which object this machine has gone another way.
+
 ## In the engine
 
 `src/net/line.ts` is all that the engine sees. `TheNetwork` (`src/engine/network.ts`) stands where the original has it: between the client's messages and `TheCommandList`. In a network game the player's orders go to the

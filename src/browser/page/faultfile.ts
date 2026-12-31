@@ -38,6 +38,8 @@ export interface Beginning {
   /** As in the head of a recording. */
   skirmish: string | null
   challenge: string | null
+  /** Of a game against others, and the slot of this player or -1. Older files do not have it. */
+  network?: { settings: string; slot: number } | null
   /** Of the global data, by the names there. */
   settings: Record<string, boolean>
   campaign: { name: string; mission: string; difficulty: number; rankPoints: number; playerTemplate: number }

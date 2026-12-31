@@ -103,6 +103,7 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
     say('fault begin', {
       kind, mode, mapName: G.TheWritableGlobalData!.m_mapName, pendingFile: G.TheWritableGlobalData!.m_pendingFile, frame: G.TheGameLogic!.getFrame(),
       skirmish: G.TheSkirmishGameInfo && GameInfoToAsciiString(G.TheSkirmishGameInfo), challenge: G.TheChallengeGameInfo && GameInfoToAsciiString(G.TheChallengeGameInfo),
+      network: G.TheNetwork && { settings: GameInfoToAsciiString(G.TheNetwork.getGameInfo()), slot: G.TheNetwork.getLocalPlayerID() },
       settings: Object.fromEntries(GlobalSettings.map(name => [name, G.TheWritableGlobalData![name]])),
       campaign: {
         name: campaigns.getCurrentCampaign()?.m_name ?? '', mission: campaigns.getCurrentMission()?.m_name ?? '', difficulty: campaigns.getGameDifficulty(), rankPoints: campaigns.getRankPoints(),
@@ -151,12 +152,17 @@ export function keepFaultLog(link: Link, times: number[], canvas: () => Offscree
       thief = ''
       trail.clear()
       const before = logic.getFrame()
+      const waits = G.TheNetwork?.m_waits
       isInRound = isBroken = true
       update()
       isInRound = isBroken = false
       kept = G.TheCommandList!.m_lastMessage
       frame = logic.getFrame()
       if (rounds < 0) return
+      if (G.TheNetwork?.m_waits !== waits) {
+        seed = seedSum() // Nobody waits when the file is played: all this is one round.
+        return
+      }
       if (frame !== before && before % RecorderFile.REPLAY_CRC_INTERVAL === 0 && logic.getGameMode() !== GAME_SHELL && logic.getGameMode() !== GAME_NONE) sums.push([rounds, before, logic.m_CRC >>> 0, toBase64(trail.bytes)])
       rounds++
       seeds[waiting++] = seed = seedSum()

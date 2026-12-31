@@ -54,6 +54,8 @@ export class Network extends SubsystemInterface {
   /** The next one, when it was asked for before its time. */
   private m_nextFrame: readonly FrameEntry[] | null = null
   private m_frameDataReady = false
+  /** Rounds of the logic in which nothing happened, since others were still loading. */
+  m_waits = 0
   private m_sawCRCMismatch = false
   /** The logic's random numbers behind its last frame. Whatever the client of this machine takes meanwhile does not count. */
   private readonly m_seed = [0, 0, 0, 0, 0, 0]
@@ -114,9 +116,11 @@ export class Network extends SubsystemInterface {
 
   /** The first frame comes when everybody has loaded the map. */
   isProgressComplete(): boolean {
+    this.restoreSeed()
     this.framesDue() // The line has to be asked all the time.
     this.readEvents()
     this.m_nextFrame ??= this.m_line.take(1)
+    if (this.m_nextFrame === null) this.m_waits++
     return this.m_nextFrame !== null
   }
 
@@ -203,10 +207,15 @@ export class Network extends SubsystemInterface {
       if (entries === null) return
       this.m_nextFrame = null
       this.m_lastFrame++
-      if (this.m_hasSeed) for (let i = 0; i < 6; i++) RandomValue.theGameLogicSeed[i] = this.m_seed[i]!
+      this.restoreSeed()
       this.RelayCommandsToCommandList(entries)
     }
     this.m_frameDataReady = true
+  }
+
+  /** What the client has taken of the logic's random numbers since the last frame does not count. */
+  private restoreSeed(): void {
+    if (this.m_hasSeed) for (let i = 0; i < 6; i++) RandomValue.theGameLogicSeed[i] = this.m_seed[i]!
   }
 
   /** Are the commands for the next frame available? */
