@@ -4,8 +4,8 @@ import { saveFile } from '../desktop-page.ts'
 import { openStorage } from '../storage.ts'
 import { button } from './fault.ts'
 import type { GameFile } from './folders.ts'
-import { filesOfInput } from './folders.ts'
 import { gameName, type Kind, type OwnFile, ownFiles, removeOwn, takeIn, writeAll } from './ownfiles.ts'
+import { filesOfInput } from './search.ts'
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const megabytes = (bytes: number): string => `${bytes < 1e5 ? '0.1' : (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`

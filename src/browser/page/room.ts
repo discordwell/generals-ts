@@ -149,13 +149,13 @@ async function linkForOthers(): Promise<string> {
   return (answer && answer.ok ? await answer.text() : origin) + pathname + hash
 }
 
-async function copyLink(): Promise<void> {
-  // Safari wants to be asked before the first wait.
-  if (!isPlain) return navigator.clipboard.write([new ClipboardItem({ 'text/plain': linkForOthers().then(link => new Blob([link], { type: 'text/plain' })) })])
-  const text = await linkForOthers()
+/** Of a text that is there, or on its way: Safari wants to be asked before the first wait. */
+export async function copyText(coming: string | Promise<string>): Promise<void> {
+  if (!isPlain) return navigator.clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(coming).then(text => new Blob([text], { type: 'text/plain' })) })])
+  const text = await coming
   const field = document.createElement('textarea')
   field.value = text
-  document.body.append(field)
+  ;(document.querySelector('dialog[open]') ?? document.body).append(field) // Behind an open dialog nothing can be selected.
   field.select()
   document.execCommand('copy')
   field.remove()
@@ -164,7 +164,7 @@ async function copyLink(): Promise<void> {
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
 export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, isGenerals: boolean): { readonly delay: number | null; end(): void } {
   const copy = button('Copy link', async () => {
-    await copyLink()
+    await copyText(linkForOthers())
     copy.textContent = 'Copied'
     setTimeout(() => (copy.textContent = 'Copy link'), 2000)
     canvas.focus()

@@ -50,7 +50,12 @@ const notice = (source: string): string => `/* generals-ts: a changed version of
    GameMath, Copyright (C) 1993 by Sun Microsystems, Inc., 1992-2018 The FreeBSD Project, 2011 David Schultz. The Mersenne twister, Copyright (C) 1997-2002 Makoto Matsumoto and Takuji Nishimura.
    puff, Copyright (C) 2002-2013 Mark Adler. */`
 
-const html = (script = 'page.js', { source } = origin()): string => readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%SOURCE%', source).replace('src="page.js"', `src="${script}"`)
+/** The page with the logo in it, as it moves, and the icon of the tab. */
+const html = (script = 'page.js', { source } = origin()): string => {
+  const picture = (name: string): string => readFileSync(join(root, 'docs/pictures', name), 'utf8').trim()
+  return readFileSync(join(page, 'index.html'), 'utf8').replace('%LOGO%', () => picture('logo.svg').replace('<svg ', '<svg id="logo" ')).replace('%ICON%', () => `data:image/svg+xml,${encodeURIComponent(picture('icon.svg'))}`)
+    .replaceAll('%SOURCE%', source).replaceAll('%REPOSITORY%', source.replace(/\/tree\/.*/, '')).replace('src="page.js"', `src="${script}"`)
+}
 
 const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts') }
 /** The worker with the engine in Rust, and what it starts for each thread. */

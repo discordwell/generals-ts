@@ -10,10 +10,11 @@ import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
 import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
-import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, type Games, missingLine, playable, replaceGames } from './folders.ts'
+import { Finder } from './find.ts'
+import { findGames, playable, replaceGames } from './folders.ts'
+import { bindHelp } from './help.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
-import { type Remembered, rememberFolders, rememberedFolders } from './remember.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
@@ -22,6 +23,8 @@ import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+/** In index.html: ends the motion with which the logo appears. */
+declare function standLogo(): void
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const canvas = document.querySelector('canvas')!
@@ -29,16 +32,13 @@ const canvas = document.querySelector('canvas')!
 /** The one line of the start page. */
 const say: Say = (words, act) => element('note').replaceChildren(words, act ?? '')
 
-/** What the player has chosen so far. The two games may come one after the other. */
-const games: Games = { zeroHour: null, generals: null }
-/** The folders in which they lie, as far as the browser gives them again at the next visit. */
-let folders: { handle: FileSystemDirectoryHandle; files: GameFile[] }[] = []
-/** The folders of the last visit, until they are read. `reading` is null as long as the browser wants a click before it gives them. */
-let last: (Remembered & { reading: Promise<void> | null }) | null = null
+const own = bindOwnFiles()
+const finder = new Finder(element<HTMLInputElement>('folder'), say, files => own.take(files))
+const { games } = finder
 let canDraw = true
 
 function show(): void {
-  const all = last?.offers ?? playable(games)
+  const all = finder.offers
   // Who opens the link of a room plays the game of that room.
   const isInvited = codeOfLink() !== ''
   const offers = isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all
@@ -48,90 +48,32 @@ function show(): void {
   element('first').textContent = isInvited ? 'Join' : 'Play Generals'
   const isReady = offers.length > 0
   element('games').hidden = element('row').hidden = !isReady
-  element('choose').hidden = isReady
+  element('none').hidden = isReady
   area.classList.toggle('empty', !isReady)
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
   if (!canDraw) say('This browser cannot draw the game: it has no WebGL 2.')
 }
 
 const area = element('area')
-const own = bindOwnFiles()
-
-async function add(read: Promise<GameFile[]>): Promise<void> {
-  area.ariaBusy = 'true'
-  try {
-    const files = await read
-    const found = findGames(files)
-    if (found.zeroHour === null && found.generals === null) say((await own.take(files)) || 'No game in that folder.')
-    else {
-      replaceGames(games, found)
-      const missing = missingLine({ zeroHour: found.zeroHour ?? games.zeroHour, generals: found.generals ?? games.generals })
-      if (missing !== '' || last === null) say(missing)
-    }
-  } catch (error) {
-    console.warn(error)
-    say('Cannot read that folder.')
-  }
-  area.ariaBusy = 'false'
-  if (playable(games).length > 0) last = null
-  show()
+finder.onFound = show
+finder.onBusy = isBusy => {
+  area.ariaBusy = String(isBusy)
+  document.querySelector('#logo')!.classList.toggle('searching', isBusy)
 }
-
-async function addFolders(handles: FileSystemDirectoryHandle[]): Promise<void> {
-  const added = Promise.all(handles.map(async handle => ({ handle, files: await filesOfHandle(handle) })))
-  await add(added.then(added => added.flatMap(({ files }) => files)))
-  const used = new Set([...(games.zeroHour ?? []), ...(games.generals ?? [])].map(({ source }) => source))
-  folders = [...folders, ...(await added.catch(() => []))].filter(({ files }) => files.some(({ source }) => used.has(source)))
-  if (folders.length > 0) await rememberFolders({ folders: folders.map(({ handle }) => handle), offers: playable(games) }).catch(console.warn)
-}
-
-/** Chromium hands out no folder below Program Files, where games lie on Windows. Behind a try that gave nothing comes the older way to choose, which has no such limit, but does not remember the folder. */
-let isRefused = false
-const folder = element<HTMLInputElement>('folder')
-async function choose(): Promise<void> {
-  say('')
-  if (window.showDirectoryPicker === undefined || isRefused) {
-    area.ariaBusy = 'true' // The browser reads the folder before it hands it over.
-    return folder.click()
-  }
-  const handle = await window.showDirectoryPicker({ id: 'game' }).catch(() => null) // It fails when the player chooses nothing.
-  if (handle) await addFolders([handle])
-  else isRefused = /^Win/.test(navigator.platform)
-}
-folder.addEventListener('cancel', () => void (area.ariaBusy = 'false'))
-folder.addEventListener('change', () => void add(Promise.resolve(filesOfInput(folder.files!))))
-element('choose').addEventListener('click', choose)
+element('choose').addEventListener('click', () => void finder.choose())
+bindHelp(finder)
 
 addEventListener('dragover', event => {
   event.preventDefault()
   area.classList.add('over')
 })
 addEventListener('dragleave', () => area.classList.remove('over'))
-addEventListener('drop', async event => {
+addEventListener('drop', event => {
   event.preventDefault()
   area.classList.remove('over')
   if (element('start').hidden) return // A game runs.
-  say('')
-  const items = [...(event.dataTransfer?.items ?? [])].filter(({ kind }) => kind === 'file')
-  // Both have to be asked before the first wait, or the browser has forgotten what was dropped.
-  const entries = items.map(item => item.webkitGetAsEntry())
-  const handles = (await Promise.all(items.map(item => item.getAsFileSystemHandle?.().catch(() => null)))).filter(handle => handle?.kind === 'directory')
-  if (handles.length > 0) return addFolders(handles)
-  await add(Promise.all(entries.map(entry => (entry ? filesOfEntry(entry) : []))).then(files => files.flat()))
+  void finder.drop([...(event.dataTransfer?.items ?? [])].filter(({ kind }) => kind === 'file'))
 })
-
-async function offerLastFolders(): Promise<void> {
-  if (window.showDirectoryPicker === undefined) return // Only Chromium gives a folder again.
-  const { folders, offers } = await rememberedFolders()
-  if (folders.length === 0) return
-  const allowed = await Promise.all(folders.map(async handle => (await handle.queryPermission?.({ mode: 'read' })) === 'granted'))
-  last = { folders, offers, reading: null }
-  if (allowed.every(Boolean)) last.reading = addFolders(folders).finally(forgetLast)
-}
-function forgetLast(): void {
-  last = null
-  show()
-}
 
 const dialog = element<HTMLDialogElement>('settings')
 // What is done in it is not for the game.
@@ -145,7 +87,7 @@ function openSettings(): void {
 element('choices').addEventListener('click', openSettings)
 element('change').querySelector('button')!.addEventListener('click', () => {
   dialog.close()
-  void choose()
+  void finder.choose()
 })
 if (/^Mac/.test(navigator.platform)) for (const key of dialog.querySelectorAll('dd')) key.textContent = key.textContent!.replace('Ctrl', '⌘')
 /** Of the game that runs. */
@@ -180,24 +122,18 @@ let prepared = prepare()
 function toStage(is: boolean): void {
   element('start').hidden = is
   element('stage').hidden = !is
+  if (!is) standLogo() // It would build itself up anew.
   element('progress').hidden = false
   if (!is && document.fullscreenElement) void document.exitFullscreen()
 }
 
 async function begin(isGenerals: boolean): Promise<void> {
   say('')
-  if (last && last.reading === null) {
-    // One after the other, and before the full screen, which the browser leaves for its question.
-    for (const handle of last.folders) if ((await handle.requestPermission?.({ mode: 'read' }).catch(console.warn)) !== 'granted') return forgetLast()
-    last.reading = addFolders(last.folders).finally(forgetLast)
-  }
-  const reading = last?.reading
+  if (!(await finder.isReady(isGenerals ? 'generals' : 'zeroHour'))) return // Before the full screen, which the browser leaves for its question.
   toStage(true)
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
-  await reading
-  if (playable(games).includes(isGenerals ? 'generals' : 'zeroHour')) play({ isGenerals, rooms: await openRooms() })
-  else toStage(false)
+  play({ isGenerals, rooms: await openRooms() })
 }
 
 function play(more: Partial<Start> = {}): void {
@@ -429,11 +365,10 @@ async function playFromServer(): Promise<boolean> {
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
-if (!DEVELOPMENT || !(await playFromServer())) await offerLastFolders().catch(console.warn)
+if (!DEVELOPMENT || !(await playFromServer())) await finder.findLast().catch(console.warn)
 show()
 // Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
-const hasFolder = (): boolean => playable(games).length > 0 || (last !== null && last.reading !== null)
-if (wasInRoom() && canDraw && hasFolder()) void begin(isLinkToGenerals())
+if (wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())
 const storage = await openStorage()
 const journal = storage && await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))
 if (journal) await offerLost(storage, journal, say)

@@ -29,10 +29,13 @@ const under = (files: readonly GameFile[], folder: string): GameFile[] =>
 
 const namesIn = (files: readonly GameFile[]): Set<string> => new Set(files.filter(({ path }) => !path.includes('/')).map(({ path }) => path.toLowerCase()))
 
+/** Steam's console puts each part of a game into a folder of its own, all beside each other: app_1/depot_2, app_1/depot_3. */
+const joined = (file: GameFile): GameFile => (/(^|\/)depot_\d+\//i.test(file.path) ? { ...file, path: file.path.replace(/(^|\/)depot_\d+\//gi, '$1') } : file)
+
 /** Finds both games among the files. Zero Hour has archives whose names end in ZH, and one edition has a second INIZH.big in Data\INI, which is no game. */
 export function findGames(files: readonly GameFile[]): Games {
   // macOS writes a file of its own beside each one on a foreign disk.
-  const real = files.filter(({ path }) => !leafOf(path).startsWith('._'))
+  const real = files.filter(({ path }) => !leafOf(path).startsWith('._')).map(joined)
   const best = (mark: string, wanted: readonly string[]): string | undefined => {
     const count = (folder: string): number => {
       const names = namesIn(under(real, folder))
@@ -62,59 +65,25 @@ export function playable({ zeroHour, generals }: Games): Game[] {
   return zeroHour === null || missingArchives('zeroHour', zeroHour).length > 0 ? ['generals'] : ['zeroHour', 'generals']
 }
 
+const lack = (game: Game, files: GameFile[] | null): number => (files === null ? Infinity : missingArchives(game, files).length)
+export const GAMES: readonly Game[] = ['zeroHour', 'generals']
+export const NAMES: Record<Game, string> = { zeroHour: 'Zero Hour', generals: 'Generals' }
+
 /** A game takes the place of the one that was chosen before, unless it lacks more. */
 export function replaceGames(games: Games, found: Games): void {
-  const lack = (game: Game, files: GameFile[] | null): number => (files === null ? Infinity : missingArchives(game, files).length)
-  for (const game of ['zeroHour', 'generals'] as const) if (lack(game, found[game]) <= lack(game, games[game])) games[game] = found[game]
+  for (const game of GAMES) if (lack(game, found[game]) <= lack(game, games[game])) games[game] = found[game]
+}
+
+/** Of two copies on one disk the one that was found first stays, unless it lacks more. */
+export function addGames(games: Games, found: Games): void {
+  for (const game of GAMES) if (lack(game, found[game]) < lack(game, games[game])) games[game] = found[game]
 }
 
 /** One line that names what is not there, or nothing. */
-export function missingLine({ zeroHour, generals }: Games): string {
-  const names = [...(zeroHour ? missingArchives('zeroHour', zeroHour) : []), ...(generals ? missingArchives('generals', generals) : zeroHour ? ['Generals'] : [])]
+export function missingLine(games: Games): string {
+  const names = games.zeroHour === null && games.generals === null ? [] : GAMES.flatMap(game => (games[game] ? missingArchives(game, games[game]) : [NAMES[game]]))
   return names.length === 0 ? '' : `Missing: ${inShort(names)}`
 }
 
 /** The first of them, and how many more there are. */
 export const inShort = (names: readonly string[]): string => names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '')
-
-const fileOf = (path: string, file: File): GameFile => ({ path, size: file.size, time: file.lastModified, source: file })
-
-export const filesOfInput = (list: FileList): GameFile[] => [...list].map(file => fileOf(file.webkitRelativePath || file.name, file))
-
-declare global {
-  interface FileSystemDirectoryHandle {
-    queryPermission?(options: { mode: 'read' }): Promise<PermissionState>
-    requestPermission?(options: { mode: 'read' }): Promise<PermissionState>
-  }
-  interface Window {
-    /** Only Chromium has it. */
-    showDirectoryPicker?(options: { id: string }): Promise<FileSystemDirectoryHandle>
-  }
-  interface DataTransferItem {
-    getAsFileSystemHandle?(): Promise<FileSystemFileHandle | FileSystemDirectoryHandle | null>
-  }
-}
-
-export async function filesOfHandle(folder: FileSystemDirectoryHandle, before = `${folder.name}/`): Promise<GameFile[]> {
-  const files: Promise<GameFile[]>[] = []
-  for await (const entry of folder.values()) {
-    const path = before + entry.name
-    // A file that the browser may not open, such as a dead link, is as good as none.
-    files.push(entry instanceof FileSystemDirectoryHandle ? filesOfHandle(entry, `${path}/`) : (entry as FileSystemFileHandle).getFile().then(file => [fileOf(path, file)], () => []))
-  }
-  return (await Promise.all(files)).flat()
-}
-
-/** What was dropped where a browser gives no handles. */
-export async function filesOfEntry(entry: FileSystemEntry): Promise<GameFile[]> {
-  const path = entry.fullPath.slice(1)
-  if (entry.isFile) return [fileOf(path, await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject)))]
-  const reader = (entry as FileSystemDirectoryEntry).createReader()
-  const entries: FileSystemEntry[] = []
-  for (;;) {
-    const some = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject)) // Chromium gives a hundred at a time.
-    if (some.length === 0) break
-    entries.push(...some)
-  }
-  return (await Promise.all(entries.map(filesOfEntry))).flat()
-}

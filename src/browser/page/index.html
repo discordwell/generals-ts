@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Generals / Zero Hour</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23e2a63b'/%3E%3Cpath d='M3 12 8 3l5 9-5-3z' fill='%23131310'/%3E%3C/svg%3E">
+<link rel="icon" href="%ICON%">
 <style>
   :root { color-scheme: dark; --ink: #ece8dc; --dim: #a19c8b; --edge: #6d6a5a; --plate: #1f1f1a; --mark: #e2a63b; font: 100%/1.5 system-ui, sans-serif; font-size: clamp(1rem, .65rem + .55vw, 1.7rem); background: #131310; color: var(--ink); overscroll-behavior: none }
   body { margin: 0 }
@@ -20,21 +20,27 @@
 
   #start { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template: 1fr auto / min(42rem, 100%); justify-content: center; gap: 2rem; padding: 2rem 1.25rem 1.25rem }
   #start > div { align-self: center }
-  h1 { margin: 0 0 1rem; font-size: 1.6rem; font-weight: 500; line-height: 1.2; letter-spacing: -.01em }
+  header { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem }
+  h1 { margin: 0; font-size: 1.6rem; font-weight: 500; line-height: 1.2; letter-spacing: -.01em }
+  #logo { flex: none; display: block; height: 3rem; --b-wait: 0s }
+  header:has(+ #area.empty) { flex-direction: column; gap: 1.5rem; margin-bottom: 1.5rem }
+  header:has(+ #area.empty) #logo { height: 12rem }
   #area { border-radius: .6rem }
   #area.empty { display: grid; place-items: center; min-height: 11rem; outline: 2px dashed var(--edge) }
   #area.over { outline: 3px dashed var(--mark); outline-offset: .5rem }
   #area.empty.over { outline-offset: 0; background: #2b2615 }
   #games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem }
   #area .main { position: relative; overflow: hidden; border-radius: .5rem; font-size: 1.6rem; padding: 2.4rem 1rem }
-  #area #choose { padding: 1.1rem 1.4rem; font-size: 1.2rem }
+  #none { display: grid; justify-items: center; gap: 1.2rem }
+  #area #choose { padding: 1.1rem 2rem; font-size: 1.2rem }
   #area[aria-busy=true] .main::after { content: ''; position: absolute; inset: auto 0 0; height: .35rem; background: linear-gradient(#1a1508, #1a1508) no-repeat 0 / 30% #1a150833; animation: way 1.2s ease-in-out infinite alternate }
   #row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.75rem; margin-top: 1rem }
   #row label { display: flex; align-items: center; gap: .6rem; margin-right: auto; cursor: pointer }
   #row > * { padding: .5rem 0 }
   #note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; min-height: 1.5em; margin: 1rem 0 0; overflow-wrap: anywhere }
+  #area.empty ~ #note { justify-content: center; text-align: center }
   footer { font-size: .8rem; color: var(--dim) }
-  footer a { color: inherit }
+  #note a, footer a { color: inherit }
 
   #stage { position: fixed; inset: 0; background: #000; display: grid; grid-template: 100% / 100%; place-items: center }
   canvas { display: block; width: 100%; height: 100%; object-fit: contain; outline: none }
@@ -85,20 +91,35 @@
   li small { grid-area: 2 / 1 / auto / -1; color: var(--dim); font-variant-numeric: tabular-nums }
   #ownNote:empty { display: none }
   #ownNote { margin: 1rem 0 0; overflow-wrap: anywhere }
+  #help { width: min(40rem, 100vw - 1.5rem) }
+  #help h2 { margin-bottom: .6rem }
+  #help p { margin: .8rem 0 .4rem }
+  #help a { color: inherit }
+  #help [data-on=mac] .setting { margin: .8rem 0 .4rem }
+  .line { display: flex; align-items: center; gap: .8rem; margin: .3rem 0; padding: .3rem .3rem .3rem .7rem; border-radius: .25rem; background: #131310 }
+  .line code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .85em }
+  .line button { flex: none; width: 5rem; padding: .15rem 0; font-size: .85rem; font-weight: 400 }
   #ask { width: fit-content; min-width: 17rem }
   #question { margin: 0; font-size: 1.15rem }
   #ask .buttons > :first-child { margin: 0 }
 </style>
-<!-- 2026-12-31: the wording and the arrangement of this page, with a folder and without one, are asked for exactly as they stand here. Nothing is to be added to them. What a player has to know beside it is one line in #note, for as long as it is so. -->
+<!-- 2026-12-31: the wording and the arrangement of this page, with a folder and without one, are asked for exactly as they stand here. Nothing is to be added to them. What a player has to know beside it is one line in #note, for as long as it is so.
+     2026-12-31, later: three things alone are asked for beside that: "Find my game", in these words; "I don't have the files", in these words, with the dialog #help behind it; and the logo. -->
 <main id="start">
   <div>
-    <h1>Generals / Zero Hour</h1>
+    <header>
+      %LOGO%
+      <h1>Generals / Zero Hour</h1>
+    </header>
     <div id="area">
       <div id="games" hidden>
         <button id="play" class="main" type="button">Play Zero Hour</button>
         <button id="first" class="main" type="button">Play Generals</button>
       </div>
-      <button id="choose" class="main" type="button" hidden>Choose your game folder</button>
+      <div id="none" hidden>
+        <button id="choose" class="main" type="button">Find my game</button>
+        <button id="noFiles" class="link" type="button">I don't have the files</button>
+      </div>
       <input id="folder" type="file" webkitdirectory multiple hidden>
     </div>
     <div id="row" hidden>
@@ -107,6 +128,7 @@
       <button id="choices" class="link" type="button">Settings</button>
     </div>
     <p id="note" role="status"></p>
+    <template id="refused"><span>If the browser refused that folder, choose it once more and press Upload. Or take <a href="%REPOSITORY%#play">the download</a>, which finds the game by itself.</span></template>
   </div>
   <footer>Unofficial, not made or endorsed by Electronic Arts. <a href="LICENSE.md">GPL v3</a>, <a href="NOTICES.md" title="Works of others and their licences">no warranty</a>. <a href="%SOURCE%">Source</a></footer>
 </main>
@@ -188,6 +210,32 @@
     <input id="ownFiles" type="file" multiple accept=".sav,.rep,.map,.tga,.ini,.str,.zip" hidden>
   </form>
 </dialog>
+<dialog id="help" aria-labelledby="helpTitle">
+  <form method="dialog">
+    <h2 id="helpTitle">Get the files</h2>
+    <label class="setting">System <select id="system">
+      <option value="windows">Windows</option>
+      <option value="mac">Mac</option>
+      <option value="linux">Linux</option>
+    </select></label>
+    <p>Buy <a href="https://store.steampowered.com/app/2229870" target="_blank" rel="noopener">Generals</a> and <a href="https://store.steampowered.com/app/2732960" target="_blank" rel="noopener">Zero Hour</a> on Steam, both are needed. <a href="https://store.steampowered.com/bundle/39394" target="_blank" rel="noopener">The Ultimate Collection</a> has them, too<span data-on="windows">, and so has the EA app</span>. Or take your discs.</p>
+    <p data-on="windows">Install both.</p>
+    <p data-on="linux">In Steam, switch on Proton for each: Properties, Compatibility. Then install both.</p>
+    <div data-on="mac">
+      <p>On a Mac, Steam has them only in its console. Open it:</p>
+      <div data-line="steam://open/console"></div>
+      <label class="setting">Then enter these, one after another: <select id="language" aria-label="Language"></select></label>
+      <div id="lines"></div>
+      <p>These <span id="size"></span> lie in a hidden folder. When you choose it, press ⌘ Shift G and paste:</p>
+      <div data-line="~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content"></div>
+      <p>Or copy both folders from a Windows PC.</p>
+    </div>
+    <div class="buttons">
+      <button id="helpFind" class="main" type="button">Find my game</button>
+      <button>Close</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="ask" aria-labelledby="question">
   <form method="dialog">
     <p id="question"></p>
@@ -199,6 +247,19 @@
 </dialog>
 <div id="stage" hidden><canvas tabindex="0" aria-label="Game"></canvas><p id="progress">Loading</p></div>
 <script>
+  // The logo builds itself up at the first visit alone, and until the first key or click. This stands here, since the program comes later than the first picture of the page.
+  function standLogo() {
+    for (const motion of document.querySelector('#logo').getAnimations({ subtree: true })) if (motion.effect.getComputedTiming().endTime < Infinity) motion.finish()
+  }
+  try {
+    if (localStorage.getItem('generals-ts logo') === null) {
+      localStorage.setItem('generals-ts logo', 'seen')
+      document.querySelector('#area').classList.add('empty')
+      for (const kind of ['keydown', 'pointerdown']) addEventListener(kind, standLogo, { capture: true, once: true })
+    } else standLogo()
+  } catch { // A browser that keeps nothing.
+    standLogo()
+  }
   // The program did not come, or the browser is too old to read it.
   addEventListener('error', () => {
     if (!window.isStarted) document.querySelector('#note').textContent = 'This page needs a web server and a newer browser.'

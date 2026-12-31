@@ -1,4 +1,4 @@
-// The folders of the last visit, and what can be played from them. A browser that hands out a way to a folder gives it back, and asks the player again whether the page may read it.
+// Where the games lay at the last visit, and what can be played from there. A browser that hands out a way to a folder gives it back, and asks the player again whether the page may read it.
 
 import type { Game } from './folders.ts'
 
@@ -16,18 +16,28 @@ async function store(mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return (await finished(open)).transaction(STORE, mode).objectStore(STORE)
 }
 
+/** The folder that the player has chosen, for which the browser asks, and the way from there to the one with the game. */
+export interface Home {
+  chosen: FileSystemDirectoryHandle
+  way: string[]
+}
+
 export interface Remembered {
-  folders: FileSystemDirectoryHandle[]
+  homes: Home[]
   offers: Game[]
 }
 
-export async function rememberFolders({ folders, offers }: Remembered): Promise<void> {
-  const kept = await store('readwrite')
-  await Promise.all([finished(kept.put(folders, 'chosen')), finished(kept.put(offers, 'offers'))])
-}
+export const remember = async (remembered: Remembered): Promise<void> => void (await finished((await store('readwrite')).put(remembered, 'games')))
+export const remembered = async (): Promise<Remembered | undefined> => finished<Remembered | undefined>((await store('readonly')).get('games'))
 
-export async function rememberedFolders(): Promise<Remembered> {
-  const kept = await store('readonly')
-  const [folders, offers] = await Promise.all([finished<FileSystemDirectoryHandle[] | undefined>(kept.get('chosen')), finished<Game[] | undefined>(kept.get('offers'))])
-  return { folders: folders ?? [], offers: offers ?? ['zeroHour', 'generals'] }
+/** Null when it is no longer there. */
+export async function folderOf({ chosen, way }: Home): Promise<FileSystemDirectoryHandle | null> {
+  let folder = chosen
+  try {
+    for (const name of way) folder = await folder.getDirectoryHandle(name)
+    await folder.keys().next()
+    return folder
+  } catch {
+    return null
+  }
 }

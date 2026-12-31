@@ -1,0 +1,199 @@
+// How the page comes to the games: the player chooses or drops a folder above them, however far, and at the next visit they are found where they were.
+
+import { button, type Say } from './fault.ts'
+import { addGames, findGames, type Game, type GameFile, GAMES, type Games, missingArchives, missingLine, NAMES, playable, replaceGames } from './folders.ts'
+import { folderOf, type Home, remember, remembered } from './remember.ts'
+import { type Entry, entryOfDropped, entryOfHandle, type Found, search, searchList } from './search.ts'
+
+/** What the player has chosen, and where that is if the browser gives it again at the next visit. */
+interface Choice {
+  entry: Entry
+  home?: Home
+}
+const choiceOf = (handle: FileSystemHandle): Choice => ({ entry: entryOfHandle(handle), ...(handle.kind === 'directory' && { home: { chosen: handle as FileSystemDirectoryHandle, way: [] } }) })
+const NOTHING = 'No game in that folder.'
+
+export class Finder {
+  /** What has been found so far. The two may come one after the other. */
+  readonly games: Games = { zeroHour: null, generals: null }
+  /** Whether it looks at the moment. */
+  onBusy: (isBusy: boolean) => void = () => {}
+  /** After each find. */
+  onFound: () => void = () => {}
+
+  /** Where they lie, as far as the browser gives that again at the next visit. */
+  private readonly homes: Record<Game, Home[]> = { zeroHour: [], generals: [] }
+  /** Those of the last visit, until they are read. `reading` is null as long as the browser wants a click before it gives them. */
+  private last: { homes: Home[]; offers: Game[]; reading: Promise<void> | null } | null = null
+  private looking: AbortController | null = null
+  /** Whether the browser may have refused a folder: choose(). */
+  private isRefused = false
+  private readonly input: HTMLInputElement
+  private readonly say: Say
+  /** Takes in the player's own files of a small choice without a game, and says what came of it. */
+  private readonly takeOwn: (files: readonly GameFile[]) => Promise<string>
+
+  constructor(input: HTMLInputElement, say: Say, takeOwn: (files: readonly GameFile[]) => Promise<string>) {
+    this.input = input
+    this.say = say
+    this.takeOwn = takeOwn
+    input.addEventListener('cancel', () => {
+      this.isRefused = false
+      this.onBusy(false)
+    })
+    input.addEventListener('change', () => void this.look((found, signal) => searchList(input.files!, found, signal)))
+    addEventListener('keydown', event => {
+      if (event.key === 'Escape' && document.querySelector('dialog[open]') === null) this.stop()
+    })
+  }
+
+  /** What can be played, now or after a click. */
+  get offers(): Game[] {
+    return this.last?.offers ?? playable(this.games)
+  }
+  /** Whether a game is there without another question. */
+  get isAtHand(): boolean {
+    return playable(this.games).length > 0 || (this.last !== null && this.last.reading !== null)
+  }
+
+  /**
+   * Chromium hands out no folder in which or above which a system keeps files of its own: a whole disk C, Program Files, the player's own folder, on a Mac the Library in it, and Steam lies there on each system.
+   * It says so itself, but the page hears the same as if the player had chosen nothing. Behind that comes the older way to choose, which has no such limit, but does not remember the folder.
+   * `isRefused`: it is known that the folder is one of these.
+   */
+  async choose(isRefused = false): Promise<void> {
+    this.end()
+    this.say('')
+    if (window.showDirectoryPicker === undefined || isRefused || this.isRefused) {
+      this.onBusy(true) // The browser reads the folder before it hands it over.
+      this.input.value = '' // Or the same folder could not be chosen twice.
+      return this.input.click()
+    }
+    const folder = await window.showDirectoryPicker({ id: 'game' }).catch(() => null)
+    if (folder) return this.find([choiceOf(folder)])
+    this.isRefused = true
+    this.say('', document.querySelector<HTMLTemplateElement>('#refused')!.content.firstElementChild!.cloneNode(true) as HTMLElement)
+  }
+
+  async drop(items: DataTransferItem[]): Promise<void> {
+    this.end()
+    this.say('')
+    // Both have to be asked before the first wait, or the browser has forgotten what was dropped.
+    const dropped = items.map(item => ({ entry: item.webkitGetAsEntry(), handle: item.getAsFileSystemHandle?.().catch(() => null) }))
+    const choices: Choice[] = []
+    for (const { entry, handle } of dropped) {
+      const given = await handle
+      if (given) choices.push(choiceOf(given))
+      else if (entry) choices.push({ entry: entryOfDropped(entry) })
+    }
+    await this.find(choices)
+  }
+
+  /** Of the last visit. Only Chromium gives a folder again. */
+  async findLast(): Promise<void> {
+    const kept = window.showDirectoryPicker && (await remembered())
+    if (!kept) return
+    const allowed = await Promise.all(kept.homes.map(async ({ chosen }) => (await chosen.queryPermission?.({ mode: 'read' })) === 'granted'))
+    this.last = { ...kept, reading: null }
+    if (allowed.every(Boolean)) this.last.reading = this.readLast()
+  }
+
+  /** At the click on Play: whether the game is there. The browser may ask the player for one folder after the other before that. */
+  async isReady(game: Game): Promise<boolean> {
+    if (this.last?.reading === null) {
+      for (const { chosen } of this.last.homes) {
+        if ((await chosen.requestPermission?.({ mode: 'read' }).catch(console.warn)) === 'granted') continue
+        this.forgetLast()
+        return false
+      }
+      this.last.reading ??= this.readLast()
+    }
+    await this.last?.reading
+    const isThere = playable(this.games).includes(game)
+    if (isThere) this.stop() // What it still looks for is another game.
+    return isThere
+  }
+
+  private async readLast(): Promise<void> {
+    const { homes } = this.last!
+    const folders = await Promise.all(homes.map(folderOf))
+    if (folders.includes(null)) {
+      this.forgetLast()
+      void this.find([...new Set(homes.map(({ chosen }) => chosen))].map(choiceOf), 'The game is no longer there.')
+      return
+    }
+    await this.find(folders.map((folder, i) => ({ entry: entryOfHandle(folder!), home: homes[i]! })))
+    this.forgetLast()
+  }
+  private forgetLast(): void {
+    this.last = null
+    this.onFound()
+  }
+
+  /** The player has enough of it. What was found stays. */
+  private stop(): void {
+    this.looking?.abort()
+  }
+  /** Something else is chosen. */
+  private end(): void {
+    this.stop()
+    this.looking = null
+    this.onBusy(false)
+  }
+
+  private find(choices: Choice[], nothing?: string): Promise<void> {
+    const homesOf = (chosen: Entry | null): Home[] => choices.flatMap(({ entry, home }) => (home && (chosen === null || chosen === entry) ? [home] : []))
+    return this.look((found, signal) => search(choices.map(({ entry }) => entry), found, signal), homesOf, nothing)
+  }
+
+  /** Looks until both games are whole, everything is looked through, or the player stops it. `homesOf` says where one of the choices is that `search` was given, or all of them. */
+  private async look(search: (found: Found, signal: AbortSignal) => Promise<GameFile[]>, homesOf: (chosen: Entry | null) => Home[] = () => [], nothing = NOTHING): Promise<void> {
+    this.end()
+    const looking = (this.looking = new AbortController())
+    const { signal } = looking
+    const best: Games = { zeroHour: null, generals: null }
+    const isWhole = (game: Game): boolean => best[game] !== null && missingArchives(game, best[game]).length === 0
+    const stop = button('Stop', () => this.stop())
+    stop.className = 'link'
+    const tell = (): void => {
+      const open = GAMES.filter(game => !isWhole(game))
+      this.say(open.length === 1 ? `Looking for ${NAMES[open[0]!]}` : 'Looking', stop)
+    }
+    const soon = setTimeout(tell, 400)
+    let line = ''
+    this.onBusy(true)
+    try {
+      const rest = await search((files, chosen, way) => {
+        const before = { ...this.games }
+        addGames(best, findGames(files))
+        replaceGames(this.games, best)
+        const homes = homesOf(chosen).map((home): Home => ({ chosen: home.chosen, way: [...home.way, ...way] }))
+        for (const game of GAMES) if (this.games[game] !== before[game]) this.homes[game] = homes
+        this.onFound()
+        if (GAMES.every(isWhole)) this.stop()
+        else if (stop.isConnected) tell()
+      }, signal)
+      if (signal.aborted) line = ''
+      else if (best.zeroHour ?? best.generals) line = missingLine({ zeroHour: best.zeroHour ?? this.games.zeroHour, generals: best.generals ?? this.games.generals })
+      else line = (await this.takeOwn(rest)) || nothing
+    } catch (error) {
+      console.warn(error)
+      line = 'Cannot read that folder.'
+    }
+    clearTimeout(soon)
+    if (this.looking !== looking) return
+    this.looking = null
+    this.onBusy(false)
+    // At a later visit nobody has asked, and which of the two is not there is known.
+    const isAsBefore = this.last?.offers.every(game => playable(this.games).includes(game)) ?? false
+    if (!isAsBefore) this.say(line)
+    else if (stop.isConnected) this.say('')
+    await this.keep()
+  }
+
+  private async keep(): Promise<void> {
+    const homeless = (game: Game): boolean => this.homes[game].length === 0
+    const offers = playable({ zeroHour: homeless('zeroHour') ? null : this.games.zeroHour, generals: homeless('generals') ? null : this.games.generals })
+    if (offers.length > 0) await remember({ homes: [...new Set([...this.homes.generals, ...(offers.includes('zeroHour') ? this.homes.zeroHour : [])])], offers }).catch(console.warn)
+  }
+}

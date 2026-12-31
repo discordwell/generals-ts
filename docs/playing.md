@@ -4,7 +4,12 @@ You need your own copy of Zero Hour, with Generals. The quickest way to play is 
 
 ## The game folder
 
-Choose the folder of Zero Hour. Generals may lie inside it or beside it, or you choose it by itself. The page only reads, and sends none of the files anywhere.
+"Find my game" looks through the folder that you choose, and all below it, until it has both games: their own folder, that of Steam, or a whole disk. You can drop a folder onto the page too. The page only reads, and sends none of the files anywhere.
+"I don't have the files" says how to get them on Windows, on a Mac, where Steam has them only in its console, and on Linux.
+
+Chrome and Edge remember the folder, and ask once at the next visit whether the page may read it. They refuse a folder in which, or above which, the system keeps files of its own: disk C, Program Files, your own folder, on a Mac the Library in it.
+Steam puts the games into one of these unless you tell it otherwise. Choose the folder once more then: the second time the page takes the browser's older way, whose button says "Upload" though nothing goes anywhere, and which has to be repeated at each visit. Firefox and Safari have only that way.
+[The download](../README.md#play) has none of these limits.
 
 ## Browsers
 
