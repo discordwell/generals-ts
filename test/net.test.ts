@@ -777,4 +777,11 @@ test("what holds up a player's own thread is no uneven line, though what came me
     if (isStill) work(8)
   }
   assert.ok(client['pace'].cushion < 20, `a cushion of ${client['pace'].cushion} ms`)
+  // The map loads for ten seconds, and says now and then how far it is.
+  busyUntil = world.now + 10_000
+  while (world.now < busyUntil) {
+    world.runTo(Math.min(world.now + 100, busyUntil))
+    client.step()
+  }
+  assert.equal(client.isLost, false)
 })

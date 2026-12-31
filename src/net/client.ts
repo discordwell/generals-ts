@@ -284,8 +284,10 @@ export class Client implements Line {
 
   step(): void {
     const now = this.now()
+    // While a map loads this is called again and again, and nothing can be heard between.
+    const passed = this.isBusy ? 0 : Math.min(now - this.steppedAt, 200)
     this.called(now)
-    const passed = Math.min(now - this.steppedAt, 200)
+    this.busy(now)
     this.silent += passed
     this.lostFor += passed
     this.steppedAt = now
