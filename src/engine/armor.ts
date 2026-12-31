@@ -16,33 +16,120 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Armor.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: Armor.cpp and Armor.h.
 
-import { DamageType, INI, NameKeyType, SubsystemInterface, untranslated } from './all.ts'
+import { DamageType, DamageTypeFlags, type FieldParse, G, INI, type NameKeyType, SubsystemInterface, stricmp, theTypeTable } from './all.ts'
 
+const fround = Math.fround
+
+/** An Armor encapsulates a particular type of actual modifier to damage taken, in order to simulate different materials, and to help make game balance easier to adjust. */
 export class ArmorTemplate {
-  m_damageCoefficient: (number)[] = Array.from({ length: 38 }, () => 0)
-  constructor() {  }
-  clear(): void { return untranslated('ArmorTemplate::clear') }
-  adjustDamage(t: DamageType, damage: number): number { return untranslated('ArmorTemplate::adjustDamage') }
-  static parseArmorCoefficients(ini: INI | null, instance: void | null, arg2: void | null, userData: void | null): void { return untranslated('ArmorTemplate::parseArmorCoefficients') }
+  /** modifiers to damage */
+  m_damageCoefficient: number[] = Array.from({ length: DamageType.DAMAGE_NUM_TYPES }, () => 0)
+
+  constructor() {
+    this.clear()
+  }
+
+  clear(): void {
+    for (let i = 0; i < DamageType.DAMAGE_NUM_TYPES; i++) {
+      this.m_damageCoefficient[i] = 1
+    }
+  }
+
+  /** This is the real "meat" of the class: given a damage type and amount, adjust the damage and return the amount that should be dealt. */
+  adjustDamage(t: DamageType, damage: number): number {
+    if (t === DamageType.DAMAGE_UNRESISTABLE) return damage
+    if (t === DamageType.DAMAGE_SUBDUAL_UNRESISTABLE) return damage
+
+    damage = fround(damage * this.m_damageCoefficient[t]!)
+
+    if (damage < 0) damage = 0
+
+    return damage
+  }
+
+  static parseArmorCoefficients(ini: INI, instance: ArmorTemplate, store: unknown, userData: unknown): void {
+    const self = instance
+
+    const damageName = ini.getNextToken()
+    const pct = INI.scanPercentToReal(ini.getNextToken())
+
+    if (stricmp(damageName, 'Default') === 0) {
+      for (let i = 0; i < DamageType.DAMAGE_NUM_TYPES; i++) {
+        self.m_damageCoefficient[i] = pct
+      }
+      return
+    }
+
+    // For an unknown name the original writes in front of the array. The reference stops, and so does this.
+    const dt = INI.scanIndexList(damageName, DamageTypeFlags.getBitNames())
+    self.m_damageCoefficient[dt] = pct
+  }
 }
 
 export class Armor {
-  m_template: ArmorTemplate | null = null
-  constructor(tmpl?: ArmorTemplate | null) { untranslated('Armor::Armor') }
-  adjustDamage(t: DamageType, damage: number): number { return untranslated('Armor::adjustDamage') }
-  clear(): void { return untranslated('Armor::clear') }
+  /** the kind of armor this is */
+  m_template: ArmorTemplate | null
+
+  constructor(tmpl: ArmorTemplate | null = null) {
+    this.m_template = tmpl
+  }
+
+  adjustDamage(t: DamageType, damage: number): number {
+    return this.m_template ? this.m_template.adjustDamage(t, damage) : damage
+  }
+
+  clear(): void {
+    this.m_template = null
+  }
 }
 
+const myFieldParse: readonly FieldParse<ArmorTemplate>[] = [
+  ['Armor', ArmorTemplate.parseArmorCoefficients, null, 0],
+  [null, null, null, 0],
+]
+
+/** Each Armor we read from INI, with some access methods for finding Armors. */
 export class ArmorStore extends SubsystemInterface {
   m_armorTemplates: Map<NameKeyType, ArmorTemplate> = new Map()
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof SubsystemInterface>));  }
-  override destroy(): void { return untranslated('ArmorStore::~ArmorStore') }
-  override init(): void { return untranslated('ArmorStore::init') }
-  override reset(): void { return untranslated('ArmorStore::reset') }
-  override update(): void { return untranslated('ArmorStore::update') }
-  findArmorTemplate(name: string): ArmorTemplate | null { return untranslated('ArmorStore::findArmorTemplate') }
-  makeArmor(tmpl: ArmorTemplate | null): Armor { return untranslated('ArmorStore::makeArmor') }
-  static parseArmorDefinition(ini: INI | null): void { return untranslated('ArmorStore::parseArmorDefinition') }
+
+  constructor() {
+    super()
+    this.m_armorTemplates.clear()
+  }
+
+  override destroy(): void {
+    this.m_armorTemplates.clear()
+    super.destroy()
+  }
+
+  override init(): void {}
+  override reset(): void {}
+  override update(): void {}
+
+  /** Find the Armor with the given name. If no such Armor exists, return null. */
+  findArmorTemplate(name: string): ArmorTemplate | null {
+    const namekey = G.TheNameKeyGenerator!.nameToKey(name)
+    return this.m_armorTemplates.get(namekey) ?? null
+  }
+
+  makeArmor(tmpl: ArmorTemplate | null): Armor {
+    return new Armor(tmpl) // my, that was easy
+  }
+
+  static parseArmorDefinition(ini: INI): void {
+    const c = ini.getNextToken()
+    const key = G.TheNameKeyGenerator!.nameToKey(c)
+    const armorTemplates = G.TheArmorStore!.m_armorTemplates
+    let armorTmpl = armorTemplates.get(key)
+    if (armorTmpl === undefined) armorTemplates.set(key, (armorTmpl = new ArmorTemplate()))
+    armorTmpl.clear()
+    ini.initFromINI(armorTmpl, myFieldParse)
+  }
 }
+
+function parseArmorDefinition(ini: INI): void {
+  ArmorStore.parseArmorDefinition(ini)
+}
+theTypeTable.Armor = parseArmorDefinition

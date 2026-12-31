@@ -16,53 +16,136 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/GhostObject.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: GhostObject.cpp and GhostObject.h.
 
-import { Coord3D, GeometryType, Object, PartitionData, type Ref, Snapshot, Xfer, blank, untranslated } from './all.ts'
+import { Coord3D, G, GeometryType, type Object, ObjectID, type PartitionData, Snapshot, type Xfer, XferMode, XferType, ref, refTo } from './all.ts'
 
-export class GhostObject extends Snapshot {
+/** Placeholder for objects that have been deleted but need to be maintained because a player can see them fogged. */
+export abstract class GhostObject extends Snapshot {
+  /** object which we are ghosting */
   m_parentObject: Object | null = null
+  /** The constructor of the C++ does not set it. */
   m_parentGeometryType: GeometryType = 0 as GeometryType
   m_parentGeometryIsSmall: boolean = false
   m_parentGeometryMajorRadius: number = 0
   m_parentGeometryminorRadius: number = 0
   m_parentAngle: number = 0
-  m_parentPosition: Coord3D = blank(() => new Coord3D())
+  m_parentPosition: Coord3D = new Coord3D()
+  /** our PartitionData */
   m_partitionData: PartitionData | null = null
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('GhostObject::~GhostObject') }
-  snapShot(playerIndex: number): void { return untranslated('GhostObject::snapShot = 0') }
-  updateParentObject(object: Object | null, mod: PartitionData | null): void { return untranslated('GhostObject::updateParentObject = 0') }
-  freeSnapShot(playerIndex: number): void { return untranslated('GhostObject::freeSnapShot = 0') }
-  friend_getPartitionData(): PartitionData | null { return untranslated('GhostObject::friend_getPartitionData') }
-  getGeometryType(): GeometryType { return untranslated('GhostObject::getGeometryType') }
-  getGeometrySmall(): boolean { return untranslated('GhostObject::getGeometrySmall') }
-  getGeometryMajorRadius(): number { return untranslated('GhostObject::getGeometryMajorRadius') }
-  getGeometryMinorRadius(): number { return untranslated('GhostObject::getGeometryMinorRadius') }
-  getParentAngle(): number { return untranslated('GhostObject::getParentAngle') }
-  getParentPosition(): Coord3D | null { return untranslated('GhostObject::getParentPosition') }
-  override crc(xfer: Xfer | null): void { return untranslated('GhostObject::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('GhostObject::xfer') }
-  override loadPostProcess(): void { return untranslated('GhostObject::loadPostProcess') }
+
+  constructor() {
+    super()
+    this.m_parentPosition.zero()
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  abstract snapShot(playerIndex: number): void
+  abstract updateParentObject(object: Object | null, mod: PartitionData | null): void
+  abstract freeSnapShot(playerIndex: number): void
+
+  friend_getPartitionData(): PartitionData | null { return this.m_partitionData }
+  getGeometryType(): GeometryType { return this.m_parentGeometryType }
+  getGeometrySmall(): boolean { return this.m_parentGeometryIsSmall }
+  getGeometryMajorRadius(): number { return this.m_parentGeometryMajorRadius }
+  getGeometryMinorRadius(): number { return this.m_parentGeometryminorRadius }
+  getParentAngle(): number { return this.m_parentAngle }
+  getParentPosition(): Coord3D { return this.m_parentPosition }
+
+  override crc(xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // parent object
+    const parentObjectID = ref<ObjectID>(ObjectID.INVALID_ID)
+    if (this.m_parentObject) parentObjectID.value = this.m_parentObject.getID()
+    xfer.xferObjectID(parentObjectID)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      // tie up parent object pointer
+      this.m_parentObject = G.TheGameLogic!.findObjectByID(parentObjectID.value)
+
+      // sanity
+      if (parentObjectID.value !== ObjectID.INVALID_ID && this.m_parentObject === null) {
+        throw new Error('INI_INVALID_DATA: GhostObject::xfer - Unable to connect m_parentObject')
+      }
+    }
+
+    // parent geometry type
+    xfer.xferUser_Ref(refTo(this, 'm_parentGeometryType'), XferType.Enum)
+
+    // parent geometry is small
+    xfer.xferBool(refTo(this, 'm_parentGeometryIsSmall'))
+
+    // parent geometry major radius
+    xfer.xferReal(refTo(this, 'm_parentGeometryMajorRadius'))
+
+    // parent geometry minor radius
+    xfer.xferReal(refTo(this, 'm_parentGeometryminorRadius'))
+
+    // parent angle
+    xfer.xferReal(refTo(this, 'm_parentAngle'))
+
+    // parent position
+    xfer.xferCoord3D(this.m_parentPosition)
+  }
+
+  override loadPostProcess(): void {}
 }
 
 export class GhostObjectManager extends Snapshot {
   m_localPlayer: number = 0
   m_lockGhostObjects: boolean = false
+  /** used to lock the ghost object system during a save/load */
   m_saveLockGhostObjects: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
-  override destroy(): void { return untranslated('GhostObjectManager::~GhostObjectManager') }
-  reset(): void { return untranslated('GhostObjectManager::reset') }
-  addGhostObject(object: Object | null, pd: PartitionData | null): GhostObject | null { return untranslated('GhostObjectManager::addGhostObject') }
-  removeGhostObject(mod: GhostObject | null): void { return untranslated('GhostObjectManager::removeGhostObject') }
-  setLocalPlayerIndex(index: number): void { return untranslated('GhostObjectManager::setLocalPlayerIndex') }
-  getLocalPlayerIndex(): number { return untranslated('GhostObjectManager::getLocalPlayerIndex') }
-  updateOrphanedObjects(playerIndexList: Ref<number> | null, numNonLocalPlayers: number): void { return untranslated('GhostObjectManager::updateOrphanedObjects') }
-  releasePartitionData(): void { return untranslated('GhostObjectManager::releasePartitionData') }
-  restorePartitionData(): void { return untranslated('GhostObjectManager::restorePartitionData') }
-  lockGhostObjects(enableLock: boolean): void { return untranslated('GhostObjectManager::lockGhostObjects') }
-  saveLockGhostObjects(enableLock: boolean): void { return untranslated('GhostObjectManager::saveLockGhostObjects') }
-  override crc(xfer: Xfer | null): void { return untranslated('GhostObjectManager::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('GhostObjectManager::xfer') }
-  override loadPostProcess(): void { return untranslated('GhostObjectManager::loadPostProcess') }
+
+  constructor() {
+    super()
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  reset(): void {}
+
+  addGhostObject(object: Object | null, pd: PartitionData | null): GhostObject | null {
+    return null
+  }
+
+  removeGhostObject(mod: GhostObject | null): void {}
+
+  setLocalPlayerIndex(index: number): void { this.m_localPlayer = index }
+  getLocalPlayerIndex(): number { return this.m_localPlayer }
+
+  updateOrphanedObjects(playerIndexList: readonly number[] | null, numNonLocalPlayers: number): void {}
+
+  /** saves data needed to later rebuild partition manager data. */
+  releasePartitionData(): void {}
+  /** restores ghost objects into the partition manager. */
+  restorePartitionData(): void {}
+
+  /** temporary lock on creating new ghost objects. Only used by map border resizing! */
+  lockGhostObjects(enableLock: boolean): void { this.m_lockGhostObjects = enableLock }
+  saveLockGhostObjects(enableLock: boolean): void { this.m_saveLockGhostObjects = enableLock }
+
+  override crc(xfer: Xfer): void {}
+
+  override xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer.xferVersion(version, currentVersion)
+
+    // local player
+    xfer.xferInt(refTo(this, 'm_localPlayer'))
+  }
+
+  override loadPostProcess(): void {}
 }
