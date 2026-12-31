@@ -3,9 +3,9 @@
  * logic. The reference writes the same with tools/original/sound.patch, and compare-sound.ts holds the two against each other. The clock of the sounds goes on by a 30th of a
  * second with each frame.
  *
- *   node judge/sound.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> <camera file> <output> [--last 100]
+ *   node judge/sound.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> <camera file> <output> [--last 100] [--dump file]
  *
- * The camera file has lines of three numbers, frame, x and y: from this frame on the camera looks at this place. When the file is not there it is made: the places of the fights.
+ * With --dump it also writes the state of the logic, as judge/port.ts does. The camera file has lines of three numbers, frame, x and y: from this frame on the camera looks at this place. When the file is not there it is made: the places of the fights.
  */
 import { createWriteStream, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
@@ -14,8 +14,9 @@ import { Miles } from '../src/browser/miles.ts'
 import { type AudioEventRTS, AudioFileCache, type AudioManager, Coord3D, G, HeadlessGameEngine, MilesAudioManager, RecorderModeType, mountFolder, setStringInRegistry } from '../src/engine/all.ts'
 import { MSS32, type MilesSoundSystem } from '../src/engine/mss.ts'
 import { nodeFolder } from './disk.ts'
+import { XferJudge } from './dump.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' }, dump: { type: 'string' } } })
 const [game, recording, cameraFile, output] = positionals
 if (!game || !recording || !cameraFile || !output) throw new Error('usage: node judge/sound.ts <folder of Zero Hour> <recording.rep> <camera file> <output> [--last 100]')
 
@@ -52,6 +53,13 @@ const { openFile } = AudioFileCache.prototype
 AudioFileCache.prototype.openFile = function (event: AudioEventRTS) {
   write(`openFile ${event.getEventName()} ${[event.getAttackFilename(), event.getFilename(), event.getDecayFilename()][event.getNextPlayPortion()]?.replace('\\\\', '\\')}`)
   return openFile.call(this, event)
+}
+
+// Each sound that the game asks for, also when nobody hears it: it may draw random numbers.
+const { addAudioEvent } = MilesAudioManager.prototype
+MilesAudioManager.prototype.addAudioEvent = function (event) {
+  write(`addAudioEvent ${event!.getEventName()}`)
+  return addAudioEvent.call(this, event)
 }
 
 mountFolder('', nodeFolder(resolve(game)))
@@ -108,6 +116,7 @@ function look(frame: number): void {
   camera.set_Real_Real_Real(place.x, place.y - 200, 300)
 }
 
+const dump = values.dump ? new XferJudge(values.dump, undefined) : null
 const last = Number(values.last ?? Infinity)
 const playing = (): boolean => G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== -1
 let frames = 0
@@ -118,7 +127,9 @@ while (playing() && G.TheGameLogic!.getFrame() <= last) {
   G.TheAudio!.UPDATE()
   G.TheGameClient!.updateHeadless()
   G.TheGameLogic!.UPDATE()
+  dump?.frame()
 }
 if (!known) writeFileSync(cameraFile, `${made.join('\n')}\n`)
+await dump?.finish()
 await new Promise(done => out.end(done))
 console.log(`${frames} frames, the logic stands at frame ${G.TheGameLogic!.getFrame()}`)

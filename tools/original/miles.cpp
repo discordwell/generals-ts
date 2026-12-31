@@ -35,6 +35,13 @@ static void notifyOf2DSampleCompletion() { if (JudgePlaying2D > 0) --JudgePlayin
 static void notifyOf3DSampleCompletion() { if (JudgePlaying3D > 0) --JudgePlaying3D; }
 static void sayOpenFile(AudioEventRTS *event);
 static void setImageSize(UnsignedInt size);
+
+/** What the cache of the manager is here: the file that was opened first comes first. The original walks a hash map (docs/order.md). */
+template <class Key, class Value> struct InOrder : std::list<std::pair<Key, Value>>
+{
+	typename InOrder::iterator find(const Key &key) { auto it = this->begin(); while (it != this->end() && it->first != key) ++it; return it; }
+	Value &operator[](const Key &key) { auto it = find(key); if (it == this->end()) it = this->insert(it, { key, Value() }); return it->second; }
+};
 // ---- MilesAudioManager ----
 
 Coord3D JudgeCameraPosition;
@@ -79,6 +86,25 @@ static bool parseWav(const unsigned char *d, U32 size, Sound *s)
 	else s->samples = floor((double)s->length / (s->channels * bits / 8));
 	return true;
 }
+/** The length of an MP3 of layer III in milliseconds, by counting its frames. The first one says so if it has no sound. */
+static double mp3Length(const unsigned char *d, S32 size)
+{
+	static const int rates[2][16] = { { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0 }, { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0 } };
+	static const int frequencies[4] = { 44100, 48000, 32000, 0 };
+	S32 at = memcmp(d, "ID3", 3) ? 0 : 10 + ((d[6] << 21) | (d[7] << 14) | (d[8] << 7) | d[9]);
+	double samples = 0; int frequency = 0;
+	while (at + 40 < size)
+	{
+		int version = (d[at + 1] >> 3) & 3, kilobits = rates[version != 3][d[at + 2] >> 4], hertz = frequencies[(d[at + 2] >> 2) & 3] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
+		if (d[at] != 0xff || (d[at + 1] & 0xe6) != 0xe2 || version == 1 || !kilobits || !hertz) { ++at; continue; }
+		int info = at + 4 + (version == 3 ? (d[at + 3] >> 6 == 3 ? 17 : 32) : (d[at + 3] >> 6 == 3 ? 9 : 17));
+		if (samples || (memcmp(d + info, "Xing", 4) && memcmp(d + info, "Info", 4))) samples += version == 3 ? 1152 : 576;
+		frequency = hertz;
+		at += (version == 3 ? 144000 : 72000) * kilobits / hertz + ((d[at + 2] >> 1) & 1);
+	}
+	return frequency ? floor(samples * 1000 / frequency) : 0;
+}
+
 static std::map<const void*, U32> imageSizes;
 static void setImageSize(UnsignedInt size) { imageSizes[nullptr] = size; }
 static void halt(Voice *v) { v->place = positionOf(v); if (v->status == 1) v->status = 2; }
@@ -168,7 +194,7 @@ HSTREAM __stdcall AIL_open_stream(HDIGDRIVER d, const char *name, S32 mem)
 	void *f; if (!openFile || !openFile(name, &f)) return nullptr;
 	S32 size = seekFile(f, 0, 2); seekFile(f, 0, 0);
 	unsigned char *all = (unsigned char *)malloc(size); readFile(f, all, size);
-	Sound w; double ms = 1e9; if (parseWav(all, size, &w)) ms = floor(w.samples * 1000 / w.rate); free(all);
+	Sound w; double ms = parseWav(all, size, &w) ? floor(w.samples * 1000 / w.rate) : mp3Length(all, size); free(all);
 	void *h = addVoice(2); V(h)->ms = ms; V(h)->file = f; return (HSTREAM)h;
 }
 void __stdcall AIL_close_stream(HSTREAM s) { say("AIL_close_stream %u", N(s)); if (Voice *v = V(s)) { closeFile(v->file); voices.erase(N(s)); } }
@@ -217,3 +243,6 @@ void JudgeSoundFrame()
 	TheAudio->UPDATE();
 	if (soundLog) fflush(soundLog);
 }
+
+/** Each sound that the game asks for, also when nobody hears it: it may draw random numbers. */
+void JudgeSayEvent(const AudioEventRTS *event) { if (manager) say("addAudioEvent %s", event->getEventName().str()); }

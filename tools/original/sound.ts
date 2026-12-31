@@ -56,10 +56,11 @@ add = put(add, /releaseAudioEventRTS\(\s*audioEvent\s*\)/g, 'audioEvent->Release
 // The original reads the handle of an event that is gone.
 add = put(add, /m_sound->addAudioEvent\(\s*audioEvent\s*\);/, 'if (!m_sound->addAudioEvent(audioEvent)) { audioEvent->Release_Ref(); return AHSV_NoSound; }')
 add = put(add, /if\(\s*audioEvent\s*\)\s*\{\s*return audioEvent->getPlayingHandle\(\);\s*\}/, 'AudioHandle handle = audioEvent->getPlayingHandle(); audioEvent->Release_Ref(); return handle;')
+add = put(add, '{', '{\n\tJudgeSayEvent(eventToAdd);')
 audio = exchange(audio, 'AudioHandle AudioManager::addAudioEvent', add)
 audio = exchange(audio, 'void AudioManager::setVolume', cut(theirs, 'void AudioManager::setVolume'))
 audio = exchange(audio, 'void AudioManager::set3DVolumeAdjustment', put(cut(theirs, 'void AudioManager::set3DVolumeAdjustment'), 'has3DSensitiveStreamsPlaying()', 'JudgeHas3DSensitiveStreams()'))
-audio = put(audio, 'static const char', 'extern Coord3D JudgeCameraPosition;\nextern Bool JudgeHas3DSensitiveStreams();\nstatic const char')
+audio = put(audio, 'static const char', 'extern Coord3D JudgeCameraPosition;\nextern Bool JudgeHas3DSensitiveStreams();\nextern void JudgeSayEvent(const AudioEventRTS *event);\nstatic const char')
 write(AUDIO, audio)
 
 // GameSounds.cpp: it counts the samples itself
@@ -82,6 +83,7 @@ header = put(header, 'virtual UnsignedInt getNumStreams( void ) const;', `virtua
 		virtual UnsignedInt getNumAvailable3DSamples() const { return 0; }`)
 header = put(header, 'void playAudioEvent( AudioEventRTS *event );', 'void playAudioEvent( DynamicAudioEventRTS *event );')
 header = put(header, 'HANDLE m_mutex;', '')
+header = put(header, /typedef std::hash_map<.*> OpenFilesHash;/, 'typedef InOrder<AsciiString, OpenAudioFile> OpenFilesHash;')
 
 let manager = modern(read(original, 'GameEngineDevice/Source/MilesAudioDevice/MilesAudioManager.cpp'))
 manager = put(manager, '#include <dsound.h>', '')
@@ -136,6 +138,16 @@ write('Core/GeneralsX/Drivers/Audio/Source/JudgeMiles.cpp', before + release + a
 const RANDOM = 'Core/GameEngine/Source/Common/RandomValue.cpp'
 const random = read(reference, RANDOM)
 write(RANDOM, exchange(random, 'Int GetGameAudioRandomValue(', put(cut(random, 'Int GetGameAudioRandomValue('), 'if (lo >= hi)', 'if (hi - lo + 1 == 0)')))
+
+// The sound of money has no volume in GeneralsX, since nobody hears it in the original either. It draws a random number all the same.
+const MONEY = 'GeneralsMD/Code/GameEngine/Source/Common/RTS/Money.cpp'
+write(MONEY, exchange(read(reference, MONEY), 'void Money::triggerAudioEvent', `void Money::triggerAudioEvent(const AudioEventRTS& audioEvent)
+{
+	AudioEventRTS event = audioEvent;
+	event.setPlayerIndex(m_playerIndex);
+	TheAudio->addAudioEvent(&event);
+}
+`))
 
 const DRIVERS = 'Core/GeneralsX/Drivers/Audio/Source/AudioDriverFactory.cpp'
 let drivers = put(read(reference, DRIVERS), 'namespace GeneralsX', 'AudioManager *createJudgeAudioManager();\nnamespace GeneralsX')

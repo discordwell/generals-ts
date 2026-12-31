@@ -16,13 +16,15 @@ const legible = (line = '(end)'): string => line.replace(/(?<= )[0-9a-f]{8}\b/g,
   return String(Number(bits.getFloat32(0).toPrecision(7)))
 })
 
-const longest = Math.max(a.length, b.length)
+const [shorter, longer] = a.length < b.length ? [a, b] : [b, a]
 let same = 0
-while (same < longest && a[same] === b[same]) same++
-if (same === longest) {
-  const starts = a.filter(line => /^\d+ AIL_start_/.test(line)).length
-  console.log(`the same: ${a.length} calls until frame ${a.at(-1)!.split(' ')[0]}, ${starts} sounds started`)
+while (same < shorter.length && a[same] === b[same]) same++
+/** The two do not stop at the same call of their last frame. */
+const last = Number(shorter.at(-1)!.split(' ')[0])
+if (same === shorter.length && (longer[same] === undefined || Number(longer[same]!.split(' ')[0]) <= last + 1)) {
+  const starts = shorter.filter(line => /^\d+ AIL_start_/.test(line)).length
+  console.log(`the same: ${same} calls until frame ${last}, ${starts} sounds started`)
 } else {
   console.log(`DIFFERS at call ${same + 1} of ${a.length} and ${b.length}`)
-  for (let i = Math.max(0, same - 5); i < Math.min(same + 10, longest); i++) console.log(`${a[i] === b[i] ? ' ' : '!'} ${legible(a[i]).slice(0, 100).padEnd(100)} | ${legible(b[i]).slice(0, 100)}`)
+  for (let i = Math.max(0, same - 5); i < Math.min(same + 10, longer.length); i++) console.log(`${a[i] === b[i] ? ' ' : '!'} ${legible(a[i]).slice(0, 100).padEnd(100)} | ${legible(b[i]).slice(0, 100)}`)
 }
