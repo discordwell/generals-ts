@@ -1826,6 +1826,7 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
             G.TheAI!.pathfinder()!.adjustDestination(this.getObject(), this.m_locomotorSet, objPos)
             this.m_path = pathServices!.findClosestPath(this.getObject(), this.m_locomotorSet, this.getObject()!.getPosition(), objPos, false, fround(0.2), true)
           }
+          // Returns without setIgnoreObstacleID( INVALID_ID ), as the original does.
           if (this.m_path === null) return false
         }
         goal.set(this.m_path!.getLastNode()!.getPosition()!)
