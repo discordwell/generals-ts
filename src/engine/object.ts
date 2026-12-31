@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Object.cpp, Object.h, and the table of WeaponSet.h that stands under DEFINE_WEAPONCONDITIONMAP.
 
-import { AIGroup, AIUpdateInterface, AbleToAttackType, ArmorSetType, AudioEventRTS, AutoHealBehavior, BehaviorModule, BodyModuleInterface, CONSTRUCTION_COMPLETE, CanAttackResult, CommandButton, CommandSourceType, ContainModuleInterface, Coord2D, Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType, DisabledType, DistanceCalculationType, DockUpdateInterface, Drawable, ExitInterface, ExperienceTracker, FOREVER, FiringTracker, FiringTrackerModuleData, FormationID, G, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, IterOrderType, KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NEVER, NameKeyType, ObjectDefectionHelper, ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS, Object_ObjectPrivateStatusBits, PartitionData, PartitionFilterAcceptByKindOf, PartitionFilterSameMapStatus, PathfindLayerEnum, PhysicsBehavior, Player, PolygonTrigger, ProductionUpdateInterface, ProjectileUpdateInterface, REAL_TO_INT, RadarObject, RadarPriorityType, type Ref, Region3D, Relationship, SET_SPECIALPOWERMASK, SPECIALPOWERMASK_ANY_SET, SightingInfo, Snapshot, SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType, SpecialPowerUpdateInterface, StaticNameKey, StatusDamageHelper, StatusDamageHelperModuleData, StealthUpdate, StickyBombUpdate, SubdualDamageHelper, SubdualDamageHelperModuleData, TEST_DISABLEDMASK, TEST_SPECIALPOWERMASK, Team, TempWeaponBonusHelper, TempWeaponBonusHelperModuleData, Thing, ThingTemplate, TimeOfDay, TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, Vector3, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria, WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, ref, untranslated } from './all.ts'
+import { AIGroup, AIUpdateInterface, AbleToAttackType, AllowPlayerRelationship, ArmorSetType, AttitudeType, AudioControl, AudioEventRTS, AudioPriority, AutoHealBehavior, BehaviorModule, BodyModuleInterface, COMMAND_OPTION_NEED_OBJECT_TARGET, CONSTRUCTION_COMPLETE, CanAttackResult, CommandButton, CommandOption, CommandSourceType, ContainModuleInterface, Coord2D, Coord3D, CountermeasuresBehaviorInterface, CrushSquishTestType, DISABLEDMASK_NONE, DamageInfo, DamageInfoInput, DamageModule, DamageType, DeathType, Dict, DisabledMaskType, DisabledType, DistanceCalculationType, DockUpdateInterface, DozerTask, Drawable, DrawableID, DynamicAudioEventInfo, EvaMessage, ExitInterface, ExperienceTracker, FOREVER, FiringTracker, FiringTrackerModuleData, FormationID, G, GUICommandType, GameMakeColor, GeometryInfo, HUGE_DAMAGE_AMOUNT, ICoord3D, INT_TO_REAL, INVALID_ANGLE, IterOrderType, KINDOFMASK_FS, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_COMMANDS_PER_SET, MAX_PLAYER_COUNT, Matrix3D, ModelConditionFlagType, ModelConditionFlags, Module, ModuleType, NAMEKEY, NEVER, NameKeyType, ObjectDefectionHelper, ObjectDefectionHelperModuleData, ObjectID, ObjectRepulsorHelper, ObjectRepulsorHelperModuleData, ObjectSMCHelper, ObjectSMCHelperModuleData, ObjectScriptStatusBit, ObjectShroudStatus, ObjectStatusMaskType, ObjectStatusTypes, ObjectWeaponStatusHelper, ObjectWeaponStatusHelperModuleData, Object_MAX_TRIGGER_AREA_INFOS, Object_ObjectPrivateStatusBits, OverchargeBehavior, PLAYERMASK_ALL, PartitionData, PartitionFilterAcceptByKindOf, PartitionFilterSameMapStatus, PathfindLayerEnum, PhysicsBehavior, Player, PolygonTrigger, PowerPlantUpgrade, ProductionUpdateInterface, ProjectileUpdateInterface, REAL_TO_INT, RadarEventType, RadarObject, RadarPriorityType, RadarUpgrade, RebuildHoleBehavior, type Ref, Region3D, Relationship, SET_SPECIALPOWERMASK, SPECIALPOWERMASK_ANY_SET, SightingInfo, Snapshot, SpawnBehaviorInterface, SpecialAbilityUpdate, SpecialPowerCompletionDie, SpecialPowerMaskType, SpecialPowerModuleInterface, SpecialPowerTemplate, SpecialPowerType, SpecialPowerUpdateInterface, StaticNameKey, StatusDamageHelper, StatusDamageHelperModuleData, StealthUpdate, StickyBombUpdate, SubdualDamageHelper, SubdualDamageHelperModuleData, TEAM_ID_INVALID, TEST_DISABLEDMASK, TEST_SPECIALPOWERMASK, Team, TempWeaponBonusHelper, TempWeaponBonusHelperModuleData, TheKey_objectAggressiveness, TheKey_objectEnabled, TheKey_objectGrantUpgrade, TheKey_objectIndestructible, TheKey_objectInitialHealth, TheKey_objectMaxHPs, TheKey_objectName, TheKey_objectPowered, TheKey_objectRecruitableAI, TheKey_objectSelectable, TheKey_objectShroudClearingDistance, TheKey_objectSoundAmbient, TheKey_objectSoundAmbientCustomized, TheKey_objectSoundAmbientEnabled, TheKey_objectSoundAmbientLoopCount, TheKey_objectSoundAmbientLooping, TheKey_objectSoundAmbientMaxRange, TheKey_objectSoundAmbientMinRange, TheKey_objectSoundAmbientMinVolume, TheKey_objectSoundAmbientPriority, TheKey_objectSoundAmbientVolume, TheKey_objectStoppingDistance, TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay, TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, Vector3, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria, WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode, XferType, ref, refTo } from './all.ts'
 
 const fround = Math.fround
 
@@ -153,6 +153,32 @@ export class TTriggerInfo {
   isInside: number = 0
   padding: number = 0
 }
+
+const key_RadarUpgrade = new StaticNameKey('RadarUpgrade')
+const key_PowerPlantUpgrade = new StaticNameKey('PowerPlantUpgrade')
+const key_OverchargeBehavior = new StaticNameKey('OverchargeBehavior')
+const key_SpecialPowerCompletionDie = new StaticNameKey('SpecialPowerCompletionDie')
+
+/** By WeaponStatus */
+const s_wsfLookup: readonly WeaponSetConditionType[] = [
+  WeaponSetConditionType.WSF_NONE, // READY_TO_FIRE,
+  WeaponSetConditionType.WSF_NONE, // OUT_OF_AMMO,
+  WeaponSetConditionType.WSF_BETWEEN, // BETWEEN_FIRING_SHOTS,
+  WeaponSetConditionType.WSF_RELOADING, // RELOADING_CLIP,
+  WeaponSetConditionType.WSF_PREATTACK, // PRE_ATTACK,
+]
+
+const scratch = ref(0)
+const maskToCheck = new UpgradeMaskType()
+const onePosition: Coord3D[] = []
+const oneTransform: Matrix3D[] = []
+const turretPosition = new Coord3D()
+const bonePosition = new Coord3D()
+const turretRotation = ref(0)
+const boneOffset = new Matrix3D()
+const turnAdjustment = new Matrix3D()
+const boneLogicTransform = new Matrix3D()
+const worldTransform = new Matrix3D()
 
 export class Object extends Thing implements Snapshot {
   m_id: ObjectID = 0
@@ -576,7 +602,255 @@ export class Object extends Thing implements Snapshot {
     this.handlePartitionCellMaintenance()
   }
   getNextObject(): Object | null { return this.m_next }
-  updateObjValuesFromMapProperties(properties: Dict | null): void { return untranslated('Object::updateObjValuesFromMapProperties') }
+  updateObjValuesFromMapProperties(properties: Dict): void {
+    const exists = ref(false)
+
+    let valStr = properties.getAsciiString(TheKey_objectName.key(), exists)
+    if (exists.value) this.setName(valStr)
+
+    let valInt = properties.getInt(TheKey_objectMaxHPs.key(), exists)
+    if (exists.value && valInt >= 0) {
+      const body = this.getBodyModule()
+      if (body) body.setMaxHealth(fround(valInt))
+    }
+
+    valInt = properties.getInt(TheKey_objectInitialHealth.key(), exists)
+    if (exists.value) {
+      const body = this.getBodyModule()
+      if (body) body.setInitialHealth(valInt)
+    }
+
+    // set the veterancy level
+    valInt = properties.getInt(TheKey_objectVeterancy.key(), exists)
+    if (exists.value) {
+      if (this.m_experienceTracker && this.m_experienceTracker.isTrainable()) this.m_experienceTracker.setVeterancyLevel(valInt as VeterancyLevel)
+    }
+
+    // set the aggressiveness/mood
+    valInt = properties.getInt(TheKey_objectAggressiveness.key(), exists)
+    if (exists.value) {
+      const ai = this.getAIUpdateInterface()
+      if (ai) ai.setAttitude(valInt as AttitudeType)
+    }
+
+    // set recruitable
+    let valBool = properties.getBool(TheKey_objectRecruitableAI.key(), exists)
+    if (exists.value) {
+      if (this.getAIUpdateInterface()) this.getAIUpdateInterface()!.setIsRecruitable(valBool)
+    }
+
+    // set selectable
+    valBool = properties.getBool(TheKey_objectSelectable.key(), exists)
+    if (exists.value) {
+      if (valBool !== this.isSelectable()) this.setSelectable(valBool)
+    }
+
+    // set the stopping distance
+    let valReal = properties.getReal(TheKey_objectStoppingDistance.key(), exists)
+    if (exists.value && valReal >= 0.5) {
+      if (this.getAIUpdateInterface() && this.getAIUpdateInterface()!.getCurLocomotor()) {
+        const loco = this.getAIUpdateInterface()!.getCurLocomotor()!
+        loco.setCloseEnoughDist(valReal)
+      }
+    }
+
+    // set the disabledness of this object
+    valBool = properties.getBool(TheKey_objectEnabled.key(), exists)
+    if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_DISABLED, !valBool)
+
+    // set the disabledness of this object
+    valBool = properties.getBool(TheKey_objectPowered.key(), exists)
+    if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNPOWERED, !valBool)
+
+    // set the invulnerability of the object
+    valBool = properties.getBool(TheKey_objectIndestructible.key(), exists)
+    if (exists.value) {
+      const body = this.getBodyModule()
+      if (body) body.setIndestructible(valBool)
+    }
+
+    // set the sellability of the object
+    valBool = properties.getBool(TheKey_objectUnsellable.key(), exists)
+    if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSELLABLE, valBool)
+
+    //Set the player targetable setting of the object
+    valBool = properties.getBool(TheKey_objectTargetable.key(), exists)
+    if (exists.value) this.setScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_TARGETABLE, valBool)
+
+    // adjust the vision distance of this object, overriding its default vision distance
+    valInt = properties.getInt(TheKey_objectVisualRange.key(), exists)
+    if (exists.value) {
+      if (valInt < 0) valInt = 0
+      this.m_visionRange = INT_TO_REAL(valInt)
+    }
+
+    // adjust the shroud clearing distance of this object, overriding its default distance
+    valInt = properties.getInt(TheKey_objectShroudClearingDistance.key(), exists)
+    if (exists.value) {
+      if (valInt < 0) valInt = 0
+      this.m_shroudClearingRange = INT_TO_REAL(valInt)
+    }
+
+    let upgradeNum = 0
+    do {
+      const keyName = `${G.TheNameKeyGenerator!.keyToName(TheKey_objectGrantUpgrade.key())}${upgradeNum}`
+      valStr = properties.getAsciiString(NAMEKEY(keyName), exists)
+
+      if (exists.value) {
+        const ut = G.TheUpgradeCenter!.findUpgrade(valStr)
+        if (ut) this.giveUpgrade(ut)
+      } else valStr = ''
+
+      ++upgradeNum
+    } while (valStr !== '')
+
+    const drawable = this.getDrawable()
+    if (drawable) {
+      valInt = properties.getInt(TheKey_objectTime.key(), exists)
+      if (exists.value) {
+        switch (valInt) {
+          case 1:
+            drawable.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_NIGHT)
+            break
+          case 2:
+            drawable.setModelConditionState(ModelConditionFlagType.MODELCONDITION_NIGHT)
+            break
+        }
+      }
+
+      valInt = properties.getInt(TheKey_objectWeather.key(), exists)
+      if (exists.value) {
+        switch (valInt) {
+          case 1:
+            drawable.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_SNOW)
+            break
+          case 2:
+            drawable.setModelConditionState(ModelConditionFlagType.MODELCONDITION_SNOW)
+            break
+        }
+      }
+
+      // See if we are supposed to playing the ambient sound
+      const soundEnabledExists = ref(false)
+      let soundEnabled = properties.getBool(TheKey_objectSoundAmbientEnabled.key(), soundEnabledExists)
+
+      let audioToModify: DynamicAudioEventInfo | null = null
+      let infoModified = false
+      valStr = properties.getAsciiString(TheKey_objectSoundAmbient.key(), exists)
+      if (exists.value) {
+        if (valStr === '') {
+          drawable.setCustomSoundAmbientOff()
+          soundEnabledExists.value = true
+          soundEnabled = false // Don't bother trying to enable later
+        } else {
+          const baseInfo = G.TheAudio!.findAudioEventInfo(valStr)
+          if (baseInfo !== null) {
+            audioToModify = new DynamicAudioEventInfo(baseInfo)
+            infoModified = true
+          }
+        }
+      }
+
+      // Don't do anything more to audio if we forced the ambient sound off
+      if (!(exists.value && valStr === '')) {
+        valBool = properties.getBool(TheKey_objectSoundAmbientCustomized.key(), exists)
+        if (exists.value && valBool) {
+          if (audioToModify === null) {
+            const baseInfo = drawable.getBaseSoundAmbientInfo()
+            if (baseInfo !== null) audioToModify = new DynamicAudioEventInfo(baseInfo)
+          }
+
+          if (audioToModify !== null) {
+            valBool = properties.getBool(TheKey_objectSoundAmbientLooping.key(), exists)
+            if (exists.value) {
+              audioToModify.overrideLoopFlag(valBool)
+              infoModified = true
+            }
+
+            valInt = properties.getInt(TheKey_objectSoundAmbientLoopCount.key(), exists)
+            if (exists.value && (audioToModify.m_control & AudioControl.AC_LOOP) !== 0) {
+              audioToModify.overrideLoopCount(valInt)
+              infoModified = true
+            }
+
+            valReal = properties.getReal(TheKey_objectSoundAmbientMinVolume.key(), exists)
+            if (exists.value) {
+              audioToModify.overrideMinVolume(valReal)
+              infoModified = true
+            }
+
+            valReal = properties.getReal(TheKey_objectSoundAmbientVolume.key(), exists)
+            if (exists.value) {
+              audioToModify.overrideVolume(valReal)
+              infoModified = true
+            }
+
+            valReal = properties.getReal(TheKey_objectSoundAmbientMinRange.key(), exists)
+            if (exists.value) {
+              audioToModify.overrideMinRange(valReal)
+              infoModified = true
+            }
+
+            valReal = properties.getReal(TheKey_objectSoundAmbientMaxRange.key(), exists)
+            if (exists.value) {
+              audioToModify.overrideMaxRange(valReal)
+              infoModified = true
+            }
+
+            valInt = properties.getInt(TheKey_objectSoundAmbientPriority.key(), exists)
+            if (exists.value) {
+              audioToModify.overridePriority(valInt as AudioPriority)
+              infoModified = true
+            }
+          }
+        }
+      }
+
+      if (!soundEnabledExists.value) {
+        // Decide if the sound should start enabled or not, since the map maker didn't record
+        // a preference. Enable permanently looping sounds, disable one-shot sounds by default
+        if (audioToModify !== null) {
+          soundEnabled = audioToModify.isPermanentSound()
+          soundEnabledExists.value = true // To get into enableAmbientSoundFromScript() call.
+        } else {
+          // Use default audio
+          const baseInfo = drawable.getBaseSoundAmbientInfo()
+          if (baseInfo !== null) {
+            soundEnabled = baseInfo.isPermanentSound()
+            soundEnabledExists.value = true // To get into enableAmbientSoundFromScript() call.
+          }
+        }
+      }
+
+      if (soundEnabledExists.value && !soundEnabled) {
+        // Make sure sound doesn't start playing when we set it
+        // ...FromScript because this is also controlled by the map designer not the game logic
+        drawable.enableAmbientSoundFromScript(false)
+      }
+
+      if (infoModified && audioToModify !== null) {
+        // Give a custom, level-specific name
+        drawable.mangleCustomAudioName(audioToModify)
+
+        // Pass to TheAudio
+        G.TheAudio!.addAudioEventInfo(audioToModify)
+
+        drawable.setCustomSoundAmbientInfo(audioToModify)
+        audioToModify = null // Belongs to TheAudio now
+      }
+
+      if (audioToModify !== null) {
+        audioToModify.destroy()
+        audioToModify = null
+      }
+
+      if (soundEnabledExists.value && soundEnabled) {
+        // Play sound now that it is set up, if needed. Don't call if already enabled because that
+        // can cause sound to play twice
+        if (!drawable.getAmbientSoundEnabledFromScript()) drawable.enableAmbientSoundFromScript(true)
+      }
+    }
+  }
   getID(): ObjectID { return this.m_id }
   friend_bindToDrawable(draw: Drawable | null): void {
     this.m_drawable = draw
@@ -606,9 +880,24 @@ export class Object extends Thing implements Snapshot {
   setProducer(obj: Object | null): void { this.m_producerID = obj ? obj.getID() : ObjectID.INVALID_ID }
   getBuilderID(): ObjectID { return this.m_builderID }
   setBuilder(obj: Object | null): void { this.m_builderID = obj ? obj.getID() : ObjectID.INVALID_ID }
-  enterGroup(group: AIGroup | null): void { return untranslated('Object::enterGroup') }
-  leaveGroup(): void { return untranslated('Object::leaveGroup') }
-  getGroup(): AIGroup | null { return untranslated('Object::getGroup') }
+  enterGroup(group: AIGroup | null): void {
+    // if we are in another group, remove ourselves from it first
+    this.leaveGroup()
+
+    this.m_group = group
+  }
+  leaveGroup(): void {
+    // if we are in a group, remove ourselves from it
+    if (this.m_group) {
+      // to avoid recursion, set m_group to NULL before removing
+      const group = this.m_group
+      this.m_group = null
+      group.remove(this)
+    }
+  }
+  getGroup(): AIGroup | null {
+    return this.m_group
+  }
   isMobile(): boolean {
     if (this.isKindOf(KindOfType.KINDOF_IMMOBILE)) return false
 
@@ -616,8 +905,113 @@ export class Object extends Thing implements Snapshot {
 
     return true
   }
-  isAbleToAttack(): boolean { return untranslated('Object::isAbleToAttack') }
-  maskObject(mask: boolean): void { return untranslated('Object::maskObject') }
+  isAbleToAttack(): boolean {
+    // For things that may or may not be able to normally attack, but are under a status condition
+    if (this.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_NO_ATTACK)) return false
+
+    // if we're contained within a transport we cannot attack unless it specifically allows us
+    const containedBy = this.getContainedBy()
+    if (containedBy && containedBy.getContain() && !containedBy.getContain()!.isPassengerAllowedToFire(this.getID())) return false
+
+    // We can't fire if under construction
+    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return false
+
+    // or being sold
+    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD)) return false
+
+    if (this.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return false // A Microwave Tank is cooking me
+
+    //We can't fire if we, as a portable structure, are aptly disabled
+    if (this.isKindOf(KindOfType.KINDOF_PORTABLE_STRUCTURE) || this.isKindOf(KindOfType.KINDOF_SPAWNS_ARE_THE_WEAPONS)) {
+      if (this.isDisabledByType(DisabledType.DISABLED_HACKED) || this.isDisabledByType(DisabledType.DISABLED_EMP)) return false
+
+      if (this.isKindOf(KindOfType.KINDOF_INFANTRY)) { // I must be a stinger soldier or similar
+        for (const update of this.getBehaviorModules()) {
+          const sdu = update.getSlavedUpdateInterface()
+          if (sdu) {
+            const slaverID = sdu.getSlaverID()
+            if (slaverID !== ObjectID.INVALID_ID) {
+              const slaver = G.TheGameLogic!.findObjectByID(slaverID)
+              if (slaver && slaver.isDisabledByType(DisabledType.DISABLED_SUBDUED)) return false // if my stinger site is subdued, so am I
+            }
+
+            break //only expect one slavedupdate, so stop searching
+          }
+        }
+      }
+    }
+
+    //We can't fire if all our weapons are disabled!
+    //Currently, only turreted weapons can be disabled.
+    //ONLY DO THIS CHECK IF OUR UNIT DOESN'T HAVE THE
+    //KINDOF_CAN_ATTACK flag... nuke cannons have disabled
+    //turrets when not deployed, and need to be able to attack to deploy!
+    //Strategy centers can't attack when bombardment isn't active!
+    let anyEnabled = false
+    let anyWeapon = false
+    const ai = this.getAI()
+    if (ai && !this.isKindOf(KindOfType.KINDOF_CAN_ATTACK)) {
+      for (let i = 0; i < WeaponSlotType.WEAPONSLOT_COUNT; i++) {
+        //Find the weapon in this slot.
+        const weapon = this.getWeaponInWeaponSlot(i as WeaponSlotType)
+        if (!weapon) continue
+
+        anyWeapon = true
+
+        //We found a weapon, is it a turret?
+        const tur = ai.getWhichTurretForWeaponSlot(i as WeaponSlotType, scratch)
+        if (tur === WhichTurretType.TURRET_INVALID) {
+          //Currently impossible to disable a non-turreted weapon, so we
+          //have a non turreted weapon that is enabled. Quit.
+          anyEnabled = true
+          break
+        }
+
+        if (ai.isTurretEnabled(tur)) {
+          //The turret is enable, meaning we have an enabled weapon. Quit.
+          anyEnabled = true
+          break
+        }
+      }
+      if (anyWeapon && !anyEnabled) return false //We failed to find any active weapons.
+    }
+
+    // for certain buildings
+    if (this.isKindOf(KindOfType.KINDOF_CAN_ATTACK)) return true
+
+    // for garrisonned buildings that can attack sometimes
+    if (this.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_CAN_ATTACK)) return true
+
+    // for weaponless transports.  This will make me think I can, but I will check if I literally can by looking
+    // at passenger weapons in CanAttack.
+    const contain = this.getContain()
+    if (contain && contain.isPassengerAllowedToFire(this.getID()) && contain.getContainCount() > 0) return true
+
+    // if we have AI and a weapon, assume we know how to use it
+    if (this.getAIUpdateInterface() !== null && this.m_weaponSet.hasAnyWeapon()) return true
+
+    const spawnInterface = this.getSpawnBehaviorInterface()
+    if (spawnInterface) {
+      if (spawnInterface.canAnySlavesAttack()) return true
+    }
+
+    if (this.getTemplate()!.isEnterGuard()) return true
+
+    return false
+  }
+  maskObject(mask: boolean): void {
+    // set or clear the mask bit
+    this.setStatus(MASK_MASKED, mask)
+
+    //
+    // when masking objects they become unselected ... we do this in any situation for
+    // any player cause you aren't allowed to select masked objects, if the object is not
+    // selected (ie, belongs to another player) it's no big deal cause it won't be selected
+    // anyway
+    //
+    // A PlayerMaskType has 16 bits.
+    if (mask) G.TheGameLogic!.deselectObject(this, ~this.getControllingPlayer()!.getPlayerMask() & 0xffff, true)
+  }
   checkAndDetonateBoobyTrap(victim: Object | null): boolean {
     if (!this.testStatus(ObjectStatusTypes.OBJECT_STATUS_BOOBY_TRAPPED)) return false
 
@@ -651,9 +1045,104 @@ export class Object extends Thing implements Snapshot {
   }
   isDestroyed(): boolean { return this.m_status.test(ObjectStatusTypes.OBJECT_STATUS_DESTROYED) }
   isAirborneTarget(): boolean { return this.m_status.test(ObjectStatusTypes.OBJECT_STATUS_AIRBORNE_TARGET) }
-  isUsingAirborneLocomotor(): boolean { return untranslated('Object::isUsingAirborneLocomotor') }
-  onCapture(oldOwner: Player | null, newOwner: Player | null): void { return untranslated('Object::onCapture') }
-  onDie(damageInfo: DamageInfo | null): void { return untranslated('Object::onDie') }
+  isUsingAirborneLocomotor(): boolean {
+    return this.m_ai !== null && this.m_ai.getCurLocomotor() !== null && (this.m_ai.getCurLocomotor()!.getLegalSurfaces() & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) !== 0
+  }
+  onCapture(oldOwner: Player | null, newOwner: Player | null): void {
+    // Everybody dhills when they captured so they don't keep doing something the new player might not want him to be doing
+    if (this.getAIUpdateInterface() && oldOwner !== newOwner) this.getAIUpdateInterface()!.aiIdle(CommandSourceType.CMD_FROM_AI)
+
+    // this gets the new owner some points
+    newOwner!.getScoreKeeper()!.addObjectCaptured(this)
+
+    // rip through the behavior modules and call the onCapture for any modules that care
+    for (const module of this.m_behaviors) module.onCapture(oldOwner, newOwner)
+
+    //
+    // We have to undo our look for the old team and redo it for the new.
+    // onCapture is used now, so it better be called after ownership changes and not before.
+    //
+    this.handlePartitionCellMaintenance()
+
+    // Design needs the player to be able to sell buildings he steals from the AI's build list, and this is the
+    // easiest fix.  The only snafu would be a key building build listed by the AI that the player can capture
+    // and the AI tries to capture back but needs to not sell.  In that case, a Cinematic Unsellable version
+    // of the building needs to be made.  This fix has been okayed as the most non-lethal in November.
+    this.clearScriptStatus(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSELLABLE)
+
+    // mark the command bar to redraw
+    G.TheControlBar!.markUIDirty()
+
+    if (oldOwner !== newOwner && newOwner!.isSkirmishAIPlayer()) {
+      // The skirmish ai doesn't know what to do with captured faction buildings except sell them.
+      if (this.isFactionStructure()) G.TheBuildAssistant!.sellObject(this)
+    }
+  }
+  onDie(damageInfo: DamageInfo): void {
+    this.checkAndDetonateBoobyTrap(null) // Already dying, so no need to handle death case of explosion
+
+    const selfInflicted = damageInfo.in.m_sourceID === this.getID()
+
+    // FIRST, call our die modules.
+    for (const d of this.m_behaviors) {
+      const die = d.getDie()
+      if (die) die.onDie(damageInfo)
+    }
+
+    // When objects die we remove from the radar as they're really not interesting anymore
+    if (this.m_radarData) G.TheRadar!.removeObject(this)
+
+    // Just in case I have been sporting one of thise fancy Terrain Decals,
+    //I naturally lose it now, because I'm dead.
+    const draw = this.getDrawable()
+    if (draw) draw.setTerrainDecalFadeTarget(0, fround(-0.03)) //fade...
+
+    // objects that were spawned from something, need to tell their spawner that they have died
+    const spawner = G.TheGameLogic!.findObjectByID(this.getProducerID())
+    if (spawner) {
+      // get the spawn behavior interface of the spawner
+      const spawnerBehavior = spawner.getSpawnBehaviorInterface()
+      if (spawnerBehavior) spawnerBehavior.onSpawnDeath(this.getID(), damageInfo)
+    }
+
+    this.handlePartitionCellMaintenance()
+    if (this.m_team) this.m_team.notifyTeamOfObjectDeath()
+
+    if (this.isLocallyControlled() && !selfInflicted) { // wasLocallyControlled? :-)
+      if (this.isKindOf(KindOfType.KINDOF_STRUCTURE) && this.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY)) {
+        G.TheEva!.setShouldPlay(EvaMessage.EVA_BuldingLost)
+      } else if (this.isKindOf(KindOfType.KINDOF_INFANTRY) || this.isKindOf(KindOfType.KINDOF_VEHICLE)) {
+        G.TheEva!.setShouldPlay(EvaMessage.EVA_UnitLost)
+        //Create a fake radar event so the user can use the spacebar to quickly jump to this!
+        G.TheRadar!.tryEvent(RadarEventType.RADAR_EVENT_FAKE, this.getPosition())
+      }
+    }
+
+    // This call won't do anything if we aren't actually in the list.
+    //Kris: Added NULL check to prevent crash with combat bikes & their riders getting deleted on exit.
+    if (this.getControllingPlayer()) G.TheInGameUI!.removeIdleWorker(this, this.getControllingPlayer()!.getPlayerIndex())
+
+    //When a GLA hole is in the process of rebuilding, and that rebuild is lost, we need to
+    //tell anyone attacking it to transfer the attack to the hole that still exists.
+    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_RECONSTRUCTING)) {
+      const hole = G.TheGameLogic!.findObjectByID(this.getProducerID())
+      if (hole) {
+        // set the information in the hole about what to build
+        const rhbi = RebuildHoleBehavior.getRebuildHoleBehaviorInterfaceFromObject(hole)
+
+        // start the rebuild process
+        if (rhbi) rhbi.startRebuildProcess(this.getTemplate(), this.getID())
+
+        //Transfer any attackers from the destroyed building to the hole.
+        for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+          const ai = obj.getAI()
+          if (!ai) continue
+
+          ai.transferAttack(this.getID(), hole.getID())
+        }
+      }
+    }
+  }
   attemptDamage(damageInfo: DamageInfo | null): void {
     const body = this.getBodyModule()
     if (body) body.attemptDamage(damageInfo)
@@ -771,9 +1260,21 @@ export class Object extends Thing implements Snapshot {
     this.attemptDamage(damageInfo)
   }
   healCompletely(): void { this.attemptHealing(HUGE_DAMAGE_AMOUNT, null) }
-  notifySubdualDamage(amount: number): void { return untranslated('Object::notifySubdualDamage') }
-  doStatusDamage(status: ObjectStatusTypes, duration: number): void { return untranslated('Object::doStatusDamage') }
-  doTempWeaponBonus(status: WeaponBonusConditionType, duration: number): void { return untranslated('Object::doTempWeaponBonus') }
+  notifySubdualDamage(amount: number): void {
+    if (this.m_subdualDamageHelper) this.m_subdualDamageHelper.notifySubdualDamage(amount)
+
+    // If we are gaining subdual damage, we are slowly tinting
+    if (this.getDrawable()) {
+      if (amount > 0) this.getDrawable()!.setTintStatus(TintStatus.TINT_STATUS_GAINING_SUBDUAL_DAMAGE)
+      else this.getDrawable()!.clearTintStatus(TintStatus.TINT_STATUS_GAINING_SUBDUAL_DAMAGE)
+    }
+  }
+  doStatusDamage(status: ObjectStatusTypes, duration: number): void {
+    if (this.m_statusDamageHelper) this.m_statusDamageHelper.doStatusDamage(status, duration)
+  }
+  doTempWeaponBonus(status: WeaponBonusConditionType, duration: number): void {
+    if (this.m_tempWeaponBonusHelper) this.m_tempWeaponBonusHelper.doTempWeaponBonus(status, duration)
+  }
   scoreTheKill(victim: Object | null): void {
     // Do stuff that has nothing to do with experience points here, like tell our Player we killed something
     const victimController = victim!.getControllingPlayer()
@@ -1003,15 +1504,37 @@ export class Object extends Thing implements Snapshot {
       collide.onCollide(other, loc, normal)
     }
   }
-  getCarrierDeckHeight(): number { return untranslated('Object::getCarrierDeckHeight') }
+  getCarrierDeckHeight(): number {
+    const producer = G.TheGameLogic!.findObjectByID(this.getProducerID())
+    if (producer) {
+      // Find a parking place behavior.
+      for (const i of producer.getBehaviorModules()) {
+        const pp = i.getParkingPlaceBehaviorInterface()
+        if (pp) return pp.getLandingDeckHeightOffset()
+      }
+    }
+    return 0
+  }
   areModulesReady(): boolean { return this.m_modulesReady }
   /** No null at the end: `for (BehaviorModule** m = obj->getBehaviorModules(); *m; ++m)` is `for (const m of obj.getBehaviorModules())`. */
   getBehaviorModules(): BehaviorModule[] { return this.m_behaviors }
   getBodyModule(): BodyModuleInterface | null { return this.m_body }
   getContain(): ContainModuleInterface | null { return this.m_contain }
   getStealth(): StealthUpdate | null { return this.m_stealth }
-  getSpawnBehaviorInterface(): SpawnBehaviorInterface | null { return untranslated('Object::getSpawnBehaviorInterface') }
-  getProjectileUpdateInterface(): ProjectileUpdateInterface | null { return untranslated('Object::getProjectileUpdateInterface') }
+  getSpawnBehaviorInterface(): SpawnBehaviorInterface | null {
+    for (const m of this.m_behaviors) {
+      const sbi = m.getSpawnBehaviorInterface()
+      if (sbi) return sbi
+    }
+    return null
+  }
+  getProjectileUpdateInterface(): ProjectileUpdateInterface | null {
+    for (const m of this.m_behaviors) {
+      const pui = m.getProjectileUpdateInterface()
+      if (pui) return pui
+    }
+    return null
+  }
   getAIUpdateInterface(): AIUpdateInterface | null { return this.m_ai }
   getAI(): AIUpdateInterface | null { return this.m_ai }
   getPhysics(): PhysicsBehavior | null { return this.m_physics }
@@ -1031,15 +1554,83 @@ export class Object extends Thing implements Snapshot {
     }
     return false
   }
-  getProductionUpdateInterface(): ProductionUpdateInterface | null { return untranslated('Object::getProductionUpdateInterface') }
-  getDockUpdateInterface(): DockUpdateInterface | null { return untranslated('Object::getDockUpdateInterface') }
-  findSpecialPowerModuleInterface(type: SpecialPowerType): SpecialPowerModuleInterface | null { return untranslated('Object::findSpecialPowerModuleInterface') }
-  findAnyShortcutSpecialPowerModuleInterface(): SpecialPowerModuleInterface | null { return untranslated('Object::findAnyShortcutSpecialPowerModuleInterface') }
-  findSpecialAbilityUpdate(type: SpecialPowerType): SpecialAbilityUpdate | null { return untranslated('Object::findSpecialAbilityUpdate') }
-  findSpecialPowerCompletionDie(): SpecialPowerCompletionDie | null { return untranslated('Object::findSpecialPowerCompletionDie') }
-  findSpecialPowerWithOverridableDestinationActive(type?: SpecialPowerType): SpecialPowerUpdateInterface | null { return untranslated('Object::findSpecialPowerWithOverridableDestinationActive') }
-  findSpecialPowerWithOverridableDestination(type?: SpecialPowerType): SpecialPowerUpdateInterface | null { return untranslated('Object::findSpecialPowerWithOverridableDestination') }
-  getCountermeasuresBehaviorInterface(): CountermeasuresBehaviorInterface | null { return untranslated('Object::getCountermeasuresBehaviorInterface') }
+  getProductionUpdateInterface(): ProductionUpdateInterface | null {
+    for (const u of this.m_behaviors) {
+      const pui = u.getProductionUpdateInterface()
+      if (pui) return pui
+    }
+
+    return null
+  }
+  getDockUpdateInterface(): DockUpdateInterface | null {
+    for (const u of this.m_behaviors) {
+      const dock = u.getDockUpdateInterface()
+      if (dock !== null) return dock
+    }
+
+    return null
+  }
+  findSpecialPowerModuleInterface(type: SpecialPowerType): SpecialPowerModuleInterface | null {
+    for (const m of this.m_behaviors) {
+      const sp = m.getSpecialPower()
+      if (!sp) continue
+
+      const spTemplate = sp.getSpecialPowerTemplate()
+      if ((spTemplate && spTemplate.getSpecialPowerType() === type) || type === SpecialPowerType.SPECIAL_INVALID) return sp
+    }
+    return null
+  }
+  findAnyShortcutSpecialPowerModuleInterface(): SpecialPowerModuleInterface | null {
+    for (const m of this.m_behaviors) {
+      const sp = m.getSpecialPower()
+      if (!sp) continue
+
+      const spTemplate = sp.getSpecialPowerTemplate()
+      if (spTemplate && spTemplate.isShortcutPower()) return sp
+    }
+    return null
+  }
+  findSpecialAbilityUpdate(type: SpecialPowerType): SpecialAbilityUpdate | null {
+    for (const u of this.m_behaviors) {
+      const spInterface = u.getSpecialPowerUpdateInterface()
+      if (spInterface && spInterface.isSpecialAbility()) {
+        const spUpdate = spInterface as unknown as SpecialAbilityUpdate
+        if (spUpdate.getSpecialPowerType() === type) return spUpdate
+      }
+    }
+
+    return null
+  }
+  findSpecialPowerCompletionDie(): SpecialPowerCompletionDie | null {
+    return this.findModule(key_SpecialPowerCompletionDie.key()) as SpecialPowerCompletionDie | null
+  }
+  /** Simply find the special power module that is currently allowing plotting of positions to target. */
+  findSpecialPowerWithOverridableDestinationActive(_type: SpecialPowerType = SpecialPowerType.SPECIAL_INVALID): SpecialPowerUpdateInterface | null {
+    for (const u of this.m_behaviors) {
+      const spInterface = u.getSpecialPowerUpdateInterface()
+      if (spInterface) {
+        if (spInterface.doesSpecialPowerHaveOverridableDestinationActive()) return spInterface
+      }
+    }
+    return null
+  }
+  /** Simply find the special power module that is potentially allowed to plot positions to target. */
+  findSpecialPowerWithOverridableDestination(_type: SpecialPowerType = SpecialPowerType.SPECIAL_INVALID): SpecialPowerUpdateInterface | null {
+    for (const u of this.m_behaviors) {
+      const spInterface = u.getSpecialPowerUpdateInterface()
+      if (spInterface) {
+        if (spInterface.doesSpecialPowerHaveOverridableDestination()) return spInterface
+      }
+    }
+    return null
+  }
+  getCountermeasuresBehaviorInterface(): CountermeasuresBehaviorInterface | null {
+    for (const i of this.getBehaviorModules()) {
+      const cbi = i.getCountermeasuresBehaviorInterface()
+      if (cbi) return cbi
+    }
+    return null
+  }
   /** The field itself, where the C++ gives a copy: who changes it, or keeps it while the object lives on, makes a clone(). */
   getStatusBits(): ObjectStatusMaskType { return this.m_status }
   testStatus(bit: ObjectStatusTypes): boolean { return this.m_status.test(bit) }
@@ -1154,8 +1745,27 @@ export class Object extends Thing implements Snapshot {
   getFormationID(): FormationID { return this.m_formationID }
   setFormationOffset(offset: Coord2D): void { this.m_formationOffset.set(offset) }
   getFormationOffset(offset: Coord2D | null): void { offset!.set(this.m_formationOffset) }
-  getHealthBoxPosition(pos: Coord3D): void { return untranslated('Object::getHealthBoxPosition') }
-  getHealthBoxDimensions(healthBoxHeight: Ref<number>, healthBoxWidth: Ref<number>): boolean { return untranslated('Object::getHealthBoxDimensions') }
+  getHealthBoxPosition(pos: Coord3D): void {
+    pos.set(this.getPosition()!)
+    pos.z = fround(pos.z + fround(this.getGeometryInfo().getMaxHeightAbovePosition() + 10))
+    pos.add(this.m_healthBoxOffset)
+
+    // this needs to get moved to the mobspawnerupdate
+    if (this.isKindOf(KindOfType.KINDOF_MOB_NEXUS)) pos.z = fround(pos.z + 20)
+  }
+  getHealthBoxDimensions(healthBoxHeight: Ref<number>, healthBoxWidth: Ref<number>): boolean {
+    if (this.isKindOf(KindOfType.KINDOF_IGNORED_IN_GUI)) {
+      healthBoxHeight.value = 0
+      healthBoxWidth.value = 0
+      return false
+    }
+
+    //just add the major and minor axes
+    const size = Math.max(20, Math.min(150, fround(this.getGeometryInfo().getMajorRadius() + this.getGeometryInfo().getMinorRadius())))
+    healthBoxHeight.value = 3
+    healthBoxWidth.value = Math.max(20, fround(size * 2))
+    return true
+  }
   isEffectivelyDead(): boolean { return (this.m_privateStatus & EFFECTIVELY_DEAD) !== 0 }
   setEffectivelyDead(dead: boolean): void {
     if (dead) this.m_privateStatus |= EFFECTIVELY_DEAD
@@ -1198,13 +1808,71 @@ export class Object extends Thing implements Snapshot {
   }
   getCrusherLevel(): number { return this.getTemplate()!.getCrusherLevel() }
   getCrushableLevel(): number { return this.getTemplate()!.getCrushableLevel() }
-  hasUpgrade(upgradeT: UpgradeTemplate | null): boolean { return untranslated('Object::hasUpgrade') }
-  affectedByUpgrade(upgradeT: UpgradeTemplate | null): boolean { return untranslated('Object::affectedByUpgrade') }
-  giveUpgrade(upgradeT: UpgradeTemplate | null): void { return untranslated('Object::giveUpgrade') }
-  removeUpgrade(upgradeT: UpgradeTemplate | null): void { return untranslated('Object::removeUpgrade') }
-  hasCountermeasures(): boolean { return untranslated('Object::hasCountermeasures') }
-  reportMissileForCountermeasures(missile: Object | null): void { return untranslated('Object::reportMissileForCountermeasures') }
-  calculateCountermeasureToDivertTo(victim: Object): ObjectID { return untranslated('Object::calculateCountermeasureToDivertTo') }
+  hasUpgrade(upgradeT: UpgradeTemplate): boolean {
+    return this.m_objectUpgradesCompleted.testForAll(upgradeT.getUpgradeMask())
+  }
+  affectedByUpgrade(upgradeT: UpgradeTemplate): boolean {
+    maskToCheck.assign(this.getControllingPlayer()!.getCompletedUpgradeMask())
+    maskToCheck.set_BitFlags(this.getObjectCompletedUpgradeMask())
+    maskToCheck.set_BitFlags(upgradeT.getUpgradeMask())
+
+    // We need to add in all of the already owned upgrades to handle "AND" requiring upgrades.
+    // We combine all the masks in case someone has a Object AND Player combination
+
+    for (const module of this.m_behaviors) {
+      const upgrade = module.getUpgrade()
+      if (!upgrade) continue
+
+      // if any of my many upgrade modules would execute in response to this flag, say yes.
+      if (upgrade.wouldUpgrade(maskToCheck)) return true
+    }
+    return false
+  }
+  giveUpgrade(upgradeT: UpgradeTemplate | null): void {
+    if (upgradeT) {
+      this.m_objectUpgradesCompleted.set_BitFlags(upgradeT.getUpgradeMask())
+
+      //
+      // iterate through all the upgrade modules of this object and call the method to
+      // grant a new upgrade
+      //
+      this.updateUpgradeModules()
+    }
+  }
+  removeUpgrade(upgradeT: UpgradeTemplate): void {
+    this.m_objectUpgradesCompleted.clear_BitFlags(upgradeT.getUpgradeMask())
+    for (const module of this.m_behaviors) {
+      const upgrade = module.getUpgrade()
+      if (!upgrade) continue
+
+      // Whoa, please note that while the function is called Object::RemoveUpgrade, it is not removing anything
+      // in the sense of undoing the effects.  It is just resetting the upgrade so it may be run again.
+      upgrade.resetUpgrade(upgradeT.getUpgradeMask())
+    }
+  }
+  hasCountermeasures(): boolean {
+    const cbi = this.getCountermeasuresBehaviorInterface()
+    return cbi !== null && cbi.isActive()
+  }
+  reportMissileForCountermeasures(missile: Object | null): void {
+    for (const i of this.getBehaviorModules()) {
+      const cbi = i.getCountermeasuresBehaviorInterface()
+      if (cbi) cbi.reportMissileForCountermeasures(missile)
+    }
+  }
+  calculateCountermeasureToDivertTo(victim: Object): ObjectID {
+    const ai = this.getAI()
+    if (ai) {
+      for (const i of victim.getBehaviorModules()) {
+        const cbi = i.getCountermeasuresBehaviorInterface()
+        if (cbi) {
+          const decoyID = cbi.calculateCountermeasureToDivertTo(victim)
+          return decoyID
+        }
+      }
+    }
+    return ObjectID.INVALID_ID
+  }
   calcNaturalRallyPoint(pt: Coord2D | null): void {
     const transform = this.getTransformMatrix()!
     const v = new Vector3()
@@ -1254,15 +1922,83 @@ export class Object extends Thing implements Snapshot {
   friend_setPartitionData(pd: PartitionData | null): void { this.m_partitionData = pd }
   friend_getPartitionData(): PartitionData | null { return this.m_partitionData }
   friend_getConstPartitionData(): PartitionData | null { return this.m_partitionData }
-  onPartitionCellChange(): void { return untranslated('Object::onPartitionCellChange') }
-  handlePartitionCellMaintenance(): void { return untranslated('Object::handlePartitionCellMaintenance') }
-  getVisionRange(): number { return untranslated('Object::getVisionRange') }
-  setVisionRange(newVisionRange: number): void { return untranslated('Object::setVisionRange') }
-  getShroudRange(): number { return untranslated('Object::getShroudRange') }
-  setShroudRange(newShroudRange: number): void { return untranslated('Object::setShroudRange') }
-  getShroudClearingRange(): number { return untranslated('Object::getShroudClearingRange') }
-  setShroudClearingRange(newShroudClearingRange: number): void { return untranslated('Object::setShroudClearingRange') }
-  setVisionSpied(setting: boolean, byWhom: number): void { return untranslated('Object::setVisionSpied') }
+  onPartitionCellChange(): void {
+    this.handlePartitionCellMaintenance()
+  }
+  handlePartitionCellMaintenance(): void {
+    this.handleShroud()
+    this.handleValueMap()
+    this.handleThreatMap()
+  }
+  getVisionRange(): number {
+    return this.m_visionRange
+  }
+  setVisionRange(newVisionRange: number): void {
+    this.m_visionRange = newVisionRange
+  }
+  getShroudRange(): number {
+    return this.m_shroudRange
+  }
+  setShroudRange(newShroudRange: number): void {
+    this.m_shroudRange = newShroudRange
+  }
+  getShroudClearingRange(): number {
+    let shroudClearingRange = this.m_shroudClearingRange
+
+    if (this.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) {
+      //structures under construction have limited vision range.  For now, base it
+      //on the geometry extents so the structure can only see itself.
+      shroudClearingRange = this.getGeometryInfo().getBoundingCircleRadius()
+    }
+
+    return shroudClearingRange
+  }
+  setShroudClearingRange(newShroudClearingRange: number): void {
+    if (newShroudClearingRange !== this.m_shroudClearingRange) {
+      // The partition cell refresh is a slow operation, so only do it if you really have to.
+      // Range change is a valid reason to relook.
+      this.m_shroudClearingRange = newShroudClearingRange
+
+      /*
+        Complete and total monkey hack fix.
+
+        The problem: newObject doesn't get an initial pos, so all objects start at 0,0,0.
+        Most code paths instantly move 'em to a good pos, but in some cases, that is too late:
+        If we have search-and-destroy battle plan, we will apply it at that point, and clear out
+        a vision range based on our current (wrong) location. Doh!
+
+        So, this just sez: if you are at 0,0,0, don't call handlePartitionCellMaintenance()... since
+        you will either (1) be moved elsewhere immediately, thus forcing it to be called via
+        another route anyway, or (2) not be moved, which means you are a very naughty and worthless
+        object anyway and we should just ignore you.
+      */
+      const pos = this.getPosition()!
+      if (pos.x || pos.y || pos.z) this.handlePartitionCellMaintenance()
+    }
+  }
+  setVisionSpied(setting: boolean, byWhom: number): void {
+    let needRefresh = false // If this setting is an edge trigger on the reference count, I need to refresh
+
+    if (setting) {
+      this.m_visionSpiedBy[byWhom] = (this.m_visionSpiedBy[byWhom]! + 1) | 0
+      if (this.m_visionSpiedBy[byWhom] === 1) needRefresh = true
+    } else {
+      this.m_visionSpiedBy[byWhom] = (this.m_visionSpiedBy[byWhom]! - 1) | 0
+      if (this.m_visionSpiedBy[byWhom] === 0) needRefresh = true
+    }
+
+    if (needRefresh) {
+      let workingMask = 0
+      for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+        if (this.m_visionSpiedBy[i]! > 0) workingMask |= 1 << i
+        else workingMask &= ~(1 << i)
+      }
+
+      this.m_visionSpiedMask = workingMask
+
+      this.handlePartitionCellMaintenance()
+    }
+  }
   friend_prepareForMapBoundaryAdjust(): void {
     // NOTE - DO NOT remove from pathfind map. jba.
 
@@ -1293,7 +2029,32 @@ export class Object extends Thing implements Snapshot {
   }
   friend_setRadarData(rd: RadarObject | null): void { this.m_radarData = rd }
   friend_getRadarData(): RadarObject | null { return this.m_radarData }
-  getRadarPriority(): RadarPriorityType { return untranslated('Object::getRadarPriority') }
+  getRadarPriority(): RadarPriorityType {
+    // first, get the priority at the thing template level
+    let priority = this.getTemplate()!.getDefaultRadarPriority()
+
+    //
+    // there are some objects that we want to show up on the radar when they have
+    // certain properties ... here we will check for those properties unless the INI
+    // setting of "not on radar" has been manually entered which explicitly forbids an
+    // object from being on the radar ... by default objects get an "invalid" priority
+    // on the radar and this means that we are free to decide one here if we want
+    //
+    if (priority === RadarPriorityType.RADAR_PRIORITY_INVALID) {
+      // objects that are "garrisonable" show up on the radar
+      const cmi = this.getContain()
+      if (cmi && cmi.isGarrisonable()) priority = RadarPriorityType.RADAR_PRIORITY_STRUCTURE
+
+      // objects that are "capturable" show up on the radar
+      if (this.isKindOf(KindOfType.KINDOF_CAPTURABLE)) priority = RadarPriorityType.RADAR_PRIORITY_STRUCTURE
+    }
+
+    // Carbombs will show up as units regardless of their default priority
+    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_CARBOMB)) priority = RadarPriorityType.RADAR_PRIORITY_UNIT
+
+    // return the priority we're going to use
+    return priority
+  }
   getContainedBy(): Object | null { return this.m_containedBy }
   getContainedByFrame(): number { return this.m_containedByFrame }
   isContained(): boolean { return this.m_containedBy !== null }
@@ -1324,18 +2085,282 @@ export class Object extends Thing implements Snapshot {
     return count
   }
   friend_setContainedBy(containedBy: Object | null): void { this.m_containedBy = containedBy }
-  getSpecialPowerModule(specialPowerTemplate: SpecialPowerTemplate | null): SpecialPowerModuleInterface | null { return untranslated('Object::getSpecialPowerModule') }
-  doSpecialPower(specialPowerTemplate: SpecialPowerTemplate | null, commandOptions: number, forced?: boolean): void { return untranslated('Object::doSpecialPower') }
-  doSpecialPowerAtObject(specialPowerTemplate: SpecialPowerTemplate | null, obj: Object | null, commandOptions: number, forced?: boolean): void { return untranslated('Object::doSpecialPowerAtObject') }
-  doSpecialPowerAtLocation(specialPowerTemplate: SpecialPowerTemplate | null, loc: Coord3D | null, angle: number, commandOptions: number, forced?: boolean): void { return untranslated('Object::doSpecialPowerAtLocation') }
-  doSpecialPowerUsingWaypoints(specialPowerTemplate: SpecialPowerTemplate | null, way: Waypoint | null, commandOptions: number, forced?: boolean): void { return untranslated('Object::doSpecialPowerUsingWaypoints') }
-  doCommandButton(commandButton: CommandButton | null, cmdSource: CommandSourceType): void { return untranslated('Object::doCommandButton') }
-  doCommandButtonAtObject(commandButton: CommandButton | null, obj: Object | null, cmdSource: CommandSourceType): void { return untranslated('Object::doCommandButtonAtObject') }
-  doCommandButtonAtPosition(commandButton: CommandButton | null, pos: Coord3D | null, cmdSource: CommandSourceType): void { return untranslated('Object::doCommandButtonAtPosition') }
-  doCommandButtonUsingWaypoints(commandButton: CommandButton | null, way: Waypoint | null, cmdSource: CommandSourceType): void { return untranslated('Object::doCommandButtonUsingWaypoints') }
-  getCommandSetString(): string { return untranslated('Object::getCommandSetString') }
+  /** Given a special power template, find the module in the object that can implement it. There can be at most one */
+  getSpecialPowerModule(specialPowerTemplate: SpecialPowerTemplate | null): SpecialPowerModuleInterface | null {
+    // sanity
+    if (specialPowerTemplate === null) return null
+
+    // search the modules for the one with the matching template
+    for (const m of this.m_behaviors) {
+      const sp = m.getSpecialPower()
+      if (!sp) continue
+
+      if (sp.isModuleForPower(specialPowerTemplate)) return sp
+    }
+
+    return null
+  }
+  doSpecialPower(specialPowerTemplate: SpecialPowerTemplate | null, commandOptions: number, forced = false): void {
+    if (this.isDisabled()) return
+
+    // sanity
+    if (!forced && G.TheSpecialPowerStore!.canUseSpecialPower(this, specialPowerTemplate) === false) return
+
+    // get the module and execute
+    const mod = this.getSpecialPowerModule(specialPowerTemplate)
+    if (mod) mod.doSpecialPower(commandOptions)
+  }
+  doSpecialPowerAtObject(specialPowerTemplate: SpecialPowerTemplate | null, obj: Object | null, commandOptions: number, forced = false): void {
+    if (this.isDisabled()) return
+
+    // sanity
+    if (!forced && G.TheSpecialPowerStore!.canUseSpecialPower(this, specialPowerTemplate) === false) return
+
+    // get the module and execute
+    const mod = this.getSpecialPowerModule(specialPowerTemplate)
+    if (mod) mod.doSpecialPowerAtObject(obj, commandOptions)
+  }
+  doSpecialPowerAtLocation(specialPowerTemplate: SpecialPowerTemplate | null, loc: Coord3D | null, angle: number, commandOptions: number, forced = false): void {
+    if (this.isDisabled()) return
+
+    // sanity
+    if (!forced && G.TheSpecialPowerStore!.canUseSpecialPower(this, specialPowerTemplate) === false) return
+
+    // get the module and execute
+    const mod = this.getSpecialPowerModule(specialPowerTemplate)
+    if (mod) mod.doSpecialPowerAtLocation(loc, angle, commandOptions)
+  }
+  doSpecialPowerUsingWaypoints(specialPowerTemplate: SpecialPowerTemplate | null, way: Waypoint | null, commandOptions: number, forced = false): void {
+    if (this.isDisabled()) return
+
+    // sanity
+    if (!forced && G.TheSpecialPowerStore!.canUseSpecialPower(this, specialPowerTemplate) === false) return
+
+    // get the module and execute
+    const mod = this.getSpecialPowerModule(specialPowerTemplate)
+    if (mod) mod.doSpecialPowerUsingWaypoints(way, commandOptions)
+  }
+  doCommandButton(commandButton: CommandButton | null, cmdSource: CommandSourceType): void {
+    if (this.isDisabled()) return
+
+    const ai = this.getAIUpdateInterface()
+    if (commandButton) {
+      switch (commandButton.getCommandType()) {
+        case GUICommandType.GUI_COMMAND_SPECIAL_POWER:
+          if (commandButton.getSpecialPowerTemplate()) {
+            const commandOptions = (commandButton.getOptions() | CommandOption.COMMAND_FIRED_BY_SCRIPT) >>> 0
+            this.doSpecialPower(commandButton.getSpecialPowerTemplate(), commandOptions, cmdSource === CommandSourceType.CMD_FROM_SCRIPT)
+            return
+          }
+          break
+        case GUICommandType.GUI_COMMAND_STOP:
+          if (ai) {
+            ai.aiIdle(cmdSource)
+            return
+          }
+          break
+
+        case GUICommandType.GUI_COMMAND_SWITCH_WEAPON: {
+          const weaponSlot = commandButton.getWeaponSlot()
+          // GUI_COMMAND_SWITCH_WEAPON switches until un-switched, or switched to something else.
+          this.setWeaponLock(weaponSlot, WeaponLockType.LOCKED_PERMANENTLY)
+          return
+        }
+
+        case GUICommandType.GUI_COMMAND_FIRE_WEAPON:
+          if (ai) {
+            if ((commandButton.getOptions() & COMMAND_OPTION_NEED_OBJECT_TARGET) === 0 && (commandButton.getOptions() & CommandOption.NEED_TARGET_POS) === 0) {
+              this.setWeaponLock(commandButton.getWeaponSlot(), WeaponLockType.LOCKED_TEMPORARILY)
+              //LOCATION BASED FIRE WEAPON
+              // Electronic Arts' code hands over NULL here, which aiAttackPosition copies from.
+              ai.aiAttackPosition(this.getPosition(), commandButton.getMaxShotsToFire(), cmdSource)
+            }
+            return
+          }
+          break
+
+        case GUICommandType.GUI_COMMAND_OBJECT_UPGRADE:
+        case GUICommandType.GUI_COMMAND_PLAYER_UPGRADE: {
+          const upgradeT = commandButton.getUpgradeTemplate()
+          // sanity
+          if (upgradeT === null) break
+          if (upgradeT.getUpgradeType() === UpgradeType.UPGRADE_TYPE_OBJECT) {
+            if (this.hasUpgrade(upgradeT) || !this.affectedByUpgrade(upgradeT)) break
+          }
+          // producer must have a production update
+          const pu = this.getProductionUpdateInterface()
+          if (pu === null) break
+          // queue the upgrade "research"
+          pu.queueUpgrade(upgradeT)
+          return
+        }
+        case GUICommandType.GUI_COMMAND_UNIT_BUILD:
+        case GUICommandType.GUI_COMMAND_DOZER_CONSTRUCT: {
+          const tt = commandButton.getThingTemplate()
+          const pu = this.getProductionUpdateInterface()
+          if (pu && tt) {
+            pu.queueCreateUnit(tt, pu.requestUniqueUnitID())
+            return
+          }
+          break
+        }
+        case GUICommandType.GUI_COMMAND_HACK_INTERNET:
+          if (ai) {
+            ai.aiHackInternet(cmdSource)
+            return
+          }
+          break
+
+        case GUICommandType.GUI_COMMAND_SELL:
+          G.TheBuildAssistant!.sellObject(this)
+          return
+
+        //Feel free to implement object based command buttons.
+        default:
+          break
+      }
+    }
+  }
+  doCommandButtonAtObject(commandButton: CommandButton | null, obj: Object | null, cmdSource: CommandSourceType): void {
+    if (this.isDisabled()) return
+
+    const ai = this.getAIUpdateInterface()
+    if (commandButton) {
+      switch (commandButton.getCommandType()) {
+        case GUICommandType.GUI_COMMAND_COMBATDROP:
+          if (!obj) return // only in the reference
+
+          if (ai) ai.aiCombatDrop(obj, obj.getPosition()!, cmdSource)
+          return
+        case GUICommandType.GUI_COMMAND_SPECIAL_POWER:
+          // The reference returns when there is no object. In Electronic Arts' code an ability with an update module then starts without a target.
+          if (commandButton.getSpecialPowerTemplate()) {
+            const commandOptions = (commandButton.getOptions() | CommandOption.COMMAND_FIRED_BY_SCRIPT) >>> 0
+            this.doSpecialPowerAtObject(commandButton.getSpecialPowerTemplate(), obj, commandOptions, cmdSource === CommandSourceType.CMD_FROM_SCRIPT)
+          }
+          return
+
+        case GUICommandType.GUI_COMMAND_STOP:
+          if (ai) ai.aiIdle(cmdSource)
+          return
+
+        case GUICommandType.GUI_COMMAND_FIRE_WEAPON:
+          if (ai) {
+            if ((commandButton.getOptions() & COMMAND_OPTION_NEED_OBJECT_TARGET) !== 0) {
+              //OBJECT BASED FIRE WEAPON
+              if (!obj) break
+
+              if (!commandButton.isValidObjectTarget_Object_Object(this, obj)) break
+
+              this.setWeaponLock(commandButton.getWeaponSlot(), WeaponLockType.LOCKED_TEMPORARILY)
+
+              if ((commandButton.getOptions() & CommandOption.ATTACK_OBJECTS_POSITION) !== 0) {
+                //Actually, you know what.... we want to attack the object's location instead.
+                ai.aiAttackPosition(obj.getPosition(), commandButton.getMaxShotsToFire(), cmdSource)
+              } else ai.aiAttackObject(obj, commandButton.getMaxShotsToFire(), cmdSource)
+            }
+            return
+          }
+          break
+
+        case GUICommandType.GUICOMMANDMODE_HIJACK_VEHICLE:
+        case GUICommandType.GUICOMMANDMODE_CONVERT_TO_CARBOMB:
+        case GUICommandType.GUICOMMANDMODE_SABOTAGE_BUILDING:
+          if (ai) ai.aiEnter(obj, cmdSource)
+          return
+
+        //Feel free to implement object based command buttons.
+        default:
+          break
+      }
+    }
+  }
+  doCommandButtonAtPosition(commandButton: CommandButton | null, pos: Coord3D | null, cmdSource: CommandSourceType): void {
+    if (this.isDisabled()) return
+
+    const ai = this.getAIUpdateInterface()
+    if (commandButton) {
+      switch (commandButton.getCommandType()) {
+        case GUICommandType.GUI_COMMAND_SPECIAL_POWER:
+          if (commandButton.getSpecialPowerTemplate()) {
+            const commandOptions = (commandButton.getOptions() | CommandOption.COMMAND_FIRED_BY_SCRIPT) >>> 0
+            this.doSpecialPowerAtLocation(commandButton.getSpecialPowerTemplate(), pos, INVALID_ANGLE, commandOptions, cmdSource === CommandSourceType.CMD_FROM_SCRIPT)
+            return
+          }
+          break
+        case GUICommandType.GUI_COMMAND_ATTACK_MOVE:
+          if (ai) {
+            ai.aiAttackMoveToPosition(pos, commandButton.getMaxShotsToFire(), cmdSource)
+            return
+          }
+          break
+        case GUICommandType.GUI_COMMAND_STOP:
+          if (ai) {
+            ai.aiIdle(cmdSource)
+            return
+          }
+          break
+
+        case GUICommandType.GUI_COMMAND_DOZER_CONSTRUCT:
+          G.TheBuildAssistant!.buildObjectNow(this, commandButton.getThingTemplate(), pos, 0, this.getControllingPlayer())
+          return
+
+        case GUICommandType.GUI_COMMAND_FIRE_WEAPON:
+          if (ai) {
+            if ((commandButton.getOptions() & CommandOption.NEED_TARGET_POS) !== 0) {
+              //LOCATION BASED FIRE WEAPON
+              if (!pos) break
+              this.setWeaponLock(commandButton.getWeaponSlot(), WeaponLockType.LOCKED_TEMPORARILY)
+              ai.aiAttackPosition(pos, commandButton.getMaxShotsToFire(), cmdSource)
+            }
+            return
+          }
+          break
+
+        default:
+          break
+      }
+    }
+  }
+  doCommandButtonUsingWaypoints(commandButton: CommandButton | null, way: Waypoint | null, cmdSource: CommandSourceType): void {
+    if (this.isDisabled()) return
+
+    if (commandButton) {
+      //Our button doesn't support waypoints.
+      if ((commandButton.getOptions() & CommandOption.CAN_USE_WAYPOINTS) === 0) return
+      switch (commandButton.getCommandType()) {
+        case GUICommandType.GUI_COMMAND_SPECIAL_POWER:
+          if (commandButton.getSpecialPowerTemplate()) {
+            const commandOptions = (commandButton.getOptions() | CommandOption.COMMAND_FIRED_BY_SCRIPT) >>> 0
+            this.doSpecialPowerUsingWaypoints(commandButton.getSpecialPowerTemplate(), way, commandOptions, cmdSource === CommandSourceType.CMD_FROM_SCRIPT)
+            return
+          }
+          break
+        default:
+          break
+      }
+    }
+  }
+  getCommandSetString(): string {
+    if (this.m_commandSetStringOverride !== '') return this.m_commandSetStringOverride
+
+    return this.getTemplate()!.friend_getCommandSetString()
+  }
   setCommandSetStringOverride(newCommandSetString: string): void { this.m_commandSetStringOverride = newCommandSetString }
-  canProduceUpgrade(upgrade: UpgradeTemplate | null): boolean { return untranslated('Object::canProduceUpgrade') }
+  canProduceUpgrade(upgrade: UpgradeTemplate | null): boolean {
+    // We need to have the button to make the upgrade.  CommandSets are a weird Logic/Client hybrid.
+    // Only the reference asks whether the two are there.
+    const set = G.TheControlBar ? G.TheControlBar.findCommandSet(this.getCommandSetString()) : null
+    if (!set) return false
+
+    for (let buttonIndex = 0; buttonIndex < MAX_COMMANDS_PER_SET; buttonIndex++) {
+      const button = set.getCommandButton(buttonIndex)
+      // getUpgradeTemplate only returns something if it is actually an upgrade
+      if (button && button.getUpgradeTemplate() && button.getUpgradeTemplate() === upgrade) return true
+    }
+
+    return false // Cheatin' punk.
+  }
   reloadAllAmmo(now: boolean): void { this.m_weaponSet.reloadAllAmmo(this, now) }
   isOutOfAmmo(): boolean { return this.m_weaponSet.isOutOfAmmo() }
   hasAnyWeapon(): boolean { return this.m_weaponSet.hasAnyWeapon() }
@@ -1373,7 +2398,67 @@ export class Object extends Thing implements Snapshot {
       this.m_drawable.clearAndSetModelConditionFlags(s_allWeaponFireFlags[wslot]!, c)
     }
   }
-  adjustModelConditionForWeaponStatus(): void { return untranslated('Object::adjustModelConditionForWeaponStatus') }
+  /**
+   * A weapon cannot be in charge of maintaining condition flags as it is all event driven.
+   * I will maintain my ModelCondition myself if it should change.  Firing is set by firing logic,
+   * so I don't include it here.  It is only the states that expire on timers that noone watches
+   * that I am concerned with.
+   */
+  adjustModelConditionForWeaponStatus(): void {
+    const now = G.TheGameLogic!.getFrame()
+
+    for (let i = 0; i < WeaponSlotType.WEAPONSLOT_COUNT; ++i) {
+      const w = this.m_weaponSet.getWeaponInWeaponSlot(i as WeaponSlotType)
+      if (!w) {
+        this.m_lastWeaponCondition[i] = WeaponSetConditionType.WSF_NONE
+        continue
+      }
+
+      let conditionToSet: WeaponSetConditionType = WeaponSetConditionType.WSF_INVALID
+      if (i !== this.m_weaponSet.getCurWeaponSlot()) {
+        // if this isn't the current weapon, then we never set ANYTHING for it.
+        conditionToSet = WeaponSetConditionType.WSF_NONE
+      } else if (w.getLastShotFrame() === now) {
+        // yep, this overrides any weapon-status condition!
+        conditionToSet = WeaponSetConditionType.WSF_FIRING
+      } else if (!this.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_ATTACKING)) {
+        // srj sez: not 100% sure about this one, but the problem is: say we were attacking,
+        // then issue a move command. if we didn't do this here, we might still have a 'firing'
+        // pose, because his weapon might be in 'reloading' mode. since we're not attacking, however,
+        // we really don't care, so we just force the issue here. (This might still need tweaking for the pursue state.)
+        conditionToSet = WeaponSetConditionType.WSF_NONE
+      } else {
+        const newStatus = w.getStatus()
+
+        conditionToSet = s_wsfLookup[newStatus]!
+
+        // special case this: say we are firing in bursts: pow-pow-pow-pause, etc.
+        // then we might have a frame where we have reloaded and are ready-to-fire,
+        // but haven't fired yet this frame. in that case, use 'between' so we still have
+        // a firing pose, 'cuz if we use 'none' we will 'pop' back to idle for a frame. (srj)
+        // additional note: only do if aiming or firing, since we could also be in this state if
+        // we are approaching or pursuing a target! (srj)
+        if (newStatus === WeaponStatus.READY_TO_FIRE && conditionToSet === WeaponSetConditionType.WSF_NONE && this.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_ATTACKING) &&
+            (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_AIMING_WEAPON) || this.testStatus(ObjectStatusTypes.OBJECT_STATUS_IS_FIRING_WEAPON))) {
+          conditionToSet = WeaponSetConditionType.WSF_BETWEEN
+        }
+      }
+
+      if (this.m_drawable) {
+        this.m_drawable.updateDrawableClipStatus(w.getRemainingAmmo(), w.getClipSize(), w.getWeaponSlot())
+        if (conditionToSet !== WeaponSetConditionType.WSF_INVALID && conditionToSet !== this.m_lastWeaponCondition[i]) {
+          this.m_lastWeaponCondition[i] = conditionToSet
+          const c = WeaponSet.getModelConditionForWeaponSlot(i as WeaponSlotType, conditionToSet)
+          this.m_drawable.clearAndSetModelConditionFlags(s_allWeaponFireFlags[i]!, c)
+          if (conditionToSet === WeaponSetConditionType.WSF_PREATTACK) {
+            // in the preattack state, adjust the speed of the preattack anim to match the actual time it will take
+            const preAttackDone = w.getPreAttackFinishedFrame()
+            if (preAttackDone > now) this.m_drawable.setAnimationLoopDuration(preAttackDone - now)
+          }
+        }
+      }
+    }
+  }
   fireCurrentWeapon(target: Object | null): void {
     // victim may have already been destroyed
     if (target === null) return
@@ -1481,13 +2566,80 @@ export class Object extends Thing implements Snapshot {
   testArmorSetFlag(ast: ArmorSetType): boolean { return this.m_body!.testArmorSetFlag(ast) }
   hasSpecialPower(type: SpecialPowerType): boolean { return TEST_SPECIALPOWERMASK(this.m_specialPowerBits, type) }
   hasAnySpecialPower(): boolean { return SPECIALPOWERMASK_ANY_SET(this.m_specialPowerBits) }
-  setWeaponBonusCondition(wst: WeaponBonusConditionType): void { return untranslated('Object::setWeaponBonusCondition') }
-  clearWeaponBonusCondition(wst: WeaponBonusConditionType): void { return untranslated('Object::clearWeaponBonusCondition') }
+  setWeaponBonusCondition(wst: WeaponBonusConditionType): void {
+    const oldCondition = this.m_weaponBonusCondition
+    this.m_weaponBonusCondition = (this.m_weaponBonusCondition | (1 << wst)) >>> 0
+
+    // Our weapon bonus just changed, so we need to immediately update our weapons
+    if (oldCondition !== this.m_weaponBonusCondition) this.m_weaponSet.weaponSetOnWeaponBonusChange(this)
+  }
+  clearWeaponBonusCondition(wst: WeaponBonusConditionType): void {
+    const oldCondition = this.m_weaponBonusCondition
+    this.m_weaponBonusCondition = (this.m_weaponBonusCondition & ~(1 << wst)) >>> 0
+
+    // Our weapon bonus just changed, so we need to immediately update our weapons
+    if (oldCondition !== this.m_weaponBonusCondition) this.m_weaponSet.weaponSetOnWeaponBonusChange(this)
+  }
   testWeaponBonusCondition(wst: WeaponBonusConditionType): boolean { return (this.m_weaponBonusCondition & (1 << wst)) !== 0 }
   getWeaponBonusCondition(): number { return this.m_weaponBonusCondition }
-  getSingleLogicalBonePosition(boneName: string | null, position: Coord3D | null, transform: Matrix3D | null): boolean { return untranslated('Object::getSingleLogicalBonePosition') }
-  getSingleLogicalBonePositionOnTurret(whichTurret: WhichTurretType, boneName: string | null, position: Coord3D | null, transform: Matrix3D | null): boolean { return untranslated('Object::getSingleLogicalBonePositionOnTurret') }
-  getMultiLogicalBonePosition(boneNamePrefix: string | null, maxBones: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, convertToWorld?: boolean): number { return untranslated('Object::getMultiLogicalBonePosition') }
+  getSingleLogicalBonePosition(boneName: string | null, position: Coord3D | null, transform: Matrix3D | null): boolean {
+    if (position) onePosition[0] = position
+    if (transform) oneTransform[0] = transform
+    if (this.m_drawable && this.m_drawable.getPristineBonePositions(boneName, 0, position && onePosition, transform && oneTransform, 1) === 1) {
+      this.m_drawable.convertBonePosToWorldPos(position, transform, position, transform)
+      return true
+    } else {
+      if (position) position.set(this.getPosition()!)
+      if (transform) transform.set(this.getTransformMatrix()!)
+      return false
+    }
+  }
+  getSingleLogicalBonePositionOnTurret(whichTurret: WhichTurretType, boneName: string | null, position: Coord3D | null, transform: Matrix3D | null): boolean {
+    if (this.getDrawable() === null || this.getAI() === null) return false
+
+    turretPosition.zero()
+    bonePosition.zero()
+
+    // We need to find the TurretBone's pristine position.
+    this.getDrawable()!.getProjectileLaunchOffset(WeaponSlotType.PRIMARY_WEAPON, 1, null, whichTurret, turretPosition, null)
+    // And the required bone's pristine position
+    onePosition[0] = bonePosition
+    if (this.getDrawable()!.getPristineBonePositions(boneName, 0, onePosition, null, 1) !== 1) return false
+    //Then we mojo the Logic position of the required bone like Missile firing does.  Using the logic twist of the turret
+    turretRotation.value = 0
+    this.getAI()!.getTurretRotAndPitch(whichTurret, turretRotation, null)
+
+    boneOffset.Make_Identity() // This will be from the turret to the requested bone
+    boneOffset.Translate(bonePosition.x, bonePosition.y, bonePosition.z)
+
+    turnAdjustment.Make_Identity() // this is the turret twist to be applied to the final answer
+
+    turnAdjustment.Translate(turretPosition.x, turretPosition.y, turretPosition.z)
+    turnAdjustment.In_Place_Pre_Rotate_Z(turretRotation.value)
+    turnAdjustment.Translate(-turretPosition.x, -turretPosition.y, -turretPosition.z)
+
+    boneLogicTransform.mul(turnAdjustment, boneOffset)
+
+    this.convertBonePosToWorldPos(null, boneLogicTransform, null, worldTransform)
+
+    if (position) position.set_Real_Real_Real(worldTransform.Get_X_Translation(), worldTransform.Get_Y_Translation(), worldTransform.Get_Z_Translation())
+    if (transform) transform.set(worldTransform)
+
+    return true
+  }
+  getMultiLogicalBonePosition(boneNamePrefix: string | null, maxBones: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, convertToWorld = true): number {
+    let count: number
+    if (this.m_drawable && (count = this.m_drawable.getPristineBonePositions(boneNamePrefix, 1, positions, transforms, maxBones)) > 0) {
+      if (convertToWorld) {
+        for (let i = 0; i < count; ++i) {
+          const position = positions ? positions[i]! : null
+          const transform = transforms ? transforms[i]! : null
+          this.m_drawable.convertBonePosToWorldPos(position, transform, position, transform)
+        }
+      }
+      return count
+    } else return 0
+  }
   didEnter(pTrigger: PolygonTrigger | null): boolean {
     if (!this.didEnterOrExit()) return false
 
@@ -1725,11 +2877,100 @@ export class Object extends Thing implements Snapshot {
       }
     }
   }
-  clearLeechRangeModeForAllWeapons(): void { return untranslated('Object::clearLeechRangeModeForAllWeapons') }
-  getNumConsecutiveShotsFiredAtTarget(victim: Object | null): number { return untranslated('Object::getNumConsecutiveShotsFiredAtTarget') }
+  clearLeechRangeModeForAllWeapons(): void {
+    this.m_weaponSet.clearLeechRangeModeForAllWeapons()
+  }
+  getNumConsecutiveShotsFiredAtTarget(victim: Object | null): number {
+    return this.m_firingTracker ? this.m_firingTracker.getNumConsecutiveShotsAtVictim(victim) : 0
+  }
   setHealthBoxOffset(offset: Coord3D): void { this.m_healthBoxOffset.set(offset) }
-  defect(newTeam: Team | null, detectionTime: number): void { return untranslated('Object::defect') }
-  goInvulnerable(time: number): void { return untranslated('Object::goInvulnerable') }
+  defect(newTeam: Team, detectionTime: number): void {
+    if (this.isContained()) return //@todo (KRIS?) make contained units unselectable, until then... lorenzen
+
+    const player = this.getControllingPlayer()
+    if (!player) return
+
+    const myTeam = player.getDefaultTeam()
+    if (myTeam === newTeam) return // can't defect from my own team, that would be silly
+
+    // things that are under construction, or sold, cannot defect.
+    if (this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || this.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD)) return
+
+    // Before switch ////////////////////////////////////////
+
+    //Design says:
+    const production = this.getProductionUpdateInterface()
+    if (production) production.cancelAndRefundAllProduction()
+
+    // pop it up on the radar, so as to warn those who care
+    // do this first, since after setTeam() the infiltrator
+    // becomes the controllingplayer, not me
+
+    // But don't do this is if the new team is not a real team.  "'Enemy' infiltration" wouldn't make
+    // sense, and we are probably just reverting a cave or something.
+    if (this.friend_getRadarData() && newTeam.getControllingPlayer()!.isPlayableSide() && myTeam!.getControllingPlayer()!.isPlayableSide()) {
+      G.TheRadar!.tryInfiltrationEvent(this)
+    }
+
+    this.friend_setUndetectedDefector(detectionTime > 0)
+
+    if (this.m_defectionHelper) this.m_defectionHelper.startDefectionTimer(detectionTime)
+
+    // Switch ////////////////////////////////////////
+    this.setTeam(newTeam)
+
+    // After switch ////////////////////////////////////////
+
+    const ai = this.getAI()
+
+    this.handlePartitionCellMaintenance() // to clear the shoud for my new master
+
+    if (ai) ai.aiIdle(CommandSourceType.CMD_FROM_AI)
+
+    // Play our sound indicating we've been defected. (weird verbage, but true.)
+    const voiceDefect = this.getTemplate()!.getVoiceDefect()!.clone()
+    voiceDefect.setObjectID(this.getID())
+    G.TheAudio!.addAudioEvent(voiceDefect)
+
+    //make the new recruit the only selected thing, awaiting new command to move, attack, etc...
+    const dr = this.getDrawable()
+    if (dr) {
+      dr.flashAsSelected() //This is the first of several flashes which get cue'd by doDefectorUpdateStuff()
+      const defectorTimerSound = G.TheAudio!.getMiscAudio()!.m_defectorTimerTickSound.clone()
+      defectorTimerSound.setObjectID(this.getID())
+      G.TheAudio!.addAudioEvent(defectorTimerSound)
+    }
+
+    const ct = this.getContain()
+    // Caves really really don't want to do this.
+    if (ct && ct.isKickOutOnCapture()) ct.removeAllContained(true)
+
+    // if it has parking places, defect anything parked there.
+    for (const i of this.getBehaviorModules()) {
+      const pp = i.getParkingPlaceBehaviorInterface()
+      if (pp) {
+        pp.defectAllParkedUnits(newTeam, detectionTime)
+        break
+      }
+    }
+
+    // defect any mines that are owned by this structure, right now.
+    // unfortunately, structures don't keep list of mines they own, so we must do
+    // this the hard way :-( [fortunately, this doens't happen very often, so this
+    // is probably an acceptable, if icky, solution.] (srj)
+    for (let mine = G.TheGameLogic!.getFirstObject(); mine; mine = mine.getNextObject()) {
+      if (mine.isKindOf(KindOfType.KINDOF_MINE)) {
+        if (mine.getProducerID() === this.getID()) mine.setTeam(newTeam)
+      }
+    }
+  }
+  goInvulnerable(time: number): void {
+    const WITHOUT_DEFECTOR_FX = false
+
+    this.friend_setUndetectedDefector(time > 0)
+
+    if (this.m_defectionHelper) this.m_defectionHelper.startDefectionTimer(time, WITHOUT_DEFECTOR_FX)
+  }
   reactToTurretChange(turret: WhichTurretType, oldRotation: number, oldPitch: number): void {
     scratchRotation.value = 0
     scratchPitch.value = 0
@@ -1761,7 +3002,13 @@ export class Object extends Thing implements Snapshot {
   }
   getSafeOcclusionFrame(): number { return this.m_safeOcclusionFrame }
   setSafeOcclusionFrame(frame: number): void { this.m_safeOcclusionFrame = frame }
-  friend_adjustPowerForPlayer(incoming: boolean): void { return untranslated('Object::friend_adjustPowerForPlayer') }
+  friend_adjustPowerForPlayer(incoming: boolean): void {
+    // Disabledness only affects Producers, not Consumers.
+    if (this.isDisabled() && this.getTemplate()!.getEnergyProduction() > 0) return
+
+    if (incoming) this.getControllingPlayer()!.getEnergy()!.objectEnteringInfluence(this)
+    else this.getControllingPlayer()!.getEnergy()!.objectLeavingInfluence(this)
+  }
   setOrRestoreTeam(team: Team | null, restoring: boolean): void {
     // don't do anything if the team hasn't changed
     if (this.m_team === team) return
@@ -1824,13 +3071,388 @@ export class Object extends Thing implements Snapshot {
     const newPlayerIndex = this.m_team ? this.m_team.getControllingPlayer()!.getPlayerIndex() : -1
     if (oldPlayerIndex !== newPlayerIndex) G.TheInGameUI!.objectChangedTeam(this, oldPlayerIndex, newPlayerIndex)
   }
-  onDisabledEdge(becomingDisabled: boolean): void { return untranslated('Object::onDisabledEdge') }
-  crc(xfer: Xfer | null): void { return untranslated('Object::crc') }
-  xfer(xfer: Xfer | null): void { return untranslated('Object::xfer') }
-  loadPostProcess(): void { return untranslated('Object::loadPostProcess') }
-  handleShroud(): void { return untranslated('Object::handleShroud') }
-  handleValueMap(): void { return untranslated('Object::handleValueMap') }
-  handleThreatMap(): void { return untranslated('Object::handleThreatMap') }
+  onDisabledEdge(becomingDisabled: boolean): void {
+    // rip through the behavior modules and call the onDisabledEdge for any modules that care
+    for (const module of this.m_behaviors) module.onDisabledEdge(becomingDisabled)
+
+    // The reference has this in DozerAIUpdate::onDisabledEdge and WorkerAIUpdate::onDisabledEdge.
+    const dozerAI = this.getAI() ? this.getAI()!.getDozerAIInterface() : null
+    if (becomingDisabled && dozerAI) {
+      // Have to say goodbye to the thing we might be building or repairing so someone else can do it.
+      if (dozerAI.getCurrentTask() !== DozerTask.DOZER_TASK_INVALID) dozerAI.cancelTask(dozerAI.getCurrentTask())
+    }
+
+    const controller = this.getControllingPlayer()
+    // can be called during game teardown, thus controller can be null
+    if (controller) {
+      const mod = this.findModule(key_RadarUpgrade.key())
+      if (mod) {
+        const radarMod = mod as RadarUpgrade
+        if (radarMod.isAlreadyUpgraded()) {
+          // Need to decrement the count here, because we own a radar upgrade
+          if (becomingDisabled) controller.removeRadar(radarMod.getIsDisableProof())
+          else controller.addRadar(radarMod.getIsDisableProof())
+        }
+      }
+    }
+
+    // We will need to adjust power ... somehow ...
+    let powerToAdjust = this.getTemplate()!.getEnergyProduction()
+
+    if (powerToAdjust > 0) {
+      // We can't affect something that consumes, or else we go low power which removes the consumption
+      // which makes us not low power so we add the consumption so we go low power...
+      // This check also guaards the IsDisabled in friend_adjustPower above
+      const powerPlant = key_PowerPlantUpgrade.key()
+      const overCharge = key_OverchargeBehavior.key()
+
+      let mod = this.findModule(powerPlant)
+      if (mod) {
+        const powerPlantMod = mod as PowerPlantUpgrade
+        if (powerPlantMod.isAlreadyUpgraded()) powerToAdjust = (powerToAdjust + this.getTemplate()!.getEnergyBonus()) | 0
+      }
+
+      mod = this.findModule(overCharge)
+      if (mod) {
+        const overChargeMod = mod as OverchargeBehavior
+        if (overChargeMod.isOverchargeActive()) powerToAdjust = (powerToAdjust + this.getTemplate()!.getEnergyBonus()) | 0
+      }
+
+      // Now, adjust the power for the player.
+      if (controller) controller.getEnergy()!.adjustPower(powerToAdjust, !becomingDisabled)
+    }
+  }
+  crc(xfer: Xfer): void {
+    scratch.value = this.m_privateStatus
+    xfer.xferUnsignedByte(scratch)
+    xfer.xferUser(this.getTransformMatrix()!.Row, 48)
+    scratch.value = this.m_id
+    xfer.xferUser_Ref(scratch, XferType.Enum)
+    // sizeof(Int64) in the C++: the first 64 of the 128 bits
+    xfer.xferUser(this.m_objectUpgradesCompleted.m_bits, 8)
+    if (this.m_experienceTracker) xfer.xferSnapshot(this.m_experienceTracker)
+
+    scratch.value = this.getBodyModule()!.getHealth()
+    xfer.xferUser_Ref(scratch, XferType.Real)
+
+    scratch.value = this.m_weaponBonusCondition
+    xfer.xferUnsignedInt(scratch)
+
+    scratch.value = this.getBodyModule()!.getDamageScalar()
+    xfer.xferUser_Ref(scratch, XferType.Real)
+
+    for (let i = 0; i < WeaponSlotType.WEAPONSLOT_COUNT; ++i) {
+      const thisWeapon = this.getWeaponInWeaponSlot(i as WeaponSlotType)
+      if (thisWeapon) xfer.xferSnapshot(thisWeapon)
+    }
+  }
+  /**
+   * Version Info:
+   * 1: Initial version
+   * 2: Xfers m_singleUseCommandUsed... determines if the single use command button has been used or not.
+   * 3: Xfers the solehealingbenefactor ID and expiration frame
+   * 4: misc stuff that got missed somehow
+   * 5: m_isReceivingDifficultyBonus
+   * 6: We do indeed need to save m_containedBy.  The comment misrepresents what the contain module will do.
+   * 7: save full mtx, not pos+orient.
+   * 8: Kris: Conversion of object status bits from UnsignedInt to BitFlags<>
+   * 9: Extra sighting for reveal to all with different range units
+   */
+  xfer(xfer: Xfer): void {
+    // version
+    const currentVersion = 9
+    const versionData = ref<number>(currentVersion)
+    xfer.xferVersion(versionData, currentVersion)
+    const version = versionData.value
+
+    // object ID
+    const id = ref<ObjectID>(this.getID())
+    xfer.xferObjectID(id)
+    this.setID(id.value)
+
+    if (version >= 7) {
+      const mtx = this.getTransformMatrix()!.clone()
+      xfer.xferMatrix3D(mtx)
+      this.setTransformMatrix(mtx)
+    } else {
+      // object position
+      const pos = this.getPosition()!.clone()
+      xfer.xferCoord3D(pos)
+      this.setPosition(pos)
+
+      // orientation
+      const orientation = ref(this.getOrientation())
+      xfer.xferReal(orientation)
+      this.setOrientation(orientation.value)
+    }
+
+    // team
+    const teamID = ref(this.m_team ? this.m_team.getID() : TEAM_ID_INVALID)
+    xfer.xferUser_Ref(teamID, XferType.UnsignedInt)
+    // DON'T set the team yet; must wait till we read our status bits,
+    // since setTeam can affect the player's power usage, but that could
+    // be done incorrectly if our status bits aren't accurate yet... (srj)
+
+    // producer id
+    xfer.xferObjectID(refTo(this, 'm_producerID'))
+
+    // builder id
+    xfer.xferObjectID(refTo(this, 'm_builderID'))
+
+    // drawable id
+    const draw = this.getDrawable()
+    const drawableID = ref<DrawableID>(draw ? draw.getID() : DrawableID.INVALID_DRAWABLE_ID)
+    xfer.xferDrawableID(drawableID)
+    // change the ID of the drawable attached to be the same ID as it was when it was saved
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) draw!.setID(drawableID.value)
+
+    // internal name
+    xfer.xferAsciiString(refTo(this, 'm_name'))
+
+    // status
+    if (version >= 8) this.m_status.xfer(xfer)
+    else {
+      //We are loading an old version, so we must convert it from a 32-bit int to a bitflag
+      const oldStatus = ref(0)
+      xfer.xferUnsignedInt(oldStatus)
+
+      //Clear our status
+      this.m_status.clear()
+
+      for (let i = 0; i < 32; i++) {
+        const bit = 1 << i
+        if (oldStatus.value & bit) {
+          const status = (i + 1) as ObjectStatusTypes
+          this.m_status.set_BitFlags(MAKE_OBJECT_STATUS_MASK(status))
+        }
+      }
+    }
+
+    // script status
+    xfer.xferUnsignedByte(refTo(this, 'm_scriptStatus'))
+
+    // private status
+    xfer.xferUnsignedByte(refTo(this, 'm_privateStatus'))
+
+    // OK, now that we have xferred our status bits, it's safe to set the team...
+    // A fault of the C++: m_disabledMask is not read yet, so a disabled power plant gives its power after loading. The reference sets the team behind it.
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      const team = G.TheTeamFactory!.findTeamByID(teamID.value)
+      if (team === null) throw new Error('SC_INVALID_DATA')
+      const restoring = true
+      this.setOrRestoreTeam(team, restoring)
+    }
+
+    // geometry info
+    xfer.xferSnapshot(this.m_geometryInfo)
+
+    // sighting info, last look - must be saved cause we save PartitionCell::m_shroudLevel
+    xfer.xferSnapshot(this.m_partitionLastLook)
+
+    if (version >= 9) xfer.xferSnapshot(this.m_partitionRevealAllLastLook)
+
+    // sighting info, last shroud - must be saved cause we save PartitionCell::m_shroudLevel
+    xfer.xferSnapshot(this.m_partitionLastShroud)
+
+    // vision spied by
+    for (let i = 0; i < MAX_PLAYER_COUNT; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
+
+    // vision spied by mask
+    xfer.xferUser_Ref(refTo(this, 'm_visionSpiedMask'), XferType.UnsignedShort)
+
+    // vision range
+    xfer.xferReal(refTo(this, 'm_visionRange'))
+
+    // shroud clearing range
+    xfer.xferReal(refTo(this, 'm_shroudClearingRange'))
+
+    // shroud range
+    xfer.xferReal(refTo(this, 'm_shroudRange'))
+
+    // disabled mask
+    this.m_disabledMask.xfer(xfer)
+
+    //New var added for version 2. Determines if the single use command button has been used or not.
+    if (xfer.getXferMode() === XferMode.XFER_SAVE || version >= 2) xfer.xferBool(refTo(this, 'm_singleUseCommandUsed'))
+    else this.m_singleUseCommandUsed = false
+
+    // disabled till frame
+    for (let i = 0; i < DisabledType.DISABLED_COUNT; i++) xfer.xferUnsignedInt(refTo(this.m_disabledTillFrame, i))
+
+    // special model condition until
+    xfer.xferUnsignedInt(refTo(this, 'm_smcUntil'))
+
+    //
+    // radar data ... when loading, we will remove all objects from the radar and let
+    // the radar system load itself as a separate chunk of data from the save file
+    //
+    if (xfer.getXferMode() === XferMode.XFER_LOAD && this.m_radarData) G.TheRadar!.removeObject(this)
+
+    // experience tracker
+    xfer.xferSnapshot(this.m_experienceTracker)
+
+    if (version >= 6) {
+      // No, the contain module is just going to friend_ reach in and set this for us.
+      // Containers more complicated than Open (like Tunnel) can't do that.  Our variable,
+      // our responsibility.
+      if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+        if (this.m_containedBy !== null) this.m_xferContainedByID = this.m_containedBy.getID()
+        else this.m_xferContainedByID = ObjectID.INVALID_ID
+      }
+
+      xfer.xferObjectID(refTo(this, 'm_xferContainedByID'))
+    }
+
+    // contained by frame
+    xfer.xferUnsignedInt(refTo(this, 'm_containedByFrame'))
+
+    // construction percent
+    xfer.xferReal(refTo(this, 'm_constructionPercent'))
+
+    // upgrades completed
+    xfer.xferUpgradeMask(this.m_objectUpgradesCompleted)
+
+    // original team name
+    xfer.xferAsciiString(refTo(this, 'm_originalTeamName'))
+
+    // indicator color
+    xfer.xferColor(refTo(this, 'm_indicatorColor'))
+
+    // health box offset
+    xfer.xferCoord3D(this.m_healthBoxOffset)
+
+    // Entered & exited housekeeping.
+    xfer.xferByte(refTo(this, 'm_numTriggerAreasActive'))
+    xfer.xferUnsignedInt(refTo(this, 'm_enteredOrExitedFrame'))
+    xfer.xferICoord3D(this.m_iPos)
+    if (this.m_numTriggerAreasActive < 0 || this.m_numTriggerAreasActive > Object_MAX_TRIGGER_AREA_INFOS) throw new Error('SC_INVALID_DATA')
+    for (let i = 0; i < this.m_numTriggerAreasActive; i++) {
+      const info = this.m_triggerInfo[i]!
+      const triggerName = ref('')
+      if (info.pTrigger) triggerName.value = info.pTrigger.getTriggerName()
+      xfer.xferAsciiString(triggerName)
+      if (xfer.getXferMode() === XferMode.XFER_LOAD) info.pTrigger = G.TheTerrainLogic!.getTriggerAreaByName(triggerName.value)
+      xfer.xferByte(refTo(info, 'entered'))
+      xfer.xferByte(refTo(info, 'exited'))
+      xfer.xferByte(refTo(info, 'isInside'))
+    }
+    // Layer object is pathing on.
+    xfer.xferUser_Ref(refTo(this, 'm_layer'), XferType.Enum)
+
+    // Layer of current path goal.
+    xfer.xferUser_Ref(refTo(this, 'm_destinationLayer'), XferType.Enum)
+
+    // Object selectability.
+    xfer.xferBool(refTo(this, 'm_isSelectable'))
+
+    xfer.xferUnsignedInt(refTo(this, 'm_safeOcclusionFrame'))
+
+    // User formations.
+    xfer.xferUser_Ref(refTo(this, 'm_formationID'), XferType.Enum)
+    if (this.m_formationID !== FormationID.NO_FORMATION_ID) xfer.xferCoord2D(this.m_formationOffset)
+
+    // module count
+    const moduleCount = ref(this.m_behaviors.length)
+    xfer.xferUnsignedShort(moduleCount)
+    const moduleIdentifier = ref('')
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // go through all modules
+      for (const module of this.m_behaviors) {
+        // write module identifier
+        moduleIdentifier.value = G.TheNameKeyGenerator!.keyToName(module.getModuleTagNameKey())
+        xfer.xferAsciiString(moduleIdentifier)
+
+        // begin a data block
+        xfer.beginBlock()
+
+        // xfer data
+        xfer.xferSnapshot(module)
+
+        // end data block
+        xfer.endBlock()
+      }
+    } else {
+      // read all module data
+      for (let i = 0; i < moduleCount.value; ++i) {
+        // read module name
+        xfer.xferAsciiString(moduleIdentifier)
+        const moduleIdentifierKey = G.TheNameKeyGenerator!.nameToKey(moduleIdentifier.value)
+
+        // find the module with this identifier in the module list
+        let module: BehaviorModule | null = null
+        for (const b of this.m_behaviors) {
+          if (moduleIdentifierKey === b.getModuleTagNameKey()) {
+            module = b
+            break
+          }
+        }
+
+        // start of a new block
+        const dataSize = xfer.beginBlock()
+
+        //
+        // if we didn't find the module, it's quite possible that we have removed
+        // it from the object definition in a future patch, if that is so, we need to
+        // skip the module data in the file
+        //
+        if (module === null) xfer.skip(dataSize)
+        else xfer.xferSnapshot(module)
+
+        // end block
+        xfer.endBlock()
+      }
+    }
+
+    if (version >= 3) {
+      xfer.xferObjectID(refTo(this, 'm_soleHealingBenefactorID'))
+      xfer.xferUnsignedInt(refTo(this, 'm_soleHealingBenefactorExpirationFrame'))
+    } else if (xfer.getXferMode() === XferMode.XFER_LOAD) {
+      this.m_soleHealingBenefactorID = ObjectID.INVALID_ID
+      this.m_soleHealingBenefactorExpirationFrame = 0
+    }
+
+    if (version >= 4) {
+      // xfer the weaponSetFlags FIRST, since we need 'em to restore the weaponSet properly. (srj)
+      this.m_curWeaponSetFlags.xfer(xfer)
+      xfer.xferUnsignedInt(refTo(this, 'm_weaponBonusCondition'))
+      for (let i = 0; i < WeaponSlotType.WEAPONSLOT_COUNT; i++) xfer.xferByte(refTo(this.m_lastWeaponCondition, i))
+
+      // do the weaponSet itself after all the weapon-related stuff, just in case
+      xfer.xferSnapshot(this.m_weaponSet)
+
+      this.m_specialPowerBits.xfer(xfer)
+
+      xfer.xferAsciiString(refTo(this, 'm_commandSetStringOverride'))
+
+      xfer.xferBool(refTo(this, 'm_modulesReady'))
+    }
+
+    if (version >= 5) xfer.xferBool(refTo(this, 'm_isReceivingDifficultyBonus'))
+    else this.m_isReceivingDifficultyBonus = false
+  }
+  loadPostProcess(): void {
+    if (this.m_xferContainedByID !== ObjectID.INVALID_ID) this.m_containedBy = G.TheGameLogic!.findObjectByID(this.m_xferContainedByID)
+    else this.m_containedBy = null
+  }
+  handleShroud(): void {
+    // Undo last looking
+    this.unlook()
+    // and shrouding
+    this.unshroud()
+
+    // redo shrouding
+    this.shroud()
+    // Redo looking
+    this.look()
+  }
+  handleValueMap(): void {
+    this.removeValue()
+    this.addValue()
+  }
+  handleThreatMap(): void {
+    this.removeThreat()
+    this.addThreat()
+  }
   findModule(key: NameKeyType): Module | null {
     let m: Module | null = null
 
@@ -1952,14 +3574,179 @@ export class Object extends Thing implements Snapshot {
       }
     }
   }
-  look(): void { return untranslated('Object::look') }
-  unlook(): void { return untranslated('Object::unlook') }
-  shroud(): void { return untranslated('Object::shroud') }
-  unshroud(): void { return untranslated('Object::unshroud') }
-  addValue(): void { return untranslated('Object::addValue') }
-  removeValue(): void { return untranslated('Object::removeValue') }
-  addThreat(): void { return untranslated('Object::addThreat') }
-  removeThreat(): void { return untranslated('Object::removeThreat') }
+  look(): void {
+    const lastLook = this.m_partitionLastLook!
+    if (!lastLook.isInvalid()) return
+
+    const controller = this.getControllingPlayer()
+    if (controller) {
+      // I removed the check for objects under construction by request of designers since
+      // they want constructing objects to have a reduced sight range now. -MW
+      // dead or blind things don't reveal shroud
+
+      // Some things get Destroyed directly without hitting Death.
+      if (!this.isDestroyed() && !this.isEffectivelyDead()) {
+        const contain = this.getContainedBy() ? this.getContainedBy()!.getContain() : null
+        if (contain && !contain.isGarrisonable()) return // dont look, 'cause you are in a tunnel, now
+        // GS 10-20 Need to expand that exception to all transports or else you get a perma reveal where
+        // you entered the transport.  Remember, this hackiness is caused by the fact that we never realized that
+        // garrisoned buildings weren't looking, we were just seeing the leftover last look of the guy inside.
+        // Otherwise we'd just have enclosingContainer control looking which is the 'correct' answer.
+
+        const shroudClearingRange = this.getShroudClearingRange()
+        if (shroudClearingRange > 0) {
+          let lookingMask = 0
+
+          if (this.isKindOf(KindOfType.KINDOF_REVEAL_TO_ALL)) lookingMask = PLAYERMASK_ALL
+          else {
+            for (let currentIndex = G.ThePlayerList!.getPlayerCount() - 1; currentIndex >= 0; currentIndex--) {
+              const currentPlayer = G.ThePlayerList!.getNthPlayer(currentIndex)!
+
+              // Build mask of of allies who can see me.
+              // This is the Object-centric game level that cares
+              if (this.getControllingPlayer()!.getRelationship(currentPlayer.getDefaultTeam()) === Relationship.ALLIES) lookingMask |= currentPlayer.getPlayerMask()
+            }
+
+            // Other players can also be looking through our eyes.
+            lookingMask |= this.m_visionSpiedMask
+          }
+
+          const pos = this.getPosition()!
+          G.ThePartitionManager!.doShroudReveal(pos.x, pos.y, shroudClearingRange, lookingMask)
+
+          lastLook.m_where.set(pos)
+          lastLook.m_forWhom = lookingMask
+          lastLook.m_howFar = this.getShroudClearingRange()
+        }
+
+        //Now reveal to everyone if we're special. Note this works differently than KINDOF_REVEAL_TO_ALL because
+        //the kindof uses the same range as allies, spies, and owners would see. This template based shroud
+        //reveal to all range can specify a different value so we can get a much smaller reveal distance.
+        // And don't reveal while under construction.  When finished, a refresh occurs, so don't worry.
+        const shroudRevealToAllRange = this.getTemplate()!.getShroudRevealToAllRange()
+        if (shroudRevealToAllRange > 0 && !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) {
+          //Kris: August 20, 2003
+          //Seeing I added this concept, I'm changing it now to only reveal to all when the unit is visible. If it's stealthed,
+          //we won't reveal it anymore (stealth general scudstorm).
+          const stealthedAndNotDetected = this.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) &&
+            !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) && !this.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+          if (!stealthedAndNotDetected) {
+            const pos = this.getPosition()!
+            const thePlayersMask = G.ThePlayerList!.getPlayersWithRelationship(this.getControllingPlayer()!.getPlayerIndex(),
+              AllowPlayerRelationship.ALLOW_ENEMIES | AllowPlayerRelationship.ALLOW_NEUTRAL)
+            G.ThePartitionManager!.doShroudReveal(pos.x, pos.y, shroudRevealToAllRange, thePlayersMask)
+            const revealAllLastLook = this.m_partitionRevealAllLastLook!
+            revealAllLastLook.m_where.set(pos)
+            revealAllLastLook.m_forWhom = thePlayersMask
+            revealAllLastLook.m_howFar = shroudRevealToAllRange
+          }
+        }
+      }
+    }
+  }
+  unlook(): void {
+    const lastLook = this.m_partitionLastLook!
+    // Your very first action will be an unlook, so of course you haven't looked yet.  This is not an error
+    // This early return prevents an extra unlook if you never looked.  Like you have 0 vision.
+    if (lastLook.isInvalid()) return
+
+    G.ThePartitionManager!.queueUndoShroudReveal(lastLook.m_where.x, lastLook.m_where.y, lastLook.m_howFar, lastLook.m_forWhom)
+
+    lastLook.reset()
+
+    const revealAllLastLook = this.m_partitionRevealAllLastLook!
+    if (!revealAllLastLook.isInvalid()) {
+      G.ThePartitionManager!.queueUndoShroudReveal(revealAllLastLook.m_where.x, revealAllLastLook.m_where.y, revealAllLastLook.m_howFar, revealAllLastLook.m_forWhom)
+
+      revealAllLastLook.reset()
+    }
+  }
+  shroud(): void {
+    const lastShroud = this.m_partitionLastShroud!
+    if (!lastShroud.isInvalid()) return
+
+    const controller = this.getControllingPlayer()
+    if (controller) {
+      // things under construction don't  shroud. (srj), nor do dead or blind things
+      if (!this.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) && !this.isEffectivelyDead() && this.getShroudRange() > 0) {
+        let shroudingMask = 0
+        for (let currentIndex = G.ThePlayerList!.getPlayerCount() - 1; currentIndex >= 0; currentIndex--) {
+          const currentPlayer = G.ThePlayerList!.getNthPlayer(currentIndex)!
+          //Build mask of NON-allies.  This is the Object-centric game level that cares
+          if (this.getControllingPlayer()!.getRelationship(currentPlayer.getDefaultTeam()) !== Relationship.ALLIES) shroudingMask |= currentPlayer.getPlayerMask()
+        }
+
+        const pos = this.getPosition()!
+        G.ThePartitionManager!.doShroudCover(pos.x, pos.y, this.getShroudRange(), shroudingMask)
+
+        lastShroud.m_where.set(pos)
+        lastShroud.m_forWhom = shroudingMask
+        lastShroud.m_howFar = this.getShroudRange()
+      }
+    }
+  }
+  unshroud(): void {
+    const lastShroud = this.m_partitionLastShroud!
+    // Your very first action will be an unlook, so of course you haven't looked yet.  This is not an error
+    // This early return prevents an extra unlook if you never looked.  Like you have 0 shroud generation.
+    if (lastShroud.isInvalid()) return
+
+    G.ThePartitionManager!.undoShroudCover(lastShroud.m_where.x, lastShroud.m_where.y, lastShroud.m_howFar, lastShroud.m_forWhom)
+
+    lastShroud.reset()
+  }
+  addValue(): void {
+    const lastValue = this.m_partitionLastValue!
+    if (!lastValue.isInvalid()) return
+
+    if (!this.getControllingPlayer()) return
+
+    if (this.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || this.isEffectivelyDead() || this.getShroudClearingRange() <= 0) return
+
+    lastValue.m_where.set(this.getPosition()!)
+    lastValue.m_data = this.getTemplate()!.friend_getBuildCost()
+
+    lastValue.m_forWhom = this.getControllingPlayer()!.getPlayerMask()
+    lastValue.m_howFar = this.getVisionRange() // we are valuable all the way to where we can target.
+
+    G.ThePartitionManager!.doValueAffect(lastValue.m_where.x, lastValue.m_where.y, lastValue.m_howFar, lastValue.m_data, lastValue.m_forWhom)
+  }
+  removeValue(): void {
+    const lastValue = this.m_partitionLastValue!
+    // removing before adding is valid, cause we always remove before adding. (So the first remove
+    // will occur before the first add)
+    if (lastValue.isInvalid()) return
+
+    G.ThePartitionManager!.undoValueAffect(lastValue.m_where.x, lastValue.m_where.y, lastValue.m_howFar, lastValue.m_data, lastValue.m_forWhom)
+
+    lastValue.reset()
+  }
+  addThreat(): void {
+    const lastThreat = this.m_partitionLastThreat!
+    if (!lastThreat.isInvalid()) return
+
+    if (!this.getControllingPlayer()) return
+
+    if (this.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || this.isEffectivelyDead() || this.getShroudClearingRange() <= 0) return
+
+    lastThreat.m_where.set(this.getPosition()!)
+    lastThreat.m_data = this.getTemplate()!.getThreatValue()
+
+    lastThreat.m_forWhom = this.getControllingPlayer()!.getPlayerMask()
+    lastThreat.m_howFar = this.getVisionRange() // we are threatening all the way to where we can target.
+
+    G.ThePartitionManager!.doThreatAffect(lastThreat.m_where.x, lastThreat.m_where.y, lastThreat.m_howFar, lastThreat.m_data, lastThreat.m_forWhom)
+  }
+  removeThreat(): void {
+    const lastThreat = this.m_partitionLastThreat!
+    // removing before adding is valid, cause we always remove before adding. (So the first remove
+    // will occur before the first add)
+    if (lastThreat.isInvalid()) return
+
+    G.ThePartitionManager!.undoThreatAffect(lastThreat.m_where.x, lastThreat.m_where.y, lastThreat.m_howFar, lastThreat.m_data, lastThreat.m_forWhom)
+
+    lastThreat.reset()
+  }
   override reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void {
     const pos = this.getPosition()!
     if (Number.isNaN(pos.x) || Number.isNaN(pos.y) || Number.isNaN(pos.z)) G.TheGameLogic!.destroyObject(this)
