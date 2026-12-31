@@ -455,16 +455,16 @@ TEST(quat_matrices) {
 // ---- BaseType.h, Trig.cpp
 
 /** What does not fit is the smallest int in the original, whose processor rounds to 32 bits. The reference rounds to 64 and drops the upper ones. */
-static int rounded(float x) { const long n = fast_float2long_round(x); return n == (int)n ? (int)n : INT_MIN; }
+static int rounded(long n) { return n == (int)n ? (int)n : INT_MIN; }
 
 TEST(basetype_functions) {
   float x = f(), y = f(), z = f(), whole = floorf(x);
   put(Sin(x)); put(Cos(x)); put(Tan(x)); put(ACos(x)); put(ASin(x)); put(Sqrt(x)); put(Sqrt((double)x));
-  put(sqr(x)); put(clampLowFirst(x, y, z)); put(sign(x)); put(rad2deg(x)); put(deg2rad(x)); put(rounded(x)); put(rounded(whole + 0.5f));
+  put(sqr(x)); put(clampLowFirst(x, y, z)); put(sign(x)); put(rad2deg(x)); put(deg2rad(x)); put(rounded(fast_float2long_round(x))); put(rounded(fast_float2long_round(whole + 0.5f)));
 #if RTS_ZEROHOUR
   put(fast_float_trunc(x)); put(fast_float_floor(x)); put(fast_float_ceil(x)); put(fast_float_floor(whole)); put(fast_float_ceil(whole));
 #endif
-  put((int)REAL_TO_INT_CEIL(x)); put((int)REAL_TO_INT_FLOOR(x)); put((int)REAL_TO_INT_CEIL(whole)); put((int)REAL_TO_INT_FLOOR(whole));
+  put(rounded(REAL_TO_INT_CEIL(x))); put(rounded(REAL_TO_INT_FLOOR(x))); put(rounded(REAL_TO_INT_CEIL(whole))); put(rounded(REAL_TO_INT_FLOOR(whole)));
   put(REAL_TO_INT(x)); put(REAL_TO_UNSIGNEDINT(x)); put((int)REAL_TO_SHORT(x)); put((int)REAL_TO_UNSIGNEDSHORT(x)); put((int)REAL_TO_BYTE(x)); put((int)REAL_TO_UNSIGNEDBYTE(x));
   double d = wide();
   put(DOUBLE_TO_INT(d)); put(DOUBLE_TO_REAL(d)); put(INT_TO_REAL(integer()));
