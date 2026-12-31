@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AIUpdate.cpp and AIUpdate.h.
 
-import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType } from './all.ts'
+import { AbleToAttackType, AI, AI_ATTACK_BUILDINGS, AI_CAN_ATTACK, AI_CAN_SEE, AI_IGNORE_INSIGNIFICANT_BUILDINGS, AI_UNFOGGED, AI_VISIONFACTOR_MOOD, AI_VISIONFACTOR_OWNERTYPE, AI_WITHIN_ATTACK_RANGE, AIAttackState, AICommandInterface, AICommandParms, AICommandType, AIDebugOptions, AIFreeToExitType, AIGroup, AIStateMachine, AIStateType, AIUpdateInterface_LocoGoalType, AIUpdateInterface_MAX_WAYPOINTS, AssaultTransportAIInterface, AttackPriorityInfo, AttitudeType, AutoAcquireStates, CanAttackResult, CanEnterType, ClosestPointOnPathInfo, CommandSourceType, Coord2D, Coord3D, CrushSquishTestType, DamageInfo, DamageType, DeliverPayloadAIUpdate, DisabledMaskType, DisabledType, DistanceCalculationType, DozerAIInterface, FAST_AS_POSSIBLE, type FieldParse, FindPositionOptions, FormationID, GameLogicRandomValue, GET_STATE_SLEEP_FRAMES, GuardMode, GuardTargetType, HackInternetAIInterface, HackInternetAIUpdate, ICoord2D, INI, INILoadType, IS_STATE_SLEEP, JetAIUpdate, KindOfType, Locomotor, LocomotorAppearance, LocomotorSet, LocomotorSetType, LocomotorSurfaceType, LocomotorTemplate, LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_OBJECT_STATUS_MASK, mixin, ModelConditionFlagType, Module, ModuleData, MoodActionAdjustment, MoodMatrixAction, MoodMatrixParameters, MultiIniFieldParse, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, Path, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PathfindLayerEnum, PathfindServicesInterface, PhysicsBehavior, PI, Player, PlayerType, PolygonTrigger, ProneUpdate, type Ref, ref, refTo, Region3D, RTS, SleepyUpdatePhase, sqr, StaticNameKey, stricmp, SupplyTruckAIInterface, TBridgeAttackInfo, Team, TheAutoAcquireEnemiesNames, TheLocomotorSetNames, Thing, ThingTemplate, TurretAI, TurretAIData, TurretTargetType, UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeTemplate, Waypoint, WaypointID, WeaponAntiMaskType, WeaponBonusConditionType, WeaponSlotType, WhichTurretType, WorkerAIInterface, Xfer, XferMode, XferType, Large } from './all.ts'
 import { G } from './globals.ts'
 
 const fround = Math.fround
@@ -172,6 +172,10 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   /** Only saved: the original moves on to m_finalPosition while this is true, and nothing ever makes it true. */
   m_doFinalPosition: boolean = false
   m_waitingForPath: boolean = false
+  // Of a large battle: how many cells wide the group is with which the unit goes to this goal. See takeLane in largeway.ts.
+  m_laneX: number = 0
+  m_laneY: number = 0
+  m_laneWidth: number = 0
   m_isAttackPath: boolean = false
   m_isFinalGoal: boolean = false
   m_isApproachPath: boolean = false
@@ -393,6 +397,11 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     if (version.value < 3) {
       const repulsorCountdown = ref(0)
       x.xferInt(repulsorCountdown)
+    }
+    if (Large.on) {
+      x.xferReal(refTo(this, 'm_laneX'))
+      x.xferReal(refTo(this, 'm_laneY'))
+      x.xferInt(refTo(this, 'm_laneWidth'))
     }
   }
   override loadPostProcess(): void {

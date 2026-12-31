@@ -53,6 +53,10 @@ export function largeGroupPlaces(units: readonly Object[], goal: Coord3D): { uni
     inRows(places, inRow)
     movers.forEach(({ unit }, i) => {
       const pos = places[i]?.pos ?? goal.clone()
+      const ai = unit.getAIUpdateInterface()!
+      ai.m_laneX = pos.x
+      ai.m_laneY = pos.y
+      ai.m_laneWidth = (Math.min(inRow, same.length) - 1) * width
       if (places[i]) pathfinder.updateGoal(unit, pos, G.TheTerrainLogic!.getLayerForDestination(pos))
       all.push({ unit, pos })
     })

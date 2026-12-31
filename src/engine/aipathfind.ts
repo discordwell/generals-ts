@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
   PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
   PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
-  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath } from './all.ts'
+  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largePointOnPath } from './all.ts'
 
 const fround = Math.fround
 
@@ -546,6 +546,13 @@ export class Path extends Snapshot implements MemoryPoolObject {
       return
     }
     this.m_cpopCountdown = Path_MAX_CPOP
+    if (Large.on) {
+      largePointOnPath(this, obj!, locomotorSet, pos, out)
+      this.m_cpopIn.set(pos)
+      this.m_cpopOut.set(out)
+      this.m_cpopValid = true
+      return
+    }
 
     // default pathPos to end of the path
     out.posOnPath.set(this.getLastNode()!.getPosition())
@@ -745,6 +752,18 @@ export class Path extends Snapshot implements MemoryPoolObject {
     this.m_cpopIn.set(pos)
     this.m_cpopOut.set(out)
     this.m_cpopValid = true
+  }
+  /** Not in the C++: the unit has passed its first corner. */
+  dropFirstNode(): void {
+    const first = this.m_path!
+    const next = first.getNextOptimized()!
+    while (this.m_path !== next) {
+      const node = this.m_path!
+      this.m_path = node.getNext()
+      node.destroy()
+    }
+    next.m_prev = null
+    this.m_cpopRecentStart = null
   }
   peekCachedPointOnPath(pos: Coord3D): void { pos.set(this.m_cpopOut.posOnPath) }
   /**

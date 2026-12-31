@@ -2,7 +2,7 @@
 
 import { FAR, HERE, type LargeGround, STEP_DIAGONAL, STEP_STRAIGHT, TILE, largeMap } from './largeground.ts'
 import {
-  Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, ref,
+  type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -23,6 +23,8 @@ interface GateWays {
   readonly next: Int32Array
   /** The tile between the two */
   readonly tile: Int32Array
+  /** Costs below this are final: a search ends when it has reached the tile for which it was made. */
+  readonly final: number
 }
 
 const kept = new WeakMap<LargeGround, { version: number; ways: Map<number, GateWays> }>()
@@ -72,20 +74,24 @@ export function partOf(ground: LargeGround, cell: number): number {
   return slot < 0 ? -1 : ground.gatePart[ground.tileGates[ground.tileFirst[tile]! + slot]!]!
 }
 
-/** The ways of all gates to the part of the map where this cell lies */
-function gateWays(ground: LargeGround, goal: number): GateWays {
+/** The ways of the gates to the part of the map where the goal lies, at least from those of the tile `from` */
+function gateWays(ground: LargeGround, goal: number, from: number): GateWays {
   let mine = kept.get(ground)
   if (!mine || mine.version !== ground.version) kept.set(ground, mine = { version: ground.version, ways: new Map() })
   const tile = tileOf(ground, goal)
   const place = placeOf(ground, goal)
   const slot = slotFrom(ground, tile, place)
   const key = (tile * 4 + (place >> 4 + GOAL_SHIFT) * 2 + ((place & 15) >> GOAL_SHIFT)) * 64 + slot
-  let ways = mine.ways.get(key)
-  if (ways) return ways
-  if (mine.ways.size >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
-  ways = searchGates(ground, tile, middleOf(ground, tile, place, slot))
+  const old = mine.ways.get(key)
+  if (old && isFinal(ground, old.cost, from, old.final)) return old
+  if (!old && mine.ways.size >= KEPT) mine.ways.delete(mine.ways.keys().next().value!)
+  const ways = searchGates(ground, tile, middleOf(ground, tile, place, slot), old ? -1 : from)
   mine.ways.set(key, ways)
   return ways
+}
+function isFinal(ground: LargeGround, cost: Int32Array, tile: number, final: number): boolean {
+  for (let i = ground.tileFirst[tile]!; i < ground.tileFirst[tile + 1]!; i++) if (cost[ground.tileGates[i]!]! >= final) return false
+  return true
 }
 /** For all goals of the square around `place`: the cell nearest to its middle that hangs together with them */
 function middleOf(ground: LargeGround, tile: number, place: number, slot: number): number {
@@ -108,53 +114,40 @@ function middleOf(ground: LargeGround, tile: number, place: number, slot: number
   return best
 }
 
-// A heap of gates, the cheapest first
-let heapGate = new Int32Array(1024)
-let heapCost = new Int32Array(1024)
-let heapSize = 0
-function pushGate(gate: number, cost: number): void {
-  if (heapSize === heapGate.length) {
-    const gates = new Int32Array(heapSize * 2)
-    const costs = new Int32Array(heapSize * 2)
-    gates.set(heapGate)
-    costs.set(heapCost)
-    heapGate = gates
-    heapCost = costs
-  }
-  let at = heapSize++
-  while (at > 0) {
-    const above = (at - 1) >> 1
-    if (heapCost[above]! <= cost) break
-    heapCost[at] = heapCost[above]!
-    heapGate[at] = heapGate[above]!
-    at = above
-  }
-  heapCost[at] = cost
-  heapGate[at] = gate
-}
-function dropFirst(): void {
-  const cost = heapCost[--heapSize]!
-  const gate = heapGate[heapSize]!
-  let at = 0
-  for (;;) {
-    let below = 2 * at + 1
-    if (below >= heapSize) break
-    if (below + 1 < heapSize && heapCost[below + 1]! < heapCost[below]!) ++below
-    if (heapCost[below]! >= cost) break
-    heapCost[at] = heapCost[below]!
-    heapGate[at] = heapGate[below]!
-    at = below
-  }
-  heapCost[at] = cost
-  heapGate[at] = gate
-}
+// The gates that wait, in a ring of lists for costs that are nearly the same. A gate stands in it again each time that a cheaper way from it is found.
+const GATE_SHIFT = 4
+const GATE_RING = 4096 // more than one way through a tile can cost
+const gateFirst = new Int32Array(GATE_RING).fill(-1)
+let waitingNext = new Int32Array(1 << 14)
+let waitingGate = new Int32Array(1 << 14)
+let waitingCost = new Int32Array(1 << 14)
 
-function searchGates(ground: LargeGround, goalTile: number, goalPlace: number): GateWays {
+/** The ways of all gates to a place in a tile. With `only` it ends when those of the gates of this tile are known. */
+function searchGates(ground: LargeGround, goalTile: number, goalPlace: number, only: number): GateWays {
   const { gateCount, tileFirst, tileGates, nearFirst, nearGate, nearCost, nearTile } = ground
   const cost = new Int32Array(gateCount).fill(NEVER)
   const next = new Int32Array(gateCount).fill(-1)
   const tile = new Int32Array(gateCount)
-  heapSize = 0
+  let entries = 0
+  let waiting = 0
+  const push = (gate: number, all: number): void => {
+    if (entries === waitingNext.length) {
+      const longer = (from: Int32Array): Int32Array<ArrayBuffer> => {
+        const to = new Int32Array(entries * 2)
+        to.set(from)
+        return to
+      }
+      waitingNext = longer(waitingNext)
+      waitingGate = longer(waitingGate)
+      waitingCost = longer(waitingCost)
+    }
+    const at = all >> GATE_SHIFT & GATE_RING - 1
+    waitingGate[entries] = gate
+    waitingCost[entries] = all
+    waitingNext[entries] = gateFirst[at]!
+    gateFirst[at] = entries++
+    ++waiting
+  }
   const fields = ground.fields[goalTile]!
   for (let slot = 0; slot < fields.gate.length; slot++) {
     const first = fields.cost[slot << 8 | goalPlace]!
@@ -162,24 +155,35 @@ function searchGates(ground: LargeGround, goalTile: number, goalPlace: number): 
     const gate = tileGates[tileFirst[goalTile]! + slot]!
     cost[gate] = first
     tile[gate] = goalTile
-    pushGate(gate, first)
+    push(gate, first)
   }
-  while (heapSize > 0) {
-    const gate = heapGate[0]!
-    const now = heapCost[0]!
-    dropFirst()
-    if (cost[gate] !== now) continue
-    for (let i = nearFirst[gate]!; i < nearFirst[gate + 1]!; i++) {
-      const from = nearGate[i]!
-      const all = now + nearCost[i]!
-      if (all >= cost[from]!) continue
-      cost[from] = all
-      next[from] = gate
-      tile[from] = nearTile[i]!
-      pushGate(from, all)
+  let final = NEVER
+  for (let now = 0; waiting > 0; now++) {
+    const at = now & GATE_RING - 1
+    if (gateFirst[at]! < 0) continue
+    if (only >= 0 && isFinal(ground, cost, only, now << GATE_SHIFT)) {
+      final = now << GATE_SHIFT
+      gateFirst.fill(-1)
+      break
+    }
+    for (let entry = gateFirst[at]!; entry >= 0; entry = gateFirst[at]!) {
+      gateFirst[at] = waitingNext[entry]!
+      --waiting
+      const gate = waitingGate[entry]!
+      const base = waitingCost[entry]!
+      if (cost[gate] !== base) continue
+      for (let i = nearFirst[gate]!; i < nearFirst[gate + 1]!; i++) {
+        const from = nearGate[i]!
+        const all = base + nearCost[i]!
+        if (all >= cost[from]!) continue
+        cost[from] = all
+        next[from] = gate
+        tile[from] = nearTile[i]!
+        push(from, all)
+      }
     }
   }
-  return { cost, next, tile }
+  return { cost, next, tile, final }
 }
 
 const STEP_X = [1, -1, 0, 0, 1, 1, -1, -1]
@@ -220,8 +224,8 @@ function traceGates(ground: LargeGround, start: number, goal: number): boolean {
   const goalTile = tileOf(ground, goal)
   const goalPlace = placeOf(ground, goal)
   if (slotFrom(ground, goalTile, goalPlace) < 0) return false
-  const ways = gateWays(ground, goal)
   let tile = tileOf(ground, start)
+  const ways = gateWays(ground, goal, tile)
   let place = placeOf(ground, start)
   let slot = firstGate(ground, ways, tile, place)
   if (slot < 0) return false
@@ -383,6 +387,48 @@ function lineCost(ground: LargeGround, height: number, from: number, dx: number,
     if (cost > most) return NEVER
   }
   return cost
+}
+
+/**
+ * Moves the corners outward to the lane of a unit, so that a group does not graze the same corner one behind the other. Who turns sharply comes from the inner side and passes close to the corner, who turns little passes further
+ * out, up to `width` cells, or as far as the ground is open there: so the ways of a group lie side by side and do not cross.
+ */
+function takeLane(ground: LargeGround, height: number, firstCell: number, width: number): void {
+  for (let i = 1; i < cornerX.length - 1; i++) {
+    const inX = cornerX[i]! - cornerX[i - 1]!
+    const inY = cornerY[i]! - cornerY[i - 1]!
+    const outX = cornerX[i + 1]! - cornerX[i]!
+    const outY = cornerY[i + 1]! - cornerY[i]!
+    const inLength = Math.sqrt(inX * inX + inY * inY)
+    const outLength = Math.sqrt(outX * outX + outY * outY)
+    // Twice the sine of half the turn, and the way out of it
+    const awayX = inX / inLength - outX / outLength
+    const awayY = inY / inLength - outY / outLength
+    const turn = Math.sqrt(awayX * awayX + awayY * awayY)
+    if (turn < 0.01) continue
+    const cell = firstCell + cornerX[i]! * height + cornerY[i]!
+    const most = Math.floor(Math.min(width, inLength / 2, outLength / 2))
+    let room = 0
+    for (let step = 1 << 31 - Math.clz32(most); step >= 1; step >>= 1) {
+      const to = room + step
+      if (to <= most && isClear(ground, height, cell, Math.round(awayX * to / turn), Math.round(awayY * to / turn))) room = to
+    }
+    for (let offset = Math.round(room * Math.max(0, 1 - turn / SHARP)); offset > 0; offset >>= 1) {
+      const x = cornerX[i]! + Math.round(awayX * offset / turn)
+      const y = cornerY[i]! + Math.round(awayY * offset / turn)
+      if (!isOpenBetween(ground, height, firstCell + cornerX[i - 1]! * height + cornerY[i - 1]!, x - cornerX[i - 1]!, y - cornerY[i - 1]!)) continue
+      if (!isOpenBetween(ground, height, firstCell + x * height + y, cornerX[i + 1]! - x, cornerY[i + 1]! - y)) continue
+      cornerX[i] = x
+      cornerY[i] = y
+      break
+    }
+  }
+}
+/** Twice the sine of half of a turn that keeps to the corner */
+const SHARP = 1.9
+/** No wall on the line, and none so near that the unit would touch it */
+function isClear(ground: LargeGround, height: number, cell: number, dx: number, dy: number): boolean {
+  return lineCost(ground, height, cell, dx, dy, STEP_STRAIGHT * Math.max(Math.abs(dx), Math.abs(dy)) + (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(Math.abs(dx), Math.abs(dy))) !== NEVER
 }
 
 // The corners of the way that is pulled taut: cells of one sheet
@@ -564,6 +610,8 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
   goal = largeCellOf(ground, G.TheTerrainLogic!.getLayerForDestination(to), to, isCenter, part)
   if (goal < 0 || !findTrace(ground, start, goal)) return null
 
+  const ai = obj.getAIUpdateInterface()
+  const lane = ai && ai.m_laneWidth > 0 && ai.m_laneX === to.x && ai.m_laneY === to.y ? ai.m_laneWidth : 0
   const path = Path.newInstance()
   path.appendNode(from, obj.getLayer())
   path.markOptimized()
@@ -573,6 +621,7 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
     let last = first
     while (last + 1 < traceCount && ground.map.sheetOf(trace[last + 1]!) === sheet) ++last
     pullTaut(ground, first, last)
+    if (lane > 0) takeLane(ground, sheet.height, sheet.firstCell, lane)
     const isMap = sheet.layer === PathfindLayerEnum.LAYER_GROUND
     const from = first === 0 || isMap ? 1 : 0
     const to = isMap && last + 1 < traceCount ? cornerX.length - 1 : cornerX.length
@@ -605,6 +654,129 @@ export function largeCellOf(ground: LargeGround, layer: PathfindLayerEnum, pos: 
 /** Can one go straight from this cell to another of its sheet? */
 export function isOpenBetween(ground: LargeGround, height: number, cell: number, dx: number, dy: number): boolean {
   return lineCost(ground, height, cell, dx, dy, NEVER - 1) !== NEVER
+}
+
+/** So many cells ahead a unit looks for walls. */
+const LOOK = 12
+/** So far ahead on its path a unit goes that was pushed aside. */
+const AHEAD = 4 * PATHFIND_CELL_SIZE_F
+
+const wayPoint = new Coord3D()
+
+/** The first LOOK cells of the line from a cell to a place: 0 clear, 1 beside a wall, 2 through one */
+function lookAhead(ground: LargeGround, cell: number, pos: Coord3D, isCenter: boolean, to: Coord3D): number {
+  const sheet = ground.map.sheetOf(cell)
+  const half = isCenter ? 0 : PATHFIND_CELL_SIZE_F / 2
+  let dx = Math.floor((to.x + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.x + half) / PATHFIND_CELL_SIZE_F)
+  let dy = Math.floor((to.y + half) / PATHFIND_CELL_SIZE_F) - Math.floor((pos.y + half) / PATHFIND_CELL_SIZE_F)
+  const length = Math.max(Math.abs(dx), Math.abs(dy))
+  if (length > LOOK) {
+    dx = Math.round(dx * LOOK / length)
+    dy = Math.round(dy * LOOK / length)
+  }
+  const x = ((cell - sheet.firstCell) / sheet.height) | 0
+  const y = cell - sheet.firstCell - x * sheet.height
+  if (x + dx < 0 || y + dy < 0 || x + dx >= sheet.width || y + dy >= sheet.height) return 2
+  if (isClear(ground, sheet.height, cell, dx, dy)) return 0
+  return isOpenBetween(ground, sheet.height, cell, dx, dy) ? 1 : 2
+}
+
+/**
+ * Path::computePointOnPath for a large battle: where the unit should head for now, and how far it still has to go. The way lies free from corner to corner, so there is little to look at.
+ * Corners that lie behind the unit are taken from the path: it never turns back to one, and the path that is saved says by itself how far the unit has come.
+ */
+export function largePointOnPath(path: Path, obj: Object, locomotorSet: LocomotorSet, pos: Coord3D, out: ClosestPointOnPathInfo): void {
+  let node = path.m_path!
+  let next = node.getNextOptimized()
+  for (; next; node = path.m_path!, next = node.getNextOptimized()) {
+    const after = next.getNextOptimized()
+    if (!after) break
+    const length = node.m_nextOptiDist2D
+    const { x: dirX, y: dirY } = node.m_nextOptiDirNorm2D
+    const left = length - ((pos.x - node.m_pos.x) * dirX + (pos.y - node.m_pos.y) * dirY)
+    if (left > PATHFIND_CELL_SIZE_F / 2) break
+    path.dropFirstNode()
+  }
+  out.layer = next && next.getLayer() > PathfindLayerEnum.LAYER_GROUND ? next.getLayer() : node.getLayer()
+  if (!next) {
+    out.posOnPath.set(node.getPosition())
+    out.distAlongPath = 0
+    return
+  }
+  const goal = next.getPosition()
+  let dx = goal.x - pos.x
+  let dy = goal.y - pos.y
+  let left = Math.sqrt(dx * dx + dy * dy)
+  for (let from = next, to = from.getNextOptimized(); to; from = to, to = from.getNextOptimized()) left += from.m_nextOptiDist2D
+  out.distAlongPath = fround(left)
+  out.posOnPath.set(goal)
+
+  const pathfinder = G.TheAI!.pathfinder()!
+  const ground = largeGroundOf(pathfinder, obj, locomotorSet)
+  const isCenter = outCenter.value
+  const cell = cellAt(ground, obj.getLayer(), pos, isCenter)
+  if (!ground.cells[cell]) return
+  const straight = lookAhead(ground, cell, pos, isCenter, goal)
+  if (straight === 0) return
+  // It was pushed aside, or the way itself is narrow: back to the path, some steps ahead.
+  const { x: dirX, y: dirY } = node.m_nextOptiDirNorm2D
+  const along = Math.max(0, (pos.x - node.m_pos.x) * dirX + (pos.y - node.m_pos.y) * dirY)
+  let best = straight
+  for (let ahead = AHEAD; ahead >= 0; ahead -= AHEAD / 2) {
+    const at = Math.min(along + ahead, node.m_nextOptiDist2D)
+    wayPoint.x = fround(node.m_pos.x + dirX * at)
+    wayPoint.y = fround(node.m_pos.y + dirY * at)
+    wayPoint.z = goal.z
+    dx = wayPoint.x - pos.x
+    dy = wayPoint.y - pos.y
+    if (dx * dx + dy * dy < 1) break
+    const here = lookAhead(ground, cell, pos, isCenter, wayPoint)
+    if (here >= best) continue
+    best = here
+    out.posOnPath.set(wayPoint)
+    if (here === 0) break
+  }
+  if (best === 2 && largeDirection(obj, pos, wayPoint)) out.posOnPath.set(wayPoint)
+}
+
+/** The way to a unit's goal from any place, by the ground alone: a place two cells further on that way. False if there is none. */
+export function largeDirection(obj: Object, pos: Coord3D, out: Coord3D): boolean {
+  const ai = obj.getAIUpdateInterface()
+  const end = ai?.getPath()?.getLastNode()
+  if (!end) return false
+  const pathfinder = G.TheAI!.pathfinder()!
+  const ground = largeGroundOf(pathfinder, obj, ai!.getLocomotorSet())
+  const isCenter = outCenter.value
+  let cell = cellAt(ground, obj.getLayer(), pos, isCenter)
+  const goal = cellAt(ground, end.getLayer(), end.getPosition(), isCenter)
+  if (!ground.cells[cell]) {
+    cell = nearestOpen(ground, cell, partOf(ground, goal), 16)
+    if (cell < 0) return false
+    placeOfCell(ground, cell, isCenter, out)
+    return true
+  }
+  if (!ground.cells[goal]) return false
+  if (tileOf(ground, cell) === tileOf(ground, goal)) {
+    if (!findTrace(ground, cell, goal)) return false
+    placeOfCell(ground, trace[Math.min(2, traceCount - 1)]!, isCenter, out)
+    return true
+  }
+  const tile = tileOf(ground, cell)
+  const slot = firstGate(ground, gateWays(ground, goal, tile), tile, placeOf(ground, cell))
+  if (slot < 0) return false
+  const { step, gate } = ground.fields[tile]!
+  let place = placeOf(ground, cell)
+  for (let i = 0; i < 2 && step[slot << 8 | place]! < HERE; i++) place += (STEP_X[step[slot << 8 | place]!]! << 4) + STEP_Y[step[slot << 8 | place]!]!
+  if (place === gate[slot] && place === placeOf(ground, cell)) {
+    // It stands in the gate: to the other side
+    const id = ground.tileGates[ground.tileFirst[tile]! + slot]!
+    const side = ground.gateTile[id << 1] === tile ? 1 : 0
+    const other = ground.gateTile[id << 1 | side]!
+    placeOfCell(ground, ground.cellOf(other, ground.fields[other]!.gate[ground.gateSlot[id << 1 | side]!]!), isCenter, out)
+    return true
+  }
+  placeOfCell(ground, ground.cellOf(tile, place), isCenter, out)
+  return true
 }
 
 /** Who waits for a way. It grows, and forgets nobody. */
