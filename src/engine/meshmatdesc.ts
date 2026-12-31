@@ -97,14 +97,6 @@ export class MeshMatDescClass {
     }
     return this
   }
-  destroy(): void {
-    for (let pass = 0; pass < MeshMatDescClass_MAX_PASSES; pass++) {
-      for (let stage = 0; stage < MeshMatDescClass_MAX_TEX_STAGES; stage++) {
-        this.Set_Single_Texture(null, pass, stage)
-        this.Install_Texture_Array(null, pass, stage)
-      }
-    }
-  }
 
   /** What the file says of the materials. The numbers in it count the three lists. */
   Load(

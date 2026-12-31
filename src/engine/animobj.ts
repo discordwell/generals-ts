@@ -21,7 +21,6 @@
 // The game gives AnimatedSoundMgrClass no SoundLibraryBridgeClass, so an animation never triggers a sound. What serves only that is left out, with the frame before the last one (PrevFrame).
 // The C++ keeps the state of the three modes in a union. Each mode sets all of its fields when it begins, so three objects do the same.
 
-import { untranslated } from './all.ts'
 import {
   CompositeRenderObjClass, HRawAnimClass, HTreeClass, RenderObjClass_AnimMode, WW3D, WW3DAssetManager,
   type HAnimClass, type HAnimComboClass, type Matrix3D, type Ref, type RenderInfoClass, type SpecialRenderInfoClass, type Vector3,
@@ -334,7 +333,4 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
 
   protected Is_Hierarchy_Valid(): boolean { return this.IsTreeValid }
   protected Set_Hierarchy_Valid(onoff: boolean): void { this.IsTreeValid = onoff }
-
-  // Not translated yet.
-  set_Animatable3DObjClass(arg0: Animatable3DObjClass): Animatable3DObjClass { return untranslated('Animatable3DObjClass::operator=(const Animatable3DObjClass &)') }
 }

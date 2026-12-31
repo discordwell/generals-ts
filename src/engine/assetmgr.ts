@@ -20,13 +20,12 @@
 //
 // References are counted for textures only. What the game calls nowhere is left out: Font3D, the metal maps with Load_Procedural_Textures, and the lists of textures for the log.
 
-import { untranslated } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 import { ChunkLoadClass, MemoryFile } from '../formats/chunkio.ts'
 import { Load_3D_Assets } from '../formats/w3d.ts'
 import {
   FileFactoryFile, FontCharsClass, HAnimManagerClass, HTreeManagerClass, MIP_LEVELS_1, MIP_LEVELS_ALL, MeshClass, NullPrototypeClass, PrimitivePrototypeClass,
-  TEX_REGULAR, TextureClass, W3DExclusionListClass, _AggregateLoader, _BoxLoader, _CollectionLoader, _DistLODLoader,
+  TEX_REGULAR, TextureClass, TheDX8MeshRenderer, W3DExclusionListClass, _AggregateLoader, _BoxLoader, _CollectionLoader, _DistLODLoader,
   _HLodLoader, _HModelLoader, _MeshLoader, _NullLoader, toLower,
   type FileClass, type HAnimClass, type HTreeClass, type PrototypeClass, type PrototypeLoaderClass, type RenderObjClass,
 } from './all.ts'
@@ -41,9 +40,6 @@ export abstract class AssetIterator {
   Next(): void { this.Index++ }
   abstract Is_Done(): boolean
   abstract Current_Item_Name(): string | null
-
-  // Not translated yet.
-  destroy(): void { return untranslated('AssetIterator::~AssetIterator') }
 }
 export abstract class RenderObjIterator extends AssetIterator {
   abstract Current_Item_Class_ID(): number
@@ -118,6 +114,7 @@ export class WW3DAssetManager {
 
   /** Get rid of all of the currently loaded assets */
   Free_Assets(): void {
+    TheDX8MeshRenderer.Invalidate()
     // delete all of the prototypes, the last first
     for (let proto = this.Prototypes.pop(); proto; proto = this.Prototypes.pop()) proto.DeleteSelf()
     this.PrototypeHashTable.clear()
@@ -130,6 +127,8 @@ export class WW3DAssetManager {
   Release_Unused_Assets(): void { this.Release_Unused_Textures() }
   /** Release assets not in the given exclusion list. */
   Free_Assets_With_Exclusion_List(exclusion_names: readonly string[]): void {
+    // Reset the dx8 mesh renderer
+    TheDX8MeshRenderer.Invalidate()
     const exclusion_list = new W3DExclusionListClass(exclusion_names)
     // iterate the array of prototypes saving each one that should be excluded from deletion
     const exclude_array: PrototypeClass[] = []
@@ -333,18 +332,4 @@ export class WW3DAssetManager {
   Set_WW3D_Load_On_Demand(on_off: boolean): void { this.WW3D_Load_On_Demand = on_off }
   Get_Activate_Fog_On_Load(): boolean { return this.Activate_Fog_On_Load }
   Set_Activate_Fog_On_Load(on_off: boolean): void { this.Activate_Fog_On_Load = on_off }
-
-  // Not translated yet.
-  TextureCache: unknown = null
-  Font3DDatas: unknown = null
-  static Log_Texture_Statistics(): void { return untranslated('WW3DAssetManager::Log_Texture_Statistics') }
-  Get_Font3DInstance(name: string | null): unknown { return untranslated('WW3DAssetManager::Get_Font3DInstance') }
-  Log_All_Textures(): void { return untranslated('WW3DAssetManager::Log_All_Textures') }
-  Create_Font3DData_Iterator(): AssetIterator | null { return untranslated('WW3DAssetManager::Create_Font3DData_Iterator') }
-  Add_Font3DData(font: unknown): void { return untranslated('WW3DAssetManager::Add_Font3DData') }
-  Remove_Font3DData(font: unknown): void { return untranslated('WW3DAssetManager::Remove_Font3DData') }
-  Get_Font3DData(name: string | null): unknown { return untranslated('WW3DAssetManager::Get_Font3DData') }
-  Release_All_Font3DDatas(): void { return untranslated('WW3DAssetManager::Release_All_Font3DDatas') }
-  Release_Unused_Font3DDatas(): void { return untranslated('WW3DAssetManager::Release_Unused_Font3DDatas') }
-  Free(): void { return untranslated('WW3DAssetManager::Free') }
 }

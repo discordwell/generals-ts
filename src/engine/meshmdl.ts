@@ -21,7 +21,7 @@
 // Not here, because the game never asks for it: the other set of materials, sort levels, overbright and fog that are worked out while loading, shadows by software, and GapFillerClass with
 // all of N-patches, which no graphics card behind a web page can do.
 //
-// References to a model are not counted. A model that the asset manager throws away releases its textures and leaves the renderer; if an object still draws it, it registers again.
+// References to a model are not counted. When the asset manager throws models away it empties the renderer too, and a model that somebody still draws registers again.
 
 import type { W3dMesh } from '../formats/w3d.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
@@ -50,10 +50,6 @@ export class MeshModelClass extends MeshGeometryClass {
     }
   }
   clone(): MeshModelClass { return new MeshModelClass(this) }
-  destroy(): void {
-    TheDX8MeshRenderer.Unregister_Mesh_Type(this)
-    this.DefMatDesc.destroy()
-  }
 
   private install_materials(data: W3dMesh, textures: readonly (TextureClass | null)[]): void {
     const shaders = data.Shaders.map(shader => W3dUtilityClass.Convert_Shader(shader, new ShaderClass()))
