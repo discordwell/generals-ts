@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PartitionFilterAcceptByKindOf, Path_MAX_CPOP, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PATHFIND_CLOSE_ENOUGH, PATHFIND_QUEUE_LEN, PathfindCell_CellFlags,
   PathfindCell_CellType, Pathfinder_NO_ATTACK, PathfindLayerEnum, PathfindZoneManager_INITIAL_ZONES, PathfindZoneManager_UNINITIALIZED_ZONE, PathfindZoneManager_ZONE_BLOCK_SIZE,
   PlayerType, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, ref, type Ref, refTo, Region2D, Region3D, Relationship, Sin, Snapshot, sqr, Sqrt, toInt, Weapon, WWMath, Xfer,
-  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largeMap, largePointOnPath, prepareGrounds, Work, Pro, lookForOtherWays } from './all.ts'
+  XferMode, XferType, RTS, realRef, Large, type LargeMap, LargeQueue, type LargeSheet, isLargeWay, largeFindPath, largeMap, largePointOnPath, prepareGrounds, Work, Pro, lookForOtherWays, isUnfinished } from './all.ts'
 
 const fround = Math.fround
 
@@ -7556,6 +7556,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       if (to.isObstaclePresent(getSlaverID(d.obj!))) return 0
 
       if (to.isObstacleTransparent()) return 0
+      if (Pro.repairs && isUnfinished(G.TheGameLogic!.findObjectByID(to.getObstacleID()))) return 0 // as in WeaponTemplate.shouldProjectileCollideWith
       //Kris: Added the check for victimCell because in China01 -- after the intro, NW of your
       //base is a cream colored building that lies in a negative coord. When you order units to
       //force attack it, it crashes.

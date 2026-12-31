@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
   AIDockProcessDockState, AIEnterState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, BuildAssistant, BuildAssistant_LocalLegalToBuildOptions, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, leaveWalls, LegalBuildCode, lookForOtherWays, Object as GameObject,
-  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus,
+  ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus, AIGuardMachine, DemoTrapUpdate, KindOfType, PathfindCell_CellType, Pathfinder, PartitionFilterRejectByObjectStatus, Relationship, WeaponTemplate, GuardMode, type PartitionFilter,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
@@ -324,7 +324,7 @@ test('when a building is put into the way of somebody he looks for another way',
   const through = wayOf([100, 480], [900, 520])
   const units = [unit('through', through), unit('beside', wayOf([100, 700], [900, 700])), unit('stands', null), unit('goes into it', through, 9), unit('flies', through, 0, false), unit('turns before it', wayOf([100, 500], [300, 500], [300, 900]))]
   units.forEach((one, i) => void Object.assign(one, { getNextObject: () => units[i + 1] ?? null }))
-  Object.assign(G.TheGameLogic!, { getFirstObject: () => units[0] })
+  Object.assign(G.TheGameLogic!, { getFirstObject: () => units[0], getFrame: () => 100 })
   lookForOtherWays(site)
   assert.deepEqual(asked, ['through'])
 })
@@ -357,4 +357,69 @@ test('who stands below a building that has just been begun does not build in pla
   }
   const { LBC_NO_CLEAR_PATH, LBC_OK } = LegalBuildCode
   assert.deepEqual(both(() => [answerFor(5), answerFor(PathfindZoneManager_UNINITIALIZED_ZONE)]), [[LBC_OK, LBC_OK], [LBC_OK, LBC_NO_CLEAR_PATH]])
+})
+
+/** Something that is being built or is finished */
+const site = (isBegun: boolean, more: object = {}): GameObject => quiet({ testStatus: (status: number) => status === UNFINISHED && isBegun, getID: () => 9, isKindOf: (kind: KindOfType) => kind === KindOfType.KINDOF_STRUCTURE, getTemplate: () => ({ getFenceWidth: () => 0 }), ...more })
+
+test('shots and looks go through a building that has only been begun, and one at which somebody shoots is hit', () => {
+  const weapon: WeaponTemplate = Object.create(WeaponTemplate.prototype)
+  Object.assign(weapon, { getDamageType: () => -1, getProjectileCollideMask: () => ~0 })
+  const shell = quiet<GameObject>({ getRelationship: () => Relationship.ENEMIES })
+  const stops = (isBegun: boolean, victim = 5): boolean => weapon.shouldProjectileCollideWith(null, shell, site(isBegun), victim)
+  assert.deepEqual(both(() => [stops(true), stops(false), stops(true, 9)]), [[true, true, true], [false, true, true]])
+
+  const wall = { getType: () => PathfindCell_CellType.CELL_OBSTACLE, isObstaclePresent: () => false, isObstacleTransparent: () => false, getObstacleID: () => 9 }
+  const hides = (isBegun: boolean): number => {
+    G.TheGameLogic = quiet({ findObjectByID: () => site(isBegun) })
+    return Pathfinder.attackBlockedByObstacleCallback(null!, null, wall as never, 0, 0, { skipCount: 0, obj: quiet<GameObject>({ getBehaviorModules: () => [] }), victim: null, victimCell: null } as never)
+  }
+  assert.deepEqual(both(() => [hides(true), hides(false)]), [[1, 1], [0, 1]])
+})
+
+test('nobody builds a crate away that gives something to anybody, and scrap is cleared away', () => {
+  const crate = (isScrap: boolean): GameObject => quiet({ isKindOf: (kind: KindOfType) => kind === KindOfType.KINDOF_CRATE || kind === KindOfType.KINDOF_CLEARED_BY_BUILD, getBehaviorModules: () => [{ getCollide: () => ({ isSalvageCrateCollide: () => isScrap }) }] })
+  const assistant: BuildAssistant = Object.create(BuildAssistant.prototype)
+  const answers = (isScrap: boolean) => {
+    let left: GameObject | null = crate(isScrap)
+    G.ThePartitionManager = quiet({ iteratePotentialCollisions: () => ({ first: () => left, next: () => (left = null) }), iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType: () => ({ first: () => null }) })
+    const shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 40, 50)
+    return [assistant.isRemovableForConstruction(crate(isScrap)), assistant.isLocationClearOfObjects(new Coord3D(), quiet({ getTemplateGeometryInfo: () => shape, getFactoryExitWidth: () => 0, getFactoryExtraBibWidth: () => 0 }), 0, null, 0, null) === LegalBuildCode.LBC_OK]
+  }
+  assert.deepEqual(both(() => [answers(false), answers(true)]), [[[true, true], [true, true]], [[false, false], [true, true]]])
+})
+
+test('a building that is begun beside a demo trap does not set it off, and a soldier does', () => {
+  let near: GameObject[] = []
+  G.ThePartitionManager = quiet({ iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType: () => { let i = 0; return { first: () => near[0] ?? null, next: () => near[++i] ?? null, destroy() {} } }, getDistanceSquared: () => 1 })
+  const goesOff = (...who: GameObject[]): boolean => {
+    near = who
+    let isOff = false
+    const trap: DemoTrapUpdate = Object.create(DemoTrapUpdate.prototype)
+    Object.assign(trap, {
+      m_detonated: false, m_nextScanFrames: 0, detonate: () => void (isOff = true), getDemoTrapUpdateModuleData: () => ({ m_detonationWeaponSlot: 1, m_manualModeWeaponSlot: 2, m_scanFrames: 0, m_triggerDetonationRange: 40, m_friendlyDetonation: false }),
+      getObject: () => quiet({ getRelationship: () => Relationship.ENEMIES, getCurrentWeapon: () => ({ getWeaponSlot: () => 0 }) }),
+    })
+    trap.update()
+    return isOff
+  }
+  assert.deepEqual(both(() => [goesOff(site(true)), goesOff(site(false)), goesOff(site(true), quiet())]), [[true, true, true], [false, true, true]])
+})
+
+test('guards shoot at a building that is begun last of all, and aircraft not at all', () => {
+  const begun = site(true, { getID: () => 1 }), soldier = quiet<GameObject>({ getID: () => 2 })
+  const aimsAt = (isPlane: boolean, ...near: GameObject[]): number => {
+    const isLeft = (filter: PartitionFilter, thing: GameObject): boolean => !(filter instanceof PartitionFilterRejectByObjectStatus) || !thing.testStatus(UNFINISHED)
+    G.ThePartitionManager = quiet({ getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D: (_: Coord3D, __: number, ___: number, filters: PartitionFilter[]) => near.find(thing => filters.every(filter => isLeft(filter, thing))) ?? null })
+    G.TheAI = quiet({ getAdjustedVisionRangeForObject: () => 100, getAiData: () => quiet() })
+    let aim = 0
+    const guard: AIGuardMachine = Object.create(AIGuardMachine.prototype)
+    Object.assign(guard, {
+      getOwner: () => quiet({ isAbleToAttack: () => true, isKindOf: (kind: KindOfType) => isPlane && kind === KindOfType.KINDOF_AIRCRAFT, getTeam: () => ({ getPrototype: () => ({ getTemplateInfo: () => ({ m_attackCommonTarget: false }) }) }), getTemplate: () => ({ isEnterGuard: () => false }), getPosition: () => new Coord3D() }),
+      findTargetToGuardByID: () => null, getPositionToGuard: () => new Coord3D(), getAreaToGuard: () => null, getGuardMode: () => GuardMode.GUARDMODE_NORMAL, setNemesisID: (id: number) => void (aim = id),
+    })
+    guard.lookForInnerTarget()
+    return aim
+  }
+  assert.deepEqual(both(() => [aimsAt(false, begun, soldier), aimsAt(false, begun), aimsAt(true, begun)]), [[1, 1, 1], [2, 1, 0]])
 })

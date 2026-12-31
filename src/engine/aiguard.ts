@@ -24,7 +24,7 @@ import {
   Coord3D, DistanceCalculationType, ExitConditions_ExitConditionsEnum, G, GameLogicRandomValue, GuardMode, type Object, ObjectID, PATHFIND_CELL_SIZE_F, type PartitionFilter,
   PartitionFilterIsFlying, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterPossibleToEnter, PartitionFilterPossibleToHijack,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type PolygonTrigger, Relationship, STATE_SLEEP, State,
-  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, ref, refTo, sqr, RTS,
+  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, ref, refTo, sqr, RTS, Pro, PartitionFilterRejectByObjectStatus, MAKE_OBJECT_STATUS_MASK, ObjectStatusTypes, OBJECT_STATUS_MASK_NONE, KindOfType,
 } from './all.ts'
 
 const fround = Math.fround
@@ -202,8 +202,11 @@ export class AIGuardMachine extends StateMachine {
       filters.push(new PartitionFilterIsFlying())
     }
 
-    const target = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(
-      pos, visionRange, DistanceCalculationType.FROM_CENTER_2D, filters)
+    const find = (...more: PartitionFilter[]): Object | null => G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(
+      pos, visionRange, DistanceCalculationType.FROM_CENTER_2D, [...filters, ...more])
+    // Repaired: a building that is begun draws the fire of all who guard the place, and what an aircraft carries is gone with it. Now it comes last, and for aircraft not at all.
+    let target = Pro.repairs ? find(new PartitionFilterRejectByObjectStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION), OBJECT_STATUS_MASK_NONE)) : null
+    if (!target && !(Pro.repairs && owner.isKindOf(KindOfType.KINDOF_AIRCRAFT))) target = find()
     if (target) {
       this.setNemesisID(target.getID())
       return true // Transitions to AIGuardInnerState.

@@ -460,6 +460,71 @@ const scenes: Record<string, () => Result> = {
     run(400)
     return { fault: before && during, right: before && !isHidden(), says: during ? 'a detector does not find him' : 'a detector finds him' }
   },
+  shield() {
+    const kind = barracks(), hits = (isShielded: boolean): number => {
+      const shooter = put(me, tank(), -140, 0), house = put(enemy, factory(), 90, 0), health = house.getBodyModule()!.getHealth()
+      let site: Thing | null = null
+      if (isShielded) {
+        put(enemy, kind, 300, 300)
+        const worker = put(enemy, buildings.get(kind)!, -45, -120)
+        run(5)
+        orderToBuild(worker, kind, -45, 0)
+        run(3)
+        site = unfinished()[0] ?? null
+        G.TheGameLogic!.destroyObject(worker)
+      }
+      run(5)
+      order(T.MSG_DO_ATTACK_OBJECT, shooter, id(house))
+      const went = !run(120, () => near(shooter, -140, 0) > 40)
+      const lost = health - house.getBodyModule()!.getHealth()
+      for (const o of [shooter, house, site]) if (o && isThere(o)) G.TheGameLogic!.destroyObject(o)
+      run(5)
+      return went ? lost : 0
+    }
+    const free = hits(false), shielded = hits(true)
+    return { fault: shielded < free, right: free > 0, says: `${free.toFixed(0)} damage without a building begun before it, ${shielded.toFixed(0)} with one` }
+  },
+  crateGone() {
+    const scrap = first(templates(), t => partOf(t, 'SalvageCrateCollide') !== null), money = first(templates(), t => partOf(t, 'MoneyCrateCollide') !== null), kind = prepare(barracks())
+    const survives = (t: ThingTemplate, a: number): boolean => {
+      const crate = put(null, t, a, 0), worker = put(me, buildings.get(kind)!, a, -120)
+      run(5)
+      orderToBuild(worker, kind, a, 0)
+      run(3)
+      return isThere(crate)
+    }
+    const prize = survives(money, 0), waste = survives(scrap, 250)
+    return { fault: !prize, right: !waste && unfinished().length > 0, says: prize ? 'the money stays, and scrap is cleared away' : 'the money is gone' }
+  },
+  trap() {
+    const trap = put(me, building(t => partOf(t, 'DemoTrapUpdate') !== null), 0, 0), kind = building(t => partOf(t, 'TunnelContain') !== null)
+    for (let i = 0; i < kind.getPrereqCount(); i++) put(enemy, kind.getNthPrereq(i).m_prereqUnits[0]!.unit!, 300, 300)
+    const worker = put(enemy, buildings.get(kind)!, 38, -120)
+    run(60)
+    orderToBuild(worker, kind, 38, 0)
+    run(3)
+    G.TheGameLogic!.destroyObject(worker)
+    run(100)
+    const early = !isThere(trap), isBegun = unfinished().length > 0 || early
+    put(enemy, infantry(), -20, 20)
+    return { fault: early, right: isBegun && (early || run(100, () => !isThere(trap))), says: early ? 'a building that is begun sets it off' : 'a soldier sets it off, and no building' }
+  },
+  guards() {
+    const plane = put(me, unit(t => kindOf(t, K.KINDOF_AIRCRAFT, K.KINDOF_CAN_ATTACK) && !kindOf(t, K.KINDOF_TRANSPORT) && partOf(t, 'JetAIUpdate') !== null && !kindOf(t, K.KINDOF_NO_GARRISON)), -60, -60), kind = barracks()
+    put(enemy, kind, 330, 330)
+    const worker = put(enemy, buildings.get(kind)!, 40, -120)
+    run(10)
+    order(T.MSG_DO_GUARD_POSITION, plane, at(spot(-60, -60)), int(0))
+    orderToBuild(worker, kind, 40, 0)
+    run(3)
+    const site = unfinished()[0] ?? null
+    G.TheGameLogic!.destroyObject(worker)
+    const aims = (target: Thing | null): boolean => run(300, () => target !== null && plane.getAI()!.getCurrentVictim() === target), early = aims(site)
+    if (site && isThere(site)) G.TheGameLogic!.destroyObject(site)
+    const soldier = put(enemy, tank(), 60, -100)
+    soldier.setDisabled(D.DISABLED_PARALYZED)
+    return { fault: early, right: early || aims(soldier), says: early ? 'it shoots at the building that is begun' : 'it shoots at what can do harm' }
+  },
   plan() {
     const house = put(me, building(t => partOf(t, 'BattlePlanUpdate') !== null), 0, 0), mine = put(me, tank(), 200, 0), other = put(enemy, tank(), 900, 600), bonus = Bonus.WEAPONBONUSCONDITION_BATTLEPLAN_SEARCHANDDESTROY
     run(5)

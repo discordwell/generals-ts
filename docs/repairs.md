@@ -6,6 +6,9 @@ A game says the number of its repairs at its head: `F1` behind the slots in the 
 and for the comparison with the original, which needs the faults. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, once this list
 is in use makes it one higher and asks for `Pro.repairs >= 2` there, so that recordings go on as they were.
 
+TheSuperHackers have repaired some of these in the C++, under the same licence. After theirs are: supplies before their time, powers of unfinished buildings, leaving what one is not in, power that is lost for ever, one crate for several, into a helicopter in the air, and a plan that
+stays. The others are ours, or differ from theirs, as with half a pair and with the bonus that comes and goes.
+
 Each repair asks `Pro.repairs` in the logic, at the place where the fault begins, and never on the screen. So an order that somebody has made himself does nothing either, and all machines come to the same state.
 `src/engine/knownfaults.ts` has what several places need, and `test/knownfaults.test.ts` a test for each. `node judge/faults.ts <folder of Zero Hour>` plays each fault in a small game, with the repairs and without, and beside it what has to go on working. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`.
 
@@ -77,7 +80,7 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 ## A way that was there before the building
 
 - **Why:** a way is found once. Whoever is under way when a building is begun on it walks through the building.
-- **The repair:** when `classifyObjectFootprint` has put in a structure, every unit that has a way, moves on the ground and does not ignore this structure looks for its way again, if a piece of it (between the nodes of `getNextOptimized`) comes nearer to the structure's middle than
+- **The repair:** when `classifyObjectFootprint` has put in a structure, in any frame but the first (0), every unit that has a way, moves on the ground and does not ignore this structure looks for its way again, if a piece of it (between the nodes of `getNextOptimized`) comes nearer to the structure's middle than
   the radius of its bounding circle and 10. It asks for the same way again (`m_waitingForPath`, `queueForPath`) and goes on by the old one until then. Whoever already waits for a way, needs no search, or only makes room for another unit, is left out.
 
 ## Power for nothing, and power lost for ever
@@ -136,6 +139,19 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 
 - **What happens:** when a strategy centre with a plan is captured its old owner keeps the plan, with a fifth more range for example, for the rest of the game. When the new owner loses the building he is one plan short: the next one that he chooses does nothing.
 - **The repair:** `BattlePlanUpdate::onCapture` calls `changeBattlePlan` with -1 for the old owner and with 1 for the new one, if a plan is in force. The old owner's call gets a copy of the bonuses, since it turns them round.
+
+## What a building that has only been begun does to others
+
+To begin a building costs nothing, since whoever cancels it has all of the money back. Players use it for what no building is there for.
+
+- **A shield against shots.** Projectiles burst at it, and whoever looks for a place to shoot from goes around it. **The repair:** `WeaponTemplate::shouldProjectileCollideWith` is false for an unfinished building that is not the victim itself, and `attackBlockedByObstacleCallback`
+  goes on at a cell whose obstacle is unfinished.
+- **Crates taken away.** Whatever lies where a building is begun is gone. **The repair:** a crate (`KINDOF_CRATE`) without a `SalvageCrateCollide` is not removable, and `isLocationClearOfObjects` says `LBC_OBJECTS_IN_THE_WAY` when the building would stand on it. Scrap is cleared away as before.
+- **Demo traps set off.** **The repair:** `DemoTrapUpdate::update` passes over unfinished objects, those of enemies and of friends.
+- **The fire of guards.** Whoever guards a place shoots at the nearest enemy, also at a building of which nothing stands, and an aircraft has nothing left then. **The repair:** `AIGuardMachine::lookForInnerTarget` looks first among everything that is not unfinished. Only when there is nothing it looks as before,
+  and an aircraft does not even then.
+
+What is fair stays: a building may be begun to clear away scrap and ruins, to level the ground, to mislead a scout, and to shut others in.
 
 ## The place beside a building
 

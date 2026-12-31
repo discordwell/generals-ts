@@ -7,6 +7,12 @@ import {
 
 const fround = Math.fround
 
+/** A building that somebody is still putting up */
+export const isUnfinished = (object: Object | null): boolean => object !== null && object.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)
+
+/** A crate that gives something to anybody. What the vehicles of one side leave for another is scrap, and to clear that away is fair. */
+export const isPrize = (object: Object): boolean => object.isKindOf(KindOfType.KINDOF_CRATE) && !object.getBehaviorModules().some(module => module.getCollide()?.isSalvageCrateCollide())
+
 /** Does its weapon belong to a special power, which fires it when its time has come? */
 export function isArmedByPower(object: Object): boolean {
   return object.isKindOf(KindOfType.KINDOF_STRUCTURE) && object.getBehaviorModules().some(module => module instanceof OCLSpecialPower && module.findOCL()?.m_nuggets.some(nugget => nugget instanceof AttackNugget))
@@ -83,6 +89,7 @@ function leadsThrough(path: Path, place: Coord3D, radius: number): boolean {
 
 /** A building stands now where others have their way. */
 export function lookForOtherWays(building: Object): void {
+  if (G.TheGameLogic!.getFrame() === 0) return // The map is still being filled.
   const radius = building.getGeometryInfo().getBoundingCircleRadius() + PATHFIND_CELL_SIZE_F
   for (let unit = G.TheGameLogic!.getFirstObject(); unit; unit = unit.getNextObject()) {
     const ai = unit.getAI(), path = ai?.getPath()

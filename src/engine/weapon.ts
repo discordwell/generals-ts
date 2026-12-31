@@ -29,7 +29,7 @@ import {
   Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, sqr, Sqrt, StaticNameKey, stricmp, SubsystemInterface, sum3, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames,
   TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames, TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, toInt, Vector3,
   VeterancyLevel, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonus_Field, WeaponBonusConditionType, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType,
-  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType, RTS, Pro,
+  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType, RTS, Pro, isUnfinished,
 } from './all.ts'
 
 const fround = Math.fround
@@ -673,6 +673,9 @@ export class WeaponTemplate {
 
     // if it's our intended victim, we want to collide with it, regardless of any other considerations.
     if (intendedVictimID === thingWeCollidedWith.getID()) return true
+
+    // Repaired: whoever begins a building puts up a shield against shots at everything behind it, and cancels it for the whole price.
+    if (Pro.repairs && isUnfinished(thingWeCollidedWith)) return false
 
     if (projectileLauncher !== null) {
       if (projectileLauncher === thingWeCollidedWith) return false

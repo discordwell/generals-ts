@@ -23,7 +23,7 @@ import {
   GeometryType, GUICommandType, KindOfType, KINDOFMASK_NONE, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, Matrix3D,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusMaskType, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PATHFIND_CELL_SIZE,
   PATHFIND_CELL_SIZE_F, PathfindCell_CellType, PathfindLayerEnum, PI, Player, PLAYERMASK_ALL, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, ref, refTo, Region3D, Relationship,
-  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS, Pro, wayOutOfSite, isGroundUnknown, isForbidden,
+  SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS, Pro, wayOutOfSite, isGroundUnknown, isForbidden, isPrize,
 } from './all.ts'
 
 const fround = Math.fround
@@ -409,6 +409,9 @@ export class BuildAssistant extends SubsystemInterface {
 
       // ignore any kind of class of objects that we will "remove" for building
       if (this.isRemovableForConstruction(them) === true) continue
+
+      // Repaired: a building that is begun and cancelled takes a crate away from whoever is on his way to it.
+      if (Pro.repairs && isPrize(them)) return LBC_OBJECTS_IN_THE_WAY
 
       // ignore land mines, cluster mines and demo traps, since you can build on them
       // doing so will damage them during construction, by the way
@@ -825,6 +828,8 @@ export class BuildAssistant extends SubsystemInterface {
    */
   isRemovableForConstruction(obj: Object | null): boolean {
     if (obj === null) return false
+
+    if (Pro.repairs && isPrize(obj)) return false
 
     if (obj.isKindOf(KindOfType.KINDOF_INERT)) return false
 
