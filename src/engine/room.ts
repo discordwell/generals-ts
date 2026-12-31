@@ -303,7 +303,8 @@ export class LANRoom {
 
   /** Whether everybody finds the room in the list, by the host. */
   RequestListing(isListed: boolean): void { this.tellFact(GAME, LISTED, isListed ? titleOfGame() : '') }
-  isListed(): boolean { return (this.m_room!.values.get(LISTED) ?? '') !== '' }
+  /** The page asks already when the room has just answered, before the next round has looked at it. */
+  isListed(): boolean { return (this.m_room?.values.get(LISTED) ?? '') !== '' }
 
   /** Whether a host has chosen a map here before. */
   hasSettings(): boolean { return this.m_room!.values.has('map') }
