@@ -109,7 +109,7 @@ const allResults = (): Result[] => readdirSync(results).filter(f => /^\d+\.json$
 
 if (values.table) {
   const { writeMissions, writeTables } = await import('./battles-table.ts')
-  if (values.missions) writeMissions(allResults(), root)
+  if (values.missions) writeMissions(allResults(), root, values.generals)
   else writeTables(allResults(), GROUPS, root, values.generals)
 } else {
   await playAll()

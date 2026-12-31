@@ -51,13 +51,13 @@ ${[line('Battle', 'Map', 'Sides', 'Strength', 'Frames', 'The same', 'First diffe
   console.log(short)
 }
 
-/** docs/missions.md: every mission is a number, since its name belongs to the game. */
-export function writeMissions(all: Result[], root: string): void {
+/** docs/missions.md and docs/missions-generals.md: every mission is a number, since its name belongs to the game. */
+export function writeMissions(all: Result[], root: string, isGenerals: boolean): void {
   const STRENGTH: Record<string, string> = { E: 'easy', M: 'medium', H: 'hard' }
   const whole = (r: Result): boolean => !r.parts && !r.stopped, count = new Set(all.map(r => r.map)).size
-  writeFileSync(join(root, 'docs/missions.md'), `# Missions against the original
+  writeFileSync(join(root, isGenerals ? 'docs/missions-generals.md' : 'docs/missions.md'), `# Missions against the original${isGenerals ? ': the first game' : ''}
 
-Written by \`node judge/battles.ts <results> --missions --table\`. The missions and challenges of the game, and its other maps for one player, are played in the reference (\`tools/original\`) and in the port
+Written by \`node judge/battles.ts <results> --missions${isGenerals ? ' --generals' : ''} --table\`. The missions${isGenerals ? '' : ' and challenges'} of the game, and its other maps for one player, are played in the reference (\`tools/original\`) and in the port
 with a camera that their scripts move and wait for. In the first round nobody plays; in the others somebody gives orders, whose choices follow from the number. Compared as in \`docs/battles.md\`, and
 the place of the camera in every frame.
 

@@ -33,7 +33,7 @@ begin with a fixed seed, so the same orders give the same picture. `judge/pictur
 `PicturesWindows.inl` show any window file with its gadgets in each state, fill a control bar, and write a list of all windows and of every text, picture, line and area that is drawn flat, which `judge/pictures.ts` compares line by line. For that
 the patch gives the letters of the reference the widths and heights that they have in Windows, by the same rule as `src/browser/gdi.ts`. The pictures show the game's art: they never go into the repository.
 
-`generals.patch` goes on top of the four for the first game: the same rules put back in `Generals/`. The port plays it with `judge/port.ts --generals <folder of Generals>`; every rule that differs asks `RTS.GENERALS`.
+`generals.patch` goes on top of the four for the first game: the same rules put back in `Generals/`, and its own in the camera that both games share. The port plays it with `judge/port.ts --generals <folder of Generals>`; every rule that differs asks `RTS.GENERALS`.
 
 For the sound `sound.ts` changes a clone with the four patches: Electronic Arts' own sound manager comes back, and `miles.cpp` stands in for the Miles Sound System and writes down each call. `judge/sound.ts` does the same in the port, and `judge/compare-sound.ts` compares. `--orders` there also gives both sides orders at random: music, speech, pauses, volumes.
 A dump changes the game a little, in the reference and in the port alike, so leave `GENERALS_JUDGE` away when the port runs without `--dump`.

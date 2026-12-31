@@ -1825,8 +1825,9 @@ export class W3DView extends View implements SubsystemInterface {
 
     const totalTime = info.totalTimeMilliseconds
     const deltaTime = fround(info.ease.call(fround(info.elapsedTimeMilliseconds / totalTime)) - info.ease.call(fround((info.elapsedTimeMilliseconds - milliseconds) / totalTime)))
-    info.curSegDistance = fround(info.curSegDistance + fround(deltaTime * info.totalDistance))
-    while (info.curSegDistance >= waySegLength[info.curSegment]!) {
+    info.curSegDistance = fround(info.curSegDistance + (RTS.GENERALS ? fround(fround(info.totalDistance * milliseconds) / totalTime) : fround(deltaTime * info.totalDistance)))
+    // A camera that is there at once has come exactly as far as the way is long: Generals still turns it.
+    while (RTS.GENERALS ? info.curSegDistance > waySegLength[info.curSegment]! : info.curSegDistance >= waySegLength[info.curSegment]!) {
       if (this.m_doingMoveCameraOnWaypointPath) this.m_CameraArrivedAtWaypointOnPathFlag = true
 
       info.curSegDistance = fround(info.curSegDistance - waySegLength[info.curSegment]!)
