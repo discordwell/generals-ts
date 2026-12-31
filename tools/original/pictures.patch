@@ -21,13 +21,14 @@ index 471aca2c9..8e632dd7b 100644
  
  	if (TheGameLogic != nullptr)
 diff --git a/Core/GameEngine/Source/Common/RandomValue.cpp b/Core/GameEngine/Source/Common/RandomValue.cpp
-index cc909edf3..1567dec18 100644
+index a8c6e25c8..363c87c14 100644
 --- a/Core/GameEngine/Source/Common/RandomValue.cpp
 +++ b/Core/GameEngine/Source/Common/RandomValue.cpp
-@@ -61,6 +61,28 @@ static UnsignedInt theGameClientSeed[6] =
+@@ -57,6 +57,29 @@ static UnsignedInt theGameClientSeed[6] =
+ };
  
  UnsignedInt TheJudgeLogicDraws = 0;
- UnsignedInt TheJudgeClientDraws = 0;
++UnsignedInt TheJudgeClientDraws = 0;
 +
 +// Who asked for the client's random numbers since the last call, one line each: how often, file and line.
 +#include <map>
@@ -50,10 +51,10 @@ index cc909edf3..1567dec18 100644
 +	theClientDrawers.clear();
 +}
 +
- // With GENERALS_JUDGE_DETAIL: who drew which number since the frame before. XferJudge writes it and makes it empty.
- std::string *TheJudgeDrawLog = getenv("GENERALS_JUDGE_DETAIL") ? new std::string : nullptr;
- static void judgeDraw( const char *file, int line, const char *kind, double lo, double hi, double value )
-@@ -117,7 +139,7 @@ void InitRandom()
+ static UnsignedInt theGameLogicSeed[6] =
+ {
+ 	0xf22d0e56L, 0x883126e9L, 0xc624dd2fL, 0x702c49cL, 0x9e353f7dL, 0x6fdf3b64L
+@@ -104,7 +127,7 @@ void InitRandom()
  	seedRandom(0, theGameLogicSeed);
  	theGameLogicBaseSeed = 0;
  #else
@@ -62,7 +63,7 @@ index cc909edf3..1567dec18 100644
  
  	seedRandom(seconds, theGameAudioSeed);
  	seedRandom(seconds, theGameClientSeed);
-@@ -136,6 +158,7 @@ void InitRandom( UnsignedInt seed )
+@@ -123,6 +146,7 @@ void InitRandom( UnsignedInt seed )
  	seedRandom(seed, theGameClientSeed);
  	seedRandom(seed, theGameLogicSeed);
  	theGameLogicBaseSeed = seed;
@@ -70,24 +71,30 @@ index cc909edf3..1567dec18 100644
  
  #ifdef DEBUG_RANDOM_LOGIC
  	DEBUG_LOG(("InitRandom %08lx", seed));
-@@ -245,7 +268,7 @@ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
- 	if (delta == 0)
- 		return hi;
- 
--	const Int rval = ((Int)(++TheJudgeClientDraws, randomValue(theGameClientSeed) % delta)) + lo;
+@@ -227,11 +251,10 @@ Real GetGameAudioRandomValueReal( Real lo, Real hi, const char *file, int line )
+ //
+ Int GetGameClientRandomValue( int lo, int hi, const char *file, int line )
+ {
+-	if (lo >= hi)
+-		return hi;
+-
+ 	const UnsignedInt delta = hi - lo + 1;
+-	const Int rval = ((Int)(randomValue(theGameClientSeed) % delta)) + lo;
++	if (delta == 0)
++		return hi;
 +	const Int rval = ((Int)(countClientDraw( file, line ), randomValue(theGameClientSeed) % delta)) + lo;
- 	if (TheJudgeDrawLog)
- 		judgeDraw(file, line, "client-i32", lo, hi, rval);
  
-@@ -267,7 +290,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
+ #ifdef DEBUG_RANDOM_CLIENT
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValue = %d (%d - %d), %s line %d",
+@@ -251,7 +274,7 @@ Real GetGameClientRandomValueReal( Real lo, Real hi, const char *file, int line
  		return hi;
  
  	const Real delta = hi - lo;
--	const Real rval = ((Real)(++TheJudgeClientDraws, randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
+-	const Real rval = ((Real)(randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
 +	const Real rval = ((Real)(countClientDraw( file, line ), randomValue(theGameClientSeed)) * theMultFactor) * delta + lo;
- 	if (TheJudgeDrawLog)
- 		judgeDraw(file, line, "client-f32", lo, hi, rval);
  
+ #ifdef DEBUG_RANDOM_CLIENT
+ 	DEBUG_LOG(( "%d: GetGameClientRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/GameMemory.cpp b/Core/GameEngine/Source/Common/System/GameMemory.cpp
 index 52b563806..09499014f 100644
 --- a/Core/GameEngine/Source/Common/System/GameMemory.cpp
@@ -390,10 +397,10 @@ index e1296da4a..d9ae16c46 100644
    // macOS: Use mach_absolute_time() for uptime
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
 new file mode 100644
-index 000000000..71ec3a585
+index 000000000..3890a5a27
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/Pictures.inl
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,324 @@
 +// Part of the judge of generals-ts: takes pictures at given frames, with the camera at a given place, and lets the mouse and the keyboard act at given frames. GPL v3, like the
 +// engine it is built into. Included by SDL3GameEngine.cpp.
 +//
@@ -465,6 +472,24 @@ index 000000000..71ec3a585
 +	return TheGameLogic->isInShellGame() == ( order.moment == "shell" ) && TheGameLogic->getFrame() >= order.when;
 +}
 +
++// What the options and the files have settled for the drawing, as it is with the first picture that was ordered.
++void writeSettings()
++{
++	FILE *out = fopen( ( std::string( pictureOut() ) + "/settings.txt" ).c_str(), "w" );
++#define PICTURE_SETTING( name ) fprintf( out, #name " %.6g\n", static_cast<double>( TheGlobalData->name ) );
++	PICTURE_SETTING( m_maxParticleCount ) PICTURE_SETTING( m_useShadowVolumes ) PICTURE_SETTING( m_useShadowDecals ) PICTURE_SETTING( m_useCloudMap ) PICTURE_SETTING( m_useLightMap ) PICTURE_SETTING( m_bilinearTerrainTex )
++	PICTURE_SETTING( m_trilinearTerrainTex ) PICTURE_SETTING( m_multiPassTerrain ) PICTURE_SETTING( m_adjustCliffTextures ) PICTURE_SETTING( m_use3WayTerrainBlends ) PICTURE_SETTING( m_stretchTerrain ) PICTURE_SETTING( m_useHalfHeightMap )
++	PICTURE_SETTING( m_terrainLOD ) PICTURE_SETTING( m_enableDynamicLOD ) PICTURE_SETTING( m_enableStaticLOD ) PICTURE_SETTING( m_useTrees ) PICTURE_SETTING( m_useTreeSway ) PICTURE_SETTING( m_useDrawModuleLOD )
++	PICTURE_SETTING( m_useHeatEffects ) PICTURE_SETTING( m_textureReductionFactor ) PICTURE_SETTING( m_enableBehindBuildingMarkers ) PICTURE_SETTING( m_occludedLuminanceScale ) PICTURE_SETTING( m_showSoftWaterEdge ) PICTURE_SETTING( m_shroudAlpha )
++	PICTURE_SETTING( m_fogAlpha ) PICTURE_SETTING( m_clearAlpha ) PICTURE_SETTING( m_showObjectHealth ) PICTURE_SETTING( m_particleScale ) PICTURE_SETTING( m_maxTankTrackEdges ) PICTURE_SETTING( m_maxTankTrackOpaqueEdges )
++	PICTURE_SETTING( m_maxTankTrackFadeDelay ) PICTURE_SETTING( m_drawSkyBox ) PICTURE_SETTING( m_makeTrackMarks ) PICTURE_SETTING( m_downwindAngle ) PICTURE_SETTING( m_useWaterPlane ) PICTURE_SETTING( m_useCloudPlane )
++	PICTURE_SETTING( m_showClientPhysics ) PICTURE_SETTING( m_forceModelsToFollowTimeOfDay ) PICTURE_SETTING( m_forceModelsToFollowWeather ) PICTURE_SETTING( m_framesPerSecondLimit ) PICTURE_SETTING( m_useFpsLimit ) PICTURE_SETTING( m_drawEntireTerrain )
++	PICTURE_SETTING( m_numGlobalLights ) PICTURE_SETTING( m_maxCameraHeight ) PICTURE_SETTING( m_minCameraHeight ) PICTURE_SETTING( m_cameraHeight ) PICTURE_SETTING( m_cameraPitch ) PICTURE_SETTING( m_timeOfDay )
++	PICTURE_SETTING( m_weather )
++#undef PICTURE_SETTING
++	fclose( out );
++}
++
 +void writePicture( const std::string &name )
 +{
 +	IDirect3DDevice8 *device = DX8Wrapper::_Get_D3D_Device8();
@@ -492,7 +517,12 @@ index 000000000..71ec3a585
 +	if( copy ) copy->Release();
 +	target->Release();
 +
-+	static FILE *list = fopen( ( std::string( pictureOut() ) + "/pictures.txt" ).c_str(), "w" );
++	static FILE *list = nullptr;
++	if( list == nullptr )
++	{
++		list = fopen( ( std::string( pictureOut() ) + "/pictures.txt" ).c_str(), "w" );
++		writeSettings();
++	}
 +	const W3DView *tactical = static_cast<const W3DView *>( TheTacticalView );
 +	const Matrix3D camera = tactical->get3DCamera()->Get_Transform();
 +	fprintf( list, "%s draw %u frame %u clock %u sync %u logic-draws %u client-draws %u camera", name.c_str(), s_draws, TheGameLogic->getFrame(), ThePictureClock, WW3D::Get_Sync_Time(),
@@ -672,6 +702,7 @@ index 000000000..71ec3a585
 +		s_mouseY = 10;
 +		pushMouse( SDL_EVENT_MOUSE_MOTION, 0 );
 +	}
++	TheWritableGlobalData->m_enableDynamicLOD = FALSE;		// it goes by the time that a picture takes, and leaves particles out
 +	const PictureOrder &next = s_orders[ s_next ];
 +	TheGameClient->setDrawingEnabled( next.moment == "draw" || next.moment == "load" || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame() != ( next.moment == "shell" ) ||
 +		TheGameLogic->getFrame() + 30 >= next.when );

@@ -23,11 +23,11 @@ declare const Engine: typeof import('../src/engine/all.ts')
 
 interface Order { moment: string, when: number, what: string, rest: string }
 interface Shot { name: string, line: string, drawers: [string, number][], width: number, height: number, bgra: string }
-interface Player { step(milliseconds: number): { shots: Shot[], where: string, isDone: boolean } }
+interface Player { settings: string, step(milliseconds: number): { shots: Shot[], where: string, isDone: boolean } }
 declare let picturePlayer: Player
 
 /** Carries the orders out in the worker of a page that is held. The same as Pictures.inl of the reference, order for order. */
-function preparePlayer({ orders, recording, named }: { orders: Order[], recording: string | null, named: boolean }): void {
+function preparePlayer({ orders, recording, named, settings }: { orders: Order[], recording: string | null, named: boolean, settings: string[] }): void {
   const { G, Clock, WinMainFile, W3DView, Vector3, Matrix3D, DX8Wrapper, WW3D } = Engine
   const shots: Shot[] = []
   let next = 0
@@ -221,6 +221,10 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
 
   let hooked: IDirect3DDevice8 | null = null
   picturePlayer = {
+    get settings() {
+      const data = G.TheWritableGlobalData as unknown as Record<string, unknown>
+      return settings.map(name => `${name} ${Number(Number(data[name]).toPrecision(6))}\n`).join('')
+    },
     step(milliseconds) {
       const end = performance.now() + milliseconds
       while (next < orders.length && performance.now() < end) {
@@ -235,6 +239,7 @@ function preparePlayer({ orders, recording, named }: { orders: Order[], recordin
         }
         frame++
         time = 100000 + Math.floor((frame * 1000) / 30)
+        data.m_enableDynamicLOD = false // It goes by the time that a picture takes, and leaves particles out.
         asked = 0
         const { moment, when } = orders[next]!
         if (!isDrawing) drawnAt = frame
@@ -271,13 +276,15 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   const recording = existsSync(file) ? readFileSync(file).toString('base64') : null
   const game = await openGame(folder, { ...options, width: Number(width), height: Number(height), words: words!.split(' ').filter(word => word !== ''), held: true })
   const lines: string[] = []
+  let settings = ''
   const drawers: string[] = []
   try {
     await game.until(0)
-    await game.worker.evaluate(preparePlayer, { orders, recording, named: options.named ?? false })
+    await game.worker.evaluate(preparePlayer, { orders, recording, named: options.named ?? false, settings: [...settingsOf(reference).keys()] })
     let said = Date.now()
     for (;;) {
       const { shots, where, isDone } = await game.ask(() => picturePlayer.step(1000))
+      if (settings === '' && shots.length > 0) settings = await game.ask(() => picturePlayer.settings)
       for (const { name, line, drawers: of, width, height, bgra } of shots) {
         drawers.push(name, ...of.toSorted((a, b) => b[1] - a[1]).map(([who, count]) => `  ${count} ${who}`))
         const bytes = Buffer.from(bgra, 'base64')
@@ -298,6 +305,7 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
     if (options.pass) console.log('not translated yet:', (await game.missing()).join(', '))
   } finally {
     if (options.named) writeFileSync(join(out, 'client-draws.txt'), drawers.map(line => `${line}\n`).join(''))
+    writeFileSync(join(out, 'settings.txt'), settings)
     writeFileSync(join(out, 'pictures.txt'), lines.map(line => `${line}\n`).join(''))
     await game.close()
   }
@@ -362,6 +370,12 @@ const linesOf = (folder: string): Map<string, string[]> => {
   return new Map((existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []).filter(line => line !== '').map(line => [line.split(' ')[0]!, line.split(' ').slice(1)]))
 }
 
+/** What the options and the files have settled for the drawing: names of GlobalData and their numbers. */
+const settingsOf = (folder: string): Map<string, string> => {
+  const file = join(folder, 'settings.txt')
+  return new Map((existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []).filter(line => line !== '').map(line => line.split(' ') as [string, string]))
+}
+
 /** What the engines say of a picture, where it is not the same: "clock 1 for 2". Numbers of the camera count from a thousandth on. */
 function describeOther(ours: string[], theirs: string[]): string {
   const read = (words: string[]): Map<string, string> => {
@@ -378,6 +392,9 @@ function describeOther(ours: string[], theirs: string[]): string {
 
 function comparePictures(reference: string, out: string): void {
   const [ours, theirs] = [linesOf(out), linesOf(reference)]
+  const settings = settingsOf(out)
+  const others = [...settingsOf(reference)].filter(([name, value]) => settings.has(name) && settings.get(name) !== value)
+  if (others.length > 0) console.log(`settings: ${others.map(([name, value]) => `${name} ${settings.get(name)} for ${value}`).join(', ')}`)
   const names = readdirSync(reference).filter(name => name.endsWith('.png') && existsSync(join(out, name))).map(name => name.slice(0, -4))
   names.sort((a, b) => [...theirs.keys()].indexOf(a) - [...theirs.keys()].indexOf(b))
   const rows: Picture[][] = []
