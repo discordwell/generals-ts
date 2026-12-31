@@ -370,7 +370,9 @@ export class LargeCrowd {
       const size = isInfantry && (kind[j]! & INFANTRY) !== 0 ? SHOULDER : 1
       if (Math.abs(dx * y1 - dy * x1) >= size * (myWide + long[j]! * aside + wide[j]! * facing)) continue
       const gap = along - size * (myLong + MARGIN + long[j]! * facing + wide[j]! * aside)
-      const most = Math.max(0, goneX[j]! * x1 + goneY[j]! * y1) + (gap <= 0 ? 0 : gap * 0.15)
+      // Whoever is behind falls back until they no longer touch.
+      const ahead = Math.max(0, goneX[j]! * x1 + goneY[j]! * y1)
+      const most = gap > 0 ? ahead + gap * 0.15 : ahead * Math.max(0.5, 1 + gap * 0.1)
       if (most < speed) speed = most
     }
     if (bestTime === 0 && speed > 0.1) speed = 0.1
