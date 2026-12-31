@@ -330,8 +330,8 @@ export abstract class GameWindow {
     this.m_region.lo.x = x
     this.m_region.lo.y = y
 
-    this.m_region.hi.x = x + this.m_size.x
-    this.m_region.hi.y = y + this.m_size.y
+    this.m_region.hi.x = (x + this.m_size.x) | 0
+    this.m_region.hi.y = (y + this.m_size.y) | 0
 
     this.normalizeWindowRegion()
 
@@ -371,8 +371,8 @@ export abstract class GameWindow {
     y!.value = this.m_region.lo.y
 
     while (parent) {
-      x!.value += parent.m_region.lo.x
-      y!.value += parent.m_region.lo.y
+      x!.value = (x!.value + parent.m_region.lo.x) | 0
+      y!.value = (y!.value + parent.m_region.lo.y) | 0
       parent = parent.m_parent
     }
 
@@ -399,8 +399,8 @@ export abstract class GameWindow {
   winSetSize(width: number, height: number): number {
     this.m_size.x = width
     this.m_size.y = height
-    this.m_region.hi.x = this.m_region.lo.x + width
-    this.m_region.hi.y = this.m_region.lo.y + height
+    this.m_region.hi.x = (this.m_region.lo.x + width) | 0
+    this.m_region.hi.y = (this.m_region.lo.y + height) | 0
 
     G.TheWindowManager!.winSendSystemMsg(this, GadgetGameMessage.GGM_RESIZED, width, height)
 

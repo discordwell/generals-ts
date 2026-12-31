@@ -2480,7 +2480,7 @@ export abstract class GameWindowManager extends SubsystemInterface {
   // GameWindowGlobal.cpp: these are some global functions that every game using this window system must implement for their current technology
 
   /** draw image, coord are in screen and should be kepth within that box specified */
-  winDrawImage(image: Image | null, startX: number, startY: number, endX: number, endY: number, color = 0xffffffff): void { G.TheDisplay!.drawImage(image, startX, startY, endX, endY, color) }
+  winDrawImage(image: Image | null, startX: number, startY: number, endX: number, endY: number, color = -1): void { G.TheDisplay!.drawImage(image, startX, startY, endX, endY, color) }
 
   /** draw filled rect, coords are absolute screen coords */
   winFillRect(color: number, _width: number, startX: number, startY: number, endX: number, endY: number): void { G.TheDisplay!.drawFillRect(startX, startY, endX - startX, endY - startY, color) }
@@ -2512,7 +2512,10 @@ export abstract class GameWindowManager extends SubsystemInterface {
   }
 
   /** Return the font height in pixels */
-  winFontHeight(font: GameFont | null): number { return font!.height }
+  winFontHeight(font: GameFont | null): number {
+    if (font === null) return 0 // the reference has it
+    return font.height
+  }
 
   winIsDigit(c: number): number { return GameIsDigit(c) }
   winIsAscii(c: number): number { return GameIsAscii(c) }

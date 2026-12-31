@@ -1250,7 +1250,7 @@ export function GadgetListBoxAddEntryText(listbox: GameWindow | null, text: stri
 }
 
 /** Add a new image entry into the listbox at the insert position */
-export function GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color(listbox: GameWindow | null, image: Image | null, row: number, column: number, hight: number, width: number, overwrite = true, color = 0xffffffff): number {
+export function GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color(listbox: GameWindow | null, image: Image | null, row: number, column: number, hight: number, width: number, overwrite = true, color = -1): number {
   const addInfo = new AddMessageStruct()
   addInfo.row = row
   addInfo.column = column
@@ -1263,7 +1263,7 @@ export function GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool
   return G.TheWindowManager!.winSendSystemMsg(listbox, GadgetGameMessage.GLM_ADD_ENTRY, addInfo, color)
 }
 
-export function GadgetListBoxAddEntryImage(listbox: GameWindow | null, image: Image | null, row: number, column = -1, overwrite = true, color = 0xffffffff): number {
+export function GadgetListBoxAddEntryImage(listbox: GameWindow | null, image: Image | null, row: number, column = -1, overwrite = true, color = -1): number {
   return GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color(listbox, image, row, column, -1, -1, overwrite, color)
 }
 
