@@ -2,7 +2,7 @@
  * Plays skirmishes of computer players in the reference and in the port, frame beside frame, and writes a table of where the two part.
  *
  *   node judge/battles.ts <folder of results> --game <folder of Zero Hour, with Generals in ZH_Generals> --program <the reference's program> --libraries <its build folder>
- *        [--battles 0-153] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
+ *        [--battles 0-153] [--slice 2/5] [--jobs 4] [--last 9000] [--every 30] [--again] [--trust] [--coverage <folder>] [--fault "700 draw"] [--port-fault "700 draw"]
  *   --coverage <folder> plays the port alone and writes there which lines ran, for judge/coverage.ts
  *   node judge/battles.ts <folder of results> --table        writes the tables of README.md and docs/battles.md from the results
  *   --generals with both: the first game, with its folder as --game and the reference built with tools/original/generals.patch
@@ -10,7 +10,8 @@
  * A battle is a number: map, sides, strengths and seed follow from it (battleOf). Maps, players and sides have numbers here, since their names belong to the game.
  * The random numbers are compared in each frame, all blocks and objects in each 30th: to write them takes longer than to play. The results are one small file for each
  * battle. For the reference they keep one checksum for each frame, so the next version of the port is compared without playing the reference again. Where the two part, both
- * play once more and write every field and every random draw of the frames since they were last seen to be the same.
+ * play once more and write every field and every random draw of the frames since they were last seen to be the same. --trust takes the checksums of another build of the
+ * reference, too: for one that was changed in what it writes and not in how it plays.
  */
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -87,7 +88,7 @@ function battleOf(number: number, rules: Rules, last: number): Battle {
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   game: { type: 'string' }, program: { type: 'string' }, libraries: { type: 'string' }, battles: { type: 'string', default: '0-153' }, slice: { type: 'string', default: '1/1' },
-  jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, coverage: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
+  jobs: { type: 'string' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, again: { type: 'boolean' }, trust: { type: 'boolean' }, coverage: { type: 'string' }, fault: { type: 'string' }, 'port-fault': { type: 'string' },
   generals: { type: 'boolean', default: false }, table: { type: 'boolean' }, list: { type: 'boolean' },
 } })
 const root = resolve(import.meta.dirname, '..')
@@ -153,8 +154,7 @@ async function playAll(): Promise<void> {
 
   const sumOf = (text: string): number => createHash('md5').update(text.replace(/end\n$/, ''), 'latin1').digest().readUInt32LE(0)
 
-  async function play(b: Battle): Promise<Result> {
-    const folder = mkdtempSync(join(tmpdir(), 'battle-'))
+  async function play(b: Battle, folder: string): Promise<Result> {
     const recording = join(folder, 'battle.rep')
     writeFileSync(recording, recordingOf(b))
     const judge = (name: string, last: number, detail?: string) => run(folder, name, dump => [join(root, 'tools/original/play.sh'), [program, libraries, game, recording], {
@@ -162,9 +162,11 @@ async function playAll(): Promise<void> {
     const played = (name: string, last: number, detail?: string) => run(folder, name, dump => [process.execPath, [join(root, 'judge/port.ts'), ...values.generals ? ['--generals'] : [], game, recording, '--last', String(last), '--every', String(every), '--client-draws', '--dump', dump,
       ...detail ? ['--detail', detail] : [], ...values['port-fault'] ? ['--fault', values['port-fault']] : []], values.coverage ? { NODE_V8_COVERAGE: join(folder, 'coverage') } : {}])
 
-    const key = createHash('sha256').update(reference).update(recordingOf({ ...b, end: 0 })).update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)
-    const kept = join(results, `${b.number}.${key}.sums`)
-    const known = existsSync(kept) && statSync(kept).size / 4 >= b.last ? new Uint32Array(new Uint8Array(readFileSync(kept)).buffer) : null
+    // The battle, and then the reference: a battle whose map, sides or settings have changed is another one.
+    const start = `${b.number}.${createHash('sha256').update(recordingOf({ ...b, end: 0 })).update(`${every} client`).update(values.fault ?? '').digest('hex').slice(0, 12)}.`
+    const kept = join(results, `${start}${reference}.sums`)
+    const usable = [kept, ...values.trust ? readdirSync(results).filter(f => f.startsWith(start) && f.endsWith('.sums')).map(f => join(results, f)) : []].find(f => existsSync(f) && statSync(f).size / 4 > b.last)
+    const known = usable ? new Uint32Array(new Uint8Array(readFileSync(usable)).buffer) : null
     const other = played('port', b.last)
     const result: Result = { battle: b.number, group: b.group, map: b.mapNumber, sides: b.sides, levels: b.levels, last: b.last, reference, port, same: 0 }
 
@@ -172,7 +174,6 @@ async function playAll(): Promise<void> {
       for await (const _ of other.frames) result.same++
       await other.ended
       addCoverage(join(folder, 'coverage'), resolve(values.coverage), `slice-${slice}-${slices}`)
-      rmSync(folder, { recursive: true, force: true })
       return result
     }
 
@@ -189,7 +190,7 @@ async function playAll(): Promise<void> {
       } else await other.frames.return(undefined)
     }
     if (known) {
-      for (const sum of known) if (!parted) await beside(sum)
+      for (const sum of known.subarray(0, b.last + 1)) if (!parted) await beside(sum)
     } else {
       const judged = judge('reference', b.last)
       const sums: number[] = []
@@ -218,7 +219,6 @@ async function playAll(): Promise<void> {
       if (!result.parts) throw new Error(`frames ${detail} are the same when they are played again`)
       result.same = result.parts.frame
     }
-    rmSync(folder, { recursive: true, force: true })
     return result
   }
 
@@ -229,13 +229,15 @@ async function playAll(): Promise<void> {
         const old = JSON.parse(readFileSync(resultPath(b.number), 'utf8')) as Result
         if (old.reference === reference && old.port === port && old.last === b.last) continue
       }
-      const start = performance.now()
+      const start = performance.now(), folder = mkdtempSync(join(tmpdir(), 'battle-'))
       try {
-        const r = await play(b)
+        const r = await play(b, folder)
         if (!values.coverage && !values.fault && !values['port-fault']) writeFileSync(resultPath(b.number), JSON.stringify(r, null, 1))
         console.log(`${b.number}: ${r.same} of ${r.last} frames the same, ${((performance.now() - start) / 1000).toFixed(0)} s${r.parts ? `\n   ${r.parts.cause}\n   ${r.parts.what.slice(0, 5).join('\n   ')}` : ''}${r.stopped ? `\n   ${r.stopped}` : ''}`)
       } catch (e) {
         console.log(`${b.number}: FAILED: ${(e as Error).stack}`)
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
       }
     }
   }))

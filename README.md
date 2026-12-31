@@ -11,8 +11,8 @@ Computer players fight whole battles in the original C++ and in this port, and t
 | --- | ---: | ---: | ---: | ---: |
 | Every side against every other, two players | 78 | 78 | 702,000 | 100 % |
 | Every map, as many players as it holds | 64 | 64 | 576,000 | 100 % |
-| To the end of the battle, two players | 10 | 10 | 400,000 | 100 % |
-| **All** | 152 | 152 | 1,678,000 | 100 % |
+| To the end of the battle, two players | 12 | 12 | 480,000 | 100 % |
+| **All** | 154 | 154 | 1,758,000 | 100 % |
 <!-- to here -->
 
 The first game, Generals, is played by the same engine with its own files and rules. [All its battles](docs/battles-generals.md).

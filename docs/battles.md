@@ -166,3 +166,5 @@ None.
 | 149 | 44 | 7 2 | hard easy | 40000 | all |  |
 | 150 | 53 | 8 7 | hard hard | 40000 | all |  |
 | 151 | 2 | 9 0 | hard easy | 40000 | all |  |
+| 152 | 18 | 10 5 | hard hard | 40000 | all |  |
+| 153 | 32 | 11 10 | hard easy | 40000 | all |  |
