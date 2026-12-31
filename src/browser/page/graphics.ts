@@ -13,6 +13,16 @@ export interface Chosen {
 }
 
 const PICTURES = 0x100
+/** Cards that have too little for the better light, and those that have enough for all of it, by their names. All others lie between. */
+const WEAK = /\bIntel.*\b(HD|UHD|Iris(?! *Xe)|GMA)\b|Mali|PowerVR|VideoCore|Adreno\D*[1-6]\d\d\b|GeForce (GT |MX|[2-8]\d\dM|9[1-4]\dM)|Radeon.*\b(HD|R[2-7]|Vega (3|6|8))\b|Apple A\d+ /i
+const STRONG = /Apple M(\d+ (Pro|Max|Ultra)|[3-9]|\d\d)|\bRTX\b|GTX (9[78]0|10[78]0|16\d0)|Radeon.*\bRX ([5-9]\d00|\d{4})|\bArc.* [AB]\d/i
+/** What a card begins with that nobody has measured yet, for a picture of so many points. What it can bear shows within seconds. */
+function guess(card: string, points: number): number {
+  const isLarge = points > 3e6 // A screen with fine points has about 5 million.
+  if (STRONG.test(card)) return 0xff
+  return WEAK.test(card) ? (isLarge ? 0x00 : 0x11) : isLarge ? 0xf2 : 0xff
+}
+
 /** The browser says how much memory the machine has, in gigabytes, 8 at most, or nothing. Many cards have no other than that. */
 const { deviceMemory = 8 } = navigator as { deviceMemory?: number }
 const picturesFor = deviceMemory >= 8 ? 15 : deviceMemory >= 4 ? 2 : 1
@@ -51,7 +61,7 @@ export class Graphics {
     if (isFixed || this.most === 0) return
     const isKnown = borne?.card === this.card.name && borne.points > 0.8 * this.points
     const pictures = Math.min(most >> 8, picturesFor, isKnown ? borne.enhance >> 8 : 15)
-    this.steps = new StepDown(pictures * PICTURES | most & 0xff, pictures * PICTURES | (isKnown ? borne.enhance : most) & 0xff)
+    this.steps = new StepDown(pictures * PICTURES | most & 0xff, isKnown ? borne.enhance : guess(this.card.name, this.points))
   }
 
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light. */

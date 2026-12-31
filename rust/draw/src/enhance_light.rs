@@ -1,4 +1,4 @@
-//! Better light, the part LIGHT of "Graphics: Enhanced". Each step has those before it, and all of them keep the brightness and the tone of the original.
+//! Better light, the part LIGHT of "Graphics: Upscaled". Each step has those before it, and all of them keep the brightness and the tone of the original.
 //!
 //! 1. `FINE`: light for each point and not for each corner, with an unevenness that is taken from the brightness of the picture on it, and a shine for what is bright and grey, which is what metal and glass are painted like.
 //! 2. `EDGES`: four samples for each point, and shadows soft at their rims. The world is drawn into a `Plate` and comes onto the picture when it is done.

@@ -42,10 +42,11 @@ export class StepDown {
   /** The step before the last change, and how long a picture took. */
   private old: { at: number; took: number } | null = null
 
-  /** `first` is what the card could bear the last time. */
-  constructor(most: number, first = most) {
+  /** Begins with no more of each part than `first` has. */
+  constructor(most: number, first: number) {
     this.steps = stepsOf(most)
-    this.at = Math.max(0, this.steps.indexOf(first))
+    const begin = this.steps.findIndex(step => (step & 0xf0) <= (first & 0xf0) && (step & 15) <= (first & 15))
+    this.at = begin < 0 ? this.steps.length - 1 : begin
     this.worth = this.steps.map(() => UNKNOWN)
   }
 

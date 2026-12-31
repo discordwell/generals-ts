@@ -216,7 +216,7 @@ function farApart(a: Cut, b: Cut): number {
 }
 
 const middleOf = (list: number[]): number => list.toSorted((a, b) => a - b)[list.length >> 1] ?? NaN
-const names = ['original', 'enhanced'] as const
+const names = ['original', 'upscaled'] as const
 interface Unit { name: string; numbers: [Numbers, Numbers]; nearest: [number, number]; cuts: [Cut, Cut]; sizes: [number, number] }
 
 for (const map of values.map) {

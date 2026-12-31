@@ -4,7 +4,8 @@ import type { Speakers } from '../speakers.ts'
 import type { ComfortSettings } from './comfort.ts'
 
 export interface Settings extends ComfortSettings {
-  graphics: 'original' | 'enhanced'
+  /** Larger pictures, rounder shapes and better light, as much of it as the card can bear: graphics.ts. */
+  graphics: 'original' | 'upscaled'
   /** Pictures a second. Above 30 some come between the frames of the logic. */
   pictures: number
   /** Escape ends the film of the maker at the start too. */

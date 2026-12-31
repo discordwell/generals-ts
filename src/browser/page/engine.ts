@@ -37,7 +37,7 @@ export function graphicsOf({ graphics }: Settings): Chosen {
   try {
     borne = JSON.parse(localStorage.getItem(BORNE) ?? 'null') as Borne | null
   } catch {} // Then the card is tried anew.
-  return { most: tried ? enhanceFrom(tried) : graphics === 'enhanced' ? MOST : 0, isFixed: tried !== null, borne }
+  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? MOST : 0, isFixed: tried !== null, borne }
 }
 export function rememberBorne(borne: Borne): void {
   try {

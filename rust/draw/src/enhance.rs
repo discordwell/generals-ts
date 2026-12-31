@@ -1,4 +1,4 @@
-//! What of the choice "Graphics: Enhanced" is on. With all at 0 the picture is the original's, to the point.
+//! What of the choice "Graphics: Upscaled" is on. With all at 0 the picture is the original's, to the point.
 
 /// A step for each part, from 0 to 15. A higher one has all of the lower ones and costs more; whoever does not know a step takes the highest that he knows.
 ///

@@ -41,7 +41,6 @@
 //   look              what has become of them
 //   fault NAME        saves the file of a fault as NAME.fault, for tools/fault.ts
 //   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
-//   screen CODE       with --draw new: in the worker that draws, where player and times are those of page/picture.ts
 //   there CODE        with --draw new, in the worker that draws, where player is what plays the tapes
 //
 // How large battles go on a machine with a graphics card, 1,000 and 1,500 a side, seen from the thick of them:
@@ -501,7 +500,6 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
     }
     case 'resize': return void (await game.page.setViewportSize({ width: x / game.ratio, height: y / game.ratio }))
     case 'there': return console.log(await screen!.evaluate<string>(`Promise.resolve(${rest}).then(String)`))
-    case 'screen': return console.log(await screen!.evaluate(`String(${rest})`))
     case 'eval': return console.log(await game.evaluate<string>(`((G) => String(${rest}))(Engine.G)`))
   }
   throw new Error(`no such step: ${step}`)

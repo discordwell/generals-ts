@@ -1,4 +1,4 @@
-// What of the choice "Graphics: Enhanced" is on, as a number with a hexadecimal digit for each part: pictures, shapes, light. 0x000 is the original, to the point; 0x213 has pictures at step 2, shapes at 1 and light at 3.
+// What of the choice "Graphics: Upscaled" is on, as a number with a hexadecimal digit for each part: pictures, shapes, light. 0x000 is the original, to the point; 0x213 has pictures at step 2, shapes at 1 and light at 3.
 // rust/draw/src/enhance.rs says what a step is.
 
 /** The highest step of each part that there is. */
