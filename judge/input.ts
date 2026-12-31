@@ -71,7 +71,13 @@ const commands: Command[] = []
 let time = 5000
 let isInFront = false
 const size = { x: 800, y: 600 }
-const post = (message: number, wParam: number, lParam: number): void => void commands.push([2, message, wParam, lParam, time])
+/** The last message that no frame has fetched yet. */
+let last: Command | null = null
+/** Windows keeps only the last of several moves, and so does PostMessage of the port. */
+function post(message: number, wParam: number, lParam: number): void {
+  if (message === WM_MOUSEMOVE && last?.[1] === WM_MOUSEMOVE) last.splice(2, 3, wParam, lParam, time)
+  else commands.push((last = [2, message, wParam, lParam, time]))
+}
 const focus = (is: boolean): void => {
   isInFront = is
   post(WM_ACTIVATEAPP, Number(is), 0)
@@ -117,6 +123,7 @@ for (let frame = 0; frame < Number(frames); frame++) {
   }
   time += 33
   commands.push([0, time], [4], [8, next(50) === 0 ? 1 : 0])
+  last = null
 }
 
 const words = new Int32Array(commands.length * 6)
