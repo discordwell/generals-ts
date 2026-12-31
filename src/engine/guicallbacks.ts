@@ -20,6 +20,26 @@
 
 import { GameWindow, untranslated, WindowLayout, WindowMsgHandledType, WinInstanceData } from './all.ts'
 
+export function OptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuInit') }
+
+export function OptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuUpdate') }
+
+export function OptionsMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('OptionsMenuShutdown') }
+
+export function OptionsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('OptionsMenuSystem') }
+
+export function OptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('OptionsMenuInput') }
+
+export function KeyboardOptionsMenuInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuInit') }
+
+export function KeyboardOptionsMenuUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuUpdate') }
+
+export function KeyboardOptionsMenuShutdown(layout: WindowLayout | null, userData: void | null): void { return untranslated('KeyboardOptionsMenuShutdown') }
+
+export function KeyboardOptionsMenuSystem(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('KeyboardOptionsMenuSystem') }
+
+export function KeyboardOptionsMenuInput(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('KeyboardOptionsMenuInput') }
+
 export function PopupCommunicatorInit(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupCommunicatorInit') }
 
 export function PopupCommunicatorUpdate(layout: WindowLayout | null, userData: void | null): void { return untranslated('PopupCommunicatorUpdate') }
