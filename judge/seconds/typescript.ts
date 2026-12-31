@@ -1,0 +1,272 @@
+/** The engine in TypeScript, as one of those that answer a scene (scene.ts). By the rules Original it is the original, bit for bit (docs/battles.md). */
+import { resolve } from 'node:path'
+import {
+  type AIUpdateInterface, ArmorSetType, Coord3D, DisabledType, G, GameMessage_Type as T, GameMessageArgumentDataType as A, GuardMode, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MaxHealthChangeType, mountFolder, NAMEKEY, ObjectStatusTypes, type Object as Thing, type Player,
+  playGenerals, setStringInRegistry, SpecialPowerType, UpgradeStatusType, Version, WeaponSetType, WeaponTemplate, WhichTurretType,
+} from '../../src/engine/all.ts'
+import { nodeFolder } from '../disk.ts'
+import { type Argument, messageOf } from '../people.ts'
+import { start } from '../start.ts'
+import { flatName, mountFlat } from './flat.ts'
+import type { Line, Scene, Word } from './scene.ts'
+
+const int = (n: number): Argument => [A.ARGUMENTDATATYPE_INTEGER, n | 0]
+const real = (n: number): Argument => [A.ARGUMENTDATATYPE_REAL, Math.fround(n)]
+const flag = (b: boolean): Argument => [A.ARGUMENTDATATYPE_BOOLEAN, b]
+const id = (o: Thing | null): Argument => [A.ARGUMENTDATATYPE_OBJECTID, o?.getID() ?? 0]
+const at = (c: Coord3D): Argument => [A.ARGUMENTDATATYPE_LOCATION, c]
+
+/** What changes in each step of a fight says nothing. */
+const RESTLESS = /_(COUNT|IS_FIRING_WEAPON|IS_AIMING_WEAPON|IS_ATTACKING|BRAKING)$/
+const STATES = Object.entries(ObjectStatusTypes).filter(([name, bit]) => bit > 1 && !RESTLESS.test(name)).map(([name, bit]) => [name.replace('OBJECT_STATUS_', ''), bit] as const)
+const DISABLED = Object.entries(DisabledType).filter(([name]) => !/_(COUNT|ANY)$/.test(name))
+
+/** Of the whole process. `widths` are those of all scenes that will come. */
+export function openEngine(game: string, isGenerals: boolean, widths: readonly number[]): void {
+  mountFolder('', nodeFolder(resolve(game)))
+  if (isGenerals) playGenerals()
+  else {
+    mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
+    setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+  }
+  mountFlat(widths)
+  G.TheVersion = new Version()
+  G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
+  const engine = new HeadlessGameEngine()
+  G.TheGameEngine = engine
+  engine.init_int_char(2, ['seconds', '-headless'])
+}
+
+/** What was last said of a thing, so that only what has changed is said. */
+interface Said { thing: Thing; health: number; subdued: number; status: string; owner: number; rank: number; holder: number; built: number; powers: string; isDead: boolean }
+
+/** Plays the scene and gives back all that happens. */
+export function playInTypeScript({ name, width, factions, end, lines }: Scene, { seed, isGenerals, behind = '' }: { seed: number; isGenerals: boolean; behind?: string }): Line[] {
+  if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+  const slots = factions.map((faction, i) => `H${'AB'[i]},${i + 1},0,TT,${i},${G.ThePlayerTemplateStore!.getTemplateNumByName(faction)},${i},-1,1`)
+  start(`skirmish ${isGenerals ? '' : 'US=1;SR=0;SC=50000;O=N;'}M=07maps/${flatName(width)};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${behind};`)
+  const step = (): void => {
+    G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    G.TheGameLogic!.UPDATE()
+  }
+  do step(); while (G.TheGameLogic!.getFrame() < 10)
+  const players = [G.ThePlayerList!.getNeutralPlayer()!, ...[0, 1].map(i => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!)] as [Player, Player, Player]
+  for (const player of players.slice(1)) G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
+
+  const answer: Line[] = [], rate = LOGICFRAMES_PER_SECOND
+  /** The step that is being done begins at this second. */
+  let now = 0
+  const say = (verb: string, ...words: Word[]): void => void answer.push([now, verb, ...words])
+
+  const numbers = new Map<number, number>(), things = new Map<number, Thing>(), said = new Map<number, Said>(), watched = new Set<number>()
+  // Those who were there before the scene are nobody's business.
+  for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) numbers.set(o.getID(), 0)
+  const numberOf = (o: Thing | null): number => {
+    if (o === null) return 0
+    let number = numbers.get(o.getID())
+    if (number === undefined) {
+      number = 1_000_000 + o.getID()
+      enter(number, o)
+      const { x, y, z } = o.getPosition()!
+      say('born', number, o.getTemplate()!.getName(), players.indexOf(o.getControllingPlayer()!), x, y, z, numbers.get(o.getProducerID()) ?? 0)
+    }
+    return number
+  }
+  function enter(number: number, o: Thing): void {
+    numbers.set(o.getID(), number)
+    things.set(number, o)
+    const body = o.getBodyModule()
+    said.set(number, { thing: o, health: body?.getHealth() ?? 0, subdued: 0, status: '', owner: players.indexOf(o.getControllingPlayer()!), rank: o.getVeterancyLevel(), holder: 0, built: -1, powers: '', isDead: false })
+  }
+  const thing = (number: Word): Thing => {
+    const o = things.get(number as number)
+    if (!o) throw new Error(`${name}: there is no thing ${number}`)
+    return o
+  }
+  const spot = (x: Word, y: Word): Coord3D => new Coord3D(Math.fround(x as number), Math.fround(y as number), G.TheTerrainLogic!.getGroundHeight(Math.fround(x as number), Math.fround(y as number)))
+  const template = (kind: Word) => G.TheThingFactory!.findTemplate(kind as string)!
+  const upgrade = (kind: Word) => G.TheUpgradeCenter!.findUpgrade(kind as string)!
+  const order = (type: T, who: Word, ...args: Argument[]): void => {
+    const o = things.get(who as number)
+    if (!o || !G.TheGameLogic!.findObjectByID(o.getID())) return
+    const player = o.getControllingPlayer()!
+    G.TheCommandList!.appendMessage(messageOf(player, T.MSG_CREATE_SELECTED_GROUP, [flag(true), id(o)]))
+    G.TheCommandList!.appendMessage(messageOf(player, type, args))
+  }
+  const powersOf = (o: Thing) => o.getBehaviorModules().flatMap(m => {
+    const power = m.getSpecialPower(), kind = power?.getSpecialPowerTemplate()
+    return power && kind ? [{ power, kind, name: kind.getName() }] : []
+  })
+  const usePower = (who: Word, kind: Word, ...rest: Word[]): void => {
+    const o = thing(who), template = G.TheSpecialPowerStore!.findSpecialPowerTemplate(kind as string)!, power = int(template.getID())
+    const [a, b, c] = rest as number[]
+    if (rest.length === 0) order(T.MSG_DO_SPECIAL_POWER, who, power, int(0), id(o))
+    else if (rest.length === 1 || c === -1) order(T.MSG_DO_SPECIAL_POWER_AT_OBJECT, who, power, id(thing(a!)), int(b ?? 0), id(o))
+    else order(T.MSG_DO_SPECIAL_POWER_AT_LOCATION, who, power, at(spot(a!, b!)), ...(isGenerals ? [] : [real(0)]), id(null), int(c ?? 0), id(o))
+  }
+  const energies = [0, 0, 0]
+
+  const verbs: Record<string, (...words: Word[]) => void> = {
+    put(number, kind, player, x, y, angle, above = 0) {
+      const owner = players[player as number]!, o = G.TheThingFactory!.newObject(template(kind), owner.getDefaultTeam())!
+      const place = spot(x!, y!)
+      place.z = Math.fround(place.z + (above as number))
+      o.setPosition(place)
+      o.setOrientation(Math.fround(angle as number))
+      if (o.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+        G.TheAI!.pathfinder()!.addObjectToPathfindMap(o)
+        for (const m of o.getBehaviorModules()) m.getCreate()?.onBuildComplete()
+        if (player) owner.onStructureConstructionComplete(null, o, false)
+      }
+      enter(number as number, o)
+    },
+    rank: (who, rank) => {
+      thing(who).getExperienceTracker()?.setVeterancyLevel(rank as 0, false)
+      said.get(who as number)!.rank = thing(who).getVeterancyLevel()
+    },
+    health: (who, health) => {
+      thing(who).getBodyModule()!.setMaxHealth(Math.fround(health as number), MaxHealthChangeType.FULLY_HEAL)
+      said.get(who as number)!.health = thing(who).getBodyModule()!.getHealth()
+    },
+    hurt: (who, part) => {
+      const body = thing(who).getBodyModule()!
+      body.internalChangeHealth(Math.fround(body.getMaxHealth() * (part as number) - body.getHealth()))
+      said.get(who as number)!.health = body.getHealth()
+    },
+    still: who => thing(who).setDisabled(DisabledType.DISABLED_PARALYZED),
+    give: (who, kind) => void thing(who).giveUpgrade(upgrade(kind)),
+    salvage: (who, count) => {
+      const o = thing(who)
+      for (const [n, weapon, armour] of [[1, WeaponSetType.WEAPONSET_CRATEUPGRADE_ONE, ArmorSetType.ARMORSET_CRATE_UPGRADE_ONE], [2, WeaponSetType.WEAPONSET_CRATEUPGRADE_TWO, ArmorSetType.ARMORSET_CRATE_UPGRADE_TWO]] as const) if (count === n) {
+        o.setWeaponSetFlag(weapon)
+        o.getBodyModule()!.setArmorSetFlag(armour)
+      }
+    },
+    take: (number, kind, maker) => {
+      const from = [...said].find(([old, { thing: o }]) => old >= 1_000_000 && o.getTemplate()!.getName() === kind && numbers.get(o.getProducerID()) === maker)
+      if (!from) return
+      const [old, was] = from
+      said.delete(old)
+      things.delete(old)
+      said.set(number as number, was)
+      things.set(number as number, was.thing)
+      numbers.set(was.thing.getID(), number as number)
+      say('taken', number!, old)
+    },
+    upgrade: (player, kind) => void players[player as number]!.addUpgrade(upgrade(kind), UpgradeStatusType.UPGRADE_STATUS_COMPLETE),
+    science: (player, kind) => void players[player as number]!.addScience(NAMEKEY(kind as string) as never),
+    money: (player, amount) => {
+      const money = players[player as number]!.getMoney()!
+      money.withdraw(money.countMoney(), false)
+      money.deposit(amount as number, false)
+    },
+    energy: (player, amount) => players[player as number]!.getEnergy()!.adjustPower(amount as number, true),
+    ready: who => {
+      for (const { power } of powersOf(thing(who))) power.setReadyFrame(G.TheGameLogic!.getFrame())
+    },
+    watch: who => void watched.add(who as number),
+    remove: who => {
+      const o = things.get(who as number)
+      if (o && G.TheGameLogic!.findObjectByID(o.getID())) G.TheGameLogic!.destroyObject(o)
+    },
+
+    attack: (who, target) => order(T.MSG_DO_ATTACK_OBJECT, who, id(thing(target))),
+    force: (who, target) => order(T.MSG_DO_FORCE_ATTACK_OBJECT, who, id(thing(target))),
+    ground: (who, x, y) => order(T.MSG_DO_FORCE_ATTACK_GROUND, who, at(spot(x!, y!))),
+    move: (who, x, y) => order(T.MSG_DO_MOVETO, who, at(spot(x!, y!))),
+    march: (who, x, y) => order(T.MSG_DO_ATTACKMOVETO, who, at(spot(x!, y!))),
+    guard: (who, x, y) => order(T.MSG_DO_GUARD_POSITION, who, at(spot(x!, y!)), int(GuardMode.GUARDMODE_NORMAL)),
+    stop: who => order(T.MSG_DO_STOP, who),
+    weapon: (who, slot) => order(T.MSG_SWITCH_WEAPONS, who, int(slot as number)),
+    build: (who, kind, x, y, angle) => order(T.MSG_DOZER_CONSTRUCT, who, int(template(kind).getTemplateID()), at(spot(x!, y!)), real(angle as number)),
+    make: (who, kind) => order(T.MSG_QUEUE_UNIT_CREATE, who, int(template(kind).getTemplateID()), int(1)),
+    research: (who, kind) => order(T.MSG_QUEUE_UPGRADE, who, id(thing(who)), int(upgrade(kind).getUpgradeNameKey())),
+    sell: who => order(T.MSG_SELL, who),
+    repair: (who, target) => order(T.MSG_DO_REPAIR, who, id(thing(target))),
+    mend: (who, target) => order(T.MSG_GET_REPAIRED, who, id(thing(target))),
+    heal: (who, target) => order(T.MSG_GET_HEALED, who, id(thing(target))),
+    dock: (who, target) => order(T.MSG_DOCK, who, id(thing(target))),
+    enter: (who, target) => order(T.MSG_ENTER, who, id(null), id(thing(target))),
+    leave: who => order(T.MSG_EVACUATE, who),
+    power: usePower,
+    overcharge: who => order(T.MSG_TOGGLE_OVERCHARGE, who),
+    gather: (who, x, y) => order(T.MSG_SET_RALLY_POINT, who, id(thing(who)), at(spot(x!, y!))),
+    hackmoney: who => order(T.MSG_INTERNET_HACK, who),
+    capture: (who, target) => {
+      const found = powersOf(thing(who)).find(({ kind }) => /CAPTURE_BUILDING/.test(nameOfPower(kind.getSpecialPowerType())))
+      if (found) usePower(who, found.name, target)
+    },
+  }
+
+  // Each shot is one call of this, whoever fires, also what fires by itself when it dies.
+  const { prototype } = WeaponTemplate, { fireWeaponTemplate } = prototype
+  prototype.fireWeaponTemplate = function (...args) {
+    const [source, slot, , victim, place, , isDetonation] = args
+    if (source && !isDetonation) {
+      const where = victim?.getPosition() ?? place!
+      say('shot', numberOf(source), this.getName(), slot, where.x, where.y, where.z)
+    }
+    return fireWeaponTemplate.apply(this, args)
+  }
+  try {
+    const waiting = [...lines].sort((a, b) => a[0] - b[0]), last = Math.round(end * rate), money = [0, 0, 0]
+    for (let n = 0; n <= last; n++) {
+      now = n / rate
+      for (; waiting.length && Math.round(waiting[0]![0] * rate) <= n;) {
+        const [, verb, ...words] = waiting.shift()!, act = verbs[verb]
+        if (!act) throw new Error(`${name}: nobody knows what ${verb} is`)
+        act(...words)
+      }
+      step()
+      for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) numberOf(o)
+      for (const [number, was] of said) {
+        const o = was.thing
+        if (o.isDestroyed() || G.TheGameLogic!.findObjectByID(o.getID()) !== o) {
+          say('gone', number)
+          said.delete(number)
+          continue
+        }
+        const body = o.getBodyModule(), health = body?.getHealth() ?? 0, subdued = body?.getCurrentSubdualDamageAmount() ?? 0
+        if (health !== was.health) say('health', number, was.health = health)
+        if (subdued !== was.subdued) say('subdued', number, was.subdued = subdued)
+        const status = [...STATES.filter(([, bit]) => o.testStatus(bit)).map(([name]) => name), ...(o.isDisabled() ? DISABLED.filter(([, type]) => o.isDisabledByType(type)).map(([name]) => name) : [])].join(' ')
+        if (status !== was.status) say('state', number, ...(was.status = status).split(' '))
+        const owner = players.indexOf(o.getControllingPlayer()!), rank = o.getVeterancyLevel(), holder = numbers.get(o.getContainedBy()?.getID() ?? -1) ?? 0, built = o.getConstructionPercent()
+        if (owner !== was.owner) say('owner', number, was.owner = owner)
+        if (rank !== was.rank) say('rank', number, was.rank = rank)
+        if (holder !== was.holder) say('in', number, was.holder = holder)
+        if (built !== was.built) say('built', number, (was.built = built) < 0 ? 1 : built / 100)
+        const powers = powersOf(o).map(({ name, power }) => `${name} ${power.isReady() ? 'ready' : 'waiting'}`)
+        if (powers.join() !== was.powers) {
+          const old = new Set(was.powers.split(','))
+          for (const power of powers) if (!old.has(power)) say('power', number, ...power.split(' '))
+          was.powers = powers.join()
+        }
+        if (o.isEffectivelyDead() && !was.isDead) {
+          was.isDead = true
+          say('dead', number)
+        }
+        if (watched.has(number)) {
+          const { x, y, z } = o.getPosition()!, ai: AIUpdateInterface | null = o.getAIUpdateInterface(), angle = { value: 0 }, pitch = { value: 0 }
+          say('place', number, x, y, z, o.getOrientation())
+          if (ai?.getTurretRotAndPitch(WhichTurretType.TURRET_MAIN, angle, pitch)) say('turret', number, angle.value, pitch.value)
+        }
+      }
+      for (const i of [1, 2]) {
+        const has = players[i]!.getMoney()!.countMoney(), energy = players[i]!.getEnergy()!, total = energy.getProduction() * 1e6 + energy.getConsumption()
+        if (has !== money[i]) say('money', i, money[i] = has)
+        if (total !== energies[i]) {
+          energies[i] = total
+          say('energy', i, energy.getProduction(), energy.getConsumption())
+        }
+      }
+    }
+  } finally {
+    prototype.fireWeaponTemplate = fireWeaponTemplate
+  }
+  return answer
+}
+
+const POWERS = new Map<number, string>(Object.entries(SpecialPowerType).map(([name, type]) => [type, name]))
+export const nameOfPower = (type: number): string => POWERS.get(type) ?? ''
