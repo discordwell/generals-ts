@@ -254,7 +254,7 @@ class Person {
         else if (kind < 0.5) who = this.dice.some(ofOthers.flatMap(([, them]) => them).filter(o => o.getAIUpdateInterface() && !o.isKindOf(KindOfType.KINDOF_DOZER)), 1 + this.dice.below(20))
         if (!who.length) continue
       }
-      if (this.command(who)) return
+      if (who.length && this.command(who)) return
     }
   }
 
