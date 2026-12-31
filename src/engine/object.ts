@@ -2743,9 +2743,11 @@ export class Object extends Thing implements Snapshot {
     return exitInterface
   }
   getShroudedStatus(playerIndex: number): ObjectShroudStatus {
+    const data = this.m_partitionData
+    if (data !== null && data.m_place >= 0 && !data.m_isAlwaysVisible) return data.getShroudedStatus(playerIndex)
     if (this.getTemplate()!.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE)) return ObjectShroudStatus.OBJECTSHROUD_CLEAR
 
-    if (this.m_partitionData) return this.m_partitionData.getShroudedStatus(playerIndex)
+    if (data) return data.getShroudedStatus(playerIndex)
 
     // This can happen for objects removed from the partition system (e.g.,
     // for soldiers that are garrisoned inside a building).

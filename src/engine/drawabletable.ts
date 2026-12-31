@@ -1,12 +1,17 @@
 // This is ours and not translated: what every picture asks of all drawables, in arrays of numbers. Of thousands few are in sight, and none of the others is touched.
 
-import type { Drawable } from './all.ts'
+import type { Coord3D, Drawable } from './all.ts'
 
 export class DrawableTable {
   /** In the order in which they were made. The list of the client begins with the last one. */
   readonly drawables: (Drawable | null)[] = []
   /** x, y and z of each */
   places = new Float32Array(3 * 1024)
+  /** The same as of the last update of the particle systems, for those that have moved since */
+  private before = new Float32Array(3 * 1024)
+  private movedIn = new Int32Array(1024)
+  /** How many updates of the particle systems there were */
+  turn = 1
   /** Whether its models do not show its conditions yet (m_isModelDirty) */
   dirty = new Uint8Array(1024)
   private holes = 0
@@ -14,14 +19,38 @@ export class DrawableTable {
   add(draw: Drawable): number {
     const row = this.drawables.push(draw) - 1
     if (row === this.dirty.length) {
-      const { dirty, places } = this
+      const { before, dirty, movedIn, places } = this
       this.dirty = new Uint8Array(2 * row)
       this.dirty.set(dirty)
       this.places = new Float32Array(6 * row)
       this.places.set(places)
+      this.before = new Float32Array(6 * row)
+      this.before.set(before)
+      this.movedIn = new Int32Array(2 * row)
+      this.movedIn.set(movedIn)
     }
     this.dirty[row] = 0
+    this.movedIn[row] = 0
     return row
+  }
+
+  move(row: number, { x, y, z }: Coord3D): void {
+    const { before, movedIn, places } = this, at = 3 * row
+    if (movedIn[row] !== this.turn) {
+      movedIn[row] = this.turn
+      before[at] = places[at]!
+      before[at + 1] = places[at + 1]!
+      before[at + 2] = places[at + 2]!
+    }
+    places[at] = x
+    places[at + 1] = y
+    places[at + 2] = z
+  }
+  getPlaceBefore(row: number, place: Coord3D): void {
+    const from = this.movedIn[row] === this.turn ? this.before : this.places
+    place.x = from[3 * row]!
+    place.y = from[3 * row + 1]!
+    place.z = from[3 * row + 2]!
   }
 
   remove(row: number): void {
@@ -32,7 +61,7 @@ export class DrawableTable {
 
   /** Nobody may be on his way through the rows. */
   closeHoles(): void {
-    const { dirty, drawables, places } = this
+    const { before, dirty, drawables, movedIn, places } = this
     if (this.holes < 256 || this.holes < drawables.length / 4) return
     let to = 0
     for (let from = 0; from < drawables.length; from++) {
@@ -41,7 +70,9 @@ export class DrawableTable {
       drawables[to] = draw
       draw.m_row = to
       dirty[to] = dirty[from]!
+      movedIn[to] = movedIn[from]!
       places.copyWithin(3 * to, 3 * from, 3 * from + 3)
+      before.copyWithin(3 * to, 3 * from, 3 * from + 3)
       to++
     }
     drawables.length = to

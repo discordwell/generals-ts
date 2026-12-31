@@ -3124,14 +3124,7 @@ export class Drawable extends Thing implements Snapshot {
     if (this.m_isCatchingUp) for (const dm of this.getDrawModulesNonDirty()) dm.followPlace()
     else for (const dm of this.getDrawModules()) dm.reactToTransformChange(oldMtx, oldPos, oldAngle)
   }
-  private tellPlace({ x, y, z }: Coord3D): void {
-    const at = 3 * this.m_row
-    if (at < 0) return
-    const { places } = G.TheGameClient!.m_table
-    places[at] = x
-    places[at + 1] = y
-    places[at + 2] = z
-  }
+  private tellPlace(pos: Coord3D): void { if (this.m_row >= 0) G.TheGameClient!.m_table.move(this.m_row, pos) }
 
   /**
    * In a large battle, in place of setTransformMatrix: its object has moved. What stands in the scene for it goes there only when somebody asks where that is (RenderObjClass.Leader). Of thousands that move few are in the

@@ -795,16 +795,19 @@ export class PartitionCell extends Snapshot {
   declare readonly m_index: number
   declare readonly m_cellPlayers: Uint32Array
   declare readonly m_cellCounts: Uint16Array
+  declare readonly m_cellShrouds: Uint8Array
 
-  constructor(index: number, cellPlayers: Uint32Array, cellCounts: Uint16Array) {
+  constructor(index: number, cellPlayers: Uint32Array, cellCounts: Uint16Array, cellShrouds: Uint8Array) {
     super()
     this.m_index = index
     this.m_cellPlayers = cellPlayers
     this.m_cellCounts = cellCounts
+    this.m_cellShrouds = cellShrouds
     for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
       // Default is "passive shroud".  1,0.
       this.m_shroudLevel[2 * i] = 1
     }
+    this.noteShrouds()
   }
 
   init(x: number, y: number, loZ: number, hiZ: number): void { this.m_cellX = x; this.m_cellY = y; this.m_loTerrainZ = loZ; this.m_hiTerrainZ = hiZ }
@@ -828,7 +831,9 @@ export class PartitionCell extends Snapshot {
 
     // xfer shroud data
     xfer.xferUser(this.m_shroudLevel, 4 * MAX_PLAYER_COUNT)
+    this.noteShrouds()
   }
+  private noteShrouds(): void { for (let i = 0; i < MAX_PLAYER_COUNT; ++i) this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + i] = this.getShroudStatusForPlayer(i) }
 
   override loadPostProcess(): void {}
 
@@ -873,6 +878,7 @@ export class PartitionCell extends Snapshot {
   private shroudHasChanged(playerIndex: number, newShroud: CellShroudStatus): void {
     // On an edge trigger, tell all objects to think about their shroudedness
     this.invalidateShroudedStatusForAllCois(playerIndex)
+    this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + playerIndex] = newShroud
 
     if (playerIndex === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) {
       // and if this is the local player, do the Client update.
@@ -1015,6 +1021,7 @@ export class PartitionData {
 
   /** In a large battle: the place in the arrays of LargeCrowd, or -1. */
   m_place: number = -1
+  m_isAlwaysVisible = false
   /** The cells that such a unit touches */
   private m_cellsFromX: number = -1
   private m_cellsFromY: number = -1
@@ -1317,6 +1324,7 @@ export class PartitionData {
 
     const crowd = G.ThePartitionManager!.m_crowd
     if (crowd && LargeCrowd.isMember(object)) this.m_place = crowd.add(object, this.m_player)
+    this.m_isAlwaysVisible = object.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE)
   }
   private leaveCrowd(): void {
     if (this.m_place >= 0) G.ThePartitionManager!.m_crowd?.remove(this.m_place)
@@ -1390,7 +1398,30 @@ export class PartitionData {
   isInNeedOfUpdatingCells(): boolean { return this.m_dirtyStatus === PartitionData_DirtyStatus.NEED_CELL_UPDATE_AND_COLLISION_CHECK }
   isInNeedOfCollisionCheck(): boolean { return this.m_dirtyStatus !== PartitionData_DirtyStatus.NOT_DIRTY }
 
-  invalidateShroudedStatusForPlayer(playerIndex: number): void { this.m_shroudedness[playerIndex] = ObjectShroudStatus.OBJECTSHROUD_INVALID }
+  invalidateShroudedStatusForPlayer(playerIndex: number): void {
+    this.m_shroudedness[playerIndex] = ObjectShroudStatus.OBJECTSHROUD_INVALID
+    this.m_seenCells = -1
+  }
+
+  /**
+   * Of a unit of LargeCrowd: how the cells that it touches lie, and what getShroudedStatus made of that for this player the last time. The cells do not tell it when they change, and it never becomes something that one remembers in
+   * the fog, so as long as they lie the same the answer is the same.
+   */
+  private m_seenCells = -1
+  private m_seenBy = -1
+  /** The number of cells, 8 times that of those in the fog and 64 times that of those in the shroud. */
+  private lookAtCells(playerIndex: number): number {
+    const { m_cellCountX, m_cellCountY, m_cellShrouds } = G.ThePartitionManager!
+    if (this.m_coiInUseCount === 0) return 0
+    let sum = 0
+    for (let x = Math.max(0, this.m_cellsFromX); x <= this.m_cellsToX && x < m_cellCountX; x++) {
+      for (let y = Math.max(0, this.m_cellsFromY); y <= this.m_cellsToY && y < m_cellCountY; y++) {
+        const status = m_cellShrouds[(y * m_cellCountX + x) * MAX_PLAYER_COUNT + playerIndex]
+        sum += status === CellShroudStatus.CELLSHROUD_CLEAR ? 1 : status === CellShroudStatus.CELLSHROUD_FOGGED ? 9 : 65
+      }
+    }
+    return sum
+  }
 
   invalidateShroudedStatusForAllPlayers(): void {
     for (let i = 0; i < MAX_PLAYER_COUNT; i++) {
@@ -1406,7 +1437,12 @@ export class PartitionData {
       return this.m_shroudedness[playerIndex]!
     }
 
-    // The cells do not tell a unit of LargeCrowd when they change, and it has four at most.
+    if (this.m_place >= 0) {
+      const cells = this.lookAtCells(playerIndex)
+      if (cells === this.m_seenCells && playerIndex === this.m_seenBy) return this.m_shroudedness[playerIndex]!
+      this.m_seenCells = cells
+      this.m_seenBy = playerIndex
+    }
     if (this.m_shroudedness[playerIndex] === ObjectShroudStatus.OBJECTSHROUD_INVALID || this.m_place >= 0) {
       let shroudedCells = 0
       let foggedCells = 0
@@ -1522,6 +1558,7 @@ export class PartitionData {
   /** only used to restore state after map border resizing and/or xfer! */
   friend_setShroudednessPrevious(playerIndex: number, status: ObjectShroudStatus): void {
     this.m_shroudednessPrevious[playerIndex] = status
+    this.m_seenCells = -1
 
     // if our status is anything but shrouded, assume we've never been seen by the player.
     this.m_everSeenByPlayer[playerIndex] = status === ObjectShroudStatus.OBJECTSHROUD_SHROUDED ? false : true
@@ -2231,6 +2268,8 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
    */
   m_cellPlayers: Uint32Array = new Uint32Array(0)
   m_cellCounts: Uint16Array = new Uint16Array(0)
+  /** How each cell lies for each player, a CellShroudStatus for each */
+  m_cellShrouds: Uint8Array = new Uint8Array(0)
   readonly m_touching: Int32Array = new Int32Array(PLAYERS)
   /** In a large battle only: the units on the ground, and what else moves in this frame and can touch them */
   m_crowd: LargeCrowd | null = null
@@ -2813,7 +2852,8 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_cellCounts = new Uint16Array(this.m_totalCellCount * PLAYERS)
       const { lo, hi } = this.m_worldExtents
       this.m_crowd = Large.on ? new LargeCrowd(lo.x, lo.y, hi.x, hi.y) : null
-      this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_cellPlayers, this.m_cellCounts))
+      this.m_cellShrouds = new Uint8Array(this.m_totalCellCount * MAX_PLAYER_COUNT)
+      this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_cellPlayers, this.m_cellCounts, this.m_cellShrouds))
       const loZ = ref(0)
       const hiZ = ref(0)
       for (let x = 0; x < this.m_cellCountX; x++) {

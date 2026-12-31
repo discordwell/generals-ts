@@ -1148,6 +1148,10 @@ const mergeInfo = new ParticleInfo()
 /** Whether ParticleSystemManager::xfer writes it. */
 const isSaved = (system: ParticleSystem): boolean => !system.isDestroyed() && system.isSaveable()
 
+/** A system that does nothing looks after so many updates at the latest whether that is still there to which it is attached, and one in the shroud whether it is seen again. */
+const LONGEST_REST = 32
+const REST_IN_SHROUD = 4
+
 /**
  * A particle system, responsible for creating Particles.
  * If a particle system has finished, but still has particles "in the air", it must wait
@@ -1219,6 +1223,11 @@ export class ParticleSystem extends ParticleSystemInfo {
   m_isSaveable: boolean = true
   /** true if this system is already in world space. */
   m_skipParentXfrm: boolean = false
+  /** Not in the C++: its place in the list of the manager. */
+  m_slot = -1
+  /** Not in the C++: the number of the last update before it fell asleep, or 0. ParticleSystemManager.update */
+  private m_asleepSince = 0
+  private m_isInShroud = false
 
   /** Read particle system properties from given file */
   constructor(sysTemplate: ParticleSystemTemplate, id: ParticleSystemID, createSlaves: boolean) {
@@ -1320,6 +1329,7 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** make this a slave with a master */
   setMaster(master: ParticleSystem | null): void {
+    this.wakeUp()
     this.m_masterSystem = master
     this.m_masterSystemID = master ? master.getSystemID() : ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
   }
@@ -1338,17 +1348,49 @@ export class ParticleSystem extends ParticleSystemInfo {
   isSaveable(): boolean { return this.m_isSaveable }
 
   /** (Re)start a stopped particle system */
-  start(): void { this.m_isStopped = false }
+  start(): void {
+    if (this.m_isStopped) this.wakeUp()
+    this.m_isStopped = false
+  }
 
   /** Stop a particle system from emitting */
-  stop(): void { this.m_isStopped = true }
+  stop(): void {
+    if (!this.m_isStopped) this.wakeUp()
+    this.m_isStopped = true
+  }
 
   /** `destroy` of the C++: stop emitting, wait for all of our particles to die, then destroy self. */
   destroy_ParticleSystem(): void {
+    this.wakeUp()
     this.m_isDestroyed = true
     if (this.m_slaveSystem) this.m_slaveSystem.destroy_ParticleSystem() // If we don't it will leak forever.  We are solely responsible for it.
   }
   isDestroyed(): boolean { return this.m_isDestroyed }
+
+  /** So many updates would do nothing but count, and look where that is to which it is attached. */
+  getRest(): number {
+    if (
+      this.m_systemParticlesHead !== null || !this.m_isForever || this.m_isDestroyed || this.m_delayLeft !== 0 || this.m_masterSystem !== null || this.m_controlParticle !== null ||
+      this.m_windMotion !== ParticleSystemInfo_WindMotion.WIND_MOTION_NOT_USED || this.getRow() < 0
+    ) return 0
+    return this.m_isStopped ? LONGEST_REST : this.m_isInShroud ? REST_IN_SHROUD : this.m_burstDelayLeft
+  }
+  fallAsleep(now: number): void { this.m_asleepSince = now }
+  /** Everything is as if it had been updated all the time. */
+  wakeUp(): void {
+    if (this.m_asleepSince === 0) return
+    const missed = G.TheParticleSystemManager!.friend_wake(this) - this.m_asleepSince - 1
+    this.m_asleepSince = 0
+    if (missed <= 0) return
+    if (!this.m_isStopped && !this.m_isInShroud) this.m_burstDelayLeft = Math.max(0, this.m_burstDelayLeft - missed)
+    const row = this.getRow()
+    if (row >= 0) G.TheGameClient!.m_table.getPlaceBefore(row, this.m_pos)
+  }
+  /** In the table of the client, of the drawable that shows to what it is attached */
+  private getRow(): number {
+    if (this.m_attachedToDrawableID) return G.TheGameClient!.findDrawableByID(this.m_attachedToDrawableID)?.m_row ?? -1
+    return (this.m_attachedToObjectID ? G.TheGameLogic!.findObjectByID(this.m_attachedToObjectID)?.getDrawable()?.m_row : null) ?? -1
+  }
 
   /** Get the position of the particle system */
   getPosition(pos: Coord3D | null): void {
@@ -1396,6 +1438,7 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** Attach this particle system to a Drawable */
   attachToDrawable(draw: Drawable | null): void {
+    this.wakeUp()
     if (draw) this.m_attachedToDrawableID = draw.getID()
     else this.m_attachedToDrawableID = DrawableID.INVALID_DRAWABLE_ID
   }
@@ -1403,6 +1446,7 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** Attach this particle system to an Object */
   attachToObject(obj: Object | null): void {
+    this.wakeUp()
     if (obj) this.m_attachedToObjectID = obj.getID()
     else this.m_attachedToObjectID = ObjectID.INVALID_ID
   }
@@ -1417,11 +1461,15 @@ export class ParticleSystem extends ParticleSystemInfo {
 
   /** Force a burst of particles to be emitted immediately. */
   trigger(): void {
+    this.wakeUp()
     this.m_burstDelayLeft = 0
     this.m_delayLeft = 0
   }
 
-  setInitialDelay(delay: number): void { this.m_delayLeft = delay }
+  setInitialDelay(delay: number): void {
+    this.wakeUp()
+    this.m_delayLeft = delay
+  }
 
   /** return the name of the particles */
   getParticleTypeName(): string { return this.m_particleTypeName }
@@ -1434,14 +1482,20 @@ export class ParticleSystem extends ParticleSystemInfo {
   getShaderType(): ParticleSystemInfo_ParticleShaderType { return this.m_shaderType }
 
   /** not the particle life, the system!... Lorenzen */
-  setSystemLifetime(frames: number): void { this.m_systemLifetimeLeft = frames }
+  setSystemLifetime(frames: number): void {
+    this.wakeUp()
+    this.m_systemLifetimeLeft = frames
+  }
   setLifetimeRange(min: number, max: number): void {
     this.ownParts()
     this.m_lifetime.setRange(min, max)
   }
 
   /** set control particle */
-  setControlParticle(p: Particle | null): void { this.m_controlParticle = p }
+  setControlParticle(p: Particle | null): void {
+    this.wakeUp()
+    this.m_controlParticle = p
+  }
   /** called when the particle this system is controlled by dies */
   detachControlParticle(_p: Particle): void { this.m_controlParticle = null }
 
@@ -1921,10 +1975,11 @@ export class ParticleSystem extends ParticleSystemInfo {
     // Generate new particles if the system hasn't been 'stopped' or 'destroyed'
     // If we are a slave system, do not generate particles ourselves - our master will force us to
     //
+    this.m_isInShroud = isShrouded
     if (this.m_isDestroyed === false) {
       if (this.m_isForever || (this.m_isForever === false && this.m_systemLifetimeLeft > 0)) {
         if (this.m_isStopped === false && this.m_masterSystem === null && shroudedObject) {
-          isShrouded = shroudedObject.getShroudedStatus(localPlayerIndex) >= ObjectShroudStatus.OBJECTSHROUD_FOGGED
+          this.m_isInShroud = isShrouded = shroudedObject.getShroudedStatus(localPlayerIndex) >= ObjectShroudStatus.OBJECTSHROUD_FOGGED
         }
         if (!isShrouded && this.m_isStopped === false && this.m_masterSystem === null) {
           if (this.m_burstDelayLeft === 0) {
@@ -2087,7 +2142,10 @@ export class ParticleSystem extends ParticleSystemInfo {
   addParticle(particleToAdd: Particle): void {
     if (particleToAdd.m_inSystemList) return
 
-    if (!this.m_systemParticlesHead) this.m_systemParticlesHead = particleToAdd
+    if (!this.m_systemParticlesHead) {
+      this.m_systemParticlesHead = particleToAdd
+      G.TheParticleSystemManager!.friend_hasParticles(this, true)
+    }
 
     if (this.m_systemParticlesTail) {
       this.m_systemParticlesTail.m_systemNext = particleToAdd
@@ -2119,6 +2177,7 @@ export class ParticleSystem extends ParticleSystemInfo {
     particleToRemove.m_systemNext = particleToRemove.m_systemPrev = null
     particleToRemove.m_inSystemList = false
     --this.m_particleCount
+    if (!this.m_systemParticlesHead) G.TheParticleSystemManager!.friend_hasParticles(this, false)
   }
 
   /**
@@ -2327,9 +2386,17 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   m_allParticlesTail: (Particle | null)[] = Array.from({ length: ParticlePriorityType.NUM_PARTICLE_PRIORITIES }, () => null)
   /** unique system ID to assign to each system created */
   m_uniqueSystemID: ParticleSystemID = ParticleSystemID.INVALID_PARTICLE_SYSTEM_ID
-  /** A std::list. While update walks it, new systems come at its end, and only the one at hand is taken out. */
-  m_allParticleSystemList: ParticleSystem[] = []
-  private m_updating = 0
+  /** A std::list. While update walks it, new systems come at its end. Null where one was taken out, until the next update. */
+  private m_allParticleSystemList: (ParticleSystem | null)[] = []
+  private m_holes = 0
+  /** Of each in the list: in which update it has something to do again, and whether it has particles. */
+  private m_wakesAt = new Int32Array(1024)
+  private m_hasParticles = new Uint8Array(1024)
+  /** Not in the C++: how many updates there were. The one that runs now counts already. */
+  private m_updates = 0
+  /** The place in the list of the one at hand, or behind the end */
+  private m_updating = Infinity
+  private readonly m_drawn: ParticleSystem[] = []
   /** The same by their numbers: vehicles look for their dust and smoke in each picture. */
   private readonly m_systemsByID = new Map<ParticleSystemID, ParticleSystem>()
   m_particleCount: number = 0
@@ -2357,7 +2424,9 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
 
   /** Reset the manager and all particle systems */
   override reset(): void {
-    while (this.getParticleSystemCount()) this.m_allParticleSystemList[0]!.destroy()
+    while (this.getParticleSystemCount()) for (const system of this.getAllParticleSystems()) if (system.m_slot >= 0) system.destroy()
+    this.m_allParticleSystemList = []
+    this.m_holes = 0
 
     // sanity, our lists must be empty!!
     this.m_allParticlesHead.fill(null)
@@ -2380,14 +2449,48 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     // update the last logic frame.
     this.m_lastLogicFrameUpdate = G.TheGameLogic!.getFrame()
 
-    for (let it = 0; it < this.m_allParticleSystemList.length;) {
-      const sys = this.m_allParticleSystemList[it]!
+    this.closeHoles()
+    const now = ++this.m_updates
+    for (let it = 0; it < this.m_allParticleSystemList.length; ++it) {
+      if (this.m_wakesAt[it]! > now) continue
+      const sys = this.m_allParticleSystemList[it]
+      if (!sys) continue
       this.m_updating = it
 
+      sys.wakeUp()
       if (sys.update(this.m_localPlayerIndex) === false) sys.destroy() // which takes it out of the list
-      else ++it
+      else {
+        // In a battle thousands wait for their next burst, or for their tank to drive on.
+        const rest = sys.getRest()
+        if (rest < 2) continue
+        sys.fallAsleep(now)
+        this.m_wakesAt[it] = now + rest + 1
+      }
     }
+    this.m_updating = Infinity
+    G.TheGameClient!.m_table.turn++
   }
+  private closeHoles(): void {
+    const { m_allParticleSystemList: list, m_hasParticles, m_wakesAt } = this
+    if (this.m_holes < 256 || this.m_holes < list.length / 4) return
+    let to = 0
+    for (let from = 0; from < list.length; from++) {
+      const system = list[from]
+      if (!system) continue
+      list[to] = system
+      m_wakesAt[to] = m_wakesAt[from]!
+      m_hasParticles[to] = m_hasParticles[from]!
+      system.m_slot = to++
+    }
+    list.length = to
+    this.m_holes = 0
+  }
+  /** It is awake again. The number of the next update that it takes part in. */
+  friend_wake(system: ParticleSystem): number {
+    this.m_wakesAt[system.m_slot] = 0
+    return this.m_updating === Infinity || system.m_slot < this.m_updating ? this.m_updates + 1 : this.m_updates
+  }
+  friend_hasParticles(system: ParticleSystem, has: boolean): void { if (system.m_slot >= 0) this.m_hasParticles[system.m_slot] = has ? 1 : 0 }
 
   /** returns the number of particles on screen */
   abstract getOnScreenParticleCount(): number
@@ -2448,9 +2551,7 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     if (obj === null) return
 
     // iterate through all systems
-    for (const system of this.m_allParticleSystemList) {
-      if (system.getAttachedObject() === obj.getID()) system.destroy_ParticleSystem()
-    }
+    for (const system of this.m_allParticleSystemList) if (system?.getAttachedObject() === obj.getID()) system.destroy_ParticleSystem()
   }
 
   setLocalPlayerIndex(index: number): void { this.m_localPlayerIndex = index }
@@ -2496,17 +2597,28 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
 
   /** Add a particle system to the master particle system list. */
   friend_addParticleSystem(particleSystemToAdd: ParticleSystem): void {
-    this.m_allParticleSystemList.push(particleSystemToAdd)
+    const slot = (particleSystemToAdd.m_slot = this.m_allParticleSystemList.push(particleSystemToAdd) - 1)
+    if (slot === this.m_wakesAt.length) {
+      const { m_hasParticles, m_wakesAt } = this
+      this.m_wakesAt = new Int32Array(2 * slot)
+      this.m_wakesAt.set(m_wakesAt)
+      this.m_hasParticles = new Uint8Array(2 * slot)
+      this.m_hasParticles.set(m_hasParticles)
+    }
+    this.m_wakesAt[slot] = 0
+    this.m_hasParticles[slot] = 0
     this.m_systemsByID.set(particleSystemToAdd.getSystemID(), particleSystemToAdd)
     ++this.m_particleSystemCount
   }
 
   /** Remove a particle system from the master particle system list. */
   friend_removeParticleSystem(particleSystemToRemove: ParticleSystem): void {
-    // Mostly it is the one that update() has at hand.
-    const it = this.m_allParticleSystemList[this.m_updating] === particleSystemToRemove ? this.m_updating : this.m_allParticleSystemList.indexOf(particleSystemToRemove)
-    if (it !== -1) {
-      this.m_allParticleSystemList.splice(it, 1)
+    const { m_slot } = particleSystemToRemove
+    if (m_slot !== -1) {
+      this.m_allParticleSystemList[m_slot] = null
+      this.m_wakesAt[m_slot] = this.m_hasParticles[m_slot] = 0
+      this.m_holes++
+      particleSystemToRemove.m_slot = -1
       const id = particleSystemToRemove.getSystemID()
       if (this.m_systemsByID.get(id) === particleSystemToRemove) this.m_systemsByID.delete(id)
       --this.m_particleSystemCount
@@ -2537,7 +2649,14 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
   getParticleCount(): number { return this.m_particleCount }
   getFieldParticleCount(): number { return this.m_fieldParticleCount }
   getParticleSystemCount(): number { return this.m_particleSystemCount }
-  getAllParticleSystems(): ParticleSystem[] { return this.m_allParticleSystemList }
+  getAllParticleSystems(): ParticleSystem[] { return this.m_allParticleSystemList.filter(system => system !== null) }
+  /** Those that have particles, in the order of the list. It is the same array each time. */
+  protected getSystemsToDraw(): readonly ParticleSystem[] {
+    const { m_allParticleSystemList: list, m_drawn, m_hasParticles } = this
+    m_drawn.length = 0
+    for (let i = 0; i < list.length; i++) if (m_hasParticles[i] === 1) m_drawn.push(list[i]!)
+    return m_drawn
+  }
 
   /** `rinfo` is the RenderInfoClass of whoever draws. */
   abstract doParticles(rinfo: unknown): void
@@ -2569,7 +2688,8 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     const systemName = ref('')
     if (xfer.getXferMode() === XferMode.XFER_SAVE) {
       // iterate each particle system
-      for (const system of this.m_allParticleSystemList) {
+      for (const system of this.getAllParticleSystems()) {
+        system.wakeUp()
         // ignore destroyed systems and non-saveable systems
         if (!isSaved(system)) {
           xfer.xferAsciiString(ref('')) // write null string as key for destroyed system.

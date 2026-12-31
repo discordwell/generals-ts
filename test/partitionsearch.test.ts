@@ -11,7 +11,8 @@ function rowOf(...cellsOfEach: number[][]): { manager: PartitionManager, things:
   manager.m_cellCountY = 1
   manager.m_cellPlayers = new Uint32Array(3)
   manager.m_cellCounts = new Uint16Array(3 * manager.m_touching.length)
-  manager.m_cells = Array.from({ length: 3 }, (_, i) => new PartitionCell(i, manager.m_cellPlayers, manager.m_cellCounts))
+  manager.m_cellShrouds = new Uint8Array(3 * MAX_PLAYER_COUNT)
+  manager.m_cells = Array.from({ length: 3 }, (_, i) => new PartitionCell(i, manager.m_cellPlayers, manager.m_cellCounts, manager.m_cellShrouds))
   manager.m_maxGcoRadius = 2
   manager.m_radiusVec = Int32Array.of(0, 0, -1, 0, 1, 0, -2, 0, 2, 0)
   manager.m_radiusEnd = Int32Array.of(1, 3, 5)

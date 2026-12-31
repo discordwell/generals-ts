@@ -90,7 +90,8 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     // This will cull particles falling under the ground.
     G.TheTerrainRenderObject!.getMaximumVisibleBox(rinfo.Camera.Get_Frustum(), bbox, true)
 
-    const taken = Crate.rows?.particles(this.getAllParticleSystems(), bbox)
+    const systems = this.getSystemsToDraw()
+    const taken = Crate.rows?.particles(systems, bbox)
     if (taken) {
       this.m_onScreenParticleCount = taken.all
       this.m_fieldParticleCount = taken.field
@@ -99,7 +100,7 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
     }
 
     let visibleSmudgeCount = 0
-    for (const sys of this.getAllParticleSystems()) {
+    for (const sys of systems) {
       // only look at particle/point style systems, and at those that have any: most wait for their next burst or are where nobody looks
       if (!sys || !sys.getFirstParticle() || sys.isUsingDrawables()) continue
 
