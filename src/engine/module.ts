@@ -20,7 +20,7 @@
 //
 // The macros MAKE_STANDARD_MODULE_... are written out in each module: friend_newModuleInstance, friend_newModuleData and getModuleNameKey.
 
-import { AsDrawable, AsObject, type Drawable, type INI, type MultiIniFieldParse, NameKeyType, type Object, type Player, Snapshot, StaticGameLODLevel, type Thing, type TimeOfDay, type Xfer, ref } from './all.ts'
+import { AsDrawable, AsObject, type Drawable, type INI, type MultiIniFieldParse, type NameKeyType, type Object, type Player, Snapshot, type StaticGameLODLevel, type Thing, type TimeOfDay, type Xfer, ref } from './all.ts'
 
 /** Base class for data-read-from-INI for modules. */
 export class ModuleData extends Snapshot {
