@@ -4,17 +4,18 @@
 //   node tools/relay.ts update [COMMIT]             gets the newest version (or this one) and builds and tries it beside the running one. Then new rooms are on it, and the old ones go on
 //   node tools/relay.ts install [PORT] [--proxy]    the first, as a service of this user that systemd starts with the machine and after each fault
 //
-// This program needs no packages. Each version of the page and of the rooms runs in a process of its own (relay/version.ts) from a folder of its own, build/relay/COMMIT. The codes of its rooms and the addresses of
-// its files begin with its sign. This process holds the port, reads the first line of each request, and hands the connection itself to the version that it is for, so no traffic passes through it.
+// This program needs no packages. Each version of the page and of the rooms runs from a folder of its own, build/relay/COMMIT, in processes of its own (relay/version.ts), one for each processor. The codes of the
+// rooms of a process and the addresses of its files begin with its sign. This process holds the port, reads the first line of each request, and hands the connection itself to the process that it is for, so no
+// traffic passes through it.
 
 import { type ChildProcess, fork, spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type Server, type Socket } from 'node:net'
-import { homedir, totalmem } from 'node:os'
+import { availableParallelism, homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** What a version says of itself every few seconds. Bytes and processor (in milliseconds) since it began. */
+/** What a process says of itself every few seconds. Bytes and processor (in milliseconds) since it began. */
 export interface Count {
   rooms: number
   players: number
@@ -49,6 +50,7 @@ const memory = Math.min(totalmem(), process.constrainedMemory() || Infinity)
 /** Above the first part of the memory there are no new rooms, above the second one the largest room ends. */
 const FULL = memory * 0.6
 const TOO_FULL = memory * 0.8
+const PROCESSES = Math.min(availableParallelism(), 4)
 
 function log(line: string): void {
   const text = `${new Date().toISOString().slice(0, 16)}Z ${line}`
@@ -99,13 +101,16 @@ function drop(commit: string): void {
 
 // Versions at work
 
-class Version {
+/** One process of a version. */
+class Worker {
   readonly commit: string
   readonly sign: string
   readonly startedAt: number = Date.now()
   count: Count = { rooms: 0, players: 0, watchers: 0, memory: 0, processor: 0, up: 0, down: 0 }
   heardAt: number = Date.now()
   isRetired = false
+  /** Pages that it has handed out since its last word. */
+  visits: number = 0
   private readonly child: ChildProcess
 
   constructor(commit: string, sign: string, isProxied: boolean) {
@@ -118,7 +123,9 @@ class Version {
     })
     this.child.on('message', (message: FromVersion) => {
       this.heardAt = Date.now()
-      if (message.kind === 'count') this.count = message.count
+      if (message.kind !== 'count') return
+      this.count = message.count
+      this.visits = 0
     })
   }
   get isReady(): Promise<void> {
@@ -143,6 +150,7 @@ class Version {
     if (this.child.connected) this.child.send(message)
   }
   visit(socket: Socket, head: string): void {
+    this.visits += 1
     if (this.child.connected) this.child.send({ kind: 'visit', head } satisfies ToVersion, socket, {}, error => error && socket.destroy())
     else socket.destroy()
   }
@@ -157,51 +165,65 @@ class Version {
 
 class Front {
   private readonly isProxied: boolean
-  private readonly versions = new Map<string, Version>()
-  private newest: Version | null = null
+  private readonly workers = new Map<string, Worker>()
+  private newest: { commit: string; workers: Worker[] } | null = null
   private readonly program = readFileSync(import.meta.filename)
   private isOutdated = false
-  /** Seconds until a version that has ended is started again. */
+  /** Seconds until a process that has broken off is started again. */
   private patience: number = 1
-  private hour = { at: Date.now(), rooms: 0, before: new Map<Version, Count>(), gone: { processor: 0, up: 0, down: 0 } }
+  private hour = { at: Date.now(), rooms: 0, before: new Map<Worker, Count>(), gone: { processor: 0, up: 0, down: 0 } }
 
   constructor(isProxied: boolean) {
     this.isProxied = isProxied
   }
 
+  /** From now on new rooms are on this version. */
   async start(commit: string): Promise<void> {
-    const version = new Version(commit, this.signFor(commit), this.isProxied)
-    this.versions.set(version.sign, version)
-    version.onEnd(() => this.ended(version))
-    await version.isReady
+    const workers = Array.from({ length: PROCESSES }, () => this.launch(commit))
+    try {
+      await Promise.all(workers.map(worker => worker.isReady))
+    } catch (error) {
+      for (const worker of workers) worker.end()
+      throw error
+    }
     const before = this.newest
-    this.newest = version
-    before?.retire()
+    this.newest = { commit, workers }
+    for (const worker of before?.workers ?? []) worker.retire()
     log(`version ${commit.slice(0, 8)} is ready`)
+  }
+  private launch(commit: string): Worker {
+    const worker = new Worker(commit, this.signFor(commit), this.isProxied)
+    this.workers.set(worker.sign, worker)
+    worker.onEnd(() => this.ended(worker))
+    return worker
   }
   private signFor(commit: string): string {
     for (let number = parseInt(commit.slice(0, 8), 16); ; ++number) {
       const sign = LETTERS[(number >> 5) & 31]! + LETTERS[number & 31]!
-      if (!this.versions.has(sign)) return sign
+      if (!this.workers.has(sign)) return sign
     }
   }
-  private ended(version: Version): void {
-    this.versions.delete(version.sign)
-    for (const what of ['processor', 'up', 'down'] as const) this.hour.gone[what] += version.count[what] - (this.hour.before.get(version)?.[what] ?? 0)
-    if (version !== this.newest) {
-      if (version.isRetired) {
-        log(`version ${version.commit.slice(0, 8)} has ended`)
-        if (this.newest?.commit !== version.commit) drop(version.commit)
-      }
-      return
+  private ended(worker: Worker): void {
+    const { commit, count } = worker
+    this.workers.delete(worker.sign)
+    for (const what of ['processor', 'up', 'down'] as const) this.hour.gone[what] += count[what] - (this.hour.before.get(worker)?.[what] ?? 0)
+    if (this.newest?.workers.includes(worker)) {
+      log(`version ${commit.slice(0, 8)} has broken off with ${count.rooms} rooms`)
+      this.newest.workers = this.newest.workers.filter(other => other !== worker)
+      this.patience = Date.now() - worker.startedAt > HOUR / 6 ? 1 : Math.min(60, this.patience * 2)
+      setTimeout(() => this.replace(commit), this.patience * SECOND)
+    } else if (worker.isRetired && this.newest?.commit !== commit && ![...this.workers.values()].some(other => other.commit === commit)) {
+      log(`version ${commit.slice(0, 8)} has ended`)
+      drop(commit)
     }
-    log(`version ${version.commit.slice(0, 8)} has broken off with ${version.count.rooms} rooms`)
-    this.newest = null
-    this.patience = Date.now() - version.startedAt > HOUR / 6 ? 1 : Math.min(60, this.patience * 2)
-    const again = (): void => {
-      if (!this.newest) this.start(version.commit).catch(() => setTimeout(again, 60 * SECOND))
-    }
-    setTimeout(again, this.patience * SECOND)
+  }
+  private replace(commit: string): void {
+    if (this.newest?.commit !== commit) return
+    const worker = this.launch(commit)
+    worker.isReady.then(() => {
+      if (this.newest?.commit === commit) this.newest.workers.push(worker)
+      else worker.retire()
+    }, () => setTimeout(() => this.replace(commit), 60 * SECOND))
   }
 
   /** Reads the first line of a request, and nothing behind what has come with it. */
@@ -223,22 +245,28 @@ class Front {
   }
   private handOn(socket: Socket, head: string): void {
     const [, first = ''] = /^[A-Z]+ \/([^/? ]*)/.exec(head) ?? []
-    const version = this.versions.get(first.slice(0, 2)) ?? this.newest
+    const load = ({ count, visits }: Worker): number => count.players + visits
+    const worker = this.workers.get(first.slice(0, 2)) ?? this.newest?.workers.toSorted((a, b) => load(a) - load(b))[0]
     if (first === 'health') answer(socket, '200 OK', 'application/json', JSON.stringify(this.health()))
-    else if (version) version.visit(socket, head)
+    else if (worker) worker.visit(socket, head)
     else answer(socket, '503 Service Unavailable', 'text/plain', 'Starting')
   }
   private sum(what: keyof Count): number {
-    return [...this.versions.values()].reduce((sum, { count }) => sum + count[what], 0)
+    return [...this.workers.values()].reduce((sum, { count }) => sum + count[what], 0)
+  }
+  /** The rooms of each version. */
+  private get versions(): { [commit: string]: number } {
+    const versions: { [commit: string]: number } = {}
+    for (const { commit, count } of this.workers.values()) versions[commit] = (versions[commit] ?? 0) + count.rooms
+    return versions
   }
   private health(): object {
-    const versions = [...this.versions.values()].map(({ commit, count: { rooms, players, watchers } }) => ({ commit, rooms, players, watchers }))
-    return { commit: this.newest?.commit ?? null, ...this.numbers(), versions }
+    return { commit: this.newest?.commit ?? null, ...this.numbers(), versions: this.versions }
   }
   /** Processor in percent of one, memory and bytes in megabytes, since the hour began. */
   private numbers(): { [K in keyof Count]: number } {
     const { at, before, gone } = this.hour
-    const since = (what: 'processor' | 'up' | 'down'): number => [...this.versions.values()].reduce((sum, version) => sum + version.count[what] - (before.get(version)?.[what] ?? 0), gone[what])
+    const since = (what: 'processor' | 'up' | 'down'): number => [...this.workers.values()].reduce((sum, worker) => sum + worker.count[what] - (before.get(worker)?.[what] ?? 0), gone[what])
     const mega = (bytes: number): number => Math.round(bytes / 1e5) / 10
     return {
       rooms: this.sum('rooms'), players: this.sum('players'), watchers: this.sum('watchers'), memory: Math.round(mega(this.sum('memory') + process.memoryUsage.rss())),
@@ -249,17 +277,16 @@ class Front {
   /** Every few seconds. */
   look(): void {
     const now = Date.now()
-    for (const version of this.versions.values()) {
-      if (now - version.heardAt > 60 * SECOND) version.end()
-    }
+    const workers = [...this.workers.values()]
+    for (const worker of workers) if (now - worker.heardAt > 60 * SECOND) worker.end()
     const used = this.sum('memory')
-    for (const version of this.versions.values()) version.tell({ kind: 'full', is: used > FULL })
-    if (used > TOO_FULL) [...this.versions.values()].sort((a, b) => b.count.memory - a.count.memory)[0]?.tell({ kind: 'shrink' })
+    for (const worker of workers) worker.tell({ kind: 'full', is: used > FULL })
+    if (used > TOO_FULL) workers.toSorted((a, b) => b.count.memory - a.count.memory)[0]?.tell({ kind: 'shrink' })
     this.hour.rooms = Math.max(this.hour.rooms, this.sum('rooms'))
     if (Math.floor(now / HOUR) !== Math.floor(this.hour.at / HOUR)) {
       const { rooms, players, watchers, processor, memory, up, down } = this.numbers()
-      log(`rooms ${rooms} (most ${this.hour.rooms}), players ${players}, watchers ${watchers}, processor ${processor} %, memory ${memory} MB, up ${up} MB, down ${down} MB, versions ${this.versions.size}`)
-      this.hour = { at: now, rooms, before: new Map([...this.versions.values()].map(version => [version, version.count])), gone: { processor: 0, up: 0, down: 0 } }
+      log(`rooms ${rooms} (most ${this.hour.rooms}), players ${players}, watchers ${watchers}, processor ${processor} %, memory ${memory} MB, up ${up} MB, down ${down} MB, versions ${Object.keys(this.versions).length}`)
+      this.hour = { at: now, rooms, before: new Map(workers.map(worker => [worker, worker.count])), gone: { processor: 0, up: 0, down: 0 } }
     }
     if (this.isOutdated && this.sum('rooms') === 0) {
       log('starts again, since this process itself has a new version')
@@ -305,6 +332,7 @@ async function serve(port: number, isProxied: boolean): Promise<void> {
   }), DOOR)
   log(`starts on port ${port}`)
   const commit = git('rev-parse', 'HEAD')
+  for (const name of readdirSync(place)) if (/^[0-9a-f]{40}$/.test(name) && name !== commit) drop(name)
   await make(commit)
   await front.start(commit)
   setInterval(() => front.look(), 5 * SECOND)

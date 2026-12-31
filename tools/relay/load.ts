@@ -1,8 +1,8 @@
 // Many games of invented players over a relay, to see what they cost it and how even its line is.
 //
-//   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1]     ADDRESS is that of the page, --orders is for each player in a second
+//   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1] [--crowd]
 //
-// A door that wants a cookie gets the one in COOKIE.
+// ADDRESS is that of the page, --orders is for each player in a second. A door that wants a cookie gets the one in COOKIE. --crowd: each player comes from an address of their own, as a relay with --proxy believes it.
 
 import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -13,7 +13,7 @@ import { webSocket } from '../../src/net/websocket.ts'
 const { positionals: [page], values } = parseArgs({
   allowPositionals: true, options: {
     rooms: { type: 'string', default: '1' }, players: { type: 'string', default: '8' }, seconds: { type: 'string', default: '60' }, orders: { type: 'string', default: '2' }, processes: { type: 'string', default: '1' },
-    part: { type: 'boolean', default: false },
+    crowd: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
   },
 })
 if (!page) throw new Error('usage: node tools/relay/load.ts ADDRESS [--rooms N] [--players N] [--seconds N] [--orders N] [--processes N]')
@@ -33,10 +33,9 @@ interface Report {
 }
 
 async function play(): Promise<Report> {
-  const headers = COOKIE ? { cookie: COOKIE } : undefined
-  // Browsers send the cookie by themselves.
-  if (headers) globalThis.WebSocket = class extends WebSocket { constructor(address: string) { super(address, { headers } as never) } } as typeof WebSocket
-  const html = await (await fetch(page!, { headers })).text()
+  const headers = (): { [name: string]: string } => ({ ...(COOKIE && { cookie: COOKIE }), ...(values.crowd && { 'x-forwarded-for': `10.${[...randomBytes(3)].join('.')}` }) })
+  globalThis.WebSocket = class extends WebSocket { constructor(address: string) { super(address, { headers: headers() } as never) } } as typeof WebSocket
+  const html = await (await fetch(page!, { headers: headers() })).text()
   const base = new URL(/<base href="([^"]+)"/.exec(html)?.[1] ?? '/', page)
   const line = new URL('line', base).href.replace(/^http/, 'ws')
   const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0 }
@@ -128,7 +127,7 @@ if (values.part) process.send!(await play(), () => process.exit())
 else {
   const share = (part: number): number => Math.floor(rooms / processes) + (part < rooms % processes ? 1 : 0)
   const reports = await Promise.all(Array.from({ length: Math.min(processes, rooms) }, (_, part) => new Promise<Report>((resolve, reject) => {
-    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders)], { serialization: 'advanced' })
+    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : [])], { serialization: 'advanced' })
       .once('message', resolve as (message: unknown) => void).once('exit', code => code !== 0 && reject(new Error('a part has failed')))
   })))
   const all = (what: 'delays' | 'gaps'): number[] => reports.flatMap(report => report[what]).sort((a, b) => a - b)
