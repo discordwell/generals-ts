@@ -87,8 +87,9 @@ const resources = new Set<string>()
 const gdi32: Gdi32 = {
   CreateFont(cHeight, cWidth, _cEscapement, _cOrientation, cWeight, _bItalic, _bUnderline, _bStrikeOut, _iCharSet, _iOutPrecision, _iClipPrecision, _iQuality, _iPitchAndFamily, pszFaceName): HFONT {
     const size = -cHeight
-    const face = PICTURES[pszFaceName.toLowerCase()] ?? pszFaceName
-    // Windows takes Arial for a font that it does not have, and so does this. The system's own font has what is in none of them.
+    // Windows takes Arial for a font that it does not have, with Arial's height, and so does this. The system's own font has what is in none of them.
+    const wanted = PICTURES[pszFaceName.toLowerCase()] ?? pszFaceName
+    const face = FAMILIES[wanted] || isThere(wanted) ? wanted : ARIAL
     const families = [...new Set([face, ARIAL])].flatMap(name => FAMILIES[name] ? [name, FAMILIES[name].standIn, `${FAMILIES[name].standIn} Ext`] : [name])
     const list = `${families.map(name => JSON.stringify(name)).join(', ')}, sans-serif`
     const bold = cWeight >= FW_BOLD ? 'bold ' : ''
