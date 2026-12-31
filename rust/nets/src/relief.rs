@@ -9,7 +9,7 @@ pub const RELIEF_DEEPEST: f32 = 4.0;
 /// What is wider than this is the model's own form and no relief.
 const WIDEST: f32 = 12.0;
 
-/// Half as wide and high as the picture: heights in points of itself, 128 = even. `normals` is a net that says for each point where it looks (red right, green up, blue towards us), such as 1x-PBRify_NormalV3: it
+/// Half as wide and high as the picture: heights in points of itself, 128 = even. `normals` is a net that says for each point where it looks (red right, green down, blue towards us), such as 1x-PBRify_NormalV3: it
 /// knows what is a seam or a rivet and what is only painted there. One height for each point is less to carry than a way, and light asks for the steps between them anyhow.
 pub fn relief(width: usize, points: &[[u8; 4]], goes: [bool; 2], normals: &Net) -> Vec<u8> {
     let whole = T { w: width, h: points.len() / width, d: 3, v: points.iter().flat_map(|p| [0, 1, 2].map(|c| p[c] as f32 / 255.0)).collect() };
@@ -21,9 +21,9 @@ pub fn relief(width: usize, points: &[[u8; 4]], goes: [bool; 2], normals: &Net) 
         .as_chunks::<3>()
         .0
         .iter()
-        .map(|&[right, up, front]| {
+        .map(|&[right, down, front]| {
             let front = (2.0 * front - 1.0).max(0.25);
-            [-(2.0 * right - 1.0) / front, (2.0 * up - 1.0) / front]
+            [-(2.0 * right - 1.0) / front, -(2.0 * down - 1.0) / front]
         })
         .collect();
     let beside = |at: usize, by: isize, size: usize, goes: bool| {
