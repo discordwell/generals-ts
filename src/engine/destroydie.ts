@@ -16,17 +16,44 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/DestroyDie.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DestroyDie.cpp and DestroyDie.h.
 
-import { DamageInfo, DieModule, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import { type DamageInfo, DieModule, G, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref } from './all.ts'
 
+const nk = new StaticNameKey('DestroyDie')
+
+/** Default Die module */
 export class DestroyDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DieModule>)); untranslated('DestroyDie::DestroyDie') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('DestroyDie::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('DestroyDie::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('DestroyDie::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DestroyDie::xfer') }
-  override loadPostProcess(): void { return untranslated('DestroyDie::loadPostProcess') }
-  override destroy(): void { return untranslated('DestroyDie::~DestroyDie') }
-  override onDie(damageInfo: DamageInfo | null): void { return untranslated('DestroyDie::onDie') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DestroyDie(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+
+  override onDie(damageInfo: DamageInfo | null): void {
+    const obj = this.getObject()
+    if (!this.isDieApplicable(damageInfo)) return
+    G.TheGameLogic!.destroyObject(obj)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

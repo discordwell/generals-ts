@@ -16,24 +16,65 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/DamDie.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DamDie.cpp and DamDie.h.
 
-import { DamageInfo, DieModule, DieModuleData, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import {
+  type DamageInfo, DieModule, DieModuleData, DisabledType, G, type INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('DamDie')
 
 export class DamDieModuleData extends DieModuleData {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof DieModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('DamDieModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    DieModuleData.buildFieldParse(p)
+  }
 }
 
+/** The big water dam dying */
 export class DamDie extends DieModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DieModule>)); untranslated('DamDie::DamDie') }
-  override destroy(): void { return untranslated('DamDie::~DamDie') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('DamDie::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('DamDie::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('DamDie::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DamDie::xfer') }
-  override loadPostProcess(): void { return untranslated('DamDie::loadPostProcess') }
-  getDamDieModuleData(): DamDieModuleData | null { return untranslated('DamDie::getDamDieModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('DamDie::friend_newModuleData') }
-  override onDie(damageInfo: DamageInfo | null): void { return untranslated('DamDie::onDie') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new DamDie(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getDamDieModuleData(): DamDieModuleData { return this.getModuleData() as DamDieModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new DamDieModuleData()
+    if (ini) ini.initFromINIMultiProc(data, DamDieModuleData.buildFieldParse)
+    return data
+  }
+
+  override onDie(damageInfo: DamageInfo | null): void {
+    if (!this.isDieApplicable(damageInfo)) return
+
+    // enable all the water wave objects on the map
+    for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+      // only care aboue water waves
+      if (!obj.isKindOf(KindOfType.KINDOF_WAVEGUIDE)) continue
+
+      // clear any disabled status of the water wave
+      obj.clearDisabled(DisabledType.DISABLED_DEFAULT)
+    }
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

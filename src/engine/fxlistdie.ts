@@ -16,40 +16,131 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/FXListDie.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: FXListDie.cpp and FXListDie.h.
 
-import { DamageInfo, DieModule, DieModuleData, DieModuleInterface, FXList, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpgradeMaskType, UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, Xfer, blank, mixin, untranslated } from './all.ts'
+import {
+  BehaviorModule, type DamageInfo, DieModule, DieModuleData, type DieModuleInterface, FXList, type FieldParse, G, INI, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, StaticNameKey,
+  type Thing, UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, type Xfer, mixin, ref,
+} from './all.ts'
+
+const nk = new StaticNameKey('FXListDie')
+
+const dataFieldParse: readonly FieldParse<FXListDieModuleData>[] = [
+  ['StartsActive', INI.parseBool, null, 'm_initiallyActive'],
+  ['DeathFX', INI.parseFXList, null, 'm_defaultDeathFX'],
+  ['OrientToObject', INI.parseBool, null, 'm_orientToObject'],
+  [null, null, null, 0],
+]
 
 export class FXListDieModuleData extends DieModuleData {
+  /** default fx to make */
   m_defaultDeathFX: FXList | null = null
-  m_upgradeMuxData: UpgradeMuxData = blank(() => new UpgradeMuxData())
-  m_orientToObject: boolean = false
-  m_initiallyActive: boolean = false
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof DieModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('FXListDieModuleData::buildFieldParse') }
+  m_upgradeMuxData = new UpgradeMuxData()
+  m_orientToObject = true
+  m_initiallyActive = true // Patch 1.02 -- should default to FALSE but only ONE case sets it false out of 847!
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    DieModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+    p.add(UpgradeMuxData.getFieldParse(), 'm_upgradeMuxData')
+  }
 }
 
 export interface FXListDie extends UpgradeMux {}
 export class FXListDie extends DieModule implements UpgradeMux {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DieModule>)); untranslated('FXListDie::FXListDie') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('FXListDie::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('FXListDie::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('FXListDie::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('FXListDie::xfer') }
-  override loadPostProcess(): void { return untranslated('FXListDie::loadPostProcess') }
-  getFXListDieModuleData(): FXListDieModuleData | null { return untranslated('FXListDie::getFXListDieModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('FXListDie::friend_newModuleData') }
-  override destroy(): void { return untranslated('FXListDie::~FXListDie') }
-  static override getInterfaceMask(): number { return untranslated('FXListDie::getInterfaceMask') }
-  override getUpgrade(): UpgradeModuleInterface | null { return untranslated('FXListDie::getUpgrade') }
-  override getDie(): DieModuleInterface | null { return untranslated('FXListDie::getDie') }
-  override onDie(damageInfo: DamageInfo | null): void { return untranslated('FXListDie::onDie') }
-  upgradeImplementation(): void { return untranslated('FXListDie::upgradeImplementation') }
-  getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void { return untranslated('FXListDie::getUpgradeActivationMasks') }
-  performUpgradeFX(): void { return untranslated('FXListDie::performUpgradeFX') }
-  processUpgradeRemoval(): void { return untranslated('FXListDie::processUpgradeRemoval') }
-  requiresAllActivationUpgrades(): boolean { return untranslated('FXListDie::requiresAllActivationUpgrades') }
-  isUpgradeActive(): boolean { return untranslated('FXListDie::isUpgradeActive') }
-  isSubObjectsUpgrade(): boolean { return untranslated('FXListDie::isSubObjectsUpgrade') }
+  /** Neither saved nor in the checksum, as in the C++. */
+  m_upgradeExecuted = false
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    if (this.getFXListDieModuleData().m_initiallyActive) {
+      this.giveSelfUpgrade()
+    }
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new FXListDie(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return nk.key() }
+  getFXListDieModuleData(): FXListDieModuleData { return this.getModuleData() as FXListDieModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new FXListDieModuleData()
+    if (ini) ini.initFromINIMultiProc(data, FXListDieModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number { return BehaviorModule.getInterfaceMask() | ModuleInterfaceType.MODULEINTERFACE_UPGRADE | ModuleInterfaceType.MODULEINTERFACE_DIE }
+
+  override getUpgrade(): UpgradeModuleInterface | null { return this }
+  override getDie(): DieModuleInterface | null { return this }
+
+  override onDie(damageInfo: DamageInfo | null): void {
+    if (!this.isUpgradeActive()) return
+    if (!this.isDieApplicable(damageInfo)) return
+    const d = this.getFXListDieModuleData()
+
+    const activation = new UpgradeMaskType()
+    const conflicting = new UpgradeMaskType()
+    this.getUpgradeActivationMasks(activation, conflicting)
+    const obj = this.getObject()!
+    if (obj.getObjectCompletedUpgradeMask().testForAny(conflicting)) {
+      return
+    }
+    if (obj.getControllingPlayer() && obj.getControllingPlayer()!.getCompletedUpgradeMask().testForAny(conflicting)) {
+      return
+    }
+
+    if (d.m_defaultDeathFX) {
+      if (d.m_orientToObject) {
+        const damageDealer = G.TheGameLogic!.findObjectByID(damageInfo!.in.m_sourceID)
+        FXList.doFXObj(this.getFXListDieModuleData().m_defaultDeathFX, this.getObject(), damageDealer)
+      } else {
+        FXList.doFXPos(this.getFXListDieModuleData().m_defaultDeathFX, this.getObject()!.getPosition())
+      }
+    }
+  }
+
+  upgradeImplementation(): void {
+    // nothing!
+  }
+
+  getUpgradeActivationMasks(activation: UpgradeMaskType, conflicting: UpgradeMaskType): void {
+    this.getFXListDieModuleData().m_upgradeMuxData.getUpgradeActivationMasks(activation, conflicting)
+  }
+
+  performUpgradeFX(): void {
+    this.getFXListDieModuleData().m_upgradeMuxData.performUpgradeFX(this.getObject())
+  }
+
+  processUpgradeRemoval(): void {
+    // I can't take it any more.  Let the record show that I think the UpgradeMux multiple inheritence is CRAP.
+    this.getFXListDieModuleData().m_upgradeMuxData.muxDataProcessUpgradeRemoval(this.getObject())
+  }
+
+  requiresAllActivationUpgrades(): boolean {
+    return this.getFXListDieModuleData().m_upgradeMuxData.m_requiresAllTriggers
+  }
+
+  isUpgradeActive(): boolean { return this.isAlreadyUpgraded() }
+
+  isSubObjectsUpgrade(): boolean { return false }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
 mixin(FXListDie, UpgradeMux)

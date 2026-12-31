@@ -16,40 +16,105 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/DieModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DieModule.cpp and DieModule.h.
 
-import { BehaviorModule, BehaviorModuleData, DamageInfo, type FieldParse, INI, ModuleData, MultiIniFieldParse, Object, ObjectStatusMaskType, Thing, Xfer, blank, untranslated } from './all.ts'
+import {
+  BehaviorModule, BehaviorModuleData, DEATH_TYPE_FLAGS_ALL, type DamageInfo, type FieldParse, INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Object, ObjectStatusMaskType, type Thing,
+  VETERANCY_LEVEL_FLAGS_ALL, type Xfer, getDeathTypeFlag, getVeterancyLevelFlag, ref,
+} from './all.ts'
 
-export class DieModuleInterface {
-  onDie(damageInfo: DamageInfo | null): void { return untranslated('DieModuleInterface::onDie = 0') }
+export abstract class DieModuleInterface {
+  abstract onDie(damageInfo: DamageInfo | null): void
 }
 
+const DieMuxData_dataFieldParse: readonly FieldParse<DieMuxData>[] = [
+  ['DeathTypes', INI.parseDeathTypeFlags, null, 'm_deathTypes'],
+  ['VeterancyLevels', INI.parseVeterancyLevelFlags, null, 'm_veterancyLevels'],
+  ['ExemptStatus', ObjectStatusMaskType.parseFromINI, null, 'm_exemptStatus'],
+  ['RequiredStatus', ObjectStatusMaskType.parseFromINI, null, 'm_requiredStatus'],
+  [null, null, null, 0],
+]
+
+/** does NOT inherit from ModuleData. */
 export class DieMuxData {
-  m_deathTypes: number = 0
-  m_veterancyLevels: number = 0
-  m_exemptStatus: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  m_requiredStatus: ObjectStatusMaskType = null as unknown as ObjectStatusMaskType
-  constructor() {  }
-  static getFieldParse(): readonly FieldParse[] { return untranslated('DieMuxData::getFieldParse') }
-  isDieApplicable(obj: Object | null, damageInfo: DamageInfo | null): boolean { return untranslated('DieMuxData::isDieApplicable') }
+  m_deathTypes = DEATH_TYPE_FLAGS_ALL
+  m_veterancyLevels = VETERANCY_LEVEL_FLAGS_ALL
+  /** die module is ignored if any of these status bits are set */
+  m_exemptStatus = new ObjectStatusMaskType()
+  /** die module is ignored if any of these status bits are clear */
+  m_requiredStatus = new ObjectStatusMaskType()
+
+  static getFieldParse(): readonly FieldParse<DieMuxData>[] {
+    return DieMuxData_dataFieldParse
+  }
+
+  isDieApplicable(obj: Object | null, damageInfo: DamageInfo | null): boolean {
+    // wrong death type? punt
+    if (!getDeathTypeFlag(this.m_deathTypes, damageInfo!.in.m_deathType)) return false
+
+    // wrong vet level? punt
+    if (!getVeterancyLevelFlag(this.m_veterancyLevels, obj!.getVeterancyLevel())) return false
+
+    // all 'exempt' bits must be clear for us to run.
+    if (this.m_exemptStatus.any() && obj!.getStatusBits().testForAny(this.m_exemptStatus)) return false
+
+    // all 'required' bits must be set for us to run.
+    // But only if we have a required status to check
+    if (this.m_requiredStatus.any() && !obj!.getStatusBits().testForAll(this.m_requiredStatus)) return false
+
+    return true
+  }
 }
 
 export class DieModuleData extends BehaviorModuleData {
-  m_dieMuxData: DieMuxData = blank(() => new DieMuxData())
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('DieModuleData::buildFieldParse') }
-  isDieApplicable(obj: Object | null, damageInfo: DamageInfo | null): boolean { return untranslated('DieModuleData::isDieApplicable') }
+  m_dieMuxData = new DieMuxData()
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    BehaviorModuleData.buildFieldParse(p)
+    p.add(DieMuxData.getFieldParse(), 'm_dieMuxData')
+  }
+
+  isDieApplicable(obj: Object | null, damageInfo: DamageInfo | null): boolean { return this.m_dieMuxData.isDieApplicable(obj, damageInfo) }
 }
 
-export class DieModule extends BehaviorModule implements DieModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof BehaviorModule>)); untranslated('DieModule::DieModule') }
-  override destroy(): void { return untranslated('DieModule::~DieModule') }
-  override crc(xfer: Xfer | null): void { return untranslated('DieModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DieModule::xfer') }
-  override loadPostProcess(): void { return untranslated('DieModule::loadPostProcess') }
-  getDieModuleData(): DieModuleData | null { return untranslated('DieModule::getDieModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('DieModule::friend_newModuleData') }
-  static override getInterfaceMask(): number { return untranslated('DieModule::getInterfaceMask') }
-  override getDie(): DieModuleInterface | null { return untranslated('DieModule::getDie') }
-  onDie(damageInfo: DamageInfo | null): void { return untranslated('DieModule::onDie = 0') }
-  isDieApplicable(damageInfo: DamageInfo | null): boolean { return untranslated('DieModule::isDieApplicable') }
+/** OBJECT DIE MODULE base class */
+export abstract class DieModule extends BehaviorModule implements DieModuleInterface {
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  getDieModuleData(): DieModuleData { return this.getModuleData() as DieModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new DieModuleData()
+    if (ini) ini.initFromINIMultiProc(data, DieModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number { return ModuleInterfaceType.MODULEINTERFACE_DIE }
+
+  override getDie(): DieModuleInterface | null { return this }
+
+  abstract onDie(damageInfo: DamageInfo | null): void
+
+  isDieApplicable(damageInfo: DamageInfo | null): boolean { return this.getDieModuleData().isDieApplicable(this.getObject(), damageInfo) }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
