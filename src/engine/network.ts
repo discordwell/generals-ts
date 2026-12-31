@@ -221,6 +221,10 @@ export function startNetworkGame(game: GameInfo, localSlot: number, line: Line):
   G.TheNetwork = new Network(line, game)
   game.startGame(0)
 
+  // The logic would wait for the end of a film and take the game for begun.
+  Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false })
+  if (G.TheDisplay!.isMoviePlaying()) G.TheDisplay!.stopMovie()
+
   // Names in the scripts of a map mean the local player when the last campaign was the Generals Challenge.
   G.TheCampaignManager!.setCampaign('')
 
