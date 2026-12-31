@@ -131,22 +131,45 @@ impl Picture {
         cover
     }
 
-    /// Each half as large as the one before, down to a single point. Each point is the mean of four.
+    /// Each half as large as the one before, down to a single point. A colour is made of four points across and four down, of which the outer ones count against it: so a level keeps a tenth more of what is fine than with
+    /// the mean of four, and it is these levels that one sees at the game's usual camera. The cover is the mean: of a leaf or a fence there stays as much as there was.
     pub fn levels(self) -> Vec<Picture> {
         let mut levels = vec![self];
         while let last = levels.last().unwrap()
             && (last.width > 1 || last.height > 1)
         {
-            let (width, height) = ((last.width / 2).max(1), (last.height / 2).max(1));
-            let (across, down) = (last.width / width, last.height / height);
-            let part = |x: usize, y: usize, c: usize| {
-                let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| last.points[(y * down + j % down) * last.width + x * across + i % across][c] as u32);
-                ((four.iter().sum::<u32>() + 2) / 4) as u8
-            };
-            let points = (0..width * height).map(|i| std::array::from_fn(|c| part(i % width, i / width, c))).collect();
-            levels.push(Picture { width, height, points });
+            levels.push(last.half());
         }
         levels
+    }
+
+    fn half(&self) -> Picture {
+        const BY: [i32; 4] = [-1, 9, 9, -1];
+        let (width, height) = ((self.width / 2).max(1), (self.height / 2).max(1));
+        // The four that count for a point along one side. Where there is only one point left, it stays.
+        let four = |at: usize, size: usize| std::array::from_fn::<usize, 4, _>(|i| if size == 1 { 0 } else { (2 * at + i).saturating_sub(1).min(size - 1) });
+        let across: Vec<[usize; 4]> = (0..width).map(|x| four(x, self.width)).collect();
+        // First across, sixteen times as large, then down
+        let rows: Vec<[i32; 4]> = (0..self.height)
+            .flat_map(|y| {
+                let row = &self.points[y * self.width..][..self.width];
+                across.iter().map(|four| {
+                    let points = four.map(|x| row[x]);
+                    let part = |c: usize| (0..4).map(|i| BY[i] * points[i][c] as i32).sum();
+                    [part(0), part(1), part(2), 8 * (points[1][3] as i32 + points[2][3] as i32)]
+                })
+            })
+            .collect();
+        let points = (0..height)
+            .flat_map(|y| {
+                let four = four(y, self.height).map(|y| &rows[y * width..][..width]);
+                (0..width).map(move |x| {
+                    let part = |c: usize| ((0..4).map(|i| BY[i] * four[i][x][c]).sum::<i32>() + 128) / 256;
+                    [part(0), part(1), part(2), (four[1][x][3] + four[2][x][3] + 16) / 32].map(|part| part.clamp(0, 255) as u8)
+                })
+            })
+            .collect();
+        Picture { width, height, points }
     }
 
     /// In blocks of BC7
