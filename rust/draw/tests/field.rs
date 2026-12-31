@@ -16,7 +16,7 @@ fn tank(textures: [u32; 3], glass: bool) -> Vec<u32> {
     let bones = [([0.0, 0.0, 0.0], u32::MAX), ([0.0, 0.0, 8.0], 0), ([6.0, 0.0, 10.0], 1)];
     let mut to = vec![3];
     to.extend(bones.iter().map(|bone| bone.1));
-    to.push(1);
+    to.extend([1, 0]);
     for (place, _) in bones {
         floats(&mut to, &[0.0, 0.0, 0.0, 1.0, place[0], place[1], place[2], 1.0]);
     }

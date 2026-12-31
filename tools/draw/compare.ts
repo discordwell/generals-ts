@@ -2,11 +2,15 @@
 
 import type { Place } from './engine.ts'
 import { Engine, objectsOf, put, round, start, tenKinds, view, weather } from './engine.ts'
-import { Drawing } from '../../src/rust/drawing.ts'
-import { FrameWriter, Intake, KeptTextures, type UnitLook } from './intake.ts'
+import { Drawing, SHADOWS } from '../../src/rust/drawing.ts'
+import { ground, shroud } from './ground.ts'
+import { FrameWriter, Intake, KeptTextures, UNIT_CASTS, type UnitLook } from './intake.ts'
 
 export interface CompareOrder extends Place {
   wasm: ArrayBuffer
+  /** The ground too, and shadows */
+  isWhole: boolean
+  shadows: (typeof SHADOWS)[number]
   /** How far the camera stands from the ten units */
   shots: { rounds: number; distance: number; pitch: number; angle: number }[]
 }
@@ -58,21 +62,28 @@ function compare(data: CompareOrder): Compared[] {
   const intake = new Intake(Engine, textures!, palette, drawing)
   const writer = new FrameWriter()
   drawing.setWeather(weather(scene, intake.palette))
+  if (data.isWhole) {
+    round() // so that the engine has drawn its ground once
+    drawing.setGround(ground(Engine, intake))
+  }
+  drawing.setShadows(data.shadows)
 
   const answers: Compared[] = []
   for (const { rounds, ...from } of data.shots) {
     camera.place = { ...from, x: objects[0]!.getPosition().x + 60, y: objects[0]!.getPosition().y + 60 }
     for (let i = 0; i < rounds; i++) round()
-    const wanted = new Set(objects.flatMap(object => object.getDrawable()!.getDrawModules().map(module => (module as Engine.W3DModelDraw).getRenderObject?.())))
+    const wanted = new Set<Engine.RenderObjClass | null | undefined>(objects.flatMap(object => object.getDrawable()!.getDrawModules().map(module => (module as Engine.W3DModelDraw).getRenderObject?.())))
     // Nothing but the ten: neither the ground nor what stands on it.
-    const hidden = objectsOf(scene).filter(robj => !wanted.has(robj) && !robj.Is_Hidden())
+    const hidden = objectsOf(scene).filter(robj => !wanted.has(robj) && !robj.Is_Hidden() && robj !== (G.TheTerrainRenderObject as unknown as Engine.RenderObjClass))
     for (const robj of hidden) robj.Set_Hidden(true)
     const terrain = G.TheTerrainRenderObject as unknown as { Render?: unknown }
-    terrain.Render = () => {}
+    if (data.isWhole) terrain.Render = Engine.HeightMapRenderObjClass.prototype.Render
+    else terrain.Render = () => {}
+    only(wanted)
     const queueParticles = G.TheParticleSystemManager!.queueParticleRender
     G.TheParticleSystemManager!.queueParticleRender = () => {}
     const shadows = G.TheW3DShadowManager!.queueShadows
-    G.TheW3DShadowManager!.queueShadows = () => {}
+    if (data.shadows === 'none') G.TheW3DShadowManager!.queueShadows = () => {}
 
     WW3D.Begin_Render(true, true, new Vector3(...BACKGROUND))
     scene.doRender((G.TheTacticalView as Engine.W3DView).m_3DCamera)
@@ -87,17 +98,13 @@ function compare(data: CompareOrder): Compared[] {
       if (!row) continue
       // Without a look at the time between two frames: the engine shows whole frames of an animation.
       row.frame = Engine.WWMath.Float_To_Long(row.frame)
-      writer.unit(row, slot + 1, slot++, lookOf((robj.Get_User_Data() as Engine.DrawableInfo).m_drawable!))
+      writer.unit(row, slot + 1, slot++, { ...lookOf((robj.Get_User_Data() as Engine.DrawableInfo).m_drawable!), marks: intake.casts(robj) ? UNIT_CASTS : 0 })
     }
+    if (data.isWhole) shroud(Engine, intake)
     drawing.takeFrame(writer.end(1))
     drawing.gl.clearColor(...BACKGROUND, 1)
-    drawing.gl.clear(drawing.gl.COLOR_BUFFER_BIT | drawing.gl.DEPTH_BUFFER_BIT)
-    // The part of the screen that shows the world. Below it lie the windows.
-    const [least, most] = [new Engine.Vector2(), new Engine.Vector2()]
-    ;(G.TheTacticalView as Engine.W3DView).m_3DCamera!.Get_Viewport(least, most)
-    const [wide, high] = [Math.trunc((most.X - least.X) * width), Math.trunc((most.Y - least.Y) * height)]
-    drawing.gl.viewport(Math.trunc(least.X * width), height - Math.trunc(least.Y * height) - high, wide, high)
-    const units = drawing.draw(view(wide, high, 1, 0))
+    drawing.gl.clear(drawing.gl.COLOR_BUFFER_BIT | drawing.gl.DEPTH_BUFFER_BIT | drawing.gl.STENCIL_BUFFER_BIT)
+    const units = drawing.draw(view(width, height, 1, WW3D.Get_Sync_Time()))
     const error = drawing.gl.getError()
     if (error) throw new Error(`WebGL says ${error}`)
     answers.push({ width, height, engine, crate: pixels(drawing.gl, width, height), units })
@@ -109,6 +116,18 @@ function compare(data: CompareOrder): Compared[] {
   }
   return answers
 }
+
+/** What the crate does not draw yet stays away in the engine's picture too: roads, trees and the spots below soldiers. Shadows are only those of these objects. */
+function only(wanted: ReadonlySet<unknown>): void {
+  const terrain = G.TheTerrainRenderObject as unknown as Record<'m_roadBuffer' | 'm_treeBuffer', Record<string, unknown>>
+  if (terrain.m_roadBuffer) terrain.m_roadBuffer.drawRoads = () => {}
+  if (terrain.m_treeBuffer) terrain.m_treeBuffer.drawTrees = () => {}
+  Object.assign(G.TheW3DProjectedShadowManager!, { renderShadows: () => {} })
+  const shadow = Engine.W3DVolumetricShadow.prototype
+  const update = own ??= shadow.Update
+  shadow.Update = function (device) { if (wanted.has((this as unknown as { m_robj: unknown }).m_robj)) update.call(this, device) }
+}
+let own: typeof Engine.W3DVolumetricShadow.prototype.Update | null = null
 
 /** What RTS3DScene.renderOneObject asks a drawable for. */
 function lookOf(drawable: Engine.Drawable): UnitLook {

@@ -2,6 +2,8 @@
 //
 //   node tools/draw/run.ts compare FOLDER --map NAME [--size 1024x768] [--out build/rust-draw]
 //        ten kinds of units drawn by the TypeScript engine and by the crate: NAME-engine.png, NAME-crate.png and NAME-difference.png, and how much they differ
+//        --ground            also the ground below them
+//        --shadows map       and their shadows: none, map or volumes
 //
 // FOLDER holds Zero Hour and Generals, wherever they lie in it. Before it: rust/x wasm draw
 
@@ -21,7 +23,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string' }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { ground: { type: 'boolean', default: false }, shadows: { type: 'string', default: 'none' }, map: { type: 'string' }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
 if (!folder || !values.map) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME')
@@ -52,7 +54,7 @@ const wasm = readFileSync(join(root, 'build/rust/draw.wasm')).toString('base64')
 async function compare(): Promise<void> {
   const { page, games, close } = await open()
   const order: Omit<CompareOrder, 'wasm'> = {
-    ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height,
+    ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: values.shadows as CompareOrder['shadows'],
     shots: [{ rounds: 40, distance: 260, pitch: 38, angle: 0 }, { rounds: 5, distance: 130, pitch: 30, angle: 60 }, { rounds: 5, distance: 420, pitch: 60, angle: 200 }],
   }
   const answers = await page.evaluate(async ({ code, order, wasm }) => {

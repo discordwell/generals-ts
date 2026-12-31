@@ -79,7 +79,7 @@ export const objectsOf = (scene: Engine.RTS3DScene): Engine.RenderObjClass[] => 
 
 /** `Weather` of scene.rs: the lights of the map for all, for soldiers and for what is only remembered, and the colours of the players. */
 export function weather(scene: Engine.RTS3DScene, palette: readonly number[]): Float32Array {
-  const words = new Float32Array(4 * (3 * 7 + 16 + 2)).fill(0)
+  const words = new Float32Array(4 * (3 * 7 + 16 + 3))
   const inside = scene as unknown as { m_globalLight: (Engine.LightClass | null)[]; m_infantryLight: Engine.LightClass[]; m_numGlobalLights: number }
   const data = G.TheWritableGlobalData!
   const fogged = data.m_fogAlpha / data.m_clearAlpha
@@ -102,18 +102,31 @@ export function weather(scene: Engine.RTS3DScene, palette: readonly number[]): F
     words.set(shine, at + 4 * 6)
   })
   palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, 1], 4 * (21 + i)))
-  words.set([1, 1, 1, 1], 4 * 37)
+  const shade = G.TheW3DShadowManager!.getShadowColor()
+  words.set([((shade >> 16) & 255) / 255, ((shade >> 8) & 255) / 255, (shade & 255) / 255, 1], 4 * 37)
+  const sun = G.TheW3DShadowManager!.getLightPosWorld(0)
+  words.set([sun.X, sun.Y, sun.Z, 0], 4 * 38)
+  const shroud = G.TheTerrainRenderObject!.getShroud()
+  if (shroud) {
+    // projectShroud of w3dshadermanager.ts: a point of it has no cell before the first one.
+    const [wide, high] = [shroud.getCellWidth(), shroud.getCellHeight()]
+    words.set([shroud.getDrawOriginX() - wide, shroud.getDrawOriginY() - high, 1 / (wide * shroud.getTextureWidth()), 1 / (high * shroud.getTextureHeight())], 4 * 39)
+  }
   return words
 }
 
-/** `View` of scene.rs, of the engine's own camera. */
-export function view(width: number, height: number, phase: number, time: number): Float32Array {
+/** `View` of scene.rs, of the engine's own camera, for a canvas of this size. */
+export function view(canvasWidth: number, canvasHeight: number, phase: number, time: number): Float32Array {
   const camera = (G.TheTacticalView as Engine.W3DView).m_3DCamera!
+  // The part of the screen that shows the world. Below it lie the windows.
+  const [least, most] = [new Engine.Vector2(), new Engine.Vector2()]
+  camera.Get_Viewport(least, most)
+  const [width, height] = [Math.trunc((most.X - least.X) * canvasWidth), Math.trunc((most.Y - least.Y) * canvasHeight)]
   const projection = new Engine.Matrix4x4()
   const place = new Engine.Matrix3D()
   camera.Get_D3D_Projection_Matrix(projection)
   camera.Get_View_Matrix(place)
-  const words = new Float32Array(28)
+  const words = new Float32Array(32)
   const clip = Array.from({ length: 4 }, (_, row) => Array.from({ length: 4 }, (_, column) => {
     let sum = column === 3 ? projection.Row[4 * row + 3]! : 0
     for (let k = 0; k < 3; k++) sum += projection.Row[4 * row + k]! * place.Row[4 * k + column]!
@@ -129,6 +142,7 @@ export function view(width: number, height: number, phase: number, time: number)
   words.set([Row[3]!, Row[7]!, Row[11]!, phase], 16)
   words.set([Row[0]!, Row[4]!, Row[8]!, time], 20)
   words.set([Row[1]!, Row[5]!, Row[9]!, 0], 24)
+  new Int32Array(words.buffer).set([Math.trunc(least.X * canvasWidth), canvasHeight - Math.trunc(least.Y * canvasHeight) - height, width, height], 28)
   return words
 }
 export { Engine }

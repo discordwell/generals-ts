@@ -47,7 +47,7 @@ pub struct Unit {
     pub lights: u8,
     /// Heat that is seen through its skin, 255 for 1.
     pub glow: u8,
-    /// `CASTS`, `SHROUDED`
+    /// `CASTS`, `SHROUDED`, `FLIES`
     pub marks: u8,
 
     /// Whoever comes into its place in the logic's list has another one.
@@ -65,6 +65,8 @@ pub const SET_INFANTRY: u8 = 1;
 pub const SET_REMEMBERED: u8 = 2;
 pub const CASTS: u8 = 1;
 pub const SHROUDED: u8 = 2;
+/// It is two steps or more above the ground, so its shadow reaches further.
+pub const FLIES: u8 = 4;
 
 /// Moves a bone from where its animation has it. Several for one bone follow each other, and those of a unit stand in the order of its bones.
 #[repr(C)]

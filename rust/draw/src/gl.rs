@@ -3,6 +3,7 @@
 //! Objects of WebGL are numbers from 1 on, 0 is none.
 
 pub const TRIANGLES: u32 = 4;
+pub const BYTE: u32 = 0x1400;
 pub const UNSIGNED_BYTE: u32 = 0x1401;
 pub const SHORT: u32 = 0x1402;
 pub const UNSIGNED_SHORT: u32 = 0x1403;
@@ -56,6 +57,7 @@ pub const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 pub const DST_COLOR: u32 = 0x0306;
 pub const NEVER: u32 = 0x0200;
 pub const LEQUAL: u32 = 0x0203;
+pub const NOTEQUAL: u32 = 0x0205;
 pub const ALWAYS: u32 = 0x0207;
 pub const KEEP: u32 = 0x1e00;
 pub const INCR_WRAP: u32 = 0x8507;

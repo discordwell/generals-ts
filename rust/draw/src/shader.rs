@@ -42,18 +42,21 @@ pub struct Picture {
     pub camera: [[f32; 4]; 4],
     /// Place of the camera; how far the picture is on its way from one frame of the logic to the next
     pub eye: [f32; 4],
+    /// In its fourth place the seconds by which the clouds have gone
     pub right: [f32; 4],
     pub up: [f32; 4],
     pub suns: [[f32; 4]; SETS * SET_SIZE],
     pub houses: [[f32; 4]; HOUSES],
     pub lights: [[f32; 4]; 3 * LIGHTS],
-    /// The colour of a shadow; the width of a point of the shadow map
+    /// The colour of a shadow
     pub shade: [f32; 4],
     /// Rows, from the world into the shadow map
     pub sun: [[f32; 4]; 4],
-    /// The shroud: where its first point lies, and how many points there are to one of the world
+    /// Where the sun stands that throws the shadows, and the height of the lowest ground
+    pub sun_place: [f32; 4],
+    /// The shroud: where its picture begins in the world, and which part of it one step of the world is
     pub shroud: [f32; 4],
-    /// Of the ground: how many columns and rows, how large a cell, how high a step
+    /// Of the ground: its border in cells, how large a cell, how high a step; how many lights there are
     pub ground: [f32; 4],
 }
 
@@ -62,8 +65,9 @@ macro_rules! block {
         "layout(std140) uniform Picture {
   vec4 camera[4]; vec4 eye; vec4 right; vec4 up;
   vec4 suns[21]; vec4 houses[16]; vec4 lights[192];
-  vec4 shade; vec4 sun[4]; vec4 shroudPlace; vec4 ground;
+  vec4 shade; vec4 sun[4]; vec4 sunPlace; vec4 shroudPlace; vec4 ground;
 };
+vec4 seen(vec4 rows[4], vec3 spot) { return vec4(dot(rows[0], vec4(spot, 1.)), dot(rows[1], vec4(spot, 1.)), dot(rows[2], vec4(spot, 1.)), dot(rows[3], vec4(spot, 1.))); }
 "
     };
 }
@@ -72,18 +76,9 @@ pub const HEAD: &str = concat!(
     block!()
 );
 
-/// Rows of `format::Unit` and poses of bones, both as this frame and the one before it have them.
-const UNIT: &str = "
-layout(location=0) in vec3 place;
-layout(location=1) in vec3 normal;
-layout(location=2) in uint bone;
-layout(location=3) in vec4 coordinates;
-layout(location=4) in vec4 diffuse;
-layout(location=5) in vec3 ambient;
-layout(location=6) in vec3 emissive;
-layout(location=7) in uint ambientMesh; // above a colour: the number of the mesh
-layout(location=8) in uvec4 unit;       // Instance
-layout(location=9) in uint emissiveMarks; // above a colour: HOUSE and the like
+/// Where a point of a unit is now: from rows of `format::Unit` and poses of bones, both as this frame and the one before it have them.
+const WHERE: &str = "
+layout(location=8) in uvec4 unit; // Instance
 uniform usampler2D units;
 uniform usampler2D bones;
 uniform highp sampler2D poses;
@@ -92,26 +87,21 @@ uvec4 row(uint at, uint part) { return texelFetch(units, ivec2(((at & 255u) << 2
 vec4 turnOf(uvec2 packed) { return normalize(vec4(unpackSnorm2x16(packed.x), unpackSnorm2x16(packed.y))); }
 vec3 rotate(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec4 between(vec4 a, vec4 b, float part) { return normalize(mix(dot(a, b) < 0. ? -a : a, b, part)); }
-int signed16(uint word) { return int(word << 16) >> 16; }
 
 struct Bone { vec4 turn; vec4 place; };
+Bone boneAt(uint at) {
+  ivec2 texel = ivec2((at & 1023u) << 1, at >> 10);
 #ifdef CONTROLLED
-Bone boneAt(uint at) {
-  ivec2 texel = ivec2((at & 1023u) << 1, at >> 10);
   return Bone(uintBitsToFloat(texelFetch(bones, texel, 0)), uintBitsToFloat(texelFetch(bones, texel + ivec2(1, 0), 0)));
-}
 #else
-Bone boneAt(uint at) {
-  ivec2 texel = ivec2((at & 1023u) << 1, at >> 10);
   return Bone(texelFetch(poses, texel, 0), texelFetch(poses, texel + ivec2(1, 0), 0));
-}
 #endif
+}
 
-void main() {
-  uint mesh = ambientMesh >> 24, marks = emissiveMarks >> 24;
+/// Turns a point of the model and a direction into those of the world. False if nobody sees the mesh.
+bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
   uint before = unit.y & 0x7fffffffu;
-  uvec4 now0 = row(unit.x, 0u), now1 = row(unit.x, 1u), now3 = row(unit.x, 3u);
-  uvec4 old0 = row(before, 0u), old1 = row(before, 1u);
+  uvec4 now0 = row(unit.x, 0u), now1 = row(unit.x, 1u), old0 = row(before, 0u), old1 = row(before, 1u);
   float phase = eye.w;
 #ifdef CONTROLLED
   Bone a = boneAt(unit.w + bone), b = boneAt(unit.z + bone);
@@ -125,31 +115,62 @@ void main() {
   uint stride = unit.w & 65535u, next = part == 0. ? uint(whole) : uint(whole) + 1u;
   Bone a = boneAt(unit.z + uint(whole) * stride + bone), b = boneAt(unit.z + (float(next) >= frames ? 0u : next) * stride + bone);
 #endif
-  if ((part < 1. ? a.place.w : b.place.w) == 0. || (mesh < 32u && ((now1.w >> mesh) & 1u) != 0u)) {
-    gl_Position = vec4(0., 0., 2., 1.); // in front of nothing
-    return;
-  }
+  if ((part < 1. ? a.place.w : b.place.w) == 0. || (mesh < 32u && ((now1.w >> mesh) & 1u) != 0u)) return false;
   vec4 boneTurn = between(a.turn, b.turn, part), turn = between(turnOf(old1.xy), turnOf(now1.xy), phase);
-  vec3 inModel = rotate(boneTurn, place) + mix(a.place.xyz, b.place.xyz, part);
-  vec3 spot = rotate(turn, inModel) * uintBitsToFloat(now3.w) + mix(uintBitsToFloat(old0.xyz), uintBitsToFloat(now0.xyz), phase);
-#ifdef FROM_SUN
-  gl_Position = vec4(dot(sun[0], vec4(spot, 1.)), dot(sun[1], vec4(spot, 1.)), dot(sun[2], vec4(spot, 1.)), 1.);
-#else
-  uvec4 now2 = row(unit.x, 2u);
-  gl_Position = vec4(dot(camera[0], vec4(spot, 1.)), dot(camera[1], vec4(spot, 1.)), dot(camera[2], vec4(spot, 1.)), dot(camera[3], vec4(spot, 1.)));
+  spot = rotate(boneTurn, spot) + mix(a.place.xyz, b.place.xyz, part);
+  spot = rotate(turn, spot) * uintBitsToFloat(row(unit.x, 3u).w) + mix(uintBitsToFloat(old0.xyz), uintBitsToFloat(now0.xyz), phase);
+  normal = rotate(turn, rotate(boneTurn, normal));
+  return true;
+}
+";
+/// How a kind of unit throws its shadow. So that none gets too long each kind has the sun stand at least so high above it: `slope` is the tangent.
+const SUN: &str = "
+uniform float slope;
+float footOf(uint at, uint before) { return mix(uintBitsToFloat(row(before & 0x7fffffffu, 0u).z), uintBitsToFloat(row(at, 0u).z), eye.w); }
+vec3 ownSun() { return vec3(sunPlace.xy, max(sunPlace.z, length(sunPlace.xy) * slope)); }
+/// There is one sun in the shadow map, so what stands on the ground leans over until that one throws the shadow of the other.
+vec3 lean(vec3 spot, float foot) {
+  float high = spot.z - foot;
+  vec3 sun = ownSun(), end = spot + (spot - sun) * high / (sun.z - spot.z);
+  return end + (sunPlace.xyz - end) * high / (sunPlace.z - foot);
+}
+";
+const IN_FRONT_OF_NOTHING: &str = "vec4(0., 0., 2., 1.)";
 
-  vec3 n = rotate(turn, rotate(boneTurn, normal));
+const UNIT: &str = "
+layout(location=0) in vec3 place;
+layout(location=1) in vec3 normal;
+layout(location=2) in uint bone;
+layout(location=3) in vec4 coordinates;
+layout(location=4) in vec4 diffuse;
+layout(location=5) in vec3 ambient;
+layout(location=6) in vec3 emissive;
+layout(location=7) in uint ambientMesh;   // above a colour: the number of the mesh
+layout(location=9) in uint emissiveMarks; // above a colour: HOUSE and the like
+uniform vec4 scroll;
+int signed16(uint word) { return int(word << 16) >> 16; }
+
+void main() {
+  vec3 spot = place, n = normal;
+  if (!find(bone, ambientMesh >> 24, spot, n)) { gl_Position = NOWHERE; return; }
+#ifdef FROM_SUN
+  gl_Position = seen(sun, lean(spot, footOf(unit.x, unit.y)));
+#else
+  gl_Position = seen(camera, spot);
+  uvec4 now2 = row(unit.x, 2u);
+  uint marks = emissiveMarks >> 24;
   vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
   int set = int((now2.w >> 8) & 255u) * 7;
   vec3 shine = clamp(suns[set + 6].rgb + tint, 0., 1.), light = vec3(0.);
   for (int i = 0; i < 3; i++) light += (suns[set + 3 + i].rgb + tint * suns[set + 3 + i].w) * max(dot(n, suns[set + i].xyz), 0.);
-  for (uint near = now3.z; near != 0u; near >>= 8) {
+  for (uint near = row(unit.x, 3u).z; near != 0u; near >>= 8) {
+    // DX8Wrapper::Set_Light_Environment
     int which = 3 * int((near & 255u) - 1u);
     vec4 source = lights[which], hue = lights[which + 1];
     vec3 way = source.xyz - spot;
     float distance = length(way);
     if (distance > source.w) continue;
-    float strength = 1. / (1. + distance * (hue.w + distance * lights[which + 2].w));
+    float strength = 1. / (1. + distance * (hue.w + distance * 8. / (source.w * source.w)));
     shine += lights[which + 2].rgb * strength;
     light += hue.rgb * strength * max(dot(n, way / distance), 0.);
   }
@@ -165,15 +186,37 @@ void main() {
   coordinate = coordinates + scroll;
   if ((marks & 6u) != 0u) {
     uint shift = (marks & 2u) != 0u ? 0u : 16u;
-    float was = float((row(before, 2u).z >> shift) & 65535u) / 65536., is = float((now2.z >> shift) & 65535u) / 65536.;
-    coordinate.x += was + (is - was - round(is - was)) * phase;
+    float was = float((row(unit.y & 0x7fffffffu, 2u).z >> shift) & 65535u) / 65536., is = float((now2.z >> shift) & 65535u) / 65536.;
+    coordinate.x += was + (is - was - round(is - was)) * eye.w;
   }
   if ((marks & 8u) != 0u) {
     vec3 mirrored = reflect(normalize(spot - eye.xyz), n);
     coordinate.xy = .5 + .5 * vec2(dot(right.xyz, mirrored), dot(up.xyz, mirrored));
   }
   world = spot;
+#ifdef SHADED
+  inSun = seen(sun, lean(spot, footOf(unit.x, unit.y))); // as it stands in the shadow map, or it would lie in its own shadow
 #endif
+#endif
+}
+";
+
+/// The walls of a shadow: `shadow::Rim`
+const RIM: &str = "
+layout(location=0) in vec3 place;
+layout(location=1) in vec3 normal;
+layout(location=2) in uint boneMesh;
+void main() {
+  vec3 spot = place, n = normal;
+  if (!find(boneMesh & 65535u, boneMesh >> 16, spot, n)) { gl_Position = NOWHERE; return; }
+  vec3 way = spot - ownSun();
+  if (dot(n, way) >= 0.) {
+    // A little below the feet, and for who flies below all ground
+    bool flies = (row(unit.x, 2u).w & 0x4000000u) != 0u;
+    float ground = flies ? sunPlace.w : footOf(unit.x, unit.y) - DEEPER;
+    spot += way * max((spot.z - ground) / -way.z, 0.);
+  }
+  gl_Position = seen(camera, spot);
 }
 ";
 
@@ -182,6 +225,7 @@ const BETWEEN: &str = "
 VARYING vec4 colour;
 VARYING vec4 coordinate;
 VARYING vec3 world;
+VARYING vec4 inSun; // where the sun sees it
 flat VARYING float layer;
 flat VARYING float least;
 flat VARYING float glow;
@@ -191,17 +235,16 @@ flat VARYING uint isShrouded;
 /// Where a shadow lies, and the shroud
 pub const SHADE: &str = "
 uniform sampler2DShadow shadow;
-uniform sampler2D shroud;
-vec3 shadeAt(vec3 spot) {
+uniform sampler2DArray shroud;
+vec3 shadeAt(vec4 at) {
 #ifdef SHADED
-  vec3 at = vec3(dot(sun[0], vec4(spot, 1.)), dot(sun[1], vec4(spot, 1.)), dot(sun[2], vec4(spot, 1.))) * .5 + .5;
-  float lit = texture(shadow, at);
+  float lit = texture(shadow, at.xyz / at.w * .5 + .5);
   return mix(shade.rgb, vec3(1.), lit);
 #else
   return vec3(1.);
 #endif
 }
-vec3 shroudAt(vec3 spot) { return texture(shroud, (spot.xy - shroudPlace.xy) * shroudPlace.zw).rgb; }
+vec3 shroudAt(vec3 spot) { return texture(shroud, vec3((spot.xy - shroudPlace.xy) * shroudPlace.zw, 0.)).rgb; }
 ";
 
 const PIXEL: &str = "
@@ -225,7 +268,7 @@ void main() {
 #ifdef VEILED
   c.rgb *= c.a;
 #endif
-  c.rgb = min(c.rgb + vec3(.5, .2, 0.) * glow, 1.) * shadeAt(world);
+  c.rgb = min(c.rgb + vec3(.5, .2, 0.) * glow, 1.) * shadeAt(inSun);
   if (isShrouded != 0u) c.rgb *= shroudAt(world);
   pixel = c;
 #endif
@@ -233,7 +276,7 @@ void main() {
 ";
 
 /// The texture units, by the names of the samplers
-pub const SAMPLERS: [&str; 10] = ["units", "bones", "poses", "skin", "detail", "shadow", "shroud", "cells", "blendTiles", "heights"];
+const SAMPLERS: [&str; 8] = ["units", "bones", "poses", "skin", "detail", "shadow", "shroud", "noise"];
 pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
@@ -241,16 +284,18 @@ pub const SKIN: u32 = 3;
 pub const DETAIL: u32 = 4;
 pub const SHADOW: u32 = 5;
 pub const SHROUD: u32 = 6;
+pub const NOISE: u32 = 7;
 
 pub struct Program {
     pub number: u32,
     pub scroll: i32,
+    pub slope: i32,
 }
 
 /// Builds a program, and gives each sampler its texture unit.
 pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
     let defines: String = NAMES.iter().filter(|(bit, _)| traits.0 & bit != 0).map(|(_, name)| format!("#define {name}\n")).collect();
-    let number = gl::program(&format!("{HEAD}{defines}{vertex}"), &format!("{HEAD}{defines}{pixel}"));
+    let number = gl::program(&format!("{HEAD}{defines}invariant gl_Position;\n{vertex}"), &format!("{HEAD}{defines}{pixel}"));
     gl::use_program(number);
     for (unit, name) in SAMPLERS.iter().enumerate() {
         let place = gl::uniform(number, name);
@@ -258,11 +303,16 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, scroll: gl::uniform(number, "scroll") }
+    Program { number, scroll: gl::uniform(number, "scroll"), slope: gl::uniform(number, "slope") }
 }
 
 pub fn unit_program(traits: Traits) -> Program {
     let is_plain = traits.0 & FROM_SUN != 0;
     let between = |way: &str| if is_plain { String::new() } else { BETWEEN.replace("VARYING", way) };
-    build(traits, &format!("uniform vec4 scroll;{}{UNIT}", between("out")), &format!("{}{SHADE}{PIXEL}", between("in")))
+    build(traits, &format!("{}{WHERE}{SUN}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING), &format!("{}{SHADE}{PIXEL}", between("in")))
+}
+
+pub fn rim_program(traits: Traits) -> Program {
+    let vertex = format!("{WHERE}{SUN}{RIM}").replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("DEEPER", "2.");
+    build(traits, &vertex, "out vec4 pixel; void main() { pixel = vec4(1.); }")
 }

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use crate::format::{Plain, rows};
 use crate::pose::Pose;
 use crate::scene::{Scene, View, Weather};
+use crate::shadow::Shadows;
 use crate::store::SkinHead;
 
 struct Page {
@@ -75,6 +76,18 @@ pub extern "C" fn add_skin(number: u32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn set_weather() -> bool {
     with(|scene, block| first::<Weather>(block).map(|weather| scene.weather = weather).is_some())
+}
+
+/// The block is a `GroundHead`, a height for each corner of a cell, the cells, and those with a third picture.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_ground() -> bool {
+    with(|scene, block| scene.set_ground(block).is_some())
+}
+
+/// 0 none, 1 by a shadow map, 2 by volumes in the stencil buffer, as in the original
+#[unsafe(no_mangle)]
+pub extern "C" fn set_shadows(way: u32) {
+    with(|scene, _| scene.shadows = [Shadows::None, Shadows::Map, Shadows::Volumes][way as usize]);
 }
 
 /// The block is a frame of the logic (format.rs).

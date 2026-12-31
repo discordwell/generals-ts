@@ -4,9 +4,11 @@
 pub mod format;
 pub mod frame;
 pub mod gl;
+pub mod ground;
 pub mod model;
 pub mod page;
 pub mod pose;
 pub mod scene;
 pub mod shader;
+pub mod shadow;
 pub mod store;

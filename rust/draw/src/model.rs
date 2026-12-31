@@ -2,6 +2,7 @@
 
 use crate::format::{Plain, rows};
 use crate::pose::{Pose, Skeleton, Vector, add, dot, rotate};
+use crate::shadow::{Rim, rims};
 
 /// Reads what the page has made of a file. The crate `files` takes its place.
 pub struct Words<'a>(pub &'a [u32]);
@@ -115,6 +116,8 @@ const TREAD_RIGHT: u32 = 32;
 pub struct Geometry {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
+    /// The walls of shadows, and their triangles
+    pub rims: (Vec<Rim>, Vec<u32>),
 }
 
 pub struct Model {
@@ -125,12 +128,16 @@ pub struct Model {
     pub poses: Vec<Pose>,
     pub animations: Vec<Animation>,
     pub batches: Vec<Batch>,
-    /// All triangles that throw a shadow
+    /// All triangles that throw a shadow: the first one and how many corners
     pub shadow: (u32, u32),
+    /// The same of the walls that they throw
+    pub walls: (u32, u32),
     /// How far from its place anything of it can be. An animation may reach out further, so there is some room.
     pub radius: f32,
     /// Some of its bones do not follow an animation: its poses are worked out anew for each frame of the logic.
     pub is_controlled: bool,
+    /// The tangent of the least height of the sun for its shadow
+    pub slope: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -257,6 +264,7 @@ impl Model {
         let bones = from.word()? as usize;
         let parents = from.words(bones)?.iter().map(|&parent| parent as u16).collect();
         let is_controlled = from.word()? != 0;
+        let slope = from.number()?;
         let mut model = Model {
             skeleton: Skeleton { parents },
             seen: Vec::new(),
@@ -264,8 +272,10 @@ impl Model {
             animations: Vec::new(),
             batches: Vec::new(),
             shadow: (0, 0),
+            walls: (geometry.rims.1.len() as u32, 0),
             radius: 0.0,
             is_controlled,
+            slope,
         };
         let rest = from.rows::<Pose>(bones)?;
         model.add_animation(rest);
@@ -284,6 +294,7 @@ impl Model {
             model.batches.push(Batch { look, first, count });
         }
         model.shadow = place(&casting);
+        model.walls.1 = geometry.rims.1.len() as u32 - model.walls.0;
         Some(model)
     }
 
@@ -406,6 +417,7 @@ impl Model {
             // A skin throws no such shadow, as in the original: a soldier has a dark spot below him.
             if pass == 0 && has(CASTS) && !has(SKIN) {
                 casting.extend(corners.iter().map(|corner| first + corner));
+                rims(places, corners, own as u32 | (mesh as u32) << 16, &mut geometry.rims);
             }
         }
         Some(())

@@ -1,6 +1,6 @@
 //! A frame of the logic, made ready for the pictures between it and the one before: who was where before, whose bones stand how, and all in the order in which it is drawn.
 
-use crate::format::{Frame, Light, Unit};
+use crate::format::{CASTS, Frame, Light, Unit};
 use crate::gl;
 use crate::model::Model;
 use crate::pose::{Pose, dot};
@@ -59,6 +59,8 @@ pub struct Frames {
     pub instances: Vec<Instance>,
     /// Beside `instances`: where each one was and is, and how far it reaches
     pub spheres: Vec<[[f32; 4]; 2]>,
+    /// Beside `instances`: who throws a shadow
+    pub casts: Vec<bool>,
     pub lights: Vec<Light>,
     order: Vec<u32>,
     starts: Vec<u32>,
@@ -79,6 +81,7 @@ impl Default for Frames {
             groups: Vec::new(),
             instances: Vec::new(),
             spheres: Vec::new(),
+            casts: Vec::new(),
             lights: Vec::new(),
             order: Vec::new(),
             starts: Vec::new(),
@@ -191,6 +194,7 @@ impl Frames {
         let (was, is) = (&self.places[old], &self.places[new]);
         self.instances.clear();
         self.spheres.clear();
+        self.casts.clear();
         for &row in &self.order {
             let unit = &is.units[row as usize];
             let model = &models[unit.look as usize];
@@ -210,6 +214,7 @@ impl Frames {
                 }
             }
             self.instances.push(instance);
+            self.casts.push(unit.marks & CASTS != 0);
             let radius = model.radius * unit.scale;
             self.spheres.push([unit_before, unit].map(|unit| [unit.place[0], unit.place[1], unit.place[2], radius]));
         }

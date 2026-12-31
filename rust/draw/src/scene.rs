@@ -5,12 +5,18 @@ use std::collections::BTreeMap;
 use crate::format::Frame;
 use crate::frame::{Frames, Group, Instance};
 use crate::gl;
+use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, Stage, Vertex, Words};
 use crate::pose::{Pose, Vector, dot};
-use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, Traits, VEILED};
+use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, FROM_SUN, LIGHTS, Picture, Program, SETS, SHADED, Traits, VEILED};
+use crate::shadow::{self, Rim, ShadowMap, Shadows, SunView};
 use crate::store::{Skin, SkinHead, Table, round_up};
 
 const POSES_A_ROW: usize = 1024;
+/// The number of the shroud among the skins
+pub const SHROUD: u32 = u32::MAX;
+/// Of the ground that can have a shadow on it, from the camera
+const FARTHEST: f32 = 3000.0;
 
 /// What the page says of the camera for each picture.
 #[repr(C)]
@@ -26,6 +32,8 @@ pub struct View {
     pub time: f32,
     pub up: Vector,
     pub spare: f32,
+    /// Left, below, width and height in points, as WebGL counts them
+    pub viewport: [i32; 4],
 }
 impl crate::format::Plain for View {}
 
@@ -36,12 +44,20 @@ pub struct Weather {
     pub suns: [[f32; 4]; SETS * shader::SET_SIZE],
     pub houses: [[f32; 4]; shader::HOUSES],
     pub shade: [f32; 4],
+    /// Where the sun stands that throws the shadows
+    pub sun: [f32; 4],
     pub shroud: [f32; 4],
 }
 impl crate::format::Plain for Weather {}
 impl Default for Weather {
     fn default() -> Weather {
-        Weather { suns: [[0.0; 4]; SETS * shader::SET_SIZE], houses: [[1.0; 4]; shader::HOUSES], shade: [1.0; 4], shroud: [0.0; 4] }
+        Weather {
+            suns: [[0.0; 4]; SETS * shader::SET_SIZE],
+            houses: [[1.0; 4]; shader::HOUSES],
+            shade: [1.0; 4],
+            sun: [0.0, 0.0, 10000.0, 0.0],
+            shroud: [0.0; 4],
+        }
     }
 }
 
@@ -70,35 +86,46 @@ struct Item {
 /// What WebGL is set to. Only what differs is said again.
 #[derive(Default)]
 struct State {
+    shaded: bool,
     blend: Option<(u32, u32)>,
     writes_depth: Option<bool>,
     two_sided: Option<bool>,
     program: u32,
-    skin: u32,
-    detail: u32,
+    skin: Option<u32>,
+    detail: Option<u32>,
     scroll: Option<[f32; 4]>,
+    slope: Option<f32>,
 }
 
 pub struct Scene {
     pub models: Vec<Model>,
     pub frames: Frames,
     pub weather: Weather,
+    pub ground: Option<Ground>,
+    pub shadows: Shadows,
+    map: Option<ShadowMap>,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
     buffers: [u32; 2],
     array: u32,
+    /// The same for the walls of shadows
+    rim_buffers: [u32; 2],
+    rim_array: u32,
     list: u32,
     block: u32,
     poses: Table,
     baked: Vec<Pose>,
     skins: BTreeMap<u32, Skin>,
     programs: BTreeMap<Traits, Program>,
+    rim_programs: BTreeMap<Traits, Program>,
+    darkening: Option<Program>,
     turns: Vec<Turn>,
     // Of one picture
     instances: Vec<Instance>,
     runs: Vec<[Run; 2]>,
     items: Vec<Item>,
+    casters: Vec<Run>,
     pub visible: usize,
 }
 
@@ -125,20 +152,28 @@ impl Scene {
             models: Vec::new(),
             frames: Frames::default(),
             weather: Weather::default(),
+            ground: None,
+            shadows: Shadows::None,
+            map: None,
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::create_buffer(), gl::create_buffer()],
             array: gl::create_vertex_array(),
+            rim_buffers: [gl::create_buffer(), gl::create_buffer()],
+            rim_array: gl::create_vertex_array(),
             list: gl::create_buffer(),
             block,
             poses: Table::new(POSES_A_ROW as u32 * 2, gl::RGBA32F),
             baked: Vec::new(),
             skins,
             programs: BTreeMap::new(),
+            rim_programs: BTreeMap::new(),
+            darkening: None,
             turns: Vec::new(),
             instances: Vec::new(),
             runs: Vec::new(),
             items: Vec::new(),
+            casters: Vec::new(),
             visible: 0,
         }
     }
@@ -187,24 +222,24 @@ impl Scene {
         self.skins.insert(number, Skin::new(head, bytes));
     }
 
+    /// None if the words break off.
+    pub fn set_ground(&mut self, words: &[u32]) -> Option<()> {
+        self.ground = Some(Ground::read(&mut Words(words))?);
+        Some(())
+    }
+
     pub fn take_frame(&mut self, block: &[u32]) -> Option<()> {
         self.frames.take(&Frame::read(block)?, &self.models);
         Some(())
     }
 
+    /// The card gets what has been added since the last picture.
     fn send_new(&mut self) {
         if !std::mem::take(&mut self.is_new) {
             return;
         }
-        gl::bind_vertex_array(self.array);
-        for (target, buffer) in [(gl::ARRAY_BUFFER, self.buffers[0]), (gl::ELEMENT_ARRAY_BUFFER, self.buffers[1])] {
-            gl::bind_buffer(target, buffer);
-        }
-        let Geometry { vertices, indices } = &self.geometry;
-        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&vertices[..]) as u32, gl::STATIC_DRAW);
-        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, vertices);
-        gl::buffer_size(gl::ELEMENT_ARRAY_BUFFER, size_of_val(&indices[..]) as u32, gl::STATIC_DRAW);
-        gl::buffer_sub_data(gl::ELEMENT_ARRAY_BUFFER, 0, indices);
+        let Geometry { vertices, indices, rims } = &self.geometry;
+        fill(self.array, self.buffers, vertices, indices);
         let size = size_of::<Vertex>() as u32;
         let floats = [
             (0, 3, gl::FLOAT, 0),
@@ -218,15 +253,20 @@ impl Scene {
             gl::enable_vertex_attrib_array(index);
             gl::vertex_attrib_pointer(index, count, kind, (kind != gl::FLOAT) as u32, size, offset);
         }
-        gl::enable_vertex_attrib_array(2);
-        gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_SHORT, size, 18);
         // The number of the mesh and the marks lie apart, each behind a colour of three bytes.
-        gl::enable_vertex_attrib_array(7);
-        gl::vertex_attrib_i_pointer(7, 1, gl::UNSIGNED_INT, size, 40);
-        gl::enable_vertex_attrib_array(9);
-        gl::vertex_attrib_i_pointer(9, 1, gl::UNSIGNED_INT, size, 44);
-        gl::enable_vertex_attrib_array(8);
-        gl::vertex_attrib_divisor(8, 1);
+        for (index, kind, offset) in [(2, gl::UNSIGNED_SHORT, 18), (7, gl::UNSIGNED_INT, 40), (9, gl::UNSIGNED_INT, 44)] {
+            gl::enable_vertex_attrib_array(index);
+            gl::vertex_attrib_i_pointer(index, 1, kind, size, offset);
+        }
+
+        fill(self.rim_array, self.rim_buffers, &rims.0, &rims.1);
+        let size = size_of::<Rim>() as u32;
+        for (index, offset) in [(0, 0), (1, 12)] {
+            gl::enable_vertex_attrib_array(index);
+            gl::vertex_attrib_pointer(index, 3, gl::FLOAT, 0, size, offset);
+        }
+        gl::enable_vertex_attrib_array(2);
+        gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 24);
 
         let count = self.baked.len();
         round_up(&mut self.baked, POSES_A_ROW);
@@ -235,15 +275,43 @@ impl Scene {
         self.baked.truncate(count);
     }
 
-    /// Draws all units into what is bound, whose depth is clear or holds the ground.
+    /// Draws the ground and all units into the canvas, which is clear.
     pub fn draw(&mut self, view: &View) {
         self.send_new();
-        self.choose(view);
-        self.fill_block(view);
-        let run = |runs: &[[Run; 2]], group: usize, veiled: bool| runs[group][veiled as usize];
-        let group_of = self.group_of();
+        let planes = planes(&view.camera);
+        let heights = self.ground.as_ref().map_or([0.0; 2], |ground| ground.heights_in(&planes));
+        let lowest = self.ground.as_ref().map_or(0.0, |ground| ground.heights[0]);
+        let [x, y, z, _] = self.weather.sun;
+        let sun = SunView::of([x, y, z], view.eye, view.right, &planes, heights, FARTHEST);
+        self.choose(view, &planes, &sun);
+        self.fill_block(view, &sun, lowest);
+        self.send_instances();
 
-        gl::bind_vertex_array(self.array);
+        if self.shadows == Shadows::Map {
+            let map = self.map.get_or_insert_with(ShadowMap::new);
+            map.begin();
+            self.draw_casters(FROM_SUN);
+            self.map.as_ref().unwrap().end();
+        }
+        let [x, y, width, height] = view.viewport;
+        gl::viewport(x, y, width, height);
+        gl::enable(gl::DEPTH_TEST);
+        gl::depth_func(gl::LEQUAL);
+        gl::enable(gl::BLEND);
+        if let Some(ground) = &self.ground {
+            let head = &ground.head;
+            for (unit, number) in [(shader::SKIN, head.tiles), (shader::DETAIL, head.clouds), (shader::NOISE, head.noise)] {
+                self.bind_skin(unit, number);
+            }
+            ground.draw(&planes, self.shadows == Shadows::Map);
+        }
+        self.draw_units(view);
+        gl::depth_mask(1);
+        gl::disable(gl::BLEND);
+        gl::bind_vertex_array(0);
+    }
+
+    fn send_instances(&self) {
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.instances[..]) as u32, gl::STREAM_DRAW);
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.instances);
@@ -251,27 +319,73 @@ impl Scene {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(gl::TEXTURE_2D, texture);
         }
-        gl::enable(gl::DEPTH_TEST);
-        gl::depth_func(gl::LEQUAL);
-        gl::enable(gl::BLEND);
+        self.bind_skin(shader::SHROUD, SHROUD);
+    }
 
-        let mut state = State::default();
+    fn bind_skin(&self, unit: u32, number: u32) {
+        gl::active_texture(gl::TEXTURE0 + unit);
+        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.skins.get(&number).unwrap_or(&self.skins[&0]).texture);
+    }
+
+    /// Points the attribute of the instances to this part of the list, for the array that is bound.
+    fn point_to(&self, run: Run) {
+        gl::vertex_attrib_i_pointer(8, 4, gl::UNSIGNED_INT, size_of::<Instance>() as u32, run.first * size_of::<Instance>() as u32);
+    }
+
+    /// All that throws a shadow, one call for each kind: into the shadow map, or their walls into the stencil buffer.
+    fn draw_casters(&mut self, way: u32) {
+        let is_map = way == FROM_SUN;
+        gl::bind_vertex_array(if is_map { self.array } else { self.rim_array });
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+        for number in 0..self.casters.len() {
+            let run = self.casters[number];
+            let model = &self.models[self.frames.groups[number].model];
+            let (first, count) = if is_map { model.shadow } else { model.walls };
+            if run.count == 0 || count == 0 {
+                continue;
+            }
+            let traits = Traits(way | if model.is_controlled { CONTROLLED } else { 0 });
+            let program = if is_map {
+                self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits))
+            } else {
+                self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits))
+            };
+            gl::use_program(program.number);
+            gl::uniform1f(program.slope, model.slope);
+            self.point_to(run);
+            gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
+        }
+    }
+
+    fn draw_units(&mut self, view: &View) {
+        let group_of = self.group_of();
+        let mut state = State { shaded: self.shadows == Shadows::Map, ..State::default() };
         let runs = std::mem::take(&mut self.runs);
+        gl::bind_vertex_array(self.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         for stage in [Stage::Solid, Stage::Edges, Stage::Levels] {
+            if stage == Stage::Levels && self.shadows == Shadows::Volumes {
+                shadow::begin_volumes();
+                self.draw_casters(0);
+                shadow::end_volumes(self.darkening.get_or_insert_with(shadow::darkening));
+                state = State::default();
+                gl::bind_vertex_array(self.array);
+                gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+            }
             for at in 0..self.turns.len() {
                 let Turn { look, model, batch } = self.turns[at];
                 let Some(group) = group_of[model].filter(|_| look.stage == stage) else { continue };
-                self.draw_run(&mut state, view, &look, model, batch, false, run(&runs, group, false));
+                self.draw_run(&mut state, view, &look, model, batch, false, runs[group][0]);
             }
         }
         // Those that one can see through, whole: they write depth, so what stands in front hides the rest of them.
         for at in 0..self.turns.len() {
             let Turn { look, model, batch } = self.turns[at];
             let Some(group) = group_of[model].filter(|_| look.stage < Stage::Sorted) else { continue };
-            self.draw_run(&mut state, view, &look, model, batch, true, run(&runs, group, true));
+            self.draw_run(&mut state, view, &look, model, batch, true, runs[group][1]);
         }
         self.runs = runs;
-        let mut first = self.instances.len() - self.items.len();
+        let mut first = self.visible;
         let items = std::mem::take(&mut self.items);
         for same in items.chunk_by(|a, b| a.turn == b.turn && a.is_veiled == b.is_veiled) {
             let Turn { look, model, batch } = self.turns[same[0].turn as usize];
@@ -279,9 +393,6 @@ impl Scene {
             first += same.len();
         }
         self.items = items;
-        gl::depth_mask(1);
-        gl::disable(gl::BLEND);
-        gl::bind_vertex_array(0);
     }
 
     fn group_of(&self) -> Vec<Option<usize>> {
@@ -292,9 +403,8 @@ impl Scene {
         group_of
     }
 
-    /// Who is in the picture, and what of it has to be drawn from the back to the front.
-    fn choose(&mut self, view: &View) {
-        let planes = planes(&view.camera);
+    /// Who is in the picture, what of it has to be drawn from the back to the front, and whose shadow falls into it. In this order they lie in the list.
+    fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], sun: &SunView) {
         self.instances.clear();
         self.runs.clear();
         self.items.clear();
@@ -321,28 +431,41 @@ impl Scene {
         self.visible = self.instances.len();
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
         self.instances.extend(self.items.iter().map(|item| item.instance));
+
+        self.casters.clear();
+        let groups = if self.shadows == Shadows::None { &[][..] } else { &self.frames.groups[..] };
+        for &Group { first, end, .. } in groups {
+            let start = self.instances.len();
+            for at in first..end {
+                if self.frames.casts[at] && sun.sees(&between(&self.frames.spheres[at], view.phase)) {
+                    self.instances.push(self.frames.instances[at]);
+                }
+            }
+            self.casters.push(Run { first: start as u32, count: (self.instances.len() - start) as u32 });
+        }
     }
 
-    fn fill_block(&self, view: &View) {
-        let Weather { suns, houses, shade, shroud } = self.weather;
+    fn fill_block(&self, view: &View, sun: &SunView, lowest: f32) {
+        let Weather { suns, houses, shade, sun: sun_place, shroud } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut picture = Picture {
             camera: view.camera,
             eye: four(view.eye, view.phase),
-            right: four(view.right, 0.0),
+            right: four(view.right, view.time * 0.001 % 100.0),
             up: four(view.up, 0.0),
             suns,
             houses,
             lights: [[0.0; 4]; 3 * LIGHTS],
             shade,
-            sun: [[0.0; 4]; 4],
+            sun: sun.rows,
+            sun_place: [sun_place[0], sun_place[1], sun_place[2], lowest],
             shroud,
-            ground: [0.0; 4],
+            ground: self.ground.as_ref().map_or([0.0; 4], |ground| ground.scale(self.frames.lights.len())),
         };
         for (light, to) in self.frames.lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
             // DX8Wrapper::Set_Light_Environment
             let linear = if (light.inner - light.outer).abs() < 1e-5 { 0.0 } else { 0.1 / light.inner };
-            to.copy_from_slice(&[four(light.place, light.outer), four(light.diffuse, linear), four(light.ambient, 8.0 / (light.outer * light.outer))]);
+            to.copy_from_slice(&[four(light.place, light.outer), four(light.diffuse, linear), four(light.ambient, light.inner)]);
         }
         gl::bind_buffer(gl::UNIFORM_BUFFER, self.block);
         gl::buffer_sub_data(gl::UNIFORM_BUFFER, 0, &[picture]);
@@ -360,6 +483,7 @@ impl Scene {
             (look.detail_kind == 4, DETAIL_ADD),
             (self.models[model].is_controlled, CONTROLLED),
             (is_veiled && look.blend != Blend::Add, VEILED),
+            (state.shaded && look.stage < Stage::Levels, SHADED),
         ] {
             traits |= if is_so { bit } else { 0 };
         }
@@ -368,9 +492,11 @@ impl Scene {
             state.program = 0;
             shader::unit_program(traits)
         });
+        let (scroll_place, slope_place) = (program.scroll, program.slope);
         if state.program != program.number {
             state.program = program.number;
             state.scroll = None;
+            state.slope = None;
             gl::use_program(program.number);
         }
         // An additive mesh cannot change to alpha: it would get a black edge. (`Render_Override`)
@@ -394,26 +520,26 @@ impl Scene {
             state.two_sided = Some(look.two_sided);
             if look.two_sided { gl::disable(gl::CULL_FACE) } else { gl::enable(gl::CULL_FACE) }
         }
-        let texture = |number: u32| self.skins.get(&number).unwrap_or(&self.skins[&0]).texture;
-        let (skin, detail) = (texture(look.texture), texture(look.detail));
-        if state.skin != skin {
-            state.skin = skin;
-            gl::active_texture(gl::TEXTURE0 + shader::SKIN);
-            gl::bind_texture(gl::TEXTURE_2D_ARRAY, skin);
+        if state.skin != Some(look.texture) {
+            state.skin = Some(look.texture);
+            self.bind_skin(shader::SKIN, look.texture);
         }
-        if state.detail != detail && look.detail_kind != 0 {
-            state.detail = detail;
-            gl::active_texture(gl::TEXTURE0 + shader::DETAIL);
-            gl::bind_texture(gl::TEXTURE_2D_ARRAY, detail);
+        if state.detail != Some(look.detail) && look.detail_kind != 0 {
+            state.detail = Some(look.detail);
+            self.bind_skin(shader::DETAIL, look.detail);
         }
         let moved = look.scroll.map(|speed| (speed * view.time) % 1.0);
         let scroll = if look.detail_kind == 0 { [moved[0], moved[1], 0.0, 0.0] } else { [0.0, 0.0, moved[0], moved[1]] };
         if state.scroll != Some(scroll) {
             state.scroll = Some(scroll);
-            gl::uniform4f(program.scroll, scroll[0], scroll[1], scroll[2], scroll[3]);
+            gl::uniform4f(scroll_place, scroll[0], scroll[1], scroll[2], scroll[3]);
+        }
+        if state.shaded && state.slope != Some(self.models[model].slope) {
+            state.slope = Some(self.models[model].slope);
+            gl::uniform1f(slope_place, self.models[model].slope);
         }
         let Batch { first, count, .. } = self.models[model].batches[batch];
-        gl::vertex_attrib_i_pointer(8, 4, gl::UNSIGNED_INT, 16, run.first * 16);
+        self.point_to(run);
         gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
     }
 }
@@ -422,6 +548,19 @@ impl Default for Scene {
     fn default() -> Scene {
         Scene::new()
     }
+}
+
+/// Vertices and triangles that stay, and one attribute that goes on with each unit and not with each vertex: `Instance`.
+fn fill<V: Copy>(array: u32, buffers: [u32; 2], vertices: &[V], indices: &[u32]) {
+    gl::bind_vertex_array(array);
+    gl::bind_buffer(gl::ARRAY_BUFFER, buffers[0]);
+    gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(vertices) as u32, gl::STATIC_DRAW);
+    gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, vertices);
+    gl::bind_buffer(gl::ELEMENT_ARRAY_BUFFER, buffers[1]);
+    gl::buffer_size(gl::ELEMENT_ARRAY_BUFFER, size_of_val(indices) as u32, gl::STATIC_DRAW);
+    gl::buffer_sub_data(gl::ELEMENT_ARRAY_BUFFER, 0, indices);
+    gl::enable_vertex_attrib_array(8);
+    gl::vertex_attrib_divisor(8, 1);
 }
 
 fn between(sphere: &[[f32; 4]; 2], phase: f32) -> [f32; 4] {

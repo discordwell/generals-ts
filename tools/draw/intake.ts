@@ -1,7 +1,7 @@
 // Models, their pictures and what is seen of a unit, as the TypeScript engine has them in its memory, in the form that the crate takes. A bridge for a trial and for comparing pictures: where the crate `files` reads
 // models itself, and the new logic writes its frames itself, nothing of this is needed.
 
-import type { Animatable3DObjClass, HAnimClass, HLodClass, HTreeClass, Matrix3D, MeshClass, RenderObjClass, TextureClass, VertexMaterialClass } from '../../src/engine/all.ts'
+import type { Animatable3DObjClass, DrawableInfo, HAnimClass, HLodClass, HTreeClass, Matrix3D, MeshClass, RenderObjClass, TextureClass, ThingTemplate, VertexMaterialClass } from '../../src/engine/all.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 
 type EngineType = typeof import('../../src/engine/all.ts')
@@ -11,6 +11,7 @@ const SKIN = 1, SORT = 2, CASTS = 4, HOUSE_COLOUR = 8, TREAD_LEFT = 16, TREAD_RI
 /** Of a unit: src/format.rs */
 const TURN = 0, MOVE = 3
 export const UNIT_WORDS = 16
+export const UNIT_CASTS = 1
 const MESHES_WITH_A_BIT = 32
 
 /** Numbers of a row, for whoever writes a frame. */
@@ -27,6 +28,9 @@ export interface UnitRow {
   controls: { bone: number; kind: number; amount: number }[]
 }
 
+/** WebGL's numbers */
+export const REPEAT = 0x2901, CLAMP = 0x812f
+
 /** How a unit differs from its model at the moment. */
 export interface UnitLook {
   set?: number
@@ -36,7 +40,7 @@ export interface UnitLook {
   glow?: number
 }
 
-class Words {
+export class Words {
   private u32 = new Uint32Array(1 << 16)
   private f32 = new Float32Array(this.u32.buffer)
   length = 0
@@ -51,9 +55,15 @@ class Words {
     }
     return at
   }
-  words(...from: number[]): void { this.u32.set(from, this.room(from.length)) }
-  list(from: ArrayLike<number>): void { this.u32.set(from, this.room(from.length)) }
-  numbers(from: ArrayLike<number>): void { this.f32.set(from, this.room(from.length)) }
+  words(...from: number[]): void { this.list(from) }
+  list(from: ArrayLike<number>): void {
+    const at = this.room(from.length)
+    this.u32.set(from, at)
+  }
+  numbers(from: ArrayLike<number>): void {
+    const at = this.room(from.length)
+    this.f32.set(from, at)
+  }
   take(): Uint32Array { return this.u32.slice(0, this.length) }
 }
 
@@ -123,16 +133,21 @@ export class Intake {
     const tree = this.trees(robj)
     const isControlled = tree !== null && this.pivots(tree).some((pivot, bone) => bone > 0 && pivot.IsCaptured)
     // A model that was made for a colour or a size is called #COLOUR!SIZE!TEXTURE#NAME. The colour makes no other model here.
-    const key = `${robj.Get_Name().replace(/^#-?\d+!/, '#')} ${isControlled}`
+    const slope = Math.tan(((this.template(robj)?.getShadowSizeX() ?? 0) * Math.PI) / 180)
+    const key = `${robj.Get_Name().replace(/^#-?\d+!/, '#')} ${isControlled} ${slope}`
     const found = this.known.get(key)
     if (found) return found
     const words = new Words()
     const treads: [number, number] = [-1, -1]
-    this.writeModel(words, robj, tree, isControlled, treads)
+    this.writeModel(words, robj, tree, isControlled, slope, treads)
     const known = { look: this.sink.addModel(words.take()), tree, animations: new Map(), isControlled, treads }
     this.known.set(key, known)
     return known
   }
+
+  private template(robj: RenderObjClass): ThingTemplate | null { return (robj.Get_User_Data() as DrawableInfo | null)?.m_drawable?.getTemplate() ?? null }
+  /** Whether it throws a volume. Soldiers have a dark spot below them instead. */
+  casts(robj: RenderObjClass): boolean { return this.template(robj)?.getShadowType() === this.Engine.ShadowType.SHADOW_VOLUME }
 
   private pivots(tree: HTreeClass) { return (tree as unknown as { Pivot: import('../../src/engine/pivot.ts').PivotClass[] }).Pivot }
 
@@ -154,7 +169,7 @@ export class Intake {
     return copy
   }
 
-  private writeModel(words: Words, robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, treads: [number, number]): void {
+  private writeModel(words: Words, robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, slope: number, treads: [number, number]): void {
     const { Engine } = this
     const root = new Engine.Matrix3D(true)
     if (tree) {
@@ -162,10 +177,11 @@ export class Intake {
       free.Base_Update(root)
       const pivots = this.pivots(free)
       words.words(pivots.length, ...pivots.map(pivot => pivot.Parent?.Index ?? 0xffffffff), isControlled ? 1 : 0)
+      words.numbers([slope])
       words.numbers(this.poses(free))
     } else {
       words.words(1, 0xffffffff, 0)
-      words.numbers([0, 0, 0, 1, 0, 0, 0, 1])
+      words.numbers([slope, 0, 0, 0, 1, 0, 0, 0, 1])
     }
     const isMesh = robj.Class_ID() === Engine.RenderObjClass_CLASSID_MESH
     const parts = isMesh ? [robj] : Array.from({ length: robj.Get_Num_Sub_Objects() }, (_, i) => robj.Get_Sub_Object(i)!)
@@ -261,8 +277,25 @@ export class Intake {
     return number
   }
 
+  /** The number of a texture that has no name. `filters` is as the graphics card takes it, with that for smaller pictures first. */
+  add(texture: TextureClass | null, filters: [number, number], wrap: number, number = this.skins.size + 1): number {
+    const skin = texture && this.pack([texture])
+    if (!skin) return 0
+    this.skins.set(`#${number}`, number)
+    this.sink.addSkin(number, { ...skin, minFilter: filters[0], magFilter: filters[1], wrapU: wrap, wrapV: wrap })
+    return number
+  }
+  /** What the engine has set last for this stage. */
+  filtersOf(stage: number): [number, number] {
+    const { DX8Wrapper, D3DTSS_MAGFILTER, D3DTSS_MINFILTER, D3DTSS_MIPFILTER, D3DTEXF_LINEAR, D3DTEXF_POINT, D3DTEXF_NONE } = this.Engine
+    const states = (DX8Wrapper._Get_D3D_Device8() as unknown as { tss: Uint32Array }).tss
+    const [min, mag, mip] = [states[32 * stage + D3DTSS_MINFILTER]!, states[32 * stage + D3DTSS_MAGFILTER]!, states[32 * stage + D3DTSS_MIPFILTER]!]
+    // NEAREST and LINEAR, and with _MIPMAP_NEAREST and _MIPMAP_LINEAR behind them
+    return [(mip === D3DTEXF_NONE ? 0x2600 : mip === D3DTEXF_POINT ? 0x2700 : 0x2702) + (min >= D3DTEXF_LINEAR ? 1 : 0), mag >= D3DTEXF_LINEAR ? 0x2601 : 0x2600]
+  }
+
   private pack(layers: TextureClass[]): Skin | null {
-    const { DX8Wrapper, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER, D3DTSS_MINFILTER, D3DTSS_MIPFILTER, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_POINT, D3DTEXF_NONE, TextureLoader } = this.Engine
+    const { DX8Wrapper, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP, TextureLoader } = this.Engine
     const pictures = layers.map(texture => {
       if (!texture.Is_Initialized()) TextureLoader.Request_Foreground_Loading(texture)
       const plane = texture.Peek_D3D_Texture() as unknown as { ready(): WebGLTexture } | null
@@ -272,16 +305,13 @@ export class Intake {
     if (!first || pictures.some(picture => !picture || picture.internal !== first.internal || picture.levels.length !== first.levels.length)) return null
     layers[0]!.Get_Filter().Apply(0)
     const states = (DX8Wrapper._Get_D3D_Device8() as unknown as { tss: Uint32Array }).tss
-    const [min, mag, mip] = [states[D3DTSS_MINFILTER]!, states[D3DTSS_MAGFILTER]!, states[D3DTSS_MIPFILTER]!]
-    const REPEAT = 0x2901, CLAMP = 0x812f
+    const [minFilter, magFilter] = this.filtersOf(0)
     const pieces = first.levels.flatMap((_, level) => pictures.map(picture => picture!.levels[level]!.bytes))
     const bytes = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0))
     pieces.reduce((at, piece) => (bytes.set(piece, at), at + piece.length), 0)
     return {
       width: first.width, height: first.height, levels: first.levels.length, layers: layers.length, internal: first.internal, format: first.levels[0]!.format, type: first.levels[0]!.type, bytes,
-      // NEAREST and LINEAR, and with _MIPMAP_NEAREST and _MIPMAP_LINEAR behind them
-      minFilter: (mip === D3DTEXF_NONE ? 0x2600 : mip === D3DTEXF_POINT ? 0x2700 : 0x2702) + (min >= D3DTEXF_LINEAR ? 1 : 0), magFilter: mag >= D3DTEXF_LINEAR ? 0x2601 : 0x2600,
-      wrapU: states[D3DTSS_ADDRESSU] === D3DTADDRESS_WRAP ? REPEAT : CLAMP, wrapV: states[D3DTSS_ADDRESSV] === D3DTADDRESS_WRAP ? REPEAT : CLAMP,
+      minFilter, magFilter, wrapU: states[D3DTSS_ADDRESSU] === D3DTADDRESS_WRAP ? REPEAT : CLAMP, wrapV: states[D3DTSS_ADDRESSV] === D3DTADDRESS_WRAP ? REPEAT : CLAMP,
     }
   }
 

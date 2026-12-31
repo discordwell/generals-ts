@@ -11,6 +11,8 @@ interface Exports {
   add_animation(model: number): number
   add_skin(number: number): void
   set_weather(): number
+  set_ground(): number
+  set_shadows(way: number): void
   take_frame(): number
   draw(): number
 }
@@ -32,6 +34,11 @@ export interface Skin {
   /** All layers of the first level, then of the next */
   bytes: Uint8Array
 }
+
+/** The ways to draw them, by their numbers. docs/rust-draw.md */
+export const SHADOWS = ['none', 'map', 'volumes'] as const
+/** The number of the shroud among the skins */
+export const SHROUD = 0xffffffff
 
 export class Drawing {
   readonly gl: WebGL2RenderingContext
@@ -81,6 +88,12 @@ export class Drawing {
     this.put(weather)
     if (!this.crate.set_weather()) throw new Error('This is no weather.')
   }
+  /** `GroundHead` of ground.rs and what comes behind it */
+  setGround(words: Uint32Array): void {
+    this.put(words)
+    if (!this.crate.set_ground()) throw new Error('This is no ground.')
+  }
+  setShadows(way: (typeof SHADOWS)[number]): void { this.crate.set_shadows(SHADOWS.indexOf(way)) }
   /** A block of format.rs */
   takeFrame(block: Uint32Array): void {
     this.put(block)
