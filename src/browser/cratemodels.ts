@@ -3,7 +3,7 @@
 import {
   AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
-  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, RenderObjClass_Material_Override, ShadowType, type TextureClass, type ThingTemplate, TimeOfDay, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
+  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, RenderObjClass_Material_Override, ShadowType, SphereClass, type TextureClass, type ThingTemplate, TimeOfDay, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
@@ -20,6 +20,10 @@ const HOUSES = 16
 
 /** WebGL's numbers */
 export const REPEAT = 0x2901, CLAMP = 0x812f, LINEAR = 0x2601
+
+/** Behind the name of the model, or alone */
+const HOUSECOLOR = /^([^.]*\.)?HOUSECOLOR/i
+const ball = new SphereClass()
 
 export class Words {
   private u32 = new Uint32Array(1 << 16)
@@ -94,15 +98,20 @@ export class CrateModels {
     const kept = robj.Crate_Model as Known | null, last = kept?.by === this ? kept : null
     const tree = last?.tree === null ? null : this.trees(robj)
     if (last && (last.isControlled || !tree?.Is_Held) && last.parts === robj.Get_Num_Sub_Objects()) return last
-    // A model that was made for a colour or a size is called #COLOUR!SIZE!TEXTURE#NAME. The colour makes no other model here. A dark spot below it is a matter of what it belongs to.
+    // The colour of its player makes no other model, but its size does, and the engine calls all sizes by one name. A dark spot below it is a matter of what it belongs to.
     const spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? [template.getShadowTextureName(), template.getShadowSizeX(), template.getShadowSizeY(), template.getShadowOffsetX(), template.getShadowOffsetY()] : ''
-    const name = `${robj.Get_Name().replace(/^#-?\d+!/, '#')} ${robj.Get_Num_Sub_Objects()} ${spot}`, held = `${name} held`
+    const name = `${robj.Get_Name()} ${this.sizeOf(robj, tree)} ${robj.Get_Num_Sub_Objects()} ${spot}`, held = `${name} held`
     // One whose bones can be held does for one that nobody holds yet.
     const isControlled = tree !== null && ((isHeld ?? tree.Is_Held) || this.known.has(held)), key = isControlled ? held : name
     let known = this.known.get(key)
     if (!known) this.known.set(key, (known = this.meet(robj, tree, isControlled, template)))
     robj.Crate_Model = known
     return known
+  }
+  private sizeOf(robj: RenderObjClass, tree: HTreeClass | null): number {
+    if (tree) return (tree as unknown as { ScaleFactor: number }).ScaleFactor
+    if (robj.Class_ID() === RenderObjClass_CLASSID_MESH) (robj as MeshClass).Peek_Model().Get_Bounding_Sphere(ball)
+    return ball.Radius
   }
   private meet(robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, template: ThingTemplate | null): Known {
     const known: Known = { by: this, look: null, tree, animations: new Map(), isControlled, treads: [-1, -1], parts: robj.Get_Num_Sub_Objects(), others: [] }
@@ -190,10 +199,13 @@ export class CrateModels {
       words.numbers([0, 0, 0, 1, 0, 0, 0, 1])
     }
     const parts = this.partsOf(robj)
+    // The colour of a player has gone into the materials of HOUSECOLOR meshes. The crate has it from the row, and for whoever has no player it wants what the file says.
+    const isColoured = parts.some(part => HOUSECOLOR.test(part.Get_Name())), plain = isColoured ? WW3DAssetManager.Get_Instance()!.Create_Render_Obj(robj.Get_Name()) : null
+    const plainParts = plain && this.partsOf(plain)
     words.words(parts.length)
     parts.forEach((part, number) => {
       if (part.Class_ID() !== RenderObjClass_CLASSID_MESH) return words.words(0, 0, 0, 0, 0, 0) // It has no triangles.
-      this.writeMesh(words, part as MeshClass, part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), number, treads)
+      this.writeMesh(words, part as MeshClass, part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), number, treads, (plainParts?.[number] ?? part) as MeshClass)
     })
     return this.isWhole
   }
@@ -208,8 +220,8 @@ export class CrateModels {
     words.numbers([template.getShadowSizeX() || 2 * box.Extent.X, template.getShadowSizeY() || 2 * box.Extent.Y, template.getShadowOffsetX(), template.getShadowOffsetY()])
   }
 
-  private writeMesh(words: Words, mesh: MeshClass, bone: number, number: number, treads: [number, number]): void {
-    const model = mesh.Peek_Model()
+  private writeMesh(words: Words, mesh: MeshClass, bone: number, number: number, treads: [number, number], plain: MeshClass): void {
+    const model = mesh.Peek_Model(), plainModel = plain.Peek_Model()
     const vertices = model.Get_Vertex_Count()
     const triangles = model.Get_Polygon_Count()
     const passes = Math.min(model.Get_Pass_Count(), 4)
@@ -217,7 +229,7 @@ export class CrateModels {
     const name = mesh.Get_Name()
     const own = name.slice(name.indexOf('.') + 1)
     const casts = !(mesh.Is_Alpha() || mesh.Is_Translucent()) || model.Get_Flag(FlagsType.CAST_SHADOW) !== 0
-    let flags = (isSkin ? SKIN : 0) | (model.Get_Flag(FlagsType.SORT) ? SORT : 0) | (casts ? CASTS : 0) | (/^HOUSECOLOR/i.test(own) ? HOUSE_COLOUR : 0)
+    let flags = (isSkin ? SKIN : 0) | (model.Get_Flag(FlagsType.SORT) ? SORT : 0) | (casts ? CASTS : 0) | (HOUSECOLOR.test(name) ? HOUSE_COLOUR : 0)
     // In what a player remembers each texture that moves has such an override, so that it stands still.
     if (mesh.Get_User_Data() instanceof RenderObjClass_Material_Override && /^TREADS/i.test(own)) {
       const side = /^TREADSR/i.test(own) ? 1 : 0
@@ -236,7 +248,7 @@ export class CrateModels {
       const materials: VertexMaterialClass[] = []
       const materialOf = new Uint32Array(vertices)
       for (let v = 0; v < vertices; v++) {
-        const material = model.Peek_Material(v, pass) ?? VertexMaterialClass.Get_Preset(VertexMaterialClass_PresetType.PRELIT_NODIFFUSE)
+        const material = plainModel.Peek_Material(v, pass) ?? VertexMaterialClass.Get_Preset(VertexMaterialClass_PresetType.PRELIT_NODIFFUSE)
         let at = materials.indexOf(material)
         if (at < 0) at = materials.push(material) - 1
         materialOf[v] = at

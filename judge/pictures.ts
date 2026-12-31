@@ -1,6 +1,6 @@
 // Holds our pictures against the reference's.
 //
-//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--draws] [--browser chromium] [--settings JSON] [--generals]   takes from our page what the reference was asked for, and compares
+//   node judge/pictures.ts REFERENCE OUT --game FOLDER [--draw new] [--draws] [--browser chromium] [--settings JSON] [--generals]   takes from our page what the reference was asked for, and compares
 //   node judge/pictures.ts REFERENCE OUT                                               only compares the pictures that lie in both folders
 //
 // REFERENCE is a folder with what the reference drew (tools/original/pictures.patch): orders.txt, a recording if it played one, pictures.txt, and NAME.png for each picture. OUT gets the same from our page, and
@@ -8,6 +8,7 @@
 //
 // For each picture and for each of its twelve parts (A to D from left to right, 1 to 3 from above) it writes the mean difference of a colour, 0 to 255. "far" is the share of points in which a colour differs by more
 // than 32. The line below, if there is one, says what the engines themselves have otherwise: the frame, the clocks, the number of random numbers that the picture took, the camera.
+// --draw new: the pictures are those of the worker that draws (docs/two-threads.md). REFERENCE can be the OUT of a run without it, with its orders.txt.
 // --settings are those of src/browser/page/settings.ts; without them all is as in the original. --draws writes client-draws.txt as the reference does: who asked for random numbers of the client between two pictures.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -25,7 +26,8 @@ declare const Engine: typeof import('../src/engine/all.ts')
 // ----------------------------------------------------------- what runs in the worker
 
 interface Order { moment: string, when: number, what: string, rest: string }
-interface Shot { name: string, line: string, drawers: [string, number][], width: number, height: number, bgra: string }
+/** Without `bgra` the worker that draws has the picture: that of the newest tape, which shows this frame. */
+interface Shot { name: string, line: string, frame: number, crop: number[], drawers: [string, number][], width: number, height: number, bgra: string }
 interface Player { settings: string, step(milliseconds: number): { shots: Shot[], lists: ReturnType<WindowOrders['take']>, effects: string, where: string, isDone: boolean } }
 declare let picturePlayer: Player
 /** Of judge/pictures-effects.ts */
@@ -96,7 +98,10 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     this.m_3DCamera!.Set_Clip_Planes(Engine.MAP_XY_FACTOR, distance > 535 ? 12000 : 1200)
   }
 
-  const takePicture = (name: string): void => {
+  /** Another worker draws: --draw new */
+  const isElsewhere = 'recorder' in globalThis
+  /** The picture that has just been drawn, or the part of it that somebody wants. */
+  const read = (): Pick<Shot, 'width' | 'height' | 'bgra'> => {
     const device = DX8Wrapper._Get_D3D_Device8()!
     const target = Engine.ref<IDirect3DSurface8 | null>(null)
     const copy = Engine.ref<IDirect3DSurface8 | null>(null)
@@ -117,10 +122,14 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     target.value!.Release()
     let text = ''
     for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+    return { width, height, bgra: btoa(text) }
+  }
+  const takePicture = (name: string): void => {
+    const { width, height, bgra } = isElsewhere ? { width: 0, height: 0, bgra: '' } : read()
     const particles = G.TheParticleSystemManager!
     const place = [...(G.TheTacticalView as InstanceType<typeof W3DView>).m_3DCamera!.Get_Transform().Row]
     shots.push({
-      name, drawers: [...drawers], width, height, bgra: btoa(text),
+      name, drawers: [...drawers], width, height, bgra, crop: effectOrders.crop, frame: G.TheFramePacer!.m_ran,
       line: `${name} draw ${draws} frame ${G.TheGameLogic!.getFrame()} clock ${Clock.timeGetTime()} sync ${WW3D.Get_Sync_Time()} client-draws ${countClientDraws()} systems ${particles.getParticleSystemCount()} particles ${particles.getParticleCount()} on-screen ${particles.getOnScreenParticleCount()} camera ${place.map(value => Number(value.toPrecision(9))).join(' ')}`,
     })
     drawers.clear()
@@ -215,6 +224,18 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
     })
   }
 
+  // The crate shows an animation between two frames of its file as well. The engine does not, and it is held against that.
+  const writer = (Engine.Crate.rows as unknown as { writer: { add(thing: { Compute_Current_Frame?(): number }, ...more: unknown[]): void } } | null)?.writer
+  if (writer) {
+    const { add } = writer
+    writer.add = function (thing, ...more) {
+      const own = thing.Compute_Current_Frame
+      if (own) thing.Compute_Current_Frame = () => Engine.WWMath.Float_To_Long(own.call(thing))
+      add.call(this, thing, ...more)
+      if (own) Reflect.deleteProperty(thing, 'Compute_Current_Frame')
+    }
+  }
+
   let isDrawing = true
   let drawnAt = 0
   const drawn = (): void => {
@@ -289,6 +310,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
         WinMainFile.IsIconic = false
         G.TheGameEngine!.update()
         WinMainFile.IsIconic = true
+        if (isElsewhere && shots.length > 0) break // before the next tape comes
         if (G.TheGameEngine!.isWaiting() && drawnAt !== frame) {
           drawnAt = frame
           break // The next picture of a film comes from the page, between two steps.
@@ -301,9 +323,34 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   }
 }
 
+/** In the worker that draws: this frame, or the part of it that somebody wants. */
+async function readElsewhere({ frame, crop: [left, top, wide, high] }: { frame: number, crop: number[] }): Promise<Pick<Shot, 'width' | 'height' | 'bgra'>> {
+  const { player } = globalThis as unknown as { player: Player2 }
+  while (player.tape?.time?.frame !== frame) await new Promise(done => setTimeout(done, 5))
+  const { gl } = player.d3d, canvas = gl.canvas as OffscreenCanvas
+  const [width, height] = [wide || canvas.width, high || canvas.height]
+  const bytes = new Uint8Array(width * height * 4)
+  const hand = canvas.transferToImageBitmap
+  canvas.transferToImageBitmap = function () {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+    gl.readPixels(left!, canvas.height - top! - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
+    return hand.call(this)
+  }
+  player.draw(1)
+  canvas.transferToImageBitmap = hand
+  let text = ''
+  for (let y = height - 1; y >= 0; y--) {
+    const row = bytes.subarray(y * width * 4, (y + 1) * width * 4)
+    for (let i = 0; i < row.length; i += 4) [row[i], row[i + 2]] = [row[i + 2]!, row[i]!]
+    text += String.fromCharCode(...row)
+  }
+  return { width, height, bgra: btoa(text) }
+}
+interface Player2 { tape: { time: { frame: number } | null } | null, d3d: { gl: WebGL2RenderingContext }, draw(phase: number): void }
+
 // ----------------------------------------------------------- the page
 
-export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'isGenerals' | 'settings' | 'onMessage'> {
+export interface PicturesOptions extends Pick<GameOptions, 'browser' | 'draw' | 'isGenerals' | 'settings' | 'onMessage'> {
   game: string
   /** Whether client-draws.txt says who asks for the client's random numbers, as the reference's does. */
   named?: boolean
@@ -319,7 +366,7 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
   })
   const file = join(reference, 'game.rep')
   const recording = existsSync(file) ? readFileSync(file).toString('base64') : null
-  const game = await openGame(folder, { ...options, draw: 'old', width: Number(width), height: Number(height), words: words!.split(' ').filter(word => word !== ''), held: true })
+  const game = await openGame(folder, { ...options, draw: options.draw ?? 'old', width: Number(width), height: Number(height), words: words!.split(' ').filter(word => word !== ''), held: true })
   const lines: string[] = []
   let settings = ''
   rmSync(join(out, 'effects.txt'), { force: true })
@@ -336,7 +383,8 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
       if (effects !== '') appendFileSync(join(out, 'effects.txt'), effects)
       for (const { name, text } of lists) writeFileSync(join(out, `${name}.drawn.txt`), text)
       if (settings === '' && shots.length > 0) settings = await game.ask(() => picturePlayer.settings)
-      for (const { name, line, drawers: of, width, height, bgra } of shots) {
+      for (const { name, line, drawers: of, ...shot } of shots) {
+        const { width, height, bgra } = shot.bgra ? shot : await game.page.workers().find(worker => worker !== game.worker)!.evaluate(readElsewhere, shot)
         drawers.push(name, ...of.toSorted((a, b) => b[1] - a[1]).map(([who, count]) => `  ${count} ${who}`))
         const bytes = Buffer.from(bgra, 'base64')
         const rgb = new Uint8Array(width * height * 3)
@@ -352,6 +400,10 @@ async function takePictures(reference: string, out: string, { game: folder, ...o
       if (shots.length > 0 || Date.now() - said < 30000) continue
       said = Date.now()
       console.log(where)
+    }
+    if (options.draw) {
+      const unknown = await game.ask(() => Engine.Crate.rows && [...(Engine.Crate.rows as unknown as { models: { unknown: Map<string, number> } }).models.unknown])
+      console.log(unknown ? `The crate has drawn. Models that it leaves to the engine: ${unknown.map(([why, count]) => `${count} for ${why}`).join(', ') || 'none'}` : 'The crate was not there: all is drawn from the tape.')
     }
   } finally {
     if (options.named) writeFileSync(join(out, 'client-draws.txt'), drawers.map(line => `${line}\n`).join(''))
@@ -469,7 +521,7 @@ function comparePictures(reference: string, out: string): void {
   if (missing.length > 0) console.log(`not taken: ${missing.join(', ')}`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' }, settings: { type: 'string', default: '{}' }, generals: { type: 'boolean', default: false } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, draw: { type: 'string' }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' }, settings: { type: 'string', default: '{}' }, generals: { type: 'boolean', default: false } } })
 const [reference, out] = positionals
 if (!reference || !out) throw new Error('usage: node judge/pictures.ts REFERENCE OUT [--game FOLDER], see the head of this file')
 mkdirSync(out, { recursive: true })
@@ -477,7 +529,7 @@ const said = new Set<string>()
 try {
   if (values.game) {
     await takePictures(reference, out, {
-      game: values.game, isGenerals: values.generals, named: values.draws, settings: JSON.parse(values.settings) as NonNullable<GameOptions['settings']>, browser: values.browser as NonNullable<GameOptions['browser']>,
+      game: values.game, draw: values.draw, isGenerals: values.generals, named: values.draws, settings: JSON.parse(values.settings) as NonNullable<GameOptions['settings']>, browser: values.browser as NonNullable<GameOptions['browser']>,
       onMessage(message) {
         if (!said.has(message) && said.size < 40) console.log(`[page] ${message.slice(0, 400)}`)
         said.add(message)

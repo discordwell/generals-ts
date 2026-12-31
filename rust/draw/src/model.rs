@@ -669,8 +669,8 @@ impl Model {
                     }
                 }
             }
-            // A skin throws no such shadow, as in the original: a soldier has a dark spot below him.
-            if pass == 0 && has(CASTS) && !has(SKIN) {
+            // A skin throws no such shadow, as in the original: a soldier has a dark spot below him, and so what he holds throws none either.
+            if pass == 0 && has(CASTS) && !has(SKIN) && self.spot.is_none() {
                 let top = resting.iter().fold(f32::MIN, |top, place| if place[2] > top { place[2] } else { top });
                 rims(places, corners, own as u32 | (mesh as u32) << 16, top, &mut geometry.rims);
             }

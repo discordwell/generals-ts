@@ -193,7 +193,7 @@ void main() {
   vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
   int set = int((now2.w >> 8) & 255u) * 7;
   uint house = now2.w & 255u;
-  bool isHouse = (marks & 1u) != 0u;
+  bool isHouse = (marks & 1u) != 0u && house != 0u; // The first one is nobody's.
   float opacity = float(now2.y >> 16) / 65535.;
   bool isVeiled = opacity < 1.;
   vec4 base = isVeiled && (marks & 16u) != 0u ? vec4(diffuse.rgb, opacity) : diffuse;
