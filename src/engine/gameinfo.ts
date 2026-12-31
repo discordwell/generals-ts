@@ -186,6 +186,7 @@ export class GameSlot {
   setName(name: string): void { this.m_name = name }
   getName(): string { return this.m_name }
 
+  setIP(IP: number): void { this.m_IP = IP >>> 0 }
   getIP(): number { return this.m_IP }
 
   setPort(port: number): void { this.m_port = port & 0xffff }
@@ -621,6 +622,7 @@ export class GameInfo {
   /** TRUE if everybody is on the same team */
   isSandbox(): boolean {
     const localSlotNum = this.getLocalSlotNum()
+    if (localSlotNum < 0) return false // Somebody who watches a game over a network.
     const localTeam = this.getConstSlot(localSlotNum)!.getTeamNumber()
     for (let i = 0; i < MAX_SLOTS; ++i) {
       if (i === localSlotNum) continue

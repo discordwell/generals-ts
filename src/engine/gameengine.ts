@@ -253,8 +253,15 @@ export abstract class GameEngine extends SubsystemInterface {
     background.bringForward()
     background.getFirstWindow()!.winClearStatus(WIN_STATUS_IMAGE)
 
+    const deleteNetwork = G.TheGameLogic!.isInMultiplayerGame()
+
     resetSubsystems()
     Large.on = false
+
+    if (deleteNetwork) {
+      G.TheNetwork?.destroy()
+      G.TheNetwork = null
+    }
 
     background.destroyWindows()
     background.destroy()
@@ -281,8 +288,11 @@ export abstract class GameEngine extends SubsystemInterface {
       return
     }
 
+    // As in the C++ nothing else goes on while a loaded game waits for the others.
+    if (G.TheGameLogic!.m_isWaitingForOthers) return G.TheGameLogic!.UPDATE()
+
     const frames = G.TheFramePacer!.takeLogicFrames()
-    if (frames === 0) {
+    if (frames === 0 && !G.TheFramePacer!.isCoupled()) {
       G.TheGameClient!.updateBetween()
       return
     }
@@ -299,8 +309,15 @@ export abstract class GameEngine extends SubsystemInterface {
         // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
         G.TheParticleSystemManager!.update()
         G.TheTerrainVisual!.UPDATE()
+        // What the logic says to itself, such as its checksum, reaches it before the next frame, however many run in a round.
+        G.TheMessageStream!.propagateMessages()
       }
-      if (!G.TheGameLogic!.isGamePaused()) G.TheGameLogic!.UPDATE()
+      const network = G.TheNetwork
+      if (network) {
+        network.UPDATE()
+        if (!network.isFrameDataReady()) break
+      } else if (G.TheGameLogic!.isGamePaused()) continue
+      G.TheGameLogic!.UPDATE()
     }
   }
 

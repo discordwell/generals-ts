@@ -1981,7 +1981,8 @@ export class Player extends Snapshot {
 
     for (const timer of this.m_specialPowerReadyTimerList) if (timer.m_templateID === lookupID) return timer.m_readyFrame
 
-    this.addNewSharedSpecialPowerTimer(temp, now)
+    // In the C++ the timer begins also when the control bar asks, which it does on one machine only.
+    if (G.TheGameLogic!.isInGameLogicUpdate()) this.addNewSharedSpecialPowerTimer(temp, now)
     return now
   }
 

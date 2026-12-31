@@ -89,6 +89,8 @@ export class XferJudge extends Xfer {
     this.sum = BASIS
   }
 
+  protected scripts(): [string, Snapshot | null][] { return [['ScriptEngine', G.TheScriptEngine], ['SidesList', G.TheSidesList]] }
+
   /** To be called when a frame of the logic is done. */
   frame(): void {
     const now = G.TheGameLogic!.getFrame()
@@ -98,8 +100,8 @@ export class XferJudge extends Xfer {
     if (this.detail) this.write(this.draws.join(''))
     this.draws = []
     const whole = now % this.every === 0 || now >= this.from || this.detail
-    for (const [name, block] of [...(!whole ? [] : [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
-      ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager],
+    for (const [name, block] of [...(!whole ? [] : [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ...this.scripts(),
+      ['Partition', G.ThePartitionManager],
       ...(this.client ? [['TerrainLogic', G.TheTerrainLogic], ['Radar', G.TheRadar], ['TacticalView', G.TheTacticalView], ['GameClient', G.TheGameClient], ['InGameUI', G.TheInGameUI]] : [])]), ...(this.view ? [['View', this.view]] : [])] as [string, Snapshot | null][]) {
       this.sum = BASIS
       this.xferSnapshot(block)

@@ -22,12 +22,14 @@
 // that pace and everything that counts pictures stays with it. In the rounds between, only the camera scrolls, and what moves is drawn on its way. When a picture takes too long, the logic catches up.
 // Each picture shows what moves where it is at its time, also the one in which the logic runs: few screens show a whole number of pictures for each frame of the logic.
 
-import { Coord3D, type Drawable, FilterTypes, G, Matrix3D, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
+import { Clock, Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, type RenderObjClass, type View, W3DModelDraw } from './all.ts'
 
 const fround = Math.fround
 
 /** So many frames of the logic are made up for at most. When it is slower than its own pace, the game slows down, as the original does. */
 const MaxCatchUpFrames = 4
+/** Over a network it has to get back to the others, and nobody waits for the pictures. */
+const MaxNetworkFrames = 30
 /** What goes farther in one frame of the logic was put there and did not move. */
 const LEAP = 60
 
@@ -87,6 +89,7 @@ export class FramePacer {
 
   /** How many frames the logic has to run in this round. */
   takeLogicFrames(): number {
+    if (G.TheNetwork?.isInGame()) return this.takeNetworkFrames(G.TheNetwork)
     if (this.m_updateTime === 0) {
       this.m_ranFrames = this.m_phase = 1
       return 1
@@ -97,6 +100,20 @@ export class FramePacer {
     if (this.m_pendingFrames + this.m_step <= 1 + slack) return 0
     const due = Math.max(1, Math.ceil(this.m_pendingFrames - slack))
     this.m_pendingFrames -= due
+    this.m_ranFrames = due
+    return due
+  }
+
+  /** In a game over a network the line says when a frame is due. The pictures between two frames show how much time has passed since the last one. */
+  private takeNetworkFrames(network: Network): number {
+    const due = network.framesDue(Clock.QueryPerformanceCounter(), MaxNetworkFrames)
+    if (this.m_updateTime === 0) {
+      this.m_ranFrames = this.m_phase = 1
+      return due
+    }
+    this.m_phase = Math.max(0, Math.min((this.m_ranFrames - 1 + this.m_pendingFrames) / this.m_ranFrames, 1))
+    if (due === 0) return 0
+    this.m_pendingFrames = 0
     this.m_ranFrames = due
     return due
   }

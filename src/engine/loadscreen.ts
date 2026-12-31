@@ -917,7 +917,10 @@ export class MultiPlayerLoadScreen extends LoadScreen {
   }
 
   override update_Int(percent: number): void {
-    if (percent <= 100) G.TheGameLogic!.processProgress(G.TheGameInfo!.getLocalSlotNum(), percent)
+    if (percent <= 100) {
+      if (G.TheNetwork) G.TheNetwork.updateLoadProgress(percent)
+      else G.TheGameLogic!.processProgress(G.TheGameInfo!.getLocalSlotNum(), percent)
+    }
 
     G.TheMouse!.setCursorTooltip('')
 

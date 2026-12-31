@@ -1,0 +1,213 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// Written anew after Network.cpp, NetworkInterface.h, NetCommandMsg.cpp, LANGameInfo.cpp and LANAPICallbacks.cpp, translated to TypeScript and changed.
+//
+// The original's ConnectionManager sends the orders of each player to all others, for a frame that lies ahead. Here a relay puts them into frames, and Line (src/net/line.ts) hands these over:
+// docs/multiplayer.md. What is left of the class is what the engine asks it, under the names of the C++.
+
+import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
+import {
+  G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, InitGameLogicRandom, LOGICFRAMES_PER_SECOND, MAX_SLOTS, NAMEKEY, type Player, SubsystemInterface, isOrderHarmless, orderFromBytes, orderToBytes,
+} from './all.ts'
+
+export type NetLocalStatus = 'PREGAME' | 'INGAME' | 'LEFT'
+
+/** These are the affair of one machine. They stay on TheCommandList for its recording, and the logic of a game does nothing with them. */
+const STAYS_HERE = new Set<GameMessage_Type>([GameMessage_Type.MSG_LOGIC_CRC, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE])
+
+export class Network extends SubsystemInterface {
+  readonly m_line: Line
+  private readonly m_game: GameInfo
+  private m_localStatus: NetLocalStatus = 'PREGAME'
+  private m_isLoaded = false
+  /** The last frame of the line that has been handed to the logic. They are counted from 1 on, as the frames of the logic. */
+  private m_lastFrame = 0
+  /** The next one, when it was asked for before its time. */
+  private m_nextFrame: readonly FrameEntry[] | null = null
+  private m_frameDataReady = false
+  private m_sawCRCMismatch = false
+  private m_CRC: number | null = null
+  private readonly m_isConnected: boolean[]
+  /** Whoever shows what happens on the line: chat, for whom the others wait, who is gone. */
+  onEvent: ((event: LineEvent) => void) | null = null
+
+  constructor(line: Line, game: GameInfo) {
+    super()
+    this.m_line = line
+    this.m_game = game
+    this.m_isConnected = Array.from({ length: MAX_SLOTS }, (_, i) => game.getConstSlot(i)!.isHuman())
+  }
+
+  override init(): void {}
+  override reset(): void {}
+
+  override destroy(): void {
+    this.leave()
+  }
+
+  getGameInfo(): GameInfo { return this.m_game }
+  /** The place of this machine's player, or -1 for somebody who watches. */
+  getLocalPlayerID(): number { return this.m_line.slot }
+  getPlayerName(playerNum: number): string { return this.m_game.getConstSlot(playerNum)?.getName() ?? '' }
+  getNumPlayers(): number { return this.m_isConnected.filter(Boolean).length }
+  isPlayerConnected(playerID: number): boolean { return this.m_isConnected[playerID] ?? false }
+  /** Whether the frames come from the line now. */
+  isInGame(): boolean { return this.m_localStatus === 'INGAME' }
+
+  /** Frames of the logic from an order to its execution. */
+  getRunAhead(): number { return Math.round((this.m_line.delay * LOGICFRAMES_PER_SECOND) / 1000) }
+  /** How many frames of the logic shall run now. */
+  framesDue(now: number, most: number): number { return this.m_line.due(now, most) }
+
+  sendChat(text: string, playerMask: number): void { this.m_line.chat(text, playerMask) }
+  askPause(isPaused: boolean): void { this.m_line.askPause(isPaused) }
+
+  sawCRCMismatch(): boolean { return this.m_sawCRCMismatch }
+
+  updateLoadProgress(percent: number): void {
+    G.TheGameLogic!.processProgress(this.getLocalPlayerID(), percent)
+    if (percent < 100) this.m_line.loaded(percent)
+  }
+
+  loadProgressComplete(): void {
+    this.m_isLoaded = true
+    this.m_line.loaded(100)
+  }
+
+  /** The first frame comes when everybody has loaded the map. */
+  isProgressComplete(): boolean {
+    this.m_nextFrame ??= this.m_line.take(1)
+    return this.m_nextFrame !== null
+  }
+
+  /** Does this command need to be transfered to the other game clients? */
+  private isTransferCommand(msg: GameMessage): boolean {
+    return msg.getType() > GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES && msg.getType() < GameMessage_Type.MSG_END_NETWORK_MESSAGES
+  }
+
+  /** Take commands from TheCommandList and give them to the line. */
+  private GetCommandsFromCommandList(): void {
+    let next: GameMessage | null
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = next) {
+      next = msg.next()
+      if (this.isTransferCommand(msg)) {
+        if (STAYS_HERE.has(msg.getType())) continue
+        if (this.m_localStatus === 'INGAME' && this.getLocalPlayerID() >= 0) {
+          const order = orderToBytes(msg)
+          if (order) this.m_line.send(order)
+        }
+        msg.destroy()
+      } else this.processCommand(msg)
+    }
+  }
+
+  /** Are we leaving the game? The orders before it are on their way already. */
+  private processCommand(msg: GameMessage): void {
+    if (msg.getType() === GameMessage_Type.MSG_CLEAR_GAME_DATA) this.leave()
+  }
+
+  private leave(): void {
+    if (this.m_localStatus === 'LEFT') return
+    this.m_localStatus = 'LEFT'
+    this.m_line.leave()
+  }
+
+  private playerOf(slot: number): Player | null {
+    return this.isPlayerConnected(slot) ? G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`)) : null
+  }
+
+  /** Put the commands of a frame onto TheCommandList. They come in the same order for everybody, and what is no order is dropped by everybody. */
+  private RelayCommandsToCommandList(entries: readonly FrameEntry[]): void {
+    for (const entry of entries) {
+      const player = this.playerOf(entry.slot)
+      if (!player) continue
+      let msg: GameMessage | null
+      if ('change' in entry) {
+        this.m_isConnected[entry.slot] = false
+        msg = new GameMessage(GameMessage_Type.MSG_SELF_DESTRUCT)
+        msg.appendBooleanArgument(false)
+      } else msg = orderFromBytes(entry.bytes)
+      if (!msg) continue
+      msg.friend_setPlayerIndex(player.getPlayerIndex())
+      if (isOrderHarmless(msg, player)) G.TheCommandList!.appendMessage(msg)
+      else msg.destroy()
+    }
+  }
+
+  private readEvents(): void {
+    for (const event of this.m_line.events()) {
+      if (event.kind === 'differs') this.m_sawCRCMismatch = true
+      this.onEvent?.(event)
+    }
+  }
+
+  /** Before each frame of the logic: hands over the player's orders and fetches those of the frame. */
+  override update(): void {
+    this.m_frameDataReady = false
+    this.GetCommandsFromCommandList()
+    this.readEvents()
+    if (this.m_localStatus === 'PREGAME' && this.m_isLoaded) this.m_localStatus = 'INGAME'
+    if (this.m_localStatus === 'INGAME') {
+      const entries = this.m_nextFrame ?? this.m_line.take(this.m_lastFrame + 1)
+      if (entries === null) return
+      this.m_nextFrame = null
+      this.m_lastFrame++
+      this.RelayCommandsToCommandList(entries)
+    }
+    this.m_frameDataReady = true
+  }
+
+  /** Are the commands for the next frame available? */
+  isFrameDataReady(): boolean { return this.m_frameDataReady }
+
+  /** The checksum goes to the relay and is no order as in the original. That of frame 0, in which the game begins, goes with the first frame of the line. */
+  keepCRC(crc: number): void { this.m_CRC = crc >>> 0 }
+
+  /** Behind each frame of the logic */
+  frameDone(): void {
+    if (this.m_localStatus !== 'INGAME') return
+    this.m_line.ran(this.m_lastFrame, this.m_CRC)
+    this.m_CRC = null
+  }
+}
+
+/**
+ * Begins a game over a line, as LANAPI::OnGameStart does. The settings are the same on all machines. Only which slot is the player's own differs, and it is said by the numbers in place of addresses:
+ * slot 0 has 1, and so on, and somebody who watches has 0.
+ */
+export function startNetworkGame(game: GameInfo, localSlot: number, line: Line): void {
+  if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+  G.TheNetwork?.destroy()
+
+  for (let i = 0; i < MAX_SLOTS; ++i) if (game.getConstSlot(i)!.isHuman()) game.getSlot(i)!.setIP(i + 1)
+  game.m_inGame = true
+  game.setLocalIP(localSlot + 1)
+  G.TheNetwork = new Network(line, game)
+  game.startGame(0)
+
+  // setup the Global Data with the Map and Seed
+  G.TheWritableGlobalData!.m_pendingFile = game.getMap()
+
+  // send a message to the logic for a new game. The original gives the first number only, and its pictures have no limit then.
+  const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)
+  for (const argument of [GAME_LAN, GameDifficulty.DIFFICULTY_NORMAL, 0, LOGICFRAMES_PER_SECOND]) msg.appendIntegerArgument(argument)
+
+  // Set the random seed
+  InitGameLogicRandom(game.getSeed())
+}

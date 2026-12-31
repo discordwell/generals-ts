@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, readFirst, ref, refTo, startReadingAhead, translate_UnicodeString, SleepyUpdate, Large, RULES_LARGE_BATTLES } from './all.ts'
+  XferCRC, XferDeepCRC, XferMode, XferType, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES } from './all.ts'
 
 const fround = Math.fround
 const FLT_MAX = 3.4028234663852886e38
@@ -430,6 +430,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   /** Scripts can change the lifetime of a hulk -- defaults to off (-1) in frames. */
   m_scriptHulkMaxLifetimeOverride: number = 0
   m_startNewGame: boolean = false
+  /** The map of a game over a network is loaded, and the game begins when the others have it, too. */
+  m_isWaitingForOthers: boolean = false
   m_background: WindowLayout | null = null
   /** All of the objects in the world. */
   m_objList: Object | null = null
@@ -548,6 +550,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_thingTemplateBuildableOverrides.clear()
     this.m_controlBarOverrides.clear()
 
+    this.m_isWaitingForOthers = false
     this.m_gamePaused = false
     this.m_inputEnabledMemory = true
     this.m_mouseVisibleMemory = true
@@ -680,7 +683,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // Fill in the game color and Factions before we do the Load Screen
     let game: GameInfo | null = null
     let localSlot = 0
-    if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
+    if (G.TheNetwork) game = G.TheNetwork.getGameInfo()
+    else if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
     else if (this.m_gameMode === GAME_SKIRMISH) game = G.TheSkirmishGameInfo
     else if (isChallengeCampaign) game = G.TheChallengeGameInfo
     G.TheGameInfo = game
@@ -812,7 +816,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         d.setInt(TheKey_playerColor.key(), G.TheMultiplayerSettings!.getColor(slot.getColor())!.getColor())
         d.setInt(TheKey_playerNightColor.key(), G.TheMultiplayerSettings!.getColor(slot.getColor())!.getNightColor())
         d.setInt(TheKey_multiplayerStartIndex.key(), slot.getStartPos())
-        d.setBool(TheKey_multiplayerIsLocal.key(), slot.isHuman() && slot.getName() === game.getSlot(game.getLocalSlotNum())!.getName())
+        // The C++ compares names. Two players may have the same.
+        d.setBool(TheKey_multiplayerIsLocal.key(), slot.isHuman() && i === game.getLocalSlotNum())
 
         if (isSkirmishOrSkirmishReplay) {
           d.setBool(TheKey_playerIsSkirmish.key(), true)
@@ -824,8 +829,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           }
         }
 
-        const slotNameAscii = translate_UnicodeString(slot.getName())
-        if (slot.isHuman() && game.getSlotNum(slotNameAscii) === game.getLocalSlotNum()) localSlot = i
+        if (slot.isHuman() && i === game.getLocalSlotNum()) localSlot = i
         G.TheSidesList!.addSide(d)
 
         const playerTeamName = `team${playerName}`
@@ -1303,6 +1307,16 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     this.updateLoadProgress(LOAD_PROGRESS_END)
 
+    if (G.TheNetwork) {
+      G.TheNetwork.loadProgressComplete()
+      this.m_isWaitingForOthers = true
+    } else this.finishNewGame(loadingSaveGame)
+  }
+
+  /** The end of startNewGame. In a game over a network the C++ waits for the others before it, in a loop. */
+  private finishNewGame(loadingSaveGame: boolean): void {
+    const TheGlobalData = G.TheWritableGlobalData!
+
     // if we're in a load game, don't fade yet
     if (loadingSaveGame === false && G.TheTransitionHandler) {
       G.TheTransitionHandler.setGroup('FadeWholeScreen')
@@ -1332,7 +1346,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       }
 
       // explicitly set the Control bar to Observer Mode
-      if (this.m_gameMode === GAME_REPLAY) {
+      if (this.m_gameMode === GAME_REPLAY || (G.TheNetwork && G.TheNetwork.getLocalPlayerID() < 0)) {
         G.ThePlayerList!.setLocalPlayer(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('ReplayObserver')))
         G.TheRadar!.forceOn(true)
         G.ThePartitionManager!.refreshShroudForLocalPlayer()
@@ -1716,6 +1730,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     } finally {
       this.m_isInUpdate = inUpdateLatch
     }
+    G.TheNetwork?.frameDone()
   }
 
   private updateLatched(): void {
@@ -1723,6 +1738,12 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     if (this.m_startNewGame && !G.TheDisplay!.isMoviePlaying()) {
       this.startNewGame(false)
       this.m_startNewGame = false
+    }
+    if (this.m_isWaitingForOthers) {
+      this.updateLoadProgress(101) // keep greater then 100
+      if (!G.TheNetwork!.isProgressComplete()) return
+      this.m_isWaitingForOthers = false
+      this.finishNewGame(false)
     }
 
     // send the current time to the GameClient
@@ -1750,6 +1771,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     if (generateForSolo || generateForMP) {
       this.m_CRC = this.getCRC(CRC_RECALC)
+      G.TheNetwork?.keepCRC(this.m_CRC)
       const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_LOGIC_CRC)!
       msg.appendIntegerArgument(this.m_CRC | 0)
       msg.appendBooleanArgument(G.TheRecorder !== null && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) // playback CRC

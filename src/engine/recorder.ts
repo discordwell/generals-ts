@@ -369,7 +369,10 @@ export class RecorderClass extends SubsystemInterface {
     // Write the slot list.
     let theSlotList: string
     let localIndex = -1
-    if (G.TheSkirmishGameInfo) {
+    if (G.TheNetwork) {
+      theSlotList = GameInfoToAsciiString(G.TheNetwork.getGameInfo())
+      localIndex = G.TheNetwork.getLocalPlayerID()
+    } else if (G.TheSkirmishGameInfo) {
       G.TheSkirmishGameInfo.setCRCInterval(RecorderFile.REPLAY_CRC_INTERVAL)
       theSlotList = GameInfoToAsciiString(G.TheSkirmishGameInfo)
       localIndex = 0
@@ -831,7 +834,7 @@ export class RecorderClass extends SubsystemInterface {
     }
     if (G.TheGameLogic!.getGameMode() === GAME_SINGLE_PLAYER) return false // single player isn't multiplayer.
     if (G.TheGameLogic!.getGameMode() === GAME_SHELL) return false // shell isn't multiplayer.
-    if (G.TheSkirmishGameInfo) return true
+    if (G.TheNetwork || G.TheSkirmishGameInfo) return true
 
     return false
   }

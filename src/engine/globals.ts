@@ -34,6 +34,7 @@ import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from 
 import type { FramePacer } from './framepacer.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
+import type { Network } from './network.ts'
 import type { TerrainTracksRenderObjClassSystem } from './w3dterraintracks.ts'
 
 /** The variables that begin without The stand for what a file cannot import without a circle. */
@@ -143,6 +144,8 @@ export const G = {
   TheSkirmishGameInfo: null as SkirmishGameInfo | null,
   TheChallengeGameInfo: null as SkirmishGameInfo | null,
   TheFramePacer: null as FramePacer | null,
+  /** Only during a game over a network. */
+  TheNetwork: null as Network | null,
   /** The C++'s OVERRIDE<T>: here the first of the chain, and whoever reads it asks for getFinalOverride(). */
   TheWaterTransparency: null as WaterTransparencySetting | null,
   TheWeatherSetting: null as WeatherSetting | null,
