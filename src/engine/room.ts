@@ -23,7 +23,7 @@
 
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
-  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, NetworkFile, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_ORIGINAL,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, NetworkFile, PLAYERTEMPLATE_RANDOM, RGBColor, RTS, RULES_COUNT, RULES_NUMBERS, RULES_ORIGINAL,
   ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions,
 } from './all.ts'
@@ -59,8 +59,6 @@ function numberOf(text: string | undefined, least: number, end: number): number 
 export const LANRoomFile = {
   /** Makes a room, or goes into the one with that code. Null where there is no relay. */
   enter: null as ((code: string, name: string) => Lobby) | null,
-  /** What of the program has to be the same for all. */
-  program: '',
   /** Why this player is out of the room, as the label of a text of the game. */
   reason: '',
   /** All that lies in the folder of a map of the player's own, as one file, and back. */
@@ -350,7 +348,7 @@ export class LANRoom {
   OnGameJoin(): void {
     const { me } = this.m_room!
     const { m_iniCRC, m_exeCRC } = G.TheWritableGlobalData!
-    this.tellFact(me, 'program', LANRoomFile.program)
+    this.tellFact(me, 'program', RULES_NUMBERS.join())
     this.tellFact(me, 'files', `${m_iniCRC >>> 0} ${m_exeCRC >>> 0}`)
     leaveMultiPlayerMenu(true)
     G.TheShell!.push('Menus/LanGameOptionsMenu.wnd')
@@ -421,12 +419,13 @@ export class LANRoom {
     for (let i = 0; i < MAX_SLOTS; ++i) game.getSlot(i)!.setMapAvailability(i === me ? this.m_hasMap : seats[i]!.values.get('has') === values.get('mapCRC'))
   }
 
-  /** What differs from the host's: a word for the program, or for the files with the rules. */
+  /** What differs from the host's: a word for how the program works out the rules of this room, or for the files with the rules. */
   private differenceOf({ kind, values }: Seat): '' | 'version' | 'files' {
     const { seats, host } = this.m_room!
     const other = seats.find(({ place }) => place === host)?.values
     if (kind !== 'player' || !other?.has('files') || !values.has('files')) return ''
-    return values.get('program') !== other.get('program') ? 'version' : values.get('files') !== other.get('files') ? 'files' : ''
+    const numberOf = (values: Seat['values']): string | undefined => values.get('program')?.split(',')[this.m_currentGame.getRules()]
+    return numberOf(values) !== numberOf(other) ? 'version' : values.get('files') !== other.get('files') ? 'files' : ''
   }
 
   /** Whether all play the same program with the same files. */

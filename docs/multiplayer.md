@@ -39,7 +39,7 @@ confirmations of TCP.
 
 - MULTIPLAYER, NETWORK in the main menu makes a room. Its link is the address of the page with a code behind it, and whoever opens it stands in the room at once. The window is the original's for a local network
   (`src/engine/langameoptionsmenu.ts`), and `src/engine/room.ts` stands where the original has LANAPI. The relay keeps what each player has chosen, and each page makes the same `GameInfo` of it. When the host goes, or is away for ten seconds, another player is the host, until whoever has made the room is back.
-- **What has to be the same** is said by each page and compared with the host's: the program (its commit) and the files with the rules (the checksums of the original). A map counts with the `map.ini` beside it, which the original does not compare. Whoever has something else is named with `version` or `files`, and the game does not start.
+- **What has to be the same** is said by each page and compared with the host's: how it works out the rules of this room (`RULES_NUMBERS` in `src/engine/large.ts`: a number for the rules, and the order within a frame), and the files with the rules (the checksums of the original). A map counts with the `map.ini` beside it, which the original does not compare. Whoever has something else is named with `version` or `files`, and the game does not start.
 - **A map of the host's own** goes to those who lack it (`src/browser/page/ownmap.ts`): what lies in its folder, as one archive, and never anything of the game's own files. The relay forgets it when the game starts.
 - **Who a player is** says a token of 16 random bytes that the browser keeps for each room (`src/browser/page/room.ts`). With it he comes back to his place, also into the running game. Two tabs are two players.
 - **Watching:** who opens the link of a running game, or finds no open slot, or chooses the army "Observer", watches with the original's bar for observers. All see who does. The host can watch too, and so one person can run the games of others. The host
@@ -97,7 +97,7 @@ each player, one that watches, one that has played another map with other rules 
 invented time, 150 ms there and back, 5 of 100 packets lost, the line broken off for 20 seconds. `node tools/same.ts <folder of the game>` proves the rest: it invents games of eight people, plays them in Node, Chromium, Firefox and WebKit, and compares the
 whole state; with the sums of another machine also across processors. x86 and ARM came to the same games, by both sets of rules. What browsers may do in their own way is not used in the logic: no function of `Math` that is not exact, no
 dates, no language of the system, and lists of files are put into one order. In 18,000 frames of such games no number of the state was infinite or none at all (NaN), whose bits are not the same on every processor.
-Before a game starts the room compares the program, the rules' files and the map.
+Before a game starts the room compares the numbers of the rules, the rules' files and the map.
 A checksum goes to the relay every 100 frames. When two differ, each page keeps what is needed to find the place.
 
 ## Tried in invented time
