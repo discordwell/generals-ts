@@ -2,10 +2,12 @@ import { Session } from 'node:inspector'
 import { PerformanceObserver } from 'node:perf_hooks'
 import { writeFileSync } from 'node:fs'
 import { G } from '../src/engine/all.ts'
+import { SlowFrames } from './slow.ts'
 
 /**
  * How long the frames take, in milliseconds (`processor` is the mean without what other programs took), and the garbage collector's pauses: one line for each so many frames.
  * With `profile` ("12000-14000:out.cpuprofile") the processor profile of these frames is written, and in it, as `frames`, when each of them began and ended.
+ * With `limit` each frame that takes the processor longer is named with what it spent its time on.
  */
 export class Speed {
   private declare readonly times: Float64Array
@@ -16,8 +18,10 @@ export class Speed {
   private readonly frames: [number, number][] = []
   private declare readonly observer: PerformanceObserver
   private readonly profile: { from: number; to: number; file: string; session: Session } | null = null
+  private readonly slow: SlowFrames | null = null
 
-  constructor(every: number, profile?: string) {
+  constructor(every: number, profile?: string, limit?: string) {
+    if (limit) this.slow = new SlowFrames(Number(limit))
     this.times = new Float64Array(every)
     this.observer = new PerformanceObserver(list => { for (const e of list.getEntries()) this.pauses.push(e.duration) })
     this.observer.observe({ entryTypes: ['gc'] })
@@ -34,12 +38,14 @@ export class Speed {
   begin(): void {
     if (this.profile && G.TheGameLogic!.getFrame() === this.profile.from) this.profile.session.post('Profiler.start')
     if (this.count === 0) this.used = process.threadCpuUsage()
+    this.slow?.begin()
     this.began = performance.now()
   }
 
   async end(): Promise<void> {
     const took = performance.now() - this.began
     this.times[this.count++] = took
+    this.slow?.end(G.TheGameLogic!.getFrame(), took)
     if (this.profile) {
       const now = Number(process.hrtime.bigint() / 1000n)
       this.frames.push([now - took * 1000, now])
@@ -69,6 +75,7 @@ export class Speed {
 
   async finish(): Promise<void> {
     await this.report()
+    this.slow?.finish()
     this.observer.disconnect()
   }
 }
