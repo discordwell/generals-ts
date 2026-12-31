@@ -1,8 +1,8 @@
 # The reference
 
-`judge.patch` goes onto GeneralsX at `fec38713cca42044277636d72a242d8191302779`. It changes three things:
+`judge.patch`, `w3d.patch` and `order.patch` go onto GeneralsX at `fec38713cca42044277636d72a242d8191302779`, in any order. `w3d.patch` moves bones as Electronic Arts' release does. `order.patch` settles what the C++ leaves open (`docs/order.md`). `judge.patch` changes three things:
 
-- `RETAIL_COMPATIBLE_CRC` is 1, so the rules are those of Electronic Arts' release, and the deterministic mathematics stays on.
+- `RETAIL_COMPATIBLE_CRC` and all switches `PRESERVE_...` are 1, so the rules are those of Electronic Arts' release, and the deterministic mathematics stays on.
 - It counts the draws of the simulation's random generator.
 - `XferJudge` writes the state of the simulation at the end of each frame: the draws, the generator's state, a checksum for each block and each object, and for chosen frames each field with the address of the code that handed it over. `addr2line` turns that into file and line.
 

@@ -18,6 +18,93 @@ index 05f79ec9f..fa4975b0e 100644
      Source/Common/System/XferLoad.cpp
      Source/Common/System/XferSave.cpp
      Source/Common/TerrainTypes.cpp
+diff --git a/Core/GameEngine/Include/Common/GameDefines.h b/Core/GameEngine/Include/Common/GameDefines.h
+index 80dc86c3e..e58640551 100644
+--- a/Core/GameEngine/Include/Common/GameDefines.h
++++ b/Core/GameEngine/Include/Common/GameDefines.h
+@@ -21,7 +21,7 @@
+ #include "WWLib/WWDefines.h"
+ 
+ #ifndef PRESERVE_BUILDING_RESUMPTION_DELAY
+-#define PRESERVE_BUILDING_RESUMPTION_DELAY (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_BUILDING_RESUMPTION_DELAY (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_CHINOOK_PASSENGER_DUMPING
+@@ -33,11 +33,11 @@
+ #endif
+ 
+ #ifndef PRESERVE_MULTI_CRATE_PICKUP
+-#define PRESERVE_MULTI_CRATE_PICKUP (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_MULTI_CRATE_PICKUP (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_NO_XP_FROM_FLAME_KILLS
+-#define PRESERVE_NO_XP_FROM_FLAME_KILLS (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_NO_XP_FROM_FLAME_KILLS (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_NO_XP_FROM_HELIX_ATTACHMENT_KILLS
+@@ -49,11 +49,11 @@
+ #endif
+ 
+ #ifndef PRESERVE_NO_XP_FROM_POISON_KILLS
+-#define PRESERVE_NO_XP_FROM_POISON_KILLS (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_NO_XP_FROM_POISON_KILLS (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION
+-#define PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_PERPETUAL_HORDE_BONUS
+@@ -61,7 +61,7 @@
+ #endif
+ 
+ #ifndef PRESERVE_PREMATURE_BATTLE_BUS_DEATH
+-#define PRESERVE_PREMATURE_BATTLE_BUS_DEATH (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_PREMATURE_BATTLE_BUS_DEATH (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_RADAR_WARNING_SUPPRESSION
+@@ -69,7 +69,7 @@
+ #endif
+ 
+ #ifndef PRESERVE_STRUCTURE_STEALTH_DURING_REPAIR
+-#define PRESERVE_STRUCTURE_STEALTH_DURING_REPAIR (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_STRUCTURE_STEALTH_DURING_REPAIR (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_TUNNEL_HEAL_STACKING
+@@ -77,11 +77,11 @@
+ #endif
+ 
+ #ifndef PRESERVE_UNRELIABLE_FIRESTORMS
+-#define PRESERVE_UNRELIABLE_FIRESTORMS (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_UNRELIABLE_FIRESTORMS (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_SNIPING_EMPTY_STINGER_SITES
+-#define PRESERVE_SNIPING_EMPTY_STINGER_SITES (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_SNIPING_EMPTY_STINGER_SITES (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_RETAIL_SCRIPTED_CAMERA
+@@ -93,11 +93,11 @@
+ #endif
+ 
+ #ifndef PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_SEARCH
+-#define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_SEARCH (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_SEARCH (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ #ifndef PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE
+-#define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
++#define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE (1) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+ #endif
+ 
+ // Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
 diff --git a/Core/GameEngine/Include/Common/Snapshot.h b/Core/GameEngine/Include/Common/Snapshot.h
 index 186be224a..5fb152727 100644
 --- a/Core/GameEngine/Include/Common/Snapshot.h

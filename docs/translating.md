@@ -5,7 +5,8 @@ What differs in `Generals` stands behind one setting, so that both games run on 
 `https://github.com/fbraz3/GeneralsX` at `fec38713cca42044277636d72a242d8191302779`, at 30 Hz. Where a fix there changes a rule of the game, Electronic Arts' code decides, and the difference is noted here.
 
 The reference has a switch, `RETAIL_COMPATIBLE_CRC`, at 289 places. Its default, 0, changes rules of the game: which modules of a disabled object still run, for example. The port follows 1, which is
-Electronic Arts' behaviour, and so do the other switches `RETAIL_COMPATIBLE_...` and `PRESERVE_RETAIL_...`, which are 1 already. Only the mathematics is the deterministic one in both. So the reference is built twice:
+Electronic Arts' behaviour. The same holds for all switches `PRESERVE_...`: eleven of them are 0 in GeneralsX, each a rule that it changed on purpose (experience for kills by fire and poison, the outer radius of the nuclear missile,
+stealth during repair, crates and others). `judge.patch` sets them to 1. Where the C++ has `#if PRESERVE_...`, translate the branch for 1. Only the mathematics is the deterministic one in both. So the reference is built twice:
 `recorded`, as it is, plays the recordings that come with it, and `judge`, with the switch at 1 and `USE_DETERMINISTIC_MATH` kept at 1, is what the port is held against.
 
 Bones are read by the simulation, and there the reference differs in three places, which `tools/original/w3d.patch` takes back: it moves bones between two frames of an uncompressed animation
