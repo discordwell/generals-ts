@@ -73,6 +73,8 @@ class Robot {
   private rallied = new Set<number>()
   private lastAttack = 0
   private lastBuilding = 0
+  /** What the building costs that is needed first: units have to leave him that much. */
+  private saving = 0
   private refused = new Map<string, number>()
   private tried = new Map<string, number>()
 
@@ -224,7 +226,7 @@ class Robot {
     this.rallied.clear()
     this.refused.clear()
     this.tried.clear()
-    this.lastAttack = this.lastBuilding = 0
+    this.lastAttack = this.lastBuilding = this.saving = 0
     if (!(await this.ask(() => eyes.window('SkirmishGameOptionsMenu.wnd:ButtonStart'), null))) {
       // The main menu waits for a move of the mouse.
       for (let tries = 0; tries < 40 && !(await this.ask(() => eyes.window('MainMenu.wnd:ButtonSinglePlayer'), null)); tries++) {
@@ -406,7 +408,13 @@ class Robot {
   private async build(now: Look): Promise<boolean> {
     const dozers = now.mine.filter(({ role, isInside, isReady }) => role === 'dozer' && !isInside && isReady)
     const isBuilding = now.mine.some(({ isBuilding, isReady }) => isBuilding && !isReady)
-    const dozer = dozers.find(({ isIdle }) => isIdle) ?? (!isBuilding && now.frame - this.lastBuilding > 200 ? dozers[0] : undefined)
+    // Workers who have nothing to build bring supplies, where they can do both.
+    const idle = dozers.filter(({ isIdle }) => isIdle)
+    if (idle.length > 1 && now.mine.some(({ role }) => role === 'supply') && !now.mine.some(({ role }) => role === 'harvester') && !this.isRefused('gather')) {
+      this.refuse('gather', 200)
+      return this.gather(now, idle[0]!)
+    }
+    const dozer = idle[0] ?? (!isBuilding && now.frame - this.lastBuilding > 200 ? dozers[0] : undefined)
     if (!dozer || this.isRefused('build')) return false
     if (now.hasIdleWorker && dozer.isIdle && dice() < 0.4) {
       await this.press('ControlBar.wnd:ButtonIdleWorker', 6)
@@ -417,7 +425,14 @@ class Robot {
     if (!builder) return false
     const buttons = seen.buttons.filter(({ row, command, isEnabled }) => row === 'bar' && command === 'DOZER_CONSTRUCT' && isEnabled)
     const isFree = ({ thing, cost }: Button): boolean => !this.isRefused(thing) && cost <= seen.money
-    const button = this.plans(seen).map(role => oneOf(buttons.filter(button => button.role === role && isFree(button)))).find(Boolean) ??
+    const plans = this.plans(seen)
+    const first = seen.buttons.find(({ command, role }) => command === 'DOZER_CONSTRUCT' && role === plans[0])
+    this.saving = first && first.cost > seen.money && ['power', 'supply', 'barracks', 'factory'].includes(first.role) ? first.cost : 0
+    if (this.saving > 0) {
+      this.refuse('build', 200)
+      return false
+    }
+    const button = plans.map(role => oneOf(buttons.filter(button => button.role === role && isFree(button)))).find(Boolean) ??
       // One of each, at last.
       buttons.find(button => isFree(button) && button.role !== 'center' && !seen.mine.some(({ name }) => name === button.thing))
     if (!button) {
@@ -460,6 +475,17 @@ class Robot {
     return false
   }
 
+  private async gather(now: Look, worker: Thing): Promise<boolean> {
+    const center = now.mine.find(({ role, isReady }) => role === 'supply' && isReady)
+    const [dock] = center ? await this.ask(({ x, y }) => eyes.supplies(x, y), center) : []
+    if (!dock || !(await this.select(worker))) return false
+    const at = await this.bring(dock.x, dock.y)
+    if (!at) return false
+    await this.click(at.x, at.y)
+    this.count('gather')
+    return true
+  }
+
   private async train(now: Look): Promise<boolean> {
     const count = (role: Role): number => now.mine.filter(thing => thing.role === role).length
     const makers = now.mine.filter(({ isBuilding, isReady, queue, role, id }) => isBuilding && isReady && queue < 2 && ['center', 'supply', 'barracks', 'factory', 'airfield'].includes(role) && !this.isRefused(`train ${id}`))
@@ -473,9 +499,9 @@ class Robot {
       await this.rally(maker, seen)
       seen = await this.look()
     }
-    const units = seen.buttons.filter(({ row, command, isEnabled, cost }) => row === 'bar' && command === 'UNIT_BUILD' && isEnabled && cost <= seen.money)
-    const wanted = units.filter(({ role }) =>
-      role === 'dozer' ? count('dozer') < (seen.mine.some(({ role }) => role === 'harvester') ? 3 : 7) :
+    const units = seen.buttons.filter(({ row, command, isEnabled, cost }) => row === 'bar' && command === 'UNIT_BUILD' && isEnabled && cost <= seen.money - this.saving)
+    const wanted = units.filter(({ role, cost }) =>
+      role === 'dozer' ? (count('dozer') < 2 || cost * 12 < seen.money) && count('dozer') < (seen.mine.some(({ role }) => role === 'harvester') ? 3 : 7) :
       role === 'harvester' ? count('harvester') < 2 + 2 * count('supply') :
       count('fighter') + count('aircraft') < 45)
     const best = wanted.toSorted((a, b) => b.cost - a.cost).filter(({ cost, role }) => cost < 1500 && role === 'fighter')
@@ -593,7 +619,8 @@ class Robot {
   /** Tries something that he has not tried so often. */
   private async explore(now: Look): Promise<boolean> {
     const kinds = new Map<string, Thing>()
-    for (const thing of now.mine) if (thing.isSelectable && !thing.isInside && thing.isReady) kinds.set(thing.name, thing)
+    // Who brings the money is left alone: he would stand still from then on.
+    for (const thing of now.mine) if (thing.isSelectable && !thing.isInside && thing.isReady && thing.role !== 'harvester') kinds.set(thing.name, thing)
     const thing = [...kinds.values()].map(thing => ({ thing, tries: (this.tried.get(thing.name) ?? 0) + dice() * 2 })).toSorted((a, b) => a.tries - b.tries)[0]?.thing
     if (!thing) return false
     this.tried.set(thing.name, (this.tried.get(thing.name) ?? 0) + 1)

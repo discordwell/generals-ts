@@ -83,6 +83,19 @@ export function makeEyes() {
   const keyNames = new Map<number, string>(Object.entries(KeyDefType).map(([name, value]) => [value, name.slice(4)]))
   const me = () => G.ThePlayerList!.getLocalPlayer()!
 
+  function hasModule(template: Template, ...names: string[]): boolean {
+    const modules = template.getBehaviorModuleInfo()
+    return Array.from({ length: modules.getCount() }, (_, i) => modules.getNthName(i)).some(name => names.includes(name))
+  }
+
+  /** The first game does not say of its buildings what they are for, so what they make tells it. */
+  function whatItMakes(template: Template): Role | null {
+    const set = G.TheControlBar!.findCommandSet(template.friend_getCommandSetString())
+    const makes = (kind: number): boolean => Array.from({ length: set ? MAX_COMMANDS_PER_SET : 0 }, (_, i) => set!.getCommandButton(i))
+      .some(command => command?.getCommandType() === GUICommandType.GUI_COMMAND_UNIT_BUILD && command.getThingTemplate()?.isKindOf(kind as 0))
+    return makes(K.KINDOF_INFANTRY) ? 'barracks' : makes(K.KINDOF_VEHICLE) ? 'factory' : makes(K.KINDOF_AIRCRAFT) ? 'airfield' : null
+  }
+
   const roles = new Map<string, Role>()
   function roleOf(template: Template | null): Role {
     if (template === null) return 'other'
@@ -93,8 +106,8 @@ export function makeEyes() {
       is(K.KINDOF_PROJECTILE, K.KINDOF_MINE, K.KINDOF_DRAWABLE_ONLY) ? 'other' :
       is(K.KINDOF_COMMANDCENTER) ? 'center' :
       is(K.KINDOF_FS_FAKE) ? 'fake' :
+      is(K.KINDOF_FS_SUPPLY_CENTER) || hasModule(template, 'SupplyCenterDockUpdate') ? 'supply' : // Before the next one: in the first game it is said to be of that kind too.
       is(K.KINDOF_FS_POWER) ? 'power' :
-      is(K.KINDOF_FS_SUPPLY_CENTER) ? 'supply' :
       is(K.KINDOF_FS_BARRACKS) ? 'barracks' :
       is(K.KINDOF_FS_WARFACTORY) ? 'factory' :
       is(K.KINDOF_FS_AIRFIELD) ? 'airfield' :
@@ -102,9 +115,9 @@ export function makeEyes() {
       is(K.KINDOF_FS_STRATEGY_CENTER, K.KINDOF_FS_ADVANCED_TECH) ? 'tech' :
       is(K.KINDOF_FS_SUPPLY_DROPZONE, K.KINDOF_FS_BLACK_MARKET, K.KINDOF_FS_INTERNET_CENTER) ? 'money' :
       is(K.KINDOF_FS_BASE_DEFENSE) ? 'defense' :
-      is(K.KINDOF_STRUCTURE) ? 'building' :
+      is(K.KINDOF_STRUCTURE) ? (whatItMakes(template) ?? 'building') :
       is(K.KINDOF_DOZER) ? 'dozer' :
-      is(K.KINDOF_HARVESTER) ? 'harvester' :
+      is(K.KINDOF_HARVESTER) || hasModule(template, 'SupplyTruckAIUpdate', 'ChinookAIUpdate') ? 'harvester' :
       is(K.KINDOF_AIRCRAFT) ? 'aircraft' :
       is(K.KINDOF_CAN_ATTACK, K.KINDOF_SPAWNS_ARE_THE_WEAPONS) && is(K.KINDOF_INFANTRY, K.KINDOF_VEHICLE) ? 'fighter' : 'other'
     roles.set(template.getName(), role)
@@ -315,6 +328,7 @@ export function makeEyes() {
     },
 
     project,
+    roleOf,
     windowAt,
     picture(): [number, number] {
       return [G.TheDisplay!.getWidth(), G.TheDisplay!.getHeight()]
