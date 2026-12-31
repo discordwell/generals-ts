@@ -27,7 +27,7 @@ import {
   DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, G, IndexBufferClass_WriteLockClass, LightClass_LightType, MAP_HEIGHT_SCALE,
   MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, Matrix3D, REAL_TO_INT, SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_DepthMaskType, ShaderClass_PriGradientType,
   ShaderClass_TexturingType, TimeOfDay, Vector2, Vector3, VertexBufferClass_AppendLockClass, VERTEX_FORMAT, VertexMaterialClass, VertexMaterialClass_PresetType, W3DShaderManager,
-  W3DShaderManager_ShaderTypes, WW3D, WorldHeightMap, WorldHeightMap_NORMAL_DRAW_HEIGHT, WorldHeightMap_NORMAL_DRAW_WIDTH, WWMath, ref, type CameraClass, type FrustumClass,
+  W3DShaderManager_ShaderTypes, WW3D, WorldHeightMap, WWMath, ref, terrainDrawSize, type CameraClass, type FrustumClass,
   type LightClass, type RTS3DScene, type RenderInfoClass, type W3DDynamicLight,
 } from './all.ts'
 
@@ -484,12 +484,19 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     return 0
   }
 
+  private m_tilesToOversize = 0
+  /** When the camera may stand higher than before. */
+  override fitCamera(): void {
+    if (this.m_map && terrainDrawSize() > this.m_map.getDrawWidth()) this.oversizeTerrain(this.m_tilesToOversize)
+  }
+
   /** Sets the terrain oversize amount. */
   override oversizeTerrain(tilesToOversize: number): void {
     const m_map = this.m_map
     if (m_map === null) return // a repair of the reference
-    let width: number = WorldHeightMap_NORMAL_DRAW_WIDTH
-    let height: number = WorldHeightMap_NORMAL_DRAW_HEIGHT
+    this.m_tilesToOversize = tilesToOversize
+    let width = terrainDrawSize()
+    let height = terrainDrawSize()
     if (tilesToOversize > 0 && tilesToOversize < 5) {
       width += 32 * tilesToOversize
       height += 32 * tilesToOversize

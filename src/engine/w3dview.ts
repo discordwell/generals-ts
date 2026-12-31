@@ -1132,6 +1132,7 @@ export class W3DView extends View implements SubsystemInterface {
     this.m_maxHeightAboveGround = fround(fround(G.TheWritableGlobalData!.m_maxCameraHeight * this.m_heightScale) * factor)
     if (this.m_minHeightAboveGround > this.m_maxHeightAboveGround) this.m_maxHeightAboveGround = this.m_minHeightAboveGround
     this.m_maxZoom = fround(fround(1.3) * factor)
+    G.TheTerrainRenderObject?.fitCamera()
   }
 
   override setHeightAboveGround(z: number): void {

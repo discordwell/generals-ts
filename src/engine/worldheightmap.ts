@@ -26,7 +26,7 @@ import {
   K_BLEND_TILE_VERSION_5, K_BLEND_TILE_VERSION_6, K_BLEND_TILE_VERSION_7, K_HEIGHT_MAP_VERSION_1, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4, K_LIGHTING_VERSION_2,
   K_LIGHTING_VERSION_3, K_OBJECTS_VERSION_2, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MapObject, PolygonTrigger, REAL_TO_INT_FLOOR, type RGBColor, type Ref,
   RefCountClass, SidesList, TBlendTileInfo, TERRAIN_TGA_DIR_PATH, TEXTURE_WIDTH, TILE_BYTES_PER_PIXEL, TILE_OFFSET, TILE_PIXEL_EXTENT, TerrainTextureClass,
-  TheKey_lightHeightAboveTerrain, TheKey_scorchType, TheKey_waypointID, TheKey_weather, TileData, TimeOfDay, type Weather, type WorldHeightMapInterfaceClass, ref,
+  TheKey_lightHeightAboveTerrain, TheKey_scorchType, TheKey_waypointID, TheKey_weather, TileData, TimeOfDay, type Weather, type WorldHeightMapInterfaceClass, ref, terrainDrawSize,
 } from './all.ts'
 
 const fround = Math.fround
@@ -42,7 +42,6 @@ export const NUM_TEXTURE_CLASSES = 256
 export const NUM_ALPHA_TILES = 12
 
 export const WorldHeightMap_NORMAL_DRAW_WIDTH = 129
-export const WorldHeightMap_NORMAL_DRAW_HEIGHT = 129
 export const WorldHeightMap_STRETCH_DRAW_WIDTH = 65
 export const WorldHeightMap_STRETCH_DRAW_HEIGHT = 65
 
@@ -364,8 +363,8 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
   // Drawing info - re the part of the map that is being drawn.
   m_drawOriginX = 0
   m_drawOriginY = 0
-  m_drawWidthX = WorldHeightMap_NORMAL_DRAW_WIDTH
-  m_drawHeightY = WorldHeightMap_NORMAL_DRAW_HEIGHT
+  m_drawWidthX = terrainDrawSize()
+  m_drawHeightY = terrainDrawSize()
 
   /** Tiles that hold the alpha channel info. */
   static m_alphaTiles: (TileData | null)[] = Array.from({ length: NUM_ALPHA_TILES }, () => null)

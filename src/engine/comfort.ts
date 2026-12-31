@@ -22,7 +22,8 @@
 // Nothing of it is on until somebody switches it on: the page does (src/browser/page/settings.ts), and the comparisons with the original do not. All of it belongs to the client.
 
 import {
-  G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType, LOGICFRAMES_PER_SECOND, PI,
+  G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType, LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR,
+  PI, WorldHeightMap_NORMAL_DRAW_WIDTH, gm_cos, gm_sin, gm_tan,
 } from './all.ts'
 
 const fround = Math.fround
@@ -49,6 +50,22 @@ export function cameraHeightFactor(): number {
   const { m_fitWideScreens, m_cameraHeight } = Comfort
   const wide = m_fitWideScreens ? Math.max(1, (G.TheDisplay!.getWidth() * 3) / (G.TheDisplay!.getHeight() * 4)) : 1
   return fround(wide * m_cameraHeight)
+}
+
+/** So many cells deep may the lowest ground of a map lie below the one that the camera's height is counted from. */
+const LOWER = 6
+/** How many vertices of the ground are drawn on each side. A camera that stands higher than in the original can see more than that draws, whichever way it looks. */
+export function terrainDrawSize(): number {
+  const factor = cameraHeightFactor()
+  if (factor === 1) return WorldHeightMap_NORMAL_DRAW_WIDTH
+  const height = (G.TheTacticalView?.m_maxHeightAboveGround ?? factor * G.TheWritableGlobalData!.m_maxCameraHeight) / MAP_XY_FACTOR + LOWER
+  const pitch = (G.TheWritableGlobalData!.m_cameraPitch * PI) / 180
+  // The far edge of the view, in cells. The control bar has a fifth of the picture.
+  const halfWidth = gm_tan((25 * PI) / 180)
+  const halfHeight = (halfWidth * 0.8 * G.TheDisplay!.getHeight()) / G.TheDisplay!.getWidth()
+  const cells = (2 * halfWidth * height) / Math.max(0.1, gm_sin(pitch) - halfHeight * gm_cos(pitch))
+  const TILE = 32 // a buffer of vertices has so many cells on each side
+  return Math.max(WorldHeightMap_NORMAL_DRAW_WIDTH, Math.ceil((cells + TILE / 4) / TILE) * TILE + 1)
 }
 
 /** Frames of the logic a second, from one press of the key to the next. */

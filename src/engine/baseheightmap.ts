@@ -946,6 +946,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   }
 
   /** Sets the terrain oversize amount. */
+  fitCamera(): void {}
   oversizeTerrain(tilesToOversize: number): void {
     // Not needed with flat version. [3/20/2003]
   }
