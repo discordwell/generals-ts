@@ -191,6 +191,7 @@ let isFull = false
 function applySettings(): void {
   applyComfort(settings, isFull)
   G.TheFramePacer!.m_between = settings.pictures > 30 && !isFast
+  if (settings.endFilms) G.TheWritableGlobalData!.m_allowExitOutOfMovies = true // Else only the films behind it.
 }
 link.on<{ settings: Settings; isFull: boolean }>('settings', now => {
   ;({ settings, isFull } = now)

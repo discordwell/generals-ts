@@ -5,6 +5,8 @@ import type { ComfortSettings } from './comfort.ts'
 export interface Settings extends ComfortSettings {
   /** Pictures a second. Above 30 some come between the frames of the logic. */
   pictures: number
+  /** Escape ends the film of the maker at the start too. */
+  endFilms: boolean
   /** The mouse cannot leave the picture. */
   holdMouse: boolean
   /** The time, how long the game has lasted, and the pictures a second, in the corner. */
@@ -12,9 +14,9 @@ export interface Settings extends ComfortSettings {
 }
 
 /** What plays best. */
-export const BEST: Settings = { pictures: 60, camera: 'wide', wheel: 'quick', text: 'large', windows: 'middle', edge: 'always', moreKeys: true, soundBehind: false, holdMouse: false, showClock: false }
+export const BEST: Settings = { pictures: 60, endFilms: true, camera: 'wide', wheel: 'quick', text: 'large', windows: 'middle', edge: 'always', moreKeys: true, soundBehind: false, holdMouse: false, showClock: false }
 /** As it was in 2003. */
-export const ORIGINAL: Settings = { pictures: 30, camera: 'original', wheel: 'original', text: 'original', windows: 'original', edge: 'always', moreKeys: false, soundBehind: false, holdMouse: false, showClock: false }
+export const ORIGINAL: Settings = { pictures: 30, endFilms: false, camera: 'original', wheel: 'original', text: 'original', windows: 'original', edge: 'always', moreKeys: false, soundBehind: false, holdMouse: false, showClock: false }
 
 const KEY = 'generals-ts settings'
 

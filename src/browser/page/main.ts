@@ -127,6 +127,13 @@ function sizeOfPicture(): { width: number; height: number } {
   return { width: Math.round(width * scale), height: Math.round(height * scale) }
 }
 
+/** The program of the game has megabytes. So it is read while the player still looks at this page. */
+function prepare(): { worker: Worker; error: Promise<ErrorEvent> } {
+  const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' })
+  return { worker, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }
+}
+let prepared = prepare()
+
 function play(more: Partial<Start> = {}): void {
   const { zeroHour, generals } = findGames(files)
   if (navigator.vendor !== '') void navigator.storage?.persist?.() // Firefox would ask the player, with a box on top of the game: there owndialog.ts offers it.
@@ -137,7 +144,7 @@ function play(more: Partial<Start> = {}): void {
   progress.hidden = false
   progress.textContent = 'Reading the game …'
 
-  const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' })
+  const { worker, error } = prepared
   const link = linkTo(worker)
   attachDesktop(link)
   const miles = attachMiles(link)
@@ -167,6 +174,7 @@ function play(more: Partial<Start> = {}): void {
     input?.end()
     clock.end()
     worker.terminate()
+    prepared = prepare()
     miles.close()
     if (document.fullscreenElement) void document.exitFullscreen()
     element('stage').hidden = true
@@ -177,7 +185,7 @@ function play(more: Partial<Start> = {}): void {
     element('error').textContent = details
     faults.end(details === '' ? null : { message, details }, note)
   }
-  worker.addEventListener('error', event => end('The game does not start.', event.message ?? ''))
+  void error.then(event => hasEnded || end('The game does not start.', event.message ?? ''))
   link.on<ImageBitmap>('picture', picture => {
     progress.hidden = true
     // The player can choose another resolution in the options of the game.

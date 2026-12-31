@@ -55,6 +55,8 @@
   #ownNote { color: var(--mark); min-height: 1.5em; margin: .8rem 0 }
   h2 { margin: 0 0 .4rem; font-size: 1.4rem; line-height: 1.2 }
   #stage p { position: absolute; margin: 0; inset: auto 0 12vh; max-width: none; text-align: center; color: #bbb }
+  #progress::after { content: ''; display: block; width: 12rem; height: 2px; margin: .8rem auto 0; background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 25% var(--line); animation: way 1.4s ease-in-out infinite alternate }
+  @keyframes way { to { background-position: 100% } }
 </style>
 <main id="start">
   <div>
@@ -119,6 +121,7 @@
       <option value="full">in full screen only</option>
       <option value="never">never</option>
     </select></label>
+    <label><input type="checkbox" name="endFilms"> Escape ends the first film too</label>
     <label><input type="checkbox" name="holdMouse"> The mouse stays in the picture, for two screens</label>
     <label><input type="checkbox" name="soundBehind"> The sound goes on while another window is in front</label>
     <label><input type="checkbox" name="showClock"> Time, length of the game and pictures a second in the corner</label>
