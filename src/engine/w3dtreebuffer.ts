@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: W3DTreeBuffer.h and W3DTreeBuffer.cpp. Left out: the sort key, since nothing sorts, and the dynamic lights, which light no tree.
 // Repairs of the reference: a tree that is not in the buffer is not written into it, new buffers are filled again, the mirror picture of the water moves nothing on,
-// a tree that swung back is drawn at its place, and a model that cannot be found gives no tree.
+// a tree that swung back is drawn at its place, and a model that cannot be found gives no tree. As there, what moves keeps its pace however many pictures a second are drawn.
 
 import {
   AABoxClass, type BreezeInfo, type CameraClass, Coord3D, Cos, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DTTFF_DISABLE, D3DVSDT_D3DCOLOR,
@@ -123,7 +123,7 @@ export class TTree {
   m_angularAccumulation = 0
   m_options = 0
   readonly m_mtx = new Matrix3D()
-  /** Toppled trees sink into the terrain & disappear, how many frames left. */
+  /** Toppled trees sink into the terrain & disappear, how many frames left. Parts of a frame too, with pictures between those of the logic. */
   m_sinkFramesLeft = 0
 }
 
@@ -958,9 +958,10 @@ export class W3DTreeBuffer extends Snapshot {
     const isMirrorPass = ShaderClass.Is_Backface_Culling_Inverted()
     const pause = isMirrorPass || G.TheScriptEngine!.isTimeFrozenScript() || G.TheScriptEngine!.isTimeFrozenDebug() || G.TheGameLogic!.isGamePaused()
     if (!pause && info.m_breezeVersion !== this.m_curSwayVersion) this.updateSway(info)
+    const timeScale = G.TheFramePacer!.getBaseOverUpdateFpsRatio()
     for (let i = 0; i < MAX_SWAY_TYPES; i++) {
       if (!pause) {
-        this.m_curSwayOffset[i] = fround(this.m_curSwayOffset[i]! + this.m_curSwayStep[i]!)
+        this.m_curSwayOffset[i] = fround(this.m_curSwayOffset[i]! + fround(this.m_curSwayStep[i]! * timeScale))
         if (this.m_curSwayOffset[i]! > NUM_SWAY_ENTRIES - 1) this.m_curSwayOffset[i] = fround(this.m_curSwayOffset[i]! - (NUM_SWAY_ENTRIES - 1))
       }
       const minOffset = REAL_TO_INT_FLOOR(this.m_curSwayOffset[i]!)
@@ -987,7 +988,7 @@ export class W3DTreeBuffer extends Snapshot {
     if (!isMirrorPass) {
       if (this.m_updateAllKeys) this.cull(camera)
       this.drawShadows()
-      if (!pause) this.updateTrees()
+      if (!pause) this.updateTrees(timeScale)
 
       if (this.m_anythingChanged) {
         this.loadTreesInVertexAndIndexBuffers()
@@ -1086,26 +1087,26 @@ export class W3DTreeBuffer extends Snapshot {
   }
 
   /** Update pushed aside and toppling trees. */
-  private updateTrees(): void {
+  private updateTrees(timeScale: number): void {
     for (let curTree = 0; curTree < this.m_numTrees; curTree++) {
       const tree = this.m_trees[curTree]!
       if (tree.treeType < 0) continue // deleted.
       const { m_data } = this.m_treeTypes[tree.treeType]!
       if (tree.m_toppleState === TOPPLE_FALLING || tree.m_toppleState === TOPPLE_FOGGED) {
-        this.updateTopplingTree(tree)
+        this.updateTopplingTree(tree, timeScale)
       } else if (tree.m_toppleState === TOPPLE_DOWN) {
         if (m_data.m_killWhenToppled) {
-          if (tree.m_sinkFramesLeft === 0) {
+          if (tree.m_sinkFramesLeft <= 0) {
             tree.treeType = DELETED_TREE_TYPE // delete it.
             this.m_anythingChanged = true // need to regenerate trees.
           }
-          tree.m_sinkFramesLeft = (tree.m_sinkFramesLeft - 1) >>> 0
-          tree.location.Z = fround(tree.location.Z - fround(m_data.m_sinkDistance / m_data.m_sinkFrames))
+          tree.m_sinkFramesLeft -= timeScale
+          tree.location.Z = fround(tree.location.Z - fround(fround(m_data.m_sinkDistance / m_data.m_sinkFrames) * timeScale))
           tree.m_mtx.Set_Translation(tree.location)
         }
       } else if (tree.pushAsideDelta !== 0) {
         tree.pushAsideDirty = true
-        tree.pushAside = fround(tree.pushAside + tree.pushAsideDelta)
+        tree.pushAside = fround(tree.pushAside + fround(tree.pushAsideDelta * timeScale))
         if (tree.pushAside >= 1) {
           tree.pushAsideDelta = fround(-1 / m_data.m_framesToMoveInward)
         } else if (tree.pushAside <= 0) {
@@ -1140,7 +1141,7 @@ export class W3DTreeBuffer extends Snapshot {
   }
 
   /** Keep track of rotational fall distance, bounce and/or stop when needed. */
-  updateTopplingTree(tree: TTree): void {
+  updateTopplingTree(tree: TTree, timeScale: number): void {
     if (tree.m_toppleState === TOPPLE_UPRIGHT || tree.m_toppleState === TOPPLE_DOWN) return
 
     const d = this.m_treeTypes[tree.treeType]!.m_data
@@ -1166,7 +1167,7 @@ export class W3DTreeBuffer extends Snapshot {
     const VELOCITY_BOUNCE_LIMIT = fround(0.01) // if the velocity after a bounce will be this or lower, just stop at zero
     const VELOCITY_BOUNCE_SOUND_LIMIT = fround(0.03) // and if this low, then skip the bounce sound
 
-    let curVelToUse = tree.m_angularVelocity
+    let curVelToUse = fround(tree.m_angularVelocity * timeScale)
     if (fround(tree.m_angularAccumulation + curVelToUse) > ANGULAR_LIMIT) curVelToUse = fround(ANGULAR_LIMIT - tree.m_angularAccumulation)
 
     tree.m_mtx.In_Place_Pre_Rotate_X(fround(-curVelToUse * m_toppleDirection.y))
@@ -1191,7 +1192,7 @@ export class W3DTreeBuffer extends Snapshot {
         }
       }
     } else {
-      tree.m_angularVelocity = fround(tree.m_angularVelocity + tree.m_angularAcceleration)
+      tree.m_angularVelocity = fround(tree.m_angularVelocity + fround(tree.m_angularAcceleration * timeScale))
     }
   }
 
@@ -1244,7 +1245,8 @@ export class W3DTreeBuffer extends Snapshot {
       xfer.xferReal(refTo(tree, 'm_angularAccumulation'))
       xfer.xferUnsignedInt(refTo(tree, 'm_options'))
       xfer.xferMatrix3D(tree.m_mtx)
-      xfer.xferUnsignedInt(refTo(tree, 'm_sinkFramesLeft'))
+      const sinkFramesLeft = ref(tree.m_sinkFramesLeft >>> 0)
+      xfer.xferUnsignedInt(sinkFramesLeft)
 
       const treeType = load ? this.findTreeType(modelName.value, modelTexture.value) : DELETED_TREE_TYPE
       if (treeType !== DELETED_TREE_TYPE) {
@@ -1258,7 +1260,7 @@ export class W3DTreeBuffer extends Snapshot {
           curTree.m_toppleState = tree.m_toppleState
           curTree.m_options = tree.m_options
           curTree.m_mtx.set(tree.m_mtx)
-          curTree.m_sinkFramesLeft = tree.m_sinkFramesLeft
+          curTree.m_sinkFramesLeft = sinkFramesLeft.value
         }
       }
     }
