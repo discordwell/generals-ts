@@ -2,7 +2,7 @@
 import {
   AbleToAttackType, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType, CanMakeType, CommandOption, CommandSourceType, type CommandButton, Coord3D, G, GameMessage, GameMessageArgumentDataType,
   GameMessage_Type, GUICommandType, GuardMode, KindOfType, LegalBuildCode, MAX_COMMANDS_PER_SET, type Object as GameObject, ObjectStatusTypes, type Player, Region3D,
-  ProductionType, RTS, Relationship, ScienceType, SpecialPowerType,
+  ProductionType, RTS, Relationship, ScienceType, SpecialPowerType, patternOf,
 } from '../src/engine/all.ts'
 import type { Dice } from './dice.ts'
 
@@ -546,6 +546,37 @@ export function worldNow(): World {
   G.TheTerrainLogic!.getExtent(extent)
   for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) all.push(o)
   return { all, kinds: byKind(all), extent }
+}
+
+/** An order that is well formed and makes no sense: any kind of order with anything that may stand in it, as somebody would send who means ill. The numbers of what goes by its name are those of the engine here. */
+export function nonsense(player: Player, dice: Dice, world: World): GameMessage {
+  const types = Object.values(T).filter(type => patternOf(type))
+  const type = dice.one(types), { lo, hi } = world.extent
+  const pattern = patternOf(type)!.source.slice(1, -1).replace(/(.)([?*])/g, (_, kind: string, how: string) => kind.repeat(dice.below(how === '?' ? 2 : 6)))
+  const place = (): Coord3D => {
+    const far = dice.chance(0.2) ? 90000 : dice.chance(0.3) ? 1500 : 0
+    return new Coord3D(dice.between(lo.x - far, hi.x + far), dice.between(lo.y - far, hi.y + far), dice.chance(0.5) ? 0 : dice.between(-far, far + 100))
+  }
+  const powers = G.TheSpecialPowerStore!.m_specialPowerTemplates
+  const upgrades: number[] = []
+  for (let upgrade = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgrade; upgrade = upgrade.friend_getNext()) upgrades.push(upgrade.getUpgradeNameKey())
+  const things: number[] = []
+  for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend_getNextTemplate()) things.push(thing.getTemplateID())
+  const argument = (kind: string): Argument => {
+    switch (kind) {
+      case 'l': return at(place())
+      case 'o': return id(dice.chance(0.8) ? dice.one(world.all) : dice.one([0, -1, 1, 0x7fffffff, dice.below(5000)]))
+      case 'r': return real(dice.between(-100, 100))
+      case 'b': return flag(dice.chance(0.5))
+      case 'w': return letter(dice.below(65536))
+      case 'S': return int(dice.one(G.TheScienceStore!.m_sciences).m_science)
+      case 'U': return int(dice.one(upgrades))
+      case 'T': return int(dice.one(things))
+      case 'P': return int(dice.one(powers).getID())
+      default: return int(dice.chance(0.6) ? dice.below(8) : dice.one([-1, 100, 0x7fffffff, -0x80000000, dice.below(100000)]))
+    }
+  }
+  return messageOf(player, type, Array.from(pattern, argument))
 }
 
 /** The message of an order, as the client would make it. */

@@ -1599,8 +1599,10 @@ export class Weapon extends Snapshot {
       return WeaponStatus.PRE_ATTACK
     }
     if (now >= this.m_whenWeCanFireAgain) {
-      if (this.m_ammoInClip > 0) this.m_status = WeaponStatus.READY_TO_FIRE
-      else this.m_status = WeaponStatus.OUT_OF_AMMO
+      const status = this.m_ammoInClip > 0 ? WeaponStatus.READY_TO_FIRE : WeaponStatus.OUT_OF_AMMO
+      // The control bar of one player asks, too, and his machine shall not differ from the others in this.
+      if (G.TheGameLogic!.isInGameLogicUpdate()) this.m_status = status
+      return status
     }
     return this.m_status
   }

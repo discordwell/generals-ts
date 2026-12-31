@@ -73,7 +73,7 @@ add(/^Tlr$/, T.MSG_DOZER_CONSTRUCT)
 add(/^Tlrl$/, T.MSG_DOZER_CONSTRUCT_LINE)
 add(/^w*$/, T.MSG_SET_BEACON_TEXT)
 
-function patternOf(type: GameMessage_Type): RegExp | undefined {
+export function patternOf(type: GameMessage_Type): RegExp | undefined {
   if (type === T.MSG_DO_SPECIAL_POWER_AT_LOCATION) return RTS.GENERALS ? /^Ploio$/ : /^Plroio$/ // The first game says no angle.
   return ORDERS.get(type)
 }

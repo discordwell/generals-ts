@@ -1,17 +1,17 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
  *
  * --large plays by the rules for large battles, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
- * spoilt on the way, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
+ * spoilt on the way, and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
  */
 import { execFile } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, RecorderModeType, XferDisk, HeadlessGameEngine, mountFolder, playGenerals, NAMEKEY,
+  AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, G, GameLogicRandomValue, GameMessage_Type, RecorderModeType, XferDisk, HeadlessGameEngine, mountFolder, playGenerals, NAMEKEY,
   type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, RandomValue, setStringInRegistry, SkirmishGameInfo, startNetworkGame, StaticGameLODLevel, Version,
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
@@ -23,7 +23,7 @@ import { nodeFolder, textFile } from './disk.ts'
 import type { XferJudge } from './dump.ts'
 import { line as connection, runRelay, World } from './lines.ts'
 import { XferNetwork } from './netdump.ts'
-import { buttonsOf, messageOf, Person, worldNow } from './people.ts'
+import { buttonsOf, messageOf, nonsense, Person, worldNow } from './people.ts'
 
 /** The machine of a player: all of it that must make no difference. */
 interface Seat {
@@ -44,7 +44,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
-    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
+    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, leave: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
     out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
   },
 })
@@ -326,7 +326,7 @@ function sit(seat: Seat): void {
   const relayed = isMaker && values.over ? new RelayedGame(values.over) : null
   const line = relayed ?? new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map(([slot, bytes]): FrameEntry => (bytes === null ? { slot, change: 'left' } : { slot, bytes: Buffer.from(bytes, 'base64') }))))
   const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
-  const spoil = new Dice(seed + 77), garbage = Number(values.garbage), [leaver, leaves] = values.leave.split(':').map(Number)
+  const spoil = new Dice(seed + 77), mad = new Dice(seed + 99), garbage = Number(values.garbage), [leaver, leaves] = values.leave.split(':').map(Number)
   let people: Person[] | null = null
   let said = 0
   const speak = (): void => {
@@ -345,6 +345,14 @@ function sit(seat: Seat): void {
     if (G.TheGameLogic!.getFrame() === leaves) line.say({ slot: leaver!, change: 'left' })
     const world = worldNow()
     for (const person of people) person.frame(world)
+    for (const [slot, [kind]] of slots.entries()) {
+      if (!kind!.startsWith('H') || (slot === leaver && G.TheGameLogic!.getFrame() > leaves!) || !mad.chance(Number(values.nonsense))) continue
+      const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!
+      const order = nonsense(player, mad, world)
+      if (order.getType() === GameMessage_Type.MSG_SELF_DESTRUCT || order.getType() === GameMessage_Type.MSG_SELL) continue // Or soon nothing would be left.
+      const bytes = orderToBytes(order)
+      if (bytes) line.say({ slot, bytes })
+    }
   }
   try {
     if (line instanceof OwnLine) play(stream.settings, line, dump, isMaker ? speak : () => {}, seat.client ? new Hands(seat.client) : null)
