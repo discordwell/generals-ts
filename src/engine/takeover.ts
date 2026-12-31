@@ -80,8 +80,9 @@ export class StandInPlayer extends AISkirmishPlayer {
         this.m_ahead.push(name)
       }
     } else { // Power is the only thing that a building for supplies asks for.
-      const isPower = (info: BuildListInfo): boolean => isMissing(info) && G.TheThingFactory!.findTemplate(info.getTemplateName())?.isKindOf(KindOfType.KINDOF_FS_POWER) === true
-      first = this.find(info => isPower(info) && info.isPriorityBuild()) ?? this.find(isPower)
+      const powers: BuildListInfo[] = []
+      for (let info = this.m_player.getBuildList(); info; info = info.getNext()) if (G.TheThingFactory!.findTemplate(info.getTemplateName())?.isKindOf(KindOfType.KINDOF_FS_POWER)) powers.push(info)
+      first = powers.some(info => !isMissing(info)) ? null : powers.find(info => info.isPriorityBuild()) ?? powers[0] ?? null
       if (first && !first.isPriorityBuild()) {
         first.markPriorityBuild()
         this.m_ahead.push(first.getTemplateName())

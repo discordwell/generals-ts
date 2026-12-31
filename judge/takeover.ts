@@ -121,6 +121,7 @@ async function play(number: number, kind: string): Promise<Result> {
   const isCalm = kind === 'calm' || kind === 'left'
   const hasPerson = kind === 'person' || kind === 'back' || kind === 'calm' || kind === 'left'
   let next = kind === 'first' || kind === 'again' ? 2 : hasPerson ? Math.floor(dice.between(earliest!, latest!) * MINUTE) : Infinity
+  if (values.bare) strip()
   const actions = G.TheScriptActions as ScriptActions, { doGiveMoney } = actions
   actions.doGiveMoney = (name, money) => {
     if (kind !== 'computer' || G.TheScriptEngine!.getPlayerFromAsciiString(name) !== G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${shift}`))) doGiveMoney.call(actions, name, money)
@@ -136,7 +137,6 @@ async function play(number: number, kind: string): Promise<Result> {
       if (!players.length) {
         players = Array.from({ length: count }, (_, i) => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i + shift}`))!)
         result.sides = players.map(p => p.getSide())
-        if (values.bare) strip()
         if (hasPerson) {
           person = new Person(players[0]!, new Dice(number), { pace: Number(values.pace), wild: isCalm ? 0 : 0.05, leaves: Infinity }, (player, type, args) => {
             if (!isCalm || CALM.has(type)) G.TheCommandList!.appendMessage(messageOf(player, type, args))
@@ -226,15 +226,20 @@ function build(player: Player, builder: GameObject, thing: ThingTemplate, { x, y
   return false
 }
 
-/** The map as somebody makes one who does not think of computer players. */
+/** Every map that is loaded from now on is as somebody makes one who does not think of computer players. */
 function strip(): void {
-  let last: PolygonTrigger | null = null
-  for (let area = PolygonTrigger.getFirstPolygonTrigger(); area; area = area.getNext()) {
-    if (area.isWaterArea()) last = area
-    else if (last) last.setNextPoly(area.getNext())
-    else PolygonTrigger.ThePolygonTriggerListPtr = area.getNext()
+  const terrain = G.TheTerrainLogic!, { loadMap } = terrain
+  terrain.loadMap = (...args) => {
+    const isLoaded = loadMap.apply(terrain, args)
+    let last: PolygonTrigger | null = null
+    for (let area = PolygonTrigger.getFirstPolygonTrigger(); area; area = area.getNext()) {
+      if (area.isWaterArea()) last = area
+      else if (last) last.setNextPoly(area.getNext())
+      else PolygonTrigger.ThePolygonTriggerListPtr = area.getNext()
+    }
+    for (let way = terrain.getFirstWaypoint(); way; way = way.getNext()) way.m_pathLabel1 = way.m_pathLabel2 = way.m_pathLabel3 = ''
+    return isLoaded
   }
-  for (let way = G.TheTerrainLogic!.getFirstWaypoint(); way; way = way.getNext()) way.m_pathLabel1 = way.m_pathLabel2 = way.m_pathLabel3 = ''
 }
 
 /** What he has in the end, and the list of what he wants to build: ! was asked for, a number stands there, - does not. */
