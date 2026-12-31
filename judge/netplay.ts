@@ -1,10 +1,10 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--change 1:computer:900,1:back:1800] [--every 30] [--detail 77-79] [--large] [--pro NAME,NAME2] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--change 1:computer:900,1:back:1800] [--every 30] [--detail 77-79] [--large] [--pro NAME,NAME2] [--generals] [--over 150/5/20] [--out folder] [--at-once 4] [--seats slot-0,second,client-0]
  *
  * <map> is a name, or the number of the map among all for so many. --large plays by the rules for large battles, --pro with rules of src/engine/prorules.ts, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
- * spoilt on the way, --cheat how many orders each player gives in a frame for what the rules of --pro forbid (judge/cheater.ts; best with judge/world.ts --ruled), and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --change says what the relay writes of the player of a slot in a frame: CHANGES in src/net/line.ts. The others get the finished stream, each as another player with another machine: SEATS.
+ * spoilt on the way, --cheat how many orders each player gives in a frame for what the rules of --pro forbid (judge/cheater.ts; best with judge/world.ts --ruled), and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --change says what the relay writes of the player of a slot in a frame: CHANGES in src/net/line.ts. The others get the finished stream, each as another player with another machine: all of them, or those of --seats.
  */
 import { execFile } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -49,7 +49,7 @@ const { values, positionals } = parseArgs({
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
     wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, cheat: { type: 'string', default: '0' }, warden: { type: 'string' }, change: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, generals: { type: 'boolean', default: false },
-    out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
+    out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' }, seats: { type: 'string' },
   },
 })
 const [game, wanted] = positionals
@@ -495,7 +495,7 @@ else {
   await sitDown({ name: 'maker', slot: 0 })
   if (process.exitCode) process.exit()
   const seats: Seat[] = [...slots.flatMap(([kind], slot) => (kind!.startsWith('H') ? [{ name: `slot-${slot}`, slot }] : [])), { name: 'watcher', slot: -1 }, { name: 'second', slot: 0, isSecond: true },
-    { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2, isPoor: true }]
+    { name: 'client-0', slot: 0, client: 1 }, { name: 'client-watcher', slot: -1, client: 2, isPoor: true }].filter(({ name }) => !values.seats || values.seats.split(',').includes(name))
   const waiting = seats.slice()
   await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => { for (let seat; (seat = waiting.shift());) await sitDown(seat) }))
   seats.push({ name: 'recording', slot: -1, recording: seats[0]!.name })
