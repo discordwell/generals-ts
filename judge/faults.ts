@@ -3,8 +3,8 @@
  *
  *   node judge/faults.ts <folder of Zero Hour, with Generals in ZH_Generals> [--only tunnel,crate] [--large] [--at-once 4]
  *
- * It says of each scene what happens in the game without repairs and in the one with them, and ends with 1 when a fault does not happen in the first or happens in the second, or something right does not work in one of them. What a scene needs it finds in the player's
- * own files by what it is, not by its name. Each game has a process of its own.
+ * It says of each scene what happens in the game without repairs and in the one with them, and ends with 1 when a fault does not happen in the first or happens in the second, or something right does not work in one of them. By the rules for large
+ * battles (--large) some do not happen in the first either. What a scene needs it finds in the player's own files by what it is, not by its name. Each game has a process of its own.
  */
 import { execFile } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -130,7 +130,7 @@ const isIn = (who: Thing, what: Thing): boolean => who.getContainedBy() === what
 /** Does its middle lie where the ground belongs to this building? */
 function isInside(who: Thing, what: Thing): boolean {
   const { x: a, y: b } = who.getPosition()!
-  return G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, Math.floor(a / 10), Math.floor(b / 10))?.getObstacleID() === what.getID()
+  return isThere(what) && G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, Math.floor(a / 10), Math.floor(b / 10))?.getObstacleID() === what.getID()
 }
 const near = (o: Thing, a: number, b: number): number => hypot(o.getPosition()!.x - x - a, o.getPosition()!.y - y - b)
 function powerOf(o: Thing, type?: P): SpecialPowerModuleInterface {
@@ -595,9 +595,9 @@ await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => 
 let isWrong = false
 for (const name of names) {
   const [open, closed] = [false, true].map(isClosed => results.get(`${name} ${isClosed}`)!) as [Result | string, Result | string]
-  const isRight = typeof open !== 'string' && typeof closed !== 'string' && open.fault && !closed.fault && open.right && closed.right
+  const isRight = typeof open !== 'string' && typeof closed !== 'string' && (open.fault || values.large) && !closed.fault && open.right && closed.right
   isWrong ||= !isRight
   const say = (result: Result | string): string => (typeof result === 'string' ? result : `${result.says}${result.right ? '' : ', AND WHAT IS RIGHT DOES NOT WORK'}`)
-  console.log(`${isRight ? 'closed' : 'WRONG '} ${name}: ${say(open)} | ${say(closed)}`)
+  console.log(`${!isRight ? 'WRONG   ' : (open as Result).fault ? 'repaired' : 'absent  '} ${name}: ${say(open)} | ${say(closed)}`)
 }
 process.exit(isWrong ? 1 : 0)
