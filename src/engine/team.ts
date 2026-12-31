@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/Common/Team.h. Take this line away when the file is translated.
 
-import { AIGroup, AttitudeType, Coord3D, Dict, KindOfMaskType, NameKeyType, Object, ObjectID, Player, PlayerRelationMap, PolygonTrigger, type Ref, Relationship, Script, SidesList, Snapshot, SubsystemInterface, ThingTemplate, VeterancyLevel, Waypoint, Xfer, blank, untranslated } from './all.ts'
+import { AIGroup, AttitudeType, Coord3D, DLINK_ITERATOR, Dict, KindOfMaskType, NameKeyType, Object, ObjectID, Player, PlayerRelationMap, PolygonTrigger, type Ref, Relationship, Script, SidesList, Snapshot, SubsystemInterface, ThingTemplate, VeterancyLevel, Waypoint, Xfer, blank, untranslated } from './all.ts'
 
 export class TeamRelationMap extends Snapshot {
   m_map: Map<number, Relationship> = new Map()
@@ -99,7 +99,7 @@ export class Team extends Snapshot {
   m_xferMemberIDList: (ObjectID)[] = []
   constructor(proto: TeamPrototype | null, id: number) { super(...([] as unknown as ConstructorParameters<typeof Snapshot>)); untranslated('Team::Team') }
   override destroy(): void { return untranslated('Team::~Team') }
-  iterate_TeamMemberList(): unknown { return untranslated('Team::iterate_TeamMemberList') }
+  iterate_TeamMemberList(): DLINK_ITERATOR<Object> { return untranslated('Team::iterate_TeamMemberList') }
   getFirstItemIn_TeamMemberList(): Object | null { return untranslated('Team::getFirstItemIn_TeamMemberList') }
   isInList_TeamMemberList(o: Object | null): boolean { return untranslated('Team::isInList_TeamMemberList') }
   prependTo_TeamMemberList(o: Object | null): void { return untranslated('Team::prependTo_TeamMemberList') }

@@ -16,9 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/ScriptActions.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: ScriptActions.cpp and ScriptActions.h.
 
-import { AudioAffect, Coord3D, GameWindow, Object, RGBColor, ScriptAction, SubsystemInterface, untranslated } from './all.ts'
+import { AllowPlayerRelationship, AudioAffect, BuildableStatus, CaveInterface, CommandSourceType, Coord2D, Coord3D, DisabledType, DistanceCalculationType, FilterModes, FilterTypes, G, GameWindow, GuardMode, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, NO_MAX_SHOTS_LIMIT, Object, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, RGBColor, RailroadBehavior, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, StaticNameKey, SubsystemInterface, SupplyWarehouseDockUpdate, ValueOrThreat, View_CameraShakeType, toInt, untranslated } from './all.ts'
+
+const fround = Math.fround
+
+const REALLY_FAR = 100000 * MAP_XY_FACTOR
 
 export class ScriptActionsInterface extends SubsystemInterface {
   override destroy(): void { return untranslated('ScriptActionsInterface::~ScriptActionsInterface') }
@@ -39,12 +43,1011 @@ export class ScriptActions extends ScriptActionsInterface {
   override init(): void { return untranslated('ScriptActions::init') }
   override reset(): void { return untranslated('ScriptActions::reset') }
   override update(): void { return untranslated('ScriptActions::update') }
-  override executeAction(pAction: ScriptAction | null): void { return untranslated('ScriptActions::executeAction') }
+  override executeAction(pAction: ScriptAction): void {
+    switch (pAction.getActionType()) {
+      default:
+        return
+      case ScriptAction_ScriptActionType.DEBUG_MESSAGE_BOX:
+        this.doDebugMessage(pAction.getParameter(0)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.DEBUG_STRING:
+        this.doDebugMessage(pAction.getParameter(0)!.getString(), false)
+        return
+      case ScriptAction_ScriptActionType.DAMAGE_MEMBERS_OF_TEAM:
+        this.doDamageTeamMembers(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.MOVE_TEAM_TO:
+        this.doMoveToWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MOVE_NAMED_UNIT_TO:
+        this.doNamedMoveToWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_STATE:
+        this.doSetTeamState(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_FOLLOW_WAYPOINTS:
+        this.doTeamFollowWaypoints(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_FOLLOW_WAYPOINTS_EXACT:
+        this.doTeamFollowWaypointsExact(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.NAMED_FOLLOW_WAYPOINTS_EXACT:
+        this.doNamedFollowWaypointsExact(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_FOLLOW_APPROACH_PATH:
+        this.doTeamFollowSkirmishApproachPath(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_MOVE_TO_APPROACH_PATH:
+        this.doTeamMoveToSkirmishApproachPath(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.CREATE_REINFORCEMENT_TEAM:
+        this.doCreateReinforcements(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_BUILD_BUILDING:
+        this.doBuildBuilding(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.AI_PLAYER_BUILD_SUPPLY_CENTER:
+        this.doBuildSupplyCenter(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.AI_PLAYER_BUILD_TYPE_NEAREST_TEAM:
+        this.doBuildObjectNearestTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.AI_PLAYER_BUILD_UPGRADE:
+        this.doBuildUpgrade(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_BUILD_BASE_DEFENSE_FRONT:
+        this.doBuildBaseDefense(false)
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_BUILD_BASE_DEFENSE_FLANK:
+        this.doBuildBaseDefense(true)
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_BUILD_STRUCTURE_FRONT:
+        this.doBuildBaseStructure(pAction.getParameter(0)!.getString(), false)
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_BUILD_STRUCTURE_FLANK:
+        this.doBuildBaseStructure(pAction.getParameter(0)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.RECRUIT_TEAM:
+        this.doRecruitTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.PLAY_SOUND_EFFECT:
+        this.doPlaySoundEffect(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MOVE_CAMERA_TO:
+        this.doMoveCameraTo(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal(), pAction.getParameter(4)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.SETUP_CAMERA:
+        this.doSetupCamera(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getString())
+        return
+      case ScriptAction_ScriptActionType.ZOOM_CAMERA:
+        this.doZoomCamera(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.PITCH_CAMERA:
+        this.doPitchCamera(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_FOLLOW_NAMED:
+        this.doCameraFollowNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1) !== null && pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_STOP_FOLLOW:
+        this.doStopCameraFollowUnit()
+        return
+      case ScriptAction_ScriptActionType.OVERSIZE_TERRAIN:
+        this.doOversizeTheTerrain(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_LOOK_TOWARD:
+        this.doModCameraLookToward(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_FINAL_LOOK_TOWARD:
+        this.doModCameraFinalLookToward(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MOVE_CAMERA_ALONG_WAYPOINT_PATH:
+        this.doMoveCameraAlongWaypointPath(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal(), pAction.getParameter(4)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.ROTATE_CAMERA:
+        this.doRotateCamera(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_LOOK_TOWARD_OBJECT:
+        this.doRotateCameraTowardObject(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal(), pAction.getParameter(4)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_LOOK_TOWARD_WAYPOINT:
+        this.doRotateCameraTowardWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal(), pAction.getParameter(4)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.RESET_CAMERA:
+        this.doResetCamera(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.MOVE_CAMERA_TO_SELECTION:
+        this.doModCameraMoveToSelection()
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_FREEZE_TIME:
+        G.TheTacticalView!.cameraModFreezeTime()
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_FREEZE_ANGLE:
+        G.TheTacticalView!.cameraModFreezeAngle()
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_SET_FINAL_ZOOM:
+        G.TheTacticalView!.cameraModFinalZoom(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_SET_FINAL_PITCH:
+        G.TheTacticalView!.cameraModFinalPitch(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_SET_FINAL_SPEED_MULTIPLIER:
+        G.TheTacticalView!.cameraModFinalTimeMultiplier(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOD_SET_ROLLING_AVERAGE:
+        G.TheTacticalView!.cameraModRollingAverage(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.SET_VISUAL_SPEED_MULTIPLIER:
+        G.TheTacticalView!.setTimeMultiplier(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.SUSPEND_BACKGROUND_SOUNDS:
+        G.TheAudio!.pauseAudio(AudioAffect.AudioAffect_Sound)
+        return
+      case ScriptAction_ScriptActionType.RESUME_BACKGROUND_SOUNDS:
+        G.TheAudio!.resumeAudio(AudioAffect.AudioAffect_Sound)
+        return
+      case ScriptAction_ScriptActionType.PLAY_SOUND_EFFECT_AT:
+        this.doPlaySoundEffectAt(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SET_INFANTRY_LIGHTING_OVERRIDE:
+        this.doSetInfantryLightingOverride(pAction.getParameter(0)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.RESET_INFANTRY_LIGHTING_OVERRIDE:
+        this.doSetInfantryLightingOverride(-1)
+        return
+      case ScriptAction_ScriptActionType.QUICKVICTORY:
+        this.doQuickVictory()
+        return
+      case ScriptAction_ScriptActionType.VICTORY:
+        this.doVictory()
+        return
+      case ScriptAction_ScriptActionType.DEFEAT:
+        this.doDefeat()
+        return
+      case ScriptAction_ScriptActionType.LOCALDEFEAT:
+        this.doLocalDefeat()
+        return
+      case ScriptAction_ScriptActionType.CREATE_OBJECT: {
+        const pos = new Coord3D()
+        pAction.getParameter(2)!.getCoord3D(pos)
+        this.doCreateObject(this.m_unnamedUnit, pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pos, pAction.getParameter(3)!.getReal())
+        return
+      }
+      case ScriptAction_ScriptActionType.TEAM_ATTACK_TEAM:
+        this.doAttack(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_ATTACK_NAMED:
+        this.doNamedAttack(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.CREATE_NAMED_ON_TEAM_AT_WAYPOINT:
+        this.createUnitOnTeamAt(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString(), pAction.getParameter(3)!.getString())
+        return
+      case ScriptAction_ScriptActionType.CREATE_UNNAMED_ON_TEAM_AT_WAYPOINT:
+        this.createUnitOnTeamAt('', pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_APPLY_ATTACK_PRIORITY_SET:
+        this.updateNamedAttackPrioritySet(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_APPLY_ATTACK_PRIORITY_SET:
+        this.updateTeamAttackPrioritySet(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SET_BASE_CONSTRUCTION_SPEED:
+        this.updateBaseConstructionSpeed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_ATTITUDE:
+        this.updateNamedSetAttitude(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_ATTITUDE:
+        this.updateTeamSetAttitude(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_REPULSOR:
+        this.doNamedSetRepulsor(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_REPULSOR:
+        this.doTeamSetRepulsor(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.NAMED_ATTACK_AREA:
+        this.doNamedAttackArea(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_ATTACK_TEAM:
+        this.doNamedAttackTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ATTACK_AREA:
+        this.doTeamAttackArea(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ATTACK_NAMED:
+        this.doTeamAttackNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_LOAD_TRANSPORTS:
+        this.doLoadAllTransports(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_ENTER_NAMED:
+        this.doNamedEnterNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ENTER_NAMED:
+        this.doTeamEnterNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_EXIT_ALL:
+        this.doNamedExitAll(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_EXIT_ALL:
+        this.doTeamExitAll(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_EVAC_LEFT_OR_RIGHT:
+        this.doNamedSetGarrisonEvacDisposition(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.NAMED_FOLLOW_WAYPOINTS:
+        this.doNamedFollowWaypoints(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_GUARD:
+        this.doNamedGuard(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_GUARD:
+        this.doTeamGuard(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_GUARD_POSITION:
+        this.doTeamGuardPosition(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_GUARD_OBJECT:
+        this.doTeamGuardObject(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_GUARD_AREA:
+        this.doTeamGuardArea(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_HUNT:
+        this.doNamedHunt(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_HUNT:
+        this.doTeamHunt(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_HUNT_WITH_COMMAND_BUTTON:
+        this.doTeamHuntWithCommandButton(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_HUNT:
+        this.doPlayerHunt(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_SELL_EVERYTHING:
+        this.doPlayerSellEverything(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_DISABLE_BASE_CONSTRUCTION:
+        this.doPlayerDisableBaseConstruction(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_DISABLE_FACTORIES:
+        this.doPlayerDisableFactories(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_DISABLE_UNIT_CONSTRUCTION:
+        this.doPlayerDisableUnitConstruction(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_ENABLE_BASE_CONSTRUCTION:
+        this.doPlayerEnableBaseConstruction(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_ENABLE_FACTORIES:
+        this.doPlayerEnableFactories(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_REPAIR_NAMED_STRUCTURE:
+        this.doPlayerRepairStructure(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_ENABLE_UNIT_CONSTRUCTION:
+        this.doPlayerEnableUnitConstruction(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOVE_HOME:
+        this.doCameraMoveHome()
+        return
+      case ScriptAction_ScriptActionType.BUILD_TEAM:
+        this.doBuildTeam(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_DAMAGE:
+        this.doNamedDamage(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.NAMED_DELETE:
+        this.doNamedDelete(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_DELETE:
+        this.doTeamDelete(pAction.getParameter(0)!.getString(), false)
+        return
+      case ScriptAction_ScriptActionType.TEAM_DELETE_LIVING:
+        this.doTeamDelete(pAction.getParameter(0)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.TEAM_WANDER:
+        this.doTeamWander(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_WANDER_IN_PLACE:
+        this.doTeamWanderInPlace(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_INCREASE_PRIORITY:
+        this.doTeamIncreasePriority(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_DECREASE_PRIORITY:
+        this.doTeamDecreasePriority(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_PANIC:
+        this.doTeamPanic(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_KILL:
+        this.doNamedKill(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_KILL:
+        this.doTeamKill(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_KILL:
+        this.doPlayerKill(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.DISPLAY_TEXT:
+        this.doDisplayText(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.DISPLAY_CINEMATIC_TEXT:
+        this.doDisplayCinematicText(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.DEBUG_CRASH_BOX:
+        return
+      case ScriptAction_ScriptActionType.INGAME_POPUP_MESSAGE:
+        this.doInGamePopupMessage(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt(), pAction.getParameter(2)!.getInt(), pAction.getParameter(3)!.getInt(), pAction.getParameter(4)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.CAMEO_FLASH:
+        this.doCameoFlash(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.NAMED_FLASH:
+        this.doNamedFlash(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt(), null)
+        return
+      case ScriptAction_ScriptActionType.TEAM_FLASH:
+        this.doTeamFlash(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt(), null)
+        return
+      case ScriptAction_ScriptActionType.NAMED_FLASH_WHITE: {
+        const c = new RGBColor()
+        c.red = c.green = c.blue = 1
+        this.doNamedFlash(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt(), c)
+        return
+      }
+      case ScriptAction_ScriptActionType.NAMED_CUSTOM_COLOR:
+        this.doNamedCustomColor(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_FLASH_WHITE: {
+        const c = new RGBColor()
+        c.red = c.green = c.blue = 1
+        this.doTeamFlash(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt(), c)
+        return
+      }
+      case ScriptAction_ScriptActionType.MOVIE_PLAY_FULLSCREEN:
+        this.doMoviePlayFullScreen(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MOVIE_PLAY_RADAR:
+        this.doMoviePlayRadar(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SOUND_PLAY_NAMED:
+        this.doSoundPlayFromNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SPEECH_PLAY:
+        this.doSpeechPlay(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.PLAYER_TRANSFER_OWNERSHIP_PLAYER:
+        this.doPlayerTransferAssetsToPlayer(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_TRANSFER_OWNERSHIP_PLAYER:
+        this.doNamedTransferAssetsToPlayer(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_EXCLUDE_FROM_SCORE_SCREEN:
+        this.excludePlayerFromScoreScreen(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.ENABLE_SCORING:
+        this.enableScoring(true)
+        return
+      case ScriptAction_ScriptActionType.DISABLE_SCORING:
+        this.enableScoring(false)
+        return
+      case ScriptAction_ScriptActionType.PLAYER_RELATES_PLAYER:
+        this.updatePlayerRelationTowardPlayer(pAction.getParameter(0)!.getString(), pAction.getParameter(2)!.getInt(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.RADAR_CREATE_EVENT: {
+        const pos = new Coord3D()
+        pAction.getParameter(0)!.getCoord3D(pos)
+        this.doRadarCreateEvent(pos, pAction.getParameter(1)!.getInt())
+        return
+      }
+      case ScriptAction_ScriptActionType.OBJECT_CREATE_RADAR_EVENT:
+        this.doObjectRadarCreateEvent(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_CREATE_RADAR_EVENT:
+        this.doTeamRadarCreateEvent(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.RADAR_DISABLE:
+        this.doRadarDisable()
+        return
+      case ScriptAction_ScriptActionType.RADAR_ENABLE:
+        this.doRadarEnable()
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_STEALTH_ENABLED:
+        this.doNamedEnableStealth(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_STEALTH_ENABLED:
+        this.doTeamEnableStealth(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_UNMANNED_STATUS:
+        this.doNamedSetUnmanned(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_UNMANNED_STATUS:
+        this.doTeamSetUnmanned(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_BOOBYTRAPPED:
+        this.doNamedSetBoobytrapped(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_BOOBYTRAPPED:
+        this.doTeamSetBoobytrapped(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MAP_REVEAL_AT_WAYPOINT:
+        this.doRevealMapAtWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MAP_SHROUD_AT_WAYPOINT:
+        this.doShroudMapAtWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MAP_REVEAL_ALL:
+        this.doRevealMapEntire(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MAP_REVEAL_ALL_PERM:
+        this.doRevealMapEntirePermanently(true, pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MAP_REVEAL_ALL_UNDO_PERM:
+        this.doRevealMapEntirePermanently(false, pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MAP_SHROUD_ALL:
+        this.doShroudMapEntire(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_AVAILABLE_FOR_RECRUITMENT:
+        this.doTeamAvailableForRecruitment(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_COLLECT_NEARBY_FOR_TEAM:
+        this.doCollectNearbyForTeam(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_MERGE_INTO_TEAM:
+        this.doMergeTeamIntoTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.IDLE_ALL_UNITS:
+        this.doIdleAllPlayerUnits('')
+        return
+      case ScriptAction_ScriptActionType.RESUME_SUPPLY_TRUCKING:
+        this.doResumeSupplyTruckingForIdleUnits('')
+        return
+      case ScriptAction_ScriptActionType.DISABLE_INPUT:
+        this.doDisableInput()
+        return
+      case ScriptAction_ScriptActionType.ENABLE_INPUT:
+        this.doEnableInput()
+        return
+      case ScriptAction_ScriptActionType.DISABLE_BORDER_SHROUD:
+        this.doSetBorderShroud(false)
+        return
+      case ScriptAction_ScriptActionType.ENABLE_BORDER_SHROUD:
+        this.doSetBorderShroud(true)
+        return
+      case ScriptAction_ScriptActionType.SOUND_AMBIENT_PAUSE:
+        this.doAmbientSoundsPause(true)
+        return
+      case ScriptAction_ScriptActionType.SOUND_AMBIENT_RESUME:
+        this.doAmbientSoundsPause(false)
+        return
+      case ScriptAction_ScriptActionType.MUSIC_SET_TRACK:
+        this.doMusicTrackChange(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0, pAction.getParameter(2)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_GARRISON_SPECIFIC_BUILDING:
+        this.doTeamGarrisonSpecificBuilding(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.EXIT_SPECIFIC_BUILDING:
+        this.doExitSpecificBuilding(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_GARRISON_NEAREST_BUILDING:
+        this.doTeamGarrisonNearestBuilding(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_EXIT_ALL_BUILDINGS:
+        this.doTeamExitAllBuildings(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_GARRISON_SPECIFIC_BUILDING:
+        this.doUnitGarrisonSpecificBuilding(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_GARRISON_NEAREST_BUILDING:
+        this.doUnitGarrisonNearestBuilding(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_EXIT_BUILDING:
+        this.doUnitExitBuilding(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_GARRISON_ALL_BUILDINGS:
+        this.doPlayerGarrisonAllBuildings(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_EXIT_ALL_BUILDINGS:
+        this.doPlayerExitAllBuildings(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_LETTERBOX_BEGIN:
+        this.doLetterBoxMode(true)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_LETTERBOX_END:
+        this.doLetterBoxMode(false)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_BW_MODE_BEGIN:
+        this.doBlackWhiteMode(true, pAction.getParameter(0) ? pAction.getParameter(0)!.getInt() : 0)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_BW_MODE_END:
+        this.doBlackWhiteMode(false, pAction.getParameter(0) ? pAction.getParameter(0)!.getInt() : 0)
+        return
+      case ScriptAction_ScriptActionType.DRAW_SKYBOX_BEGIN:
+        this.doSkyBox(true)
+        return
+      case ScriptAction_ScriptActionType.DRAW_SKYBOX_END:
+        this.doSkyBox(false)
+        return
+      case ScriptAction_ScriptActionType.SHOW_WEATHER:
+        this.doWeather(pAction.getParameter(0)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOTION_BLUR:
+        this.doCameraMotionBlur(pAction.getParameter(0)!.getInt() !== 0, pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOTION_BLUR_JUMP:
+        this.doCameraMotionBlurJump(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOTION_BLUR_FOLLOW:
+        G.TheTacticalView!.setViewFilterMode((FilterModes.FM_VIEW_MB_PAN_ALPHA + pAction.getParameter(0)!.getInt()) as FilterModes)
+        G.TheTacticalView!.setViewFilter(FilterTypes.FT_VIEW_MOTION_BLUR_FILTER)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_MOTION_BLUR_END_FOLLOW:
+        G.TheTacticalView!.setViewFilterMode(FilterModes.FM_VIEW_MB_END_PAN_ALPHA)
+        G.TheTacticalView!.setViewFilter(FilterTypes.FT_VIEW_MOTION_BLUR_FILTER)
+        return
+      case ScriptAction_ScriptActionType.FREEZE_TIME:
+        this.doFreezeTime()
+        return
+      case ScriptAction_ScriptActionType.UNFREEZE_TIME:
+        this.doUnfreezeTime()
+        return
+      case ScriptAction_ScriptActionType.SHOW_MILITARY_CAPTION:
+        this.doMilitaryCaption(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_SET_AUDIBLE_DISTANCE:
+        this.doCameraSetAudibleDistance(pAction.getParameter(0)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.SET_STOPPING_DISTANCE:
+        this.doSetStoppingDistance(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.SET_FPS_LIMIT:
+        if (!pAction.getParameter(0)!.getInt()) {
+          G.TheGameEngine!.setFramesPerSecondLimit(G.TheWritableGlobalData!.m_framesPerSecondLimit)
+        } else {
+          G.TheGameEngine!.setFramesPerSecondLimit(pAction.getParameter(0)!.getInt())
+        }
+        // Setting the fps limit doesn't do much good if we don't use it.  jba.
+        G.TheWritableGlobalData!.m_useFpsLimit = true
+        return
+      case ScriptAction_ScriptActionType.DISABLE_SPECIAL_POWER_DISPLAY:
+        this.doDisableSpecialPowerDisplay()
+        return
+      case ScriptAction_ScriptActionType.ENABLE_SPECIAL_POWER_DISPLAY:
+        this.doEnableSpecialPowerDisplay()
+        return
+      case ScriptAction_ScriptActionType.NAMED_HIDE_SPECIAL_POWER_DISPLAY:
+        this.doNamedHideSpecialPowerDisplay(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SHOW_SPECIAL_POWER_DISPLAY:
+        this.doNamedShowSpecialPowerDisplay(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_STOPPING_DISTANCE:
+        this.doNamedSetStoppingDistance(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_HELD:
+        this.doNamedSetHeld(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.MUSIC_SET_VOLUME:
+        this.doAudioSetVolume(AudioAffect.AudioAffect_Music, pAction.getParameter(0)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.SOUND_SET_VOLUME:
+        this.doAudioSetVolume((AudioAffect.AudioAffect_Sound | AudioAffect.AudioAffect_Sound3D) as AudioAffect, pAction.getParameter(0)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.SPEECH_SET_VOLUME:
+        this.doAudioSetVolume(AudioAffect.AudioAffect_Speech, pAction.getParameter(0)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.TEAM_TRANSFER_TO_PLAYER:
+        this.doTransferTeamToPlayer(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_SET_MONEY:
+        this.doSetMoney(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_GIVE_MONEY:
+        this.doGiveMoney(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.DISPLAY_COUNTDOWN_TIMER:
+        this.doDisplayCountdownTimer(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.HIDE_COUNTDOWN_TIMER:
+        this.doHideCountdownTimer(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.DISPLAY_COUNTER:
+        this.doDisplayCounter(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.HIDE_COUNTER:
+        this.doHideCounter(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.DISABLE_COUNTDOWN_TIMER_DISPLAY:
+        this.doDisableCountdownTimerDisplay()
+        return
+      case ScriptAction_ScriptActionType.ENABLE_COUNTDOWN_TIMER_DISPLAY:
+        this.doEnableCountdownTimerDisplay()
+        return
+      case ScriptAction_ScriptActionType.NAMED_STOP_SPECIAL_POWER_COUNTDOWN:
+        this.doNamedStopSpecialPowerCountdown(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.NAMED_START_SPECIAL_POWER_COUNTDOWN:
+        this.doNamedStopSpecialPowerCountdown(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), false)
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_SPECIAL_POWER_COUNTDOWN:
+        this.doNamedSetSpecialPowerCountdown(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.NAMED_ADD_SPECIAL_POWER_COUNTDOWN:
+        this.doNamedAddSpecialPowerCountdown(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.NAMED_FIRE_SPECIAL_POWER_AT_WAYPOINT:
+        this.doNamedFireSpecialPowerAtWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_FIRE_SPECIAL_POWER_AT_MOST_COST:
+        this.doSkirmishFireSpecialPowerAtMostCost(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_FIRE_SPECIAL_POWER_AT_NAMED:
+        this.doNamedFireSpecialPowerAtNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.REFRESH_RADAR:
+        this.doRadarRefresh()
+        return
+      case ScriptAction_ScriptActionType.NAMED_STOP:
+        this.doNamedStop(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_STOP:
+        this.doTeamStop(pAction.getParameter(0)!.getString(), false)
+        return
+      case ScriptAction_ScriptActionType.TEAM_STOP_AND_DISBAND:
+        this.doTeamStop(pAction.getParameter(0)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_TETHER_NAMED:
+        this.doCameraTetherNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0, pAction.getParameter(2)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_STOP_TETHER_NAMED:
+        this.doCameraStopTetherNamed()
+        return
+      case ScriptAction_ScriptActionType.CAMERA_SET_DEFAULT:
+        this.doCameraSetDefault(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_OVERRIDE_RELATION_TO_TEAM:
+        this.doTeamSetOverrideRelationToTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_REMOVE_OVERRIDE_RELATION_TO_TEAM:
+        this.doTeamRemoveOverrideRelationToTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_REMOVE_ALL_OVERRIDE_RELATIONS:
+        this.doTeamRemoveAllOverrideRelations(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_OVERRIDE_RELATION_TO_PLAYER:
+        this.doTeamSetOverrideRelationToPlayer(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_REMOVE_OVERRIDE_RELATION_TO_PLAYER:
+        this.doTeamRemoveOverrideRelationToPlayer(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_SET_OVERRIDE_RELATION_TO_TEAM:
+        this.doPlayerSetOverrideRelationToTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_REMOVE_OVERRIDE_RELATION_TO_TEAM:
+        this.doPlayerRemoveOverrideRelationToTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_FIRE_WEAPON_FOLLOWING_WAYPOINT_PATH:
+        this.doNamedFireWeaponFollowingWaypointPath(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_USE_COMMANDBUTTON_ABILITY:
+        this.doNamedUseCommandButtonAbility(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_USE_COMMANDBUTTON_ABILITY_ON_NAMED:
+        this.doNamedUseCommandButtonAbilityOnNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_USE_COMMANDBUTTON_ABILITY_AT_WAYPOINT:
+        this.doNamedUseCommandButtonAbilityAtWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_USE_COMMANDBUTTON_ABILITY_USING_WAYPOINT_PATH:
+        this.doNamedUseCommandButtonAbilityUsingWaypointPath(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_USE_COMMANDBUTTON_ABILITY:
+        this.doTeamUseCommandButtonAbility(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_USE_COMMANDBUTTON_ABILITY_ON_NAMED:
+        this.doTeamUseCommandButtonAbilityOnNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_USE_COMMANDBUTTON_ABILITY_AT_WAYPOINT:
+        this.doTeamUseCommandButtonAbilityAtWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.UNIT_EXECUTE_SEQUENTIAL_SCRIPT:
+        this.doUnitStartSequentialScript(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), 0)
+        return
+      case ScriptAction_ScriptActionType.UNIT_EXECUTE_SEQUENTIAL_SCRIPT_LOOPING:
+        this.doUnitStartSequentialScript(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), (pAction.getParameter(2)!.getInt() - 1) | 0)
+        return
+      case ScriptAction_ScriptActionType.UNIT_STOP_SEQUENTIAL_SCRIPT:
+        this.doUnitStopSequentialScript(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_EXECUTE_SEQUENTIAL_SCRIPT:
+        this.doTeamStartSequentialScript(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_EXECUTE_SEQUENTIAL_SCRIPT_LOOPING:
+        this.doTeamStartSequentialScript(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), (pAction.getParameter(2)!.getInt() - 1) | 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_STOP_SEQUENTIAL_SCRIPT:
+        this.doTeamStopSequentialScript(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.UNIT_GUARD_FOR_FRAMECOUNT:
+        this.doUnitGuardForFramecount(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.UNIT_IDLE_FOR_FRAMECOUNT:
+        this.doUnitIdleForFramecount(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_GUARD_FOR_FRAMECOUNT:
+        // idles and does not guard, as in the original
+        this.doTeamIdleForFramecount(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_IDLE_FOR_FRAMECOUNT:
+        this.doTeamIdleForFramecount(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.WATER_CHANGE_HEIGHT:
+        this.doWaterChangeHeight(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.WATER_CHANGE_HEIGHT_OVER_TIME:
+        this.doWaterChangeHeightOverTime(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.MAP_SWITCH_BORDER:
+        this.doBorderSwitch(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.OBJECT_FORCE_SELECT:
+        this.doForceObjectSelection(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt() !== 0, pAction.getParameter(3)!.getString())
+        return
+      case ScriptAction_ScriptActionType.UNIT_DESTROY_ALL_CONTAINED:
+        this.doDestroyAllContained(pAction.getParameter(0)!.getString(), 0)
+        return
+      case ScriptAction_ScriptActionType.RADAR_FORCE_ENABLE:
+        this.doRadarForceEnable()
+        return
+      case ScriptAction_ScriptActionType.RADAR_REVERT_TO_NORMAL:
+        this.doRadarRevertNormal()
+        return
+      case ScriptAction_ScriptActionType.SCREEN_SHAKE:
+        this.doScreenShake(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TECHTREE_MODIFY_BUILDABILITY_OBJECT:
+        this.doModifyBuildableStatus(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.SET_CAVE_INDEX:
+        this.doSetCaveIndex(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.WAREHOUSE_SET_VALUE:
+        this.doSetWarehouseValue(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.SOUND_DISABLE_TYPE:
+        this.doSoundEnableType(pAction.getParameter(0)!.getString(), false)
+        return
+      case ScriptAction_ScriptActionType.SOUND_ENABLE_TYPE:
+        this.doSoundEnableType(pAction.getParameter(0)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.SOUND_ENABLE_ALL:
+        this.doSoundEnableType('', true)
+        return
+      case ScriptAction_ScriptActionType.SOUND_REMOVE_ALL_DISABLED:
+        this.doSoundRemoveAllDisabled()
+        return
+      case ScriptAction_ScriptActionType.SOUND_REMOVE_TYPE:
+        this.doSoundRemoveType(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.AUDIO_OVERRIDE_VOLUME_TYPE:
+        this.doSoundOverrideVolume(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.AUDIO_RESTORE_VOLUME_TYPE:
+        this.doSoundOverrideVolume(pAction.getParameter(0)!.getString(), -100)
+        return
+      case ScriptAction_ScriptActionType.AUDIO_RESTORE_VOLUME_ALL_TYPE:
+        this.doSoundOverrideVolume('', -100)
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_TOPPLE_DIRECTION: {
+        const dir = new Coord3D()
+        pAction.getParameter(1)!.getCoord3D(dir)
+        this.doSetToppleDirection(pAction.getParameter(0)!.getString(), dir)
+        return
+      }
+      case ScriptAction_ScriptActionType.UNIT_MOVE_TOWARDS_NEAREST_OBJECT_TYPE:
+        this.doMoveUnitTowardsNearest(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_MOVE_TOWARDS_NEAREST_OBJECT_TYPE:
+        this.doMoveTeamTowardsNearest(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_RECEIVE_UPGRADE:
+        this.doUnitReceiveUpgrade(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_ATTACK_NEAREST_GROUP_WITH_VALUE:
+        this.doSkirmishAttackNearestGroupWithValue(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_PERFORM_COMMANDBUTTON_ON_MOST_VALUABLE_OBJECT:
+        this.doSkirmishCommandButtonOnMostValuable(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_WAIT_FOR_COMMANDBUTTON_AVAILABLE_ALL:
+        return
+      case ScriptAction_ScriptActionType.SKIRMISH_WAIT_FOR_COMMANDBUTTON_AVAILABLE_PARTIAL:
+        return
+      case ScriptAction_ScriptActionType.TEAM_WAIT_FOR_NOT_CONTAINED_ALL:
+        return
+      case ScriptAction_ScriptActionType.TEAM_WAIT_FOR_NOT_CONTAINED_PARTIAL:
+        return
+      case ScriptAction_ScriptActionType.TEAM_SPIN_FOR_FRAMECOUNT:
+        this.doTeamSpinForFramecount(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED:
+        this.doTeamUseCommandButtonOnNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_ENEMY_UNIT:
+        this.doTeamUseCommandButtonOnNearestEnemy(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_GARRISONED_BUILDING:
+        this.doTeamUseCommandButtonOnNearestGarrisonedBuilding(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_KINDOF:
+        this.doTeamUseCommandButtonOnNearestKindof(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_ENEMY_BUILDING:
+        this.doTeamUseCommandButtonOnNearestBuilding(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_ENEMY_BUILDING_CLASS:
+        this.doTeamUseCommandButtonOnNearestBuildingClass(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_OBJECTTYPE:
+        this.doTeamUseCommandButtonOnNearestObjectType(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_PARTIAL_USE_COMMANDBUTTON:
+        this.doTeamPartialUseCommandButton(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_CAPTURE_NEAREST_UNOWNED_FACTION_UNIT:
+        this.doTeamCaptureNearestUnownedFactionUnit(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_CREATE_TEAM_FROM_CAPTURED_UNITS:
+        this.doCreateTeamFromCapturedUnits(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_ADD_SKILLPOINTS:
+        this.doPlayerAddSkillPoints(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_ADD_RANKLEVEL:
+        this.doPlayerAddRankLevels(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_SET_RANKLEVEL:
+        this.doPlayerSetRankLevel(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_SET_RANKLEVELLIMIT:
+        this.doMapSetRankLevelLimit(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_GRANT_SCIENCE:
+        this.doPlayerGrantScience(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_PURCHASE_SCIENCE:
+        this.doPlayerPurchaseScience(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_SCIENCE_AVAILABILITY:
+        this.doPlayerSetScienceAvailability(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_SET_EMOTICON:
+        this.doTeamEmoticon(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.NAMED_SET_EMOTICON:
+        this.doNamedEmoticon(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.OBJECTLIST_ADDOBJECTTYPE:
+        this.doObjectTypeListMaintenance(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.OBJECTLIST_REMOVEOBJECTTYPE:
+        this.doObjectTypeListMaintenance(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), false)
+        return
+      case ScriptAction_ScriptActionType.MAP_REVEAL_PERMANENTLY_AT_WAYPOINT:
+        this.doRevealMapAtWaypointPermanent(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getString(), pAction.getParameter(3)!.getString())
+        return
+      case ScriptAction_ScriptActionType.MAP_UNDO_REVEAL_PERMANENTLY_AT_WAYPOINT:
+        this.doUndoRevealMapAtWaypointPermanent(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.EVA_SET_ENABLED_DISABLED:
+        this.doEvaEnabledDisabled(pAction.getParameter(0)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.OPTIONS_SET_OCCLUSION_MODE:
+        this.doSetOcclusionMode(pAction.getParameter(0)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.OPTIONS_SET_DRAWICON_UI_MODE:
+        this.doSetDrawIconUIMode(pAction.getParameter(0)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.CAMERA_ENABLE_SLAVE_MODE:
+        this.doC3CameraEnableSlaveMode(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.CAMERA_DISABLE_SLAVE_MODE:
+        this.doC3CameraDisableSlaveMode()
+        return
+      case ScriptAction_ScriptActionType.CAMERA_ADD_SHAKER_AT:
+        this.doC3CameraShake(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal(), pAction.getParameter(2)!.getReal(), pAction.getParameter(3)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.OPTIONS_SET_PARTICLE_CAP_MODE:
+        this.doSetDynamicLODMode(pAction.getParameter(0)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.SCRIPTING_OVERRIDE_HULK_LIFETIME:
+        this.doOverrideHulkLifetime(pAction.getParameter(0)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.NAMED_FACE_NAMED:
+        this.doNamedFaceNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.NAMED_FACE_WAYPOINT:
+        this.doNamedFaceWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_FACE_NAMED:
+        this.doTeamFaceNamed(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.TEAM_FACE_WAYPOINT:
+        this.doTeamFaceWaypoint(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.UNIT_AFFECT_OBJECT_PANEL_FLAGS:
+        this.doAffectObjectPanelFlagsUnit(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_AFFECT_OBJECT_PANEL_FLAGS:
+        this.doAffectObjectPanelFlagsTeam(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.PLAYER_SELECT_SKILLSET:
+        this.doAffectPlayerSkillset(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.COMMANDBAR_REMOVE_BUTTON_OBJECTTYPE:
+        this.doRemoveCommandBarButton(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
+        return
+      case ScriptAction_ScriptActionType.COMMANDBAR_ADD_BUTTON_OBJECTTYPE_SLOT:
+        this.doAddCommandBarButton(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.UNIT_SPAWN_NAMED_LOCATION_ORIENTATION: {
+        const pos = new Coord3D()
+        pAction.getParameter(3)!.getCoord3D(pos)
+        this.doCreateObject(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString(), pAction.getParameter(2)!.getString(), pos, pAction.getParameter(4)!.getReal())
+        return
+      }
+      case ScriptAction_ScriptActionType.PLAYER_AFFECT_RECEIVING_EXPERIENCE:
+        this.doAffectSkillPointsModifier(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.TEAM_GUARD_SUPPLY_CENTER:
+        this.doGuardSupplyCenter(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.OBJECT_ALLOW_BONUSES:
+        this.doEnableOrDisableObjectDifficultyBonuses(pAction.getParameter(0)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.TEAM_GUARD_IN_TUNNEL_NETWORK:
+        this.doTeamGuardInTunnelNetwork(pAction.getParameter(0)!.getString())
+        return
+      case ScriptAction_ScriptActionType.RESIZE_VIEW_GUARDBAND:
+        this.doResizeViewGuardband(pAction.getParameter(0)!.getReal(), pAction.getParameter(1)!.getReal())
+        return
+      case ScriptAction_ScriptActionType.DELETE_ALL_UNMANNED:
+        this.deleteAllUnmanned()
+        return
+      case ScriptAction_ScriptActionType.CHOOSE_VICTIM_ALWAYS_USES_NORMAL:
+        this.doChooseVictimAlwaysUsesNormal(pAction.getParameter(0)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.SET_TRAIN_HELD:
+        this.doNamedSetTrainHeld(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getInt() !== 0)
+        return
+      case ScriptAction_ScriptActionType.ENABLE_OBJECT_SOUND:
+        this.doEnableObjectSound(pAction.getParameter(0)!.getString(), true)
+        return
+      case ScriptAction_ScriptActionType.DISABLE_OBJECT_SOUND:
+        this.doEnableObjectSound(pAction.getParameter(0)!.getString(), false)
+        return
+    }
+  }
   override closeWindows(suppressNewWindows: boolean): void { return untranslated('ScriptActions::closeWindows') }
-  override doEnableOrDisableObjectDifficultyBonuses(enableBonuses: boolean): void { return untranslated('ScriptActions::doEnableOrDisableObjectDifficultyBonuses') }
+  override doEnableOrDisableObjectDifficultyBonuses(enableBonuses: boolean): void {
+    // Loops over every object in the game, applying bonuses or not.
+    let obj = G.TheGameLogic!.getFirstObject()
+    while (obj) {
+      obj.setReceivingDifficultyBonus(enableBonuses)
+      obj = obj.getNextObject()
+    }
+
+    // notify the script engine of our decision
+    G.TheScriptEngine!.setObjectsShouldReceiveDifficultyBonus(enableBonuses)
+  }
   static clearWindow(): void { return untranslated('ScriptActions::clearWindow') }
   changeObjectPanelFlagForSingleObject(obj: Object | null, flagToChange: string, newVal: boolean): void { return untranslated('ScriptActions::changeObjectPanelFlagForSingleObject') }
-  doChooseVictimAlwaysUsesNormal(enable: boolean): void { return untranslated('ScriptActions::doChooseVictimAlwaysUsesNormal') }
+  doChooseVictimAlwaysUsesNormal(enable: boolean): void {
+    G.TheScriptEngine!.setChooseVictimAlwaysUsesNormal(enable)
+  }
   doDebugMessage(msg: string, pause: boolean): void { return untranslated('ScriptActions::doDebugMessage') }
   doPlaySoundEffect(sound: string): void { return untranslated('ScriptActions::doPlaySoundEffect') }
   doMoveCameraTo(waypoint: string, sec: number, cameraStutterSec: number, easeIn: number, easeOut: number): void { return untranslated('ScriptActions::doMoveCameraTo') }
@@ -253,69 +1256,845 @@ export class ScriptActions extends ScriptActionsInterface {
   doForceObjectSelection(teamName: string, objectType: string, centerInView: boolean, audioToPlay: string): void { return untranslated('ScriptActions::doForceObjectSelection') }
   doDestroyAllContained(unitName: string, damageType: number): void { return untranslated('ScriptActions::doDestroyAllContained') }
   doRadarForceEnable(): void { return untranslated('ScriptActions::doRadarForceEnable') }
-  doRadarRevertNormal(): void { return untranslated('ScriptActions::doRadarRevertNormal') }
-  doScreenShake(intensity: number): void { return untranslated('ScriptActions::doScreenShake') }
-  doModifyBuildableStatus(objectType: string, buildableStatus: number): void { return untranslated('ScriptActions::doModifyBuildableStatus') }
-  doSetWarehouseValue(warehouseName: string, cashValue: number): void { return untranslated('ScriptActions::doSetWarehouseValue') }
-  doSetCaveIndex(caveName: string, caveIndex: number): void { return untranslated('ScriptActions::doSetCaveIndex') }
+  doRadarRevertNormal(): void {
+    G.TheRadar!.forceOn(false)
+  }
+  doScreenShake(intensity: number): void {
+    const pos = new Coord3D()
+    G.TheTacticalView!.getPosition(pos)
+    G.TheTacticalView!.shake(pos, intensity as View_CameraShakeType)
+  }
+  doModifyBuildableStatus(objectType: string, buildableStatus: number): void {
+    const templ = G.TheThingFactory!.findTemplate(objectType)
+    if (!templ) return
+    G.TheGameLogic!.setBuildableStatusOverride(templ, buildableStatus as BuildableStatus)
+  }
+  doSetWarehouseValue(warehouseName: string, cashValue: number): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(warehouseName)
+    if (!obj) return
+
+    const warehouseModule = obj.findUpdateModule(key_SupplyWarehouseDockUpdate.key()) as SupplyWarehouseDockUpdate | null
+    if (warehouseModule === null) return
+
+    warehouseModule.setCashValue(cashValue)
+  }
+  doSetCaveIndex(caveName: string, caveIndex: number): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(caveName)
+    if (!obj) return
+
+    const caveModule = findCave(obj)
+    if (caveModule === null) return
+
+    caveModule.tryToSetCaveIndex(caveIndex)
+  }
   doObjectRadarCreateEvent(unitName: string, eventType: number): void { return untranslated('ScriptActions::doObjectRadarCreateEvent') }
   doTeamRadarCreateEvent(teamName: string, eventType: number): void { return untranslated('ScriptActions::doTeamRadarCreateEvent') }
-  doSoundEnableType(soundEventName: string, enable: boolean): void { return untranslated('ScriptActions::doSoundEnableType') }
-  doSoundRemoveType(soundEventName: string): void { return untranslated('ScriptActions::doSoundRemoveType') }
-  doSoundRemoveAllDisabled(): void { return untranslated('ScriptActions::doSoundRemoveAllDisabled') }
-  doSoundOverrideVolume(soundEventName: string, newVolume: number): void { return untranslated('ScriptActions::doSoundOverrideVolume') }
+  doSoundEnableType(soundEventName: string, enable: boolean): void {
+    G.TheAudio!.setAudioEventEnabled(soundEventName, enable)
+  }
+  doSoundRemoveType(soundEventName: string): void {
+    G.TheAudio!.removeAudioEvent_AsciiString(soundEventName)
+  }
+  doSoundRemoveAllDisabled(): void {
+    G.TheAudio!.removeDisabledEvents()
+  }
+  doSoundOverrideVolume(soundEventName: string, newVolume: number): void {
+    G.TheAudio!.setAudioEventVolumeOverride(soundEventName, fround(newVolume / 100))
+  }
   doInGamePopupMessage(message: string, x: number, y: number, width: number, pause: boolean): void { return untranslated('ScriptActions::doInGamePopupMessage') }
-  doSetToppleDirection(unitName: string, direction: Coord3D | null): void { return untranslated('ScriptActions::doSetToppleDirection') }
-  doMoveUnitTowardsNearest(unitName: string, objectType: string, triggerName: string): void { return untranslated('ScriptActions::doMoveUnitTowardsNearest') }
-  doMoveTeamTowardsNearest(teamName: string, objectType: string, triggerName: string): void { return untranslated('ScriptActions::doMoveTeamTowardsNearest') }
-  doUnitReceiveUpgrade(unitName: string, upgradeName: string): void { return untranslated('ScriptActions::doUnitReceiveUpgrade') }
-  doSkirmishAttackNearestGroupWithValue(teamName: string, comparison: number, value: number): void { return untranslated('ScriptActions::doSkirmishAttackNearestGroupWithValue') }
-  doSkirmishCommandButtonOnMostValuable(teamName: string, commandButton: string, range: number, allTeamMembers: boolean): void { return untranslated('ScriptActions::doSkirmishCommandButtonOnMostValuable') }
-  doTeamSpinForFramecount(teamName: string, waitForFrames: number): void { return untranslated('ScriptActions::doTeamSpinForFramecount') }
-  doTeamUseCommandButtonOnNamed(teamName: string, commandAbility: string, unitName: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonOnNamed') }
-  doTeamUseCommandButtonOnNearestEnemy(teamName: string, commandAbility: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonOnNearestEnemy') }
-  doTeamUseCommandButtonOnNearestGarrisonedBuilding(teamName: string, commandAbility: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonOnNearestGarrisonedBuilding') }
-  doTeamUseCommandButtonOnNearestKindof(teamName: string, commandAbility: string, kindofBit: number): void { return untranslated('ScriptActions::doTeamUseCommandButtonOnNearestKindof') }
-  doTeamUseCommandButtonOnNearestBuilding(teamName: string, commandAbility: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonOnNearestBuilding') }
-  doTeamUseCommandButtonOnNearestBuildingClass(teamName: string, commandAbility: string, kindofBit: number): void { return untranslated('ScriptActions::doTeamUseCommandButtonOnNearestBuildingClass') }
-  doTeamUseCommandButtonOnNearestObjectType(teamName: string, commandAbility: string, objectType: string): void { return untranslated('ScriptActions::doTeamUseCommandButtonOnNearestObjectType') }
-  doTeamPartialUseCommandButton(percentage: number, teamName: string, commandAbility: string): void { return untranslated('ScriptActions::doTeamPartialUseCommandButton') }
-  doTeamCaptureNearestUnownedFactionUnit(teamName: string): void { return untranslated('ScriptActions::doTeamCaptureNearestUnownedFactionUnit') }
-  doCreateTeamFromCapturedUnits(playerName: string, teamName: string): void { return untranslated('ScriptActions::doCreateTeamFromCapturedUnits') }
-  doPlayerAddSkillPoints(playerName: string, delta: number): void { return untranslated('ScriptActions::doPlayerAddSkillPoints') }
-  doPlayerAddRankLevels(playerName: string, delta: number): void { return untranslated('ScriptActions::doPlayerAddRankLevels') }
-  doPlayerSetRankLevel(playerName: string, level: number): void { return untranslated('ScriptActions::doPlayerSetRankLevel') }
-  doMapSetRankLevelLimit(level: number): void { return untranslated('ScriptActions::doMapSetRankLevelLimit') }
-  doPlayerGrantScience(playerName: string, scienceName: string): void { return untranslated('ScriptActions::doPlayerGrantScience') }
-  doPlayerPurchaseScience(playerName: string, scienceName: string): void { return untranslated('ScriptActions::doPlayerPurchaseScience') }
-  doPlayerSetScienceAvailability(playerName: string, scienceName: string, scienceAvailability: string): void { return untranslated('ScriptActions::doPlayerSetScienceAvailability') }
-  doTeamEmoticon(teamName: string, emoticonName: string, duration: number): void { return untranslated('ScriptActions::doTeamEmoticon') }
-  doNamedEmoticon(unitName: string, emoticonName: string, duration: number): void { return untranslated('ScriptActions::doNamedEmoticon') }
-  doObjectTypeListMaintenance(objectList: string, objectType: string, addObject: boolean): void { return untranslated('ScriptActions::doObjectTypeListMaintenance') }
-  doRevealMapAtWaypointPermanent(waypointName: string, radiusToReveal: number, playerName: string, lookName: string): void { return untranslated('ScriptActions::doRevealMapAtWaypointPermanent') }
-  doUndoRevealMapAtWaypointPermanent(lookName: string): void { return untranslated('ScriptActions::doUndoRevealMapAtWaypointPermanent') }
-  doEvaEnabledDisabled(setEnabled: boolean): void { return untranslated('ScriptActions::doEvaEnabledDisabled') }
-  doSetOcclusionMode(setEnabled: boolean): void { return untranslated('ScriptActions::doSetOcclusionMode') }
-  doC3CameraEnableSlaveMode(thingTemplateName: string, boneName: string): void { return untranslated('ScriptActions::doC3CameraEnableSlaveMode') }
-  doSetDrawIconUIMode(setEnabled: boolean): void { return untranslated('ScriptActions::doSetDrawIconUIMode') }
-  doC3CameraDisableSlaveMode(): void { return untranslated('ScriptActions::doC3CameraDisableSlaveMode') }
-  doSetDynamicLODMode(setEnabled: boolean): void { return untranslated('ScriptActions::doSetDynamicLODMode') }
-  doAffectObjectPanelFlagsUnit(unitName: string, flagName: string, enable: boolean): void { return untranslated('ScriptActions::doAffectObjectPanelFlagsUnit') }
-  doAffectObjectPanelFlagsTeam(teamName: string, flagName: string, enable: boolean): void { return untranslated('ScriptActions::doAffectObjectPanelFlagsTeam') }
-  doGuardSupplyCenter(teamName: string, supplies: number): void { return untranslated('ScriptActions::doGuardSupplyCenter') }
-  doTeamGuardInTunnelNetwork(teamName: string): void { return untranslated('ScriptActions::doTeamGuardInTunnelNetwork') }
-  doAffectPlayerSkillset(playerName: string, skillset: number): void { return untranslated('ScriptActions::doAffectPlayerSkillset') }
-  doC3CameraShake(waypointName: string, amplitude: number, duration_seconds: number, radius: number): void { return untranslated('ScriptActions::doC3CameraShake') }
-  doOverrideHulkLifetime(seconds: number): void { return untranslated('ScriptActions::doOverrideHulkLifetime') }
-  doNamedFaceNamed(unitName: string, faceUnitName: string): void { return untranslated('ScriptActions::doNamedFaceNamed') }
-  doNamedFaceWaypoint(unitName: string, faceWaypointName: string): void { return untranslated('ScriptActions::doNamedFaceWaypoint') }
-  doTeamFaceNamed(teamName: string, faceUnitName: string): void { return untranslated('ScriptActions::doTeamFaceNamed') }
-  doTeamFaceWaypoint(teamName: string, faceWaypointName: string): void { return untranslated('ScriptActions::doTeamFaceWaypoint') }
-  doRemoveCommandBarButton(commandBarButton: string, objectType: string): void { return untranslated('ScriptActions::doRemoveCommandBarButton') }
-  doAddCommandBarButton(commandBarButton: string, objectType: string, slotNum: number): void { return untranslated('ScriptActions::doAddCommandBarButton') }
-  doAffectSkillPointsModifier(playerName: string, newModifier: number): void { return untranslated('ScriptActions::doAffectSkillPointsModifier') }
-  doResizeViewGuardband(gbx: number, gby: number): void { return untranslated('ScriptActions::doResizeViewGuardband') }
-  deleteAllUnmanned(): void { return untranslated('ScriptActions::deleteAllUnmanned') }
-  doNamedSetTrainHeld(locoName: string, set: boolean): void { return untranslated('ScriptActions::doNamedSetTrainHeld') }
+  doSetToppleDirection(unitName: string, direction: Coord3D | null): void {
+    G.TheScriptEngine!.setToppleDirection(unitName, direction)
+  }
+  doMoveUnitTowardsNearest(unitName: string, objectType: string, triggerName: string): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    const ai = obj.getAIUpdateInterface()
+    if (!ai) return
+
+    const trig = G.TheScriptEngine!.getQualifiedTriggerAreaByName(triggerName)
+    if (!trig) return
+
+    let bestObj: Object | null = null
+
+    const templ = G.TheThingFactory!.findTemplate(objectType, false)
+    if (templ) {
+      const thingsToAccept = new PartitionFilterThing(templ, true)
+      const acceptWithin = new PartitionFilterPolygonTrigger(trig)
+      const filterMapStatus = new PartitionFilterSameMapStatus(obj)
+
+      const filters = [thingsToAccept, acceptWithin, filterMapStatus]
+
+      bestObj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(obj.getPosition(), REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+      if (!bestObj) return
+    } else {
+      const objectTypes = G.TheScriptEngine!.getObjectTypes(objectType)
+      if (objectTypes) {
+        const acceptWithin = new PartitionFilterPolygonTrigger(trig)
+        const filterMapStatus = new PartitionFilterSameMapStatus(obj)
+
+        const pos = obj.getPosition()!.clone()
+        let closestDist = 0
+        const dist = { value: 0 }
+
+        for (let typeIndex = 0; typeIndex < objectTypes.getListSize(); typeIndex++) {
+          const thisTypeName = objectTypes.getNthInList(typeIndex)
+          const thisType = G.TheThingFactory!.findTemplate(thisTypeName)
+          if (thisType) {
+            const f2 = new PartitionFilterThing(thisType, true)
+            const filters = [f2, acceptWithin, filterMapStatus]
+
+            const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters, dist)
+            if (obj) {
+              if (!bestObj || dist.value < closestDist) {
+                bestObj = obj
+                closestDist = dist.value
+              }
+            }
+          }
+        }
+      }
+    }
+
+    ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+    ai.aiMoveToObject(bestObj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doMoveTeamTowardsNearest(teamName: string, objectType: string, triggerName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const trig = G.TheScriptEngine!.getQualifiedTriggerAreaByName(triggerName)
+    if (!trig) return
+
+    // Get the first object (to use in the partition filter checks).
+    let teamObj: Object | null = null
+    let iter = team.iterate_TeamMemberList()
+    for (; !iter.done(); iter.advance()) {
+      teamObj = iter.cur()
+      if (teamObj) {
+        const ai = teamObj.getAIUpdateInterface()
+        if (ai) break
+      }
+    }
+    if (!teamObj) return
+
+    const teamPos = team.getEstimateTeamPosition()!.clone()
+    const filterMapStatus = new PartitionFilterSameMapStatus(teamObj)
+    const acceptWithin = new PartitionFilterPolygonTrigger(trig)
+    let bestObj: Object | null = null
+
+    const templ = G.TheThingFactory!.findTemplate(objectType, false)
+    if (templ) {
+      // Find the closest specified template.
+      const thingsToAccept = new PartitionFilterThing(templ, true)
+      const filters = [thingsToAccept, acceptWithin, filterMapStatus]
+      bestObj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(teamPos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+      if (!bestObj) return
+    } else {
+      // Find the closest object within the object template list.
+      const objectTypes = G.TheScriptEngine!.getObjectTypes(objectType)
+      if (objectTypes) {
+        let closestDist = 0
+        const dist = { value: 0 }
+        for (let typeIndex = 0; typeIndex < objectTypes.getListSize(); typeIndex++) {
+          const thisTypeName = objectTypes.getNthInList(typeIndex)
+          const thisType = G.TheThingFactory!.findTemplate(thisTypeName)
+          if (thisType) {
+            const thingToAccept = new PartitionFilterThing(thisType, true)
+            const filters = [thingToAccept, acceptWithin, filterMapStatus]
+
+            const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(teamPos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters, dist)
+            if (obj) {
+              if (!bestObj || dist.value < closestDist) {
+                bestObj = obj
+                closestDist = dist.value
+              }
+            }
+          }
+        }
+      }
+    }
+    for (iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()
+      if (!obj) return
+      const ai = obj.getAI()
+      // the first member without an AI ends it for those behind it too
+      if (!ai) return
+      ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+      ai.aiMoveToObject(bestObj, CommandSourceType.CMD_FROM_SCRIPT)
+    }
+  }
+  doUnitReceiveUpgrade(unitName: string, upgradeName: string): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    const templ = G.TheUpgradeCenter!.findUpgrade(upgradeName)
+    if (!templ) return
+
+    obj.giveUpgrade(templ)
+  }
+  doSkirmishAttackNearestGroupWithValue(teamName: string, comparison: number, value: number): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const player = team.getControllingPlayer()
+
+    if (!player) return
+
+    // stays 0 when no group is found, or for another comparison; the C++ leaves it unset
+    const loc = new Coord3D()
+    const groupLoc = new Coord3D()
+    theGroup.getCenter(groupLoc)
+    if (comparison === Parameter_GREATER_EQUAL || comparison === Parameter_GREATER) {
+      G.ThePartitionManager!.getNearestGroupWithValue(player.getPlayerIndex(), AllowPlayerRelationship.ALLOW_ENEMIES, ValueOrThreat.VOT_CashValue,
+        groupLoc, value, true, loc)
+    }
+
+    theGroup.groupAttackMoveToPosition(loc, NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doSkirmishCommandButtonOnMostValuable(teamName: string, ability: string, range: number, allTeamMembers: boolean): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const player = team.getControllingPlayer()
+    if (!player) return
+
+    const commandButton = G.TheControlBar!.findCommandButton(ability)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    const pos = new Coord3D()
+    theGroup.getCenter(pos)
+
+    const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES, true)
+    const f2 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+    const filterMapStatus = new PartitionFilterSameMapStatus(srcObj)
+
+    const filters = [f1, f2, filterMapStatus]
+    // @todo: Should we add the group's radius to the range? Seems like a possibility.
+    const iter = G.ThePartitionManager!.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(pos, range, DistanceCalculationType.FROM_CENTER_2D, filters, IterOrderType.ITER_SORTED_EXPENSIVE_TO_CHEAP)
+
+    if (iter && iter.first()) {
+      theGroup.groupDoCommandButtonAtObject(commandButton, iter.first(), CommandSourceType.CMD_FROM_SCRIPT)
+    }
+    if (iter) iter.destroy()
+  }
+  doTeamSpinForFramecount(teamName: string, waitForFrames: number): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    G.TheScriptEngine!.setSequentialTimer_Team_Int(team, waitForFrames)
+  }
+  doTeamUseCommandButtonOnNamed(teamName: string, commandAbility: string, unitName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    if (commandButton.isValidToUseOn(srcObj, obj, null, CommandSourceType.CMD_FROM_SCRIPT)) {
+      theGroup.groupDoCommandButtonAtObject(commandButton, obj, CommandSourceType.CMD_FROM_SCRIPT)
+    }
+  }
+  doTeamUseCommandButtonOnNearestEnemy(teamName: string, commandAbility: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES, true)
+    const f2 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+    const filterMapStatus = new PartitionFilterSameMapStatus(srcObj)
+
+    const pos = new Coord3D()
+    theGroup.getCenter(pos)
+
+    const filters = [f1, f2, filterMapStatus]
+    const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+    if (!obj) return
+
+    // already been checked for validity
+    theGroup.groupDoCommandButtonAtObject(commandButton, obj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamUseCommandButtonOnNearestGarrisonedBuilding(teamName: string, commandAbility: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES, true)
+    const f2 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)
+    const f3 = new PartitionFilterGarrisonable(true)
+    const f4 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+    const filterMapStatus = new PartitionFilterSameMapStatus(srcObj)
+
+    const pos = new Coord3D()
+    theGroup.getCenter(pos)
+
+    const filters = [f1, f2, f3, f4, filterMapStatus]
+    const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+    if (!obj) return
+
+    // already been checked for validity
+    theGroup.groupDoCommandButtonAtObject(commandButton, obj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamUseCommandButtonOnNearestKindof(teamName: string, commandAbility: string, kindofBit: number): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES, true)
+    const f2 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(kindofBit as KindOfType), KINDOFMASK_NONE)
+    const f3 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+    const filterMapStatus = new PartitionFilterSameMapStatus(srcObj)
+
+    const pos = new Coord3D()
+    theGroup.getCenter(pos)
+
+    const filters = [f1, f2, f3, filterMapStatus]
+    const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+    if (!obj) return
+
+    // already been checked for validity
+    theGroup.groupDoCommandButtonAtObject(commandButton, obj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamUseCommandButtonOnNearestBuilding(teamName: string, commandAbility: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES, true)
+    const f2 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)
+    const f3 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+    const filterMapStatus = new PartitionFilterSameMapStatus(srcObj)
+
+    const pos = new Coord3D()
+    theGroup.getCenter(pos)
+
+    const filters = [f1, f2, f3, filterMapStatus]
+    const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+    if (!obj) return
+
+    // already been checked for validity
+    theGroup.groupDoCommandButtonAtObject(commandButton, obj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamUseCommandButtonOnNearestBuildingClass(teamName: string, commandAbility: string, kindofBit: number): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES, true)
+    const f2 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE), KINDOFMASK_NONE)
+    const f3 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(kindofBit as KindOfType), KINDOFMASK_NONE)
+    const f4 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+    const filterMapStatus = new PartitionFilterSameMapStatus(srcObj)
+
+    const pos = new Coord3D()
+    theGroup.getCenter(pos)
+
+    const filters = [f1, f2, f3, f4, filterMapStatus]
+    const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+    if (!obj) return
+
+    // already been checked for validity
+    theGroup.groupDoCommandButtonAtObject(commandButton, obj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamUseCommandButtonOnNearestObjectType(teamName: string, commandAbility: string, objectType: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    let srcObj: Object | null = null
+    if (commandButton.getSpecialPowerTemplate()) {
+      srcObj = theGroup.getSpecialPowerSourceObject(commandButton.getSpecialPowerTemplate()!.getID())
+    } else {
+      srcObj = theGroup.getCommandButtonSourceObject(commandButton.getCommandType())
+    }
+
+    if (!srcObj) return
+
+    let bestObj: Object | null = null
+
+    // First look for a specific object type (object lists will fail)
+    const thingTemplate = G.TheThingFactory!.findTemplate(objectType, false)
+    if (thingTemplate) {
+      const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES | AllowPlayerRelationship.ALLOW_NEUTRAL, true)
+      const f2 = new PartitionFilterThing(thingTemplate, true)
+      const f3 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+      const filterMapStatus = new PartitionFilterSameMapStatus(srcObj)
+      const filters = [f1, f2, f3, filterMapStatus]
+
+      const pos = new Coord3D()
+      theGroup.getCenter(pos)
+
+      bestObj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+      if (!bestObj) return
+    } else {
+      const objectTypes = G.TheScriptEngine!.getObjectTypes(objectType)
+      if (objectTypes) {
+        const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES | AllowPlayerRelationship.ALLOW_NEUTRAL, true)
+        const f3 = new PartitionFilterValidCommandButtonTarget(srcObj, commandButton, true, CommandSourceType.CMD_FROM_SCRIPT)
+        const f4 = new PartitionFilterSameMapStatus(srcObj)
+
+        const pos = new Coord3D()
+        theGroup.getCenter(pos)
+        let closestDist = 0
+        const dist = { value: 0 }
+
+        for (let typeIndex = 0; typeIndex < objectTypes.getListSize(); typeIndex++) {
+          const thisTypeName = objectTypes.getNthInList(typeIndex)
+          const thisType = G.TheThingFactory!.findTemplate(thisTypeName)
+          if (thisType) {
+            const f2 = new PartitionFilterThing(thisType, true)
+            const filters = [f1, f2, f3, f4]
+
+            const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters, dist)
+            if (obj) {
+              if (!bestObj || dist.value < closestDist) {
+                bestObj = obj
+                closestDist = dist.value
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // already been checked for validity; null when nothing of the list was found
+    theGroup.groupDoCommandButtonAtObject(commandButton, bestObj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doTeamPartialUseCommandButton(percentage: number, teamName: string, commandAbility: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandAbility)
+    if (!commandButton) return
+
+    const objList: (Object | null)[] = []
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()
+      if (commandButton.isValidToUseOn(obj, null, null, CommandSourceType.CMD_FROM_SCRIPT)) objList.push(obj)
+    }
+
+    const numObjs = toInt(fround(fround(percentage / 100) * objList.length))
+    let count = 0
+    for (const obj of objList) {
+      if (count >= numObjs) return
+
+      obj!.doCommandButton(commandButton, CommandSourceType.CMD_FROM_SCRIPT)
+      ++count
+    }
+  }
+  doTeamCaptureNearestUnownedFactionUnit(teamName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    const theGroup = G.TheAI!.createGroup()!
+    team.getTeamAsAIGroup(theGroup)
+
+    const f1 = new PartitionFilterPlayerAffiliation(team.getControllingPlayer(), AllowPlayerRelationship.ALLOW_ENEMIES | AllowPlayerRelationship.ALLOW_NEUTRAL, true)
+    const f2 = new PartitionFilterUnmannedObject(true)
+    const filterMapStatus = new PartitionFilterOnMap()
+
+    const pos = new Coord3D()
+    theGroup.getCenter(pos)
+
+    const filters = [f1, f2, filterMapStatus]
+    const obj = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(pos, REALLY_FAR, DistanceCalculationType.FROM_CENTER_2D, filters)
+    if (!obj) return
+
+    theGroup.groupEnter(obj, CommandSourceType.CMD_FROM_SCRIPT)
+  }
+  doCreateTeamFromCapturedUnits(playerName: string, teamName: string): void {
+    // The C++ looks for the team and does nothing with it.
+    G.TheScriptEngine!.getTeamNamed(teamName)
+  }
+  doPlayerAddSkillPoints(playerName: string, delta: number): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!pPlayer) return
+    pPlayer.addSkillPoints(delta)
+  }
+  doPlayerAddRankLevels(playerName: string, delta: number): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!pPlayer) return
+    pPlayer.setRankLevel((pPlayer.getRankLevel() + delta) | 0)
+  }
+  doPlayerSetRankLevel(playerName: string, level: number): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!pPlayer) return
+    pPlayer.setRankLevel(level)
+  }
+  doMapSetRankLevelLimit(level: number): void {
+    if (G.TheGameLogic) G.TheGameLogic.setRankLevelLimit(level)
+  }
+  doPlayerGrantScience(playerName: string, scienceName: string): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!pPlayer) return
+    const science = G.TheScienceStore!.getScienceFromInternalName(scienceName)
+    if (science === ScienceType.SCIENCE_INVALID) return
+    pPlayer.grantScience(science)
+  }
+  doPlayerPurchaseScience(playerName: string, scienceName: string): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!pPlayer) return
+    const science = G.TheScienceStore!.getScienceFromInternalName(scienceName)
+    if (science === ScienceType.SCIENCE_INVALID) return
+    pPlayer.attemptToPurchaseScience(science)
+  }
+  doPlayerSetScienceAvailability(playerName: string, scienceName: string, scienceAvailability: string): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (player) {
+      const saType = player.getScienceAvailabilityTypeFromString(scienceAvailability)
+      if (saType !== ScienceAvailabilityType.SCIENCE_AVAILABILITY_INVALID) {
+        const science = G.TheScienceStore!.getScienceFromInternalName(scienceName)
+        if (science !== ScienceType.SCIENCE_INVALID) player.setScienceAvailability(science, saType)
+      }
+    }
+  }
+  doTeamEmoticon(teamName: string, emoticonName: string, duration: number): void {
+    const theTeam = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!theTeam) return
+
+    const theGroup = G.TheAI!.createGroup()
+    if (!theGroup) return
+    theTeam.getTeamAsAIGroup(theGroup)
+
+    const frames = toInt(fround(duration * LOGICFRAMES_PER_SECOND))
+    theGroup.groupSetEmoticon(emoticonName, frames)
+  }
+  doNamedEmoticon(unitName: string, emoticonName: string, duration: number): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (obj) {
+      const draw = obj.getDrawable()
+      if (draw) {
+        const frames = toInt(fround(duration * LOGICFRAMES_PER_SECOND))
+        draw.setEmoticon(emoticonName, frames)
+      }
+    }
+  }
+  doObjectTypeListMaintenance(objectList: string, objectType: string, addObject: boolean): void {
+    G.TheScriptEngine!.doObjectTypeListMaintenance(objectList, objectType, addObject)
+  }
+  doRevealMapAtWaypointPermanent(waypointName: string, radiusToReveal: number, playerName: string, lookName: string): void {
+    G.TheScriptEngine!.createNamedMapReveal(lookName, waypointName, radiusToReveal, playerName)
+    G.TheScriptEngine!.doNamedMapReveal(lookName)
+  }
+  doUndoRevealMapAtWaypointPermanent(lookName: string): void {
+    G.TheScriptEngine!.undoNamedMapReveal(lookName)
+    G.TheScriptEngine!.removeNamedMapReveal(lookName)
+  }
+  doEvaEnabledDisabled(setEnabled: boolean): void {
+    G.TheEva!.setEvaEnabled(setEnabled)
+  }
+  doSetOcclusionMode(setEnabled: boolean): void {
+    G.TheGameLogic!.setShowBehindBuildingMarkers(setEnabled)
+  }
+  doC3CameraEnableSlaveMode(thingTemplateName: string, boneName: string): void {
+    G.TheTacticalView!.cameraEnableSlaveMode(thingTemplateName, boneName)
+  }
+  doSetDrawIconUIMode(setEnabled: boolean): void {
+    G.TheGameLogic!.setDrawIconUI(setEnabled)
+  }
+  doC3CameraDisableSlaveMode(): void {
+    G.TheTacticalView!.cameraDisableSlaveMode()
+  }
+  doSetDynamicLODMode(setEnabled: boolean): void {
+    G.TheGameLogic!.setShowDynamicLOD(setEnabled)
+  }
+  doAffectObjectPanelFlagsUnit(unitName: string, flagName: string, enable: boolean): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (!obj) return
+
+    this.changeObjectPanelFlagForSingleObject(obj, flagName, enable)
+  }
+  doAffectObjectPanelFlagsTeam(teamName: string, flagName: string, enable: boolean): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()
+      this.changeObjectPanelFlagForSingleObject(obj, flagName, enable)
+    }
+  }
+  doGuardSupplyCenter(teamName: string, supplies: number): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+    const player = team.getControllingPlayer()
+    if (!player) return
+
+    player.guardSupplyCenter(team, supplies)
+  }
+  doTeamGuardInTunnelNetwork(teamName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (!team) return
+    // Have all the members of the team guard at a tunnel network.
+    for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+      const obj = iter.cur()!
+      const ai = obj.getAIUpdateInterface()
+      if (!ai) continue
+      ai.aiGuardTunnelNetwork(GuardMode.GUARDMODE_NORMAL, CommandSourceType.CMD_FROM_SCRIPT)
+    }
+  }
+  doAffectPlayerSkillset(playerName: string, skillset: number): void {
+    const player = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!player) return
+
+    --skillset
+    player.friend_setSkillset(skillset)
+  }
+  doC3CameraShake(waypointName: string, amplitude: number, duration_seconds: number, radius: number): void {
+    const way = G.TheTerrainLogic!.getWaypointByName(waypointName)
+    const pos = way!.getLocation()!.clone()
+
+    G.TheTacticalView!.Add_Camera_Shake(pos, radius, duration_seconds, amplitude)
+  }
+  doOverrideHulkLifetime(seconds: number): void {
+    if (seconds < 0) {
+      // Turn it off.
+      G.TheGameLogic!.setHulkMaxLifetimeOverride(-1)
+    } else {
+      // Convert real seconds into frames.
+      const frames = toInt(fround(seconds * LOGICFRAMES_PER_SECOND))
+      G.TheGameLogic!.setHulkMaxLifetimeOverride(frames)
+    }
+  }
+  doNamedFaceNamed(unitName: string, faceUnitName: string): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (obj) {
+      const faceObj = G.TheScriptEngine!.getUnitNamed(faceUnitName)
+      if (faceObj) {
+        const ai = obj.getAI()
+        if (ai) {
+          ai.clearWaypointQueue()
+          obj.leaveGroup()
+          ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+          ai.aiFaceObject(faceObj, CommandSourceType.CMD_FROM_SCRIPT)
+        }
+      }
+    }
+  }
+  doNamedFaceWaypoint(unitName: string, faceWaypointName: string): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(unitName)
+    if (obj) {
+      const way = G.TheTerrainLogic!.getWaypointByName(faceWaypointName)
+      if (way) {
+        const ai = obj.getAI()
+        if (ai) {
+          ai.clearWaypointQueue()
+          obj.leaveGroup()
+          ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+          ai.aiFacePosition(way.getLocation(), CommandSourceType.CMD_FROM_SCRIPT)
+        }
+      }
+    }
+  }
+  doTeamFaceNamed(teamName: string, faceUnitName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (team) {
+      const faceObj = G.TheScriptEngine!.getUnitNamed(faceUnitName)
+      if (faceObj) {
+        for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+          const obj = iter.cur()
+          if (obj) {
+            const ai = obj.getAI()
+            if (ai) {
+              ai.clearWaypointQueue()
+              obj.leaveGroup()
+              ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+              ai.aiFaceObject(faceObj, CommandSourceType.CMD_FROM_SCRIPT)
+            }
+          }
+        }
+      }
+    }
+  }
+  doTeamFaceWaypoint(teamName: string, faceWaypointName: string): void {
+    const team = G.TheScriptEngine!.getTeamNamed(teamName)
+    if (team) {
+      const way = G.TheTerrainLogic!.getWaypointByName(faceWaypointName)
+      if (way) {
+        for (const iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
+          const obj = iter.cur()
+          if (obj) {
+            const ai = obj.getAI()
+            if (ai) {
+              ai.clearWaypointQueue()
+              obj.leaveGroup()
+              ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
+              ai.aiFacePosition(way.getLocation(), CommandSourceType.CMD_FROM_SCRIPT)
+            }
+          }
+        }
+      }
+    }
+  }
+  doRemoveCommandBarButton(commandBarButton: string, objectType: string): void {
+    const templ = G.TheThingFactory!.findTemplate(objectType)
+    if (!templ) return
+    const cs = G.TheControlBar!.findCommandSet(templ.friend_getCommandSetString())
+    if (!cs) return
+
+    let slotNum = -1
+    for (let i = 0; i < MAX_COMMANDS_PER_SET; ++i) {
+      if (cs.getCommandButton(i) && cs.getCommandButton(i)!.getName() === commandBarButton) {
+        slotNum = i
+        break
+      }
+    }
+
+    if (slotNum >= 0) G.TheGameLogic!.setControlBarOverride(templ.friend_getCommandSetString(), slotNum, null)
+  }
+  doAddCommandBarButton(commandBarButton: string, objectType: string, slotNum: number): void {
+    const templ = G.TheThingFactory!.findTemplate(objectType)
+    if (!templ) return
+
+    const commandButton = G.TheControlBar!.findCommandButton(commandBarButton)
+    // not here. use doRemoveCommandBarButton to remove one.
+    if (commandButton === null) return
+
+    // decrement it, so we can present it as 1-12 for the designers.
+    --slotNum
+
+    if (slotNum < 0 || slotNum >= MAX_COMMANDS_PER_SET) return
+
+    G.TheGameLogic!.setControlBarOverride(templ.friend_getCommandSetString(), slotNum, commandButton)
+  }
+  doAffectSkillPointsModifier(playerName: string, newModifier: number): void {
+    const playerDst = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)
+    if (!playerDst) return
+
+    playerDst.setSkillPointsModifier(newModifier)
+  }
+  doResizeViewGuardband(gbx: number, gby: number): void {
+    const newGuardBand = new Coord2D(gbx, gby)
+    G.TheTacticalView!.setGuardBandBias(newGuardBand)
+  }
+  deleteAllUnmanned(): void {
+    let obj = G.TheGameLogic!.getFirstObject()
+    while (obj) {
+      if (obj.isDisabledByType(DisabledType.DISABLED_UNMANNED)) G.TheGameLogic!.destroyObject(obj)
+      obj = obj.getNextObject()
+    }
+  }
+  doNamedSetTrainHeld(locoName: string, set: boolean): void {
+    const obj = G.TheScriptEngine!.getUnitNamed(locoName)
+    if (obj) {
+      const rBehavior = obj.findUpdateModule(key_RailroadBehavior.key()) as RailroadBehavior | null
+      if (rBehavior) rBehavior.setHeld(set)
+    }
+  }
   doEnableObjectSound(objectName: string, enable: boolean): void { return untranslated('ScriptActions::doEnableObjectSound') }
 }
+
+function findCave(obj: Object): CaveInterface | null {
+  for (const i of obj.getBehaviorModules()) {
+    const c = i.getCaveInterface()
+    if (c !== null) return c
+  }
+  return null
+}
+
+const key_SupplyWarehouseDockUpdate = new StaticNameKey('SupplyWarehouseDockUpdate')
+const key_RailroadBehavior = new StaticNameKey('RailroadBehavior')
