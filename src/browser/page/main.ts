@@ -32,20 +32,26 @@ function show(): boolean {
   const found = findGames(files)
   const games = { zeroHour: 'INIZH.big', generals: 'INI.big' } as const
   let isWhole = true
-  for (const id of ['first', 'firstFull']) element<HTMLButtonElement>(id).disabled = !canDraw || found.generals === null || missingArchives('generals', found.generals).length > 0
+  const isFirstWhole = canDraw && found.generals !== null && missingArchives('generals', found.generals).length === 0
+  for (const id of ['first', 'firstFull']) element<HTMLButtonElement>(id).disabled = !isFirstWhole
   for (const game of ['zeroHour', 'generals'] as const) {
     const line = element(game)
     const missing = found[game] === null ? null : missingArchives(game, found[game])
     line.className = missing === null ? (files.length === 0 ? '' : 'bad') : missing.length === 0 ? 'good' : 'bad'
     if (missing === null) {
       if (files.length > 0) line.textContent = `not in what you chose: a folder with ${games[game]} is missing`
+      if (game === 'zeroHour' && isFirstWhole) {
+        line.className = ''
+        line.textContent = 'not in what you chose. Generals, the first game, can be played without it'
+      }
     } else line.textContent = missing.length === 0 ? 'complete' : `these files are missing: ${missing.join(', ')}`
     isWhole &&= missing?.length === 0
   }
   isWhole &&= canDraw
   for (const id of ['play', 'full']) element<HTMLButtonElement>(id).disabled = !isWhole
   element('play').className = isWhole ? 'main' : ''
-  element('choose').className = isWhole || !canDraw ? '' : 'main'
+  element('first').className = isFirstWhole && !isWhole ? 'main' : ''
+  element('choose').className = isWhole || isFirstWhole || !canDraw ? '' : 'main'
   return isWhole
 }
 
