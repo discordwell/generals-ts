@@ -15,7 +15,7 @@ This is Command & Conquer Generals and Zero Hour (2003) in a browser, made from 
 
 | | Where | Read first |
 |---|---|---|
-| Rules, units, computer players | `rust/` | [docs/rust.md](docs/rust.md), "The shape", is binding. [docs/fast-order.md](docs/fast-order.md): who acts when |
+| Rules, units, computer players | `rust/` | [docs/rust.md](docs/rust.md), "The shape", is binding. [docs/fast-order.md](docs/fast-order.md): who acts when. [docs/packs.md](docs/packs.md): why no rule asks who somebody is |
 | How the world is drawn | `rust/draw` | [docs/rust-draw.md](docs/rust-draw.md) |
 | The page, files, sound, input | `src/browser` | [docs/map.md](docs/map.md) |
 | Playing against others, hosting | `src/net`, `tools/relay`, `tools/host` | [docs/multiplayer.md](docs/multiplayer.md) |
