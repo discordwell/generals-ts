@@ -164,6 +164,7 @@ export class IdleCard {
       bufferSubData: (target: number, _at: number, data: ArrayBufferView, start = 0, length = 0) => fill(target, data, start, length),
       drawArrays: (mode: number, _first: number, count: number) => draw(mode, count, false),
       drawElements: (mode: number, count: number) => draw(mode, count, true),
+      drawArraysInstanced: (mode: number, _first: number, count: number, instances: number) => draw(mode, count * instances, false),
       drawElementsInstanced: (mode: number, count: number, _type: number, _at: number, instances: number) => draw(mode, count * instances, true),
       texSubImage2D: (_target: number, _level: number, _x: number, _y: number, width: number, height: number, _format: number, type: number) => upload(width, height, pixel(type)),
       texSubImage3D: (_target: number, _level: number, _x: number, _y: number, _z: number, width: number, height: number, depth: number, _format: number, type: number) => upload(width, height * depth, pixel(type)),

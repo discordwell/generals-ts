@@ -1,0 +1,16 @@
+[package]
+name = "assets"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+draw = { path = "../draw" }
+files = { path = "../files" }
+formats = { path = "../formats" }
+math = { path = "../math" }
+text = { path = "../text" }

@@ -3,6 +3,7 @@
 
 use draw::format::{self, Control, TURN, Unit};
 use draw::gl;
+use draw::model::{ModelParts, Words};
 use draw::scene::{Scene, View};
 
 fn floats(to: &mut Vec<u32>, from: &[f32]) {
@@ -18,6 +19,7 @@ fn tank(textures: [u32; 3], glass: bool) -> Vec<u32> {
     let mut to = vec![3];
     to.extend(bones.iter().map(|bone| bone.1));
     to.extend([1, 0]);
+    to.extend([0; 5]);
     for (place, _) in bones {
         floats(&mut to, &[0.0, 0.0, 0.0, 1.0, place[0], place[1], place[2], 1.0]);
     }
@@ -43,6 +45,10 @@ fn tank(textures: [u32; 3], glass: bool) -> Vec<u32> {
         to.extend([0; 4]);
     }
     to
+}
+
+fn parts(words: &[u32]) -> Option<ModelParts> {
+    ModelParts::read(&mut Words(words))
 }
 
 /// Straight down on a square of this size
@@ -71,7 +77,7 @@ fn units(count: u32, looks: u16, step: f32) -> (Vec<Unit>, Vec<Control>) {
 fn a_call_for_each_texture_of_a_kind() {
     let mut scene = Scene::new();
     for kind in 0..10 {
-        assert_eq!(scene.add_model(&tank([2 * kind + 1, 2 * kind + 1, 2 * kind + 2], false)), Some(kind));
+        assert_eq!(scene.add_model(&parts(&tank([2 * kind + 1, 2 * kind + 1, 2 * kind + 2], false)).unwrap()), kind);
     }
     for step in 0..2 {
         let (units, controls) = units(4000, 10, step as f32);
@@ -92,7 +98,7 @@ fn a_call_for_each_texture_of_a_kind() {
 #[test]
 fn who_was_where() {
     let mut scene = Scene::new();
-    scene.add_model(&tank([1, 1, 2], false));
+    scene.add_model(&parts(&tank([1, 1, 2], false)).unwrap());
     let (mut now, controls) = units(3, 1, 0.0);
     scene.take_frame(&format::write(1, &now, &controls, &[])).unwrap();
     // The first one is gone and somebody else has its place, the second one has gone on, the third has jumped.
@@ -111,8 +117,8 @@ fn who_was_where() {
 #[test]
 fn glass_comes_last_and_from_the_back() {
     let mut scene = Scene::new();
-    scene.add_model(&tank([1, 1, 2], true));
-    scene.add_model(&tank([3, 3, 4], false));
+    scene.add_model(&parts(&tank([1, 1, 2], true)).unwrap());
+    scene.add_model(&parts(&tank([3, 3, 4], false)).unwrap());
     let (units, controls) = units(100, 2, 0.0);
     scene.take_frame(&format::write(1, &units, &controls, &[])).unwrap();
     gl::counts();
@@ -125,7 +131,7 @@ fn glass_comes_last_and_from_the_back() {
 fn what_is_broken_is_refused() {
     let mut scene = Scene::new();
     let model = tank([1, 1, 2], false);
-    assert_eq!(scene.add_model(&model[..model.len() - 1]), None);
+    assert!(parts(&model).is_some() && parts(&model[..model.len() - 1]).is_none());
     let (units, controls) = units(3, 1, 0.0);
     let block = format::write(1, &units, &controls, &[]);
     assert_eq!(scene.take_frame(&block[..block.len() - 1]), None);

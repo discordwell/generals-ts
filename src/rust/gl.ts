@@ -28,7 +28,6 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     depth_func: compare => gl.depthFunc(compare!),
     color_mask: on => gl.colorMask(on !== 0, on !== 0, on !== 0, on !== 0),
     cull_face: side => gl.cullFace(side!),
-    polygon_offset: (factor, units) => gl.polygonOffset(factor!, units!),
     stencil_func: (compare, reference, mask) => gl.stencilFunc(compare!, reference!, mask! >>> 0),
     stencil_mask: mask => gl.stencilMask(mask! >>> 0),
     stencil_op_separate: (side, fail, depthFail, pass) => gl.stencilOpSeparate(side!, fail!, depthFail!, pass!),
@@ -66,15 +65,8 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
       else if (kind === 0) gl.compressedTexSubImage3D(target!, level!, x!, y!, layer!, width!, height!, 1, format!, data)
       else gl.texSubImage3D(target!, level!, x!, y!, layer!, width!, height!, 1, format!, kind!, data)
     },
-    create_depth_framebuffer: texture => {
-      const framebuffer = gl.createFramebuffer()
-      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, get(texture!), 0)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-      return add(framebuffer)
-    },
-    bind_framebuffer: framebuffer => gl.bindFramebuffer(gl.FRAMEBUFFER, get(framebuffer!)),
     draw_arrays: (mode, first, count) => gl.drawArrays(mode!, first!, count!),
+    draw_arrays_instanced: (mode, first, count, instances) => gl.drawArraysInstanced(mode!, first!, count!, instances!),
     draw_elements: (mode, count, kind, offset) => gl.drawElements(mode!, count!, kind!, offset!),
     draw_elements_instanced: (mode, count, kind, offset, instances) => gl.drawElementsInstanced(mode!, count!, kind!, offset!, instances!),
     make_program: (vertex, vertexLength, pixel, pixelLength) => {

@@ -35,8 +35,8 @@ export interface Skin {
   bytes: Uint8Array
 }
 
-/** The ways to draw them, by their numbers. docs/rust-draw.md */
-export const SHADOWS = ['none', 'map', 'volumes'] as const
+/** By their numbers */
+export const SHADOWS = ['none', 'volumes'] as const
 /** The number of the shroud among the skins */
 export const SHROUD = 0xffffffff
 

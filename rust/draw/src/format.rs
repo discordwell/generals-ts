@@ -63,6 +63,7 @@ pub const SET_MAP: u8 = 0;
 pub const SET_INFANTRY: u8 = 1;
 /// As a player remembers it who no longer sees it.
 pub const SET_REMEMBERED: u8 = 2;
+/// Throws a shadow: that of its meshes, or the dark spot that its model has in its place.
 pub const CASTS: u8 = 1;
 pub const SHROUDED: u8 = 2;
 /// It is two steps or more above the ground, so its shadow reaches further.

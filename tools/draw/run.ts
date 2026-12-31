@@ -3,10 +3,10 @@
 //   node tools/draw/run.ts compare FOLDER --map NAME [--size 1024x768] [--out build/rust-draw]
 //        ten kinds of units drawn by the TypeScript engine and by the crate: NAME-engine.png, NAME-crate.png and NAME-difference.png, and how much they differ
 //        --ground            also the ground below them
-//        --shadows map       and their shadows: none, map or volumes
+//        --shadows volumes   and their shadows
 //   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
-//        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with both ways of them. Pictures of it in --out
-//        --pictures 120      so many for each line of the table; --shadows map only this way of them
+//        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with them. Pictures of it in --out
+//        --pictures 120      so many for each line of the table; --shadows none only without them
 //        --idle-card         a card that draws nothing and counts: what our own code costs
 //        --serve             only serves the page, for whoever wants to see it. Its last line says what the address may ask for
 //

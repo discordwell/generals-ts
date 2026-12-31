@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 
 use draw::format::{Plain, rows};
+use draw::model::{ModelParts, Words};
 use draw::pose::Pose;
 use draw::scene::{Scene, View, Weather};
 use draw::shadow::Shadows;
@@ -35,7 +36,7 @@ fn first<T: Plain>(block: &[u32]) -> Option<T> {
 /// The number of the model, or -1 if the block is none.
 #[unsafe(no_mangle)]
 pub extern "C" fn add_model() -> i32 {
-    with(|scene, block| scene.add_model(block).map_or(-1, |number| number as i32))
+    with(|scene, block| ModelParts::read(&mut Words(block)).map_or(-1, |parts| scene.add_model(&parts) as i32))
 }
 
 /// Its number, or -1
@@ -71,10 +72,10 @@ pub extern "C" fn set_ground() -> bool {
     with(|scene, block| scene.set_ground(block).is_some())
 }
 
-/// 0 none, 1 by a shadow map, 2 by volumes in the stencil buffer, as in the original
+/// 0 none, 1 volumes in the stencil buffer, as in the original
 #[unsafe(no_mangle)]
 pub extern "C" fn set_shadows(way: u32) {
-    with(|scene, _| scene.shadows = [Shadows::None, Shadows::Map, Shadows::Volumes][way as usize]);
+    with(|scene, _| scene.shadows = if way == 0 { Shadows::None } else { Shadows::Volumes });
 }
 
 /// The block is a frame of the logic (format.rs).

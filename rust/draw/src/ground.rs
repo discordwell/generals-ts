@@ -7,7 +7,7 @@ use crate::format::Plain;
 use crate::gl;
 use crate::model::Words;
 use crate::pose::{Vector, cross, dot};
-use crate::shader::{self, Program, SHADED, Traits, VEILED};
+use crate::shader::{self, Program, Traits, VEILED};
 
 const PIECE: usize = 16;
 
@@ -102,8 +102,10 @@ pub struct Ground {
     pieces: Vec<Piece>,
     pieces_across: usize,
     thirds: Range<u32>,
-    /// Without and with a shadow map; then the same for the third pictures
-    programs: [Program; 4],
+    /// For all cells, and for the third pictures
+    programs: [Program; 2],
+    /// The height of each corner, and whether the cell above and to the right of it is cut the other way
+    pub height_map: u32,
     /// The highest and the lowest ground
     pub heights: [f32; 2],
 }
@@ -179,13 +181,27 @@ impl Ground {
         }
         gl::bind_vertex_array(0);
 
-        let programs = [0, SHADED, VEILED, VEILED | SHADED].map(|traits| {
+        let points: Vec<[u8; 4]> = (0..rows * columns)
+            .map(|at| {
+                let (column, row) = (at % columns, at / columns);
+                let is_flipped = column < columns - 1 && row < rows - 1 && cells[row * (columns - 1) + column].is_flipped != 0;
+                [heights[at] as u8, is_flipped as u8 * 255, 0, 0]
+            })
+            .collect();
+        let height_map = gl::create_texture();
+        gl::bind_texture(gl::TEXTURE_2D, height_map);
+        gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGBA8, head.columns, head.rows);
+        gl::tex_parameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::NEAREST);
+        gl::tex_parameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::NEAREST);
+        gl::fill_texture(gl::TEXTURE_2D, 0, 0, 0, 0, head.columns, head.rows, gl::RGBA, gl::UNSIGNED_BYTE, points.as_ptr().cast(), size_of_val(&points[..]));
+
+        let programs = [0, VEILED].map(|traits| {
             let between = |way: &str| BETWEEN.replace("VARYING", way);
-            shader::build(Traits(traits), &format!("{}{VERTEX}", between("out")), &format!("{}{}{PIXEL}", between("in"), shader::SHADE))
+            shader::build(Traits(traits), &format!("{}{VERTEX}", between("out")), &format!("{}{}{PIXEL}", between("in"), shader::SHROUD_AT))
         });
         let least = pieces.iter().map(|piece| piece.bounds[0][2]).fold(f32::MAX, |a, b| if b < a { b } else { a });
         let most = pieces.iter().map(|piece| piece.bounds[1][2]).fold(f32::MIN, |a, b| if b > a { b } else { a });
-        Some(Ground { head, array, pieces, pieces_across: (columns - 1).div_ceil(PIECE), thirds, programs, heights: [least, most] })
+        Some(Ground { head, array, pieces, pieces_across: (columns - 1).div_ceil(PIECE), thirds, programs, height_map, heights: [least, most] })
     }
 
     /// Four numbers of `shader::Picture`
@@ -193,19 +209,10 @@ impl Ground {
         [self.head.border as f32, self.head.cell, self.head.step, lights as f32]
     }
 
-    /// Between which heights the ground lies that is in the picture
-    pub fn heights_in(&self, planes: &[[f32; 4]; 6]) -> [f32; 2] {
-        let seen = self.pieces.iter().filter(|piece| planes.iter().all(|plane| touches(plane, &piece.bounds)));
-        let of = seen.fold([f32::MAX, f32::MIN], |[least, most], piece| {
-            [if piece.bounds[0][2] < least { piece.bounds[0][2] } else { least }, if piece.bounds[1][2] > most { piece.bounds[1][2] } else { most }]
-        });
-        if of[0] > of[1] { self.heights } else { of }
-    }
-
     /// Before everything else. The pictures are bound already: its own as skin, the clouds as detail, the unevenness as noise.
-    pub fn draw(&self, planes: &[[f32; 4]; 6], has_shadow_map: bool) {
+    pub fn draw(&self, planes: &[[f32; 4]; 6]) {
         gl::bind_vertex_array(self.array);
-        gl::use_program(self.programs[has_shadow_map as usize].number);
+        gl::use_program(self.programs[0].number);
         gl::blend_func(gl::ONE, gl::ZERO);
         gl::depth_mask(1);
         gl::enable(gl::CULL_FACE);
@@ -217,7 +224,7 @@ impl Ground {
             }
         }
         if !self.thirds.is_empty() {
-            gl::use_program(self.programs[2 + has_shadow_map as usize].number);
+            gl::use_program(self.programs[1].number);
             gl::blend_func(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
             gl::depth_mask(0);
             draw(self.thirds.clone());
@@ -235,7 +242,6 @@ const BETWEEN: &str = "
 VARYING vec4 pictures;
 VARYING vec4 colour;
 VARYING vec3 world;
-VARYING vec4 inSun;
 ";
 
 const VERTEX: &str = "
@@ -258,9 +264,6 @@ void main() {
   }
   colour.rgb = min(colour.rgb, 1.);
   gl_Position = seen(camera, world);
-#ifdef SHADED
-  inSun = seen(sun, world);
-#endif
 }
 ";
 
@@ -278,7 +281,7 @@ void main() {
   // Clouds and unevenness lie over 31.5 cells. The clouds go by.
   vec2 over = world.xy / (31.5 * ground.y);
   c.rgb *= colour.rgb * texture(detail, vec3(over - vec2(.02, .03) * right.w, 0.)).rgb * texture(noise, vec3(over, 0.)).rgb;
-  c.rgb *= shadeAt(inSun) * shroudAt(world);
+  c.rgb *= shroudAt(world);
   pixel = vec4(c.rgb, colour.a);
 }
 ";

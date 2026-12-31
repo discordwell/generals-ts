@@ -1,7 +1,7 @@
 //! A model of the game as it is drawn in thousands: the triangles of all its meshes that need the same texture and the same states are one batch, and each vertex knows its bone.
 
-use crate::format::{Plain, rows};
-use crate::pose::{Pose, Skeleton, Vector, add, dot, rotate};
+use crate::format::{Plain, rows, words};
+use crate::pose::{NO_BONE, Pose, Skeleton, Vector, add, dot, rotate};
 use crate::shadow::{Rim, rims};
 
 /// Reads what the page has made of a file. The crate `files` takes its place.
@@ -107,13 +107,13 @@ pub struct Batch {
     pub ball: [f32; 4],
 }
 
-/// `W3dMeshHeader3Struct` and more, as the page says it
-const SKIN: u32 = 1;
-const SORT: u32 = 2;
-const CASTS: u32 = 4;
-const HOUSE_COLOUR: u32 = 8;
-const TREAD_LEFT: u32 = 16;
-const TREAD_RIGHT: u32 = 32;
+/// `MeshParts::flags`
+pub const SKIN: u32 = 1;
+pub const SORT: u32 = 2;
+pub const CASTS: u32 = 4;
+pub const HOUSE_COLOUR: u32 = 8;
+pub const TREAD_LEFT: u32 = 16;
+pub const TREAD_RIGHT: u32 = 32;
 
 /// All vertices and triangles of all models, as they go into two buffers.
 #[derive(Default)]
@@ -132,9 +132,7 @@ pub struct Model {
     pub poses: Vec<Pose>,
     pub animations: Vec<Animation>,
     pub batches: Vec<Batch>,
-    /// All triangles that throw a shadow: the first one and how many corners
-    pub shadow: (u32, u32),
-    /// The same of the walls that they throw
+    /// The walls of its shadow among those of all models: the first one and how many corners
     pub walls: (u32, u32),
     /// How far from its place anything of it can be. An animation may reach out further, so there is some room.
     pub radius: f32,
@@ -142,6 +140,7 @@ pub struct Model {
     pub is_controlled: bool,
     /// The tangent of the least height of the sun for its shadow
     pub slope: f32,
+    pub spot: Option<Spot>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -154,7 +153,8 @@ pub struct Animation {
 }
 
 /// `ShaderClass`: the bits of its word
-struct Shader(u32);
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shader(pub u32);
 impl Shader {
     fn bits(&self, shift: u32, count: u32) -> u32 {
         (self.0 >> shift) & ((1 << count) - 1)
@@ -194,19 +194,23 @@ impl Shader {
     }
 }
 
-struct Material {
-    diffuse: [f32; 4],
-    ambient: Vector,
-    emissive: Vector,
-    is_lit: bool,
+/// `VertexMaterialClass`, as far as it is seen
+#[derive(Clone, Debug, PartialEq)]
+pub struct Material {
+    pub diffuse: [f32; 4],
+    pub ambient: Vector,
+    pub emissive: Vector,
+    pub is_lit: bool,
     /// Where diffuse, ambient and emissive come from: `ColorSourceType`
-    sources: [u32; 3],
-    mapper: u32,
-    scroll: [f32; 2],
+    pub sources: [u32; 3],
+    /// `MAPPER_...`, or something that is not drawn yet
+    pub mapper: u32,
+    /// How far the texture goes in a millisecond, if the mapper moves it
+    pub scroll: [f32; 2],
 }
 /// `TextureMapperClass_MAPPER_ID_...`
-const MAPPER_ENVIRONMENT: u32 = 3;
-const MAPPER_LINEAR_OFFSET: u32 = 1;
+pub const MAPPER_ENVIRONMENT: u32 = 3;
+pub const MAPPER_LINEAR_OFFSET: u32 = 1;
 
 fn byte(value: f32) -> u8 {
     (value * 255.0 + 0.5) as u8
@@ -250,10 +254,150 @@ impl Material {
     }
 }
 
-struct Part {
-    shader: Shader,
-    texture: u32,
-    detail: u32,
+/// A shader and textures, by the numbers of their skins
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Part {
+    pub shader: Shader,
+    pub texture: u32,
+    pub detail: u32,
+}
+
+#[derive(Clone, Default)]
+pub struct PassParts {
+    pub coordinates: Vec<[f32; 2]>,
+    pub detail: Vec<[f32; 2]>,
+    pub materials: Vec<Material>,
+    /// Of each vertex
+    pub material_of: Vec<u32>,
+    /// Alpha, red, green and blue of each vertex
+    pub colours: Vec<u32>,
+    pub parts: Vec<Part>,
+    /// Of each triangle
+    pub part_of: Vec<u32>,
+}
+
+#[derive(Clone, Default)]
+pub struct MeshParts {
+    pub bone: u32,
+    /// `SKIN` and the like
+    pub flags: u32,
+    pub level: u32,
+    pub places: Vec<Vector>,
+    pub normals: Vec<Vector>,
+    /// The bone of each vertex of a skin
+    pub links: Vec<u32>,
+    /// Three for each triangle
+    pub corners: Vec<u32>,
+    pub passes: Vec<PassParts>,
+}
+
+/// A dark spot below it, in place of a shadow: `W3DProjectedShadow`
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Spot {
+    /// The number of its skin
+    pub texture: u32,
+    /// Along the unit and across it
+    pub size: [f32; 2],
+    pub offset: [f32; 2],
+}
+impl Plain for Spot {}
+
+/// A model as it lies in the files, with its materials made ready: what `Model` is built from.
+#[derive(Clone, Default)]
+pub struct ModelParts {
+    pub parents: Vec<u16>,
+    pub is_controlled: bool,
+    pub slope: f32,
+    pub spot: Option<Spot>,
+    /// The bones at rest, where they are in the model
+    pub rest: Vec<Pose>,
+    /// By their numbers. One that is no mesh has no triangles.
+    pub meshes: Vec<MeshParts>,
+}
+
+impl ModelParts {
+    /// From what tools/draw/intake.ts writes. None if the words break off.
+    pub fn read(from: &mut Words) -> Option<ModelParts> {
+        let bones = from.word()? as usize;
+        let parents = from.words(bones)?.iter().map(|&parent| parent as u16).collect();
+        let is_controlled = from.word()? != 0;
+        let slope = from.number()?;
+        let spot = from.rows::<Spot>(1)?.first().copied().filter(|spot| spot.texture != 0);
+        let rest = from.rows::<Pose>(bones)?.to_vec();
+        let meshes = (0..from.word()?).map(|_| MeshParts::read(from)).collect::<Option<_>>()?;
+        Some(ModelParts { parents, is_controlled, slope, spot, rest, meshes })
+    }
+}
+
+impl ModelParts {
+    /// The words that `read` takes, for whoever compares two of them
+    pub fn write(&self) -> Vec<u32> {
+        let mut to: Vec<u32> = vec![self.parents.len() as u32];
+        to.extend(self.parents.iter().map(|&parent| if parent == NO_BONE { u32::MAX } else { parent as u32 }));
+        to.extend([self.is_controlled as u32, self.slope.to_bits()]);
+        to.extend_from_slice(words(&[self.spot.unwrap_or_default()]));
+        to.extend_from_slice(words(&self.rest));
+        to.push(self.meshes.len() as u32);
+        for mesh in &self.meshes {
+            to.extend([mesh.bone, mesh.flags, mesh.level, mesh.places.len() as u32, mesh.corners.len() as u32 / 3, mesh.passes.len() as u32]);
+            to.extend_from_slice(words(&mesh.places));
+            to.extend_from_slice(words(&mesh.normals));
+            to.extend_from_slice(&mesh.links);
+            to.extend_from_slice(&mesh.corners);
+            for pass in &mesh.passes {
+                to.extend_from_slice(words(&pass.coordinates));
+                to.extend_from_slice(words(&pass.detail));
+                to.push(pass.materials.len() as u32);
+                for Material { diffuse, ambient, emissive, is_lit, sources, mapper, scroll } in &pass.materials {
+                    to.extend(diffuse.iter().chain(ambient).chain(emissive).map(|part| part.to_bits()));
+                    to.push(*is_lit as u32);
+                    to.extend(sources);
+                    to.push(*mapper);
+                    to.extend(scroll.map(f32::to_bits));
+                }
+                to.extend_from_slice(&pass.material_of);
+                to.extend_from_slice(&pass.colours);
+                to.push(pass.parts.len() as u32);
+                to.extend(pass.parts.iter().flat_map(|part| [part.shader.0, part.texture, part.detail]));
+                to.extend_from_slice(&pass.part_of);
+            }
+        }
+        to
+    }
+}
+
+impl MeshParts {
+    fn read(from: &mut Words) -> Option<MeshParts> {
+        let [bone, flags, level, vertices, triangles, passes] = *from.words(6)? else { return None };
+        let (count, triangles) = (vertices as usize, triangles as usize);
+        Some(MeshParts {
+            bone,
+            flags,
+            level,
+            places: from.rows(count)?.to_vec(),
+            normals: from.rows(count)?.to_vec(),
+            links: if flags & SKIN != 0 { from.words(count)?.to_vec() } else { Vec::new() },
+            corners: from.words(3 * triangles)?.to_vec(),
+            passes: (0..passes).map(|_| PassParts::read(from, count, triangles)).collect::<Option<_>>()?,
+        })
+    }
+}
+
+impl PassParts {
+    fn read(from: &mut Words, vertices: usize, triangles: usize) -> Option<PassParts> {
+        Some(PassParts {
+            coordinates: from.rows(vertices)?.to_vec(),
+            detail: from.rows(vertices)?.to_vec(),
+            materials: (0..from.word()?).map(|_| Material::read(from)).collect::<Option<_>>()?,
+            material_of: from.words(vertices)?.to_vec(),
+            colours: from.words(vertices)?.to_vec(),
+            parts: (0..from.word()?)
+                .map(|_| Some(Part { shader: Shader(from.word()?), texture: from.word()?, detail: from.word()? }))
+                .collect::<Option<_>>()?,
+            part_of: from.words(triangles)?.to_vec(),
+        })
+    }
 }
 
 /// The triangles of a batch that is being made
@@ -266,30 +410,23 @@ struct Heap {
 }
 
 impl Model {
-    /// None if the words break off.
-    pub fn read(from: &mut Words, geometry: &mut Geometry) -> Option<Model> {
-        let bones = from.word()? as usize;
-        let parents = from.words(bones)?.iter().map(|&parent| parent as u16).collect();
-        let is_controlled = from.word()? != 0;
-        let slope = from.number()?;
+    pub fn build(parts: &ModelParts, geometry: &mut Geometry) -> Model {
         let mut model = Model {
-            skeleton: Skeleton { parents },
+            skeleton: Skeleton { parents: parts.parents.clone() },
             seen: Vec::new(),
             poses: Vec::new(),
             animations: Vec::new(),
             batches: Vec::new(),
-            shadow: (0, 0),
             walls: (geometry.rims.1.len() as u32, 0),
             radius: 0.0,
-            is_controlled,
-            slope,
+            is_controlled: parts.is_controlled,
+            slope: parts.slope,
+            spot: parts.spot,
         };
-        let rest = from.rows::<Pose>(bones)?;
-        model.add_animation(rest);
+        model.add_animation(&parts.rest);
         let mut heaps: Vec<Heap> = Vec::new();
-        let mut casting: Vec<u32> = Vec::new();
-        for number in 0..from.word()? {
-            model.read_mesh(from, number, rest, geometry, &mut heaps, &mut casting)?;
+        for (number, mesh) in parts.meshes.iter().enumerate().filter(|(_, mesh)| !mesh.corners.is_empty()) {
+            model.add_mesh(mesh, number, &parts.rest, geometry, &mut heaps);
         }
         let mut place = |indices: &[u32]| {
             let first = geometry.indices.len() as u32;
@@ -302,9 +439,8 @@ impl Model {
             let ball = [least[0] + half[0], least[1] + half[1], least[2] + half[2], dot(half, half).sqrt()];
             model.batches.push(Batch { look, first, count, meshes: meshes.unwrap_or(0), ball });
         }
-        model.shadow = place(&casting);
         model.walls.1 = geometry.rims.1.len() as u32 - model.walls.0;
-        Some(model)
+        model
     }
 
     /// Frames of all bones. The number it gets is that of `Unit::animation`.
@@ -334,42 +470,20 @@ impl Model {
         }
     }
 
-    fn read_mesh(
-        &mut self,
-        from: &mut Words,
-        number: u32,
-        rest: &[Pose],
-        geometry: &mut Geometry,
-        heaps: &mut Vec<Heap>,
-        casting: &mut Vec<u32>,
-    ) -> Option<()> {
-        let [bone, flags, level, vertices, triangles, passes] = *from.words(6)? else { return None };
-        let count = vertices as usize;
+    fn add_mesh(&mut self, parts: &MeshParts, number: usize, rest: &[Pose], geometry: &mut Geometry, heaps: &mut Vec<Heap>) {
+        let MeshParts { bone, flags, level, places, normals, links, corners, passes } = parts;
         let has = |flag: u32| flags & flag != 0;
-        let places = from.rows::<Vector>(count)?;
-        let normals = from.rows::<Vector>(count)?;
-        let links = if has(SKIN) { from.words(count)? } else { &[] };
-        let corners = from.words(3 * triangles as usize)?;
         let marks =
             [(HOUSE_COLOUR, HOUSE), (TREAD_LEFT, TREADS[0]), (TREAD_RIGHT, TREADS[1])].iter().map(|&(flag, mark)| if has(flag) { mark } else { 0 }).sum::<u8>();
         let mesh = if number < 32 { number as u8 } else { NO_MESH };
-        let own = self.bone(bone);
-        for pass in 0..passes {
+        let own = self.bone(*bone);
+        for (pass, PassParts { coordinates, detail, materials, material_of, colours, parts, part_of }) in passes.iter().enumerate() {
             let first = geometry.vertices.len() as u32;
-            let coordinates = from.rows::<[f32; 2]>(count)?;
-            let detail = from.rows::<[f32; 2]>(count)?;
-            let materials = (0..from.word()?).map(|_| Material::read(from)).collect::<Option<Vec<_>>>()?;
-            let material_of = from.words(count)?;
-            let colours = from.words(count)?;
-            let parts = (0..from.word()?)
-                .map(|_| Some(Part { shader: Shader(from.word()?), texture: from.word()?, detail: from.word()? }))
-                .collect::<Option<Vec<_>>>()?;
-            let part_of = from.words(triangles as usize)?;
             // Materials do not know the gradient, which is the shader's. Meshes whose shaders differ in it do not differ in anything else that is seen.
             let has_gradient = parts.iter().any(|part| part.shader.has_gradient());
-            let mut resting: Vec<Vector> = Vec::with_capacity(count);
-            for v in 0..count {
-                let material = materials.get(material_of[v] as usize)?;
+            let mut resting: Vec<Vector> = Vec::with_capacity(places.len());
+            for v in 0..places.len() {
+                let material = &materials[material_of[v] as usize];
                 let bone = links.get(v).map_or(own, |&link| self.bone(link));
                 let mut vertex = Vertex {
                     place: places[v],
@@ -394,7 +508,7 @@ impl Model {
             for (part, Part { shader, texture, detail }) in parts.iter().enumerate() {
                 let blend = shader.blend();
                 let stage = match blend {
-                    _ if level != 0 => Stage::Levels,
+                    _ if *level != 0 => Stage::Levels,
                     _ if has(SORT) => Stage::Sorted,
                     Blend::None => Stage::Solid,
                     _ => Stage::Edges,
@@ -402,7 +516,7 @@ impl Model {
                 let heap_of = |heaps: &mut Vec<Heap>, scroll| {
                     let look = Look {
                         stage,
-                        level: if stage == Stage::Levels { level as u8 } else { 0 },
+                        level: if stage == Stage::Levels { *level as u8 } else { 0 },
                         blend,
                         alpha_test: shader.alpha_test(),
                         writes_depth: shader.writes_depth(),
@@ -436,10 +550,8 @@ impl Model {
             }
             // A skin throws no such shadow, as in the original: a soldier has a dark spot below him.
             if pass == 0 && has(CASTS) && !has(SKIN) {
-                casting.extend(corners.iter().map(|corner| first + corner));
                 rims(places, corners, own as u32 | (mesh as u32) << 16, &mut geometry.rims);
             }
         }
-        Some(())
     }
 }

@@ -26,16 +26,10 @@ pub const RGBA32UI: u32 = 0x8d70;
 pub const RGBA_INTEGER: u32 = 0x8d99;
 /// The last of the formats of S3TC that take 8 bytes for a block of 16 points. The others take 16.
 pub const S3TC_DXT1: u32 = 0x83f1;
-pub const RED: u32 = 0x1903;
-pub const R32F: u32 = 0x822e;
-pub const DEPTH_COMPONENT: u32 = 0x1902;
-pub const DEPTH_COMPONENT24: u32 = 0x81a6;
 pub const TEXTURE_MAG_FILTER: u32 = 0x2800;
 pub const TEXTURE_MIN_FILTER: u32 = 0x2801;
 pub const TEXTURE_WRAP_S: u32 = 0x2802;
 pub const TEXTURE_WRAP_T: u32 = 0x2803;
-pub const TEXTURE_COMPARE_MODE: u32 = 0x884c;
-pub const COMPARE_REF_TO_TEXTURE: u32 = 0x884e;
 pub const NEAREST: u32 = 0x2600;
 pub const LINEAR: u32 = 0x2601;
 pub const REPEAT: u32 = 0x2901;
@@ -45,7 +39,6 @@ pub const CULL_FACE: u32 = 0x0b44;
 pub const DEPTH_TEST: u32 = 0x0b71;
 pub const STENCIL_TEST: u32 = 0x0b90;
 pub const BLEND: u32 = 0x0be2;
-pub const POLYGON_OFFSET_FILL: u32 = 0x8037;
 pub const FRONT: u32 = 0x0404;
 pub const BACK: u32 = 0x0405;
 pub const ZERO: u32 = 0;
@@ -55,7 +48,6 @@ pub const ONE_MINUS_SRC_COLOR: u32 = 0x0301;
 pub const SRC_ALPHA: u32 = 0x0302;
 pub const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 pub const DST_COLOR: u32 = 0x0306;
-pub const NEVER: u32 = 0x0200;
 pub const LEQUAL: u32 = 0x0203;
 pub const NOTEQUAL: u32 = 0x0205;
 pub const ALWAYS: u32 = 0x0207;
@@ -96,7 +88,6 @@ functions! {
     depth_func(compare: u32);
     color_mask(on: u32);
     cull_face(side: u32);
-    polygon_offset(factor: f32, units: f32);
     stencil_func(compare: u32, reference: i32, mask: u32);
     stencil_mask(mask: u32);
     stencil_op_separate(side: u32, fail: u32, depth_fail: u32, pass: u32);
@@ -120,9 +111,8 @@ functions! {
     tex_parameteri(target: u32, name: u32, value: u32);
     tex_storage_2d(target: u32, levels: u32, format: u32, width: u32, height: u32);
     tex_storage_3d(target: u32, levels: u32, format: u32, width: u32, height: u32, layers: u32);
-    create_depth_framebuffer(texture: u32) -> u32;
-    bind_framebuffer(framebuffer: u32);
     draw_arrays(mode: u32, first: u32, count: u32);
+    draw_arrays_instanced(mode: u32, first: u32, count: u32, instances: u32);
     draw_elements(mode: u32, count: u32, kind: u32, offset: u32);
     draw_elements_instanced(mode: u32, count: u32, kind: u32, offset: u32, instances: u32);
     make_program(vertex: *const u8, vertex_length: usize, pixel: *const u8, pixel_length: usize) -> u32;
@@ -188,6 +178,11 @@ mod native {
                 "draw_elements" => {
                     counts.draws += 1;
                     counts.triangles += (words[1] / 3) as u64;
+                }
+                "draw_arrays_instanced" => {
+                    counts.draws += 1;
+                    counts.instances += words[3] as u32;
+                    counts.triangles += (words[2] / 3 * words[3]) as u64;
                 }
                 "draw_arrays" => {
                     counts.draws += 1;

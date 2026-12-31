@@ -22,41 +22,46 @@ these `layers()` finds which ones lie beside each other: those may go into one c
 
 **The ground** (`ground.rs`) lies on the card whole, 24 bytes for each corner of a cell. A call draws a row of pieces of 16 by 16 cells. Clouds, unevenness, shroud and the light of shots are worked out in the shader.
 
-**Shadows** (`shadow.rs`), two ways, both with a call for each kind of model:
+**Shadows** (`shadow.rs`) are cut out in the stencil buffer, as in the original: each mesh throws a volume, and what lies inside of one gets darker. In the original the processor makes the walls of the volumes anew whenever a unit turns, which no
+processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. A soldier has a dark spot on the ground in its place.
 
-| | volumes in the stencil buffer | a shadow map |
-|---|---|---|
-| Looks | The original's, to the point | The same shapes, with a rim of a point or two at their edges. Farther away the edges get softer |
-| Triangles for 4,000 units | 3.9 million walls, most of them folded up, and what is not folded fills much of the screen twice | 1.1 million, without a texture |
-| What else it can do | Nothing | Trees and soldiers can throw real shadows |
-
-In the original the walls are made anew by the processor whenever a unit turns. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. In the original each kind of unit has its own
-least height of the sun. The map has one sun, so each kind leans over until that sun throws the same shadow.
+A shadow map was tried beside it, one more picture of all units from the place of the sun. It took as long on the card that we measured, and it looked worse: thin parts were lost, and since each kind of unit has its own least height of the sun
+in this game, one map cannot be right below a cliff as well as on it. It is in the history (`shadow.rs` at 6f38ab86), should a weak card ever ask for it: it draws half as many triangles.
 
 ## Is it the same picture?
 
 `node tools/draw/run.ts compare FOLDER --map NAME --ground --shadows volumes` has both engines draw ten kinds of units, chosen from the player's files by what they are, from three sides. The colour that differs most in a point differs by
-0.5 of 255 on average. 1 to 3 points of 1,000 differ by more than 2: edges, and units that are half invisible, whose parts lie over each other in an order that the original leaves to chance. With the map it is 0.7, and 8 to 16 of 1,000.
+0.5 of 255 on average. 2 to 4 points of 1,000 differ by more than 2: edges, and units that are half invisible, whose parts lie over each other in an order that the original leaves to chance.
 
 ## What it costs
 
-`node tools/draw/run.ts field FOLDER` measures, and with `--serve` it shows the field: units of ten kinds that march round, with turrets that turn. 1440 by 900, all of them in the picture. A rented machine, a card that does nothing:
+`node tools/draw/run.ts field FOLDER` measures, and with `--serve` it shows the field: units of ten kinds that march round, with turrets that turn. 1440 by 900, all of them in the picture. What our own code costs, on a rented machine and with
+`--idle-card`, a card that does nothing:
 
 | Units | Shadows | Draws | Calls of WebGL | To say a picture, ms | To take in a frame of the logic, ms | Triangles |
 |---:|---|---:|---:|---:|---:|---:|
-| 4,000 | none | 64 | 281 | 0.2 | 0.3 to 0.5 | 1.4 million |
-| 4,000 | map | 72 | 351 | 0.2 | 0.3 to 0.5 | 2.6 million |
-| 4,000 | volumes | 73 | 337 | 0.2 | 0.3 to 0.5 | 5.4 million |
-| 8,000 | none | 66 | 287 | 0.3 | 0.5 to 0.9 | 2.7 million |
-| 8,000 | map | 74 | 357 | 0.3 | 0.5 to 0.9 | 4.6 million |
+| 4,000 | no | 64 | 281 | 0.2 | 0.3 to 0.5 | 1.4 million |
+| 4,000 | yes | 76 | 361 | 0.2 | 0.3 to 0.5 | 4.1 million |
+| 8,000 | no | 66 | 287 | 0.4 | 0.5 to 0.9 | 2.7 million |
+| 8,000 | yes | 78 | 367 | 0.4 | 0.5 to 0.9 | 7.6 million |
 
-A software card on the same machine draws one such picture of 4,000 in 2 seconds, so what the card has to do is worth measuring where there is one: the column "until drawn" of `field` waits for it.
+On a Mac with an M4 Max, from the first word of a picture until the card has drawn it, milliseconds in the middle and for 95 of 100, with a third more triangles for the shadows than now:
+
+| Units | Without shadows | With shadows |
+|---:|---:|---:|
+| 1,000 | 1.0 / 2.0 | 1.4 / 3.2 |
+| 4,000 | 2.3 / 5.1 | 3.7 / 6.2 |
+| 8,000 | 5.4 / 9.7 | 5.0 / 6.3 |
+
+8,000 units with shadows, all in the picture, ran at 60 pictures a second there in Chromium and at 58 to 59 in WebKit.
 
 ## What goes on from here as it is
 
 - `format.rs`, `frame.rs`, `pose.rs`, `scene.rs`, `shader.rs`, `ground.rs`, `shadow.rs`: they do not know how the logic keeps its units. Whoever writes the client in Rust fills rows, and nothing else changes.
-- `model.rs` takes words that `tools/draw/intake.ts` makes of the TypeScript engine's models. The crate `files` reads the same from the player's files, and `Model::read` is to take its structs instead. The same is true for textures, animations and
-  the ground, whose cells `tools/draw/ground.ts` asks for one by one.
-- Not here yet, and each can stand beside what is here: roads, bridges, water, trees and small things, tracks and scorch marks, the dark spots below soldiers, particles, lines and beams, silhouettes behind buildings, fog, the windows. What is
+- `rust/assets` has the models, their bones and animations and the pictures on them by their names, straight from the player's files. `tools/draw/models.ts` holds all of them against the TypeScript engine: 7,655 models and 4,080 animations are the
+  same bit for bit, and so are 5,576 of 5,582 pictures. The other six are the sky and the tracks of trains, for which the engine's code sets something itself.
+- `tools/draw/intake.ts` and `ground.ts` take the same out of the TypeScript engine while it runs, for comparing pictures and for the field. The ground has no reader in Rust yet: `Ground::read` wants a height for each corner and the pictures of each
+  cell, as `WorldHeightMap` has them.
+- Not here yet, and each can stand beside what is here: roads, bridges, water, trees and small things, tracks and scorch marks, particles, lines and beams, silhouettes behind buildings, fog, the windows. What is
   drawn from the back to the front has to share `layers()` with the units: an `Item` is a circle on the picture, a distance and a kind.
 - If a card should be too slow for the vertices: the units' turns and bones could be worked out once for each picture and not once for each corner, by drawing them into a texture first.

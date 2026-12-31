@@ -2,21 +2,19 @@
 
 use std::collections::BTreeMap;
 
-use crate::format::Frame;
+use crate::format::{FLIES, Frame};
 use crate::frame::{Frames, Group, Instance};
 use crate::gl;
 use crate::ground::Ground;
-use crate::model::{Batch, Blend, Geometry, Look, Model, Stage, Vertex, Words};
+use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex, Words};
 use crate::pose::{Pose, Vector, add, dot, rotate};
-use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, FROM_SUN, LIGHTS, Picture, Program, SETS, SHADED, Traits, VEILED};
-use crate::shadow::{self, Rim, ShadowMap, Shadows, SunView};
+use crate::shader::{self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_SCALE, LIGHTS, Picture, Program, SETS, Traits, VEILED};
+use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
 
 const POSES_A_ROW: usize = 1024;
 /// The number of the shroud among the skins
 pub const SHROUD: u32 = u32::MAX;
-/// Of the ground that can have a shadow on it, from the camera
-const FARTHEST: f32 = 3000.0;
 
 /// What the page says of the camera for each picture.
 #[repr(C)]
@@ -120,7 +118,6 @@ fn layers(items: &mut [Item], board: &mut Vec<(u32, u32)>) {
 /// What WebGL is set to. Only what differs is said again.
 #[derive(Default)]
 struct State {
-    shaded: bool,
     blend: Option<(u32, u32)>,
     writes_depth: Option<bool>,
     two_sided: Option<bool>,
@@ -128,7 +125,6 @@ struct State {
     skin: Option<u32>,
     detail: Option<u32>,
     scroll: Option<[f32; 4]>,
-    slope: Option<f32>,
 }
 
 pub struct Scene {
@@ -137,7 +133,6 @@ pub struct Scene {
     pub weather: Weather,
     pub ground: Option<Ground>,
     pub shadows: Shadows,
-    map: Option<ShadowMap>,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -154,6 +149,9 @@ pub struct Scene {
     programs: BTreeMap<Traits, Program>,
     rim_programs: BTreeMap<Traits, Program>,
     darkening: Option<Program>,
+    spot_program: Option<Program>,
+    /// Without vertices
+    spot_array: u32,
     turns: Vec<Turn>,
     // Of one picture
     instances: Vec<Instance>,
@@ -189,7 +187,6 @@ impl Scene {
             weather: Weather::default(),
             ground: None,
             shadows: Shadows::None,
-            map: None,
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::create_buffer(), gl::create_buffer()],
@@ -204,6 +201,8 @@ impl Scene {
             programs: BTreeMap::new(),
             rim_programs: BTreeMap::new(),
             darkening: None,
+            spot_program: None,
+            spot_array: gl::create_vertex_array(),
             turns: Vec::new(),
             instances: Vec::new(),
             runs: Vec::new(),
@@ -214,9 +213,9 @@ impl Scene {
         }
     }
 
-    /// The number it gets is that of `Unit::look`. None if the words break off.
-    pub fn add_model(&mut self, words: &[u32]) -> Option<u32> {
-        let mut model = Model::read(&mut Words(words), &mut self.geometry)?;
+    /// The number it gets is that of `Unit::look`.
+    pub fn add_model(&mut self, parts: &ModelParts) -> u32 {
+        let mut model = Model::build(parts, &mut self.geometry);
         let number = self.models.len();
         self.bake(&mut model, 0);
         for (batch, Batch { look, .. }) in model.batches.iter().enumerate() {
@@ -226,7 +225,7 @@ impl Scene {
         let place = |look: &Look| (look.stage, u8::MAX - look.level, look.blend, look.alpha_test, look.detail_kind, look.two_sided, look.texture, look.detail);
         self.turns.sort_by_key(|turn| (place(&turn.look), turn.model, turn.batch));
         self.is_new = true;
-        Some(number as u32)
+        number as u32
     }
 
     /// All bones of each frame, where they are in the model. The number it gets is that of `Unit::animation`.
@@ -315,20 +314,11 @@ impl Scene {
     pub fn draw(&mut self, view: &View) {
         self.send_new();
         let planes = planes(&view.camera);
-        let heights = self.ground.as_ref().map_or([0.0; 2], |ground| ground.heights_in(&planes));
         let lowest = self.ground.as_ref().map_or(0.0, |ground| ground.heights[0]);
-        let [x, y, z, _] = self.weather.sun;
-        let sun = SunView::of([x, y, z], view.eye, view.right, &planes, heights, FARTHEST);
-        self.choose(view, &planes, &sun);
-        self.fill_block(view, &sun, lowest);
+        self.choose(view, &planes, lowest);
+        self.fill_block(view, lowest);
         self.send_instances();
 
-        if self.shadows == Shadows::Map {
-            let map = self.map.get_or_insert_with(ShadowMap::new);
-            map.begin();
-            self.draw_casters(FROM_SUN);
-            self.map.as_ref().unwrap().end();
-        }
         let [x, y, width, height] = view.viewport;
         gl::viewport(x, y, width, height);
         gl::enable(gl::DEPTH_TEST);
@@ -339,8 +329,9 @@ impl Scene {
             for (unit, number) in [(shader::SKIN, head.tiles), (shader::DETAIL, head.clouds), (shader::NOISE, head.noise)] {
                 self.bind_skin(unit, number);
             }
-            ground.draw(&planes, self.shadows == Shadows::Map);
+            ground.draw(&planes);
         }
+        self.draw_spots();
         self.draw_units(view);
         gl::depth_mask(1);
         gl::disable(gl::BLEND);
@@ -368,24 +359,19 @@ impl Scene {
         gl::vertex_attrib_i_pointer(8, 4, gl::UNSIGNED_INT, size_of::<Instance>() as u32, run.first * size_of::<Instance>() as u32);
     }
 
-    /// All that throws a shadow, one call for each kind: into the shadow map, or their walls into the stencil buffer.
-    fn draw_casters(&mut self, way: u32) {
-        let is_map = way == FROM_SUN;
-        gl::bind_vertex_array(if is_map { self.array } else { self.rim_array });
+    /// The walls of all shadows into the stencil buffer, one call for each kind
+    fn draw_casters(&mut self) {
+        gl::bind_vertex_array(self.rim_array);
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         for number in 0..self.casters.len() {
             let run = self.casters[number];
             let model = &self.models[self.frames.groups[number].model];
-            let (first, count) = if is_map { model.shadow } else { model.walls };
+            let (first, count) = model.walls;
             if run.count == 0 || count == 0 {
                 continue;
             }
-            let traits = Traits(way | if model.is_controlled { CONTROLLED } else { 0 });
-            let program = if is_map {
-                self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits))
-            } else {
-                self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits))
-            };
+            let traits = Traits(if model.is_controlled { CONTROLLED } else { 0 });
+            let program = self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits));
             gl::use_program(program.number);
             gl::uniform1f(program.slope, model.slope);
             self.point_to(run);
@@ -393,16 +379,42 @@ impl Scene {
         }
     }
 
+    /// The dark spots below soldiers. They lie on the ground and under all units.
+    fn draw_spots(&mut self) {
+        let Some(ground) = self.ground.as_ref().filter(|_| self.shadows != Shadows::None) else { return };
+        let mut is_ready = false;
+        for (number, group) in self.frames.groups.iter().enumerate() {
+            let Some(Spot { texture, size, offset }) = self.models[group.model].spot else { continue };
+            self.bind_skin(shader::SKIN, texture);
+            let program = self.spot_program.get_or_insert_with(shader::spot_program);
+            if !std::mem::replace(&mut is_ready, true) {
+                gl::use_program(program.number);
+                gl::bind_vertex_array(self.spot_array);
+                gl::enable_vertex_attrib_array(8);
+                gl::vertex_attrib_divisor(8, 1);
+                gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+                gl::active_texture(gl::TEXTURE0 + shader::HEIGHTS);
+                gl::bind_texture(gl::TEXTURE_2D, ground.height_map);
+                gl::depth_mask(0);
+                gl::blend_func(gl::ZERO, gl::SRC_COLOR);
+            }
+            gl::uniform4f(program.spot, 1.0 / size[0], 1.0 / size[1], 0.5 - offset[0] / size[0], 0.5 + offset[1] / size[1]);
+            let [whole, veiled] = self.runs[number];
+            self.point_to(whole);
+            gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6 * shader::SPOT_ACROSS * shader::SPOT_ACROSS, whole.count + veiled.count);
+        }
+    }
+
     fn draw_units(&mut self, view: &View) {
         let group_of = self.group_of();
-        let mut state = State { shaded: self.shadows == Shadows::Map, ..State::default() };
+        let mut state = State::default();
         let runs = std::mem::take(&mut self.runs);
         gl::bind_vertex_array(self.array);
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         for stage in [Stage::Solid, Stage::Edges, Stage::Levels] {
             if stage == Stage::Levels && self.shadows == Shadows::Volumes {
                 shadow::begin_volumes();
-                self.draw_casters(0);
+                self.draw_casters();
                 shadow::end_volumes(self.darkening.get_or_insert_with(shadow::darkening));
                 state = State::default();
                 gl::bind_vertex_array(self.array);
@@ -440,7 +452,7 @@ impl Scene {
     }
 
     /// Who is in the picture, what of it has to be drawn from the back to the front, and whose shadow falls into it. In this order they lie in the list.
-    fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], sun: &SunView) {
+    fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], lowest: f32) {
         self.instances.clear();
         self.runs.clear();
         self.items.clear();
@@ -487,10 +499,16 @@ impl Scene {
 
         self.casters.clear();
         let groups = if self.shadows == Shadows::None { &[][..] } else { &self.frames.groups[..] };
-        for &Group { first, end, .. } in groups {
+        let [x, y, z, _] = self.weather.sun;
+        for &Group { model, first, end, .. } in groups {
             let start = self.instances.len();
-            for at in first..end {
-                if self.frames.casts[at] && sun.sees(&between(&self.frames.spheres[at], view.phase)) {
+            let sun = shadow::own_sun([x, y, z], models[model].slope);
+            for at in (first..end).filter(|&at| self.frames.casts[at] && models[model].walls.1 > 0) {
+                let ball = between(&self.frames.spheres[at], view.phase);
+                let flies = self.frames.unit(at).marks & FLIES != 0;
+                let end = shadow::end_of(&ball, sun, if flies { lowest } else { ball[2] - shadow::DEEPER });
+                let is_near = |plane: &[f32; 4], place: Vector| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -ball[3];
+                if planes.iter().all(|plane| is_near(plane, [ball[0], ball[1], ball[2]]) || is_near(plane, end)) {
                     self.instances.push(self.frames.instances[at]);
                 }
             }
@@ -498,7 +516,7 @@ impl Scene {
         }
     }
 
-    fn fill_block(&self, view: &View, sun: &SunView, lowest: f32) {
+    fn fill_block(&self, view: &View, lowest: f32) {
         let Weather { suns, houses, shade, sun: sun_place, shroud } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut picture = Picture {
@@ -510,7 +528,6 @@ impl Scene {
             houses,
             lights: [[0.0; 4]; 3 * LIGHTS],
             shade,
-            sun: sun.rows,
             sun_place: [sun_place[0], sun_place[1], sun_place[2], lowest],
             shroud,
             ground: self.ground.as_ref().map_or([0.0; 4], |ground| ground.scale(self.frames.lights.len())),
@@ -536,7 +553,6 @@ impl Scene {
             (look.detail_kind == 4, DETAIL_ADD),
             (self.models[model].is_controlled, CONTROLLED),
             (is_veiled && look.blend != Blend::Add, VEILED),
-            (state.shaded && look.stage < Stage::Levels, SHADED),
         ] {
             traits |= if is_so { bit } else { 0 };
         }
@@ -545,11 +561,10 @@ impl Scene {
             state.program = 0;
             shader::unit_program(traits)
         });
-        let (scroll_place, slope_place) = (program.scroll, program.slope);
+        let scroll_place = program.scroll;
         if state.program != program.number {
             state.program = program.number;
             state.scroll = None;
-            state.slope = None;
             gl::use_program(program.number);
         }
         // An additive mesh cannot change to alpha: it would get a black edge. (`Render_Override`)
@@ -586,10 +601,6 @@ impl Scene {
         if state.scroll != Some(scroll) {
             state.scroll = Some(scroll);
             gl::uniform4f(scroll_place, scroll[0], scroll[1], scroll[2], scroll[3]);
-        }
-        if state.shaded && state.slope != Some(self.models[model].slope) {
-            state.slope = Some(self.models[model].slope);
-            gl::uniform1f(slope_place, self.models[model].slope);
         }
         let Batch { first, count, .. } = self.models[model].batches[batch];
         self.point_to(run);

@@ -2,6 +2,7 @@
 //! place, turn and bones by themselves, for thousands of units in one call.
 
 use crate::gl;
+use crate::shadow::DEEPER;
 
 /// What a program is made for. Each combination is one of its own.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -14,19 +15,8 @@ pub const DETAIL_ADD: u32 = 4;
 pub const CONTROLLED: u32 = 8;
 /// The whole unit can be seen through. The colours come multiplied by their opacity.
 pub const VEILED: u32 = 16;
-/// Nothing but the depth, as the sun sees it
-pub const FROM_SUN: u32 = 32;
-/// A shadow lies on it where the shadow map says so.
-pub const SHADED: u32 = 64;
-const NAMES: [(u32, &str); 7] = [
-    (ALPHA_TEST, "ALPHA_TEST"),
-    (DETAIL_SCALE, "DETAIL_SCALE"),
-    (DETAIL_ADD, "DETAIL_ADD"),
-    (CONTROLLED, "CONTROLLED"),
-    (VEILED, "VEILED"),
-    (FROM_SUN, "FROM_SUN"),
-    (SHADED, "SHADED"),
-];
+const NAMES: [(u32, &str); 5] =
+    [(ALPHA_TEST, "ALPHA_TEST"), (DETAIL_SCALE, "DETAIL_SCALE"), (DETAIL_ADD, "DETAIL_ADD"), (CONTROLLED, "CONTROLLED"), (VEILED, "VEILED")];
 
 pub const LIGHTS: usize = 64;
 pub const HOUSES: usize = 16;
@@ -50,8 +40,6 @@ pub struct Picture {
     pub lights: [[f32; 4]; 3 * LIGHTS],
     /// The colour of a shadow
     pub shade: [f32; 4],
-    /// Rows, from the world into the shadow map
-    pub sun: [[f32; 4]; 4],
     /// Where the sun stands that throws the shadows, and the height of the lowest ground
     pub sun_place: [f32; 4],
     /// The shroud: where its picture begins in the world, and which part of it one step of the world is
@@ -65,16 +53,14 @@ macro_rules! block {
         "layout(std140) uniform Picture {
   vec4 camera[4]; vec4 eye; vec4 right; vec4 up;
   vec4 suns[21]; vec4 houses[16]; vec4 lights[192];
-  vec4 shade; vec4 sun[4]; vec4 sunPlace; vec4 shroudPlace; vec4 ground;
+  vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground;
 };
 vec4 seen(vec4 rows[4], vec3 spot) { return vec4(dot(rows[0], vec4(spot, 1.)), dot(rows[1], vec4(spot, 1.)), dot(rows[2], vec4(spot, 1.)), dot(rows[3], vec4(spot, 1.))); }
 "
     };
 }
-pub const HEAD: &str = concat!(
-    "#version 300 es\nprecision highp float; precision highp int; precision highp usampler2D; precision highp sampler2DArray; precision highp sampler2DShadow;\n",
-    block!()
-);
+pub const HEAD: &str =
+    concat!("#version 300 es\nprecision highp float; precision highp int; precision highp usampler2D; precision highp sampler2DArray;\n", block!());
 
 /// Where a point of a unit is now: from rows of `format::Unit` and poses of bones, both as this frame and the one before it have them.
 const WHERE: &str = "
@@ -123,18 +109,6 @@ bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
   return true;
 }
 ";
-/// How a kind of unit throws its shadow. So that none gets too long each kind has the sun stand at least so high above it: `slope` is the tangent.
-const SUN: &str = "
-uniform float slope;
-float footOf(uint at, uint before) { return mix(uintBitsToFloat(row(before & 0x7fffffffu, 0u).z), uintBitsToFloat(row(at, 0u).z), eye.w); }
-vec3 ownSun() { return vec3(sunPlace.xy, max(sunPlace.z, length(sunPlace.xy) * slope)); }
-/// There is one sun in the shadow map, so what stands on the ground leans over until that one throws the shadow of the other.
-vec3 lean(vec3 spot, float foot) {
-  float high = spot.z - foot;
-  vec3 sun = ownSun(), end = spot + (spot - sun) * high / (sun.z - spot.z);
-  return end + (sunPlace.xyz - end) * high / (sunPlace.z - foot);
-}
-";
 const IN_FRONT_OF_NOTHING: &str = "vec4(0., 0., 2., 1.)";
 
 const UNIT: &str = "
@@ -153,9 +127,6 @@ int signed16(uint word) { return int(word << 16) >> 16; }
 void main() {
   vec3 spot = place, n = normal;
   if (!find(bone, ambientMesh >> 24, spot, n)) { gl_Position = NOWHERE; return; }
-#ifdef FROM_SUN
-  gl_Position = seen(sun, lean(spot, footOf(unit.x, unit.y)));
-#else
   gl_Position = seen(camera, spot);
   uvec4 now2 = row(unit.x, 2u);
   uint marks = emissiveMarks >> 24;
@@ -194,10 +165,6 @@ void main() {
     coordinate.xy = .5 + .5 * vec2(dot(right.xyz, mirrored), dot(up.xyz, mirrored));
   }
   world = spot;
-#ifdef SHADED
-  inSun = seen(sun, lean(spot, footOf(unit.x, unit.y))); // as it stands in the shadow map, or it would lie in its own shadow
-#endif
-#endif
 }
 ";
 
@@ -206,44 +173,62 @@ const RIM: &str = "
 layout(location=0) in vec3 place;
 layout(location=1) in vec3 normal;
 layout(location=2) in uint boneMesh;
+uniform float slope; // so high stands the sun at least for this kind: shadow::own_sun
 void main() {
   vec3 spot = place, n = normal;
   if (!find(boneMesh & 65535u, boneMesh >> 16, spot, n)) { gl_Position = NOWHERE; return; }
-  vec3 way = spot - ownSun();
+  vec3 way = spot - vec3(sunPlace.xy, max(sunPlace.z, length(sunPlace.xy) * slope));
   if (dot(n, way) >= 0.) {
     // A little below the feet, and for who flies below all ground
     bool flies = (row(unit.x, 2u).w & 0x4000000u) != 0u;
-    float ground = flies ? sunPlace.w : footOf(unit.x, unit.y) - DEEPER;
+    float ground = flies ? sunPlace.w : mix(uintBitsToFloat(row(unit.y & 0x7fffffffu, 0u).z), uintBitsToFloat(row(unit.x, 0u).z), eye.w) - DEEPER;
     spot += way * max((spot.z - ground) / -way.z, 0.);
   }
   gl_Position = seen(camera, spot);
 }
 ";
 
+/// A dark spot that lies on the ground, cell by cell: `W3DProjectedShadowManager::queueDecal`. There are no vertices, only their numbers.
+const SPOT: &str = "
+uniform vec4 spot; // one over its size along the unit and across, and where the unit is on it
+uniform sampler2D heights;
+out vec2 at;
+void main() {
+  uint before = unit.y & 0x7fffffffu;
+  uvec4 now0 = row(unit.x, 0u);
+  vec2 place = mix(uintBitsToFloat(row(before, 0u).xy), uintBitsToFloat(now0.xy), eye.w);
+  vec2 along = normalize(rotate(between(turnOf(row(before, 1u).xy), turnOf(row(unit.x, 1u).xy), eye.w), vec3(1., 0., 0.)).xy);
+  ivec2 cell = ivec2(floor(place / ground.y + ground.x)) - ACROSS / 2 + ivec2(gl_VertexID / 6 % ACROSS, gl_VertexID / 6 / ACROSS);
+  // Only the cells that it touches, turned as it is
+  vec2 reach = .5 * (abs(along) / spot.x + abs(along.yx) / spot.y);
+  bool isBelow = all(greaterThanEqual(vec2(cell), floor((place - reach) / ground.y + ground.x))) && all(lessThan(vec2(cell), ceil((place + reach) / ground.y + ground.x)));
+  bool flips = texelFetch(heights, cell, 0).g > 0.;
+  int corner = gl_VertexID % 6;
+  corner = flips ? int[6](1, 3, 0, 1, 2, 3)[corner] : int[6](0, 2, 3, 0, 1, 2)[corner];
+  cell += ivec2(corner == 1 || corner == 2, corner >= 2);
+  vec3 world = vec3((vec2(cell) - ground.x) * ground.y, texelFetch(heights, cell, 0).r * 255. * ground.z + .01 * ground.y);
+  vec2 from = world.xy - place;
+  at = vec2(dot(along, from), dot(vec2(-along.y, along.x), from)) * spot.xy + spot.zw;
+  gl_Position = isBelow && (row(unit.x, 2u).w & 0x1000000u) != 0u ? seen(camera, world) : NOWHERE;
+}
+";
+/// So many cells one way and the other: the largest spot of a soldier, lying across them
+pub const SPOT_ACROSS: u32 = 5;
+
 /// Between the two halves of a program that draws in colour
 const BETWEEN: &str = "
 VARYING vec4 colour;
 VARYING vec4 coordinate;
 VARYING vec3 world;
-VARYING vec4 inSun; // where the sun sees it
 flat VARYING float layer;
 flat VARYING float least;
 flat VARYING float glow;
 flat VARYING uint isShrouded;
 ";
 
-/// Where a shadow lies, and the shroud
-pub const SHADE: &str = "
-uniform sampler2DShadow shadow;
+/// Where a picture of the world lies under the shroud
+pub const SHROUD_AT: &str = "
 uniform sampler2DArray shroud;
-vec3 shadeAt(vec4 at) {
-#ifdef SHADED
-  float lit = texture(shadow, at.xyz / at.w * .5 + .5);
-  return mix(shade.rgb, vec3(1.), lit);
-#else
-  return vec3(1.);
-#endif
-}
 vec3 shroudAt(vec3 spot) { return texture(shroud, vec3((spot.xy - shroudPlace.xy) * shroudPlace.zw, 0.)).rgb; }
 ";
 
@@ -252,9 +237,6 @@ uniform sampler2DArray skin;
 uniform sampler2DArray detail;
 out vec4 pixel;
 void main() {
-#ifdef FROM_SUN
-  pixel = vec4(1.);
-#else
   vec4 c = texture(skin, vec3(coordinate.xy, layer)) * colour;
 #ifdef DETAIL_SCALE
   c.rgb *= texture(detail, vec3(coordinate.zw, layer)).rgb;
@@ -268,28 +250,28 @@ void main() {
 #ifdef VEILED
   c.rgb *= c.a;
 #endif
-  c.rgb = min(c.rgb + vec3(.5, .2, 0.) * glow, 1.) * shadeAt(inSun);
+  c.rgb = min(c.rgb + vec3(.5, .2, 0.) * glow, 1.);
   if (isShrouded != 0u) c.rgb *= shroudAt(world);
   pixel = c;
-#endif
 }
 ";
 
 /// The texture units, by the names of the samplers
-const SAMPLERS: [&str; 8] = ["units", "bones", "poses", "skin", "detail", "shadow", "shroud", "noise"];
+const SAMPLERS: [&str; 8] = ["units", "bones", "poses", "skin", "detail", "shroud", "noise", "heights"];
 pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
 pub const SKIN: u32 = 3;
 pub const DETAIL: u32 = 4;
-pub const SHADOW: u32 = 5;
-pub const SHROUD: u32 = 6;
-pub const NOISE: u32 = 7;
+pub const SHROUD: u32 = 5;
+pub const NOISE: u32 = 6;
+pub const HEIGHTS: u32 = 7;
 
 pub struct Program {
     pub number: u32,
     pub scroll: i32,
     pub slope: i32,
+    pub spot: i32,
 }
 
 /// Builds a program, and gives each sampler its texture unit.
@@ -303,16 +285,20 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, scroll: gl::uniform(number, "scroll"), slope: gl::uniform(number, "slope") }
+    Program { number, scroll: gl::uniform(number, "scroll"), slope: gl::uniform(number, "slope"), spot: gl::uniform(number, "spot") }
 }
 
 pub fn unit_program(traits: Traits) -> Program {
-    let is_plain = traits.0 & FROM_SUN != 0;
-    let between = |way: &str| if is_plain { String::new() } else { BETWEEN.replace("VARYING", way) };
-    build(traits, &format!("{}{WHERE}{SUN}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING), &format!("{}{SHADE}{PIXEL}", between("in")))
+    let between = |way: &str| BETWEEN.replace("VARYING", way);
+    build(traits, &format!("{}{WHERE}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING), &format!("{}{SHROUD_AT}{PIXEL}", between("in")))
 }
 
 pub fn rim_program(traits: Traits) -> Program {
-    let vertex = format!("{WHERE}{SUN}{RIM}").replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("DEEPER", "2.");
+    let vertex = format!("{WHERE}{RIM}").replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("DEEPER", &format!("{DEEPER:.1}"));
     build(traits, &vertex, "out vec4 pixel; void main() { pixel = vec4(1.); }")
+}
+
+pub fn spot_program() -> Program {
+    let vertex = format!("{WHERE}{SPOT}").replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("ACROSS", &SPOT_ACROSS.to_string());
+    build(Traits(0), &vertex, "uniform sampler2DArray skin; in vec2 at; out vec4 pixel; void main() { pixel = texture(skin, vec3(at, 0.)); }")
 }

@@ -9,7 +9,7 @@ const canvas = Object.assign(document.createElement('canvas'), { width, height }
 const line = document.createElement('p')
 line.textContent = 'The TypeScript engine reads the game’s files …'
 document.body.append(canvas, line)
-const scene: Scene = { units: Number(words.get('units') ?? 4000), shadows: (words.get('shadows') as Scene['shadows'] | null) ?? 'map', view: (words.get('view') as Scene['view'] | null) ?? 'all', pictures: 0 }
+const scene: Scene = { units: Number(words.get('units') ?? 4000), shadows: (words.get('shadows') as Scene['shadows'] | null) ?? 'volumes', view: (words.get('view') as Scene['view'] | null) ?? 'all', pictures: 0 }
 
 const drawing = new Worker('field-draw.js', { type: 'module' })
 const models = new Worker('field-models.js', { type: 'module' })
@@ -28,7 +28,7 @@ drawing.onmessage = ({ data }: MessageEvent<Heard>) => {
     Object.assign(window, { renderer: data.renderer })
     if (!words.has('measure')) order('show', scene)
   } else if ('drawn' in data) heard?.(data)
-  else line.textContent = `${data.units} units, ${data.pictures.toFixed(0)} pictures a second, ${data.say.toFixed(1)} ms of the processor for each. In the address: ?units=8000&shadows=none, map or volumes&view=all or near`
+  else line.textContent = `${data.units} units, ${data.pictures.toFixed(0)} pictures a second, ${data.say.toFixed(1)} ms of the processor for each. In the address: ?units=8000&shadows=none or volumes&view=all or near`
 }
 Object.assign(window, { measure: (scene: Scene) => new Promise<Measured>(resolve => {
   heard = resolve

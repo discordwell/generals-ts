@@ -1,12 +1,12 @@
 // The ground of the map as the TypeScript engine has it, for rust/draw/src/ground.rs: heights, the pictures of each cell and the light of the sun. Where the crates read maps themselves this is not needed.
 
 import { SHROUD } from '../../src/rust/drawing.ts'
-import { CLAMP, REPEAT, Words, type Intake } from './intake.ts'
+import { CLAMP, LINEAR, REPEAT, Words, type Intake } from './intake.ts'
 
 type EngineType = typeof import('../../src/engine/all.ts')
 type TextureClass = import('../../src/engine/all.ts').TextureClass
 
-const LINEAR = 0x2601, LINEAR_MIPMAP_NEAREST = 0x2701, LINEAR_MIPMAP_LINEAR = 0x2703
+const LINEAR_MIPMAP_NEAREST = 0x2701, LINEAR_MIPMAP_LINEAR = 0x2703
 
 /** The shroud as it is now. */
 export function shroud(Engine: EngineType, intake: Intake): void {

@@ -117,16 +117,19 @@ function compare(data: CompareOrder): Compared[] {
   return answers
 }
 
-/** What the crate does not draw yet stays away in the engine's picture too: roads, trees and the spots below soldiers. Shadows are only those of these objects. */
+/** What the crate does not draw yet stays away in the engine's picture too: roads and trees. Shadows are only those of these objects. */
 function only(wanted: ReadonlySet<unknown>): void {
   const terrain = G.TheTerrainRenderObject as unknown as Record<'m_roadBuffer' | 'm_treeBuffer', Record<string, unknown>>
   if (terrain.m_roadBuffer) terrain.m_roadBuffer.drawRoads = () => {}
   if (terrain.m_treeBuffer) terrain.m_treeBuffer.drawTrees = () => {}
-  Object.assign(G.TheW3DProjectedShadowManager!, { renderShadows: () => {} })
+  const spots = Engine.W3DProjectedShadowManager.prototype
+  const queue = ownSpots ??= spots.queueDecal
+  spots.queueDecal = function (shadow) { if (wanted.has(shadow.m_robj)) queue.call(this, shadow) }
   const shadow = Engine.W3DVolumetricShadow.prototype
   const update = own ??= shadow.Update
   shadow.Update = function (device) { if (wanted.has((this as unknown as { m_robj: unknown }).m_robj)) update.call(this, device) }
 }
+let ownSpots: typeof Engine.W3DProjectedShadowManager.prototype.queueDecal | null = null
 let own: typeof Engine.W3DVolumetricShadow.prototype.Update | null = null
 
 /** What RTS3DScene.renderOneObject asks a drawable for. */

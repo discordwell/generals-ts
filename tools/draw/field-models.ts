@@ -1,10 +1,9 @@
 // The worker that stands for the logic on the page of the field: takes ten kinds of units and the ground from the TypeScript engine, hands them to the worker that draws, and then lets them march.
 
-import { IdleCard } from '../idlecard.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 import { Engine, objectsOf, put, round, start, tenKinds, type Place, weather } from './engine.ts'
 import { ground, shroud } from './ground.ts'
-import { Intake, KeptTextures, type UnitRow, UNIT_CASTS } from './intake.ts'
+import { Intake, keepingCard, type UnitRow, UNIT_CASTS } from './intake.ts'
 import { March, type Pattern } from './march.ts'
 
 export type ToDrawing =
@@ -17,11 +16,8 @@ const { G } = Engine
 let march: March
 
 function load(place: Place, send: (letter: ToDrawing) => void): void {
-  const card = new IdleCard()
-  // The bytes of the pictures are wanted, so their formats have to have WebGL's own numbers.
-  Object.assign(card.gl, { getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 0x83f1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 0x83f2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 0x83f3 } : null) }, GL_NUMBERS)
-  const textures = new KeptTextures(card.gl)
-  start({ width: place.width, height: place.height, getContext: () => card.gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas, place)
+  const { canvas, textures } = keepingCard(place.width, place.height)
+  start(canvas, place)
 
   const scene = Engine.W3DDisplay.m_3DScene as Engine.RTS3DScene
   const map = G.TheTerrainRenderObject!.getMap()!
@@ -57,9 +53,14 @@ function load(place: Place, send: (letter: ToDrawing) => void): void {
     })
   }
   const before = look()
-  round()
+  // What flares up while they shoot is not seen all the time.
+  const hidden = before.map(models => models.map(({ row }) => row.hidden))
+  for (let i = 0; i < 9; i++) {
+    round()
+    look().forEach((models, kind) => models.forEach(({ row }, part) => { if (before[kind]![part]?.row.look === row.look) hidden[kind]![part]! |= row.hidden }))
+  }
   const kinds = look().map((models, kind) => models.map(({ robj, row }, i): Pattern => ({
-    now: row, before: before[kind]![i]?.row.look === row.look ? before[kind]![i]!.row : row, frames: intake.framesOf(robj),
+    now: { ...row, hidden: (row.hidden | (hidden[kind]![i] ?? 0)) >>> 0 }, before: before[kind]![i]?.row.look === row.look ? before[kind]![i]!.row : row, frames: intake.framesOf(robj),
     look: { set: objects[kind]!.isKindOf(Engine.KindOfType.KINDOF_INFANTRY) ? 1 : 0, marks: intake.casts(robj) ? UNIT_CASTS : 0 },
   }))).filter(models => models.length > 0)
 
@@ -70,8 +71,6 @@ function load(place: Place, send: (letter: ToDrawing) => void): void {
   march = new March({ kinds, columns, rows, border, heights, houses: intake.palette.length })
   send({ kind: 'ready', middle: march.middle, heights: { columns, border, heights } })
 }
-
-const GL_NUMBERS = { TEXTURE_2D: 0x0de1, UNSIGNED_BYTE: 0x1401, RGBA: 0x1908, RGB: 0x1907, RGBA8: 0x8058, RGB565: 0x8d62, RGB5_A1: 0x8057, RGBA4: 0x8056, UNSIGNED_SHORT_5_6_5: 0x8363, UNSIGNED_SHORT_5_5_5_1: 0x8034, UNSIGNED_SHORT_4_4_4_4: 0x8033 }
 
 self.onmessage = ({ data }: MessageEvent<{ place: Place; port: MessagePort }>) => {
   const { place, port } = data

@@ -3,6 +3,7 @@
 
 import type { Animatable3DObjClass, DrawableInfo, HAnimClass, HLodClass, HTreeClass, Matrix3D, MeshClass, RenderObjClass, TextureClass, ThingTemplate, VertexMaterialClass } from '../../src/engine/all.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
+import { IdleCard } from '../idlecard.ts'
 
 type EngineType = typeof import('../../src/engine/all.ts')
 
@@ -29,7 +30,7 @@ export interface UnitRow {
 }
 
 /** WebGL's numbers */
-export const REPEAT = 0x2901, CLAMP = 0x812f
+export const REPEAT = 0x2901, CLAMP = 0x812f, LINEAR = 0x2601
 
 /** How a unit differs from its model at the moment. */
 export interface UnitLook {
@@ -99,6 +100,19 @@ export class KeptTextures {
   of(texture: WebGLTexture) { return this.kept.get(texture) ?? null }
 }
 
+/** A canvas that nobody sees, for an engine of which only the models and their pictures are wanted. */
+export function keepingCard(width: number, height: number): { canvas: OffscreenCanvas; textures: KeptTextures } {
+  const { gl } = new IdleCard()
+  // The bytes of the pictures are wanted, so their formats have to have WebGL's own numbers.
+  Object.assign(gl, {
+    TEXTURE_2D: 0x0de1, UNSIGNED_BYTE: 0x1401, RGBA: 0x1908, RGB: 0x1907, RGBA8: 0x8058, RGB565: 0x8d62, RGB5_A1: 0x8057, RGBA4: 0x8056, UNSIGNED_SHORT_5_6_5: 0x8363, UNSIGNED_SHORT_5_5_5_1: 0x8034,
+    UNSIGNED_SHORT_4_4_4_4: 0x8033,
+    getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 0x83f1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 0x83f2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 0x83f3 } : null),
+  })
+  const textures = new KeptTextures(gl)
+  return { canvas: { width, height, getContext: () => gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas, textures }
+}
+
 interface Known { look: number; tree: HTreeClass | null; animations: Map<HAnimClass, number>; isControlled: boolean; treads: [number, number] }
 
 export interface Sink {
@@ -110,7 +124,9 @@ export interface Sink {
 export class Intake {
   private readonly known = new Map<string, Known>()
   private readonly skins = new Map<string, number>()
-  private readonly Engine: EngineType
+  /** By their names, the numbers of the pictures of dark spots */
+  private readonly spots = new Map<string, number>()
+  protected readonly Engine: EngineType
   private readonly textures: KeptTextures
   private readonly sink: Sink
   /** The colours of the players; the first one stands for none. */
@@ -146,20 +162,23 @@ export class Intake {
   }
 
   private template(robj: RenderObjClass): ThingTemplate | null { return (robj.Get_User_Data() as DrawableInfo | null)?.m_drawable?.getTemplate() ?? null }
-  /** Whether it throws a volume. Soldiers have a dark spot below them instead. */
-  casts(robj: RenderObjClass): boolean { return this.template(robj)?.getShadowType() === this.Engine.ShadowType.SHADOW_VOLUME }
+  /** Whether it throws a shadow, or has a dark spot below it instead. */
+  casts(robj: RenderObjClass): boolean {
+    const { SHADOW_DECAL, SHADOW_VOLUME } = this.Engine.ShadowType
+    const type = this.template(robj)?.getShadowType()
+    return type === SHADOW_VOLUME || type === SHADOW_DECAL
+  }
 
   private pivots(tree: HTreeClass) { return (tree as unknown as { Pivot: import('../../src/engine/pivot.ts').PivotClass[] }).Pivot }
 
   /** Turn, place and whether it is seen, of each bone of this tree. */
-  private poses(tree: HTreeClass): Float32Array {
+  protected poses(tree: HTreeClass): Float32Array {
     const { Build_Quaternion } = this.Engine
     const pivots = this.pivots(tree)
     const poses = new Float32Array(8 * pivots.length)
     pivots.forEach(({ Transform, IsVisible }, i) => {
       const { X, Y, Z, W } = Build_Quaternion(Transform)
-      const length = Math.hypot(X, Y, Z, W)
-      poses.set([X / length, Y / length, Z / length, W / length, Transform.Row[3]!, Transform.Row[7]!, Transform.Row[11]!, IsVisible ? 1 : 0], 8 * i)
+      poses.set([X, Y, Z, W, Transform.Row[3]!, Transform.Row[7]!, Transform.Row[11]!, IsVisible ? 1 : 0], 8 * i)
     })
     return poses
   }
@@ -169,6 +188,12 @@ export class Intake {
     return copy
   }
 
+  /** The words of a model for ModelParts::read. */
+  protected wordsOf(robj: RenderObjClass): Uint32Array {
+    const words = new Words()
+    this.writeModel(words, robj, this.trees(robj), false, 0, [-1, -1])
+    return words.take()
+  }
   private writeModel(words: Words, robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, slope: number, treads: [number, number]): void {
     const { Engine } = this
     const root = new Engine.Matrix3D(true)
@@ -178,10 +203,13 @@ export class Intake {
       const pivots = this.pivots(free)
       words.words(pivots.length, ...pivots.map(pivot => pivot.Parent?.Index ?? 0xffffffff), isControlled ? 1 : 0)
       words.numbers([slope])
+      this.writeSpot(words, robj)
       words.numbers(this.poses(free))
     } else {
       words.words(1, 0xffffffff, 0)
-      words.numbers([slope, 0, 0, 0, 1, 0, 0, 0, 1])
+      words.numbers([slope])
+      this.writeSpot(words, robj)
+      words.numbers([0, 0, 0, 1, 0, 0, 0, 1])
     }
     const isMesh = robj.Class_ID() === Engine.RenderObjClass_CLASSID_MESH
     const parts = isMesh ? [robj] : Array.from({ length: robj.Get_Num_Sub_Objects() }, (_, i) => robj.Get_Sub_Object(i)!)
@@ -190,6 +218,19 @@ export class Intake {
       if (part.Class_ID() !== Engine.RenderObjClass_CLASSID_MESH) return words.words(0, 0, 0, 0, 0, 0) // It has no triangles.
       this.writeMesh(words, part as MeshClass, isMesh ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), number, treads)
     })
+  }
+
+  /** The dark spot below a soldier: createDecalShadow of w3dprojectedshadow.ts. */
+  private writeSpot(words: Words, robj: RenderObjClass): void {
+    const { AABoxClass, ShadowType, Vector3, WW3DAssetManager } = this.Engine
+    const template = this.template(robj)
+    if (template?.getShadowType() !== ShadowType.SHADOW_DECAL) return words.words(0, 0, 0, 0, 0)
+    const box = new AABoxClass(undefined, new Vector3(10, 10, 0))
+    robj.Get_Obj_Space_Bounding_Box(box)
+    const name = template.getShadowTextureName().length <= 1 ? 'shadow.tga' : `${template.getShadowTextureName()}.tga`
+    if (!this.spots.has(name)) this.spots.set(name, this.add(WW3DAssetManager.Get_Instance()!.Get_Texture(name) as TextureClass, [LINEAR, LINEAR], CLAMP))
+    words.words(this.spots.get(name)!)
+    words.numbers([template.getShadowSizeX() || 2 * box.Extent.X, template.getShadowSizeY() || 2 * box.Extent.Y, template.getShadowOffsetX(), template.getShadowOffsetY()])
   }
 
   private writeMesh(words: Words, mesh: MeshClass, bone: number, number: number, treads: [number, number]): void {
@@ -262,19 +303,23 @@ export class Intake {
   }
 
   /** The number of a texture. One that has the colour of a player in it goes to the drawing once for each colour. */
-  private skin(texture: TextureClass | null): number {
+  protected skin(texture: TextureClass | null): number {
     if (!texture) return 0
     const name = texture.Get_Texture_Name().replace(/^#-?\d+#/, '').toLowerCase()
     const known = this.skins.get(name)
     if (known !== undefined) return known
     const number = this.skins.size + 1
     this.skins.set(name, number)
-    const manager = this.Engine.WW3DAssetManager.Get_Instance() as unknown as { Get_Texture(name: string): TextureClass; Recolor_Texture(texture: TextureClass, colour: number): TextureClass | null }
-    const plain = texture.Get_Texture_Name() === name ? texture : manager.Get_Texture(name)
-    const layers = name.startsWith('zhc') ? this.palette.map(colour => (colour && manager.Recolor_Texture(plain, colour)) || plain) : [texture]
-    const skin = this.pack(layers)
+    const plain = texture.Get_Texture_Name() === name ? texture : (this.Engine.WW3DAssetManager.Get_Instance()!.Get_Texture(name) as TextureClass)
+    const skin = this.pack(this.layersOf(plain, name))
     if (skin) this.sink.addSkin(number, skin)
     return number
+  }
+
+  /** Once for each colour of the palette, if it takes one. */
+  protected layersOf(plain: TextureClass, name: string): TextureClass[] {
+    const manager = this.Engine.WW3DAssetManager.Get_Instance() as unknown as { Recolor_Texture(texture: TextureClass, colour: number): TextureClass | null }
+    return name.startsWith('zhc') ? this.palette.map(colour => (colour && manager.Recolor_Texture(plain, colour)) || plain) : [plain]
   }
 
   /** The number of a texture that has no name. `filters` is as the graphics card takes it, with that for smaller pictures first. */
@@ -294,7 +339,7 @@ export class Intake {
     return [(mip === D3DTEXF_NONE ? 0x2600 : mip === D3DTEXF_POINT ? 0x2700 : 0x2702) + (min >= D3DTEXF_LINEAR ? 1 : 0), mag >= D3DTEXF_LINEAR ? 0x2601 : 0x2600]
   }
 
-  private pack(layers: TextureClass[]): Skin | null {
+  protected pack(layers: TextureClass[]): Skin | null {
     const { DX8Wrapper, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP, TextureLoader } = this.Engine
     const pictures = layers.map(texture => {
       if (!texture.Is_Initialized()) TextureLoader.Request_Foreground_Loading(texture)
@@ -319,7 +364,14 @@ export class Intake {
     if (!anim || !known.tree) return 0
     const found = known.animations.get(anim)
     if (found !== undefined) return found
-    const tree = this.free(known.tree)
+    const poses = this.posesOf(known.tree, anim)
+    const number = this.sink.addAnimation(known.look, poses)
+    known.animations.set(anim, number)
+    return number
+  }
+  /** All bones of the tree in each frame. */
+  protected posesOf(bones: HTreeClass, anim: HAnimClass): Float32Array {
+    const tree = this.free(bones)
     const root = new this.Engine.Matrix3D(true)
     const frames = anim.Get_Num_Frames()
     const all: Float32Array[] = []
@@ -331,9 +383,7 @@ export class Intake {
     const size = all[0]!.length
     const poses = new Float32Array(size * frames)
     all.forEach((pose, i) => poses.set(pose, i * size))
-    const number = this.sink.addAnimation(known.look, poses)
-    known.animations.set(anim, number)
-    return number
+    return poses
   }
 
   framesOf(robj: RenderObjClass): number { return robj.Peek_Animation()?.Get_Num_Frames() ?? 1 }
