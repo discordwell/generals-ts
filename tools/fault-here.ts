@@ -1,5 +1,6 @@
 // Plays the game of a fault again in Node: tools/fault.ts.
 
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import type { FaultFile, Log } from '../src/browser/page/faultfile.ts'
@@ -50,10 +51,11 @@ class Heights extends Snapshot {
 /** Without a screen, as judge/port.ts, or with the page's whole client and a graphics card that does nothing. Gives the function for one round. */
 function startEngine(folder: string, isGenerals: boolean, hasClient: boolean): () => void {
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents' // As in the page, for maps of the player's own.
-  mountFolder('', nodeFolder(resolve(folder)))
+  const inside = resolve(folder, 'ZH_Generals')
+  mountFolder('', nodeFolder(isGenerals && existsSync(inside) ? inside : resolve(folder)))
   if (isGenerals) playGenerals()
   else {
-    mountFolder('ZH_Generals', nodeFolder(resolve(folder, 'ZH_Generals')))
+    mountFolder('ZH_Generals', nodeFolder(inside))
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'ZH_Generals\\')
   }
   G.TheVersion = new Version()

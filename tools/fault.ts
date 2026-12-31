@@ -4,7 +4,7 @@
 //
 //   node tools/fault.ts FILE.fault FOLDER [options]
 //
-// FOLDER holds Zero Hour, with Generals in ZH_Generals, or Generals for a fault in the first game. Without options the game runs here without a screen up to where the file ends, and the tool says
+// FOLDER holds Zero Hour, with Generals in ZH_Generals. For a fault in the first game Generals alone will do. Without options the game runs here without a screen up to where the file ends, and the tool says
 // in which frame it has parted from the page's, or which exception came, or where it hangs. After an error or a silence it goes on for ten seconds of the game, since the round that broke is not in the file.
 // The file names the commit of its program. A later one may go another way with the same orders: git worktree add ../then COMMIT has the one that the player had.
 //   --client          runs the page's whole client here too, with a graphics card that does nothing. When the run without a screen parts from the page, the tool does that by itself: if it is the same
