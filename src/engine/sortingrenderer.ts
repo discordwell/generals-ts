@@ -42,8 +42,8 @@ class SortingNodeStruct {
   polygon_count = 0
   min_vertex_index = 0
   vertex_count = 0
-  /** Of the first node of a kind: the number of the last draw of this kind, -1 before there is one. */
-  last_draw = -1
+  /** Of the first node of a kind: the numbers of the draws of this kind, in their order. */
+  readonly own_draws: number[] = []
 }
 
 const Same_Matrix = (a: Float32Array, b: Float32Array): boolean => {
@@ -141,9 +141,9 @@ function multiply(out: Matrix4x4, { Row: a }: Matrix4x4, { Row: b }: Matrix4x4):
 }
 
 /** The triangle that Find_Draw got before, and its squares. */
-const before = { node: null as SortingNodeStruct | null, left: 0, right: 0, top: 0, bottom: 0 }
+const before = { node: null as SortingNodeStruct | null, draw: 0, left: 0, right: 0, top: 0, bottom: 0 }
 
-/** Gives the triangle with these corners to the last draw of its kind, or to a new one where something else has been drawn over that. Returns the number of the draw. */
+/** Gives the triangle with these corners to a draw of its kind behind which nothing was drawn at its place, or to a new one. Returns the number of the draw. */
 function Find_Draw(node: SortingNodeStruct, v1: number, v2: number, v3: number): number {
   const { x, y } = places
   // Where a corner is NaN all of this is NaN, and the triangle can be everywhere.
@@ -156,8 +156,8 @@ function Find_Draw(node: SortingNodeStruct, v1: number, v2: number, v3: number):
 
   // The second triangle of a quad lies where the first one lies.
   if (node === before.node && left >= before.left && right <= before.right && top >= before.top && bottom <= before.bottom) {
-    draws.counts[node.last_draw]!++
-    return node.last_draw
+    draws.counts[before.draw]!++
+    return before.draw
   }
   before.node = node
   before.left = left
@@ -167,11 +167,19 @@ function Find_Draw(node: SortingNodeStruct, v1: number, v2: number, v3: number):
 
   let last = -1
   for (let row = top * ACROSS; row <= bottom * ACROSS; row += ACROSS) for (let at = row + left; at <= row + right; at++) if (touched[at]! > last) last = touched[at]!
-  let draw = node.last_draw
-  if (draw < last || draw < 0) {
-    draw = node.last_draw = draws.nodes.push(node) - 1
+  // The first draw of its kind that is not before that one: the lower the numbers on the screen stay, the more triangles find a draw later.
+  const { own_draws } = node
+  let low = 0
+  for (let high = own_draws.length; low < high;) {
+    const middle = (low + high) >> 1
+    if (own_draws[middle]! < last) low = middle + 1
+    else high = middle
+  }
+  if (low === own_draws.length) {
+    own_draws.push(draws.nodes.push(node) - 1)
     draws.counts.push(0)
   }
+  const draw = (before.draw = own_draws[low]!)
   for (let row = top * ACROSS; row <= bottom * ACROSS; row += ACROSS) for (let at = row + left; at <= row + right; at++) touched[at] = draw
   draws.counts[draw]!++
   return draw
@@ -266,7 +274,7 @@ export class SortingRendererClass {
       const state = nodes[node_id]!
       const { vertex_buffers, index_buffer } = state.sorting_state
       if (!(vertex_buffers[0] instanceof SortingVertexBufferClass && index_buffer instanceof SortingIndexBufferClass)) continue
-      state.last_draw = -1
+      state.own_draws.length = 0
       SortingRendererClass.Copy_Node(state, Drawn_As(node_id) - first, vertex_buffers[0], index_buffer, u32, (offset >> 2) + vertex_array_offset * SIZE, vertex_array_offset, polygon_array_offset)
       polygon_array_offset += state.polygon_count
       vertex_array_offset += state.vertex_count
