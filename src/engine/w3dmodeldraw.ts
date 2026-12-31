@@ -1963,6 +1963,8 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
       if (newColor !== this.m_hexColor) {
         this.m_hexColor = newColor
 
+        this.m_renderObject!.Validate_Transform() // In a large battle it can lag behind, and without a state it cannot follow.
+
         // set these to NULL to force a regen of everything in setModelState.
         const tmp = this.m_curState!
         this.m_curState = null
