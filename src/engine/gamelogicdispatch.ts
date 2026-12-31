@@ -18,9 +18,10 @@
 
 // Translated to TypeScript and changed: GameLogicDispatch.cpp.
 
-import { type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage, GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, LocomotorSet, MAX_SLOTS, type Mouse_MouseCursor, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, ObjectStatusTypes, PlayerType, type ProductionID, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType, type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin } from './all.ts'
+import { type AIGroup, AudioEventRTS, type BeaconClientUpdate, CommandSourceType, ConnectionNumbers, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage, GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, LocomotorSet, type Mouse_MouseCursor, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, ObjectStatusTypes, PlayerType, type ProductionID, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType, type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin } from './all.ts'
 
 const MAX_PATH_SUBJECTS = 64
+const MAX_SLOTS = ConnectionNumbers.MAX_PLAYER + 1
 
 /** The variables of the file, and the sounds that functions of it keep. */
 export const GameLogicDispatchFile = {
