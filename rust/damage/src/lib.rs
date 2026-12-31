@@ -13,6 +13,7 @@ mod deletionupdate;
 mod destroydie;
 mod dynamicgeometryinfoupdate;
 mod ejectpilotdie;
+mod experiencetracker;
 mod firespreadupdate;
 mod firestormdynamicgeometryinfoupdate;
 mod fireweaponcollide;
@@ -35,6 +36,7 @@ mod objectdefectionhelper;
 mod poisonedbehavior;
 mod rebuildholebehavior;
 mod rebuildholeexposedie;
+mod seen;
 mod slowdeathbehavior;
 mod specialpowercompletiondie;
 mod squishcollide;
@@ -62,6 +64,7 @@ pub use deletionupdate::*;
 pub use destroydie::*;
 pub use dynamicgeometryinfoupdate::*;
 pub use ejectpilotdie::*;
+pub use experiencetracker::*;
 pub use firespreadupdate::*;
 pub use firestormdynamicgeometryinfoupdate::*;
 pub use fireweaponcollide::*;
@@ -104,5 +107,6 @@ pub fn fill() {
     use object::{Object, slots};
     slots::Object_attemptDamage.fill(Object::attemptDamage);
     slots::Object_kill.fill(Object::kill);
-    slots::Object_scoreTheKill.fill(Object::scoreTheKill)
+    slots::Object_scoreTheKill.fill(Object::scoreTheKill);
+    slots::Object_onVeterancyLevelChanged.fill(Object::onVeterancyLevelChanged)
 }

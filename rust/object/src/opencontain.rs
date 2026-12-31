@@ -39,6 +39,8 @@ fields! {
         m_allowInsideKindOf: KindOfMaskType = KindOfMaskType::ALL, "AllowInsideKindOf": KindOfMaskType::parseFromINI;
         /// objects must have NONE of these kind of bits set to be contained by us
         m_forbidInsideKindOf: KindOfMaskType, "ForbidInsideKindOf": KindOfMaskType::parseFromINI;
+        m_passengersAllowedToFire: bool, "PassengersAllowedToFire": INI::parseBool;
+        m_weaponBonusPassedToPassengers: bool, "WeaponBonusPassedToPassengers": INI::parseBool;
     }
 }
 module_data!(OpenContainModuleData: UpdateModuleData);

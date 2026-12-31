@@ -41,7 +41,7 @@ pub use thingtemplate::*;
 pub use weapon::*;
 pub use weaponset::*;
 
-pub use ini::{INI, INIBlockParse, INILoadType, Result, error};
+pub use ini::{ConvertDurationFromMsecsToFrames, INI, INIBlockParse, INILoadType, Result, error};
 pub type Real = f32;
 
 use enums::ScienceType;
@@ -67,6 +67,8 @@ pub struct Rules {
     pub m_unitDamagedThresh: Real,
     pub m_unitReallyDamagedThresh: Real,
     pub m_historicDamageLimit: u32,
+    pub m_healthBonus: [Real; 4],
+    pub m_weaponBonusSet: WeaponBonusSet,
     pub TheGameText: GameText,
 }
 

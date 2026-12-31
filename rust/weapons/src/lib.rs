@@ -12,8 +12,11 @@ mod missilelauncherbuildingupdate;
 mod neutronmissileupdate;
 mod pointdefenselaserupdate;
 mod projectilestreamupdate;
+mod seen;
 mod smartbombtargethomingupdate;
 mod weapon;
+mod weaponset;
+mod weaponstore;
 pub use assistedtargetingupdate::*;
 pub use bunkerbusterbehavior::*;
 pub use countermeasuresbehavior::*;
@@ -28,3 +31,17 @@ pub use pointdefenselaserupdate::*;
 pub use projectilestreamupdate::*;
 pub use smartbombtargethomingupdate::*;
 pub use weapon::*;
+pub use weaponset::*;
+pub use weaponstore::*;
+
+/// Puts the functions that other areas call into their slots.
+pub fn fill() {
+    use object::{Object, slots};
+    slots::Object_updateWeaponSet.fill(Object::updateWeaponSet);
+    slots::Object_chooseBestWeaponForTarget.fill(Object::chooseBestWeaponForTarget);
+    slots::Object_getAbleToAttackSpecificObject.fill(Object::getAbleToAttackSpecificObject);
+    slots::Object_setWeaponSetFlag.fill(Object::setWeaponSetFlag);
+    slots::Object_setWeaponBonusCondition.fill(Object::setWeaponBonusCondition);
+    slots::Object_adjustModelConditionForWeaponStatus.fill(Object::adjustModelConditionForWeaponStatus);
+    slots::TheWeaponStore_createAndFireTempWeapon.fill(createAndFireTempWeapon)
+}

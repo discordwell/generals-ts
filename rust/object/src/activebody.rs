@@ -28,8 +28,12 @@ fields! {
     pub struct ActiveBodyModuleData : UpdateModuleData {
         m_maxHealth: Real, "MaxHealth": INI::parseReal;
         m_initialHealth: Real, "InitialHealth": INI::parseReal;
-        /// Until an object has its ArmorSet
-        m_armor: ArmorTemplateRef;
+        /// Subdual damage will never accumulate past this
+        m_subdualDamageCap: Real, "SubdualDamageCap": INI::parseReal;
+        /// Every this often, we drop subdual damage...
+        m_subdualDamageHealRate: u32, "SubdualDamageHealRate": INI::parseDurationUnsignedInt;
+        /// by this much.
+        m_subdualDamageHealAmount: Real, "SubdualDamageHealAmount": INI::parseReal;
     }
 }
 module_data!(ActiveBodyModuleData: UpdateModuleData);
@@ -62,6 +66,14 @@ fields! {
         m_curArmorSet: Option<u8>, state;
         m_curArmor: ArmorTemplateRef, state;
         m_curDamageFX: DamageFXRef, state;
+    }
+}
+impl ActiveBody {
+    pub fn isSubdued(&self) -> bool {
+        self.m_maxHealth <= self.m_currentSubdualDamage
+    }
+    pub fn getClearableLastAttacker(&self) -> ObjectID {
+        if self.m_lastDamageCleared { ObjectID::INVALID_ID } else { self.m_lastDamageInfo.in_.m_sourceID }
     }
 }
 class!(ActiveBody = classes::ACTIVE_BODY, shared, open, is BodyModule BehaviorModule);

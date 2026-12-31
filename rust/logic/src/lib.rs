@@ -29,7 +29,7 @@ use math::matrix3d::Matrix3D;
 use object::*;
 use std::sync::{Arc, Once};
 use threads::Threads;
-use weapons::{HistoricDamage, WeaponMembers};
+use weapons::{ObjectWeapons, WeaponStoreState};
 use world::{Class, One, Order, Sees, World};
 use xfer::State;
 
@@ -38,13 +38,16 @@ fn fill() {
     ONCE.call_once(|| {
         moving::fill();
         damage::fill();
+        weapons::fill();
         ai::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
         // Stand-ins, until the crates of the ground and of the partition manager are there.
         slots::Object_reactToTransformChange.fill(|_, _| {});
         slots::TerrainLogic_getLayerHeight.fill(|w, x, y, _| (w.the::<Ground>().0)(x, y));
-        slots::PartitionManager_objectsInRange.fill(objectsInRange)
+        slots::PartitionManager_objectsInRange.fill(objectsInRange);
+        slots::PartitionManager_search.fill(search);
+        slots::Player_scoreTheKill.fill(scoreTheKill)
     })
 }
 
@@ -87,6 +90,31 @@ fn objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)> {
     with_distance.filter(|(_, distSqr)| *distSqr <= maxDist * maxDist).collect()
 }
 
+/// Until the players are there: who has lost and who has destroyed how much
+fn scoreTheKill(w: &mut Now, killer: Obj, victim: Obj) -> bool {
+    let (Some(mine), Some(his)) = (Object::getPlayerIndex(w, killer), Object::getPlayerIndex(w, victim)) else { return false };
+    let isEnemy = Object::getRelationship(w, killer, victim) == Relationship::ENEMIES;
+    let players = w.the_mut::<PlayerList>();
+    players.lost[his as usize] += 1;
+    players.destroyed[mine as usize] += isEnemy as u32;
+    true
+}
+
+/// All objects one after the other, by their numbers: what the partition manager will do with its cells.
+fn search(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, each: &mut dyn FnMut(Obj, Real, &mut Real)) {
+    let hidden = ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_DESTROYED, ObjectStatusTypes::OBJECT_STATUS_MASKED]);
+    let (from, me) = (around.pos(w), around.thing());
+    let mut most = maxDist * maxDist;
+    for &it in &w.the::<GameLogic>().objects {
+        if Some(it) != me && w[it].m_status.testForNone(hidden) {
+            let distSqr = distance(dc, &from, me.map(|me| &w[me].m_geometryInfo), w[it].getPosition(), Some(&w[it].m_geometryInfo)).0;
+            if distSqr <= most {
+                each(it, distSqr, &mut most)
+            }
+        }
+    }
+}
+
 /// A world by these rules, with so many players, each against all.
 pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads: Arc<Threads>) -> World {
     fill();
@@ -98,10 +126,10 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
         lost: vec![0; players],
         destroyed: vec![0; players],
     });
-    w.put(HistoricDamage::default());
     w.put(Shown::default());
     w.put(FromPage::default());
     w.put(Ground(Box::new(|_, _| 0.0)));
+    w.put(WeaponStoreState::default());
     w.put(GameLogic::default());
     w.knows(&[Object::INFO, ObjectMore::INFO, Team::INFO, Weapon::INFO, AIAttackState::INFO, AIStates::INFO, Path::INFO, LocomotorSet::INFO, TurretAI::INFO]);
     w.knows(&MODULES.iter().map(|module| module.class).collect::<Vec<_>>());
@@ -123,11 +151,7 @@ fn newObject(w: &mut Now, m_template: ThingTemplateRef, m_team: Option<Idx<Team>
     let handed = w.the::<FromPage>();
     if let Some((geometry, weapons)) = handed.geometry.get(m_template.index()).cloned().zip(handed.weapons.get(m_template.index()).copied()) {
         w[me].m_geometryInfo = geometry;
-        for (slot, weapon) in weapons.into_iter().enumerate().filter(|(_, weapon)| weapon.is_some()) {
-            let weapon = Weapon { m_wslot: WeaponSlotType(slot as i32), ..Weapon::new(weapon, &rules.TheWeaponStore[weapon]) };
-            w[me].m_weaponSet.m_weapons[slot] = Some(w.add(weapon, me));
-            w[me].m_weaponSet.m_filledWeaponSlotMask |= 1 << slot
-        }
+        Object::makeWeapons(w, me, &weapons)
     }
     for module in w[me].m_behaviors.clone().iter().copied() {
         let class = moduleClass(w, module);
@@ -159,9 +183,7 @@ fn addBehavior(w: &mut Now, me: Obj, class: u16, data: u32) -> Idx<BehaviorModul
 }
 /// WeaponSet::updateWeaponSet, for one weapon
 pub fn giveWeapon(w: &mut Now, object: Obj, template: WeaponTemplateRef) {
-    let weapon = Weapon::new(template, &rules(w).TheWeaponStore[template]);
-    let weapon = w.add(weapon, object);
-    w[object].m_weaponSet.m_weapons[0] = Some(weapon)
+    Object::makeWeapons(w, object, &[template, WeaponTemplateRef::NONE, WeaponTemplateRef::NONE])
 }
 
 fn destroyObject(w: &mut Now, object: Obj) {
@@ -202,6 +224,7 @@ pub fn update(w: &mut World) {
         w.end(object)
     }
     w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)));
+    weapons::updateWeaponStore(w);
     w.next_frame()
 }
 

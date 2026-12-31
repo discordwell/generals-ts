@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 bitflags = { path = "../bitflags" }
+damage = { path = "../damage" }
 enums = { path = "../enums" }
 math = { path = "../math" }
 members = { path = "../members" }

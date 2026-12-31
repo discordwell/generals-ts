@@ -85,6 +85,9 @@ fields! {
         m_experienceValues: [i32; LEVEL_COUNT];
         m_experienceRequired: [i32; LEVEL_COUNT];
         m_occlusionDelay: u32;
+        m_fenceWidth: Real;
+        /// It takes whoever comes near inside: tunnels
+        m_isEnterGuard: bool;
         m_weaponTemplateSets: Vec<WeaponTemplateSet>;
         m_armorTemplateSets: Vec<ArmorTemplateSet>;
         /// Its modules, in the order of the file

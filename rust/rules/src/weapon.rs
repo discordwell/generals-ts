@@ -22,13 +22,33 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use ini::{ConvertDurationFromMsecsToFrames, Seps};
-use math::basetype::Coord2D;
+use math::basetype::{Coord2D, REAL_TO_INT, REAL_TO_INT_FLOOR};
 use text::equalNoCase;
 
 const PI: Real = 3.14159265359;
 const LEVEL_COUNT: usize = VeterancyLevel::LEVEL_COUNT.0 as usize;
 const FIELD_COUNT: usize = WeaponBonus_Field::FIELD_COUNT.0 as usize;
 const WEAPONBONUSCONDITION_COUNT: usize = WeaponBonusConditionType::WEAPONBONUSCONDITION_COUNT.0 as usize;
+
+/// Note - undersize by 1/4 of a pathfind cell, so that the goal is not teetering on the edge of firing range.  jba.
+pub const UNDERSIZE: Real = PATHFIND_CELL_SIZE_F * 0.25;
+pub const PATHFIND_CELL_SIZE_F: Real = 10.0;
+
+/// How much more somebody makes of a weapon, by field
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct WeaponBonus {
+    pub m_field: [Real; FIELD_COUNT],
+}
+impl Default for WeaponBonus {
+    fn default() -> Self {
+        WeaponBonus { m_field: [1.0; FIELD_COUNT] }
+    }
+}
+impl WeaponBonus {
+    pub fn getField(&self, f: WeaponBonus_Field) -> Real {
+        self.m_field[f.0 as usize]
+    }
+}
 
 /// For each condition what it makes of each field.
 #[derive(Clone, PartialEq, Debug)]
@@ -41,6 +61,11 @@ impl Default for WeaponBonusSet {
     }
 }
 impl WeaponBonusSet {
+    pub fn appendBonuses(&self, flags: u32, bonus: &mut WeaponBonus) {
+        for (_, fields) in self.m_bonus.iter().enumerate().filter(|(i, _)| flags & (1 << i) != 0) {
+            bonus.m_field.iter_mut().zip(fields).for_each(|(sum, field)| *sum += field - 1.0)
+        }
+    }
     pub fn parseWeaponBonusSet(ini: &mut INI, set: &mut WeaponBonusSet) -> Result<()> {
         let wb = INI::scanIndexList(ini.getNextToken()?, TheWeaponBonusNames)? as usize;
         let wf = INI::scanIndexList(ini.getNextToken()?, TheWeaponBonusFieldNames)? as usize;
@@ -87,6 +112,8 @@ fields! {
         m_radiusDamageAngle: Real = PI, "RadiusDamageAngle": INI::parseAngleReal;
         /// no projectile
         m_projectileName: AsciiString, "ProjectileObject": INI::parseAsciiString;
+        /// What the name stands for, once all things have been read: WeaponStore::postProcessLoad
+        m_projectileTmpl: ThingTemplateRef;
         m_fireOCLNames: [AsciiString; LEVEL_COUNT], "FireOCL": parseAllVetLevelsAsciiString, "VeterancyFireOCL": parsePerVetLevelAsciiString;
         m_projectileDetonationOCLNames: [AsciiString; LEVEL_COUNT], "ProjectileDetonationOCL": parseAllVetLevelsAsciiString, "VeterancyProjectileDetonationOCL": parsePerVetLevelAsciiString;
         m_projectileExhausts: [NameKeyType; LEVEL_COUNT], "ProjectileExhaust": parseAllVetLevelsPSys, "VeterancyProjectileExhaust": parsePerVetLevelPSys;
@@ -159,6 +186,39 @@ fn parsePerVetLevelPSys(ini: &mut INI, systems: &mut [NameKeyType; LEVEL_COUNT],
 }
 
 impl WeaponTemplate {
+    pub fn getAttackRange(&self, bonus: &WeaponBonus) -> Real {
+        let r = self.m_attackRange * bonus.getField(WeaponBonus_Field::RANGE) - UNDERSIZE;
+        if r < 0.0 { 0.0 } else { r }
+    }
+    pub fn getMinimumAttackRange(&self) -> Real {
+        let r = self.m_minimumAttackRange - UNDERSIZE;
+        if r < 0.0 { 0.0 } else { r }
+    }
+    pub fn getClipReloadTime(&self, bonus: &WeaponBonus) -> i32 {
+        REAL_TO_INT_FLOOR(self.m_clipReloadTime as Real / bonus.getField(WeaponBonus_Field::RATE_OF_FIRE))
+    }
+    pub fn getPrimaryDamage(&self, bonus: &WeaponBonus) -> Real {
+        self.m_primaryDamage * bonus.getField(WeaponBonus_Field::DAMAGE)
+    }
+    pub fn getPrimaryDamageRadius(&self, bonus: &WeaponBonus) -> Real {
+        self.m_primaryDamageRadius * bonus.getField(WeaponBonus_Field::RADIUS)
+    }
+    pub fn getSecondaryDamage(&self, bonus: &WeaponBonus) -> Real {
+        self.m_secondaryDamage * bonus.getField(WeaponBonus_Field::DAMAGE)
+    }
+    pub fn getSecondaryDamageRadius(&self, bonus: &WeaponBonus) -> Real {
+        self.m_secondaryDamageRadius * bonus.getField(WeaponBonus_Field::RADIUS)
+    }
+    pub fn getPreAttackDelay(&self, bonus: &WeaponBonus) -> i32 {
+        REAL_TO_INT(self.m_preAttackDelay as Real * bonus.getField(WeaponBonus_Field::PRE_ATTACK))
+    }
+    pub fn isContactWeapon(&self) -> bool {
+        self.m_attackRange - UNDERSIZE < PATHFIND_CELL_SIZE_F
+    }
+    pub fn getAutoReloadsClip(&self) -> bool {
+        self.m_reloadType == WeaponReloadType::AUTO_RELOAD
+    }
+
     fn parseWeaponBonusSet(ini: &mut INI, weapon: &mut WeaponTemplate) -> Result<()> {
         WeaponBonusSet::parseWeaponBonusSet(ini, weapon.m_extraBonus.get_or_insert_default())
     }
@@ -198,6 +258,14 @@ impl Rules {
 }
 
 impl WeaponStore {
+    /// When all files are read.
+    pub fn postProcessLoad(rules: &mut Rules) {
+        let all: Vec<_> = rules.TheWeaponStore.iter().map(|(at, weapon)| (at, weapon.m_projectileName.clone())).collect();
+        for (at, name) in all {
+            let projectile = if name.is_empty() { Ref::NONE } else { rules.TheThingFactory.find(rules.TheNameKeyGenerator.nameToKey(&name)) };
+            rules.TheWeaponStore[at].m_projectileTmpl = projectile
+        }
+    }
     /// A second block of the same name counts for nothing. The original forgets to put the override of a map into its list, so a map that changes a weapon changes nothing but the m_extraBonus that both share.
     pub fn parseWeaponTemplateDefinition(ini: &mut INI, rules: &mut Rules) -> Result<()> {
         let name = ini.getNextToken()?;

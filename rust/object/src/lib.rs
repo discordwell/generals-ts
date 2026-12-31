@@ -12,6 +12,7 @@ mod createmodule;
 mod damage;
 mod damagemodule;
 mod diemodule;
+mod distance;
 mod dockupdate;
 mod frompage;
 mod locomotor;
@@ -20,7 +21,9 @@ mod object;
 mod objecthelper;
 mod opencontain;
 mod physics;
+mod projectile;
 mod radiusdecal;
+mod rate;
 mod shown;
 mod specialpowermodule;
 mod specialpowerupdatemodule;
@@ -42,6 +45,7 @@ pub use createmodule::*;
 pub use damage::*;
 pub use damagemodule::*;
 pub use diemodule::*;
+pub use distance::*;
 pub use dockupdate::*;
 pub use frompage::*;
 pub use locomotor::*;
@@ -50,7 +54,9 @@ pub use object::*;
 pub use objecthelper::*;
 pub use opencontain::*;
 pub use physics::*;
+pub use projectile::*;
 pub use radiusdecal::*;
+pub use rate::*;
 pub use shown::*;
 pub use specialpowermodule::*;
 pub use specialpowerupdatemodule::*;
@@ -298,7 +304,7 @@ pub mod classes {
 pub mod ones {
     pub const MODULE_CLASSES: usize = 0;
     pub const PLAYERS: usize = 1;
-    pub const HISTORIC_DAMAGE: usize = 2;
+    pub const WEAPON_STORE: usize = 2;
     pub const TERRAIN_LOGIC: usize = 3;
     pub const PARTITION_MANAGER: usize = 4;
     pub const GAME_LOGIC: usize = 5;
@@ -333,6 +339,8 @@ pub trait Turn {
     fn me(&self) -> Mine<Object>;
     fn findObjectByID(&self, id: ObjectID) -> Option<Obj>;
     fn getID(&self, object: Obj) -> ObjectID;
+    /// Optimized, with the known faults repaired (docs/repairs.md), or as the original. The two go together: who plays Optimized plays in the fast order.
+    fn isOptimized(&self) -> bool;
 }
 impl Turn for W<'_> {
     #[inline(always)]
@@ -346,6 +354,10 @@ impl Turn for W<'_> {
     #[inline(always)]
     fn getID(&self, object: Obj) -> ObjectID {
         ObjectID(self.number(object) as i32)
+    }
+    #[inline(always)]
+    fn isOptimized(&self) -> bool {
+        !self.isExact()
     }
 }
 

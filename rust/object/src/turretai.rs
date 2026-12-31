@@ -73,3 +73,13 @@ impl Snapshot for TurretAI {
         if version >= 2 { self.m_sleepUntil.xfer(xfer) } else { Ok(()) }
     }
 }
+
+/// What others ask of the turrets of an AI
+impl AIUpdateInterface {
+    pub fn getWhichTurretForWeaponSlot(_: &W, _: Idx<AIUpdateInterface>, _: WeaponSlotType) -> Option<WhichTurretType> {
+        None
+    }
+    pub fn isTurretEnabled(_: &W, _: Idx<AIUpdateInterface>, _: WhichTurretType) -> bool {
+        true
+    }
+}

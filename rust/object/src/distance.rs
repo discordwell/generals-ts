@@ -1,0 +1,170 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: of PartitionManager.cpp how far two things are from each other, and the closest one that a rule allows. The search itself is the partition manager's, behind the slot `PartitionManager_search`.
+
+use crate::*;
+use enums::*;
+use math::basetype::{Coord3D, sqr};
+use math::trig::ACos;
+use math::unitrandom::mix;
+use math::wwmath::WWMath;
+
+/// From where one looks: from a place, or from a thing, which has a size and does not find itself.
+#[derive(Clone, Copy)]
+pub enum Around {
+    Pos(Coord3D),
+    Thing(Obj),
+}
+impl Around {
+    pub fn pos(&self, w: &W) -> Coord3D {
+        match self {
+            Around::Pos(pos) => *pos,
+            Around::Thing(obj) => *w[*obj].getPosition(),
+        }
+    }
+    pub fn thing(&self) -> Option<Obj> {
+        match self {
+            Around::Pos(_) => None,
+            Around::Thing(obj) => Some(*obj),
+        }
+    }
+}
+
+/// theDistCalcProcs: the square of the distance, and the way from a to b. Object positions are the bottom center of the geometry.
+pub fn distance(dc: DistanceCalculationType, posA: &Coord3D, a: Option<&GeometryInfo>, posB: &Coord3D, b: Option<&GeometryInfo>) -> (Real, Coord3D) {
+    use DistanceCalculationType as D;
+    let is3D = dc == D::FROM_CENTER_3D || dc == D::FROM_BOUNDINGSPHERE_3D;
+    let mut diff = Coord3D { x: posB.x - posA.x, y: posB.y - posA.y, z: 0.0 };
+    let of = |it: Option<&GeometryInfo>, get: fn(&GeometryInfo) -> Real| it.map_or(0.0, get);
+    let totalRad = match dc {
+        D::FROM_BOUNDINGSPHERE_2D => of(a, GeometryInfo::getBoundingCircleRadius) + of(b, GeometryInfo::getBoundingCircleRadius),
+        D::FROM_BOUNDINGSPHERE_3D => {
+            let up = GeometryInfo::getZDeltaToCenterPosition;
+            diff.z = (posB.z + of(b, up)) - (posA.z + of(a, up));
+            of(a, GeometryInfo::getBoundingSphereRadius) + of(b, GeometryInfo::getBoundingSphereRadius)
+        }
+        D::FROM_CENTER_3D => {
+            diff.z = posB.z - posA.z;
+            0.0
+        }
+        _ => 0.0,
+    };
+    let mut distSqr = sqr(diff.x) + sqr(diff.y);
+    if is3D {
+        distSqr += sqr(diff.z)
+    }
+    if totalRad > 0.0 {
+        let actualDist = WWMath::Sqrtf(distSqr);
+        let shrunkenDist = actualDist - totalRad;
+        // sorry, distances can't be negative
+        let shrinkFactor = if shrunkenDist <= 0.0 { 0.0 } else { shrunkenDist / actualDist };
+        distSqr = if shrunkenDist <= 0.0 { 0.0 } else { sqr(shrunkenDist) };
+        diff = Coord3D { x: diff.x * shrinkFactor, y: diff.y * shrinkFactor, z: diff.z * shrinkFactor }
+    }
+    (distSqr, diff)
+}
+
+fn shape<'b>(w: &'b W, it: Obj) -> Option<&'b GeometryInfo> {
+    Some(&w[it].m_geometryInfo)
+}
+/// PartitionManager::getDistanceSquared. The square of the distance, meaning we save a sqrt() call if you don't need it.
+pub fn getDistanceSquared(w: &W, obj: Obj, other: Obj, dc: DistanceCalculationType) -> Real {
+    getGoalDistanceSquared(w, obj, w[obj].getPosition(), other, dc)
+}
+pub fn getDistanceSquaredToPos(w: &W, obj: Obj, pos: &Coord3D, dc: DistanceCalculationType) -> Real {
+    getGoalDistanceSquaredToPos(w, obj, w[obj].getPosition(), pos, dc)
+}
+/// PartitionManager::getGoalDistanceSquared: the distance if obj were at goalPos. Used to calculate attack position paths.
+pub fn getGoalDistanceSquared(w: &W, obj: Obj, goalPos: &Coord3D, other: Obj, dc: DistanceCalculationType) -> Real {
+    distance(dc, goalPos, shape(w, obj), w[other].getPosition(), shape(w, other)).0
+}
+pub fn getGoalDistanceSquaredToPos(w: &W, obj: Obj, goalPos: &Coord3D, pos: &Coord3D, dc: DistanceCalculationType) -> Real {
+    distance(dc, goalPos, shape(w, obj), pos, None).0
+}
+/// PartitionManager::getVectorTo
+pub fn getVectorTo(w: &W, obj: Obj, other: Obj, dc: DistanceCalculationType) -> Coord3D {
+    distance(dc, w[obj].getPosition(), shape(w, obj), w[other].getPosition(), shape(w, other)).1
+}
+pub fn getVectorToPos(w: &W, obj: Obj, pos: &Coord3D, dc: DistanceCalculationType) -> Coord3D {
+    distance(dc, w[obj].getPosition(), shape(w, obj), pos, None).1
+}
+
+/// PartitionManager::getRelativeAngle2D: how far it would have to turn to look there.
+pub fn getRelativeAngle2D(w: &W, obj: Obj, pos: &Coord3D) -> Real {
+    let me = &w[obj];
+    let v = Coord3D { x: pos.x - me.getPosition().x, y: pos.y - me.getPosition().y, z: 0.0 };
+    let dist = WWMath::Sqrtf(sqr(v.x) + sqr(v.y));
+    if dist == 0.0 {
+        return 0.0;
+    }
+    let (dir, distInv) = (me.getUnitDirectionVector2D(), 1.0 / dist);
+    let v = Coord3D { x: v.x * distInv, y: v.y * distInv, z: 0.0 };
+    // dot of two unit vectors is cos of angle. Bound it in case of numerical error
+    let c = dir.x * v.x + dir.y * v.y;
+    let c = if c < -1.0 {
+        -1.0
+    } else if c > 1.0 {
+        1.0
+    } else {
+        c
+    };
+    // Determine sign by checking Z component of dir cross v
+    let value = ACos(c);
+    if dir.x * v.y - dir.y * v.x < 0.0 { -value } else { value }
+}
+
+/// PartitionManager::isClearLineOfSightTerrain: only the ground counts. A thing is seen from its top to the top of the other one.
+pub fn isClearLineOfSightTerrain(w: &W, obj: Obj, other: Obj) -> bool {
+    let top = |it: Obj| {
+        let pos = *w[it].getPosition();
+        Coord3D { z: pos.z + w[it].m_geometryInfo.getMaxHeightAbovePosition(), ..pos }
+    };
+    TerrainLogic_isClearLineOfSight(w, &top(obj), &top(other))
+}
+
+/// PartitionManager::iterateObjectsInRange: all nearer than maxDist that `allow` lets through, with the squares of their distances, in the order of the search.
+pub fn iterateObjectsInRange(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, mut allow: impl FnMut(Obj) -> bool) -> Vec<(Obj, Real)> {
+    let mut all = Vec::new();
+    PartitionManager_search(w, around, maxDist, dc, &mut |it, distSqr, most| {
+        if distSqr < *most && allow(it) {
+            all.push((it, distSqr))
+        }
+    });
+    all
+}
+/// The same with ITER_SORTED_NEAR_TO_FAR
+pub fn iterateObjectsNearToFar(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, allow: impl FnMut(Obj) -> bool) -> Vec<(Obj, Real)> {
+    let mut all = iterateObjectsInRange(w, around, maxDist, dc, allow);
+    all.sort_by(|a, b| a.1.total_cmp(&b.1));
+    all
+}
+/// PartitionManager::getClosestObject: the closest one that `allow` lets through, with the square of its distance. Whoever is farther than the best so far is not asked.
+/// Of two at the same distance the exact order takes the first one of the search, and the fast one the one with the lower lot, `mix(number)`.
+pub fn getClosestObject(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, mut allow: impl FnMut(Obj) -> bool) -> Option<(Obj, Real)> {
+    let mut closest: Option<(Obj, Real)> = None;
+    let lot = |it: Obj| mix(w.number(it));
+    PartitionManager_search(w, around, maxDist, dc, &mut |it, distSqr, most| {
+        let isCloser = distSqr < *most || closest.is_some_and(|(best, _)| distSqr == *most && !w.isExact() && lot(it) < lot(best));
+        if isCloser && allow(it) {
+            *most = distSqr;
+            closest = Some((it, distSqr))
+        }
+    });
+    closest
+}

@@ -20,9 +20,11 @@
 
 use crate::*;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
 use world::{Idx, Mine, Now, W, calls};
+
+const EVERYWHERE: Region3D = Region3D { lo: Coord3D { x: -1e6, y: -1e6, z: 0.0 }, hi: Coord3D { x: 1e6, y: 1e6, z: 0.0 } };
 
 calls! {
     // damage
@@ -31,6 +33,24 @@ calls! {
     /// Do unmodifiable damage equal to their max health to kill.
     fn Object_kill(w: &mut Now, victim: Obj);
     fn Object_scoreTheKill(w: &mut Now, killer: Obj, victim: Obj);
+    fn Object_onVeterancyLevelChanged(w: &mut Now, this: Obj, oldLevel: VeterancyLevel, newLevel: VeterancyLevel);
+    // objects
+    /// For good with UPDATE_SLEEP_FOREVER as the frame
+    fn Object_setDisabledUntil(w: &mut Now, this: Obj, kind: DisabledType, frame: u32);
+    fn Object_clearDisabled(w: &mut Now, this: Obj, kind: DisabledType);
+    /// Of ActiveBody::setCorrectDamageState, when a building has no health left: as high as its rubble, for the cells and the path finder too.
+    fn Object_becomeRubble(w: &mut Now, this: Obj);
+    /// Of onDie what comes behind the modules: handlePartitionCellMaintenance, and the team hears of it.
+    fn Object_onDeath(w: &mut Now, this: Obj);
+    /// updateUpgradeModules, and the upgrade that a rank brings
+    fn Object_updateUpgradeModules(w: &mut Now, this: Obj, level: VeterancyLevel);
+    /// Its driver is dead: nobody's, until somebody else gets in.
+    fn Object_killPilot(w: &mut Now, vehicle: Obj, killer: Option<Obj>);
+    // players
+    /// The scores of both, skill points and bounty. False when the victim's side does not count: nobody gets anything for it.
+    fn Player_scoreTheKill(w: &mut Now, killer: Obj, victim: Obj) -> bool = true;
+    fn Player_setAttackedBy(w: &mut Now, player: u8, by: u8);
+    fn Player_isLogicalRetaliationModeEnabled(w: &W, player: u8) -> bool = false;
     // logic
     /// ThingFactory::newObject
     fn TheThingFactory_newObject(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>) -> Obj;
@@ -45,17 +65,58 @@ calls! {
     fn Object_chooseBestWeaponForTarget(w: &mut W, this: Mine<Object>, victim: Option<Obj>, criteria: WeaponChoiceCriteria, cmdSource: CommandSourceType) -> bool = false;
     /// Whether he could harm the victim with anything he has: enemies, what his weapons are made for. Range and ammunition do not count.
     fn Object_getAbleToAttackSpecificObject(w: &W, this: Obj, t: AbleToAttackType, target: Option<Obj>, commandSource: CommandSourceType) -> CanAttackResult = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
+    fn Object_setWeaponSetFlag(w: &mut Now, this: Obj, wst: WeaponSetType, set: bool);
     fn Object_setWeaponBonusCondition(w: &mut Now, this: Obj, wst: WeaponBonusConditionType, set: bool);
     /// WeaponStore::createAndFireTempWeapon
     fn TheWeaponStore_createAndFireTempWeapon(w: &mut Now, weapon: WeaponTemplateRef, source: Option<Obj>, pos: &Coord3D);
+    /// Of whose turn it is, in every frame: what is seen of its weapons
+    fn Object_adjustModelConditionForWeaponStatus(w: &mut W);
+    // spawns
+    /// None: it has no slaves at all. Some(None): they are all dead.
+    fn SpawnBehavior_getClosestSlave(w: &W, this: Obj, pos: &Coord3D) -> Option<Option<Obj>> = None;
+    fn SpawnBehavior_onSpawnDeath(w: &mut Now, this: Obj, deadSpawn: ObjectID, damageInfo: &DamageInfo);
+    fn SpawnBehavior_canAnySlavesAttack(w: &W, this: Obj) -> bool = false;
+    fn SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget(w: &W, this: Obj, t: AbleToAttackType, victim: Option<Obj>, pos: &Coord3D, cmdSource: CommandSourceType) -> CanAttackResult = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
+    /// Of a bomb truck: whose it seems to be
+    fn StealthUpdate_getDisguisedPlayerIndex(w: &W, this: Obj) -> Option<u8> = None;
+    // the picture's bones
+    /// How many muzzles the weapon has in the model
+    fn Drawable_getBarrelCount(w: &W, this: Obj, wslot: WeaponSlotType) -> i32 = 1;
+    fn Drawable_getProjectileLaunchOffset(w: &W, this: Obj, wslot: WeaponSlotType, specificBarrelToUse: i32, tur: Option<WhichTurretType>) -> Option<LaunchOffset> = None;
     // ai
+    /// Of jets: where a shot goes that is meant for one that rolls
+    fn AIUpdateInterface_getSneakyTargetingOffset(w: &W, this: Idx<AIUpdateInterface>) -> Option<Coord3D> = None;
+    /// Whether the turret that has this slot is still turning to him
+    fn AIUpdateInterface_isWeaponSlotOnTurretAndAimingAtTarget(w: &W, this: Mine<AIUpdateInterface>, wslot: WeaponSlotType, victim: Obj) -> bool = false;
     fn TurretAI_updateTurretAI(w: &mut W, this: Mine<TurretAI>) -> SleepTime = UPDATE_SLEEP_FOREVER;
     /// Whom an idle unit takes by itself
     fn AIUpdateInterface_getNextMoodTarget(w: &mut W, this: Mine<AIUpdateInterface>, calledByAI: bool, calledDuringIdle: bool) -> Option<Obj> = None;
+    /// The team that has what belongs to a player and to no team of its own
+    fn Player_getDefaultTeam(w: &W, player: u8) -> Option<Idx<Team>> = None;
+    // air
+    /// ParkingPlaceBehavior: whether this one has a place here, also if he is elsewhere
+    fn ParkingPlaceBehavior_hasReservedSpace(w: &W, airfield: Obj, who: ObjectID) -> bool = false;
     // ground, partition
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
     /// PartitionManager::iterateObjectsInRange, by the distance of centres in the plane: with the distance squared, in the order of the original's search.
     fn PartitionManager_objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)> = Vec::new();
+    /// PartitionManager::getClosestObjects without its filters: calls `each` with the square of the distance for everything that is not farther than the last number says. That one is maxDist * maxDist at first, and `each` can make
+    /// it smaller: then the search ends sooner. The ways to call it are in distance.rs.
+    fn PartitionManager_search(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, each: &mut dyn FnMut(Obj, Real, &mut Real));
+    /// PartitionManager::iteratePotentialCollisions, for one of them: do the two shapes touch?
+    fn PartitionManager_doesCollide(w: &W, one: Obj, other: Obj) -> bool = true;
+    /// Where one may play: from the lower corner to the upper one
+    fn TerrainLogic_getExtent(w: &W) -> Region3D = EVERYWHERE;
+    /// Only the ground counts.
+    fn TerrainLogic_isClearLineOfSight(w: &W, pos: &Coord3D, posOther: &Coord3D) -> bool = true;
+    /// The two points at which a bridge is shot at
+    fn TerrainLogic_getBridgeAttackPoints(w: &W, bridge: Obj) -> Option<[Coord3D; 2]> = None;
+    /// CellShroudStatus of the thing for a player: OBJECTSHROUD_CLEAR and so on
+    fn Object_getShroudedStatus(w: &W, this: Obj, player: u8) -> ObjectShroudStatus = ObjectShroudStatus::OBJECTSHROUD_CLEAR;
+    // ways
+    /// Whether something stands between them that a shot does not go over: the owner's, or an ally's or neutral building
+    fn Pathfinder_isAttackViewBlockedByObstacle(w: &W, attacker: Obj, attackerPos: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D) -> bool = false;
+    fn Pathfinder_isViewBlockedByObstacle(w: &W, obj: Obj, objOther: Obj) -> bool = false;
     // moving
     fn PhysicsBehavior_applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D);
     fn PhysicsBehavior_applyRandomRotation(w: &mut W, this: Mine<PhysicsBehavior>);

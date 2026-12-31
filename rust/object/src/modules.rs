@@ -94,6 +94,8 @@ pub struct ModuleClass {
     /// UpgradeMux
     pub upgradeImplementation: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub contain: Option<&'static ContainModuleInterface>,
+    /// Of what flies a projectile
+    pub projectile: Option<&'static ProjectileUpdateInterface>,
 }
 impl ModuleClass {
     /// Of a class that saves what `fields!` says.
@@ -137,12 +139,13 @@ impl ModuleClass {
             onCollide: None,
             upgradeImplementation: None,
             contain: None,
+            projectile: None,
         }
     }
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self rows constructor loadPostProcess destructor update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain);
+        take!(self rows constructor loadPostProcess destructor update phase disabledTypesToProcess onObjectCreated onDelete onCapture onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain projectile);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.
@@ -209,6 +212,14 @@ virtuals! {
     /// can this container contain this kind of object?
     /// and, if checkCapacity is TRUE, does this container have enough space left to hold the given unit?
     fn isValidContainerFor(w: &W, this: Idx<OpenContain>, rider: Obj, checkCapacity: bool) -> bool;
+    /// Neither flash bangs nor clearing weapons touch those inside.
+    fn isImmuneToClearBuildingAttacks(w: &W, this: Idx<OpenContain>) -> bool;
+    /// Hey, can I shoot out of this container? `None` stands for whoever might be inside.
+    fn isPassengerAllowedToFire(w: &W, this: Idx<OpenContain>, who: Option<Obj>) -> bool;
+    /// return the player that *appears* to control this unit, as this one sees it. With `None` it is whose it is.
+    fn getApparentControllingPlayer(w: &W, this: Idx<OpenContain>, observingPlayer: u8) -> Option<u8>;
+    /// the garrison point that is closest to the target
+    fn calcBestGarrisonPosition(w: &W, this: Idx<OpenContain>, targetPos: &Coord3D) -> Option<Coord3D>;
     /// object now contains 'rider'
     fn onContaining(w: &mut Now, this: Idx<OpenContain>, rider: Obj);
     /// object no longer contains 'rider'

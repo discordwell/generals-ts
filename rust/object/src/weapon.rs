@@ -48,6 +48,21 @@ fields! {
 }
 class!(Weapon = classes::WEAPON, shared);
 
+impl Weapon {
+    /// getStatus, of a weapon that may be nobody's
+    pub fn statusAt(&self, now: u32) -> WeaponStatus {
+        if now < self.m_whenPreAttackFinished {
+            WeaponStatus::PRE_ATTACK
+        } else if now < self.m_whenWeCanFireAgain {
+            self.m_status
+        } else if self.m_ammoInClip > 0 {
+            WeaponStatus::READY_TO_FIRE
+        } else {
+            WeaponStatus::OUT_OF_AMMO
+        }
+    }
+}
+
 /// For a module that has weapons of its own beside those of its object: the rows of `weapons` into `rows` before it is saved or loaded, and back. One that the file has and the module has not is lost.
 pub fn weaponRows(w: &mut Now, weapons: &[Option<Idx<Weapon>>], rows: &mut Vec<Option<Weapon>>, isIn: bool) {
     if isIn {

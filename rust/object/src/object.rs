@@ -43,7 +43,23 @@ fields! {
         m_boundingSphereRadius: Real, save;
     }
 }
+// What the shape will say itself, once `rules` has it whole.
 impl GeometryInfo {
+    pub fn getBoundingCircleRadius(&self) -> Real {
+        self.m_boundingCircleRadius
+    }
+    pub fn getBoundingSphereRadius(&self) -> Real {
+        self.m_boundingSphereRadius
+    }
+    pub fn getMaxHeightAbovePosition(&self) -> Real {
+        self.m_height
+    }
+    pub fn getZDeltaToCenterPosition(&self) -> Real {
+        self.m_height * 0.5
+    }
+    pub fn calcPitches(&self, _: &Coord3D, _: &GeometryInfo, _: &Coord3D) -> (Real, Real) {
+        (0.0, 0.0)
+    }
     pub fn getCenterPosition(&self, pos: &Coord3D) -> Coord3D {
         Coord3D { x: pos.x, y: pos.y, z: pos.z + self.m_height * 0.5 }
     }

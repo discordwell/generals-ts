@@ -38,6 +38,10 @@ fields! {
 class!(SlowDeathBehavior = classes::SLOW_DEATH_BEHAVIOR, private, open, is UpdateModule BehaviorModule);
 
 impl SlowDeathBehavior {
+    /// Of the slow deaths that go with this damage one is chosen by chance, and begins.
+    pub fn beginOneOfThem(_: &mut Now, _: Obj, _: &DamageInfo) {
+        notYet("SlowDeathBehavior.beginSlowDeath")
+    }
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|_, _| notYet("SlowDeathBehavior.SlowDeathBehavior")),
         update: Some(|_, _| later("SlowDeathBehavior.update")),

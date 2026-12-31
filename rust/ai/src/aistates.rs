@@ -24,7 +24,7 @@ use math::trig::normalizeAngle;
 use math::wwmath::WWMath;
 use members::members;
 use object::*;
-use weapons::WeaponMembers;
+use weapons::{ObjectWeapons, Target, WeaponMembers};
 
 const CHASE_TARGET: u32 = AttackStateMachine_StateType::CHASE_TARGET.0 as u32;
 const AIM_AT_TARGET: u32 = AttackStateMachine_StateType::AIM_AT_TARGET.0 as u32;
@@ -208,16 +208,17 @@ mod fire {
             WeaponStatus::READY_TO_FIRE => {}
             _ => return Failure,
         }
-        let mine = w.mine(weapon);
+        // must adjust the state BEFORE calling fireWeapon, for FX to work correctly...
+        Object::setFiringConditionForCurrentWeapon(w);
         match victim {
             Some(victim) if w[this].m_isAttackingObject => {
-                Weapon::fireWeapon(w, mine, victim);
+                Object::fireCurrentWeapon(w, Target::Object(victim));
                 // The original goes on reading here: has the shot killed him, then who is next? That is known when all shots of this frame have been counted.
                 w.again(move |w| chooseNextVictim(w, this, victim))
             }
             _ => {
                 let pos = w[this].m_attackMachine.m_goalPosition;
-                Weapon::fire(w, mine, ObjectID::INVALID_ID, pos)
+                Object::fireCurrentWeapon(w, Target::Pos(pos));
             }
         }
         // clear this, just in case.

@@ -86,6 +86,10 @@ impl UpdateModule {
     pub fn of(when: u32) -> UpdateModule {
         UpdateModule { m_nextCallFrameAndPhase: priority(when, 0), ..Default::default() }
     }
+    /// The same for a row that is there already: in a constructor, as `setWakeFrame` in that of the C++.
+    pub fn setFirstFrame(&mut self, when: u32) {
+        self.m_nextCallFrameAndPhase = priority(when, 0)
+    }
     pub fn friend_getNextCallFrame(&self) -> u32 {
         self.m_nextCallFrameAndPhase >> 2
     }

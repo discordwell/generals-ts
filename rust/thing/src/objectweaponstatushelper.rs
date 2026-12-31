@@ -31,8 +31,13 @@ class!(ObjectWeaponStatusHelper = classes::OBJECT_WEAPON_STATUS_HELPER, private,
 
 impl ObjectWeaponStatusHelper {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("ObjectWeaponStatusHelper.ObjectWeaponStatusHelper")),
-        update: Some(|_, _| later("ObjectWeaponStatusHelper.update")),
+        update: Some(|w, _| {
+            Object_adjustModelConditionForWeaponStatus(w);
+            // unlike other helpers, this one must run every frame.
+            UPDATE_SLEEP_NONE
+        }),
+        // Its update has to run after all "normal" update modules of the user.
+        phase: Some(world::PHASE_FINAL),
         ..ModuleClass::of::<Self>()
     };
 }

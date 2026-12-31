@@ -16,17 +16,35 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of Object.cpp and ExperienceTracker.cpp what has to do with damage, death and merit.
+//! Translated to Rust and changed: of Object.cpp what has to do with damage, healing, death and merit.
 
 use crate::*;
+use bitflags::KindOfMaskType;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use members::members;
 use object::*;
 use world::Rank;
 
-/// What a level is worth, until the rules have GlobalData's m_healthBonus.
-const HEALTH_BONUS: [Real; 4] = [1.0, 1.2, 1.3, 1.5];
+/// KINDOFMASK_FS: buildings of a side
+const FACTION_STRUCTURE: [KindOfType; 14] = [
+    KindOfType::KINDOF_FS_FACTORY,
+    KindOfType::KINDOF_FS_BASE_DEFENSE,
+    KindOfType::KINDOF_FS_TECHNOLOGY,
+    KindOfType::KINDOF_FS_SUPPLY_DROPZONE,
+    KindOfType::KINDOF_FS_SUPERWEAPON,
+    KindOfType::KINDOF_FS_BLACK_MARKET,
+    KindOfType::KINDOF_FS_SUPPLY_CENTER,
+    KindOfType::KINDOF_FS_STRATEGY_CENTER,
+    KindOfType::KINDOF_FS_FAKE,
+    KindOfType::KINDOF_FS_INTERNET_CENTER,
+    KindOfType::KINDOF_FS_ADVANCED_TECH,
+    KindOfType::KINDOF_FS_BARRACKS,
+    KindOfType::KINDOF_FS_WARFACTORY,
+    KindOfType::KINDOF_FS_AIRFIELD,
+];
+const FACTION_STRUCTURE_OF_GENERALS: [KindOfType; 4] =
+    [KindOfType::KINDOF_FS_POWER, KindOfType::KINDOF_FS_FACTORY, KindOfType::KINDOF_FS_BASE_DEFENSE, KindOfType::KINDOF_FS_TECHNOLOGY];
 
 #[members(Damage)]
 impl Object {
@@ -39,18 +57,34 @@ impl Object {
             i += 1
         }
     }
+    pub fn isFactionStructure(w: &W, this: Obj) -> bool {
+        Object::isAnyKindOf(w, this, if RTS::GENERALS() { KindOfMaskType::of(FACTION_STRUCTURE_OF_GENERALS) } else { KindOfMaskType::of(FACTION_STRUCTURE) })
+    }
 
-    pub fn attemptDamage(w: &mut Now, this: Obj, damageInfo: &mut DamageInfo) {
-        if let Some(body) = Object::getActiveBody(w, this) {
+    /// BodyModuleInterface::attemptDamage, of whatever class its body is
+    fn attemptDamageOfBody(w: &mut Now, this: Obj, damageInfo: &mut DamageInfo) {
+        let Some(body) = w[this].m_body else { return };
+        if let Some(body) = body.down::<InactiveBody>() {
+            InactiveBody::attemptDamage(w, this, body, damageInfo)
+        } else if let Some(body) = body.down::<HighlanderBody>() {
+            HighlanderBody::attemptDamage(w, this, body, damageInfo)
+        } else if let Some(body) = body.down::<HiveStructureBody>() {
+            HiveStructureBody::attemptDamage(w, this, body, damageInfo)
+        } else if let Some(body) = body.down::<UndeadBody>() {
+            UndeadBody::attemptDamage(w, this, body, damageInfo)
+        } else if let Some(body) = w.down(body) {
             ActiveBody::attemptDamage(w, this, body, damageInfo)
         }
+    }
+    pub fn attemptDamage(w: &mut Now, this: Obj, damageInfo: &mut DamageInfo) {
+        Self::attemptDamageOfBody(w, this, damageInfo);
 
         // Process any shockwave forces that might affect this object due to the incurred damage
         let hit = damageInfo.in_;
         if hit.m_shockWaveAmount > 0.0
             && hit.m_shockWaveRadius > 0.0
             && let Some(behavior) = w[this].m_physics
-            && !w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_AIRBORNE_TARGET)
+            && !w[this].isAirborneTarget()
             && !Object::isKindOf(w, this, KindOfType::KINDOF_PROJECTILE)
         {
             // Calculate the shockwave taperoff amount due to distance from ground zero
@@ -75,26 +109,56 @@ impl Object {
         }
     }
 
-    pub fn kill(w: &mut Now, this: Obj) {
-        // Do unmodifiable damage equal to their max health to kill.
-        let Some(body) = Object::getActiveBody(w, this) else { return };
-        let mut damageInfo = DamageInfo {
-            in_: DamageInfoInput {
-                m_damageType: DamageType::DAMAGE_UNRESISTABLE,
-                m_deathType: DeathType::DEATH_NORMAL,
-                m_amount: w[body].m_maxHealth,
-                m_kill: true, // Triggers object to die no matter what.
+    pub fn attemptHealing(w: &mut Now, this: Obj, amount: Real, source: Option<Obj>) {
+        if let Some(body) = Object::getActiveBody(w, this) {
+            let in_ = DamageInfoInput {
+                m_damageType: DamageType::DAMAGE_HEALING,
+                m_deathType: DeathType::DEATH_NONE,
+                m_sourceID: source.map_or(ObjectID::INVALID_ID, |it| w.getID(it)),
+                m_amount: amount,
                 ..Default::default()
-            },
-            ..Default::default()
-        };
-        Self::attemptDamage(w, this, &mut damageInfo)
+            };
+            ActiveBody::attemptHealing(w, this, body, &mut DamageInfo { in_, ..Default::default() })
+        }
+    }
+    /// for the non-stacking healers like ambulance and propaganda. Either it is ok to accept healing from any who offer or this is my guy, calling again
+    pub fn attemptHealingFromSoleBenefactor(w: &mut Now, this: Obj, amount: Real, source: Obj, duration: u32) -> bool {
+        let (now, id) = (w.getFrame(), w.getID(source));
+        if now <= w[this].m_soleHealingBenefactorExpirationFrame && w[this].m_soleHealingBenefactorID != id {
+            return false;
+        }
+        (w[this].m_soleHealingBenefactorID, w[this].m_soleHealingBenefactorExpirationFrame) = (id, now + duration);
+        Self::attemptHealing(w, this, amount, Some(source));
+        true
+    }
+    pub fn healCompletely(w: &mut Now, this: Obj) {
+        Self::attemptHealing(w, this, HUGE_DAMAGE_AMOUNT, None)
+    }
+    pub fn estimateDamage(w: &W, this: Obj, damageInfo: &DamageInfoInput) -> Real {
+        match Object::getActiveBody(w, this) {
+            Some(body) => ActiveBody::estimateDamage(w, this, body, damageInfo),
+            // Inactive bodies have no health so no damage can really be done. exception!
+            None if w[this].m_body.is_some() && damageInfo.m_damageType == DamageType::DAMAGE_UNRESISTABLE => damageInfo.m_amount,
+            None => 0.0,
+        }
+    }
+
+    pub fn kill(w: &mut Now, this: Obj) {
+        Self::killBy(w, this, DamageType::DAMAGE_UNRESISTABLE, DeathType::DEATH_NORMAL)
+    }
+    /// Do unmodifiable damage equal to their max health to kill.
+    pub fn killBy(w: &mut Now, this: Obj, m_damageType: DamageType, m_deathType: DeathType) {
+        let m_amount = Object::getActiveBody(w, this).map_or(0.0, |body| w[body].m_maxHealth);
+        // m_kill: Triggers object to die no matter what.
+        let in_ = DamageInfoInput { m_damageType, m_deathType, m_amount, m_kill: !RTS::GENERALS(), ..Default::default() };
+        Self::attemptDamage(w, this, &mut DamageInfo { in_, ..Default::default() })
     }
 
     pub fn onDie(w: &mut Now, this: Obj, damageInfo: &DamageInfo) {
-        let hit = damageInfo.in_;
-        let who = w.getID(this);
-        show(&mut w.be(this), Audience::Thing, Seen::Died { who, killer: hit.m_sourceID, damageType: hit.m_damageType, deathType: hit.m_deathType });
+        if w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_BOOBY_TRAPPED) {
+            notYet("Object.checkAndDetonateBoobyTrap")
+        }
+        seen::died(w, this, damageInfo);
         // FIRST, call our die modules.
         let mut isSettled = false;
         Self::eachModule(w, this, |w, module, class| {
@@ -108,52 +172,52 @@ impl Object {
             world::notYet("ways to die");
             TheGameLogic_destroyObject(w, this)
         }
+        // objects that were spawned from something, need to tell their spawner that they have died
+        if let Some(spawner) = w.findObjectByID(w[this].m_producerID) {
+            let id = w.getID(this);
+            // When a GLA hole is in the process of rebuilding, and that rebuild is lost, we need to tell anyone attacking it to transfer the attack to the hole that still exists.
+            if !RTS::GENERALS() && w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING) {
+                notYet("RebuildHoleBehavior.startRebuildProcess")
+            }
+            if Object::isKindOf(w, spawner, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
+                SpawnBehavior_onSpawnDeath(w, spawner, id, damageInfo)
+            }
+        }
+        // cells, the sight that it had, and its team
+        Object_onDeath(w, this)
     }
 
     pub fn scoreTheKill(w: &mut Now, this: Obj, victim: Obj) {
-        let (Some(mine), Some(his)) = (w[this].m_team, w[victim].m_team) else { return };
-        let (mine, his) = (w[mine].m_player as usize, w[his].m_player as usize);
-        w.the_mut::<PlayerList>().lost[his] += 1;
-        // Don't count kills that I do on my own buildings or units, cause thats just silly.
-        if Object::getRelationship(w, this, victim) != Relationship::ENEMIES {
+        // Do stuff that has nothing to do with experience points here, like tell our Player we killed something: his score, money and the like
+        if !Player_scoreTheKill(w, this, victim) {
             return;
         }
-        w.the_mut::<PlayerList>().destroyed[mine] += 1;
-        // srj sez: per dustin, no experience (et al) for killing things under construction.
-        if !w[victim].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
-            let experienceValue = Object::getTemplate(w, victim).m_experienceValues[w[victim].m_experienceTracker.m_currentLevel.0 as usize];
-            Self::addExperiencePoints(w, this, experienceValue)
+        // Don't count kills that I do on my own buildings or units, cause thats just silly.
+        if Object::getRelationship(w, this, victim) != Relationship::ENEMIES || Object::getPlayerIndex(w, this) == Object::getPlayerIndex(w, victim) {
+            return;
+        }
+        // Now handle experience, if we can gain any. srj sez: per dustin, no experience (et al) for killing things under construction.
+        if ExperienceTracker::isAcceptingExperiencePoints(w, this) && !w[victim].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
+            let experienceValue = ExperienceTracker::getExperienceValue(w, victim, this);
+            ExperienceTracker::addExperiencePoints(w, this, experienceValue, true)
         }
     }
 
-    /// ExperienceTracker::addExperiencePoints
-    pub fn addExperiencePoints(w: &mut Now, this: Obj, experienceGain: i32) {
-        let tracker = &w[this].m_experienceTracker;
-        let gain = (experienceGain as Real * tracker.m_experienceScalar) as i32;
-        if tracker.m_experienceSink != ObjectID::INVALID_ID
-            && let Some(sinkPointer) = w.findObjectByID(tracker.m_experienceSink)
-        {
-            // I have been set up to give my experience to someone else. Not a fatal failure if not valid, he died when I was in the air.
-            return Self::addExperiencePoints(w, sinkPointer, gain);
+    pub fn onVeterancyLevelChanged(w: &mut Now, this: Obj, oldLevel: VeterancyLevel, newLevel: VeterancyLevel) {
+        Object_updateUpgradeModules(w, this, newLevel);
+        if let Some(body) = Object::getActiveBody(w, this) {
+            ActiveBody::onVeterancyLevelChanged(w, this, body, oldLevel, newLevel)
         }
-        let template = Object::getTemplate(w, this);
-        if !template.m_isTrainable {
-            return; //safety
+        for (level, set, bonus) in [
+            (VeterancyLevel::LEVEL_VETERAN, WeaponSetType::WEAPONSET_VETERAN, WeaponBonusConditionType::WEAPONBONUSCONDITION_VETERAN),
+            (VeterancyLevel::LEVEL_ELITE, WeaponSetType::WEAPONSET_ELITE, WeaponBonusConditionType::WEAPONBONUSCONDITION_ELITE),
+            (VeterancyLevel::LEVEL_HEROIC, WeaponSetType::WEAPONSET_HERO, WeaponBonusConditionType::WEAPONBONUSCONDITION_HERO),
+        ] {
+            Object_setWeaponSetFlag(w, this, set, level == newLevel);
+            Object_setWeaponBonusCondition(w, this, bonus, level == newLevel)
         }
-        let tracker = &mut w[this].m_experienceTracker;
-        let oldLevel = tracker.m_currentLevel;
-        tracker.m_currentExperience = tracker.m_currentExperience.wrapping_add(gain);
-
-        // If there is a higher level to qualify for, and I qualify for it, advance the index
-        let mut levelIndex = 0;
-        while levelIndex + 1 < template.m_experienceRequired.len() && tracker.m_currentExperience >= template.m_experienceRequired[levelIndex + 1] {
-            levelIndex += 1
-        }
-        tracker.m_currentLevel = VeterancyLevel(levelIndex as i32);
-        if tracker.m_currentLevel != oldLevel
-            && let Some(body) = Object::getActiveBody(w, this)
-        {
-            ActiveBody::onVeterancyLevelChanged(w, this, body, HEALTH_BONUS[levelIndex])
+        if newLevel > oldLevel && !Object::isKindOf(w, this, KindOfType::KINDOF_IGNORED_IN_GUI) {
+            seen::promoted(w, this)
         }
     }
 }

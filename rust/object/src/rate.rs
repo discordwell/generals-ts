@@ -1,0 +1,40 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! How long something takes and how fast it fades, in a game of 30 or of 60 steps a second. What the original counts in frames is counted here in frames of its 30 a second and turned into steps in this one place, so everything
+//! stays the same in seconds. At 30 each of these gives back what it gets.
+
+use crate::Real;
+use math::wwmath::WWMath;
+use world::W;
+
+const ORIGINAL: u32 = 30;
+
+/// LOGICFRAMES_PER_SECOND of this game
+pub fn stepsPerSecond(_: &W) -> u32 {
+    ORIGINAL
+}
+/// So many frames of the original's 30 a second, in steps of this game: `now + frames(w, 10)`.
+pub fn frames(w: &W, frames: i32) -> u32 {
+    (frames * stepsPerSecond(w) as i32 / ORIGINAL as i32) as u32
+}
+/// What the original multiplies by `factor` in each of its frames: by how much here in each step.
+pub fn eachStep(w: &W, factor: Real) -> Real {
+    let steps = stepsPerSecond(w);
+    if steps == ORIGINAL { factor } else { WWMath::Powf(factor, ORIGINAL as Real / steps as Real) }
+}

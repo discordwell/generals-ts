@@ -42,7 +42,17 @@ impl OpenContain {
         onContaining: OpenContain::onContaining,
         onRemoving: OpenContain::onRemoving,
         attemptBestFirePointPosition: |_, _, _, _| {},
+        isImmuneToClearBuildingAttacks: |_, _| true,
+        isPassengerAllowedToFire: OpenContain::isPassengerAllowedToFire,
+        getApparentControllingPlayer: |_, _, _| None,
+        calcBestGarrisonPosition: |_, _, _| None,
     };
+
+    fn isPassengerAllowedToFire(w: &W, this: Idx<OpenContain>, _: Option<Obj>) -> bool {
+        // this flag is owned by opencontain, now, so that the upgrade can override the template data. If we are ourselves contained, our passengers need to check with them if they get past us
+        let around = w.owner::<_, Object>(this).and_then(|me| w[me].m_containedBy).and_then(|it| w[it].m_contain);
+        w[this].m_passengerAllowedToFire && around.is_none_or(|it| ContainModuleInterface::isPassengerAllowedToFire(w, it, None))
+    }
 
     pub fn isValidContainerFor(w: &W, this: Idx<OpenContain>, rider: Obj, checkCapacity: bool) -> bool {
         let d = data::<OpenContainModuleData>(w, this);

@@ -16,18 +16,73 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: ActiveBody.cpp: health, damage and what follows when it is gone. Here everything is a deed: it is done to somebody, with the whole world.
+//! Translated to Rust and changed: ActiveBody.cpp: health, damage and what follows when it is gone. Here everything is a deed: it is done to somebody, with the whole world. The bodies that differ in one thing (HighlanderBody and so on) stand in files of their
+//! own, and `Object::attemptDamage` knows which of them somebody has.
 
 use crate::*;
+use bitflags::ModelConditionFlags;
 use enums::*;
+use math::basetype::{REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, RTS};
 use members::members;
 use object::*;
 
 const YELLOW_DAMAGE_PERCENT: Real = 0.25;
 
+/// Instead of checking against a single damage type, gather the question here so we can have more than one
+pub fn IsSubdualDamage(kind: DamageType) -> bool {
+    !RTS::GENERALS()
+        && matches!(
+            kind,
+            DamageType::DAMAGE_SUBDUAL_MISSILE
+                | DamageType::DAMAGE_SUBDUAL_VEHICLE
+                | DamageType::DAMAGE_SUBDUAL_BUILDING
+                | DamageType::DAMAGE_SUBDUAL_UNRESISTABLE
+        )
+}
+/// Does this type of damage go to internalChangeHealth?
+pub fn IsHealthDamagingDamage(kind: DamageType) -> bool {
+    !matches!(
+        kind,
+        DamageType::DAMAGE_STATUS
+            | DamageType::DAMAGE_SUBDUAL_MISSILE
+            | DamageType::DAMAGE_SUBDUAL_VEHICLE
+            | DamageType::DAMAGE_SUBDUAL_BUILDING
+            | DamageType::DAMAGE_SUBDUAL_UNRESISTABLE
+            | DamageType::DAMAGE_KILLPILOT
+            | DamageType::DAMAGE_KILL_GARRISONED
+    )
+}
+
+fn calcDamageState(w: &W, health: Real, maxHealth: Real) -> BodyDamageType {
+    let ratio = health / maxHealth;
+    if ratio > rules(w).m_unitDamagedThresh {
+        BodyDamageType::BODY_PRISTINE
+    } else if ratio > rules(w).m_unitReallyDamagedThresh {
+        BodyDamageType::BODY_DAMAGED
+    } else if ratio > 0.0 {
+        BodyDamageType::BODY_REALLYDAMAGED
+    } else {
+        BodyDamageType::BODY_RUBBLE
+    }
+}
+
+/// evaluateVisualCondition: what the model shows of it. The smoke and the fire on it are the picture's, which sees the state.
+fn evaluateVisualCondition(conditions: &mut ModelConditionFlags, state: BodyDamageType) {
+    conditions.set(ModelConditionFlagType::MODELCONDITION_DAMAGED, state == BodyDamageType::BODY_DAMAGED);
+    conditions.set(ModelConditionFlagType::MODELCONDITION_REALLY_DAMAGED, state == BodyDamageType::BODY_REALLYDAMAGED);
+    conditions.set(ModelConditionFlagType::MODELCONDITION_RUBBLE, state == BodyDamageType::BODY_RUBBLE)
+}
+
 #[members]
 impl ActiveBody {
-    const MODULE: ModuleClass = ModuleClass { constructor: Some(|w, this| ActiveBody::constructor(w, own(this))), ..ModuleClass::of::<ActiveBody>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| {
+            if let Some(this) = w.down(this) {
+                ActiveBody::constructor(w, this)
+            }
+        }),
+        ..ModuleClass::of::<ActiveBody>()
+    };
 
     fn constructor(w: &mut Now, this: Idx<ActiveBody>) {
         let data = data::<ActiveBodyModuleData>(w, this);
@@ -35,25 +90,91 @@ impl ActiveBody {
         body.m_currentHealth = data.m_initialHealth;
         body.m_prevHealth = data.m_initialHealth;
         body.m_maxHealth = data.m_maxHealth;
-        body.m_initialHealth = data.m_initialHealth
+        body.m_initialHealth = data.m_initialHealth;
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        // force an initially-valid armor setup
+        Self::validateArmorAndDamageFX(w, me, this);
+        // start us in the right state
+        Self::setCorrectDamageState(w, me, this)
     }
 
-    fn calcDamageState(w: &W, health: Real, maxHealth: Real) -> BodyDamageType {
-        let ratio = health / maxHealth;
-        if ratio > rules(w).m_unitDamagedThresh {
-            BodyDamageType::BODY_PRISTINE
-        } else if ratio > rules(w).m_unitReallyDamagedThresh {
-            BodyDamageType::BODY_DAMAGED
-        } else if ratio > 0.0 {
-            BodyDamageType::BODY_REALLYDAMAGED
-        } else {
-            BodyDamageType::BODY_RUBBLE
+    fn setCorrectDamageState(w: &mut Now, obj: Obj, this: Idx<ActiveBody>) {
+        let state = calcDamageState(w, w[this].m_currentHealth, w[this].m_maxHealth);
+        w[this].m_curDamageState = state;
+        if state == BodyDamageType::BODY_RUBBLE && Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) {
+            // It is only as high as its rubble now, and the path finder has to know, as rubble pathfinds differently.
+            Object_becomeRubble(w, obj);
+            // here we make sure nobody collides with us, ever again... This allows projectiles shot from infantry that are inside rubble to get out of said rubble safely
+            w[obj].setStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS, true)
         }
     }
+    pub fn setDamageState(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, newState: BodyDamageType) {
+        let ratio = match newState {
+            BodyDamageType::BODY_DAMAGED => rules(w).m_unitDamagedThresh,
+            BodyDamageType::BODY_REALLYDAMAGED => rules(w).m_unitReallyDamagedThresh,
+            BodyDamageType::BODY_RUBBLE => 0.0,
+            _ => 1.0,
+        };
+        let desiredHealth = w[this].m_maxHealth * ratio - 1.0; // -1 because < not <= in calcState
+        let desiredHealth = if desiredHealth > 0.0 { desiredHealth } else { 0.0 };
+        let delta = desiredHealth - w[this].m_currentHealth;
+        Self::internalChangeHealth(w, obj, this, delta);
+        Self::setCorrectDamageState(w, obj, this)
+    }
 
-    /// Simple changing of the health value, it does *NOT* track any transition states for the event of "damage" or the event of "death".
-    fn internalChangeHealth(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, delta: Real) {
+    /// The armor for the conditions that hold. The original looks whenever it needs it, here it is done when they change.
+    fn validateArmorAndDamageFX(w: &mut Now, obj: Obj, this: Idx<ActiveBody>) {
+        let template = Object::getTemplate(w, obj);
+        let set = template.findArmorTemplateSet(w[this].m_curArmorSetFlags);
+        if let Some(at) = set
+            && set != w[this].m_curArmorSet
+        {
+            let set = &template.m_armorTemplateSets[at as usize];
+            let body = &mut w[this];
+            (body.m_curArmor, body.m_curDamageFX, body.m_curArmorSet) = (set.m_template, set.m_fx, Some(at))
+        }
+    }
+    pub fn setArmorSetFlag(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, ast: ArmorSetType, set: bool) {
+        w[this].m_curArmorSetFlags.set(ast, set);
+        Self::validateArmorAndDamageFX(w, obj, this)
+    }
+    fn adjustDamage(w: &W, this: Idx<ActiveBody>, kind: DamageType, amount: Real) -> Real {
+        let armor = w[this].m_curArmor;
+        if armor.is_some() { rules(w).TheArmorStore[armor].adjustDamage(kind, amount) } else { amount }
+    }
+
+    /// Any body with subdue listings can be subdued.
+    pub fn canBeSubdued(w: &W, this: Idx<ActiveBody>) -> bool {
+        data::<ActiveBodyModuleData>(w, this).m_subdualDamageCap > 0.0
+    }
+    pub fn estimateDamage(w: &W, obj: Obj, this: Idx<ActiveBody>, damageInfo: &DamageInfoInput) -> Real {
+        let kind = damageInfo.m_damageType;
+        // Subdual damage can't affect you if you can't be subdued
+        if IsSubdualDamage(kind) && !Self::canBeSubdued(w, this) {
+            return 0.0;
+        }
+        if kind == DamageType::DAMAGE_KILL_GARRISONED {
+            return if w[obj].m_contain.is_some_and(|contain| canBeCleared(w, contain)) { 1.0 } else { 0.0 };
+        }
+        // If we're a pathfinder shooting a stinger site under construction... don't. Special case code.
+        if !RTS::GENERALS()
+            && kind == DamageType::DAMAGE_SNIPER
+            && Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE)
+            && w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
+        {
+            return 0.0;
+        }
+        Self::adjustDamage(w, this, kind, damageInfo.m_amount)
+    }
+
+    /// Simple changing of the health value, it does *NOT* track any transition states for the event of "damage" or the event of "death". No game logic should go in here.
+    pub fn internalChangeHealth(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, delta: Real) {
+        // ImmortalBody: Don't let anything changes us to below one hit point
+        let least = 1.0 - w[this].m_currentHealth;
+        let delta = if this.class() == classes::IMMORTAL_BODY && !(delta > least) { least } else { delta };
+
         let body = &mut w[this];
+        // save the current health as the previous health
         body.m_prevHealth = body.m_currentHealth;
         body.m_currentHealth += delta;
         // high end cap
@@ -64,10 +185,16 @@ impl ActiveBody {
         if body.m_currentHealth < 0.0 {
             body.m_currentHealth = 0.0
         }
-        let (health, maxHealth) = (body.m_currentHealth, body.m_maxHealth);
-        w[this].m_curDamageState = Self::calcDamageState(w, health, maxHealth);
+        // recalc the damage state
+        let (oldState, isDead) = (body.m_curDamageState, body.m_currentHealth <= 0.0);
+        Self::setCorrectDamageState(w, obj, this);
+        // show a visual change in the model for the damage state, we do not show visual changes for damage states when things are under construction because we just don't have all the art states for that during buildup animation
+        let state = w[this].m_curDamageState;
+        if state != oldState && !w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
+            evaluateVisualCondition(&mut w[obj].m_modelCondition, state)
+        }
         // mark the bit according to our health. (if our AI is dead but our health improves, it will still re-flag this bit in the AIDeadState every frame.)
-        w[obj].setEffectivelyDead(health <= 0.0)
+        w[obj].setEffectivelyDead(isDead)
     }
 
     pub fn attemptDamage(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, damageInfo: &mut DamageInfo) {
@@ -88,16 +215,12 @@ impl ActiveBody {
             damageInfo.in_.m_sourceTemplate = w[damager].m_template
         }
 
+        let kind = damageInfo.in_.m_damageType;
+        // Whether health is what it takes, and whether armor bonuses count
         let mut alreadyHandled = false;
-        let mut allowModifier = true;
-        let armor = data::<ActiveBodyModuleData>(w, this).m_armor;
-        let mut amount = if armor.is_some() {
-            rules(w).TheArmorStore[armor].adjustDamage(damageInfo.in_.m_damageType, damageInfo.in_.m_amount)
-        } else {
-            damageInfo.in_.m_amount
-        };
+        let mut amount = Self::adjustDamage(w, this, kind, damageInfo.in_.m_amount);
 
-        match damageInfo.in_.m_damageType {
+        match kind {
             DamageType::DAMAGE_HEALING => {
                 // Healing and Damage are separate, so this shouldn't happen
                 if !damageInfo.in_.m_kill {
@@ -105,35 +228,59 @@ impl ActiveBody {
                 }
                 return;
             }
+            // This type of damage doesn't actually damage the unit, but it does kill it's pilot, in the case of a vehicle.
+            DamageType::DAMAGE_KILLPILOT => {
+                if Object::isKindOf(w, obj, KindOfType::KINDOF_VEHICLE) {
+                    Object_killPilot(w, obj, damager)
+                }
+                alreadyHandled = true
+            }
             DamageType::DAMAGE_KILL_GARRISONED => {
                 // This code is very misleading (but in a good way). One would think this is an excellent place to add the hook to kill garrisoned troops. And that is a correct assumption.
                 // Unfortunately, the vast majority of garrison slayings are performed in DumbProjectileBehavior::projectileHandleCollision().
-                let killsToMake = damageInfo.in_.m_amount.floor() as i32;
-                if let Some(contain) = w[obj].m_contain
-                    && w[contain].getContainCount() > 0
-                    && ContainModuleInterface::isGarrisonable(w, contain)
-                {
+                let killsToMake = REAL_TO_INT_FLOOR(damageInfo.in_.m_amount);
+                if let Some(contain) = w[obj].m_contain.filter(|it| canBeCleared(w, *it)) {
                     // garrisonable buildings subvert the normal process here. Who dies may leave the list at once, so it is gone over as it was.
                     let mut numKilled = 0;
                     for thingToKill in w[contain].m_containList.clone() {
                         if numKilled < killsToMake && !w[thingToKill].isEffectivelyDead() {
                             if let Some(damager) = damager {
-                                Object_scoreTheKill(w, damager, thingToKill)
+                                Object::scoreTheKill(w, damager, thingToKill)
                             }
-                            Object_kill(w, thingToKill);
+                            Object::kill(w, thingToKill);
                             numKilled += 1
                         }
                     }
                 }
-                alreadyHandled = true;
-                allowModifier = false
+                alreadyHandled = true
+            }
+            // Damage amount is msec time we set the status given in damageStatusType
+            DamageType::DAMAGE_STATUS => {
+                let realFramesToStatusFor = REAL_TO_INT_CEIL(ConvertDurationFromMsecsToFrames(amount));
+                StatusDamageHelper::doStatusDamage(w, obj, damageInfo.in_.m_damageStatusType, frames(w, realFramesToStatusFor));
+                alreadyHandled = true
             }
             _ => {}
+        }
+        if IsSubdualDamage(kind) {
+            if !Self::canBeSubdued(w, this) {
+                return;
+            }
+            let wasSubdued = w[this].isSubdued();
+            let cap = data::<ActiveBodyModuleData>(w, this).m_subdualDamageCap;
+            let sum = w[this].m_currentSubdualDamage + amount;
+            w[this].m_currentSubdualDamage = if sum < cap { sum } else { cap };
+            let nowSubdued = w[this].isSubdued();
+            alreadyHandled = true;
+            if wasSubdued != nowSubdued {
+                Self::onSubdualChange(w, obj, nowSubdued)
+            }
+            SubdualDamageHelper::notifySubdualDamage(w, obj, amount)
         }
 
         // Apply the damage scalar (extra bonuses -- like strategy center defensive battle plan)
         // And remember not to adjust unresistable damage, just like the armor code can't.
-        if allowModifier && damageInfo.in_.m_damageType != DamageType::DAMAGE_UNRESISTABLE {
+        if !alreadyHandled && kind != DamageType::DAMAGE_UNRESISTABLE {
             amount *= w[this].m_damageScalar
         }
 
@@ -163,12 +310,23 @@ impl ActiveBody {
                 match (srcObj1, damager) {
                     (_, None) => false,
                     (None, Some(_)) => true,
-                    (Some(_), Some(two)) => Object::isKindOf(w, two, KindOfType::KINDOF_VEHICLE) || Object::isKindOf(w, two, KindOfType::KINDOF_INFANTRY),
+                    (Some(_), Some(two)) => {
+                        Object::isKindOf(w, two, KindOfType::KINDOF_VEHICLE)
+                            || Object::isKindOf(w, two, KindOfType::KINDOF_INFANTRY)
+                            || Object::isFactionStructure(w, two)
+                    }
                 }
             };
             if isBetter {
                 let body = &mut w[this];
                 (body.m_lastDamageInfo, body.m_lastDamageCleared, body.m_lastDamageTimestamp) = (*damageInfo, false, now)
+            }
+
+            // Notify the player that they have been attacked by this player
+            if let Some(source) = w.findObjectByID(w[this].m_lastDamageInfo.in_.m_sourceID)
+                && let (Some(his), Some(mine)) = (Object::getPlayerIndex(w, source), Object::getPlayerIndex(w, obj))
+            {
+                Player_setAttackedBy(w, mine, his)
             }
 
             // if our health has gone down then do run the damage module callback
@@ -196,18 +354,44 @@ impl ActiveBody {
             if w[this].m_currentHealth <= 0.0 && w[this].m_prevHealth > 0.0 {
                 // Give our killer credit for killing us, if there is one.
                 if let Some(damager) = damager {
-                    Object_scoreTheKill(w, damager, obj)
+                    Object::scoreTheKill(w, damager, obj)
                 }
                 Object::onDie(w, obj, damageInfo)
             }
+        }
+        // doDamageFX
+        if damageInfo.out.m_actualDamageDealt > 0.0 {
+            seen::hit(w, obj, damageInfo)
+        }
+        // Retaliate, even if I'm dead -- we'll still get my nearby friends to get revenge!!!
+        if let Some(damager) = damager {
+            Self::retaliate(w, obj, damager)
+        }
+    }
+
+    /// Of attemptDamage the end: friends of who is hit go after who has done it, if their player wants that.
+    fn retaliate(w: &mut Now, obj: Obj, damager: Obj) {
+        let Some(player) = Object::getPlayerIndex(w, obj) else { return };
+        if Player_isLogicalRetaliationModeEnabled(w, player)
+            && !w[damager].isAirborneTarget()
+            && Object::getRelationship(w, damager, obj) == Relationship::ENEMIES
+        {
+            notYet("ActiveBody.retaliate")
         }
     }
 
     pub fn attemptHealing(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, damageInfo: &mut DamageInfo) {
         // sorry, once yer dead, yer dead.
         // Special case for bridges, cause the system now things they're dead
-        let amount = damageInfo.in_.m_amount;
-        if w[obj].isEffectivelyDead() || amount <= 0.0 {
+        if w[obj].isEffectivelyDead() && !Object::isKindOf(w, obj, KindOfType::KINDOF_BRIDGE) && !Object::isKindOf(w, obj, KindOfType::KINDOF_BRIDGE_TOWER) {
+            return;
+        }
+        // initialize these, just in case we bail out early
+        damageInfo.out.m_actualDamageDealt = 0.0;
+        damageInfo.out.m_actualDamageClipped = 0.0;
+        let amount = Self::adjustDamage(w, this, damageInfo.in_.m_damageType, damageInfo.in_.m_amount);
+        // sanity check the damage value -- can't apply negative healing
+        if amount <= 0.0 {
             return;
         }
         let oldState = w[this].m_curDamageState;
@@ -243,13 +427,79 @@ impl ActiveBody {
         })
     }
 
-    pub fn onVeterancyLevelChanged(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, bonus: Real) {
-        // The share of health that is left stays: PRESERVE_RATIO of setMaxHealth
-        let maxHealth = data::<ActiveBodyModuleData>(w, this).m_maxHealth * bonus;
+    fn onSubdualChange(w: &mut Now, obj: Obj, isNowSubdued: bool) {
+        if !Object::isKindOf(w, obj, KindOfType::KINDOF_PROJECTILE) {
+            // The passengers stop with it, and hackers in their building begin again.
+            if isNowSubdued {
+                Object_setDisabledUntil(w, obj, DisabledType::DISABLED_SUBDUED, UPDATE_SLEEP_FOREVER)
+            } else {
+                Object_clearDisabled(w, obj, DisabledType::DISABLED_SUBDUED)
+            }
+            if w[obj].m_contain.is_some() {
+                notYet("OpenContain.orderAllPassengersToIdle")
+            }
+        } else if isNowSubdued && let Some((module, pui)) = Object::getProjectileUpdateInterface(w, obj) {
+            // There is no coming back from being jammed, and projectiles can't even heal, but this makes it clear.
+            (pui.projectileNowJammed)(w, module)
+        }
+    }
+
+    /// Simple setting of the health value, it does *NOT* track any transition states for the event of "damage" or the event of "death".
+    pub fn setInitialHealth(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, initialPercent: i32) {
+        // save the current health as the previous health
         let body = &mut w[this];
-        let ratio = body.m_currentHealth / body.m_maxHealth;
-        let delta = maxHealth * ratio - body.m_currentHealth;
-        body.m_maxHealth = maxHealth;
+        body.m_prevHealth = body.m_currentHealth;
+        let newHealth = initialPercent as Real / 100.0 * body.m_initialHealth;
+        // change the health to the requested percentage.
+        let delta = newHealth - body.m_currentHealth;
         Self::internalChangeHealth(w, obj, this, delta)
     }
+    pub fn setMaxHealth(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, maxHealth: Real, healthChangeType: MaxHealthChangeType) {
+        let body = &mut w[this];
+        let (prevMaxHealth, health) = (body.m_maxHealth, body.m_currentHealth);
+        (body.m_maxHealth, body.m_initialHealth) = (maxHealth, maxHealth);
+        let delta = match healthChangeType {
+            // 400/500 (80%) + 100 becomes 480/600 (80%)
+            MaxHealthChangeType::PRESERVE_RATIO => Some(maxHealth * (health / prevMaxHealth) - health),
+            // Add the same amount that we are adding to the max health: 400/500 (80%) + 100 becomes 500/600 (83%)
+            MaxHealthChangeType::ADD_CURRENT_HEALTH_TOO => Some(maxHealth - prevMaxHealth),
+            // Set current to the new Max.
+            MaxHealthChangeType::FULLY_HEAL => Some(maxHealth - health),
+            _ => None,
+        };
+        if let Some(delta) = delta {
+            Self::internalChangeHealth(w, obj, this, delta)
+        }
+        // when max health is getting clipped to a lower value, if our current health value is now outside of the max health range we will set it back down to the new cap.
+        let health = w[this].m_currentHealth;
+        if health > maxHealth {
+            Self::internalChangeHealth(w, obj, this, maxHealth - health)
+        }
+    }
+
+    pub fn onVeterancyLevelChanged(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, oldLevel: VeterancyLevel, newLevel: VeterancyLevel) {
+        if oldLevel == newLevel {
+            return;
+        }
+        let bonus = rules(w).m_healthBonus;
+        let mult = bonus[newLevel.0 as usize] / bonus[oldLevel.0 as usize];
+        // change the max
+        let maxHealth = w[this].m_maxHealth * mult;
+        Self::setMaxHealth(w, obj, this, maxHealth, MaxHealthChangeType::PRESERVE_RATIO);
+        for (level, ast) in [
+            (VeterancyLevel::LEVEL_VETERAN, ArmorSetType::ARMORSET_VETERAN),
+            (VeterancyLevel::LEVEL_ELITE, ArmorSetType::ARMORSET_ELITE),
+            (VeterancyLevel::LEVEL_HEROIC, ArmorSetType::ARMORSET_HERO),
+        ] {
+            w[this].m_curArmorSetFlags.set(ast, level == newLevel)
+        }
+        Self::validateArmorAndDamageFX(w, obj, this)
+    }
+}
+
+/// Of a house: whether what clears houses finds somebody in it
+fn canBeCleared(w: &W, contain: Idx<OpenContain>) -> bool {
+    w[contain].getContainCount() > 0
+        && ContainModuleInterface::isGarrisonable(w, contain)
+        && !ContainModuleInterface::isImmuneToClearBuildingAttacks(w, contain)
 }

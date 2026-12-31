@@ -38,6 +38,7 @@ fields! {
         m_framesForFullHeal: Real = 1.0, "TimeForFullHeal": INI::parseDurationReal;
         /// a sensible default for a garrison container... few exceptions, firebase is one
         m_isEnclosingContainer: bool = true, "IsEnclosingContainer": INI::parseBool;
+        m_immuneToClearBuildingAttacks: bool, "ImmuneToClearBuildingAttacks": INI::parseBool;
     }
 }
 module_data!(GarrisonContainModuleData: OpenContainModuleData);
@@ -127,6 +128,26 @@ impl GarrisonContain {
             if let Some(this) = this.down() {
                 Self::attemptBestFirePointPosition(w, this, source, victim)
             }
+        },
+        isImmuneToClearBuildingAttacks: |w, this| data::<GarrisonContainModuleData>(w, this).m_immuneToClearBuildingAttacks,
+        // A GarrisonContain always lets people shoot out
+        isPassengerAllowedToFire: |w, this, _| w.owner::<_, Object>(this).is_none_or(|me| !w[me].isDisabledByType(DisabledType::DISABLED_SUBDUED)),
+        getApparentControllingPlayer: |w, this, observingPlayer| {
+            let mine = w.owner::<_, Object>(this).and_then(|me| Object::getPlayerIndex(w, me))?;
+            let garrison = this.down::<GarrisonContain>().map(|it| &w[it])?;
+            match garrison.m_originalTeam {
+                Some(team)
+                    if garrison.m_hideGarrisonedStateFromNonallies && w.the::<PlayerList>().getRelationship(mine, observingPlayer) != Relationship::ALLIES =>
+                {
+                    Some(w[team].m_player)
+                }
+                _ => Some(mine),
+            }
+        },
+        calcBestGarrisonPosition: |w, this, targetPos| {
+            let this = this.down::<GarrisonContain>()?;
+            let conditionIndex = Self::findConditionIndex(w, this);
+            w[this].findClosestFreeGarrisonPointIndex(conditionIndex, targetPos).map(|index| w[this].m_garrisonPoint[conditionIndex][index])
         },
         ..OpenContain::CONTAIN
     };

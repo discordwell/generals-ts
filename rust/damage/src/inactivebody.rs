@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of InactiveBody.cpp and InactiveBody.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: InactiveBody.cpp: has none of the data for health and damage. Such an object is not affected by matters of the body.
 
+use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +32,23 @@ fields! {
 class!(InactiveBody = classes::INACTIVE_BODY, shared, is BodyModule BehaviorModule);
 
 impl InactiveBody {
-    pub const MODULE: ModuleClass = ModuleClass { constructor: Some(|_, _| notYet("InactiveBody.InactiveBody")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| {
+            if let Some(me) = w.owner::<_, Object>(this) {
+                w[me].setEffectivelyDead(true)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
+
+    pub fn attemptDamage(w: &mut Now, obj: Obj, this: Idx<InactiveBody>, damageInfo: &mut DamageInfo) {
+        // Inactive bodies have no health so no damage can really be done. exception: damage type KILL always wipes us out
+        let isKill = damageInfo.in_.m_damageType == DamageType::DAMAGE_UNRESISTABLE;
+        damageInfo.out = DamageInfoOutput { m_noEffect: !isKill, ..Default::default() };
+        // since we have no Health, we do not call DamageModules, nor do DamageFX. however, we DO process DieModules.
+        if isKill && !w[this].m_dieCalled {
+            Object::onDie(w, obj, damageInfo);
+            w[this].m_dieCalled = true
+        }
+    }
 }

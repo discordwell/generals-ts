@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of HighlanderBody.cpp and HighlanderBody.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: HighlanderBody.cpp: whatever it gets, one hitpoint is left.
 
+use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -31,4 +33,17 @@ class!(HighlanderBody = classes::HIGHLANDER_BODY, shared, is ActiveBody BodyModu
 
 impl HighlanderBody {
     pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+
+    pub fn attemptDamage(w: &mut Now, obj: Obj, this: Idx<HighlanderBody>, damageInfo: &mut DamageInfo) {
+        // Bind to one hitpoint remaining afterwards, unless it is Unresistable damage
+        if damageInfo.in_.m_damageType != DamageType::DAMAGE_UNRESISTABLE {
+            damageInfo.in_.m_amount = atMostAllButOne(w, this.up(), damageInfo.in_.m_amount)
+        }
+        ActiveBody::attemptDamage(w, obj, this.up(), damageInfo)
+    }
+}
+/// What leaves one hitpoint
+pub(crate) fn atMostAllButOne(w: &W, body: Idx<ActiveBody>, amount: Real) -> Real {
+    let most = w[body].m_currentHealth - 1.0;
+    if amount < most { amount } else { most }
 }

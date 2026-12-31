@@ -33,6 +33,7 @@ impl Play {
         rules.m_unitDamagedThresh = handed.unitDamagedThresh;
         rules.m_unitReallyDamagedThresh = handed.unitReallyDamagedThresh;
         rules.m_historicDamageLimit = handed.historicDamageLimit;
+        rules.m_healthBonus = [1.0; 4]; // until `rules` reads the global data
         let mut page = FromPage::default();
         let templates: Vec<ThingTemplateRef> = handed.templates.iter().map(|it| putTemplate(&mut rules, &mut page, it)).collect();
 
@@ -91,11 +92,13 @@ impl Play {
 
 fn putTemplate(rules: &mut Rules, page: &mut FromPage, it: &HandedTemplate) -> ThingTemplateRef {
     let key = |rules: &mut Rules, name: &[u8]| rules.TheNameKeyGenerator.nameToKey(name);
-    let mut modules = Vec::new();
+    let (mut modules, mut armors) = (Vec::new(), Vec::new());
     if it.hasBody {
         let armor = key(rules, &it.armor);
-        let m_armor = if it.armor.is_empty() { ArmorTemplateRef::NONE } else { rules.TheArmorStore.find(armor) };
-        let data = ActiveBodyModuleData { m_maxHealth: it.maxHealth, m_initialHealth: it.initialHealth, m_armor, ..Default::default() };
+        if !it.armor.is_empty() {
+            armors.push(ArmorTemplateSet { m_template: rules.TheArmorStore.find(armor), ..Default::default() })
+        }
+        let data = ActiveBodyModuleData { m_maxHealth: it.maxHealth, m_initialHealth: it.initialHealth, ..Default::default() };
         modules.push(ModuleInfo { class: ActiveBody::NUMBER, data: rules.moduleDatas.add(data) })
     }
     if it.hasAI {
@@ -110,6 +113,7 @@ fn putTemplate(rules: &mut Rules, page: &mut FromPage, it: &HandedTemplate) -> T
         m_experienceRequired: it.experienceRequired,
         m_occlusionDelay: it.occlusionDelay,
         m_behaviorModuleInfo: modules,
+        m_armorTemplateSets: armors,
         ..Default::default()
     };
     let name = key(rules, &it.name);

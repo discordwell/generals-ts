@@ -16,9 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SubdualDamageHelper.cpp and SubdualDamageHelper.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SubdualDamageHelper.cpp: whoever was subdued comes back to himself bit by bit.
 
+use crate::*;
 use bitflags::DisabledMaskType;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -32,9 +34,42 @@ class!(SubdualDamageHelper = classes::SUBDUAL_DAMAGE_HELPER, private, is ObjectH
 
 impl SubdualDamageHelper {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SubdualDamageHelper.SubdualDamageHelper")),
-        update: Some(|_, _| later("SubdualDamageHelper.update")),
+        constructor: Some(|w, this| w[own::<Self>(this)].setFirstFrame(UPDATE_SLEEP_FOREVER)),
+        update: Some(|w, this| Self::update(w, this.cast())),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
         ..ModuleClass::of::<Self>()
     };
+
+    fn update(w: &mut W, this: Mine<SubdualDamageHelper>) -> SleepTime {
+        let me = w.me().idx();
+        let Some(body) = Object::getActiveBody(w, me) else { return UPDATE_SLEEP_FOREVER };
+        let countdown = w[this].m_healingStepCountdown.wrapping_sub(1); // 0 becomes the largest number
+        w[this].m_healingStepCountdown = countdown;
+        if countdown > 0 {
+            return UPDATE_SLEEP_NONE;
+        }
+        let data = data::<ActiveBodyModuleData>(w, body);
+        w[this].m_healingStepCountdown = data.m_subdualDamageHealRate;
+        let removeSubdueDamage =
+            DamageInfoInput { m_damageType: DamageType::DAMAGE_SUBDUAL_UNRESISTABLE, m_amount: -data.m_subdualDamageHealAmount, ..Default::default() };
+        hit(w, me, removeSubdueDamage);
+        // hasAnySubdualDamage, afterwards
+        if w[body].m_currentSubdualDamage - data.m_subdualDamageHealAmount > 0.0 { UPDATE_SLEEP_NONE } else { UPDATE_SLEEP_FOREVER }
+    }
+    /// Object::notifySubdualDamage
+    pub fn notifySubdualDamage(w: &mut Now, obj: Obj, amount: Real) {
+        let (Some(this), Some(body)) = (of(w, obj), Object::getActiveBody(w, obj)) else { return };
+        if amount > 0.0 {
+            w[this].m_healingStepCountdown = data::<ActiveBodyModuleData>(w, body).m_subdualDamageHealRate;
+            let next = w.getFrame() + UPDATE_SLEEP_NONE;
+            let mut w = w.be(obj);
+            let this = w.mine(this);
+            w.awaken(this, next)
+        }
+    }
+}
+
+/// The helper of an object, if it has one
+fn of(w: &Now, obj: Obj) -> Option<Idx<SubdualDamageHelper>> {
+    w[obj].m_more.and_then(|more| w[more].m_subdualDamageHelper).and_then(|module| w.down(module))
 }

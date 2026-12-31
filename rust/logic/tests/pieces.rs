@@ -27,6 +27,7 @@ fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
         m_unitDamagedThresh: 0.7,
         m_unitReallyDamagedThresh: 0.35,
         m_historicDamageLimit: 60,
+        m_healthBonus: [1.0, 1.25, 1.5, 2.0],
         ..Default::default()
     };
     change(&mut rules);
@@ -140,7 +141,7 @@ fn the_next_victim_is_chosen_when_the_shot_has_hit() {
         (0..40).for_each(|_| logic::update(&mut s.w));
         assert!(s.isDead(b) && s.isDead(c), "{order:?}: {} {}", s.health(b), s.health(c));
         assert_eq!(s.w[a].m_experienceTracker.m_currentLevel, VeterancyLevel::LEVEL_VETERAN);
-        assert!((s.health(a) - 120.0).abs() < 0.001)
+        assert!((s.health(a) - 125.0).abs() < 0.001)
     }
 }
 
@@ -240,7 +241,10 @@ fn damage_in_a_radius() {
             bomb = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"bomb"), template, false)
         });
         let (a, friend, near, far) = (s.soldier(0, 0.0, 0.0), s.soldier(0, 50.0, 5.0), s.soldier(1, 50.0, 0.0), s.soldier(1, 70.0, 0.0));
-        s.w.now(a, |w| weapons::dealDamageInternal(w, bomb, Some(a), ObjectID::INVALID_ID, &Coord3D { x: 50.0, y: 0.0, z: 0.0 }, false));
+        s.w.now(a, |w| {
+            let id = w.getID(a);
+            weapons::dealDamageInternal(w, bomb, id, ObjectID::INVALID_ID, &Coord3D { x: 50.0, y: 0.0, z: 0.0 }, &WeaponBonus::default(), false)
+        });
         assert_eq!([friend, near, far].map(|it| s.health(it)), [100.0, 60.0, 85.0]);
         assert!(s.w[s.w[far].m_physics.unwrap()].m_accel.z > 0.0)
     }
@@ -252,7 +256,7 @@ fn another_world_goes_on_from_the_state() {
     for order in [Order::Exact, FAST] {
         let make = || {
             let mut s = scene(order, |_| {});
-            let men: Vec<Obj> = (0..40).map(|i| s.soldier(i % 2, (i / 2) as Real * 6.0, (i % 2) as Real * 40.0)).collect();
+            let men: Vec<Obj> = (0..40).map(|i| s.soldier(i % 2, (i / 2) as Real * 4.0, (i % 2) as Real * 40.0)).collect();
             (0..40).for_each(|i| s.attack(men[i], men[(i * 7 + 1) % 40 / 2 * 2 + (i + 1) % 2]));
             s
         };
