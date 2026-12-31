@@ -26,14 +26,20 @@
 //!         m_turning: PhysicsTurningType, save(since 2);
 //!         m_stateMachine: DozerStateMachine, save(snapshot);
 //!         m_science: ScienceType, save(with xferScienceType);
-//!         m_velMag: Real;
+//!         m_lastCollidee: ObjectID, state;
+//!         /// By the kind of object, when it is made.
+//!         m_isProjectile: bool, derived;
 //!     }
 //! }
 //! ```
 //!
-//! - `version 2` writes `impl Snapshot`: the version, the base, and then all that is marked `save`, in this order, which is the order of the file and has nothing to do with the memory. The type says which bytes.
-//! - `since 2`: only files of that version and later have it. `until 2`: only those before it. `snapshot`: by its own `xfer`, or `crc` for the light checksum. `with f`: by `fn(&mut T, &mut dyn Xfer) -> xfer::Result<()>`.
-//! - Without a version nothing is saved, or the class writes `impl Snapshot` by hand, for what an old version had or for a loop.
+//! - `version 2` writes `impl Snapshot`: the version, the base, and then all that is marked `save`, in this order, which is the order of the original's file and has nothing to do with the memory. The type says which
+//!   bytes. `since 2`: only files of that version and later have it. `until 2`: only those before it, and nobody asks for it any more. `snapshot`: by its own `xfer`, or `crc` for the light checksum. `with f`: by
+//!   `fn(&mut T, &mut dyn Xfer) -> xfer::Result<()>`.
+//! - It also writes `impl State`, the whole state for whoever has parted or comes late, and for the sums: all that is marked `save` or `state`. `state` is what changes in a game and stands in no saved game of
+//!   the original. What can be worked out again is `derived`, and its comment says from what. One of the three words stands at each field, or it does not compile.
+//! - `state` in the place of `version 2` is for a class that the original does not save at all.
+//! - Without either nothing is saved, as for what an INI file says, or the class writes `impl Snapshot` and `impl State` by hand.
 //!
 //! `Debug` comes with it: `{:?}` writes all fields with their names, and judge/rustrules.ts holds them against the same fields in the TypeScript engine, and `X::TOKENS`, the tokens with their fields and
 //! functions, against its table.
@@ -56,11 +62,13 @@ macro_rules! declaration {
     (
         [$cx:ty] [$($generic:tt)*]
         $(#[$meta:meta])*
-        $vis:vis struct $class:ident $(: $base:ident)? $(, version $version:literal)? {
+        $vis:vis struct $class:ident $(: $base:ident)? $(, version $version:literal)? $(, state $($isState:ident)?)? {
             $(
                 $(#[$fieldmeta:meta])*
                 $field:ident : $type:ty $(= $value:expr)?
                 $(, save $(($($how:tt)*))?)?
+                $(, state $($state:ident)?)?
+                $(, derived $($derived:ident)?)?
                 $(, fields $($as:ident)?)?
                 $(, $($token:literal : $parse:expr),+)?
                 ;
@@ -128,6 +136,9 @@ macro_rules! declaration {
             }
         }
         $crate::snapshot! { [$($version)?] $class [$($base)?] $( [$(, save $(($($how)*))?)?] $field; )* }
+        $crate::state! {
+            [$(version $version)? $(state $($isState)?)?] $class [$($base)?] $( [$(save $(($($how)*))?)? $(state $($state)?)? $(derived $($derived)?)?] $field; )*
+        }
     };
 }
 
@@ -156,7 +167,7 @@ macro_rules! also {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! snapshot {
-    ([] $class:ident [$($base:ident)?] $( [] $field:ident; )*) => {};
+    ([] $($rest:tt)*) => {};
     ([$version:literal] $class:ident [$($base:ident)?] $( [$($save:tt)*] $field:ident; )*) => {
         impl $crate::xfer::Snapshot for $class {
             fn xfer(&mut self, xfer: &mut dyn $crate::xfer::Xfer) -> $crate::xfer::Result<()> {
@@ -194,5 +205,37 @@ macro_rules! save {
     ([, save(with $with:path)] $class:ident $value:expr, $field:ident, $version:ident, $xfer:ident) => {
         $xfer.at(stringify!($class), stringify!($field));
         $with(&mut $value, $xfer)?;
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! state {
+    ([] $class:ident [$($base:ident)?] $( [] $field:ident; )*) => {};
+    ([$($some:tt)+] $class:ident [$($base:ident)?] $( [$($word:tt)*] $field:ident; )*) => {
+        impl $crate::xfer::State for $class {
+            fn put(&self, to: &mut Vec<u8>) {
+                $( <$base as $crate::xfer::State>::put(&self.base, to); )?
+                $( $crate::one!([$($word)*] $class $field, $crate::xfer::State::put(&self.$field, to)); )*
+            }
+            fn take(&mut self, from: &mut &[u8]) -> $crate::xfer::Result<()> {
+                $( <$base as $crate::xfer::State>::take(&mut self.base, from)?; )?
+                $( $crate::one!([$($word)*] $class $field, $crate::xfer::State::take(&mut self.$field, from)?); )*
+                Ok(())
+            }
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! one {
+    ([] $class:ident $field:ident, $do:expr) => {
+        compile_error!(concat!(stringify!($class), "::", stringify!($field), " has to say `save`, `state` or `derived`"))
+    };
+    ([derived] $class:ident $field:ident, $do:expr) => {};
+    ([save(until $until:literal)] $class:ident $field:ident, $do:expr) => {};
+    ([$($word:tt)+] $class:ident $field:ident, $do:expr) => {
+        $do
     };
 }

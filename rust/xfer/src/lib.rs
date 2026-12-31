@@ -23,8 +23,10 @@
 
 mod kinds;
 mod saved;
+mod state;
 pub use kinds::*;
 pub use saved::*;
+pub use state::*;
 
 use math::matrix3d::Matrix3D;
 use text::{AsciiString, UnicodeString};

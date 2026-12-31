@@ -87,7 +87,8 @@ fields! {
         m_followers: Vec<i32>, save;
         m_engine: Engine, save(snapshot);
         m_color: u8, save(with as_int);
-        m_cache: i32 = 5;
+        m_way: Vec<(i32, bool)>, state;
+        m_cache: i32 = 5, derived;
     }
 }
 
@@ -164,4 +165,46 @@ fn the_checksum_goes_by_words_from_the_start_of_each_piece() {
     xfer::Saved::xfer(&mut 2i32, &mut crc).unwrap();
     // 0x00010001 for the three bytes, turned left by one, and 2 with its bytes the other way round
     assert_eq!(crc.getCRC(), (0x00020002u32 + 0x02000000).swap_bytes());
+}
+
+fields! {
+    /// Something that the original never saves.
+    pub struct Target, state {
+        m_who: Option<i32>, state;
+        m_since: std::collections::BTreeMap<i32, u32>, state;
+        m_distance: f32, derived;
+    }
+}
+
+#[test]
+fn the_whole_state_has_what_the_saved_game_lacks() {
+    let mut one = tractor();
+    one.m_way = vec![(4, true), (-5, false)];
+    let mut bytes = Vec::new();
+    xfer::State::put(&one, &mut bytes);
+    let mut other = Tractor::default();
+    let mut rest = &bytes[..];
+    xfer::State::take(&mut other, &mut rest).unwrap();
+    assert!(rest.is_empty());
+    assert_eq!((&other.m_way, &other.m_name, other.m_wake, other.m_engine.m_running, other.m_new), (&one.m_way, &one.m_name, one.m_wake, true, 8));
+    // What is worked out again stays, and what only old files have is no state.
+    assert_eq!((other.m_cache, other.m_old), (5, 9));
+    let mut again = Vec::new();
+    xfer::State::put(&other, &mut again);
+    assert_eq!(xfer::sum(&bytes), xfer::sum(&again));
+    other.m_way[1].1 = true;
+    again.clear();
+    xfer::State::put(&other, &mut again);
+    assert_ne!(xfer::sum(&bytes), xfer::sum(&again));
+    assert_eq!(xfer::State::take(&mut other, &mut &bytes[..bytes.len() - 1]), Err(xfer::Error("STATE_ENDS")));
+}
+
+#[test]
+fn a_class_that_is_never_saved_has_a_state() {
+    let target = Target { m_who: Some(3), m_since: [(1, 2), (5, 6)].into(), m_distance: 9.0 };
+    let mut bytes = Vec::new();
+    xfer::State::put(&target, &mut bytes);
+    let mut other = Target::default();
+    xfer::State::take(&mut other, &mut &bytes[..]).unwrap();
+    assert_eq!((other.m_who, other.m_since, other.m_distance), (target.m_who, target.m_since, 0.0));
 }

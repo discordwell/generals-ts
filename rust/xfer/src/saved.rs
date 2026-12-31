@@ -10,17 +10,17 @@ pub trait Saved {
 /// A number whose bytes are saved as they lie in memory.
 pub trait Plain: Copy {
     const SIZE: usize;
-    fn put(self, bytes: &mut [u8]);
-    fn take(bytes: &[u8]) -> Self;
+    fn toBytes(self, bytes: &mut [u8]);
+    fn ofBytes(bytes: &[u8]) -> Self;
 }
 macro_rules! plain {
     ($($t:ty),*) => {$(
         impl Plain for $t {
             const SIZE: usize = size_of::<$t>();
-            fn put(self, bytes: &mut [u8]) {
+            fn toBytes(self, bytes: &mut [u8]) {
                 bytes.copy_from_slice(&self.to_le_bytes())
             }
-            fn take(bytes: &[u8]) -> Self {
+            fn ofBytes(bytes: &[u8]) -> Self {
                 Self::from_le_bytes(bytes.try_into().unwrap())
             }
         }
@@ -31,17 +31,17 @@ macro_rules! plain {
         }
     )*};
 }
-plain!(u8, i8, u16, i16, u32, i32);
+plain!(u8, i8, u16, i16, u32, i32, u64, i64);
 
 /// All NaN are the one that an x86 makes, as in the TypeScript engine.
 impl Plain for f32 {
     const SIZE: usize = 4;
-    fn put(self, bytes: &mut [u8]) {
+    fn toBytes(self, bytes: &mut [u8]) {
         let bits = if self.is_nan() { 0xffc00000 } else { self.to_bits() };
         bytes.copy_from_slice(&bits.to_le_bytes())
     }
-    fn take(bytes: &[u8]) -> Self {
-        f32::from_bits(u32::take(bytes))
+    fn ofBytes(bytes: &[u8]) -> Self {
+        f32::from_bits(u32::ofBytes(bytes))
     }
 }
 impl Saved for f32 {
@@ -51,10 +51,10 @@ impl Saved for f32 {
 }
 impl Plain for bool {
     const SIZE: usize = 1;
-    fn put(self, bytes: &mut [u8]) {
+    fn toBytes(self, bytes: &mut [u8]) {
         bytes[0] = self as u8
     }
-    fn take(bytes: &[u8]) -> Self {
+    fn ofBytes(bytes: &[u8]) -> Self {
         bytes[0] != 0
     }
 }
@@ -76,12 +76,12 @@ pub fn piece<T: Plain>(values: &mut [T], xfer: &mut dyn Xfer) -> Result<()> {
         &mut long[..]
     };
     for (value, bytes) in values.iter().zip(bytes.chunks_mut(T::SIZE)) {
-        value.put(bytes)
+        value.toBytes(bytes)
     }
     xfer.xferImplementation(bytes)?;
     if xfer.getXferMode() == XferMode::XFER_LOAD {
         for (value, bytes) in values.iter_mut().zip(bytes.chunks(T::SIZE)) {
-            *value = T::take(bytes)
+            *value = T::ofBytes(bytes)
         }
     }
     Ok(())
@@ -155,23 +155,42 @@ impl<T: Saved + Default> Saved for Vec<T> {
     }
 }
 
-/// A type that is a number with a name of its own, such as an ID or an enum, is saved as the number.
+/// A type that is a number with a name of its own, such as an ID or an enum, is saved as the number, and is so in the state.
 #[macro_export]
 macro_rules! saved_as_number {
     ($($t:ty),* $(,)?) => {$(
-        impl $crate::Plain for $t {
-            const SIZE: usize = 4;
-            fn put(self, bytes: &mut [u8]) {
-                self.0.put(bytes)
-            }
-            fn take(bytes: &[u8]) -> Self {
-                Self($crate::Plain::take(bytes))
-            }
-        }
+        $crate::numbered!($t);
         impl $crate::Saved for $t {
             fn xfer(&mut self, xfer: &mut dyn $crate::Xfer) -> $crate::Result<()> {
                 $crate::piece(std::slice::from_mut(self), xfer)
             }
         }
     )*};
+}
+/// The same for one that a saved game has in another way: only for the state.
+#[macro_export]
+macro_rules! numbered {
+    ($t:ty) => {
+        impl $crate::Plain for $t {
+            const SIZE: usize = 4;
+            fn toBytes(self, bytes: &mut [u8]) {
+                $crate::Plain::toBytes(self.0, bytes)
+            }
+            fn ofBytes(bytes: &[u8]) -> Self {
+                Self($crate::Plain::ofBytes(bytes))
+            }
+        }
+        $crate::state_as_number!($t);
+    };
+}
+
+// Visual C++ makes every enum an int.
+enums::every_enum!(saved_as_number);
+numbered!(enums::NameKeyType);
+numbered!(enums::ScienceType);
+numbered!(enums::DrawableID);
+impl Saved for enums::DrawableID {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        xfer.xferDrawableID(&mut self.0)
+    }
 }

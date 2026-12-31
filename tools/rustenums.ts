@@ -23,6 +23,7 @@ const wrapped = (items: string[]): string => {
 }
 
 let out = ''
+const all: string[] = []
 for (const line of source.split('\n')) {
   if (line.startsWith('// ') && line.endsWith('.h') || /^\/\/ \S+\.cpp$/.test(line)) out += `\n${line}\n`
   const alias = /^export \{ (\w+) as (\w+) \}/.exec(line)
@@ -44,6 +45,7 @@ for (const line of source.split('\n')) {
   } else if (value !== null && typeof value === 'object') {
     const members = Object.entries(value)
     if (!members.every(([, v]) => typeof v === 'number' && Number.isInteger(v))) throw new Error(`${key}: an enum of something else`)
+    all.push(name(key))
     out += `enumeration!(${name(key)} {\n${wrapped(members.map(([k, v]) => `${name(k)} = ${int(v as number)},`))}});\n`
   } else throw new Error(`${key}: ${typeof value}`)
 }
@@ -73,4 +75,14 @@ macro_rules! enumeration {
         }
     };
 }
-${out}`, 'latin1')
+${out}
+/// Hands all of them to a macro of another crate, but for those that a saved game has in another way than as their number.
+#[macro_export]
+macro_rules! every_enum {
+    ($do:ident) => {
+        $do! {
+${wrapped(all.filter(key => !/^(NameKeyType|ScienceType|DrawableID)$/.test(key)).map(key => `$crate::${key},`)).replace(/^/gm, '        ').trimEnd()}
+        }
+    };
+}
+`, 'latin1')

@@ -3,7 +3,8 @@
  *
  *   node tools/rustfields.ts <GeneralsMD/Code> <class>...
  *
- * The names and values come from the class in src/engine, the tokens from its table, the types from the header of the C++. What it does not understand stands in the output as it was found, behind `todo`.
+ * The names and values come from the class in src/engine, the tokens from its table, the types from the header of the C++, and what is saved, in its order, from the function xfer. What it does not
+ * understand stands in the output as it was found, behind `todo`. So does each field that is not saved: somebody has to say whether it is `state` or `derived`.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -81,6 +82,42 @@ for (const name of classes) {
     return found[2] ? `[${types[type] ?? type}; ${found[2].slice(1, -1).trim()}]` : (types[type] ?? type)
   }
 
+  // What xfer() does with fields, in its order.
+  const saves = new Map<string, string>()
+  const strange: string[] = []
+  let version = ''
+  const xfer = /^ {2}(?:override )?xfer\(xfer: Xfer(?: \| null)?\): void \{/m.exec(body)
+  if (xfer) {
+    let since = ''
+    const lines = block(body, xfer.index + xfer[0].length - 2).split('\n').map(line => line.trim().replace(/ \/\/.*$/, '')).filter(line => line !== '' && !line.startsWith('//'))
+    for (const line of lines) {
+      const known = /^const currentVersion(?:: \w+)? = (\d+)$/.exec(line)
+      if (known) version = known[1]!
+      if (known || /^const version = |xferVersion\(|^super\.xfer\(/.test(line)) continue
+      const later = /^if \(version\.value >= (\d+)\)(?: \{| (.*))$/.exec(line)
+      if (later && later[2] === undefined) {
+        since = later[1]!
+        continue
+      }
+      if (line === '}' && since) {
+        since = ''
+        continue
+      }
+      const call = (later?.[2] ?? line).replace(/^xfer!?\.xfer/, '')
+      const from = later?.[1] ?? since
+      const plain = /^(?:Real|Int|UnsignedInt|Bool|Byte|UnsignedByte|Short|UnsignedShort|ObjectID|DrawableID|AsciiString|UnicodeString|Color)\(refTo\(this, '(m_\w+)'\)\)$/.exec(call)
+        ?? /^User_Ref\(refTo\(this, '(m_\w+)'\)(?: as [^,]+)?, XferType\.\w+.*\)$/.exec(call)
+        ?? /^(?:I?Coord[23]D|IRegion2D|Matrix3D|RGBColor|RGBAColorInt|STLObjectIDVector|STLObjectIDList|STLIntList)\(this\.(m_\w+)!?\)$/.exec(call)
+        ?? /^this\.(m_\w+)\.xfer\(xfer!?\)$/.exec(call)
+      const snapshot = /^Snapshot\(this\.(m_\w+)!?\)$/.exec(call)
+      const named = /^(ScienceType|ScienceVec|UpgradeMask)\(.*\b(m_\w+)\b.*\)$/.exec(call)
+      const how = [...(from ? [`since ${from}`] : []), ...(snapshot ? ['snapshot'] : []), ...(named ? [`with xfer${named[1]}`] : [])]
+      const field = plain?.[1] ?? snapshot?.[1] ?? named?.[2]
+      if (field && !saves.has(field) && how.length < 2) saves.set(field, `save${how.length ? `(${how[0]})` : ''}`)
+      else strange.push(line)
+    }
+  }
+
   // Every line of a table that names a field of the class; tables of other classes in the file do not.
   const tokens = new Map<string, string[]>()
   const whole: string[] = []
@@ -105,7 +142,11 @@ for (const name of classes) {
     const text = note ?? /\/\*\* (.*) \*\//.exec(doc!)?.[1]
     if (text) comment.set(field!, text)
     const v = value(init ?? set.get(field!) ?? '', type)
-    return `${text ? `        /// ${text}\n` : ''}        ${[`${field}: ${type}${v ? ` = ${v}` : ''}`, ...(tokens.get(field!) ?? [])].join(', ')};`
+    const word = xfer ? [saves.get(field!) ?? 'todo state or derived'] : []
+    return [field!, `${text ? `        /// ${text}\n` : ''}        ${[`${field}: ${type}${v ? ` = ${v}` : ''}`, ...word, ...(tokens.get(field!) ?? [])].join(', ')};`] as const
   })
-  console.log(`fields! {\n    pub struct ${name}${base ? ` : ${base}` : ''} {\n${lines.join('\n')}\n${whole.map(entry => `        ${entry};\n`).join('')}    }\n}\n`)
+  // In the order of the file, and then what is not in it.
+  const place = (field: string): number => [...saves.keys(), field].indexOf(field)
+  lines.sort(([a], [b]) => place(a) - place(b))
+  console.log(`fields! {\n    pub struct ${name}${base ? ` : ${base}` : ''}${version ? `, version ${version}` : ''} {\n${lines.map(line => line[1]).join('\n')}\n${strange.map(line => `        // todo xfer: ${line}\n`).join('')}${whole.map(entry => `        ${entry};\n`).join('')}    }\n}\n`)
 }

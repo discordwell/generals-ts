@@ -3331,3 +3331,64 @@ enumeration!(CollisionMath_OverlapType {
 
 // Libraries/Source/WWVegas/WWMath/tri.h
 pub const TRI_RAYCAST_FLAG_HIT_EDGE: i32 = 1;
+
+/// Hands all of them to a macro of another crate, but for those that a saved game has in another way than as their number.
+#[macro_export]
+macro_rules! every_enum {
+    ($do:ident) => {
+        $do! {
+            $crate::AcademyClassificationType, $crate::CanEnterType, $crate::AudioAffect, $crate::AudioType, $crate::AudioPriority, $crate::SoundType,
+            $crate::AudioControl, $crate::OwnerType, $crate::PortionToPlay, $crate::AudioHandleSpecialValues, $crate::RequestType, $crate::CanMakeType,
+            $crate::LegalBuildCode, $crate::BuildAssistant_LocalLegalToBuildOptions, $crate::Dict_DataType, $crate::DisabledType,
+            $crate::DynamicAudioEventInfo_OverriddenFields, $crate::FunctionLexicon_TableIndex, $crate::GameDifficulty, $crate::PlayerType, $crate::CellShroudStatus,
+            $crate::ObjectShroudStatus, $crate::GuardMode, $crate::VeterancyLevel, $crate::CommandSourceType, $crate::AbleToAttackType, $crate::WhichTurretType,
+            $crate::Relationship, $crate::StaticGameLODLevel, $crate::DynamicGameLODLevel, $crate::CpuType, $crate::ChipsetType, $crate::SaveLoadLayoutType,
+            $crate::SaveFileType, $crate::SaveCode, $crate::SnapshotType, $crate::ObjectID, $crate::FormationID, $crate::TimeOfDay, $crate::Weather, $crate::Scorches,
+            $crate::WeaponSlotType, $crate::PathfindLayerEnum, $crate::GeometryType, $crate::Handicap_HandicapType, $crate::Handicap_ThingType, $crate::INILoadType,
+            $crate::KindOfType, $crate::LanguageID, $crate::GameMessageArgumentDataType, $crate::GameMessage_Type, $crate::GameMessageDisposition,
+            $crate::ModelConditionFlagType, $crate::ModuleType, $crate::ModuleInterfaceType, $crate::ObjectStatusTypes, $crate::SolutionType,
+            $crate::ScienceAvailabilityType, $crate::AllowPlayerRelationship, $crate::RadarEventType, $crate::RadarPriorityType, $crate::RecorderModeType,
+            $crate::SpecialPowerType, $crate::StateReturnType, $crate::StateExitType, $crate::TeamPrototype_TeamPrototypeFlags, $crate::TerrainClass,
+            $crate::ThingTemplateAudioType, $crate::BuildCompletionType, $crate::BuildableStatus, $crate::ModuleParseMode, $crate::UpgradeStatusType,
+            $crate::UpgradeType, $crate::XferMode, $crate::XferStatus, $crate::XferOptions, $crate::File_access, $crate::File_seekMode, $crate::Anim2DMode,
+            $crate::Anim2DStatus, $crate::AnimTypes, $crate::CommandTranslator_CommandEvaluateType, $crate::FilterTypes, $crate::FilterModes, $crate::CommandOption,
+            $crate::GUICommandType, $crate::CommandButtonMappedBorderType, $crate::ControlBarContext, $crate::ContextParent, $crate::CBCommandStatus,
+            $crate::CommandAvailability, $crate::ControlBarStages, $crate::Display_DrawImageMode, $crate::DrawableIconType, $crate::TintEnvelope_EnvelopeStatesEnum,
+            $crate::StealthLookType, $crate::DrawableStatus, $crate::TintStatus, $crate::TerrainDecalType, $crate::Drawable_FadingMode,
+            $crate::DrawableInfo_ExtraRenderFlags, $crate::EvaMessage, $crate::MessageBoxReturnType, $crate::GadgetGameMessage, $crate::WindowMsgHandledType,
+            $crate::GameWindowMessage, $crate::WinInputReturnCode, $crate::ImageStatus, $crate::RadiusCursorType, $crate::WorldAnimationOptions,
+            $crate::InGameUI_SelectionRules, $crate::InGameUI_ActionType, $crate::InGameUI_HintType, $crate::InGameUI_MouseMode, $crate::KeyDefType,
+            $crate::KeyboardIO_StatusType, $crate::MappableKeyCategories, $crate::MappableKeyType, $crate::MappableKeyTransition, $crate::MappableKeyModState,
+            $crate::CommandUsableInType, $crate::MouseButtonState, $crate::Mouse_MouseCursor, $crate::Mouse_RedrawMode, $crate::ParticleSystemID,
+            $crate::ParticlePriorityType, $crate::ParticleSystemInfo_ParticleShaderType, $crate::ParticleSystemInfo_ParticleType,
+            $crate::ParticleSystemInfo_EmissionVelocityType, $crate::ParticleSystemInfo_EmissionVolumeType, $crate::ParticleSystemInfo_WindMotion, $crate::ShadowType,
+            $crate::SmudgeManager_HardwareSmudgeSupport, $crate::BridgeTowerType, $crate::_TerrainLOD, $crate::VideoBuffer_Type, $crate::PickType,
+            $crate::View_CameraShakeType, $crate::View_WorldToScreenReturn, $crate::View_CameraLockType, $crate::WindowVideoPlayType, $crate::WindowVideoStates,
+            $crate::AIDebugOptions, $crate::AttitudeType, $crate::AICommandType, $crate::ExitConditions_ExitConditionsEnum,
+            $crate::GuardRetaliateExitConditions_ExitConditionsEnum, $crate::PathfindCell_CellType, $crate::PathfindCell_CellFlags, $crate::AIStateType,
+            $crate::AttackStateMachine_StateType, $crate::AIIdleState_AIIdleTargetingType, $crate::ArmorSetType, $crate::DamageType, $crate::DeathType,
+            $crate::LocomotorAppearance, $crate::LocomotorPriority, $crate::LocomotorBehaviorZ, $crate::Locomotor_LocoFlag, $crate::LocomotorSurfaceType,
+            $crate::LocomotorSetType, $crate::GuardTargetType, $crate::AutoAcquireStates, $crate::MoodMatrixParameters, $crate::MoodMatrixAction,
+            $crate::MoodActionAdjustment, $crate::AIFreeToExitType, $crate::AIUpdateInterface_LocoGoalType, $crate::AssaultStateTypes, $crate::TransitionStatus,
+            $crate::BattlePlanStatus, $crate::RunwayReservationType, $crate::BodyDamageType, $crate::MaxHealthChangeType, $crate::ScaffoldTargetMotion,
+            $crate::ChinookFlightStatus, $crate::ObjectEnterExitType, $crate::EvacDisposition, $crate::CrateCollide_SabotageVictimType, $crate::CrushEnum,
+            $crate::DeliverPayloadAIUpdate_DiveState, $crate::DeployStateTypes, $crate::DozerTask, $crate::DozerDockPoint, $crate::DozerBuildSubTask,
+            $crate::DynamicGeometryInfoUpdate_DynamicGeometryDirection, $crate::DynamicShroudClearingRangeUpdate_DSCRU_STATE, $crate::FlammabilityStatusType,
+            $crate::HordeActionType, $crate::JetAIUpdate_FlagType, $crate::MissileAIUpdate_MissileStateType, $crate::MissileLauncherBuildingUpdate_DoorStateType,
+            $crate::MobStates, $crate::NeutronBlast, $crate::NeutronMissileUpdate_MissileStateType, $crate::OCLCreateLocType, $crate::PUCStatus, $crate::LaserStatus,
+            $crate::IntensityTypes, $crate::PhysicsTurningType, $crate::PhysicsBehavior_PhysicsFlagsType, $crate::ProductionID, $crate::ProductionType,
+            $crate::RailroadBehavior_ConductorState, $crate::RailroadBehavior_StationTask, $crate::RepairStates, $crate::SlowDeathPhaseType,
+            $crate::SpecialAbilityUpdate_PackingState, $crate::GunshipCreateLocType, $crate::GunshipStatus, $crate::StructureCollapsePhaseType,
+            $crate::StructureCollapseUpdate_StructureCollapseStateType, $crate::StructureTopplePhaseType, $crate::StructureToppleUpdate_StructureToppleStateType,
+            $crate::ToppleUpdate_ToppleState, $crate::UpdateSleepTime, $crate::SleepyUpdatePhase, $crate::ExitDoorType, $crate::CrushSquishTestType,
+            $crate::Object_ObjectPrivateStatusBits, $crate::IterOrderType, $crate::ObjectScriptStatusBit, $crate::ValueOrThreat, $crate::FindPositionFlags,
+            $crate::DistanceCalculationType, $crate::PartitionData_DirtyStatus, $crate::PartitionFilterRelationship_RelationshipAllowTypes,
+            $crate::ScriptEngine_TFade, $crate::ScriptAction_ScriptActionType, $crate::Parameter_ParameterType, $crate::Condition_ConditionType, $crate::WaypointID,
+            $crate::TurretStateType, $crate::TurretTargetType, $crate::VictoryType, $crate::WeaponReloadType, $crate::WeaponPrefireType, $crate::WeaponAntiMaskType,
+            $crate::WeaponAffectsMaskType, $crate::WeaponCollideMaskType, $crate::WeaponBonusConditionType, $crate::WeaponBonus_Field, $crate::WeaponSetConditionType,
+            $crate::WeaponChoiceCriteria, $crate::WeaponLockType, $crate::CanAttackResult, $crate::WeaponSetType, $crate::WeaponStatus,
+            $crate::FirewallHelperClass_tFirewallBehaviorType, $crate::SlotState, $crate::ConnectionNumbers, $crate::DebrisDisposition, $crate::CompressionType,
+            $crate::RenderObjClass_AnimMode, $crate::CollisionMath_OverlapType,
+        }
+    };
+}

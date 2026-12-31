@@ -182,6 +182,11 @@ impl<'a> INI<'a> {
         }
     }
 
+    /// Goes to the next line, for who reads a file that has no blocks.
+    pub fn nextLine(&mut self) {
+        self.readLine()
+    }
+
     /// Reads the lines of a block into `what`, up to its End.
     pub fn initFromINI<C: ?Sized>(&mut self, what: &mut dyn Fields<C>, cx: &mut C) -> Result<()> {
         loop {

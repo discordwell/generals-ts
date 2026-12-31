@@ -110,6 +110,10 @@ fields! {
 ```
 
 The first is what a block of an INI file is read into, the second what a saved game, the checksum of a frame and the dump of the judge hold, in the order of the file. Names are the original's.
+
+**The whole state** is more than a saved game. A field of what changes in a game says `save`, `state` (it changes, and the original forgets to save it) or `derived` (worked out again, and its comment says from what), or it does not compile.
+All with `save` or `state` go into the state as bytes (`xfer::State`: `put` and `take`), with which somebody who has parted or comes late goes on, and into the sums (`xfer::sum`) that say where two machines differ.
+
 `node tools/rustfields.ts <GeneralsMD/Code> <class>...` writes the declaration from the class in `src/engine`, its table and the header of the C++, as a beginning to go on from by hand.
 
 | crate | |
@@ -121,6 +125,7 @@ The first is what a block of an INI file is read into, the second what a saved g
 | `ini` | Lines, tokens and numbers of an INI file, and the parse functions of `INI.cpp` |
 | `xfer` | Saving, loading, the checksum and the judge's dump |
 | `fields` | The macro |
+| `bitflags` | Sets of kinds, states and conditions, with their names in INI files and saved games |
 | `files` | The player's folders, the archives in them and what the game writes; RefPack and zlib. `Disk` is what asks the operating system or the page |
 | `formats` | Models, bones, animations and where these have the bones in a frame, pictures, pointers, texts, heads of sounds, the chunks of maps and scripts: from the bytes of a file to plain structs |
 | `rules` | The stores of what the INI files say: weapons, armor, locomotors, sciences so far. `Overridables` has what a map changes until its game ends |

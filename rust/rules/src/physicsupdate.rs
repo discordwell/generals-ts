@@ -19,7 +19,7 @@
 //! Of PhysicsUpdate.cpp and PhysicsUpdate.h what is read and saved, and of Module.h, BehaviorModule.h and UpdateModule.h what stands above it.
 
 use crate::*;
-use enums::PhysicsTurningType;
+use enums::{ObjectID, PhysicsTurningType};
 use fields::fields;
 use math::basetype::Coord3D;
 
@@ -106,11 +106,6 @@ fields! {
         m_nextCallFrameAndPhase: u32, save;
     }
 }
-xfer::saved_as_number!(ObjectID);
-/// 0 is INVALID_ID.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub struct ObjectID(pub i32);
-
 fields! {
     /// Simple rigid body physics update module. In the order of the saved game.
     pub struct PhysicsBehavior : UpdateModule, version 2 {
@@ -128,7 +123,7 @@ fields! {
         m_vel: Coord3D, save;
         /// A place that nobody asks for any more.
         m_prevPos: Coord3D, save(until 2);
-        m_turning: i32 = PhysicsTurningType::TURN_NONE.0, save;
+        m_turning: PhysicsTurningType = PhysicsTurningType::TURN_NONE, save;
         m_ignoreCollisionsWith: ObjectID, save;
         m_flags: i32, save;
         m_mass: Real, save;
@@ -145,8 +140,8 @@ fields! {
         /// magnitude of cur vel (recalced when m_vel changes)
         m_velMag: Real, save;
         /// ID of the last object I collided with, can be quite old.
-        m_lastCollidee: ObjectID;
+        m_lastCollidee: ObjectID, state;
         /// original state of allow bounce. A fault of the C++: nobody ever sets it.
-        m_originalAllowBounce: bool;
+        m_originalAllowBounce: bool, derived;
     }
 }
