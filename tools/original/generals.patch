@@ -1,6 +1,16 @@
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
-@@ -3547,7 +3547,12 @@
+@@ -2285,7 +2285,8 @@
+ 		pos.x += world.X;
+ 		pos.y += world.Y;
+ 		//DEBUG_LOG(("Delta %.2f, %.2f", world.X, world.Z));
+-		setPosition2D(pos);
++		if (!TheGlobalData->m_headless)		// generals-ts: without a picture this is no number
++			setPosition2D(pos);
+ 
+ 		//m_cameraConstraintValid = false;	// pos change does NOT invalidate cam constraints
+ 
+@@ -3547,7 +3548,12 @@
  
  			if (m_rcInfo.curFrame <= m_rcInfo.numFrames)
  			{
@@ -13,7 +23,7 @@
  				// TheSuperHackers @tweak bobtista 04/12/2026 Scale the blend by the elapsed frames so tracked turns do not speed up with render rate.
  				const Real blend = (factor < 1.0f && frames != 1.0f) ? 1.0f - WWMath::Powf(1.0f - factor, frames) : factor;
  				Real angleDiff = angle - m_angle;
-@@ -3717,7 +3722,11 @@
+@@ -3717,7 +3723,11 @@
  	const Real totalTime = m_mcwpInfo.totalTimeMilliseconds;
  	const Real deltaTime = m_mcwpInfo.ease(m_mcwpInfo.elapsedTimeMilliseconds/totalTime) -
  		m_mcwpInfo.ease((m_mcwpInfo.elapsedTimeMilliseconds - milliseconds)/totalTime);

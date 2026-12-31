@@ -76,10 +76,12 @@ export class OverlordContain extends TransportContain {
   override isSpecialOverlordStyleContainer(): boolean { return true }
 
   override onObjectCreated(): void {
+    if (RTS.GENERALS) return super.onObjectCreated() // A transport gets its passengers with its first update.
     OverlordContain.prototype.createPayload.call(this)
   }
 
   override createPayload(): void {
+    if (RTS.GENERALS) return super.createPayload()
     const self = this.getOverlordContainModuleData()
 
     // Any number of different passengers can be loaded here at init time

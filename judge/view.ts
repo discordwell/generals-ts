@@ -1,5 +1,5 @@
 /** The camera of a game without a screen: scripts move it, wait for it and freeze the time for it, as in a game that somebody sees. The judge has the same with GENERALS_JUDGE_VIEW. */
-import { Coord3D, G, HeadlessInGameUI, Snapshot, W3DView, type Xfer, ref } from '../src/engine/all.ts'
+import { type Coord2D, Coord3D, G, HeadlessInGameUI, RTS, Snapshot, W3DView, type Xfer, ref } from '../src/engine/all.ts'
 
 class UnseenView extends W3DView {
   override setCameraTransform(): void {}
@@ -7,6 +7,12 @@ class UnseenView extends W3DView {
   override reset(): void {
     super.reset()
     while (!this.isCameraMovementFinished()) this.updateCameraMovements()
+  }
+  /** Without a picture the way of a scroll is no number. generals.patch has the same. */
+  override scrollBy(delta: Coord2D): void {
+    const { x, y } = this.m_pos
+    super.scrollBy(delta)
+    if (RTS.GENERALS) this.m_pos.set_Real_Real_Real(x, y, this.m_pos.z)
   }
   override update(): void {
     G.TheTerrainRenderObject!.m_needFullUpdate = false

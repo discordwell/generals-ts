@@ -268,7 +268,7 @@ function doFindExistingObjectWithThingTemplate(obj: Object, info: PlayerObjectFi
 }
 
 function sellBuildings(obj: Object): void {
-  if (obj.isFactionStructure() || obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER) || obj.isKindOf(KindOfType.KINDOF_FS_POWER)) {
+  if (RTS.GENERALS || obj.isFactionStructure() || obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER) || obj.isKindOf(KindOfType.KINDOF_FS_POWER)) {
     G.TheBuildAssistant!.sellObject(obj)
   }
 }

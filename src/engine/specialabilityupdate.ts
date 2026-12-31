@@ -1273,6 +1273,7 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
       const ai = this.getObject()!.getAIUpdateInterface()
       if (ai) {
         const dir = this.getObject()!.getUnitDirectionVector2D()!.clone()
+        if (RTS.GENERALS) dir.normalize()
         dir.scale(data.m_fleeRangeAfterCompletion)
 
         if (data.m_flipObjectAfterUnpacking || data.m_flipObjectAfterPacking) pos.add(dir)

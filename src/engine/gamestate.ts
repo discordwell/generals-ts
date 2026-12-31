@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, type Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, type Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -766,8 +766,8 @@ export class GameState extends SubsystemInterface implements Snapshot {
       // pick color for text (we alternate it each game)
       let color: number
       if (saveGameInfo.saveFileType === SaveFileType.SAVE_FILE_TYPE_MISSION) color = GameMakeColor(200, 255, 200, 255)
-      else if (count & 0x1) color = GameMakeColor(255, 255, 255, 255)
-      else color = GameMakeColor(170, 170, 235, 255)
+      else if (count & 0x1) color = RTS.GENERALS ? GameMakeColor(255, 128, 0, 255) : GameMakeColor(255, 255, 255, 255)
+      else color = RTS.GENERALS ? GameMakeColor(255, 192, 0, 255) : GameMakeColor(170, 170, 235, 255)
 
       // add string to listbox
       index = GadgetListBoxAddEntryText(listbox, displayLabel, color, -1, 0)
