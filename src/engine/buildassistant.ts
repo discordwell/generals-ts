@@ -74,10 +74,8 @@ class SampleBuildData {
 function checkSampleBuildLocation(samplePoint: Coord3D, userData: unknown): void {
   const sampleData = userData as SampleBuildData
 
-  // get the terrain tile here
   const terrain = G.TheTerrainVisual!.getTerrainTile(samplePoint.x, samplePoint.y)
   if (terrain) {
-    // check for the restricts building flag
     if (terrain.getRestrictConstruction()) sampleData.terrainRestricted = true
   }
 
@@ -118,6 +116,7 @@ export class BuildAssistant_TileBuildInfo {
   positions: Coord3D[] | null = null
 }
 
+// Scratch objects. MemoryPoolObjectHolder is left out below: the destructor of an iterator only gives memory back.
 // iterateFootprint
 const transform = new Matrix3D()
 const translation = new Vector3()
@@ -135,15 +134,13 @@ const tileInfo = new BuildAssistant_TileBuildInfo()
 
 /** Encapsulates some of the more common functions or rules that apply to building structures and units. */
 export class BuildAssistant extends SubsystemInterface {
-  /** array used to create a line of build locations (think walls) */
+  /** a line of build locations (think walls) */
   m_buildPositions: Coord3D[] | null = null
-  /** number of elements in the build position array */
   m_buildPositionSize: number = 0
   /** list of objects currently going through the "sell process" */
   m_sellList: ObjectSellInfo[] = []
 
   override destroy(): void {
-    // delete build position array if we used it
     if (this.m_buildPositions) {
       this.m_buildPositions = null
       this.m_buildPositionSize = 0
@@ -152,8 +149,6 @@ export class BuildAssistant extends SubsystemInterface {
   }
 
   override init(): void {
-    // allocate our array of positions that we use to assist ourselves when constructing
-    // a tiled array of locations to build things like walls
     this.m_buildPositionSize = G.TheWritableGlobalData!.m_maxLineBuildObjects
     this.m_buildPositions = Array.from({ length: this.m_buildPositionSize }, () => new Coord3D())
   }
@@ -164,31 +159,24 @@ export class BuildAssistant extends SubsystemInterface {
     this.m_sellList.length = 0
   }
 
+  /** m_sellList is a std::list in the C++: its place is looked up, so that it stays right when something sells while the list is walked. */
   override update(): void {
-    // remove any objects from the sell list who's "sell time" is up
-    for (let it = 0; it < this.m_sellList.length; ) {
-      const sellInfo = this.m_sellList[it]!
+    const list = this.m_sellList
+    let next: ObjectSellInfo | undefined
+    for (let sellInfo: ObjectSellInfo | undefined = list[0]; sellInfo; sellInfo = next) {
+      next = list[list.indexOf(sellInfo) + 1]
 
-      // increment the iterator to the next as we may remove it
-      const thisIterator = it
-      ++it
-
-      const obj = G.TheGameLogic!.findObjectByID(sellInfo.m_id)
-
-      // if object is not found, remove it from the list immediately ... this is valid as
       // the object maybe was destroyed by other means during the sell process
+      const obj = G.TheGameLogic!.findObjectByID(sellInfo.m_id)
       if (obj === null) {
         sellInfo.destroy()
-        this.m_sellList.splice(thisIterator, 1)
-        --it
+        list.splice(list.indexOf(sellInfo), 1)
         continue
       }
 
-      // decrement the construction percent
       if (fround((G.TheGameLogic!.getFrame() - sellInfo.m_sellFrame) >>> 0) >= FRAMES_TO_ALLOW_SCAFFOLD) {
         const previousConstructionPercent = obj.getConstructionPercent()
 
-        // do the construction
         obj.setConstructionPercent(fround(previousConstructionPercent - fround(100 / TOTAL_FRAMES_TO_SELL_OBJECT)))
 
         // did we cross the threshold from positive to negative ... if so, we will clear
@@ -199,8 +187,7 @@ export class BuildAssistant extends SubsystemInterface {
             MAKE_MODELCONDITION_MASK(ModelConditionFlagType.MODELCONDITION_SOLD),
           )
 
-          // set the animation durations so that the regular build up loop animations can be
-          // done a bit faster for selling
+          // the regular build up loop animations can be done a bit faster for selling
           const draw = obj.getDrawable()
           if (draw) draw.setAnimationLoopDuration(fround(TOTAL_FRAMES_TO_SELL_OBJECT / 2) >>> 0)
         }
@@ -218,20 +205,16 @@ export class BuildAssistant extends SubsystemInterface {
           if (obj.getTemplate()!.getRefundValue() !== 0) sellValue = obj.getTemplate()!.getRefundValue() >>> 0
           else sellValue = REAL_TO_UNSIGNEDINT(fround(fround(obj.getTemplate()!.calcCostToBuild(player)) * G.TheWritableGlobalData!.m_sellPercentage))
 
-          // this money shouldn't be scored since it wasn't really "earned."
           player.getMoney()!.deposit(sellValue)
         }
 
-        // cancel any of the production items and refund to the controlling player
         const pui = obj.getProductionUpdateInterface()
         if (pui) pui.cancelAndRefundAllProduction()
 
         G.TheGameLogic!.destroyObject(obj)
 
-        // remove this object from the sell list
         sellInfo.destroy()
-        this.m_sellList.splice(thisIterator, 1)
-        --it
+        list.splice(list.indexOf(sellInfo), 1)
       }
     }
   }
@@ -243,7 +226,6 @@ export class BuildAssistant extends SubsystemInterface {
     if (xfer.getXferMode() === XferMode.XFER_LOAD) {
       this.m_sellList.length = 0
       for (let i = 0; i < count.value; i++) {
-        // add this object to the list of objects being sold
         const sellInfo = new ObjectSellInfo()
         xfer.xferObjectID(refTo(sellInfo, 'm_id'))
         xfer.xferUnsignedInt(refTo(sellInfo, 'm_sellFrame'))
@@ -277,7 +259,6 @@ export class BuildAssistant extends SubsystemInterface {
       }
     }
 
-    // do the build
     if (isDozer(constructorObject) && this.isLineBuildTemplate(what) === false) {
       const ai = constructorObject!.getAIUpdateInterface()
 
@@ -296,7 +277,6 @@ export class BuildAssistant extends SubsystemInterface {
       const obj = G.TheThingFactory!.newObject(what, owningPlayer.getDefaultTeam(), startingStatus)!
       obj.setProducer(constructorObject)
 
-      // place on terrain surface
       const groundPos = new Coord3D()
       groundPos.x = pos.x
       groundPos.y = pos.y
@@ -307,7 +287,6 @@ export class BuildAssistant extends SubsystemInterface {
 
       G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)
 
-      // notify the player that this thing has come into existence
       if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
         // this is a cheat since this method is currently used by the solo AI to make
         // buildings out of thin air
@@ -342,17 +321,13 @@ export class BuildAssistant extends SubsystemInterface {
   buildObjectLineNow(constructorObject: Object | null, what: ThingTemplate | null, start: Coord3D | null, end: Coord3D | null, angle: number, owningPlayer: Player | null): void {
     if (what === null || start === null || end === null) return
 
-    // how big are each of our objects
     const objectSize = fround(what.getTemplateGeometryInfo().getMajorRadius() * 2)
 
-    // what is our max tiling length we can make
     const maxObjects = G.TheWritableGlobalData!.m_maxLineBuildObjects
 
-    // build an array of locations that we want to build from start to end
     const tileBuildInfo = this.buildTiledLocations(what, angle, start, end, objectSize, maxObjects, constructorObject)!
 
-    // create an object at each position
-    for (let i = 0; i < tileBuildInfo.tilesUsed; i++) this.buildObjectNow(constructorObject, what, tileBuildInfo.positions![i]!, angle, owningPlayer)
+    for (let i = 0; i < tileBuildInfo.tilesUsed; i++) this.buildObjectNow(constructorObject, what, tileBuildInfo.positions![i], angle, owningPlayer)
   }
 
   /**
@@ -363,16 +338,12 @@ export class BuildAssistant extends SubsystemInterface {
   iterateFootprint(build: ThingTemplate | null, buildOrientation: number, worldPos: Coord3D | null, sampleResolution: number, func: IterateFootprintFunc | null, funcUserData: unknown): void {
     if (build === null || worldPos === null || func === null) return
 
-    // create a transform matrix for the object position at the specified angle, we will
-    // iterate the object footprints in "local object extent space" and transform those
-    // points using this matrix into the world coords for the object at the real
-    // location and specified angle
+    // the footprint is walked in the object's own space, and this matrix takes each point into the world
     transform.Make_Identity()
     translation.Set(worldPos.x, worldPos.y, worldPos.z)
     transform.Adjust_Translation(translation)
     transform.Rotate_Z(buildOrientation)
 
-    // get the bounding footprint rectangle for the geometry we're looking at
     let halfFootprintHeight: number
     let halfFootprintWidth: number
     if (build.getTemplateGeometryInfo().getGeomType() === GEOMETRY_BOX) {
@@ -386,20 +357,14 @@ export class BuildAssistant extends SubsystemInterface {
     }
 
     // start at a corner of the extent ... box geometries have a major radius down
-    // the X axis with the minor radius on the Y axis.  Note that we are allowing
-    // the sample process to go an "extra" sample resolution outside of the
-    // real extent here.  This is so that we can be sure to sample all of the
-    // footprint area, if our sample point is outside of the actual extent footprint
-    // area because of this we snap it back to sample on the exact edge
+    // the X axis with the minor radius on the Y axis.  The walk goes one sample resolution
+    // over the edge and is snapped back to it, so that the edge itself is sampled too
     for (let y = -halfFootprintHeight; y < fround(halfFootprintHeight + sampleResolution); y = fround(y + sampleResolution)) {
-      // snap it to the actual extent since we can go over by one sample resolution
       if (y > halfFootprintHeight) y = halfFootprintHeight
 
       for (let x = -halfFootprintWidth; x < fround(halfFootprintWidth + sampleResolution); x = fround(x + sampleResolution)) {
-        // snap it to the actual extent since we can go over by one sample resolution
         if (x > halfFootprintWidth) x = halfFootprintWidth
 
-        // transform to world
         v.Set(x, y, G.TheTerrainLogic!.getGroundHeight(x, y))
         Matrix3D.Transform_Vector(transform, v, v)
 
@@ -561,7 +526,6 @@ export class BuildAssistant extends SubsystemInterface {
         }
       }
 
-      // ignore any kind of class of objects that we will "remove" for building
       if (this.isRemovableForConstruction(them) === true) continue
 
       const themFactoryExitWidth = them.getTemplate()!.getFactoryExitWidth()
@@ -660,12 +624,10 @@ export class BuildAssistant extends SubsystemInterface {
       // special case for supply centers: can't build too close to supply sources
       const f1 = new PartitionFilterAcceptByKindOf(MAKE_KINDOF_MASK(KindOfType.KINDOF_SUPPLY_SOURCE), KINDOFMASK_NONE)
 
-      // see if there are any reasonably close by
       const range = fround(build!.getTemplateGeometryInfo().getBoundingCircleRadius() + fround(G.TheWritableGlobalData!.m_SupplyBuildBorder * 2))
       const tooClose = G.ThePartitionManager!.getClosestObject_Coord3D_Real_DistanceCalculationType_PartitionFilter_Real_Coord3D(
         worldPos, range, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, [f1])
       if (tooClose !== null) {
-        // yep, see if we would collide with an expanded version
         const tooCloseGeom = tooClose.getGeometryInfo().clone()
         tooCloseGeom.expandFootprint(G.TheWritableGlobalData!.m_SupplyBuildBorder)
         if (G.ThePartitionManager!.geomCollidesWithGeom(worldPos, build!.getTemplateGeometryInfo(), angle, tooClose.getPosition(), tooCloseGeom, tooClose.getOrientation())) {
@@ -686,13 +648,9 @@ export class BuildAssistant extends SubsystemInterface {
       if (ai.isQuickPathAvailable(worldPos) === false) return LBC_NO_CLEAR_PATH
     }
 
-    // check basic terrain restrctions
     if (BitTest(options, TERRAIN_RESTRICTIONS)) {
-      // we will take "samples" at this resolution across the footprint of where we are
-      // going to build the structure
       const sampleResolution = MAP_XY_FACTOR
 
-      // get the terrain extents
       G.TheTerrainLogic!.getExtent(terrainExtent)
 
       if (G.TheTerrainLogic!.getLayerForDestination(worldPos) !== PathfindLayerEnum.LAYER_GROUND) {
@@ -716,11 +674,9 @@ export class BuildAssistant extends SubsystemInterface {
       // careful check at full res.
       this.iterateFootprint(build, angle, worldPos, sampleResolution, checkSampleBuildLocation, sampleData)
       if (sampleData.terrainRestricted) return LBC_RESTRICTED_TERRAIN
-      // check if the height across the whole footprint area is too varied (not flat enough)
       if (fround(sampleData.hiZ - sampleData.loZ) > G.TheWritableGlobalData!.m_allowedHeightVariationForBuilding) return LBC_NOT_FLAT_ENOUGH
     }
 
-    // we passed all the checks
     return LBC_OK
   }
 
@@ -734,7 +690,6 @@ export class BuildAssistant extends SubsystemInterface {
     const iter = G.ThePartitionManager!.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(
       worldPos, range, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, [f1])!
     for (let them = iter.first(); them; them = iter.next()) {
-      // ignore any kind of class of objects that we will "remove" for building
       if (this.isRemovableForConstruction(them) === true) continue
 
       if (them.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
@@ -745,55 +700,39 @@ export class BuildAssistant extends SubsystemInterface {
 
   /**
    * Tiling wall object helper function, we can use this to "tile" walls when building.
-   * This function will fill out the ARRAY world positions named 'positions' starting
-   * at the 'start' point in the world and going to the 'end' point in the world.  No
-   * more than 'maxTiles' will be considered and if the position of any one of
-   * the objects in the chain is illegal the chain stops there.  The number of objects
-   * actually used for the tiling is returned along with a pointer to the array
-   * of positions in the tile build info.
+   * It fills out m_buildPositions from 'start' to 'end'.  No more than 'maxTiles' will be considered and if the position of any one of
+   * the objects in the chain is illegal the chain stops there.
    */
   buildTiledLocations(
     thingBeingTiled: ThingTemplate | null, angle: number, start: Coord3D | null, end: Coord3D | null, tilingSize: number, maxTiles: number, builderObject: Object | null,
   ): BuildAssistant_TileBuildInfo | null {
     if (start === null || end === null) return null
 
-    // we will fill out our own internal array of positions, it better be big enough to
-    // accomodate max tiles, if it's not lets make it bigger!
     if (maxTiles > this.m_buildPositionSize) {
       this.m_buildPositions = Array.from({ length: maxTiles }, () => new Coord3D())
       this.m_buildPositionSize = maxTiles
     }
     const positions = this.m_buildPositions!
 
-    // compute a vector from the start of the line in the world to the end
     const placementVector = new Coord3D()
     placementVector.x = fround(end.x - start.x)
     placementVector.y = fround(end.y - start.y)
-    placementVector.z = 0 // end->z - start->z;
+    placementVector.z = 0
 
-    // get the lengh of the placement vector in the world, we'll use this to see how
-    // many objects we'll need to fill the entire line
     const placementLength = placementVector.length()
 
-    // first see how many objects we're going to need to go from the placement
-    // line start to the placement line end, we are guaranteed to have one thing (+1)
+    // we are guaranteed to have one thing (+1)
     let tilesNeeded = (REAL_TO_INT(fround(placementLength / tilingSize)) + 1) | 0
 
-    // we have a max that we are allowed to build to
     if (tilesNeeded > maxTiles) tilesNeeded = maxTiles
 
-    // we're guaranteed to have at least one object so lets take care of that position now
-    positions[0]!.set(start)
+    positions[0].set(start)
 
-    // march down each object and set the position based on its position in the line.
-    // note that we're skipping the first one because we've already set it explicitly
-    // and are guaranteed to have at least one object
-    let tilesUsed = 1 // actual objects "tiled", we are guaranteed to have at least one
+    let tilesUsed = 1
     const pos = new Coord3D()
     const v = placementVector.clone()
     v.normalize()
     for (let i = 1; i < tilesNeeded; i++) {
-      // compute position of object
       pos.x = fround(fround(v.x * fround(tilingSize * i)) + start.x)
       pos.y = fround(fround(v.y * fround(tilingSize * i)) + start.y)
       pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
@@ -807,14 +746,11 @@ export class BuildAssistant extends SubsystemInterface {
         break
       }
 
-      // save the position in the output array
-      positions[i]!.set(pos)
+      positions[i].set(pos)
 
-      // we have now actually used one more "tile"
       tilesUsed++
     }
 
-    // return a struct filled out with the actual tiles used and the array of locations
     tileInfo.tilesUsed = tilesUsed
     tileInfo.positions = positions
     return tileInfo
@@ -841,10 +777,8 @@ export class BuildAssistant extends SubsystemInterface {
   isPossibleToMakeUnit(builder: Object | null, whatToBuild: ThingTemplate | null): boolean {
     if (builder === null || whatToBuild === null) return false
 
-    // get the command set for the producer object
     const commandSet = G.TheControlBar!.findCommandSet(builder.getCommandSetString())
 
-    // if no command set we cannot build anything
     if (commandSet === null) return false
 
     // scan the command set, we must find whatToBuild as one of the "build" commands available
@@ -852,7 +786,6 @@ export class BuildAssistant extends SubsystemInterface {
     // so that nobody can hack one game and cheat to make stuff that they can't usually make
     let foundCommand: CommandButton | null = null
     for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
-      // get this button
       const commandButton = commandSet.getCommandButton(i)
       if (
         commandButton &&
@@ -865,11 +798,9 @@ export class BuildAssistant extends SubsystemInterface {
     }
     if (foundCommand === null) return false
 
-    // make sure that the player can actually make this unit by checking prereqs and such
     const player = builder.getControllingPlayer()!
     if (player.canBuild(foundCommand.getThingTemplate()) === false) return false
 
-    // all is well
     return true
   }
 
@@ -907,7 +838,6 @@ export class BuildAssistant extends SubsystemInterface {
       if (cmt !== CanMakeType.CANMAKE_OK) return cmt
     }
 
-    // make sure we have enough money to build this
     const money = player!.getMoney()!
     if (whatToBuild.calcCostToBuild(player) >>> 0 > money.countMoney()) return CanMakeType.CANMAKE_NO_MONEY
 
@@ -923,16 +853,12 @@ export class BuildAssistant extends SubsystemInterface {
 
     if (obj.isKindOf(KindOfType.KINDOF_INERT)) return false
 
-    // all shrubbery can be removed
     if (obj.isKindOf(KindOfType.KINDOF_SHRUBBERY)) return true
 
-    // anything with a kindof marked as cleared by build can be removed
     if (obj.isKindOf(KindOfType.KINDOF_CLEARED_BY_BUILD)) return true
 
-    // Rubble, scrap & dead units can be cleared.
     if (obj.isEffectivelyDead()) return true
 
-    // not removable
     return false
   }
 
@@ -967,11 +893,8 @@ export class BuildAssistant extends SubsystemInterface {
     radius = fround(radius * fround(1.4)) // Fudge the distance,
 
     for (let them = iter.first(); them; them = iter.next()) {
-      // ignore land mines, cluster mines and demo traps, since you can build on them
-      // doing so will damage them during construction, by the way
       if (them.isKindOf(KindOfType.KINDOF_MINE)) continue
 
-      // same story for inert things: ie, radiation fields, pings, and projectile streams (!)...
       if (them.isKindOf(KindOfType.KINDOF_INERT)) continue
 
       // Skip KINDOF_ALWAYS_SELECTABLE and isRemovableForConstruction, because if it is
@@ -1030,7 +953,6 @@ export class BuildAssistant extends SubsystemInterface {
     // set the construction percent of this object just below 100.0% so we can start counting down
     obj.setConstructionPercent(fround(99.9))
 
-    // add this object to the list of objects being sold
     const sellInfo = new ObjectSellInfo()
     sellInfo.m_id = obj.getID()
     sellInfo.m_sellFrame = G.TheGameLogic!.getFrame()
@@ -1049,8 +971,6 @@ export class BuildAssistant extends SubsystemInterface {
     // for everybody, unselect them at this time.  You can't just deselect a drawable.  Selection is a logic property.
     G.TheGameLogic!.deselectObject(obj, PLAYERMASK_ALL, true)
 
-    // set the animation durations so that the regular build up loop animations can be
-    // done a bit faster for selling
     const draw = obj.getDrawable()
     if (draw) draw.setAnimationLoopDuration(fround(TOTAL_FRAMES_TO_SELL_OBJECT / 2) >>> 0)
 
@@ -1060,13 +980,11 @@ export class BuildAssistant extends SubsystemInterface {
       production.cancelAndRefundAllProduction()
     }
 
-    // Tell the contain module so it can decide what to do.
     const contain = obj.getContain()
     if (contain) {
       contain.onSelling()
     }
 
-    // Tell it to stop attacking or anything else it is doing
     if (obj.getAI()) obj.getAI()!.aiIdle(CommandSourceType.CMD_FROM_AI)
 
     // if it has parking places, kill anything parked there.
@@ -1078,10 +996,7 @@ export class BuildAssistant extends SubsystemInterface {
       }
     }
 
-    // destroy any mines that are owned by this structure, right now.
-    // unfortunately, structures don't keep list of mines they own, so we must do
-    // this the hard way :-( [fortunately, this doens't happen very often, so this
-    // is probably an acceptable, if icky, solution.] (srj)
+    // destroy any mines that are owned by this structure, right now. structures don't keep a list of mines they own
     for (let mine = G.TheGameLogic!.getFirstObject(); mine; mine = mine.getNextObject()) {
       if (mine.isKindOf(KindOfType.KINDOF_MINE)) {
         if (mine.getProducerID() === obj.getID()) {
