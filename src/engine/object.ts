@@ -2228,7 +2228,7 @@ export class Object extends Thing implements Snapshot {
     if (commandButton) {
       switch (commandButton.getCommandType()) {
         case GUICommandType.GUI_COMMAND_COMBATDROP:
-          if (!obj) return // only in the reference
+          if (!obj) return // Only in the reference. Electronic Arts' code would copy the place of no object.
 
           if (ai) ai.aiCombatDrop(obj, obj.getPosition()!, cmdSource)
           return
