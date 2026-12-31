@@ -10,6 +10,7 @@
 //                     say little, the instructions are the same everywhere
 //   --profile FOLDER  also says which functions take the most time and which make the most garbage, and writes drawing.cpuprofile and drawing.heapprofile there, for Chrome's developer tools
 // --whole draws the battle from its first frame up to that of --from and says when programs and textures are made and pictures sent. What comes in the middle of a battle holds a picture up.
+//   --slow 16       also names for each round that takes longer than 16 ms what it spent its time on: judge/slow.ts
 // --sums both plays the battle twice, drawn from its first frame and not drawn, and says whether the checksum of the logic was the same in each frame. --sums drawn and --sums undrawn write one of the two lists.
 
 import { execFile } from 'node:child_process'
@@ -21,13 +22,14 @@ import { startSkirmish } from '../src/browser/page/skirmish.ts'
 import { installDirect3D } from '../src/browser/d3d8.ts'
 import * as Engine from '../src/engine/all.ts'
 import { nodeFolder } from '../judge/disk.ts'
+import { SlowFrames } from '../judge/slow.ts'
 import { middleOfMap, placeArmies } from './armies.ts'
 import { IdleCard, idleFonts, type PictureCounts } from './idlecard.ts'
 
 const { Clock, Coord3D, G, Version, Win32GameEngine, WinMainFile, mountFolder, setStringInRegistry } = Engine
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { map: { type: 'string' }, slots: { type: 'string', default: 'CE,0,2,0,-1:CE,1,3,1,-1' }, seed: { type: 'string', default: '1' },
-  cash: { type: 'string', default: '10000' }, armies: { type: 'string', default: '0' }, at: { type: 'string' }, between: { type: 'boolean', default: false }, profile: { type: 'string' }, counters: { type: 'string' }, whole: { type: 'boolean', default: false },
+  cash: { type: 'string', default: '10000' }, armies: { type: 'string', default: '0' }, at: { type: 'string' }, between: { type: 'boolean', default: false }, profile: { type: 'string' }, counters: { type: 'string' }, whole: { type: 'boolean', default: false }, slow: { type: 'string' },
   from: { type: 'string', default: '3000' }, pictures: { type: 'string', default: '300' }, size: { type: 'string', default: '1920x1080' }, sums: { type: 'string' } } })
 const [folder] = positionals
 if (!folder || !values.map) throw new Error('usage: node tools/drawing.ts FOLDER --map NAME [--from 3000] [--pictures 300]')
@@ -124,13 +126,18 @@ function battle(isDrawn: boolean, sums: number[] | null): void {
   while (logic.getFrame() < (sums ? last : from)) {
     if (values.whole && logic.isInGame() && logic.getFrame() % 30 === 0) look()
     const before = { ...card.made }
+    slowFrames?.begin()
+    const begun = performance.now()
     round()
+    slowFrames?.end(logic.getFrame(), performance.now() - begun)
+    for (let i = 0; i < 2 && values.whole; i++) Engine.readAhead()
     if (values.whole && logic.isInGame()) slowRounds.push({ frame: logic.getFrame(), turn: times.turn.at(-1)!, logic: times.logic.at(-1)!, programs: card.made.programs - before.programs, textures: card.made.textures - before.textures })
     sums?.push(logic.getCRC(1) >>> 0)
   }
 }
 
 /** With --whole: the milliseconds of each round, and what was made in it. */
+const slowFrames = values.slow ? new SlowFrames(Number(values.slow)) : null
 const slowRounds: { frame: number; turn: number; logic: number; programs: number; textures: number }[] = []
 
 /** In which pictures something was made that should be there before the battle begins. */
@@ -196,6 +203,7 @@ if (values.sums) {
   isDrawing = true
   battle(true, null)
   console.log(describeMakings())
+  slowFrames?.finish()
 } else {
   battle(true, null)
   if (Number(values.armies) > 0) {

@@ -89,11 +89,12 @@ class Nested extends Snapshot {
 }
 
 if (values.fault) {
-  const port = XferCRC.prototype as unknown as { addCRC(val: number): void }
-  const right = port.addCRC
+  const port = XferCRC.prototype as unknown as { m_crc: number, xferImplementation(data: Uint8Array, dataSize: number): void }
+  const right = port.xferImplementation
   let words = 0
-  port.addCRC = function (val) {
-    right.call(this, ++words === 20000 ? val + 1 : val)
+  port.xferImplementation = function (data, dataSize) {
+    right.call(this, data, dataSize)
+    if (words < 20000 && (words += Math.ceil(dataSize / 4)) >= 20000) this.m_crc++
   }
 }
 

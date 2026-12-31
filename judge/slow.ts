@@ -64,7 +64,7 @@ export class SlowFrames {
         const names: string[] = []
         for (let n = byID.get(samples[i]!); n; n = above.get(n.id)) {
           const { functionName, url } = n.callFrame
-          if (url.includes('/judge/')) break
+          if (/\/(judge|tools)\//.test(url)) break
           if (functionName !== '(root)') names.push(`${functionName || 'function'}${url ? ` ${url.slice(url.lastIndexOf('/') + 1, -3)}` : ''}`)
         }
         let way = all

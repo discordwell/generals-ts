@@ -59,7 +59,10 @@ export class XferCRC extends Xfer {
     if (dataSize < 1) return
 
     const words = dataSize & ~3
-    for (let i = 0; i < words; i += 4) this.addCRC((data[i]! | (data[i + 1]! << 8) | (data[i + 2]! << 16) | (data[i + 3]! << 24)) >>> 0)
+    // addCRC, written out: the checksum of a frame has a million words
+    let crc = this.m_crc
+    for (let i = 0; i < words; i += 4) crc = ((crc << 1) + (((data[i]! << 24) | (data[i + 1]! << 16) | (data[i + 2]! << 8) | data[i + 3]!) >>> 0) + (crc >>> 31)) >>> 0
+    this.m_crc = crc
 
     const leftover = dataSize & 3
     if (leftover) {
