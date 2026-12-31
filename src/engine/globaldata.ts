@@ -328,8 +328,8 @@ const s_GlobalDataFieldParseTable: readonly FieldParse<GlobalData>[] = [
   ['AISoloPlayerHealthBonus_Easy', INI.parsePercentToReal, null, 'm_soloPlayerHealthBonusForDifficulty.1.0'],
   ['AISoloPlayerHealthBonus_Normal', INI.parsePercentToReal, null, 'm_soloPlayerHealthBonusForDifficulty.1.1'],
   ['AISoloPlayerHealthBonus_Hard', INI.parsePercentToReal, null, 'm_soloPlayerHealthBonusForDifficulty.1.2'],
-  // WeaponBonusSet::parseWeaponBonusSetPtr, whose file is loaded after this one.
-  ['WeaponBonus', (ini, _instance, store: Ref<WeaponBonusSet>) => store.value.parseWeaponBonusSet(ini), null, 'm_weaponBonusSet'],
+  // Behind a function, since weapon.ts is loaded after this file.
+  ['WeaponBonus', (ini, instance, store: Ref<WeaponBonusSet>, userData) => WeaponBonusSet.parseWeaponBonusSetPtr(ini, instance, store, userData), null, 'm_weaponBonusSet'],
   ['DefaultStructureRubbleHeight', INI.parseReal, null, 'm_defaultStructureRubbleHeight'],
   ['FixedSeed', INI.parseInt, null, 'm_fixedSeed'],
   ['ShellMapName', INI.parseAsciiString, null, 'm_shellMapName'],
@@ -695,7 +695,6 @@ export class GlobalData extends SubsystemInterface {
   m_breakTheMovie = false
   m_modDir = ''
   m_modBIG = ''
-  /** the trailing '\' is included! */
 
   /** the original global data instance (no overrides) */
   static m_theOriginal: GlobalData | null = null
@@ -819,6 +818,7 @@ export class GlobalData extends SubsystemInterface {
 
   override update(): void {}
 
+  /** the trailing '\' is included! */
   getPath_UserData(): string {
     return this.m_userDataDir
   }
