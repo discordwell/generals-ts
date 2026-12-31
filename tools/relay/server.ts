@@ -9,7 +9,7 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 import { household, visitor, Visitors } from './limits.ts'
 import { Rooms } from './rooms.ts'
 
-const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2' }
+const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', map: 'application/octet-stream', tga: 'application/octet-stream', ini: 'text/plain; charset=utf-8' }
 
 /** Connections of any kind. */
 const CONNECTIONS = 6000

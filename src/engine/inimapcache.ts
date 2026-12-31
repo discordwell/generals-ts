@@ -123,6 +123,7 @@ export function parseMapCacheDefinition(ini: INI): void {
     }
   }
 
+  md.m_numPlayers = Math.min(md.m_numPlayers, MAX_SLOTS) // a map of our own may be made for more
   for (let i = 0; i < md.m_numPlayers; ++i) {
     const startingCamName = format('Player_%d_Start', i + 1) // start pos waypoints are 1-based
     md.m_waypoints.set(startingCamName, mdr.m_waypoints[i]!.clone())

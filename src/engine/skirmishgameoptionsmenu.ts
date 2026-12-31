@@ -32,7 +32,7 @@ import {
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, type Ref, SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED,
   SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME, SHELL_SCRIPT_HOOK_SKIRMISH_OPENED, SUPPLY_TECH_SIZE, ShowUnderlyingGUIElements, SignalUIInteraction, SkirmishBattleHonors, SkirmishGameInfo,
   SkirmishPreferences, SlotState, TechAndSupplyImages, UpdateSlotList, WIN_STATUS_IMAGE, type WinInstanceData, type WindowLayout, WindowMsgHandledType, findDrawPositions, format,
-  getMapPreviewImage, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString, RTS,
+  getMapPreviewImage, isOwnMap, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -929,7 +929,7 @@ function populateSkirmishBattleHonors(): void {
   // TEST FOR ULTIMATE HONOR
   let perfect = true
   for (const [name, md] of G.TheMapCache!) {
-    if (!md.m_isOfficial || !md.m_isMultiplayer) continue
+    if (!md.m_isOfficial || !md.m_isMultiplayer || isOwnMap(name)) continue
 
     const easy = stats.getEnduranceMedal(name, SlotState.SLOT_EASY_AI) !== 0
     const med = stats.getEnduranceMedal(name, SlotState.SLOT_MED_AI) !== 0

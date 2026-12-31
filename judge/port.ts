@@ -12,6 +12,7 @@
  * --orders <file> gives the player of a mission the orders that judge/orders.ts --mission has written.
  * --scripts 15:40 runs every script of the map, one in 15 frames, beginning with the 40th: judge/scripts.ts.
  * --view gives the game a camera, which its scripts move: judge/view.ts.
+ * --maps maps lets a skirmish be played on the maps in that folder too, each in a folder with its name: those of tools/maps.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -19,12 +20,13 @@ import { parseArgs } from 'node:util'
 import { G, GameLogicRandomValue, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
+import { mountMaps } from './maps.ts'
 import { Speed } from './speed.ts'
 import { runScript, scriptsRun } from './scripts.ts'
 import { giveOrders, start as begin } from './start.ts'
 import { giveView, updateView, viewState } from './view.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
   start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' } } })
 const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
@@ -37,6 +39,8 @@ else {
   mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
   setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
 }
+
+if (values.maps) mountMaps(values.maps)
 
 const start = performance.now()
 const seconds = (): string => `${((performance.now() - start) / 1000).toFixed(1)} s`

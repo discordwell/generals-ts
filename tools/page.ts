@@ -8,12 +8,14 @@
 
 import { build, type BuildOptions } from 'esbuild'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { fileURLToPath } from 'node:url'
+import type { PageMap } from '../src/browser/page/pagemaps.ts'
 import { Rooms } from './relay/rooms.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -51,6 +53,21 @@ const settings = (isDevelopment: boolean, hasRelay: boolean, worker = 'worker.js
   define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(worker) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
+/** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. */
+function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>()
+  const maps = readdirSync(folder).filter(name => name !== 'plans').map((name): PageMap => ({
+    name,
+    files: readdirSync(join(folder, name)).map(file => {
+      const content = readFileSync(join(folder, name, file)), hash = createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()
+      const address = `map-${file.replace(/\.\w+$/, '').replace(/\W+/g, '-').toLowerCase()}-${hash}${extname(file)}`
+      files.set(address, content)
+      return { name: file, size: content.length, address }
+    }),
+  }))
+  return files.set('maps.json', Buffer.from(JSON.stringify(maps)))
+}
+
 /** The whole file, or the part of it that the request asks for. */
 function sendFile(file: string, request: IncomingMessage, response: ServerResponse): void {
   const { size } = statSync(file)
@@ -62,8 +79,8 @@ function sendFile(file: string, request: IncomingMessage, response: ServerRespon
   pipeline(createReadStream(file, { start, end: end - 1 }), response, () => {}) // A browser may turn away before the end.
 }
 
-/** Hands out the page on this machine alone, with rooms for games against each other, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one. */
-export async function serve(port: number, games: string | null = null): Promise<{ address: string; server: Server }> {
+/** Hands out the page on this machine alone, with rooms for games against each other, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository. */
+export async function serve(port: number, games: string | null = null, maps?: string): Promise<{ address: string; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
   const names = new Map<string, { path: string; size: number; time: number }>()
   if (games !== null) {
@@ -77,7 +94,7 @@ export async function serve(port: number, games: string | null = null): Promise<
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (/^[a-z0-9]*$/.test(path)) {
       const { outputFiles } = await build({ ...settings(true, true), write: false, outdir: root, sourcemap: 'inline' })
-      made = new Map(outputFiles!.map(file => [file.path.slice(root.length), file.contents]))
+      made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps)])
       return send('text/html', html())
     }
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
@@ -102,6 +119,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   }
   writeFileSync(join(dist, 'index.html'), html(await write('page', await write('worker')), from))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
+  for (const [name, content] of mapFiles()) writeFileSync(join(dist, name), content)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

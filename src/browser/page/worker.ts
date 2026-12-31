@@ -26,6 +26,7 @@ import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
 import { packMap, unpackMap } from './ownmap.ts'
+import { mountPageMaps } from './pagemaps.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
@@ -158,6 +159,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   } else {
     mountFolder('', filesFolder(zeroHour))
     mountFolder('C:\\Generals\\', filesFolder(generals))
+    await mountPageMaps()
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
     setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big'))
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)

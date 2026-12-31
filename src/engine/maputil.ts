@@ -100,7 +100,12 @@ export const MapUtilFile = {
 
   m_mapDX: 0,
   m_mapDY: 0,
+
+  /** Not in the C++: the maps that come with this program (tools/maps.ts), by the names of their folders. Each has a MapCache.ini of its own beside it. */
+  m_ownMaps: [] as string[],
 }
+
+export const isOwnMap = (path: string): boolean => MapUtilFile.m_ownMaps.some(name => startsWithNoCase(path, `Maps\\${name}\\`))
 
 /** What one machine has to have the same as another: the map, and the rules that lie beside it (GameLogic.loadMapINI). The original compares the map alone. Empty when it is not there. */
 export function sumOfMap(map: string): string {
@@ -364,6 +369,7 @@ export class MapCache extends Map<string, MapMetaData> {
       fp.close()
       ini.load(fname, INILoadType.INI_LOAD_OVERWRITE, null)
     }
+    for (const name of MapUtilFile.m_ownMaps) ini.load(`${this.getMapDir()}\\${name}\\${MapCache.m_mapCacheName}`, INILoadType.INI_LOAD_OVERWRITE, null)
   }
 
   /** returns true if we needed to (re)parse a map */
