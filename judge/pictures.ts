@@ -154,8 +154,11 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
     else throw new Error(`no such order here: ${what}`)
   }
 
+  let isDrawing = true
+  let drawnAt = 0
   const drawn = (): void => {
     draws++
+    drawnAt = frame
     if (isLoading()) loadDraws++
     while (next < orders.length && isDue(orders[next]!)) carryOut(orders[next++]!)
   }
@@ -173,7 +176,6 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
     })
   }
 
-  let isDrawing = true
   const display = G.TheDisplay!
   const draw = display.DRAW
   display.DRAW = function () {
@@ -200,11 +202,13 @@ function preparePlayer({ orders, recording }: { orders: Order[], recording: stri
           Engine.InitRandom(Engine.GetGameLogicRandomSeed())
         }
         const { moment, when } = orders[next]!
+        if (!isDrawing) drawnAt = frame
         const logic = G.TheGameLogic!
         isDrawing = moment === 'draw' || moment === 'load' || !logic.isInGame() || logic.isInShellGame() !== (moment === 'shell') || logic.getFrame() + 30 >= when
         WinMainFile.IsIconic = false
         G.TheGameEngine!.update()
         WinMainFile.IsIconic = true
+        if (frame - drawnAt > 3000) throw new Error(`no picture for 3000 frames: ${DX8Wrapper._Get_D3D_Device8() ? 'the order is never due' : 'there is no Direct3D'}: ${JSON.stringify(orders[next])}`)
       }
       return { shots: shots.splice(0), frame: G.TheGameLogic!.getFrame(), isDone: next >= orders.length }
     },
