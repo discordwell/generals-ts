@@ -27,6 +27,9 @@ export interface PlayerOptions {
   computers: number
   /** A name, or a number: mapFor. */
   map: string
+  isGenerals: boolean
+  /** By the rules for large battles. */
+  isLarge: boolean
   cash: number
   /** Orders in a frame. */
   pace: number
@@ -42,14 +45,22 @@ export interface PlayerOptions {
   least: number
   /** Seconds that he waits for somebody who is gone before he wants to go on without him. */
   patience: number
+  /** He makes the room: so many seconds later those who watch see the game. */
+  watch: number
+  /** In this frame he leaves the game. */
+  leaves?: number
+  /** From this frame on he asks for a pause, for so many seconds. */
+  pauses?: { from: number; seconds: number }[]
+  /** He says all orders of the game, so that it can be played again. */
+  keeps: boolean
 }
 
 export interface Report {
   slot: number
   /** Milliseconds from each order to its frame. */
   delays: number[]
-  /** When no frame ran for longer than a tenth of a second beyond its time: milliseconds since the start of the game, and how long. */
-  stood: { at: number; ms: number }[]
+  /** When no frame ran for longer than a tenth of a second beyond its time: milliseconds since the start of the game, how long, and whether the player was told why: for whom all wait, or that his own line is gone. */
+  stood: { at: number; ms: number; isTold: boolean }[]
   /** For whom the relay's clock stood still, and how long. */
   held: { reason: string; slots: number[]; ms: number }[]
   /** Of the frames that ran in real time: milliseconds from one to the next. */
@@ -62,6 +73,8 @@ export interface Report {
   caughtUp: { ms: number; frames: number } | null
   /** The frame in which the relay saw a difference. */
   differs: number | null
+  /** He has left the game before its end. */
+  hasLeft: boolean
   roundTrip: number
   orders: number
   /** Bytes of the packets alone. */
@@ -70,7 +83,8 @@ export interface Report {
 }
 
 /** What a player says while he plays. */
-export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump'; text: string } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump'; text: string } | { kind: 'settings'; text: string }
+  | { kind: 'entries'; frame: number; entries: [slot: number, bytes: number[] | null][] } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
 const MOST = 12
@@ -99,21 +113,26 @@ class Measured extends Client {
   }
 }
 
-/** The same on all machines: only what the relay has kept from the start of the game. */
-function gameOf(setup: Room): SkirmishGameInfo {
-  const slots = setup.seats.slice(0, SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,-1,1` : kind === 'computer' ? `CH,${i},-1,-1,-1` : 'X'))
+/** The same on all machines: only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
+function settingsOf(setup: Room, { isGenerals, isLarge }: PlayerOptions): string {
+  const slots = setup.seats.slice(0, SLOTS).map(({ kind }, i) => (kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${i},-1,-1,-1,1` : kind === 'computer' ? `C${'HME'[i % 3]},${i},-1,-1,-1` : 'X'))
+  const map = `M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;`, players = `S=${slots.join(':')}:${isLarge ? 'R1:' : ''};`
+  return isGenerals ? map + players : `US=1;${map}SR=0;SC=${setup.values.get('cash')};O=N;${players}`
+}
+function gameOf(settings: string): SkirmishGameInfo {
   const info = new SkirmishGameInfo()
   info.init()
   info.clearSlotList()
   info.reset()
   info.enterGame()
-  if (!ParseAsciiStringToGameInfo(info, `US=1;M=07maps/${setup.values.get('map')};MC=0;MS=0;SD=${setup.seed & 0x7fffffff};C=100;SR=0;SC=${setup.values.get('cash')};O=N;S=${slots.join(':')}:;`)) throw new Error('these settings are not understood')
+  if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
   return info
 }
 
 /** The engine has to stand already, but for a light one. */
 export async function playInRoom(options: PlayerOptions, say: (saying: Saying) => void): Promise<never> {
-  const { people, computers, last, every, detail, pace, seed, slower, least, patience } = options
+  const { people, computers, every, detail, pace, seed, slower, least, patience, leaves = Infinity } = options
+  let { last } = options
   let sent = 0, got = 0
   const connect = (options.isSingle ? webSocket : abreast)(options.address)
   /** Counts the bytes. */
@@ -145,6 +164,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         for (let slot = 1; slot < SLOTS; slot++) if (slot >= people) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
         line.tell({ kind: 'set', place: GAME, name: 'map', value: mapFor(options.map, people + computers) })
         line.tell({ kind: 'set', place: GAME, name: 'cash', value: String(options.cash) })
+        line.tell({ kind: 'watch', seconds: options.watch })
         say({ kind: 'code', code: room.code })
       } else say({ kind: 'in the room' })
     }
@@ -160,11 +180,23 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   Clock.QueryPerformanceCounter = () => performance.now()
   const { slot } = line
   const began = performance.now()
+  const settings = settingsOf(line.setup, options)
   if (options.isLight) line.loaded(100)
-  else startNetworkGame(gameOf(line.setup), slot, line)
+  else startNetworkGame(gameOf(settings), slot, line)
+  if (options.keeps) {
+    say({ kind: 'settings', text: settings })
+    const take = line.take.bind(line)
+    line.take = frame => {
+      const entries = take(frame)
+      if (entries?.length) say({ kind: 'entries', frame, entries: entries.map(entry => [entry.slot, 'bytes' in entry ? [...entry.bytes] : null]) })
+      return entries
+    }
+  }
   const network = G.TheNetwork
   let dump = null as XferNetwork | null, person = null as Person | null
+  let hasLeft = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
+  const pausesUntil = new Map<number, number>()
   let heldSince = 0, held = null as { reason: string; slots: number[] } | null
   const steps: number[] = [], times: number[] = []
   const report: Pick<Report, 'stood' | 'held'> = { stood: [], held: [] }
@@ -179,7 +211,12 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       held = { reason: event.reason, slots: event.slots }
       heldSince = now
     } else if (event.kind === 'goes on') letGo(now)
-    else if (event.kind === 'differs') differs ??= event.frame
+    else if (event.kind === 'differs' && differs === null) {
+      // The dump ends with the whole state of a frame that nobody has reached yet.
+      differs = event.frame
+      if (dump) dump.every = 300
+      last = Math.min(last, (Math.floor(differs / 300) + 2) * 300)
+    }
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
   }
   if (network) network.onEvent = hear
@@ -237,6 +274,9 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   for (;;) {
     line.step()
     const now = performance.now()
+    isTold ||= held !== null || line.isLost || line.room?.slow !== 0
+    const asks = options.pauses?.some(({ from, seconds }) => frame >= from && now < (pausesUntil.get(from) ?? pausesUntil.set(from, now + seconds * 1000).get(from)!)) ?? false
+    if (asks !== isPausing) line.askPause(isPausing = asks)
     for (; hand.length > 0 && hand[0]!.at <= now; orders++) line.send(hand.shift()!.bytes)
     if (network && logic.m_isWaitingForOthers) logic.UPDATE()
     else {
@@ -255,19 +295,25 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         } else if (isWithOthers && frame <= last) {
           const step = now - ranAt
           for (let i = 0; i < ran; i++) steps.push(i === 0 ? step : 0)
-          if (step > PERIOD + NOTICED) report.stood.push({ at: Math.round(ranAt - playsSince), ms: Math.round(step - PERIOD) })
+          if (step > PERIOD + NOTICED) report.stood.push({ at: Math.round(ranAt - playsSince), ms: Math.round(step - PERIOD), isTold })
         }
+        isTold = false
         ranAt = now
         speak()
-        if (frame >= last && !isDone) {
+        if (frame >= leaves) {
+          hasLeft = true
+          line.leave()
+        }
+        if ((frame >= last || hasLeft) && !isDone) {
           dump?.finish()
           dump = null
           isDone = true
           letGo(now)
           say({ kind: 'done', report: {
-            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, differs, roundTrip: Math.round(line.roundTrip), orders, sent, got,
+            ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, differs, hasLeft, roundTrip: Math.round(line.roundTrip), orders, sent, got,
           } })
         }
+        if (hasLeft) for (;; await breathe(10)) line.step()
       }
     }
     // Whoever has had enough goes on without him.

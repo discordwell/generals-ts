@@ -3,7 +3,7 @@
  *
  *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--leave 1:2000] [--every 30] [--detail 77-79] [--large] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
  *
- * --large plays by the rules for large battles, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
+ * <map> is a name, or the number of the map among all for so many. --large plays by the rules for large battles, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
  * spoilt on the way, and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --leave takes the player of a slot out in a frame. The others get the finished stream, each as another player with another machine: SEATS.
  */
 import { execFile } from 'node:child_process'
@@ -24,7 +24,7 @@ import { nodeFolder, textFile } from './disk.ts'
 import type { XferJudge } from './dump.ts'
 import { line as connection, runRelay, World } from './lines.ts'
 import { XferNetwork } from './netdump.ts'
-import { buttonsOf, messageOf, nonsense, Person, worldNow } from './people.ts'
+import { buttonsOf, mapFor, messageOf, nonsense, Person, worldNow } from './people.ts'
 import { giveView, updateView } from './view.ts'
 
 /** The machine of a player: all of it that must make no difference. */
@@ -52,8 +52,8 @@ const { values, positionals } = parseArgs({
     out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
   },
 })
-const [game, map] = positionals
-if (!game || !map) throw new Error('usage: node judge/netplay.ts <folder of Zero Hour> <map> [--slots H:H:CH] [--last 3000] [--seed 1]')
+const [game, wanted] = positionals
+if (!game || !wanted) throw new Error('usage: node judge/netplay.ts <folder of Zero Hour> <map> [--slots H:H:CH] [--last 3000] [--seed 1]')
 const seed = Number(values.seed), last = Number(values.last)
 const slots = values.slots.split(':').map(slot => slot.split(','))
 const file = join(values.out, 'stream.json')
@@ -89,6 +89,8 @@ class OwnLine implements Line {
   events(): LineEvent[] { return [] }
 }
 
+let map = wanted
+
 function startEngine(): void {
   mountFolder('', nodeFolder(resolve(game!)))
   if (values.generals) playGenerals()
@@ -101,6 +103,7 @@ function startEngine(): void {
   const engine = new HeadlessGameEngine()
   G.TheGameEngine = engine
   engine.init_int_char(2, ['port', '-headless'])
+  map = mapFor(wanted!, slots.length)
   // Else the first round of the client opens the main menu.
   Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false, m_shellMapOn: false })
 }

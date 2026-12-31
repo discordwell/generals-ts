@@ -11,7 +11,8 @@ export class XferJudge extends Xfer {
   private draws: string[] = []
   private declare readonly first: number
   private declare readonly last: number
-  private declare readonly every: number
+  /** May be changed while it runs. */
+  declare every: number
   private declare readonly from: number
   private declare readonly client: boolean
   private declare readonly countClient: boolean

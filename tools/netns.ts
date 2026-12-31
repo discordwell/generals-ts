@@ -9,7 +9,7 @@ export interface Line {
   delay: number
   /** Of a hundred packets so many are lost on the way there, and as many on the way back. */
   loss: number
-  /** Milliseconds by which a packet is sooner or later than the delay says, on each way. */
+  /** Milliseconds by which a packet is sooner or later than the delay says, on each way. They stay in their order. */
   uneven?: number
 }
 
@@ -57,7 +57,7 @@ export class Network {
 
   /** Another line from now on. A loss of 100 is a line that is broken. */
   set(player: number, { delay, loss, uneven = 0 }: Line): void {
-    const netem = ['root', 'netem', 'limit', '100000', 'delay', `${delay / 2}ms`, ...(uneven ? [`${uneven}ms`] : []), 'loss', `${loss}%`]
+    const netem = ['root', 'netem', 'limit', '100000', 'delay', `${delay / 2}ms`, ...(uneven ? [`${uneven}ms`] : []), 'loss', `${loss}%`, ...(uneven ? ['rate', '50mbit'] : [])]
     this.inside('relay', 'tc', 'qdisc', 'replace', 'dev', `${this.name}r${player}`, ...netem)
     this.inside(player, 'tc', 'qdisc', 'replace', 'dev', `${this.name}p${player}`, ...netem)
   }
