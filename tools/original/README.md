@@ -22,6 +22,7 @@
 | `GENERALS_JUDGE_PLAY` | instead of a recording: `mission campaign mission difficulty [rank points]`, `skirmish` with the settings of a recording's head, or `load` with the path of a saved game, or `map 1` with the path of a map |
 | `GENERALS_JUDGE_VIEW` | a game that nobody plays has a camera, which its scripts move, and the dump says where it is |
 | `GENERALS_JUDGE_ORDERS` | a file with the orders of the player of a mission, as a recording has them behind its head |
+| `GENERALS_JUDGE_SCRIPTS` | `15:40` runs all scripts of a mission one after the other, one in 15 frames, beginning with the 40th, whatever their conditions say |
 | `GENERALS_JUDGE_SAVE` | `100,500 folder` saves the game at the end of these frames |
 | `GENERALS_JUDGE_CLIENT_DRAWS` | the dump counts the client's random numbers in each frame, too |
 | `GENERALS_JUDGE_CLIENT` | the dump has also what the client puts into a saved game |

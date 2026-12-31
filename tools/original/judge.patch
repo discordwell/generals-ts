@@ -119,10 +119,10 @@ index 186be224a..5fb152727 100644
  public:
 diff --git a/Core/GameEngine/Include/Common/XferJudge.h b/Core/GameEngine/Include/Common/XferJudge.h
 new file mode 100644
-index 000000000..b3da1d7db
+index 000000000..b20757c19
 --- /dev/null
 +++ b/Core/GameEngine/Include/Common/XferJudge.h
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,77 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#pragma once
 +
@@ -145,12 +145,14 @@ index 000000000..b3da1d7db
 + * GENERALS_JUDGE_SAVE   "100,500 folder": saves the game at the end of these frames
 + * GENERALS_JUDGE_CLIENT also what the client puts into a saved game
 + * GENERALS_JUDGE_ORDERS a file with the orders of the player of a mission: judge/orders.ts
++ * GENERALS_JUDGE_SCRIPTS "15" or "15:40": runs all scripts of the map one after the other, one in 15 frames, beginning with the 40th, whatever their conditions say
 + * GENERALS_JUDGE_VIEW   a game that nobody plays has a camera, which its scripts move, and the block View says where it is
 + */
 +class XferJudge : public Xfer
 +{
 +public:
 +	static void frame();		///< called at the end of GameLogic::update
++	static void runScript( const char *what );
 +	static void updateView();	///< W3DDisplay::draw without a picture
 +	static Int play( const char *what );		///< called by GameMain instead of the recordings
 +
@@ -283,10 +285,10 @@ index bc7444443..cc909edf3 100644
  	DEBUG_LOG(( "%d: GetGameLogicRandomValueReal = %f, %s line %d",
 diff --git a/Core/GameEngine/Source/Common/System/XferJudge.cpp b/Core/GameEngine/Source/Common/System/XferJudge.cpp
 new file mode 100644
-index 000000000..bc4040a98
+index 000000000..60b6d974b
 --- /dev/null
 +++ b/Core/GameEngine/Source/Common/System/XferJudge.cpp
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,407 @@
 +// Part of the judge of generals-ts: writes the state of the simulation once for each frame. GPL v3, like the engine it is built into.
 +#include "PreRTS.h"
 +
@@ -294,6 +296,7 @@ index 000000000..bc4040a98
 +#include "Common/GameEngine.h"
 +#include "Common/GameState.h"
 +#include "Common/MessageStream.h"
++#include "Common/Player.h"
 +#include "Common/PlayerList.h"
 +#include "Common/PlayerTemplate.h"
 +#include "Common/Radar.h"
@@ -313,12 +316,16 @@ index 000000000..bc4040a98
 +#include "GameLogic/LogicRandomValue.h"
 +#include "GameLogic/Object.h"
 +#include "GameLogic/PartitionManager.h"
++#include "GameLogic/ScriptActions.h"
++#include "GameLogic/ScriptConditions.h"
 +#include "GameLogic/ScriptEngine.h"
++#include "GameLogic/Scripts.h"
 +#include "GameLogic/SidesList.h"
 +#include "GameLogic/TerrainLogic.h"
 +#include "GameNetwork/GameInfo.h"
 +
 +#include <cstdlib>
++#include <vector>
 +#include <cstring>
 +#include <filesystem>
 +#include <dlfcn.h>
@@ -594,6 +601,57 @@ index 000000000..bc4040a98
 +}
 +
 +/** GENERALS_JUDGE_PLAY: a game that begins without a recording, and then GameEngine::update without what only a screen needs. */
++/** Those that end the game come last. Each condition that holds draws a random number, which shows it. */
++void XferJudge::runScript( const char *what )
++{
++	const UnsignedInt frame = TheGameLogic->getFrame();
++	static UnsignedInt lastFrame = ~0u, still = 0;
++	still = frame == lastFrame ? still + 1 : 0;
++	lastFrame = frame;
++	if( still > 300 )
++		TheScriptEngine->doUnfreezeTime();		// Who would do it has not run.
++	unsigned int every = 0, first = 0;
++	if( sscanf( what, "%u:%u", &every, &first ) < 1 || every == 0 || still > 0 || frame < 100 || frame % every != 0 )
++		return;
++	std::vector<std::pair<Script *, Int>> scripts, ends;
++	for( Int side = 0; side < TheSidesList->getNumSides(); ++side )
++	{
++		const auto add = [&]( Script *script )
++		{
++			for( ; script != nullptr; script = script->getNext() )
++			{
++				Bool isEnd = FALSE;
++				for( ScriptAction *action = script->getAction(); action != nullptr; action = action->getNext() )
++				{
++					const Int type = action->getActionType();
++					isEnd = isEnd || type == ScriptAction::VICTORY || type == ScriptAction::DEFEAT || type == ScriptAction::QUICKVICTORY || type == ScriptAction::LOCALDEFEAT;
++				}
++				( isEnd ? ends : scripts ).push_back( { script, side } );
++			}
++		};
++		ScriptList *list = TheSidesList->getSideInfo( side )->getScriptList();
++		if( list == nullptr )
++			continue;
++		add( list->getScript() );
++		for( ScriptGroup *group = list->getScriptGroup(); group != nullptr; group = group->getNext() )
++			add( group->getScript() );
++	}
++	scripts.insert( scripts.end(), ends.begin(), ends.end() );
++	const size_t at = first + frame / every - 100 / every;
++	if( at >= scripts.size() )
++		return;
++	Script *script = scripts[ at ].first;
++	for( OrCondition *either = script->getOrCondition(); either != nullptr; either = either->getNextOrCondition() )
++		for( Condition *condition = either->getFirstAndCondition(); condition != nullptr; condition = condition->getNext() )
++			if( TheScriptConditions->evaluateCondition( condition ) )
++				GameLogicRandomValue( 0, 1 );
++	Team *team = ThePlayerList->getNthPlayer( scripts[ at ].second )->getDefaultTeam();
++	TheScriptEngine->friend_executeAction( script->getAction(), team );
++	TheScriptEngine->friend_executeAction( script->getFalseAction(), team );
++	if( TheScriptEngine->isTimeFrozenScript() )
++		TheScriptEngine->doUnfreezeTime();
++}
++
 +void XferJudge::updateView()
 +{
 +	static Int timeMultiplierCounter = 1;
@@ -625,6 +683,9 @@ index 000000000..bc4040a98
 +		TheGameClient->updateHeadless();
 +		if( getenv( "GENERALS_JUDGE_VIEW" ) != nullptr && TheGameLogic->isInGame() && TheGameLogic->getFrame() > 0 )
 +			updateView();
++		if( const char *what = getenv( "GENERALS_JUDGE_SCRIPTS" ) )
++			if( TheGameLogic->isInGame() )
++				runScript( what );
 +		TheMessageStream->propagateMessages();
 +		const UnsignedInt written = theWrittenFrames;
 +		TheGameLogic->UPDATE();
