@@ -55,6 +55,8 @@ export class Network extends SubsystemInterface {
   /** The next one, when it was asked for before its time. */
   private m_nextFrame: readonly FrameEntry[] | null = null
   private m_frameDataReady = false
+  /** What has come from the line. While a script stops the time it waits on TheCommandList, and must not go out again as an order of this player. */
+  private readonly m_relayed = new WeakSet<GameMessage>()
   /** Rounds of the logic in which nothing happened, since others were still loading. */
   m_waits = 0
   private m_sawCRCMismatch = false
@@ -137,7 +139,7 @@ export class Network extends SubsystemInterface {
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = next) {
       next = msg.next()
       if (this.isTransferCommand(msg)) {
-        if (STAYS_HERE.has(msg.getType())) continue
+        if (STAYS_HERE.has(msg.getType()) || this.m_relayed.has(msg)) continue
         if (this.m_localStatus === 'INGAME' && this.getLocalPlayerID() >= 0) {
           const order = orderToBytes(msg)
           if (order) this.m_line.send(order)
@@ -176,6 +178,7 @@ export class Network extends SubsystemInterface {
       if (!msg) continue
       msg.friend_setPlayerIndex(player.getPlayerIndex())
       G.TheCommandList!.appendMessage(msg)
+      this.m_relayed.add(msg)
     }
   }
 

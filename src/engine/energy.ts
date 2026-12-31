@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Energy.h, Energy.cpp.
 
-import { G, type Object, type Player, RTS, Snapshot, type Xfer, XferMode, ref, refTo } from './all.ts'
+import { G, type Object, type Player, RTS, Snapshot, type Xfer, XferMode, isNetworkGame, ref, refTo } from './all.ts'
 
 const fround = Math.fround
 
@@ -30,10 +30,11 @@ export class Energy extends Snapshot {
   m_powerSabotagedTillFrame = 0
   m_owner: Player | null = null
 
-  /** Leaves m_powerSabotagedTillFrame alone, as Electronic Arts does: a sabotage at the end of one game goes on in the next. The reference sets it to 0. */
+  /** Leaves m_powerSabotagedTillFrame alone, as Electronic Arts does: a sabotage at the end of one game goes on in the next. The reference sets it to 0, and so does a game over a network, since another player may have a fresh engine. */
   init(owner: Player | null): void {
     this.m_energyProduction = 0
     this.m_energyConsumption = 0
+    if (isNetworkGame()) this.m_powerSabotagedTillFrame = 0
     this.m_owner = owner
   }
 

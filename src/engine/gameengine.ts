@@ -24,7 +24,7 @@ import {
   AI, ActionManager, type ArchiveFileSystem, ArmorStore, AudioAffect, type AudioManager, BETWEEN, BuildAssistant, CaveSystem, Clock, CommandList, CrateSystem, CreateGameTextInterface,
   DAMAGE_TYPE_FLAGS_ALL, DEFAULT_MAX_FPS, DamageFXStore, FXListStore, FramePacer, FileInfo, FileSystem, File_access, type FunctionLexicon, G, GAME_SINGLE_PLAYER,
   type GameClient, GameDifficulty, GameLODManager, type GameLogic, GameMessage_Type, GameState, GameStateMap, GetRegistryLanguage, GlobalData, GlobalLanguage, HideControlBar, INI,
-  INILoadType, InitRandom, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, type Network,
+  INILoadType, InitRandom, type KeptRules, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator, type Network,
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
   WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
@@ -54,6 +54,8 @@ export abstract class GameEngine extends SubsystemInterface {
   m_maxFPS: number = 0
   /** true when we need to quit the game */
   m_quitting: boolean = false
+  /** mapchanges.ts */
+  m_rulesOfFiles: KeptRules | null = null
 
   getFramesPerSecondLimit(): number {
     return this.m_maxFPS

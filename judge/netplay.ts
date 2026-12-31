@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
   AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CRC_RECALC, G, GameLogicRandomValue, GameMessage_Type, HeadlessGameEngine,
-  mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
+  KEYNAME, mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
   StaticGameLODLevel, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
@@ -35,7 +35,7 @@ interface Seat {
   client?: number
   /** The least detail, a slow machine and no sound. */
   isPoor?: boolean
-  /** Has played a skirmish before, and the engine goes on from there. */
+  /** Has played another game before, and the engine goes on from there: playAnother. */
   isSecond?: boolean
   /** Plays the recording of this seat, and no stream. */
   recording?: string
@@ -121,6 +121,60 @@ function gameOf(settings: string): SkirmishGameInfo {
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
   return info
+}
+
+/** A map.ini that changes what it can of the rules. */
+function otherRules(): string {
+  const text: string[] = [], block = (head: string, ...lines: string[]): void => void text.push(head, ...lines, 'End')
+  for (let upgrade = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgrade; upgrade = upgrade.friend_getNext()) block(`Upgrade ${upgrade.getUpgradeName()}`, 'BuildTime = 1.0', 'BuildCost = 7')
+  for (const key of G.TheArmorStore!.m_armorTemplates.keys()) block(`Armor ${KEYNAME(key)}`, 'Armor = DEFAULT 60%')
+  for (const key of G.TheObjectCreationListStore!.m_ocls.keys()) block(`ObjectCreationList ${KEYNAME(key)}`)
+  for (const side of G.ThePlayerTemplateStore!.m_playerTemplates) block(`PlayerTemplate ${side.getName()}`, 'StartMoney = 77', 'IntrinsicSciencePurchasePoints = 5')
+  for (const { m_name } of G.TheWeaponStore!.m_weaponTemplateVector) block(`Weapon ${m_name}`, 'WeaponBonus = VETERAN DAMAGE 300%')
+  for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend_getNextTemplate()) block(`Object ${thing.getName()}`, 'BuildTime = 1.0')
+  block('MultiplayerSettings', 'MaxBeaconsPerPlayer = 1')
+  block('GameData', 'WeaponBonus = VETERAN DAMAGE 300%')
+  block('Object OfThisMapOnly', 'BuildCost = 1')
+  return text.join('\r\n')
+}
+
+/** Another game before this one: on another map, with other rules, and with a sabotage at its end. Nothing of it may be left. */
+function playAnother(): void {
+  const draws = RandomValue.TheJudgeLogicDraws, other = values.generals || map === 'tournament desert' ? 'alpine assault' : 'tournament desert'
+  XferDisk.files.set(`maps\\${other}\\map.ini`, Buffer.from(otherRules(), 'latin1'))
+  const line = new OwnLine(0, null), logic = G.TheGameLogic!
+  startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(`maps/${map}`, `maps/${other}`).replace(/S=[^=]*$/, 'S=HA,0,0,TT,0,-1,0,-1,1:HB,0,0,TT,1,-1,1,-1,1:X:X:X:X:X:X:;')), 0, line)
+  const speak = peopleSay([['H'], ['H']], new Dice(seed + 7), (slot, bytes) => line.say({ slot, bytes }))
+  while (logic.isInGame() || logic.getFrame() === 0) {
+    if (logic.getFrame() === 1500) {
+      for (const slot of [0, 1]) G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!.getEnergy()!.setPowerSabotagedTillFrame(100000)
+      G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_GAME_DATA)
+    }
+    step(null)
+    if (logic.isInGame() && logic.getFrame() > 0) speak()
+  }
+  RandomValue.TheJudgeLogicDraws = draws
+}
+
+/** People for all slots of a kind with H, who say their orders. */
+function peopleSay(slots: string[][], spoil: Dice, say: (slot: number, bytes: Uint8Array) => void, isGone = (_slot: number): boolean => false): () => Person[] {
+  let people: Person[] | null = null
+  return () => {
+    people ??= slots.flatMap(([kind], slot) => {
+      if (!kind!.startsWith('H')) return []
+      const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!
+      return [new Person(player, new Dice(seed * 1000 + slot), { pace: Number(kind!.slice(1)) || Number(values.pace), wild: Number(values.wild), leaves: Infinity }, (_, type, args) => {
+        if (isGone(slot)) return
+        const bytes = orderToBytes(messageOf(player, type, args))
+        if (!bytes) throw new Error(`an order of type ${type} has no way over the line`)
+        if (spoil.chance(Number(values.garbage))) bytes[spoil.below(bytes.length)] = spoil.below(256)
+        say(slot, bytes)
+      })]
+    })
+    const world = worldNow()
+    for (const person of people) person.frame(world)
+    return people
+  }
 }
 
 /** The next frame, as GameEngine.update runs it. False when the line has no more. */
@@ -332,13 +386,7 @@ function sit(seat: Seat): void {
     Object.assign(G.TheGameLODManager!, { m_slowDeathScale: 0.5, m_dynamicDebrisSkipMask: 1 })
     G.TheAudio!.setOn(false, AudioAffect.AudioAffect_All)
   }
-  if (seat.isSecond) {
-    const slots = 'HA,0,0,TT,0,-1,0,-1,1:CH,1,-1,1,-1:X:X:X:X:X:X', draws = RandomValue.TheJudgeLogicDraws
-    startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(/S=[^=]*$/, `S=${slots}:;`)), 0, new OwnLine(0, null))
-    while (G.TheGameLogic!.getFrame() < 1500 || !G.TheGameLogic!.isInGame()) step(null)
-    G.TheGameLogic!.clearGameData(false)
-    RandomValue.TheJudgeLogicDraws = draws
-  }
+  if (seat.isSecond) playAnother()
   if (seat.recording) {
     const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
     try {
@@ -353,27 +401,20 @@ function sit(seat: Seat): void {
   const relayed = isMaker && values.over ? new RelayedGame(values.over) : null
   const line = relayed ?? new OwnLine(seat.slot, isMaker ? null : stream.frames.map(entries => entries.map(([slot, bytes]): FrameEntry => (bytes === null ? { slot, change: 'left' } : { slot, bytes: Buffer.from(bytes, 'base64') }))))
   const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
-  const spoil = new Dice(seed + 77), mad = new Dice(seed + 99), garbage = Number(values.garbage), [leaver, leaves] = values.leave.split(':').map(Number)
-  let people: Person[] | null = null
+  const mad = new Dice(seed + 99), [leaver, leaves] = values.leave.split(':').map(Number)
+  const isGone = (slot: number): boolean => slot === leaver && G.TheGameLogic!.getFrame() > leaves!
+  let people: Person[] = []
   let said = 0
+  const talk = peopleSay(slots, new Dice(seed + 77), (slot, bytes) => {
+    said++
+    line.say({ slot, bytes })
+  }, isGone)
   const speak = (): void => {
-    people ??= slots.flatMap(([kind], slot) => {
-      if (!kind!.startsWith('H')) return []
-      const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!
-      return [new Person(player, new Dice(seed * 1000 + slot), { pace: Number(kind!.slice(1)) || Number(values.pace), wild: Number(values.wild), leaves: Infinity }, (_, type, args) => {
-        if (slot === leaver && G.TheGameLogic!.getFrame() > leaves!) return
-        const bytes = orderToBytes(messageOf(player, type, args))
-        if (!bytes) throw new Error(`an order of type ${type} has no way over the line`)
-        said++
-        if (spoil.chance(garbage)) bytes[spoil.below(bytes.length)] = spoil.below(256)
-        line.say({ slot, bytes })
-      })]
-    })
     if (G.TheGameLogic!.getFrame() === leaves) line.say({ slot: leaver!, change: 'left' })
+    people = talk()
     const world = worldNow()
-    for (const person of people) person.frame(world)
     for (const [slot, [kind]] of slots.entries()) {
-      if (!kind!.startsWith('H') || (slot === leaver && G.TheGameLogic!.getFrame() > leaves!) || !mad.chance(Number(values.nonsense))) continue
+      if (!kind!.startsWith('H') || isGone(slot) || !mad.chance(Number(values.nonsense))) continue
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!
       const order = nonsense(player, mad, world)
       if (order.getType() === GameMessage_Type.MSG_SELF_DESTRUCT || order.getType() === GameMessage_Type.MSG_SELL) continue // Or soon nothing would be left.
@@ -393,7 +434,7 @@ function sit(seat: Seat): void {
   const sums = [...line.sums].map(([, sum]) => sum.toString(16))
   console.log(`${seat.name}: frame ${G.TheGameLogic!.getFrame()}, ${isMaker ? `${said} orders, ` : ''}${sums.length} checksums, the last ${sums.at(-1)}`)
   if (relayed) console.log(`  ${relayed}`)
-  for (const person of people ?? [] as Person[]) console.log(`  ${String(person).slice(0, 300)}`)
+  for (const person of people) console.log(`  ${String(person).slice(0, 300)}`)
 }
 
 if (values.seat) sit(JSON.parse(values.seat) as Seat)

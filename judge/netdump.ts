@@ -1,5 +1,5 @@
 /** The state of a game against others, as far as it has to be the same on every machine. */
-import { G, Object as GameObject, refTo, Snapshot, StealthUpdate, StructureToppleUpdate, TeamFactory, type Xfer } from '../src/engine/all.ts'
+import { G, Object as GameObject, ParticleUplinkCannonUpdate, refTo, Snapshot, StealthUpdate, StructureToppleUpdate, TeamFactory, type Xfer } from '../src/engine/all.ts'
 import { XferJudge } from './dump.ts'
 import { allScripts, type LocalScripts, localScripts } from './localscripts.ts'
 
@@ -21,7 +21,7 @@ class SharedScripts extends Snapshot {
   }
 }
 
-/** Random numbers of the client that modules keep for what is only seen. */
+/** Random numbers of the client that modules keep for what is only seen, and the numbers of its drawables, which are other ones on each machine. */
 function withoutLooks(object: GameObject, then: () => void): void {
   const kept: (() => void)[] = []
   for (const module of object.getBehaviorModules()) {
@@ -33,6 +33,10 @@ function withoutLooks(object: GameObject, then: () => void): void {
       const { m_nextBurstFrame } = module
       kept.push(() => { module.m_nextBurstFrame = m_nextBurstFrame })
       module.m_nextBurstFrame = 0
+    } else if (module instanceof ParticleUplinkCannonUpdate) {
+      const ids = module.m_laserBeamIDs.slice()
+      kept.push(() => module.m_laserBeamIDs.set(ids))
+      module.m_laserBeamIDs.forEach((id, i, all) => (all[i] = id ? 1 : 0))
     }
   }
   then()

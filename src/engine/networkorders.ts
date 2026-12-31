@@ -43,7 +43,7 @@ const ORDERS = new Map<GameMessage_Type, RegExp>()
 const add = (pattern: RegExp, ...types: GameMessage_Type[]): void => types.forEach(type => ORDERS.set(type, pattern))
 add(/^$/, T.MSG_DOZER_CANCEL_CONSTRUCT, T.MSG_SELL, T.MSG_EXECUTE_RAILED_TRANSPORT, T.MSG_DO_STOP, T.MSG_DO_SCATTER, T.MSG_INTERNET_HACK, T.MSG_DO_CHEER, T.MSG_TOGGLE_OVERCHARGE,
   T.MSG_REMOVE_BEACON, T.MSG_CREATE_FORMATION, T.MSG_SET_MINE_CLEARING_DETAIL)
-add(/^bo*$/, T.MSG_CREATE_SELECTED_GROUP, T.MSG_CREATE_SELECTED_GROUP_NO_SOUND)
+add(/^b[bo]*$/, T.MSG_CREATE_SELECTED_GROUP, T.MSG_CREATE_SELECTED_GROUP_NO_SOUND) // A mob that has a new member says a flag before each unit (SpawnBehavior). It counts as the number of no unit.
 add(/^o*$/, T.MSG_REMOVE_FROM_SELECTED_GROUP)
 add(/^b$/, T.MSG_DESTROY_SELECTED_GROUP, T.MSG_SELF_DESTRUCT)
 for (let i = 0; i < 10; i++) {

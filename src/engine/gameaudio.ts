@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: GameAudio.cpp and GameAudio.h. Left out: the music on a CD.
 
 import {
-  AudioAffect, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, Matrix3D, MiscAudio,
+  AudioAffect, AudioControl, AudioEventInfo, AudioEventRTS, AudioHandleSpecialValues, AudioRequest, AudioSettings, AudioType, Coord3D, type FieldParse, INI, INILoadType, Matrix3D, MiscAudio,
   MusicManager, OptionPreferences, type Ref, Relationship, RequestType, SoundManager, SoundType, SubsystemInterface, Vector3, isNetworkGame, ref, theTypeTable, RTS,
 } from './all.ts'
 import { G } from './globals.ts'
@@ -313,7 +313,8 @@ export abstract class AudioManager extends SubsystemInterface {
     audioEvent.generateFilename() // which file are we actually going to play?
     event.setPlayingAudioIndex(audioEvent.getPlayingAudioIndex())
     audioEvent.generatePlayInfo() // generate pitch shift and volume shift now as well
-    if (soundType !== AT_Music && G.TheNetwork?.isCatchingUp()) return AHSV_NoSound
+    // What goes on for ever, such as the hum of a building, is still to be heard when he is back.
+    if (soundType !== AT_Music && !(event.getAudioEventInfo()!.m_control & AudioControl.AC_LOOP) && G.TheNetwork?.isCatchingUp()) return AHSV_NoSound
 
     for (const it of this.m_adjustedVolumes) {
       if (it[0] === audioEvent.getEventName()) {
