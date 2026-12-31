@@ -1,8 +1,8 @@
 // This is ours and not translated: how a unit of a large battle finds its way over the ground of src/engine/largeground.ts. docs/large-battles.md has the whole.
 
-import { FAR, HERE, type LargeGround, STEP_DIAGONAL, STEP_STRAIGHT, TILE, largeMap } from './largeground.ts'
+import { FAR, HERE, type LargeGround, type LargeSheet, STEP_DIAGONAL, STEP_STRAIGHT, TILE, largeMap } from './largeground.ts'
 import {
-  type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindCell_CellFlags, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, type LargeOrder, ref, type Weapon,
+  type ClosestPointOnPathInfo, Coord3D, G, type LocomotorSet, type Object, ObjectID, PATHFIND_CELL_SIZE_F, Path, PathfindCell_CellFlags, PathfindCell_CellType, type Pathfinder, PathfindLayerEnum, PlayerType, REAL_TO_INT_FLOOR, intRef, type LargeOrder, ref, type Weapon,
 } from './all.ts'
 
 const fround = Math.fround
@@ -619,7 +619,9 @@ function cellAt(ground: LargeGround, layer: PathfindLayerEnum, pos: Coord3D, isC
   const x = REAL_TO_INT_FLOOR(fround(fround(pos.x + half) / PATHFIND_CELL_SIZE_F))
   const y = REAL_TO_INT_FLOOR(fround(fround(pos.y + half) / PATHFIND_CELL_SIZE_F))
   let sheet = ground.map.sheetOfLayer(layer)
+  // Beside the bridge and at its end the ground counts, as in Pathfinder::getCell.
   if (x < sheet.x || y < sheet.y || x >= sheet.x + sheet.width || y >= sheet.y + sheet.height) sheet = ground.map.sheets[0]!
+  else if (sheet.cells.m_type[(x - sheet.x) * sheet.height + y - sheet.y] === PathfindCell_CellType.CELL_IMPASSABLE) sheet = ground.map.sheets[0]!
   const inX = Math.min(Math.max(x - sheet.x, 0), sheet.width - 1)
   const inY = Math.min(Math.max(y - sheet.y, 0), sheet.height - 1)
   return sheet.firstCell + inX * sheet.height + inY
@@ -830,35 +832,85 @@ function aroundUnits(ground: LargeGround, obj: Object, isStart: boolean): void {
   traceCount = to + 1
 }
 
+/** The corners of a way on one sheet */
+interface Stretch { readonly sheet: LargeSheet; readonly x: number[]; readonly y: number[] }
+
 /** The trace as a path, pulled taut. It ends what noteUnits has begun. */
 function makePath(ground: LargeGround, obj: Object, from: Coord3D, isCenter: boolean, order: LargeOrder | null): Path {
   const { pathfinder } = ground.map
-  const path = Path.newInstance()
-  path.appendNode(from, obj.getLayer())
-  path.markOptimized()
-  const isInOpen = trace[0] === cellAt(ground, obj.getLayer(), from, isCenter)
+  const stretches: Stretch[] = []
   for (let first = 0; first < traceCount;) {
-    // One sheet after the other. Where a bridge begins and ends two cells of the trace lie at the same place, and the one of the bridge counts.
     const sheet = ground.map.sheetOf(trace[first]!)
     let last = first
     while (last + 1 < traceCount && ground.map.sheetOf(trace[last + 1]!) === sheet) ++last
     pullTaut(ground, first, last)
     if (order && order.width > 0) takeLane(ground, sheet.height, sheet.firstCell, Math.min(order.width, WIDEST), order.rank)
-    const isMap = sheet.layer === PathfindLayerEnum.LAYER_GROUND
-    const begin = first === 0 ? isInOpen ? 1 : 0 : isMap ? 1 : 0
-    const end = isMap && last + 1 < traceCount ? cornerX.length - 1 : cornerX.length
-    for (let i = begin; i < end; i++) {
-      pathfinder.adjustCoordToCell(cornerX[i]! + sheet.x, cornerY[i]! + sheet.y, isCenter, nodePos, sheet.layer)
-      path.appendNode(nodePos, sheet.layer)
-    }
+    stretches.push({ sheet, x: cornerX.slice(), y: cornerY.slice() })
     first = last + 1
   }
+  for (let i = 1; i < stretches.length; i++) crossOver(ground, stretches[i - 1]!, stretches[i]!)
+  const path = Path.newInstance()
+  path.m_groundVersion = ground.version
+  path.appendNode(from, obj.getLayer())
+  path.markOptimized()
+  const isInOpen = trace[0] === cellAt(ground, obj.getLayer(), from, isCenter)
+  stretches.forEach(({ sheet, x, y }, i) => {
+    // Where a bridge begins and ends two corners lie at the same place, and the one of the bridge counts.
+    const isMap = sheet.layer === PathfindLayerEnum.LAYER_GROUND
+    const begin = i === 0 ? isInOpen ? 1 : 0 : isMap ? 1 : 0
+    const end = isMap && i + 1 < stretches.length ? x.length - 1 : x.length
+    for (let at = begin; at < end; at++) {
+      pathfinder.adjustCoordToCell(x[at]! + sheet.x, y[at]! + sheet.y, isCenter, nodePos, sheet.layer)
+      path.appendNode(nodePos, sheet.layer)
+    }
+  })
   const goal = trace[traceCount - 1]!
   // It is there already.
   if (!path.getFirstNode()!.getNext()) path.appendNode(placeOfCell(ground, goal, isCenter, nodePos), ground.map.sheetOf(goal).layer)
   forgetUnits(ground)
   return path
 }
+/** The gate at the end of a bridge is one cell. The unit crosses where its way is shortest, over the whole width of the end. */
+function crossOver(ground: LargeGround, before: Stretch, after: Stretch): void {
+  const bridge = before.sheet.layer === PathfindLayerEnum.LAYER_GROUND ? after.sheet : before.sheet
+  const last = before.x.length - 1
+  if (last === 0 || after.x.length === 1) return
+  // All cells are given by their place on the map here.
+  const lineTo = ({ sheet, x, y }: Stretch, corner: number, cellX: number, cellY: number): number => {
+    const dx = cellX - sheet.x - x[corner]!
+    const dy = cellY - sheet.y - y[corner]!
+    const cost = lineCost(ground, sheet.height, sheet.firstCell + x[corner]! * sheet.height + y[corner]!, dx, dy, NEVER - 1)
+    if (cost === NEVER) return NEVER
+    return STEP_STRAIGHT * Math.sqrt(dx * dx + dy * dy) + cost - STEP_STRAIGHT * Math.max(Math.abs(dx), Math.abs(dy)) - (STEP_DIAGONAL - STEP_STRAIGHT) * Math.min(Math.abs(dx), Math.abs(dy))
+  }
+  const crossing = [[before.x[last]! + before.sheet.x, before.y[last]! + before.sheet.y]] as [number, number][]
+  let bestCost = NEVER
+  let best = crossing[0]!
+  const [map] = ground.map.sheets
+  for (let i = 0; i < crossing.length && i < MOST_CROSSING; i++) {
+    const [x, y] = crossing[i]!
+    const cost = lineTo(before, last - 1, x, y) + lineTo(after, 1, x, y)
+    if (cost < bestCost) {
+      bestCost = cost
+      best = crossing[i]!
+    }
+    for (let step = 0; step < 8; step++) {
+      const toX = x + STEP_X[step]!
+      const toY = y + STEP_Y[step]!
+      const onBridge = (toX - bridge.x) * bridge.height + toY - bridge.y
+      const onMap = (toX - map!.x) * map!.height + toY - map!.y
+      if (toX < bridge.x || toY < bridge.y || toX >= bridge.x + bridge.width || toY >= bridge.y + bridge.height) continue
+      if (bridge.cells.m_connectsToLayer[onBridge] !== PathfindLayerEnum.LAYER_GROUND || map!.cells.m_connectsToLayer[onMap] !== bridge.layer) continue
+      if (!ground.cells[bridge.firstCell + onBridge] || !ground.cells[onMap] || crossing.some(([x, y]) => x === toX && y === toY)) continue
+      crossing.push([toX, toY])
+    }
+  }
+  before.x[last] = best[0] - before.sheet.x
+  before.y[last] = best[1] - before.sheet.y
+  after.x[0] = best[0] - after.sheet.x
+  after.y[0] = best[1] - after.sheet.y
+}
+const MOST_CROSSING = 40
 /** Where a unit stands that has this cell */
 export function placeOfCell(ground: LargeGround, cell: number, isCenter: boolean, pos: Coord3D): Coord3D {
   const sheet = ground.map.sheetOf(cell)
@@ -1028,6 +1080,11 @@ export function largePointOnPath(path: Path, obj: Object, locomotorSet: Locomoto
   const ground = largeGroundOf(pathfinder, obj, locomotorSet)
   const isCenter = outCenter.value
   const cell = cellAt(ground, obj.getLayer(), pos, isCenter)
+  const now = G.TheGameLogic!.getFrame()
+  if (path.m_groundVersion !== ground.version && (now + obj.getID()) % LOOK_AGAIN === 0) {
+    path.m_groundVersion = ground.version
+    if (!isPathOpen(ground, path, isCenter)) renewPath(ground, path, obj, locomotorSet, pos, now)
+  }
   let node = path.m_path!
   let next = node.getNextOptimized()
   /** Is there a corner so near that the unit already heads for wayPoint behind it? */
@@ -1088,20 +1145,38 @@ export function largePointOnPath(path: Path, obj: Object, locomotorSet: Locomoto
     if (here === 0) break
   }
   if (best < 2) return
-  // The path is closed: something was built there, or the unit was pushed around a corner. A new one from here, or if that has just been tried by the ground alone.
-  const now = G.TheGameLogic!.getFrame()
-  if (now >= path.m_renewedIn + RENEW) {
-    path.m_renewedIn = now
-    const fresh = largeFindPath(pathfinder, obj, locomotorSet, pos, attackPos.set(path.getLastNode()!.getPosition()))
-    if (fresh) {
-      path.takeNodes(fresh)
-      return largePointOnPath(path, obj, locomotorSet, pos, out)
-    }
-  }
+  // Something was built there, or the unit was pushed around a corner. A new path from here, or if that has just been tried by the ground alone.
+  if (now >= path.m_renewedIn + RENEW && renewPath(ground, path, obj, locomotorSet, pos, now)) return largePointOnPath(path, obj, locomotorSet, pos, out)
   if (largeDirection(obj, pos, wayPoint)) out.posOnPath.set(wayPoint)
 }
 /** So many frames pass before a path is made anew once more. */
 const RENEW = 30
+/** When the ground has changed, all look over their paths within so many frames. */
+const LOOK_AGAIN = 15
+
+/** Is everything behind the next corner still open? */
+function isPathOpen(ground: LargeGround, path: Path, isCenter: boolean): boolean {
+  let node = path.m_path!.getNextOptimized()
+  for (let next = node?.getNextOptimized(); node && next; node = next, next = node.getNextOptimized()) {
+    const layer = Math.min(node.getLayer(), next.getLayer())
+    const from = cellAt(ground, layer, node.getPosition(), isCenter)
+    const to = cellAt(ground, layer, next.getPosition(), isCenter)
+    const { firstCell, height } = ground.map.sheetOf(from)
+    if (ground.map.sheetOf(to) !== ground.map.sheetOf(from)) return false
+    const x = ((from - firstCell) / height) | 0
+    const dx = (((to - firstCell) / height) | 0) - x
+    if (!ground.cells[from] || !isOpenBetween(ground, height, from, dx, (to - firstCell) % height - (from - firstCell - x * height))) return false
+  }
+  return true
+}
+/** The path goes on from here to where it ended, by another way. */
+function renewPath(ground: LargeGround, path: Path, obj: Object, locomotorSet: LocomotorSet, pos: Coord3D, now: number): boolean {
+  path.m_renewedIn = now
+  const fresh = largeFindPath(ground.map.pathfinder, obj, locomotorSet, pos, attackPos.set(path.getLastNode()!.getPosition()))
+  if (!fresh) return false
+  path.takeNodes(fresh)
+  return true
+}
 
 /** The way to a unit's goal from any place, by the ground alone: a place two cells further on that way. False if there is none. */
 export function largeDirection(obj: Object, pos: Coord3D, out: Coord3D): boolean {

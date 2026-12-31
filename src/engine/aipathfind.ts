@@ -209,6 +209,8 @@ export class Path extends Snapshot implements MemoryPoolObject {
   m_cpopRecentStart: PathNode | null = null
   /** In a large battle: the frame in which it was made anew last, since it was closed */
   m_renewedIn: number = 0
+  /** and the ground for which it was found to be open: LargeGround.version. Not saved, since it can be looked at again. */
+  m_groundVersion: number = 0
   static newInstance(): Path {
     const path = PathPool.allocateBlock()
     path.m_path = null
@@ -223,6 +225,7 @@ export class Path extends Snapshot implements MemoryPoolObject {
     path.m_cpopOut.layer = PathfindLayerEnum.LAYER_GROUND
     path.m_cpopRecentStart = null
     path.m_renewedIn = 0
+    path.m_groundVersion = 0
     return path
   }
   getFirstNode(): PathNode | null { return this.m_path }
@@ -777,6 +780,7 @@ export class Path extends Snapshot implements MemoryPoolObject {
     this.m_path = other.m_path
     this.m_pathTail = other.m_pathTail
     this.m_cpopRecentStart = null
+    this.m_groundVersion = other.m_groundVersion
     other.m_path = null
     other.m_pathTail = null
     other.destroy()
