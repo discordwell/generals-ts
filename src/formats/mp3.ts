@@ -31,7 +31,8 @@ export function mp3Milliseconds(read: (offset: number, count: number) => Uint8Ar
       const samples = view.getUint32(info + 8) * (version === 3 ? 1152 : 576)
       return Math.floor((samples * 1000) / (frequency >> (version === 3 ? 0 : version === 2 ? 1 : 2)))
     }
-    return Math.floor(((size - start - i) * 8) / kilobits)
+    const end = String.fromCharCode(...read(size - 128, 3)) === 'TAG' ? size - 128 : size
+    return Math.floor(((end - start - i) * 8) / kilobits)
   }
   return 0
 }

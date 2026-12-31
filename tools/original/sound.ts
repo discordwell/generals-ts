@@ -149,6 +149,15 @@ write(MONEY, exchange(read(reference, MONEY), 'void Money::triggerAudioEvent', `
 }
 `))
 
+// The sound of a promotion: GeneralsX has none for what the player does not see, for the dead and for a unit that is made with a rank.
+const OBJECT = 'GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp'
+const promotion = modern(cut(read(original, 'GameEngine/Source/GameLogic/Object/Object.cpp'), 'void Object::onVeterancyLevelChanged'))
+write(OBJECT, exchange(read(reference, OBJECT), 'void Object::onVeterancyLevelChanged', put(promotion, 'pos.add(&m_healthBoxOffset)', 'pos.add(m_healthBoxOffset)')))
+for (const [path, call] of [['Create/VeterancyGainCreate.cpp', 'md->m_startingLevel'], ['ObjectCreationList.cpp', 'setVeterancyLevel(v']] as const) {
+  const file = `GeneralsMD/Code/GameEngine/Source/GameLogic/Object/${path}`
+  write(file, put(read(reference, file), new RegExp(`(${call.replace('(', '\\(')}), (?:false|FALSE)`), '$1'))
+}
+
 const DRIVERS = 'Core/GeneralsX/Drivers/Audio/Source/AudioDriverFactory.cpp'
 let drivers = put(read(reference, DRIVERS), 'namespace GeneralsX', 'AudioManager *createJudgeAudioManager();\nnamespace GeneralsX')
 drivers = put(drivers, '::AudioManager *createAudioManager(Bool dummy, const char *preferredDriver)\n{', `::AudioManager *createAudioManager(Bool dummy, const char *preferredDriver)

@@ -4,7 +4,7 @@
  * A float is written with its bits, a file image with its length.
  *
  * GENERALS_SOUND         the file to write
- * GENERALS_SOUND_CAMERA  lines of frame, x and y: from this frame on the camera looks at this place
+ * GENERALS_SOUND_CAMERA  lines of frame, x and y: from this frame on the camera looks at this place. A word behind the frame is an order to the manager (judge/sound.ts lists them)
  */
 // GeneralsX has classes of the same names.
 #define PlayingAudio JudgePlayingAudio
@@ -187,16 +187,16 @@ HPROVIDER __stdcall AIL_set_sample_processor(HSAMPLE s, SAMPLESTAGE stage, HPROV
 void __stdcall AIL_set_filter_sample_preference(HSAMPLE s, const char *name, const void *val) { say("AIL_set_filter_sample_preference %u %s %08x", N(s), name, B(*(const F32*)val)); }
 AIL_sample_callback __stdcall AIL_register_EOS_callback(HSAMPLE s, AIL_sample_callback c) { say("AIL_register_EOS_callback %u %s", N(s), c ? "callback" : "null"); if (Voice *v = V(s)) v->callback = (void*)c; return nullptr; }
 
-HSTREAM __stdcall AIL_open_stream(HDIGDRIVER d, const char *name, S32 mem)
+static std::string single(const char *name) { std::string s = name; size_t k = s.find("\\\\"); if (k != std::string::npos) s.erase(k, 1); return s; }
+static HSTREAM openStream(const char *name)
 {
-	std::string s = name; size_t k = s.find("\\\\"); if (k != std::string::npos) s.erase(k, 1);
-	say("AIL_open_stream %u %s %d", N(d), s.c_str(), (int)mem);
 	void *f; if (!openFile || !openFile(name, &f)) return nullptr;
 	S32 size = seekFile(f, 0, 2); seekFile(f, 0, 0);
 	unsigned char *all = (unsigned char *)malloc(size); readFile(f, all, size);
 	Sound w; double ms = parseWav(all, size, &w) ? floor(w.samples * 1000 / w.rate) : mp3Length(all, size); free(all);
 	void *h = addVoice(2); V(h)->ms = ms; V(h)->file = f; return (HSTREAM)h;
 }
+HSTREAM __stdcall AIL_open_stream(HDIGDRIVER d, const char *name, S32 mem) { say("AIL_open_stream %u %s %d", N(d), single(name).c_str(), (int)mem); return openStream(name); }
 void __stdcall AIL_close_stream(HSTREAM s) { say("AIL_close_stream %u", N(s)); if (Voice *v = V(s)) { closeFile(v->file); voices.erase(N(s)); } }
 void __stdcall AIL_start_stream(HSTREAM s) { say("AIL_start_stream %u", N(s)); if (Voice *v = V(s)) { v->place = 0; v->since = soundTime; v->status = 1; } }
 void __stdcall AIL_pause_stream(HSTREAM s, S32 on) { say("AIL_pause_stream %u %d", N(s), (int)on); if (Voice *v = V(s)) if (v->status == (on ? 1 : 2)) { v->place = positionOf(v); v->since = soundTime; v->status = on ? 2 : 1; } }
@@ -207,9 +207,14 @@ S32 __stdcall AIL_stream_loop_count(HSTREAM s) { say("AIL_stream_loop_count %u",
 void __stdcall AIL_stream_ms_position(HSTREAM s, S32 *total, S32 *) { say("AIL_stream_ms_position %u & null", N(s)); Voice *v = V(s); *total = v ? (S32)v->ms : 0; }
 AIL_stream_callback __stdcall AIL_register_stream_callback(HSTREAM s, AIL_stream_callback c) { say("AIL_register_stream_callback %u %s", N(s), c ? "callback" : "null"); if (Voice *v = V(s)) v->callback = (void*)c; return nullptr; }
 
-HAUDIO __stdcall AIL_quick_load_and_play(const char *name, U32 loops, S32 wait) { say("AIL_quick_load_and_play %s %u %d", name, (unsigned)loops, (int)wait); return nullptr; }
+HAUDIO __stdcall AIL_quick_load_and_play(const char *name, U32 loops, S32 wait)
+{
+	say("AIL_quick_load_and_play %s %u %d", single(name).c_str(), (unsigned)loops, (int)wait);
+	void *h = openStream(name); if (Voice *v = V(h)) { v->loops = loops; v->since = soundTime; v->status = 1; }
+	return (HAUDIO)h;
+}
 void __stdcall AIL_quick_set_volume(HAUDIO a, F32 v, F32 e) { say("AIL_quick_set_volume %u %08x %08x", N(a), B(v), B(e)); }
-void __stdcall AIL_quick_unload(HAUDIO a) { say("AIL_quick_unload %u", N(a)); }
+void __stdcall AIL_quick_unload(HAUDIO a) { say("AIL_quick_unload %u", N(a)); if (Voice *v = V(a)) { closeFile(v->file); voices.erase(N(a)); } }
 
 H3DSAMPLE __stdcall AIL_allocate_3D_sample_handle(HPROVIDER p) { say("AIL_allocate_3D_sample_handle %u", N(p)); return (H3DSAMPLE)addVoice(1); }
 void __stdcall AIL_release_3D_sample_handle(H3DSAMPLE s) { say("AIL_release_3D_sample_handle %u", N(s)); }
@@ -228,13 +233,56 @@ static JudgeMilesAudioManager *manager = nullptr;
 AudioManager *createJudgeAudioManager() { return manager = NEW JudgeMilesAudioManager; }
 Bool JudgeHas3DSensitiveStreams() { return manager && manager->has3DSensitiveStreamsPlaying(); }
 
+/** An order of the camera file. */
+static void obey(char *line)
+{
+	static std::vector<AudioHandle> handles;
+	std::array<const char *, 4> w = { "", "", "", "" };
+	size_t n = 0;
+	for (char *word = strtok(line, " \n"); word && n < w.size(); word = strtok(nullptr, " \n")) w[n++] = word;
+	const std::string order = w[0]; const AsciiString name = w[1];
+	auto handle = [&] { size_t back = atoi(w[1]); return back < handles.size() ? handles[handles.size() - 1 - back] : (AudioHandle)0; };
+	auto add = [&](AudioEventRTS &event) { handles.push_back(TheAudio->addAudioEvent(&event)); say("handle %u", (unsigned)handles.back()); };
+	const AudioAffect which = (AudioAffect)atoi(w[1]);
+	if (order == "play") { AudioEventRTS event(name); add(event); }
+	else if (order == "insist") { AudioEventRTS event(name); event.setUninterruptible(TRUE); add(event); }
+	else if (order == "at") { Coord3D at; at.set((Real)atoi(w[2]), (Real)atoi(w[3]), 0); AudioEventRTS event(name, &at); add(event); }
+	else if (order == "force") { AudioEventRTS event(name); TheAudio->friend_forcePlayAudioEventRTS(&event); }
+	else if (order == "remove") TheAudio->removeAudioEvent(handle());
+	else if (order == "kill") TheAudio->killAudioEventImmediately(handle());
+	else if (order == "drop") TheAudio->removeAudioEvent(name);
+	else if (order == "music") TheAudio->removeAudioEvent((AudioHandle)atoi(w[1]));
+	else if (order == "next") TheAudio->nextMusicTrack();
+	else if (order == "previous") TheAudio->prevMusicTrack();
+	else if (order == "override") TheAudio->setAudioEventVolumeOverride(name, atoi(w[2]) / 4.0f);
+	else if (order == "muted") TheAudio->removeDisabledEvents();
+	else if (order == "volume") TheAudio->setVolume(atoi(w[2]) / 4.0f, which);
+	else if (order == "stop") TheAudio->stopAudio(which);
+	else if (order == "pause") TheAudio->pauseAudio(which);
+	else if (order == "resume") TheAudio->resumeAudio(which);
+	else if (order == "reset") TheAudio->reset();
+	else if (order == "ask")
+	{
+		AudioEventRTS event(name);
+		Real length = TheAudio->getAudioLengthMS(&event);
+		std::string playing; for (AudioHandle h : handles) if (TheAudio->isCurrentlyPlaying(h)) playing += " " + std::to_string((unsigned)h);
+		AsciiString track = manager->getMusicTrackName();
+		say("ask %08x %d %s %d%s", B(length), TheAudio->isMusicPlaying() ? 1 : 0, track.str(), TheAudio->hasMusicTrackCompleted(track, 1) ? 1 : 0, playing.c_str());
+	}
+}
+
 void JudgeSoundFrame()
 {
-	static std::vector<std::array<int, 3>> camera; static size_t next = 0; static int frames = 0;
-	if (!frames) if (FILE *f = fopen(getenv("GENERALS_SOUND_CAMERA"), "r")) { std::array<int, 3> a; while (fscanf(f, "%d %d %d", &a[0], &a[1], &a[2]) == 3) camera.push_back(a); fclose(f); }
-	while (next < camera.size() && camera[next][0] <= (int)TheGameLogic->getFrame())
+	static FILE *camera = nullptr; static char line[256]; static bool waiting = false; static int frames = 0;
+	if (!frames) camera = fopen(getenv("GENERALS_SOUND_CAMERA"), "r");
+	while (camera && (waiting || fgets(line, sizeof line, camera)))
 	{
-		Coord3D at; at.set((Real)camera[next][1], (Real)camera[next][2], 0); ++next;
+		int frame, x, y, read = 0;
+		if (sscanf(line, "%d %n", &frame, &read) != 1) continue;
+		waiting = frame > (int)TheGameLogic->getFrame();
+		if (waiting) break;
+		if (sscanf(line + read, "%d %d", &x, &y) != 2) { obey(line + read); continue; }
+		Coord3D at; at.set((Real)x, (Real)y, 0);
 		TheTacticalView->setPosition(at);
 		JudgeCameraPosition.set(at.x, at.y - 200, 300);
 	}
