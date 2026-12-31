@@ -390,6 +390,29 @@ index 23aa566e2..a2869bb16 100644
  	m_xOffset += m_xSlidePerSecond * frame_time;
  	m_yOffset += m_ySlidePerSecond * frame_time;
  
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DTreeBuffer.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DTreeBuffer.cpp
+index 4863bb058..816b190a0 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DTreeBuffer.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DTreeBuffer.cpp
+@@ -458,6 +458,9 @@ void W3DTreeBuffer::updateSway(const BreezeInfo& info)
+ 
+ 	Real delta = info.m_randomness * 0.5f;
+ 
++	for (i=0; i<m_numTrees; i++) {
++		m_trees[i].swayType = 1+GameClientRandomValue(0, MAX_SWAY_TYPES-1);
++	}
+ 	for (i=0; i<MAX_SWAY_TYPES; i++) {
+ 		m_curSwayStep[i] = static_cast<float>(NUM_SWAY_ENTRIES) / (Real)info.m_breezePeriod;
+ 		m_curSwayStep[i]	*= GameClientRandomValueReal(1.0f-delta, 1.0f+delta);
+@@ -1595,7 +1598,7 @@ void W3DTreeBuffer::addTree(DrawableID id, Coord3D location, Real scale, Real an
+ 	m_trees[m_numTrees].firstIndex = 0;
+ 	m_trees[m_numTrees].bufferNdx = -1;
+ 
+-	m_trees[m_numTrees].swayType = GameClientRandomValue(1, MAX_SWAY_TYPES);
++	m_trees[m_numTrees].swayType = GameClientRandomValue(0, MAX_SWAY_TYPES-1);	// generals-ts: as in Electronic Arts' file, and in updateSway
+ 	m_trees[m_numTrees].pushAside = 0;
+ 	m_trees[m_numTrees].lastFrameUpdated = 0;
+ 	m_trees[m_numTrees].pushAsideSource = INVALID_ID;
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
 index 34fcee972..6820fef54 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DView.cpp
@@ -849,19 +872,19 @@ index 000000000..faa3f927d
 +}
 diff --git a/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
 new file mode 100644
-index 000000000..a28ad08b4
+index 000000000..b5612a4de
 --- /dev/null
 +++ b/Core/GeneralsX/Platform/SDL3/Source/PicturesObjects.inl
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,263 @@
 +// Part of the judge of generals-ts: orders for Pictures.inl that place objects, to see every one of the game in each of its states. GPL v3, like the engine it is built into.
 +//   templates                                  writes templates.txt: every template with its draw modules, their states, and which flags lead to which states by day, at night, and with snow
 +//   bare                                       takes the control bar and the marks over the objects away, and gives the whole picture to the view
 +//   ahead N                                    from now on nothing is drawn while the next order is due in more than N frames, not 30
-+//   quiet                                      from now on the client's random numbers begin anew with each picture, by the frame of the game, and there are no particles: so what each object
-+//                                              shows hangs on nothing but itself
++//   quiet                                      from now on the client's random numbers begin anew with each picture, by the frame of the game, and there are no particles and no shadows of
++//                                              clouds: so what each object shows hangs on nothing but itself, and the ground stays as it is
 +//   sky TIME WEATHER                           the time of day, 1 to 4 as in TimeOfDay, and 1 for snow
 +//   thing X Y ANGLE COLOUR NAME WORDS...       an object of the player at this computer on the ground; COLOUR is one of the players' colours by its number, -1 for none. It stands still and keeps the flags of its
-+//                                              model. Words: +FLAG a flag of the model, percent=N so far built, damage=N its BodyDamageType, up=N above the ground, free lives as in the game
++//                                              model. Words: +FLAG a flag of the model, percent=N so far built, damage=N its BodyDamageType, up=N above the ground, and a hair above it without that, or what lies flat in it would be seen by chance, free lives as in the game
 +//   clear                                      takes everything away that these orders made
 +#include "Common/ModuleFactory.h"
 +#include "Common/MultiplayerSettings.h"
@@ -870,8 +893,10 @@ index 000000000..a28ad08b4
 +#include "GameClient/ParticleSys.h"
 +#include "GameClient/TerrainVisual.h"
 +#include "GameLogic/Module/BodyModule.h"
++#include "GameLogic/ScriptEngine.h"
 +#include "W3DDevice/GameClient/BaseHeightMap.h"
 +#include "W3DDevice/GameClient/Module/W3DModelDraw.h"
++#include "W3DDevice/GameClient/Module/W3DTreeDraw.h"
 +#include "W3DDevice/GameClient/W3DAssetManager.h"
 +#include "W3DDevice/GameClient/W3DDisplay.h"
 +#include <set>
@@ -939,6 +964,12 @@ index 000000000..a28ad08b4
 +		{
 +			const W3DModelDrawModuleData *data = modules.getNthData( i )->getAsW3DModelDrawModuleData();
 +			drawn.push_back( data );
++			if( const W3DTreeDrawModuleData *tree = dynamic_cast<const W3DTreeDrawModuleData *>( modules.getNthData( i ) ) )
++			{
++				if( models.insert( tree->m_modelName.str() ).second )
++					writeModel( out, tree->m_modelName.str() );
++				fprintf( out, "I %d -1 %s - -\n", static_cast<int>( i ), tree->m_modelName.str() );
++			}
 +			if( data == nullptr )
 +				continue;
 +			for( size_t j = 0; j < data->m_conditionStates.size(); ++j )
@@ -989,7 +1020,7 @@ index 000000000..a28ad08b4
 +void placeThing( std::istringstream &in )
 +{
 +	Coord3D place;
-+	Real angle = 0, percent = -1, up = 0;
++	Real angle = 0, percent = -1, up = 0.3f;
 +	int colour = -1, damage = -1;
 +	bool isFree = false;
 +	std::string name, word;
@@ -1065,6 +1096,7 @@ index 000000000..a28ad08b4
 +	TheTerrainRenderObject->removeAllTrees();
 +	TheTerrainRenderObject->removeAllProps();
 +	TheTerrainRenderObject->clearAllScorches();
++	++const_cast<BreezeInfo &>( TheScriptEngine->getBreezeInfo() ).m_breezeVersion;	// the trees choose anew how they sway
 +}
 +
 +bool carryOutForObjects( const std::string &what, const std::string &rest )
@@ -1077,7 +1109,11 @@ index 000000000..a28ad08b4
 +		TheGameLogic->setDrawIconUI( FALSE );
 +	}
 +	else if( what == "ahead" ) in >> s_ahead;
-+	else if( what == "quiet" ) s_quiet = true;
++	else if( what == "quiet" )
++	{
++		s_quiet = true;
++		TheWritableGlobalData->m_useCloudMap = FALSE;
++	}
 +	else if( what == "sky" ) setSky( in );
 +	else if( what == "thing" ) placeThing( in );
 +	else if( what == "clear" ) clearThings();
@@ -1090,9 +1126,11 @@ index 000000000..a28ad08b4
 +	for( size_t i = 0; i < s_held.size(); ++i )
 +		if( Drawable *draw = TheGameClient->findDrawableByID( s_held[ i ].draw ) )
 +		{
++			if( draw->getModelConditionFlags() == s_held[ i ].flags )
++				continue;
 +			if( s_quiet )
 +				InitRandom( static_cast<UnsignedInt>( i ) );
-+			draw->replaceModelConditionFlags( s_held[ i ].flags );
++			draw->replaceModelConditionFlags( s_held[ i ].flags, TRUE );	// at once, not when it is drawn: then the order would count
 +		}
 +	if( !s_quiet || !TheGameLogic->isInGame() )
 +		return;
@@ -1651,3 +1689,17 @@ index dbc686cc8..ddef33045 100644
  
  	//TheShell->registerWithAnimateManager(buttonCampaign, WIN_ANIMATION_SLIDE_LEFT, TRUE, 800);
  	//TheShell->registerWithAnimateManager(buttonSkirmish, WIN_ANIMATION_SLIDE_LEFT, TRUE, 600);
+diff --git a/GeneralsMD/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp b/GeneralsMD/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp
+index 2b0d45f88..8b587d38c 100644
+--- a/GeneralsMD/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp
++++ b/GeneralsMD/Code/GameEngineDevice/Source/W3DDevice/GameClient/Shadow/W3DProjectedShadow.cpp
+@@ -1052,7 +1052,8 @@ void W3DProjectedShadowManager::queueDecal(W3DProjectedShadow *shadow, Bool sunC
+ 		Real effectiveSunZ = 1.0f;
+ 		Real heightAboveGround = 0.0f;
+ 		Drawable *owner = (robj && robj->Get_User_Data()) ? ((DrawableInfo *)robj->Get_User_Data())->m_drawable : nullptr;
+-		const Bool isAirborne = owner && (owner->isKindOf(KINDOF_AIRCRAFT) || owner->isKindOf(KINDOF_PROJECTILE) || owner->isKindOf(KINDOF_PARACHUTE));
++		// generals-ts: Electronic Arts' shadow of what flies lies straight below it.
++		const Bool isAirborne = FALSE && owner && (owner->isKindOf(KINDOF_AIRCRAFT) || owner->isKindOf(KINDOF_PROJECTILE) || owner->isKindOf(KINDOF_PARACHUTE));
+ 
+ 		if (layerHeight == 0.0f && TheW3DShadowManager != nullptr && TheTerrainLogic != nullptr)
+ 		{

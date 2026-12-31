@@ -1,12 +1,12 @@
 // Every object of the game in each of its states, ours against the reference's picture, by numbers.
 //
-//   node judge/objects.ts plan TEMPLATES OUT --map NAME --place X,Y,SIZE [--sky 0] [--only TEXT] [--all]    writes a folder below OUT for each run of the game: its orders and a list of what stands where
+//   node judge/objects.ts plan TEMPLATES OUT --map NAME --place X,Y,SIZE [--sky 0] [--only TEXT] [--without TEXT] [--all]    writes a folder below OUT for each run of the game: its orders and a list of what stands where
 //   node judge/objects.ts compare REFERENCE OURS [--worst 40]  writes a line for each cell into OURS/scores.txt, the worst first, and their pictures into OURS/cells
 //   node judge/objects.ts sum FILE...                                           how many cells lie below which difference, from several scores.txt
 //
 // TEMPLATES is what the order "templates" of the reference wrote. The orders place the objects in a grid on a flat place of a map that is empty for SIZE around X,Y, the same in both programs
 // (judge/pictures-objects.ts), and take a picture soon after that and one later, when what opens has opened. --sky is 0 by day, 1 at night, 2 with snow, 3 for both. States that show the same models with the same movements are taken once, also from different templates;
-// --all takes each. After that the reference carries the orders out, then judge/pictures.ts does, then compare.
+// --all takes each. --only and --without choose templates by a pattern. After that the reference carries the orders out, then judge/pictures.ts does, then compare.
 //
 // The difference of a point is the smallest one to the nine points around it in the other picture, so that edges which stand half a point apart count nothing. Only points count in which one of the two pictures differs from
 // the empty place: "mean" is their mean difference, 0 to 255, "bad" the share of them that differ by more than 24, "covers" their number, for the reference and for ours.
@@ -26,7 +26,7 @@ const SIZES = [30, 50, 80, 130, 200, 310, 600]
 const PICTURES_A_RUN = 24
 
 interface State { flags: string[], look: string, extent: number }
-interface Template { name: string, isDrawn: boolean, look: string, states: State[][] }
+interface Template { name: string, isDrawn: boolean, isFlying: boolean, look: string, states: State[][] }
 
 function readTemplates(file: string): Template[] {
   const templates: Template[] = []
@@ -40,13 +40,13 @@ function readTemplates(file: string): Template[] {
       const [x0, y0, , x1, y1, z1] = words.slice(1).map(Number)
       models.set(words[0]!, Math.max(2.2 * Math.max(-x0!, -y0!, x1!, y1!), 1.2 * z1!))
     } else if (what === 'T') {
-      const [name, factor, shadow, , major, minor, height, , modules] = words
+      const [name, factor, shadow, , major, minor, height, kinds, modules] = words
       scale = Number(factor)
       infos = new Map()
       // What draws without a model of its own list of states: trees, ropes, lasers.
       const isDrawn = modules!.split(',').some(module => module !== '-' && /Tree|Rope|Laser|Stream|Tracer|Debris/.test(module))
       size = isDrawn ? Math.max(25, 3.2 * Number(major), 3.2 * Number(minor), 1.7 * Number(height)) : 25
-      templates.push({ name: name!, isDrawn, look: [isDrawn ? name : '', factor, shadow, modules].join(' '), states: [[], [], [], []] })
+      templates.push({ name: name!, isDrawn, isFlying: /(^|,)PROJECTILE(,|$)/.test(kinds!), look: [isDrawn ? name : '', factor, shadow, modules].join(' '), states: [[], [], [], []] })
     } else if (what === 'I') {
       const [module, state, ...look] = words
       infos.set(`${module} ${state}`, look.join(' '))
@@ -72,19 +72,19 @@ function wordsOf(flags: string[]): string {
 
 interface Place { map: string, x: number, y: number, size: number }
 
-function plan(templates: Template[], out: string, place: Place, sky: number, only: string, isAll: boolean): void {
+function plan(templates: Template[], out: string, place: Place, sky: number, only: string, without: string, isAll: boolean): void {
   const seen = new Set<string>()
   // At night and with snow: once each template as it is, and beyond that only what is not to be seen by day.
   if (sky !== 0 && !isAll) for (const { look, states } of templates) for (const state of states[0]!) seen.add(`${look} ${state.look}`)
   const bySize = new Map<number, string[]>()
-  for (const { name, look, states } of templates) {
-    if (only !== '' && !new RegExp(only).test(name)) continue
+  for (const { name, isFlying, look, states } of templates) {
+    if ((only !== '' && !new RegExp(only).test(name)) || (without !== '' && new RegExp(without).test(name))) continue
     states[sky]!.forEach((state, at) => {
       const key = `${look} ${state.look}`
       if (seen.has(key) && !isAll && (sky === 0 || at > 0)) return
       seen.add(key)
       const size = SIZES.find(size => size >= state.extent) ?? SIZES.at(-1)!
-      bySize.set(size, [...(bySize.get(size) ?? []), `${name} ${wordsOf(state.flags)}`.trim()])
+      bySize.set(size, [...(bySize.get(size) ?? []), `${name} ${isFlying ? 'up=15 ' : ''}${wordsOf(state.flags)}`.trim()])
     })
   }
   for (const [size, things] of bySize) {
@@ -229,11 +229,11 @@ function sum(files: string[]): void {
   for (const limit of [0.5, 1, 2, 4, 8, 16, 32]) console.log(`below ${String(limit).padEnd(4)} ${values.filter(value => value < limit).length} (${((100 * values.filter(value => value < limit).length) / values.length).toFixed(1)} of 100)`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { sky: { type: 'string', default: '0' }, only: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, map: { type: 'string', default: '' }, place: { type: 'string', default: '' }, worst: { type: 'string', default: '40' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { sky: { type: 'string', default: '0' }, only: { type: 'string', default: '' }, without: { type: 'string', default: '' }, all: { type: 'boolean', default: false }, map: { type: 'string', default: '' }, place: { type: 'string', default: '' }, worst: { type: 'string', default: '40' } } })
 const [what, ...paths] = positionals
 if (what === 'plan' && paths.length === 2 && values.map !== '') {
   const [x, y, size] = values.place.split(',').map(Number)
-  plan(readTemplates(paths[0]!), paths[1]!, { map: values.map, x: x!, y: y!, size: size! }, Number(values.sky), values.only, values.all)
+  plan(readTemplates(paths[0]!), paths[1]!, { map: values.map, x: x!, y: y!, size: size! }, Number(values.sky), values.only, values.without, values.all)
 } else if (what === 'compare' && paths.length === 2) compare(paths[0]!, paths[1]!, Number(values.worst))
 else if (what === 'sum' && paths.length > 0) sum(paths.flatMap(path => (path.endsWith('.txt') ? [path] : readdirSync(path).map(name => join(path, name, 'scores.txt')).filter(existsSync))))
 else throw new Error('see the head of this file')

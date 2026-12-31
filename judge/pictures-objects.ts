@@ -26,7 +26,7 @@ export function prepareObjectOrders(): void {
     const flags = new Engine.ModelConditionFlags()
     flags.set(ModelConditionFlagType.MODELCONDITION_NIGHT, data.m_timeOfDay === Engine.TimeOfDay.TIME_OF_DAY_NIGHT ? 1 : 0)
     flags.set(ModelConditionFlagType.MODELCONDITION_SNOW, data.m_weather === Engine.Weather.WEATHER_SNOWY ? 1 : 0)
-    let [percent, damage, up, isFree] = [-1, -1, 0, false]
+    let [percent, damage, up, isFree] = [-1, -1, 0.3, false]
     for (const word of words) {
       const [what, value] = word.split('=')
       if (word.startsWith('+')) flags.setBitByName(word.slice(1))
@@ -41,7 +41,7 @@ export function prepareObjectOrders(): void {
     const place = new Engine.Coord3D()
     place.x = Math.fround(Number(x))
     place.y = Math.fround(Number(y))
-    place.z = Math.fround(G.TheTerrainLogic!.getGroundHeight(place.x, place.y) + up)
+    place.z = Math.fround(G.TheTerrainLogic!.getGroundHeight(place.x, place.y) + Math.fround(up))
     const angle = Engine.normalizeAngle(Math.fround(Math.fround(Math.fround(Number(degrees)) * Engine.PI) / 180))
     if (firstThing === 0) firstThing = G.TheGameLogic!.getObjectIDCounter()
     if (isQuiet) Engine.InitRandom(Math.trunc(place.x + place.y * 1000) >>> 0)
@@ -80,12 +80,16 @@ export function prepareObjectOrders(): void {
     G.TheTerrainRenderObject!.removeAllTrees()
     G.TheTerrainRenderObject!.removeAllProps()
     G.TheTerrainRenderObject!.clearAllScorches()
+    ++G.TheScriptEngine!.getBreezeInfo().m_breezeVersion // the trees choose anew how they sway
   }
 
   const orders: ObjectOrders = {
     ahead: 30,
     carryOut(what, rest) {
-      if (what === 'quiet') isQuiet = true
+      if (what === 'quiet') {
+        isQuiet = true
+        G.TheWritableGlobalData!.m_useCloudMap = false
+      }
       else if (what === 'bare') {
         Engine.HideControlBar(true)
         G.TheGameLogic!.setDrawIconUI(false)
@@ -104,9 +108,9 @@ export function prepareObjectOrders(): void {
     beginFrame() {
       for (const [at, { draw, flags }] of held.entries()) {
         const drawable = G.TheGameClient!.findDrawableByID(draw)
-        if (!drawable) continue
+        if (!drawable || drawable.getModelConditionFlags().equals(flags)) continue
         if (isQuiet) Engine.InitRandom(at)
-        drawable.replaceModelConditionFlags(flags)
+        drawable.replaceModelConditionFlags(flags, true) // at once, not when it is drawn: then the order would count
       }
       if (!isQuiet || !G.TheGameLogic!.isInGame()) return
       Engine.InitRandom(G.TheGameLogic!.getFrame())
