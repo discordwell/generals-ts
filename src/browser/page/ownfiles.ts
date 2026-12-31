@@ -189,8 +189,7 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
     placed.push({ path, source })
   }
   const counts = { Save: 0, Replays: 0, Maps: 0, Record: 0 }
-  const records: { name: RecordName; isGenerals: boolean; path: string; source: Blob }[] = []
-  let isUnsure = false
+  const records = new Map<string, { name: RecordName; isGenerals: boolean; isSure: boolean; path: string; source: Blob }>()
   const folderOf = ({ path }: { path: string }): string => path.slice(0, path.lastIndexOf('/') + 1)
   for (const folder of new Set(files.map(folderOf))) {
     const inside = files.filter(file => folderOf(file) === folder)
@@ -204,9 +203,10 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
       const ending = endingOf(name)
       const record = recordName(name)
       if (record) {
-        if (await isRecordFile(source)) records.push({ name: record, isGenerals, path: `${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\${record}`, source })
-        else refused.push(`${name} is damaged`)
-        isUnsure ||= !isGenerals && !folder.includes(`${ZERO_HOUR}/`)
+        const isSure = isGenerals || folder.includes(`${ZERO_HOUR}/`)
+        const path = `${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\${record}`
+        if (!(await isRecordFile(source))) refused.push(`${name} is damaged`)
+        else if (isSure || !records.has(path)) records.set(path, { name: record, isGenerals, isSure, path, source }) // A copy that lies elsewhere does not take the place of the game's own.
       } else if (ending === '.sav' || ending === '.rep') {
         const about = await describe(source, ending)
         if (about === null) {
@@ -233,7 +233,7 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
   }
   const takenRecords: string[] = []
   for (const isGenerals of [false, true]) {
-    const chosen = records.filter(record => record.isGenerals === isGenerals)
+    const chosen = [...records.values()].filter(record => record.isGenerals === isGenerals)
     if (chosen.length === 0) continue
     const listOf = (records: typeof chosen): string => [...new Set(records.map(({ name }) => RECORD[name]))].join(', ')
     const others: typeof chosen = []
@@ -252,7 +252,7 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
   const taken = [inWords(counts), ...takenRecords].filter(Boolean).join('; ')
   const more = refused.length - NAMED
   const not = [...refused.slice(0, NAMED), ...(more > 0 ? [`and ${more} more`] : [])].join('; ')
-  return { isTaken: taken !== '', words: [taken && `Taken in: ${taken}.`, not && `Not taken: ${not}.`, isUnsure && `If the medals and options belong to Generals, choose their folder: ${GENERALS}.`].filter(Boolean).join(' ') }
+  return { isTaken: taken !== '', words: [taken && `Taken in: ${taken}.`, not && `Not taken: ${not}.`, [...records.values()].some(({ isSure }) => !isSure) && `If the medals and options belong to Generals, choose their folder: ${GENERALS}.`].filter(Boolean).join(' ') }
 }
 /** So many files that cannot be taken are named. */
 const NAMED = 3

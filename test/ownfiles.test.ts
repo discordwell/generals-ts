@@ -28,4 +28,7 @@ test('medals and options go to the disk and come back, for each game, and take t
   assert.match(words, /Not taken: medals and wins of Zero Hour/)
   assert.deepEqual(await contents(), { ...all, [`${ZERO_HOUR}\\SkirmishStats.ini`]: 'Wins = 6\n' })
   assert.match((await takeIn([file('Options.ini', '\0\0')], never)).words, /damaged/)
+
+  await takeIn([file(`${ZERO_HOUR}/Skirmish.ini`, 'Map = a\n'), file('old/Skirmish.ini', 'Map = b\n')], never)
+  assert.equal((await contents())[`${ZERO_HOUR}\\Skirmish.ini`], 'Map = a\n')
 })

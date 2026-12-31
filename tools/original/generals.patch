@@ -13,7 +13,17 @@
  				// TheSuperHackers @tweak bobtista 04/12/2026 Scale the blend by the elapsed frames so tracked turns do not speed up with render rate.
  				const Real blend = (factor < 1.0f && frames != 1.0f) ? 1.0f - WWMath::Powf(1.0f - factor, frames) : factor;
  				Real angleDiff = angle - m_angle;
-@@ -3717,7 +3723,11 @@
+@@ -3581,6 +3587,9 @@
+ 		if (! m_rcInfo.trackObject)
+ 		{
+ 			View::setAngle(m_rcInfo.angle.endAngle);
++#if RTS_GENERALS
++			normAngle(m_angle);		// generals-ts: Electronic Arts' first game does so in each frame of the turn
++#endif
+ 		}
+ 	}
+ }
+@@ -3717,7 +3726,11 @@
  	const Real totalTime = m_mcwpInfo.totalTimeMilliseconds;
  	const Real deltaTime = m_mcwpInfo.ease(m_mcwpInfo.elapsedTimeMilliseconds/totalTime) -
  		m_mcwpInfo.ease((m_mcwpInfo.elapsedTimeMilliseconds - milliseconds)/totalTime);
