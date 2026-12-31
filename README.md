@@ -11,7 +11,7 @@ You need
 
 - Zero Hour and Generals for Windows, installed. The page only reads their folder.
 - [Node](https://nodejs.org) 24 or later and [pnpm](https://pnpm.io).
-- Chrome, Edge or Firefox from 2024 or later. Safari from version 17 on should work and has not been tried.
+- Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on, before that it has no WebGL 2 in a worker. It has not been tried.
 
 ```
 pnpm install
@@ -20,7 +20,7 @@ pnpm start
 
 Then open http://localhost:8000/, choose the folder of Zero Hour (Generals may lie inside it or beside it) and press Play. Escape skips a film.
 
-Saved games, recordings and options are kept by the browser, for this page. Nothing is sent anywhere.
+Saved games, recordings and options are kept by the browser, for this page. The start page lists them, copies them to your disk and takes them back, as it takes maps of your own. Nothing is sent anywhere.
 
 `pnpm build` writes the page into `dist/`. Any web server can hand it out; it needs no program on the server.
 
