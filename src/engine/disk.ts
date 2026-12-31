@@ -7,7 +7,7 @@
 // The first is the working directory, in which every relative path begins. The name of the second is free, but has to end in a backslash.
 // What the game writes goes into XferDisk.files and hides a file of the same name in the folders.
 
-import { LocalDisk, type LocalFileHandle, XferDisk, _O_RDWR, _O_WRONLY, compare, parentPath, pathKey, toLower, translate_UnicodeString } from './all.ts'
+import { CommandLineFile, LocalDisk, type LocalFileHandle, XferDisk, _O_RDWR, _O_WRONLY, compare, parentPath, pathKey, toLower, translate_UnicodeString } from './all.ts'
 
 export interface DiskEntry {
   name: string
@@ -164,3 +164,5 @@ LocalDisk._open = (filename, flags) => {
   }
   return openStored(filename, flags)
 }
+
+CommandLineFile.isDirectory = isDirectory
