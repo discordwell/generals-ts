@@ -20,7 +20,7 @@
 //
 // The macros MAKE_STANDARD_MODULE_... are written out in each module: friend_newModuleInstance, friend_newModuleData and getModuleNameKey.
 
-import { AsDrawable, AsObject, type Drawable, type INI, type MultiIniFieldParse, type NameKeyType, type Object, type Player, Snapshot, type StaticGameLODLevel, type Thing, type TimeOfDay, type W3DModelDrawModuleData, type Xfer, ref } from './all.ts'
+import { AsDrawable, AsObject, type Drawable, type INI, type MultiIniFieldParse, type NameKeyType, type Object, type Player, Snapshot, type StaticGameLODLevel, type Thing, type TimeOfDay, type W3DModelDrawModuleData, type W3DTreeDrawModuleData, type Xfer, ref } from './all.ts'
 
 /** Base class for data-read-from-INI for modules. */
 export class ModuleData extends Snapshot {
@@ -33,8 +33,7 @@ export class ModuleData extends Snapshot {
   isAiModuleData(): boolean { return false }
 
   getAsW3DModelDrawModuleData(): W3DModelDrawModuleData | null { return null }
-  /** The C++ gives a W3DTreeDrawModuleData. */
-  getAsW3DTreeDrawModuleData(): ModuleData | null { return null }
+  getAsW3DTreeDrawModuleData(): W3DTreeDrawModuleData | null { return null }
   getMinimumRequiredGameLOD(): StaticGameLODLevel { return 0 as StaticGameLODLevel }
 
   static buildFieldParse(p: MultiIniFieldParse): void {

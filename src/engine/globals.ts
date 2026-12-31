@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: the global variables of the engine, which the C++ declares in the headers of their classes.
 
 import type { AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar, CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, EstablishConnectionsMenu, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon, GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData, GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator, MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, NetworkInterface, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore, ProjectedShadowManager, Radar, RankInfoStore, RayEffectSystem, RecorderClass, ScienceStore, ScriptActionsInterface, ScriptConditionsInterface, ScriptEngine, SelectionTranslator, Shell, SidesList, SkirmishGameInfo, SmudgeManager, SnowManager, SpecialPowerStore, StatsCollector, SubsystemInterfaceList, TeamFactory, TerrainLogic, TerrainRoadCollection, TerrainTypeCollection, TerrainVisual, ThingFactory, UpgradeCenter, Version, VictoryConditionsInterface, VideoPlayerInterface, View, WaterTransparencySetting, WeaponStore, WeatherSetting, WebBrowser } from './all.ts'
-import type { Coord3D, GameSpyInfoInterface, GameSpyPSMessageQueueInterface, W3DTerrainLogic, WorldHeightMap } from './all.ts'
+import type { Coord3D, DrawableID, GameSpyInfoInterface, GameSpyPSMessageQueueInterface, W3DTerrainLogic, W3DTreeDrawModuleData, WorldHeightMap } from './all.ts'
 import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
@@ -115,6 +115,9 @@ export const G = {
     isClearLineOfSight(pos: Coord3D, posOther: Coord3D): boolean
     getHeightMapHeight(x: number, y: number, normal: Coord3D | null): number
     isCliffCell(x: number, y: number): boolean
+    /** The draw modules of trees and props hand them over. Without a screen the C++ has no buffer for them and forgets them. */
+    addTree(id: DrawableID, location: Coord3D, scale: number, angle: number, randomScaleAmount: number, data: W3DTreeDrawModuleData): void
+    addProp(id: number, location: Coord3D, angle: number, scale: number, modelName: string): void
   } | null,
   TheVideoPlayer: null as VideoPlayerInterface | null,
   TheAI: null as AI | null,

@@ -19,8 +19,8 @@
 // Translated to TypeScript and changed: W3DModuleFactory.h and W3DModuleFactory.cpp.
 
 import {
-  ModuleFactory, ModuleType, W3DDependencyModelDraw, W3DModelDraw, W3DOverlordAircraftDraw, W3DOverlordTankDraw, W3DOverlordTruckDraw, W3DPoliceCarDraw, W3DScienceModelDraw, W3DSupplyDraw,
-  W3DTankDraw, W3DTankTruckDraw, W3DTruckDraw,
+  ModuleFactory, ModuleType, W3DDependencyModelDraw, W3DLaserDraw, W3DModelDraw, W3DOverlordAircraftDraw, W3DOverlordTankDraw, W3DOverlordTruckDraw, W3DPoliceCarDraw, W3DProjectileStreamDraw,
+  W3DPropDraw, W3DScienceModelDraw, W3DSupplyDraw, W3DTankDraw, W3DTankTruckDraw, W3DTreeDraw, W3DTruckDraw,
 } from './all.ts'
 
 /** A module that nobody has translated yet. Its name gets its number all the same, since later names go by it. Then an INI that asks for the module finds none. */
@@ -36,11 +36,11 @@ export class W3DModuleFactory extends ModuleFactory {
     notTranslated('W3DDefaultDraw')
     notTranslated('W3DDebrisDraw')
     this.addModule({ W3DModelDraw })
-    notTranslated('W3DLaserDraw')
+    this.addModule({ W3DLaserDraw })
     this.addModule({ W3DOverlordTankDraw })
     this.addModule({ W3DOverlordTruckDraw })
     this.addModule({ W3DOverlordAircraftDraw })
-    notTranslated('W3DProjectileStreamDraw')
+    this.addModule({ W3DProjectileStreamDraw })
     this.addModule({ W3DPoliceCarDraw })
     notTranslated('W3DRopeDraw')
     this.addModule({ W3DScienceModelDraw })
@@ -50,7 +50,7 @@ export class W3DModuleFactory extends ModuleFactory {
     this.addModule({ W3DTruckDraw })
     notTranslated('W3DTracerDraw')
     this.addModule({ W3DTankTruckDraw })
-    notTranslated('W3DTreeDraw')
-    notTranslated('W3DPropDraw')
+    this.addModule({ W3DTreeDraw })
+    this.addModule({ W3DPropDraw })
   }
 }

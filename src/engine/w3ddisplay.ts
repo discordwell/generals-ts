@@ -16,13 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: what the draw modules need of W3DDisplay.h, W3DScene.h, W3DDynamicLight.h, W3DShadow.h and W3DTerrainTracks.h.
+// Translated to TypeScript and changed: what the draw modules need of W3DDisplay.h, W3DScene.h, W3DDynamicLight.h, W3DShadow.h, W3DTerrainTracks.h, line3d.h and segline.h.
 //
 // Render objects, bones and animations exist without a screen as well, since the simulation reads them: m_assetManager is always there. What only draws is an interface
-// here. A run without a screen leaves these null, as the reference does with -headless: m_3DScene, G.TheW3DShadowManager, G.TheProjectedShadowManager and
+// here. A run without a screen leaves these null, as the reference does with -headless: m_3DScene, m_lines, G.TheW3DShadowManager, G.TheProjectedShadowManager and
 // G.TheTerrainTracksRenderObjClassSystem.
 
-import type { Drawable, RenderObjClass, Shadow, Shadow_ShadowTypeInfo, Vector3, W3DAssetManager } from './all.ts'
+import type { Drawable, RenderObjClass, Shadow, Shadow_ShadowTypeInfo, TextureClass, Vector2, Vector3, W3DAssetManager } from './all.ts'
 
 export interface W3DDynamicLight {
   setEnabled(enabled: boolean): void
@@ -60,8 +60,40 @@ export interface TerrainTracksRenderObjClassSystem {
   unbindTrack(mod: TerrainTracksRenderObjClass): void
 }
 
-/** The static members of the C++'s class. */
+/** A straight beam (line3d.h). It keeps no Vector3 that it is given. */
+export interface Line3DClass extends RenderObjClass {
+  Reset(new_start: Vector3, new_end: Vector3): void
+  Reset_Vector3_Vector3_float(new_start: Vector3, new_end: Vector3, new_width: number): void
+  Re_Color(r: number, g: number, b: number): void
+  Set_Opacity(opacity: number): void
+}
+
+/** SegLineRendererClass::TextureMapMode: tiled continuously over the line. */
+export const SegLineRendererClass_TILED_TEXTURE_MAP = 2
+
+/** A thick line through several points (segline.h). It keeps no Vector3 that it is given. */
+export interface SegmentedLineClass extends RenderObjClass {
+  Set_Points(num_points: number, locs: readonly Vector3[]): void
+  Set_Texture(texture: TextureClass | null): void
+  /** One of the presets of ShaderClass, by its name. */
+  Set_Shader(shader: '_PresetAdditiveShader' | '_PresetAdditiveSpriteShader'): void
+  Set_Width(width: number): void
+  Set_Color(color: Vector3): void
+  Set_Texture_Mapping_Mode(mode: number): void
+  /** Number of times to tile the texture across each segment. */
+  Set_Texture_Tile_Factor(factor: number): void
+  Set_UV_Offset_Rate(rate: Vector2): void
+}
+
+/** `new Line3DClass(...)` and `new SegmentedLineClass` of the C++. */
+export interface W3DLines {
+  newLine3DClass(start: Vector3, end: Vector3, width: number, r: number, g: number, b: number, opacity: number): Line3DClass
+  newSegmentedLineClass(): SegmentedLineClass
+}
+
+/** The static members of the C++'s class, and what makes its lines. */
 export const W3DDisplay = {
   m_assetManager: null as W3DAssetManager | null,
   m_3DScene: null as RTS3DScene | null,
+  m_lines: null as W3DLines | null,
 }
