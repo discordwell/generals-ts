@@ -106,6 +106,31 @@ machines with other work on them, one thread; milliseconds for a frame of the lo
 By the original's rules most of the 2,000 stand and cost little. The same battle with 1,000 tanks on each side that face each other at once, on one calm machine: 97 / 199 ms before this work, 68 / 162 by the original's rules now, and 32 / 57
 as a large battle. 4,000 that stand take 5 ms. In the page on an Apple M4 Max, drawn by its graphics chip, the logic of 1,000 against 1,000 takes 19 to 25 ms in the middle and 29 to 31 for 95 of 100.
 
+### When it is too much for the machine
+
+A picture still comes at least each 66 ms, and the game slows down for the rest (`GameEngine.updateLogic`): a slower game is better than one that nobody sees. Only a frame of the logic that takes longer than that alone makes the pictures fewer, one for each frame.
+Fast forward, and whoever is more than three seconds behind the others in a room, run as fast as they go. In a room the relay slows the clock for all to what the slowest machine can do (`Game.hold` in `src/net/game.ts`),
+and comes back to full speed some seconds after it can do more.
+
+Before and after, in the page on an Apple M4 Max, 1440 by 900:
+
+| | Speed of the game | Pictures a second | Logic, ms | Picture, ms |
+|---|---:|---:|---:|---:|
+| 1,000 against 1,000, before | 64 to 99 % | 5 to 11 | 23 to 39 / 31 to 52 | 10 to 20 |
+| after | 83 to 94 % | 15 to 20 | 19 to 25 / 29 to 31 | 9 to 12 |
+| 500 against 500, after | 100 % | 28 to 30 | 9 to 12 / 13 to 18 | 5 to 10 |
+
+And with a small game whose logic and picture are made to wait so many milliseconds more in each frame, on a rented machine without a graphics card:
+
+| Logic, picture | Speed of the game | Pictures a second | From one to the next, ms: middle / 95 of 100 |
+|---|---:|---:|---:|
+| 10, 10 | 100 % | 26 | 34 / 51 |
+| 25, 15 | 61 % | 18 | 50 / 67 |
+| 40, 15 | 50 % | 15 | 67 / 68 |
+| 60, 25 | 33 % | 10 | 100 / 102 |
+
+To measure it: `node tools/play.ts <folder> --map NAME --large --settings best --pictures 60 --size 1440x900 "many armies 1000" "wait 240" "pace 10" "pace 10" "pace 10" times look`.
+
 ## Fixed numbers of the original
 
 What stands in the way of thousands, what happens when it is reached, and what a large battle does. With the original's rules all of it stays, since it decides who moves.

@@ -18,6 +18,7 @@ wait for the slowest. Here a relay stands in the middle.
 - What happens to a player stands in the stream (`FrameChange` in `src/net/line.ts`), so it happens in one frame for all, and for recordings and whoever comes later too. When he has caught up it says that he is back. Whoever has lost sees the rest when he comes back.
 - While the map loads the game begins without whoever is gone for as long, but 20 seconds at least, and without whoever has not loaded it two minutes after another one has.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
+  Such a machine still shows a picture each 66 ms. The relay sees it after about a second, and is back at full speed some six seconds after the machine can do more.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
 

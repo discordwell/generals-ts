@@ -24,6 +24,7 @@
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
+//   pace SECONDS      how fast the game goes meanwhile, and how many pictures it shows
 //   profile SECONDS   which functions of the worker take the most time, and play.cpuprofile for Chrome's developer tools
 //   click X,Y         also rclick, dclick, move, drag X,Y,X,Y, rdrag, wheel X,Y,STEPS
 //   windows           the windows that can be seen, with their places and texts
@@ -183,6 +184,25 @@ function describeTimes(): string {
   ].join('\n')
 }
 
+async function describePace(seconds: number): Promise<string> {
+  const logic = Engine.G.TheGameLogic!, display = Engine.G.TheDisplay!
+  const { DRAW, drawBetween } = display, frame = logic.getFrame(), begun = performance.now(), gaps: number[] = []
+  let last = begun
+  const seen = (draw: () => void) => function (this: typeof display): void {
+    draw.call(this)
+    const now = performance.now()
+    gaps.push(now - last)
+    last = now
+  }
+  Object.assign(display, { DRAW: seen(DRAW), drawBetween: seen(drawBetween) })
+  await new Promise(done => setTimeout(done, seconds * 1000))
+  Object.assign(display, { DRAW, drawBetween })
+  const span = (performance.now() - begun) / 1000
+  gaps.sort((a, b) => a - b)
+  const gap = (part: number): string => (gaps[Math.min(gaps.length - 1, Math.floor(part * gaps.length))] ?? NaN).toFixed(0)
+  return `speed of the game ${((logic.getFrame() - frame) / span / 0.3).toFixed(0)} %, ${(gaps.length / span).toFixed(1)} pictures a second, ${gap(0.5)} ms from one to the next, ${gap(0.95)} for 95 of 100, ${gap(1)} at most`
+}
+
 export async function openGame(games: string, { browser = 'chromium', isUnlimited = false, isByHand = false, link, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address, server } = link ? { address: link, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null)
   const launched = await { chromium, firefox, webkit }[browser].launch({
@@ -314,6 +334,7 @@ async function runStep(game: Game, step: string, out: string): Promise<void> {
     case 'shot': return game.shot(join(out, `${rest}.png`))
     case 'state': return console.log(await game.state())
     case 'times': return console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)
+    case 'pace': return console.log(await game.ask(describePace, x))
     case 'armies':
       await game.evaluate(`{ const middle = (${middleOfMap})(Engine); (${placeArmies})(Engine, ${x}, middle); Engine.G.TheTacticalView.lookAt(middle) }`)
       return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
