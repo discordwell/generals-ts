@@ -34,24 +34,24 @@ pub extern "C" fn net_sees(width: usize, height: usize) -> usize {
 }
 
 /// The block has the picture, and what the net has made of each that it was given by `net_sees`, `by` times as large. Behind it there is the larger one, 2 or 4 times as large as `scale` says, and all smaller ones of
-/// it. How many words that are, or 0. `form`: 0 blocks of BC7, 1 blocks of ASTC, 2 four bytes for each point and nothing smaller
+/// it. How many words that are, or 0. `form`: 0 blocks of BC7, 1 blocks of ASTC, 2 four bytes for each point and nothing smaller. `grain`: of `finish_with`, in hundredths
 #[unsafe(no_mangle)]
-pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, form: u32) -> usize {
+pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, form: u32, grain: u32) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {
         let (own, rest) = block.split_at(width * height);
         let larger = rest.chunks_exact(width * height * by * by).map(|words| picture(words, by * width, by * height).colours()).collect();
-        *block = packed(picture(own, width, height).finish(larger, scale, GOES), form);
+        *block = packed(picture(own, width, height).finish_with(larger, scale, GOES, grain as f32 / 100.0), form);
         block.len()
     })
 }
 
 /// The same without a graphics card: the net runs here.
 #[unsafe(no_mangle)]
-pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u32) -> usize {
+pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u32, grain: u32) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {
         NET.with_borrow(|net| {
             let Some(net) = net else { return 0 };
-            *block = packed(picture(block, width, height).enlarge(net, scale, GOES, 1), form);
+            *block = packed(picture(block, width, height).enlarge_with(net, scale, GOES, 1, grain as f32 / 100.0), form);
             block.len()
         })
     })

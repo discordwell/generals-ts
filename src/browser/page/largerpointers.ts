@@ -27,7 +27,7 @@ export function largerPointers(signal: AbortSignal): ((image: CursorImage) => Pr
   link.on<FromLarger['there']>('there', ({ id, picture: { width, height, levels } }) => asked[id]!.done(new ImageData(new Uint8ClampedArray(levels[0]!), width, height)))
   link.on<number>('failed', id => asked[id]!.done(null))
   return image => new Promise(done => {
-    const order = { id: asked.length, sum: checksum(image.rgba), colour: 0, large: Large.HALF, scale: 2, format: RGBA8 }
+    const order = { id: asked.length, sum: checksum(image.rgba), colour: 0, large: Large.HALF, scale: 2, format: RGBA8, grain: 0 }
     asked.push({ order, image, done })
     link.send('ask', order satisfies ToLarger['ask'])
   })

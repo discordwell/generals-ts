@@ -24,8 +24,9 @@ import {
   D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_ALPHAARG1, D3DTSS_ALPHAARG2, D3DTSS_ALPHAOP, D3DTSS_COLORARG1, D3DTSS_COLORARG2, D3DTSS_COLOROP, D3DTSS_MAGFILTER, D3DTSS_MINFILTER, D3DTSS_MIPFILTER,
   D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE, D3DXFilterTexture, D3DX_FILTER_BOX, DX8Wrapper, G, MIP_LEVELS_1, MIP_LEVELS_3, MIP_LEVELS_ALL, TEXTURE_WIDTH,
   TILE_BYTES_PER_PIXEL, TILE_PIXEL_EXTENT, TextureClass, TextureFilterClass_FILTER_TYPE_BEST, TextureFilterClass_FILTER_TYPE_FAST, TextureFilterClass_TEXTURE_ADDRESS_REPEAT,
-  type IDirect3DTexture8, type WorldHeightMap,
+  openTexClass, type IDirect3DTexture8, type WorldHeightMap,
 } from './all.ts'
+import { D3D8 } from './d3d8.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
 export const TILE_OFFSET = 8
@@ -103,6 +104,11 @@ export class TerrainTextureClass extends TextureClass {
     }
     texture.UnlockRect(0)
     D3DXFilterTexture(texture, null, 0, D3DX_FILTER_BOX)
+    D3D8.ShowsPieces?.(texture, htMap.m_textureClasses.slice(0, htMap.m_numTextureClasses).filter(({ positionInTexture }) => positionInTexture.x > 0).map(texClass => {
+      const { width, positionInTexture: { x, y } } = texClass, size = width * TILE_PIXEL_EXTENT, file = openTexClass(texClass), bytes = file?.readEntireAndClose()
+      // A Targa file has its width in the twelfth and its height in the fourteenth byte.
+      return { from: bytes && bytes[12]! + 256 * bytes[13]! === size && bytes[14]! + 256 * bytes[15]! === size ? bytes : null, x, y, size }
+    }))
     const { m_textureReductionFactor } = G.TheWritableGlobalData!
     if (m_textureReductionFactor) {
       texture.SetLOD(m_textureReductionFactor)

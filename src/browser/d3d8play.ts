@@ -220,6 +220,13 @@ export class Player {
           this.larger?.expect(texture.source, texture)
           break
         }
+        case OP.PIECES: {
+          const texture = this.pictures[w[at]!]!.texture as unknown as Texture
+          const pieces = Array.from({ length: w[at + 1]! }, (_, i) => w.subarray(at + 2 + 5 * i, at + 7 + 5 * i)).map(([low, high, x, y, size]) => ({ sum: [low! >>> 0, high! >>> 0] as [number, number], x: x!, y: y!, size: size! }))
+          texture.source = { sum: [0, 0], colour: 0, pieces, wanted: null, larger: null }
+          this.larger?.expect(texture.source, texture)
+          break
+        }
         case OP.PRELOAD: this.pictures[w[at]!]!.texture.PreLoad(); break
         case OP.SETLOD: this.pictures[w[at]!]!.texture.SetLOD(w[at + 1]!); break
         case OP.SHADER: {

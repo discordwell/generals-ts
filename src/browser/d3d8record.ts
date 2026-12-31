@@ -482,6 +482,15 @@ export class RecordingDevice implements IDirect3DDevice8 {
       w[at + 2] = own.sum[1]
       w[at + 3] = colour
     }
+    D3D8.ShowsPieces = (texture, pieces) => {
+      const own = texture as unknown as Texture
+      own.send() // What is said of a texture is said behind its bytes.
+      own.device.changed.delete(own)
+      const at = this.tape.op(OP.PIECES, 3 + 5 * pieces.length), { w } = this.tape
+      w[at] = own.number
+      w[at + 1] = pieces.length
+      pieces.forEach(({ from, x, y, size }, i) => w.set([...(from ? checksum(from) : [0, 0]), x, y, size], at + 2 + 5 * i))
+    }
     D3D8.Moves = (who, place, stride) => {
       this.who = D3D8.Who = who
       this.stride = stride ?? 0

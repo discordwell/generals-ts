@@ -5,6 +5,7 @@ import type { ArtPicture } from '../artform.ts'
 import { pointsOf, withColour } from '../artpoints.ts'
 import type { FromLarger, Packed, ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
+import { checksum } from '../checksum.ts'
 import type { FromArt, ToArt } from './art.ts'
 import { GpuNet } from './net.ts'
 
@@ -18,13 +19,13 @@ interface Exports {
   room(words: number): number
   set_net(): number
   net_sees(width: number, height: number): number
-  finish_larger(width: number, height: number, scale: number, by: number, form: number): number
-  make_larger(width: number, height: number, scale: number, form: number): number
+  finish_larger(width: number, height: number, scale: number, by: number, form: number, grain: number): number
+  make_larger(width: number, height: number, scale: number, form: number, grain: number): number
   pack_picture(width: number, height: number, form: number): number
 }
 
 /** Another number for another way to make them: what was made before then goes. */
-const WAY = 1
+const WAY = 2
 const ASTC = 0x93b0, RGBA8 = 0x8058
 /** `form` of rust/drawpage/src/larger.rs */
 const formOf = (format: number): number => (format === RGBA8 ? 2 : format === ASTC ? 1 : 0)
@@ -52,7 +53,9 @@ link.on<ToLarger['ask']>('ask', order => void answer(order).catch(failed(order.i
 link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(letter)).catch(failed(letter.order.id))))
 
 async function answer(order: ToLarger['ask']): Promise<void> {
-  const picture = await askSet(order), kept = picture && await unpack(picture, order) || await read(order)
+  // Without a file its own points say what it is, and they are not here yet.
+  const isKnown = order.scale > 1 && (order.sum[0] !== 0 || order.sum[1] !== 0), picture = isKnown ? await askSet(order) : null
+  const kept = isKnown ? picture && await unpack(picture, order) || await read(order) : null
   if (kept) hand(order.id, kept)
   else send('missing', order.id)
 }
@@ -90,19 +93,25 @@ const taken = ({ memory, room }: Exports, words: number): Uint8Array<ArrayBuffer
 
 async function make({ order, width, height, points }: ToLarger['make']): Promise<void> {
   const { crate, card } = await (started ??= start()), form = formOf(order.format)
+  if (order.scale > 1 && !order.sum[0] && !order.sum[1]) {
+    order.sum = checksum(new Uint8Array(points))
+    const kept = await read(order)
+    if (kept) return hand(order.id, kept)
+  }
   put(crate, new Uint8Array(points))
   let words = 0
-  if (card && !card.isLost) {
+  if (order.scale === 1) words = crate.pack_picture(width, height, form)
+  else if (card && !card.isLost) {
     const size = width * height, all: Uint8Array[] = [new Uint8Array(points)]
     const count = crate.net_sees(width, height), at = crate.room(count * size)
     const pictures = Array.from({ length: count }, (_, i) => new Uint8Array(crate.memory.buffer, at + 4 * size * i, 4 * size).slice())
     for (const picture of pictures) all.push(await card.run(picture, width, height, 3))
     put(crate, ...all)
-    words = crate.finish_larger(width, height, order.scale, card.scale, form)
-  } else words = crate.make_larger(width, height, order.scale, form)
+    words = crate.finish_larger(width, height, order.scale, card.scale, form, order.grain)
+  } else words = crate.make_larger(width, height, order.scale, form, order.grain)
   if (words === 0) throw new Error(`${width} by ${height}`)
   const picture = { width: order.scale * width, height: order.scale * height, format: order.format, bytes: taken(crate, words) }
-  await write(order, picture)
+  if (order.scale > 1) await write(order, picture)
   hand(order.id, picture)
 }
 

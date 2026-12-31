@@ -85,9 +85,14 @@ impl Picture {
 
     /// The picture `scale` times as large, 2 or 4, out of what the net has made of `sheets`, 4 times as large each.
     pub fn finish(&self, larger: Vec<Sheet>, scale: usize, goes: Goes) -> Picture {
+        self.finish_with(larger, scale, goes, 0.0)
+    }
+
+    /// `grain`: so much, from 0 to 1, comes back of what the net has taken for noise. The ground wants it, and was never packed.
+    pub fn finish_with(&self, larger: Vec<Sheet>, scale: usize, goes: Goes, grain: f32) -> Picture {
         let sheets = self.sheets(goes);
         let mut larger = larger.into_iter().zip(&sheets).map(|(large, small)| {
-            let large = keep_mean(large, small, goes);
+            let large = keep_mean(large, small, goes, grain);
             if large.width > scale * self.width { plain::smaller(&large, large.width / (scale * self.width)) } else { large }
         });
         let plain = larger.next().unwrap();
@@ -160,7 +165,10 @@ impl Picture {
     }
 
     pub fn enlarge(&self, net: &Net, scale: usize, goes: Goes, threads: usize) -> Picture {
-        self.finish(self.sheets(goes).iter().map(|sheet| net.run(sheet, goes, threads)).collect(), scale, goes)
+        self.enlarge_with(net, scale, goes, threads, 0.0)
+    }
+    pub fn enlarge_with(&self, net: &Net, scale: usize, goes: Goes, threads: usize, grain: f32) -> Picture {
+        self.finish_with(self.sheets(goes).iter().map(|sheet| net.run(sheet, goes, threads)).collect(), scale, goes, grain)
     }
 }
 
@@ -173,7 +181,7 @@ fn byte(number: f32) -> u8 {
 }
 
 /// A net shifts colours a little. What a few points have in the mean has to be as before, and no point may leave the colours around it by much. Single points may differ: there lie the squares of the old packing.
-fn keep_mean(mut large: Sheet, small: &Sheet, goes: Goes) -> Sheet {
+fn keep_mean(mut large: Sheet, small: &Sheet, goes: Goes, grain: f32) -> Sheet {
     let scale = large.width / small.width;
     let mean = plain::smaller(&large, scale);
     let mut off = Sheet::new(small.width, small.height, small.depth);
@@ -184,7 +192,13 @@ fn keep_mean(mut large: Sheet, small: &Sheet, goes: Goes) -> Sheet {
             }
         }
     }
-    let off = plain::bicubic(&plain::blur(&off, goes), scale, goes);
+    let mut even = plain::blur(&off, goes);
+    for y in 0..small.height {
+        for x in 0..small.width {
+            even.point_mut(x, y).iter_mut().zip(off.point(x, y)).for_each(|(even, own)| *even += grain * (own - *even));
+        }
+    }
+    let off = plain::bicubic(&even, scale, goes);
     let [least, most] = plain::limits(small, goes);
     for y in 0..large.height {
         for x in 0..large.width {

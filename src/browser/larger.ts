@@ -18,8 +18,11 @@ export interface Packed {
 }
 /** Letters to one of the workers. */
 export interface ToLarger {
-  /** The checksum of the file (FNV-1a of 64 bits, the lower half first), the colour of a player that was put in or 0, how large it shall be when it is in the set (artform.ts), and how many times as large when it is made here. */
-  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number }
+  /**
+   * The checksum of the file (FNV-1a of 64 bits, the lower half first, or 0 and 0 if there is none), the colour of a player that was put in or 0, how large it shall be when it is in the set (artform.ts), and how many times as
+   * large when it is made here. Once as large it is only packed. `grain` in hundredths: `finish_with` of rust/enlarge/src/make.rs.
+   */
+  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; grain: number }
   /** The game's own picture, four bytes for each point, because nobody has a larger one yet. */
   make: { order: ToLarger['ask']; width: number; height: number; points: ArrayBuffer }
 }
@@ -41,6 +44,8 @@ export interface LargerWorkers {
 export interface Source {
   sum: [number, number]
   colour: number
+  /** The squares of a texture that is put together of several files. */
+  pieces?: { sum: [number, number]; x: number; y: number; size: number }[]
   /** Null until it was seen. */
   wanted: Wanted | null
   larger: WebGLTexture | null
@@ -49,22 +54,30 @@ export interface Source {
 /** One picture on its way. */
 interface Wanted {
   order: ToLarger['ask']
+  /** Where the game's own is. */
+  from: WebGLTexture
+  level: number
+  x: number
+  y: number
   width: number
   height: number
-  /** Where the game's own is, and where the larger one goes: a texture of its own, or a layer of one. */
-  from: WebGLTexture
+  /** Where the larger one goes: a texture of its own, a layer of one, or a square in one. */
   target: Target
   layer: number
+  /** In points of the larger one. So many levels go there, from the one on that is `wide`, with so many points of the other side around the first. Null: it is all there is. */
+  square: { x: number; y: number; wide: number; level: number; levels: number; around: number } | null
 }
 interface Target {
+  /** All of it, where the first picture that comes is only a part of it. */
+  size: { width: number; height: number; levels: number } | null
   layers: number
   isFlat: boolean
   filters: number[]
   name: WebGLTexture | null
-  /** Of the first layer that has come */
+  /** Of the first picture that has come */
   width?: number
-  /** So many layers are whole. */
-  whole: number
+  /** So many pictures are to come for it. */
+  missing: number
   done(name: WebGLTexture): void
   isGone(): boolean
 }
@@ -75,9 +88,18 @@ interface Skin { own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean
 const PIECE = 1 << 20
 /** Pictures that are read back at once. */
 const READING = 2
-const LEAST = 16, MOST = 1024, LARGEST = 2048
+const LEAST = 16, LARGEST = 2048
 /** From this step of the pictures on those of the set are as large as they come, on a screen that has so many points from top to bottom. */
 const FULL = 3, FINE = 1200
+/** What is read back at once */
+const WIDE = 1024, HIGH = 2048
+/** Points of the other side around a square: TILE_OFFSET / 2 in terraintex.ts */
+const AROUND = 4
+/** The ground is made of it. */
+const GRAIN = 60
+
+/** A part of a level, as it goes to the card. */
+interface Part { level: number; x: number; y: number; width: number; height: number; bytes: Uint8Array }
 
 export class Larger {
   /** The step of the pictures. */
@@ -90,7 +112,7 @@ export class Larger {
   private readonly wanted = new Map<number, Wanted>()
   private readonly toRead: Wanted[] = []
   private readonly reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
-  private readonly toSend: { wanted: Wanted; picture: Packed; level: number; row: number }[] = []
+  private readonly toSend: { wanted: Wanted; picture: Packed; parts: Part[]; row: number }[] = []
   private readonly skins = new Map<number, Skin>()
   private readonly skinOf = new Map<WebGLTexture, Skin>()
   private last = 0
@@ -118,14 +140,26 @@ export class Larger {
 
   /** What is bound for this texture, which is seen now, in the world or on the screen. */
   of(texture: Texture, source: Source, isScreen: boolean): WebGLTexture {
-    if (this.step < (isScreen ? 2 : 1)) return texture.name!
+    if (this.step < (isScreen || source.pieces ? 2 : 1)) return texture.name!
     if (source.larger) return source.larger
     if (!source.wanted && texture.width >= LEAST && texture.height >= LEAST) {
-      const target: Target = { layers: 1, isFlat: true, filters: [], name: null, whole: 0, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
+      const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
+      if (source.pieces) source.wanted = this.askPieces(source.pieces, texture, target)
       // Windows were drawn for a screen 600 points high.
-      source.wanted = this.ask(source, texture, texture.name!, target, 0, isScreen && this.isFine ? 4 : 2)
+      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen && this.isFine ? 4 : 2)
     }
     return texture.name!
+  }
+  /** The ground: each square is made for itself, since it goes on at its edges with its other side. What is seen from far away stays as it is. */
+  private askPieces(pieces: NonNullable<Source['pieces']>, { name, width, height, levels }: Texture, target: Target): Wanted | null {
+    const { gl } = this.card, scale = 2, more = Math.log2(scale), own = { from: name!, target, layer: 0 }
+    if (Math.max(width, height) * scale > gl.getParameter(gl.MAX_TEXTURE_SIZE) || width >> 1 > WIDE || height >> 1 > HIGH) return null
+    target.size = { width: width * scale, height: height * scale, levels: levels + more }
+    target.missing = pieces.length + levels - 1
+    let last: Wanted | null = null
+    for (const { sum, x, y, size } of pieces) last = this.ask({ sum, colour: 0 }, { ...own, level: 0, x, y, width: size, height: size, square: { x: x * scale, y: y * scale, wide: size * scale, level: 0, levels: 1 + more, around: AROUND * scale } }, scale)
+    for (let level = 1; level < levels; level++) last = this.ask({ sum: [0, 0], colour: 0 }, { ...own, level, x: 0, y: 0, width: width >> level, height: height >> level, square: { x: 0, y: 0, wide: width >> level, level: level + more, levels: 1, around: 0 } }, 1)
+    return last
   }
 
   /** The crate has got a picture: `own` with a layer for each of these textures. */
@@ -134,11 +168,11 @@ export class Larger {
     const [first] = textures, sources = textures.flatMap(({ source }) => source ?? [])
     if (!first || first.width < LEAST || first.height < LEAST || sources.length < textures.length) return
     const { width, height } = first
-    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { width, height }, own, target, layer)) }
+    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, 2)) }
     this.skins.set(number, skin)
     this.skinOf.set(own, skin)
     const target: Target = {
-      layers: textures.length, isFlat: false, filters: [...filters], name: null, whole: 0, isGone: () => skin.isGone,
+      size: null, layers: textures.length, isFlat: false, filters: [...filters], name: null, missing: textures.length, isGone: () => skin.isGone,
       done: name => {
         skin.larger = name
         if (this.step > 0) this.swap(own, name)
@@ -186,13 +220,15 @@ export class Larger {
 
   private get isFine(): boolean { return this.card.gl.drawingBufferHeight > FINE }
   private get large(): Large { return this.step >= FULL && this.isFine ? Large.FULL : Large.HALF }
-  expect({ sum }: Source, { width, height }: Texture): void {
-    if (this.step > 0 && Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
+  expect({ sum, pieces }: Source, { width, height }: Texture): void {
+    if (this.step === 0) return
+    if (pieces) for (const { sum } of pieces) this.workers.expect(sum, Large.HALF)
+    else if (Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
   }
-  private ask({ sum, colour }: Source, { width, height }: { width: number; height: number }, from: WebGLTexture, target: Target, layer: number, wish = 2): Wanted | null {
-    const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(width, height))
-    if (scale < 2) return null
-    const order = { id, sum, colour, large: wish > 2 ? Large.FULL : this.large, scale, format: this.format }, wanted: Wanted = { order, width, height, from, target, layer }
+  private ask({ sum, colour }: Pick<Source, 'sum' | 'colour'>, what: Omit<Wanted, 'order'>, wish: number): Wanted | null {
+    const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
+    if (scale < wish && scale < 2) return null
+    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, grain: what.square ? GRAIN : 0 }, wanted: Wanted = { ...what, order }
     this.wanted.set(id, wanted)
     this.workers.send('ask', order)
     return wanted
@@ -208,9 +244,11 @@ export class Larger {
   there({ id, picture }: FromLarger['there']): void {
     const wanted = this.wanted.get(id)
     if (!wanted) return
-    // All layers of one are as large as each other, or it stays as it is.
-    if ((wanted.target.width ??= picture.width) !== picture.width) this.wanted.delete(id)
-    else this.toSend.push({ wanted, picture, level: 0, row: 0 })
+    const { square, target } = wanted
+    // A square has to be filled, and all layers of one texture are as large as each other, or it stays as it is.
+    if (square && picture.width < square.wide) this.toRead.push(wanted)
+    else if (!square && (target.width ??= picture.width) !== picture.width) this.wanted.delete(id)
+    else this.toSend.push({ wanted, picture, parts: partsOf(picture, square), row: 0 })
   }
 
   // ---- Between two pictures
@@ -234,7 +272,7 @@ export class Larger {
     if (!this.frame) {
       const store = gl.createRenderbuffer()
       gl.bindRenderbuffer(gl.RENDERBUFFER, store)
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, MOST, MOST)
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, WIDE, HIGH)
       this.frame = gl.createFramebuffer()
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame)
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store)
@@ -247,7 +285,7 @@ export class Larger {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindSampler(0, null)
     gl.bindTexture(target.isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY, wanted.from)
-    gl.uniform1i(gl.getUniformLocation(used, 'layer'), wanted.layer)
+    gl.uniform4i(gl.getUniformLocation(used, 'place'), wanted.x, wanted.y, wanted.layer, wanted.level)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     const buffer = gl.createBuffer()
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
@@ -285,24 +323,48 @@ export class Larger {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(kind, target.name ??= gl.createTexture())
     if (isNew) {
-      if (target.isFlat) gl.texStorage2D(kind, picture.levels.length, picture.format, picture.width, picture.height)
-      else gl.texStorage3D(kind, picture.levels.length, picture.format, picture.width, picture.height, target.layers)
+      const { width, height, levels } = target.size ?? { ...picture, levels: picture.levels.length }
+      if (target.isFlat) gl.texStorage2D(kind, levels, picture.format, width, height)
+      else gl.texStorage3D(kind, levels, picture.format, width, height, target.layers)
       ;[gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((name, i) => { if (target.filters[i]) gl.texParameteri(kind, name, target.filters[i]) })
     }
-    const width = Math.max(1, picture.width >> now.level), height = Math.max(1, picture.height >> now.level), pitch = 16 * Math.ceil(width / 4)
+    const { level, x, y, width, height, bytes } = now.parts[0]!, pitch = 16 * Math.ceil(width / 4)
     const rows = Math.min(Math.ceil(height / 4) - now.row, Math.max(1, Math.floor(PIECE / pitch)))
-    const piece = picture.levels[now.level]!.subarray(now.row * pitch, (now.row + rows) * pitch), top = 4 * now.row, high = Math.min(4 * rows, height - top)
-    if (target.isFlat) gl.compressedTexSubImage2D(kind, now.level, 0, top, width, high, picture.format, piece)
-    else gl.compressedTexSubImage3D(kind, now.level, 0, top, layer, width, high, 1, picture.format, piece)
+    const piece = bytes.subarray(now.row * pitch, (now.row + rows) * pitch), top = 4 * now.row, high = Math.min(4 * rows, height - top)
+    if (target.isFlat) gl.compressedTexSubImage2D(kind, level, x, y + top, width, high, picture.format, piece)
+    else gl.compressedTexSubImage3D(kind, level, x, y + top, layer, width, high, 1, picture.format, piece)
     now.row += rows
     if (top + high < height) return piece.length
     now.row = 0
-    if (++now.level < picture.levels.length) return piece.length
+    now.parts.shift()
+    if (now.parts.length > 0) return piece.length
     this.toSend.shift()
     this.wanted.delete(id)
-    if (++target.whole === target.layers) target.done(target.name)
+    if (--target.missing === 0) target.done(target.name)
     return piece.length
   }
+}
+
+/** All levels, or those that go into a square of a larger texture. */
+function partsOf({ width, height, levels }: Packed, square: Wanted['square']): Part[] {
+  const own = levels.map((bytes, level) => ({ level, x: 0, y: 0, width: Math.max(1, width >> level), height: Math.max(1, height >> level), bytes }))
+  if (!square) return own
+  // The set of pictures may have a finer one than was asked for.
+  const first = Math.log2(width / square.wide)
+  return own.slice(first, first + square.levels).map(({ width, height, bytes }, level) => {
+    // Everything here is a multiple of the four points of a block.
+    const around = square.around >> level, [across, down, rim] = [width / 4, height / 4, around / 4]
+    const x = (square.x >> level) - around, y = (square.y >> level) - around
+    if (rim === 0) return { level: square.level + level, x, y, width, height, bytes }
+    const wide = across + 2 * rim, high = down + 2 * rim, all = new Uint8Array(16 * wide * high)
+    for (let row = 0; row < high; row++) {
+      const from = 16 * across * ((row - rim + down) % down), to = 16 * wide * row
+      all.set(bytes.subarray(from + 16 * (across - rim), from + 16 * across), to)
+      all.set(bytes.subarray(from, from + 16 * across), to + 16 * rim)
+      all.set(bytes.subarray(from, from + 16 * rim), to + 16 * (rim + across))
+    }
+    return { level: square.level + level, x, y, width: 4 * wide, height: 4 * high, bytes: all }
+  })
 }
 
 /** Lays a texture onto the picture, point for point. */
@@ -318,9 +380,9 @@ function program(gl: WebGL2RenderingContext, hasLayers: boolean): WebGLProgram {
   add(gl.FRAGMENT_SHADER, `#version 300 es
 precision highp float;
 uniform highp ${hasLayers ? 'sampler2DArray' : 'sampler2D'} own;
-uniform int layer;
+uniform highp ivec4 place;
 out vec4 colour;
-void main() { colour = texelFetch(own, ${hasLayers ? 'ivec3(gl_FragCoord.xy, layer)' : 'ivec2(gl_FragCoord.xy)'}, 0); }`)
+void main() { colour = texelFetch(own, ${hasLayers ? 'ivec3(ivec2(gl_FragCoord.xy) + place.xy, place.z)' : 'ivec2(gl_FragCoord.xy) + place.xy'}, place.w); }`)
   gl.linkProgram(made)
   return made
 }

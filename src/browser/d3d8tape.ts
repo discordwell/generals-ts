@@ -47,6 +47,9 @@ export const OP = {
   /** A texture and the file that its picture is from: number, the lower and the higher half of its checksum (FNV-1a of 64 bits), the colour of a player that was put into it or 0. */
   SHOWS: 80,
 
+  /** A texture that is put together of files, and how many: then for each the checksum of the file or 0, 0, and the left and the upper edge and the side of its square. */
+  PIECES: 81,
+
   // What draws. It is done anew for each picture, in this order.
   /** 256 render states, 32 for each of 8 stages. Each tape begins with it and with all the rest that a device keeps, so that it needs nothing of the one before. */
   STATES: 20,

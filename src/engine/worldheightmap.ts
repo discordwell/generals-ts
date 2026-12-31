@@ -74,6 +74,14 @@ export class TXTextureClass {
   }
 }
 
+/** The beginning of readTexClass in the C++. */
+export function openTexClass(texClass: TXTextureClass): File | null {
+  // get the file from the description in TheTerrainTypes
+  const terrain = G.TheTerrainTypes!.findTerrain(texClass.name)
+  // The first is LOAD_TEST_ASSETS, which Electronic Arts left in the release.
+  return G.TheFileSystem!.openFile(terrain === null ? texClass.name : `${TERRAIN_TGA_DIR_PATH}${terrain.getTexture()}`, File_access.READ | File_access.BINARY)
+}
+
 export class TCliffInfo {
   /** Upper left uv */
   u0 = 0
@@ -727,18 +735,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
 
   /** Function to read in the tiles for a texture class. */
   readTexClass(texClass: TXTextureClass, tileData: (TileData | null)[]): void {
-    let theFile: File | null = null
-
-    // get the file from the description in TheTerrainTypes
-    const terrain = G.TheTerrainTypes!.findTerrain(texClass.name)
-    if (terrain === null) {
-      // LOAD_TEST_ASSETS, which Electronic Arts left in the release
-      theFile = G.TheFileSystem!.openFile(texClass.name, File_access.READ | File_access.BINARY)
-    } else {
-      const texturePath = `${TERRAIN_TGA_DIR_PATH}${terrain.getTexture()}`
-      theFile = G.TheFileSystem!.openFile(texturePath, File_access.READ | File_access.BINARY)
-    }
-
+    const theFile = openTexClass(texClass)
     if (theFile !== null) {
       const pStr = new GDIFileStream(theFile)
       let numTiles = WorldHeightMap.countTiles(pStr)

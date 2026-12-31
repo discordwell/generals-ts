@@ -484,6 +484,8 @@ export const D3D8 = {
   Shows: null as ((texture: IDirect3DBaseTexture8, from: Uint8Array | IDirect3DBaseTexture8, colour?: number) => void) | null,
   /** The picture on the screen, for whoever has no card to read it from: it comes later. As a locked surface of D3DFMT_A8R8G8B8. */
   ReadScreen: null as ((hear: (picture: D3DLOCKED_RECT, width: number, height: number) => void) => void) | null,
+  /** The same for a texture that is put together of files. Each has a square in it, from `x` and `y` on, and around that four points of its other side. A file is null where its square is not all of its picture. */
+  ShowsPieces: null as ((texture: IDirect3DBaseTexture8, pieces: { from: Uint8Array | null; x: number; y: number; size: number }[]) => void) | null,
   /** The number that Moves has heard last. */
   Who: 0,
 }
