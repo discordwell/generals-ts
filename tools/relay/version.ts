@@ -6,9 +6,10 @@
 
 import { createHash, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createServer, get, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { brotliCompress, brotliCompressSync, constants, gzip, gzipSync } from 'node:zlib'
@@ -156,11 +157,13 @@ async function tryOut(): Promise<void> {
   const { server } = versionServer(sign, false)
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = `127.0.0.1:${(server.address() as AddressInfo).port}`
-  const load = async (path: string): Promise<string> => {
-    const response = await fetch(new URL(path, `http://${address}/${sign}/`))
-    if (!response.ok) throw new Error(`${path}: ${response.status}`)
-    return response.text()
-  }
+  // Not by fetch, whose large answers break off in some versions of Node when the server closes the connection behind them.
+  const load = (path: string): Promise<string> => new Promise((resolve, reject) => {
+    get(new URL(path, `http://${address}/${sign}/`), response => {
+      if (response.statusCode !== 200) reject(new Error(`${path}: ${response.statusCode}`))
+      else text(response).then(resolve, reject)
+    }).once('error', reject)
+  })
   const [, script] = /src="(page-\w+\.js)"/.exec(await load('/')) ?? []
   const [worker] = /worker-\w+\.js/.exec(await load(script!)) ?? []
   await load(worker!)
