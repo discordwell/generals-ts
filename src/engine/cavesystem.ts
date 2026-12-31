@@ -48,11 +48,11 @@ export class CaveSystem extends SubsystemInterface implements Snapshot {
   /** When I grant permission, you need to do it.  ie call Unregister and then re-register with the new number */
   canSwitchIndexToIndex(oldIndex: number, newIndex: number): boolean {
     if (this.m_tunnelTrackerVector.length > oldIndex >>> 0) {
-      const oldTracker = this.m_tunnelTrackerVector[oldIndex]!
+      const oldTracker = this.m_tunnelTrackerVector[oldIndex]
       if (oldTracker && oldTracker.getContainCount() > 0) return false // You can't switch a connection if one of the two is non empty
     }
     if (this.m_tunnelTrackerVector.length > newIndex >>> 0) {
-      const newTracker = this.m_tunnelTrackerVector[newIndex]!
+      const newTracker = this.m_tunnelTrackerVector[newIndex]
       if (newTracker && newTracker.getContainCount() > 0) return false // You can't switch a connection if one of the two is non empty
     }
 
@@ -86,7 +86,7 @@ export class CaveSystem extends SubsystemInterface implements Snapshot {
   getTunnelTrackerForCaveIndex(theIndex: number): TunnelTracker | null {
     let theTracker: TunnelTracker | null = null
     if (theIndex >>> 0 < this.m_tunnelTrackerVector.length) {
-      theTracker = this.m_tunnelTrackerVector[theIndex]!
+      theTracker = this.m_tunnelTrackerVector[theIndex]
     }
 
     return theTracker

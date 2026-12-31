@@ -119,7 +119,7 @@ export class CrateSystem extends SubsystemInterface {
   override reset(): void {
     // clean up overrides
     for (let it = 0; it !== this.m_crateTemplateVector.length;) {
-      const currentTemplate = this.m_crateTemplateVector[it]!
+      const currentTemplate = this.m_crateTemplateVector[it]
       if (currentTemplate) {
         const tempCrateTemplate = currentTemplate.deleteOverrides()
         if (!tempCrateTemplate) {
@@ -147,11 +147,9 @@ export class CrateSystem extends SubsystemInterface {
       if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) {
         crateTemplate!.markAsOverride()
       }
-    } else if (ini.getLoadType() !== INILoadType.INI_LOAD_CREATE_OVERRIDES) {
-      // A duplicate: the lines that follow go into the crate that is there.
-    } else {
+    } else if (ini.getLoadType() === INILoadType.INI_LOAD_CREATE_OVERRIDES) {
       crateTemplate = G.TheCrateSystem!.newCrateTemplateOverride(crateTemplate)
-    }
+    } // else a duplicate: the lines that follow go into the crate that is there
 
     // parse the ini weapon definition
     ini.initFromINI(crateTemplate, crateTemplate!.getFieldParse())
