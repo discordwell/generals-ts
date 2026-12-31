@@ -19,7 +19,7 @@ const THINGS: Way = Way { name: "things-3", nets: &[("pbrify", 0.5), ("general",
 /// The towns: two thirds of all pictures. The first net takes twenty times as long as the others, and from where one plays nobody would see it here.
 const TOWNS: Way = Way { name: "towns-1", nets: &[("general", 1.0)], grain: 0.3, crisp: 0.3 };
 /// The ground: `make` gives it back the grain that the net takes for noise.
-const GROUND: Way = Way { name: "ground-1", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
+const GROUND: Way = Way { name: "ground-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
 /// Water, sky, windows with their small pictures, puffs
 const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
 

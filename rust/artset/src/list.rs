@@ -69,6 +69,10 @@ impl Row {
     pub fn takes_colour(&self) -> bool {
         self.names.iter().any(|name| name.starts_with("zhca"))
     }
+    /// Its first sixteen points are read, and nothing of it is drawn.
+    pub fn has_only_colours(&self) -> bool {
+        self.names.iter().all(|name| name.starts_with("zhcd"))
+    }
     /// Nobody asks how much hides what is behind.
     pub fn is_always_whole(&self) -> bool {
         self.uses.iter().all(|own| ["model.solid", "model.house", "model.moves", "model.detail", "model.mirrored"].contains(&own.as_str()))

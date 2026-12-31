@@ -8,7 +8,7 @@ use crate::ways::{self, Way};
 use enlarge::make::Picture;
 use enlarge::net::Sheet;
 use enlarge::plain;
-use nets::{Net, Small, Weights, larger};
+use nets::{Net, Small, Weights, larger, looks_sharpened};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -57,7 +57,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
         goes: row.goes,
         is_packed: row.format.starts_with("dxt"),
         is_mask: hides_nothing,
-        is_sharpened: row.is("TerrainType"),
+        is_sharpened: row.is("TerrainType") && looks_sharpened(source.width, &source.points),
     };
     let shares: Vec<(&Net, f32)> = way.nets.iter().map(|(name, share)| (&nets.large[name], *share)).collect();
     let mut points = larger(&small, &shares, &nets.large[ways::FOR_COVER]);
@@ -214,7 +214,7 @@ pub fn make(job: &Job) {
     // By the checksum, so that a part is the same whatever is there already.
     let is_mine = |row: &Row| row.sum % job.part[1] as u64 == job.part[0] as u64;
     let is_made = |row: &Row| made.get(&row.sum).is_some_and(|made| made.starts_with(&format!("{}\t", ways::version(row))));
-    let todo: Vec<&Row> = rows.iter().filter(|row| wanted(row) && is_mine(row) && !is_made(row)).collect();
+    let todo: Vec<&Row> = rows.iter().filter(|row| !row.has_only_colours() && wanted(row) && is_mine(row) && !is_made(row)).collect();
     println!("{} of {} pictures to be made here", todo.len(), rows.len());
     let next = AtomicUsize::new(0);
     let room = Room::default();
