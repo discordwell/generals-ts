@@ -53,20 +53,29 @@ index de362fe..04330d4 100644
  	const char* lastSlash = strrchr(raw, '/');
  	const char* lastBackslash = strrchr(raw, '\\');
 diff --git a/Core/GameEngine/Source/Common/System/Radar.cpp b/Core/GameEngine/Source/Common/System/Radar.cpp
-index 157bd79..d82d2b8 100644
+index 157bd79..44fea4c 100644
 --- a/Core/GameEngine/Source/Common/System/Radar.cpp
 +++ b/Core/GameEngine/Source/Common/System/Radar.cpp
-@@ -1187,7 +1187,9 @@ Bool Radar::tryEvent( RadarEventType event, const Coord3D *pos )
+@@ -1187,14 +1187,11 @@ Bool Radar::tryEvent( RadarEventType event, const Coord3D *pos )
  		{
  
  			// get distance from our new event location to this event location in 2D
 -			const Real distSquared = sqr(m_event[ i ].worldLoc.x - pos->x) + sqr(m_event[ i ].worldLoc.y - pos->y);
+-
+-			Bool isClose = distSquared <= closeEnoughDistanceSq;
+-			#if PRESERVE_RADAR_WARNING_SUPPRESSION
+-				// TheSuperHackers @tweak Preserve retail map-wide suppression for under attack events
+-				// because otherwise they trigger way too frequent from cargo planes.
+-				isClose |= (event == RADAR_EVENT_UNDER_ATTACK);
+-			#endif
 +			// generals-ts: Electronic Arts forgot the brackets, so nearly every event of the type counts as close.
 +			const Real distSquared = m_event[ i ].worldLoc.x - pos->x * m_event[ i ].worldLoc.x - pos->x +
 +															 m_event[ i ].worldLoc.y - pos->y * m_event[ i ].worldLoc.y - pos->y;
++
++			const Bool isClose = distSquared <= closeEnoughDistanceSq;
  
- 			Bool isClose = distSquared <= closeEnoughDistanceSq;
- 			#if PRESERVE_RADAR_WARNING_SUPPRESSION
+ 			if( isClose )
+ 			{
 diff --git a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp b/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
 index e5e359e..fd2a391 100644
 --- a/Core/GameEngine/Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
@@ -182,6 +191,18 @@ index 8c8ab5f..78df0fb 100644
  
  // ------------------------------------------------------------------------------------------------
  /** Xfer method
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp b/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp
+index 8ce0510..c5593b6 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/Common/System/W3DFunctionLexicon.cpp
+@@ -78,7 +78,6 @@ static FunctionLexicon::TableEntry gameWinDrawTable [] =
+ 	{ NAMEKEY_INVALID, "W3DMetalBarMenuDraw",                 (void*)W3DMetalBarMenuDraw },
+ 	{ NAMEKEY_INVALID, "W3DCreditsMenuDraw",                  (void*)W3DCreditsMenuDraw },
+ 	{ NAMEKEY_INVALID, "W3DClockDraw",                        (void*)W3DClockDraw },
+-	{ NAMEKEY_INVALID, "W3DGeneralsXCreditDraw",             (void*)W3DGeneralsXCreditDraw },
+ 	{ NAMEKEY_INVALID, "W3DMainMenuMapBorder",                (void*)W3DMainMenuMapBorder },
+ 	{ NAMEKEY_INVALID, "W3DMainMenuButtonDropShadowDraw",     (void*)W3DMainMenuButtonDropShadowDraw },
+ 	{ NAMEKEY_INVALID, "W3DMainMenuRandomTextDraw",           (void*)W3DMainMenuRandomTextDraw },
 diff --git a/Core/Libraries/Source/WWVegas/WWMath/wwmath.h b/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
 index 4b12cbe..f459e1e 100644
 --- a/Core/Libraries/Source/WWVegas/WWMath/wwmath.h
@@ -472,10 +493,21 @@ index 27029a0..0db08d2 100644
  
  //-------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
-index ff6b59c..4555a1e 100644
+index ff6b59c..9e693ae 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/QuitMenu.cpp
-@@ -250,10 +250,7 @@ static void restartMissionMenu()
+@@ -219,7 +219,9 @@ static void restartMissionMenu()
+ 	TheGameEngine->setQuitting(FALSE);
+ 
+ 	// GeneralsX @bugfix fbraz3 02/11/2026 Re-initialize TheChallengeGameInfo on mission restart in General's Challenge (#328, #390)
+-	if (TheCampaignManager && TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentCampaign()->isChallengeCampaign())
++	// generals-ts: only when the player's slot is gone. Else Electronic Arts' code keeps the slot with the colour and the place that were drawn.
++	if (TheCampaignManager && TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentCampaign()->isChallengeCampaign()
++		&& (!TheChallengeGameInfo || !TheChallengeGameInfo->getConstSlot(0)->isOccupied()))
+ 	{
+ 		if (!TheChallengeGameInfo)
+ 		{
+@@ -250,10 +252,7 @@ static void restartMissionMenu()
  			TheGameState->queueOfflineSimulationRate(simulationRate);
  
  		// Restore the original setup before the recorder writes the replay header in response to MSG_NEW_GAME.
@@ -487,7 +519,7 @@ index ff6b59c..4555a1e 100644
  
  		// send a message to the logic for a new game
  		TheWritableGlobalData->m_pendingFile = mapName;
-@@ -267,7 +264,7 @@ static void restartMissionMenu()
+@@ -267,7 +266,7 @@ static void restartMissionMenu()
  																																		rankPointsStartedWith)
  							);
  
@@ -1471,7 +1503,7 @@ index ab34ddf..13e8f4d 100644
  
  //-------------------------------------------------------------------------------------------------
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index db14cbe..38dc998 100644
+index db14cbe..1658f28 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 @@ -833,8 +833,7 @@ static void populateRandomSideAndColor( GameInfo *game )
@@ -1562,6 +1594,15 @@ index db14cbe..38dc998 100644
  		return;
  
  	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
+@@ -4665,7 +4664,7 @@ void GameLogic::exitGame()
+ 	// TheSuperHackers @fix The logic update must not be halted to process the game exit message.
+ 	setGamePaused(FALSE);
+ 	TheScriptEngine->forceUnfreezeTime();
+-	TheScriptEngine->doUnfreezeTime();
++	// generals-ts: time that a script froze stays frozen for the rest of this frame, as in Electronic Arts' code. The message ends it in the next.
+ 
+ 	TheMessageStream->appendMessage(GameMessage::MSG_CLEAR_GAME_DATA);
+ 
 @@ -5525,24 +5524,7 @@ void GameLogic::xfer( Xfer *xfer )
  
  		}
