@@ -25,7 +25,7 @@ import { ChunkLoadClass, MemoryFile } from '../formats/chunkio.ts'
 import { Load_3D_Assets } from '../formats/w3d.ts'
 import {
   FileFactoryFile, FontCharsClass, HAnimManagerClass, HTreeManagerClass, MIP_LEVELS_1, MIP_LEVELS_ALL, MeshClass, NullPrototypeClass, PrimitivePrototypeClass,
-  TEX_REGULAR, TextureClass, TheDX8MeshRenderer, W3DExclusionListClass, _AggregateLoader, _BoxLoader, _CollectionLoader, _DistLODLoader,
+  TEX_REGULAR, TextureClass, TheDX8MeshRenderer, W3DExclusionListClass, WW3D, _AggregateLoader, _BoxLoader, _CollectionLoader, _DistLODLoader,
   _HLodLoader, _HModelLoader, _MeshLoader, _NullLoader, toLower,
   type FileClass, type HAnimClass, type HTreeClass, type PrototypeClass, type PrototypeLoaderClass, type RenderObjClass,
 } from './all.ts'
@@ -252,7 +252,7 @@ export class WW3DAssetManager {
       // Didn't have it so we have to create a new texture
       tex = new TextureClass(lower_case_name, null, mip_level_count, texture_format, allow_compression, allow_reduction)
       this.TextureHash.set(tex.Get_Texture_Name(), tex)
-    }
+    } else if (!WW3D.Get_Thumbnail_Enabled()) tex.Init() // Release_Unused_Textures may have let its pictures go. Now is a better time to load them than when it is drawn.
     tex.Add_Ref()
     return tex
   }
