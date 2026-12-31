@@ -88,8 +88,6 @@ export interface Times {
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
-/** Of the program, as tools/page.ts knows it. */
-declare const COMMIT: string
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
@@ -218,7 +216,6 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
   const { address, token } = rooms
-  LANRoomFile.program = COMMIT
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {

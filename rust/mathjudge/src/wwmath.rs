@@ -248,8 +248,7 @@ pub const TESTS: &[(&str, Test)] = &[
 ];
 
 /** One block: 4096 cases. */
-pub fn block(name: &str, test: Test, j: &mut Judge) {
-    RTS::setGenerals(name.starts_with("generals:"));
+pub fn block(test: Test, j: &mut Judge) {
     for _ in 0..4096 {
         j.kind = j.next() % 8;
         test(j);
