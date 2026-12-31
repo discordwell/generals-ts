@@ -10,7 +10,7 @@
  * --strangers is how many buttons a factory gets at most, 0 for none.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type CommandButton, type CommandSet, File_access, G, GUICommandType, KindOfType, MAX_COMMANDS_PER_SET, type ModuleData, type SpecialPowerModuleData, type ThingTemplate, type UpgradeModuleData } from '../src/engine/all.ts'
 import { rulesOf } from './battles-rules.ts'
@@ -19,7 +19,7 @@ import { Dice } from './dice.ts'
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { seed: { type: 'string', default: '1' }, strangers: { type: 'string', default: '6' } } })
 const [game, world, map] = positionals
 if (!game || !world || !map) throw new Error('usage: node judge/world.ts <folder of Zero Hour> <world> <map> [--seed 1] [--strangers 6]')
-rulesOf(resolve(game))
+rulesOf(game, false)
 const dice = new Dice(Number(values.seed))
 const strangers = Number(values.strangers)
 
@@ -76,7 +76,7 @@ function offer(t: ThingTemplate): void {
     for (const { data } of partsOf(t)) {
       const power = (data as SpecialPowerModuleData).m_specialPowerTemplate
       if (power) powers.add(power.getName())
-      for (const u of (data as UpgradeModuleData).m_activationUpgradeNames ?? []) improvements.add(u)
+      for (const u of (data as UpgradeModuleData).m_upgradeMuxData?.m_activationUpgradeNames ?? []) improvements.add(u)
     }
     for (const p of powers) {
       own.push(button('SPECIAL_POWER', `SpecialPower = ${p}`, 'Options = NEED_TARGET_POS'))
