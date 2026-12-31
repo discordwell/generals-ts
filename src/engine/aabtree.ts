@@ -16,8 +16,8 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: aabtree.cpp and aabtree.h. A tree is the W3dAABTree of src/formats/w3d.ts, flat arrays that all copies of a mesh share, and its mesh is given with
-// each call. Left out is what nobody calls: boxes that are cast, rays along an axis (they ask whether a mesh contains a point), lists of the triangles in a box, and bounding boxes that are
+// Translated to TypeScript and changed: aabtree.cpp and aabtree.h. The nodes lie in flat arrays, as src/formats/w3d.ts reads them from a file, and copies of a mesh share them.
+// Left out is what nobody calls: boxes that are cast, rays along an axis (they ask whether a mesh contains a point), lists of the triangles in a box, and bounding boxes that are
 // computed anew.
 
 import type { W3dAABTree } from '../formats/w3d.ts'
@@ -95,7 +95,23 @@ function Intersect_OBBox_Recursive(tree: W3dAABTree, mesh: TreeMesh, node: numbe
 }
 
 /** Boxes in boxes around the triangles of a mesh, so that few of them have to be looked at. */
-export const AABTreeClass = {
-  Cast_Ray: (tree: W3dAABTree, mesh: TreeMesh, raytest: RayCollisionTestClass): boolean => Cast_Ray_Recursive(tree, mesh, 0, raytest),
-  Intersect_OBBox: (tree: W3dAABTree, mesh: TreeMesh, boxtest: OBBoxIntersectionTestClass): boolean => Intersect_OBBox_Recursive(tree, mesh, 0, boxtest),
+export class AABTreeClass implements W3dAABTree {
+  Bounds: Float32Array
+  readonly FrontOrPoly0: Uint32Array
+  readonly BackOrPolyCount: Uint32Array
+  readonly PolyIndices: Uint32Array
+  private readonly Mesh: TreeMesh
+
+  /** Of a file, of an AABTreeBuilderClass or of another mesh with the same triangles. Nobody writes into the arrays. */
+  constructor(that: W3dAABTree, mesh: TreeMesh) {
+    this.Bounds = that.Bounds
+    this.FrontOrPoly0 = that.FrontOrPoly0
+    this.BackOrPolyCount = that.BackOrPolyCount
+    this.PolyIndices = that.PolyIndices
+    this.Mesh = mesh
+  }
+  /** Uniformly scale the AABTree */
+  Scale(scale: number): void { this.Bounds = this.Bounds.map(bound => bound * scale) }
+  Cast_Ray(raytest: RayCollisionTestClass): boolean { return Cast_Ray_Recursive(this, this.Mesh, 0, raytest) }
+  Intersect_OBBox(boxtest: OBBoxIntersectionTestClass): boolean { return Intersect_OBBox_Recursive(this, this.Mesh, 0, boxtest) }
 }
