@@ -18,7 +18,7 @@ Some of it stems from others. Here is what, from whom, and under which terms. `p
 | The authors of [Arimo](https://github.com/googlefonts/arimo), [Cousine](https://github.com/googlefonts/cousine) and [Tinos](https://github.com/googlefonts/tinos) | Fonts for browsers without Arial, Courier New and Times New Roman | the `.woff2` files of the built page, from the packages `@fontsource/...` |
 | [The Rust Project](https://www.rust-lang.org), [wasi-libc](https://github.com/WebAssembly/wasi-libc) and, in it, [musl](https://musl.libc.org) and Doug Lea's dlmalloc | The standard library of Rust and the C library below it, as rustup brings them | the `.wasm` files of the built page and of the branches with built programs |
 
-The logo (`docs/pictures/logo.svg`, `logo-light.svg`), the maps in `maps` and the pictures of them are our own work, under the same licence as the program.
+The logo (`logo.svg`, `logo-light.svg` and `icon.svg` in `docs/pictures`), the maps in `maps` and the pictures of them are our own work, under the same licence as the program.
 
 ## GeneralsX and TheSuperHackers
 
