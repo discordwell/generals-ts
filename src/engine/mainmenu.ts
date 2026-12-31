@@ -21,10 +21,10 @@
 // Left out: what belongs to GameSpy, to the download of patches and to the network menus, whose buttons can be seen and not pressed; the question for the CD, as in the reference.
 
 import {
-  G, GAME_SINGLE_PLAYER, GadgetGameMessage, GameDifficulty, GameMessage_Type, type GameWindow, GameWindowMessage, InitRandom, MessageBoxOk, NAMEKEY,
-  NameKeyType, OptionPreferences, QuitMessageBoxYesNo, type Ref, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_SELECTED,
+  G, GAME_SINGLE_PLAYER, GadgetGameMessage, GameDifficulty, GameMessage_Type, type GameWindow, GameWindowMessage, InitRandom, MSG_BOX_CANCEL, MSG_BOX_OK, MessageBoxOk, NAMEKEY,
+  NameKeyType, OptionPreferences, OptionsMenuFile, QuitMessageBoxYesNo, type Ref, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_SELECTED,
   SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_HIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_SELECTED,
-  SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED, TheShellHookNames, type WindowLayout, WindowMsgHandledType,
+  SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED, SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED, ScoreScreenFile, Shell, TheShellHookNames, type WindowLayout, WindowMsgHandledType,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -42,6 +42,9 @@ const SHOW_USA = 2
 const SHOW_GLA = 3
 const SHOW_CHINA = 4
 const SHOW_SKIRMISH = 5
+
+/** Where the question about a new resolution stands. */
+const CORNER = 10
 
 const invalid = (): NameKeyType => NameKeyType.NAMEKEY_INVALID
 
@@ -282,9 +285,53 @@ export function MainMenuShutdown(layout: WindowLayout, userData: Ref<boolean>): 
   if (!file.startGame) G.TheShell!.reverseAnimatewindow()
 }
 
+/** Keep new settings and bail with setting the display changed flag set to off */
+function AcceptResolution(): void {
+  OptionsMenuFile.dispChanged = false
+}
+
+/** Revert back to old resolution and reset all necessary parts of the shell */
+function DeclineResolution(): void {
+  const { xRes, yRes, bitDepth, windowed } = OptionsMenuFile.oldDispSettings
+  if (!G.TheDisplay!.setDisplayMode(xRes, yRes, bitDepth, windowed)) return
+
+  OptionsMenuFile.dispChanged = false
+
+  G.TheWritableGlobalData!.m_xResolution = xRes
+  G.TheWritableGlobalData!.m_yResolution = yRes
+
+  G.TheHeaderTemplateManager!.headerNotifyResolutionChange()
+  G.TheMouse!.mouseNotifyResolutionChange()
+
+  const optionPref = new OptionPreferences()
+  optionPref.set('Resolution', `${xRes} ${yRes}`)
+  optionPref.write()
+
+  // delete the shell
+  G.TheShell!.destroy()
+  G.TheShell = null
+
+  // create the shell
+  G.TheShell = new Shell()
+  G.TheShell.init()
+
+  G.TheInGameUI!.recreateControlBar()
+
+  G.TheShell.push('Menus/MainMenu.wnd')
+}
+
+/** Bring up a dialog to accept the resolution chosen in the options menu */
+export function DoResolutionDialog(): void {
+  const { xRes, yRes } = OptionsMenuFile.newDispSettings
+  const title = G.TheGameText!.fetch('GUI:Resolution')
+  G.TheWindowManager!.gogoMessageBox(CORNER, CORNER, -1, -1, MSG_BOX_OK | MSG_BOX_CANCEL, title, `${title}: ${xRes}x${yRes}\n`, null, null, AcceptResolution, DeclineResolution)
+}
+
 /** Main menu update method */
 export function MainMenuUpdate(layout: WindowLayout, userData: unknown): void {
   if (G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isInShellGame()) return
+
+  if (ScoreScreenFile.DontShowMainMenu) file.justEntered = false
 
   const TheTransitionHandler = G.TheTransitionHandler!
   if (file.justEntered) {
