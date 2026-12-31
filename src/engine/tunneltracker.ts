@@ -30,9 +30,10 @@ export class TunnelTracker extends Snapshot {
   m_nemesisTimestamp: number = 0
   constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>));  }
   override destroy(): void { return untranslated('TunnelTracker::~TunnelTracker') }
-  iterateContained(func: ((...args: any[]) => any) | null, userData: void | null, reverse: boolean): void { return untranslated('TunnelTracker::iterateContained') }
+  iterateContained(func: ((...args: any[]) => any) | null, userData: unknown, reverse: boolean): void { return untranslated('TunnelTracker::iterateContained') }
   getContainCount(): number { return untranslated('TunnelTracker::getContainCount') }
   getContainMax(): number { return untranslated('TunnelTracker::getContainMax') }
+  swapContainedItemsList(newList: (Object | null)[]): void { return untranslated('TunnelTracker::swapContainedItemsList') } // the reference's, against a crash: both arrays keep their identity
   getContainedItemsList(): (Object | null)[] | null { return untranslated('TunnelTracker::getContainedItemsList') }
   isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean { return untranslated('TunnelTracker::isValidContainerFor') }
   addToContainList(obj: Object | null): void { return untranslated('TunnelTracker::addToContainList') }

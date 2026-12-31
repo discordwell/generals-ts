@@ -25,7 +25,7 @@ export class HelixContainModuleData extends TransportContainModuleData {
   m_drawPips: boolean = false
   constructor() { super(...([] as unknown as ConstructorParameters<typeof TransportContainModuleData>));  }
   static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('HelixContainModuleData::buildFieldParse') }
-  static override parseInitialPayload(ini: INI | null, instance: void | null, store: void | null, arg3: void | null): void { return untranslated('HelixContainModuleData::parseInitialPayload') }
+  static override parseInitialPayload(ini: INI, instance: HelixContainModuleData): void { return untranslated('HelixContainModuleData::parseInitialPayload') }
 }
 
 export class HelixContain extends TransportContain {
