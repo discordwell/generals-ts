@@ -1082,6 +1082,40 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     gl.drawElements(this.rs[D3DRS_FILLMODE] === D3DFILL_POINT ? gl.POINTS : gl.LINES, this.outlineCount, gl.UNSIGNED_INT, 0)
   }
 
+  /**
+   * Lets somebody else draw into the same picture with WebGL itself: the crate rust/draw. He finds the target of this device and all else as at the start of a context, but that what was clockwise is not, since pictures are upside
+   * down here. He need not put anything back.
+   */
+  lendCard(draw: () => void): void {
+    const { gl } = this
+    if (this.dirty & DIRTY_TARGET) this.bindTarget()
+    this.target.drawn = true
+    for (const what of [gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST, gl.POLYGON_OFFSET_FILL, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(what)
+    gl.blendEquation(gl.FUNC_ADD)
+    gl.colorMask(true, true, true, true)
+    gl.cullFace(gl.BACK)
+    gl.depthMask(true)
+    gl.depthRange(0, 1)
+    gl.stencilMask(0xff)
+    gl.frontFace(gl.CW)
+    for (let i = 0; i < STAGES; i++) gl.bindSampler(i, null)
+    draw()
+    gl.frontFace(gl.CCW)
+    this.forgetBindings()
+    this.boundSamplers.fill(null)
+    this.samplersDirty = 0xff
+    this.dirty = ALL_DIRTY
+  }
+  /** Somebody else has bound textures, buffers or programs. */
+  forgetBindings(): void {
+    const { gl } = this
+    gl.bindVertexArray(null)
+    this.program = this.boundArray = null
+    this.dirty |= DIRTY_KEY
+    this.bound.fill(null)
+    gl.activeTexture(gl.TEXTURE0 + (this.unit = 0))
+  }
+
   private useUnit(i: number): void {
     if (this.unit !== i) this.gl.activeTexture(this.gl.TEXTURE0 + (this.unit = i))
   }

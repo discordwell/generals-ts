@@ -13,7 +13,7 @@ use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Skin, SkinHead, Table, round_up};
 
 const POSES_A_ROW: usize = 1024;
-/// The number of the shroud among the skins
+/// The number of the shroud among the skins. It is the flat one.
 pub const SHROUD: u32 = u32::MAX;
 
 /// What the page says of the camera for each picture.
@@ -180,6 +180,21 @@ pub struct Scene {
     board: Vec<(u32, u32)>,
     casters: Vec<Run>,
     pub visible: usize,
+    view: View,
+    planes: [[f32; 4]; 6],
+    /// The height of the lowest ground
+    lowest: f32,
+}
+
+/// A picture in pieces, for whoever has something of his own to draw between them. In this order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Part {
+    Ground,
+    /// What nobody sees through, over the dark spots below soldiers
+    Solid,
+    Shadows,
+    /// The levels that a file asks for, units that can be seen through, and at last glass, lamps and flames from the back to the front
+    Glass,
 }
 
 impl Scene {
@@ -197,7 +212,8 @@ impl Scene {
             mag_filter: gl::NEAREST,
             wrap: [gl::REPEAT; 2],
         };
-        skins.insert(0, Skin::new(&head, &[255; 4]));
+        skins.insert(0, Skin::new(&head, &[255; 4], false));
+        skins.insert(SHROUD, Skin::new(&head, &[255; 4], true));
         let block = gl::create_buffer();
         gl::bind_buffer(gl::UNIFORM_BUFFER, block);
         gl::buffer_size(gl::UNIFORM_BUFFER, size_of::<Picture>() as u32, gl::STREAM_DRAW);
@@ -231,6 +247,9 @@ impl Scene {
             board: Vec::new(),
             casters: Vec::new(),
             visible: 0,
+            view: View::default(),
+            planes: [[0.0; 4]; 6],
+            lowest: 0.0,
         }
     }
 
@@ -279,7 +298,12 @@ impl Scene {
     }
 
     pub fn add_skin(&mut self, number: u32, head: &SkinHead, bytes: &[u8]) {
-        if let Some(old) = self.skins.insert(number, Skin::new(head, bytes)) {
+        self.add_texture(number, Skin::new(head, bytes, number == SHROUD));
+    }
+
+    /// The same for one that is on the card already.
+    pub fn add_texture(&mut self, number: u32, skin: Skin) {
+        if let Some(old) = self.skins.insert(number, skin).filter(|old| !old.is_flat) {
             gl::delete_texture(old.texture);
         }
     }
@@ -339,36 +363,61 @@ impl Scene {
 
     /// Draws the ground and all units into the canvas, which is clear.
     pub fn draw(&mut self, view: &View) {
-        self.send_new();
-        let planes = planes(&view.camera);
-        let lowest = self.ground.as_ref().map_or(0.0, |ground| ground.heights[0]);
-        self.choose(view, &planes, lowest);
-        self.fill_block(view, lowest);
-        self.send_instances();
+        self.begin(view);
+        for part in [Part::Ground, Part::Solid, Part::Shadows, Part::Glass] {
+            self.draw_part(part);
+        }
+    }
 
-        let [x, y, width, height] = view.viewport;
+    /// Who is in this picture, and all that its parts need. Nothing is drawn yet.
+    pub fn begin(&mut self, view: &View) {
+        self.send_new();
+        self.view = *view;
+        self.planes = planes(&view.camera);
+        self.lowest = self.ground.as_ref().map_or(0.0, |ground| ground.heights[0]);
+        self.choose();
+        self.fill_block();
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.instances[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.instances);
+    }
+
+    /// Somebody else may draw between two parts, and leave the states of the card as he likes, but for: which side is the front one, what a colour is mixed by (added), all of the depth, and no samplers.
+    pub fn draw_part(&mut self, part: Part) {
+        let [x, y, width, height] = self.view.viewport;
         gl::viewport(x, y, width, height);
         gl::enable(gl::DEPTH_TEST);
         gl::depth_func(gl::LEQUAL);
         gl::enable(gl::BLEND);
-        if let Some(ground) = &self.ground {
-            let head = &ground.head;
-            for (unit, number) in [(shader::SKIN, head.tiles), (shader::DETAIL, head.clouds), (shader::NOISE, head.noise)] {
-                self.bind_skin(unit, number);
+        self.bind_tables();
+        match part {
+            Part::Ground => self.draw_ground(),
+            Part::Solid => {
+                self.draw_spots();
+                self.draw_stages(&[Stage::Solid, Stage::Edges]);
             }
-            ground.draw(&planes);
+            Part::Shadows => self.draw_shadows(),
+            Part::Glass => {
+                self.draw_stages(&[Stage::Levels]);
+                self.draw_veiled();
+                self.draw_sorted();
+            }
         }
-        self.draw_spots();
-        self.draw_units(view);
         gl::depth_mask(1);
         gl::disable(gl::BLEND);
         gl::bind_vertex_array(0);
     }
 
-    fn send_instances(&self) {
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.instances[..]) as u32, gl::STREAM_DRAW);
-        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.instances);
+    fn draw_ground(&self) {
+        let Some(ground) = &self.ground else { return };
+        let head = &ground.head;
+        for (unit, number) in [(shader::SKIN, head.tiles), (shader::DETAIL, head.clouds), (shader::NOISE, head.noise)] {
+            self.bind_skin(unit, number);
+        }
+        ground.draw(&self.planes);
+    }
+
+    fn bind_tables(&self) {
         for (unit, texture) in [(shader::UNITS, self.frames.units.texture), (shader::BONES, self.frames.bones.texture), (shader::POSES, self.poses.texture)] {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(gl::TEXTURE_2D, texture);
@@ -378,7 +427,8 @@ impl Scene {
 
     fn bind_skin(&self, unit: u32, number: u32) {
         gl::active_texture(gl::TEXTURE0 + unit);
-        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.skins.get(&number).unwrap_or(&self.skins[&0]).texture);
+        let skin = self.skins.get(&number).unwrap_or(&self.skins[&0]);
+        gl::bind_texture(skin.target(), skin.texture);
     }
 
     /// Points the attribute of the instances to this part of the list, for the array that is bound.
@@ -432,39 +482,56 @@ impl Scene {
         }
     }
 
-    fn draw_units(&mut self, view: &View) {
+    fn draw_shadows(&mut self) {
+        if self.shadows == Shadows::Volumes {
+            shadow::begin_volumes();
+            self.draw_casters();
+            shadow::end_volumes(self.darkening.get_or_insert_with(shadow::darkening));
+        }
+    }
+
+    fn begin_units(&self) {
+        gl::bind_vertex_array(self.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+    }
+
+    fn draw_stages(&mut self, stages: &[Stage]) {
+        self.begin_units();
         let group_of = self.group_of();
         let mut state = State::default();
         let runs = std::mem::take(&mut self.runs);
-        gl::bind_vertex_array(self.array);
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-        for stage in [Stage::Solid, Stage::Edges, Stage::Levels] {
-            if stage == Stage::Levels && self.shadows == Shadows::Volumes {
-                shadow::begin_volumes();
-                self.draw_casters();
-                shadow::end_volumes(self.darkening.get_or_insert_with(shadow::darkening));
-                state = State::default();
-                gl::bind_vertex_array(self.array);
-                gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-            }
+        for &stage in stages {
             for at in 0..self.turns.len() {
                 let Turn { look, model, batch } = self.turns[at];
                 let Some(group) = group_of[model].filter(|_| look.stage == stage) else { continue };
-                self.draw_run(&mut state, view, &look, model, batch, false, runs[group][0]);
+                self.draw_run(&mut state, &look, model, batch, false, runs[group][0]);
             }
         }
-        // Those that one can see through, whole: they write depth, so what stands in front hides the rest of them.
+        self.runs = runs;
+    }
+
+    /// Those that one can see through, whole: they write depth, so what stands in front hides the rest of them.
+    fn draw_veiled(&mut self) {
+        self.begin_units();
+        let group_of = self.group_of();
+        let mut state = State::default();
+        let runs = std::mem::take(&mut self.runs);
         for at in 0..self.turns.len() {
             let Turn { look, model, batch } = self.turns[at];
             let Some(group) = group_of[model].filter(|_| look.stage < Stage::Sorted) else { continue };
-            self.draw_run(&mut state, view, &look, model, batch, true, runs[group][1]);
+            self.draw_run(&mut state, &look, model, batch, true, runs[group][1]);
         }
         self.runs = runs;
+    }
+
+    fn draw_sorted(&mut self) {
+        self.begin_units();
+        let mut state = State::default();
         let mut first = self.visible;
         let items = std::mem::take(&mut self.items);
         for same in items.chunk_by(|a, b| (a.layer, a.turn, a.is_veiled) == (b.layer, b.turn, b.is_veiled)) {
             let Turn { look, model, batch } = self.turns[same[0].turn as usize];
-            self.draw_run(&mut state, view, &look, model, batch, same[0].is_veiled, Run { first: first as u32, count: same.len() as u32 });
+            self.draw_run(&mut state, &look, model, batch, same[0].is_veiled, Run { first: first as u32, count: same.len() as u32 });
             first += same.len();
         }
         self.items = items;
@@ -479,7 +546,8 @@ impl Scene {
     }
 
     /// Who is in the picture, what of it has to be drawn from the back to the front, and whose shadow falls into it. In this order they lie in the list.
-    fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], lowest: f32) {
+    fn choose(&mut self) {
+        let (view, planes, lowest) = (&self.view, &self.planes, self.lowest);
         self.instances.clear();
         self.runs.clear();
         self.items.clear();
@@ -542,7 +610,8 @@ impl Scene {
         }
     }
 
-    fn fill_block(&self, view: &View, lowest: f32) {
+    fn fill_block(&self) {
+        let (view, lowest) = (&self.view, self.lowest);
         let Weather { suns, houses, shade, sun: sun_place, shroud } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut picture = Picture {
@@ -568,7 +637,7 @@ impl Scene {
         gl::bind_buffer_base(gl::UNIFORM_BUFFER, 0, self.block);
     }
 
-    fn draw_run(&mut self, state: &mut State, view: &View, look: &Look, model: usize, batch: usize, is_veiled: bool, run: Run) {
+    fn draw_run(&mut self, state: &mut State, look: &Look, model: usize, batch: usize, is_veiled: bool, run: Run) {
         if run.count == 0 {
             return;
         }
@@ -622,7 +691,7 @@ impl Scene {
             state.detail = Some(look.detail);
             self.bind_skin(shader::DETAIL, look.detail);
         }
-        let moved = look.scroll.map(|speed| (speed * view.time) % 1.0);
+        let moved = look.scroll.map(|speed| (speed * self.view.time) % 1.0);
         let scroll = if look.detail_kind == 0 { [moved[0], moved[1], 0.0, 0.0] } else { [0.0, 0.0, moved[0], moved[1]] };
         if state.scroll != Some(scroll) {
             state.scroll = Some(scroll);

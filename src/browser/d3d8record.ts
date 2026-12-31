@@ -78,6 +78,37 @@ export class Recorder {
     this.used = PIECE
     return tape
   }
+  /** What the crate gets to know: one of TELL, and what its function takes. */
+  tellCrate(what: number, number: number, ...parts: (Uint32Array | Float32Array | Uint8Array)[]): void {
+    const size = parts.reduce((sum, { byteLength }) => sum + byteLength, 0)
+    const { u8 } = this.space(size)
+    let to = this.at
+    for (const { buffer, byteOffset, byteLength } of parts) {
+      u8.set(new Uint8Array(buffer, byteOffset, byteLength), to)
+      to += byteLength
+    }
+    const at = this.op(OP.CRATE, 6), { w } = this
+    w[at] = what
+    w[at + 1] = number
+    w[at + 2] = size
+    w[at + 3] = this.piece
+    w[at + 4] = this.at
+  }
+  /** Pictures for the crate: SKIN in d3d8tape.ts. */
+  tellSkin(number: number, [min, mag, wrapU, wrapV]: readonly number[], isFlat: boolean, textures: readonly Texture[]): void {
+    for (const texture of textures) {
+      texture.send()
+      texture.device.changed.delete(texture)
+    }
+    const at = this.op(OP.SKIN, 8 + textures.length), { w } = this
+    ;[number, min!, mag!, wrapU!, wrapV!, isFlat ? 1 : 0, textures.length, ...textures.map(texture => texture.number)].forEach((value, i) => void (w[at + i] = value))
+  }
+  /** The crate draws here. */
+  turn(stage: number, time: number): void {
+    const at = this.op(OP.WORLD, 3)
+    this.w[at] = stage
+    this.f[at + 1] = time
+  }
   /** The other worker needs it no more. */
   back({ words, pieces }: ToEngine['returned']): void {
     if (this.freeWords.length < 4) this.freeWords.push(words)
@@ -274,7 +305,7 @@ class Surface implements IDirect3DSurface8 {
   }
 }
 
-class Texture extends Resource {
+export class Texture extends Resource {
   declare readonly kind: 1 | 2 | 3
   declare readonly levels: number
   readonly surfaces: Surface[] = []

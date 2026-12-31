@@ -20,17 +20,17 @@
 // and Granny's models.
 
 import {
-  COLL_TYPE_ALL, type CameraClass, CastResultStruct, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
+  BESIDE, COLL_TYPE_ALL, type CameraClass, CastResultStruct, Crate, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
   D3DCMP_NEVER, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN, D3DCOLORWRITEENABLE_RED, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DFVF_DIFFUSE,
   D3DFVF_XYZRHW, D3DPOINTER, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_AMBIENT, D3DRS_COLORWRITEENABLE, D3DRS_DESTBLEND, D3DRS_FILLMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE,
   D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZBIAS, D3DRS_ZENABLE, D3DRS_ZFUNC,
   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_ZERO, DX8Wrapper, DoParticles, DoShadows, DoTrees, type Drawable, type DrawableInfo, DrawableInfo_ExtraRenderFlags, G,
   HSV_To_RGB, KindOfType, LOGICFRAMES_PER_SECOND, LightClass, LightClass_LightType, LightEnvironmentClass, type LineSegClass, MAX_PLAYER_COUNT, MaterialPassClass, ObjectID, ObjectShroudStatus,
   PrepareShadows, RGB_To_HSV, RayCollisionTestClass, RefRenderObjListIterator, type RenderInfoClass, RenderInfoClass_RINFO_OVERRIDE_FLAGS, type RenderObjClass,
-  RenderObjClass_CLASSID_IMAGE3D, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType,
+  RenderObjClass_CLASSID_IMAGE3D, RenderObjClass_CLASSID_TILEMAP, type Rows, SHADE_CNST, SceneClass_ExtraPassPolyRenderType, ShaderClass, ShaderClass_AlphaTestType, ShaderClass_ColorMaskType,
   ShaderClass_CullModeType, ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType,
   ShaderClass_FogFuncType, ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, SimpleSceneClass, SortingRendererClass,
-  SphereClass, Spheres_Intersect, StDrawableDirtyStuffLocker, StealthLookType, SubsystemInterface, TheDX8MeshRenderer, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType,
+  SphereClass, Spheres_Intersect, StDrawableDirtyStuffLocker, Stage, StealthLookType, SubsystemInterface, TheDX8MeshRenderer, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType,
   W3DDynamicLight, W3DMaskMaterialPassClass, W3DShroudMaterialPassClass, W3DStatusCircle, WW3D, mixin, ref,
 } from './all.ts'
 
@@ -224,12 +224,21 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
         robj.Set_Visible(robj.Is_Force_Visible() || ((!draw || draw.getDrawsInMirror()) && !camera.Cull_Sphere(robj.Get_Bounding_Sphere())))
       }
     } else {
+      const crate = this.m_customPassMode === SCENE_PASS_DEFAULT && this.Get_Extra_Pass_Polygon_Mode() === EXTRA_PASS_DISABLE ? Crate.rows : null
+      crate?.begin(this)
       // Loop over all top-level RenderObjects in this scene. If the bounding sphere is not in front of all the frustum planes, it is invisible.
       for (it.First(); !it.Is_Done(); it.Next()) {
         const robj = it.Peek_Obj()
         if (robj.Is_Force_Visible()) {
           robj.Set_Visible(true)
           continue
+        }
+        if (Crate.rows) {
+          const info = drawableInfoOf(robj)
+          if (info) {
+            info.m_inCrate = crate !== null && this.goesToCrate(crate, robj, info.m_drawable, camera)
+            if (info.m_inCrate) continue
+          }
         }
         if (robj.Is_Hidden() || camera.Cull_Sphere(robj.Get_Bounding_Sphere())) {
           robj.Set_Visible(false)
@@ -258,6 +267,16 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
 
     this.Visibility_Checked = true
     lockDirtyStuff.destroy()
+  }
+  /** Whether the crate draws it. Then it is only said here whether it is in sight. */
+  private goesToCrate(crate: Rows, robj: RenderObjClass, draw: Drawable | null, camera: CameraClass): boolean {
+    if (robj.Is_Hidden() || (draw && (draw.isDrawableEffectivelyHidden() || draw.getFullyObscuredByShroud()))) return false
+    const sphere = robj.Get_Bounding_Sphere()
+    sph.Center.set(sphere.Center)
+    sph.Radius = sphere.Radius + BESIDE
+    if (camera.Cull_Sphere(sph) || !crate.takes(robj, draw)) return false
+    robj.Set_Visible(!camera.Cull_Sphere(sphere))
+    return true
   }
   /** Is a visible drawable an occluder, an occludee or nothing of both? A translucent one is drawn from m_translucentObjectsBuffer and must not be drawn twice. */
   private queueForOcclusion(robj: RenderObjClass, draw: Drawable, drawInfo: DrawableInfo, currentFrame: number): void {
@@ -452,6 +471,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     PrepareShadows() // of the reference: the shadows of the trees need it too
     if (regular) DoShadows(rinfo, false) // draw all non-stencil shadows (decals) since they fall under other objects.
     TheDX8MeshRenderer.Flush() // draw all non-translucent objects.
+    if (regular) Crate.rows?.turn(Stage.SOLID)
 
     // draw all non-translucent objects which were separated because they are hidden and need custom rendering.
     if (DX8Wrapper.Has_Stencil()) this.flushOccludedObjectsIntoStencil(rinfo)
@@ -464,6 +484,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
 
     if (regular) {
       this.flushTranslucentObjects(rinfo) // draw all translucent meshes which don't need per-poly sorting.
+      Crate.rows?.turn(Stage.GLASS)
       DoParticles(rinfo) // queue up particles for rendering.
     }
     SortingRendererClass.Flush() // draw sorted translucent polys like particles.
@@ -613,6 +634,8 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       if (!isMirror) robj.On_Frame_Update()
     }
 
+    const isRegular = this.m_customPassMode === SCENE_PASS_DEFAULT && this.Get_Extra_Pass_Polygon_Mode() === EXTRA_PASS_DISABLE && !isMirror
+    if (isRegular) Crate.rows?.turn(Stage.GROUND)
     // terrain needs to be rendered first. Don't check visibility - terrain is always visible. jba.
     if (terrainObject) {
       rinfo.light_environment = null // Terrain is self lit.
@@ -622,6 +645,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       rinfo.Pop_Material_Pass()
     }
     if (this.m_drawTerrainOnly) return
+    if (isRegular) Crate.rows?.write()
 
     this.gatherLights()
     for (it.First(this.RenderList); !it.Is_Done(); ) {
@@ -629,6 +653,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       it.Next() // advance to next object in case this one gets deleted during renderOneObject().
       if (!robj.Is_Really_Visible() || robj.Class_ID() === RenderObjClass_CLASSID_TILEMAP) continue
       const drawInfo = drawableInfoOf(robj)
+      if (isRegular && drawInfo && drawInfo.m_inCrate) continue
       // Almost all objects are drawn later, from the lists of Visibility_Check.
       if (drawInfo && drawInfo.m_drawable && drawInfo.m_flags & (ERF_DELAYED_RENDER | ERF_POTENTIAL_OCCLUDER | ERF_IS_NON_OCCLUDER_OR_OCCLUDEE)) continue
       this.renderOneObject(rinfo, robj, localPlayerIndex)

@@ -10,11 +10,14 @@ interface Exports {
   add_model(): number
   add_animation(model: number): number
   add_skin(number: number): void
+  add_texture(number: number, texture: number, is_flat: number): void
   set_weather(): number
   set_ground(): number
   set_shadows(way: number): void
   take_frame(): number
   draw(): number
+  begin(): number
+  draw_part(part: number): void
 }
 
 /** Pictures of one size and kind, one for each colour of a player or a single one. */
@@ -43,6 +46,8 @@ export const SHROUD = 0xffffffff
 export class Drawing {
   readonly gl: WebGL2RenderingContext
   private readonly crate: Exports
+  /** Of WebGL, by the numbers that the crate knows them by */
+  private readonly objects: unknown[] = [null]
 
   constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module) {
     this.gl = gl
@@ -50,8 +55,9 @@ export class Drawing {
     let crate: Exports | null = null
     const memory = (): WebAssembly.Memory => crate!.memory
     const system = systemFor(module, memory, { words: ['draw'], print: line => console.log(line) })
-    const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory) })
+    const instance = new WebAssembly.Instance(module, { ...system, gl: glImports(gl, memory, this.objects) })
     this.crate = crate = instance.exports as unknown as Exports
+    if (!crate.draw_part) throw new Error('The crate that draws is an older one.')
     crate._initialize?.()
   }
 
@@ -63,6 +69,12 @@ export class Drawing {
       memory.set(new Uint8Array(part.buffer, part.byteOffset, part.byteLength), at)
       at += part.byteLength
     }
+  }
+  /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
+  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame', number: number, bytes: Uint8Array): void {
+    this.put(bytes)
+    const answer = (this.crate[name] as (number: number) => number | undefined)(number)
+    if (answer !== undefined && (name.startsWith('add') ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
   }
   private wellDone(number: number, what: string): number {
     if (number < 0) throw new Error(`This is no ${what}.`)
@@ -83,6 +95,17 @@ export class Drawing {
     this.put(new Uint32Array([width, height, levels, layers, internal, format, type, minFilter, magFilter, wrapU, wrapV]), bytes)
     this.crate.add_skin(number)
   }
+  /** The same for a texture that is on the card already, by its filters for smaller and larger ones and what is beyond its edges. A flat one is no array of layers and stays its owner's: the shroud. */
+  addTexture(number: number, texture: WebGLTexture, isFlat: boolean, [minFilter, magFilter, wrapU, wrapV]: Iterable<number>): void {
+    const { gl } = this, target = isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY
+    gl.bindTexture(target, texture)
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, minFilter!)
+    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, magFilter!)
+    gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrapU!)
+    gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrapV!)
+    const known = this.objects.indexOf(texture)
+    this.crate.add_texture(number, known > 0 ? known : this.objects.push(texture) - 1, isFlat ? 1 : 0)
+  }
   /** `Weather` of scene.rs */
   setWeather(weather: Float32Array): void {
     this.put(weather)
@@ -99,6 +122,13 @@ export class Drawing {
     this.put(block)
     if (!this.crate.take_frame()) throw new Error('This is no frame.')
   }
+  /** `View` of scene.rs. Nothing is drawn yet. How many units are in the picture. */
+  begin(view: Float32Array): number {
+    this.put(view)
+    return this.crate.begin()
+  }
+  /** `Part` of scene.rs, in their order, of the picture that has begun. */
+  drawPart(part: number): void { this.crate.draw_part(part) }
   /** `View` of scene.rs. How many units are in the picture. */
   draw(view: Float32Array): number {
     this.put(view)

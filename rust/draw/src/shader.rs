@@ -228,8 +228,8 @@ flat VARYING uint isShrouded;
 
 /// Where a picture of the world lies under the shroud
 pub const SHROUD_AT: &str = "
-uniform sampler2DArray shroud;
-vec3 shroudAt(vec3 spot) { return texture(shroud, vec3((spot.xy - shroudPlace.xy) * shroudPlace.zw, 0.)).rgb; }
+uniform sampler2D shroud;
+vec3 shroudAt(vec3 spot) { return texture(shroud, (spot.xy - shroudPlace.xy) * shroudPlace.zw).rgb; }
 ";
 
 const PIXEL: &str = "

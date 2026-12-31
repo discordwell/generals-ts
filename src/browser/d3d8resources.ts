@@ -430,8 +430,8 @@ export class Surface implements IDirect3DSurface8 {
     this.right = this.bottom = 0
   }
 
-  /** Sends what has changed. The texture is bound to the active unit. */
-  send(how: CardFormat): void {
+  /** Sends what has changed. The texture is bound to the active unit. With a layer it goes into that one of an array of pictures. */
+  send(how: CardFormat, layer = -1): void {
     if (!this.dirty) return
     const { gl } = this.card
     const { memory, format, info, face, level } = this
@@ -453,7 +453,8 @@ export class Surface implements IDirect3DSurface8 {
     const { u8, u16, u32 } = memory
     const { pitch } = this
     const put = (pixels: ArrayBufferView): void => {
-      if (this.container?.volume) gl.texSubImage3D(gl.TEXTURE_3D, level, left, top, 0, width, height, this.depth, how.format, how.type, pixels)
+      if (layer >= 0) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, left, top, layer, width, height, 1, how.format, how.type, pixels)
+      else if (this.container?.volume) gl.texSubImage3D(gl.TEXTURE_3D, level, left, top, 0, width, height, this.depth, how.format, how.type, pixels)
       else gl.texSubImage2D(face, level, left, top, width, height, how.format, how.type, pixels)
     }
     const slices = (each: (row: number, at: number) => void): void => {
@@ -468,7 +469,8 @@ export class Surface implements IDirect3DSurface8 {
           for (let y = 0; y < down; y++) pixels.set(u8.subarray(from + y * pitch, from + y * pitch + bytes), y * bytes)
           from = 0
         }
-        gl.compressedTexSubImage2D(face, level, left, top, width, height, how.internal, pixels, from, bytes * down)
+        if (layer >= 0) gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, left, top, layer, width, height, 1, how.internal, pixels, from, bytes * down)
+        else gl.compressedTexSubImage2D(face, level, left, top, width, height, how.internal, pixels, from, bytes * down)
         return
       }
       case 'unblock': {
@@ -695,6 +697,16 @@ export class VolumeTexture extends Texture implements IDirect3DVolumeTexture8 {
   GetType(): D3DRESOURCETYPE { return D3DRTYPE_VOLUMETEXTURE }
   LockBox(Level: number, pLockedVolume: D3DLOCKED_BOX, pBox: D3DBOX | null, Flags: number): HRESULT { return this.surfaces[Level]?.lockBox(pLockedVolume, pBox, Flags) ?? D3DERR_INVALIDCALL }
   UnlockBox(_Level: number): HRESULT { return D3D_OK }
+}
+
+/** The pictures of several textures of one size and format as the layers of one, for the crate that draws. Nobody has drawn with them yet, so their bytes are still here. */
+export function makeLayers(textures: readonly Texture[]): WebGLTexture {
+  const { card, format, width, height, levels } = textures[0]!, { gl } = card
+  const how = cardFormat(card, format, width % 4 === 0 && height % 4 === 0), name = gl.createTexture()
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, name)
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, how.internal, width, height, textures.length)
+  textures.forEach((texture, layer) => { for (const surface of texture.surfaces) surface.send(how, layer) })
+  return name
 }
 
 function give(surface: Surface | undefined, pp: Ref<IDirect3DSurface8 | null>): HRESULT {

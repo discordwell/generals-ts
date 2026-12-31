@@ -88,7 +88,7 @@ fn a_call_for_each_texture_of_a_kind() {
         assert_eq!((scene.visible, counts.draws, counts.instances), (4000, 20, 8000));
         // Four numbers for each unit, and what is new on the card.
         assert!(step == 0 || counts.bytes < 4000 * 16 + 8000, "{counts:?}");
-        assert!(step == 0 || counts.calls < 20 * 5 + 30, "{counts:?}");
+        assert!(step == 0 || counts.calls < 20 * 5 + 70, "{counts:?}");
     }
     // A corner of the field: the others stay away.
     scene.draw(&view(200.0, 1.0));

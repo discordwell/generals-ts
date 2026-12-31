@@ -7,8 +7,19 @@ import {
 } from '../engine/d3d8.ts'
 import { formatInfo } from '../engine/d3dformat.ts'
 import { ref } from '../engine/ref.ts'
-import { Direct3D8, type Screen } from './d3d8.ts'
+import { type Device, Direct3D8, type Screen } from './d3d8.ts'
+import { makeLayers, type Texture } from './d3d8resources.ts'
 import { OP, type Tape, type ToEngine } from './d3d8tape.ts'
+
+/** The crate rust/draw, on the same card: crateplay.ts. */
+export interface CrateHere {
+  /** What its functions take, from the tape. */
+  take(what: number, number: number, bytes: Uint8Array): void
+  /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
+  addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
+  /** `View` of scene.rs, whose numbers are the same for each stage of a picture as long as the camera stands. */
+  draw(stage: number, view: Float32Array): void
+}
 
 /** What goes farther from one tape to the next was put there and did not move. */
 const LEAP = 60
@@ -85,6 +96,8 @@ export class Player {
   private placesBefore = { at: new Int32Array(1 << 16), when: new Int32Array(1 << 16) }
   private serial = 0
   readonly counts = { draws: 0, moved: 0, movedVertices: 0, written: 0 }
+  /** Null: nobody asks it for anything. */
+  crate: CrateHere | null = null
 
   constructor(screen: Screen, give: (used: ToEngine['returned']) => void) {
     this.d3d = new Direct3D8(screen)
@@ -180,6 +193,18 @@ export class Player {
           ramp.green.set(w.subarray(at + 256, at + 512))
           ramp.blue.set(w.subarray(at + 512, at + 768))
           this.device!.SetGammaRamp(0, ramp)
+          break
+        }
+        case OP.CRATE: {
+          const from = w[at + 4]!
+          this.crate?.take(w[at]!, w[at + 1]!, pieces[w[at + 3]!]!.u8.subarray(from, from + w[at + 2]!))
+          ;(this.device as Device | null)?.forgetBindings()
+          break
+        }
+        case OP.SKIN: {
+          const isFlat = w[at + 5] !== 0, textures = Array.from(w.subarray(at + 7, at + 7 + w[at + 6]!), number => this.pictures[number]!.texture as unknown as Texture)
+          this.crate?.addTexture(w[at]!, isFlat ? textures[0]!.ready() : makeLayers(textures), isFlat, w.subarray(at + 1, at + 5))
+          ;(this.device as Device).forgetBindings()
           break
         }
         case OP.PLACE: this.remember(w[at]!, at + 1); break
@@ -486,11 +511,45 @@ export class Player {
           who = w[at]!
           isBeside = (word & 255) === OP.BESIDE
           break
+        case OP.WORLD:
+          if (!isUnseen && this.crate) (device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0))))
+          break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
         case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break
         case OP.DRAWUP: if (beforeDraw()) device.DrawPrimitiveUP(w[at]!, w[at + 1]!, pointer.set(pieces[w[at + 2]!]!, w[at + 3]!), w[at + 4]!); break
       }
     }
+  }
+
+  private readonly seen = new Float32Array(32)
+  private readonly seenAt = new Int32Array(this.seen.buffer)
+  /** `View` of scene.rs: the camera as the device has it now. */
+  private worldView(phase: number, time: number): Float32Array {
+    const { seen, seenAt, m, m2, m3, product, viewport } = this, device = this.device!
+    device.GetTransform(D3DTS_VIEW, m)
+    device.GetTransform(D3DTS_PROJECTION, m2)
+    multiply(m, m2, product)
+    // Direct3D 8 has the middle of a point in its corner, and its depth goes from 0 to 1. The picture is upside down.
+    for (let k = 0; k < 4; k++) {
+      const w = product[4 * k + 3]!
+      seen[k] = product[4 * k]! + w / viewport.Width
+      seen[4 + k] = w / viewport.Height - product[4 * k + 1]!
+      seen[8 + k] = 2 * product[4 * k + 2]! - w
+      seen[12 + k] = w
+    }
+    inverse(m, m3)
+    for (let k = 0; k < 3; k++) {
+      seen[16 + k] = m3[12 + k]!
+      seen[20 + k] = m[4 * k]!
+      seen[24 + k] = m[4 * k + 1]!
+    }
+    seen[19] = phase
+    seen[23] = time
+    seenAt[28] = viewport.X
+    seenAt[29] = viewport.Y
+    seenAt[30] = viewport.Width
+    seenAt[31] = viewport.Height
+    return seen
   }
 
   private write(w: Int32Array, at: number, pieces: D3DPOINTER[], phase: number): void {

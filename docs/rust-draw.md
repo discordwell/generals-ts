@@ -28,6 +28,15 @@ processor does for thousands. Here each edge of a mesh has a wall that lies fold
 A shadow map was tried beside it, one more picture of all units from the place of the sun. It took as long on the card that we measured, and it looked worse: thin parts were lost, and since each kind of unit has its own least height of the sun
 in this game, one map cannot be right below a cliff as well as on it. It is in the history (`shadow.rs` at 6f38ab86), should a weak card ever ask for it: it draws half as many triangles.
 
+## In the game of today
+
+With `?draw=new` another worker draws than the one in which the engine runs, from a tape of what the engine asks of Direct3D ([two-threads.md](two-threads.md)). This crate is there too, on the same card, and takes over one thing after the other:
+
+- `src/engine/crate.ts` is where the engine asks: `takes(robj, draw)` for each object of the scene that is in sight or a little beside it. `src/browser/rows.ts` answers. What it takes is written as a row, and nothing else of the engine draws it.
+  All else stays on the tape, so nothing is ever missing.
+- What the crate has to know goes along on the tape: `CRATE` with a function of `rust/drawpage` and its memory, `SKIN` with a picture that the card has already, and `WORLD` where in the picture the crate has its turn (`Part` of `scene.rs`).
+- `src/browser/crateplay.ts` calls it with the camera of the tape. `Device.lendCard` of `d3d8.ts` lets it have the card with bare states, and forgets afterwards what it knew of them.
+
 ## Is it the same picture?
 
 `node tools/draw/run.ts compare FOLDER --map NAME --ground --shadows volumes` has both engines draw ten kinds of units, chosen from the player's files by what they are, from three sides. The colour that differs most in a point differs by

@@ -5,9 +5,9 @@ use std::cell::RefCell;
 use draw::format::{Plain, rows};
 use draw::model::{ModelParts, Words};
 use draw::pose::Pose;
-use draw::scene::{Scene, View, Weather};
+use draw::scene::{Part, Scene, View, Weather};
 use draw::shadow::Shadows;
-use draw::store::SkinHead;
+use draw::store::{Skin, SkinHead};
 
 struct Page {
     scene: Scene,
@@ -61,6 +61,12 @@ pub extern "C" fn add_skin(number: u32) {
     });
 }
 
+/// A texture that the page has made on the card. A flat one stays the page's.
+#[unsafe(no_mangle)]
+pub extern "C" fn add_texture(number: u32, texture: u32, is_flat: bool) {
+    with(|scene, _| scene.add_texture(number, Skin { texture, is_flat }));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn set_weather() -> bool {
     with(|scene, block| first::<Weather>(block).map(|weather| scene.weather = weather).is_some())
@@ -93,4 +99,25 @@ pub extern "C" fn draw() -> u32 {
             scene.visible as u32
         })
     })
+}
+
+/// The block is a `View`. Nothing is drawn yet. How many units are in the picture.
+#[unsafe(no_mangle)]
+pub extern "C" fn begin() -> u32 {
+    with(|scene, block| {
+        first::<View>(block).map_or(0, |view| {
+            scene.begin(&view);
+            scene.visible as u32
+        })
+    })
+}
+
+/// A part of the picture that has begun: `Part`, by its number
+#[unsafe(no_mangle)]
+pub extern "C" fn draw_part(part: usize) {
+    with(|scene, _| {
+        if let Some(&part) = [Part::Ground, Part::Solid, Part::Shadows, Part::Glass].get(part) {
+            scene.draw_part(part);
+        }
+    });
 }

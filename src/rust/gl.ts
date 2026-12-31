@@ -1,8 +1,7 @@
 // WebGL 2 for the crate draw: the functions that rust/draw/src/gl.rs asks for, by their names there. Objects are numbers, 0 is none.
 
-/** `memory` is asked anew each time, since it moves when it grows. */
-export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.Memory): Record<string, (...words: number[]) => number | void> {
-  const objects: unknown[] = [null]
+/** `memory` is asked anew each time, since it moves when it grows. Whoever has an object of his own for the crate puts it into `objects`, and its place there is its number. */
+export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.Memory, objects: unknown[] = [null]): Record<string, (...words: number[]) => number | void> {
   const add = (object: unknown): number => objects.push(object) - 1
   const get = <T>(number: number): T | null => objects[number] as T | null
   const uniforms: WebGLUniformLocation[] = []

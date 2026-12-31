@@ -28,4 +28,6 @@ export class DrawableInfo {
   m_drawable: Drawable | null = null
   /** extra render settings flags that are tied to render objects with drawables. */
   m_flags: number = DrawableInfo_ExtraRenderFlags.ERF_IS_NORMAL
+  /** Not in the C++: crate.ts draws it. */
+  m_inCrate = false
 }

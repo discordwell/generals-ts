@@ -9,6 +9,7 @@ import {
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
 import { installRecorder } from '../d3d8record.ts'
+import { installRows } from '../rows.ts'
 import { type Card, type PictureTime, type ToEngine, WAITING } from '../d3d8tape.ts'
 import { startDesktop } from '../desktop.ts'
 import { filesFolder, Unreadable } from '../disk.ts'
@@ -202,6 +203,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
       drawn++
       if (engine && G.TheGameLogic!.isLoadingMap()) tellPage()
     } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]))
+    if (card.hasCrate) installRows(recorder)
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
     way.on<ToEngine['shown']>('shown', ({ pictures }) => {
       shown = pictures

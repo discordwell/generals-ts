@@ -36,6 +36,13 @@ export const OP = {
   DELETESHADER: 13,
   /** 256 numbers of red, of green and of blue. */
   GAMMA: 41,
+  /** What the crate rust/draw gets to know: which of its functions (TOLD), a number for it, bytes, piece, at. */
+  CRATE: 60,
+  /**
+   * A picture for the crate: its number there, WebGL's filters for smaller and for larger ones, what is beyond its edges to the side and above, is it flat, how many textures, and their numbers. Those are the layers of one, one
+   * for each colour of a player, and nothing was drawn with them yet. A flat one stays the texture that it is, and changes with it.
+   */
+  SKIN: 62,
 
   // What draws. It is done anew for each picture, in this order.
   /** 256 render states, 32 for each of 8 stages. Each tape begins with it and with all the rest that a device keeps, so that it needs nothing of the one before. */
@@ -90,7 +97,14 @@ export const OP = {
   PLACE: 51,
   /** Beside whom the next draws lie flat on the screen. */
   BESIDE: 52,
+
+  /** The crate draws here, with the camera as it is now: Stage of src/engine/crate.ts, f milliseconds of the game's clock for what moves by itself. */
+  WORLD: 61,
 } as const
+
+/** The functions of rust/drawpage by their numbers on the tape. */
+export const TOLD = ['add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame'] as const
+export const TELL = { MODEL: 0, ANIMATION: 1, SKIN: 2, WEATHER: 3, GROUND: 4, SHADOWS: 5, FRAME: 6 } as const
 
 /** Milliseconds, by the clock of the engine's worker. */
 type Time = number
@@ -132,6 +146,8 @@ export interface Card {
   name: string
   /** A processor draws in its place, so there should be less to draw (gamelod.ts). */
   isProcessor: boolean
+  /** Is the crate rust/draw there, and can it draw on this card? Without it all is on the tape. */
+  hasCrate: boolean
 }
 
 /** Letters to the worker that draws, by linkTo over a MessagePort. */

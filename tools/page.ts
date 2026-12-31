@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import type { PageMap } from '../src/browser/page/pagemaps.ts'
 import { Rooms } from './relay/rooms.ts'
 import { ALONE } from './relay/server.ts'
-import { builtEngine } from './rust/built.ts'
+import { builtDrawing, builtEngine } from './rust/built.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
@@ -54,10 +54,10 @@ const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), 
 /** The worker with the engine in Rust, and what it starts for each thread. */
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
-interface Names { worker?: string; picture?: string; rust?: string; helper?: string; one?: string; several?: string }
+interface Names { worker?: string; picture?: string; rust?: string; helper?: string; one?: string; several?: string; crate?: string }
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), CRATE: JSON.stringify(names.crate ?? null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. */
@@ -101,9 +101,11 @@ export async function serve(port: number, games: string | null = null, maps?: st
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (/^[a-z0-9]*$/.test(path)) {
       const rust = builtEngine()
-      const names = rust ? { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm' } : {}
+      const drawing = builtDrawing()
+      const names: Names = { ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm' }), ...(drawing && { crate: 'drawing.wasm' }) }
       const { outputFiles } = await build({ ...settings(true, true, names), write: false, outdir: root, sourcemap: 'inline' })
       made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps)])
+      if (drawing) made.set(names.crate!, new Uint8Array(drawing))
       if (rust) made.set(names.one!, rust.one).set(names.several!, rust.several)
       return send('text/html', html())
     }
@@ -132,7 +134,8 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     writeFileSync(join(dist, file), content)
     return file
   }
-  const names: Names = { worker: await write('worker', ENTRIES.worker, {}), picture: await write('picture', ENTRIES.picture, {}) }
+  const drawing = builtDrawing(), crate = drawing && writeProgram('drawing', drawing)
+  const names: Names = { worker: await write('worker', ENTRIES.worker, {}), picture: await write('picture', ENTRIES.picture, crate ? { crate } : {}) }
   const rust = builtEngine()
   if (rust) {
     Object.assign(names, { one: writeProgram('engine', rust.one), several: writeProgram('threads', rust.several), helper: await write('helper', RUST_ENTRIES.helper, {}) })

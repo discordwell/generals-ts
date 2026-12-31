@@ -3,6 +3,7 @@
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { D3DCAPS8 } from '../../engine/d3d8.ts'
 import { graphicsOf } from '../d3d8.ts'
+import { CratePlayer } from '../crateplay.ts'
 import { Player } from '../d3d8play.ts'
 import type { Card, Tape, ToEngine } from '../d3d8tape.ts'
 import { linkTo } from '../link.ts'
@@ -12,6 +13,10 @@ export interface Canvas { port: MessagePort; width: number; height: number; isCa
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+/** The crate rust/draw, or null when the page was built without it. */
+declare const CRATE: string | null
+
+const crate = CRATE === null ? null : fetch(new URL(CRATE, self.location.href)).then(answer => answer.arrayBuffer()).then(bytes => WebAssembly.compile(bytes)).catch(error => (console.warn(error), null))
 
 const link = linkTo(self as unknown as Worker)
 const failed = (error: unknown): void => link.send('failed', error instanceof Error ? `${error.message}\n\n${error.stack}` : String(error))
@@ -48,8 +53,6 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     console.warn(error)
     return engine.send('card', null)
   }
-  engine.send('card', describe(player, canvas))
-
   /** From the clock of the engine's worker to this one: the tape that came the soonest says it best. */
   let ahead = Infinity
   /** The time of the newest tape and of the one before it, by this worker's clock. */
@@ -95,10 +98,15 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     link.send('ticked')
   })
   if (DEVELOPMENT) Object.assign(self, { times, player, card: idle, isSettled: () => isSettled, clock: () => ({ ahead, at, before, behind, late, between }) })
+
+  // The engine waits for this letter, and the page's ticks do not.
+  void Promise.resolve(crate).then(module => {
+    if (module) player.crate = new CratePlayer(player.d3d.gl, module)
+  }).catch(console.warn).then(() => engine.send('card', describe(player, canvas)))
 })
 
-function describe({ d3d }: Player, canvas: OffscreenCanvas): Card {
+function describe({ d3d, crate }: Player, canvas: OffscreenCanvas): Card {
   const caps = new D3DCAPS8(), name = graphicsOf(canvas)
   d3d.GetDeviceCaps(0, 1, caps)
-  return { caps: { ...caps }, name, isProcessor: /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) }
+  return { caps: { ...caps }, name, isProcessor: /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name), hasCrate: crate !== null }
 }

@@ -52,6 +52,8 @@ pub fn round_up<T: Copy + Default>(list: &mut Vec<T>, a_row: usize) {
 /// A picture of the game, once for each colour of a player if it has such a colour in it.
 pub struct Skin {
     pub texture: u32,
+    /// Not an array of layers, and not ours: whoever has made it changes it, and lets it go. The shroud is one.
+    pub is_flat: bool,
 }
 
 /// As the page hands it over: all layers of the first level, then of the next.
@@ -70,17 +72,26 @@ pub struct SkinHead {
 }
 
 impl Skin {
-    pub fn new(head: &SkinHead, bytes: &[u8]) -> Skin {
-        let texture = gl::create_texture();
-        gl::bind_texture(gl::TEXTURE_2D_ARRAY, texture);
-        gl::tex_storage_3d(gl::TEXTURE_2D_ARRAY, head.levels, head.internal, head.width, head.height, head.layers);
+    pub fn target(&self) -> u32 {
+        if self.is_flat { gl::TEXTURE_2D } else { gl::TEXTURE_2D_ARRAY }
+    }
+
+    pub fn new(head: &SkinHead, bytes: &[u8], is_flat: bool) -> Skin {
+        let skin = Skin { texture: gl::create_texture(), is_flat };
+        let target = skin.target();
+        gl::bind_texture(target, skin.texture);
+        if is_flat {
+            gl::tex_storage_2d(target, head.levels, head.internal, head.width, head.height);
+        } else {
+            gl::tex_storage_3d(target, head.levels, head.internal, head.width, head.height, head.layers);
+        }
         for (name, value) in [
             (gl::TEXTURE_MIN_FILTER, head.min_filter),
             (gl::TEXTURE_MAG_FILTER, head.mag_filter),
             (gl::TEXTURE_WRAP_S, head.wrap[0]),
             (gl::TEXTURE_WRAP_T, head.wrap[1]),
         ] {
-            gl::tex_parameteri(gl::TEXTURE_2D_ARRAY, name, value);
+            gl::tex_parameteri(target, name, value);
         }
         let mut rest = bytes;
         for level in 0..head.levels {
@@ -94,9 +105,9 @@ impl Skin {
                 let (from, next) = rest.split_at(size as usize);
                 rest = next;
                 let format = if head.kind == 0 { head.internal } else { head.format };
-                gl::fill_texture(gl::TEXTURE_2D_ARRAY, level, 0, 0, layer, width, height, format, head.kind, from.as_ptr(), from.len());
+                gl::fill_texture(target, level, 0, 0, layer, width, height, format, head.kind, from.as_ptr(), from.len());
             }
         }
-        Skin { texture }
+        skin
     }
 }
