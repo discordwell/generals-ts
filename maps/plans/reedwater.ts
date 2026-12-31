@@ -52,9 +52,10 @@ function make(): Scene {
   make.waters.push({ name: 'Sea', level: WATER, points: [[-900, -900], [make.across + 900, -900], [make.across + 900, make.up + 900], [-900, make.up + 900]] })
 
   // Goods. Each base has supplies of its own, one more place of them outside, and a derrick that its neighbour sees too.
+  make.suppliesSide = 248
   bases.forEach(([front, back], n) => {
     const side = n % 2 ? -1 : 1, k = n >> 1, at = (far: number, degrees: number): Place => make.place(turn(k * 45 + 22.5, n % 2 === 1)(polar(far, degrees)))
-    const f = make.base(front, [0, 0], side, { piles: [-370, -240] }), b = make.base(back, [0, 0], side)
+    const f = make.base(front, [0, 0], side, { dock: 380, piles: [-370, -240] }), b = make.base(back, [0, 0], side, { dock: 380 })
     make.dock(at(2560, 6.4), f(0, 0))
     make.dock(at(5820, 7), b(0, 0))
     make.derrick(at(2600, 12.4))

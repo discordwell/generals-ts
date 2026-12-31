@@ -27,12 +27,12 @@ export const turnedAngle = (turn: Turn, angle: number): number => {
 }
 
 /**
- * The side of a base on which its first supplies lie: in the south-east of every one, but for a little where its front is. All buildings of the game stand at the same angle to the camera, and computer players look for a free
- * place from the south-west on. So their trucks have a longer way with supplies in the north or the west, and bases that are only turned would earn 5 % more or less. `front` and the result are angles.
+ * The side of a base on which its first supplies lie, the same by the compass for every base of a map, but for a little where its front is. All buildings of the game stand at the same angle to the camera, and computer players
+ * look for a free place from the south-west on. So their trucks have another way when the supplies lie on another side, and bases that are only turned would earn 5 % more or less. All are angles.
  */
-export function supplySide(front: number): number {
+export function supplySide(front: number, side = -Math.PI / 4): number {
   const away = (angle: number): number => Math.abs(Math.atan2(Math.sin(angle - front), Math.cos(angle - front)))
-  return [0, 0.2, -0.2, 0.4, -0.4].map(by => by - Math.PI / 4).find(angle => away(angle) > 0.3)!
+  return [0, 0.2, -0.2, 0.4, -0.4].map(by => side + by).find(angle => away(angle) > 0.3)!
 }
 
 export const distance = (p: Point, q: Point): number => Math.hypot(p[0] - q[0], p[1] - q[1])

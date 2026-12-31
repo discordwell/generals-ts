@@ -100,8 +100,10 @@ function make(): Scene {
   }
   for (let k = 0; k < 4; k++) {
     const at = (far: number, degrees: number): Place => make.place(turn(k * 90)(polar(far, degrees)))
-    make.derrick(at(860, 45))
-    make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechOilRefinery', 'TechArtilleryPlatform'][k]!, at(880, 0), k * 1.57 + 0.4, 45, 45)
+    // Computers go for what lies nearest to them on the island, so that is oil for each of them.
+    make.derrick(at(1075, 0))
+    make.derrick(at(1075, 45))
+    make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechOilRefinery', 'TechArtilleryPlatform'][k]!, at(870, 45), k * 1.57 + 0.4, 45, 45)
     make.piles(at(1000, 68), 4)
   }
 

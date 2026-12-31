@@ -74,19 +74,28 @@ export class Scene extends Making {
   // ----------------------------------------------------------- goods
 
   /** `front`: where trucks come from. */
+  private readonly docks: Place[] = []
   dock(place: Place, front: Place): void {
+    this.docks.push(place)
     const angle = Math.atan2(front[1] - place[1], front[0] - place[0])
     this.land.flat(place, 85, 40)
     this.claim(this.under(place, angle, 75, 75), Taken.goods)
     this.spread(place, 95, 'yard')
     this.thing('SupplyDock', place, angle)
   }
-  /** The first supplies of a base at a place of the map, on the side where every base has them. */
+  /** On which side of every base its first supplies lie, by the compass: one where all of them have room. */
+  suppliesSide = -45
   supplies([x, y]: Place, front: number, far = 410): void {
-    const side = supplySide(front)
+    const side = supplySide(front, (this.suppliesSide * Math.PI) / 180)
     this.dock([x + far * Math.cos(side), y + far * Math.sin(side)], [x, y])
   }
   piles(place: Place, count = 4): void {
+    // Not on top of the supplies of the same base.
+    const dock = this.docks.find(other => between(other, place) < 160)
+    if (dock) {
+      const angle = Math.atan2(place[1] - dock[1], place[0] - dock[0])
+      place = [dock[0] + 160 * Math.cos(angle), dock[1] + 160 * Math.sin(angle)]
+    }
     this.land.flat(place, 60, 30)
     const first = this.dice.from(0, 6)
     for (let k = 0; k < count; k++) {
@@ -105,7 +114,7 @@ export class Scene extends Making {
   derrick(place: Place, angle = this.dice.from(0, 6.28)): void { this.tech('TechOilDerrick', place, angle, 26, 26) }
 
   /**
-   * What each base has: a flat place, supplies beside it (supplySide says why always in the south-east), small heaps at one side. `front` is where its enemies come from, and `side`, 1 or -1, says which copy is mirrored.
+   * What each base has: a flat place, supplies beside it (supplySide says why always on the same side), small heaps at one side. `front` is where its enemies come from, and `side`, 1 or -1, says which copy is mirrored.
    * Gives a function for places seen from the base, so far ahead and so far to its left.
    */
   base(start: Place, front: Place, side: number, { room = 470, dock = 410, piles = [-90, -400] }: { room?: number; dock?: number; piles?: Place } = {}): (ahead: number, left: number) => Place {
