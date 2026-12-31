@@ -7,10 +7,13 @@ use draw::model::{Blend, Look, Stage};
 use draw::pose::{Vector, cross, dot};
 use std::collections::BTreeMap;
 
-const CELL: usize = 360;
+const CELL: usize = 240;
 /// So many points of the paint for one of the sheet, each way
 const FINER: usize = 2;
-const COLUMNS: usize = 4;
+const COLUMNS: usize = 6;
+pub const ON_A_SHEET: usize = 48;
+
+const GROUND: Vector = [88.0, 96.0, 84.0];
 
 pub struct Paint {
     width: usize,
@@ -117,7 +120,7 @@ fn faces(drawn: &Drawn, hidden: u32) -> impl Iterator<Item = (usize, [usize; 3])
 
 fn paint(drawn: &Drawn, hidden: u32, [x, y, size]: [f32; 3], skins: &BTreeMap<u32, Paint>) -> Vec<[f32; 3]> {
     let wide = CELL * FINER;
-    let mut points = vec![[88.0, 96.0, 84.0]; wide * wide];
+    let mut points = vec![GROUND; wide * wide];
     let mut depth = vec![f32::MIN; wide * wide];
     let sun = unit([-0.75, -0.2, 0.62]);
     for (number, corners) in faces(drawn, hidden) {
@@ -169,14 +172,27 @@ fn paint(drawn: &Drawn, hidden: u32, [x, y, size]: [f32; 3], skins: &BTreeMap<u3
     points
 }
 
-/// Four in a row, each one plain and then rounded
-pub fn sheet(all: &[(String, Drawn, Drawn, u32)], skins: &BTreeMap<u32, Paint>) -> Vec<u8> {
+/// Where the plain model has something and the rounded one has not, though it has all around. Without pictures
+pub fn holes(was: &Drawn, is: &Drawn, hidden: u32) -> usize {
+    let frame = frame(was, hidden);
+    let none = BTreeMap::new();
+    let covers = |drawn: &Drawn| paint(drawn, hidden, frame, &none).iter().map(|point| *point != GROUND).collect::<Vec<bool>>();
+    let (was, is) = (covers(was), covers(is));
+    let wide = CELL * FINER;
+    let all_around = |x: usize, y: usize| {
+        (0..9).all(|k| (was[(y + k / 3 * 6 - 6) * wide + x + k % 3 * 6 - 6]) && (k == 4 || is[(y + k / 3 * 6 - 6) * wide + x + k % 3 * 6 - 6]))
+    };
+    (6..wide - 6).flat_map(|y| (6..wide - 6).map(move |x| (x, y))).filter(|&(x, y)| !is[y * wide + x] && all_around(x, y)).count()
+}
+
+/// Six in a row, each one plain and then rounded
+pub fn sheet(all: &[(f32, String, Drawn, Drawn, u32)], skins: &BTreeMap<u32, Paint>) -> Vec<u8> {
     let (width, height) = (COLUMNS * 2 * CELL, all.len().div_ceil(COLUMNS) * CELL);
     let mut rgb = vec![40; 3 * width * height];
     std::thread::scope(|scope| {
         let cells: Vec<_> = all
             .iter()
-            .map(|(_, was, is, hidden)| {
+            .map(|(_, _, was, is, hidden)| {
                 scope.spawn(move || {
                     let frame = frame(was, *hidden);
                     [was, is].map(|drawn| paint(drawn, *hidden, frame, skins))

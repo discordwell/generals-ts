@@ -23,10 +23,20 @@ const HARD: f32 = 0.42;
 const SAME: f32 = 0.985;
 /// Of the largest angle between a side and the curve at its corner. A cone has a point.
 const POINTED: f32 = 0.64;
+/// Of the largest angle by which the rim of a curve may turn at a corner of it: a wheel of five sides, and not a square
+const TURNING: f32 = 0.26;
+/// The tangents of the least angle at which an edge begins to bend, and of the largest one towards a point
+const LEANING: [f32; 2] = [0.035, 0.47];
+/// An edge that is so many times as long as the one that goes on behind its end bends less at this end, and from the second one on not at all: a wall beside its bevel.
+const LONGER: [f32; 2] = [1.7, 3.0];
+/// It bends at one end by so many times as much as at the other one at most.
+const UNEVEN: f32 = 2.2;
 /// Corners that lie so near are one.
 const NEAR: f32 = 0.003;
 /// A curve that leaves its chord by less than this part of its length, or by less than this, is straight.
 const STRAIGHT: [f32; 2] = [0.004, 0.012];
+/// Nothing reaches further out of the box around the model than by this part of its longest side, or this.
+const OUTSIDE: [f32; 2] = [0.01, 0.25];
 /// A side is cut into 4 at most so many times.
 const MOST_CUTS: u8 = 3;
 /// Places on a side are counted in these: the three of a place add up to it.
@@ -121,11 +131,15 @@ struct Side {
     normal: Vector,
     /// 0 for one that is no more than a line
     area: f32,
+    /// Whatever bends about it bends in its plane.
+    is_flat: bool,
 }
 
 struct Edge {
     /// The lower one first: whoever draws it, it is the same to the last bit.
     ends: [usize; 2],
+    /// How it leaves each end beside the straight way, for a way of length 1
+    by: [Vector; 2],
     controls: [Vector; 2],
     is_straight: bool,
     /// How far its middle is from the middle of its chord
@@ -143,6 +157,23 @@ impl Edge {
         let [c, d] = self.controls;
         add(add(times(a, s * s * s), times(c, 3.0 * s * s * t)), add(times(d, 3.0 * s * t * t), times(b, t * t * t)))
     }
+    /// Leaves its ends beside the straight way by these.
+    fn lean(&mut self, by: [Vector; 2], points: &[Vector]) {
+        self.by = by;
+        let [a, b] = self.ends.map(|end| points[end]);
+        let long = length(minus(b, a));
+        let control = |from: Vector, way: Vector, by: Vector| {
+            // As far as a circle wants it
+            let cosine = 1.0 / (1.0 + dot(by, by)).sqrt();
+            add(from, times(add(times(way, 1.0 / long), by), long * cosine * 2.0 / (3.0 * (1.0 + cosine))))
+        };
+        self.controls = [control(a, minus(b, a), by[0]), control(b, minus(a, b), by[1])];
+        self.bulge = length(minus(self.at(points, WHOLE / 2), middle(a, b)));
+        if !(self.bulge >= most(STRAIGHT[0] * long, STRAIGHT[1])) {
+            self.is_straight = true;
+            self.bulge = 0.0;
+        }
+    }
     /// How many times it has to be halved until nothing of it is farther from the curve than this
     fn cuts(&self, tolerance: f32) -> u8 {
         let mut far = if self.is_straight { 0.0 } else { self.bulge };
@@ -155,6 +186,39 @@ impl Edge {
     }
 }
 
+/// How a curve stands at one of its corners
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Stand {
+    /// Its direction outwards
+    Round(Vector),
+    /// Only one flat side of it is there, so it says nothing of how the curve ends.
+    Free(Vector),
+    /// It has a point, and no direction.
+    Point,
+    /// Its rim turns sharply.
+    Corner,
+}
+impl Stand {
+    fn up(&self) -> Option<Vector> {
+        match *self {
+            Stand::Round(up) | Stand::Free(up) => Some(up),
+            _ => None,
+        }
+    }
+}
+
+/// How an edge leaves one of its ends: away from the straight way by this, for a way of length 1
+#[derive(Clone, Copy, PartialEq)]
+enum Lean {
+    By(Vector),
+    Flat,
+    Free,
+    Point,
+}
+
+/// Three edges meet at a side: which edge, and from which of its corners it goes
+type Meeting = ([usize; 2], usize, usize);
+
 /// The curves of a model, whatever fineness is wanted.
 pub struct Curves<'a> {
     vertices: &'a [Vertex],
@@ -165,6 +229,8 @@ pub struct Curves<'a> {
     point_of: Vec<usize>,
     /// Vertices that lie in one place are one point. They have gone inwards by now.
     points: Vec<Vector>,
+    /// Where they were
+    old_points: Vec<Vector>,
     has_moved: Vec<bool>,
     sides: Vec<Side>,
     edges: Vec<Edge>,
@@ -193,6 +259,7 @@ impl<'a> Curves<'a> {
                 corners: [0, 1, 2].map(|k| corners[k] as usize - start),
                 normal: [0.0; 3],
                 area: 0.0,
+                is_flat: false,
             }));
         }
         let (first, count) = model.walls;
@@ -212,7 +279,19 @@ impl<'a> Curves<'a> {
             }
         }
         let has_moved = vec![false; points.len()];
-        let mut curves = Curves { vertices, bones, normals, point_of, points, has_moved, sides, edges: Vec::new(), edges_of: Vec::new(), casters };
+        let mut curves = Curves {
+            vertices,
+            bones,
+            normals,
+            point_of,
+            old_points: points.clone(),
+            points,
+            has_moved,
+            sides,
+            edges: Vec::new(),
+            edges_of: Vec::new(),
+            casters,
+        };
         curves.find_edges();
         curves
     }
@@ -223,7 +302,7 @@ impl<'a> Curves<'a> {
 
     fn find_edges(&mut self) {
         // Each edge with the sides that meet there: which one, and from which of its corners it goes.
-        let mut all: Vec<([usize; 2], usize, usize)> = Vec::with_capacity(3 * self.sides.len());
+        let mut all: Vec<Meeting> = Vec::with_capacity(3 * self.sides.len());
         for side in 0..self.sides.len() {
             for k in 0..3 {
                 let (a, b) = (self.point(side, k), self.point(side, k + 1));
@@ -232,7 +311,7 @@ impl<'a> Curves<'a> {
         }
         all.sort_unstable();
         self.edges_of = vec![[0; 3]; self.sides.len()];
-        let meetings: Vec<&[([usize; 2], usize, usize)]> = all.chunk_by(|a, b| a.0 == b.0).collect();
+        let meetings: Vec<&[Meeting]> = all.chunk_by(|a, b| a.0 == b.0).collect();
 
         // Corners of sides that belong to one curve
         let mut fans = Union::new(3 * self.sides.len());
@@ -240,17 +319,10 @@ impl<'a> Curves<'a> {
             self.join_curves(meeting, &mut fans);
         }
         let fan_of: Vec<usize> = (0..3 * self.sides.len()).map(|corner| fans.of(corner)).collect();
-        let mut ups = vec![[0.0; 3]; fan_of.len()];
         let weight: Vec<f32> = (0..fan_of.len()).map(|corner| self.weight(corner / 3, corner % 3)).collect();
-        for (corner, &fan) in fan_of.iter().enumerate() {
-            ups[fan] = add(ups[fan], times(self.sides[corner / 3].normal, weight[corner]));
-        }
-        // None where a curve has a point
-        let mut ups: Vec<Option<Vector>> = ups.into_iter().map(unit).collect();
-        for (corner, &fan) in fan_of.iter().enumerate() {
-            if self.sides[corner / 3].area > 0.0 && ups[fan].is_some_and(|up| dot(up, self.sides[corner / 3].normal) < POINTED) {
-                ups[fan] = None;
-            }
+        let stands = self.stand(&fan_of, &weight);
+        for (side, fans) in self.sides.iter_mut().zip(fan_of.chunks_exact(3)) {
+            side.is_flat = fans.iter().all(|&fan| stands[fan].up().is_some_and(|up| dot(up, side.normal) > 0.9994));
         }
 
         for (number, meeting) in meetings.iter().enumerate() {
@@ -258,19 +330,26 @@ impl<'a> Curves<'a> {
                 self.edges_of[side][k] = number;
             }
             let is_line = meeting.iter().any(|&(_, side, _)| self.sides[side].area == 0.0);
-            self.edges.push(Edge { ends: meeting[0].0, controls: [[0.0; 3]; 2], is_straight: is_line || meeting[0].0[0] == meeting[0].0[1], bulge: 0.0 });
+            self.edges.push(Edge {
+                ends: meeting[0].0,
+                by: [[0.0; 3]; 2],
+                controls: [[0.0; 3]; 2],
+                is_straight: is_line || meeting[0].0[0] == meeting[0].0[1],
+                bulge: 0.0,
+            });
         }
-        // At both ends the directions in which the curves stand that meet there
-        let standing: Vec<[Vec<Option<Vector>>; 2]> = meetings
+        // At both ends the curves that meet there. The same one can be there twice, with another picture.
+        let standing: Vec<[Vec<usize>; 2]> = meetings
             .iter()
             .map(|meeting| {
                 [0, 1].map(|end| {
-                    let corner =
-                        |&(ends, side, k): &([usize; 2], usize, usize)| if self.point(side, k) == ends[end] { 3 * side + k } else { 3 * side + (k + 1) % 3 };
-                    let mut all: Vec<Option<Vector>> = Vec::new();
-                    for up in meeting.iter().map(|one| ups[fan_of[corner(one)]]) {
-                        if !all.iter().any(|other| *other == up || other.zip(up).is_some_and(|(a, b)| dot(a, b) > SAME)) {
-                            all.push(up);
+                    let corner = |&(ends, side, k): &Meeting| if self.point(side, k) == ends[end] { 3 * side + k } else { 3 * side + (k + 1) % 3 };
+                    let mut all: Vec<usize> = Vec::new();
+                    for fan in meeting.iter().map(|one| fan_of[corner(one)]) {
+                        let is_same =
+                            |other: &usize| stands[*other] == stands[fan] || stands[*other].up().zip(stands[fan].up()).is_some_and(|(a, b)| dot(a, b) > SAME);
+                        if !all.iter().any(is_same) {
+                            all.push(fan);
                         }
                     }
                     all
@@ -278,14 +357,55 @@ impl<'a> Curves<'a> {
             })
             .collect();
         let is_fixed = self.find_loose_ends(&meetings);
-        self.bend(&standing);
+        self.bend(&meetings, &standing, &stands);
+        let ups: Vec<Option<Vector>> = stands.iter().map(Stand::up).collect();
         self.go_inwards(&fan_of, &ups, &weight, &is_fixed);
-        self.bend(&standing);
+        self.bend(&meetings, &standing, &stands);
+        self.stay_inside();
         for _ in 0..8 {
             if !self.unfold() {
                 break;
             }
         }
+    }
+
+    /// How each curve stands at each of its corners, by the number of the fan of sides there
+    fn stand(&self, fan_of: &[usize], weight: &[f32]) -> Vec<Stand> {
+        let mut ups = vec![[0.0; 3]; fan_of.len()];
+        for (corner, &fan) in fan_of.iter().enumerate() {
+            ups[fan] = add(ups[fan], times(self.sides[corner / 3].normal, weight[corner]));
+        }
+        let ups: Vec<Option<Vector>> = ups.into_iter().map(unit).collect();
+        // The least cosine between the curve and one of its sides, and the ways along which its rim goes on: edges with one of its sides only
+        let mut steepest = vec![1.0f32; fan_of.len()];
+        let mut rims: Vec<Vec<usize>> = vec![Vec::new(); fan_of.len()];
+        for (corner, &fan) in fan_of.iter().enumerate() {
+            let side = &self.sides[corner / 3];
+            if side.area > 0.0 {
+                steepest[fan] = least(steepest[fan], ups[fan].map_or(-1.0, |up| dot(up, side.normal)));
+            }
+            for other in [self.point(corner / 3, corner % 3 + 1), self.point(corner / 3, corner % 3 + 2)] {
+                match rims[fan].iter().position(|&there| there == other) {
+                    Some(at) => _ = rims[fan].swap_remove(at),
+                    None => rims[fan].push(other),
+                }
+            }
+        }
+        (0..fan_of.len())
+            .map(|fan| {
+                let Some(up) = ups[fan] else { return Stand::Point };
+                let from = self.points[self.point_of[self.sides[fan / 3].corners[fan % 3]]];
+                match (steepest[fan], &rims[fan][..]) {
+                    (steepest, _) if steepest < POINTED => Stand::Point,
+                    (steepest, [_, ..]) if steepest > 0.9994 => Stand::Free(up),
+                    (_, &[one, other]) => {
+                        let [one, other] = [one, other].map(|end| unit(minus(self.points[end], from)).unwrap_or_default());
+                        if -dot(one, other) < TURNING { Stand::Corner } else { Stand::Round(up) }
+                    }
+                    _ => Stand::Round(up),
+                }
+            })
+            .collect()
     }
 
     /// How much a side says about the direction of a curve at its corner
@@ -301,7 +421,7 @@ impl<'a> Curves<'a> {
     }
 
     /// Two sides that meet at this edge belong to one curve if nothing says that it is a hard one. Where more than two meet, those that go on straightest.
-    fn join_curves(&self, meeting: &[([usize; 2], usize, usize)], fans: &mut Union) {
+    fn join_curves(&self, meeting: &[Meeting], fans: &mut Union) {
         let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
         for (i, &(_, one, k)) in meeting.iter().enumerate() {
             for (j, &(_, other, l)) in meeting.iter().enumerate().skip(i + 1) {
@@ -331,11 +451,10 @@ impl<'a> Curves<'a> {
     }
 
     /// Edges with one side only, on which corners of others lie, stay straight, and so do those of the others. True for each point that has to stay where it is.
-    fn find_loose_ends(&mut self, meetings: &[&[([usize; 2], usize, usize)]]) -> Vec<bool> {
+    fn find_loose_ends(&mut self, meetings: &[&[Meeting]]) -> Vec<bool> {
         let mut is_fixed = vec![false; self.points.len()];
         // The same side can be there twice, with another picture.
-        let is_open =
-            |meeting: &[([usize; 2], usize, usize)]| meeting.iter().all(|&(_, side, k)| self.point(side, k) == self.point(meeting[0].1, meeting[0].2));
+        let is_open = |meeting: &[Meeting]| meeting.iter().all(|&(_, side, k)| self.point(side, k) == self.point(meeting[0].1, meeting[0].2));
         let open: Vec<usize> = (0..meetings.len()).filter(|&edge| self.edges[edge].ends[0] != self.edges[edge].ends[1] && is_open(meetings[edge])).collect();
         let mut corners: Vec<usize> = open.iter().flat_map(|&edge| self.edges[edge].ends).collect();
         corners.sort_unstable();
@@ -369,18 +488,99 @@ impl<'a> Curves<'a> {
     }
 
     /// Finds the curve of each edge.
-    fn bend(&mut self, standing: &[[Vec<Option<Vector>>; 2]]) {
-        for (edge, standing) in self.edges.iter_mut().zip(standing).filter(|(edge, _)| !edge.is_straight) {
-            let [a, b] = edge.ends.map(|end| self.points[end]);
-            let way = minus(b, a);
-            edge.controls = [add(a, along(way, &standing[0])), add(b, along(times(way, -1.0), &standing[1]))];
-            let bulge = minus(edge.at(&self.points, WHOLE / 2), middle(a, b));
-            edge.bulge = length(bulge);
-            if edge.bulge < most(STRAIGHT[0] * length(way), STRAIGHT[1]) {
-                edge.is_straight = true;
-                edge.bulge = 0.0;
+    fn bend(&mut self, meetings: &[&[Meeting]], standing: &[[Vec<usize>; 2]], stands: &[Stand]) {
+        let mut there: Vec<Vec<(usize, usize)>> = vec![Vec::new(); self.points.len()];
+        let ways: Vec<Vector> = self.edges.iter().map(|edge| minus(self.points[edge.ends[1]], self.points[edge.ends[0]])).collect();
+        for (number, edge) in self.edges.iter().enumerate().filter(|(_, edge)| edge.ends[0] != edge.ends[1]) {
+            (0..2).for_each(|end| there[edge.ends[end]].push((number, end)));
+        }
+        let from = |edge: usize, end: usize| if end == 0 { ways[edge] } else { times(ways[edge], -1.0) };
+        let leans: Vec<[Lean; 2]> = (0..self.edges.len())
+            .map(|edge| {
+                if self.edges[edge].is_straight {
+                    [Lean::Flat; 2]
+                } else {
+                    [0, 1].map(|end| lean(from(edge, end), standing[edge][end].iter().map(|&fan| stands[fan])))
+                }
+            })
+            .collect();
+        // The edge that goes on behind this end on the same curve, and how many times as long as it this one is
+        let next = |edge: usize, end: usize| {
+            let way = from(edge, end);
+            let on_same = |other: usize, at: usize| standing[other][at].iter().any(|fan| standing[edge][end].contains(fan));
+            let straight = |other: usize, at: usize| -dot(way, from(other, at)) / (length(way) * length(from(other, at)));
+            let all = there[self.edges[edge].ends[end]].iter().copied().filter(|&(other, at)| other != edge && on_same(other, at));
+            let best = all.map(|(other, at)| (straight(other, at), other)).max_by(|a, b| a.0.total_cmp(&b.0)).filter(|best| best.0 > TURNING)?;
+            Some((best.1, length(way) / length(ways[best.1])))
+        };
+        let share = |edge: usize, end: usize| next(edge, end).map_or(1.0, |(_, longer)| most(0.0, least(1.0, (LONGER[1] - longer) / (LONGER[1] - LONGER[0]))));
+        let is_curve = |edge: usize| matches!(leans[edge], [Lean::By(a), Lean::By(b)] if dot(a, b) > 0.0);
+        let bent: Vec<[Vector; 2]> = (0..self.edges.len())
+            .map(|edge| {
+                let even = |own: Vector, other: Vector| least(1.0, UNEVEN * length(other) / length(own));
+                let on_free = |end: usize, by: Vector| {
+                    let goes_on = next(edge, end).is_some_and(|(next, _)| is_curve(next));
+                    [times(by, if goes_on { share(edge, end) } else { 0.0 }); 2]
+                };
+                match leans[edge] {
+                    [Lean::By(a), Lean::By(b)] if dot(a, b) > 0.0 => [times(a, even(a, b) * share(edge, 0)), times(b, even(b, a) * share(edge, 1))],
+                    [Lean::By(a), Lean::Free] => on_free(0, a),
+                    [Lean::Free, Lean::By(b)] => on_free(1, b),
+                    [Lean::By(a), Lean::Point] => [times(a, least(1.0, LEANING[1] / length(a)) * share(edge, 0)), [0.0; 3]],
+                    [Lean::Point, Lean::By(b)] => [[0.0; 3], times(b, least(1.0, LEANING[1] / length(b)) * share(edge, 1))],
+                    _ => [[0.0; 3]; 2],
+                }
+            })
+            .collect();
+        for (number, edge) in self.edges.iter_mut().enumerate().filter(|(_, edge)| !edge.is_straight) {
+            edge.lean(bent[number], &self.points);
+        }
+        // A line across a flat part comes out no further than the rims of that part.
+        let is_across = |meeting: &[Meeting]| {
+            let normal = self.sides[meeting[0].1].normal;
+            meeting.iter().all(|&(_, side, _)| dot(self.sides[side].normal, normal) > 0.9988)
+                && meeting.iter().any(|&(_, side, k)| self.point(side, k) != self.point(meeting[0].1, meeting[0].2))
+        };
+        let across: Vec<bool> = meetings.iter().map(|meeting| is_across(meeting)).collect();
+        let lines: Vec<usize> = (0..self.edges.len()).filter(|&number| across[number] && !self.edges[number].is_straight).collect();
+        for number in lines {
+            let rims = meetings[number].iter().flat_map(|&(_, side, _)| self.edges_of[side]).filter(|&edge| !across[edge]);
+            let furthest = rims.map(|edge| self.edges[edge].bulge).fold(0.0, most);
+            let part = furthest / self.edges[number].bulge;
+            if part < 1.0 {
+                let by = self.edges[number].by.map(|by| times(by, part));
+                self.edges[number].lean(by, &self.points);
             }
         }
+    }
+
+    /// Whatever reaches too far out of the box of the model bends less.
+    fn stay_inside(&mut self) {
+        let mut bounds = [[f32::MAX; 3], [f32::MIN; 3]];
+        for point in &self.old_points {
+            bounds = [std::array::from_fn(|k| least(bounds[0][k], point[k])), std::array::from_fn(|k| most(bounds[1][k], point[k]))];
+        }
+        let size = (0..3).map(|k| bounds[1][k] - bounds[0][k]).fold(0.0, most);
+        let room = most(OUTSIDE[0] * size, OUTSIDE[1]);
+        for edge in self.edges.iter_mut().filter(|edge| !edge.is_straight) {
+            let from = middle(self.points[edge.ends[0]], self.points[edge.ends[1]]);
+            let way = minus(edge.at(&self.points, WHOLE / 2), from);
+            let part = (0..3).fold(1.0, |part, k| {
+                let end = if way[k] > 0.0 { bounds[1][k] + room } else { bounds[0][k] - room };
+                least(part, if way[k].abs() > 1e-6 { most(0.0, (end - from[k]) / way[k]) } else { 1.0 })
+            });
+            if part < 1.0 {
+                edge.lean(edge.by.map(|by| times(by, part)), &self.points);
+            }
+        }
+    }
+
+    /// How much each corner of the file's side has of a place in its plane. It may lie beside the side.
+    fn parts_at(&self, side: usize, place: Vector) -> [f32; 3] {
+        let Side { corners, normal, area, .. } = &self.sides[side];
+        let [a, b, c] = corners.map(|corner| self.old_points[self.point_of[corner]]);
+        let of = |one: Vector, other: Vector| dot(cross(minus(one, place), minus(other, place)), *normal) / (2.0 * area);
+        [of(b, c), of(c, a), of(a, b)]
     }
 
     /// The ten points that say how a side is bent: its corners, two for each edge, and one in the middle
@@ -538,6 +738,15 @@ impl<'a> Curves<'a> {
             }
             round.vertices.push(bent);
         }
+        // A picture on a flat part stays where it is, though the corners of that part have gone inwards: the hub of a wheel stays round.
+        for (number, side) in
+            self.sides.iter().enumerate().filter(|(_, side)| side.is_flat && side.corners.iter().any(|&corner| self.has_moved[self.point_of[corner]]))
+        {
+            for corner in side.corners {
+                let part = self.parts_at(number, self.points[self.point_of[corner]]);
+                round.vertices[corner].vertex.lay(side.corners.map(|corner| &self.vertices[corner]), part);
+            }
+        }
         let mut made = BTreeMap::new();
         for (level, &fine) in FINE.iter().enumerate() {
             let mut start = round.indices.len();
@@ -589,24 +798,32 @@ impl<'a> Curves<'a> {
     }
 }
 
-/// From an end of an edge to the next point that bends it: a third of the way for a straight one, on the curves that stand there, and as far as a circle wants it.
-fn along(way: Vector, standing: &[Option<Vector>]) -> Vector {
-    let straight = times(way, 1.0 / 3.0);
-    let long = length(way);
+/// How an edge that goes this way leaves an end where these curves stand
+fn lean(way: Vector, mut stands: impl Iterator<Item = Stand>) -> Lean {
+    let all = [stands.next(), stands.next(), stands.next()];
     let on_one = |up: Vector| minus(way, times(up, dot(way, up)));
-    let on = match *standing {
-        [Some(up)] => on_one(up),
-        [Some(one), Some(other)] => match unit(cross(one, other)).filter(|_| length(cross(one, other)) > 0.17) {
-            Some(rim) => times(rim, dot(rim, way)),
-            None => middle(on_one(one), on_one(other)),
-        },
-        _ => return straight,
+    let on = match all {
+        [None, ..] | [_, _, Some(_)] => return Lean::Flat,
+        [Some(Stand::Corner), ..] | [_, Some(Stand::Corner), _] => return Lean::Flat,
+        [Some(Stand::Point), ..] | [_, Some(Stand::Point), _] => return Lean::Point,
+        [Some(Stand::Round(up) | Stand::Free(up)), None, _] => on_one(up),
+        [Some(Stand::Round(one) | Stand::Free(one)), Some(Stand::Round(other) | Stand::Free(other)), _] => {
+            match unit(cross(one, other)).filter(|_| length(cross(one, other)) > 0.17) {
+                Some(rim) => times(rim, dot(rim, way)),
+                None => middle(on_one(one), on_one(other)),
+            }
+        }
     };
-    let cosine = length(on) / long;
+    let cosine = length(on) / length(way);
     if cosine < POINTED {
-        return straight;
+        return Lean::Flat;
     }
-    times(on, 2.0 / (3.0 * cosine * (1.0 + cosine)))
+    let by = minus(times(on, 1.0 / (length(on) * cosine)), times(way, 1.0 / length(way)));
+    match all {
+        _ if length(by) > LEANING[0] => Lean::By(by),
+        [Some(Stand::Free(_)), ..] | [_, Some(Stand::Free(_)), _] => Lean::Free,
+        _ => Lean::Flat,
+    }
 }
 
 /// Which places are one, and where each of these is
@@ -725,7 +942,8 @@ impl Cutter<'_, '_> {
         }
         holds.sort_by_key(|&(bone, part)| (u32::MAX - part, bone));
         let nearest = (0..3).fold(0, |best, k| if on[k] > on[best] { k } else { best });
-        let mut bent = Bent { vertex: Vertex::between(own.map(|corner| &vertices[corner]), nearest, on, part), ..Bent::default() };
+        let mut bent = Bent { vertex: Vertex::between(own.map(|corner| &vertices[corner]), nearest, on), ..Bent::default() };
+        bent.vertex.lay(own.map(|corner| &vertices[corner]), if sides[self.side].is_flat { self.curves.parts_at(self.side, place) } else { part });
         let bone = &bones[holds[0].0 as usize];
         bent.vertex.place = on_bone(bone, place);
         bent.vertex.normal = turned_back(bone, normal).map(|k| (k * 32767.0) as i16);
@@ -745,13 +963,17 @@ impl Cutter<'_, '_> {
 }
 
 impl Vertex {
-    /// What lies between three others. Place, normal and bone are not set yet.
-    fn between(corners: [&Vertex; 3], nearest: usize, on: On, part: [f32; 3]) -> Vertex {
+    /// Its place on the pictures, by how much it has of each of three others
+    fn lay(&mut self, corners: [&Vertex; 3], part: [f32; 3]) {
         let mixed = |of: &dyn Fn(&Vertex) -> [f32; 2]| [0, 1].map(|axis| (0..3).map(|k| of(corners[k])[axis] * part[k]).sum());
+        self.coordinates = mixed(&|vertex| vertex.coordinates);
+        self.detail = mixed(&|vertex| vertex.detail);
+    }
+
+    /// The colours of what lies between three others. The rest is that of the nearest one.
+    fn between(corners: [&Vertex; 3], nearest: usize, on: On) -> Vertex {
         let mean = |of: &dyn Fn(&Vertex) -> u8| (((0..3).map(|k| of(corners[k]) as u32 * on[k]).sum::<u32>() + WHOLE / 2) / WHOLE) as u8;
         Vertex {
-            coordinates: mixed(&|vertex| vertex.coordinates),
-            detail: mixed(&|vertex| vertex.detail),
             diffuse: [0, 1, 2, 3].map(|k| mean(&|vertex| vertex.diffuse[k])),
             ambient: [0, 1, 2].map(|k| mean(&|vertex| vertex.ambient[k])),
             emissive: [0, 1, 2].map(|k| mean(&|vertex| vertex.emissive[k])),

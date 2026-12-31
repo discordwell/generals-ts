@@ -1,7 +1,7 @@
 //! Says of all models in the player's files what the rounder shapes of the crate `draw` (enhance_shapes.rs) make of them, and paints them plain and rounded beside each other.
 //!
 //!   FAST=1 rust/x run shapes FOLDER [WORDS IN NAMES...]                     what they gain, how much larger or smaller they get, and those that change most
-//!   FAST=1 rust/x run shapes FOLDER --sheets OUT [--every N] [WORDS...]     and OUT-1.png and so on, 20 models on each. They are made from the player's files and stay with him.
+//!   FAST=1 rust/x run shapes FOLDER --sheets OUT [--every N] [--most N] [WORDS...]     and OUT-1.png and so on, 48 models on each, those first that change most. They are made from the player's files and stay with him.
 #![allow(clippy::disallowed_methods)] // A tool for looking.
 
 mod paint;
@@ -62,6 +62,8 @@ struct Said {
     volume: [f32; 2],
     surface: f32,
     far: f32,
+    /// Points of the paint behind which the plain one has something, and the rounded one nothing
+    holes: usize,
     micros: u128,
     is_skin: bool,
 }
@@ -87,6 +89,11 @@ fn volume(drawn: &Drawn, middle: Vector) -> [f32; 2] {
     sum
 }
 
+/// The part of a name before what says in which state it is
+fn shown_family(name: &str) -> String {
+    name.split('_').next().unwrap().to_owned()
+}
+
 fn main() {
     let mut words: Vec<String> = std::env::args().skip(1).collect();
     let mut option = |name: &str| {
@@ -95,6 +102,8 @@ fn main() {
         Some(words.remove(at))
     };
     let (sheets, every) = (option("--sheets"), option("--every").map_or(1, |n| n.parse::<usize>().unwrap()));
+    let most_painted = option("--most").map_or(usize::MAX, |n| n.parse::<usize>().unwrap());
+    let shown_lines = option("--lines").map_or(12, |n| n.parse::<usize>().unwrap());
     let Some(folder) = words.first() else {
         eprintln!("usage: shapes FOLDER [--sheets OUT] [--every N] [WORDS IN NAMES...]");
         std::process::exit(2);
@@ -115,9 +124,11 @@ fn main() {
     let mut all: Vec<Said> = Vec::new();
     let mut plain = 0;
     let mut painted = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     for name in &names {
         let shown = String::from_utf8_lossy(name).into_owned();
-        if words.len() > 1 && !words[1..].iter().any(|word| shown.contains(&word[..])) {
+        let is_meant = |word: &String| word.strip_prefix('=').map_or(shown.contains(&word[..]), |whole| shown == whole);
+        if words.len() > 1 && !words[1..].iter().any(is_meant) {
             continue;
         }
         let Some(loaded) = assets.model(name, Wanted::default()) else { continue };
@@ -153,6 +164,7 @@ fn main() {
             volume: [v[0], w[0]],
             surface: v[1],
             far,
+            holes: paint::holes(&was, is, loaded.hidden),
             micros,
             is_skin: parts.meshes.iter().any(|mesh| !mesh.links.is_empty()),
         };
@@ -161,14 +173,16 @@ fn main() {
             said.vertices.push(round.vertices.len());
             said.walls.push(level.walls);
         }
-        if sheets.is_some() && all.len().is_multiple_of(every) {
+        // By night, in snow and as a wreck many are the same again, with other pictures.
+        let is_new = seen.insert((shown_family(&said.name), was.indices.len()));
+        if sheets.is_some() && is_new && seen.len().is_multiple_of(every) {
             let [_, is] = levels;
-            painted.push((said.name.clone(), was, is, loaded.hidden));
+            painted.push((said.far / said.size, said.name.clone(), was, is, loaded.hidden));
         }
         all.push(said);
     }
     let sum = |of: &dyn Fn(&Said) -> f64| all.iter().map(of).sum::<f64>();
-    println!("{} models have something round, {plain} have not", all.len());
+    println!("{} models have something round, {plain} have not; {} of them are more than the same in another state", all.len(), seen.len());
     for level in 0..=FINE.len() {
         println!(
             "level {level}: {:.0} triangles, {:.0} vertices, {:.0} walls",
@@ -190,7 +204,7 @@ fn main() {
             print!("  {:.0} of 100 below {:.4}", 100.0 * (1.0 - part), order.get((order.len() as f32 * part) as usize).map_or(0.0, |said| by(said)));
         }
         println!();
-        for said in order.iter().take(12) {
+        for said in order.iter().take(shown_lines) {
             println!(
                 "  {:>9.4}  {:24} size {:6.1} grown {:6.3} thicker {:6.3} far {:6.3} triangles {:?} walls {:?}{}",
                 by(said),
@@ -210,13 +224,17 @@ fn main() {
     list("how much thinner", &|said| (said.volume[0] - said.volume[1]) / said.surface / said.size);
     list("how far the file was from the curve", &|said| said.far);
     list("how many times more triangles", &|said| said.triangles[FINE.len()] as f32 / said.triangles[0] as f32);
+    list("points that are holes now", &|said| said.holes as f32);
     list("triangles", &|said| said.triangles[FINE.len()] as f32);
     if let Some(out) = sheets {
+        // Those that change most come first.
+        painted.sort_by(|a, b| b.0.total_cmp(&a.0));
+        painted.truncate(most_painted);
         let skins = paint::skins(assets.take_skins(&[0], false));
-        for (number, sheet) in painted.chunks(20).enumerate() {
+        for (number, sheet) in painted.chunks(paint::ON_A_SHEET).enumerate() {
             let path = format!("{out}-{}.png", number + 1);
             std::fs::write(&path, paint::sheet(sheet, &skins)).unwrap();
-            println!("{path}: {}", sheet.iter().map(|(name, ..)| &name[..]).collect::<Vec<_>>().join(", "));
+            println!("{path}: {}", sheet.iter().map(|(_, name, ..)| &name[..]).collect::<Vec<_>>().join(", "));
         }
     }
 }
