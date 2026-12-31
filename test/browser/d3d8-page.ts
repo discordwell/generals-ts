@@ -907,6 +907,47 @@ export async function run(): Promise<{ name: string; failures: string[] }[]> {
     rectangle(20, 20, 30, 30, 0xff0000ff)
     same('after it', pixels()(25, 25), [0, 0, 1, 1])
   })
+
+  await attempt('a lost context', async () => {
+    plain()
+    const fvf = D.D3DFVF_XYZRHW | D.D3DFVF_TEX1, stride = D3DXGetFVFVertexSize(fvf), p = new D.D3DPOINTER()
+    const picture = texture(4, 4), vertices = ref<D.IDirect3DVertexBuffer8 | null>(null)
+    fill(picture, 0, (x, y) => 0xff000000 + 0x3f1f * (4 * y + x))
+    ok(device.CreateVertexBuffer(4 * stride, 0, fvf, D.D3DPOOL_MANAGED, vertices))
+    ok(vertices.value!.Lock(0, 0, p, 0))
+    put(fvf, [[0, 0], [4, 0], [0, 4], [4, 4]].map(([x, y]) => ({ p: [x! - 0.5, y! - 0.5, 0, 1], t: [[x! / 4, y! / 4]] })), p)
+    vertices.value!.Unlock()
+    const draw = (): void => {
+      plain()
+      stage(0, { [D.D3DTSS_COLOROP]: D.D3DTOP_SELECTARG1, [D.D3DTSS_ALPHAOP]: D.D3DTOP_SELECTARG1 })
+      clear(0xff000000)
+      device.SetTexture(0, picture)
+      device.SetVertexShader(fvf)
+      device.SetStreamSource(0, vertices.value, stride)
+      ok(device.DrawPrimitive(D.D3DPT_TRIANGLESTRIP, 0, 2))
+      const at = pixels()
+      for (let i = 0; i < 16; i++) same(`pixel ${i}`, at(i % 4, i >> 2), asColor(0xff000000 + 0x3f1f * i))
+    }
+    draw()
+    const extension = device.gl.getExtension('WEBGL_lose_context')
+    if (!extension) return
+    const next = (event: string): Promise<unknown> => new Promise(resolve => canvas.addEventListener(event, resolve, { once: true }))
+    const lost = next('webglcontextlost')
+    extension.loseContext()
+    await lost
+    is('lost', device.TestCooperativeLevel(), D.D3DERR_DEVICELOST)
+    ok(device.DrawPrimitive(D.D3DPT_TRIANGLESTRIP, 0, 2))
+    const restored = next('webglcontextrestored')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    extension.restoreContext()
+    await restored
+    is('back', device.TestCooperativeLevel(), D.D3DERR_DEVICENOTRESET)
+    ok(device.Reset(parameters))
+    is('reset', device.TestCooperativeLevel(), D.D3D_OK)
+    draw()
+    vertices.value!.Release()
+    picture.Release()
+  })
   return results
 }
 

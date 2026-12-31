@@ -1,5 +1,6 @@
 // Direct3D 8 on WebGL 2, in the browsers that Playwright has: d3d8-page.ts draws and compares with d3d8-rules.ts.
-//   BROWSERS=firefox node --test test/browser/d3d8.test.ts
+//   BROWSERS=webkit node --test test/browser/d3d8.test.ts
+//   BROWSERS=firefox xvfb-run -a node --test test/browser/d3d8.test.ts    on a machine without a screen, where Firefox has no WebGL else
 
 import { deepEqual } from 'node:assert/strict'
 import { existsSync } from 'node:fs'
@@ -13,8 +14,8 @@ const names = (process.env.BROWSERS?.split(',') ?? ['chromium', 'firefox', 'webk
 for (const name of names) {
   test(`Direct3D 8 in ${name}`, { timeout: 600_000 }, async context => {
     const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('d3d8-page.ts', import.meta.url))], bundle: true, format: 'iife', target: 'es2022', write: false })
-    // Without a screen Firefox draws with the processor only when it is told to.
-    const browser = await playwright[name].launch(name === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false, 'gfx.canvas.accelerated.force-enabled': true, 'gfx.x11-egl.force-enabled': true } } : {})
+    // Without a graphics card Firefox draws with the processor only when it is told to.
+    const browser = await playwright[name].launch(name === 'firefox' ? { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> } : {})
     try {
       const page = await browser.newPage()
       page.on('console', message => context.diagnostic(message.text()))

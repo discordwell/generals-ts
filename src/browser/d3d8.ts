@@ -346,8 +346,9 @@ export class Device implements IDirect3DDevice8 {
   private gammaRamp: Uint8Array | null = null
   private cursor: Parameters<NonNullable<Screen['cursor']>>[0] = null
 
-  /** Counts since the last Present, for whoever measures. */
-  readonly counts = { draws: 0, triangles: 0, programs: 0 }
+  /** Counts since the last Present, and those of the picture before, for whoever measures. */
+  counts = { draws: 0, triangles: 0, programs: 0 }
+  shown = this.counts
 
   constructor(d3d: Direct3D8, parameters: D3DPRESENT_PARAMETERS) {
     this.d3d = d3d
@@ -514,7 +515,8 @@ export class Device implements IDirect3DDevice8 {
     }
     this.dirty |= DIRTY_TARGET
     this.screen.present()
-    this.counts.draws = this.counts.triangles = this.counts.programs = 0
+    this.shown = this.counts
+    this.counts = { draws: 0, triangles: 0, programs: 0 }
     return D3D_OK
   }
 
