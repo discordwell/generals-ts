@@ -103,7 +103,7 @@ function make(): Scene {
     make.dock(place(5520, 8), make.place(front))
     make.dock(place(8620, 3.6), make.place(back))
     make.derrick(place(4620, 5))
-    make.derrick(place(VILLAGE - 110, 1.3))
+    make.derrick(place(VILLAGE - 70, 1.35))
   })
   for (let k = 0; k < 16; k++) make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechOilRefinery', 'TechReinforcementPad'][k % 4]!, make.place(town(3330, spoke(k) + (k % 2 ? 5.6 : -5.6))), (spoke(k) * Math.PI) / 180, 45, 45)
   const heartOf = (far: number, degrees: number): Place => make.place(town(far, 45 + degrees))
@@ -113,15 +113,15 @@ function make(): Scene {
   // Lanes through the boroughs.
   for (const { at } of bases) {
     const lane = (points: [number, number][]): void => make.road('DirtRoad2', make.line(curve(points.map(([far, degrees]) => at(far, degrees)), 40)), { width: 50, worn: null })
-    lane([[HIGHWAY, 5.6], [FRONT - 330, 5.6]])
-    lane([[FRONT + 330, 5.4], [VILLAGE, 5.4], [BACK - 330, 5.6]])
+    lane([[HIGHWAY, 5.6], [FRONT - 70, 5.6]])
+    lane([[FRONT + 70, 5.5], [FRONT + 400, 5.3], [VILLAGE, 5.4], [BACK - 70, 5.6]])
   }
   for (let k = 0; k < 16; k++) {
     // One lane across each borough, one behind it, and two over to the next.
     const lane = (points: [number, number][]): void => make.road('DirtRoad2', make.line(curve(points.map(([far, degrees]) => polar(far, spoke(k) + degrees)), 40)), { width: 50, worn: null })
-    make.tech('TechRepairbay', make.place(polar(VILLAGE + 190, spoke(k))), 0, 40, 40)
-    lane([[VILLAGE, 5.4], [VILLAGE - 60, 2.6], [VILLAGE + 30, 0], [VILLAGE + 60, -2.6], [VILLAGE, -5.4]])
-    lane([[BACK + 330, 5.6], [8560, 5.2], [8660, 0], [8560, -5.2], [BACK + 330, -5.6]])
+    make.tech('TechRepairbay', make.place(polar(VILLAGE + 230, spoke(k))), 0, 40, 40)
+    lane([[VILLAGE, 5.4], [VILLAGE + 40, 2.6], [VILLAGE + 80, 0], [VILLAGE + 60, -2.6], [VILLAGE, -5.4]])
+    lane([[BACK + 70, 5.7], [8300, 5.7], [8560, 4.8], [8660, 0], [8560, -4.8], [8300, -5.7], [BACK + 70, -5.7]])
     lane([[VILLAGE, 5.4], [VILLAGE + 30, 8.6], [VILLAGE, 11.25], [VILLAGE + 30, 13.9], [VILLAGE, 17.1]])
   }
   // A railway around the city, with trains that wait.
@@ -179,7 +179,7 @@ function make(): Scene {
   // The villages.
   for (let k = 0; k < 16; k++) {
     const at = (far: number, degrees: number): Place => make.place(town(far, spoke(k) + degrees))
-    const lane = [at(VILLAGE, -1.9), at(VILLAGE + 40, 0), at(VILLAGE, 1.9)]
+    const lane = [at(VILLAGE + 60, -1.9), at(VILLAGE + 80, 0), at(VILLAGE + 50, 1.9)]
     make.houses(lane, HOUSES.village, { width: 60, gap: [6, 30], empty: 0.15, ends: 10 })
     make.houses([at(VILLAGE - 420, 1), at(VILLAGE + 420, -1)], HOUSES.village, { width: 60, gap: [10, 50], empty: 0.3 })
     if (k % 2) make.build('BarnShed', at(VILLAGE + 300, 2), 0.4, 22, 26)

@@ -132,7 +132,7 @@ function make(): Scene {
     const at = local(k), [kind, width] = kindAt(make.place(at(0, 0)))
     const lane = make.line(circle(24, degrees => at(870 + 40 * Math.sin((degrees * Math.PI) / 60 + k), degrees)))
     make.road(kind, lane, { width })
-    for (let i = 0; i < 8; i++) make.road(kind, make.line([at(870 + 40 * Math.sin(((i * 45 + 22.5) * Math.PI) / 60 + k), i * 45 + 22.5), at(RING - 330, i * 45 + 22.5)]), { width, worn: null })
+    for (let i = 0; i < 8; i++) make.road(kind, make.line([at(870 + 40 * Math.sin(((i * 45 + 22.5) * Math.PI) / 60 + k), i * 45 + 22.5), at(RING - 70, i * 45 + 22.5)]), { width, worn: null })
     for (const [i, degrees] of [180, 90, 0].entries()) {
       const gate = gates[k * 3 + i]!
       make.road(kind, make.line([at(870 + 40 * Math.sin((degrees * Math.PI) / 60 + k), degrees), at(1400, degrees), ...gate, ...(i === 1 ? [local(k + 1)(1400, -90), local(k + 1)(870 + 40 * Math.sin((-90 * Math.PI) / 60 + ((k + 1) % 8)), -90)] : [])]), { width, side: 60 })
