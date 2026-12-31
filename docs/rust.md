@@ -21,7 +21,10 @@ Nothing is written into the tree but `build/rust`.
 
 `THREADS=4` runs a program on so many threads, in all three ways. `rust/x all` runs `threads` in each of them on one and on five, and compares.
 
-To measure, set `FAST=1` and keep what is measured in a function that is called again and again (`#[inline(never)]`): V8 begins with slow code and takes the fast one at the next call, so a loop in `main` stays slow.
+To measure, set `FAST=1`, and keep what is measured in a function of its own (`#[inline(never)]`): V8 begins with slow code and takes the fast one at the next call, so a loop in `main` stays slow. On a machine with other work the
+best of many rounds says more than the middle one. So measured, `threads 4000 300` on a processor with four cores: a step takes 13 ms on one thread, 6.7 on two, 3.9 on four, in Chromium and Node as natively, and work with nothing in it 0.1 to 2 microseconds.
+
+V8, seen in Node 24, can die of a loop over `n * n` that asks for `% n` and `/ n`: its own compiler divides by 0, some hundred frames after the start, and the process ends with "Floating point exception" and no other word. Write two loops, one within the other.
 
 ## WebAssembly
 

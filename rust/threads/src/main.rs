@@ -42,7 +42,12 @@ fn main() {
         threads.run(threads.count(), |_| {});
     }
     let empty = start.elapsed().as_secs_f64() * 1e6 / EMPTY as f64;
-    println!("{sum:08x}   {} threads: {:.3} ms a step, {empty:.2} us for work with nothing in it", threads.count(), times[times.len() / 2]);
+    println!(
+        "{sum:08x}   {} threads: a step {:.3} ms at best, {:.3} in the middle; {empty:.2} us for work with nothing in it",
+        threads.count(),
+        times[0],
+        times[times.len() / 2]
+    );
 }
 
 /// Its own function for the browser's sake: WebAssembly gets its fast code at the next call, and a loop in `main` waits for that in vain.

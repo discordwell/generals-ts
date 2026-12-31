@@ -105,8 +105,9 @@ wasm() {
 
 # Is the result of a program the same in all ways?
 same() {
-  local first='' now way
-  for way in 'run 1' 'run 5' 'node 1' 'node 5'; do
+  local first='' now way pages=('page 1' 'page 5')
+  [ -e "$root/node_modules/playwright" ] || pages=()
+  for way in 'run 1' 'run 5' 'node 1' 'node 5' ${pages[@]+"${pages[@]}"}; do
     now=$(THREADS=${way#* } "$root/rust/x" "${way% *}" "$@" | cut -d' ' -f1)
     [ "${first:=$now}" = "$now" ] || { echo "$1 gives $first at first, and $now with $way" >&2; return 1; }
   done
