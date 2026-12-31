@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DWaypointBuffer.h and W3dWaypointBuffer.cpp. References to render objects are not counted (see rendobj.ts).
 
 import {
-  type AIUpdateInterface, Coord2D, Coord3D, Cos, G, KindOfType, LightEnvironmentClass, type Object, Relationship, RenderInfoClass, type RenderObjClass, SegLineRendererClass_TILED_TEXTURE_MAP,
+  type AIUpdateInterface, Coord2D, Coord3D, Cos, G, KindOfType, LightEnvironmentClass, type Object, Relationship, RenderInfoClass, type RenderObjClass, SegLineRendererClass_TextureMapMode,
   SegmentedLineClass, ShaderClass, ShaderClass_DepthCompareType, Sin, type TextureClass, Vector3, WW3D, WW3DAssetManager,
 } from './all.ts'
 
@@ -78,7 +78,7 @@ export class W3DWaypointBuffer {
     this.m_line.Set_Shader(lineShader) // pick the alpha blending mode you want - see shader.h for others.
     this.m_line.Set_Width(1.5)
     this.m_line.Set_Color(lineColor)
-    this.m_line.Set_Texture_Mapping_Mode(SegLineRendererClass_TILED_TEXTURE_MAP) // this tiles the texture across the line
+    this.m_line.Set_Texture_Mapping_Mode(SegLineRendererClass_TextureMapMode.TILED_TEXTURE_MAP) // this tiles the texture across the line
   }
 
   /** The little hockey puck */

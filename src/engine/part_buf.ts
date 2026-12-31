@@ -18,7 +18,7 @@
 
 // Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/part_buf.h. Take this line away when the file is translated.
 
-import { AABoxClass, CameraClass, LineGroupClass, ParticleEmitterClass, PointGroupClass, type Ref, RenderInfoClass, RenderObjClass, SceneClass, SegLineRendererClass, ShaderClass, SphereClass, TextureClass, Vector2, Vector3, Vector4, blank, untranslated } from './all.ts'
+import { AABoxClass, CameraClass, ParticleEmitterClass, PointGroupClass, type Ref, RenderInfoClass, RenderObjClass, SceneClass, SegLineRendererClass, ShaderClass, SphereClass, TextureClass, Vector2, Vector3, Vector4, blank, untranslated } from './all.ts'
 
 export class NewParticleStruct {
   Position: Vector3 = blank(() => new Vector3())
@@ -100,7 +100,7 @@ export class ParticleBufferClass extends RenderObjClass {
   InitialOrientationRandom: number = 0
   PointGroup: PointGroupClass | null = null
   LineRenderer: SegLineRendererClass | null = null
-  LineGroup: LineGroupClass | null = null
+  LineGroup: unknown = null
   Position: (unknown)[] = Array.from({ length: 2 }, () => null)
   Diffuse: unknown = null
   Color: unknown = null

@@ -20,7 +20,7 @@
 
 import {
   type Coord3D, DrawModule, type FieldParse, INI, MAX_PROJECTILE_STREAM, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type ProjectileStreamUpdate,
-  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass_StandIn, StaticNameKey, type TextureClass, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
+  SegLineRendererClass_TextureMapMode, SegmentedLineClass, ShaderClass, StaticNameKey, type TextureClass, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
 } from './all.ts'
 
 const nk = new StaticNameKey('W3DProjectileStreamDraw')
@@ -58,7 +58,7 @@ export class W3DProjectileStreamDrawModuleData extends ModuleData {
 export class W3DProjectileStreamDraw extends DrawModule {
   m_texture: TextureClass | null
   /** Persist, so I can ensure they live a full cycle, and minimize re-creates by holding on */
-  m_allLines: (SegmentedLineClass_StandIn | null)[] = new Array(MAX_PROJECTILE_STREAM).fill(null)
+  m_allLines: (SegmentedLineClass | null)[] = new Array(MAX_PROJECTILE_STREAM).fill(null)
   m_linesValid = 0
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
@@ -70,8 +70,11 @@ export class W3DProjectileStreamDraw extends DrawModule {
   override destroy(): void {
     for (let lineIndex = 0; lineIndex < this.m_linesValid; lineIndex++) {
       const deadLine = this.m_allLines[lineIndex]
-      if (deadLine && deadLine.Peek_Scene()) W3DDisplay.m_3DScene!.Remove_Render_Object(deadLine)
+      if (!deadLine) continue
+      if (deadLine.Peek_Scene()) W3DDisplay.m_3DScene!.Remove_Render_Object(deadLine)
+      deadLine.destroy()
     }
+    this.m_texture?.Release_Ref()
     super.destroy()
   }
 
@@ -152,6 +155,7 @@ export class W3DProjectileStreamDraw extends DrawModule {
       // Delete any line we aren't using anymore.
       const deadLine = this.m_allLines[lineIndex]!
       if (deadLine.Peek_Scene()) W3DDisplay.m_3DScene!.Remove_Render_Object(deadLine)
+      deadLine.destroy()
 
       this.m_allLines[lineIndex] = null
       this.m_linesValid--
@@ -159,14 +163,14 @@ export class W3DProjectileStreamDraw extends DrawModule {
   }
 
   makeOrUpdateLine(points: readonly Vector3[], pointCount: number, lineIndex: number): void {
-    if (!W3DDisplay.m_lines) return // without a screen
+    if (!W3DDisplay.m_3DScene) return // without a screen
 
     let newLine = false
 
     let line = this.m_allLines[lineIndex]!
     if (line === null) {
       // Need a new one if this is blank, otherwise I'll reset the existing one
-      this.m_allLines[lineIndex] = line = W3DDisplay.m_lines.newSegmentedLineClass()
+      this.m_allLines[lineIndex] = line = new SegmentedLineClass()
       this.m_linesValid++
       newLine = true
     }
@@ -177,12 +181,12 @@ export class W3DProjectileStreamDraw extends DrawModule {
       // This is one time stuff we only need to do if this is a new and not a change
       const data = this.getW3DProjectileStreamDrawModuleData()
       line.Set_Texture(this.m_texture) // set the texture
-      line.Set_Shader('_PresetAdditiveSpriteShader') // pick the alpha blending mode you want - see shader.h for others.
+      line.Set_Shader(ShaderClass._PresetAdditiveSpriteShader) // pick the alpha blending mode you want - see shader.h for others.
       line.Set_Width(data.m_width) // set line width in world units
-      line.Set_Texture_Mapping_Mode(SegLineRendererClass_TILED_TEXTURE_MAP) // this tiles the texture across the line
+      line.Set_Texture_Mapping_Mode(SegLineRendererClass_TextureMapMode.TILED_TEXTURE_MAP) // this tiles the texture across the line
       line.Set_Texture_Tile_Factor(data.m_tileFactor) // number of times to tile texture across each segment
       line.Set_UV_Offset_Rate(new Vector2(0, data.m_scrollRate)) // amount to scroll texture on each draw
-      W3DDisplay.m_3DScene!.Add_Render_Object(line) // add it to our scene so it gets rendered with other objects.
+      W3DDisplay.m_3DScene.Add_Render_Object(line) // add it to our scene so it gets rendered with other objects.
     }
   }
 

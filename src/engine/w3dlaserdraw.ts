@@ -20,7 +20,7 @@
 
 import {
   Coord3D, Cos, DrawModule, type FieldParse, G, GameGetColorComponentsReal, INI, type LaserDrawInterface, type LaserUpdate, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, PI,
-  SegLineRendererClass_TILED_TEXTURE_MAP, type SegmentedLineClass_StandIn, StaticNameKey, SurfaceClass_SurfaceDescription, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
+  SegLineRendererClass_TextureMapMode, SegmentedLineClass, ShaderClass, StaticNameKey, SurfaceClass_SurfaceDescription, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -87,7 +87,7 @@ export class W3DLaserDrawModuleData extends ModuleData {
 /** W3D laser draw */
 export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
   /** line 3D for effect */
-  m_line3D: (SegmentedLineClass_StandIn | null)[] = []
+  m_line3D: (SegmentedLineClass | null)[] = []
   m_texture: TextureClass | null
   /** aspect ratio of texture */
   m_textureAspectRatio = 1
@@ -141,15 +141,15 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
           blue = fround(innerBlue.value + fround(fround(scale * fround(outerBlue.value - innerBlue.value)) * innerAlpha.value))
         }
 
-        const line = W3DDisplay.m_lines?.newSegmentedLineClass() ?? null
+        const line = W3DDisplay.m_3DScene ? new SegmentedLineClass() : null
         this.m_line3D[index] = line
         if (line) {
           line.Set_Texture(this.m_texture)
-          line.Set_Shader('_PresetAdditiveShader') // pick the alpha blending mode you want - see shader.h for others.
+          line.Set_Shader(ShaderClass._PresetAdditiveShader) // pick the alpha blending mode you want - see shader.h for others.
           line.Set_Width(width)
           line.Set_Color(new Vector3(red, green, blue))
           line.Set_UV_Offset_Rate(new Vector2(0, data.m_scrollRate)) // amount to scroll texture on each draw
-          if (this.m_texture) line.Set_Texture_Mapping_Mode(SegLineRendererClass_TILED_TEXTURE_MAP) // this tiles the texture across the line
+          if (this.m_texture) line.Set_Texture_Mapping_Mode(SegLineRendererClass_TextureMapMode.TILED_TEXTURE_MAP) // this tiles the texture across the line
 
           // add it to our scene so it gets rendered with other objects.
           W3DDisplay.m_3DScene?.Add_Render_Object(line)
@@ -163,7 +163,12 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
   }
 
   override destroy(): void {
-    for (const line of this.m_line3D) if (line) W3DDisplay.m_3DScene?.Remove_Render_Object(line)
+    for (const line of this.m_line3D) {
+      if (!line) continue
+      W3DDisplay.m_3DScene?.Remove_Render_Object(line)
+      line.destroy()
+    }
+    this.m_texture?.Release_Ref()
     super.destroy()
   }
 

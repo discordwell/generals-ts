@@ -16,77 +16,98 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from Libraries/Source/WWVegas/WW3D2/streak.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: streak.h and streak.cpp. All but what stands here is the same as in segline.cpp, a second time in the C++ and inherited here.
 
-import { AABoxClass, CameraClass, RayCollisionTestClass, type Ref, RenderInfoClass, RenderObjClass, SegLineRendererClass, ShaderClass, SphereClass, StreakRendererClass, TextureClass, Vector2, Vector3, Vector4, blank, untranslated } from './all.ts'
+import { type RenderInfoClass, type RenderObjClass, type ShaderClass, SphereClass, type TextureClass, type Vector3 } from './all.ts'
+import { SegmentedLineClass } from './segline.ts'
+import { StreakRendererClass } from './streakrender.ts'
 
-export class StreakLineClass extends RenderObjClass {
-  MaxSubdivisionLevels: number = 0
-  Personalities: number | null = null
-  NormalizedScreenArea: number = 0
-  PointLocations: unknown = null
-  PointColors: unknown = null
-  PointWidths: unknown = null
-  LineRenderer: SegLineRendererClass = blank(() => new SegLineRendererClass())
-  StreakRenderer: StreakRendererClass = blank(() => new StreakRendererClass())
-  /** The C++ has others: (const StreakLineClass &) */
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof RenderObjClass>));  }
-  set_StreakLineClass(that: StreakLineClass): StreakLineClass { return untranslated('StreakLineClass::operator=(const StreakLineClass &)') }
-  Reset_Line(): void { return untranslated('StreakLineClass::Reset_Line') }
-  Get_Num_Points(): number { return untranslated('StreakLineClass::Get_Num_Points') }
-  Set_Point_Location(point_idx: number, location: Vector3): void { return untranslated('StreakLineClass::Set_Point_Location') }
-  Get_Point_Location(point_idx: number, loc: Vector3): void { return untranslated('StreakLineClass::Get_Point_Location') }
-  Add_Point(location: Vector3): void { return untranslated('StreakLineClass::Add_Point') }
-  Delete_Point(point_idx: number): void { return untranslated('StreakLineClass::Delete_Point') }
-  Get_Texture(): TextureClass | null { return untranslated('StreakLineClass::Get_Texture') }
-  Get_Shader(): ShaderClass { return untranslated('StreakLineClass::Get_Shader') }
-  Get_Width(): number { return untranslated('StreakLineClass::Get_Width') }
-  Get_Color(color: Vector3): void { return untranslated('StreakLineClass::Get_Color') }
-  Get_Opacity(): number { return untranslated('StreakLineClass::Get_Opacity') }
-  Get_Noise_Amplitude(): number { return untranslated('StreakLineClass::Get_Noise_Amplitude') }
-  Get_Merge_Abort_Factor(): number { return untranslated('StreakLineClass::Get_Merge_Abort_Factor') }
-  Get_Subdivision_Levels(): number { return untranslated('StreakLineClass::Get_Subdivision_Levels') }
-  Get_Texture_Mapping_Mode(): unknown { return untranslated('StreakLineClass::Get_Texture_Mapping_Mode') }
-  Get_Texture_Tile_Factor(): number { return untranslated('StreakLineClass::Get_Texture_Tile_Factor') }
-  Get_UV_Offset_Rate(): Vector2 { return untranslated('StreakLineClass::Get_UV_Offset_Rate') }
-  Is_Merge_Intersections(): number { return untranslated('StreakLineClass::Is_Merge_Intersections') }
-  Is_Freeze_Random(): number { return untranslated('StreakLineClass::Is_Freeze_Random') }
-  Is_Sorting_Disabled(): number { return untranslated('StreakLineClass::Is_Sorting_Disabled') }
-  Are_End_Caps_Enabled(): number { return untranslated('StreakLineClass::Are_End_Caps_Enabled') }
-  Set_Texture(texture: TextureClass | null): void { return untranslated('StreakLineClass::Set_Texture') }
-  Set_Shader(shader: ShaderClass): void { return untranslated('StreakLineClass::Set_Shader') }
-  Set_Width(width: number): void { return untranslated('StreakLineClass::Set_Width') }
-  Set_Color(color: Vector3): void { return untranslated('StreakLineClass::Set_Color') }
-  Set_Opacity(opacity: number): void { return untranslated('StreakLineClass::Set_Opacity') }
-  Set_Noise_Amplitude(amplitude: number): void { return untranslated('StreakLineClass::Set_Noise_Amplitude') }
-  Set_Merge_Abort_Factor(factor: number): void { return untranslated('StreakLineClass::Set_Merge_Abort_Factor') }
-  Set_Subdivision_Levels(levels: number): void { return untranslated('StreakLineClass::Set_Subdivision_Levels') }
-  Set_Texture_Mapping_Mode(mode: unknown): void { return untranslated('StreakLineClass::Set_Texture_Mapping_Mode') }
-  Set_Texture_Tile_Factor(factor: number): void { return untranslated('StreakLineClass::Set_Texture_Tile_Factor') }
-  Set_UV_Offset_Rate(rate: Vector2): void { return untranslated('StreakLineClass::Set_UV_Offset_Rate') }
-  Set_Merge_Intersections(onoff: number): void { return untranslated('StreakLineClass::Set_Merge_Intersections') }
-  Set_Freeze_Random(onoff: number): void { return untranslated('StreakLineClass::Set_Freeze_Random') }
-  Set_Disable_Sorting(onoff: number): void { return untranslated('StreakLineClass::Set_Disable_Sorting') }
-  Set_End_Caps(onoff: number): void { return untranslated('StreakLineClass::Set_End_Caps') }
-  override Class_ID(): number { return untranslated('StreakLineClass::Class_ID') }
-  override Get_Num_Polys(): number { return untranslated('StreakLineClass::Get_Num_Polys') }
-  override Get_Obj_Space_Bounding_Sphere(sphere: SphereClass): void { return untranslated('StreakLineClass::Get_Obj_Space_Bounding_Sphere') }
-  override Get_Obj_Space_Bounding_Box(box: AABoxClass): void { return untranslated('StreakLineClass::Get_Obj_Space_Bounding_Box') }
-  override Increment_LOD(): void { return untranslated('StreakLineClass::Increment_LOD') }
-  override Decrement_LOD(): void { return untranslated('StreakLineClass::Decrement_LOD') }
-  override Get_Cost(): number { return untranslated('StreakLineClass::Get_Cost') }
-  override Get_Value(): number { return untranslated('StreakLineClass::Get_Value') }
-  override Get_Post_Increment_Value(): number { return untranslated('StreakLineClass::Get_Post_Increment_Value') }
-  override Set_LOD_Level(lod: number): void { return untranslated('StreakLineClass::Set_LOD_Level') }
-  override Get_LOD_Level(): number { return untranslated('StreakLineClass::Get_LOD_Level') }
-  override Get_LOD_Count(): number { return untranslated('StreakLineClass::Get_LOD_Count') }
-  override Cast_Ray(raytest: RayCollisionTestClass): boolean { return untranslated('StreakLineClass::Cast_Ray') }
-  Set_LocsWidthsColors(num_points: number, locs: Vector3 | null, widths?: Ref<number> | null, colors?: Vector4 | null, personalities?: number | null): void { return untranslated('StreakLineClass::Set_LocsWidthsColors') }
-  Set_Locs(num_points: number, locs: Vector3 | null): void { return untranslated('StreakLineClass::Set_Locs') }
-  Set_Widths(num_points: number, widths: Ref<number> | null): void { return untranslated('StreakLineClass::Set_Widths') }
-  Set_Colors(num_points: number, colors: Vector4 | null): void { return untranslated('StreakLineClass::Set_Colors') }
-  Render_Seg_Line(rinfo: RenderInfoClass): void { return untranslated('StreakLineClass::Render_Seg_Line') }
-  Render_Streak_Line(rinfo: RenderInfoClass): void { return untranslated('StreakLineClass::Render_Streak_Line') }
-  override Clone(): RenderObjClass { return untranslated('StreakLineClass::Clone') }
-  override Render(_rinfo: RenderInfoClass): void { return untranslated('StreakLineClass::Render') }
+const bounding_sphere = new SphereClass()
+
+/** A segmented line that can have a width and a colour for each point. */
+export class StreakLineClass extends SegmentedLineClass {
+  /** The array of whoever set it */
+  Personalities: Uint32Array | null = null
+  /** Four numbers for each point. A streak without widths or without colours is drawn as a segmented line. */
+  PointColors = new Float32Array(8)
+  NumColors = 0
+  PointWidths = new Float32Array(2)
+  NumWidths = 0
+  readonly StreakRenderer: StreakRendererClass
+
+  constructor(src: StreakLineClass | null = null) {
+    super(src)
+    this.StreakRenderer = new StreakRendererClass(src && src.StreakRenderer)
+    if (!src) return
+    this.Personalities = src.Personalities
+    this.PointColors = src.PointColors.slice()
+    this.NumColors = src.NumColors
+    this.PointWidths = src.PointWidths.slice()
+    this.NumWidths = src.NumWidths
+  }
+  override destroy(): void {
+    this.StreakRenderer.destroy()
+    super.destroy()
+  }
+  override Clone(): RenderObjClass { return new StreakLineClass(this) }
+
+  Set_Locs(num_points: number, locs: Float32Array): void {
+    if (num_points < 2) return
+    this.Reserve(num_points)
+    for (let i = 0; i < num_points * 3; i++) this.PointLocations[i] = locs[i]!
+    this.NumPoints = num_points
+    this.Invalidate_Cached_Bounding_Volumes()
+  }
+  Set_Widths(num_points: number, widths: Float32Array): void {
+    if (num_points < 2) return
+    if (this.PointWidths.length < num_points) this.PointWidths = new Float32Array(num_points)
+    for (let i = 0; i < num_points; i++) this.PointWidths[i] = widths[i]!
+    this.NumWidths = num_points
+  }
+  Set_Colors(num_points: number, colors: Float32Array): void {
+    if (num_points < 2) return
+    if (this.PointColors.length < num_points * 4) this.PointColors = new Float32Array(num_points * 4)
+    for (let i = 0; i < num_points * 4; i++) this.PointColors[i] = colors[i]!
+    this.NumColors = num_points
+  }
+  /** Three numbers for each location, one for each width, four for each colour */
+  Set_LocsWidthsColors(num_points: number, locs: Float32Array, widths: Float32Array | null, colors: Float32Array | null, personalities: Uint32Array): void {
+    this.Personalities = personalities
+    this.Set_Locs(num_points, locs)
+    if (widths) this.Set_Widths(num_points, widths)
+    if (colors) this.Set_Colors(num_points, colors)
+  }
+
+  override Set_Texture(texture: TextureClass | null): void {
+    super.Set_Texture(texture)
+    this.StreakRenderer.Set_Texture(texture)
+  }
+  override Set_Shader(shader: ShaderClass): void {
+    super.Set_Shader(shader)
+    this.StreakRenderer.Set_Shader(shader)
+  }
+  override Set_Width(width: number): void {
+    super.Set_Width(width)
+    this.StreakRenderer.Set_Width(Math.max(width, 0))
+  }
+  override Set_Color(color: Vector3): void {
+    super.Set_Color(color)
+    this.StreakRenderer.Set_Color(color)
+  }
+  override Set_Opacity(opacity: number): void {
+    super.Set_Opacity(opacity)
+    this.StreakRenderer.Set_Opacity(opacity)
+  }
+
+  protected override Render_Line(rinfo: RenderInfoClass): void {
+    if (!this.NumColors || !this.NumWidths) this.Render_Seg_Line(rinfo)
+    else this.Render_Streak_Line(rinfo)
+  }
+  Render_Streak_Line(rinfo: RenderInfoClass): void {
+    const { NumPoints } = this
+    // Line must have at least two points to be valid
+    if (NumPoints < 2 || this.NumColors !== NumPoints || this.NumWidths !== NumPoints || !this.Personalities) return
+    this.Get_Obj_Space_Bounding_Sphere(bounding_sphere)
+    this.StreakRenderer.RenderStreak(rinfo, this.Transform, NumPoints, this.PointLocations, this.PointColors, this.PointWidths, bounding_sphere, this.Personalities)
+  }
 }

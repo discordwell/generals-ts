@@ -16,52 +16,72 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameClient/Smudge.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: Smudge.h and Smudge.cpp. The lists of used and free smudges are arrays that keep their objects, so that a picture makes no garbage.
 
-import { SmudgeManager_HardwareSmudgeSupport, Vector2, Vector3, blank, untranslated } from './all.ts'
-
-export class Smudge {
-  m_pos: Vector3 = blank(() => new Vector3())
-  m_offset: Vector2 = blank(() => new Vector2())
-  m_size: number = 0
-  m_opacity: number = 0
-  m_verts: (Smudge_smudgeVertex)[] = Array.from({ length: 5 }, () => blank(() => new Smudge_smudgeVertex()))
-  glueEnforcer(): number { return untranslated('Smudge::glueEnforcer') }
-}
+import { SmudgeManager_HardwareSmudgeSupport } from './enums.ts'
+import { Vector2 } from './vector2.ts'
+import { Vector3 } from './vector3.ts'
 
 export class Smudge_smudgeVertex {
-  pos: Vector3 = blank(() => new Vector3())
-  uv: Vector2 = blank(() => new Vector2())
+  /** position of vertex in view space */
+  readonly pos = new Vector3()
+  /** uv coordinates of vertex */
+  readonly uv = new Vector2()
+}
+
+/** Where the picture behind is drawn a little displaced: hot air. */
+export class Smudge {
+  /** position of smudge center */
+  readonly m_pos = new Vector3()
+  /** difference in position between "texture" extraction and re-insertion for center vertex */
+  readonly m_offset = new Vector2()
+  /** size of smudge in world space. */
+  m_size = 0
+  /** alpha of center vertex, corners are assumed at 0 */
+  m_opacity = 0
+  /** 5 vertices of this smudge (in counter-clockwise order, starting at top-left, ending in center.) */
+  readonly m_verts = Array.from({ length: 5 }, () => new Smudge_smudgeVertex())
 }
 
 export class SmudgeSet {
-  m_usedSmudgeList: unknown = null
-  static m_freeSmudgeList: unknown = null
-  m_usedSmudgeCount: number = 0
-  constructor() {  }
-  glueEnforcer(): number { return untranslated('SmudgeSet::glueEnforcer') }
-  destroy(): void { return untranslated('SmudgeSet::~SmudgeSet') }
-  reset(): void { return untranslated('SmudgeSet::reset') }
-  addSmudgeToSet(): Smudge | null { return untranslated('SmudgeSet::addSmudgeToSet') }
-  removeSmudgeFromSet(mySmudge: Smudge): void { return untranslated('SmudgeSet::removeSmudgeFromSet') }
-  getUsedSmudgeList(): unknown { return untranslated('SmudgeSet::getUsedSmudgeList') }
-  getUsedSmudgeCount(): number { return untranslated('SmudgeSet::getUsedSmudgeCount') }
+  /** The first m_usedSmudgeCount are in use. */
+  private readonly m_usedSmudgeList: Smudge[] = []
+  private m_usedSmudgeCount = 0
+
+  reset(): void { this.m_usedSmudgeCount = 0 }
+  addSmudgeToSet(): Smudge { return (this.m_usedSmudgeList[this.m_usedSmudgeCount++] ??= new Smudge()) }
+  getUsedSmudgeList(): readonly Smudge[] { return this.m_usedSmudgeList }
+  /** active smudges that need rendering. */
+  getUsedSmudgeCount(): number { return this.m_usedSmudgeCount }
 }
 
 export class SmudgeManager {
-  m_hardwareSupportStatus: SmudgeManager_HardwareSmudgeSupport = 0 as SmudgeManager_HardwareSmudgeSupport
-  m_usedSmudgeSetList: unknown = null
-  m_freeSmudgeSetList: unknown = null
-  m_smudgeCountLastFrame: number = 0
-  constructor() {  }
-  destroy(): void { return untranslated('SmudgeManager::~SmudgeManager') }
-  init(): void { return untranslated('SmudgeManager::init') }
-  reset(): void { return untranslated('SmudgeManager::reset') }
-  ReleaseResources(): void { return untranslated('SmudgeManager::ReleaseResources') }
-  ReAcquireResources(): void { return untranslated('SmudgeManager::ReAcquireResources') }
-  addSmudgeSet(): SmudgeSet | null { return untranslated('SmudgeManager::addSmudgeSet') }
-  removeSmudgeSet(mySmudge: SmudgeSet): void { return untranslated('SmudgeManager::removeSmudgeSet') }
-  getSmudgeCountLastFrame(): number { return untranslated('SmudgeManager::getSmudgeCountLastFrame') }
-  setSmudgeCountLastFrame(count: number): void { return untranslated('SmudgeManager::setSmudgeCountLastFrame') }
-  getHardwareSupport(): boolean { return untranslated('SmudgeManager::getHardwareSupport') }
+  /** flag whether we verified that the effect is supported by hardware. */
+  protected m_hardwareSupportStatus: SmudgeManager_HardwareSmudgeSupport = SmudgeManager_HardwareSmudgeSupport.SMUDGE_SUPPORT_UNKNOWN
+  protected readonly m_usedSmudgeSetList: SmudgeSet[] = []
+  private readonly m_freeSmudgeSetList: SmudgeSet[] = []
+  private m_smudgeCountLastFrame = 0
+
+  destroy(): void { this.reset() }
+  init(): void {}
+  /** Return all smudgeSets back to free pool. */
+  reset(): void {
+    for (let set = this.m_usedSmudgeSetList.pop(); set; set = this.m_usedSmudgeSetList.pop()) {
+      set.reset() // free all smudges.
+      this.m_freeSmudgeSetList.push(set)
+    }
+  }
+  ReleaseResources(): void {}
+  ReAcquireResources(): void {}
+
+  addSmudgeSet(): SmudgeSet {
+    const set = this.m_freeSmudgeSetList.pop() ?? new SmudgeSet()
+    this.m_usedSmudgeSetList.push(set)
+    return set
+  }
+
+  /** return number of smudges submitted last frame. */
+  getSmudgeCountLastFrame(): number { return this.m_smudgeCountLastFrame }
+  setSmudgeCountLastFrame(count: number): void { this.m_smudgeCountLastFrame = count }
+  getHardwareSupport(): boolean { return this.m_hardwareSupportStatus !== SmudgeManager_HardwareSmudgeSupport.SMUDGE_SUPPORT_NO }
 }

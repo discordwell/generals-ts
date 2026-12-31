@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DRopeDraw.h and W3DRopeDraw.cpp.
 
 import {
-  type Coord3D, Cos, DrawModule, GameClientRandomValueReal, type Line3DClass_StandIn, type Matrix3D, type Module, type ModuleData, type NameKeyType, PI, RGBColor, type RopeDrawInterface, Sin, StaticNameKey,
+  type Coord3D, Cos, DrawModule, GameClientRandomValueReal, Line3DClass, type Matrix3D, type Module, type ModuleData, type NameKeyType, PI, RGBColor, type RopeDrawInterface, Sin, StaticNameKey,
   type Thing, Vector3, W3DDisplay, type Xfer, XferMode, ref, refTo,
 } from './all.ts'
 
@@ -34,8 +34,8 @@ const start = new Vector3()
 const end = new Vector3()
 
 interface SegInfo {
-  line: Line3DClass_StandIn | null
-  softLine: Line3DClass_StandIn | null
+  line: Line3DClass | null
+  softLine: Line3DClass | null
   wobbleAxisX: number
   wobbleAxisY: number
 }
@@ -82,15 +82,15 @@ export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
       const axis = GameClientRandomValueReal(0, TWO_PI)
       const info: SegInfo = { line: null, softLine: null, wobbleAxisX: Cos(axis), wobbleAxisY: Sin(axis) }
 
-      if (W3DDisplay.m_lines) {
+      if (W3DDisplay.m_3DScene) {
         start.Set(pos.x, pos.y, pos.z)
         end.Set(pos.x, pos.y, fround(pos.z + eachLen))
         const { red, green, blue } = this.m_color
-        info.line = W3DDisplay.m_lines.newLine3DClass(start, end, fround(this.m_width * 0.5), red, green, blue, 1)
-        info.softLine = W3DDisplay.m_lines.newLine3DClass(start, end, this.m_width, red, green, blue, 0.5)
+        info.line = new Line3DClass(start, end, fround(this.m_width * 0.5), red, green, blue, 1)
+        info.softLine = new Line3DClass(start, end, this.m_width, red, green, blue, 0.5)
 
-        W3DDisplay.m_3DScene!.Add_Render_Object(info.line)
-        W3DDisplay.m_3DScene!.Add_Render_Object(info.softLine)
+        W3DDisplay.m_3DScene.Add_Render_Object(info.line)
+        W3DDisplay.m_3DScene.Add_Render_Object(info.softLine)
       }
       this.m_segments.push(info)
     }

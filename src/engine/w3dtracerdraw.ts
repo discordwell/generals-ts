@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DTracerDraw.h and W3DTracerDraw.cpp.
 
 import {
-  type Coord3D, DrawModule, G, type Line3DClass_StandIn, Matrix3D, type Module, type ModuleData, type NameKeyType, RGBColor, StaticNameKey, type Thing, type TracerDrawInterface, Vector3, W3DDisplay, type Xfer,
+  type Coord3D, DrawModule, G, Line3DClass, Matrix3D, type Module, type ModuleData, type NameKeyType, RGBColor, StaticNameKey, type Thing, type TracerDrawInterface, Vector3, W3DDisplay, type Xfer,
   ref,
 } from './all.ts'
 
@@ -35,7 +35,7 @@ const pos = new Matrix3D()
 /** W3D tracer draw */
 export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
   /** the tracer render object in the W3D scene */
-  m_theTracer: Line3DClass_StandIn | null = null
+  m_theTracer: Line3DClass | null = null
   /** length of tracer */
   m_length = 20
   /** width of tracer */
@@ -88,12 +88,12 @@ export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
 
   override doDrawModule(transformMtx: Matrix3D | null): void {
     // create tracer
-    if (this.m_theTracer === null && W3DDisplay.m_lines) {
+    if (this.m_theTracer === null && W3DDisplay.m_3DScene) {
       stop.Set(this.m_length, 0, 0)
 
       // create tracer render object for us to manipulate
-      this.m_theTracer = W3DDisplay.m_lines.newLine3DClass(start, stop, this.m_width, this.m_color.red, this.m_color.green, this.m_color.blue, this.m_opacity)
-      W3DDisplay.m_3DScene!.Add_Render_Object(this.m_theTracer)
+      this.m_theTracer = new Line3DClass(start, stop, this.m_width, this.m_color.red, this.m_color.green, this.m_color.blue, this.m_opacity)
+      W3DDisplay.m_3DScene.Add_Render_Object(this.m_theTracer)
 
       // set the transform for the tracer to that of the drawable
       this.m_theTracer.Set_Transform(transformMtx!)
