@@ -16,39 +16,177 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/PoisonedBehavior.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: PoisonedBehavior.h and PoisonedBehavior.cpp.
 
-import { BodyDamageType, DamageInfo, DamageModuleInterface, DeathType, DisabledMaskType, INI, Module, ModuleData, MultiIniFieldParse, NameKeyType, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Xfer, untranslated } from './all.ts'
+import {
+  type BodyDamageType, DISABLEDMASK_ALL, DamageInfo, type DamageModuleInterface, DamageType, DeathType, type DisabledMaskType, type FieldParse, G, INI, type Module, type ModuleData, ModuleInterfaceType,
+  type MultiIniFieldParse, type NameKeyType, ObjectID, type Real, StaticNameKey, type Thing, TintStatus, type UnsignedInt, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferType, ref, refTo,
+} from './all.ts'
+
+const { UPDATE_SLEEP_FOREVER } = UpdateSleepTime
+
+const moduleNameKey = new StaticNameKey('PoisonedBehavior')
+
+const dataFieldParse: readonly FieldParse<PoisonedBehaviorModuleData>[] = [
+  ['PoisonDamageInterval', INI.parseDurationUnsignedInt, null, 'm_poisonDamageIntervalData'],
+  ['PoisonDuration', INI.parseDurationUnsignedInt, null, 'm_poisonDurationData'],
+  [null, null, null, 0],
+]
 
 export class PoisonedBehaviorModuleData extends UpdateModuleData {
-  m_poisonDamageIntervalData: number = 0
-  m_poisonDurationData: number = 0
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof UpdateModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('PoisonedBehaviorModuleData::buildFieldParse') }
+  /** How often I retake poison damage dealt me */
+  m_poisonDamageIntervalData: UnsignedInt = 0
+  /** And how long after the last poison dose I am poisoned */
+  m_poisonDurationData: UnsignedInt = 0
+
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    UpdateModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
+/** Reacts to poison damage by continuously damaging us further in an update. */
 export class PoisonedBehavior extends UpdateModule implements DamageModuleInterface {
-  m_poisonDamageFrame: number = 0
-  m_poisonOverallStopFrame: number = 0
-  m_poisonDamageAmount: number = 0
-  m_deathType: DeathType = 0 as DeathType
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof UpdateModule>)); untranslated('PoisonedBehavior::PoisonedBehavior') }
-  override destroy(): void { return untranslated('PoisonedBehavior::~PoisonedBehavior') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('PoisonedBehavior::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('PoisonedBehavior::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('PoisonedBehavior::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('PoisonedBehavior::xfer') }
-  override loadPostProcess(): void { return untranslated('PoisonedBehavior::loadPostProcess') }
-  getPoisonedBehaviorModuleData(): PoisonedBehaviorModuleData | null { return untranslated('PoisonedBehavior::getPoisonedBehaviorModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('PoisonedBehavior::friend_newModuleData') }
-  static override getInterfaceMask(): number { return untranslated('PoisonedBehavior::getInterfaceMask') }
-  override getDamage(): DamageModuleInterface | null { return untranslated('PoisonedBehavior::getDamage') }
-  onDamage(damageInfo: DamageInfo | null): void { return untranslated('PoisonedBehavior::onDamage') }
-  onHealing(damageInfo: DamageInfo | null): void { return untranslated('PoisonedBehavior::onHealing') }
-  onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void { return untranslated('PoisonedBehavior::onBodyDamageStateChange') }
-  override update(): UpdateSleepTime { return untranslated('PoisonedBehavior::update') }
-  override getDisabledTypesToProcess(): DisabledMaskType { return untranslated('PoisonedBehavior::getDisabledTypesToProcess') }
-  startPoisonedEffects(damageInfo: DamageInfo | null): void { return untranslated('PoisonedBehavior::startPoisonedEffects') }
-  stopPoisonedEffects(): void { return untranslated('PoisonedBehavior::stopPoisonedEffects') }
-  calcSleepTime(): UpdateSleepTime { return untranslated('PoisonedBehavior::calcSleepTime') }
+  m_poisonDamageFrame: UnsignedInt = 0
+  m_poisonOverallStopFrame: UnsignedInt = 0
+  m_poisonDamageAmount: Real = 0
+  m_deathType: DeathType = DeathType.DEATH_POISONED
+
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+    this.setWakeFrame(this.getObject(), UPDATE_SLEEP_FOREVER)
+  }
+
+  override destroy(): void { super.destroy() }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new PoisonedBehavior(thing, moduleData) }
+  override getModuleNameKey(): NameKeyType { return moduleNameKey.key() }
+  getPoisonedBehaviorModuleData(): PoisonedBehaviorModuleData { return this.getModuleData() as PoisonedBehaviorModuleData }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new PoisonedBehaviorModuleData()
+    if (ini) ini.initFromINIMultiProc(data, PoisonedBehaviorModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number { return UpdateModule.getInterfaceMask() | ModuleInterfaceType.MODULEINTERFACE_DAMAGE }
+
+  // BehaviorModule
+  override getDamage(): DamageModuleInterface | null { return this }
+
+  /** Damage has been dealt, this is an opportunity to react to that damage */
+  onDamage(damageInfo: DamageInfo | null): void {
+    if (damageInfo!.in.m_damageType === DamageType.DAMAGE_POISON) this.startPoisonedEffects(damageInfo)
+  }
+
+  onHealing(_damageInfo: DamageInfo | null): void {
+    this.stopPoisonedEffects()
+
+    this.setWakeFrame(this.getObject(), UPDATE_SLEEP_FOREVER)
+  }
+
+  onBodyDamageStateChange(_damageInfo: DamageInfo | null, _oldState: BodyDamageType, _newState: BodyDamageType): void {}
+
+  /** Disabled conditions to process (we should still poison disabled things) */
+  override getDisabledTypesToProcess(): DisabledMaskType { return DISABLEDMASK_ALL }
+
+  override update(): UpdateSleepTime {
+    const d = this.getPoisonedBehaviorModuleData()
+    const now = G.TheGameLogic!.getFrame()
+
+    // we aren't poisoned, so nevermind
+    if (this.m_poisonOverallStopFrame === 0) return UPDATE_SLEEP_FOREVER
+
+    if (this.m_poisonDamageFrame !== 0 && now >= this.m_poisonDamageFrame) {
+      // If it is time to do damage, then do it and reset the damage timer
+      const damage = new DamageInfo()
+      damage.in.m_amount = this.m_poisonDamageAmount
+      damage.in.m_sourceID = ObjectID.INVALID_ID
+      damage.in.m_damageType = DamageType.DAMAGE_UNRESISTABLE // Not poison, as that will infect us again
+      damage.in.m_damageFXOverride = DamageType.DAMAGE_POISON // but this will ensure that the right effect is played
+      damage.in.m_deathType = this.m_deathType
+      this.getObject()!.attemptDamage(damage)
+
+      this.m_poisonDamageFrame = (now + d.m_poisonDamageIntervalData) >>> 0
+    }
+
+    // If we are now at zero we need to turn off our special effects...
+    // unless the poison killed us, then we continue to be a pulsating toxic pus ball
+    if (this.m_poisonOverallStopFrame !== 0 && now >= this.m_poisonOverallStopFrame && !this.getObject()!.isEffectivelyDead()) this.stopPoisonedEffects()
+
+    return this.calcSleepTime()
+  }
+
+  calcSleepTime(): UpdateSleepTime {
+    // UPDATE_SLEEP requires a count-of-frames, not an absolute-frame, so subtract 'now'
+    const now = G.TheGameLogic!.getFrame()
+    if (this.m_poisonOverallStopFrame === 0 || this.m_poisonOverallStopFrame === now) return UPDATE_SLEEP_FOREVER
+    return this.frameToSleepTime(this.m_poisonDamageFrame, this.m_poisonOverallStopFrame)
+  }
+
+  startPoisonedEffects(damageInfo: DamageInfo | null): void {
+    const d = this.getPoisonedBehaviorModuleData()
+    const now = G.TheGameLogic!.getFrame()
+
+    // We are going to take the damage dealt by the original poisoner every so often for a while.
+    this.m_poisonDamageAmount = damageInfo!.out.m_actualDamageDealt
+
+    this.m_poisonOverallStopFrame = (now + d.m_poisonDurationData) >>> 0
+
+    // If we are getting re-poisoned, don't reset the damage counter if running, but do set it if unset
+    if (this.m_poisonDamageFrame !== 0) this.m_poisonDamageFrame = Math.min(this.m_poisonDamageFrame, (now + d.m_poisonDamageIntervalData) >>> 0)
+    else this.m_poisonDamageFrame = (now + d.m_poisonDamageIntervalData) >>> 0
+
+    this.m_deathType = damageInfo!.in.m_deathType
+
+    const myDrawable = this.getObject()!.getDrawable()
+    if (myDrawable) myDrawable.setTintStatus(TintStatus.TINT_STATUS_POISONED)
+
+    this.setWakeFrame(this.getObject(), this.calcSleepTime())
+  }
+
+  stopPoisonedEffects(): void {
+    this.m_poisonDamageFrame = 0
+    this.m_poisonOverallStopFrame = 0
+    this.m_poisonDamageAmount = 0
+
+    const myDrawable = this.getObject()!.getDrawable()
+    if (myDrawable) myDrawable.clearTintStatus(TintStatus.TINT_STATUS_POISONED)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    // extend base class
+    super.crc(xfer)
+  }
+
+  /**
+   * Xfer method
+   * Version Info:
+   * 1: Initial version
+   */
+  override xfer(xfer: Xfer | null): void {
+    // version
+    const currentVersion = 2
+    const version = ref<number>(currentVersion)
+    xfer!.xferVersion(version, currentVersion)
+
+    // extend base class
+    super.xfer(xfer)
+
+    // poisoned damage frame
+    xfer!.xferUnsignedInt(refTo(this, 'm_poisonDamageFrame'))
+
+    // poison overall stop frame
+    xfer!.xferUnsignedInt(refTo(this, 'm_poisonOverallStopFrame'))
+
+    // poison damage amount
+    xfer!.xferReal(refTo(this, 'm_poisonDamageAmount'))
+
+    if (version.value >= 2) xfer!.xferUser_Ref(refTo(this, 'm_deathType'), XferType.Enum)
+  }
+
+  /** Load post process */
+  override loadPostProcess(): void {
+    // extend base class
+    super.loadPostProcess()
+  }
 }
