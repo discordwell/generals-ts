@@ -19,6 +19,7 @@
 // Translated to TypeScript and changed: W3DTreeBuffer.h and W3DTreeBuffer.cpp. Left out: the sort key, since nothing sorts, and the dynamic lights, which light no tree.
 // Repairs of the reference: a tree that is not in the buffer is not written into it, new buffers are filled again, the mirror picture of the water moves nothing on,
 // a tree that swung back is drawn at its place, and a model that cannot be found gives no tree. As there, what moves keeps its pace however many pictures a second are drawn.
+// A repair of ours: a tree that began to fall out of sight goes on falling when it comes into sight.
 
 import {
   AABoxClass, type BreezeInfo, type CameraClass, Coord3D, Cos, D3DTSS_TEXCOORDINDEX, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DTTFF_DISABLE, D3DVSDT_D3DCOLOR,
@@ -126,6 +127,8 @@ export class TTree {
   /** Toppled trees sink into the terrain & disappear, how many frames left. Parts of a frame too, with pictures between those of the logic. */
   m_sinkFramesLeft = 0
 }
+
+const isMoving = (tree: TTree): boolean => tree.pushAsideDelta !== 0 || tree.m_toppleState !== TOPPLE_UPRIGHT
 
 /** The individual data for a tree type. */
 export class TTreeType {
@@ -346,7 +349,6 @@ export class W3DTreeBuffer extends Snapshot {
   updateTexture(): void {
     const MAX_TEX_WIDTH = 2048
     const maxTilesPerRow = MAX_TEX_WIDTH / TILE_PIXEL_EXTENT
-    let maxHeight = 0
 
     this.m_treeTexture?.Release_Ref()
     this.m_treeTexture = null
@@ -573,6 +575,8 @@ export class W3DTreeBuffer extends Snapshot {
         tree.firstIndex = startVertex
         tree.bufferNdx = bNdx
         tree.pushAsideDirty = false
+        // It came into sight while it moves: updateVertexBuffer has passed it over until now.
+        if (isMoving(tree)) this.m_anyPushChanged = true
 
         emissive.Set(0, 0, 0)
         type.m_mesh.Get_Material_Info()?.Peek_Vertex_Material(0)?.Get_Emissive(emissive)
@@ -671,7 +675,7 @@ export class W3DTreeBuffer extends Snapshot {
         const tree = this.m_trees[curTree]!
         if (tree.bufferNdx !== bNdx) continue
         if (tree.treeType < 0) continue // Deleted tree.
-        const moving = tree.pushAsideDelta !== 0 || tree.m_toppleState !== TOPPLE_UPRIGHT
+        const moving = isMoving(tree)
         if (!moving && !tree.pushAsideDirty) continue // not toppling or pushed, no need to update.
         tree.pushAsideDirty = false
         if (moving) this.m_anyPushChanged = true
