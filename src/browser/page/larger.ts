@@ -93,11 +93,10 @@ const taken = ({ memory, room }: Exports, words: number): Uint8Array<ArrayBuffer
 
 async function make({ order, width, height, points }: ToLarger['make']): Promise<void> {
   const { crate, card } = await (started ??= start()), form = formOf(order.format)
-  if (order.scale > 1 && !order.sum[0] && !order.sum[1]) {
-    order.sum = checksum(new Uint8Array(points))
-    const kept = await read(order)
-    if (kept) return hand(order.id, kept)
-  }
+  if (!order.sum[0] && !order.sum[1]) order.sum = checksum(new Uint8Array(points))
+  // It may have been made since it was asked for, by another one or before the card was lost.
+  const kept = order.scale > 1 ? await read(order) : null
+  if (kept) return hand(order.id, kept)
   put(crate, new Uint8Array(points))
   let words = 0
   if (order.scale === 1) words = crate.pack_picture(width, height, form)

@@ -70,6 +70,8 @@ interface Wanted {
 interface Target {
   /** All of it, where the first picture that comes is only a part of it. */
   size: { width: number; height: number; levels: number } | null
+  /** So many levels it has more than the game's own, where `size` is said. */
+  more?: number
   layers: number
   isFlat: boolean
   filters: number[]
@@ -98,6 +100,13 @@ const AROUND = 4
 /** The ground is made of it. */
 const GRAIN = 60
 
+/** Bytes that the larger ones may have on the card together. */
+const ROOM = 8e8
+/** Milliseconds in which one that has come becomes as fine as it is, from where it looks like the game's own, so that nobody sees it jump. */
+const RISE = 600
+/** Steps for each level on that way */
+export const BLURS = 8
+
 /** A part of a level, as it goes to the card. */
 interface Part { level: number; x: number; y: number; width: number; height: number; bytes: Uint8Array }
 
@@ -115,6 +124,12 @@ export class Larger {
   private readonly toSend: { wanted: Wanted; picture: Packed; parts: Part[]; row: number }[] = []
   private readonly skins = new Map<number, Skin>()
   private readonly skinOf = new Map<WebGLTexture, Skin>()
+  /** All larger ones on the card, and how many bytes each has. */
+  private readonly made = new Map<WebGLTexture, number>()
+  private bytes = 0
+  /** Those that have just come: since when, how many levels they have more than the game's own, and where. */
+  private readonly rising = new Map<WebGLTexture, { since: number; levels: number; isFlat: boolean }>()
+  private now = 0
   private last = 0
   private programs: { flat: WebGLProgram; layers: WebGLProgram } | null = null
   private frame: WebGLFramebuffer | null = null
@@ -122,7 +137,7 @@ export class Larger {
   /** Null where the card has no format for larger pictures. */
   static on(card: Card, workers: LargerWorkers, swap: (from: WebGLTexture, to: WebGLTexture) => void): Larger | null {
     const { gl } = card
-    const format = gl.getExtension('EXT_texture_compression_bptc')?.COMPRESSED_RGBA_BPTC_UNORM_EXT
+    const format = gl.getExtension('EXT_texture_compression_bptc')?.COMPRESSED_RGBA_BPTC_UNORM_EXT ?? gl.getExtension('WEBGL_compressed_texture_astc')?.COMPRESSED_RGBA_ASTC_4x4_KHR
     if (!format) return null
     card.larger = new Larger(card, workers, format, swap)
     card.live.add(card.larger)
@@ -146,15 +161,22 @@ export class Larger {
       const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
       if (source.pieces) source.wanted = this.askPieces(source.pieces, texture, target)
       // Windows were drawn for a screen 600 points high.
-      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen && this.isFine ? 4 : 2)
+      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine ? 4 : 2 : this.scaleFor(texture.width, texture.height))
     }
     return texture.name!
   }
+  /** How much too soft this one is still to be seen, in parts of a level (BLURS). 0: as it is. */
+  blurOf(texture: WebGLTexture): number {
+    const one = this.rising.size > 0 ? this.rising.get(texture) : undefined
+    return one ? Math.max(0, Math.ceil(BLURS * one.levels * (1 - (this.now - one.since) / RISE))) : 0
+  }
+
   /** The ground: each square is made for itself, since it goes on at its edges with its other side. What is seen from far away stays as it is. */
   private askPieces(pieces: NonNullable<Source['pieces']>, { name, width, height, levels }: Texture, target: Target): Wanted | null {
     const { gl } = this.card, scale = 2, more = Math.log2(scale), own = { from: name!, target, layer: 0 }
     if (Math.max(width, height) * scale > gl.getParameter(gl.MAX_TEXTURE_SIZE) || width >> 1 > WIDE || height >> 1 > HIGH) return null
     target.size = { width: width * scale, height: height * scale, levels: levels + more }
+    target.more = more
     target.missing = pieces.length + levels - 1
     let last: Wanted | null = null
     for (const { sum, x, y, size } of pieces) last = this.ask({ sum, colour: 0 }, { ...own, level: 0, x, y, width: size, height: size, square: { x: x * scale, y: y * scale, wide: size * scale, level: 0, levels: 1 + more, around: AROUND * scale } }, scale)
@@ -168,7 +190,7 @@ export class Larger {
     const [first] = textures, sources = textures.flatMap(({ source }) => source ?? [])
     if (!first || first.width < LEAST || first.height < LEAST || sources.length < textures.length) return
     const { width, height } = first
-    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, 2)) }
+    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, this.scaleFor(width, height))) }
     this.skins.set(number, skin)
     this.skinOf.set(own, skin)
     const target: Target = {
@@ -197,15 +219,24 @@ export class Larger {
     this.skins.delete(number)
     if (!skin.larger) return
     if (this.step > 0) this.swap(skin.larger, skin.own)
-    this.card.gl.deleteTexture(skin.larger)
+    this.delete(skin.larger)
   }
   /** A texture of the tape is freed. */
   free(source: Source): void {
-    if (source.larger) this.card.gl.deleteTexture(source.larger)
+    if (source.larger) this.delete(source.larger)
     source.larger = source.wanted = null
+  }
+  private delete(texture: WebGLTexture): void {
+    this.card.gl.deleteTexture(texture)
+    this.bytes -= this.made.get(texture) ?? 0
+    this.made.delete(texture)
+    this.rising.delete(texture)
   }
   /** The card has lost everything. */
   forget(): void {
+    this.made.clear()
+    this.rising.clear()
+    this.bytes = 0
     this.wanted.clear()
     this.toRead.length = this.reading.length = this.toSend.length = 0
     this.skins.clear()
@@ -216,9 +247,12 @@ export class Larger {
   setStep(step: number): void {
     if ((step > 0) !== (this.step > 0)) for (const { own, larger } of this.skins.values()) if (larger) this.swap(step > 0 ? own : larger, step > 0 ? larger : own)
     this.step = step
+    this.now = performance.now()
   }
 
   private get isFine(): boolean { return this.card.gl.drawingBufferHeight > FINE }
+  /** What has few points is drawn out most. */
+  private scaleFor(width: number, height: number): number { return this.large === Large.FULL && Math.max(width, height) <= 256 ? 4 : 2 }
   private get large(): Large { return this.step >= FULL && this.isFine ? Large.FULL : Large.HALF }
   expect({ sum, pieces }: Source, { width, height }: Texture): void {
     if (this.step === 0) return
@@ -227,7 +261,7 @@ export class Larger {
   }
   private ask({ sum, colour }: Pick<Source, 'sum' | 'colour'>, what: Omit<Wanted, 'order'>, wish: number): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
-    if (scale < wish && scale < 2) return null
+    if (scale < wish && scale < 2 || this.bytes > ROOM) return null
     const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, grain: what.square ? GRAIN : 0 }, wanted: Wanted = { ...what, order }
     this.wanted.set(id, wanted)
     this.workers.send('ask', order)
@@ -253,13 +287,27 @@ export class Larger {
 
   // ---- Between two pictures
 
-  get hasWork(): boolean { return this.step > 0 && this.toRead.length + this.reading.length + this.toSend.length > 0 }
+  get hasWork(): boolean { return this.step > 0 && this.toRead.length + this.reading.length + this.toSend.length + this.rising.size > 0 }
   /** A little of what is to be done on the card. Whoever draws has to look at all its states again. */
   work(): void {
     if (this.card.gl.isContextLost()) return
+    this.rise()
     this.takeRead()
     if (this.reading.length < READING) this.read()
     for (let left = PIECE; left > 0 && this.toSend.length > 0;) left -= this.send()
+  }
+
+  /** Flat ones are bound with samplers, which know it from blurOf. */
+  private rise(): void {
+    const { gl } = this.card
+    for (const [texture, { isFlat }] of this.rising) {
+      const blur = this.blurOf(texture)
+      if (!isFlat) {
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture)
+        gl.texParameterf(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_LOD, blur / BLURS)
+      }
+      if (blur === 0) this.rising.delete(texture)
+    }
   }
 
   /** The game's own picture as the card has unpacked it. The card is not waited for. */
@@ -314,7 +362,7 @@ export class Larger {
     if (target.isGone()) {
       this.toSend.shift()
       this.wanted.delete(id)
-      if (target.name) gl.deleteTexture(target.name)
+      if (target.name) this.delete(target.name)
       target.name = null
       return 0
     }
@@ -324,6 +372,10 @@ export class Larger {
     gl.bindTexture(kind, target.name ??= gl.createTexture())
     if (isNew) {
       const { width, height, levels } = target.size ?? { ...picture, levels: picture.levels.length }
+      let bytes = 0
+      for (let level = 0; level < levels; level++) bytes += 16 * Math.ceil((width >> level || 1) / 4) * Math.ceil((height >> level || 1) / 4) * target.layers
+      this.bytes += bytes
+      this.made.set(target.name, bytes)
       if (target.isFlat) gl.texStorage2D(kind, levels, picture.format, width, height)
       else gl.texStorage3D(kind, levels, picture.format, width, height, target.layers)
       ;[gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((name, i) => { if (target.filters[i]) gl.texParameteri(kind, name, target.filters[i]) })
@@ -340,7 +392,11 @@ export class Larger {
     if (now.parts.length > 0) return piece.length
     this.toSend.shift()
     this.wanted.delete(id)
-    if (--target.missing === 0) target.done(target.name)
+    if (--target.missing === 0) {
+      const { width } = now.wanted
+      this.rising.set(target.name, { since: performance.now(), levels: target.more ?? Math.log2(picture.width / width), isFlat: target.isFlat })
+      target.done(target.name)
+    }
     return piece.length
   }
 }

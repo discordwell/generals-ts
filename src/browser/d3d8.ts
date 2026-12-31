@@ -36,6 +36,7 @@ import { formatInfo } from '../engine/d3dformat.ts'
 import type { Ref } from '../engine/ref.ts'
 import { type PixelShader, pixelShader, type VertexShader, vertexShader } from './d3d8asm.ts'
 import { Card, CubeTexture, depthFormat, type GL, isTextureFormat, IndexBuffer, PlaneTexture, Stream, Surface, type Texture, VertexArray, VertexBuffer, VolumeTexture } from './d3d8resources.ts'
+import { BLURS } from './larger.ts'
 import {
   ALPHAFUNC_SHIFT, AMBIENT_SHIFT, COUNT_SHIFT, DIFFUSE, DIFFUSE_SHIFT, DIRECTIONAL_SHIFT, EMISSIVE_SHIFT, fixedPixel, fixedStages, fixedVertex, FLAT, FOG, FOGTABLE_SHIFT,
   FOGVERTEX_SHIFT, GENERATE_SHIFT, KEY, LIGHTING, LIGHT_VECTORS, LOCALVIEWER, LODBIAS, NORMAL, NORMALIZE, POINTS, POINTSCALE, POINT_SHIFT, POSITION, PROJECTED, PSIZE, RANGEFOG,
@@ -1265,6 +1266,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     const { gl } = this
     let texture = this.textures[i]
     // What is drawn into cannot be read at the same time.
+    const { larger } = this.card
     if (texture && texture === this.target.container) texture = null
     let name = this.black, target = gl.TEXTURE_2D as number
     if (texture) {
@@ -1275,7 +1277,12 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       name = texture.name!
       target = texture.target
       // What is drawn without a look at the depth lies on the screen: windows and what stands in them.
-      if (texture.source && this.card.larger) name = this.card.larger.of(texture, texture.source, this.rs[D3DRS_ZFUNC] === D3DCMP_ALWAYS)
+      if (texture.source && larger) name = larger.of(texture, texture.source, this.rs[D3DRS_ZFUNC] === D3DCMP_ALWAYS)
+    }
+    const blur = larger?.blurOf(name) ?? 0
+    if (this.blurs[i] !== blur) {
+      this.blurs[i] = blur
+      this.samplersDirty |= 1 << i
     }
     if (this.bound[i] !== name) {
       this.useUnit(i)
@@ -1284,7 +1291,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     }
     if (this.samplersDirty & (1 << i)) {
       this.samplersDirty &= ~(1 << i)
-      const sampler = this.sampler(i)
+      const sampler = this.sampler(i, blur)
       if (this.boundSamplers[i] !== sampler) {
         gl.bindSampler(i, sampler)
         this.boundSamplers[i] = sampler
@@ -1292,13 +1299,15 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     }
   }
 
-  private sampler(i: number): WebGLSampler {
+  /** Of the textures that are bound: Larger.blurOf. */
+  private readonly blurs = new Uint8Array(STAGES)
+  private sampler(i: number, blur: number): WebGLSampler {
     const { gl, tss, anisotropy } = this
     const at = 32 * i
     const mag = tss[at + D3DTSS_MAGFILTER]!, min = tss[at + D3DTSS_MINFILTER]!, mip = tss[at + D3DTSS_MIPFILTER]!
     const aniso = this.isFine && min >= D3DTEXF_LINEAR && mip !== D3DTEXF_NONE ? 16 : min === D3DTEXF_ANISOTROPIC ? Math.min(16, tss[at + D3DTSS_MAXANISOTROPY]!) : 1
     const u = tss[at + D3DTSS_ADDRESSU]!, v = tss[at + D3DTSS_ADDRESSV]!, w = tss[at + D3DTSS_ADDRESSW]!, most = Math.min(15, tss[at + D3DTSS_MAXMIPLEVEL]!)
-    const key = u | (v << 3) | (w << 6) | (mag << 9) | (min << 12) | (mip << 15) | (aniso << 18) | (most << 23)
+    const key = u | (v << 3) | (w << 6) | (mag << 9) | (min << 12) | (mip << 15) | (aniso << 18) | (most << 23) | (blur << 27)
     let sampler = this.samplers.get(key)
     if (sampler) return sampler
     this.samplers.set(key, (sampler = gl.createSampler()))
@@ -1314,6 +1323,10 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       mip === D3DTEXF_NONE ? (smooth ? gl.LINEAR : gl.NEAREST) : mip === D3DTEXF_POINT ? (smooth ? gl.LINEAR_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_NEAREST) : smooth ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_LINEAR,
     )
     if (most) gl.samplerParameterf(sampler, gl.TEXTURE_MIN_LOD, most)
+    if (blur) {
+      gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      gl.samplerParameterf(sampler, gl.TEXTURE_MIN_LOD, blur / BLURS)
+    }
     if (aniso > 1 && anisotropy) gl.samplerParameterf(sampler, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, aniso)
     return sampler
   }

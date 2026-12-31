@@ -40,6 +40,8 @@ export class Card {
     this.reader = null
     this.s3tc = this.gl.getExtension('WEBGL_compressed_texture_s3tc')
     this.gl.getExtension('EXT_color_buffer_float')
+    this.gl.getExtension('EXT_texture_compression_bptc')
+    this.gl.getExtension('WEBGL_compressed_texture_astc')
   }
 
   scratch(bytes: number): D3DPOINTER {
