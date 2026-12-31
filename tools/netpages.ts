@@ -97,9 +97,9 @@ function measure(): void {
     if (last && !last.back && entries.some(entry => 'bytes' in entry && entry.slot === m_line.slot)) Object.assign(last, { back: now(), cushion: client['pace'].cushion })
     return set(frame, entries)
   }
-  m_line.send = bytes => {
+  m_line.send = (...orders) => {
     if (last === null || now() - last.ordered > 1000) kept.clicks.push(last = { ordered: now(), back: 0, cushion: 0, ran: 0, moved: 0, shown: 0, full: 0 })
-    send(bytes)
+    send(...orders)
   }
   m_line.take = frame => {
     const entries = take(frame)

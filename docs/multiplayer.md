@@ -27,15 +27,32 @@ wait for the slowest. Here a relay stands in the middle.
 ## Every packet can be lost
 
 What a player says is one stream of bytes, what the relay says to him another, and the frames of the game are a third (`src/net/protocol.ts`). A packet carries pieces of them, each with its place, and says how far the other side's
-streams have come. Each side repeats what the other has not confirmed, so a packet that comes twice or never, a new connection, and another kind of transport make no difference. A frame without orders is one byte. The first block of the
+streams have come. Each side repeats what the other has not confirmed, so a packet that comes twice or never, a new connection, and another kind of transport make no difference. A frame without orders is one byte, and one with orders is packed (below). The first block of the
 stream of a game is the room as it was at the start: whoever has the stream needs nothing else.
 
 The packets go over three WebSockets side by side (`src/net/abreast.ts`). Over a single one a lost packet holds up all that come behind it until it has come again, and with 1 of 100 lost the game would stand still or every order come
-later by the way there and back. With three, each packet goes over the next one and carries again what the two before it brought. So the loss holds up one of them, and the others have it already. That is nearly as good as packets that may
-be lost (WebRTC, WebTransport) and needs nothing but a web server. `node tools/loss.ts` measures the ways against each other, on lines that the kernel of a Linux machine makes bad.
-Through a public HTTPS proxy, eight players, 70 ms there and back, 1 of 100 packets lost: from an order to its frame 109 ms in the middle and 143 in 99 of 100 cases, over a single WebSocket 137 and 339; the stream stands still for more than
-100 ms once in 24 minutes, over a single one 60 times. With 5 of 100 lost: 150 and 223 ms, over a single one 363 and 644. A player sends 2.6 KB a second for it, with the heads of all layers, over a single one 1.4; most of it are the
-confirmations of TCP.
+later by the way there and back. With three, each packet goes over the next one, so the loss holds up one of them. When a player's side sees a packet come behind a later one it says that its line loses packets: what is missing goes again at
+once, and for the next minute each packet carries again what the one before it brought, or the two before it when many are lost. So the others have it already. Where few play that costs nothing, and each packet carries the one before it from
+the beginning. A player's own orders always go twice. That is nearly as good as packets that may be lost (WebRTC, WebTransport) and needs nothing but a web server. `node tools/loss.ts` measures the ways against each other, on lines that the
+kernel of a Linux machine makes bad.
+Through a public HTTPS proxy, eight players, 70 ms there and back, 1 of 100 packets lost, when each packet still carried the two before it: from an order to its frame 109 ms in the middle and 143 in 99 of 100 cases, over a single WebSocket
+137 and 339; the stream stands still for more than 100 ms once in 24 minutes, over a single one 60 times. With 5 of 100 lost: 150 and 223 ms, over a single one 363 and 644.
+
+## How the frames are packed
+
+`src/net/pack.ts` is the rule, both for writing and for reading. Another program that reads the stream has to do the same to the bit. What a frame holds is a row of bytes, and each bit of them is written with the chance that it has by what came before.
+
+- **The number.** `low` = 0 and `high` = 2^32 - 1 at the beginning of a frame. A bit that is 1 with the chance `p` of 4096 divides them at `middle = low + floor((high - low) / 4096) * p`: 1 is the part up to `middle`, 0 the part behind it. As long as
+  the highest bytes of both are equal that byte is written, and both move up by 8 bits, `low` with zeros and `high` with ones behind. At the end of the frame the shortest number between the two is written, and zeros at its end are left out, but
+  for the first byte. The reader finds zeros behind the end. A frame without entries has no bytes.
+- **The chance** is mixed of four guesses. Each goes by something, a number `by`, and by the bits of this byte so far with a 1 in front (`byte`): its place is `h = (by + byte * 0x3C6EF372) * 0x9E3779B1`, then
+  `((h ^ h >>> 15) * 0x85EBCA6B) >>> (32 - size)`, all of it in 32 bits, with `size` = 12 + the bits of the number of slots (at least 8, less 1). A place holds a chance of 65536, at first the half, and how often it was seen, up to 59. The guess is the logarithm of the
+  chance's upper 12 bits by a table (`logOf`), or 0 when the place was never seen. The four times their weights, summed and divided by 65536 and rounded down, are between -2047 and 2047 the logarithm of the mixed chance (`chanceOf`).
+- **Learning.** After each bit `missed` = 4096 or 0 less the chance; each weight, 26000 at first, gets `(logarithm * missed * 14 + 32768) >> 16` more; each place moves by `floor((65535 or 0 - chance) * floor(65536 / (seen + 1.5)) / 65536)`.
+- **An entry** is a byte for the change (0: an order), the slot, for an order its length in one byte or two (7 bits, then 8) and its bytes, then a byte that says whether another entry follows. Each of these has weights of its own, and the bytes of an
+  order have others for the first, the second, and all others by how long they have gone on like something before.
+- **What the guesses go by:** `order()`, `size()` and `single()`. For a byte of an order: where in what kind of order it stands (the kind is the first two bytes) and how long the order is; the same and the byte before; the kind and the two bytes before; and the byte that
+  came the last time behind the same three bytes of the same slot, with how long that has been right.
 
 ## The room
 
@@ -63,13 +80,24 @@ publish for their tests gave 73 orders a minute in the middle, the quickest 200,
 
 | Players | Orders a minute, each | Up and down for a player, KB a second | The relay up, Mbit a second | and without the player who has it at home | The relay down | From an order to its frame, ms |
 |---|---|---|---|---|---|---|
-| 2 | 197 | 2.9, 3.8 | 0.06 | 0.03 | 0.05 | 115 |
-| 8 | 201 | 2.9, 4.8 | 0.31 | 0.27 | 0.18 | 124 |
-| 16 | 200 | 2.9, 5.9 | 0.75 | 0.70 | 0.36 | 100 |
-| 32 | 199 | 2.9, 8.2 | 2.09 | 2.03 | 0.73 | 122 |
-| 64 | 199 | 2.9, 12.5 | 6.34 | 6.24 | 1.45 | 117 |
+| 2 | 188 | 1.8, 2.0 | 0.03 | 0.02 | 0.03 | 111 |
+| 8 | 194 | 1.7, 2.0 | 0.13 | 0.11 | 0.11 | 121 |
+| 16 | 196 | 1.7, 2.1 | 0.27 | 0.25 | 0.22 | 117 |
+| 32 | 197 | 1.7, 2.3 | 0.60 | 0.58 | 0.44 | 115 |
+| 64 | 196 | 1.7, 2.7 | 1.40 | 1.38 | 0.88 | 107 |
 
 <!-- judge/netcost.ts to here -->
+
+What keeps it small, for a host at home of 64, who would send 6.2 Mbit a second if each frame went at once, three times and as it is:
+
+| Without it | Mbit a second | What it costs |
+|---|---|---|
+| Orders are packed by what came before: 4 bytes for one and not 13 | 2.4 in place of 1.4 | 0.3 percent of a processor's time for each |
+| Bytes go again only over lines that lose packets | 2.3 | the first loss of a minute holds up the pictures for the way there and back. When all lines lose 1 of 100 it is 1.9 |
+| In a room of more than eight two frames go in one packet, but one with an order of the reader's own goes at once | 2.0 | the orders of others come 17 ms later in the middle, his own do not |
+| After the first time only what has changed in the room is told | 1.5 | nothing |
+
+With three frames in a packet it would be 1.2, and all orders 11 ms later. As people really played, with 73 orders a minute, it is 1.0.
 
 A room has the eight slots of the original until its host says another number. The relay and the clients take up to 64 (`SLOTS` in `src/net/protocol.ts`), and beside them 24 who watch. The engine in TypeScript has places for eight.
 

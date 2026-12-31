@@ -147,17 +147,25 @@ export class Network extends SubsystemInterface {
   /** Take commands from TheCommandList and give them to the line. */
   private GetCommandsFromCommandList(): void {
     let next: GameMessage | null
+    const orders: Uint8Array[] = []
+    const send = (): void => {
+      if (orders.length > 0) this.m_line.send(...orders.splice(0))
+    }
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = next) {
       next = msg.next()
       if (this.isTransferCommand(msg)) {
         if (STAYS_HERE.has(msg.getType()) || this.m_relayed.has(msg)) continue
         if (this.m_localStatus === 'INGAME' && this.getLocalPlayerID() >= 0) {
           const order = orderToBytes(msg)
-          if (order) this.m_line.send(order)
+          if (order) orders.push(order)
         }
         msg.destroy()
-      } else this.processCommand(msg)
+      } else {
+        send()
+        this.processCommand(msg)
+      }
     }
+    send()
   }
 
   /** Are we leaving the game? The orders before it are on their way already. */

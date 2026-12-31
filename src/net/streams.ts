@@ -80,6 +80,9 @@ function lengthIn(bytes: Uint8Array, at: number, end = bytes.length): { head: nu
 /** What the sender knows of one receiver of a stream. */
 export class Outflow {
   readonly store: Store
+  /** So many times more each byte goes over a line that has lost packets lately, and so many times at least. */
+  more = 0
+  private readonly least: number
   /** The receiver has everything before this. */
   confirmed: number = 0
   /** Sent on this connection up to here. */
@@ -93,16 +96,30 @@ export class Outflow {
   /** After so many milliseconds without a confirmation everything goes again. */
   private patience: number = 500
 
-  constructor(store: Store) {
+  constructor(store: Store, least = 1) {
     this.store = store
+    this.least = least
   }
-  /** On a new connection. */
+  /** On a new connection, or when the receiver says that something is missing. */
   restart(): void {
     this.sent = this.lastRound = this.roundBefore = this.confirmed
     this.probe = null
   }
   get waiting(): number {
     return this.store.length - this.confirmed
+  }
+  /** Where the next round begins. */
+  private from(repeats: number): number {
+    const times = repeats === 0 ? 1 : repeats === Infinity ? 3 : Math.max(this.least, 1 + this.more)
+    return Math.max(this.confirmed, times === 1 ? this.sent : times === 2 ? this.lastRound : this.roundBefore)
+  }
+  /** Something has not gone yet. */
+  isNew(end = this.store.length): boolean {
+    return this.sent < Math.min(end, this.confirmed + WINDOW)
+  }
+  /** Something has to go once more, in a round of its own if nothing new comes. */
+  isUnsure(repeats: number): boolean {
+    return (repeats === Infinity ? this.confirmed : this.from(repeats)) < this.sent
   }
   confirm(to: number, now: number): void {
     if (to > this.store.length) throw new Malformed('confirmed')
@@ -116,8 +133,9 @@ export class Outflow {
     }
   }
   /**
-   * What goes into the next packet, or null. It is asked again and again in one round, 30 times a second, until there is nothing more.
-   * `repeats` is that of the line. With 2 each byte goes in three rounds, one after the other. With Infinity also as long as it is not confirmed, whenever there is room. If all that does not help, everything goes again.
+   * What goes into the next packet, or null. It is asked again and again in one round until there is nothing more.
+   * `repeats` is that of the line. With 2 each byte goes in up to three rounds, one after the other, if the line loses packets. With Infinity always, and also as long as it is not confirmed, whenever there is room. If all that does not help,
+   * everything goes again.
    */
   next(now: number, room: number, repeats: number, isFirst: boolean, end = this.store.length): Piece | null {
     const isLossy = repeats === Infinity
@@ -127,7 +145,7 @@ export class Outflow {
         this.probe = null
       }
       if (isFirst) {
-        this.again = Math.max(this.confirmed, isLossy ? Math.min(this.roundBefore, end - room) : this.roundBefore)
+        this.again = isLossy ? Math.max(this.confirmed, Math.min(this.roundBefore, end - room)) : this.from(repeats)
         this.roundBefore = this.lastRound
         this.lastRound = this.sent
       }
@@ -157,6 +175,10 @@ export class Inflow {
   private readonly late = new Map<number, Uint8Array>()
   private lateBytes: number = 0
 
+  /** Something came that lies behind what is missing. */
+  get hasGap(): boolean {
+    return this.late.size > 0
+  }
   /** How far the sender may forget. */
   get confirmed(): number {
     return Math.min(this.end, this.end - (this.stop - this.start) + UNREAD)

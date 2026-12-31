@@ -2,9 +2,11 @@
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import type { FrameEntry, Line, LineEvent } from './line.ts'
+import { changed } from './news.ts'
 import { Pace } from './pace.ts'
+import { Pack } from './pack.ts'
 import {
-  type Closed, type DownLetter, downLetter, type DownPacket, downPacket, FRAMES_PER_SECOND, frameEntries, MOST, PROTOCOL, type Room, room as roomField, SLOTS, type UpLetter, upLetter, type UpPacket, upPacket,
+  type Closed, type DownLetter, downLetter, type DownPacket, downPacket, type Frames, MOST, PROTOCOL, type Room, room as roomField, SLOTS, slotsIn, type UpLetter, upLetter, type UpPacket, upPacket,
 } from './protocol.ts'
 import { HEAD, Inflow, Outflow, Store } from './streams.ts'
 
@@ -46,6 +48,14 @@ const TICK = 30
 /** Milliseconds between two packets that only confirm: on a line that loses packets, where the relay repeats what is not confirmed, and on another. */
 const CONFIRMS = 60
 const RARE_CONFIRMS = 200
+/** And as long as this machine runs all frames in time and nothing gets lost. */
+const RAREST_CONFIRMS = 500
+const FEW_BEHIND = 2
+/** Milliseconds that a packet may come behind a later one. If it does not, it has been lost and comes again. */
+const OVERTAKEN = 25
+/** For so long a packet that was lost counts: each byte goes twice then, and with so many of them three times. */
+const LOSING = 60_000
+const MANY_LOST = 30
 /** Milliseconds in which this thread hears what has come while it was busy. Behind more of work than LONG that may last until it has worked once more. */
 const HEARS = 10
 const LONG = 20
@@ -98,7 +108,8 @@ export class Client implements Line {
   private pingId: number = 0
   private pingAt: number = 0
 
-  private readonly up = new Outflow(new Store())
+  /** An order goes twice also over a line that loses nothing: nobody would notice soon that it is missing. */
+  private readonly up = new Outflow(new Store(), 2)
   private readonly down = new Inflow()
   private happened: LineEvent[] = []
   private offered: { name: string; bytes: Uint8Array } | null = null
@@ -109,6 +120,11 @@ export class Client implements Line {
 
   private game: number = 0
   private stream = new Inflow()
+  private pack: Pack | null = null
+  /** When packets were lost lately, since when something is missing, and when that was told. */
+  private losses: number[] = []
+  private gapSince: number = Infinity
+  private toldGapAt: number = -Infinity
   private pace = new Pace()
   private readonly frames = new Map<number, readonly FrameEntry[]>()
   /** Frames that have come, and that the engine has run. */
@@ -240,11 +256,13 @@ export class Client implements Line {
     this.freeAt = this.now()
     this.wasLong = this.freeAt - this.workFrom > LONG
   }
-  send(order: Uint8Array): void {
+  send(...orders: Uint8Array[]): void {
     const now = this.now()
     while (this.orders.length > 0 && now - this.orders[0]! > 5000) this.orders.shift()
-    this.orders.push(now)
-    this.tell({ kind: 'order', bytes: order })
+    for (const bytes of orders) {
+      this.orders.push(now)
+      this.tell({ kind: 'order', bytes })
+    }
     this.flush(now)
     // Over another line too: the packet may be lost, or the line held up by one that was.
     if (this.line?.repeats === 2) this.flush(now)
@@ -297,7 +315,9 @@ export class Client implements Line {
       return
     }
     if (this.silent > (this.isAnswered ? SILENT : LONGEST_RETRY)) return this.lost()
-    if (!this.isOpen || now - this.sentAt < TICK) return
+    if (!this.isOpen) return
+    this.lookForGap(now)
+    if (now - this.sentAt < TICK) return
     this.feed()
     this.flush(now)
   }
@@ -331,17 +351,32 @@ export class Client implements Line {
     this.comesAt = Math.max(this.now(), this.comesAt + this.retry)
     this.retry = Math.min(this.retry * 2, LONGEST_RETRY)
   }
-  private flush(now: number): void {
+  private lookForGap(now: number): void {
+    if (this.line!.repeats !== 2) return
+    if (!this.stream.hasGap && !this.down.hasGap) this.gapSince = Infinity
+    else if (this.gapSince === Infinity) this.gapSince = now
+    if (now - this.gapSince < OVERTAKEN || now - this.toldGapAt < this.roundTrip + OVERTAKEN * 2) return
+    this.losses.push(now)
+    this.toldGapAt = now
+    this.flush(now, true)
+  }
+  private flush(now: number, isMissing = false): void {
     const { line } = this
     if (!line || !this.isOpen) return
+    while (this.losses.length > 0 && now - this.losses[0]! > LOSING) this.losses.shift()
+    const more = this.up.more = this.losses.length === 0 ? 0 : this.losses.length < MANY_LOST ? 1 : 2
+    const behind = this.game > 0 ? Math.max(0, Math.min(this.have, Math.floor(this.pace.time(now))) - this.hasRun) : 0
+    const confirms = line.repeats === Infinity ? CONFIRMS : more > 0 || behind > FEW_BEHIND || this.sending ? RARE_CONFIRMS : RAREST_CONFIRMS
     for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
       const letters = this.up.next(now, line.most - HEAD - (this.isAnswered ? 0 : HELLO), line.repeats, count === 0)
       const isPing = now >= this.pingAt
-      const isConfirm = this.owesConfirm && now - this.confirmedAt >= (line.repeats === Infinity ? CONFIRMS : RARE_CONFIRMS)
-      if (!letters && !isPing && !isConfirm) return
+      const isConfirm = this.owesConfirm && now - this.confirmedAt >= confirms
+      if (!letters && !isPing && !isConfirm && !isMissing) return
       const packet: UpPacket = { confirmed: this.down.confirmed }
       if (letters) packet.letters = letters
-      if (this.game > 0) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind: Math.max(0, Math.min(this.have, Math.floor(this.pace.time(now))) - this.hasRun) }
+      if (this.game > 0) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind }
+      if (more > 0) packet.loses = { more, isMissing }
+      isMissing = false
       if (isPing) {
         this.pingAt = now + (this.isAnswered ? PINGS : PINGS / 4)
         this.pings.set(++this.pingId, now)
@@ -367,9 +402,9 @@ export class Client implements Line {
         this.up.confirm(confirmed, now)
         this.up.store.forget(this.up.confirmed)
       }
-      if (pong !== undefined && this.pings.has(pong)) {
-        const trip = now - this.pings.get(pong)!
-        this.pings.delete(pong)
+      if (pong && this.pings.has(pong.id)) {
+        const trip = Math.max(0, now - this.pings.get(pong.id)! - pong.held)
+        this.pings.delete(pong.id)
         this.roundTrip = this.roundTrip === 0 ? trip : this.roundTrip * 0.7 + trip * 0.3
       }
       if (letters) {
@@ -408,6 +443,7 @@ export class Client implements Line {
   private hear(letter: DownLetter): void {
     switch (letter.kind) {
       case 'room': return this.compare(letter.room)
+      case 'changed': return void (this.room && this.compare(changed(this.room, letter)))
       case 'chat': return void this.happened.push({ kind: 'chat', slot: letter.place < SLOTS ? letter.place : -1, name: letter.name, text: letter.text })
       case 'differs':
         if (letter.game !== this.game || letter.frame >= this.differsAt) return
@@ -464,7 +500,7 @@ export class Client implements Line {
     this.toldHeld = held
     this.happened.push(held ? { kind: 'held', ...held } : { kind: 'goes on' })
   }
-  private hearFrames({ game, closed, stamp, early, speed, piece }: NonNullable<DownPacket['frames']>, now: number): void {
+  private hearFrames({ game, closed, stamp, early, speed, piece }: Frames, now: number): void {
     if (game < this.game) return
     if (game > this.game) {
       this.game = game
@@ -480,10 +516,13 @@ export class Client implements Line {
     this.stream.add(piece)
     const before = this.have
     for (let block = this.stream.block(); block; block = this.stream.block()) {
-      if (this.setup) this.frames.set(++this.have, block.length === 0 ? NOTHING : fromBytes(frameEntries, block))
-      else this.setup = fromBytes(roomField, block)
+      if (this.setup) this.frames.set(++this.have, block.length === 0 ? NOTHING : this.pack!.read(block))
+      else {
+        this.setup = fromBytes(roomField, block)
+        this.pack = new Pack(slotsIn(this.setup))
+      }
     }
-    this.pace.heard(now, this.isBusy || now - this.freeAt < HEARS ? this.busyFrom : now, closed, stamp, early, speed, this.have > before ? before + 1 : 0)
+    if (this.pace.heard(now, this.isBusy || now - this.freeAt < HEARS ? this.busyFrom : now, closed, stamp, early, speed, this.have > before ? before + 1 : 0)) this.losses.push(now)
   }
 }
 

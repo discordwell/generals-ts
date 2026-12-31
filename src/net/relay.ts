@@ -114,7 +114,6 @@ export class Relay {
     try {
       const content = fromBytes(upPacket, packet)
       if (!peer.member) this.enter(connection, peer, content, now)
-      if (content.ping && this.peers.has(connection)) connection.send(toBytes(downPacket, { pong: content.ping.id }))
       if (peer.member?.connection === connection) peer.room!.receive(peer.member, content, now)
     } catch (error) {
       if (!(error instanceof Malformed || error instanceof OtherProtocol)) throw error

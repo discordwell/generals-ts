@@ -277,8 +277,8 @@ export class Robot {
     }
     return machine.draw + frames * machine.frame
   }
-  give(order: Uint8Array): void {
-    this.orders.push({ at: this.world.now, sum: sumOf(order) })
-    this.client.send(order)
+  give(...orders: Uint8Array[]): void {
+    for (const order of orders) this.orders.push({ at: this.world.now, sum: sumOf(order) })
+    this.client.send(...orders)
   }
 }

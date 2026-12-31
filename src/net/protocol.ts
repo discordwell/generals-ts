@@ -1,11 +1,10 @@
 // What a player and the relay say to each other. docs/multiplayer.md says how a game over the relay works.
 //
 // Three streams of bytes run between them: letters from the player, letters from the relay, and the frames of the game. A stream is a row of blocks, each with its length in front: a block is one letter, or one
-// frame with its entries (an empty frame is one byte). A packet carries pieces of streams, each with its place in the stream, and says how far the other side's streams have come. So a packet may be lost, come
+// frame with its entries, packed (pack.ts; an empty frame is one byte). A packet carries pieces of streams, each with its place in the stream, and says how far the other side's streams have come. So a packet may be lost, come
 // twice or late, and after a new connection both go on where they were.
 
-import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
-import { CHANGES, type FrameEntry } from './line.ts'
+import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
 export const PROTOCOL = 9
@@ -23,7 +22,7 @@ export const WATCHERS = SLOTS
 
 export const MOST = {
   /** Orders name each unit that was selected, so in a large battle they are long. */
-  order: 0x8000,
+  order: 0x7FFF,
   chat: 1000,
   name: 60,
   /** The name of a player, as in the original. */
@@ -126,9 +125,12 @@ const slot = upTo(SLOTS - 1)
 const slots: Field<readonly number[]> = list(slot, SLOTS)
 const percent = upTo(100)
 const seconds = upTo(3600)
-const seat: Field<Seat> = record({
-  place, kind: oneOf('open', 'closed', 'player', 'computer'), name, isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, without: slots, delay: uint, values,
-})
+const who = { place, kind: oneOf('open', 'closed', 'player', 'computer'), name, values }
+const state = { isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, without: slots, delay: uint }
+const seat: Field<Seat> = record({ ...who, ...state })
+/** What a seat is, and how it is, which changes more often. */
+export const seatWho = record(who)
+export const seatState = record({ place, ...state })
 const waiting: Field<Waiting> = record({ each: seconds, inAll: seconds, then: oneOf(...THEN) })
 const orNull = <T>(of: Field<T>): Field<T | null> => ({
   write(to, value) {
@@ -137,9 +139,17 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   },
   read: from => flag.read(from) ? of.read(from) : null,
 })
-export const room: Field<Room> = record({
-  code: name, host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), changes: uint, values, seats: list(seat, PLACES), me: place,
-})
+const head = {
+  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), changes: uint, values,
+}
+export const roomHead = record(head)
+export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me: place })
+const changed = { head: orNull(roomHead), gone: list(place, PLACES), who: list(seatWho, PLACES), states: list(seatState, PLACES), me: place }
+/** What has changed in a room: its head, whose place is empty, what other seats are and how they are. */
+export type Changed = RecordOf<typeof changed>
+
+/** How many can play in it. */
+export const slotsIn = ({ seats }: Room): number => seats.filter(({ place }) => place < SLOTS).length
 
 /** The same room for another reader. Only `me` differs, which is the last byte. */
 export function roomFor(letter: Uint8Array, me: number): Uint8Array {
@@ -196,8 +206,9 @@ export const GAME = PLACES
 
 /** From the relay to a player. */
 export const downLetter = message({
-  /** Comes first, and again after each change. */
+  /** Comes first, and later what has changed of it. */
   room: { room },
+  changed,
   chat: { place, name, text: text(MOST.chat) },
   /** In this frame the states are no longer the same. */
   differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
@@ -241,18 +252,21 @@ export const hello = record({
 /** From a player to the relay. */
 export const upPacket = parts({
   hello,
-  /** `id` comes back at once as `pong`. `delay` is what the others see as Seat.delay. */
+  /** `id` comes back as `pong`. `delay` is what the others see as Seat.delay. */
   ping: record({ id: uint, delay: uint }),
   /** So many bytes of the relay's letters are here. */
   confirmed: uint,
   /** So many bytes of this game's frames are here, so many frames have run, and so many are here and due that have not run. */
   frames: record({ game: uint, confirmed: uint, ran: uint, behind: uint }),
   letters: piece,
+  /** This line loses packets: each byte shall go so many times more. And when something is missing now everything that is not confirmed shall go again. */
+  loses: record({ more: upTo(2), isMissing: flag }),
 })
 /** From the relay to a player. */
 export const downPacket = parts({
   closed: oneOf(...CLOSED),
-  pong: uint,
+  /** `held`: so many milliseconds it has waited for this packet. */
+  pong: record({ id: uint, held: uint }),
   confirmed: uint,
   letters: piece,
   frames: record({
@@ -270,24 +284,4 @@ export const downPacket = parts({
 })
 export type UpPacket = ValueOf<typeof upPacket>
 export type DownPacket = ValueOf<typeof downPacket>
-
-const order = blob(MOST.order)
-const change = oneOf(...CHANGES)
-/** The entries of one frame, without the length in front. */
-export const frameEntries: Field<readonly FrameEntry[]> = {
-  write(to, entries) {
-    for (const entry of entries) {
-      to.byte('bytes' in entry ? entry.slot : entry.slot | 0x80)
-      if ('bytes' in entry) order.write(to, entry.bytes)
-      else change.write(to, entry.change)
-    }
-  },
-  read(from) {
-    const entries: FrameEntry[] = []
-    while (!from.isAtEnd) {
-      const head = from.byte()
-      entries.push(head & 0x80 ? { slot: head & 0x7F, change: change.read(from) } : { slot: head, bytes: order.read(from) })
-    }
-    return entries
-  },
-}
+export type Frames = NonNullable<DownPacket['frames']>

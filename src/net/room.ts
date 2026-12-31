@@ -3,13 +3,24 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { Game } from './game.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
-import { downLetter, downPacket, FACTS, FIXED, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
-import { HEAD, type Piece } from './streams.ts'
+import { News } from './news.ts'
+import { downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
+import { HEAD } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
 const PACKETS_AT_ONCE = 32
-/** Milliseconds between two pictures of the room. */
+/** So many frames go together to those who watch: a moment later is no matter to them. */
+const WATCHES = 10
+/** Milliseconds after which something is answered when nothing else goes there. */
+const ANSWERS = 100
+/** The relay's clock is not even to the millisecond. */
+const EARLY = 5
+/** Milliseconds from telling what has changed in the room to the next time, and so many more for each who is there. */
 const NEWS = 100
+const NEWS_OF_EACH = 6
+/** Milliseconds by which somebody's delay has to change before the others hear of it, and until they do. */
+const UNSTEADY = 15
+const NEWS_OF_LINES = 5000
 /** After so many milliseconds without a connection a place in the room is free again, but not in a running game. */
 const FORGOTTEN = 60_000
 /** Of so many whose places are free again the ends of the streams are kept: their pages may still be there, and go on with them. */
@@ -67,6 +78,8 @@ export class RelayRoom {
   /** So many games have begun here. */
   games: number
   private isChanged = false
+  private isLineChanged = false
+  private readonly news = new News()
   private toldAt: number = 0
   private file: File | null = null
 
@@ -209,20 +222,24 @@ export class RelayRoom {
   // What a player says
 
   receive(member: Member, packet: UpPacket, now: number): void {
-    const { confirmed, ping, frames, letters } = packet
+    const { confirmed, ping, frames, letters, loses } = packet
     if (confirmed !== undefined) {
       member.letters.confirm(confirmed, now)
       member.letters.store.forget(member.letters.confirmed)
     }
     if (ping) {
-      if (Math.abs(ping.delay - member.seat.delay) > 10 && now - this.toldAt > 3000) this.isChanged = true
-      member.seat.delay = ping.delay
+      if (Math.abs(ping.delay - member.seat.delay) > UNSTEADY) {
+        member.seat.delay = ping.delay
+        this.isLineChanged = true
+      }
+      member.ping = { id: ping.id, at: now }
     }
     if (frames && member.frames && frames.game === member.game!.number) {
       member.frames.confirm(frames.confirmed, now)
       member.ran = Math.max(member.ran, Math.min(frames.ran, member.game!.closed))
       member.isBehind(frames.behind, now)
     }
+    member.loses(loses?.isMissing ?? false, this.isSmall ? (loses ? 2 : 1) : loses?.more ?? 0)
     if (letters) {
       member.inflow.add(letters)
       member.owesConfirm = true
@@ -425,26 +442,29 @@ export class RelayRoom {
     // A relay that has been busy for longer does not hurry: nobody could have given orders meanwhile.
     this.next = Math.max(this.next, now - 250)
     for (; this.wakes <= now; this.next += this.period) this.tick(now)
-    if (this.isChanged && now - this.toldAt >= NEWS) {
-      for (const member of this.members) member.isStale = true
-      this.isChanged = false
-      this.toldAt = now
-    }
     for (const member of this.members) {
       this.read(member, now)
       this.feed(member, now)
     }
-    // The same for all but for one byte, and long when many are here.
-    const news = this.members.some(member => member.isStale && member.connection) ? toBytes(downLetter, { kind: 'room', room: this.view(0) }) : null
-    for (const member of this.members) {
-      const { connection, seat } = member
-      if (!connection) continue
-      this.send(member, connection, news, now)
-      // A player's own order comes back over another line too: the packet may be lost, or the line held up by one that was.
-      if (connection.repeats === 2 && this.game?.answers.has(seat.place)) this.send(member, connection, null, now)
-    }
-    this.game?.answers.clear()
+    this.tellNews(now)
+    for (const member of this.members) if (member.connection) this.send(member, member.connection, now)
     if (this.file && now - this.file.usedAt > FORGOTTEN) this.file = null
+  }
+  private tellNews(now: number): void {
+    const { members, news } = this
+    const hears = members.filter(({ connection, isFull }) => connection && !isFull)
+    const isTime = (this.isChanged || (this.isLineChanged && now - this.toldAt > NEWS_OF_LINES)) && now - this.toldAt >= NEWS + members.length * NEWS_OF_EACH
+    if (!isTime && hears.every(({ knows }) => knows === news.version)) return
+    const room = this.view(0)
+    const changed = news.next(room)
+    let whole: Uint8Array | null = null
+    for (const member of hears) {
+      const letter = member.knows === news.version - 1 ? changed : (whole ??= toBytes(downLetter, { kind: 'room', room }))
+      member.tellBytes(roomFor(letter, member.seat.place))
+      member.knows = news.version
+    }
+    this.isChanged = this.isLineChanged = false
+    this.toldAt = now
   }
   private tick(now: number): void {
     const { game } = this
@@ -470,27 +490,64 @@ export class RelayRoom {
       }
     }
   }
-  private send(member: Member, connection: Connection, news: Uint8Array | null, now: number): void {
-    if (news && member.isStale && !member.isFull) {
-      member.tellBytes(roomFor(news, member.seat.place))
-      member.isStale = false
-    }
+  private send(member: Member, connection: Connection, now: number): void {
+    if (!this.isTime(member, connection, now)) return
+    const isAnswer = this.hasAnswer(member)
+    member.sentAt = now
+    member.sentFrames = this.shownTo(member)?.frames ?? 0
+    this.sendRound(member, connection, now)
+    // His own order comes back over another line too: the packet may be lost, or the line held up by one that was.
+    if (isAnswer && connection.repeats === 2 && member.frames!.more > 0) this.sendRound(member, connection, now)
+  }
+  private sendRound(member: Member, connection: Connection, now: number): void {
     const room = connection.most - HEAD
     for (let isFirst = true, count = 0; count < PACKETS_AT_ONCE; isFirst = false, ++count) {
       const letters = member.letters.next(now, room, connection.repeats, isFirst)
       const frames = this.framesFor(member, connection, now, room, isFirst)
-      if (!letters && !frames && !member.owesConfirm) return
+      const { ping, owesConfirm } = member
+      if (!letters && !frames && !ping && !owesConfirm) return
       const isTogether = !letters || !frames || letters.bytes.length + frames.piece.bytes.length <= room
       if (!isTogether) connection.send(toBytes(downPacket, { letters }))
-      connection.send(toBytes(downPacket, { confirmed: member.inflow.confirmed, ...(letters && isTogether && { letters }), ...(frames && { frames }) }))
+      connection.send(toBytes(downPacket, {
+        ...(ping && { pong: { id: ping.id, held: Math.round(now - ping.at) } }), ...(owesConfirm && { confirmed: member.inflow.confirmed }), ...(letters && isTogether && { letters }), ...(frames && { frames }),
+      }))
       member.owesConfirm = false
+      member.ping = null
     }
   }
-  private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): { game: number; closed: number; stamp: number; early: number; speed: number; piece: Piece } | null {
+  /** Each packet costs him and the relay more than what is in it. So frames wait for the next ones, but for those with an order of his own: he feels only how soon these come. */
+  private isTime(member: Member, { repeats }: Connection, now: number): boolean {
+    const { letters, frames, seat, sentFrames } = member
+    if (letters.isNew()) return true
+    const waited = now - member.sentAt + EARLY
+    const together = seat.place >= SLOTS ? WATCHES : this.together
+    const shown = this.shownTo(member)
+    if (shown && frames?.isNew(shown.end)) {
+      if (shown.frames - sentFrames >= together || waited >= (together + 1) * PERIOD || this.hasAnswer(member)) return true
+    }
+    if (letters.isUnsure(repeats) || frames?.isUnsure(repeats)) return waited >= 2 * PERIOD
+    return (member.ping !== null || member.owesConfirm) && waited >= ANSWERS
+  }
+  /** An order of his is in a frame that he has not been sent. */
+  private hasAnswer({ game, frames, seat, sentFrames }: Member): boolean {
+    return frames !== null && seat.place < SLOTS && (game!.given[seat.place] ?? 0) > sentFrames
+  }
+  /** Where few play all that they do has few bytes beside the heads of the packets. So it goes twice over each line, and thrice over one that has lost packets. */
+  private get isSmall(): boolean {
+    return this.slots.length <= USUAL_SLOTS
+  }
+  private get together(): number {
+    return this.isSmall ? 1 : 2
+  }
+  private shownTo({ game, seat, hasLeft }: Member): { frames: number; end: number; at: number; early: number } | null {
+    return !game || hasLeft ? null : seat.place < SLOTS ? { frames: game.closed, end: game.stream.length, at: game.closedAt, early: game.early } : game.shown
+  }
+  private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): Frames | null {
     const { game } = member
-    if (!game || !member.frames || member.hasLeft) return null
-    const { frames, end, at, early } = member.seat.place < SLOTS ? { frames: game.closed, end: game.stream.length, at: game.closedAt, early: game.early } : game.shown
-    const piece = member.frames.next(now, room, repeats, isFirst, end)
-    return piece && { game: game.number, closed: frames, stamp: Math.floor(at) % 0x100000000, early: Math.round(early), speed: Math.round(game.speed), piece }
+    const shown = this.shownTo(member)
+    if (!shown) return null
+    const { frames, end, at, early } = shown
+    const piece = member.frames!.next(now, room, repeats, isFirst, end)
+    return piece && { game: game!.number, closed: frames, stamp: Math.floor(at) % 0x100000000, early: Math.round(early), speed: Math.round(game!.speed), piece }
   }
 }

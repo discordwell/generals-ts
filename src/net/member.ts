@@ -48,8 +48,10 @@ export class Member {
   frames: Outflow | null = null
   /** He knows that it is over. */
   isToldOver = false
-  /** Frames of it that he has run. */
+  /** Frames of it that he has run, and that were on their way when he was last sent something. */
   ran: number = 0
+  sentFrames: number = 0
+  sentAt: number = -Infinity
   /** The clock stands still for him. */
   isWaitedFor = false
   /** Has left the game by himself, and wants nothing more of it. */
@@ -62,8 +64,10 @@ export class Member {
   /** When the others last went on without him. */
   letGoAt: number = -Infinity
   owesConfirm = false
-  /** The room has changed since he was told. */
-  isStale = false
+  /** What he has asked at `at`, until it is answered. */
+  ping: { id: number; at: number } | null = null
+  /** The version of the room that he has been told, and -1 before that. */
+  knows: number = -1
   /** The file that he lacks, and the next piece of it. -1: it is not announced yet. */
   wants: { name: string; next: number } | null = null
   private behindNow: number = 0
@@ -89,9 +93,12 @@ export class Member {
       this.inflow = new Inflow()
       this.letters = new Outflow(new Store())
       this.wants = null
+      this.knows = -1
     }
     this.connection = connection
-    this.seat.isHere = this.isStale = this.owesConfirm = true
+    this.seat.isHere = this.owesConfirm = true
+    this.ping = null
+    this.sentAt = -Infinity
     this.letters.restart()
     this.frames?.restart()
     return isNew
@@ -99,8 +106,18 @@ export class Member {
   watch(game: Game | null): void {
     this.game = game
     this.frames = game && new Outflow(game.stream)
-    this.ran = this.ranBefore = this.behindNow = this.behindBefore = 0
+    if (this.frames) this.frames.more = this.letters.more
+    this.ran = this.sentFrames = this.ranBefore = this.behindNow = this.behindBefore = 0
     this.isWaitedFor = this.isToldOver = this.hasLeft = false
+  }
+  /** What he says of his line. */
+  loses(isMissing: boolean, more: number): void {
+    for (const stream of [this.letters, this.frames]) {
+      if (!stream) continue
+      stream.more = more
+      if (isMissing) stream.restart()
+    }
+    if (isMissing) this.sentAt = -Infinity
   }
   tell(letter: DownLetter): void {
     this.tellBytes(toBytes(downLetter, letter))

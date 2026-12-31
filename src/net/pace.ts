@@ -9,6 +9,7 @@ const PERIOD = 1000 / FRAMES_PER_SECOND
 /** Milliseconds. What is later than the longest cushion is a line that has broken off, and nobody plays that much later for it. */
 const SHORTEST = 5
 const LONGEST = 500
+const LOST = 80
 /** The logic may be so many frames before the time of the pictures. They know the way of the last two and show it where it was 0.6 frames before (FramePacer), so nothing leaps. */
 const AHEAD = 1.4
 /** So many seconds are remembered. In one of them a frame may come too late: a single hitch is over when it is noticed, and a longer cushion would make each order later for nothing. */
@@ -91,17 +92,17 @@ export class Pace {
   }
   /**
    * `cameAt` is the first moment at which this packet can have come: earlier than now when this machine was busy. The last frame was closed `early` milliseconds before its time. `first` is the first frame that the
-   * packet has brought, or 0 when it has brought nothing new.
+   * packet has brought, or 0 when it has brought nothing new. Says whether it came so long after a later one that it must have been lost on its way.
    */
-  heard(now: number, cameAt: number, closed: number, stamp: number, early: number, speed: number, first: number): void {
-    if (closed < this.closed) return
+  heard(now: number, cameAt: number, closed: number, stamp: number, early: number, speed: number, first: number): boolean {
+    if (closed < this.closed) return now - stamp + early - this.quickest.value > LOST
     this.quickest.add(now - stamp + early, now)
     Object.assign(this, { closed, stamp, speed: speed / 100 })
-    if (first === 0) return
+    if (first === 0) return false
     const late = cameAt - this.comes(first)
     this.isBroken = late > (this.isBroken ? this.cushion : LONGEST)
-    if (this.isBroken) return
-    this.late.add(late, now)
+    if (!this.isBroken) this.late.add(late, now)
+    return false
   }
   /** When this frame would have come over the quickest line. */
   private comes(frame: number): number {

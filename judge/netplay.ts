@@ -82,7 +82,7 @@ class OwnLine implements Line {
   due(): number { return 1 }
   wait(): number { return 0 }
   time(): number { return this.frames.length }
-  send(bytes: Uint8Array): void { if (!this.isMade) this.say({ slot: this.slot, bytes }) }
+  send(...orders: Uint8Array[]): void { if (!this.isMade) for (const bytes of orders) this.say({ slot: this.slot, bytes }) }
   ran(frame: number, sum: number | null): void { if (sum !== null) this.sums.set(frame, sum) }
   loaded(): void {}
   chat(): void {}

@@ -48,7 +48,8 @@ export interface Line {
   wait(now: number): number
   /** The frame whose time it is, with the part of the next one that has passed: what a picture shows. The logic may be somewhat before it, and behind it when a frame is late. */
   time(now: number): number
-  send(order: Uint8Array): void
+  /** Those that are given at the same time go together. */
+  send(...orders: Uint8Array[]): void
   /** After each frame of the logic, with the checksum of the state when there is one. */
   ran(frame: number, sum: number | null): void
   /** While the map loads, in percent. The clock begins when all have said 100. */

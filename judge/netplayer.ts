@@ -109,9 +109,9 @@ const middle = (list: number[], part = 0.5): number => list.toSorted((a, b) => a
 class Measured extends Client {
   readonly delays: number[] = []
   private readonly sent: number[] = []
-  override send(order: Uint8Array): void {
-    this.sent.push(performance.now())
-    super.send(order)
+  override send(...orders: Uint8Array[]): void {
+    for (const _ of orders) this.sent.push(performance.now())
+    super.send(...orders)
   }
   override take(frame: number): readonly FrameEntry[] | null {
     const entries = super.take(frame)

@@ -3,7 +3,8 @@
 import { toBytes } from './bytes.ts'
 import type { FrameChange, FrameEntry } from './line.ts'
 import type { Member } from './member.ts'
-import { FRAMES_PER_SECOND, frameEntries, type Held, MOST, NEAR, type Room, room, type Waiting } from './protocol.ts'
+import { Pack } from './pack.ts'
+import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, slotsIn, type Waiting } from './protocol.ts'
 import { LARGEST_BLOCK, Store } from './streams.ts'
 
 /** After so many milliseconds without a connection a player is gone. */
@@ -46,6 +47,9 @@ export class Game {
   readonly number: number
   /** The room as it was at the start, and behind it a block for each frame. */
   readonly stream = new Store(0x10000)
+  private readonly pack: Pack
+  /** For each slot the last frame with something of his. */
+  readonly given: number[] = []
   /** Frames that those who watch are behind. */
   private readonly late: number
   private readonly wait: Waiting
@@ -63,8 +67,6 @@ export class Game {
   /** The time of the last frame that is closed, and by how much it was closed before that. */
   closedAt: number = 0
   early: number = 0
-  /** Whose orders are in the frames that have been closed since the last packets. */
-  readonly answers = new Set<number>()
   /** What those who watch may see, and since when. */
   shown: { frames: number; end: number; at: number; early: number }
   isChanged = false
@@ -85,6 +87,7 @@ export class Game {
     this.players = players
     for (const player of players) player.waited = player.waitedInAll = 0
     this.stream.block(toBytes(room, setup))
+    this.pack = new Pack(slotsIn(setup))
     this.shown = { frames: 0, end: this.stream.length, at: 0, early: 0 }
   }
 
@@ -275,9 +278,9 @@ export class Game {
     for (let size = 0; count < this.open.length && size <= FULL; ++count) size += sizeOf(this.open[count]!)
     const entries = this.open.splice(0, count)
     this.openSize = this.open.reduce((sum, entry) => sum + sizeOf(entry), 0)
-    for (const entry of entries) if ('bytes' in entry) this.answers.add(entry.slot)
-    this.stream.block(toBytes(frameEntries, entries))
+    this.stream.block(this.pack.write(entries))
     this.closed += 1
+    for (const { slot } of entries) this.given[slot] = this.closed
     this.closedAt = time
     this.early = Math.max(0, time - now)
     this.show(this.closed - this.late, time, this.early)
