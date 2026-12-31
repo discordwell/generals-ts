@@ -104,9 +104,10 @@ bindBox(full)
 full.parentElement!.hidden = !document.fullscreenEnabled // As on an iPhone.
 const fillScreen = (): Promise<void> => element('stage').requestFullscreen({ navigationUI: 'hide' })
 
-/** The original draws no smaller picture than 800 by 600. */
+/** The original draws no smaller picture than 800 by 600. In one that is higher than 5:4 it would squeeze its windows, so a screen that stands on end has bars above and below. */
 function sizeOfPicture(): { width: number; height: number } {
-  const { width, height } = element('stage').getBoundingClientRect()
+  const { width, height: whole } = element('stage').getBoundingClientRect()
+  const height = Math.min(whole, width * 0.8)
   const scale = Math.max(devicePixelRatio, 800 / width, 600 / height)
   return { width: Math.round(width * scale), height: Math.round(height * scale) }
 }
