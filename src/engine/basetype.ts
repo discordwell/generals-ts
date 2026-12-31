@@ -186,9 +186,10 @@ export class ICoord2D {
   declare x: Int
   declare y: Int
 
+  // | 0, since an Int that comes out of a ref() is a floating-point number to V8. One of them stored here, and all that is computed with any ICoord2D is computed in floating point.
   constructor(x: Int = 0, y: Int = 0) {
-    this.x = x
-    this.y = y
+    this.x = x | 0
+    this.y = y | 0
   }
   clone(): ICoord2D { return new ICoord2D(this.x, this.y) }
 
@@ -208,7 +209,7 @@ export class ICoord2D {
 
   /** set(Int, Int) is set_Int_Int. */
   set(a: ICoord2D): this { this.x = a.x; this.y = a.y; return this }
-  set_Int_Int(ax: Int, ay: Int): void { this.x = ax; this.y = ay }
+  set_Int_Int(ax: Int, ay: Int): void { this.x = ax | 0; this.y = ay | 0 }
 
   updateMin(other: ICoord2D): void {
     if (this.x > other.x) this.x = other.x

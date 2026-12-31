@@ -15,6 +15,12 @@ class RealRef implements Ref<number> {
 /** For a Real that is written often. The objects of ref() hold anything, so that each fraction written to one becomes an object of its own; these hold numbers only. */
 export const realRef = (): Ref<number> => new RealRef()
 
+class IntRef implements Ref<number> {
+  value: number = 0
+}
+/** For an Int that much is computed with: since these never hold a fraction, V8 goes on computing with whole numbers. What comes out of a ref() is a floating-point number to it, and so is all that it gets into. */
+export const intRef = (): Ref<number> => new IntRef()
+
 /** Gives a class the functions of a further base class of the C++, where that base has code and not only an interface. */
 export function mixin(target: { prototype: object }, base: { prototype: object }): void {
   for (const name of Object.getOwnPropertyNames(base.prototype)) {

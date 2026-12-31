@@ -1108,6 +1108,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
   /** Returns the layer id for the bridge, if any, at this destination.  Otherwise return LAYER_GROUND. */
   getLayerForDestination(pos: Coord3D | null): PathfindLayerEnum {
     let pBridge = this.getFirstBridge()
+    if (!pBridge && G.TheAI!.pathfinder()!.m_numWallPieces === 0) return PathfindLayerEnum.LAYER_GROUND // there is nothing else
     let bestLayer: PathfindLayerEnum = PathfindLayerEnum.LAYER_GROUND
     let bestDistance = Math.abs(fround(pos!.z - this.getGroundHeight(pos!.x, pos!.y)))
     const pathfinder = G.TheAI!.pathfinder()!
