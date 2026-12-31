@@ -170,8 +170,12 @@ const tsName = (item: Item): string => cppName(item).replaceAll('::', '_')
 const namesOf = (item: Item): string[] => [tsName(item), ...(item.alias ? [[...item.scope, item.alias].join('_')] : [])]
 
 const words = wordsOfCode('enums.ts').add('ConnectionNumbers') // tools/constants.ts makes MAX_SLOTS from it
-/** What the code uses. Whoever needs another one names it and writes the file again. */
-const kept = (items: Item[]): Item[] => items.filter(i => namesOf(i).some(n => words.has(n)) || (!i.name && i.values!.some(([n]) => words.has([...i.scope, n].join('_')))))
+/** What the code uses: of an enum without a name each value for itself. Whoever needs another one names it and writes the file again. */
+const kept = (items: Item[]): Item[] => items.flatMap(i => {
+  if (i.name) return namesOf(i).some(n => words.has(n)) ? [i] : []
+  const values = i.values!.filter(([n]) => words.has([...i.scope, n].join('_')))
+  return values.length > 0 ? [{ ...i, values }] : []
+})
 
 /** Every enum and list of the source, in the order of the files. */
 async function all(source: Source): Promise<Item[]> {

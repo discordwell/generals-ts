@@ -166,5 +166,5 @@ export async function* declarations(source: Source, args: string[]): AsyncGenera
 /** All names that stand in the TypeScript of this repository, without the file that a tool is about to write. */
 export function wordsOfCode(except: string): Set<string> {
   const files = ['src', 'judge', 'tools', 'test'].flatMap(folder => readdirSync(folder, { recursive: true, encoding: 'utf8' }).map(f => join(folder, f))).filter(f => f.endsWith('.ts') && basename(f) !== except)
-  return new Set(files.flatMap(f => readFileSync(f, 'utf8').match(/\w+/g) ?? []))
+  return new Set(files.flatMap(f => readFileSync(f, 'utf8').replace(/\/\*[^]*?\*\/|(?<=^|\s)\/\/.*/gm, '').match(/\w+/g) ?? []))
 }

@@ -40,7 +40,7 @@ Run it on each file of the game that you translate. It judges one operation at a
 
 ## Names
 
-- A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that the header declares first keeps the plain name. These names are settled: keep them.
+- A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getUnitDirectionVector2D_Coord3D`. The one that the header declares first keeps the plain name. These names are settled: keep them.
 - `new X(a, b)` is `new X(a, b)`. What the destructor does is the method `destroy()`, which calls the base's last; `deleteInstance(p)` and `delete p` are `p.destroy()`.
 - **A virtual function that a constructor or a destructor calls is the one of that class itself,** or of its base, in the C++. JavaScript would take the heir's, before the heir's fields exist. Write
   `AIUpdateInterface.prototype.chooseLocomotorSet.call(this, ...)`. The same holds for what such a function calls in its turn on `this`, and for `destroy()`.
@@ -55,7 +55,7 @@ Run it on each file of the game that you translate. It judges one operation at a
 - `AsciiString` and `UnicodeString` are JavaScript strings. A character of an `AsciiString` is one byte, 0 to 255. Functions of the two classes that JavaScript lacks are free functions in `src/engine/asciistring.ts`.
 - Singletons keep their names as fields of one object in `src/engine/globals.ts`: `G.TheGameLogic`. A variable of one file is a field of an exported object of that file, so that saving and the judge can reach it.
 - An `enum` becomes `export const NAME = {...} as const` with a type of the same name. A tool writes them from clang's syntax tree. Lists of names that go with an enum (`TheVeterancyNames`) are converted too, not typed.
-  An enum or a list of a class has the class before its name: `GameMessage_Type`, `KindOfMaskType_s_bitNameList`. The names of an enum without a name stand alone: `NEVER`, and `Object_NUM_SLEEP_HELPERS` in a class.
+  An enum or a list of a class has the class before its name: `GameMessage_Type`, `KindOfMaskType_s_bitNameList`. The names of an enum without a name stand alone: `NEVER`, and `BuildListInfo_UNLIMITED_REBUILDS` in a class.
   The type of an enum that holds any number in the C++ is `number`: `ObjectID`, `NameKeyType`, `ScienceType`, `PathfindLayerEnum`, `UpdateSleepTime`, `StateReturnType` and a few more.
   A list ends in `null` where the C++ ends it in `NULL`. All are in `src/engine/enums.ts`; an enum that stands in a .cpp file belongs to that file, unless a list of names goes with it.
 - `DEBUG_ASSERTCRASH`, `DEBUG_LOG` and `DEBUG_CRASH` are empty in a release build and are left out: what stands behind them runs on, as in the original. `throw` and `RELEASE_CRASH` stay: `throw new Error(...)` with the C++'s constant.

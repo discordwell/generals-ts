@@ -27,10 +27,6 @@ export type AcademyClassificationType = (typeof AcademyClassificationType)[keyof
 export const CanEnterType = { CHECK_CAPACITY: 0, DONT_CHECK_CAPACITY: 1, COMBATDROP_INTO: 2 } as const
 export type CanEnterType = (typeof CanEnterType)[keyof typeof CanEnterType]
 
-// GameEngine/Include/Common/AsciiString.h
-export const AsciiString_MAX_FORMAT_BUF_LEN = 2048
-export const AsciiString_MAX_LEN = 32767
-
 // GameEngine/Include/Common/AudioAffect.h
 export const AudioAffect = {
   AudioAffect_Music: 1, AudioAffect_Sound: 2, AudioAffect_Sound3D: 4, AudioAffect_Speech: 8, AudioAffect_All: 15, AudioAffect_SystemSetting: 16,
@@ -69,7 +65,6 @@ export type RequestType = (typeof RequestType)[keyof typeof RequestType]
 export const MAX_HW_PROVIDERS = 4
 
 // GameEngine/Include/Common/BattleHonors.h
-export const BATTLE_HONOR_LADDER_CHAMP = 1
 export const BATTLE_HONOR_STREAK = 2
 export const BATTLE_HONOR_LOYALTY_USA = 32
 export const BATTLE_HONOR_LOYALTY_CHINA = 64
@@ -93,14 +88,6 @@ export const BATTLE_HONOR_DOMINATION_ONLINE = 8388608
 export const BATTLE_HONOR_STREAK_ONLINE = 16777216
 export const BATTLE_HONOR_CHALLENGE = 33554432
 export const BATTLE_HONOR_NOT_GAINED = 134217728
-export const BH_CHALLENGE_MASK_1 = 1
-export const BH_CHALLENGE_MASK_2 = 2
-export const BH_CHALLENGE_MASK_3 = 4
-export const BH_CHALLENGE_MASK_4 = 8
-export const BH_CHALLENGE_MASK_5 = 16
-export const BH_CHALLENGE_MASK_6 = 32
-export const BH_CHALLENGE_MASK_7 = 64
-export const MAX_BATTLE_HONOR_COLUMNS = 4
 export const MAX_BATTLE_HONOR_IMAGE_WIDTH = 40
 export const MAX_BATTLE_HONOR_IMAGE_HEIGHT = 41
 
@@ -122,11 +109,7 @@ export const BuildAssistant_LocalLegalToBuildOptions = {
 } as const
 export type BuildAssistant_LocalLegalToBuildOptions = (typeof BuildAssistant_LocalLegalToBuildOptions)[keyof typeof BuildAssistant_LocalLegalToBuildOptions]
 
-// GameEngine/Include/Common/DataChunk.h
-export const DataChunkInput_CHUNK_HEADER_BYTES = 4
-
 // GameEngine/Include/Common/Dict.h
-export const Dict_MAX_LEN = 32767
 export const Dict_DataType = { DICT_NONE: -1, DICT_BOOL: 0, DICT_INT: 1, DICT_REAL: 2, DICT_ASCIISTRING: 3, DICT_UNICODESTRING: 4 } as const
 export type Dict_DataType = (typeof Dict_DataType)[keyof typeof Dict_DataType]
 
@@ -145,13 +128,6 @@ export const DynamicAudioEventInfo_OverriddenFields = {
 } as const
 export type DynamicAudioEventInfo_OverriddenFields = (typeof DynamicAudioEventInfo_OverriddenFields)[keyof typeof DynamicAudioEventInfo_OverriddenFields]
 
-// GameEngine/Include/Common/Errors.h
-export const ErrorCode = {
-  ERROR_BASE: -559087615, ERROR_BUG: -559087615, ERROR_OUT_OF_MEMORY: -559087614, ERROR_BAD_ARG: -559087613, ERROR_INVALID_FILE_VERSION: -559087612,
-  ERROR_CORRUPT_FILE_FORMAT: -559087611, ERROR_BAD_INI: -559087610, ERROR_INVALID_D3D: -559087609, ERROR_LAST: -559087608,
-} as const
-export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
-
 // GameEngine/Include/Common/FunctionLexicon.h
 export const FunctionLexicon_TableIndex = {
   TABLE_ANY: -1, TABLE_GAME_WIN_SYSTEM: 0, TABLE_GAME_WIN_INPUT: 1, TABLE_GAME_WIN_TOOLTIP: 2, TABLE_GAME_WIN_DEVICEDRAW: 3, TABLE_GAME_WIN_DRAW: 4,
@@ -161,15 +137,12 @@ export type FunctionLexicon_TableIndex = (typeof FunctionLexicon_TableIndex)[key
 
 // GameEngine/Include/Common/GameAudio.h
 export const PROVIDER_ERROR = -1
-export const AudioManager_NUM_VOLUME_TYPES = 4
 
 // GameEngine/Include/Common/GameCommon.h
 export const LOGICFRAMES_PER_SECOND = 30
 export const MSEC_PER_SECOND = 1000
 export const MAX_PLAYER_COUNT = 16
 export const MAX_GLOBAL_GENERAL_TYPES = 9
-export const GLOBAL_GENERAL_BEGIN = 5
-export const GLOBAL_GENERAL_END = 13
 export const GameDifficulty = { DIFFICULTY_EASY: 0, DIFFICULTY_NORMAL: 1, DIFFICULTY_HARD: 2, DIFFICULTY_COUNT: 3 } as const
 export type GameDifficulty = (typeof GameDifficulty)[keyof typeof GameDifficulty]
 export const PlayerType = { PLAYER_HUMAN: 0, PLAYER_COMPUTER: 1, PLAYERTYPE_COUNT: 2 } as const
@@ -273,21 +246,15 @@ export type Handicap_ThingType = (typeof Handicap_ThingType)[keyof typeof Handic
 export const INILoadType = { INI_LOAD_INVALID: 0, INI_LOAD_OVERWRITE: 1, INI_LOAD_CREATE_OVERRIDES: 2, INI_LOAD_MULTIFILE: 3 } as const
 export type INILoadType = (typeof INILoadType)[keyof typeof INILoadType]
 export const INI_MAX_CHARS_PER_LINE = 1028
-export const INI_CANT_SEARCH_DIR = -559087610
 export const INI_INVALID_DIRECTORY = -559087610
 export const INI_INVALID_PARAMS = -559087610
 export const INI_INVALID_NAME_LIST = -559087610
 export const INI_INVALID_DATA = -559087610
 export const INI_MISSING_END_TOKEN = -559087610
 export const INI_UNKNOWN_TOKEN = -559087610
-export const INI_BUFFER_TOO_SMALL = -559087610
-export const INI_FILE_NOT_OPEN = -559087610
 export const INI_FILE_ALREADY_OPEN = -559087610
 export const INI_CANT_OPEN_FILE = -559087610
 export const INI_UNKNOWN_ERROR = -559087610
-export const INI_END_OF_FILE = -559087610
-export const MultiIniFieldParse_MAX_MULTI_FIELDS = 16
-export const INI_INI_READ_BUFFER = 8192
 
 // GameEngine/Include/Common/KindOf.h
 export const KindOfType = {
@@ -334,7 +301,6 @@ export const FLAG_BRIDGE_POINT2 = 32
 export const FLAG_BRIDGE_FLAGS = 48
 export const FLAG_ROAD_CORNER_TIGHT = 64
 export const FLAG_ROAD_JOIN = 128
-export const FLAG_DONT_RENDER = 256
 export const MapObject_MO_SELECTED = 1
 export const MapObject_MO_LIGHT = 2
 export const MapObject_MO_WAYPOINT = 4
@@ -459,7 +425,6 @@ export type ModuleInterfaceType = (typeof ModuleInterfaceType)[keyof typeof Modu
 // GameEngine/Include/Common/NameKeyGenerator.h
 export const NameKeyType = { NAMEKEY_INVALID: 0, NAMEKEY_MAX: 8388608, FORCE_NAMEKEYTYPE_LONG: 2147483647 } as const
 export type NameKeyType = number
-export const NameKeyGenerator_SOCKET_COUNT = 45007
 
 // GameEngine/Include/Common/ObjectStatusTypes.h
 export const ObjectStatusTypes = {
@@ -611,10 +576,6 @@ export const ModuleParseMode = {
 } as const
 export type ModuleParseMode = (typeof ModuleParseMode)[keyof typeof ModuleParseMode]
 
-// GameEngine/Include/Common/UnicodeString.h
-export const UnicodeString_MAX_FORMAT_BUF_LEN = 2048
-export const UnicodeString_MAX_LEN = 32767
-
 // GameEngine/Include/Common/Upgrade.h
 export const UpgradeStatusType = { UPGRADE_STATUS_INVALID: 0, UPGRADE_STATUS_IN_PRODUCTION: 1, UPGRADE_STATUS_COMPLETE: 2 } as const
 export type UpgradeStatusType = (typeof UpgradeStatusType)[keyof typeof UpgradeStatusType]
@@ -755,7 +716,6 @@ export type ControlBarStages = (typeof ControlBarStages)[keyof typeof ControlBar
 
 // GameEngine/Include/GameClient/ControlBarScheme.h
 export const ControlBarSchemeAnimation_CB_ANIM_SLIDE_RIGHT = 0
-export const ControlBarSchemeAnimation_CB_ANIM_MAX = 1
 
 // GameEngine/Include/GameClient/Credits.h
 export const CREDIT_STYLE_TITLE = 0
@@ -763,7 +723,6 @@ export const CREDIT_STYLE_POSITION = 1
 export const CREDIT_STYLE_NORMAL = 2
 export const CREDIT_STYLE_COLUMN = 3
 export const CREDIT_STYLE_BLANK = 4
-export const MAX_CREDIT_STYLES = 5
 export const CREDIT_SPACE_OFFSET = 2
 export const CreditStyleNames = [
   { name: 'TITLE', value: 0 }, { name: 'MINORTITLE', value: 1 }, { name: 'NORMAL', value: 2 }, { name: 'COLUMN', value: 3 }, { name: null, value: 0 },
@@ -843,9 +802,7 @@ export const GADGET_SIZE = 16
 export const HORIZONTAL_SLIDER_THUMB_WIDTH = 13
 export const HORIZONTAL_SLIDER_THUMB_HEIGHT = 16
 export const ENTRY_TEXT_LEN = 256
-export const STATIC_TEXT_LEN = 256
 export const TEXT_X_OFFSET = 5
-export const TEXT_Y_OFFSET = 2
 export const TEXT_WIDTH_OFFSET = 7
 export const TOTAL_OUTLINE_HEIGHT = 2
 export const LISTBOX_TEXT = 1
@@ -861,7 +818,6 @@ export const GWS_STATIC_TEXT = 128
 export const GWS_PROGRESS_BAR = 256
 export const GWS_USER_WINDOW = 512
 export const GWS_MOUSE_TRACK = 1024
-export const GWS_ANIMATED = 2048
 export const GWS_TAB_STOP = 4096
 export const GWS_TAB_CONTROL = 8192
 export const GWS_TAB_PANE = 16384
@@ -893,7 +849,6 @@ export const BORDER_HORIZONTAL_TOP = 8
 export const BORDER_HORIZONTAL_TOP_SHORT = 9
 export const BORDER_HORIZONTAL_BOTTOM = 10
 export const BORDER_HORIZONTAL_BOTTOM_SHORT = 11
-export const NUM_BORDER_PIECES = 12
 export const TP_CENTER = 0
 export const TP_TOPLEFT = 1
 export const TP_BOTTOMRIGHT = 2
@@ -907,18 +862,7 @@ export const NUM_TAB_PANES = 8
 export const HORIZONTAL_SLIDER_THUMB_POSITION = 10
 
 // GameEngine/Include/GameClient/GadgetTabControl.h
-export const GTC_BACKGROUND = 0
 export const GTC_TAB_0 = 1
-export const GTC_TAB_1 = 2
-export const GTC_TAB_2 = 3
-export const GTC_TAB_3 = 4
-export const GTC_TAB_4 = 5
-export const GTC_TAB_5 = 6
-export const GTC_TAB_6 = 7
-export const GTC_TAB_7 = 8
-
-// GameEngine/Include/GameClient/GameClient.h
-export const GameClient_MAX_CLIENT_TRANSLATORS = 32
 
 // GameEngine/Include/GameClient/GameWindow.h
 export const WIN_COLOR_UNDEFINED = 16777215
@@ -935,7 +879,6 @@ export const WinInputReturnCode = { WIN_INPUT_NOT_USED: 0, WIN_INPUT_USED: 1 } a
 export type WinInputReturnCode = (typeof WinInputReturnCode)[keyof typeof WinInputReturnCode]
 export const WIN_STATUS_NONE = 0
 export const WIN_STATUS_ACTIVE = 1
-export const WIN_STATUS_TOGGLE = 2
 export const WIN_STATUS_DRAGABLE = 4
 export const WIN_STATUS_ENABLED = 8
 export const WIN_STATUS_HIDDEN = 16
@@ -947,9 +890,7 @@ export const WIN_STATUS_NO_INPUT = 512
 export const WIN_STATUS_NO_FOCUS = 1024
 export const WIN_STATUS_DESTROYED = 2048
 export const WIN_STATUS_BORDER = 4096
-export const WIN_STATUS_SMOOTH_TEXT = 8192
 export const WIN_STATUS_ONE_LINE = 16384
-export const WIN_STATUS_NO_FLUSH = 32768
 export const WIN_STATUS_SEE_THRU = 65536
 export const WIN_STATUS_RIGHT_CLICK = 131072
 export const WIN_STATUS_WRAP_CENTERED = 262144
@@ -970,8 +911,6 @@ export const WIN_ERR_GENERAL_FAILURE = -1
 export const WIN_ERR_INVALID_WINDOW = -2
 export const WIN_ERR_INVALID_PARAMETER = -3
 export const WIN_ERR_MOUSE_CAPTURED = -4
-export const WIN_ERR_KEYBOARD_CAPTURED = -5
-export const WIN_ERR_OUT_OF_WINDOWS = -6
 
 // GameEngine/Include/GameClient/GameWindowTransitions.h
 export const TRANSITION_FLASH = 0
@@ -989,7 +928,6 @@ export const MAINMENU_SMALL_SCALE_DOWN_TRANSITION = 11
 export const CONTROL_BAR_ARROW_TRANSITION = 12
 export const SCORE_SCALE_UP_TRANSITION = 13
 export const REVERSE_SOUND_TRANSITION = 14
-export const MAX_TRANSITION_WINDOW_STYLES = 15
 export const TransitionStyleNames = [
   { name: 'FLASH', value: 0 }, { name: 'BUTTONFLASH', value: 1 }, { name: 'WINFADE', value: 2 }, { name: 'WINSCALEUP', value: 3 },
   { name: 'MAINMENUSCALEUP', value: 4 }, { name: 'TYPETEXT', value: 5 }, { name: 'SCREENFADE', value: 6 }, { name: 'COUNTUP', value: 7 },
@@ -1289,36 +1227,18 @@ export const TheShadowNames = [
 export const Shell_MAX_SHELL_STACK = 16
 
 // GameEngine/Include/GameClient/ShellHooks.h
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_CAMPAIGN_SELECTED = 0
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_CAMPAIGN_HIGHLIGHTED = 1
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_CAMPAIGN_UNHIGHLIGHTED = 2
 export const SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED = 3
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_HIGHLIGHTED = 4
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_UNHIGHLIGHTED = 5
 export const SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_SELECTED = 6
 export const SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_HIGHLIGHTED = 7
 export const SHELL_SCRIPT_HOOK_MAIN_MENU_OPTIONS_UNHIGHLIGHTED = 8
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_ONLINE_SELECTED = 9
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_ONLINE_HIGHLIGHTED = 10
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_ONLINE_UNHIGHLIGHTED = 11
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_SELECTED = 12
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_HIGHLIGHTED = 13
-export const SHELL_SCRIPT_HOOK_MAIN_MENU_NETWORK_UNHIGHLIGHTED = 14
 export const SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_SELECTED = 15
 export const SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_HIGHLIGHTED = 16
 export const SHELL_SCRIPT_HOOK_MAIN_MENU_EXIT_UNHIGHLIGHTED = 17
-export const SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGIN = 18
-export const SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGOUT = 19
-export const SHELL_SCRIPT_HOOK_GENERALS_ONLINE_ENTERED_FROM_GAME = 20
 export const SHELL_SCRIPT_HOOK_OPTIONS_OPENED = 21
 export const SHELL_SCRIPT_HOOK_OPTIONS_CLOSED = 22
 export const SHELL_SCRIPT_HOOK_SKIRMISH_OPENED = 23
 export const SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED = 24
 export const SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME = 25
-export const SHELL_SCRIPT_HOOK_LAN_OPENED = 26
-export const SHELL_SCRIPT_HOOK_LAN_CLOSED = 27
-export const SHELL_SCRIPT_HOOK_LAN_ENTERED_FROM_GAME = 28
-export const SHELL_SCRIPT_HOOK_TOTAL = 29
 
 // GameEngine/Include/GameClient/Smudge.h
 export const SmudgeManager_HardwareSmudgeSupport = { SMUDGE_SUPPORT_UNKNOWN: 0, SMUDGE_SUPPORT_NO: 1, SMUDGE_SUPPORT_YES: 2 } as const
@@ -1366,7 +1286,6 @@ export const View_CameraLockType = { LOCK_FOLLOW: 0, LOCK_TETHER: 1 } as const
 export type View_CameraLockType = (typeof View_CameraLockType)[keyof typeof View_CameraLockType]
 
 // GameEngine/Include/GameClient/WinInstanceData.h
-export const MAX_WINDOW_NAME_LEN = 64
 export const MAX_DRAW_DATA = 9
 export const MAX_TEXT_LABEL = 128
 
@@ -1535,7 +1454,6 @@ export const GAME_INTERNET = 5
 export const GAME_NONE = 6
 export const CRC_CACHED = 0
 export const CRC_RECALC = 1
-export const GameLogic_PROGRESS_COMPLETE_TIMEOUT = 60000
 
 // GameEngine/Include/GameLogic/Locomotor.h
 export const LocomotorAppearance = {
@@ -1726,9 +1644,6 @@ export const JetAIUpdate_FlagType = {
 } as const
 export type JetAIUpdate_FlagType = (typeof JetAIUpdate_FlagType)[keyof typeof JetAIUpdate_FlagType]
 
-// GameEngine/Include/GameLogic/Module/MinefieldBehavior.h
-export const MinefieldBehavior_MAX_IMMUNITY = 3
-
 // GameEngine/Include/GameLogic/Module/MissileAIUpdate.h
 export const MissileAIUpdate_MissileStateType = { PRELAUNCH: 0, LAUNCH: 1, IGNITION: 2, ATTACK_NOTURN: 3, ATTACK: 4, DEAD: 5, KILL: 6, KILL_SELF: 7 } as const
 export type MissileAIUpdate_MissileStateType = (typeof MissileAIUpdate_MissileStateType)[keyof typeof MissileAIUpdate_MissileStateType]
@@ -1908,7 +1823,6 @@ export const CrushSquishTestType = { TEST_CRUSH_ONLY: 0, TEST_SQUISH_ONLY: 1, TE
 export type CrushSquishTestType = (typeof CrushSquishTestType)[keyof typeof CrushSquishTestType]
 export const Object_ObjectPrivateStatusBits = { EFFECTIVELY_DEAD: 1, UNDETECTED_DEFECTOR: 2, CAPTURED: 4, OFF_MAP: 8 } as const
 export type Object_ObjectPrivateStatusBits = (typeof Object_ObjectPrivateStatusBits)[keyof typeof Object_ObjectPrivateStatusBits]
-export const Object_NUM_SLEEP_HELPERS = 8
 export const Object_MAX_TRIGGER_AREA_INFOS = 5
 
 // GameEngine/Include/GameLogic/ObjectIter.h
@@ -2077,7 +1991,6 @@ export const Condition_ConditionType = {
 export type Condition_ConditionType = (typeof Condition_ConditionType)[keyof typeof Condition_ConditionType]
 
 // GameEngine/Include/GameLogic/SidesList.h
-export const SidesList_MAX_TEAM_DEPTH = 3
 export const BuildListInfo_UNLIMITED_REBUILDS = -1
 export const BuildListInfo_MAX_RESOURCE_GATHERERS = 10
 
@@ -2460,60 +2373,25 @@ export type CompressionType = (typeof CompressionType)[keyof typeof CompressionT
 // Libraries/Source/WWVegas/WW3D2/coltype.h
 export const COLL_TYPE_ALL = 1
 export const COLL_TYPE_0 = 2
-export const COLL_TYPE_1 = 4
-export const COLL_TYPE_2 = 8
-export const COLL_TYPE_3 = 16
-export const COLL_TYPE_4 = 32
-export const COLL_TYPE_5 = 64
-export const COLL_TYPE_6 = 128
-export const COLL_TYPE_PHYSICAL = 2
-export const COLL_TYPE_PROJECTILE = 4
-export const COLL_TYPE_VIS = 8
-export const COLL_TYPE_CAMERA = 16
-export const COLL_TYPE_VEHICLE = 32
 
 // Libraries/Source/WWVegas/WW3D2/rendobj.h
 export const TheAnimModeNames = ['MANUAL', 'LOOP', 'ONCE', 'LOOP_PINGPONG', 'LOOP_BACKWARDS', 'ONCE_BACKWARDS', null] as const
-export const RenderObjClass_USER_DATA_MATERIAL_OVERRIDE = 19088743
 export const RenderObjClass_CLASSID_UNKNOWN = -1
 export const RenderObjClass_CLASSID_MESH = 0
 export const RenderObjClass_CLASSID_HMODEL = 1
-export const RenderObjClass_CLASSID_DISTLOD = 2
-export const RenderObjClass_CLASSID_PREDLODGROUP = 3
 export const RenderObjClass_CLASSID_TILEMAP = 4
 export const RenderObjClass_CLASSID_IMAGE3D = 5
 export const RenderObjClass_CLASSID_LINE3D = 6
-export const RenderObjClass_CLASSID_BITMAP2D = 7
 export const RenderObjClass_CLASSID_CAMERA = 8
-export const RenderObjClass_CLASSID_DYNAMESH = 9
-export const RenderObjClass_CLASSID_DYNASCREENMESH = 10
-export const RenderObjClass_CLASSID_TEXTDRAW = 11
-export const RenderObjClass_CLASSID_FOG = 12
-export const RenderObjClass_CLASSID_LAYERFOG = 13
 export const RenderObjClass_CLASSID_LIGHT = 14
 export const RenderObjClass_CLASSID_PARTICLEEMITTER = 15
 export const RenderObjClass_CLASSID_PARTICLEBUFFER = 16
-export const RenderObjClass_CLASSID_SCREENPOINTGROUP = 17
-export const RenderObjClass_CLASSID_VIEWPOINTGROUP = 18
-export const RenderObjClass_CLASSID_WORLDPOINTGROUP = 19
-export const RenderObjClass_CLASSID_TEXT2D = 20
-export const RenderObjClass_CLASSID_TEXT3D = 21
 export const RenderObjClass_CLASSID_NULL = 22
 export const RenderObjClass_CLASSID_COLLECTION = 23
-export const RenderObjClass_CLASSID_FLARE = 24
 export const RenderObjClass_CLASSID_HLOD = 25
 export const RenderObjClass_CLASSID_AABOX = 26
 export const RenderObjClass_CLASSID_OBBOX = 27
 export const RenderObjClass_CLASSID_SEGLINE = 28
-export const RenderObjClass_CLASSID_SPHERE = 29
-export const RenderObjClass_CLASSID_RING = 30
-export const RenderObjClass_CLASSID_BOUNDFOG = 31
-export const RenderObjClass_CLASSID_DAZZLE = 32
-export const RenderObjClass_CLASSID_SOUND = 33
-export const RenderObjClass_CLASSID_SEGLINETRAIL = 34
-export const RenderObjClass_CLASSID_LAND = 35
-export const RenderObjClass_CLASSID_SHDMESH = 36
-export const RenderObjClass_CLASSID_LAST = 65535
 export const RenderObjClass_AnimMode = {
   ANIM_MODE_MANUAL: 0, ANIM_MODE_LOOP: 1, ANIM_MODE_ONCE: 2, ANIM_MODE_LOOP_PINGPONG: 3, ANIM_MODE_LOOP_BACKWARDS: 4, ANIM_MODE_ONCE_BACKWARDS: 5,
 } as const
@@ -2525,13 +2403,10 @@ export const RenderObjClass_IS_NOT_ANIMATION_HIDDEN = 1024
 export const RenderObjClass_IS_FORCE_VISIBLE = 2048
 export const RenderObjClass_BOUNDING_VOLUMES_VALID = 8192
 export const RenderObjClass_IS_TRANSLUCENT = 16384
-export const RenderObjClass_IGNORE_LOD_COST = 32768
 export const RenderObjClass_SUBOBJS_MATCH_LOD = 65536
 export const RenderObjClass_SUBOBJ_TRANSFORMS_DIRTY = 131072
 export const RenderObjClass_IS_ALPHA = 262144
 export const RenderObjClass_IS_ADDITIVE = 1048576
-export const RenderObjClass_IS_SELF_SHADOWED = 524288
-export const RenderObjClass_IS_CHEATER = 1048576
 export const RenderObjClass_IS_REALLY_VISIBLE = 1792
 export const RenderObjClass_IS_NOT_HIDDEN_AT_ALL = 1536
 export const RenderObjClass_DEFAULT_BITS = 1537
@@ -2540,12 +2415,5 @@ export const RenderObjClass_DEFAULT_BITS = 1537
 export const CollisionMath_OverlapType = { POS: 1, NEG: 2, ON: 4, BOTH: 8, OUTSIDE: 1, INSIDE: 2, OVERLAPPED: 8, FRONT: 1, BACK: 2 } as const
 export type CollisionMath_OverlapType = (typeof CollisionMath_OverlapType)[keyof typeof CollisionMath_OverlapType]
 
-// Libraries/Source/WWVegas/WWMath/plane.h
-export const PlaneClass_FRONT = 0
-export const PlaneClass_BACK = 1
-export const PlaneClass_ON = 2
-
 // Libraries/Source/WWVegas/WWMath/tri.h
-export const TRI_RAYCAST_FLAG_NONE = 0
 export const TRI_RAYCAST_FLAG_HIT_EDGE = 1
-export const TRI_RAYCAST_FLAG_START_IN_TRI = 2

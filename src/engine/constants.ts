@@ -31,7 +31,6 @@ export const TERRAIN_TGA_DIR_PATH = 'Art/Terrain/'
 export const MAP_PREVIEW_DIR_PATH = '%sMapPreviews/'
 export const USER_W3D_DIR_PATH = '%sW3D/'
 export const USER_TGA_DIR_PATH = '%sTextures/'
-export const LOAD_TEST_ASSETS = 1
 export const TEST_STRING = '***TESTING'
 export const TEST_W3D_DIR_PATH = '../TestArt/'
 export const TEST_TGA_DIR_PATH = '../TestArt/'
