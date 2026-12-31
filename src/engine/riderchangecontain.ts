@@ -21,7 +21,8 @@
 import {
   CommandSourceType, DamageType, DeathType, type ExitDoorType, type FieldParse, G, GameMessage_Type, INI, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, MAX_RIDERS,
   ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusMaskType, ObjectStatusTypes, type Ref,
-  StaticNameKey, TheLocomotorSetNames, type Thing, TransportContain, TransportContainModuleData, type UpdateSleepTime, WeaponSetFlags, WeaponSetType, type Xfer, ref, refTo,
+  StaticNameKey, TheLocomotorSetNames, type Thing, type ThingTemplate, TransportContain, TransportContainModuleData, type UpdateSleepTime, WeaponSetFlags, WeaponSetType, type Xfer, ref, refTo,
+  findRiderInstead, isRiderForbidden,
 } from './all.ts'
 
 const nk = new StaticNameKey('RiderChangeContain')
@@ -114,7 +115,7 @@ export class RiderChangeContain extends TransportContain {
    */
   override isValidContainerFor(rider: Object | null, checkCapacity: boolean): boolean {
     //Don't check capacity because our rider will kick the other rider out!
-    if (super.isValidContainerFor(rider, false)) {
+    if (super.isValidContainerFor(rider, false) && !isRiderForbidden(rider!.getTemplate())) {
       //Scuttled... too late!
       if (this.m_scuttledOnFrame !== 0) return false
 
@@ -128,6 +129,11 @@ export class RiderChangeContain extends TransportContain {
       }
     }
     return false
+  }
+
+  override findPayloadTemplate(): ThingTemplate | null {
+    const payload = super.findPayloadTemplate()
+    return isRiderForbidden(payload) ? findRiderInstead(this.getRiderChangeContainModuleData()!.m_riders.map(({ m_templateName }) => m_templateName)) : payload
   }
 
   override onContaining(rider: Object | null, wasSelected: boolean): void {

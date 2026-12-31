@@ -7,16 +7,16 @@
  *   node judge/world.ts <folder of Zero Hour> <world> <map> [--seed 1] [--strangers 6]        with --generals and its folder the first game
  *   node judge/orders.ts <world> <out.rep> <map> --seed 1        and both play out.rep in <world>
  *
- * --strangers is how many buttons a factory gets at most, 0 for none.
+ * --strangers is how many buttons a factory gets at most, 0 for none. With --ruled they offer only what the rules of src/engine/prorules.ts speak of.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type CommandButton, type CommandSet, File_access, G, GUICommandType, KindOfType, MAX_COMMANDS_PER_SET, type ModuleData, type SpecialPowerModuleData, type ThingTemplate, type UpgradeModuleData } from '../src/engine/all.ts'
+import { type CommandButton, type CommandSet, File_access, G, GUICommandType, KindOfType, MAX_COMMANDS_PER_SET, type ModuleData, type SpecialPowerModuleData, type ThingTemplate, type UpgradeModuleData, UPGRADES_OF_RULES, UpgradeType, kindsOf } from '../src/engine/all.ts'
 import { rulesOf } from './battles-rules.ts'
 import { Dice } from './dice.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, strangers: { type: 'string', default: '6' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, strangers: { type: 'string', default: '6' }, ruled: { type: 'boolean', default: false } } })
 const [game, world, map] = positionals
 if (!game || !world || !map) throw new Error('usage: node judge/world.ts <folder of Zero Hour> <world> <map> [--seed 1] [--strangers 6]')
 rulesOf(game, values.generals)
@@ -56,7 +56,9 @@ for (const t of templates) {
 const kinds = [...byPart.keys()].sort()
 // A carrier under construction crashes the original, so a building with a flight deck comes out of a factory.
 const isBuilt = (t: ThingTemplate): boolean => t.isKindOf(KindOfType.KINDOF_STRUCTURE) && !partsOf(t).some(p => p.name === 'FlightDeckBehavior')
+const ruled = templates.filter(t => kindsOf(t) !== 0 && t.getName() !== 'DefaultThingTemplate')
 function stranger(built: boolean): ThingTemplate {
+  if (values.ruled) return dice.one(ruled.filter(t => isBuilt(t) === built))!
   for (;;) {
     const t = dice.one(byPart.get(dice.one(kinds))!)
     if (isBuilt(t) === built) return t
@@ -108,7 +110,11 @@ if (strangers) {
     const lines: string[] = []
     all.forEach((taken, i) => {
       if (taken || lines.length >= strangers) return
-      if (!builds && lines.length === strangers - 1) return void lines.push(`${i + 1} = ${button('PLAYER_UPGRADE', `Upgrade = ${dice.one(upgrades)}`)}`)
+      if (!builds && lines.length === strangers - 1) {
+        const upgrade = values.ruled ? dice.one([...UPGRADES_OF_RULES.keys()].filter(name => upgrades.includes(name))) : dice.one(upgrades)
+        if (upgrade) lines.push(`${i + 1} = ${button(G.TheUpgradeCenter!.findUpgrade(upgrade)!.getUpgradeType() === UpgradeType.UPGRADE_TYPE_OBJECT && values.ruled ? 'OBJECT_UPGRADE' : 'PLAYER_UPGRADE', `Upgrade = ${upgrade}`)}`)
+        return
+      }
       const t = stranger(builds)
       offer(t)
       lines.push(`${i + 1} = ${button(builds ? 'DOZER_CONSTRUCT' : 'UNIT_BUILD', `Object = ${t.getName()}`)}`)

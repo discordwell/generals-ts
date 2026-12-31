@@ -26,6 +26,7 @@ import {
   PartitionFilterRejectByObjectStatus, PATHFIND_CELL_SIZE_F, Player, REAL_TO_INT, REAL_TO_INT_CEIL, RebuildHoleBehavior, type Ref, ref, refTo, Region2D, Region3D, Relationship,
   RTS, Snapshot, SpecialPowerTemplate, SpecialPowerType, sqr, StaticNameKey, SupplyWarehouseDockUpdate, Team, TEAM_ID_INVALID, TeamPrototype, TheKey_objectInitialHealth,
   TheKey_objectName, TheKey_objectScriptAttachment, TheKey_objectUnsellable, ThingTemplate, TSkillSet, UpgradeType, Waypoint, Xfer, XferMode, XferType,
+  Pro, isOutOfReach,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1326,11 +1327,14 @@ export class AIPlayer extends Snapshot {
     /* Make sure we have at least one idle factory, and factories for all unit types. */
     let anyIdle = false
     let cost = 0
+    let isAnyLeft = !Pro.on // of what the rules of prorules.ts let him have
     notEnoughMoney.value = false
     for (let i = 0; i < proto.getTemplateInfo()!.m_numUnitsInfo; i++) {
       const unitInfo = proto.getTemplateInfo()!.m_unitsInfo
       const thing = G.TheThingFactory!.findTemplate(unitInfo[i]!.unitThingName)
+      if (isOutOfReach(this.m_player, thing)) continue
       if (thing) {
+        isAnyLeft = true
         const thingCost = thing.calcCostToBuild(this.m_player)
         if (null === this.findFactory(thing, true)) {
           // Couldn't find a factory.
@@ -1343,6 +1347,7 @@ export class AIPlayer extends Snapshot {
         cost = REAL_TO_INT(fround(fround(cost) + fround(fround(thingCost) * fround(fround(unitInfo[i]!.maxUnits + unitInfo[i]!.minUnits) / 2))))
       }
     }
+    if (!isAnyLeft) return false
     cost = REAL_TO_INT(fround(fround(cost) * G.TheAI!.getAiData()!.m_teamResourcesToBuild))
     if (this.m_player.getMoney()!.countMoney() < cost >>> 0) {
       notEnoughMoney.value = true
@@ -2166,6 +2171,7 @@ export class AIPlayer extends Snapshot {
             break
           }
         }
+        if (order.isWaitingToBuild() && isOutOfReach(this.m_player, order.m_thing)) order.m_numRequired = order.m_numCompleted
         if (order.isWaitingToBuild()) {
           // start the creation of a new unit
           this.startTraining(order, team.m_priorityBuild, team.m_team!.getName())

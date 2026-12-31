@@ -23,6 +23,7 @@ import {
   GadgetButtonDrawInverseClock, GadgetButtonDrawOverlayImage, GadgetButtonGetData, GadgetButtonSetEnabledImage, GadgetButtonSetText, GadgetCheckLikeButtonSetVisualCheck, type GameWindow, GUICommandType,
   KindOfType, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, type Object, ObjectID, ObjectScriptStatusBit, PlayerType, ProductionID, ProductionType, REAL_TO_INT, ScienceType, SpecialPowerType,
   StaticNameKey, UpgradeType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_NOT_READY, WIN_STATUS_USE_OVERLAY_STATES, WeaponSetType, WeaponStatus, buildQueueIDs, mixin, setCommandAvailability, RTS,
+  isCommandForbidden,
 } from './all.ts'
 
 const fround = Math.fround
@@ -466,6 +467,7 @@ export class ControlBar_Command {
     if (obj === null) return COMMAND_HIDDEN // probably better than crashing....
 
     const player = obj.getControllingPlayer()!
+    if (isCommandForbidden(player, obj, command)) return COMMAND_HIDDEN
 
     // if the object status is disabled or unpowered, you cannot do anything to it.
     if (obj.testScriptStatusBit(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_DISABLED) || obj.testScriptStatusBit(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNPOWERED)) return COMMAND_HIDDEN

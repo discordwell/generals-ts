@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Science.cpp and Science.h.
 
-import { G, INI, INILoadType, NAMEKEY, Overridable, type FieldParse, type Player, type Ref, ScienceType, SubsystemInterface, theTypeTable } from './all.ts'
+import { G, INI, INILoadType, NAMEKEY, Overridable, type FieldParse, type Player, type Ref, ScienceType, SubsystemInterface, theTypeTable, isScienceTooEarly } from './all.ts'
 
 export class ScienceInfo extends Overridable {
   m_science: ScienceType = ScienceType.SCIENCE_INVALID
@@ -174,6 +174,7 @@ export class ScienceStore extends SubsystemInterface {
   }
 
   playerHasPrereqsForScience(player: Player | null, st: ScienceType): boolean {
+    if (isScienceTooEarly(player, st)) return false
     const si = this.findScienceInfo(st)
     if (si) {
       for (const it2 of si.m_prereqSciences) if (!player!.hasScience(it2)) return false

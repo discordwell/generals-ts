@@ -21,6 +21,7 @@
 import {
   CrateCollide, CrateCollideModuleData, type FieldParse, FindPositionOptions, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, StaticNameKey, type Thing,
   type Xfer, ref,
+  isOutOfReach,
 } from './all.ts'
 
 const nk = new StaticNameKey('UnitCrateCollide')
@@ -56,7 +57,7 @@ export class UnitCrateCollide extends CrateCollide {
     const unitCount = this.getUnitCrateCollideModuleData().m_unitCount
     const unitType = G.TheThingFactory!.findTemplate(this.getUnitCrateCollideModuleData().m_unitType)
 
-    if (unitType === null) return false
+    if (unitType === null || isOutOfReach(other.getControllingPlayer(), unitType)) return false
 
     for (let unitIndex = 0; unitIndex < unitCount; unitIndex++) {
       const creationTeam = other.getControllingPlayer()!.getDefaultTeam()

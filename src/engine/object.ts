@@ -41,7 +41,7 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface } from './all.ts'
+  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden } from './all.ts'
 
 const fround = Math.fround
 
@@ -1672,7 +1672,7 @@ export class Object extends Thing implements Snapshot {
   findAnyShortcutSpecialPowerModuleInterface(): SpecialPowerModuleInterface | null {
     for (const sp of this.m_interfaces.m_specialPower) {
       const spTemplate = sp.getSpecialPowerTemplate()
-      if (spTemplate && spTemplate.isShortcutPower()) return sp
+      if (spTemplate && spTemplate.isShortcutPower() && !isPowerForbidden(this, spTemplate)) return sp
     }
     return null
   }
@@ -2407,6 +2407,7 @@ export class Object extends Thing implements Snapshot {
   }
   setCommandSetStringOverride(newCommandSetString: string): void { this.m_commandSetStringOverride = newCommandSetString }
   canProduceUpgrade(upgrade: UpgradeTemplate | null): boolean {
+    if (isUpgradeForbidden(upgrade)) return false
     // We need to have the button to make the upgrade.  CommandSets are a weird Logic/Client hybrid.
     // Only the reference asks whether the two are there.
     const set = G.TheControlBar ? G.TheControlBar.findCommandSet(this.getCommandSetString()) : null

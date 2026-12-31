@@ -24,6 +24,7 @@ import {
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusMaskType, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PATHFIND_CELL_SIZE,
   PATHFIND_CELL_SIZE_F, PathfindCell_CellType, PathfindLayerEnum, PI, Player, PLAYERMASK_ALL, PlayerType, REAL_TO_INT, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, ref, refTo, Region3D, Relationship,
   SubsystemInterface, ThingTemplate, Vector3, WWMath, Xfer, XferMode, RTS,
+  isForbidden,
 } from './all.ts'
 
 const fround = Math.fround
@@ -239,6 +240,7 @@ export class BuildAssistant extends SubsystemInterface {
     // Need to validate that we can make this in case someone fakes their CommandSet
     // A NULL constructor Object means a script built building so let it slide.
     if (constructorObject !== null && !this.isPossibleToMakeUnit(constructorObject, what)) return null
+    if (isForbidden(owningPlayer, what)) return null
 
     // clear out any objects from the building area that are "auto-clearable" when building
     this.clearRemovableForConstruction(what, pos, angle)

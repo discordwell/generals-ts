@@ -30,6 +30,7 @@ import {
   type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable, type ThingTemplate, TimeOfDay,
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS, sizeOfPart,
+  isPowerForbidden,
 } from './all.ts'
 
 const fround = Math.fround
@@ -2033,7 +2034,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
                 // It is important that let the SpecialPowerUpdate is add its timer in its contructor,,
                 // since the science for it could be added before construction is finished,
                 // And thus the timer set to READY before the timer is first drawn, here
-                if (owningObject.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) continue
+                if (owningObject.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || isPowerForbidden(owningObject, info.getSpecialPowerTemplate())) continue
 
                 const module = owningObject.getSpecialPowerModule(info.getSpecialPowerTemplate())
                 if (module) {

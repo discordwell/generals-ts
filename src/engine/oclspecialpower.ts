@@ -92,7 +92,7 @@ export class OCLSpecialPower extends SpecialPowerModule {
 
   /** Execute the power */
   override doSpecialPowerAtLocation(loc: Coord3D | null, angle: number, commandOptions: number): void {
-    if (this.getObject()!.isDisabled()) return
+    if (this.isLocked()) return
 
     // sanity
     if (loc === null) return
@@ -158,7 +158,7 @@ export class OCLSpecialPower extends SpecialPowerModule {
   }
 
   override doSpecialPowerAtObject(obj: Object | null, commandOptions: number): void {
-    if (this.getObject()!.isDisabled()) return
+    if (this.isLocked()) return
 
     // convert to a location
     if (!obj) return
@@ -166,7 +166,7 @@ export class OCLSpecialPower extends SpecialPowerModule {
   }
 
   override doSpecialPower(commandOptions: number): void {
-    if (this.getObject()!.isDisabled()) return
+    if (this.isLocked()) return
 
     const creationCoord = new Coord3D()
     creationCoord.set(this.getObject()!.getPosition()!)

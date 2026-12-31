@@ -22,6 +22,7 @@ import {
   AudioEventRTS, BehaviorModule, BehaviorModuleData, type Coord3D, type DeletionUpdate, EvaMessage, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, ModuleInterfaceType,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes, Relationship, type ScienceType, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, type Thing, type ThingTemplate,
   type Waypoint, type Xfer, ref, refTo, RTS,
+  isPowerForbidden,
 } from './all.ts'
 
 const fround = Math.fround
@@ -208,8 +209,13 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
     return modData.m_specialPowerTemplate === specialPowerTemplate
   }
 
+  /** Not in the C++: by the rules of prorules.ts its owner may not use it. */
+  isForbidden(): boolean { return isPowerForbidden(this.getObject(), this.getSpecialPowerTemplate()) }
+  isLocked(): boolean { return this.getObject()!.isDisabled() || this.isForbidden() }
+
   /** Is this special power ready to use */
   isReady(): boolean {
+    if (this.isForbidden()) return false
     const obj = this.getObject()
     const modData = this.getSpecialPowerModuleData()
 
@@ -225,6 +231,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
 
   /** Get the percentage ready a special power is to use: 1 is ready now, 0.5 is 50% ready */
   getPercentReady(): number {
+    if (this.isForbidden()) return 0
     if (!RTS.GENERALS && this.m_pausedCount > 0 && this.m_pausedPercent === 1) return PERCENT_WHILE_PAUSED // Don't consider it ready if paused.
 
     // easy case ... is ready
@@ -399,7 +406,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
   // then all we do is initiate the special power, and trust that the update module will do the rest.
 
   doSpecialPower(commandOptions: number): void {
-    if (this.m_pausedCount > 0 || this.getObject()!.isDisabled()) return
+    if (this.m_pausedCount > 0 || this.isLocked()) return
 
     // This tells the update module that we want to do our special power. The update modules
     // will then start processing each frame.
@@ -415,7 +422,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
   }
 
   doSpecialPowerAtObject(obj: Object | null, commandOptions: number): void {
-    if (this.m_pausedCount > 0 || this.getObject()!.isDisabled()) return
+    if (this.m_pausedCount > 0 || this.isLocked()) return
 
     this.initiateIntentToDoSpecialPower(obj, null, null, commandOptions)
 
@@ -426,7 +433,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
   }
 
   doSpecialPowerAtLocation(loc: Coord3D | null, angle: number, commandOptions: number): void {
-    if (this.m_pausedCount > 0 || this.getObject()!.isDisabled()) return
+    if (this.m_pausedCount > 0 || this.isLocked()) return
 
     this.initiateIntentToDoSpecialPower(null, loc, null, commandOptions)
 
@@ -438,7 +445,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
   }
 
   doSpecialPowerUsingWaypoints(way: Waypoint | null, commandOptions: number): void {
-    if (this.m_pausedCount > 0 || this.getObject()!.isDisabled()) return
+    if (this.m_pausedCount > 0 || this.isLocked()) return
 
     this.initiateIntentToDoSpecialPower(null, null, way, commandOptions)
 
@@ -470,6 +477,7 @@ export class SpecialPowerModule extends BehaviorModule implements SpecialPowerMo
 
   /** The header has a second one without const, which gives m_availableOnFrame. Nobody calls it. */
   getReadyFrame(): number {
+    if (this.isForbidden()) return 0xffffffff
     if (this.getSpecialPowerTemplate()!.isSharedNSync()) {
       const obj = this.getObject()
       if (obj) {

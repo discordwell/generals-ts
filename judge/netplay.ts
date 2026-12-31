@@ -4,7 +4,7 @@
  *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--change 1:computer:900,1:back:1800] [--every 30] [--detail 77-79] [--large] [--pro NAME,NAME2] [--generals] [--over 150/5/20] [--out folder] [--at-once 4]
  *
  * <map> is a name, or the number of the map among all for so many. --large plays by the rules for large battles, --pro with rules of src/engine/prorules.ts, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
- * spoilt on the way, and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --change says what the relay writes of the player of a slot in a frame: CHANGES in src/net/line.ts. The others get the finished stream, each as another player with another machine: SEATS.
+ * spoilt on the way, --cheat how many orders each player gives in a frame for what the rules of --pro forbid (judge/cheater.ts; best with judge/world.ts --ruled), and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --change says what the relay writes of the player of a slot in a frame: CHANGES in src/net/line.ts. The others get the finished stream, each as another player with another machine: SEATS.
  */
 import { execFile } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -12,12 +12,13 @@ import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
   AudioAffect, BuildAssistant_LocalLegalToBuildOptions, Clock, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CRC_RECALC, G, GameLogicRandomValue, GameMessage_Type, HeadlessGameEngine,
-  KEYNAME, mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
+  KEYNAME, mountFolder, NAMEKEY, type Object as GameObject, orderToBytes, ParseAsciiStringToGameInfo, type Player, playGenerals, RandomValue, RecorderModeType, setStringInRegistry, SkirmishGameInfo, startNetworkGame,
   StaticGameLODLevel, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import { Relay } from '../src/net/relay.ts'
+import { cheat, giveGifts, Warden } from './cheater.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import type { XferJudge } from './dump.ts'
@@ -47,7 +48,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
-    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, change: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, generals: { type: 'boolean', default: false },
+    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, cheat: { type: 'string', default: '0' }, warden: { type: 'string' }, change: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, generals: { type: 'boolean', default: false },
     out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' },
   },
 })
@@ -381,6 +382,25 @@ function playRecording(name: string, dump: XferJudge): void {
   if (recorder.m_crcInfo!.sawCRCMismatch()) console.log(`${name}: a checksum in the recording DIFFERS`)
 }
 
+let warden: Warden | null = null
+/** In each engine: the map gives its gifts, and the warden looks. */
+function watch(): void {
+  const logic = G.TheGameLogic!, scripts = G.TheScriptEngine!, update = logic.update.bind(logic), run = scripts.update.bind(scripts)
+  const isOn = (): boolean => logic.isInGame() && logic.getFrame() > 1
+  const players = (): Player[] => slots.map((_, slot) => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!)
+  // Where a map gives something, inside the frame: what is drawn behind it a network game puts back and a recording does not.
+  scripts.update = () => {
+    run()
+    if (isOn()) giveGifts(players())
+  }
+  logic.update = () => {
+    update()
+    if (!isOn()) return
+    warden ??= new Warden(values.warden ?? values.pro, players())
+    warden.frame()
+  }
+}
+
 /** A child of this program: one engine. The first one makes the stream. */
 function sit(seat: Seat): void {
   // An order that breaks off is a fault, though the game goes on.
@@ -394,6 +414,7 @@ function sit(seat: Seat): void {
     G.TheAudio!.setOn(false, AudioAffect.AudioAffect_All)
   }
   if (seat.isSecond) playAnother()
+  if (Number(values.cheat)) watch()
   if (seat.recording) {
     const dump = new XferNetwork(textFile(join(values.out, `${seat.name}.txt`)), values.detail, Number(values.every))
     try {
@@ -401,7 +422,7 @@ function sit(seat: Seat): void {
     } finally {
       dump.finish()
     }
-    return console.log(`${seat.name} of ${seat.recording}: frame ${G.TheGameLogic!.getFrame()}`)
+    return console.log(`${seat.name} of ${seat.recording}: frame ${G.TheGameLogic!.getFrame()}${warden ? `, ${warden}` : ''}`)
   }
   const isMaker = seat.name === 'maker'
   const stream: Stream = isMaker ? { settings: settings(), frames: [] } : JSON.parse(readFileSync(file, 'utf8')) as Stream
@@ -415,7 +436,8 @@ function sit(seat: Seat): void {
   })
   const isGone = (slot: number): boolean => changes.some(({ slot: other, change, frame }) => other === slot && (change === 'left' || change === 'lost' || change === 'allies') && G.TheGameLogic!.getFrame() > frame)
   let people: Person[] = []
-  let said = 0
+  let said = 0, tried = 0
+  const cheater = new Dice(seed + 55)
   const talk = peopleSay(slots, new Dice(seed + 77), (slot, bytes) => {
     said++
     line.say({ slot, bytes })
@@ -432,6 +454,15 @@ function sit(seat: Seat): void {
       const bytes = orderToBytes(order)
       if (bytes) line.say({ slot, bytes })
     }
+    for (const [slot, [kind]] of slots.entries()) {
+      if (!kind!.startsWith('H') || isGone(slot) || !cheater.chance(Number(values.cheat))) continue
+      for (const order of cheat(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!, cheater, world)) {
+        const bytes = orderToBytes(order)
+        if (!bytes) continue
+        tried++
+        line.say({ slot, bytes })
+      }
+    }
   }
   try {
     if (line instanceof OwnLine) play(stream.settings, line, dump, isMaker ? speak : () => {}, seat.client ? new Hands(seat.client) : null)
@@ -444,6 +475,7 @@ function sit(seat: Seat): void {
   }
   const sums = [...line.sums].map(([, sum]) => sum.toString(16))
   console.log(`${seat.name}: frame ${G.TheGameLogic!.getFrame()}, ${isMaker ? `${said} orders, ` : ''}${sums.length} checksums, the last ${sums.at(-1)}`)
+  if (warden) console.log(`  ${tried ? `${tried} orders of a cheater, ` : ''}${warden}`)
   if (relayed) console.log(`  ${relayed}`)
   for (const person of people) console.log(`  ${String(person).slice(0, 300)}`)
 }

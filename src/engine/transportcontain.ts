@@ -296,11 +296,14 @@ export class TransportContain extends OpenContain {
     }
   }
 
+  /** Not a function of the C++, so that the class below can take another one. */
+  findPayloadTemplate(): ThingTemplate | null { return G.TheThingFactory!.findTemplate(this.getTransportContainModuleData()!.m_initialPayload.name) }
+
   createPayload(): void {
     const self = this.getTransportContainModuleData()!
 
     const count = self.m_initialPayload.count
-    const payloadTemplate = G.TheThingFactory!.findTemplate(self.m_initialPayload.name)
+    const payloadTemplate = this.findPayloadTemplate()
     const object = this.getObject()!
     const contain = object.getContain()
 

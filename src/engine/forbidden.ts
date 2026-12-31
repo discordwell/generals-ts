@@ -1,0 +1,169 @@
+// Ours and not translated: what the rules of prorules.ts forbid. The translated functions ask here at the place where the original decides, so an order that is forbidden does nothing, whoever gives it and however.
+// What a rule speaks of is recognised by its modules, kinds and powers, and only where they do not tell it by its name.
+
+import {
+  type CommandButton, G, GUICommandType, KindOfType, LocomotorSetType, type Object, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, type ScienceType,
+  SpecialPowerModuleData, SpecialPowerType, type SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate,
+} from './all.ts'
+
+const T = SpecialPowerType
+
+/** Things that a rule speaks of, as bits: one thing can be several of them. */
+const CANNON = 1, SILO = 2, OTHER_SUPERWEAPON = 4, AURORA = 8, TERRORIST = 0x10, CAPTURER = 0x20, COMBAT_CHINOOK = 0x40, HUMVEE = 0x80, BATTLE_BUS = 0x100, NUKE_CANNON = 0x200, HACKER = 0x400, BLACK_MARKET = 0x800,
+  DROP_ZONE = 0x1000, AIRCRAFT = 0x2000
+
+/** Those of which a rule says how many a player may have. */
+export const COUNTED: readonly [number, ProRule][] = [
+  [COMBAT_CHINOOK, 'combatChinooks'], [HUMVEE, 'humvees'], [BATTLE_BUS, 'battleBuses'], [NUKE_CANNON, 'nukeCannons'], [HACKER, 'hackers'], [BLACK_MARKET, 'blackMarkets'], [DROP_ZONE, 'dropZones'],
+]
+
+export const UPGRADES_OF_RULES = new Map<string, ProRule>([
+  ['Demo_Upgrade_SuicideBomb', 'noDemolitions'], ['Upgrade_ChinaTacticalNukeMig', 'noNukeMigs'], ['Upgrade_ChinaNeutronShells', 'noNeutron'], ['Upgrade_ChinaEMPMines', 'noNeutron'],
+  ['AirF_Upgrade_StealthComanche', 'noStealthComanches'],
+])
+
+function kindOfPower(power: SpecialPowerTemplate): number {
+  switch (power.getSpecialPowerType()) {
+    case T.SPECIAL_PARTICLE_UPLINK_CANNON:
+    case T.SUPW_SPECIAL_PARTICLE_UPLINK_CANNON:
+    case T.LAZR_SPECIAL_PARTICLE_UPLINK_CANNON:
+      return CANNON
+    case T.SPECIAL_NEUTRON_MISSILE:
+    case T.NUKE_SPECIAL_NEUTRON_MISSILE:
+    case T.SUPW_SPECIAL_NEUTRON_MISSILE:
+      return SILO
+    case T.SPECIAL_SCUD_STORM:
+    case T.SUPR_SPECIAL_CRUISE_MISSILE:
+      return OTHER_SUPERWEAPON
+    case T.SPECIAL_INFANTRY_CAPTURE_BUILDING:
+      return CAPTURER
+    default:
+      return 0
+  }
+}
+
+const known = new WeakMap<ThingTemplate, number>()
+/** 0 for a thing that no rule speaks of */
+export function kindsOf(thing: ThingTemplate): number {
+  const template = thing.getFinalOverride() as ThingTemplate
+  let kinds = known.get(template)
+  if (kinds !== undefined) return kinds
+
+  kinds = 0
+  const modules = template.getBehaviorModuleInfo(), names = new Set<string>()
+  let passengersFire = false
+  for (let i = 0; i < modules.getCount(); i++) {
+    const data = modules.getNthData(i)
+    names.add(modules.getNthName(i))
+    if (data instanceof SpecialPowerModuleData && data.m_specialPowerTemplate) kinds |= kindOfPower(data.m_specialPowerTemplate)
+    if (data instanceof JetAIUpdateModuleData && data.m_attackingLoco === LocomotorSetType.LOCOMOTORSET_SUPERSONIC) kinds |= AURORA
+    if (data instanceof OpenContainModuleData && data.m_passengersAllowedToFire) passengersFire = true
+  }
+  const isCombatChinook = names.has('ChinookAIUpdate') && passengersFire && template.isKindOf(KindOfType.KINDOF_HARVESTER)
+  if (isCombatChinook) kinds |= COMBAT_CHINOOK
+  if (names.has('ConvertToCarBombCrateCollide')) kinds |= TERRORIST
+  if (names.has('HackInternetAIUpdate')) kinds |= HACKER
+  if (names.has('UndeadBody') && passengersFire) kinds |= BATTLE_BUS
+  if (names.has('DeployStyleAIUpdate') && !template.isKindOf(KindOfType.KINDOF_DRONE)) kinds |= NUKE_CANNON
+  if (template.isKindOf(KindOfType.KINDOF_FS_TECHNOLOGY)) kinds |= (names.has('AutoDepositUpdate') ? BLACK_MARKET : 0) | (names.has('OCLUpdate') ? DROP_ZONE : 0)
+  if (template.getName().endsWith('AmericaVehicleHumvee')) kinds |= HUMVEE
+  // Those that only gather supplies are no aircraft here: without them there would be no money.
+  if (template.isKindOf(KindOfType.KINDOF_AIRCRAFT) && (isCombatChinook || !template.isKindOf(KindOfType.KINDOF_HARVESTER))) kinds |= AIRCRAFT
+  known.set(template, kinds)
+  return kinds
+}
+
+const mayHaveCannon = (player: Player): boolean => Pro.oneCannon !== 0 && player.getSide() === 'AmericaSuperWeaponGeneral'
+const mayHaveSilo = (player: Player): boolean => (Pro.silos === 2 ? player.getBaseSide() === 'China' : Pro.silos === 1 && (player.getSide() === 'China' || player.getSide() === 'ChinaTankGeneral'))
+
+/** What a player may never build */
+export function isForbidden(player: Player | null, thing: ThingTemplate | null): boolean {
+  if (!Pro.on || !player || !thing) return false
+  const kinds = kindsOf(thing)
+  if (Pro.noSuperweapons && ((kinds & OTHER_SUPERWEAPON) !== 0 || ((kinds & CANNON) !== 0 && !mayHaveCannon(player)) || ((kinds & SILO) !== 0 && !mayHaveSilo(player)))) return true
+  return (Pro.noAuroras !== 0 && (kinds & AURORA) !== 0) || (Pro.noAircraft !== 0 && (kinds & AIRCRAFT) !== 0)
+}
+
+const counted = { kind: 0, count: 0 }
+function countKind(object: Object): void {
+  if (object.isEffectivelyDead()) return
+  if ((kindsOf(object.getTemplate()!) & counted.kind) !== 0) ++counted.count
+  const factory = object.getProductionUpdateInterface()
+  if (!factory) return
+  for (let entry = factory.firstProduction(); entry; entry = factory.nextProduction(entry)) {
+    const thing = entry.getProductionType() === ProductionType.PRODUCTION_UNIT ? entry.getProductionObject() : null
+    if (thing && (kindsOf(thing) & counted.kind) !== 0) ++counted.count
+  }
+}
+/** What the player has of a kind, also under construction and ordered in a factory */
+function countOf(player: Player, kind: number): number {
+  counted.kind = kind
+  counted.count = 0
+  player.iterateObjects(countKind, undefined)
+  return counted.count
+}
+
+/** Whether a player has as many of such a thing as he may have */
+export function hasEnough(player: Player | null, thing: ThingTemplate | null): boolean {
+  if (!Pro.on || !player || !thing) return false
+  const kinds = kindsOf(thing)
+  if (Pro.noSuperweapons && (kinds & (CANNON | SILO)) !== 0 && countOf(player, kinds & (CANNON | SILO)) >= 1) return true
+  return COUNTED.some(([kind, rule]) => (kinds & kind) !== 0 && Pro[rule] !== 0 && countOf(player, kind) >= Pro[rule])
+}
+
+/** For computer players, who leave out what they cannot get */
+export const isOutOfReach = (player: Player | null, thing: ThingTemplate | null): boolean => isForbidden(player, thing) || hasEnough(player, thing)
+
+export function isUpgradeForbidden(upgrade: UpgradeTemplate | null): boolean {
+  if (!Pro.on || !upgrade) return false
+  const rule = UPGRADES_OF_RULES.get(upgrade.getUpgradeName())
+  return rule !== undefined && Pro[rule] !== 0
+}
+
+const older = { than: 0, isThere: false }
+function lookForOlderCannon(object: Object): void {
+  if (object.getID() < older.than && (kindsOf(object.getTemplate()!) & CANNON) !== 0 && !object.isEffectivelyDead()) older.isThere = true
+}
+
+/** A superweapon that its owner may not fire, wherever he has it from. Of several cannons that one may have been captured only the oldest fires. */
+export function isPowerForbidden(object: Object | null, power: SpecialPowerTemplate | null): boolean {
+  if (!Pro.noSuperweapons || !object || !power) return false
+  const kind = kindOfPower(power)
+  if ((kind & (CANNON | SILO | OTHER_SUPERWEAPON)) === 0) return false
+  const player = object.getControllingPlayer()
+  if (kind !== CANNON || !player || !mayHaveCannon(player)) return true
+  older.than = object.getID()
+  older.isThere = false
+  player.iterateObjects(lookForOlderCannon, undefined)
+  return older.isThere
+}
+
+/** A science that the player's rank does not allow yet */
+export function isScienceTooEarly(player: Player | null, science: ScienceType): boolean {
+  return Pro.carpetBombing !== 0 && player !== null && player.getRankLevel() < Pro.carpetBombing &&
+    G.TheSpecialPowerStore!.m_specialPowerTemplates.some(power => power.getSpecialPowerType() === T.AIRF_SPECIAL_CARPET_BOMB && power.getRequiredScience() === science)
+}
+
+export const isRiderForbidden = (rider: ThingTemplate | null): boolean => Pro.noDemoBikes !== 0 && rider !== null && (kindsOf(rider) & TERRORIST) !== 0
+
+/** Who comes with a cycle instead: the one who can capture buildings */
+export function findRiderInstead(names: readonly string[]): ThingTemplate | null {
+  return names.map(name => G.TheThingFactory!.findTemplate(name)).find(rider => rider && (kindsOf(rider) & CAPTURER) !== 0) ?? null
+}
+
+export function isCommandForbidden(player: Player, object: Object, command: CommandButton): boolean {
+  if (!Pro.on) return false
+  switch (command.getCommandType()) {
+    case GUICommandType.GUI_COMMAND_DOZER_CONSTRUCT:
+    case GUICommandType.GUI_COMMAND_UNIT_BUILD:
+      return isForbidden(player, command.getThingTemplate())
+    case GUICommandType.GUI_COMMAND_PLAYER_UPGRADE:
+    case GUICommandType.GUI_COMMAND_OBJECT_UPGRADE:
+      return isUpgradeForbidden(command.getUpgradeTemplate())
+    case GUICommandType.GUI_COMMAND_SPECIAL_POWER:
+    case GUICommandType.GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT:
+      return isPowerForbidden(object, command.getSpecialPowerTemplate())
+    default:
+      return false
+  }
+}

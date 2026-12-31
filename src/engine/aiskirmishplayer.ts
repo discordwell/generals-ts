@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: AISkirmishPlayer.h and AISkirmishPlayer.cpp.
 
-import { AIPlayer, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CanMakeType, CommandSourceType, Coord2D, Coord3D, DisabledType, G, GameLogicRandomValue, HUGE_DIST, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, Object, ObjectID, ObjectStatusTypes, PI, Player, PlayerType, REAL_TO_INT, RebuildHoleBehavior, ref, refTo, Region2D, Region3D, Relationship, RTS, SKIRMISH_BACKDOOR, SKIRMISH_CENTER, SKIRMISH_FLANK, SpecialPowerTemplate, SpecialPowerType, sqr, Team, TeamInQueue, TeamPrototype, ThingTemplate, Waypoint, WorkOrder, WWMath, Xfer } from './all.ts'
+import { AIPlayer, BuildAssistant_LocalLegalToBuildOptions, BuildListInfo, CanMakeType, CommandSourceType, Coord2D, Coord3D, DisabledType, G, GameLogicRandomValue, HUGE_DIST, KindOfType, LegalBuildCode, LOGICFRAMES_PER_SECOND, Object, ObjectID, ObjectStatusTypes, PI, Player, PlayerType, REAL_TO_INT, RebuildHoleBehavior, ref, refTo, Region2D, Region3D, Relationship, RTS, SKIRMISH_BACKDOOR, SKIRMISH_CENTER, SKIRMISH_FLANK, SpecialPowerTemplate, SpecialPowerType, sqr, Team, TeamInQueue, TeamPrototype, ThingTemplate, Waypoint, WorkOrder, WWMath, Xfer, isOutOfReach } from './all.ts'
 
 const fround = Math.fround
 const { INVALID_ID } = ObjectID
@@ -143,7 +143,7 @@ export class AISkirmishPlayer extends AIPlayer {
             info.setObjectTimestamp(0) // ready to build.
           }
         }
-        if (bldg) {
+        if (bldg || isOutOfReach(this.m_player, curPlan)) {
           continue // already built.
         }
         // Make sure it is safe to build here.
