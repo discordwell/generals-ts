@@ -23,6 +23,7 @@ import type { Coord3D, W3DTerrainLogic, WorldHeightMap } from './all.ts'
 import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from './enums.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
+import type { TerrainTracksRenderObjClassSystem, W3DShadowManager } from './w3ddisplay.ts'
 
 /** The variables that begin without The stand for what a file cannot import without a circle. */
 export const G = {
@@ -100,6 +101,8 @@ export const G = {
   TheRayEffects: null as RayEffectSystem | null,
   TheSelectionTranslator: null as SelectionTranslator | null,
   TheProjectedShadowManager: null as ProjectedShadowManager | null,
+  TheW3DShadowManager: null as W3DShadowManager | null,
+  TheTerrainTracksRenderObjClassSystem: null as TerrainTracksRenderObjClassSystem | null,
   TheShell: null as Shell | null,
   TheSmudgeManager: null as SmudgeManager | null,
   TheSnowManager: null as SnowManager | null,

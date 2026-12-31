@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: DrawModule.h and DrawModule.cpp. Bones are given in lists whose elements the caller makes.
 
-import { type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, type ModuleData, ModuleInterfaceType, ModuleType, type RGBColor, type Ref, type ShadowType, type TerrainDecalType, type Thing, type WeaponSlotType, type WhichTurretType, type Xfer, ref } from './all.ts'
+import { type Coord3D, DrawableModule, type FXList, type Matrix3D, type ModelConditionFlags, type ModuleData, ModuleInterfaceType, ModuleType, type OBBoxClass, type RGBColor, type Ref, type ShadowType, type TerrainDecalType, type Thing, type WeaponSlotType, type WhichTurretType, type Xfer, ref } from './all.ts'
 
 export abstract class DrawModule extends DrawableModule {
   constructor(thing: Thing | null, moduleData: ModuleData | null) { super(thing, moduleData) }
@@ -75,7 +75,7 @@ export abstract class LaserDrawInterface {
 
 export abstract class ObjectDrawInterface {
   abstract clientOnly_getRenderObjInfo(pos: Coord3D | null, boundingSphereRadius: Ref<number> | null, transform: Matrix3D | null): boolean
-  abstract clientOnly_getRenderObjBoundBox(boundbox: unknown): boolean
+  abstract clientOnly_getRenderObjBoundBox(boundbox: OBBoxClass): boolean
   abstract clientOnly_getRenderObjBoneTransform(boneName: string, set_tm: Matrix3D | null): boolean
   abstract getPristineBonePositionsForConditionState(condition: ModelConditionFlags, boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number
   abstract getCurrentBonePositions(boneNamePrefix: string | null, startIndex: number, positions: Coord3D[] | null, transforms: Matrix3D[] | null, maxBones: number): number
