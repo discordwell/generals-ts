@@ -170,6 +170,8 @@ async function play(name: string, scene: Scene): Promise<Result> {
     return child
   }
   const pids = new Map<number, number>()
+  /** The programs of the players. One that ends by itself has failed. */
+  const programs = new Map<number, ChildProcess>()
   try {
     const relay = enter('relay', [process.execPath, fileURLToPath(import.meta.url), folder, '--relay', String(PORT)])
     const relayPid = await new Promise<number>(done => createInterface(relay.stdout!).once('line', line => done(Number(line))))
@@ -179,7 +181,12 @@ async function play(name: string, scene: Scene): Promise<Result> {
     const reports: (Report | null)[] = lines.map(() => null)
     let playsAt = 0, code = ''
     const waiting: [is: () => boolean, done: () => void][] = []
-    const until = (is: () => boolean): Promise<void> => new Promise(done => (is() ? done() : void waiting.push([is, done])))
+    let fail = (_: Error): void => {}
+    const until = (is: () => boolean): Promise<void> => new Promise((done, failed) => {
+      if (playsAt === 0) fail = failed // Later the table says who has not come to an end.
+      if (is()) done()
+      else waiting.push([is, done])
+    })
     const look = (): void => { for (const wait of waiting.splice(0)) wait[0]() ? wait[1]() : waiting.push(wait) }
     const there = new Set<number>()
     const start = (who: number): void => {
@@ -190,6 +197,8 @@ async function play(name: string, scene: Scene): Promise<Result> {
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
+      programs.set(who, child)
+      child.on('exit', code => programs.get(who) === child && fail(new Error(`${name}: the program of player ${who} has ended with ${code}`)))
       const write = textFile(file(who))
       createInterface(child.stdout!).on('line', text => {
         const saying = JSON.parse(text) as Saying | { pid: number }
@@ -235,6 +244,7 @@ async function play(name: string, scene: Scene): Promise<Result> {
     if (reload) {
       events.push((async () => {
         await at(reload.at)
+        programs.delete(reload.player)
         process.kill(pids.get(reload.player)!, places[reload.player] === 'node' ? 'SIGKILL' : 'SIGTERM')
         await sleep(reload.length * 1000)
         start(reload.player)
@@ -247,9 +257,11 @@ async function play(name: string, scene: Scene): Promise<Result> {
     await Promise.race([Promise.all([...events, until(() => reports.every(Boolean))]), sleep(120_000)])
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
     const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' ? [] : [i])), file)
+    for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     if (players.some(({ report }) => !report)) different.push(`no end: ${players.flatMap(({ report }, i) => (report ? [] : [i])).join(', ')}`)
     return { name, scene, seconds, players, compared, different, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
+    programs.clear()
     for (const pid of pids.values()) try { process.kill(pid, 'SIGTERM') } catch {}
     for (const child of children) child.kill()
     await sleep(500)
@@ -266,7 +278,8 @@ async function compare(players: number[], file: (player: number) => string): Pro
     let same = 0
     for await (const text of frameTexts(createReadStream(file(i)))) {
       const { value } = await other.next()
-      if (value !== undefined && value !== text) {
+      if (value === undefined) break
+      if (value !== text) {
         const a = parseFrame(value), wrong = differences(a, parseFrame(text))
         different.push(`${i} from ${players[0]} in frame ${a.number}: ${wrong.slice(0, 4).map(({ part }) => part).join(', ')}`)
         break
@@ -293,7 +306,7 @@ const about = ({ scene, players }: Result, i: number): string => {
   const [delay, loss] = line.split('/')
   const of = (text: string | undefined): string | null => (text?.startsWith(`${i}:`) ? text.slice(2) : null)
   return [
-    place, `${delay} ms`, loss !== '0' && `${loss} % lost`, of(scene.cut) && `line broken for ${eventOf(scene.cut)!.length} s`, of(scene.reload) && 'page loaded again', of(scene.snip) && `one of three connections ends every ${of(scene.snip)} s`,
+    place, `${delay} ms`, loss !== '0' && `${loss} % lost`, of(scene.cut) && `line broken for ${eventOf(scene.cut)!.length} s`, of(scene.reload) && `page loaded again${Number(scene.patience) > 60 ? ', the others wait for him' : ''}`, of(scene.snip) && `one of three connections ends every ${of(scene.snip)} s`,
     of(scene.slower) && 'half as fast', of(scene.least) && `${of(scene.least)} ms a frame`, isWatching && 'comes later and watches',
   ].filter(Boolean).join(', ')
 }

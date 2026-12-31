@@ -129,7 +129,7 @@ half a frame until the relay closes the next one, a cushion of about ten, up to 
 | node, 50 ms; node, 50 ms, line broken for 20 s | 77, 92; 86, 106 | 2, 5.2; 1, 20.5 | 2.5, 3.0; 2.2, 2.6 | 2699, no difference |
 | node, 50 ms; node, 50 ms, one of three connections ends every 5 s | 78, 128; 83, 100 | 0, 0.0; 0, 0.0 | 2.7, 3.1; 2.9, 3.2 | 2699, no difference |
 | node, 50 ms; node, 50 ms, page loaded again | 86, 195; 102, 146 | 2, 5.3; 1, 0.2 | 2.6, 3.1; 2.6, 3.2 | 2699, no difference |
-| node, 50 ms; node, 50 ms, page loaded again | 73, 88; 70, 88 | 1, 5.4; 0, 0.0 | 2.6, 3.1; 2.6, 3.1 | 2699, no difference |
+| node, 50 ms; node, 50 ms, page loaded again, the others wait for him | 73, 88; 70, 88 | 1, 5.4; 0, 0.0 | 2.6, 3.1; 2.6, 3.1 | 2699, no difference |
 | node, 50 ms; node, 50 ms, half as fast | 75, 92; 74, 101 | 0, 0.0; 1, 0.2 | 2.8, 3.2; 2.7, 3.2 | 2699, no difference |
 | node, 50 ms; node, 50 ms, 50 ms a frame | 76, 99; 461, 1778 | 0, 0.0; 0, 0.0 | 2.0, 2.3; 1.8, 2.3 | 2699, no difference |
 | node, 50 ms; 2 times light, 50 ms, 1 % lost; 2 times light, 150 ms; light, 150 ms, 1 % lost; light, 50 ms; node, 300 ms, 1 % lost; node, 50 ms, comes later and watches | 149, 229; 114, 138 and 107, 124; 187, 211 and 193, 222; 219, 249; 90, 116; 370, 390; - | 6, 1.0; 0, 0.0; 0, 0.0; 0, 0.0; 0, 0.0; 5, 0.8; 0, 0.0 | 2.8, 8.1; 3.9, 8.3 and 4.0, 8.3; 4.1, 8.3 and 4.0, 8.5; 4.1, 8.5; 3.8, 8.3; 2.7, 8.2; 1.0, 6.6 | 2699, no difference |
