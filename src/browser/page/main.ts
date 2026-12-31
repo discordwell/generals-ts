@@ -111,6 +111,7 @@ addEventListener('drop', async event => {
 })
 
 async function offerLastFolders(): Promise<void> {
+  if (window.showDirectoryPicker === undefined) return // Only Chromium gives a folder again.
   const { folders, offers } = await rememberedFolders()
   if (folders.length === 0) return
   const allowed = await Promise.all(folders.map(async handle => (await handle.queryPermission?.({ mode: 'read' })) === 'granted'))
