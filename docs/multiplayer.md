@@ -246,25 +246,25 @@ a player without the engine, so that eight fit onto one machine. When somebody i
 
 | Players | From order to frame, ms: middle, 95 of 100 | Stood still: times, seconds | KB a second up, down | Frames compared |
 |---|---|---|---|---|
-| 2 times node, 50 ms | 87, 138 and 90, 114 | 7, 1.3 and 6, 0.9 | 2.7, 3.2 | 2699, no difference |
-| 2 times node, 50 ms, 1 % lost | 107, 129 and 113, 125 | 5, 0.8 and 3, 0.5 | 2.8, 3.2 and 2.7, 3.2 | 2699, no difference |
-| 2 times node, 50 ms, 5 % lost | 135, 157 and 134, 160 | 0, 0.0 and 4, 0.4 | 2.7, 3.2 and 2.6, 3.1 | 2699, no difference |
-| 2 times node, 150 ms | 175, 211 and 179, 192 | 1, 0.1 | 2.4, 3.1 and 2.6, 3.1 | 2699, no difference |
-| 2 times node, 150 ms, 1 % lost | 207, 226 and 213, 226 | 1, 0.2 and 2, 0.5 | 2.6, 3.3 and 2.5, 3.2 | 2699, no difference |
-| 2 times node, 150 ms, 5 % lost | 247, 293 and 262, 305 | 5, 0.8 and 1, 0.1 | 2.7, 3.2 and 2.6, 3.2 | 2699, no difference |
-| 2 times node, 300 ms | 329, 351 and 328, 352 | 0, 0.0 | 2.6, 3.3 | 2699, no difference |
-| 2 times node, 300 ms, 1 % lost | 356, 401 and 357, 389 | 0, 0.0 | 2.6, 3.2 and 2.5, 3.1 | 2699, no difference |
-| 2 times node, 300 ms, 5 % lost | 475, 540 and 425, 549 | 5, 0.8 and 6, 1.1 | 2.6, 3.2 and 2.5, 3.2 | 2699, no difference |
-| node, 50 ms; node, 300 ms, 1 % lost | 86, 142; 361, 555 | 3, 0.4; 4, 0.8 | 2.7, 3.2; 2.6, 3.1 | 2699, no difference |
-| node, 50 ms; node, 50 ms, line broken for 20 s | 77, 92; 86, 106 | 2, 5.2; 1, 20.5 | 2.5, 3.0; 2.2, 2.6 | 2699, no difference |
-| node, 50 ms; node, 50 ms, one of three connections ends every 5 s | 78, 128; 83, 100 | 0, 0.0; 0, 0.0 | 2.7, 3.1; 2.9, 3.2 | 2699, no difference |
-| node, 50 ms; node, 50 ms, page loaded again | 86, 195; 102, 146 | 2, 5.3; 1, 0.2 | 2.6, 3.1; 2.6, 3.2 | 2699, no difference |
-| node, 50 ms; node, 50 ms, page loaded again, the others wait for him | 73, 88; 70, 88 | 1, 5.4; 0, 0.0 | 2.6, 3.1; 2.6, 3.1 | 2699, no difference |
-| node, 50 ms; node, 50 ms, half as fast | 75, 92; 74, 101 | 0, 0.0; 1, 0.2 | 2.8, 3.2; 2.7, 3.2 | 2699, no difference |
-| node, 50 ms; node, 50 ms, 50 ms a frame | 76, 99; 461, 1778 | 0, 0.0; 0, 0.0 | 2.0, 2.3; 1.8, 2.3 | 2699, no difference |
-| node, 50 ms; 2 times light, 50 ms, 1 % lost; 2 times light, 150 ms; light, 150 ms, 1 % lost; light, 50 ms; node, 300 ms, 1 % lost; node, 50 ms, comes later and watches | 149, 229; 114, 138 and 107, 124; 187, 211 and 193, 222; 219, 249; 90, 116; 370, 390; - | 6, 1.0; 0, 0.0; 0, 0.0; 0, 0.0; 0, 0.0; 5, 0.8; 0, 0.0 | 2.8, 8.1; 3.9, 8.3 and 4.0, 8.3; 4.1, 8.3 and 4.0, 8.5; 4.1, 8.5; 3.8, 8.3; 2.7, 8.2; 1.0, 6.6 | 2699, no difference |
-| 2 times node, 50 ms; 2 times node, 50 ms, 1 % lost; 2 times node, 150 ms; node, 150 ms, 1 % lost; node, 300 ms, 1 % lost; node, 50 ms, comes later and watches | 82, 94 and 94, 138; 115, 182 and 109, 131; 180, 237 and 186, 213; 216, 250; 377, 394; - | 3, 0.5 and 4, 0.7; 4, 0.7 and 4, 0.6; 8, 1.2 and 3, 0.4; 4, 0.7; 1, 0.2; 2, 0.3 | 2.8, 3.8 and 2.7, 3.8; 2.7, 3.8; 2.7, 3.9 and 2.5, 3.9; 2.6, 3.8; 2.4, 3.8; 1.5, 2.5 | 2699, no difference |
-| chromium, 50 ms, 1 % lost; firefox, 50 ms, 1 % lost; webkit, 50 ms, 1 % lost; node, 50 ms, 1 % lost | 101, 116; 107, 121; 101, 118; 107, 129 | 1, 0.1; 7, 0.8; 1, 0.1; 1, 0.1 | 2.8, 3.4; 2.7, 3.3; 2.7, 3.3; 2.7, 3.4 | 2699, no difference |
+| 2 times node, 50 ms | 56, 77 and 57, 81 | 0, 0.0 | 2.8, 3.2 | 2699, no difference |
+| 2 times node, 50 ms, 1 % lost | 60, 90 and 59, 83 | 1, 0.2 and 0, 0.0 | 2.9, 3.3 and 2.7, 3.2 | 2699, no difference |
+| 2 times node, 50 ms, 5 % lost | 69, 103 and 71, 122 | 1, 0.1 | 2.7, 3.3 | 2699, no difference |
+| 2 times node, 150 ms | 158, 181 and 159, 185 | 0, 0.0 and 1, 0.1 | 2.9, 3.2 and 2.9, 3.3 | 2699, no difference |
+| 2 times node, 150 ms, 1 % lost | 156, 183 and 157, 185 | 0, 0.0 | 2.7, 3.2 and 2.8, 3.2 | 2699, no difference |
+| 2 times node, 150 ms, 5 % lost | 217, 306 and 203, 257 | 1, 0.2 and 2, 0.3 | 2.6, 3.2 and 2.7, 3.2 | 2699, no difference |
+| 2 times node, 300 ms | 310, 331 and 306, 332 | 1, 0.2 and 0, 0.0 | 2.3, 3.2 and 2.8, 3.2 | 2699, no difference |
+| 2 times node, 300 ms, 1 % lost | 310, 341 and 312, 348 | 0, 0.0 and 1, 0.3 | 2.8, 3.2 and 2.8, 3.3 | 2699, no difference |
+| 2 times node, 300 ms, 5 % lost | 410, 509 and 478, 599 | 3, 0.4 and 4, 0.7 | 2.6, 3.3 and 2.8, 3.3 | 2699, no difference |
+| node, 50 ms; node, 300 ms, 1 % lost | 55, 86; 304, 329 | 0, 0.0; 0, 0.0 | 2.8, 3.2; 2.5, 3.2 | 2699, no difference |
+| node, 50 ms; node, 50 ms, line broken for 20 s | 55, 83; 55, 81 | 0, 0.0; 1, 20.2 | 2.5, 2.9; 2.2, 2.8 | 2699, no difference, 1 computer at 44 s, 1 back at 46 s |
+| node, 50 ms; node, 50 ms, one of three connections ends every 5 s | 58, 83; 54, 82 | 0, 0.0; 0, 0.0 | 2.9, 3.2; 2.9, 3.3 | 2699, no difference |
+| node, 50 ms; node, 50 ms, page loaded again | 60, 84; 57, 91 | 0, 0.0; 0, 0.0 | 2.5, 3.0; 2.6, 3.1 | 2699, no difference |
+| node, 50 ms; node, 50 ms, page loaded again, the others wait for him | 59, 85; 60, 92 | 0, 0.0; 0, 0.0 | 2.4, 2.8; 2.5, 2.9 | 2699, no difference |
+| node, 50 ms; node, 50 ms, half as fast | 56, 81; 60, 87 | 1, 0.1; 8, 1.5 | 2.7, 3.2; 2.8, 3.2 | 2699, no difference |
+| node, 50 ms; node, 50 ms, 50 ms a frame | 63, 90; 469, 13779 | 0, 0.0; 2, 0.3 | 2.1, 2.4; 1.9, 2.4 | 2699, no difference, 1 computer at 57 s |
+| node, 50 ms; 2 times light, 50 ms, 1 % lost; 2 times light, 150 ms; light, 150 ms, 1 % lost; light, 50 ms; node, 300 ms, 1 % lost; node, 50 ms, comes later and watches | 69, 87; 66, 85 and 64, 84; 165, 184 and 167, 185; 166, 185; 65, 86; 319, 335; - | 2, 0.2; 0, 0.0; 0, 0.0; 0, 0.0; 0, 0.0; 1, 0.2; 0, 0.0 | 2.8, 7.8; 4.4, 8.3; 4.5, 8.6 and 4.3, 8.5; 4.4, 8.5; 4.3, 8.2; 2.5, 8.1; 1.6, 6.6 | 2699, no difference |
+| 2 times node, 50 ms; 2 times node, 50 ms, 1 % lost; 2 times node, 150 ms; node, 150 ms, 1 % lost; node, 300 ms, 1 % lost; node, 50 ms, comes later and watches | 59, 82 and 59, 84; 61, 83 and 59, 81; 159, 181 and 163, 184; 160, 184; 312, 334; - | 1, 0.1 and 2, 0.3; 1, 0.1 and 2, 0.3; 2, 0.3 and 1, 0.2; 2, 0.3; 1, 0.2; 0, 0.0 | 3.0, 4.0 and 2.8, 3.9; 2.9, 3.9 and 2.8, 3.9; 2.8, 4.0 and 2.4, 4.0; 2.9, 4.0; 2.5, 4.0; 1.6, 2.7 | 2699, no difference |
+| chromium, 50 ms, 1 % lost; firefox, 50 ms, 1 % lost; webkit, 50 ms, 1 % lost; node, 50 ms, 1 % lost | 61, 88; 69, 121; 66, 90; 58, 83 | 2, 0.2; 24, 4.0; 1, 0.2; 0, 0.0 | 2.7, 3.4; 2.7, 3.4; 3.1, 3.6; 2.8, 3.5 | 2699, no difference |
 
 <!-- to here -->
 
