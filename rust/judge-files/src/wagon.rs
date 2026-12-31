@@ -5,7 +5,7 @@ use fields::fields;
 use ini::{Fields, INI, INIBlockParse, INILoadType, Result, error};
 use std::fmt::{Display, Write as _};
 use std::io::{Read, Write};
-use text::{AsciiString, isNone, shown};
+use text::{AsciiString, isNone};
 
 const FLAGS: &[&str] = &[
     "Flag0", "Flag1", "Flag2", "Flag3", "Flag4", "Flag5", "Flag6", "Flag7", "Flag8", "Flag9", "Flag10", "Flag11", "Flag12", "Flag13", "Flag14", "Flag15",
@@ -209,7 +209,7 @@ impl Wagon {
 /// The words of the blocks that stand in a file, and what judge/ini.ts writes for each that it does not read: the line behind them is empty.
 fn block(token: &[u8]) -> Option<INIBlockParse<Wagon>> {
     Some(match token {
-        b"Armor" => |ini, wagon| ini.initFromINI(&mut Own(wagon), &mut ()),
+        b"Armor" => |ini, wagon| ini.initFromINI(wagon, &mut ()),
         b"Weapon" => |ini, wagon| ini.initFromINI(&mut Weapon(wagon), &mut ()),
         b"Science" => |_, _| error("ERROR_BUG", "too many multi-fields in INI::initFromINIMultiProc"),
         b"Rank" => |_, _| error("INI_INVALID_PARAMS", ""),
@@ -222,12 +222,6 @@ fn block(token: &[u8]) -> Option<INIBlockParse<Wagon>> {
         },
         _ => return None,
     })
-}
-struct Own<'a>(&'a mut Wagon);
-impl Fields<()> for Own<'_> {
-    fn field(&mut self, name: &str, ini: &mut INI, cx: &mut ()) -> Result<bool> {
-        self.0.field(name, ini, cx)
-    }
 }
 struct Nothing;
 impl Fields<()> for Nothing {
@@ -277,7 +271,6 @@ pub fn files() {
         out.write_all(&(whole.len() as u32).to_le_bytes()).unwrap();
         out.write_all(&whole).unwrap();
     }
-    let _ = shown(b"");
 }
 
 /// Numbers in lines, and the bits of each.

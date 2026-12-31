@@ -12,7 +12,7 @@
 mod templates;
 mod wagon;
 
-use files::{FileSystem, Folder};
+use files::{Disk, FileSystem, Folder};
 use formats::canon::{Canon, Sink};
 use formats::chunkio::Chunks;
 use formats::datachunk::*;
@@ -28,18 +28,24 @@ use math::vector3::Vector3;
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::io::Write;
+use std::sync::Arc;
 use std::time::Instant;
 use text::{AsciiString, NameKeyGenerator};
 
 const FIRST_GAME: &[u8] = b"C:\\Generals\\";
 
+/// Those that stand behind the command, or else ZEROHOUR and GENERALS, which a page or Node hands over.
 fn open(folders: &[String]) -> FileSystem {
+    let disks: Vec<Arc<dyn Disk>> = match folders {
+        [] => page::folders().into_iter().filter(|disk| !disk.list("").is_empty()).collect(),
+        some => some.iter().map(|folder| Folder::new(folder) as Arc<dyn Disk>).collect(),
+    };
+    let first = if disks.len() > 1 { FIRST_GAME } else { b"" };
     let mut files = FileSystem::default();
-    files.mount(b"", Folder::new(&folders[0]));
-    if let Some(first) = folders.get(1) {
-        files.mount(FIRST_GAME, Folder::new(first));
+    for (path, disk) in [&b""[..], first].into_iter().zip(disks) {
+        files.mount(path, disk)
     }
-    files.init(if folders.len() > 1 { FIRST_GAME } else { b"" });
+    files.init(first);
     files
 }
 
@@ -185,7 +191,11 @@ fn read(kind: &str, bytes: &[u8], trees: &Trees, sink: &mut Sink) {
             whole.canon(sink);
         }
         "chunks" => match files::decompressData(bytes.to_vec()) {
-            Some(data) => chunks(&data, sink),
+            Some(data) => {
+                chunks(&data, sink);
+                // Its beginning packed again.
+                words(&files::compressData(&data[..data.len().min(200_000)]), sink);
+            }
             None => sink.none(),
         },
         _ => {}

@@ -3,6 +3,7 @@
  *
  *   node judge/rustrules.ts <folder of Zero Hour, with Generals in ZH_Generals>
  *
+ * It goes on with what each map.ini changes, one map after the other as in one evening: overrides, what they leave behind, and what is there again after a game.
  * Then a module, PhysicsBehavior, with 1000 states by chance: what this engine saves the Rust engine loads and saves again, byte for byte, with the same checksum and the same sum for the judge.
  *
  * rust/judge-files writes down what the crate `rules` has. A new kind of template there gets a line in src/templates.rs and one in `ours` below. It also says how long this engine takes for all of its INI files.
@@ -10,7 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import {
-  Coord3D, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, KEYNAME, mountFolder, MultiIniFieldParse, PhysicsBehavior, PhysicsBehaviorModuleData, setStringInRegistry, Version, WeaponTemplate,
+  Coord3D, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, setStringInRegistry, Version, WeaponBonusSet, WeaponTemplate,
   XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
@@ -47,10 +48,19 @@ const put = (kind: string, name: string, template: unknown): void => {
   if (!ours.has(kind)) ours.set(kind, new Map())
   ours.get(kind)!.set(name, template as Template)
 }
-for (const it of G.TheScienceStore!.m_sciences) put('ScienceInfo', KEYNAME(it.m_science), it)
-for (const it of G.TheWeaponStore!.m_weaponTemplateVector) put('WeaponTemplate', it.m_name, it)
-for (const it of G.TheLocomotorStore!.m_locomotorTemplates.values()) put('LocomotorTemplate', it.m_name, it)
-for (const [key, it] of G.TheArmorStore!.m_armorTemplates) put('ArmorTemplate', KEYNAME(key), it)
+/** The last override of each. What a later map changes must not reach what stands here, so it is a copy. */
+function putAll(before: string): void {
+  const last = <T extends Overridable>(it: T): T => it.getFinalOverride()
+  const copy = (it: object): object => Object.assign(Object.create(Object.getPrototypeOf(it) as object) as object, structuredCloneOf(it))
+  for (const it of G.TheScienceStore!.m_sciences) put('ScienceInfo', before + KEYNAME(it.m_science), copy(last(it)))
+  for (const it of G.TheWeaponStore!.m_weaponTemplateVector) put('WeaponTemplate', before + it.m_name, copy(it))
+  for (const [key, it] of G.TheLocomotorStore!.m_locomotorTemplates) put('LocomotorTemplate', before + KEYNAME(key), copy(last(it)))
+  for (const [key, it] of G.TheArmorStore!.m_armorTemplates) put('ArmorTemplate', before + KEYNAME(key), copy(it))
+}
+/** Lists and the bonuses of a weapon anew, and the rest as it is. */
+const structuredCloneOf = (it: object): object => Object.fromEntries(Object.entries(it).map(([field, value]: [string, unknown]) =>
+  [field, Array.isArray(value) ? [...(value as unknown[])] : value instanceof WeaponBonusSet ? { m_bonus: value.m_bonus.map(bonus => [...bonus.m_field]) } : value]))
+putAll('')
 /** Each block once: a template that begins as a copy of another one has the same data. */
 const physics = new Set<unknown>()
 const templates = []
@@ -62,6 +72,14 @@ for (const it of templates.reverse()) {
     put('PhysicsBehaviorModuleData', `${it.getName()} ${m_moduleTag}`, second)
   }
 }
+const maps: string[] = []
+G.TheFileSystem!.getFileListInDirectory('Maps\\', 'map.ini', maps, true)
+for (const map of maps) {
+  new INI().load(map, INILoadType.INI_LOAD_CREATE_OVERRIDES, null)
+  putAll(`${map} `)
+  G.TheSubsystemList!.resetAll()
+}
+putAll('after all maps ')
 const names = new Map<unknown, string>([...G.TheFXListStore!.m_fxmap].map(([key, list]) => [list, KEYNAME(key)]))
 
 // ---- what the Rust engine has, as its Debug writes it

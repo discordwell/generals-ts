@@ -5,7 +5,7 @@ use formats::gametext::GameText;
 use rules::*;
 use std::fmt::Debug;
 use std::time::Instant;
-use text::shown;
+use text::{NameKeyType, shown};
 
 /// Rules, and what this program alone wants of them: the name of the object that is being read, and its physics.
 #[derive(Default)]
@@ -15,11 +15,12 @@ struct All {
     physics: Vec<(String, PhysicsBehaviorModuleData)>,
 }
 
-fn load(files: &FileSystem, all: &mut All, name: &[u8], block: fn(&[u8]) -> Option<INIBlockParse<All>>) {
+fn load(files: &FileSystem, all: &mut All, name: &[u8], loadType: INILoadType, block: fn(&[u8]) -> Option<INIBlockParse<All>>) {
     let mut bytes = files.readFile(name).unwrap_or_else(|| panic!("{} is missing", shown(name)));
     INI::ready(&mut bytes);
-    INI::new(&bytes, name, INILoadType::INI_LOAD_OVERWRITE, None).load(all, block).unwrap_or_else(|e| panic!("{e}"));
+    INI::new(&bytes, name, loadType, None).load(all, block).unwrap_or_else(|e| panic!("{e}"));
 }
+const FILES: INILoadType = INILoadType::INI_LOAD_OVERWRITE;
 
 const NOTHING: INIBlockParse<All> = |_, _| Ok(());
 
@@ -31,6 +32,19 @@ fn templates(token: &[u8]) -> Option<INIBlockParse<All>> {
         b"Science" => |ini, all| ScienceStore::friend_parseScienceDefinition(ini, &mut all.rules),
         b"Weapon" => |ini, all| WeaponStore::parseWeaponTemplateDefinition(ini, &mut all.rules),
         _ => return None,
+    })
+}
+/// What a map changes. Of its objects the lines are gone over: there such a word has a = behind it.
+fn ofMap(token: &[u8]) -> Option<INIBlockParse<All>> {
+    fn unless(ini: &mut INI, all: &mut All, parse: INIBlockParse<Rules>) -> Result<()> {
+        if ini.getLine().contains(&b'=') { Ok(()) } else { parse(ini, &mut all.rules) }
+    }
+    Some(match token {
+        b"Armor" => |ini, all| unless(ini, all, ArmorStore::parseArmorDefinition),
+        b"Locomotor" => |ini, all| unless(ini, all, LocomotorStore::parseLocomotorTemplateDefinition),
+        b"Science" => |ini, all| unless(ini, all, ScienceStore::friend_parseScienceDefinition),
+        b"Weapon" => |ini, all| unless(ini, all, WeaponStore::parseWeaponTemplateDefinition),
+        _ => NOTHING,
     })
 }
 fn gameData(token: &[u8]) -> Option<INIBlockParse<All>> {
@@ -101,45 +115,24 @@ pub fn rules(files: &FileSystem) {
         ("Data\\INI\\Armor.ini", templates),
         ("Data\\INI\\Default\\Object.ini", objects),
     ] {
-        load(files, &mut all, name.as_bytes(), block);
+        load(files, &mut all, name.as_bytes(), FILES, block);
     }
     for name in files.getFileListInDirectory(b"Data\\INI\\Object\\", b"*.ini", true) {
-        load(files, &mut all, &name, objects);
+        load(files, &mut all, &name, FILES, objects);
     }
-    load(files, &mut all, b"Data\\INI\\Crate.ini", objects);
+    load(files, &mut all, b"Data\\INI\\Crate.ini", FILES, objects);
     eprintln!("Rust: these files with their templates in {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
 
-    let All { rules, physics, .. } = &all;
-    // References and keys as names, which are the same in both engines.
-    let show = |kind: &str, name: &str, it: &dyn Debug| {
-        let mut text = format!("{it:?}");
-        for (what, name) in [
-            ("WeaponTemplate#", &(|at| rules.TheWeaponStore[Ref::new(at)].m_name.clone()) as &dyn Fn(usize) -> text::AsciiString),
-            ("NameKeyType(", &|key| rules.TheNameKeyGenerator.keyToName(text::NameKeyType(key as i32)).clone()),
-            ("ScienceType(", &|key| rules.TheNameKeyGenerator.keyToName(text::NameKeyType(key as i32)).clone()),
-        ] {
-            let mut parts = text.split(what);
-            let mut whole = parts.next().unwrap().to_string();
-            for part in parts {
-                let digits = part.find(|c: char| !c.is_ascii_digit()).unwrap_or(part.len());
-                whole += &format!("{:?}", name(part[..digits].parse().unwrap_or(0)));
-                whole += part[digits..].strip_prefix(if what.ends_with('(') { ")" } else { "" }).unwrap_or(&part[digits..]);
-            }
-            text = whole;
-        }
-        println!("{kind}\t{name}\t{text}");
-    };
-    let key = |at: &dyn Fn(text::NameKeyType) -> bool| {
-        (1..1 << 20).map(text::NameKeyType).find(|&key| at(key)).map(|key| rules.TheNameKeyGenerator.keyToName(key).to_string()).unwrap_or_default()
-    };
-    rules
-        .TheScienceStore
-        .iter()
-        .for_each(|(_, it)| show("ScienceInfo", &rules.TheNameKeyGenerator.keyToName(text::NameKeyType(it.m_science.0)).to_string(), it));
-    rules.TheWeaponStore.iter().for_each(|(_, it)| show("WeaponTemplate", &it.m_name.to_string(), it));
-    rules.TheLocomotorStore.iter().for_each(|(_, it)| show("LocomotorTemplate", &it.m_name.to_string(), it));
-    rules.TheArmorStore.iter().for_each(|(at, it)| show("ArmorTemplate", &key(&|key| rules.TheArmorStore.find(key) == at), it));
-    physics.iter().for_each(|(name, it)| show("PhysicsBehaviorModuleData", name, it));
+    show(&all, "");
+    all.physics.iter().for_each(|(name, it)| line(&all.rules, "PhysicsBehaviorModuleData", name, it));
+    // Each map in turn, as a player goes from one to the next: what a game leaves behind stays.
+    for name in files.getFileListInDirectory(b"Maps\\", b"map.ini", true) {
+        load(files, &mut all, &name, INILoadType::INI_LOAD_CREATE_OVERRIDES, ofMap);
+        show(&all, &format!("{name} "));
+        all.rules.TheLocomotorStore.reset();
+        all.rules.TheScienceStore.reset();
+    }
+    show(&all, "after all maps ");
 
     for (class, tokens) in [
         ("ScienceInfo", ScienceInfo::TOKENS),
@@ -149,6 +142,47 @@ pub fn rules(files: &FileSystem) {
         ("PhysicsBehaviorModuleData", PhysicsBehaviorModuleData::TOKENS),
     ] {
         tokens.iter().for_each(|(token, field, parse)| println!("table\t{class}\t{token} {field} {}", parse.split_whitespace().collect::<String>()));
+    }
+}
+
+/// References and keys as names, which are the same in both engines.
+fn line(rules: &Rules, kind: &str, name: &str, it: &dyn Debug) {
+    let mut text = format!("{it:?}");
+    for (what, name) in [
+        ("WeaponTemplate#", &(|at| rules.TheWeaponStore[Ref::new(at)].m_name.clone()) as &dyn Fn(usize) -> text::AsciiString),
+        ("NameKeyType(", &|key| rules.TheNameKeyGenerator.keyToName(NameKeyType(key as i32)).clone()),
+        ("ScienceType(", &|key| rules.TheNameKeyGenerator.keyToName(NameKeyType(key as i32)).clone()),
+    ] {
+        let mut parts = text.split(what);
+        let mut whole = parts.next().unwrap().to_string();
+        for part in parts {
+            let digits = part.find(|c: char| !c.is_ascii_digit()).unwrap_or(part.len());
+            whole += &format!("{:?}", name(part[..digits].parse().unwrap_or(0)));
+            whole += part[digits..].strip_prefix(if what.ends_with('(') { ")" } else { "" }).unwrap_or(&part[digits..]);
+        }
+        text = whole;
+    }
+    println!("{kind}\t{name}\t{text}");
+}
+
+/// The last override of each template, by its name, with `before` in front of that.
+fn show(All { rules, .. }: &All, before: &str) {
+    let names = &rules.TheNameKeyGenerator;
+    let keys = (1..).map(NameKeyType).take_while(|&key| !names.keyToName(key).is_empty());
+    for key in keys {
+        let name = format!("{before}{}", names.keyToName(key));
+        let science = rules.TheScienceStore.findScienceInfo(enums::ScienceType(key.0));
+        science.iter().for_each(|it| line(rules, "ScienceInfo", &name, it));
+        let (weapon, locomotor, armor) = (rules.TheWeaponStore.find(key), rules.TheLocomotorStore.find(key), rules.TheArmorStore.find(key));
+        if weapon.is_some() {
+            line(rules, "WeaponTemplate", &name, &rules.TheWeaponStore[weapon]);
+        }
+        if locomotor.is_some() {
+            line(rules, "LocomotorTemplate", &name, &rules.TheLocomotorStore[rules.TheLocomotorStore.getFinalOverride(locomotor)]);
+        }
+        if armor.is_some() {
+            line(rules, "ArmorTemplate", &name, &rules.TheArmorStore[armor]);
+        }
     }
 }
 

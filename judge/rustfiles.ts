@@ -6,6 +6,8 @@
  *   node judge/rustfiles.ts <Zero Hour> [<Generals>] --show NAME  the first number of one file that differs
  *   node judge/rustfiles.ts <Zero Hour> [<Generals>] --time       how long the processor reads each kind here and in Rust, without the disk
  *
+ * With --wasm the Rust engine reads as WebAssembly in Node, as it does in a page.
+ *
  * rust/judge-files does the same in Rust; both write down numbers and texts one after the other as rust/formats/src/canon.rs says.
  */
 import { execFileSync } from 'node:child_process'
@@ -28,7 +30,7 @@ import { Win32LocalFileSystem } from '../src/engine/win32localfilesystem.ts'
 import { WWMath } from '../src/engine/wwmath.ts'
 import { readCursor } from '../src/formats/ani.ts'
 import { ChunkLoadClass, MemoryFile } from '../src/formats/chunkio.ts'
-import { CompressionManager } from '../src/formats/compression.ts'
+import { CompressionManager, CompressionType } from '../src/formats/compression.ts'
 import { clearBuffers, getCSFInfo, getStringCount, parseCSF, parseStringFile, type Readable, StringInfo } from '../src/formats/csf.ts'
 import { DDSFileClass, decodeDXT, WW3DFormat } from '../src/formats/dds.ts'
 import { mp3Milliseconds } from '../src/formats/mp3.ts'
@@ -38,7 +40,7 @@ import * as F from '../src/formats/w3d_file.ts'
 import { parseWav } from '../src/formats/wav.ts'
 import { nodeFolder } from './disk.ts'
 
-const { values: options, positionals: folders } = parseArgs({ allowPositionals: true, options: { show: { type: 'string' }, time: { type: 'boolean' } } })
+const { values: options, positionals: folders } = parseArgs({ allowPositionals: true, options: { show: { type: 'string' }, time: { type: 'boolean' }, wasm: { type: 'boolean' } } })
 if (folders.length === 0) throw new Error('usage: node judge/rustfiles.ts <Zero Hour> [<Generals>] [--show NAME] [--time]')
 
 // ---- the way to write things down
@@ -337,6 +339,10 @@ function chunks(packed: Uint8Array, sink: Sink): void {
   }
   sink.put(file.isValidFileType())
   sink.put(whole)
+  // Its beginning packed again.
+  const part = data.subarray(0, 200_000)
+  const again = new Uint8Array(2 * part.length + 100)
+  sink.words(again.subarray(0, CompressionManager.compressData(CompressionType.COMPRESSION_REFPACK, part, part.length, again, again.length)))
 }
 
 function picture(bytes: Uint8Array, sink: Sink): void {
@@ -478,7 +484,8 @@ function only(kind: string, bytes: Uint8Array): void {
   }
 }
 
-const rust = (...words: string[]): string => execFileSync('rust/x', ['run', 'judge-files', ...words, ...folders], { encoding: 'latin1', maxBuffer: 2 ** 31 - 1, stdio: ['ignore', 'pipe', 'inherit'] })
+const rust = (...words: string[]): string =>
+  execFileSync('rust/x', [options.wasm ? 'node' : 'run', 'judge-files', ...words], { encoding: 'latin1', maxBuffer: 2 ** 31 - 1, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ZEROHOUR: folders[0], GENERALS: folders[1] } })
 
 // ---- what is asked for
 
