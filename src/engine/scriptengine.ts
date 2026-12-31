@@ -184,6 +184,14 @@ export class AttackPriorityInfo extends Snapshot {
   override loadPostProcess(): void {}
 }
 
+const TheTemplateFieldParseTable: readonly FieldParse<Template>[] = [
+  ['InternalName', INI.parseAsciiString, null, 'm_internalName'],
+  ['UIName', INI.parseAsciiString, null, 'm_uiName'],
+  ['UIName2', INI.parseAsciiString, null, 'm_uiName2'],
+  ['HelpText', INI.parseAsciiString, null, 'm_helpText'],
+  [null, null, null, 0], // keep this last
+]
+
 export class SequentialScript extends Snapshot {
   m_teamToExecOn: Team | null = null
   m_objectID: ObjectID = 0 as ObjectID
@@ -199,14 +207,6 @@ export class SequentialScript extends Snapshot {
   override xfer(xfer: Xfer | null): void { return untranslated('SequentialScript::xfer') }
   override loadPostProcess(): void { return untranslated('SequentialScript::loadPostProcess') }
 }
-
-const TheTemplateFieldParseTable: readonly FieldParse<Template>[] = [
-  ['InternalName', INI.parseAsciiString, null, 'm_internalName'],
-  ['UIName', INI.parseAsciiString, null, 'm_uiName'],
-  ['UIName2', INI.parseAsciiString, null, 'm_uiName2'],
-  ['HelpText', INI.parseAsciiString, null, 'm_helpText'],
-  [null, null, null, 0], // keep this last
-]
 
 export class ScriptEngine extends SubsystemInterface implements Snapshot {
   m_sequentialScripts: (SequentialScript | null)[] = []
