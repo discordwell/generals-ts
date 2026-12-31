@@ -629,7 +629,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     for (it.First(this.RenderList); !it.Is_Done(); ) {
       const robj = it.Peek_Obj()
       it.Next() // advance to next object in case this one gets deleted during renderOneObject().
-      if (robj.Class_ID() === RenderObjClass_CLASSID_TILEMAP || !robj.Is_Really_Visible()) continue
+      if (!robj.Is_Really_Visible() || robj.Class_ID() === RenderObjClass_CLASSID_TILEMAP) continue
       const drawInfo = drawableInfoOf(robj)
       // Almost all objects are drawn later, from the lists of Visibility_Check.
       if (drawInfo && drawInfo.m_drawable && drawInfo.m_flags & (ERF_DELAYED_RENDER | ERF_POTENTIAL_OCCLUDER | ERF_IS_NON_OCCLUDER_OR_OCCLUDEE)) continue

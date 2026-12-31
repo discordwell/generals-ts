@@ -287,7 +287,6 @@ export class LightEnvironmentClass {
   getPointDiffuse(i: number): Vector3 { return this.InputLights[i]!.m_diffuse }
   getPointAmbient(i: number): Vector3 { return this.InputLights[i]!.m_ambient }
   getPointCenter(i: number): Vector3 { return this.InputLights[i]!.m_center }
-
 }
 
 function isAlmostBlack(color: Vector3): boolean {

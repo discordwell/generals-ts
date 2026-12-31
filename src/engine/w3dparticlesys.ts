@@ -26,6 +26,8 @@ import {
 
 const fround = Math.fround
 const MAX_POINTS_PER_GROUP = 512
+/** Those that are gathered, and one system more. */
+const MAX_POINTS = 2 * MAX_POINTS_PER_GROUP + 1
 
 const bbox = new AABoxClass()
 
@@ -39,6 +41,10 @@ function getParticleShader(type: ParticleSystemInfo_ParticleShaderType): ShaderC
   }
   return null
 }
+
+/** Whether the points of both can be drawn in one go. */
+const isDrawnLike = (a: ParticleSystem, b: ParticleSystem): boolean =>
+  a.getParticleTypeName() === b.getParticleTypeName() && a.getShaderType() === b.getShaderType() && a.shouldBillboard() === b.shouldBillboard()
 
 /** Cull particle to edges of screen and terrain. */
 function isInBox(p: Particle): boolean {
@@ -56,11 +62,14 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
   /** the streak class that contains all of the streaks */
   private readonly m_streakLine = new StreakLineClass()
   /** arrays of particle positions, colors with alpha, sizes, orientations and personalities */
-  private readonly m_posBuffer = new Float32Array(MAX_POINTS_PER_GROUP * 3)
-  private readonly m_RGBABuffer = new Float32Array(MAX_POINTS_PER_GROUP * 4)
-  private readonly m_sizeBuffer = new Float32Array(MAX_POINTS_PER_GROUP)
-  private readonly m_angleBuffer = new Uint8Array(MAX_POINTS_PER_GROUP)
-  private readonly m_personalities = new Uint32Array(MAX_POINTS_PER_GROUP)
+  private readonly m_posBuffer = new Float32Array(MAX_POINTS * 3)
+  private readonly m_RGBABuffer = new Float32Array(MAX_POINTS * 4)
+  private readonly m_sizeBuffer = new Float32Array(MAX_POINTS)
+  private readonly m_angleBuffer = new Uint8Array(MAX_POINTS)
+  private readonly m_personalities = new Uint32Array(MAX_POINTS)
+  /** The first of the systems whose points lie in the arrays and are not drawn yet, and how many points these are. */
+  private m_gathered: ParticleSystem | null = null
+  private m_pointCount = 0
   /** if true, it is OK to render */
   private m_readyToRender = false
 
@@ -96,6 +105,7 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
       if (sys.getParticleTypeName().startsWith('SMUD')) visibleSmudgeCount += this.addSmudges(sys)
       else this.renderSystem(sys, rinfo)
     }
+    this.flushPoints(rinfo)
 
     // Draw any particles belonging to weather effects
     ;(G.TheSnowManager as W3DSnowManager | null)?.render(rinfo)
@@ -126,13 +136,29 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
   }
 
   private renderSystem(sys: ParticleSystem, rinfo: RenderInfoClass): void {
-    const { m_RGBABuffer, m_angleBuffer, m_personalities, m_pointGroup, m_posBuffer, m_sizeBuffer, m_streakLine } = this
-    const isField = sys.getPriority() === ParticlePriorityType.AREA_EFFECT && sys.m_isGroundAligned
+    const isStreak = sys.isUsingStreak()
+    const isAlone = isStreak || sys.getVolumeParticleDepth() > 1
+    const last = this.m_gathered
+    if (last !== null && (isAlone || this.m_pointCount > MAX_POINTS_PER_GROUP || !isDrawnLike(sys, last))) this.flushPoints(rinfo)
 
-    // build W3D particle buffer
+    const count = this.addPoints(sys)
+    if (count === 0) return // this system has no particles to render
+    if (sys.getPriority() === ParticlePriorityType.AREA_EFFECT && sys.m_isGroundAligned) this.m_fieldParticleCount += count
+    this.m_onScreenParticleCount += count
+
+    this.m_gathered ??= sys
+    if (!isAlone) return
+    if (isStreak && count >= 2) this.renderStreak(sys, count, rinfo)
+    this.flushPoints(rinfo)
+  }
+
+  /** Adds the particles of a system that can be seen to those that are gathered. Returns their number. */
+  private addPoints(sys: ParticleSystem): number {
+    const { m_RGBABuffer, m_angleBuffer, m_personalities, m_posBuffer, m_sizeBuffer } = this
     const { f32, ALPHA, ANGLE_Z, COLOR, POS, SIZE } = ParticleRows
-    let count = 0
-    for (let p = sys.getFirstParticle(); p && count < MAX_POINTS_PER_GROUP; p = p.m_systemNext) {
+    const first = this.m_pointCount
+    let count = first
+    for (let p = sys.getFirstParticle(); p && count < first + MAX_POINTS_PER_GROUP; p = p.m_systemNext) {
       if (!isInBox(p)) continue
       const row = p.m_row
       m_personalities[count] = p.getPersonality()
@@ -147,29 +173,41 @@ export class W3DParticleSystemManager extends ParticleSystemManager {
       m_angleBuffer[count] = (f32[row + ANGLE_Z]! * 255) / (2 * PI)
       count++
     }
-    if (count === 0) return // this system has no particles to render
-    if (isField) this.m_fieldParticleCount += count
-    this.m_onScreenParticleCount += count
+    this.m_pointCount = count
+    return count - first
+  }
 
+  private renderStreak(sys: ParticleSystem, count: number, rinfo: RenderInfoClass): void {
+    const { m_streakLine } = this
     const texture = W3DDisplay.m_assetManager!.Get_Texture(sys.getParticleTypeName())
     const shader = getParticleShader(sys.getShaderType())
-    if (sys.isUsingStreak() && count >= 2) {
-      m_streakLine.Reset_Line()
-      m_streakLine.Set_Texture(texture)
-      if (shader) m_streakLine.Set_Shader(shader)
-      m_streakLine.Set_LocsWidthsColors(count, m_posBuffer, m_sizeBuffer, m_RGBABuffer, m_personalities)
-      m_streakLine.Render(rinfo)
-    } else {
-      // this catches the particle and volumeparticle cases
-      m_pointGroup.Set_Texture(texture)
-      m_pointGroup.Set_Flag(PointGroupClass_FlagsType.TRANSFORM, true) // transform to screen space
-      if (shader) m_pointGroup.Set_Shader(shader)
-      m_pointGroup.Set_Arrays(m_posBuffer, m_RGBABuffer, null, m_sizeBuffer, m_angleBuffer, null, count)
-      m_pointGroup.Set_Billboard(sys.shouldBillboard())
-      m_pointGroup.Set_Point_Frame(0)
-      m_pointGroup.RenderVolumeParticle(rinfo, Math.max(sys.getVolumeParticleDepth(), 1))
-    }
-    texture?.Release_Ref() // release reference since it's held by the point group or the streak
+    m_streakLine.Reset_Line()
+    m_streakLine.Set_Texture(texture)
+    if (shader) m_streakLine.Set_Shader(shader)
+    m_streakLine.Set_LocsWidthsColors(count, this.m_posBuffer, this.m_sizeBuffer, this.m_RGBABuffer, this.m_personalities)
+    m_streakLine.Render(rinfo)
+    texture?.Release_Ref() // release reference since it's held by the streak
+    this.m_gathered = null
+    this.m_pointCount = 0
+  }
+
+  /** Draws the points that are gathered. The C++ does it for each system: here systems that follow each other and look alike are drawn together, since in a battle most have only a few particles. */
+  private flushPoints(rinfo: RenderInfoClass): void {
+    const { m_gathered: sys, m_pointGroup } = this
+    if (sys === null) return
+    const texture = W3DDisplay.m_assetManager!.Get_Texture(sys.getParticleTypeName())
+    const shader = getParticleShader(sys.getShaderType())
+    // this catches the particle and volumeparticle cases
+    m_pointGroup.Set_Texture(texture)
+    m_pointGroup.Set_Flag(PointGroupClass_FlagsType.TRANSFORM, true) // transform to screen space
+    if (shader) m_pointGroup.Set_Shader(shader)
+    m_pointGroup.Set_Arrays(this.m_posBuffer, this.m_RGBABuffer, null, this.m_sizeBuffer, this.m_angleBuffer, null, this.m_pointCount)
+    m_pointGroup.Set_Billboard(sys.shouldBillboard())
+    m_pointGroup.Set_Point_Frame(0)
+    m_pointGroup.RenderVolumeParticle(rinfo, Math.max(sys.getVolumeParticleDepth(), 1))
+    texture?.Release_Ref() // release reference since it's held by the point group
+    this.m_gathered = null
+    this.m_pointCount = 0
   }
 }
 

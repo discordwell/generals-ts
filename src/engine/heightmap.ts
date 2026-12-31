@@ -63,6 +63,8 @@ const lightColor = new Vector3()
 const range = ref(0)
 const midRange = ref(0)
 const enabledLights: W3DDynamicLight[] = []
+/** Those of them that reach the row of cells at hand. */
+const rowLights: W3DDynamicLight[] = []
 /** The enabled lights for doTheDynamicLight, which reads them for each corner of each cell: 1 for a direction, place or direction, both ranges, diffuse and ambient colour. */
 const LIGHT_ROW = 12
 const lightRows = new Float64Array(MAX_ENABLED_DYNAMIC_LIGHTS * LIGHT_ROW)
@@ -178,7 +180,9 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
         Z = fround(vz - Z)
         const midRange = lightRows[row + 4]!
         const range = lightRows[row + 5]!
-        const dist = fround(Math.sqrt(fround(fround(fround(X * X) + fround(Y * Y)) + fround(Z * Z))))
+        const dist2 = fround(fround(fround(X * X) + fround(Y * Y)) + fround(Z * Z))
+        if (dist2 > range * range * 1.001) continue // Most are far away, and need no root.
+        const dist = fround(Math.sqrt(dist2))
         if (dist >= range) continue
         factor = fround(1 - (dist - midRange) / (range - midRange))
         if (factor > 1) factor = 1
@@ -376,17 +380,14 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     if (!this.m_vertexBufferTiles || !m_map) return -1
 
     const { f32, u32 } = this.m_vertexBufferBackup!
-    const endOfLights = this.setLightRows(pLights, numLights)
     const drawOrgX = m_map.getDrawOrgX()
     const drawOrgY = m_map.getDrawOrgY()
     const border = m_map.getBorderSizeInline()
+    const reachesRow = (pLight: W3DDynamicLight, yCoord: number): boolean =>
+      (pLight.m_minY <= yCoord + 1 && pLight.m_maxY >= yCoord) || (pLight.m_prevMinY <= yCoord + 1 && pLight.m_prevMaxY >= yCoord)
     const isLit = (j: number): boolean => {
       const yCoord = this.getYWithOrigin(j) + drawOrgY - border
-      for (let k = 0; k < numLights; k++) {
-        const pLight = pLights[k]!
-        if (pLight.m_minY <= yCoord + 1 && pLight.m_maxY >= yCoord) return true
-        if (pLight.m_prevMinY <= yCoord + 1 && pLight.m_prevMaxY >= yCoord) return true
-      }
+      for (let k = 0; k < numLights; k++) if (reachesRow(pLights[k]!, yCoord)) return true
       return false
     }
     // Only the rows from the first to the last that a light reaches. The C++ locks all of it.
@@ -398,9 +399,12 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
     const hardware = (vb.offset >> 2) - (y0 - originY) * vertsPerRow * VERTEX + DIFFUSE
 
     for (let j = y0; j < y1; j++) {
-      if (!isLit(j)) continue
       const mapY = this.getYWithOrigin(j)
       const yCoord = mapY + drawOrgY - border
+      rowLights.length = 0
+      for (let k = 0; k < numLights; k++) if (reachesRow(pLights[k]!, yCoord)) rowLights.push(pLights[k]!)
+      if (rowLights.length === 0) continue
+      const endOfLights = this.setLightRows(rowLights, rowLights.length)
       const vn0 = Math.max(mapY - 1, -drawOrgY)
       const vp1 = Math.min(this.getYWithOrigin(j + 1) + 1, m_map.getYExtent() - drawOrgY - 1)
 
@@ -408,8 +412,8 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
         const mapX = this.getXWithOrigin(i)
         const xCoord = mapX + drawOrgX - border
         let intersect = false
-        for (let k = 0; k < numLights; k++) {
-          const pLight = pLights[k]!
+        for (let k = 0; k < rowLights.length && !intersect; k++) {
+          const pLight = rowLights[k]!
           if (pLight.m_minX <= xCoord + 1 && pLight.m_maxX >= xCoord && pLight.m_minY <= yCoord + 1 && pLight.m_maxY >= yCoord) intersect = true
           if (pLight.m_prevMinX <= xCoord + 1 && pLight.m_prevMaxX >= xCoord && pLight.m_prevMinY <= yCoord + 1 && pLight.m_prevMaxY >= yCoord) intersect = true
         }
