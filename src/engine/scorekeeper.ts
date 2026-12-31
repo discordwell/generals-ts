@@ -132,7 +132,7 @@ export class ScoreKeeper extends Snapshot {
   getTotalUnitsBuilt_KindOfMaskType_KindOfMaskType(validMask: KindOfMaskType, invalidMask: KindOfMaskType): number {
     let count = 0
     for (const [theTemplate, numBuilt] of this.m_objectsBuilt) {
-      if (theTemplate.isKindOfMulti(validMask, invalidMask)) count += numBuilt
+      if (theTemplate.isKindOfMulti(validMask, invalidMask)) count = (count + numBuilt) | 0
     }
     return count
   }
