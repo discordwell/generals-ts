@@ -52,16 +52,34 @@ impl Plain for Rim {}
 
 /// The walls that a mesh may throw, for all directions of the sun: four rims and two triangles for each edge. `buildSilhouette` and `constructVolume` of the original do it anew whenever a unit turns.
 pub fn rims(places: &[Vector], corners: &[u32], bone: u32, top: f32, to: &mut (Vec<Rim>, Vec<u32>)) {
-    let mut sides: Vec<(Vector, [Vector; 3])> = Vec::with_capacity(corners.len() / 3);
+    rims_of(places, &same_places(places), corners, bone, top, to);
+}
+
+/// A number for each of these places. The same place can be several vertices.
+pub fn same_places(places: &[Vector]) -> Vec<u32> {
+    let bits = |at: u32| places[at as usize].map(|k| (k + 0.0).to_bits());
+    let mut order: Vec<u32> = (0..places.len() as u32).collect();
+    order.sort_unstable_by_key(|&at| bits(at));
+    let mut numbers = vec![0; places.len()];
+    let mut number = 0;
+    for pair in order.windows(2) {
+        number += (bits(pair[0]) != bits(pair[1])) as u32;
+        numbers[pair[1] as usize] = number;
+    }
+    numbers
+}
+
+/// The same for whoever has these numbers already
+pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top: f32, to: &mut (Vec<Rim>, Vec<u32>)) {
+    let mut sides: Vec<(Vector, [u32; 3])> = Vec::with_capacity(corners.len() / 3);
     for triangle in corners.chunks_exact(3) {
         let points = [0, 1, 2].map(|k| places[triangle[k] as usize]);
         let normal = cross(minus(points[1], points[0]), minus(points[2], points[0]));
         if dot(normal, normal) > 0.0 {
-            sides.push((unit(normal), points));
+            sides.push((unit(normal), [triangle[0], triangle[1], triangle[2]]));
         }
     }
-    // Both ends of an edge as the bits of their places: the same place can be several vertices.
-    let key = |a: Vector, b: Vector| (a.map(|k| (k + 0.0).to_bits()), b.map(|k| (k + 0.0).to_bits()));
+    let key = |a: u32, b: u32| (same[a as usize] as u64) << 32 | same[b as usize] as u64;
     let mut open = std::collections::BTreeMap::new();
     let mut edges: Vec<(Vector, Vector, Vector, Vector)> = Vec::new();
     for &(normal, points) in &sides {
@@ -75,7 +93,7 @@ pub fn rims(places: &[Vector], corners: &[u32], bone: u32, top: f32, to: &mut (V
                 }
                 None => {
                     open.insert(key(a, b), edges.len());
-                    edges.push((a, b, normal, [0.0; 3]));
+                    edges.push((places[a as usize], places[b as usize], normal, [0.0; 3]));
                 }
             }
         }

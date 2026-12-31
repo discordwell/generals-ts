@@ -7,7 +7,7 @@
 mod paint;
 
 use assets::{Assets, Wanted};
-use draw::enhance_curves::{Curves, FINE, Round, Span};
+use draw::enhance_curves::{Curves, FINE, OUTSIDE, Round, Span};
 use draw::model::{Geometry, Look, Model, Vertex};
 use draw::pose::{Vector, add, cross, dot, rotate};
 use files::{FileSystem, Folder};
@@ -220,6 +220,7 @@ fn main() {
         }
     };
     list("how much further it reaches, in parts of its size", &|said| said.grown / said.size);
+    list("how much further it reaches than it may, in steps of the world", &|said| said.grown - (OUTSIDE[0] * said.size).max(OUTSIDE[1]));
     list("how much thicker it is on average, in parts of its size", &|said| (said.volume[1] - said.volume[0]) / said.surface / said.size);
     list("how much thinner", &|said| (said.volume[0] - said.volume[1]) / said.surface / said.size);
     list("how far the file was from the curve", &|said| said.far);

@@ -33,3 +33,24 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 **The control bar and all windows** were drawn for a screen 600 points high. On one with more than 1,200 they become four times as large, else two. They are known by being drawn without a look at the depth. The game's pointers become twice as fine on a screen with small points (`page/largerpointers.ts`).
 
 **Where it shows.** For a unit of the map a building has 2.5 to 4 points of texture, a soldier 3.7, the ground 3.2, a tank 6 to 9. The usual camera shows 4 points of the screen for a unit of the map on a canvas 1,440 wide, and 8 to 10 on a screen with small points, where the canvas is 2,880 wide or more. So the gain is on such screens and near by, and the largest is in the control bar, which is drawn out 3.6 times there.
+
+## Rounder shapes
+
+**What was meant to be round is round** (`rust/draw/src/enhance_curves.rs`). The files give each corner of a model a direction, by which light falls on it. Where two sides have the same one at their common edge, the makers wanted a curve there and had no faces to spare. The edge is bent to that curve and both sides are cut into 4, once, twice or three times, until nothing is off by more than a fiftieth of a step of the world (curved PN triangles). A program, `rust/shapes`, does it with all models of a player's files, says what changes, and paints each one plain and rounded beside each other.
+
+What it leaves as it is goes by these rules, and never by the name of a unit. In brackets: how many of all edges in the 7,651 models of both games where two sides meet at an angle. The first two leave 30 of 100, and of those that would bend then the others hold back one in three.
+
+- The file has other directions on both sides: a hard edge, and so are faces that somebody wanted to be seen (57 of 100).
+- Both sides have the same, but they meet at more than 65 degrees: a box (13 of 100).
+- One end of the edge bends and the other one does not: a flat wall that ends at a bevel. An edge bends at both ends or not at all, and at one by 2.2 times as much as at the other at most. The last piece of an open arch bends as its other end does.
+- It is more than three times as long as the edge that goes on behind its end.
+- The rim of the curve turns there by more than 75 degrees: the corner of a square frame.
+- Corners of other sides lie on it: it would open a gap.
+
+A gun barrel, a wheel of six sides, a dome, a helmet and an arm become round by this; a house, a crate and a fence stay as they are. 4,695 of the models have something round about them.
+
+**Nothing gets larger.** The corners go inwards by as much as the middles of the sides come out, so a wheel of six sides becomes the circle of the same area. By number, over all models: half of them do not reach a hair further than before, 90 of 100 by less than half a hundredth of their size, and none by more than a hundredth of it or a quarter of a step of the world, whichever is more, give or take a seventh of a step. The shadow is thrown by the same shape that is drawn.
+
+**How round goes by how large something is in the picture** (`enhance_shapes.rs`). A model has two more shapes beside that of the file, and gets the one with the fewest faces that is off by less than half a point (step 2) or 0.8 of one (step 1, which has only the first). So most of what is far away is as the file has it: 4,000 units with shadows are 5.9 million triangles and not 4.1, 760 of them near by 2.3 and not 0.9. Fewer faces than the file has, far away, were tried and left: a tank has 350, and before one sees that some are missing only 5 to 25 of 100 can go.
+
+**Hills are round** (step 2, `ground.rs`). The ground lies on a smooth surface through 4 by 4 heights, a B-spline, where it was a crest of flat triangles. What the logic knows of it does not change, so where somebody can stand it only goes down, never up, by two steps of the world at most: roads and tracks stay on top of it, and whoever stands there is set down with it (`Ground::settle`). Where it is too steep to stand it follows the surface all the way. Even ground and its borders are drawn as in the original, to the last bit.

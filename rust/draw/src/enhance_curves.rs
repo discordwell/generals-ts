@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{Geometry, Model, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
-use crate::shadow::{Rim, rims};
+use crate::shadow::{Rim, rims_of, same_places};
 
 /// How far a model of each fineness may be from its curves, in steps of the world. A vehicle is about 20 long, and a step is 4 points of the picture where one usually plays.
 pub const FINE: [f32; 2] = [0.08, 0.02];
@@ -31,12 +31,14 @@ const LEANING: [f32; 2] = [0.035, 0.47];
 const LONGER: [f32; 2] = [1.7, 3.0];
 /// It bends at one end by so many times as much as at the other one at most.
 const UNEVEN: f32 = 2.2;
+/// A direction in which nobody builds: whoever is near is near along it too, and few others are.
+const NOBODYS: Vector = [0.577, 0.613, 0.539];
 /// Corners that lie so near are one.
 const NEAR: f32 = 0.003;
 /// A curve that leaves its chord by less than this part of its length, or by less than this, is straight.
 const STRAIGHT: [f32; 2] = [0.004, 0.012];
 /// Nothing reaches further out of the box around the model than by this part of its longest side, or this.
-const OUTSIDE: [f32; 2] = [0.01, 0.25];
+pub const OUTSIDE: [f32; 2] = [0.01, 0.25];
 /// A side is cut into 4 at most so many times.
 const MOST_CUTS: u8 = 3;
 /// Places on a side are counted in these: the three of a place add up to it.
@@ -459,8 +461,14 @@ impl<'a> Curves<'a> {
         let mut corners: Vec<usize> = open.iter().flat_map(|&edge| self.edges[edge].ends).collect();
         corners.sort_unstable();
         corners.dedup();
+        // In the order along a direction, so that each edge only looks at those beside it
+        let along = |point: usize| dot(self.points[point], NOBODYS);
+        corners.sort_by(|&a, &b| along(a).total_cmp(&along(b)));
+        let mut straight: Vec<usize> = Vec::new();
         for &edge in &open {
             let [a, b] = self.edges[edge].ends.map(|end| self.points[end]);
+            let [low, high] = self.edges[edge].ends.map(along);
+            let [low, high] = [least(low, high) - 0.05, most(low, high) + 0.05];
             let way = minus(b, a);
             let long = length(way);
             // From 0 to 1 if it lies on it
@@ -470,19 +478,19 @@ impl<'a> Curves<'a> {
                 let off = minus(from, times(way, part));
                 (dot(off, off) < 0.02 * 0.02 && part > -1e-3 && part < 1.001).then_some(part)
             };
-            let there: Vec<usize> = corners.iter().copied().filter(|&point| on(point).is_some()).collect();
+            let beside = &corners[corners.partition_point(|&point| along(point) < low)..corners.partition_point(|&point| along(point) <= high)];
+            let there: Vec<usize> = beside.iter().copied().filter(|&point| on(point).is_some()).collect();
             if !there.iter().any(|point| !self.edges[edge].ends.contains(point)) {
                 continue;
             }
-            self.edges[edge].is_straight = true;
+            straight.push(edge);
             for &point in &there {
                 is_fixed[point] = true;
             }
-            for &other in &open {
-                if self.edges[other].ends.iter().all(|end| there.contains(end)) {
-                    self.edges[other].is_straight = true;
-                }
-            }
+            straight.extend(open.iter().filter(|&&other| self.edges[other].ends.iter().all(|end| there.contains(end))));
+        }
+        for edge in straight {
+            self.edges[edge].is_straight = true;
         }
         is_fixed
     }
@@ -760,8 +768,8 @@ impl<'a> Curves<'a> {
                 round.spans[batch][level] = (start as u32, (round.indices.len() - start) as u32);
                 start = round.indices.len();
             }
-            self.throw_shadows(level, &mut round);
         }
+        self.throw_shadows(&mut round);
         for (error, fine) in round.errors.iter_mut().zip([f32::MAX].into_iter().chain(FINE)) {
             let far = |edge: &Edge| edge.bulge * [1.0, 0.25, 0.0625, 0.015_625][edge.cuts(fine) as usize];
             *error = self.edges.iter().filter(|edge| !edge.is_straight).map(far).fold(0.0, most);
@@ -769,32 +777,34 @@ impl<'a> Curves<'a> {
         Some(round)
     }
 
-    /// The walls of its shadow, of the same meshes as before
-    fn throw_shadows(&self, level: usize, round: &mut Round) {
-        let first = round.rims.1.len() as u32;
-        let word = |index: u32| {
-            (round.vertices[index as usize].vertex.bone as u32 & if round.is_soft { 255 } else { 0xffff })
-                | (round.vertices[index as usize].vertex.mesh as u32) << 16
-        };
-        for (&caster, &top) in &self.casters {
-            let mut corners: Vec<[u32; 3]> = Vec::new();
-            for &(first, count) in round.spans.iter().map(|spans| &spans[level]) {
-                corners.extend(
-                    round.indices[first as usize..(first + count) as usize]
-                        .chunks_exact(3)
-                        .filter(|corners| word(corners[0]) == caster)
-                        .map(|corners| [corners[0], corners[1], corners[2]]),
-                );
-            }
-            // A mesh with two pictures on it is there twice.
-            let place = |index: u32| round.vertices[index as usize].vertex.place.map(|k| (k + 0.0).to_bits());
-            let mut seen = BTreeSet::new();
-            corners.retain(|corners| seen.insert(corners.map(place)));
-            let places: Vec<Vector> = corners.iter().flatten().map(|&index| round.vertices[index as usize].vertex.place).collect();
-            let corners: Vec<u32> = (0..places.len() as u32).collect();
-            rims(&places, &corners, caster, top, &mut round.rims);
+    /// The walls of its shadows, of the same meshes as before
+    fn throw_shadows(&self, round: &mut Round) {
+        if self.casters.is_empty() {
+            return;
         }
-        round.walls[level] = (first, round.rims.1.len() as u32 - first);
+        let places: Vec<Vector> = round.vertices.iter().map(|bent| bent.vertex.place).collect();
+        let same = same_places(&places);
+        let word = |index: u32| {
+            let Vertex { bone, mesh, .. } = round.vertices[index as usize].vertex;
+            (bone as u32 & if round.is_soft { 255 } else { 0xffff }) | (mesh as u32) << 16
+        };
+        for level in 0..FINE.len() {
+            let first = round.rims.1.len() as u32;
+            for (&caster, &top) in &self.casters {
+                let mut corners: Vec<u32> = Vec::new();
+                // A mesh with two pictures on it is there twice.
+                let mut seen = BTreeSet::new();
+                for &(first, count) in round.spans.iter().map(|spans| &spans[level]) {
+                    for side in round.indices[first as usize..(first + count) as usize].chunks_exact(3).filter(|side| word(side[0]) == caster) {
+                        if seen.insert([0, 1, 2].map(|k| same[side[k] as usize])) {
+                            corners.extend(side);
+                        }
+                    }
+                }
+                rims_of(&places, &same, &corners, caster, top, &mut round.rims);
+            }
+            round.walls[level] = (first, round.rims.1.len() as u32 - first);
+        }
     }
 }
 
@@ -828,8 +838,7 @@ fn lean(way: Vector, mut stands: impl Iterator<Item = Stand>) -> Lean {
 
 /// Which places are one, and where each of these is
 fn weld(places: &[Vector]) -> (Vec<usize>, Vec<Vector>) {
-    // Along a direction in which nobody builds: whoever is near is near there too.
-    let along: Vec<f32> = places.iter().map(|&place| dot(place, [0.577, 0.613, 0.539])).collect();
+    let along: Vec<f32> = places.iter().map(|&place| dot(place, NOBODYS)).collect();
     let mut order: Vec<usize> = (0..places.len()).collect();
     order.sort_by(|&a, &b| along[a].total_cmp(&along[b]).then(a.cmp(&b)));
     let mut same = Union::new(places.len());
