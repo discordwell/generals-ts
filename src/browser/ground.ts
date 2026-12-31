@@ -1,7 +1,7 @@
 // The ground of the map as the engine has it, in the words that rust/draw/src/ground.rs takes: heights, the pictures of each cell and the light of the sun. Told once whole, and then what has changed.
 
 import {
-  type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref,
+  type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, ShaderClass, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref,
 } from '../engine/all.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -243,6 +243,6 @@ export class CrateGround implements GroundRows {
   draw(part: GroundPart, thrown: number): void {
     DX8Wrapper.Apply_Render_State_Changes()
     const own = part === GroundPart.CELLS ? 2 : part === GroundPart.THIRDS ? 1 : 0
-    ;(DX8Wrapper._Get_D3D_Device8() as unknown as RecordingDevice).drawGround(part, own, thrown, part === GroundPart.CELLS ? groundLights(W3DDisplay.m_3DScene!) : NO_LIGHTS)
+    ;(DX8Wrapper._Get_D3D_Device8() as unknown as RecordingDevice).drawGround(part, own, thrown, ShaderClass.Is_Backface_Culling_Inverted(), part === GroundPart.CELLS ? groundLights(W3DDisplay.m_3DScene!) : NO_LIGHTS)
   }
 }

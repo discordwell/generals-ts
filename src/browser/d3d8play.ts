@@ -245,8 +245,10 @@ export class Player {
           view = at + 1
           seen = 0
           break
-        case OP.DRAW: case OP.DRAWINDEXED:
-          if (seen++ === 0) itsProjection = projection
+        case OP.WORLD: case OP.GROUND: case OP.DRAW: case OP.DRAWINDEXED:
+          if (seen === 0) itsProjection = projection
+          // With the crate the world is a few turns, and the windows are more draws than all of it.
+          seen += (word & 255) === OP.WORLD || ((word & 255) === OP.GROUND && w[at + 3] === 0) ? 1e6 : 1
           break
       }
     }
@@ -565,6 +567,18 @@ export class Player {
         case OP.SETSHADER: device.SetVertexShader(this.shaders.get(w[at]!) ?? w[at]!); break
         case OP.SETPIXELSHADER: device.SetPixelShader(this.shaders.get(w[at]!) ?? 0); break
         case OP.CONSTANTS: device.SetVertexShaderConstant(w[at]!, f.subarray(at + 2, at + 2 + 4 * w[at + 1]!), w[at + 1]!); break
+        case OP.THROUGH: {
+          const { m, m2, m3, product } = this
+          product.set(f.subarray(at + 2, at + 18))
+          if (isMain && isCameraMoving) {
+            m.set(f.subarray(world, world + 16))
+            m2.set(f.subarray(projection, projection + 16))
+            multiply(multiply(m, this.camera, m3), m2, m)
+            for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) product[4 * c + r] = m[4 * r + c]!
+          }
+          device.SetVertexShaderConstant(w[at]!, product, 4)
+          break
+        }
         case OP.PIXELCONSTANTS: device.SetPixelShaderConstant(w[at]!, f.subarray(at + 2, at + 2 + 4 * w[at + 1]!), w[at + 1]!); break
         case OP.STREAM: device.SetStreamSource(w[at]!, this.buffers[w[at + 1]!] ?? null, w[at + 2]!); break
         case OP.INDICES: device.SetIndices(this.buffers[w[at]!] ?? null, w[at + 1]!); break
@@ -575,7 +589,7 @@ export class Player {
           break
         case OP.GROUND:
           if (this.crate && beforeDraw()) {
-            const lights = f.subarray(at + 4, at + 4 + 12 * w[at + 3]!)
+            const lights = f.subarray(at + 5, at + 5 + 12 * w[at + 4]!)
             ;(device as Device).lendDraw(w[at + 1]!, w[at + 2]!, turn => this.crate!.drawGround(w[at]!, turn, lights))
           }
           break

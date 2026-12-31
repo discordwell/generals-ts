@@ -844,8 +844,26 @@ export class RecordingDevice implements IDirect3DDevice8 {
   }
   SetVertexShaderConstant(Register: number, pConstantData: Float32Array, ConstantCount: number): HRESULT {
     for (let i = 0; i < 4 * ConstantCount; i++) this.constants[4 * Register + i] = pConstantData[i]!
-    this.tellConstants(OP.CONSTANTS, Register, pConstantData, ConstantCount)
+    this.tellConstants(ConstantCount === 4 && this.isThroughCamera(pConstantData) ? OP.THROUGH : OP.CONSTANTS, Register, pConstantData, ConstantCount)
     return D3D_OK
+  }
+  /** Whether these are world, view and projection as they are now, in one matrix whose rows are columns. */
+  private isThroughCamera(data: Float32Array): boolean {
+    const [world, view, projection] = [this.matrix(D3DTS_WORLD), this.matrix(D3DTS_VIEW), this.matrix(D3DTS_PROJECTION)]
+    if (projection[11] === 0) return false
+    for (let row = 0; row < 4; row++) {
+      let x = 0, y = 0, z = 0, w = 0
+      for (let k = 0; k < 4; k++) {
+        const by = world[4 * row]! * view[k]! + world[4 * row + 1]! * view[4 + k]! + world[4 * row + 2]! * view[8 + k]! + world[4 * row + 3]! * view[12 + k]!
+        x += by * projection[4 * k]!
+        y += by * projection[4 * k + 1]!
+        z += by * projection[4 * k + 2]!
+        w += by * projection[4 * k + 3]!
+      }
+      const isNear = (is: number, given: number): boolean => Math.abs(is - given) <= 1e-4 * (1 + Math.abs(is))
+      if (!isNear(x, data[row]!) || !isNear(y, data[4 + row]!) || !isNear(z, data[8 + row]!) || !isNear(w, data[12 + row]!)) return false
+    }
+    return true
   }
   private tellConstants(code: number, register: number, data: Float32Array, count: number): void {
     const at = this.tape.op(code, 3 + 4 * count), { w, f } = this.tape
@@ -939,14 +957,15 @@ export class RecordingDevice implements IDirect3DDevice8 {
     return D3D_OK
   }
   /** Not of Direct3D: GROUND in d3d8tape.ts. */
-  drawGround(part: number, own: number, thrown: number, lights: Float32Array): void {
+  drawGround(part: number, own: number, thrown: number, isMirror: boolean, lights: Float32Array): void {
     this.beforeDraw()
-    const at = this.tape.op(OP.GROUND, 5 + lights.length), { w, f } = this.tape
+    const at = this.tape.op(OP.GROUND, 6 + lights.length), { w, f } = this.tape
     w[at] = part
     w[at + 1] = own
     w[at + 2] = thrown
-    w[at + 3] = lights.length / 12
-    f.set(lights, at + 4)
+    w[at + 3] = isMirror ? 1 : 0
+    w[at + 4] = lights.length / 12
+    f.set(lights, at + 5)
   }
   DrawPrimitiveUP(PrimitiveType: number, PrimitiveCount: number, { u8, offset }: D3DPOINTER, stride: number): HRESULT {
     if (!PrimitiveCount) return D3D_OK

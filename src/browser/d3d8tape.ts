@@ -73,6 +73,8 @@ export const OP = {
   SETSHADER: 32,
   /** From which one, how many, four f for each. */
   CONSTANTS: 33,
+  /** From which one, 16 f. A shader of the game gets in four constants where the camera sees the world, and with these its camera can be another one. */
+  THROUGH: 64,
   /** Handle. */
   SETPIXELSHADER: 34,
   /** From which one, how many, four f for each. */
@@ -99,8 +101,8 @@ export const OP = {
   BESIDE: 52,
 
   /**
-   * The crate draws a part of the ground (GroundPart of src/engine/crate.ts) with the states and textures as they are now: how many textures of its own it has, how many are thrown on it behind them, how many lights, and
-   * twelve f for each: `Light` of rust/draw/src/format.rs.
+   * The crate draws a part of the ground (GroundPart of src/engine/crate.ts) with the states and textures as they are now: how many textures of its own it has, how many are thrown on it behind them, is it a mirror of water that
+   * sees it, how many lights, and twelve f for each: `Light` of rust/draw/src/format.rs.
    */
   GROUND: 63,
   /** The crate draws here, with the camera as it is now: Stage of src/engine/crate.ts, f milliseconds of the game's clock for what moves by itself. */
