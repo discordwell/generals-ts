@@ -45,6 +45,9 @@ Everything else is as in the original, its faults too: a comment says where one 
 - The arrow keys choose no row in an empty list (`GadgetListBoxInput`). In the original the next button that reads the row ends the game: a new player's lists of recordings, saved games and missions are empty.
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 - In the first game the buttons of the control bar act when the mouse goes down, as Zero Hour's do (`ControlBar.init`). A click was lost when the bar was laid out anew before the mouse went up.
+- What the control bar asks leaves the logic as it is. In the original it starts the timer of a special power that all buildings share (`Player.getOrStartSpecialPowerReadyFrame`), puts down that a weapon is ready again (`Weapon.getStatus`) and
+  counts on the numbers of what is built (`requestUniqueUnitID`), so two players' machines differed in that.
+- What the logic says to itself, such as its checksum, reaches it before the next frame, also when several frames run in one round (`GameEngine.updateLogic`).
 
 Not repaired, though pictures of the reference show it otherwise: the round mark of a chemical suit stays below a soldier who is thrown dead through the air. A model that stays the same in a new state keeps its mark
 (`W3DModelDraw.setModelState`). GeneralsX takes the mark off and puts it on again with each state, and what the dead put on is not drawn.
