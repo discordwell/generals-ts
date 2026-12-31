@@ -53,7 +53,12 @@ function readAhead(read: Read): Read {
   }
 }
 
-export function filesFolder(files: readonly GameFile[]): DiskFolder {
+/** The player's folder, which also gives a piece of a file to the browser, to play or to read later. */
+export interface FilesFolder extends DiskFolder {
+  piece(path: string, offset: number, size: number): Blob
+}
+
+export function filesFolder(files: readonly GameFile[]): FilesFolder {
   const lists = new Map<string, DiskEntry[]>([['', []]])
   const readers = new Map<string, Read>()
   const listOf = (path: string): DiskEntry[] => {
@@ -76,6 +81,13 @@ export function filesFolder(files: readonly GameFile[]): DiskFolder {
       let read = readers.get(path)
       if (read === undefined) readers.set(path, (read = readAhead(readerOf(byPath.get(path)!))))
       return read(offset, buffer)
+    },
+    piece(path, offset, size) {
+      const { source } = byPath.get(path)!
+      if (typeof source !== 'string') return source.slice(offset, offset + size)
+      const bytes = new Uint8Array(size)
+      this.read(path, offset, bytes)
+      return new Blob([bytes])
     },
   }
 }

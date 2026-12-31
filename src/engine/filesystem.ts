@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: FileSystem.h and FileSystem.cpp. Left out: the music on a CD.
 
-import { File, SubsystemInterface, compareNoCase, toLower } from './all.ts'
+import { File, File_access, SubsystemInterface, compareNoCase, toLower } from './all.ts'
 import { G } from './globals.ts'
 
 export class FileInfo {
@@ -65,7 +65,7 @@ export class FileSystem extends SubsystemInterface {
   openFile(filename: string | null, access: number = 0): File | null {
     let file: File | null = null
     if (G.TheLocalFileSystem !== null) file = G.TheLocalFileSystem.openFile(filename, access)
-    if (G.TheArchiveFileSystem !== null && file === null) file = G.TheArchiveFileSystem.openFile(filename)
+    if (G.TheArchiveFileSystem !== null && file === null) file = G.TheArchiveFileSystem.openFile(filename, access & File_access.STREAMING) // The C++ hands nothing on, and has music whole in memory.
     return file
   }
 

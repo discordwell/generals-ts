@@ -150,7 +150,7 @@ function describeTimes(): string {
 
 export async function openGame(games: string, { browser = 'chromium', onMessage = () => {}, width = 1024, height = 768, ...more }: GameOptions = {}): Promise<Game> {
   const { address, server } = await serve(0, resolve(games))
-  const launched = await { chromium, firefox, webkit }[browser].launch(browser === 'chromium' ? { args: ['--enable-unsafe-swiftshader', '--enable-precise-memory-info'] } : {})
+  const launched = await { chromium, firefox, webkit }[browser].launch(browser === 'chromium' ? { args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] } : {})
   const context = await launched.newContext({ viewport: { width, height } })
   const page = await context.newPage()
   page.on('console', message => onMessage(message.text()))

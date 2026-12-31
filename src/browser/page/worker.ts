@@ -11,6 +11,7 @@ import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
+import { startMiles } from '../miles.ts'
 import { KeptFiles } from '../stored.ts'
 import type { GameFile } from './folders.ts'
 import { Painter } from './painter.ts'
@@ -116,6 +117,8 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   WinMainFile.clientHeight = height
   if (draw) installDirect3D({ canvas, present })
   else painter = new Painter(canvas)
+
+  startMiles(link)
 
   // WinMain
   G.TheVersion = new Version()

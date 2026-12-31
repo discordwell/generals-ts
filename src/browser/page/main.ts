@@ -1,8 +1,10 @@
 // The page: the player chooses the folders, and a worker runs the game. This thread shows the worker's pictures and tells it what the player does.
 
+import { attachBink } from '../bink-page.ts'
 import { attachDesktop } from '../desktop-page.ts'
 import { attachInput } from '../input-page.ts'
 import { linkTo } from '../link.ts'
+import { attachMiles } from '../miles-page.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, missingArchives, type GameFile } from './folders.ts'
 import { rememberFolders, rememberedFolders } from './remember.ts'
 import type { Start } from './worker.ts'
@@ -117,6 +119,9 @@ function play(more: Partial<Start> = {}): void {
   const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' })
   const link = linkTo(worker)
   attachDesktop(link)
+  const miles = attachMiles(link)
+  attachBink(link, miles)
+  if (DEVELOPMENT) Object.assign(window, { miles })
   const screen = canvas.getContext('bitmaprenderer')!
   let detachInput = (): void => {}
   let hasEnded = false
@@ -124,6 +129,7 @@ function play(more: Partial<Start> = {}): void {
     hasEnded = true
     detachInput()
     worker.terminate()
+    miles.close()
     if (document.fullscreenElement) void document.exitFullscreen()
     element('stage').hidden = true
     element('start').hidden = false

@@ -73,6 +73,13 @@ function findNode(key: string): DiskNode | null {
   return node ?? null
 }
 
+/** Where a file of the player lies, for a library that reads it by itself, as Miles does with a stream. */
+export function findDiskFile(path: string): { folder: DiskFolder; path: string } | null {
+  if (XferDisk.files.entries.has(pathKey(path))) return null
+  const node = findNode(pathKey(path))
+  return node && !node.entry.isDirectory ? node : null
+}
+
 /** With mode 0: is there a file or a folder? */
 export function _access(path: string, _mode: 0): 0 | -1 {
   return path !== '' && (XferDisk.files.entries.has(pathKey(path)) || findNode(pathKey(path))) ? 0 : -1
