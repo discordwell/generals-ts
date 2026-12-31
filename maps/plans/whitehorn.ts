@@ -60,7 +60,7 @@ function make(): Scene {
   }
   for (const [k, turned] of [[4, 1], [12, -1]] as const) {
     const joint: Place = [turned * 60, turned * 1500]
-    for (const side of [-1, 1]) climb([at(k + side, 0), at(k + side * 1.04, -420), at(k + side * 0.72, -760), at(k + side * 0.4, -640), joint], levels([150, 40], [1500, 84]))
+    for (const side of [-1, 1]) climb([at(k + side, 0), at(k + side * 1.03, -460), at(k + side * 0.74, -880), at(k + side * 0.4, -800), joint], levels([150, 40], [1500, 84]))
     climb([joint, [-turned * 160, turned * 1130], [turned * 60, turned * 560]], levels([0, 84], [760, 104]))
   }
   land.raise((x, y) => 30 * small(x, y) + 40 * Math.max(0, wide(x, y)) + 6, alps(7, { size: 900, wall: 36, reach: 300 }))

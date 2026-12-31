@@ -176,6 +176,21 @@ export class Scene extends Making {
       start = deck
     }
   }
+  /** A strip beside a street, which ends where it meets water or another street. */
+  pavement(line: Line, kind: string): void {
+    const { land, lanes } = this, all = pieces(line, 10)
+    let part: Place[] = []
+    const others = lanes.filter(lane => !lane.kind.startsWith('Side'))
+    const end = (): void => {
+      if (part.length > 6) lanes.push({ kind, points: simple(part, 4), isAngled: true, isTight: false })
+      part = []
+    }
+    for (const p of all) {
+      if (land.shore[land.index(...p)]! < 45 || others.some(lane => between(lane.points[0]!, p) < 2500 && nearest(lane.points, p).far < 25)) end()
+      else part.push(p)
+    }
+    end()
+  }
   near(line: Line, reach: number): number[] {
     const all: number[] = []
     this.land.brush(line, reach, at => all.push(at))

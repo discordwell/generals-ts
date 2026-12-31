@@ -41,7 +41,7 @@ const detailAlphaShader = new ShaderClass(SHADE_CNST(
   ShaderClass_DetailAlphaFuncType.DETAILALPHA_DISABLE,
 ))
 
-export const W3DBridgeBuffer_MAX_BRIDGE_VERTEX = 12000 // make sure it stays under 65535
+export const W3DBridgeBuffer_MAX_BRIDGE_VERTEX = 60000 // make sure it stays under 65535. 12000 in the C++, for all bridges of a map together: ten or so. Our own maps have up to fifty (tools/maps)
 export const W3DBridgeBuffer_MAX_BRIDGE_INDEX = 2 * W3DBridgeBuffer_MAX_BRIDGE_VERTEX // make sure it stays under 65535
 export const W3DBridgeBuffer_MAX_BRIDGES = 200
 

@@ -9,7 +9,7 @@ import { rough } from '../../tools/maps/scape/rises.ts'
 import { Scene, Taken } from '../../tools/maps/scape/scene.ts'
 import { beside, clamp, curve, lengthOf, type Place, polar, soft, turn } from '../../tools/maps/scape/shape.ts'
 
-const WATER = 16, FRONT = 3380, BACK = 5180, COAST = 6420, LAKESIDE = 2350, MIDDLE = 4400
+const WATER = 16, FRONT = 3450, BACK = 5180, COAST = 6420, LAKESIDE = 2350, MIDDLE = 4400
 
 function make(): Scene {
   const make = new Scene(32, { across: 14000, up: 14000 }, 380, 5200)
@@ -20,7 +20,7 @@ function make(): Scene {
   for (let k = 0; k < 8; k++) {
     for (const isMirrored of [false, true]) {
       const at = turn(k * 45 + 22.5, isMirrored)
-      const front = at(polar(FRONT, 10.4)), back = at(polar(BACK, 11))
+      const front = at(polar(FRONT, 10.7)), back = at(polar(BACK, 11))
       bases.push([front, back])
       make.floor([front], { width: 1060, level: 31, blend: 80, firm: 6 })
       make.floor([back], { width: 1060, level: 31, blend: 80, firm: 6 })
@@ -38,7 +38,7 @@ function make(): Scene {
     const arm = curve([polar(1900, 0), polar(LAKESIDE, 0.2 * bow), polar(2750, bow), polar(3350, -bow * 0.6), polar(3800, 0), polar(4350, 0), polar(4900, 0), polar(5450, bow * 0.8), polar(6150, 0), polar(7300, 0)].map(at), 40)
     arms.push(arm)
     const length = lengthOf(arm), isle = (way: number): number => soft(1750, 2150, way) * soft(3250, 2850, way)
-    for (const side of [-1, 1]) land.flood(make.line(beside(arm, part => side * 320 * isle(part * length))), way => 270 - 80 * isle(way) + 240 * soft(3600, length, way) + 26 * Math.sin(way / 210 + k), WATER, { bank: 60, beach: 7, edge: (x, y) => 20 * small(x, y) })
+    for (const side of [-1, 1]) land.flood(make.line(beside(arm, part => side * 320 * isle(part * length))), way => 270 - 45 * soft(700, 1000, way) * soft(2100, 1800, way) - 80 * isle(way) + 240 * soft(3600, length, way) + 26 * Math.sin(way / 210 + k), WATER, { bank: 60, beach: 7, edge: (x, y) => 20 * small(x, y) })
     // Creeks: a pond with reeds in front, an inlet of the sea behind.
     const own = turn(k * 45 + 22.5)
     land.flood(make.line(curve([2700, 3050, 3450, 3850].map(far => own(polar(far, dice.from(-1.8, 1.8)))), 40)), way => 90 + 40 * Math.sin(way / 260 + k), WATER, { bank: 50, beach: 7 })
@@ -57,7 +57,7 @@ function make(): Scene {
     const f = make.base(front, [0, 0], side, { dock: [-400, 60], piles: [-370, -240] }), b = make.base(back, [0, 0], side)
     make.dock(at(2560, 6.4), f(0, 0))
     make.dock(at(5820, 7), b(0, 0))
-    make.derrick(at(2590, 14.6))
+    make.derrick(at(2600, 12.4))
     make.derrick(at(4560, 15.8))
   })
   const isleTown = (k: number, along: number, across: number): Place => { const [x, y] = polar(4350, 0); return make.place(turn(k * 45)([x + along, y + across])) }
