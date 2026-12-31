@@ -5,6 +5,9 @@ import { linkTo } from '../link.ts'
 import { decodePath, encodePath, openNews, openStorage } from '../storage.ts'
 import { type GameFile, inShort } from './folders.ts'
 
+/** The name of the worker's script. */
+declare const WORKER: string
+
 const DOCUMENTS = 'C:\\Documents\\'
 /** As in the original below the player's documents, so the files of the archive that writeAll() makes are where the original looks for them too. */
 const ZERO_HOUR = 'Command and Conquer Generals Zero Hour Data'
@@ -254,7 +257,7 @@ const numberOf = (count: number, what: string): string => `${count} ${what}${cou
 
 /** A worker does it, since only there every browser can write files. */
 function write(files: { path: string; source: Blob }[]): Promise<void> {
-  const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' })
+  const worker = new Worker(new URL(WORKER, document.baseURI), { type: 'module' })
   const link = linkTo(worker)
   return new Promise<void>((resolve, reject) => {
     link.on<string | null>('kept', name => (name === null ? resolve() : reject(new DOMException('', name))))

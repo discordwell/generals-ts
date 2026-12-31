@@ -2,7 +2,7 @@
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
-import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, type UpPacket, upPacket } from './protocol.ts'
+import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket } from './protocol.ts'
 import { RelayRoom } from './room.ts'
 
 export const LIMITS = {
@@ -46,17 +46,25 @@ const CODE = 12
 export class Relay {
   private readonly random: (size: number) => Uint8Array
   private readonly limits: typeof LIMITS
+  private readonly sign: string
   private readonly rooms = new Map<string, Kept>()
   private readonly peers = new Map<Connection, Peer>()
   private lookAt: number = 0
+  /** No new rooms, for the sake of those that are there. */
+  isFull = false
+  /** No new rooms, since there is a newer version of the program. */
+  isRetired = false
 
-  /** `random` has to be one that nobody can guess. */
-  constructor(random: (size: number) => Uint8Array, limits: Partial<typeof LIMITS> = {}) {
+  /** `random` has to be one that nobody can guess. The codes of all rooms begin with `sign`. */
+  constructor(random: (size: number) => Uint8Array, limits: Partial<typeof LIMITS> = {}, sign = '') {
     this.random = random
     this.limits = { ...LIMITS, ...limits }
+    this.sign = sign
   }
-  get counts(): { rooms: number; connections: number; bytes: number } {
-    return { rooms: this.rooms.size, connections: this.peers.size, bytes: this.bytes }
+  get counts(): { rooms: number; players: number; watchers: number } {
+    const places = [...this.peers.values()].flatMap(({ member }) => member ? [member.seat.place] : [])
+    const players = places.filter(place => place < SLOTS).length
+    return { rooms: this.rooms.size, players, watchers: places.length - players }
   }
   private get bytes(): number {
     return [...this.rooms.values()].reduce((sum, { room }) => sum + room.size, 0)
@@ -102,6 +110,7 @@ export class Relay {
   private enter(connection: Connection, peer: Peer, { hello }: UpPacket, now: number): void {
     if (!hello) return
     const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
+    if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
     const kept = hello.code === '' ? this.make(token, peer.address, now) : this.rooms.get(hello.code)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
     const member = kept.room.join(connection, token, hello.life, hello.name, now)
@@ -115,8 +124,8 @@ export class Relay {
     const rooms = [...this.rooms.values()]
     const made = rooms.find(kept => kept.maker === maker && now - kept.madeAt < 60_000)
     if (made) return made
-    if (rooms.length >= this.limits.rooms || rooms.filter(kept => kept.address === address).length >= this.limits.roomsOfAddress) return null
-    const code = Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
+    if (this.isFull || rooms.length >= this.limits.rooms || rooms.filter(kept => kept.address === address).length >= this.limits.roomsOfAddress) return null
+    const code = this.sign + Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
     const kept = { room: new RelayRoom(code, this.random, now), address, maker, madeAt: now, usedAt: now }
     this.rooms.set(code, kept)
     return kept
@@ -125,9 +134,15 @@ export class Relay {
   /** Says when it wants to be called again. */
   step(now: number): number {
     let next = now + 1000 / FRAMES_PER_SECOND
-    for (const { room } of this.rooms.values()) {
-      room.step(now)
-      next = Math.min(next, room.next)
+    for (const kept of this.rooms.values()) {
+      try {
+        kept.room.step(now)
+      } catch (error) {
+        // A fault in one room must not end the games of the others.
+        console.error(error)
+        this.end(kept)
+      }
+      next = Math.min(next, kept.room.next)
     }
     if (now >= this.lookAt) {
       this.lookAt = now + 1000
@@ -144,9 +159,13 @@ export class Relay {
     }
     for (const kept of this.rooms.values()) {
       if (kept.room.members.some(member => member.connection)) kept.usedAt = now
-      if (now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept)
+      if (kept.room.members.length === 0 || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept)
     }
-    if (this.bytes > bytes) this.end([...this.rooms.values()].reduce((a, b) => b.room.size > a.room.size ? b : a))
+    if (this.bytes > bytes) this.endLargest()
+  }
+  /** It takes the memory of the others. */
+  endLargest(): void {
+    if (this.rooms.size > 0) this.end([...this.rooms.values()].reduce((a, b) => b.room.size > a.room.size ? b : a))
   }
   private end({ room }: Kept): void {
     this.rooms.delete(room.code)

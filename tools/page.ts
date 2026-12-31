@@ -2,6 +2,7 @@
 //
 //   node tools/page.ts build              writes dist/, which any web server can hand out. The player chooses the game's folder on their own disk
 //   node tools/page.ts serve [PORT] [FOLDER]   serves it on this machine (http://localhost:8000/), and builds it anew at each load
+//                                         An address with the code of a room behind it is that room, as on a relay (tools/relay.ts), and two windows can play against each other.
 //                                         With a folder in which both games lie the page has them already, and one click on Play begins, with sound. With #{} behind the address it begins
 //                                         without a click and without sound; what may stand there is Start in worker.ts
 
@@ -10,9 +11,10 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { fileURLToPath } from 'node:url'
+import { Rooms } from './relay/rooms.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
@@ -40,11 +42,12 @@ const notice = (source: string): string => `/* generals-ts: a changed version of
    GameMath, Copyright (C) 1993 by Sun Microsystems, Inc., 1992-2018 The FreeBSD Project, 2011 David Schultz. The Mersenne twister, Copyright (C) 1997-2002 Makoto Matsumoto and Takuji Nishimura.
    puff, Copyright (C) 2002-2013 Mark Adler. */`
 
-const html = (): string => readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%SOURCE%', origin().source)
+const html = (script = 'page.js'): string => readFileSync(join(page, 'index.html'), 'utf8').replaceAll('%SOURCE%', origin().source).replace('src="page.js"', `src="${script}"`)
 
-const settings = (isDevelopment: boolean, { commit, source } = origin()): BuildOptions => ({
-  entryPoints: { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), COMMIT: JSON.stringify(commit) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts') }
+const settings = (isDevelopment: boolean, worker = 'worker.js', { commit, source } = origin()): BuildOptions => ({
+  entryPoints: ENTRIES, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
+  define: { DEVELOPMENT: String(isDevelopment), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(worker) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** The whole file, or the part of it that the request asks for. */
@@ -58,11 +61,8 @@ function sendFile(file: string, request: IncomingMessage, response: ServerRespon
   pipeline(createReadStream(file, { start, end: end - 1 }), response, () => {}) // A browser may turn away before the end.
 }
 
-/**
- * Hands out the page, on this machine alone unless `host` says otherwise, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one.
- * In development the page is built anew at each load.
- */
-export async function serve(port: number, games: string | null = null, { host = '127.0.0.1', isDevelopment = true } = {}): Promise<{ address: string; server: Server }> {
+/** Hands out the page on this machine alone, with rooms for games against each other, and below games/ the files of `games` as if the player had chosen that folder. With port 0 it takes a free one. */
+export async function serve(port: number, games: string | null = null): Promise<{ address: string; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
   const names = new Map<string, { path: string; size: number; time: number }>()
   if (games !== null) {
@@ -71,17 +71,13 @@ export async function serve(port: number, games: string | null = null, { host = 
       if (stats?.isFile()) names.set(name.replaceAll(sep, '/'), { path: name.replaceAll(sep, '/'), size: stats.size, time: stats.mtimeMs })
     }
   }
-  let builtPage: string | null = null
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
-    if (path === '') {
-      if (builtPage) return send('text/html', builtPage)
-      const { outputFiles } = await build({ ...settings(isDevelopment), write: false, outdir: root, ...(isDevelopment ? { sourcemap: 'inline' } : { minify: true }) })
+    if (/^[a-z0-9]*$/.test(path)) {
+      const { outputFiles } = await build({ ...settings(true), write: false, outdir: root, sourcemap: 'inline' })
       made = new Map(outputFiles!.map(file => [file.path.slice(root.length), file.contents]))
-      const text = html()
-      if (!isDevelopment) builtPage = text
-      return send('text/html', text)
+      return send('text/html', html())
     }
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(path.endsWith('.woff2') ? 'font/woff2' : 'text/javascript', made.get(path)!)
@@ -90,16 +86,20 @@ export async function serve(port: number, games: string | null = null, { host = 
     response.writeHead(404).end()
   }
   const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
-  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, host, resolve))
+  new Rooms().take(server)
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
   return { address: `http://localhost:${(server.address() as AddressInfo).port}/`, server }
 }
 
-async function writeDist(): Promise<void> {
-  const dist = join(root, 'dist')
+/** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. */
+export async function writeDist(dist = join(root, 'dist')): Promise<void> {
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
-  await build({ ...settings(false), minify: true, outdir: dist })
-  writeFileSync(join(dist, 'index.html'), html())
+  const write = async (name: keyof typeof ENTRIES, worker?: string): Promise<string> => {
+    const { metafile } = await build({ ...settings(false, worker), entryPoints: { [name]: ENTRIES[name] }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
+    return basename(Object.keys(metafile!.outputs).find(path => metafile!.outputs[path]!.entryPoint)!)
+  }
+  writeFileSync(join(dist, 'index.html'), html(await write('page', await write('worker'))))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
 }
 
