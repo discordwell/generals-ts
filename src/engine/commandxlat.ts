@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: CommandXlat.h and CommandXlat.cpp, and the constructor of PickAndPlayInfo in GUICommandTranslator.cpp.
 //
-// Left out: the buddy list of GameSpy, which MSG_META_DIPLOMACY opens in the shell.
+// Left out: the buddy list of GameSpy, which MSG_META_DIPLOMACY opens in the shell: nobody is ever signed in there (gamespy.ts).
 
 import {
   AbleToAttackType, type AudioEventRTS, COMMAND_OPTION_NEED_OBJECT_TARGET, CanAttackResult, CellShroudStatus, type CommandButton, CommandOption, CommandSourceType,
