@@ -94,6 +94,21 @@ test('the clock stands still when all ask for it, and goes on when all have take
   assert.ok(table.frame() - frame > 140, `${table.frame() - frame} frames`)
 })
 
+test('orders during a pause, however many, do not keep the game from going on', () => {
+  const table = new Table(2)
+  table.start()
+  const clients = table.robots.map(robot => robot.client)
+  for (const robot of table.robots) robot.ordersInMinute = 0
+  for (const client of clients) client.askPause(true)
+  table.wait(1)
+  const frame = table.frame()
+  for (let i = 0; i < 20; ++i) clients[i % 2]!.send(new Uint8Array(10_000))
+  table.wait(5)
+  for (const client of clients) client.askPause(false)
+  table.wait(5)
+  assert.ok(table.frame() - frame > 140, `${table.frame() - frame} frames`)
+})
+
 test('the others wait for a player who is gone until more than half of them go on, and he comes back on another page', () => {
   const table = new Table(4)
   table.start()
@@ -115,6 +130,21 @@ test('the others wait for a player who is gone until more than half of them go o
   assert.equal(table.room().seats[3]!.isLetGo, false)
   assert.ok(table.frame() - table.frame(3) < 10)
   assert.equal(table.robots[3]!.states[600], table.robots[0]!.states[600])
+})
+
+test('a line that breaks off while a player catches up, and all wait for him, does not stop him', () => {
+  const table = new Table(2)
+  table.start()
+  table.wait(60)
+  table.robots[1]!.isStopped = true
+  table.robots[1]!.client['line']!.close()
+  const back = table.robots[1] = new Robot(table.world, table.page(table.tokens[1]!))
+  table.wait(6)
+  const frame = table.frame()
+  assert.ok(table.frame(1) < frame && table.room().held)
+  back.client['lost']()
+  table.wait(20)
+  assert.ok(table.frame() > frame + 200 && table.room().held === null)
 })
 
 test('whoever leaves is out in the same frame for all, and after the last one the room plays again', () => {

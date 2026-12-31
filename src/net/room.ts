@@ -77,7 +77,9 @@ export class RelayRoom {
       if (this.members.length === 1) this.host = place
       this.changeSetup()
     }
-    if (member.connection) closeWith(member.connection, 'elsewhere')
+    // Of the same page an older connection may come through last. Then the page has to come once more, but it is not told to stay away.
+    if (member.connection && member.life === life) member.connection.close()
+    else if (member.connection) closeWith(member.connection, 'elsewhere')
     if (member.connect(connection, life)) {
       member.watch(member.seat.isOut ? null : this.stream)
       if (this.phase !== 'room') member.seat.loaded = 0

@@ -171,6 +171,7 @@ export class Robot {
   game: number = 0
   ordersInMinute: number
   isStopped = false
+  private isReloaded = false
   private readonly world: World
   private readonly machine: Machine
   /** On their way: when they went, and what is in them. */
@@ -195,6 +196,7 @@ export class Robot {
   reload(client: Client): void {
     this.client = client
     this.game = 0
+    this.isReloaded = true
   }
   private play(now: number): number {
     const { client, machine } = this
@@ -226,8 +228,11 @@ export class Robot {
           const sum = sumOf(entry.bytes)
           state = Math.imul(state ^ sum, 0x01000193)
           if (entry.slot !== client.slot || this.orders.length === 0) continue
-          const order = this.orders.shift()!
-          if (order.sum !== sum) throw new Error(`frame ${frame}: an order is lost, changed or out of its place`)
+          const place = this.orders.findIndex(order => order.sum === sum)
+          if (place < 0 && this.isReloaded) continue // From the page before.
+          // Only while the clock stands still there may be more orders than there is room for.
+          if (place < 0 || (place > 0 && this.held === 0)) throw new Error(`frame ${frame}: an order is lost, changed or out of its place`)
+          const order = this.orders.splice(0, place + 1)[place]!
           this.delays.push(now - order.at)
         }
       }

@@ -51,11 +51,12 @@ export class Game {
     this.shown = { frames: 0, end: this.stream.length }
   }
 
+  /** The next letters have to wait for the next frame. Not while the clock stands still: the one that lets it go on may be among them, and then orders for which there is no room are lost. */
   get isFull(): boolean {
-    return this.openSize > FULL
+    return this.openSize > FULL && !this.held
   }
   order(player: Member, bytes: Uint8Array): void {
-    if (this.phase !== 'playing' || player.seat.loaded < 100 || !this.players.includes(player)) return
+    if (this.openSize > FULL || this.phase !== 'playing' || player.seat.loaded < 100 || !this.players.includes(player)) return
     this.open.push({ slot: player.seat.place, bytes })
     this.openSize += bytes.length + 4
   }

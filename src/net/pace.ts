@@ -28,6 +28,10 @@ class Least {
     }
     this.now = Math.min(this.now, value)
   }
+  /** What comes next counts alone. */
+  forget(): void {
+    this.since = -Infinity
+  }
   /** As long as nothing new comes the old counts. */
   get value(): number {
     return Math.min(this.now, this.before)
@@ -71,7 +75,7 @@ export class Pace {
   /** Of the relay's clock: 1, or less when a machine is too slow. */
   speed: number = 1
   /** From the relay's clock to this one, over the quickest way. */
-  private quickest = new Least()
+  private readonly quickest = new Least()
   private readonly late = new Seconds()
   private shrunkAt: number = 0
   /** What comes now has waited for a line that had broken off, and says nothing about the line as it is. */
@@ -79,7 +83,7 @@ export class Pace {
 
   /** The way is another one now. */
   restart(): void {
-    this.quickest = new Least()
+    this.quickest.forget()
   }
   /** `cameAt` is the first moment at which this packet can have come: earlier than now when this machine was busy. `first` is the first frame that it has brought, or 0 when it has brought nothing new. */
   heard(now: number, cameAt: number, closed: number, stamp: number, speed: number, first: number): void {

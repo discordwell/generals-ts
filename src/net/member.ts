@@ -33,7 +33,7 @@ export class Member {
   connection: Connection | null = null
   goneAt: number
   /** Which page of the player it is that holds the other ends of the streams. */
-  private life: number
+  life: number
   inflow = new Inflow()
   letters = new Outflow(new Store())
   /** The game that he plays or watches. */

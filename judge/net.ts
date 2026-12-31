@@ -2,6 +2,7 @@
  * Proves the relay and the clients (src/net) without the game: robots play hours of games over invented lines in invented time, and everybody has to have the same frames.
  *
  *   node judge/net.ts [--minutes 30] [--only TEXT] [--seed 1]     a table: from an order to its frame, how often and how long a game stood still, bytes
+ *   node judge/net.ts --random 1000 [--seed 1]                    so many short games in which anything happens at any time: afterwards all have the same frames, and nobody stands still
  *   node judge/net.ts --attack 200 [--seed 1]                     so many attackers send the relay nonsense while two others play
  */
 import { parseArgs } from 'node:util'
@@ -9,7 +10,7 @@ import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import { downPacket, MOST, PLACES, PROTOCOL, type Rules, RULES, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
-import { line, type LineKind, type Machine, Robot, runRelay, World } from './lines.ts'
+import { dice, line, type LineKind, type Machine, Robot, runRelay, World } from './lines.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -53,6 +54,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
     robots[index] = robot
     const { reloads } = player
     if (reloads !== undefined) world.at(reloads, () => {
+      robot.client['line']?.close()
       robot.reload(new Client({ connect: () => ({ most: 0, repeats: 0, send() {}, close() {} }), code, token, name: '', now: () => world.now, life: 0 }))
       world.at(world.now + 5 * SECOND, () => robot.reload(page()))
     })
@@ -67,7 +69,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
   for (const [index, { isWatching, comes = 0 }] of scene.players.entries()) {
     if (index === 0 || comes > world.now) continue
     const { client } = robots[index]!
-    if (isWatching) client.tell({ kind: 'move', from: client.room!.me, to: 7 + index })
+    if (isWatching) client.tell({ kind: 'move', from: client.room!.me, to: 8 + index })
   }
   world.runTo(12 * SECOND)
   for (const { client } of robots.slice(1)) client.tell({ kind: 'ready', is: true })
@@ -114,6 +116,66 @@ const scenes: Scene[] = [
   { name: '3 players, one machine at nine tenths', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), machine: { frame: 37 } }] },
   { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: socket(50) }, { line: socket(50) }, { line: socket(50), comes: 2 * MINUTE }], rules: { watch: 60 } },
 ]
+
+/** A game in which lines break off, pages are loaded again, players pause, leave and are left behind. The last minute is quiet. */
+function anything(seed: number): { scene: Scene; time: number; gone: Set<number> } {
+  const random = dice(seed)
+  const from = (least: number, most: number): number => least + random() * (most - least)
+  const is = (chance: number): boolean => random() < chance
+  const time = from(2, 4) * MINUTE
+  const quiet = time - MINUTE
+  const gone = new Set<number>()
+  const players = Array.from({ length: Math.floor(from(2, 9)) }, (_, index): Player => {
+    const breaks = Array.from({ length: is(0.3) ? 2 : 0 }, (): [number, number] => {
+      const at = from(20 * SECOND, quiet)
+      return [at, Math.min(quiet, at + from(0.2, is(0.2) ? 40 : 8) * SECOND)]
+    })
+    const player: Player = { line: { roundTrip: from(5, 400), loss: [0, 0, 0.01, 0.05][Math.floor(from(0, 4))]!, jitter: from(0, 60), isReliable: is(0.5), breaks }, machine: { frame: from(1, 25), load: from(500, 6000) } }
+    if (index > 0 && is(0.15)) player.reloads = from(20 * SECOND, quiet - 10 * SECOND)
+    if (index > 1 && is(0.2)) player.isWatching = true
+    return player
+  })
+  const events: NonNullable<Scene['events']> = []
+  const all = ({ robots }: Scenery, tell: UpLetter): void => robots.forEach(({ client }, index) => gone.has(index) || client.tell(tell))
+  if (is(0.3)) {
+    const at = from(20 * SECOND, quiet - 20 * SECOND)
+    events.push([at, scenery => all(scenery, { kind: 'pause', is: true })])
+    for (let end = at + from(1, 40) * SECOND; end < time - 20 * SECOND; end += 10 * SECOND) events.push([end, scenery => all(scenery, { kind: 'pause', is: false })])
+  }
+  const leaving = [...players.keys()].filter(() => is(0.1))
+  for (const index of leaving) events.push([from(20 * SECOND, quiet), ({ robots }) => {
+    if (players[index]!.reloads) return
+    gone.add(index)
+    if (is(0.5)) robots[index]!.client.leave()
+    else robots[index]!.client.quit()
+  }])
+  // Whoever closes his page while his line is broken is only gone for the relay.
+  if (leaving.length > 0 || is(0.5)) for (let at = 25 * SECOND; at < time - 20 * SECOND; at += 5 * SECOND) events.push([at, scenery => {
+    const held = scenery.robots.find((_, index) => !gone.has(index))?.client.room?.held
+    if (held && held.reason !== 'pause') for (let slot = 0; slot < 8; ++slot) if (held.slots >> slot & 1) all(scenery, { kind: 'without', slot, is: true })
+  }])
+  return { scene: { name: `${seed}`, players, events, rules: { wait: Math.floor(from(2, 8)), watch: is(0.3) ? 10 : 0 } }, time, gone }
+}
+function many(count: number, first: number): void {
+  let faults = 0, frames = 0
+  for (let seed = first; seed < first + count; ++seed) {
+    const { scene, time, gone } = anything(seed)
+    /** Frames that each had run ten seconds before the end. */
+    const before: number[] = []
+    scene.events!.push([time - 5 * SECOND, ({ robots }) => before.push(...robots.map(robot => robot.client.progress.ran))])
+    const { robots } = play(scene, time, seed)
+    const frame = difference(robots)
+    const standing = robots.filter(({ client }, index) => !gone.has(index) && client.room?.phase !== 'room' && client.progress.ran < before[index]! + 30)
+    // They may be waiting for somebody who is on his way.
+    const stuck = standing.filter(({ client }) => client.closed || !client.room?.held || standing.length === robots.length - gone.size)
+    frames += Math.max(...robots.map(robot => robot.states.length))
+    if (frame === null && stuck.length === 0) continue
+    ++faults
+    console.log(`seed ${seed}: ${frame === null ? '' : `DIFFERENT in frame ${frame} `}${stuck.map(({ client }) => `${client.room?.me} stands: ${JSON.stringify([client.closed, client.room?.phase, client.room?.held, client.progress])}`).join(' ')}`)
+  }
+  console.log(`${count} games, ${frames} frames, ${faults} with faults`)
+  if (faults > 0) process.exitCode = 1
+}
 
 /** Letters that are well formed and make no sense. */
 function nonsense(world: World, game: number): UpLetter {
@@ -184,8 +246,9 @@ function attack(count: number, seed: number): void {
 }
 const WAYS = ['noise', 'spoilt', 'cut off', 'nonsense']
 
-const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' } } })
-if (values.attack) attack(Number(values.attack), Number(values.seed))
+const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, random: { type: 'string' } } })
+if (values.random) many(Number(values.random), Number(values.seed))
+else if (values.attack) attack(Number(values.attack), Number(values.seed))
 else {
   console.log('| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB/s up, down | The same |')
   console.log('|---|---|---|---|---|---|')
