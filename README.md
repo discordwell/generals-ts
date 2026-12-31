@@ -56,7 +56,7 @@ Computer players fight whole battles in the original C++ and in this port. The r
 | Any mixture, two to eight players, also with more or less money | 32 | 32 | 288,000 | 100 % |
 | **All** | 186 | 186 | 2,046,000 | 100 % |
 
-[Each battle](docs/battles.md)
+[Each battle](docs/battles.md). The missions and challenges are held against the original in the same way: [each mission](docs/missions.md).
 <!-- to here -->
 
 The first game, Generals, is played by the same engine with its own files and rules. [Its missions](docs/missions-generals.md) are compared in the same way, with and without somebody who gives orders.

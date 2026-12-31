@@ -18,7 +18,7 @@ export function writeTables(all: Result[], groups: Record<string, string>, root:
     line('Battles', 'Number', 'The same to the end', 'Frames', 'Frames before a first difference'), line('---', '---:', '---:', '---:', '---:'),
     ...Object.entries(groups).flatMap(([group, name]) => { const rs = all.filter(r => r.group === group); return rs.length ? [row(name, rs)] : [] }),
     row('**All**', all),
-    '', `[Each battle](${page})`,
+    '', `[Each battle](${page}). The missions and challenges are held against the original in the same way: [each mission](${isGenerals ? 'docs/missions-generals.md' : 'docs/missions.md'}).`,
   ].join('\n')
 
   const readme = join(root, 'README.md')
