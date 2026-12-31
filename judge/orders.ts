@@ -6,7 +6,7 @@
  *   node judge/orders.ts --generals <folder of Generals> ...   the first game, in which everybody has the money of its rules
  *   node judge/orders.ts <folder> <out> "<campaign> <mission> <level>" --mission   ("map <level> <path>" without a campaign) the player of a mission. The file has his orders only, for judge/port.ts --orders and GENERALS_JUDGE_ORDERS
  *
- * Slots, with : between them: H for a person, CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
+ * Slots, with : between them: H for a person (H0.1 for one with a pace of his own), CE, CM or CH for a computer player, then template (-1 any), start position (-1 any) and team (-1 none).
  * judge/world.ts makes a hurried world for <folder>, in which there is more to order than in the game.
  * --rank gives each person so many points of experience at the start, as a mission does, for the powers of a general.
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
@@ -147,6 +147,7 @@ class Person {
   private declare readonly dice: Dice
   private readonly made = new Map<string, number>()
   private declare readonly leaves: number
+  private declare readonly pace: number
   private productions = 1
   /** Whether what he does now makes no sense. */
   private odd = false
@@ -157,9 +158,10 @@ class Person {
   private enemies: GameObject[] = []
   private home: Coord3D | null = null
 
-  constructor(player: Player, dice: Dice) {
+  constructor(player: Player, dice: Dice, own: number) {
     this.player = player
     this.dice = dice
+    this.pace = own || pace
     this.leaves = Number(values.leave) ? Math.floor(last * dice.between(0.7, 1)) : Infinity
   }
 
@@ -172,7 +174,7 @@ class Person {
 
   frame(world: World): void {
     if (G.TheGameLogic!.getFrame() === this.leaves) order(this.player, T.MSG_SELF_DESTRUCT, flag(this.dice.chance(0.5)))
-    if (!this.dice.chance(pace)) return
+    if (!this.dice.chance(this.pace)) return
     this.world = world
     this.mine = world.all.filter(o => o.getControllingPlayer() === this.player && !o.isKindOf(KindOfType.KINDOF_PROJECTILE))
     this.enemies = world.all.filter(o => o.getControllingPlayer() !== null && this.player.getRelationship(o.getTeam()) === Relationship.ENEMIES)
@@ -187,7 +189,8 @@ class Person {
     else if (what < 0.103) this.beacon()
     else if (what < 0.12) this.load()
     else if (what < 0.13) this.bridge()
-    else if (what < 0.131) order(this.player, T.MSG_ENABLE_RETALIATION_MODE, int(this.player.getPlayerIndex()), flag(this.dice.chance(0.5)))
+    else if (what < 0.17) this.steal()
+    else if (what < 0.171) order(this.player, T.MSG_ENABLE_RETALIATION_MODE, int(this.player.getPlayerIndex()), flag(this.dice.chance(0.5)))
     else this.act()
   }
 
@@ -235,6 +238,18 @@ class Person {
     this.select(who)
     order(this.player, T.MSG_ENTER, id(0), id(container))
     this.leaveAlone([...who, container])
+  }
+
+  /** Hijackers, saboteurs and those who make a bomb of a car. */
+  private steal(): void {
+    const actions = G.TheActionManager!
+    for (const [thief] of this.dice.some([...byKind(this.mine.filter(o => o.isKindOf(KindOfType.KINDOF_INFANTRY) && this.free(o))).values()], 12)) {
+      const prey = this.find(o => actions.canHijackVehicle(thief!, o, FROM_PLAYER) || actions.canConvertObjectToCarBomb(thief!, o, FROM_PLAYER) || actions.canSabotageBuilding(thief!, o, FROM_PLAYER))
+      if (!prey) continue
+      this.select([thief!])
+      order(this.player, T.MSG_ENTER, id(0), id(prey))
+      return this.leaveAlone([thief!])
+    }
   }
 
   /** Many shoot at a bridge. Without judge/world.ts none can be harmed. */
@@ -523,7 +538,6 @@ class Person {
         [T.MSG_DO_REPAIR, o => actions.canRepairObject(one, o, FROM_PLAYER)],
         [T.MSG_RESUME_CONSTRUCTION, o => actions.canResumeConstructionOf(one, o, FROM_PLAYER)],
         [T.MSG_ENTER, o => actions.canEnterObject(one, o, FROM_PLAYER, CanEnterType.CHECK_CAPACITY)],
-        [T.MSG_ENTER, o => actions.canHijackVehicle(one, o, FROM_PLAYER) || actions.canConvertObjectToCarBomb(one, o, FROM_PLAYER) || actions.canSabotageBuilding(one, o, FROM_PLAYER)],
         [T.MSG_DO_SALVAGE, o => o.isKindOf(KindOfType.KINDOF_CRATE)],
         [T.MSG_DO_ATTACK_OBJECT, o => player.getRelationship(o.getTeam()) === Relationship.ENEMIES && one.getAbleToAttackSpecificObject(AbleToAttackType.ATTACK_NEW_TARGET, o, FROM_PLAYER) >= CanAttackResult.ATTACKRESULT_POSSIBLE_AFTER_MOVING],
         [T.MSG_DO_FORCE_ATTACK_OBJECT, o => one.getAbleToAttackSpecificObject(AbleToAttackType.ATTACK_NEW_TARGET_FORCED, o, FROM_PLAYER) >= CanAttackResult.ATTACKRESULT_POSSIBLE_AFTER_MOVING],
@@ -604,8 +618,10 @@ class Person {
   private site(builder: GameObject, thing: NonNullable<ReturnType<CommandButton['getThingTemplate']>>, angle: number, odd: boolean): Coord3D | null {
     const L = BuildAssistant_LocalLegalToBuildOptions
     if (odd) return this.place()
+    // Some build beside the enemy, so that hijackers, saboteurs and those who capture have a short way.
+    const middle = this.enemies.length && this.dice.chance(0.2) ? this.dice.one(this.enemies).getPosition()!.clone() : this.home!
     for (let tries = 0; tries < 12; tries++) {
-      const c = this.near(this.home!, 150 + tries * 50)
+      const c = this.near(middle, 150 + tries * 50)
       if (G.TheBuildAssistant!.isLocationLegalToBuild(c, thing, angle, L.TERRAIN_RESTRICTIONS | L.CLEAR_PATH | L.NO_OBJECT_OVERLAP | L.SHROUD_REVEALED | L.IGNORE_STEALTHED, builder, this.player) === LegalBuildCode.LBC_OK) return c
     }
     return null
@@ -650,7 +666,7 @@ const update = recorder[hand]
 recorder[hand] = function () {
   update.call(this)
   if (G.TheGameLogic!.getFrame() < 2) return
-  people ??= values.mission ? [new Person(G.ThePlayerList!.getLocalPlayer()!, new Dice(seed * 1000))] : slots.flatMap(([kind], i) => kind!.startsWith('H') ? [new Person(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!, new Dice(seed * 1000 + i))] : [])
+  people ??= values.mission ? [new Person(G.ThePlayerList!.getLocalPlayer()!, new Dice(seed * 1000), pace)] : slots.flatMap(([kind], i) => kind!.startsWith('H') ? [new Person(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!, new Dice(seed * 1000 + i), Number(kind!.slice(1)))] : [])
   const all: GameObject[] = [], extent = new Region3D()
   G.TheTerrainLogic!.getExtent(extent)
   for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) all.push(o)

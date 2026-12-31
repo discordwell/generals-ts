@@ -1,6 +1,6 @@
 /**
  * Makes a world in which everything happens soon, for judge/orders.ts: a map.ini beside each map, which both the reference and the port read. Ranks come after a few points,
- * everything is built in two seconds, special powers are ready after ten, bridges break, and the factories of all sides offer things that no side can have otherwise,
+ * who is slow walks twice as fast, everything is built in two seconds, special powers are ready after ten, a command centre sees the whole map, bridges break, and the factories of all sides offer things that no side can have otherwise,
  * chosen by the seed so that each kind of module has the same chance. The file is made from the player's own rules and stays in the folder.
  *
  *   cp -rs <folder of Zero Hour, with Generals in ZH_Generals> <world>
@@ -34,6 +34,8 @@ for (let u = G.TheUpgradeCenter!.firstUpgradeTemplate(); u; u = u.friend_getNext
   upgrades.push(u.getUpgradeName())
   block(`Upgrade ${u.getUpgradeName()}`, 'BuildTime = 2.0')
 }
+
+for (const l of G.TheLocomotorStore!.m_locomotorTemplates.values()) if (l.m_maxSpeed > 0 && l.m_maxSpeed < 2) block(`Locomotor ${l.m_name}`, `Speed = ${(l.m_maxSpeed * 60).toFixed(1)}`)
 
 const templates: ThingTemplate[] = []
 for (let t = G.TheThingFactory!.firstTemplate(); t; t = t.friend_getNextTemplate()) templates.push(t)
@@ -120,7 +122,12 @@ for (const t of templates) {
   const body = parts.find(p => p.name === 'ImmortalBody' || p.name === 'ActiveBody')
   if (body) changes.set(t, ['KindOf = -UNATTACKABLE', `RemoveModule ${body.tag}`, 'ArmorSet', '  Conditions = None', '  Armor = None', '  DamageFX = None', 'End', 'AddModule', '  Body = ActiveBody World_Body', '    MaxHealth = 400.0', '    InitialHealth = 400.0', '  End', 'End'])
 }
-for (const t of templates) block(`Object ${t.getName()}`, ...(changes.get(t) ?? ['BuildTime = 2.0']))
+for (const t of templates) {
+  const lines = changes.get(t) ?? ['BuildTime = 2.0']
+  // Who sees nobody has nobody to hijack.
+  if (t.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) lines.push('ShroudClearingRange = 6000.0')
+  block(`Object ${t.getName()}`, ...lines)
+}
 
 const own = G.TheFileSystem!.openFile(`Maps\\${map}\\map.ini`, File_access.READ | File_access.BINARY)
 if (own) text.unshift(Buffer.from(own.readEntireAndClose()).toString('latin1'))
