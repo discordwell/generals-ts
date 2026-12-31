@@ -1050,7 +1050,7 @@ export class Player extends Snapshot {
   }
 
   computeSuperweaponTarget(power: SpecialPowerTemplate | null, retPos: Coord3D | null, playerNdx: number, weaponRadius: number): boolean {
-    if (this.m_ai) return this.m_ai.computeSuperweaponTarget(power, retPos, playerNdx, weaponRadius)
+    if (this.m_ai) return this.m_ai.computeSuperweaponTarget(power!, retPos!, playerNdx, weaponRadius)
 
     return false
   }
@@ -1131,7 +1131,7 @@ export class Player extends Snapshot {
   }
 
   getAiBaseCenter(pos: Coord3D | null): boolean {
-    return this.m_ai ? this.m_ai.getBaseCenter(pos) : false
+    return this.m_ai ? this.m_ai.getBaseCenter(pos!) : false
   }
 
   repairStructure(structureID: ObjectID): void {
@@ -1148,7 +1148,7 @@ export class Player extends Snapshot {
     this.m_scoreKeeper.addObjectBuilt(unit)
 
     // ai notification callback
-    if (this.m_ai) this.m_ai.onUnitProduced(factory, unit)
+    if (this.m_ai) this.m_ai.onUnitProduced(factory, unit!)
   }
 
   isSupplySourceSafe(minSupplies: number): boolean {
@@ -1166,7 +1166,7 @@ export class Player extends Snapshot {
   }
 
   guardSupplyCenter(team: Team | null, minSupplies: number): void {
-    if (this.m_ai) this.m_ai.guardSupplyCenter(team, minSupplies)
+    if (this.m_ai) this.m_ai.guardSupplyCenter(team!, minSupplies)
   }
 
   /** A team is about to be destroyed */
