@@ -16,20 +16,58 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/BoneFXDamage.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: BoneFXDamage.cpp and BoneFXDamage.h.
 
-import { BodyDamageType, DamageInfo, DamageModule, Module, ModuleData, NameKeyType, Thing, Xfer, untranslated } from './all.ts'
+import {
+  type BodyDamageType, type BoneFXUpdate, type DamageInfo, DamageModule, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, type Xfer, ref,
+} from './all.ts'
 
+const nk = new StaticNameKey('BoneFXDamage')
+const key_BoneFXUpdate = new StaticNameKey('BoneFXUpdate')
+
+/** Damage module that goes with BoneFXUpdate. */
 export class BoneFXDamage extends DamageModule {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof DamageModule>)); untranslated('BoneFXDamage::BoneFXDamage') }
-  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return untranslated('BoneFXDamage::friend_newModuleInstance') }
-  override getModuleNameKey(): NameKeyType { return untranslated('BoneFXDamage::getModuleNameKey') }
-  override crc(xfer: Xfer | null): void { return untranslated('BoneFXDamage::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('BoneFXDamage::xfer') }
-  override loadPostProcess(): void { return untranslated('BoneFXDamage::loadPostProcess') }
-  override destroy(): void { return untranslated('BoneFXDamage::~BoneFXDamage') }
-  override onDamage(damageInfo: DamageInfo | null): void { return untranslated('BoneFXDamage::onDamage') }
-  override onHealing(damageInfo: DamageInfo | null): void { return untranslated('BoneFXDamage::onHealing') }
-  override onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void { return untranslated('BoneFXDamage::onBodyDamageStateChange') }
-  override onObjectCreated(): void { return untranslated('BoneFXDamage::onObjectCreated') }
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null {
+    return new BoneFXDamage(thing, moduleData)
+  }
+  override getModuleNameKey(): NameKeyType {
+    return nk.key()
+  }
+
+  override onDamage(_damageInfo: DamageInfo | null): void {}
+  override onHealing(_damageInfo: DamageInfo | null): void {}
+
+  override onObjectCreated(): void {
+    const bfxu = this.getObject()!.findUpdateModule(key_BoneFXUpdate.key()) as BoneFXUpdate | null
+    if (bfxu === null) throw new Error('INI_INVALID_DATA')
+  }
+
+  /** Switching damage states */
+  override onBodyDamageStateChange(_damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void {
+    const bfxu = this.getObject()!.findUpdateModule(key_BoneFXUpdate.key()) as BoneFXUpdate | null
+    if (bfxu) bfxu.changeBodyDamageState(oldState, newState)
+  }
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }

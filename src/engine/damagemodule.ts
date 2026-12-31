@@ -16,32 +16,75 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/Module/DamageModule.h. Take this line away when the file is translated.
+// Translated to TypeScript and changed: DamageModule.cpp and DamageModule.h.
 
-import { BehaviorModule, BehaviorModuleData, BodyDamageType, DamageInfo, INI, ModuleData, MultiIniFieldParse, Thing, Xfer, untranslated } from './all.ts'
+import {
+  BehaviorModule, BehaviorModuleData, type BodyDamageType, type DamageInfo, type FieldParse, type INI, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type Thing, type Xfer, ref,
+} from './all.ts'
 
-export class DamageModuleInterface {
-  onDamage(damageInfo: DamageInfo | null): void { return untranslated('DamageModuleInterface::onDamage = 0') }
-  onHealing(damageInfo: DamageInfo | null): void { return untranslated('DamageModuleInterface::onHealing = 0') }
-  onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void { return untranslated('DamageModuleInterface::onBodyDamageStateChange = 0') }
+export abstract class DamageModuleInterface {
+  /** damage callback */
+  abstract onDamage(damageInfo: DamageInfo | null): void
+  /** healing callback */
+  abstract onHealing(damageInfo: DamageInfo | null): void
+  /** state change callback */
+  abstract onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void
 }
+
+const dataFieldParse: readonly FieldParse<DamageModuleData>[] = [
+  [null, null, null, 0],
+]
 
 export class DamageModuleData extends BehaviorModuleData {
-  constructor() { super(...([] as unknown as ConstructorParameters<typeof BehaviorModuleData>));  }
-  static override buildFieldParse(p: MultiIniFieldParse): void { return untranslated('DamageModuleData::buildFieldParse') }
+  static override buildFieldParse(p: MultiIniFieldParse): void {
+    BehaviorModuleData.buildFieldParse(p)
+    p.add(dataFieldParse)
+  }
 }
 
-export class DamageModule extends BehaviorModule implements DamageModuleInterface {
-  constructor(thing: Thing | null, moduleData: ModuleData | null) { super(...([] as unknown as ConstructorParameters<typeof BehaviorModule>)); untranslated('DamageModule::DamageModule') }
-  override destroy(): void { return untranslated('DamageModule::~DamageModule') }
-  override crc(xfer: Xfer | null): void { return untranslated('DamageModule::crc') }
-  override xfer(xfer: Xfer | null): void { return untranslated('DamageModule::xfer') }
-  override loadPostProcess(): void { return untranslated('DamageModule::loadPostProcess') }
-  getDamageModuleData(): DamageModuleData | null { return untranslated('DamageModule::getDamageModuleData') }
-  static override friend_newModuleData(ini: INI | null): ModuleData | null { return untranslated('DamageModule::friend_newModuleData') }
-  static override getInterfaceMask(): number { return untranslated('DamageModule::getInterfaceMask') }
-  override getDamage(): DamageModuleInterface | null { return untranslated('DamageModule::getDamage') }
-  onDamage(damageInfo: DamageInfo | null): void { return untranslated('DamageModule::onDamage = 0') }
-  onHealing(damageInfo: DamageInfo | null): void { return untranslated('DamageModule::onHealing = 0') }
-  onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void { return untranslated('DamageModule::onBodyDamageStateChange = 0') }
+/** OBJECT DAMAGE MODULE base class */
+export abstract class DamageModule extends BehaviorModule implements DamageModuleInterface {
+  constructor(thing: Thing | null, moduleData: ModuleData | null) {
+    super(thing, moduleData)
+  }
+
+  override destroy(): void {
+    super.destroy()
+  }
+
+  getDamageModuleData(): DamageModuleData {
+    return this.getModuleData() as DamageModuleData
+  }
+  static override friend_newModuleData(ini: INI | null): ModuleData | null {
+    const data = new DamageModuleData()
+    if (ini) ini.initFromINIMultiProc(data, DamageModuleData.buildFieldParse)
+    return data
+  }
+
+  static override getInterfaceMask(): number {
+    return ModuleInterfaceType.MODULEINTERFACE_DAMAGE
+  }
+
+  override getDamage(): DamageModuleInterface | null {
+    return this
+  }
+
+  abstract onDamage(damageInfo: DamageInfo | null): void
+  abstract onHealing(damageInfo: DamageInfo | null): void
+  abstract onBodyDamageStateChange(damageInfo: DamageInfo | null, oldState: BodyDamageType, newState: BodyDamageType): void
+
+  override crc(xfer: Xfer | null): void {
+    super.crc(xfer)
+  }
+
+  override xfer(xfer: Xfer | null): void {
+    const currentVersion = 1
+    xfer!.xferVersion(ref<number>(currentVersion), currentVersion)
+
+    super.xfer(xfer)
+  }
+
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+  }
 }
