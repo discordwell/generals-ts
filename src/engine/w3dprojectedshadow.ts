@@ -20,9 +20,9 @@
 //
 // From the reference: the part of the ground that is drawn is known before the trees draw their shadows on it (prepareShadows).
 //
-// Left out: SHADOW_PROJECTION, the picture of an object that falls on the ground and on other objects. No file of the game asks for it, and the original shows nothing if one does: the
-// size of the projector's texture is still 0 when its only picture is drawn. With it go the render target, updateRenderTargetTextures, the bounds and the light of a texture, and
-// queueSimpleDecal, which nobody calls. The table of the textures is a Map with lower-case names.
+// Left out: SHADOW_PROJECTION, the picture of an object that falls on the ground and on other objects: no file of either game asks for it, and an object that did would have no shadow
+// here. With it go the render target, updateRenderTargetTextures, the bounds and the light of a texture, and queueSimpleDecal, which nobody calls. The table of the textures is a Map with
+// lower-case names.
 
 import {
   AABoxClass, type Bool, D3D_OK, D3DFMT_INDEX16, D3DFVF_DIFFUSE, D3DFVF_TEX1, D3DFVF_XYZ, D3DLOCK_DISCARD, D3DLOCK_NOOVERWRITE, D3DPOINTER, D3DPOOL_DEFAULT,
@@ -437,6 +437,7 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
 
   /** Draws all decals on the ground: first the shadows, then the others. */
   renderShadows(rinfo: RenderInfoClass): void {
+    if (!this.m_shadowList && !this.m_decalList) return // there are no shadows to render.
     if (!G.TheTerrainRenderObject?.getMap()) return
     this.prepareShadows()
 
@@ -445,10 +446,10 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     F.nShadowDecalVertsInBuf = 0xffff
     F.nShadowDecalIndicesInBuf = 0xffff
 
-    if (this.m_shadowList && G.TheWritableGlobalData!.m_useShadowDecals) {
+    if (G.TheWritableGlobalData!.m_useShadowDecals) {
       TheDX8MeshRenderer.Set_Camera(rinfo.Camera)
       this.renderDecals(this.m_shadowList)
-      TheDX8MeshRenderer.Flush()
+      TheDX8MeshRenderer.Flush() // the shadows lie under all objects, the other decals on those that are flat
     }
     this.renderDecals(this.m_decalList)
   }
