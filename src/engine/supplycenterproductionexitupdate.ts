@@ -151,7 +151,7 @@ export class SupplyCenterProductionExitUpdate extends UpdateModule implements Ex
         const stealth = newObj!.getStealth()
         // Only grant temporary stealth to the default stealth update. It's
         // possible that another type of stealth was granted... like the
-        // GPS scrambler. We want that to take precendence.
+        // GPS scrambler. We want that to take precedence.
         if (this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
           if (stealth!.isTemporaryGrant() || !newObj!.testStatus(ObjectStatusTypes.OBJECT_STATUS_CAN_STEALTH)) {
             stealth!.receiveGrant(true, md.m_grantTemporaryStealthFrames)

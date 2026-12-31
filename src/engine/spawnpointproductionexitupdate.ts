@@ -53,7 +53,7 @@ export class SpawnPointProductionExitUpdate extends UpdateModule implements Exit
   readonly m_worldCoordSpawnPoints: readonly Coord3D[] = Array.from({ length: MAX_SPAWN_POINTS }, () => new Coord3D())
   /** And what direction they should face */
   readonly m_worldAngleSpawnPoints: Real[] = Array.from({ length: MAX_SPAWN_POINTS }, () => 0)
-  /** Who I think is in each spot.  I can validate their existance to see if I am free to exit something. */
+  /** Who I think is in each spot.  I can validate their existence to see if I am free to exit something. */
   readonly m_spawnPointOccupier = new Int32Array(MAX_SPAWN_POINTS)
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
