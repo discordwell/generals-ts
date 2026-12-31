@@ -131,7 +131,7 @@ export class LList {
     this.m_head.setItem(this.m_head)
   }
 
-  /** Adds new node to list sorted by priority */
+  /** Adds new node to list sorted by priority. DESCENDING puts the lower numbers in front and ASCENDING the higher ones: the C++ has it the wrong way round. */
   add(new_node: LListNode): void {
     let node: LListNode | null
     let pri: number
