@@ -630,9 +630,10 @@ export class GarrisonContain extends OpenContain {
 
     // remove effectively dead objects from this garrison container
     const containList = this.getContainList()
-    for (let it = 0; it < containList.length; ) {
-      // get object
-      const contained = containList[it]!
+    let next: Object | null | undefined
+    for (let contained = containList[0]; contained; contained = next) {
+      // the next one is known before, we may delete the object
+      next = containList[containList.indexOf(contained) + 1]
 
       // remove if dead
       if (contained.isEffectivelyDead()) {
@@ -642,9 +643,6 @@ export class GarrisonContain extends OpenContain {
         // set the safe occlusion frame to way way way in the future so we never see it during death
         contained.setSafeOcclusionFrame((G.TheGameLogic!.getFrame() + HUGE_FRAME_IN_FUTURE) >>> 0)
       }
-
-      // when the object is gone, the next one has its place
-      if (containList[it] === contained) ++it
     }
 
     this.matchObjectsToGarrisonPoints()
