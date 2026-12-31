@@ -62,13 +62,19 @@ In the original two that touch each other stop, one asks for a new way or is sen
 - **Steering** (`steer`, from `AIUpdateInterface.doLocomotor`). The way gives the point to drive to. The unit looks how long eleven directions around it stay free of the others, as fast as they drive now, and takes the best: straight on if
   that is free for a second and a half, else a little to the side, rather to the right, and rather on the side that it has taken already. How fast it goes depends on who is in front. Its locomotor does the rest as in the original, so a tank
   turns before it goes elsewhere and never slides. Of two that touch all the same the one behind falls back.
-- **Letting pass** (`askToPass`, `placeAside`). Who stands in the way of somebody of his own side and has nothing to do moves aside as far as needed and goes back when they are through.
+- **Letting pass** (`askToPass`, `placeAside`). Who stands in the way of somebody of his own side and has nothing to do moves aside as far as needed, out of his row when
+  there are neighbours on both sides, and goes back two seconds after the last one has come through.
 - **Arriving** (`isPlaceFull`). Who does not come nearer for a second and a half, near his own place or at the edge of his group's block, and has somebody of his own before him who stands, stays where he is.
+  Not so who wants to get in somewhere, to dock or to attack.
+- **A new way** is asked for only by who has not come nearer for two seconds with somebody at rest in front of him, once in five seconds: it leads around those who stand. Who waits in a queue goes on waiting (`isBarred`).
 - **Running over** stays a rule of the game: who can be run over is no obstacle, and only for such two, for a train and for those who carry a bomb or want to get in the touch itself is worked out as in the original.
 - **Soldiers** walk through each other in the original. Here they keep six tenths of their size apart, or a thousand of them would stand in one place and fire. A mob still swarms.
 - **On the path finder's map** each cell knows who stands in it and whose place it is, in two arrays (`PathfindCellBlock.m_posUnit`, `m_goalUnit`).
 - **Not each frame:** a unit far from its goal looks at its order in each sixth frame and steers in each second one, each unit in another. What only watches over itself (a horde, the look of a weapon) sleeps in between. Pictures and riders
-  follow a vehicle once a frame and not with each step of the computation.
+  follow a vehicle once a frame and not with each step of the computation. The threat and value of places, which only computer players ask for, are not kept in a game without one.
+- **Looking for units** (`LargeCrowd.nearby`): a search asks the arrays for all units of the wanted players in range, nearest first, and touches the objects one by one until its filters allow one. The cells of the partition manager hold only what is
+  no unit on the ground: buildings, aircraft, shots, crates, wrecks.
+- **What is destroyed** leaves pieces as in the original, but not more than 200 at once and 3 more in each frame.
 
 Two things serve both sets of rules, since they change nothing: a search for enemies passes by the squares of the map in which only friends stand (`PartitionFilter.getPlayers`), and the queue of the updates moves numbers instead of objects.
 
@@ -92,7 +98,7 @@ for a frame of the logic, in the middle and for 95 of 100.
 | | 1,000 | 82 | 459 | 43 / 65 | 999 | 4 | 44 / 70 |
 | | 2,000 | 88 | 1,576 | 59 / 80 | 1,962 | 73 | 77 / 96 |
 
-By the original's rules most of the 2,000 stand and cost little. The same battle with 1,000 tanks on each side that face each other at once, on one calm machine: 97 / 199 ms before this work, 68 / 162 by the original's rules now, and 35 / 76
+By the original's rules most of the 2,000 stand and cost little. The same battle with 1,000 tanks on each side that face each other at once, on one calm machine: 97 / 199 ms before this work, 68 / 162 by the original's rules now, and 32 / 57
 as a large battle. 4,000 that stand take 5 ms.
 
 ## Fixed numbers of the original
