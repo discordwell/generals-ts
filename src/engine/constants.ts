@@ -21,9 +21,6 @@
 // Common/AcademyStats.h
 export const MAX_ADVICE_TIPS = 1
 
-// Common/ArchiveFileSystem.h
-export const MUSIC_BIG = 'Music.big'
-
 // Common/BezierSegment.h
 export const USUAL_TOLERANCE = 1
 
@@ -35,14 +32,12 @@ export const MAP_PREVIEW_DIR_PATH = '%sMapPreviews/'
 export const USER_W3D_DIR_PATH = '%sW3D/'
 export const USER_TGA_DIR_PATH = '%sTextures/'
 export const LOAD_TEST_ASSETS = 1
-export const ROAD_DIRECTORY = '../TestArt/TestRoad/'
 export const TEST_STRING = '***TESTING'
 export const TEST_W3D_DIR_PATH = '../TestArt/'
 export const TEST_TGA_DIR_PATH = '../TestArt/'
 
 // Common/GameCommon.h
 export const PLAYERMASK_ALL = 65535
-export const PLAYERMASK_NONE = 0
 
 // Common/GameEngine.h
 export const DEFAULT_MAX_FPS = 45
@@ -50,10 +45,6 @@ export const DEFAULT_MAX_FPS = 45
 // Common/GameLOD.h
 export const MAX_LOD_PRESETS_PER_LEVEL = 32
 export const MAX_BENCH_PROFILES = 16
-
-// Common/GameMemory.h
-export const DISABLE_MEMORYPOOL_CHECKPOINTING = 1
-export const MEMORY_POOL_OBJECT_ALLOCATION_SLOP = 16
 
 // Common/GameType.h
 export const DEFAULT_WORLD_WIDTH = 64
@@ -77,21 +68,9 @@ export const PLAYER_INDEX_INVALID = -1
 // Common/PlayerTemplate.h
 export const MAX_MP_STARTING_UNITS = 10
 
-// Common/StackDump.h
-export const IG_DEBUG_STACKTRACE = 1
-
 // Common/Team.h
 export const TEAM_ID_INVALID = 0
 export const TEAM_PROTOTYPE_ID_INVALID = 0
-
-// Common/Terrain.h
-export const MAX_TERRAIN_NAME_LEN = 64
-
-// Common/Upgrade.h
-export const UPGRADE_MAX_COUNT = 128
-
-// Common/encrypt.h
-export const MAX_ENCRYPTED_STRING = 8
 
 // GameClient/ChallengeGenerals.h
 export const NUM_GENERALS = 12
@@ -101,7 +80,6 @@ export const MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS = 6
 export const CONTROL_BAR_SCHEME_FOREGROUND_IMAGE_LAYERS = 3
 
 // GameClient/Drawable.h
-export const DEFAULT_TINT_COLOR_FADE_RATE = Math.fround(0.6)
 export const DEF_ATTACK_FRAMES = 1
 export const DEF_SUSTAIN_FRAMES = 1
 export const DEF_DECAY_FRAMES = 4
@@ -113,43 +91,15 @@ export const NO_CLOCK = 0
 export const NORMAL_CLOCK = 1
 export const INVERSE_CLOCK = 2
 
-// GameClient/GameWindow.h
-export const GWM_USER = 32768
-
-// GameClient/GameWindowID.h
-export const GWID_INVALID = 0
-export const GWID_SIDEBAR = 100
-export const GWID_SIDEBAR_1 = 101
-export const GWID_SIDEBAR_2 = 102
-export const GWID_SIDEBAR_3 = 103
-export const GWID_SIDEBAR_4 = 104
-export const GWID_SIDEBAR_5 = 105
-export const GWID_SIDEBAR_6 = 106
-export const GWID_SIDEBAR_7 = 107
-export const GWID_SIDEBAR_8 = 108
-export const GWID_SIDEBAR_9 = 109
-export const GWID_SIDEBAR_10 = 110
-export const GWID_SIDEBAR_11 = 111
-export const GWID_SIDEBAR_12 = 112
-export const GWID_SIDEBAR_TAB_1 = 151
-export const GWID_SIDEBAR_TAB_2 = 152
-export const GWID_SIDEBAR_TAB_3 = 153
-export const GWID_SIDEBAR_TAB_4 = 154
-export const GWID_SIDEBAR_RADAR = 175
-
 // GameClient/LanguageFilter.h
 export const LANGUAGE_XOR_KEY = 21845
 
 // GameClient/Mouse.h
 export const MOUSE_MOVE_RELATIVE = 0
 export const MOUSE_MOVE_ABSOLUTE = 1
-export const CLICK_SENSITIVITY = 15
-export const CLICK_DISTANCE_DELTA = 10
-export const CLICK_DISTANCE_DELTA_SQUARED = 100
 export const MOUSE_WHEEL_DELTA = 120
 export const MOUSE_NONE = 0
 export const MOUSE_OK = 1
-export const MOUSE_FAILED = 128
 export const MOUSE_LOST = 255
 export const MOUSE_EVENT_NONE = 0
 export const MAX_2D_CURSOR_ANIM_FRAMES = 21
@@ -157,14 +107,10 @@ export const MAX_2D_CURSOR_DIRECTIONS = 8
 
 // GameClient/ParticleSys.h
 export const MAX_VOLUME_PARTICLE_DEPTH = 16
-export const DEFAULT_VOLUME_PARTICLE_DEPTH = 0
 export const OPTIMUM_VOLUME_PARTICLE_DEPTH = 6
 
 // GameClient/Shadow.h
 export const MAX_SHADOW_LIGHTS = 1
-
-// GameClient/TerrainVisual.h
-export const DEFAULT_SEISMIC_SIMULATION_MAGNITUDE = 20
 
 // GameClient/View.h
 export const DEFAULT_VIEW_WIDTH = 640
@@ -178,16 +124,12 @@ export const WIN_STATE_SELECTED = 4
 
 // GameLogic/AIPathfind.h
 export const PATHFIND_CLOSE_ENOUGH = 1
-export const PATH_MAX_PRIORITY = 2147483647
 export const LAYER_Z_CLOSE_ENOUGH_F = 10
 export const PATHFIND_CELL_SIZE = 10
 export const PATHFIND_CELL_SIZE_F = 10
 
 // GameLogic/Damage.h
 export const HUGE_DAMAGE_AMOUNT = 999999
-
-// GameLogic/GhostObject.h
-export const GHOST_OBJECT_DRAWABLE = 4294967295
 
 // GameLogic/Module/AIUpdate.h
 export const FAST_AS_POSSIBLE = 999999
@@ -205,11 +147,7 @@ export const GRID_FX_DECAL_COUNT = 30
 export const MAX_RUNWAYS = 2
 
 // GameLogic/Module/MobMemberSlavedUpdate.h
-export const MM_SLAVED_UPDATE_RATE = 3
-export const MIN_SQUIRRELLINESS = Math.fround(0.01)
 export const MAX_SQUIRRELLINESS = 1
-export const CATCH_UP_RADIUS_MAX = 50
-export const CATCH_UP_RADIUS_MIN = 25
 export const DEFAULT_MUST_CATCH_UP_RADIUS = 50
 export const DEFAULT_NO_NEED_TO_CATCH_UP_RADIUS = 25
 
@@ -240,9 +178,7 @@ export const RANDOM_START_ANGLE = Math.fround(-99999.9)
 
 // GameLogic/Scripts.h
 export const THIS_TEAM = '<This Team>'
-export const ANY_TEAM = '<Any Team>'
 export const THIS_OBJECT = '<This Object>'
-export const ANY_OBJECT = '<Any Object>'
 export const THIS_PLAYER = '<This Player>'
 export const LOCAL_PLAYER = '<Local Player>'
 export const THE_PLAYER = 'ThePlayer'
@@ -252,9 +188,6 @@ export const WATER_GRID = 'Water Grid'
 export const SKIRMISH_CENTER = 'Center'
 export const SKIRMISH_FLANK = 'Flank'
 export const SKIRMISH_BACKDOOR = 'Backdoor'
-export const SKIRMISH_SPECIAL = 'Special'
-export const SKIRMISH_AREA_HOME_BASE = 'Home Base'
-export const SKIRMISH_AREA_ANY_SUPPLYDEPOT = 'Any Supply Depot'
 export const MY_INNER_PERIMETER = '[Skirmish]MyInnerPerimeter'
 export const MY_OUTER_PERIMETER = '[Skirmish]MyOuterPerimeter'
 export const ENEMY_OUTER_PERIMETER = '[Skirmish]EnemyOuterPerimeter'
@@ -270,12 +203,5 @@ export const DEFAULT_PITCH_RATE = Math.fround(0.01)
 export const NO_MAX_SHOTS_LIMIT = 2147483647
 
 // GameNetwork/NetworkDefs.h
-export const WOL_NAME_LEN = 64
-export const MAX_COMMANDS = 256
 export const MAX_SLOTS = 8
 export const MAX_PACKET_SIZE = 476
-export const MAX_MESSAGE_LEN = 1024
-export const MAX_MESSAGES = 128
-export const MAX_TRANSPORT_STATISTICS_SECONDS = 30
-export const GENERALS_MAGIC_NUMBER = 61453
-export const NETWORK_BASE_PORT_NUMBER = 8088

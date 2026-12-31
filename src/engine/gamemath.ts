@@ -11,7 +11,7 @@
  * Changes by Ian Lance Taylor, Bruce D. Evans, Steven G. Kargl and the FreeBSD Project.
  */
 
-// Translated from github.com/TheSuperHackers/GameMath by tools/gamemath.ts. Do not edit by hand.
+// Translated to TypeScript and changed by tools/gamemath.ts: github.com/TheSuperHackers/GameMath. Do not edit by hand.
 
 const fround = Math.fround
 const F64 = new Float64Array(1)

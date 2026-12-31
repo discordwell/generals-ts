@@ -1,5 +1,5 @@
 /**
- * Writes the enums of the engine's headers, and the lists of names that go with them, from clang's syntax tree.
+ * Writes the enums of the engine's headers that the code uses, and the lists of names that go with them, from clang's syntax tree.
  *
  *   node tools/enums.ts <GeneralsMD/Code of Electronic Arts> > src/engine/enums.ts
  *   node tools/enums.ts <GeneralsMD/Code of Electronic Arts> --prove
@@ -12,7 +12,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { build, declarations, electronicArts, generalsX, including, LOOSE, run, type Node, type Place, type Source } from './clang.ts'
+import { build, declarations, electronicArts, generalsX, including, LOOSE, run, wordsOfCode, type Node, type Place, type Source } from './clang.ts'
 
 /** Lists and enums that stand in a .cpp file. Everything in a header is taken anyway. */
 const IN_CPP: Record<string, string[]> = {
@@ -169,7 +169,11 @@ const tsName = (item: Item): string => cppName(item).replaceAll('::', '_')
 /** An enum can have a second name from its typedef. */
 const namesOf = (item: Item): string[] => [tsName(item), ...(item.alias ? [[...item.scope, item.alias].join('_')] : [])]
 
-/** Everything that src/engine/enums.ts holds, in the order of the files. */
+const words = wordsOfCode('enums.ts').add('ConnectionNumbers') // tools/constants.ts makes MAX_SLOTS from it
+/** What the code uses. Whoever needs another one names it and writes the file again. */
+const kept = (items: Item[]): Item[] => items.filter(i => namesOf(i).some(n => words.has(n)) || (!i.name && i.values!.some(([n]) => words.has([...i.scope, n].join('_')))))
+
+/** Every enum and list of the source, in the order of the files. */
 async function all(source: Source): Promise<Item[]> {
   const main = including(source.name, source.headers)
   const known = new Map<string, Set<number>>()
@@ -309,7 +313,7 @@ async function prove(items: Item[]): Promise<void> {
   const source = electronicArts('changed', code, changed)
   const headers = ['PreRTS.h', ...new Set(items.filter(i => !i.text).map(i => `/ea/${i.file}`))]
   const file = join(build, 'program')
-  writeFileSync(`${file}.cpp`, program(items, headers), 'latin1')
+  writeFileSync(`${file}.cpp`, program(kept(items), headers), 'latin1')
   // Compiled for Windows, where an enum is an int, and turned into a program for this machine: it calls nothing but printf.
   await run('clang++', [...source.flags, '-w', '-fno-access-control', '-O1', '-S', '-emit-llvm', `${file}.cpp`, '-o', `${file}.ll`], { maxBuffer: 1 << 26 })
   // An @ in a name has another meaning for the linker here.
@@ -352,4 +356,4 @@ else if (options.against) {
   const items = await all(other)
   console.log(differences(ea, items).join('\n'))
   for (const l of await lost(other, items)) console.log(`in the text or in the tree alone: ${l}`)
-} else process.stdout.write(typescript(ea))
+} else process.stdout.write(typescript(kept(ea)))

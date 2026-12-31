@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-// Translated to TypeScript from Common/Xfer.h and Common/System/Xfer.cpp, and changed.
+// Translated to TypeScript and changed: Common/Xfer.h and Common/System/Xfer.cpp.
 //
 // What is saved and summed are the bytes that a value has in the memory of the C++, low byte first. `XferType` spells them out.
 //

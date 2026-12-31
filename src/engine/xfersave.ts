@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-// Translated to TypeScript from Common/XferSave.h and Common/System/XferSave.cpp, and changed.
+// Translated to TypeScript and changed: Common/XferSave.h and Common/System/XferSave.cpp.
 
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'

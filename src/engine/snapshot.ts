@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-// Translated to TypeScript from Common/Snapshot.h and Common/System/Snapshot.cpp, and changed.
+// Translated to TypeScript and changed: Common/Snapshot.h and Common/System/Snapshot.cpp.
 
 import type { Xfer } from './xfer.ts'
 

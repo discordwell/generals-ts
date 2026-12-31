@@ -17,7 +17,10 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
 const NOTICE = `/* The engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript and changed.
-   GNU General Public License v3 with additional terms: see LICENSE.md. Not made or supported by Electronic Arts. */`
+   GNU General Public License v3 with additional terms: see LICENSE.md. Not made or supported by Electronic Arts.
+   The films are decoded after FFmpeg's Bink decoder, Copyright (c) 2007-2011 Peter Ross, 2009 Konstantin Shishkov, 2009 Daniel Verkamp, GNU Lesser General Public License v2.1 or later, changed.
+   Mathematics: Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and distribute this
+   software is freely granted, provided that this notice is preserved. */`
 
 /** The commit that the page is built from, for the files of src/browser/page/fault.ts. */
 function commit(): string {

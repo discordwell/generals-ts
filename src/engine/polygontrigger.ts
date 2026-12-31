@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript from GameLogic/Map/PolygonTrigger.cpp and GameLogic/PolygonTrigger.h, and changed.
+// Translated to TypeScript and changed: GameLogic/Map/PolygonTrigger.cpp and GameLogic/PolygonTrigger.h.
 
 import {
   type Coord3D, type DataChunkInfo, type DataChunkInput, G, ICoord3D, IRegion2D, K_TRIGGERS_VERSION_1, K_TRIGGERS_VERSION_2, K_TRIGGERS_VERSION_3, K_TRIGGERS_VERSION_4,

@@ -1,5 +1,5 @@
 /**
- * Writes the constants of the engine's headers, `#define` and `const`, that are a number or a text.
+ * Writes the constants of the engine's headers, `#define` and `const`, that are a number or a text and that the code uses.
  *
  *   node tools/constants.ts <GeneralsMD/Code of Electronic Arts> > src/engine/constants.ts
  *
@@ -7,7 +7,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { electronicArts, including, LOOSE, run } from './clang.ts'
+import { electronicArts, including, LOOSE, run, wordsOfCode } from './clang.ts'
 import * as enums from '../src/engine/enums.ts'
 
 const code = process.argv[2]
@@ -98,11 +98,12 @@ function digits(f: number): string {
   return String(f)
 }
 
+const words = wordsOfCode('constants.ts')
 const lines: string[] = []
 const left: string[] = []
 let head = ''
 for (const [name, { text, file }] of [...found].sort((a, b) => (a[1].file < b[1].file ? -1 : a[1].file > b[1].file ? 1 : 0))) {
-  if (present.has(name) || /^(DIK_|DEFINE_|_)/.test(name)) continue
+  if (present.has(name) || !words.has(name) || /^(DIK_|DEFINE_|_)/.test(name)) continue
   const v = evaluate(text)
   if (!v) { left.push(name); continue }
   if (file !== head) lines.push(`\n// ${head = file}`)

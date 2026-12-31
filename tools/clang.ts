@@ -1,7 +1,7 @@
 /** Reads the C++ with clang: Electronic Arts' headers as for Windows, and GeneralsX as it is built for Linux. */
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 
 /** Headers of the libraries that the engine needs, besides those that its own headers include. */
@@ -161,4 +161,10 @@ export async function* declarations(source: Source, args: string[]): AsyncGenera
   const last = [...parts, rest].join('')
   if (!last.includes('\n    }\n')) throw new Error(`clang gives no tree: clang++ ${args.join(' ')}`)
   yield* take(last.slice(0, last.lastIndexOf('\n    }\n') + 6))
+}
+
+/** All names that stand in the TypeScript of this repository, without the file that a tool is about to write. */
+export function wordsOfCode(except: string): Set<string> {
+  const files = ['src', 'judge', 'tools', 'test'].flatMap(folder => readdirSync(folder, { recursive: true, encoding: 'utf8' }).map(f => join(folder, f))).filter(f => f.endsWith('.ts') && basename(f) !== except)
+  return new Set(files.flatMap(f => readFileSync(f, 'utf8').match(/\w+/g) ?? []))
 }

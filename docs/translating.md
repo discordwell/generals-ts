@@ -20,7 +20,7 @@ sine from the C library.
 - Node runs the files as they are, so only TypeScript that can be stripped: no `enum`, no `namespace`, no parameter properties. Imports end in `.ts`.
 - The game's data is never committed, nor anything made from it: no texts, pictures, sounds, models, maps or lists of values. Tests use shapes and files that they make themselves.
 
-Folders: `src/engine` the simulation and what it needs, `src/formats` the file formats, `src/browser` drawing, windows, sound and input, `judge` the comparison with the reference.
+[map.md](map.md) has the folders and the way of a frame through them.
 
 ## Numbers
 
@@ -40,7 +40,7 @@ Run it on each file of the game that you translate. It judges one operation at a
 
 ## Names
 
-- A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that the header declares first keeps the plain name. The skeletons have settled these names: keep them.
+- A name is the C++ name, also in upper and lower case. A name with several signatures gets the types of its parameters as an ending: `getObject_ObjectID`. The one that the header declares first keeps the plain name. These names are settled: keep them.
 - `new X(a, b)` is `new X(a, b)`. What the destructor does is the method `destroy()`, which calls the base's last; `deleteInstance(p)` and `delete p` are `p.destroy()`.
 - **A virtual function that a constructor or a destructor calls is the one of that class itself,** or of its base, in the C++. JavaScript would take the heir's, before the heir's fields exist. Write
   `AIUpdateInterface.prototype.chooseLocomotorSet.call(this, ...)`. The same holds for what such a function calls in its turn on `this`, and for `destroy()`.
@@ -59,8 +59,10 @@ Run it on each file of the game that you translate. It judges one operation at a
   The type of an enum that holds any number in the C++ is `number`: `ObjectID`, `NameKeyType`, `ScienceType`, `PathfindLayerEnum`, `UpdateSleepTime`, `StateReturnType` and a few more.
   A list ends in `null` where the C++ ends it in `NULL`. All are in `src/engine/enums.ts`; an enum that stands in a .cpp file belongs to that file, unless a list of names goes with it.
 - `DEBUG_ASSERTCRASH`, `DEBUG_LOG` and `DEBUG_CRASH` are empty in a release build and are left out: what stands behind them runs on, as in the original. `throw` and `RELEASE_CRASH` stay: `throw new Error(...)` with the C++'s constant.
-- What is not translated yet throws `Untranslated` with its C++ name. `node tools/skeletons.ts <GeneralsMD/Code>` writes a skeleton for each class of the headers and `src/engine/all.ts`. It leaves files alone in which
-  the line `// Skeleton written by` is gone: take it away when you begin with a file. Where the skeleton has a type `unknown`, put the right one.
+- Not every function of the C++ is here. Left out is what nobody reaches: play over a network and GameSpy, the browser window of 2003, the debug displays, the map editor, and every function, field and class that the
+  original has and never uses. An override that only calls the class above it is left out as well, and so is a constructor that only calls `super`. When something is missing that you need, translate it from the C++ under its own name.
+  The head of a file says what else it leaves out and why.
+- A new file gets a line in `src/engine/all.ts`, behind the bases of its classes and behind what it needs while it loads.
 - `!++a[i]` on a `Uint32Array` is wrong in JavaScript: the expression gives 4294967296 and not 0. Read the element again.
 - A field that has no value where it is declared is written `declare m_x: number`, and the constructor gives it one. Without `declare` it begins as `undefined`, and the engine keeps each fraction written to it later
   as an object of its own. `node tools/fields.ts src judge` puts the word where it is missing. A reference that a Real is often written to is a `realRef()` and not a `ref(0)`, for the same reason.
@@ -119,7 +121,7 @@ None of them changes a rule of the simulation. The port keeps Electronic Arts' v
 - New for things that the original does not have: `ArchiveFilter`, `LogicTimeQueryFlags_`, `MaxCatchUpFrames`, `FpsValueChange`, `RenderFpsPreset`, `LogicTimeScaleFpsPreset`, `MuteAudioReason`, `AudioManager::VOLUME_TYPE_...`, `LoadFlags_`,
   `AntiAliasingMode`, `UnicodeEncoding`, `File::LINEBUF`, `File::FULLBUF`, `File::INDEPENDENT_STREAM`, `File::BUFFERSIZE`, `ScreenshotFormat`, `ResolutionFontSizeMethod`, `IntroState`, `ScreenEdgeScrollMode_`, `SCROLL_COMMAND_LMB`, `MBS_None`,
   `CursorCaptureMode_`, `CursorCaptureBlockReason`, `ParticleAlignmentType` with `GroundAlignmentTypeNames`, `ZoomHeightPerSecond`, `WheelZoomStepCount`, `SLOT_MAVERICK_AI`, `LobbyGameModeFilter`, `RET_SIMULATION_MISMATCH`, `MSG_REQUEST_JOIN_60HZ`,
-  `MAX_PEERS`, `IntersectionResType`, `InitSetAllType`, `LabelType`, `ValueType`. Five of them stand beside changed code of the simulation, which the piece that translates it has to judge: `TightenPathInitMode_...` (`AIPathfind.cpp`: what an uninitialised
+  `MAX_PEERS`, `IntersectionResType`, `InitSetAllType`, `LabelType`, `ValueType`. Five of them stand beside changed code of the simulation: `TightenPathInitMode_...` (`AIPathfind.cpp`: what an uninitialised
   variable holds in the original), `MAX_SKIRMISH_SIDES` (64 places where the original has 16), `InvalidRunway` (-1), `SparseMatchFinderFlags_` and `HORDEACTION_HORDE_FIXED`.
 
 ## The first game

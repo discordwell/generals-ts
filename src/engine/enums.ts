@@ -104,10 +104,6 @@ export const MAX_BATTLE_HONOR_COLUMNS = 4
 export const MAX_BATTLE_HONOR_IMAGE_WIDTH = 40
 export const MAX_BATTLE_HONOR_IMAGE_HEIGHT = 41
 
-// GameEngine/Include/Common/BitFlags.h
-export const BitFlags_BogusInitType = { kInit: 0 } as const
-export type BitFlags_BogusInitType = (typeof BitFlags_BogusInitType)[keyof typeof BitFlags_BogusInitType]
-
 // GameEngine/Include/Common/BuildAssistant.h
 export const CONSTRUCTION_COMPLETE = -1
 export const CanMakeType = {
@@ -126,10 +122,6 @@ export const BuildAssistant_LocalLegalToBuildOptions = {
 } as const
 export type BuildAssistant_LocalLegalToBuildOptions = (typeof BuildAssistant_LocalLegalToBuildOptions)[keyof typeof BuildAssistant_LocalLegalToBuildOptions]
 
-// GameEngine/Include/Common/CDManager.h
-export const CD_Disk = { UNKNOWN_DISK: -3, NO_DISK: -2, ANY_DISK: -1, DISK_1: 0, NUM_DISKS: 1 } as const
-export type CD_Disk = (typeof CD_Disk)[keyof typeof CD_Disk]
-
 // GameEngine/Include/Common/DataChunk.h
 export const DataChunkInput_CHUNK_HEADER_BYTES = 4
 
@@ -137,8 +129,6 @@ export const DataChunkInput_CHUNK_HEADER_BYTES = 4
 export const Dict_MAX_LEN = 32767
 export const Dict_DataType = { DICT_NONE: -1, DICT_BOOL: 0, DICT_INT: 1, DICT_REAL: 2, DICT_ASCIISTRING: 3, DICT_UNICODESTRING: 4 } as const
 export type Dict_DataType = (typeof Dict_DataType)[keyof typeof Dict_DataType]
-export const Dict_DictPairKeyType = { DICTPAIRKEY_ILLEGAL: 0 } as const
-export type Dict_DictPairKeyType = number
 
 // GameEngine/Include/Common/DisabledTypes.h
 export const DisabledType = {
@@ -230,9 +220,6 @@ export const ChipsetType = {
   DC_RADEON_9700: 15, DC_MAX: 16,
 } as const
 export type ChipsetType = (typeof ChipsetType)[keyof typeof ChipsetType]
-
-// GameEngine/Include/Common/GameMemory.h
-export const MAX_DYNAMICMEMORYALLOCATOR_SUBPOOLS = 8
 
 // GameEngine/Include/Common/GameState.h
 export const SaveLoadLayoutType = { SLLT_INVALID: 0, SLLT_SAVE_AND_LOAD: 1, SLLT_LOAD_ONLY: 2, SLLT_SAVE_ONLY: 3, SLLT_NUM_TYPES: 4 } as const
@@ -335,10 +322,6 @@ export const LanguageID = {
   LANGUAGE_ID_JABBER: 7, LANGUAGE_ID_KOREAN: 8, LANGUAGE_ID_UNKNOWN: 9,
 } as const
 export type LanguageID = (typeof LanguageID)[keyof typeof LanguageID]
-
-// GameEngine/Include/Common/List.h
-export const LList_SortMode = { ASCENDING: 0, DESCENDING: 1 } as const
-export type LList_SortMode = (typeof LList_SortMode)[keyof typeof LList_SortMode]
 
 // GameEngine/Include/Common/MapObject.h
 export const FLAG_DRAWS_IN_MIRROR = 1
@@ -478,15 +461,6 @@ export const NameKeyType = { NAMEKEY_INVALID: 0, NAMEKEY_MAX: 8388608, FORCE_NAM
 export type NameKeyType = number
 export const NameKeyGenerator_SOCKET_COUNT = 45007
 
-// GameEngine/Include/Common/OSDisplay.h
-export const OSDisplayButtonType = { OSDBT_OK: 1, OSDBT_CANCEL: 2, OSDBT_ERROR: -2147483648 } as const
-export type OSDisplayButtonType = (typeof OSDisplayButtonType)[keyof typeof OSDisplayButtonType]
-export const OSDisplayOtherFlags = {
-  OSDOF_SYSTEMMODAL: 1, OSDOF_APPLICATIONMODAL: 2, OSDOF_TASKMODAL: 4, OSDOF_EXCLAMATIONICON: 8, OSDOF_INFORMATIONICON: 16, OSDOF_ERRORICON: 17,
-  OSDOF_STOPICON: 18, ODDOF_ERROR: -2147483648,
-} as const
-export type OSDisplayOtherFlags = (typeof OSDisplayOtherFlags)[keyof typeof OSDisplayOtherFlags]
-
 // GameEngine/Include/Common/ObjectStatusTypes.h
 export const ObjectStatusTypes = {
   OBJECT_STATUS_NONE: 0, OBJECT_STATUS_DESTROYED: 1, OBJECT_STATUS_CAN_ATTACK: 2, OBJECT_STATUS_UNDER_CONSTRUCTION: 3, OBJECT_STATUS_UNSELECTABLE: 4,
@@ -505,13 +479,6 @@ export type ObjectStatusTypes = (typeof ObjectStatusTypes)[keyof typeof ObjectSt
 // GameEngine/Include/Common/PartitionSolver.h
 export const SolutionType = { PREFER_FAST_SOLUTION: 0, PREFER_CORRECT_SOLUTION: 2147483647 } as const
 export type SolutionType = (typeof SolutionType)[keyof typeof SolutionType]
-
-// GameEngine/Include/Common/PerfMetrics.h
-export const PERFMETRICS_LOAD_STARTFRAME = 0
-export const PERFMETRICS_LOAD_STOPFRAME = 1
-export const PERFMETRICS_LOGIC_STARTFRAME = 1
-export const PERFMETRICS_LOGIC_STOPFRAME = 1000
-export const PERFMETRICS_BETWEEN_METRICS = 150
 
 // GameEngine/Include/Common/Player.h
 export const ScienceAvailabilityType = {
@@ -588,8 +555,6 @@ export type StateExitType = (typeof StateExitType)[keyof typeof StateExitType]
 // GameEngine/Include/Common/Team.h
 export const MAX_GENERIC_SCRIPTS = 16
 export const TeamTemplateInfo_MAX_UNIT_TYPES = 7
-export const TeamTemplateInfo_TBehavior = { NORMAL: 0, IGNORE_DISTRACTIONS: 1, DEAL_AGGRESSIVELY: 2 } as const
-export type TeamTemplateInfo_TBehavior = (typeof TeamTemplateInfo_TBehavior)[keyof typeof TeamTemplateInfo_TBehavior]
 export const TeamPrototype_TeamPrototypeFlags = { TEAM_SINGLETON: 1 } as const
 export type TeamPrototype_TeamPrototypeFlags = (typeof TeamPrototype_TeamPrototypeFlags)[keyof typeof TeamPrototype_TeamPrototypeFlags]
 
@@ -617,11 +582,6 @@ export const Thing_VALID_ALTITUDE_TERRAIN = 2
 export const Thing_VALID_ALTITUDE_SEALEVEL = 4
 
 // GameEngine/Include/Common/ThingSort.h
-export const EditorSortingType = {
-  ES_FIRST: 0, ES_NONE: 0, ES_STRUCTURE: 1, ES_INFANTRY: 2, ES_VEHICLE: 3, ES_SHRUBBERY: 4, ES_MISC_MAN_MADE: 5, ES_MISC_NATURAL: 6, ES_DEBRIS: 7,
-  ES_SYSTEM: 8, ES_AUDIO: 9, ES_TEST: 10, ES_FOR_REVIEW: 11, ES_ROAD: 12, ES_WAYPOINT: 13, ES_NUM_SORTING_TYPES: 14,
-} as const
-export type EditorSortingType = (typeof EditorSortingType)[keyof typeof EditorSortingType]
 export const EditorSortingNames = [
   'NONE', 'STRUCTURE', 'INFANTRY', 'VEHICLE', 'SHRUBBERY', 'MISC_MAN_MADE', 'MISC_NATURAL', 'DEBRIS', 'SYSTEM', 'AUDIO', 'TEST', 'FOR_REVIEW', 'ROAD',
   'WAYPOINT', null,
@@ -704,10 +664,6 @@ export const MAX_OBJECTIVE_LINES = 5
 export const MAX_DISPLAYED_UNITS = 3
 export const CampaignManager_INVALID_MISSION_NUMBER = -1
 
-// GameEngine/Include/GameClient/ClientRandomValue.h
-export const GameClientRandomVariable_DistributionType = { CONSTANT: 0, UNIFORM: 1, GAUSSIAN: 2, TRIANGULAR: 3, LOW_BIAS: 4, HIGH_BIAS: 5 } as const
-export type GameClientRandomVariable_DistributionType = (typeof GameClientRandomVariable_DistributionType)[keyof typeof GameClientRandomVariable_DistributionType]
-
 // GameEngine/Include/GameClient/Color.h
 export const GAME_COLOR_UNDEFINED = 16777215
 
@@ -776,13 +732,6 @@ export const MAX_PURCHASE_SCIENCE_RANK_8 = 4
 export const MAX_STRUCTURE_INVENTORY_BUTTONS = 10
 export const MAX_BUILD_QUEUE_BUTTONS = 9
 export const MAX_SPECIAL_POWER_SHORTCUTS = 11
-export const SideSelectWindowData_STATE_NONE = 0
-export const SideSelectWindowData_STATE_1 = 1
-export const SideSelectWindowData_STATE_2 = 2
-export const SideSelectWindowData_STATE_3 = 3
-export const SideSelectWindowData_STATE_4 = 4
-export const SideSelectWindowData_STATE_5 = 5
-export const SideSelectWindowData_STATE_6 = 6
 export const ControlBarContext = {
   CB_CONTEXT_NONE: 0, CB_CONTEXT_COMMAND: 1, CB_CONTEXT_STRUCTURE_INVENTORY: 2, CB_CONTEXT_BEACON: 3, CB_CONTEXT_UNDER_CONSTRUCTION: 4,
   CB_CONTEXT_MULTI_SELECT: 5, CB_CONTEXT_OBSERVER_INFO: 6, CB_CONTEXT_OBSERVER_LIST: 7, CB_CONTEXT_OCL_TIMER: 8, NUM_CB_CONTEXTS: 9,
@@ -819,14 +768,6 @@ export const CREDIT_SPACE_OFFSET = 2
 export const CreditStyleNames = [
   { name: 'TITLE', value: 0 }, { name: 'MINORTITLE', value: 1 }, { name: 'NORMAL', value: 2 }, { name: 'COLUMN', value: 3 }, { name: null, value: 0 },
 ] as const
-
-// GameEngine/Include/GameClient/DebugDisplay.h
-export const DebugDisplayInterface_Color = { WHITE: 0, BLACK: 1, YELLOW: 2, RED: 3, GREEN: 4, BLUE: 5, NUM_COLORS: 6 } as const
-export type DebugDisplayInterface_Color = (typeof DebugDisplayInterface_Color)[keyof typeof DebugDisplayInterface_Color]
-
-// GameEngine/Include/GameClient/DisconnectMenu.h
-export const DisconnectMenuStateType = { DISCONNECTMENUSTATETYPE_SCREENON: 0, DISCONNECTMENUSTATETYPE_SCREENOFF: 1 } as const
-export type DisconnectMenuStateType = (typeof DisconnectMenuStateType)[keyof typeof DisconnectMenuStateType]
 
 // GameEngine/Include/GameClient/Display.h
 export const Display_DrawImageMode = { DRAW_IMAGE_SOLID: 0, DRAW_IMAGE_GRAYSCALE: 1, DRAW_IMAGE_ALPHA: 2, DRAW_IMAGE_ADDITIVE: 3 } as const
@@ -871,10 +812,6 @@ export const DrawableInfo_ExtraRenderFlags = {
 } as const
 export type DrawableInfo_ExtraRenderFlags = (typeof DrawableInfo_ExtraRenderFlags)[keyof typeof DrawableInfo_ExtraRenderFlags]
 
-// GameEngine/Include/GameClient/EstablishConnectionsMenu.h
-export const EstablishConnectionsMenuStateType = { ESTABLISHCONNECTIONSMENUSTATETYPE_SCREENON: 0, ESTABLISHCONNECTIONSMENUSTATETYPE_SCREENOFF: 1 } as const
-export type EstablishConnectionsMenuStateType = (typeof EstablishConnectionsMenuStateType)[keyof typeof EstablishConnectionsMenuStateType]
-
 // GameEngine/Include/GameClient/Eva.h
 export const EvaMessage = {
   EVA_Invalid: -1, EVA_FIRST: 0, EVA_LowPower: 0, EVA_InsufficientFunds: 1, EVA_SuperweaponDetected_Own_ParticleCannon: 2,
@@ -900,10 +837,6 @@ export const EvaCheck_NEXT_CHECK_NOW = 0
 // GameEngine/Include/GameClient/ExtendedMessageBox.h
 export const MessageBoxReturnType = { MB_RETURN_CLOSE: 0, MB_RETURN_KEEPOPEN: 1 } as const
 export type MessageBoxReturnType = (typeof MessageBoxReturnType)[keyof typeof MessageBoxReturnType]
-
-// GameEngine/Include/GameClient/GUICallbacks.h
-export const InGameChatType = { INGAME_CHAT_ALLIES: 0, INGAME_CHAT_EVERYONE: 1, INGAME_CHAT_PLAYERS: 2 } as const
-export type InGameChatType = (typeof InGameChatType)[keyof typeof InGameChatType]
 
 // GameEngine/Include/GameClient/Gadget.h
 export const GADGET_SIZE = 16
@@ -991,10 +924,6 @@ export const GameClient_MAX_CLIENT_TRANSLATORS = 32
 export const WIN_COLOR_UNDEFINED = 16777215
 export const WindowMsgHandledType = { MSG_IGNORED: 0, MSG_HANDLED: 1 } as const
 export type WindowMsgHandledType = (typeof WindowMsgHandledType)[keyof typeof WindowMsgHandledType]
-export const WIN_MAX_WINDOWS = 576
-export const CURSOR_MOVE_TOL_SQ = 4
-export const TOOLTIP_DELAY = 10
-export const WIN_TOOLTIP_LEN = 64
 export const GameWindowMessage = {
   GWM_NONE: 0, GWM_CREATE: 1, GWM_DESTROY: 2, GWM_ACTIVATE: 3, GWM_ENABLE: 4, GWM_LEFT_DOWN: 5, GWM_LEFT_UP: 6, GWM_LEFT_DOUBLE_CLICK: 7, GWM_LEFT_DRAG: 8,
   GWM_MIDDLE_DOWN: 9, GWM_MIDDLE_UP: 10, GWM_MIDDLE_DOUBLE_CLICK: 11, GWM_MIDDLE_DRAG: 12, GWM_RIGHT_DOWN: 13, GWM_RIGHT_UP: 14, GWM_RIGHT_DOUBLE_CLICK: 15,
@@ -1043,12 +972,6 @@ export const WIN_ERR_INVALID_PARAMETER = -3
 export const WIN_ERR_MOUSE_CAPTURED = -4
 export const WIN_ERR_KEYBOARD_CAPTURED = -5
 export const WIN_ERR_OUT_OF_WINDOWS = -6
-export const WIN_CAPTURE_MOUSE = 1
-export const WIN_CAPTURE_KEYBOARD = 2
-export const WIN_CAPTURE_ALL = -1
-
-// GameEngine/Include/GameClient/GameWindowManager.h
-export const MAX_LAYOUT_FUNC_LEN = 256
 
 // GameEngine/Include/GameClient/GameWindowTransitions.h
 export const TRANSITION_FLASH = 0
@@ -1177,7 +1100,6 @@ export const TheRadiusCursorNames = [
   'SPECTREGUNSHIP', 'HELIX_NAPALM_BOMB', 'NUCLEARMISSILE', 'EMPPULSE', 'ARTILLERYBARRAGE', 'NAPALMSTRIKE', 'CLUSTERMINES', 'SCUDSTORM', 'ANTHRAXBOMB',
   'AMBUSH', 'RADAR', 'SPYDRONE', 'FRENZY', 'CLEARMINES', 'AMBULANCE', null,
 ] as const
-export const MAX_BUILD_PROGRESS = 64
 export const MAX_SUBTITLE_LINES = 4
 export const DEFAULT_FLOATING_TEXT_TIMEOUT = 10
 export const WorldAnimationOptions = { WORLD_ANIM_NO_OPTIONS: 0, WORLD_ANIM_FADE_ON_EXPIRE: 1, WORLD_ANIM_PLAY_ONCE_AND_DESTROY: 2 } as const
@@ -1414,8 +1336,6 @@ export type BridgeTowerType = (typeof BridgeTowerType)[keyof typeof BridgeTowerT
 export const MAX_BRIDGE_BODY_FX = 3
 
 // GameEngine/Include/GameClient/TerrainVisual.h
-export const SeismicSimulationFilterBase_SeismicSimStatusCode = { SEISMIC_STATUS_INVALID: 0, SEISMIC_STATUS_ACTIVE: 1, SEISMIC_STATUS_ZERO_ENERGY: 2 } as const
-export type SeismicSimulationFilterBase_SeismicSimStatusCode = (typeof SeismicSimulationFilterBase_SeismicSimStatusCode)[keyof typeof SeismicSimulationFilterBase_SeismicSimStatusCode]
 export const _TerrainLOD = {
   TERRAIN_LOD_INVALID: 0, TERRAIN_LOD_MIN: 1, TERRAIN_LOD_STRETCH_NO_CLOUDS: 2, TERRAIN_LOD_HALF_CLOUDS: 3, TERRAIN_LOD_NO_CLOUDS: 4,
   TERRAIN_LOD_STRETCH_CLOUDS: 5, TERRAIN_LOD_NO_WATER: 6, TERRAIN_LOD_MAX: 7, TERRAIN_LOD_AUTOMATIC: 8, TERRAIN_LOD_DISABLE: 9, TERRAIN_LOD_NUM_TYPES: 10,
@@ -1646,10 +1566,6 @@ export const LocomotorSurfaceType = {
 } as const
 export type LocomotorSurfaceType = (typeof LocomotorSurfaceType)[keyof typeof LocomotorSurfaceType]
 export const TheLocomotorSurfaceTypeNames = ['GROUND', 'WATER', 'CLIFF', 'AIR', 'RUBBLE', null] as const
-
-// GameEngine/Include/GameLogic/LogicRandomValue.h
-export const GameLogicRandomVariable_DistributionType = { CONSTANT: 0, UNIFORM: 1, GAUSSIAN: 2, TRIANGULAR: 3, LOW_BIAS: 4, HIGH_BIAS: 5 } as const
-export type GameLogicRandomVariable_DistributionType = (typeof GameLogicRandomVariable_DistributionType)[keyof typeof GameLogicRandomVariable_DistributionType]
 
 // GameEngine/Include/GameLogic/Module/AIUpdate.h
 export const LocomotorSetType = {
@@ -1918,10 +1834,6 @@ export const GunshipCreateLocType = {
   CREATE_GUNSHIP_AT_EDGE_FARTHEST_FROM_TARGET: 3,
 } as const
 export type GunshipCreateLocType = (typeof GunshipCreateLocType)[keyof typeof GunshipCreateLocType]
-export const GunshipDeployStatus = {
-  GUNSHIPDEPLOY_STATUS_INSERTING: 0, GUNSHIPDEPLOY_STATUS_ORBITING: 1, GUNSHIPDEPLOY_STATUS_DEPARTING: 2, GUNSHIPDEPLOY_STATUS_IDLE: 3,
-} as const
-export type GunshipDeployStatus = (typeof GunshipDeployStatus)[keyof typeof GunshipDeployStatus]
 
 // GameEngine/Include/GameLogic/Module/SpectreGunshipUpdate.h
 export const GunshipStatus = { GUNSHIP_STATUS_INSERTING: 0, GUNSHIP_STATUS_ORBITING: 1, GUNSHIP_STATUS_DEPARTING: 2, GUNSHIP_STATUS_IDLE: 3 } as const
@@ -2030,14 +1942,6 @@ export const PartitionData_DirtyStatus = { NOT_DIRTY: 0, NEED_COLLISION_CHECK: 1
 export type PartitionData_DirtyStatus = (typeof PartitionData_DirtyStatus)[keyof typeof PartitionData_DirtyStatus]
 export const PartitionFilterRelationship_RelationshipAllowTypes = { ALLOW_ALLIES: 4, ALLOW_ENEMIES: 1, ALLOW_NEUTRAL: 2 } as const
 export type PartitionFilterRelationship_RelationshipAllowTypes = (typeof PartitionFilterRelationship_RelationshipAllowTypes)[keyof typeof PartitionFilterRelationship_RelationshipAllowTypes]
-
-// GameEngine/Include/GameLogic/Powers.h
-export const POWER_NONE = 0
-export const POWER_FASTER = 1
-export const POWER_DOUBLE_SHOT = 2
-export const POWER_SELF_HEALING = 3
-export const POWERS_NUM_POWERS = 4
-export const PowerNames = ['NONE', 'FASTER', 'DOUBLE_SHOT', 'SELF_HEALING', null] as const
 
 // GameEngine/Include/GameLogic/ScriptEngine.h
 export const SequentialScript_START_INSTRUCTION = -1
@@ -2271,16 +2175,7 @@ export type WeaponSetType = (typeof WeaponSetType)[keyof typeof WeaponSetType]
 export const WeaponStatus = { READY_TO_FIRE: 0, OUT_OF_AMMO: 1, BETWEEN_FIRING_SHOTS: 2, RELOADING_CLIP: 3, PRE_ATTACK: 4, WEAPON_STATUS_COUNT: 5 } as const
 export type WeaponStatus = (typeof WeaponStatus)[keyof typeof WeaponStatus]
 
-// GameEngine/Include/GameNetwork/DisconnectManager.h
-export const DisconnectStateType = { DISCONNECTSTATETYPE_SCREENON: 0, DISCONNECTSTATETYPE_SCREENOFF: 1 } as const
-export type DisconnectStateType = (typeof DisconnectStateType)[keyof typeof DisconnectStateType]
-
 // GameEngine/Include/GameNetwork/FirewallHelper.h
-export const FirewallDetectionState = {
-  DETECTIONSTATE_IDLE: 0, DETECTIONSTATE_BEGIN: 1, DETECTIONSTATE_TEST1: 2, DETECTIONSTATE_TEST2: 3, DETECTIONSTATE_TEST3: 4,
-  DETECTIONSTATE_TEST3_WAITFORRESPONSES: 5, DETECTIONSTATE_TEST4_1: 6, DETECTIONSTATE_TEST4_2: 7, DETECTIONSTATE_TEST5: 8, DETECTIONSTATE_DONE: 9,
-} as const
-export type FirewallDetectionState = (typeof FirewallDetectionState)[keyof typeof FirewallDetectionState]
 export const FirewallHelperClass_tFirewallBehaviorType = {
   FIREWALL_MIN: 0, FIREWALL_TYPE_UNKNOWN: 0, FIREWALL_TYPE_SIMPLE: 1, FIREWALL_TYPE_DUMB_MANGLING: 2, FIREWALL_TYPE_SMART_MANGLING: 4,
   FIREWALL_TYPE_NETGEAR_BUG: 8, FIREWALL_TYPE_SIMPLE_PORT_ALLOCATION: 16, FIREWALL_TYPE_RELATIVE_PORT_ALLOCATION: 32,
@@ -2289,10 +2184,6 @@ export const FirewallHelperClass_tFirewallBehaviorType = {
 export type FirewallHelperClass_tFirewallBehaviorType = (typeof FirewallHelperClass_tFirewallBehaviorType)[keyof typeof FirewallHelperClass_tFirewallBehaviorType]
 export { FirewallHelperClass_tFirewallBehaviorType as FirewallHelperClass_FirewallBehaviorType }
 
-// GameEngine/Include/GameNetwork/FrameData.h
-export const FrameDataReturnType = { FRAMEDATA_NOTREADY: 0, FRAMEDATA_RESEND: 1, FRAMEDATA_READY: 2 } as const
-export type FrameDataReturnType = (typeof FrameDataReturnType)[keyof typeof FrameDataReturnType]
-
 // GameEngine/Include/GameNetwork/GameInfo.h
 export const SlotState = { SLOT_OPEN: 0, SLOT_CLOSED: 1, SLOT_EASY_AI: 2, SLOT_MED_AI: 3, SLOT_BRUTAL_AI: 4, SLOT_PLAYER: 5 } as const
 export type SlotState = (typeof SlotState)[keyof typeof SlotState]
@@ -2300,214 +2191,9 @@ export const PLAYERTEMPLATE_RANDOM = -1
 export const PLAYERTEMPLATE_OBSERVER = -2
 export const PLAYERTEMPLATE_MIN = -2
 
-// GameEngine/Include/GameNetwork/GameSpy/BuddyThread.h
-export const BuddyRequest_BUDDYREQUEST_LOGIN = 0
-export const BuddyRequest_BUDDYREQUEST_RELOGIN = 1
-export const BuddyRequest_BUDDYREQUEST_LOGOUT = 2
-export const BuddyRequest_BUDDYREQUEST_MESSAGE = 3
-export const BuddyRequest_BUDDYREQUEST_LOGINNEW = 4
-export const BuddyRequest_BUDDYREQUEST_ADDBUDDY = 5
-export const BuddyRequest_BUDDYREQUEST_DELBUDDY = 6
-export const BuddyRequest_BUDDYREQUEST_OKADD = 7
-export const BuddyRequest_BUDDYREQUEST_DENYADD = 8
-export const BuddyRequest_BUDDYREQUEST_SETSTATUS = 9
-export const BuddyRequest_BUDDYREQUEST_DELETEACCT = 10
-export const BuddyRequest_BUDDYREQUEST_MAX = 11
-export const BuddyResponse_BUDDYRESPONSE_LOGIN = 0
-export const BuddyResponse_BUDDYRESPONSE_DISCONNECT = 1
-export const BuddyResponse_BUDDYRESPONSE_MESSAGE = 2
-export const BuddyResponse_BUDDYRESPONSE_REQUEST = 3
-export const BuddyResponse_BUDDYRESPONSE_STATUS = 4
-export const BuddyResponse_BUDDYRESPONSE_MAX = 5
-
-// GameEngine/Include/GameNetwork/GameSpy/LobbyUtils.h
-export const GameSortType = {
-  GAMESORT_ALPHA_ASCENDING: 0, GAMESORT_ALPHA_DESCENDING: 1, GAMESORT_PING_ASCENDING: 2, GAMESORT_PING_DESCENDING: 3, GAMESORT_MAX: 4,
-} as const
-export type GameSortType = (typeof GameSortType)[keyof typeof GameSortType]
-
-// GameEngine/Include/GameNetwork/GameSpy/PeerDefs.h
-export const RCItemType = { ITEM_BUDDY: 0, ITEM_REQUEST: 1, ITEM_NONBUDDY: 2, ITEM_NONE: 3 } as const
-export type RCItemType = (typeof RCItemType)[keyof typeof RCItemType]
-export const GameSpyColors = {
-  GSCOLOR_DEFAULT: 0, GSCOLOR_CURRENTROOM: 1, GSCOLOR_ROOM: 2, GSCOLOR_GAME: 3, GSCOLOR_GAME_FULL: 4, GSCOLOR_GAME_CRCMISMATCH: 5, GSCOLOR_PLAYER_NORMAL: 6,
-  GSCOLOR_PLAYER_OWNER: 7, GSCOLOR_PLAYER_BUDDY: 8, GSCOLOR_PLAYER_SELF: 9, GSCOLOR_PLAYER_IGNORED: 10, GSCOLOR_CHAT_NORMAL: 11, GSCOLOR_CHAT_EMOTE: 12,
-  GSCOLOR_CHAT_OWNER: 13, GSCOLOR_CHAT_OWNER_EMOTE: 14, GSCOLOR_CHAT_PRIVATE: 15, GSCOLOR_CHAT_PRIVATE_EMOTE: 16, GSCOLOR_CHAT_PRIVATE_OWNER: 17,
-  GSCOLOR_CHAT_PRIVATE_OWNER_EMOTE: 18, GSCOLOR_CHAT_BUDDY: 19, GSCOLOR_CHAT_SELF: 20, GSCOLOR_ACCEPT_TRUE: 21, GSCOLOR_ACCEPT_FALSE: 22,
-  GSCOLOR_MAP_SELECTED: 23, GSCOLOR_MAP_UNSELECTED: 24, GSCOLOR_MOTD: 25, GSCOLOR_MOTD_HEADING: 26, GSCOLOR_MAX: 27,
-} as const
-export type GameSpyColors = (typeof GameSpyColors)[keyof typeof GameSpyColors]
-export const GameSpyBuddyStatus = {
-  BUDDY_OFFLINE: 0, BUDDY_ONLINE: 1, BUDDY_LOBBY: 2, BUDDY_STAGING: 3, BUDDY_LOADING: 4, BUDDY_PLAYING: 5, BUDDY_MATCHING: 6, BUDDY_MAX: 7,
-} as const
-export type GameSpyBuddyStatus = (typeof GameSpyBuddyStatus)[keyof typeof GameSpyBuddyStatus]
-
-// GameEngine/Include/GameNetwork/GameSpy/PeerThread.h
-export const SerialAuthResult = { SERIAL_NONEXISTENT: 0, SERIAL_AUTHFAILED: 1, SERIAL_BANNED: 2, SERIAL_OK: 3 } as const
-export type SerialAuthResult = (typeof SerialAuthResult)[keyof typeof SerialAuthResult]
-export const PeerRequest_PEERREQUEST_LOGIN = 0
-export const PeerRequest_PEERREQUEST_LOGOUT = 1
-export const PeerRequest_PEERREQUEST_MESSAGEPLAYER = 2
-export const PeerRequest_PEERREQUEST_MESSAGEROOM = 3
-export const PeerRequest_PEERREQUEST_JOINGROUPROOM = 4
-export const PeerRequest_PEERREQUEST_LEAVEGROUPROOM = 5
-export const PeerRequest_PEERREQUEST_STARTGAMELIST = 6
-export const PeerRequest_PEERREQUEST_STOPGAMELIST = 7
-export const PeerRequest_PEERREQUEST_CREATESTAGINGROOM = 8
-export const PeerRequest_PEERREQUEST_SETGAMEOPTIONS = 9
-export const PeerRequest_PEERREQUEST_JOINSTAGINGROOM = 10
-export const PeerRequest_PEERREQUEST_LEAVESTAGINGROOM = 11
-export const PeerRequest_PEERREQUEST_UTMPLAYER = 12
-export const PeerRequest_PEERREQUEST_UTMROOM = 13
-export const PeerRequest_PEERREQUEST_STARTGAME = 14
-export const PeerRequest_PEERREQUEST_STARTQUICKMATCH = 15
-export const PeerRequest_PEERREQUEST_WIDENQUICKMATCHSEARCH = 16
-export const PeerRequest_PEERREQUEST_STOPQUICKMATCH = 17
-export const PeerRequest_PEERREQUEST_PUSHSTATS = 18
-export const PeerRequest_PEERREQUEST_GETEXTENDEDSTAGINGROOMINFO = 19
-export const PeerRequest_PEERREQUEST_MAX = 20
-export const DisconnectReason = {
-  DISCONNECT_NICKTAKEN: 1, DISCONNECT_BADNICK: 2, DISCONNECT_LOSTCON: 3, DISCONNECT_COULDNOTCONNECT: 4, DISCONNECT_GP_LOGIN_TIMEOUT: 5,
-  DISCONNECT_GP_LOGIN_BAD_NICK: 6, DISCONNECT_GP_LOGIN_BAD_EMAIL: 7, DISCONNECT_GP_LOGIN_BAD_PASSWORD: 8, DISCONNECT_GP_LOGIN_BAD_PROFILE: 9,
-  DISCONNECT_GP_LOGIN_PROFILE_DELETED: 10, DISCONNECT_GP_LOGIN_CONNECTION_FAILED: 11, DISCONNECT_GP_LOGIN_SERVER_AUTH_FAILED: 12,
-  DISCONNECT_SERIAL_INVALID: 13, DISCONNECT_SERIAL_NOT_PRESENT: 14, DISCONNECT_SERIAL_BANNED: 15, DISCONNECT_GP_NEWUSER_BAD_NICK: 16,
-  DISCONNECT_GP_NEWUSER_BAD_PASSWORD: 17, DISCONNECT_GP_NEWPROFILE_BAD_NICK: 18, DISCONNECT_GP_NEWPROFILE_BAD_OLD_NICK: 19, DISCONNECT_MAX: 20,
-} as const
-export type DisconnectReason = (typeof DisconnectReason)[keyof typeof DisconnectReason]
-export const QMStatus = {
-  QM_IDLE: 0, QM_JOININGQMCHANNEL: 1, QM_LOOKINGFORBOT: 2, QM_SENTINFO: 3, QM_WORKING: 4, QM_POOLSIZE: 5, QM_WIDENINGSEARCH: 6, QM_MATCHED: 7,
-  QM_INCHANNEL: 8, QM_NEGOTIATINGFIREWALLS: 9, QM_STARTINGGAME: 10, QM_COULDNOTFINDBOT: 11, QM_COULDNOTFINDCHANNEL: 12, QM_COULDNOTNEGOTIATEFIREWALLS: 13,
-  QM_STOPPED: 14,
-} as const
-export type QMStatus = (typeof QMStatus)[keyof typeof QMStatus]
-export const PeerResponse_PEERRESPONSE_LOGIN = 0
-export const PeerResponse_PEERRESPONSE_DISCONNECT = 1
-export const PeerResponse_PEERRESPONSE_MESSAGE = 2
-export const PeerResponse_PEERRESPONSE_GROUPROOM = 3
-export const PeerResponse_PEERRESPONSE_STAGINGROOM = 4
-export const PeerResponse_PEERRESPONSE_STAGINGROOMLISTCOMPLETE = 5
-export const PeerResponse_PEERRESPONSE_STAGINGROOMPLAYERINFO = 6
-export const PeerResponse_PEERRESPONSE_JOINGROUPROOM = 7
-export const PeerResponse_PEERRESPONSE_CREATESTAGINGROOM = 8
-export const PeerResponse_PEERRESPONSE_JOINSTAGINGROOM = 9
-export const PeerResponse_PEERRESPONSE_PLAYERJOIN = 10
-export const PeerResponse_PEERRESPONSE_PLAYERLEFT = 11
-export const PeerResponse_PEERRESPONSE_PLAYERCHANGEDNICK = 12
-export const PeerResponse_PEERRESPONSE_PLAYERINFO = 13
-export const PeerResponse_PEERRESPONSE_PLAYERCHANGEDFLAGS = 14
-export const PeerResponse_PEERRESPONSE_ROOMUTM = 15
-export const PeerResponse_PEERRESPONSE_PLAYERUTM = 16
-export const PeerResponse_PEERRESPONSE_QUICKMATCHSTATUS = 17
-export const PeerResponse_PEERRESPONSE_GAMESTART = 18
-export const PeerResponse_PEERRESPONSE_FAILEDTOHOST = 19
-export const PeerResponse_PEERRESPONSE_MAX = 20
-
-// GameEngine/Include/GameNetwork/GameSpy/PersistentStorageDefs.h
-export const LocaleType = { LOC_UNKNOWN: 0, LOC_MIN: 1, LOC_MAX: 37 } as const
-export type LocaleType = (typeof LocaleType)[keyof typeof LocaleType]
-
-// GameEngine/Include/GameNetwork/GameSpy/PersistentStorageThread.h
-export const PSRequest_PSREQUEST_READPLAYERSTATS = 0
-export const PSRequest_PSREQUEST_UPDATEPLAYERSTATS = 1
-export const PSRequest_PSREQUEST_UPDATEPLAYERLOCALE = 2
-export const PSRequest_PSREQUEST_READCDKEYSTATS = 3
-export const PSRequest_PSREQUEST_SENDGAMERESTOGAMESPY = 4
-export const PSRequest_PSREQUEST_MAX = 5
-export const PSResponse_PSRESPONSE_PLAYERSTATS = 0
-export const PSResponse_PSRESPONSE_COULDNOTCONNECT = 1
-export const PSResponse_PSRESPONSE_PREORDER = 2
-export const PSResponse_PSRESPONSE_MAX = 3
-
-// GameEngine/Include/GameNetwork/GameSpyOverlay.h
-export const GSOverlayType = {
-  GSOVERLAY_PLAYERINFO: 0, GSOVERLAY_MAPSELECT: 1, GSOVERLAY_BUDDY: 2, GSOVERLAY_PAGE: 3, GSOVERLAY_GAMEOPTIONS: 4, GSOVERLAY_GAMEPASSWORD: 5,
-  GSOVERLAY_LADDERSELECT: 6, GSOVERLAY_LOCALESELECT: 7, GSOVERLAY_OPTIONS: 8, GSOVERLAY_MAX: 9,
-} as const
-export type GSOverlayType = (typeof GSOverlayType)[keyof typeof GSOverlayType]
-
-// GameEngine/Include/GameNetwork/LANAPI.h
-export const LANAPIInterface_ChatType = { LANCHAT_NORMAL: 0, LANCHAT_EMOTE: 1, LANCHAT_SYSTEM: 2, LANCHAT_MAX: 3 } as const
-export type LANAPIInterface_ChatType = (typeof LANAPIInterface_ChatType)[keyof typeof LANAPIInterface_ChatType]
-export const LANAPIInterface_ReturnType = {
-  RET_OK: 0, RET_TIMEOUT: 1, RET_GAME_FULL: 2, RET_DUPLICATE_NAME: 3, RET_CRC_MISMATCH: 4, RET_SERIAL_DUPE: 5, RET_GAME_STARTED: 6, RET_GAME_EXISTS: 7,
-  RET_GAME_GONE: 8, RET_BUSY: 9, RET_UNKNOWN: 10, RET_MAX: 11,
-} as const
-export type LANAPIInterface_ReturnType = (typeof LANAPIInterface_ReturnType)[keyof typeof LANAPIInterface_ReturnType]
-export const LANAPI_PendingActionType = { ACT_NONE: 0, ACT_JOIN: 1, ACT_JOINDIRECTCONNECT: 2, ACT_LEAVE: 3, ACT_MAX: 4 } as const
-export type LANAPI_PendingActionType = (typeof LANAPI_PendingActionType)[keyof typeof LANAPI_PendingActionType]
-export const LANMessage_MSG_REQUEST_LOCATIONS = 0
-export const LANMessage_MSG_GAME_ANNOUNCE = 1
-export const LANMessage_MSG_LOBBY_ANNOUNCE = 2
-export const LANMessage_MSG_REQUEST_JOIN = 3
-export const LANMessage_MSG_JOIN_ACCEPT = 4
-export const LANMessage_MSG_JOIN_DENY = 5
-export const LANMessage_MSG_REQUEST_GAME_LEAVE = 6
-export const LANMessage_MSG_REQUEST_LOBBY_LEAVE = 7
-export const LANMessage_MSG_SET_ACCEPT = 8
-export const LANMessage_MSG_MAP_AVAILABILITY = 9
-export const LANMessage_MSG_CHAT = 10
-export const LANMessage_MSG_GAME_START = 11
-export const LANMessage_MSG_GAME_START_TIMER = 12
-export const LANMessage_MSG_GAME_OPTIONS = 13
-export const LANMessage_MSG_INACTIVE = 14
-export const LANMessage_MSG_REQUEST_GAME_INFO = 15
-export const LANMessage_MSG_MAX = 16
-
-// GameEngine/Include/GameNetwork/LANAPICallbacks.h
-export const PostToLanGameType = { SEND_GAME_OPTS: 0, MAP_BACK: 1, POST_TO_LAN_GAME_TYPE_COUNT: 2 } as const
-export type PostToLanGameType = (typeof PostToLanGameType)[keyof typeof PostToLanGameType]
-
-// GameEngine/Include/GameNetwork/NAT.h
-export const NATStateType = { NATSTATE_IDLE: 0, NATSTATE_DOCONNECTIONPATHS: 1, NATSTATE_WAITFORSTATS: 2, NATSTATE_DONE: 3, NATSTATE_FAILED: 4 } as const
-export type NATStateType = (typeof NATStateType)[keyof typeof NATStateType]
-export const NATConnectionState = {
-  NATCONNECTIONSTATE_NOSTATE: 0, NATCONNECTIONSTATE_WAITINGTOBEGIN: 1, NATCONNECTIONSTATE_WAITINGFORMANGLERRESPONSE: 2,
-  NATCONNECTIONSTATE_WAITINGFORMANGLEDPORT: 3, NATCONNECTIONSTATE_WAITINGFORRESPONSE: 4, NATCONNECTIONSTATE_DONE: 5, NATCONNECTIONSTATE_FAILED: 6,
-} as const
-export type NATConnectionState = (typeof NATConnectionState)[keyof typeof NATConnectionState]
-
 // GameEngine/Include/GameNetwork/NetworkDefs.h
 export const ConnectionNumbers = { MAX_PLAYER: 7, NUM_CONNECTIONS: 8 } as const
 export type ConnectionNumbers = (typeof ConnectionNumbers)[keyof typeof ConnectionNumbers]
-export const NetMessageFlag = { MSG_ACK: 1, MSG_NEEDACK: 2, MSG_SEQUENCED: 4, MSG_SUPERCEDING: 8 } as const
-export type NetMessageFlag = (typeof NetMessageFlag)[keyof typeof NetMessageFlag]
-export const NetCommandType = {
-  NETCOMMANDTYPE_UNKNOWN: -1, NETCOMMANDTYPE_ACKBOTH: 0, NETCOMMANDTYPE_ACKSTAGE1: 1, NETCOMMANDTYPE_ACKSTAGE2: 2, NETCOMMANDTYPE_FRAMEINFO: 3,
-  NETCOMMANDTYPE_GAMECOMMAND: 4, NETCOMMANDTYPE_PLAYERLEAVE: 5, NETCOMMANDTYPE_RUNAHEADMETRICS: 6, NETCOMMANDTYPE_RUNAHEAD: 7,
-  NETCOMMANDTYPE_DESTROYPLAYER: 8, NETCOMMANDTYPE_KEEPALIVE: 9, NETCOMMANDTYPE_DISCONNECTCHAT: 10, NETCOMMANDTYPE_CHAT: 11, NETCOMMANDTYPE_MANGLERQUERY: 12,
-  NETCOMMANDTYPE_MANGLERRESPONSE: 13, NETCOMMANDTYPE_PROGRESS: 14, NETCOMMANDTYPE_LOADCOMPLETE: 15, NETCOMMANDTYPE_TIMEOUTSTART: 16,
-  NETCOMMANDTYPE_WRAPPER: 17, NETCOMMANDTYPE_FILE: 18, NETCOMMANDTYPE_FILEANNOUNCE: 19, NETCOMMANDTYPE_FILEPROGRESS: 20,
-  NETCOMMANDTYPE_FRAMERESENDREQUEST: 21, NETCOMMANDTYPE_DISCONNECTSTART: 22, NETCOMMANDTYPE_DISCONNECTKEEPALIVE: 23, NETCOMMANDTYPE_DISCONNECTPLAYER: 24,
-  NETCOMMANDTYPE_PACKETROUTERQUERY: 25, NETCOMMANDTYPE_PACKETROUTERACK: 26, NETCOMMANDTYPE_DISCONNECTVOTE: 27, NETCOMMANDTYPE_DISCONNECTFRAME: 28,
-  NETCOMMANDTYPE_DISCONNECTSCREENOFF: 29, NETCOMMANDTYPE_DISCONNECTEND: 30, NETCOMMANDTYPE_MAX: 31,
-} as const
-export type NetCommandType = (typeof NetCommandType)[keyof typeof NetCommandType]
-export const NetLocalStatus = {
-  NETLOCALSTATUS_PREGAME: 0, NETLOCALSTATUS_INGAME: 1, NETLOCALSTATUS_LEAVING: 2, NETLOCALSTATUS_LEFT: 3, NETLOCALSTATUS_POSTGAME: 4,
-} as const
-export type NetLocalStatus = (typeof NetLocalStatus)[keyof typeof NetLocalStatus]
-export const PlayerLeaveCode = { PLAYERLEAVECODE_CLIENT: 0, PLAYERLEAVECODE_LOCAL: 1, PLAYERLEAVECODE_PACKETROUTER: 2, PLAYERLEAVECODE_UNKNOWN: 3 } as const
-export type PlayerLeaveCode = (typeof PlayerLeaveCode)[keyof typeof PlayerLeaveCode]
-
-// GameEngine/Include/GameNetwork/RankPointValue.h
-export const RANK_PRIVATE = 0
-export const RANK_CORPORAL = 1
-export const RANK_SERGEANT = 2
-export const RANK_LIEUTENANT = 3
-export const RANK_CAPTAIN = 4
-export const RANK_MAJOR = 5
-export const RANK_COLONEL = 6
-export const RANK_BRIGADIER_GENERAL = 7
-export const RANK_GENERAL = 8
-export const RANK_COMMANDER_IN_CHIEF = 9
-export const MAX_RANKS = 10
-
-// GameEngine/Include/GameNetwork/udp.h
-export const UDP_sockStat = {
-  OK: 0, UNKNOWN: -1, ISCONN: -2, INPROGRESS: -3, ALREADY: -4, AGAIN: -5, ADDRINUSE: -6, ADDRNOTAVAIL: -7, BADF: -8, CONNREFUSED: -9, INTR: -10, NOTSOCK: -11,
-  PIPE: -12, WOULDBLOCK: -13, INVAL: -14, TIMEDOUT: -15,
-} as const
-export type UDP_sockStat = (typeof UDP_sockStat)[keyof typeof UDP_sockStat]
 
 // GameEngine/Source/Common/Audio/GameAudio.cpp
 export const TheSpeakerTypes = ['2 Speakers', 'Headphones', 'Surround Sound', '4 Speaker', '5.1 Surround', '7.1 Surround', null] as const
@@ -2568,10 +2254,6 @@ export const SpecialPowerMaskType_s_bitNameList = [
   'SLTH_SPECIAL_GPS_SCRAMBLER', 'AIRF_SPECIAL_CARPET_BOMB', 'SUPR_SPECIAL_CRUISE_MISSILE', 'LAZR_SPECIAL_PARTICLE_UPLINK_CANNON',
   'SUPW_SPECIAL_NEUTRON_MISSILE', 'SPECIAL_BATTLESHIP_BOMBARDMENT', null,
 ] as const
-
-// GameEngine/Source/Common/RandomValue.cpp
-export const GameClientRandomVariable_DistributionTypeNames = ['CONSTANT', 'UNIFORM', 'GAUSSIAN', 'TRIANGULAR', 'LOW_BIAS', 'HIGH_BIAS'] as const
-export const GameLogicRandomVariable_DistributionTypeNames = ['CONSTANT', 'UNIFORM', 'GAUSSIAN', 'TRIANGULAR', 'LOW_BIAS', 'HIGH_BIAS'] as const
 
 // GameEngine/Source/Common/System/DisabledTypes.cpp
 export const DisabledMaskType_s_bitNameList = [
@@ -2664,7 +2346,6 @@ export const WindowStyleNames = [
 ] as const
 
 // GameEngine/Source/GameClient/Input/Mouse.cpp
-export const Mouse_RedrawModeName = ['Mouse:Windows', 'Mouse:W3D', 'Mouse:Poly', 'Mouse:DX8'] as const
 export const Mouse_CursorININames = [
   'None', 'Normal', 'Arrow', 'Scroll', 'Target', 'Move', 'AttackMove', 'AttackObj', 'ForceAttackObj', 'ForceAttackGround', 'Build', 'InvalidBuild',
   'GenericInvalid', 'Select', 'EnterFriendly', 'EnterAggressive', 'SetRallyPoint', 'GetRepaired', 'GetHealed', 'DoRepair', 'ResumeConstruction',
@@ -2762,14 +2443,6 @@ export const DamageTypeFlags_s_bitNameList = [
 ] as const
 
 // GameEngineDevice/Source/W3DDevice/GameClient/Drawable/Draw/W3DModelDraw.cpp
-export const INIReadFlagsType = { ANIMS_COPIED_FROM_DEFAULT_STATE: 0, GOT_NONIDLE_ANIMS: 1, GOT_IDLE_ANIMS: 2 } as const
-export type INIReadFlagsType = (typeof INIReadFlagsType)[keyof typeof INIReadFlagsType]
-export const ACBits = {
-  RANDOMIZE_START_FRAME: 0, START_FRAME_FIRST: 1, START_FRAME_LAST: 2, ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT: 3, PRISTINE_BONE_POS_IN_FINAL_FRAME: 4,
-  MAINTAIN_FRAME_ACROSS_STATES: 5, RESTART_ANIM_WHEN_COMPLETE: 6, MAINTAIN_FRAME_ACROSS_STATES2: 7, MAINTAIN_FRAME_ACROSS_STATES3: 8,
-  MAINTAIN_FRAME_ACROSS_STATES4: 9,
-} as const
-export type ACBits = (typeof ACBits)[keyof typeof ACBits]
 export const ACBitsNames = [
   'RANDOMSTART', 'START_FRAME_FIRST', 'START_FRAME_LAST', 'ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT', 'PRISTINE_BONE_POS_IN_FINAL_FRAME',
   'MAINTAIN_FRAME_ACROSS_STATES', 'RESTART_ANIM_WHEN_COMPLETE', 'MAINTAIN_FRAME_ACROSS_STATES2', 'MAINTAIN_FRAME_ACROSS_STATES3',
@@ -2863,24 +2536,9 @@ export const RenderObjClass_IS_REALLY_VISIBLE = 1792
 export const RenderObjClass_IS_NOT_HIDDEN_AT_ALL = 1536
 export const RenderObjClass_DEFAULT_BITS = 1537
 
-// Libraries/Source/WWVegas/WWDebug/wwdebug.h
-export const DebugType = { WWDEBUG_TYPE_INFORMATION: 0, WWDEBUG_TYPE_WARNING: 1, WWDEBUG_TYPE_ERROR: 2, WWDEBUG_TYPE_USER: 3 } as const
-export type DebugType = (typeof DebugType)[keyof typeof DebugType]
-
-// Libraries/Source/WWVegas/WWLib/mutex.h
-export const MutexClass_WAIT_INFINITE = -1
-
-// Libraries/Source/WWVegas/WWMath/aaplane.h
-export const AAPlaneClass_AxisEnum = { XNORMAL: 0, YNORMAL: 1, ZNORMAL: 2 } as const
-export type AAPlaneClass_AxisEnum = (typeof AAPlaneClass_AxisEnum)[keyof typeof AAPlaneClass_AxisEnum]
-
 // Libraries/Source/WWVegas/WWMath/colmath.h
 export const CollisionMath_OverlapType = { POS: 1, NEG: 2, ON: 4, BOTH: 8, OUTSIDE: 1, INSIDE: 2, OVERLAPPED: 8, FRONT: 1, BACK: 2 } as const
 export type CollisionMath_OverlapType = (typeof CollisionMath_OverlapType)[keyof typeof CollisionMath_OverlapType]
-
-// Libraries/Source/WWVegas/WWMath/culltype.h
-export const CULLTYPE = { CULL_OUTSIDE: 0, CULL_INTERSECTING: 1, CULL_INSIDE: 2 } as const
-export type CULLTYPE = (typeof CULLTYPE)[keyof typeof CULLTYPE]
 
 // Libraries/Source/WWVegas/WWMath/plane.h
 export const PlaneClass_FRONT = 0
