@@ -206,7 +206,7 @@ export class Player extends Snapshot {
   onStructureCreated(builder: Object | null, structure: Object | null): void { return untranslated('Player::onStructureCreated') }
   onStructureConstructionComplete(builder: Object | null, structure: Object | null, isRebuild: boolean): void { return untranslated('Player::onStructureConstructionComplete') }
   onStructureUndone(structure: Object | null): void { return untranslated('Player::onStructureUndone') }
-  countObjectsByThingTemplate(numTmplates: number, things: ThingTemplate | null, ignoreDead: boolean, counts: Ref<number> | null, ignoreUnderConstruction?: boolean): void { return untranslated('Player::countObjectsByThingTemplate') }
+  countObjectsByThingTemplate(numTmplates: number, things: (ThingTemplate | null)[], ignoreDead: boolean, counts: number[], ignoreUnderConstruction?: boolean): void { return untranslated('Player::countObjectsByThingTemplate') }
   countBuildings(): number { return untranslated('Player::countBuildings') }
   countObjects(setMask: KindOfMaskType, clearMask: KindOfMaskType): number { return untranslated('Player::countObjects') }
   findClosestByKindOf(queryObject: Object | null, setMask: KindOfMaskType, clearMask: KindOfMaskType): Object | null { return untranslated('Player::findClosestByKindOf') }

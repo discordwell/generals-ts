@@ -25,7 +25,7 @@ export class LocomotorSet extends Snapshot {
   m_validLocomotorSurfaces: number = 0
   m_downhillOnly: boolean = false
   /** The C++ has others: () */
-  constructor(that: LocomotorSet) { super(...([] as unknown as ConstructorParameters<typeof Snapshot>)); untranslated('LocomotorSet::LocomotorSet') }
+  constructor() { super(...([] as unknown as ConstructorParameters<typeof Snapshot>)); untranslated('LocomotorSet::LocomotorSet') }
   set(that: LocomotorSet): LocomotorSet { return untranslated('LocomotorSet::operator=') }
   override crc(xfer: Xfer | null): void { return untranslated('LocomotorSet::crc') }
   override xfer(xfer: Xfer | null): void { return untranslated('LocomotorSet::xfer') }

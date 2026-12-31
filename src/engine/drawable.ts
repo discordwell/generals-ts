@@ -176,7 +176,7 @@ export class Drawable extends Thing implements Snapshot {
   getDrawableGeometryInfo(): GeometryInfo { return untranslated('Drawable::getDrawableGeometryInfo') }
   reactToBodyDamageStateChange(newState: BodyDamageType): void { return untranslated('Drawable::reactToBodyDamageStateChange') }
   getScale(): number { return untranslated('Drawable::getScale') }
-  getClientUpdateModules(): ClientUpdateModule | null { return untranslated('Drawable::getClientUpdateModules') }
+  getClientUpdateModules(): ClientUpdateModule[] | null { return untranslated('Drawable::getClientUpdateModules') }
   findClientUpdateModule(key: NameKeyType): ClientUpdateModule | null { return untranslated('Drawable::findClientUpdateModule') }
   getDrawModulesNonDirty(): DrawModule | null { return untranslated('Drawable::getDrawModulesNonDirty') }
   getDrawModules(): DrawModule | null { return untranslated('Drawable::getDrawModules') }

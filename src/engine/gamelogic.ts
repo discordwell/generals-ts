@@ -18,8 +18,9 @@
 
 // Skeleton written by tools/skeletons.ts from GameEngine/Include/GameLogic/GameLogic.h. Take this line away when the file is translated.
 
-import { BuildableStatus, CommandButton, CommandList, Drawable, GameDifficulty, GameMessage, GhostObjectManager, LoadScreen, Object, ObjectID, ObjectStatusMaskType, type Ref, Snapshot, SubsystemInterface, Team, TerrainLogic, ThingTemplate, UpdateModule, WindowLayout, Xfer, untranslated } from './all.ts'
+import { BuildableStatus, CommandButton, CommandList, Drawable, GameLogic_Dispatch, GhostObjectManager, LoadScreen, Object, ObjectID, ObjectStatusMaskType, type Ref, Snapshot, SubsystemInterface, Team, TerrainLogic, ThingTemplate, UpdateModule, WindowLayout, Xfer, untranslated } from './all.ts'
 
+export interface GameLogic extends GameLogic_Dispatch {}
 export class GameLogic extends SubsystemInterface implements Snapshot {
   m_thingTemplateBuildableOverrides: Map<string, BuildableStatus> = new Map()
   m_controlBarOverrides: Map<string, CommandButton | null> = new Map()
@@ -65,8 +66,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   override reset(): void { return untranslated('GameLogic::reset') }
   override update(): void { return untranslated('GameLogic::update') }
   processCommandList(list: CommandList | null): void { return untranslated('GameLogic::processCommandList') }
-  prepareNewGame(gameMode: number, diff: GameDifficulty, rankPoints: number): void { return untranslated('GameLogic::prepareNewGame') }
-  logicMessageDispatcher(msg: GameMessage | null, userData: void | null): void { return untranslated('GameLogic::logicMessageDispatcher') }
   registerObject(obj: Object | null): void { return untranslated('GameLogic::registerObject') }
   addObjectToLookupTable(obj: Object | null): void { return untranslated('GameLogic::addObjectToLookupTable') }
   removeObjectFromLookupTable(obj: Object | null): void { return untranslated('GameLogic::removeObjectFromLookupTable') }
@@ -121,8 +120,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   isIntroMoviePlaying(): boolean { return untranslated('GameLogic::isIntroMoviePlaying') }
   updateObjectsChangedTriggerAreas(): void { return untranslated('GameLogic::updateObjectsChangedTriggerAreas') }
   getFrameObjectsChangedTriggerAreas(): number { return untranslated('GameLogic::getFrameObjectsChangedTriggerAreas') }
-  clearGameData(showScoreScreen?: boolean): void { return untranslated('GameLogic::clearGameData') }
-  closeWindows(): void { return untranslated('GameLogic::closeWindows') }
   sendObjectCreated(obj: Object | null): void { return untranslated('GameLogic::sendObjectCreated') }
   sendObjectDestroyed(obj: Object | null): void { return untranslated('GameLogic::sendObjectDestroyed') }
   bindObjectAndDrawable(obj: Object | null, draw: Drawable | null): void { return untranslated('GameLogic::bindObjectAndDrawable') }

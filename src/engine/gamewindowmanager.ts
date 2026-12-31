@@ -120,7 +120,7 @@ export class GameWindowManager extends SubsystemInterface {
   isHidden(win: GameWindow | null): boolean { return untranslated('GameWindowManager::isHidden') }
   addWindowToParent(window: GameWindow | null, parent: GameWindow | null): void { return untranslated('GameWindowManager::addWindowToParent') }
   addWindowToParentAtEnd(window: GameWindow | null, parent: GameWindow | null): void { return untranslated('GameWindowManager::addWindowToParentAtEnd') }
-  winSendSystemMsg(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameWindowManager::winSendSystemMsg') }
+  winSendSystemMsg(window: GameWindow | null, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType { return untranslated('GameWindowManager::winSendSystemMsg') }
   winSendInputMsg(window: GameWindow | null, msg: number, mData1: number, mData2: number): WindowMsgHandledType { return untranslated('GameWindowManager::winSendInputMsg') }
   winGetWindowFromId(window: GameWindow | null, id: number): GameWindow | null { return untranslated('GameWindowManager::winGetWindowFromId') }
   winCapture(window: GameWindow | null): number { return untranslated('GameWindowManager::winCapture') }
