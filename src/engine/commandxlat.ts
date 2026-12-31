@@ -115,18 +115,21 @@ function canObjectForceAttack(obj: Object, victim: Object | null, pos: Coord3D |
   return ATTACKRESULT_NOT_POSSIBLE
 }
 
-/** Only the first one with an object is asked, whatever the name says. */
+/** The original asks only the first one with an object, so a dozer kept a whole army from shooting. */
 function canAnyForceAttack(allSelected: readonly Drawable[], victim: Object | null, pos: Coord3D | null): CanAttackResult {
+  let bestResult: CanAttackResult = ATTACKRESULT_NOT_POSSIBLE
   for (const draw of allSelected) {
     if (!draw) continue
 
     const obj = draw.getObject()
     if (!obj) continue
 
-    return canObjectForceAttack(obj, victim, pos)
+    const result = canObjectForceAttack(obj, victim, pos)
+    if (result > bestResult) bestResult = result
+    if (bestResult === ATTACKRESULT_POSSIBLE) break
   }
 
-  return ATTACKRESULT_NOT_POSSIBLE
+  return bestResult
 }
 
 export class PickAndPlayInfo {
@@ -2031,7 +2034,11 @@ export class CommandTranslator extends GameMessageTranslator {
   doCommandAtPoint(msg: GameMessage, pos: Coord3D): void {
     const TheInGameUI = G.TheInGameUI!
     const pickType = getPickTypesForContext(TheInGameUI.isInForceAttackMode())
-    const draw = G.TheTacticalView!.pickDrawable(msg.getArgument(0).pixelRegion.lo, TheInGameUI.isInForceAttackMode(), pickType)
+    let draw = G.TheTacticalView!.pickDrawable(msg.getArgument(0).pixelRegion.lo, TheInGameUI.isInForceAttackMode(), pickType)
+
+    // In the original a dying vehicle swallows the order. It is meant for the ground below.
+    const obj = draw ? draw.getObject() : null
+    if (!obj || (obj.isEffectivelyDead() && !obj.isKindOf(KindOfType.KINDOF_ALWAYS_SELECTABLE))) draw = null
 
     if (TheInGameUI.isInForceAttackMode()) this.evaluateForceAttack(draw, pos, DO_COMMAND)
     else this.evaluateContextCommand(draw, pos, DO_COMMAND)

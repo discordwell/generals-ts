@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, PostMessage, RTS, SaveFileType, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
+  Clock, G, GENERALS_REGISTRY_PATH, GlobalDataFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, Version, WA_ACTIVE, WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine,
   WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, mountFolder, playGenerals, readAhead, setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
@@ -121,6 +121,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   XferDisk.files = kept
   journal = kept.storage && await RunningFile.open(kept.storage, kept.tab, JOURNAL).catch(() => null)
   faults.journal(journal)
+  OptionsMenuFile.windowSize = { width, height }
   ;({ width, height } = chosenResolution(kept, isGenerals) ?? { width, height })
   startDesktop(link)
   startBink(link)
@@ -364,6 +365,7 @@ link.on<boolean>('focus', isActive => focus(isActive))
 /** The size that the picture shall have, until it has it and all is laid out as the settings say. */
 let wanted: { width: number; height: number } | null = null
 link.on<{ width: number; height: number }>('size', size => {
+  OptionsMenuFile.windowSize = size
   if (chosenResolution(XferDisk.files, RTS.GENERALS) === null) wanted = size
 })
 link.on<boolean>('hidden', isHidden => {

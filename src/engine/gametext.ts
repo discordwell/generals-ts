@@ -39,6 +39,8 @@ const PATCH_STR_FILE = 'data\\patch.str'
 export interface GameTextInterface extends SubsystemInterface {
   /** Returns the associated labeled unicode text. */
   fetch(label: string, exists?: Ref<boolean> | null): string
+  /** The reference's: a text of its own for a label that only Zero Hour's texts have. */
+  fetchOrSubstitute(label: string, substituteText: string): string
   /** Returns the same array each time, with other labels in it. */
   getStringsWithLabelPrefix(label: string): string[]
   initMapStringFile(filename: string): void
@@ -172,6 +174,12 @@ export class GameTextManager implements GameTextInterface {
     }
     if (exists) exists.value = lookUp !== null
     return lookUp === null ? `MISSING: '${label}'` : lookUp.text
+  }
+
+  fetchOrSubstitute(label: string, substituteText: string): string {
+    const exists = ref(false)
+    const text = this.fetch(label, exists)
+    return exists.value ? text : substituteText
   }
 
   getStringsWithLabelPrefix(label: string): string[] {

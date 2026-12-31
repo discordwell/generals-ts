@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: MetaEvent.h and MetaEvent.cpp.
 //
-// Left out: findGameMessageNameByType, which only comments name, and generateMetaMap of the reference, which adds keys that the original does not have.
+// Left out: findGameMessageNameByType, which only comments name. Of generateMetaMap of the reference, which adds keys that the original does not have, only fast forward is here.
 
 import {
   CategoryListName, CommandUsableInType, type FieldParse, G, type GameMessage, GameMessageDisposition, GameMessageMetaTypeNames, GameMessageTranslator, GameMessage_Type, ICoord2D, INI, IRegion2D,
@@ -130,7 +130,8 @@ export class MetaEventTranslator extends GameMessageTranslator {
               if (TheWritableGlobalData && G.TheGameLogic!.isInReplayGame()) {
                 TheWritableGlobalData.m_TiVOFastMode = !TheWritableGlobalData.m_TiVOFastMode
 
-                if (G.TheInGameUI) G.TheInGameUI.message(TheWritableGlobalData.m_TiVOFastMode ? G.TheGameText!.fetch('GUI:FF_ON') : G.TheGameText!.fetch('GUI:FF_OFF'))
+                const fetch = (label: string, text: string): string => G.TheGameText!.fetchOrSubstitute(label, text)
+                if (G.TheInGameUI) G.TheInGameUI.message(TheWritableGlobalData.m_TiVOFastMode ? fetch('GUI:FF_ON', 'Fast Forward is on') : fetch('GUI:FF_OFF', 'Fast Forward is off'))
               }
               disp = GameMessageDisposition.KEEP_MESSAGE // cause for goodness sake, this key gets used a lot by non-replay hotkeys
               break
@@ -260,6 +261,16 @@ export class MetaMap extends SubsystemInterface {
     const map = G.TheMetaMap!.getMetaMapRec(t)
 
     ini.initFromINI(map, TheMetaMapFieldParseTable)
+  }
+
+  /** Generals can play a recording fast, but its CommandMap.ini has no key for it. */
+  generateMetaMap(): void {
+    const map = this.getMetaMapRec(GameMessage_Type.MSG_META_TOGGLE_FAST_FORWARD_REPLAY)
+    if (map.m_key !== MappableKeyType.MK_NONE) return
+    map.m_key = MappableKeyType.MK_F
+    map.m_transition = MappableKeyTransition.DOWN
+    map.m_modState = MappableKeyModState.NONE
+    map.m_usableIn = CommandUsableInType.COMMANDUSABLE_GAME
   }
 
   getFirstMetaMapRec(): MetaMapRec | null { return this.m_metaMaps }

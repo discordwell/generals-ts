@@ -92,6 +92,11 @@ export const OptionsMenuFile = {
   dispChanged: false,
   /** Did Options.ini name a resolution before this one? Without one the picture takes the size of the browser's window. */
   hadResolution: false,
+  /**
+   * The page puts the size of its window here. Then the list of resolutions has a first row for a picture as large as the window, whatever size that has: Options.ini names no resolution for it. The original has no such
+   * row, and a resolution that was once accepted would hold for good.
+   */
+  windowSize: null as { width: number; height: number } | null,
   /** The row of the resolution when the menu was opened. The window of the browser may have another size since: that is no choice of the player. */
   resolutionIndex: -1,
 
@@ -161,7 +166,8 @@ function setDefaults(): void {
 
   // Resolution
   // Find index of 800x600 mode.
-  if (inShell) {
+  if (inShell && file.windowSize) GadgetComboBoxSetSelectedPos(win.comboBoxResolution, 0)
+  else if (inShell) {
     const numResolutions = G.TheDisplay!.getDisplayModeCount()
     let defaultResIndex = 0
     const xres = ref(0)
@@ -300,13 +306,20 @@ function saveOptions(): void {
   oldDispSettings.bitDepth = display.getBitDepth()
   oldDispSettings.windowed = display.getWindowed()
 
-  if (index.value < display.getDisplayModeCount() && index.value >= 0 && index.value !== file.resolutionIndex) {
-    const xres = ref(0)
-    const yres = ref(0)
-    const bitDepth = ref(0)
-    display.getDisplayModeDescription(index.value, xres, yres, bitDepth)
-    if (globalData.m_xResolution !== xres.value || globalData.m_yResolution !== yres.value) {
-      if (display.setDisplayMode(xres.value, yres.value, bitDepth.value, display.getWindowed())) {
+  const { windowSize } = file
+  const mode = index.value - (windowSize ? 1 : 0) // -1 is the window
+  if (mode < display.getDisplayModeCount() && index.value >= 0 && index.value !== file.resolutionIndex) {
+    const xres = ref(windowSize?.width ?? 0)
+    const yres = ref(windowSize?.height ?? 0)
+    const bitDepth = ref(display.getBitDepth())
+    if (mode >= 0) display.getDisplayModeDescription(mode, xres, yres, bitDepth)
+    const isSame = globalData.m_xResolution === xres.value && globalData.m_yResolution === yres.value
+    if (isSame || display.setDisplayMode(xres.value, yres.value, bitDepth.value, display.getWindowed())) {
+      file.hadResolution = pref.has('Resolution')
+      if (mode >= 0) pref.set('Resolution', format('%d %d', xres.value, yres.value))
+      else pref.delete('Resolution')
+
+      if (!isSame) {
         file.dispChanged = true
         globalData.m_xResolution = xres.value
         globalData.m_yResolution = yres.value
@@ -319,9 +332,6 @@ function saveOptions(): void {
         newDispSettings.yRes = yres.value
         newDispSettings.bitDepth = bitDepth.value
         newDispSettings.windowed = display.getWindowed()
-
-        file.hadResolution = pref.has('Resolution')
-        pref.set('Resolution', format('%d %d', xres.value, yres.value))
 
         // delete the shell
         G.TheShell!.destroy()
@@ -502,19 +512,22 @@ export function OptionsMenuInit(layout: WindowLayout | null, userData: unknown):
   // populate resolution modes
   const display = G.TheDisplay!
   const describe = (xres: number, yres: number): string => format('%d x %d', xres, yres)
-  let selectedResIndex = -1
   GadgetComboBoxReset(win.comboBoxResolution)
+  if (file.windowSize) GadgetComboBoxAddEntry(win.comboBoxResolution, 'as the window', color)
+  const first = file.windowSize ? 1 : 0
+  const isAsWindow = file.windowSize !== null && !pref.has('Resolution')
+  let selectedResIndex = isAsWindow ? 0 : -1
   const numResolutions = display.getDisplayModeCount()
   const xres = ref(0)
   const yres = ref(0)
   for (let i = 0; i < numResolutions; ++i) {
     display.getDisplayModeDescription(i, xres, yres, ref(0))
     GadgetComboBoxAddEntry(win.comboBoxResolution, describe(xres.value, yres.value), color)
-    if (xres.value === display.getWidth() && yres.value === display.getHeight()) selectedResIndex = i
+    if (!isAsWindow && xres.value === display.getWidth() && yres.value === display.getHeight()) selectedResIndex = first + i
   }
   if (selectedResIndex === -1) {
     GadgetComboBoxAddEntry(win.comboBoxResolution, describe(display.getWidth(), display.getHeight()), color)
-    selectedResIndex = numResolutions
+    selectedResIndex = first + numResolutions
   }
   GadgetComboBoxSetSelectedPos(win.comboBoxResolution, selectedResIndex)
   file.resolutionIndex = selectedResIndex

@@ -1,0 +1,83 @@
+// Faults of the original that the port repairs on purpose, where the comparison with it cannot see them. docs/translating.md lists all of them.
+
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  AIStateMachine, CanAttackResult, CommandTranslator, CommandTranslator_CommandEvaluateType, Coord3D, CreditsManager, CreditsMenuInit, CreditsMenuUpdate, type Drawable, G, GAME_SHELL, GAME_SKIRMISH, GadgetGameMessage,
+  GameMessage_Type, KindOfType, QuitMenuFile, QuitMenuSystem, RandomValue, type State, StateMachine, StateReturnType, type WindowLayout,
+} from '../src/engine/all.ts'
+
+/** A part of the engine that does nothing but this. */
+const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as never
+
+test('a skirmish that is started again has the random numbers that its recording names', () => {
+  let begin = (): void => {}
+  Object.assign(G, {
+    TheWindowManager: quiet({ gogoMessageBox: (...more: unknown[]) => void (begin = more[7] as () => void) }),
+    TheGameLogic: quiet({ getGameMode: () => GAME_SKIRMISH }),
+    TheSkirmishGameInfo: { getSeed: () => 4711 },
+    TheGameText: quiet(), TheGameState: quiet(), TheRecorder: quiet({ getCurrentReplayFilename: () => '' }), TheScriptEngine: quiet(), TheGameEngine: quiet(), TheInGameUI: quiet(), TheMessageStream: quiet({ appendMessage_GameMessage_Type: () => quiet() }),
+    TheWritableGlobalData: { m_mapName: 'map' },
+  })
+  QuitMenuFile.buttonRestart = 5 as never
+  QuitMenuSystem(quiet(), GadgetGameMessage.GBM_SELECTED, quiet({ winGetWindowId: () => 5 }), 0)
+  begin()
+  assert.equal(RandomValue.theGameLogicBaseSeed, 4711)
+})
+
+test('an order onto a dying vehicle goes to the ground below it, and one onto a living to the vehicle', t => {
+  const seen: (Drawable | null)[] = []
+  t.mock.method(CommandTranslator.prototype, 'evaluateContextCommand', (draw: Drawable | null) => void seen.push(draw))
+  const click = (isDead: boolean, isAlwaysSelectable: boolean): Drawable => {
+    const drawable = { getObject: () => ({ isEffectivelyDead: () => isDead, isKindOf: (kind: number) => isAlwaysSelectable && kind === KindOfType.KINDOF_ALWAYS_SELECTABLE }) } as unknown as Drawable
+    Object.assign(G, { TheInGameUI: quiet(), TheTacticalView: { pickDrawable: () => drawable } })
+    new CommandTranslator().doCommandAtPoint({ getArgument: () => ({ pixelRegion: { lo: null } }) } as never, new Coord3D())
+    return drawable
+  }
+  const [living, , stays] = [click(false, false), click(true, false), click(true, true)]
+  assert.deepEqual(seen, [living, null, stays])
+})
+
+test('a dozer among the chosen does not keep the others from a forced attack', () => {
+  const chosen = (result: CanAttackResult): Drawable => ({ getObject: () => quiet({ isAbleToAttack: () => result !== CanAttackResult.ATTACKRESULT_NOT_POSSIBLE, getAbleToUseWeaponAgainstTarget: () => result }) }) as unknown as Drawable
+  const { ATTACKRESULT_NOT_POSSIBLE: none, ATTACKRESULT_POSSIBLE_AFTER_MOVING: moving } = CanAttackResult
+  const orderOf = (...results: CanAttackResult[]): GameMessage_Type => {
+    Object.assign(G, { TheInGameUI: { getAllSelectedDrawables: () => results.map(chosen) } })
+    return new CommandTranslator().evaluateForceAttack(null, new Coord3D(), CommandTranslator_CommandEvaluateType.EVALUATE_ONLY)
+  }
+  assert.equal(orderOf(none, moving), GameMessage_Type.MSG_DO_FORCE_ATTACK_GROUND)
+  assert.equal(orderOf(none, none), GameMessage_Type.MSG_INVALID)
+})
+
+test('a temporary state that puts another one into its place leaves that alone, and one that ends itself is not ended twice', t => {
+  t.mock.method(StateMachine.prototype, 'updateStateMachine', () => StateReturnType.STATE_SUCCESS)
+  G.TheGameLogic = { getFrame: () => 1 } as never
+  let ends = 0
+  const other = { onExit: () => void ends++ } as unknown as State
+  const updateWith = (next: State | null): [StateReturnType, State | null] => {
+    const machine: AIStateMachine = Object.create(AIStateMachine.prototype)
+    Object.assign(machine, { m_refCount: 1, m_temporaryStateFramEnd: 0, m_temporaryState: { update: () => ((machine.m_temporaryState = next), StateReturnType.STATE_SUCCESS), onExit: () => void ends++ } })
+    return [machine.updateStateMachine(), machine.m_temporaryState]
+  }
+  assert.deepEqual(updateWith(other), [StateReturnType.STATE_CONTINUE, other])
+  assert.deepEqual(updateWith(null), [StateReturnType.STATE_SUCCESS, null])
+  assert.equal(ends, 0)
+})
+
+test('the music of the credits waits until the game behind the menu has ended, which would take it along', t => {
+  for (const name of ['load', 'init', 'update', 'isFinished'] as const) t.mock.method(CreditsManager.prototype, name, () => false)
+  const asked: string[] = []
+  let mode: number = GAME_SHELL
+  Object.assign(G, {
+    TheShell: quiet(), TheWindowManager: quiet(), TheNameKeyGenerator: quiet(), TheCredits: null,
+    TheGameLogic: { isInGame: () => mode !== 0 },
+    TheAudio: quiet({ addAudioEvent: (event: { getEventName(): string }) => void asked.push(event.getEventName()) }),
+  })
+  const layout: WindowLayout = quiet()
+  CreditsMenuInit(layout, null)
+  CreditsMenuUpdate(layout, null)
+  assert.deepEqual(asked, [])
+  mode = 0
+  for (let i = 0; i < 3; i++) CreditsMenuUpdate(layout, null)
+  assert.deepEqual(asked, ['Credits'])
+})

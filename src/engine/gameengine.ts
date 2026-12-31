@@ -174,6 +174,7 @@ export abstract class GameEngine extends SubsystemInterface {
 
     const fname = `Data\\${GetRegistryLanguage()}\\CommandMap.ini`
     initSubsystem('TheMetaMap', new MetaMap(), null, fname, 'Data\\INI\\CommandMap.ini')
+    G.TheMetaMap!.generateMetaMap()
 
     initSubsystem('TheActionManager', new ActionManager(), null)
     initSubsystem('TheGameStateMap', new GameStateMap(), null)

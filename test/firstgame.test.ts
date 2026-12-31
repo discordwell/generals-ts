@@ -1,0 +1,65 @@
+// Where the first game has less than Zero Hour: texts, a picture and a key.
+
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  G, GadgetGameMessage, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, RTS, SkirmishBattleHonors, SlotState,
+  populateMapListboxNoReset,
+} from '../src/engine/all.ts'
+
+RTS.GENERALS = true
+/** A part of the engine that does nothing but this. */
+const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as never
+
+test('a map that is beaten by as many brutal armies as fit on it has the gold star', t => {
+  t.mock.method(SkirmishBattleHonors.prototype, 'load', () => true)
+  t.mock.method(SkirmishBattleHonors.prototype, 'getEnduranceMedal', (_map: string, of: SlotState) => (of === SlotState.SLOT_BRUTAL_AI ? 1 : 0))
+  const maps = new MapCache()
+  maps.set('maps\\small\\small.map', { m_numPlayers: 2, m_isMultiplayer: true, m_displayName: 'Small' } as never)
+  const sent: unknown[] = []
+  Object.assign(G, {
+    TheMapCache: maps,
+    TheMappedImageCollection: { findImageByName: (name: string) => (name === 'RedYell_Star' ? null : { name, getImageWidth: () => 10 }) },
+    TheWindowManager: quiet({ winSendSystemMsg: (_window: unknown, message: number, a: { data?: unknown; x?: number }, b: unknown) => {
+      if (message === GadgetGameMessage.GLM_ADD_ENTRY) sent.push((a.data as { name?: string } | null)?.name ?? a.data)
+      if (message === GadgetGameMessage.GLM_SET_ITEM_DATA) sent.push(b)
+      return 0
+    } }),
+  })
+  const rows = Array.from({ length: 10 }, () => ({ listHeight: 0, cell: [] }))
+  populateMapListboxNoReset(quiet({ winGetUserData: () => ({ columns: 2, columnWidth: [10, 100], listLength: 10, endPos: 0, displayPos: 0, displayHeight: 10, listData: rows, slider: null }) }), true, true)
+  assert.deepEqual(sent.slice(0, 4), ['Star-Gold', 'Small', 'maps\\small\\small.map', 3])
+})
+
+test('the armies of the skirmish menu have no tool tips', () => {
+  const tips: string[] = []
+  Object.assign(G, {
+    TheSkirmishGameInfo: quiet({ getSlot: () => quiet(), getConstSlot: () => quiet() }), TheMultiplayerSettings: quiet({ getColor: () => quiet() }), TheThingTemplateStore: quiet(), ThePlayerTemplateStore: quiet(), TheGameText: quiet(), TheMappedImageCollection: quiet(), TheMouse: quiet(),
+    TheNameKeyGenerator: quiet({ nameToKey: (name: string) => name }),
+    TheWindowManager: quiet({ winGetWindowFromId: (_parent: unknown, id: string) => (id.endsWith(':ListboxInfo') ? null : quiet({ winSetTooltipFunc: () => void (id.includes('PlayerTemplate') && tips.push(id)) })) }),
+  })
+  InitSkirmishGameGadgets()
+  assert.deepEqual(tips, [])
+})
+
+test('F plays a recording fast, and what is said about it is no missing text', () => {
+  const said: string[] = []
+  const texts = new GameTextManager()
+  texts.m_stringInfo = []
+  texts.m_stringLUT = []
+  G.TheMetaMap = new MetaMap()
+  G.TheMetaMap.generateMetaMap()
+  Object.assign(G, {
+    ThePlayerList: { getLocalPlayer: () => quiet() }, TheGameText: texts, TheWritableGlobalData: { m_TiVOFastMode: false }, TheGameClient: { getFrame: () => 10 }, TheShell: { isShellActive: () => false }, TheGameLogic: { isInReplayGame: () => true },
+    TheInGameUI: { message: (text: string) => void said.push(text) },
+  })
+  const press = new GameMessage(GameMessage_Type.MSG_RAW_KEY_DOWN)
+  press.appendIntegerArgument(MappableKeyType.MK_F)
+  press.appendIntegerArgument(KEY_STATE_DOWN)
+  const keys = new MetaEventTranslator()
+  for (const isFast of [true, false]) {
+    keys.translateGameMessage(press)
+    assert.equal(G.TheWritableGlobalData!.m_TiVOFastMode, isFast)
+  }
+  assert.deepEqual(said, ['Fast Forward is on', 'Fast Forward is off'])
+})

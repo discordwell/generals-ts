@@ -127,6 +127,16 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
   }
 
   const post = (message: number, wParam: number, [x, y]: [number, number]): void => Engine.PostMessage(message, wParam, ((y & 0xffff) << 16) | (x & 0xffff), Clock.timeGetTime())
+  // The page has one keyboard, whoever asks for it.
+  const keyboard = Engine.DInput.DirectInput8Create!()!.CreateDevice() as unknown as { add(key: number, isDown: boolean): void }
+  /** A key by SDL's name, as the reference takes it: A, 5, F9, Escape, Left Ctrl, Keypad 5. */
+  const keyOf = (name: string): number => {
+    const short: Record<string, string> = { ESCAPE: 'ESC', RETURN: 'ENTER', DELETE: 'DEL', INSERT: 'INS', PAGEUP: 'PGUP', PAGEDOWN: 'PGDN' }
+    const upper = name.toUpperCase().replace(/^(L|R)(?:EFT|IGHT) (?=.)/, '$1').replace(/^KEYPAD /, 'KP')
+    const key = (Engine.KeyDefType as Record<string, number>)[`KEY_${short[upper] ?? upper}`]
+    if (key === undefined) throw new Error(`no such key here: ${name}`)
+    return key
+  }
   const BUTTONS: Record<number, [number, number, number]> = { 1: [Engine.WM_LBUTTONDOWN, Engine.WM_LBUTTONUP, 1], 2: [Engine.WM_MBUTTONDOWN, Engine.WM_MBUTTONUP, 16], 3: [Engine.WM_RBUTTONDOWN, Engine.WM_RBUTTONUP, 2] }
 
   /** An order has begun a game, and until its first loading screen the frame is that of the game before. */
@@ -180,7 +190,8 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
       const [down, up, bit] = BUTTONS[numbers[0]!]!
       buttons = what === 'down' ? buttons | bit : buttons & ~bit
       post(what === 'down' ? down : up, buttons, mouse)
-    } else if (what === 'wheel') post(Engine.WM_MOUSEWHEEL, (numbers[0]! * 120) << 16, mouse)
+    } else if (what === 'key' || what === 'release') keyboard.add(keyOf(rest), what === 'key')
+    else if (what === 'wheel') post(Engine.WM_MOUSEWHEEL, (numbers[0]! * 120) << 16, mouse)
     else if (what === 'replay') startReplay(rest)
     else if (what === 'skirmish') startSkirmish(rest)
     else if (what === 'mission') startMission(rest)
@@ -219,6 +230,7 @@ function preparePlayer({ orders, recording, named, settings }: { orders: Order[]
 
   // No films before the menu, as with the reference's -nologo.
   const data = G.TheWritableGlobalData!
+  Engine.OptionsMenuFile.windowSize = null // The reference has no window whose size a picture could follow.
   data.m_playIntro = data.m_playSizzle = false
   data.m_afterIntro = true
   post(Engine.WM_MOUSEMOVE, 0, (mouse = [400, 10])) // Out of the way, and not at an edge, where the view would move.
@@ -457,7 +469,7 @@ function comparePictures(reference: string, out: string): void {
   if (missing.length > 0) console.log(`not taken: ${missing.join(', ')}`)
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, pass: { type: 'boolean', default: false }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' }, settings: { type: 'string', default: '{}' }, generals: { type: 'boolean', default: false } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { game: { type: 'string' }, draws: { type: 'boolean', default: false }, browser: { type: 'string', default: 'chromium' }, settings: { type: 'string', default: '{}' }, generals: { type: 'boolean', default: false } } })
 const [reference, out] = positionals
 if (!reference || !out) throw new Error('usage: node judge/pictures.ts REFERENCE OUT [--game FOLDER], see the head of this file')
 mkdirSync(out, { recursive: true })

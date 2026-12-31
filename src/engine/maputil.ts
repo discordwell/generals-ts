@@ -567,7 +567,7 @@ export function populateMapListboxNoReset(listbox: GameWindow | null, useSystemM
           let image: Image | null
           if (numBrutal) {
             const maxBrutalSlots = md.m_numPlayers - 1
-            if (numBrutal === maxBrutalSlots) {
+            if (!RTS.GENERALS && numBrutal === maxBrutalSlots) {
               image = maxBrutalImage
               imageItemData = 4
             } else {

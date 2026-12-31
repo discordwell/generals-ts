@@ -193,19 +193,28 @@ export class AIStateMachine extends StateMachine {
   /** Run one step of the machine */
   override updateStateMachine(): StateReturnType {
     this.Add_Ref()
-    if (this.m_temporaryState) {
+    const temporaryState = this.m_temporaryState
+    if (temporaryState) {
       // execute this state
-      let status = this.m_temporaryState.update()
-      if (this.m_temporaryStateFramEnd < G.TheGameLogic!.getFrame()) {
-        // ran out of time.
-        if (status === StateReturnType.STATE_CONTINUE) status = StateReturnType.STATE_SUCCESS
+      let status = temporaryState.update()
+      if (this.m_temporaryState !== temporaryState) {
+        // The reference's repair: the update has ended this state itself, or put another one into its place. The original ends whatever is there now.
+        if (this.m_temporaryState !== null) {
+          this.Release_Ref()
+          return StateReturnType.STATE_CONTINUE
+        }
+      } else {
+        if (this.m_temporaryStateFramEnd < G.TheGameLogic!.getFrame()) {
+          // ran out of time.
+          if (status === StateReturnType.STATE_CONTINUE) status = StateReturnType.STATE_SUCCESS
+        }
+        if (status === StateReturnType.STATE_CONTINUE) {
+          this.Release_Ref()
+          return status
+        }
+        temporaryState.onExit(StateExitType.EXIT_NORMAL)
+        this.m_temporaryState = null
       }
-      if (status === StateReturnType.STATE_CONTINUE) {
-        this.Release_Ref()
-        return status
-      }
-      this.m_temporaryState.onExit(StateExitType.EXIT_NORMAL)
-      this.m_temporaryState = null
     }
     const retType = super.updateStateMachine()
     this.Release_Ref()

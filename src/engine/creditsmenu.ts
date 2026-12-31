@@ -27,6 +27,7 @@ const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
 export const CreditsMenuFile = {
   parentMainMenu: null as GameWindow | null,
+  isMusicAskedFor: false,
 }
 const file = CreditsMenuFile
 
@@ -47,6 +48,16 @@ export function CreditsMenuInit(layout: WindowLayout, userData: unknown): void {
   G.TheWindowManager!.winSetFocus(file.parentMainMenu)
 
   G.TheAudio!.removeAudioEvent(AudioHandleSpecialValues.AHSV_StopTheMusicFade)
+  file.isMusicAskedFor = false
+}
+
+/**
+ * The original asks for the music in CreditsMenuInit. The game behind the menu ends after that, and the reset of the engine takes the music along: the credits were silent when they were opened from the main
+ * menu. So it waits until no game runs.
+ */
+function askForMusic(): void {
+  if (file.isMusicAskedFor || G.TheGameLogic!.isInGame()) return
+  file.isMusicAskedFor = true
   const event = new AudioEventRTS('Credits')
   event.setShouldFade(true)
   G.TheAudio!.addAudioEvent(event)
@@ -72,6 +83,7 @@ export function CreditsMenuShutdown(layout: WindowLayout, userData: unknown): vo
 export function CreditsMenuUpdate(layout: WindowLayout, userData: unknown): void {
   if (G.TheCredits) {
     G.TheWindowManager!.winSetFocus(file.parentMainMenu)
+    askForMusic()
     G.TheCredits.update()
     if (G.TheCredits.isFinished()) G.TheShell!.pop()
   } else {

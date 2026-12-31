@@ -22,6 +22,20 @@ sine from the C library.
 
 [map.md](map.md) has the folders and the way of a frame through them.
 
+## Faults of the original that are repaired on purpose
+
+Everything else is as in the original, its faults too: a comment says where one is. These are repaired, and stay so. Most are the reference's own repairs, and none changes a rule of the game.
+
+- What crashes the original, reads what is no longer there or draws wrongly, wherever the reference repairs it. The comment at the place says "repair".
+- An order onto a vehicle that is dying goes to the ground below it (`CommandTranslator.doCommandAtPoint`). The original loses it.
+- A forced attack is ordered when any of the chosen can carry it out (`canAnyForceAttack`). The original asks the first one only, which may be a dozer.
+- RESTART begins a skirmish with the random number that its recording gets (`restartMissionMenu`). With the original's 0 the recording shows another battle.
+- A recording gives the orders of its first frame when the map is loaded, as it was when it was made (`RecorderClass.updatePlayback`).
+- The credits have their music when they are opened from the main menu (`creditsmenu.ts`). In the original the end of the game behind the menu takes it along.
+- A temporary state that is replaced during its own update is not ended in the place of the new one (`AIStateMachine.updateStateMachine`).
+- After loading a game the last carriage of a train does not take its own locomotive for one more (`RailroadBehavior.pulls`).
+- The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
+
 ## Numbers
 
 - `Real` is a 32-bit float. Each single `+ - * /` whose C++ type is float is rounded: `fround(fround(a * b) + c)`. A value read from a `Float32Array` or returned by a float function is rounded already.

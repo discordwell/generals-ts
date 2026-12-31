@@ -365,8 +365,11 @@ export function makeEyes() {
 
     /** The place nearest to `x`, `y` to which somebody can walk from `from`. */
     reachable(from: { x: number; y: number }, x: number, y: number): { x: number; y: number } {
+      const { theGameLogicSeed } = Engine.RandomValue
+      const seed = theGameLogicSeed.slice()
       const legs = new Engine.LocomotorSet()
       legs.addLocomotor(G.TheLocomotorStore!.findLocomotorTemplate(Engine.NAMEKEY('BasicHumanLocomotor')))
+      theGameLogicSeed.set(seed) // A locomotor draws random numbers when it is made. The game must not notice that somebody looks.
       const start = new Coord3D(from.x, from.y, 0)
       const at = new Coord3D()
       for (let radius = 0; radius < 400; radius += 40) {

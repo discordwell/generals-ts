@@ -495,9 +495,11 @@ export function InitSkirmishGameGadgets(): void {
     file.comboBoxPlayerTemplateID[i] = key(`ComboBoxPlayerTemplate${i}`)
     file.comboBoxPlayerTemplate[i] = TheWindowManager.winGetWindowFromId(parent, file.comboBoxPlayerTemplateID[i]!)
 
-    // add tooltips to the player template combobox and listbox
-    file.comboBoxPlayerTemplate[i]!.winSetTooltipFunc(playerTemplateComboBoxTooltip)
-    GadgetComboBoxGetListBox(file.comboBoxPlayerTemplate[i]!)!.winSetTooltipFunc(playerTemplateListBoxTooltip)
+    // add tooltips to the player template combobox and listbox. Generals has no texts for them.
+    if (!RTS.GENERALS) {
+      file.comboBoxPlayerTemplate[i]!.winSetTooltipFunc(playerTemplateComboBoxTooltip)
+      GadgetComboBoxGetListBox(file.comboBoxPlayerTemplate[i]!)!.winSetTooltipFunc(playerTemplateListBoxTooltip)
+    }
 
     file.comboBoxTeamID[i] = key(`ComboBoxTeam${i}`)
     file.comboBoxTeam[i] = TheWindowManager.winGetWindowFromId(parent, file.comboBoxTeamID[i]!)

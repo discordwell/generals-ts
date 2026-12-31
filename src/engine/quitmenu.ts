@@ -21,7 +21,7 @@
 // Of the reference: a mission of the Generals Challenge that is begun anew gets its player back when the slot is gone, and destroyQuitMenu() tells TheInGameUI that the menu is no longer there.
 
 import {
-  G, GadgetButtonSetText, GadgetGameMessage, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, HideDiplomacy, InitRandom, MessageBoxYesNo, Mouse_MouseCursor,
+  G, GAME_SKIRMISH, GadgetButtonSetText, GadgetGameMessage, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, HideDiplomacy, InitRandom, MessageBoxYesNo, Mouse_MouseCursor,
   NameKeyType, QuitMessageBoxYesNo, RecorderModeType, SkirmishGameInfo, SlotState, type WindowLayout, type WindowMsgData, WindowMsgHandledType,
 } from './all.ts'
 
@@ -135,6 +135,7 @@ function restartMissionMenu(): void {
 
   const gameMode = G.TheGameLogic!.getGameMode()
   let mapName = G.TheWritableGlobalData!.m_mapName
+  const seed = gameMode === GAME_SKIRMISH ? G.TheSkirmishGameInfo!.getSeed() : 0
 
   //
   // if the map name was from a save game it will have "Save/" at the front of it,
@@ -179,7 +180,8 @@ function restartMissionMenu(): void {
     msg.appendIntegerArgument(diff)
     msg.appendIntegerArgument(rankPointsStartedWith)
     msg.appendIntegerArgument(fps)
-    InitRandom(0)
+    // The number that the recording gets, too. The original takes 0 here, so that the recording of a skirmish that was started again showed another battle.
+    InitRandom(seed)
   }
   G.TheInGameUI!.setClientQuiet(true)
 }

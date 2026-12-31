@@ -1373,7 +1373,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // ReAllows quit menu to work during loading scene
     this.setLoadingMap(false)
 
-    if (this.isInReplayGame() && G.TheInGameUI && G.TheGameText) G.TheInGameUI.message(G.TheGameText.fetch('GUI:FastForwardInstructions'))
+    if (this.isInReplayGame() && G.TheInGameUI && G.TheGameText) G.TheInGameUI.message(G.TheGameText.fetchOrSubstitute('GUI:FastForwardInstructions', 'Press F to toggle Fast Forward'))
   }
 
   loadMapINI(mapName: string): void {
