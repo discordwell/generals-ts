@@ -3612,7 +3612,7 @@ export class Drawable extends Thing implements Snapshot {
    * 7: Save the customize ambient sound info
    */
   xfer(xfer: Xfer | null): void {
-    const currentVersion = 7
+    const currentVersion = RTS.GENERALS ? 5 : 7
     const versionRef = ref<number>(currentVersion)
     xfer!.xferVersion(versionRef, currentVersion)
     const version = versionRef.value
@@ -3679,7 +3679,11 @@ export class Drawable extends Thing implements Snapshot {
 
     // terrain decal type
     const decal = ref<number>(this.getTerrainDecalType())
+    // The two in front of it are Zero Hour's.
+    const none = RTS.GENERALS ? TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_FANATICISM_UPGRADE : TerrainDecalType.TERRAIN_DECAL_NONE
+    if (decal.value === TerrainDecalType.TERRAIN_DECAL_NONE) decal.value = none
     xfer!.xferUser_Ref(decal, XferType.Enum)
+    if (decal.value === none) decal.value = TerrainDecalType.TERRAIN_DECAL_NONE
     if (xfer!.getXferMode() === XFER_LOAD) this.setTerrainDecal(decal.value as TerrainDecalType)
 
     xfer!.xferReal(refTo(this, 'm_explicitOpacity'))

@@ -1159,7 +1159,7 @@ export class SkirmishGameInfo extends GameInfo implements Snapshot {
   crc(_xfer: Xfer): void {}
 
   xfer(xfer: Xfer): void {
-    const currentVersion = 4
+    const currentVersion = RTS.GENERALS ? 2 : 4
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 

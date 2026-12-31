@@ -244,7 +244,7 @@ export class AssaultTransportAIUpdate extends AIUpdateInterface implements Assau
           if (!contained) {
             if (wounded) {
               // Order wounded members back to get healed.
-              if (RTS.GENERALS || ai.getAIStateType() !== AI_ENTER) ai.aiEnter(transport, CMD_FROM_AI)
+              if (ai.getAIStateType() !== AI_ENTER) ai.aiEnter(transport, CMD_FROM_AI)
             } else if (!ai.isMoving()) {
               // Okay, this dude is outside and waiting... order him to attack the designated target
               if (ai.getGoalObject() !== designatedTarget) ai.aiAttackObject(designatedTarget, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI)

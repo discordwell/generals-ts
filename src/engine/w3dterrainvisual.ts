@@ -27,7 +27,7 @@ import {
   TheKey_lightAmbientColor, TheKey_lightDiffuseColor, TheKey_lightHeightAboveTerrain, TheKey_lightInnerRadius, TheKey_lightOuterRadius, TheKey_objectRadius, TheKey_scorchType, TimeOfDay,
   Vector3, W3DDisplay, W3DShadowManager, W3DSmudgeManager, WWMath, WaterRenderObjClass, Weather, WorldHeightMap, XferMode, ref,
   type BaseHeightMapRenderObjClass, type Coord3D, type Drawable, type GeometryInfo, type ICoord2D, type Object, type Ref, type Scorches, type SeismicSimulationNode, type TerrainType,
-  type ThingTemplate, type WaterHandle, type WorldHeightMapInterfaceClass, type Xfer,
+  type ThingTemplate, type WaterHandle, type WorldHeightMapInterfaceClass, type Xfer, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -547,8 +547,8 @@ export class W3DTerrainVisual extends TerrainVisual {
    */
   override xfer(xfer: Xfer | null): void {
     // version
-    const currentVersion = 3
-    const version = ref(currentVersion)
+    const currentVersion = RTS.GENERALS ? 2 : 3
+    const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
 
     // extend base class

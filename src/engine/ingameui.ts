@@ -3109,7 +3109,7 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
             xfer.xferBool(refTo(swInfo, 'm_hiddenByScript'))
             xfer.xferBool(refTo(swInfo, 'm_hiddenByScience'))
             xfer.xferBool(refTo(swInfo, 'm_ready'))
-            xfer.xferBool(refTo(swInfo, 'm_evaReadyPlayed'))
+            if (currentVersion >= 3) xfer.xferBool(refTo(swInfo, 'm_evaReadyPlayed'))
           }
         }
       }
@@ -3146,7 +3146,8 @@ export class InGameUI extends SubsystemInterface implements Snapshot {
         xfer.xferBool(hiddenByScience)
         xfer.xferBool(ready)
         // The C++ asks for its own version and not for that of the file, so it reads this from an older file too.
-        xfer.xferBool(evaReadyPlayed)
+        if (currentVersion >= 3) xfer.xferBool(evaReadyPlayed)
+        else evaReadyPlayed.value = ready.value
 
         // srj sez: due to order-of-operation stuff, sometimes these will already exist,
         // sometimes not. not sure why. so handle both cases.
