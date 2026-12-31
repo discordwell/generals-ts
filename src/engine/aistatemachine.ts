@@ -3556,7 +3556,7 @@ export abstract class AttackExitConditionsInterface {
 export class AIAttackState extends State implements NotifyWeaponFiredInterface {
   m_attackMachine: AttackStateMachine | null = null
   m_attackParameters: AttackExitConditionsInterface | null
-  m_victimTeam: Team | null = null
+  m_victimTeam: Team['m_address'] | null = null
   m_originalVictimPos: Coord3D = new Coord3D()
   m_lockedWeaponOnEnter: Weapon | null = null
   m_follow: boolean
@@ -3607,7 +3607,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
         ai.notifyVictimIsDead()
         return StateReturnType.STATE_FAILURE // we have nothing to attack!
       }
-      this.m_victimTeam = victim.getTeam()
+      this.m_victimTeam = victim.getTeam()?.m_address ?? null
       this.m_attackMachine.setGoalObject(victim)
       this.m_originalVictimPos.set(victim.getPosition()!)
     } else {
@@ -3678,7 +3678,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
 
       source.getAI()!.setCurrentVictim(victim)
 
-      if (victim.getTeam() !== this.m_victimTeam) {
+      if ((victim.getTeam()?.m_address ?? null) !== this.m_victimTeam) {
         // If, while I have been attacking my victim, it has lost its ability to attack (a recently de-garrisoned building) I should bail here...
         const ai = source.getAI()
         if (ai) {
@@ -3757,7 +3757,7 @@ export class AIAttackState extends State implements NotifyWeaponFiredInterface {
   }
   override loadPostProcess(): void {
     const victim = this.getMachineGoalObject()
-    if (victim) this.m_victimTeam = victim.getTeam()
+    if (victim) this.m_victimTeam = victim.getTeam()?.m_address ?? null
     const source = this.getMachineOwner()!
     this.m_lockedWeaponOnEnter = source.isCurWeaponLocked() ? source.getCurrentWeapon() : null
   }

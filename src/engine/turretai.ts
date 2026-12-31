@@ -260,7 +260,7 @@ export class TurretAIAimTurretState extends TurretState {
         }
 
         nothingInRange = !turret.friend_isAnyWeaponInRangeOf(enemy)
-        if (enemy === null || !ableToAttackTarget || (!isPrimaryEnemy && nothingInRange) || enemy.getTeam() !== turret.friend_getVictimInitialTeam()) {
+        if (enemy === null || !ableToAttackTarget || (!isPrimaryEnemy && nothingInRange) || (enemy.getTeam()?.m_address ?? null) !== turret.friend_getVictimInitialTeam()) {
           if (turret.friend_getTargetWasSetByIdleMood()) turret.setTurretTargetObject(null, false)
           return STATE_FAILURE
         }
@@ -557,7 +557,7 @@ export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
   m_turretRotOrPitchSound: AudioEventRTS = new AudioEventRTS()
   m_enableSweepUntil: number = 0
   /** The team of the victim at the BEGINNING of the attack. If it changes, we may need to stop the attack. */
-  m_victimInitialTeam: Team | null = null
+  m_victimInitialTeam: Team['m_address'] | null = null
   m_target: TurretTargetType = TARGET_NONE
   m_continuousFireExpirationFrame: number = 0xffffffff
   m_sleepUntil: number = 0
@@ -621,7 +621,7 @@ export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
   friend_setPositiveSweep(b: boolean): void { this.m_positiveSweep = b }
   friend_getWhichTurret(): WhichTurretType { return this.m_whichTurret }
   friend_getTargetWasSetByIdleMood(): boolean { return this.m_targetWasSetByIdleMood }
-  friend_getVictimInitialTeam(): Team | null { return this.m_victimInitialTeam }
+  friend_getVictimInitialTeam(): Team['m_address'] | null { return this.m_victimInitialTeam }
 
   override crc(xfer: Xfer): void {}
 
@@ -653,7 +653,7 @@ export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
 
   override loadPostProcess(): void {
     const victim = this.m_turretStateMachine!.getGoalObject()
-    if (victim) this.m_victimInitialTeam = victim.getTeam()
+    if (victim) this.m_victimInitialTeam = victim.getTeam()?.m_address ?? null
   }
 
   friend_turnTowardsAngle(desiredAngle: number, rateModifier: number, relThresh: number): boolean {
@@ -800,7 +800,7 @@ export class TurretAI extends Snapshot implements NotifyWeaponFiredInterface {
       // it would go thru the exit/enter stuff, which we don't really want
       // to do...
       if (sid !== TURRETAI_AIM && sid !== TURRETAI_FIRE) this.m_turretStateMachine!.setState(TURRETAI_AIM)
-      this.m_victimInitialTeam = victim.getTeam()
+      this.m_victimInitialTeam = victim.getTeam()?.m_address ?? null
     } else {
       // only change states if we are aiming.
       if (sid === TURRETAI_AIM || sid === TURRETAI_FIRE) this.m_turretStateMachine!.setState(TURRETAI_HOLD)

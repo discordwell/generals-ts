@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Coord3D, Path, PathfindLayerEnum } from '../src/engine/all.ts'
+import { Coord3D, G, Path, PathfindLayerEnum, type PlayerList, type ScriptEngine, Team } from '../src/engine/all.ts'
 
 const pathOf = (...xs: number[]): Path => {
   const path = Path.newInstance()
@@ -26,4 +26,16 @@ test('a deleted path can be read until the next one takes its memory, the last n
   assert.equal(last.getPrevious(), null)
   assert.equal(last.getNext()!.getPosition().x, 8)
   next.destroy()
+})
+
+// A turret goes on aiming when the team of its victim is deleted and the victim gets into a new team in the same frame.
+test('a new team lies where the last deleted one lay', () => {
+  G.TheScriptEngine = { notifyOfTeamDestruction() {} } as unknown as ScriptEngine
+  G.ThePlayerList = { getPlayerCount: () => 0 } as unknown as PlayerList
+  const [first, second] = [new Team(null, 1), new Team(null, 2)]
+  assert.notEqual(first.m_address, second.m_address)
+  first.destroy()
+  second.destroy()
+  assert.equal(new Team(null, 3).m_address, second.m_address)
+  assert.equal(new Team(null, 4).m_address, first.m_address)
 })

@@ -127,6 +127,7 @@ Electronic Arts' memory pools leave a deleted object as it is and give its place
 | Reference | EA | Who reads what | In the port |
 |---|---|---|---|
 | Core/GameLogic/AI/AIPathfind.cpp:6660 | :10137 | `Pathfinder::moveAllies` walks a path backwards and sends away who stands on it. Those send others away, also the one whose path this is, and he deletes it. The walk goes on over the deleted nodes, or over those of the path that was made there since | `PathNode` and `Path` come from a `MemoryPool` (gamememory.ts), which gives its blocks away in the same order. `newInstance()` sets every field |
+| ZH/GameLogic/AI/TurretAI.cpp:1017, AIStates.cpp:5666 | yes | who attacks compares the team that his victim had at the beginning with its team now. A computer player deletes a team and makes the next one in the same frame, and the victim gets into it | `Team.m_address`, from a `MemoryPool`, is compared |
 | ZH/GameLogic/AI/AIStates.cpp, `AIAttackState::update` | yes | compares `m_lockedWeaponOnEnter`, a weapon that an upgrade has replaced since, with the new weapon | the new weapon of a slot takes the old one's object (weaponset.ts) |
 
 ## Before main()

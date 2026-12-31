@@ -20,7 +20,7 @@
 
 import {
   AIGroup, AttitudeType, Coord3D, DLINK_ITERATOR, DamageInfo, DamageType, DeathType, Dict, DisabledType, DistanceCalculationType, G, GameDifficulty, KEYNAME, KINDOFMASK_NONE, KindOfMaskType,
-  KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAX_GENERIC_SCRIPTS, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PLAYER_INDEX_INVALID, PartitionFilterAlive,
+  KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAX_GENERIC_SCRIPTS, MemoryPool, type MemoryPoolObject, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PLAYER_INDEX_INVALID, PartitionFilterAlive,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Player, PlayerRelationMap, PlayerType, PolygonTrigger, type Ref, Relationship, Script,
   SidesList, Snapshot, SubsystemInterface, TEAM_ID_INVALID, TEAM_PROTOTYPE_ID_INVALID, TeamPrototype_TeamPrototypeFlags, TeamTemplateInfo_MAX_UNIT_TYPES,
   TheKey_teamAggressiveness, TheKey_teamAllClearScript, TheKey_teamAttackCommonTarget, TheKey_teamAutoReinforce, TheKey_teamAvoidThreats, TheKey_teamDestroyedThreshold, TheKey_teamEnemySightedScript,
@@ -253,7 +253,11 @@ const scratch = {
   filters: null as [PartitionFilterRelationship, PartitionFilterAlive, PartitionFilterSameMapStatus] | null,
 }
 
+const TeamPool = new MemoryPool<MemoryPoolObject>(() => ({ m_owningBlob: null }), 128, 32)
+
 export class Team extends Snapshot {
+  /** Its place in memory. Who attacks remembers the team of his victim by it, also when that team is gone: a new team in the same place is the same one to him. */
+  readonly m_address = TeamPool.allocateBlock()
   m_proto: TeamPrototype | null
   m_id: number
   m_dlinkhead_TeamMemberList = new Team_DLINKHEAD_TeamMemberList()
@@ -326,6 +330,7 @@ export class Team extends Snapshot {
     this.m_xferMemberIDList.length = 0
 
     super.destroy()
+    TeamPool.freeBlock(this.m_address)
   }
 
   // MAKE_DLINK_HEAD(Object, TeamMemberList)
