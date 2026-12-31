@@ -68,9 +68,9 @@ export class AISkirmishPlayer extends AIPlayer {
       let bldg: Object | null = null
       let powerPlan: ThingTemplate | null = null
       let powerInfo: BuildListInfo | null = null
-      const isUnderPowered = !this.m_player!.getEnergy()!.hasSufficientPower()
+      const isUnderPowered = !this.m_player.getEnergy()!.hasSufficientPower()
       let powerUnderConstruction = false
-      for (let info = this.m_player!.getBuildList(); info; info = info.getNext()) {
+      for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
         const name = info.getTemplateName()
         if (name === '') continue
         const curPlan = G.TheThingFactory!.findTemplate(name)
@@ -207,9 +207,9 @@ export class AISkirmishPlayer extends AIPlayer {
 
           this.m_readyToBuildStructure = false
           this.m_structureTimer = REAL_TO_INT(fround(G.TheAI!.getAiData()!.m_structureSeconds * LOGICFRAMES_PER_SECOND))
-          if (this.m_player!.getMoney()!.countMoney() < G.TheAI!.getAiData()!.m_resourcesPoor >>> 0) {
+          if (this.m_player.getMoney()!.countMoney() < G.TheAI!.getAiData()!.m_resourcesPoor >>> 0) {
             this.m_structureTimer = REAL_TO_INT(fround(fround(this.m_structureTimer) / G.TheAI!.getAiData()!.m_structuresPoorMod))
-          } else if (this.m_player!.getMoney()!.countMoney() > G.TheAI!.getAiData()!.m_resourcesWealthy >>> 0) {
+          } else if (this.m_player.getMoney()!.countMoney() > G.TheAI!.getAiData()!.m_resourcesWealthy >>> 0) {
             this.m_structureTimer = REAL_TO_INT(fround(fround(this.m_structureTimer) / G.TheAI!.getAiData()!.m_structuresWealthyMod))
           }
           this.m_frameLastBuildingBuilt = G.TheGameLogic!.getFrame()
@@ -294,7 +294,7 @@ export class AISkirmishPlayer extends AIPlayer {
     //
     let found = false
     let foundUnbuilt = false
-    for (let info = this.m_player!.getBuildList(); info; info = info.getNext()) {
+    for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
       if (info.getTemplateName() === thingName) {
         const name = info.getTemplateName()
         if (name === '') continue
@@ -353,7 +353,7 @@ export class AISkirmishPlayer extends AIPlayer {
     // look for the closest enemy.
     for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); i++) {
       const curPlayer = G.ThePlayerList!.getNthPlayer(i)!
-      if (this.m_player!.getRelationship(curPlayer.getDefaultTeam()) === Relationship.ENEMIES) {
+      if (this.m_player.getRelationship(curPlayer.getDefaultTeam()) === Relationship.ENEMIES) {
         if (curPlayer.hasAnyObjects() === false) continue // not much of an enemy.
         // ok, we got an enemy;
         // If a player is out of units, or out of build facilities, we can lower his priority.
@@ -395,7 +395,7 @@ export class AISkirmishPlayer extends AIPlayer {
     }
     if (bestEnemy !== null && bestEnemy !== this.m_currentEnemy) {
       this.m_currentEnemy = bestEnemy
-      G.TheScriptEngine!.AppendDebugMessage(`${G.TheNameKeyGenerator!.keyToName(this.m_player!.getPlayerNameKey())} acquiring target enemy player: ${G.TheNameKeyGenerator!.keyToName(this.m_currentEnemy.getPlayerNameKey())}`, false)
+      G.TheScriptEngine!.AppendDebugMessage(`${G.TheNameKeyGenerator!.keyToName(this.m_player.getPlayerNameKey())} acquiring target enemy player: ${G.TheNameKeyGenerator!.keyToName(this.m_currentEnemy.getPlayerNameKey())}`, false)
     }
   }
 
@@ -412,7 +412,7 @@ export class AISkirmishPlayer extends AIPlayer {
   override buildAIBaseDefense(flank: boolean): void {
     let resInfo = G.TheAI!.getAiData()!.m_sideInfo
     while (resInfo) {
-      if (resInfo.m_side === this.m_player!.getSide()) {
+      if (resInfo.m_side === this.m_player.getSide()) {
         break
       }
       resInfo = resInfo.m_next
@@ -452,12 +452,12 @@ export class AISkirmishPlayer extends AIPlayer {
       let pathLabel: string
       if (flank) {
         if (this.m_curFlankBaseDefense & 1) {
-          pathLabel = `${SKIRMISH_FLANK}${this.m_player!.getMpStartIndex() + 1}`
+          pathLabel = `${SKIRMISH_FLANK}${this.m_player.getMpStartIndex() + 1}`
         } else {
-          pathLabel = `${SKIRMISH_BACKDOOR}${this.m_player!.getMpStartIndex() + 1}`
+          pathLabel = `${SKIRMISH_BACKDOOR}${this.m_player.getMpStartIndex() + 1}`
         }
       } else {
-        pathLabel = `${SKIRMISH_CENTER}${this.m_player!.getMpStartIndex() + 1}`
+        pathLabel = `${SKIRMISH_CENTER}${this.m_player.getMpStartIndex() + 1}`
       }
 
       const goalPos = this.m_baseCenter.clone()
@@ -534,7 +534,7 @@ export class AISkirmishPlayer extends AIPlayer {
         this.m_curFrontBaseDefense++
       }
       if (canBuild) {
-        this.m_player!.addToPriorityBuildList(thingName, buildPos, placeAngle)
+        this.m_player.addToPriorityBuildList(thingName, buildPos, placeAngle)
         break
       }
     } while (true)
@@ -645,7 +645,7 @@ export class AISkirmishPlayer extends AIPlayer {
 
   /** See if it's time to build another base building. */
   override doBaseBuilding(): void {
-    if (this.m_player!.getCanBuildBase()) {
+    if (this.m_player.getCanBuildBase()) {
       // See if we are ready to start trying a structure.
       if (!this.m_readyToBuildStructure) {
         this.m_structureTimer--
@@ -685,7 +685,7 @@ export class AISkirmishPlayer extends AIPlayer {
   /** See if it is time to start another ai team building. */
   override doTeamBuilding(): void {
     // See if any teams are expired.
-    if (this.m_player!.getCanBuildUnits()) {
+    if (this.m_player.getCanBuildUnits()) {
       // See if we are ready to start trying a team.
       if (!this.m_readyToBuildTeam) {
         this.m_teamTimer--
@@ -730,7 +730,7 @@ export class AISkirmishPlayer extends AIPlayer {
         if (obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) {
           foundStart = true
           startPos.set(obj.getPosition()!)
-          this.m_player!.onStructureUndone(obj)
+          this.m_player.onStructureUndone(obj)
           G.TheAI!.pathfinder()!.removeObjectFromPathfindMap(obj)
           G.TheGameLogic!.destroyObject(obj)
           break
@@ -816,13 +816,13 @@ export class AISkirmishPlayer extends AIPlayer {
   /** Find any things that build stuff & add them to the build list.  Then build any initially built buildings. */
   override newMap(): void {
     /* Get our proper build list. */
-    const mySide = this.m_player!.getSide()
+    const mySide = this.m_player.getSide()
     let build = G.TheAI!.getAiData()!.m_sideBuildLists
     while (build) {
       if (build.m_side === mySide) {
         const buildList = build.m_buildList!.duplicate()
         this.adjustBuildList(buildList) // adjust to  our start position.
-        this.m_player!.setBuildList(buildList)
+        this.m_player.setBuildList(buildList)
         this.computeCenterAndRadiusOfBase(this.m_baseCenter, refTo(this, 'm_baseRadius'))
         break
       }
@@ -830,7 +830,7 @@ export class AISkirmishPlayer extends AIPlayer {
     }
 
     // Build any with the initially built flag.
-    for (let info = this.m_player!.getBuildList(); info; info = info.getNext()) {
+    for (let info = this.m_player.getBuildList(); info; info = info.getNext()) {
       const name = info.getTemplateName()
       if (name === '') continue
       const bldgPlan = G.TheThingFactory!.findTemplate(name)
@@ -862,11 +862,11 @@ export class AISkirmishPlayer extends AIPlayer {
       let pathLabel: string
       const mode = GameLogicRandomValue(0, 2)
       if (mode === 1) {
-        pathLabel = `${SKIRMISH_FLANK}${this.m_player!.getMpStartIndex() + 1}`
+        pathLabel = `${SKIRMISH_FLANK}${this.m_player.getMpStartIndex() + 1}`
       } else if (mode === 2) {
-        pathLabel = `${SKIRMISH_BACKDOOR}${this.m_player!.getMpStartIndex() + 1}`
+        pathLabel = `${SKIRMISH_BACKDOOR}${this.m_player.getMpStartIndex() + 1}`
       } else {
-        pathLabel = `${SKIRMISH_CENTER}${this.m_player!.getMpStartIndex() + 1}`
+        pathLabel = `${SKIRMISH_CENTER}${this.m_player.getMpStartIndex() + 1}`
       }
 
       const goalPos = this.m_baseCenter.clone()
