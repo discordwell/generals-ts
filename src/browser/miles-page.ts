@@ -357,7 +357,7 @@ class Track extends Voice {
   private plan({ buffer, lead, from, seconds }: Piece): void {
     const { context } = this.desk.mixer!
     const start = Math.max(this.origin + from, this.origin + this.at, context.currentTime)
-    const skipped = start - this.origin - from
+    const skipped = Math.max(0, start - this.origin - from) // The three are not exact, and a source does not start before its beginning.
     if (skipped >= seconds) return
     const source = new AudioBufferSourceNode(context, { buffer })
     source.connect(this.door!.input)

@@ -497,6 +497,12 @@ fn ball_around([least, most]: &[Vector; 2]) -> [f32; 4] {
     [least[0] + half[0], least[1] + half[1], least[2] + half[2], dot(half, half).sqrt()]
 }
 
+/// `Anim_Update_Without_Interpolation`. A frame of the logic lasts a hair less than one of an animation: whoever cuts off stays on one now and then and leaves out the next.
+fn nearest(frame: f32, frames: u32) -> u32 {
+    let near = frame.round_ties_even() as u32;
+    if near < frames { near } else { 0 }
+}
+
 impl Model {
     pub fn build(parts: &ModelParts, geometry: &mut Geometry) -> Model {
         let mut model = Model {
@@ -555,7 +561,7 @@ impl Model {
     pub fn pose(&self, animation: u16, frame: f32) -> &[Pose] {
         let bones = self.skeleton.parents.len();
         let Animation { first, frames, .. } = self.animations.get(animation as usize).unwrap_or(&self.animations[0]);
-        let from = first + (frame as u32 % frames) as usize * bones;
+        let from = first + nearest(frame, *frames) as usize * bones;
         &self.poses[from..from + bones]
     }
 
@@ -669,5 +675,15 @@ impl Model {
                 rims(places, corners, own as u32 | (mesh as u32) << 16, top, &mut geometry.rims);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nearest;
+
+    #[test]
+    fn an_animation_that_is_a_hair_late_leaves_no_frame_out() {
+        assert_eq!([0.0, 0.999, 1.998, 2.997, 3.996].map(|frame| nearest(frame, 4)), [0, 1, 2, 3, 0]);
     }
 }
