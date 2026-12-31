@@ -21,7 +21,7 @@
 import {
   DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, HordeActionType, INI, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, type Module, ModuleData, type MultiIniFieldParse,
   type NameKeyType, type Object, PartitionFilter, Relationship, type SimpleObjectIterator, StaticNameKey, TerrainDecalType, TheHordeActionTypeNames, type Thing, UPDATE_SLEEP, UpdateModule, UpdateSleepTime,
-  WeaponBonusConditionType, type Xfer, ref, refTo, sqr, untranslated,
+  WeaponBonusConditionType, type Xfer, ref, refTo, sqr,
 } from './all.ts'
 
 const fround = Math.fround
@@ -114,11 +114,11 @@ export class HordeUpdateModuleData extends ModuleData {
   }
 }
 
-export class HordeUpdateInterface {
-  isInHorde(): boolean { return untranslated('HordeUpdateInterface::isInHorde = 0') }
-  hasFlag(): boolean { return untranslated('HordeUpdateInterface::hasFlag = 0') }
-  isTrueHordeMember(): boolean { return untranslated('HordeUpdateInterface::isTrueHordeMember = 0') }
-  isAllowedNationalism(): boolean { return untranslated('HordeUpdateInterface::isAllowedNationalism = 0') }
+export abstract class HordeUpdateInterface {
+  abstract isInHorde(): boolean
+  abstract hasFlag(): boolean
+  abstract isTrueHordeMember(): boolean
+  abstract isAllowedNationalism(): boolean
 }
 
 export class HordeUpdate extends UpdateModule implements HordeUpdateInterface {

@@ -158,7 +158,7 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
     } else return UpdateSleepTime.UPDATE_SLEEP_FOREVER
   }
 
-  /** FlameDamage uses this.  It is up to me to decide if I am burnable */
+  /** FireSpreadUpdate uses this too.  It is up to me to decide if I am burnable */
   tryToIgnite(): void {
     if (this.m_status === FlammabilityStatusType.FS_NORMAL) {
       const me = this.getObject()!

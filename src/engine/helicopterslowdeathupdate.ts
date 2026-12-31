@@ -251,7 +251,7 @@ export class HelicopterSlowDeathBehavior extends SlowDeathBehavior {
 
       const physics = copter.getPhysics()!
 
-      // apply a force to the helicopter pushing it in a forward motion	according to the
+      // apply a force to the helicopter pushing it in a forward motion according to the
       // forward angle & speed we are keeping track of to make our downward circle (that forward angle
       // is *NOT* the angle the object is facing
       force.x = fround(Cos(this.m_forwardAngle) * this.m_forwardSpeed)
