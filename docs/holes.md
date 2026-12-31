@@ -52,6 +52,9 @@ The pitch of what drives past does not change: the original never tells Miles ho
 
 What a machine has no channels for is not offered. When it loses them in the middle of a game, the page goes back to what it has.
 
+This was tried with a sound server whose devices are files, and which come and go while a sound plays. In Firefox each direction of 5.1 comes out of its own channel, a headset takes the sound over and gives it back, and nothing falls silent. Firefox never gives a page more channels than were there when it was loaded.
+Chromium on Linux says two for every device, so there its 5.1 and 7.1 are proved only as far as the channels that the page fills. Nobody has listened to real 5.1 or 7.1 loudspeakers yet, nor tried any of this in Safari itself. In 7.1 the channels stand in the order of Windows: the two at the back before the two at the sides.
+
 ### What went wrong for players
 
 | Fault | Here |

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { type TestContext, test } from 'node:test'
+import type { attachBink } from '../../src/browser/bink-page.ts'
 import type { MilesPage } from '../../src/browser/miles-page.ts'
 import type { Order } from '../../src/browser/miles-orders.ts'
 import type { Layout, Place, shares } from '../../src/browser/speakers.ts'
@@ -20,6 +21,7 @@ type Browser = (typeof BROWSERS)[number]
 /** What the page of a test has. */
 declare const MilesPageClass: typeof MilesPage
 declare const TuneClass: typeof Tune
+declare const attachFilms: typeof attachBink
 declare const sharesOf: typeof shares
 /** Orders to play a level of 0.5 for so many seconds */
 declare const level: (seconds: number) => Order
@@ -35,6 +37,7 @@ const file = (path: string): string => JSON.stringify(fileURLToPath(new URL(`../
 const { outputFiles } = await build({
   stdin: {
     contents: `
+      import { attachBink } from ${file('bink-page.ts')}
       import { MilesPage } from ${file('miles-page.ts')}
       import { shares } from ${file('speakers.ts')}
       import { Tune } from ${file('tune.ts')}
@@ -51,7 +54,7 @@ const { outputFiles } = await build({
         }
         return 8 * wave.at(-1) // A fourth on its way, and half when both sides are one
       }
-      Object.assign(window, { MilesPageClass: MilesPage, TuneClass: Tune, sharesOf: shares, level, play, wait, listen })`,
+      Object.assign(window, { MilesPageClass: MilesPage, TuneClass: Tune, attachFilms: attachBink, sharesOf: shares, level, play, wait, listen })`,
     resolveDir: '/',
   },
   bundle: true, format: 'iife', target: 'es2022', write: false,
@@ -252,4 +255,29 @@ inBrowsers(['chromium'], 'without a device the game goes on and finds the sound 
   })
   assert.equal(heard.before, null)
   assert.ok(Math.abs(heard.loud - 0.5) < 0.01, JSON.stringify(heard))
+})
+
+inBrowsers(['chromium', 'firefox'], "a film's sound leaves earlier when its way to the ear is long, and follows new loudspeakers", async tab => {
+  const heard = await tab.evaluate(async () => {
+    const RATE = 44100
+    const begins: number[] = []
+    for (const outputLatency of [0.04, 0.24]) {
+      const context = new OfflineAudioContext(2, RATE, RATE)
+      Object.defineProperties(context, { state: { value: 'running' }, outputLatency: { value: outputLatency } })
+      const miles = new MilesPageClass(() => context, 'stereo', () => 0)
+      const hear = new Map<string, (value: unknown) => void>()
+      attachFilms({ on: (name: string, act: (value: unknown) => void) => void hear.set(name, act) } as unknown as Parameters<typeof attachBink>[0], miles)
+      hear.get('bink volume')!({ film: 1, volume: 0.5 })
+      const at = performance.timeOrigin + performance.now() + 500
+      const piece = (): Float32Array[] => [new Float32Array(RATE / 4).fill(0.5)]
+      hear.get('bink sound')!({ film: 1, at, rate: RATE, channels: piece() })
+      miles.setSpeakers('surround')
+      hear.get('bink sound')!({ film: 1, at: at + 250, rate: RATE, channels: piece() })
+      const samples = (await context.startRendering()).getChannelData(1)
+      begins.push(samples.findIndex(value => value > 0.01) / RATE, samples[Math.round((0.95 - outputLatency) * RATE)]!)
+    }
+    return begins
+  })
+  assert.ok(Math.abs(heard[0]! - 0.5) < 0.02 && Math.abs(heard[2]! - 0.3) < 0.02, JSON.stringify(heard))
+  assert.ok(Math.abs(heard[1]! - 0.25) < 0.01 && Math.abs(heard[3]! - 0.25) < 0.01, JSON.stringify(heard))
 })

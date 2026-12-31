@@ -55,11 +55,11 @@ class Mixer {
   declare readonly sum: GainNode
   private declare readonly bend: WaveShaperNode
 
-  constructor(context: BaseAudioContext, layout: Layout) {
+  constructor(context: BaseAudioContext, layout: Layout, channels: number) {
     const { destination } = context
     this.context = context
     this.layout = layout
-    this.channels = destination.maxChannelCount
+    this.channels = channels
     const channelCount = CHANNELS[layout]
     this.front = new GainNode(context, { channelCount: 2, channelCountMode: 'explicit' })
     this.sum = new GainNode(context, { gain: 1 / RANGE, channelCount, channelCountMode: 'explicit', channelInterpretation: 'discrete' })
@@ -79,7 +79,7 @@ class Door {
   /** All of the voice goes through here, so that it can fall silent whatever its volume is. */
   declare readonly input: GainNode
   private declare readonly mixer: Mixer
-  private readonly gains: { gain: AudioParam; channel: number }[] = []
+  private readonly gains: { gain: AudioParam; channel: number; amplitude: number }[] = []
   private level: AudioParam | null = null
   private panner: PannerNode | null = null
 
@@ -99,7 +99,7 @@ class Door {
       const split = place.isFlat ? this.input.connect(new ChannelSplitterNode(context, { numberOfOutputs: 2 })) : this.input
       for (let channel = 0; channel < merge.numberOfInputs; channel++) {
         const node = new GainNode(context, { gain: amplitudes[channel] })
-        this.gains.push({ gain: node.gain, channel })
+        this.gains.push({ gain: node.gain, channel, amplitude: amplitudes[channel]! })
         split.connect(node, place.isFlat ? channel : 0).connect(merge, 0, channel)
       }
       merge.connect(place.isFlat ? mixer.front : mixer.sum)
@@ -121,7 +121,12 @@ class Door {
     if (this.panner) this.turn(place)
     if (this.gains.length === 0) return
     const amplitudes = shares(this.mixer.layout, place)
-    for (const { gain, channel } of this.gains) gain.setTargetAtTime(amplitudes[channel]!, currentTime, GLIDE)
+    for (const side of this.gains) {
+      const amplitude = amplitudes[side.channel]!
+      if (amplitude === side.amplitude) continue // Most of eight stay silent.
+      side.gain.setTargetAtTime(amplitude, currentTime, GLIDE)
+      side.amplitude = amplitude
+    }
   }
 
   mute(): void { this.input.gain.setTargetAtTime(0, this.mixer.context.currentTime, GLIDE) }
@@ -382,6 +387,8 @@ export class MilesPage implements Desk {
   /** The clock of the context against ours, when both were together */
   private apart = 0
   private hasRun = false
+  /** In Firefox: the channels that the page began with */
+  private first: number | null = null
   /** The game has ended. */
   readonly ended = new AbortController()
 
@@ -423,9 +430,23 @@ export class MilesPage implements Desk {
     this.resume()
   }
 
+  /** In Firefox all contexts of a page share one way out, and what goes beyond the channels with which that has begun is not heard. */
+  private channelsOf(context: BaseAudioContext): number {
+    const { maxChannelCount } = context.destination
+    if (navigator.vendor !== '') return maxChannelCount
+    this.first ??= maxChannelCount
+    return Math.min(this.first, maxChannelCount)
+  }
+
   private lay(context: BaseAudioContext): void {
     const old = this.mixer
-    this.mixer = new Mixer(context, layoutOf(this.speakers, context.destination.maxChannelCount))
+    const channels = this.channelsOf(context)
+    try {
+      this.mixer = new Mixer(context, layoutOf(this.speakers, channels), channels)
+    } catch (error) { // The device has gone between the question and the answer.
+      console.warn(error)
+      this.mixer = new Mixer(context, 'stereo', channels)
+    }
     this.catchUp()
     old?.end()
   }
@@ -440,7 +461,7 @@ export class MilesPage implements Desk {
   setSpeakers(speakers = this.speakers): void {
     this.speakers = speakers
     const { mixer } = this
-    if (mixer && layoutOf(speakers, mixer.context.destination.maxChannelCount) !== mixer.layout) this.lay(mixer.context)
+    if (mixer && layoutOf(speakers, mixer.channels) !== mixer.layout) this.lay(mixer.context)
   }
 
   private hearState(): void {
@@ -466,7 +487,7 @@ export class MilesPage implements Desk {
     const fresh = this.open()
     if (!fresh) return
     this.resume()
-    if (this.mixer?.channels === fresh.destination.maxChannelCount && this.context?.state !== 'closed') await (fresh as AudioContext).close()
+    if (this.mixer?.channels === this.channelsOf(fresh) && this.context?.state !== 'closed') await (fresh as AudioContext).close()
     else this.renew(fresh)
   }
 
@@ -478,7 +499,8 @@ export class MilesPage implements Desk {
       this.looks = 0
       this.patience = LOOKS
       this.lastTime = context.currentTime
-      if (this.now() - context.currentTime - this.apart > BEHIND) this.catchUp()
+      if (this.channelsOf(context) !== this.mixer!.channels) this.lay(context) // Firefox says it to the old context, Chromium only to a new one (hearDevices).
+      else if (this.now() - context.currentTime - this.apart > BEHIND) this.catchUp()
     } else if ((!context || context.state === 'running' || context.state === 'closed') && ++this.looks >= this.patience) {
       this.looks = 0
       this.patience = Math.min(2 * this.patience, MOST_LOOKS)
@@ -584,10 +606,13 @@ export function attachMiles(link: Link, speakers: Speakers): MilesPage {
   for (const event of GESTURES) addEventListener(event, () => page.resume(), { capture: true, signal })
   document.addEventListener('visibilitychange', () => page.resume(), { signal })
   let settled: ReturnType<typeof setTimeout> | undefined
-  navigator.mediaDevices?.addEventListener('devicechange', () => {
+  const hearDevices = (): void => {
     clearTimeout(settled)
     settled = setTimeout(() => signal.aborted || void page.hearDevices(), SETTLED)
-  }, { signal })
+  }
+  navigator.mediaDevices?.addEventListener('devicechange', hearDevices, { signal })
+  // Not every system tells the browser, and who chooses other loudspeakers there comes back to this window.
+  addEventListener('focus', ({ target }) => target === window && hearDevices(), { signal })
   const watching = setInterval(() => page.watch(!document.hidden), WATCH)
   signal.addEventListener('abort', () => clearInterval(watching))
   return page
