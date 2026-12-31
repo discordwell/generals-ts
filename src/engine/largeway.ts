@@ -11,7 +11,7 @@ const NEVER = 0x7fffffff
 const GOAL_SHIFT = 3
 const GROUP_SHIFT = 4
 /** So many searches over the gates are kept. */
-const KEPT = 256
+const KEPT = 128
 /** Up to here a way is searched cell by cell, in the square around both ends and so many cells more. */
 const NEAR = 24
 const MARGIN = 16
@@ -724,10 +724,10 @@ export function largeFindPath(pathfinder: Pathfinder, obj: Object, locomotorSet:
 }
 /** A small group stays together: the way to where the group goes, and only the last part to the unit's own place */
 function traceWithGroup(ground: LargeGround, start: number, goal: number, { groupX, groupY }: LargeOrder, isCenter: boolean): boolean {
-  attackPos.x = groupX
-  attackPos.y = groupY
+  groupPos.x = groupX
+  groupPos.y = groupY
   const sheet = ground.map.sheetOf(goal)
-  const middle = largeCellOf(ground, sheet.layer, attackPos, isCenter, partOf(ground, start))
+  const middle = largeCellOf(ground, sheet.layer, groupPos, isCenter, partOf(ground, start))
   if (middle < 0 || apart(ground, start, goal) <= NEAR || !findTrace(ground, start, middle)) return false
   let last = 0
   while (last < traceCount && (ground.map.sheetOf(trace[last]!) !== sheet || apart(ground, trace[last]!, goal) > NEAR)) ++last
@@ -1022,6 +1022,8 @@ function apart(ground: LargeGround, a: number, b: number): number {
   return Math.sqrt(x * x + y * y)
 }
 const attackPos = new Coord3D()
+const groupPos = new Coord3D()
+const renewedEnd = new Coord3D()
 
 /** The cell nearest to this one for which `is` says yes, at most `most` away in both directions, or -1 */
 function nearestWhere(ground: LargeGround, cell: number, most: number, is: (cell: number) => boolean): number {
@@ -1158,6 +1160,7 @@ const LOOK_AGAIN = 15
 function isPathOpen(ground: LargeGround, path: Path, isCenter: boolean): boolean {
   let node = path.m_path!.getNextOptimized()
   for (let next = node?.getNextOptimized(); node && next; node = next, next = node.getNextOptimized()) {
+    if (path.m_hasExactEnd && !next.getNextOptimized()) return true
     const layer = Math.min(node.getLayer(), next.getLayer())
     const from = cellAt(ground, layer, node.getPosition(), isCenter)
     const to = cellAt(ground, layer, next.getPosition(), isCenter)
@@ -1172,8 +1175,14 @@ function isPathOpen(ground: LargeGround, path: Path, isCenter: boolean): boolean
 /** The path goes on from here to where it ended, by another way. */
 function renewPath(ground: LargeGround, path: Path, obj: Object, locomotorSet: LocomotorSet, pos: Coord3D, now: number): boolean {
   path.m_renewedIn = now
-  const fresh = largeFindPath(ground.map.pathfinder, obj, locomotorSet, pos, attackPos.set(path.getLastNode()!.getPosition()))
+  const end = path.getLastNode()!.getPosition()
+  const fresh = largeFindPath(ground.map.pathfinder, obj, locomotorSet, pos, renewedEnd.set(end))
   if (!fresh) return false
+  if (path.m_hasExactEnd) {
+    // As far as AIUpdateInterface::computeAttackPath moves an end
+    const { x, y } = fresh.getLastNode()!.getPosition()
+    if ((x - end.x) * (x - end.x) + (y - end.y) * (y - end.y) < 9 * PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F) fresh.updateLastNode(end)
+  }
   path.takeNodes(fresh)
   return true
 }

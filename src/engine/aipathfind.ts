@@ -209,6 +209,8 @@ export class Path extends Snapshot implements MemoryPoolObject {
   m_cpopRecentStart: PathNode | null = null
   /** In a large battle: the frame in which it was made anew last, since it was closed */
   m_renewedIn: number = 0
+  /** and whether updateLastNode has put its end exactly there, perhaps into a building, */
+  m_hasExactEnd: boolean = false
   /** and the ground for which it was found to be open: LargeGround.version. Not saved, since it can be looked at again. */
   m_groundVersion: number = 0
   static newInstance(): Path {
@@ -226,11 +228,13 @@ export class Path extends Snapshot implements MemoryPoolObject {
     path.m_cpopRecentStart = null
     path.m_renewedIn = 0
     path.m_groundVersion = 0
+    path.m_hasExactEnd = false
     return path
   }
   getFirstNode(): PathNode | null { return this.m_path }
   getLastNode(): PathNode | null { return this.m_pathTail }
   updateLastNode(pos: Coord3D | null): void {
+    this.m_hasExactEnd = true
     const layer = G.TheTerrainLogic!.getLayerForDestination(pos)
     if (this.m_pathTail) {
       this.m_pathTail.setPosition(pos)
@@ -781,6 +785,7 @@ export class Path extends Snapshot implements MemoryPoolObject {
     this.m_pathTail = other.m_pathTail
     this.m_cpopRecentStart = null
     this.m_groundVersion = other.m_groundVersion
+    this.m_hasExactEnd = other.m_hasExactEnd
     other.m_path = null
     other.m_pathTail = null
     other.destroy()
@@ -915,7 +920,10 @@ export class Path extends Snapshot implements MemoryPoolObject {
     const obsolete2 = ref(0)
     xfer!.xferUnsignedInt(obsolete2)
     xfer!.xferBool(refTo(this, 'm_blockedByAlly'))
-    if (Large.on) xfer!.xferUnsignedInt(refTo(this, 'm_renewedIn'))
+    if (Large.on) {
+      xfer!.xferUnsignedInt(refTo(this, 'm_renewedIn'))
+      xfer!.xferBool(refTo(this, 'm_hasExactEnd'))
+    }
   }
   override loadPostProcess(): void {}
   override destroy(): void {

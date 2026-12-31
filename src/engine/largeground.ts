@@ -15,7 +15,7 @@ export const STEP_DIAGONAL = 14
 /** Beside a wall a wide unit would scrape along it. It goes there only if the way around is longer than this. */
 const EXTRA_TIGHT = 20
 const EXTRA_PINCHED = 10
-const EXTRA_CLIFF = 60
+const EXTRA_CLIFF = 20
 /** More than one step can cost */
 const RING = 256
 
