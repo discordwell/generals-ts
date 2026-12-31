@@ -270,7 +270,7 @@ class Front {
     const worker = this.workers.get(first.slice(0, 2)) ?? this.newest?.workers.toSorted((a, b) => load(a) - load(b))[0]
     if (first === 'health') answer(socket, '200 OK', 'application/json', JSON.stringify(this.health()))
     else if (worker) worker.visit(socket, head)
-    else answer(socket, '503 Service Unavailable', 'text/plain', 'Starting')
+    else answer(socket, '503 Service Unavailable\r\nrefresh: 3', 'text/plain', 'Starting')
   }
   private sum(what: keyof Count): number {
     return [...this.workers.values()].reduce((sum, { count }) => sum + count[what], 0)
@@ -310,17 +310,16 @@ class Front {
       log(`rooms ${rooms} (most ${this.hour.rooms}), players ${players}, watchers ${watchers}, processor ${processor} %, memory ${memory} MB, up ${up} MB, down ${down} MB, versions ${Object.keys(this.versions).length}`)
       this.hour = { at: now, rooms, before: new Map(workers.map(worker => [worker, worker.count])), gone: { processor: 0, up: 0, down: 0 } }
     }
-    if (this.isOutdated && this.sum('rooms') === 0) {
+    if (this.isOutdated && this.sum('rooms') === 0 && !readFileSync(import.meta.filename).equals(this.program)) {
       log('starts again, since this process itself has a new version')
       process.exit()
     }
   }
 
-  /** What is checked out has changed. */
-  async update(): Promise<string> {
-    const commit = git('rev-parse', 'HEAD')
+  /** Another version is to be handed out from now on. It is made already. */
+  async update(commit: string): Promise<string> {
     if (commit !== this.newest?.commit) await this.start(commit)
-    if (readFileSync(import.meta.filename).equals(this.program)) return 'New rooms are on it now.'
+    if (readFileSync(join(folderOf(commit), 'tools/relay.ts')).equals(this.program)) return 'New rooms are on it now.'
     // Only systemd starts it again.
     this.isOutdated = process.env.INVOCATION_ID !== undefined
     return `New rooms are on it now. tools/relay.ts itself has changed too: it ${this.isOutdated ? 'starts again when there is no room' : 'has to be started again'}.`
@@ -328,18 +327,20 @@ class Front {
 }
 
 function answer(socket: Socket, status: string, type: string, body: string): void {
-  socket.end(`HTTP/1.1 ${status}\r\ncontent-type: ${type}\r\ncontent-length: ${Buffer.byteLength(body)}\r\ncache-control: no-store\r\nretry-after: 5\r\nconnection: close\r\n\r\n${body}`)
+  socket.end(`HTTP/1.1 ${status}\r\ncontent-type: ${type}\r\ncontent-length: ${Buffer.byteLength(body)}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n${body}`)
   setTimeout(() => socket.destroy(), 5 * SECOND).unref()
 }
 
 const listen = (server: Server, ...where: [string] | [number, string?]): Promise<void> =>
   new Promise((resolve, reject) => server.once('error', reject).listen(...(where as [number]), resolve))
-/** What the running relay says when it is told to look at what is checked out, or null when none runs. */
-const knock = (): Promise<string | null> =>
-  new Promise(resolve => {
+/** Tells the running relay to take this version, and says what it says. Fails when it cannot. */
+const knock = (commit: string): Promise<string> =>
+  new Promise((resolve, reject) => {
     let said = ''
-    connect(DOOR).on('data', piece => (said += piece)).on('end', () => resolve(said)).on('error', () => resolve(null)).end('update')
+    connect(DOOR).on('data', piece => (said += piece)).on('error', () => resolve('No relay runs here.')).end(commit)
+      .on('end', () => said.startsWith(FAILED) ? reject(new Error(said)) : resolve(said))
   })
+const FAILED = 'It stays as it was: '
 
 async function serve(port: number, isProxied: boolean): Promise<void> {
   const front = new Front(isProxied)
@@ -350,7 +351,7 @@ async function serve(port: number, isProxied: boolean): Promise<void> {
   mkdirSync(place, { recursive: true })
   rmSync(DOOR, { force: true })
   await listen(createServer({ allowHalfOpen: true }, socket => {
-    socket.on('error', () => {}).once('data', () => void front.update().catch(reason).then(said => socket.end(said)))
+    socket.on('error', () => {}).once('data', commit => void front.update(commit.toString()).catch(error => FAILED + reason(error)).then(said => socket.end(said)))
   }), DOOR)
   log(`starts on port ${port}`)
   // Whatever goes wrong with one of them, the games of the others go on.
@@ -366,8 +367,10 @@ async function update(wanted?: string): Promise<void> {
   if (!wanted) git('fetch', 'origin', 'main')
   const commit = git('rev-parse', `${wanted ?? 'FETCH_HEAD'}^{commit}`)
   await make(commit)
+  const said = await knock(commit)
+  // This is the one that starts the next time.
   git('checkout', '--detach', commit)
-  console.log(`${commit.slice(0, 8)}: ${await knock() ?? 'No relay runs here.'}`)
+  console.log(`${commit.slice(0, 8)}: ${said}`)
 }
 
 async function install(words: string[]): Promise<void> {
