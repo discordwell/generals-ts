@@ -32,11 +32,13 @@ const git = (...words: string[]): string =>
 export interface Origin { commit: string; source: string }
 /** What the page says about itself. `isPublic`: the commit is on GitHub before anybody gets the page. */
 export function origin(isPublic = false): Origin {
-  const head = git('rev-parse', 'HEAD')
+  // A ZIP from GitHub has no history, but git has written its commit into this file.
+  const [packed = ''] = /^[0-9a-f]{40}$/m.exec(readFileSync(join(root, 'tools/commit.txt'), 'utf8')) ?? []
+  const head = git('rev-parse', 'HEAD') || packed
   const hasChanges = git('status', '--porcelain', '--untracked-files=no') !== ''
   // The licence asks everybody who hands the page on to say where its source is. Whoever changes the program puts the place of their own into package.json.
   const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }
-  const isPublished = !hasChanges && (isPublic || git('branch', '--remotes', '--contains', 'HEAD') !== '')
+  const isPublished = !hasChanges && (isPublic || packed !== '' || git('branch', '--remotes', '--contains', 'HEAD') !== '')
   return { commit: `${head || 'unknown'}${hasChanges ? ' and changes' : ''}`, source: isPublished ? `${repository}/tree/${head}` : repository }
 }
 

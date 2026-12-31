@@ -1,0 +1,2 @@
+# In a ZIP from GitHub, which has no .git, this file says which commit it is (tools/page.ts).
+commit.txt export-subst
