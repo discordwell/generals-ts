@@ -28,11 +28,8 @@ const { USE_QUICK_PATHFIND, TERRAIN_RESTRICTIONS, CLEAR_PATH, NO_OBJECT_OVERLAP,
 const start = new ICoord2D()
 
 export class PlaceEventTranslator extends GameMessageTranslator {
-  m_frameOfUpButton: number
-  constructor() {
-    super()
-    this.m_frameOfUpButton = -1
-  }
+  /** An UnsignedInt that begins as -1. Nobody reads it. */
+  m_frameOfUpButton: number = 0xffffffff
   override destroy(): void { super.destroy() }
 
   /** Translator to process raw input messages into the "place something" message(s) */
@@ -154,7 +151,7 @@ export class PlaceEventTranslator extends GameMessageTranslator {
 
                   // used the input. The C++ leaves the switch here, past clearAttackMoveToMode.
                   disp = GameMessageDisposition.DESTROY_MESSAGE
-                  this.m_frameOfUpButton = G.TheGameLogic!.getFrame() | 0
+                  this.m_frameOfUpButton = G.TheGameLogic!.getFrame()
                   break
                 }
               }
@@ -198,7 +195,7 @@ export class PlaceEventTranslator extends GameMessageTranslator {
 
           // used the input
           disp = GameMessageDisposition.DESTROY_MESSAGE
-          this.m_frameOfUpButton = G.TheGameLogic!.getFrame() | 0
+          this.m_frameOfUpButton = G.TheGameLogic!.getFrame()
         }
 
         if (disp === GameMessageDisposition.DESTROY_MESSAGE) TheInGameUI.clearAttackMoveToMode()
