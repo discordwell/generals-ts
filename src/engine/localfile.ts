@@ -285,8 +285,8 @@ export class LocalFile extends File {
   /**
    * scans to the first character after a new-line or at EOF
    *
-   * At the end of the file, and in a line that is too long, the C++ leaves one old character of the buffer in front of the closing 0. Its only caller, the particle editor, throws such a
-   * line away. Here the character is left out.
+   * Where the file ends without one, or the line is longer than the buffer, the C++ leaves one old character of the buffer in front of the closing 0. Here that character is left out. Only
+   * the particle editor calls this, and it does not use a line at the end of the file.
    */
   override nextLine(buf: Ref<string> | null = null, bufSize = 0): void {
     let line = ''
