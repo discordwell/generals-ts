@@ -1,0 +1,45 @@
+/**
+ * Plays a recording in the port, without a screen, and writes a dump as the judge does.
+ *
+ *   node judge/port.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> [--dump file] [--detail 77-79] [--last 100]
+ */
+import { basename, dirname, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { G, HeadlessGameEngine, mountFolder, RecorderModeType, setStringInRegistry } from '../src/engine/all.ts'
+import { nodeFolder } from './disk.ts'
+import { XferJudge } from './dump.ts'
+
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { dump: { type: 'string' }, detail: { type: 'string' }, last: { type: 'string' } } })
+const [game, recording] = positionals
+if (!game || !recording) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> [--dump file] [--detail 77-79] [--last 100]')
+
+mountFolder('', nodeFolder(resolve(game)))
+mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
+setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+
+const start = performance.now()
+const seconds = (): string => `${((performance.now() - start) / 1000).toFixed(1)} s`
+const engine = new HeadlessGameEngine()
+G.TheGameEngine = engine
+engine.init_int_char(2, ['port', '-headless'])
+console.log(`engine ready after ${seconds()}`)
+
+mountFolder(G.TheRecorder!.getReplayDir(), nodeFolder(dirname(resolve(recording))))
+if (!G.TheRecorder!.playbackFile(basename(recording))) throw new Error('the recording cannot be opened')
+// The order to begin lies in the message stream, which only GameEngine::update passes on. The reference puts it into the command list at once.
+G.TheMessageStream!.propagateMessages()
+const dump = values.dump ? new XferJudge(values.dump, values.detail) : null
+const last = Number(values.last ?? Infinity)
+let frames = 0
+const playing = (): boolean => G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== -1
+try {
+  while (playing() && G.TheGameLogic!.getFrame() <= last) {
+    G.TheGameClient!.updateHeadless()
+    G.TheGameLogic!.UPDATE()
+    dump?.frame()
+    frames++
+  }
+} finally {
+  await dump?.finish()
+  console.log(`${frames} frames, the logic stands at frame ${G.TheGameLogic?.getFrame()}, after ${seconds()}`)
+}

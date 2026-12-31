@@ -28,9 +28,9 @@ import {
   RenderObjClass, RenderObjClass_CLASSID_TILEMAP, SHADE_CNST, SceneClass_ON_FRAME_UPDATE, ShaderClass as S, ShaderClass__PresetAlphaShader, SurfaceClass, TerrainLOD, TextureClass,
   TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexFormatXYZDUV2, VertexMaterialClass_PRELIT_DIFFUSE, W3DBridgeBuffer, W3DGround, W3DRoadBuffer, WWMath,
   WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round, fast_float_floor, ref, unlitShader,
-  type CameraClass, type Coord3D, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type HoldsResources, type IRegion2D, type LightClass, type ModuleData,
+  type CameraClass, type Coord3D, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type HoldsResources, type IRegion2D, type LightClass,
   type Object, type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RefCountClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
-  type W3DAssetManager, type W3DBibBuffer, type W3DPropBuffer, type W3DShroud, type W3DTerrainLogic, type W3DTreeBuffer, type W3DWaypointBuffer, type Xfer,
+  type W3DAssetManager, type W3DBibBuffer, type W3DPropBuffer, type W3DShroud, type W3DTerrainLogic, type W3DTreeBuffer, type W3DTreeDrawModuleData, type W3DWaypointBuffer, type Xfer,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -1521,8 +1521,8 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     this.m_propBuffer?.removePropsForConstruction(pos, geom, angle)
   }
 
-  /** Adds a tree to the tree buffer. `data` is a W3DTreeDrawModuleData. */
-  addTree(id: DrawableID, location: Coord3D, scale: number, angle: number, randomScaleAmount: number, data: ModuleData): void {
+  /** Adds a tree to the tree buffer. */
+  addTree(id: DrawableID, location: Coord3D, scale: number, angle: number, randomScaleAmount: number, data: W3DTreeDrawModuleData): void {
     this.m_treeBuffer?.addTree(id, location, scale, angle, randomScaleAmount, data)
   }
 

@@ -1,0 +1,89 @@
+/** Writes the state of the port's simulation as tools/original/judge.patch does it with the reference's: XferJudge.h says what a dump is. */
+import { createWriteStream, type WriteStream } from 'node:fs'
+import { G, GetGameLogicRandomSeedCRC, Object as GameObject, RandomValue, Xfer, XferMode, type Coord3D, type Matrix3D, type Ref, type Snapshot } from '../src/engine/all.ts'
+
+const BASIS = 2166136261 | 0
+
+export class XferJudge extends Xfer {
+  private sum = BASIS
+  private detail = false
+  private readonly out: WriteStream
+  private readonly first: number
+  private readonly last: number
+
+  constructor(path: string, detail: string | undefined) {
+    super()
+    this.m_xferMode = XferMode.XFER_SAVE
+    this.out = createWriteStream(path)
+    const range = /^(\d+)-(\d+)$/.exec(detail ?? '')
+    this.first = range ? Number(range[1]) : 1
+    this.last = range ? Number(range[2]) : 0
+  }
+
+  override close(): void {}
+  override beginBlock(): number { return 0 }
+  override endBlock(): void {}
+  override skip(_dataSize: number): void {}
+  finish(): Promise<void> { return new Promise(done => this.out.end('end\n', () => done())) }
+
+  protected override xferImplementation(data: Uint8Array, dataSize: number): void {
+    let sum = this.sum
+    for (let i = 0; i < dataSize; i++) sum = Math.imul(sum ^ data[i]!, 16777619)
+    this.sum = sum
+    if (this.detail) this.out.write(`. ${where()} raw ${Buffer.from(data.buffer, data.byteOffset, dataSize).toString('hex')}\n`)
+  }
+
+  // The reference's dump hands these over in a form of its own.
+  override xferAsciiString(text: Ref<string>): void {
+    this.xferImplementation(Buffer.from(text.value, 'latin1'), text.value.length)
+  }
+  override xferUnicodeString(text: Ref<string>): void {
+    this.xferImplementation(Buffer.from(text.value, 'utf16le'), text.value.length * 2)
+  }
+  override xferDrawableID(_id: Ref<number>): void {}
+  override xferMatrix3D(mtx: Matrix3D): void {
+    const rows = new Float32Array(12)
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) rows[r * 4 + c] = mtx.at(r, c)
+    this.xferImplementation(new Uint8Array(rows.buffer), 48)
+  }
+  override xferCoord3D(c: Coord3D): void {
+    this.xferImplementation(new Uint8Array(new Float32Array([c.x, c.y, c.z]).buffer), 12)
+  }
+
+  override xferSnapshot(snapshot: Snapshot | null): void {
+    if (snapshot === null) return
+    if (!(snapshot instanceof GameObject)) return snapshot.xfer(this)
+    const around = this.sum
+    this.sum = BASIS
+    snapshot.xfer(this)
+    this.end('object', `${snapshot.getID()} ${snapshot.getTemplate()!.getName()}`)
+    this.sum = around
+  }
+
+  private end(what: string, name: string): void {
+    this.out.write(`${what} ${name} ${hex(this.sum)}\n`)
+    this.sum = BASIS
+  }
+
+  /** To be called when a frame of the logic is done. */
+  frame(): void {
+    const now = G.TheGameLogic!.getFrame()
+    this.detail = now >= this.first && now <= this.last
+    this.out.write(`frame ${now} draws ${RandomValue.TheJudgeLogicDraws} seed ${hex(GetGameLogicRandomSeedCRC())}\n`)
+    for (const [name, block] of [['TeamFactory', G.TheTeamFactory], ['Players', G.ThePlayerList], ['GameLogic', G.TheGameLogic], ['ScriptEngine', G.TheScriptEngine],
+      ['SidesList', G.TheSidesList], ['Partition', G.ThePartitionManager]] as [string, Snapshot | null][]) {
+      this.sum = BASIS
+      this.xferSnapshot(block)
+      this.end('block', name)
+    }
+  }
+}
+
+const hex = (n: number): string => (n >>> 0).toString(16).padStart(8, '0')
+
+/** The function that handed the field over, for the comparison to name. */
+function where(): string {
+  const line = new Error().stack!.split('\n').slice(3).find(l => !/xfer\.ts|dump\.ts/.test(l)) ?? ''
+  const m = /at (?:async )?([\w.$<>]+).*?(\w+\.ts:\d+)/.exec(line)
+  return m ? `${m[1]}@${m[2]}` : '?'
+}
