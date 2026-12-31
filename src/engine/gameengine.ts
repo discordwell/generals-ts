@@ -390,9 +390,6 @@ export abstract class GameEngine extends SubsystemInterface {
 /** WinMain.cpp: whoever runs the engine makes his own. */
 export function CreateGameEngine(): GameEngine { return untranslated('CreateGameEngine') }
 
-/** GameMain.cpp */
-export function GameMain(argc: number, argv: string[]): void { return untranslated('GameMain') }
-
 /**
  * Here's the scoop. We're going to traverse through all of the files in the Art\Textures folder
  * and determine if there are any .tga files that are newer than associated .dds files. If there
