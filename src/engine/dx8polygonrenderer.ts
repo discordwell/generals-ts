@@ -29,8 +29,6 @@ export class DX8PolygonRendererClass {
   private texture_category: DX8TextureCategoryClass | null
   /** absolute index of index 0 for our parent mesh */
   private readonly index_offset: number
-  /** absolute index of vertex 0 for our parent mesh */
-  private readonly vertex_offset: number
   private readonly index_count: number
   /** relative index of the first vertex our polys reference */
   private min_vertex_index = 0
@@ -38,11 +36,10 @@ export class DX8PolygonRendererClass {
   private vertex_index_range = 0
   private readonly pass: number
 
-  constructor(index_count: number, mmc: MeshModelClass, tex_cat: DX8TextureCategoryClass, vertex_offset: number, index_offset: number, pass: number) {
+  constructor(index_count: number, mmc: MeshModelClass, tex_cat: DX8TextureCategoryClass, index_offset: number, pass: number) {
     this.mmc = mmc
     this.texture_category = tex_cat
     this.index_offset = index_offset
-    this.vertex_offset = vertex_offset
     this.index_count = index_count
     this.pass = pass
     mmc.PolygonRendererList.push(this)
@@ -62,8 +59,6 @@ export class DX8PolygonRendererClass {
     this.vertex_index_range = vertex_index_range
   }
 
-  Get_Vertex_Offset(): number { return this.vertex_offset }
-  Get_Index_Offset(): number { return this.index_offset }
   Get_Pass(): number { return this.pass }
   Get_Mesh_Model_Class(): MeshModelClass { return this.mmc }
   Get_Texture_Category(): DX8TextureCategoryClass | null { return this.texture_category }

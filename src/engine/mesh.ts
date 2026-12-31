@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: mesh.cpp, mesh.h and the loader of meshes in proto.cpp.
 //
-// Not here is what the game never asks for: decals on meshes, Special_Render, Contains, and moving boxes against a mesh.
+// Not here is what the game never asks for: decals on meshes, Special_Render, Contains, moving boxes against a mesh, and a pass for the triangles in a box only (projected shadows).
 
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
 import { Load_Mesh, type W3dMesh } from '../formats/w3d.ts'
@@ -41,9 +41,6 @@ const world = new Matrix3D()
 const world_to_obj = new Matrix3D()
 const mesh_position = new Vector3()
 const emissive = new Vector3()
-const view_dir = new Vector3()
-const localbox = new OBBoxClass()
-const temp_apt: number[] = []
 
 /** Many triangles that move as one. Copies share the model until one of them is changed. */
 export class MeshClass extends RenderObjClass {
@@ -214,10 +211,6 @@ export class MeshClass extends RenderObjClass {
   Render_Material_Pass(pass: MaterialPassClass, ib: IndexBufferClass): void {
     if (this.LightEnvironment) DX8Wrapper.Set_Light_Environment(this.LightEnvironment)
     const skin = this.Model.Get_Flag(F.FlagsType.SKIN) !== 0
-    if (!skin && pass.Get_Cull_Volume() && MaterialPassClass.Is_Per_Polygon_Culling_Enabled()) {
-      this.Render_Culled_Material_Pass(pass, pass.Get_Cull_Volume()!)
-      return
-    }
 
     // The material may be shared, so what is changed for this mesh instance has to be restored
     const mat = pass.Peek_Material()
@@ -242,42 +235,6 @@ export class MeshClass extends RenderObjClass {
     if (changes_opacity) mat.Set_Opacity(oldOpacity)
     if (changes_emissive) mat.Set_Emissive(emissive)
     pass.UnInstall_Materials()
-  }
-  /** The same for the triangles that lie in the cull volume and face it. */
-  private Render_Culled_Material_Pass(pass: MaterialPassClass, volume: OBBoxClass): void {
-    const model = this.Model
-    this.Get_Transform().Get_Orthogonal_Inverse(world_to_obj)
-    OBBoxClass.Transform(world_to_obj, volume, localbox)
-    localbox.Basis.Get_Z_Vector(view_dir)
-    view_dir.Set(-view_dir.X, -view_dir.Y, -view_dir.Z)
-    temp_apt.length = 0
-    model.Generate_Rigid_APT(localbox, view_dir, temp_apt)
-    if (temp_apt.length === 0) return
-
-    const buftype = model.Get_Flag(F.FlagsType.SORT) && WW3D.Is_Sorting_Enabled() ? BUFFER_TYPE_DYNAMIC_SORTING : BUFFER_TYPE_DYNAMIC_DX8
-    const dynamic_ib = new DynamicIBAccessClass(buftype, temp_apt.length * 3)
-    const lock = new DynamicIBAccessClass_WriteLockClass(dynamic_ib)
-    const { u16, offset } = lock.Get_Index_Array()
-    const polys = model.Get_Polygon_Array()
-    let to = offset >> 1
-    let min_v = model.Get_Vertex_Count()
-    let max_v = 0
-    for (const poly of temp_apt) {
-      for (let k = 0; k < 3; k++) {
-        const v = polys[3 * poly + k]!
-        u16[to++] = v
-        min_v = Math.min(v, min_v)
-        max_v = Math.max(v, max_v)
-      }
-    }
-    lock.destroy()
-
-    pass.Install_Materials()
-    DX8Wrapper.Set_Transform_D3DTRANSFORMSTATETYPE_Matrix3D(D3DTS_WORLD, this.Get_Transform())
-    DX8Wrapper.Set_Index_Buffer_DynamicIBAccessClass_unsignedshort(dynamic_ib, model.PolygonRendererList[0]!.Get_Vertex_Offset())
-    DX8Wrapper.Draw_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(0, temp_apt.length, min_v, max_v - min_v + 1)
-    pass.UnInstall_Materials()
-    dynamic_ib.destroy()
   }
 
   Set_Lighting_Environment(light_env: LightEnvironmentClass | null): void {

@@ -19,12 +19,12 @@
 // Translated to TypeScript and changed: meshgeometry.cpp and meshgeometry.h.
 //
 // The vertices, normals and planes of a mesh lie in arrays of numbers, and nothing here makes an object for one of them. src/formats/w3d.ts reads the file. Not here is what nobody calls:
-// Contains, Compute_Bounds, and the lists of triangles near a box for decals. A mesh without a tree of boxes gets none: its triangles are looked at one by one, with the same result.
+// Contains, Compute_Bounds, and the lists of triangles near a box.
 
 import type { W3dAABTree, W3dMesh } from '../formats/w3d.ts'
 import {
-  AABTreeBuilderClass, AABTreeClass, CollisionMath, Get_Triangle, TriClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type HTreeClass, type OBBoxClass, type OBBoxIntersectionTestClass,
-  type RayCollisionTestClass, type SphereClass,
+  AABTreeBuilderClass, AABTreeClass, VectorProcessorClass, WWMATH_EPSILON, Vector3, type AABoxClass, type HTreeClass, type OBBoxIntersectionTestClass, type RayCollisionTestClass,
+  type SphereClass,
 } from './all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
@@ -32,7 +32,6 @@ const fround = Math.fround
 
 /** Memory that all meshes share for the time of a call. */
 const temp = { planes: new Float32Array(4 * 1024) }
-const tri = new TriClass()
 
 export class MeshGeometryClass {
   MeshName = ''
@@ -119,7 +118,6 @@ export class MeshGeometryClass {
     this.Compute_Plane_Equations(temp.planes)
     return temp.planes
   }
-  Get_Vertex_Bone_Links(): Uint16Array | null { return this.VertexBoneLink }
   Get_Bounding_Box(set_box: AABoxClass): void { set_box.Init_Min_Max(this.BoundBoxMin, this.BoundBoxMax) }
   Get_Bounding_Sphere(set_sphere: SphereClass): void { set_sphere.Init(this.BoundSphereCenter, this.BoundSphereRadius) }
 
@@ -200,19 +198,6 @@ export class MeshGeometryClass {
       VectorProcessorClass.Transform(dst_vert, Vertex, tm, vi, cnt - vi)
       if (dst_norm) VectorProcessorClass.Rotate(dst_norm, VertexNorm, tm, vi, cnt - vi)
       vi = cnt
-    }
-  }
-
-  /** Adds the triangles to apt that touch the box and are turned against viewdir. */
-  Generate_Rigid_APT(local_box: OBBoxClass, viewdir: Vector3, apt: number[]): void {
-    const { Poly, PolyCount, Vertex } = this
-    const norms = this.Get_Plane_Array()
-    for (let poly_counter = 0; poly_counter < PolyCount; poly_counter++) {
-      const plane = 4 * poly_counter
-      tri.N.Set(norms[plane]!, norms[plane + 1]!, norms[plane + 2]!)
-      if (Vector3.Dot_Product(tri.N, viewdir) >= 0) continue
-      Get_Triangle(Vertex, Poly, poly_counter, tri)
-      if (CollisionMath.Intersection_Test_OBBoxClass_TriClass(local_box, tri)) apt.push(poly_counter)
     }
   }
 

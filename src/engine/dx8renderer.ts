@@ -22,20 +22,20 @@
 // and material. An object that is to be drawn only puts tasks into the categories of its model. Flush then goes from category to category, so that states change seldom.
 //
 // The lists are arrays: Add of MultiListClass puts something at the head, and here at the end of an array that is read backwards. Nothing is made for a picture: tasks are used again.
-// Left out: strips and N-patches with their fillers, which are switched off or which no card behind a web page has, decals on meshes, which the game never makes, and what only writes into
-// the log.
+// Left out: strips and N-patches with their fillers, which are switched off or which no card behind a web page has, decals on meshes, which the game never makes, the blending
+// that only the editor of maps switches on, and what only writes into the log.
 
 import { SORT_LEVEL_NONE, FlagsType } from '../formats/w3d_file.ts'
 import {
-  BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, D3DBLEND_DESTCOLOR, D3DFVF_DIFFUSE, D3DFVF_NORMAL, D3DFVF_SPECULAR, D3DFVF_TEX1, D3DFVF_XYZ, D3DRS_ALPHAREF, D3DRS_NORMALIZENORMALS,
-  D3DRS_SRCBLEND, D3DTS_WORLD, DX8IndexBufferClass, DX8PolygonRendererClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNUV1, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass,
+  BUFFER_TYPE_DYNAMIC_DX8, BUFFER_TYPE_DYNAMIC_SORTING, D3DFVF_DIFFUSE, D3DFVF_NORMAL, D3DFVF_SPECULAR, D3DFVF_TEX1, D3DFVF_XYZ, D3DRS_ALPHAREF, D3DRS_NORMALIZENORMALS,
+  D3DTS_WORLD, DX8IndexBufferClass, DX8PolygonRendererClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZNUV1, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass,
   IndexBufferClass_AppendLockClass, Matrix3D, REF_PTR_SET, RenderObjClass_Material_Override, ShaderClass, ShaderClass_DstBlendFuncType,
   ShaderClass_SrcBlendFuncType, SortingIndexBufferClass, SortingVertexBufferClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, Vector2, Vector3, VertexBufferClass_AppendLockClass, VertexFormatXYZNDUV2, WW3D, dynamic_fvf_type,
   type CameraClass, type IndexBufferClass, type LinearOffsetTextureMapperClass, type MaterialPassClass, type MeshClass, type MeshModelClass, type TextureClass, type VertexBufferClass, type VertexMaterialClass,
 } from './all.ts'
 
-const { DSTBLEND_ONE_MINUS_SRC_ALPHA, DSTBLEND_SRC_COLOR, DSTBLEND_ZERO } = ShaderClass_DstBlendFuncType
-const { SRCBLEND_SRC_ALPHA, SRCBLEND_ZERO } = ShaderClass_SrcBlendFuncType
+const { DSTBLEND_ONE_MINUS_SRC_ALPHA } = ShaderClass_DstBlendFuncType
+const { SRCBLEND_SRC_ALPHA } = ShaderClass_SrcBlendFuncType
 
 const MAX_PASSES = 4
 const MAX_TEX_STAGES = 2
@@ -133,8 +133,6 @@ export class DX8TextureCategoryClass {
   private render_task_head: PolyRenderTaskClass | null = null
   /** Whether the container has it in its list for this picture. */
   is_visible = false
-  /** Forces opaque materials to use the multiply blend - pseudo transparent effect. jba. */
-  static m_gForceMultiply = false
 
   constructor(container: DX8FVFCategoryContainer, texs: Textures, shd: ShaderClass, mat: VertexMaterialClass | null, pass: number) {
     this.pass = pass
@@ -167,14 +165,6 @@ export class DX8TextureCategoryClass {
     theAlphaShader.Set_Src_Blend_Func(SRCBLEND_SRC_ALPHA)
     theAlphaShader.Set_Dst_Blend_Func(DSTBLEND_ONE_MINUS_SRC_ALPHA)
     DX8Wrapper.Set_Shader(theShader)
-
-    if (DX8TextureCategoryClass.m_gForceMultiply && theShader.Get_Dst_Blend_Func() === DSTBLEND_ZERO) {
-      theShader.Set_Dst_Blend_Func(DSTBLEND_SRC_COLOR)
-      theShader.Set_Src_Blend_Func(SRCBLEND_ZERO)
-      DX8Wrapper.Set_Shader(theShader)
-      DX8Wrapper.Apply_Render_State_Changes()
-      DX8Wrapper.Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR)
-    }
 
     let last_prt: PolyRenderTaskClass | null = null
     for (let prt = this.render_task_head; prt;) {
@@ -264,7 +254,6 @@ export class DX8TextureCategoryClass {
     DX8Wrapper.Set_Material(null) // force a reset of vertex material since we secretly changed opacity
     DX8Wrapper.Set_Material(vmaterial) // restore previous material.
   }
-  Anything_To_Render(): boolean { return this.render_task_head !== null }
   Clear_Render_List(): void {
     while (this.render_task_head) {
       const next = this.render_task_head.NextVisible
@@ -277,7 +266,6 @@ export class DX8TextureCategoryClass {
   Peek_Textures(): Textures { return this.textures }
   Peek_Material(): VertexMaterialClass | null { return this.material }
   Get_Shader(): ShaderClass { return this.shader }
-  Get_Polygon_Renderer_List(): readonly DX8PolygonRendererClass[] { return this.PolygonRendererList }
   Get_Container(): DX8FVFCategoryContainer { return this.container }
 
   /** Adds those triangles of the mesh to the index buffer whose number in `types` is type. Returns the number of indices. */
@@ -287,7 +275,7 @@ export class DX8TextureCategoryClass {
     for (const t of types) if (t === type) polygons++
     const index_count = polygons * 3
 
-    const p_renderer = new DX8PolygonRendererClass(index_count, mmc, this, vertex_offset, index_offset, pass)
+    const p_renderer = new DX8PolygonRendererClass(index_count, mmc, this, index_offset, pass)
     this.PolygonRendererList.push(p_renderer)
 
     const src_indices = mmc.Get_Polygon_Array()
@@ -324,9 +312,6 @@ export class DX8TextureCategoryClass {
     this.PolygonRendererList.unshift(p_renderer)
     p_renderer.Set_Texture_Category(this)
   }
-
-  /** Force multiply blend on all objects inserted from now on. (Doesn't affect the objects that are already in the lists) */
-  static SetForceMultiply(multiply: boolean): void { DX8TextureCategoryClass.m_gForceMultiply = multiply }
 }
 
 /** Meshes of one format of vertices that share an index buffer. */

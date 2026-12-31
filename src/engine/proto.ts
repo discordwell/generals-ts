@@ -23,13 +23,10 @@ import type { RenderObjClass } from './rendobj.ts'
 
 /** Makes render objects of one name. The asset manager keeps these. */
 export abstract class PrototypeClass {
-  private NextHash: PrototypeClass | null = null
   abstract Get_Name(): string
   abstract Get_Class_ID(): number
   abstract Create(): RenderObjClass | null
   DeleteSelf(): void {}
-  friend_setNextHash(n: PrototypeClass | null): void { this.NextHash = n }
-  friend_getNextHash(): PrototypeClass | null { return this.NextHash }
 }
 
 /** Keeps an object and gives copies of it. */

@@ -18,7 +18,8 @@
 
 // Translated to TypeScript and changed: assetmgr.cpp and assetmgr.h.
 //
-// References are counted for textures only. What the game calls nowhere is left out: Font3D, the metal maps with Load_Procedural_Textures, and the lists of textures for the log.
+// References are counted for textures only. What the game calls nowhere is left out: Font3D, the metal maps with Load_Procedural_Textures, the iterators, fog that is put on while loading,
+// and the lists of textures for the log.
 
 import { WW3DFormat } from '../formats/dds.ts'
 import { ChunkLoadClass, MemoryFile } from '../formats/chunkio.ts'
@@ -32,46 +33,6 @@ import {
 
 /** This render object is special cased to always be available... */
 const _NullPrototype = new NullPrototypeClass()
-
-/** Goes through the names of all assets of one kind. */
-export abstract class AssetIterator {
-  protected Index = 0
-  First(): void { this.Index = 0 }
-  Next(): void { this.Index++ }
-  abstract Is_Done(): boolean
-  abstract Current_Item_Name(): string | null
-}
-export abstract class RenderObjIterator extends AssetIterator {
-  abstract Current_Item_Class_ID(): number
-}
-class RObjIterator extends RenderObjIterator {
-  private readonly Prototypes: readonly PrototypeClass[]
-  constructor(prototypes: readonly PrototypeClass[]) {
-    super()
-    this.Prototypes = prototypes
-  }
-  Is_Done(): boolean { return !(this.Index < this.Prototypes.length) }
-  Current_Item_Name(): string | null { return this.Prototypes[this.Index]?.Get_Name() ?? null }
-  Current_Item_Class_ID(): number { return this.Prototypes[this.Index]?.Get_Class_ID() ?? -1 }
-}
-class HAnimIterator extends AssetIterator {
-  private readonly Anims: readonly HAnimClass[]
-  constructor(manager: HAnimManagerClass) {
-    super()
-    this.Anims = manager.Anims()
-  }
-  Is_Done(): boolean { return this.Index >= this.Anims.length }
-  Current_Item_Name(): string { return this.Anims[this.Index]!.Get_Name() }
-}
-class HTreeIterator extends AssetIterator {
-  private readonly HTreeManager: HTreeManagerClass
-  constructor(manager: HTreeManagerClass) {
-    super()
-    this.HTreeManager = manager
-  }
-  Is_Done(): boolean { return !(this.Index < this.HTreeManager.Num_Trees()) }
-  Current_Item_Name(): string { return this.HTreeManager.Get_Tree_int(this.Index)!.Get_Name() }
-}
 
 /** x.y belongs to the file x.w3d, and so does x. */
 export const Filename_Of = (name: string): string => `${name.split('.')[0]}.w3d`
@@ -89,15 +50,13 @@ export class WW3DAssetManager {
   protected readonly PrototypeLoaders: PrototypeLoaderClass[] = []
   /** Factories for named render objects. */
   protected Prototypes: PrototypeClass[] = []
-  /** By name in lower case. Prototypes of the same name are linked with each other, the newest first. The C++ goes by a hash of the name. */
+  /** By name in lower case, the newest of that name. The C++ goes by a hash of the name. */
   protected readonly PrototypeHashTable = new Map<string, PrototypeClass>()
   protected readonly HTreeManager = new HTreeManagerClass()
   protected readonly HAnimManager = new HAnimManagerClass()
   protected FontCharsList: FontCharsClass[] = []
   /** Should .W3D be loaded if not in memory */
   protected WW3D_Load_On_Demand = false
-  /** Should we activate fog on objects while loading them */
-  protected Activate_Fog_On_Load = false
   protected readonly TextureHash = new Map<string, TextureClass>()
 
   constructor() {
@@ -207,11 +166,6 @@ export class WW3DAssetManager {
   }
   Render_Obj_Exists(name: string): boolean { return this.Find_Prototype(name) !== null }
 
-  Create_Render_Obj_Iterator(): RenderObjIterator { return new RObjIterator(this.Prototypes) }
-  Release_Render_Obj_Iterator(_it: RenderObjIterator): void {}
-  Create_HAnim_Iterator(): AssetIterator { return new HAnimIterator(this.HAnimManager) }
-  Create_HTree_Iterator(): AssetIterator { return new HTreeIterator(this.HTreeManager) }
-
   /** Animations are named <skeleton>.<animname>, and lie in <animname>.w3d. */
   Get_HAnim(name: string): HAnimClass | null {
     // Try to find the hanim
@@ -298,28 +252,8 @@ export class WW3DAssetManager {
   protected Find_Prototype_Loader(chunk_id: number): PrototypeLoaderClass | null { return this.PrototypeLoaders.find(loader => loader.Chunk_Type() === chunk_id) ?? null }
   /** Public so that we can add prototypes for procedurally generated objects to the asset manager. */
   Add_Prototype(newproto: PrototypeClass): void {
-    const hash = toLower(newproto.Get_Name())
-    newproto.friend_setNextHash(this.PrototypeHashTable.get(hash) ?? null)
-    this.PrototypeHashTable.set(hash, newproto)
+    this.PrototypeHashTable.set(toLower(newproto.Get_Name()), newproto)
     this.Prototypes.push(newproto)
-  }
-  Remove_Prototype(proto: PrototypeClass | null): void {
-    if (proto === null) return
-    // Of several prototypes with the same name the newest leaves the table, whichever is asked for.
-    const hash = toLower(proto.Get_Name())
-    const test = this.PrototypeHashTable.get(hash)
-    const next = test?.friend_getNextHash()
-    if (next) this.PrototypeHashTable.set(hash, next)
-    else this.PrototypeHashTable.delete(hash)
-    // Now remove this from our vector-array of prototypes
-    const index = this.Prototypes.indexOf(proto)
-    if (index >= 0) this.Prototypes.splice(index, 1)
-  }
-  Remove_Prototype_char(name: string): void {
-    const proto = this.Find_Prototype(name)
-    if (proto === null) return
-    this.Remove_Prototype(proto)
-    proto.DeleteSelf()
   }
   Find_Prototype(name: string): PrototypeClass | null {
     const hash = toLower(name)
@@ -330,6 +264,4 @@ export class WW3DAssetManager {
 
   Get_WW3D_Load_On_Demand(): boolean { return this.WW3D_Load_On_Demand }
   Set_WW3D_Load_On_Demand(on_off: boolean): void { this.WW3D_Load_On_Demand = on_off }
-  Get_Activate_Fog_On_Load(): boolean { return this.Activate_Fog_On_Load }
-  Set_Activate_Fog_On_Load(on_off: boolean): void { this.Activate_Fog_On_Load = on_off }
 }

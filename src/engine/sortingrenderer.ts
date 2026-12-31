@@ -47,19 +47,19 @@ const Same_Matrix = (a: Float32Array, b: Float32Array): boolean => {
   for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false
   return true
 }
-/** Lights are not compared: what is lit differs. */
 function Same_Render_State(a: RenderStateStruct, b: RenderStateStruct): boolean {
-  if (a.shader.ShaderBits !== b.shader.ShaderBits || a.material !== b.material || a.material?.Get_Lighting()) return false
+  if (a.shader.ShaderBits !== b.shader.ShaderBits || a.material !== b.material) return false
   for (let i = 0; i < a.Textures.length; i++) if (a.Textures[i] !== b.Textures[i]) return false
   return Same_Matrix(a.world.Row, b.world.Row) && Same_Matrix(a.view.Row, b.view.Row)
 }
 
 const nodes: SortingNodeStruct[] = []
-/** The nodes of a flush that differ in how they are drawn. */
+/** The nodes of a flush that differ in how they are drawn, but for those that are lit. */
 const kinds: number[] = []
 /** The first node that is drawn in the same way as this one. */
 function Drawn_As(node_id: number): number {
   const { sorting_state } = nodes[node_id]!
+  if (sorting_state.material?.Get_Lighting()) return node_id // lights are not compared
   for (let i = 0; i < kinds.length; i++) if (Same_Render_State(nodes[kinds[i]!]!.sorting_state, sorting_state)) return kinds[i]!
   kinds.push(node_id)
   return node_id
@@ -144,12 +144,6 @@ export class SortingRendererClass {
   }
   static Insert_Triangles_unsignedshort_unsignedshort_unsignedshort_unsignedshort(start_index: number, polygon_count: number, min_vertex_index: number, vertex_count: number): void {
     SortingRendererClass.Insert_Triangles(null, start_index, polygon_count, min_vertex_index, vertex_count)
-  }
-  static Insert_VolumeParticle(
-    bounding_sphere: SphereClass | null, start_index: number, polygon_count: number, min_vertex_index: number, vertex_count: number, layerCount: number,
-  ): void {
-    if (WW3D.Is_Sorting_Enabled()) SortingRendererClass.Insert_Triangles(bounding_sphere, start_index, polygon_count * layerCount, min_vertex_index, vertex_count * layerCount)
-    else SortingRendererClass.Insert_Triangles(bounding_sphere, start_index, polygon_count, min_vertex_index, vertex_count)
   }
 
   static Flush(): void {

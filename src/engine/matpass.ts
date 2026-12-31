@@ -16,9 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated to TypeScript and changed: matpass.cpp and matpass.h.
+// Translated to TypeScript and changed: matpass.cpp and matpass.h. Not here is the box outside of which triangles are left out: only projected shadows, which the game has none of, set one.
 
-import { DX8Wrapper, type OBBoxClass } from './all.ts'
+import { DX8Wrapper } from './all.ts'
 import { RefCountClass } from './refcount.ts'
 import { ShaderClass } from './shader.ts'
 import type { TextureClass } from './texture.ts'
@@ -26,13 +26,10 @@ import type { VertexMaterialClass } from './vertmaterial.ts'
 
 /** Textures, a shader and a material with which a mesh is drawn once more, on top of its own: shadows, the shroud and the like. */
 export class MaterialPassClass extends RefCountClass {
-  protected static EnablePerPolygonCulling = true
-
   protected readonly Texture: (TextureClass | null)[] = [null, null, null, null, null, null, null, null]
   protected readonly Shader = new ShaderClass(0)
   protected Material: VertexMaterialClass | null = null
   protected EnableOnTranslucentMeshes = true
-  protected CullVolume: OBBoxClass | null = null
 
   override destroy(): void {
     for (const texture of this.Texture) texture?.Release_Ref()
@@ -76,10 +73,6 @@ export class MaterialPassClass extends RefCountClass {
   Peek_Shader(): ShaderClass { return this.Shader }
   Peek_Material(): VertexMaterialClass | null { return this.Material }
 
-  Set_Cull_Volume(volume: OBBoxClass | null): void { this.CullVolume = volume }
-  Get_Cull_Volume(): OBBoxClass | null { return this.CullVolume }
   Enable_On_Translucent_Meshes(onoff: boolean): void { this.EnableOnTranslucentMeshes = onoff }
   Is_Enabled_On_Translucent_Meshes(): boolean { return this.EnableOnTranslucentMeshes }
-  static Enable_Per_Polygon_Culling(onoff: boolean): void { MaterialPassClass.EnablePerPolygonCulling = onoff }
-  static Is_Per_Polygon_Culling_Enabled(): boolean { return MaterialPassClass.EnablePerPolygonCulling }
 }
