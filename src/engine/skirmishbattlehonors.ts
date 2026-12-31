@@ -131,7 +131,7 @@ function honorTooltip(battleHonor: number, name: string, extraValue: number): st
   else if (name === 'Streak') suffix = step(extraValue, [1000, 500, 100, 25, 10, 3])
   else if (name === 'Domination') suffix = step(extraValue, [10000, 1000, 500, 100])
 
-  if (suffix === 'Disabled') return `TOOLTIP:BattleHonor${name === 'Blitz10' ? 'Blitz' : name}${online}Disabled`
+  if (suffix === 'Disabled') return `TOOLTIP:BattleHonor${name === 'Blitz10' && !RTS.GENERALS ? 'Blitz' : name}${online}Disabled`
   return `TOOLTIP:BattleHonor${name}${suffix}${online}`
 }
 

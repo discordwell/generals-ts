@@ -1649,7 +1649,10 @@ export class CommandTranslator extends GameMessageTranslator {
           }
         }
 
-        TheInGameUI.selectAllUnitsByType(requiredKindofs, disqualifyingKindofs)
+        if (RTS.GENERALS) {
+          TheInGameUI.deselectAllDrawables()
+          TheInGameUI.selectAllUnitsByTypeAcrossMap(requiredKindofs, disqualifyingKindofs)
+        } else TheInGameUI.selectAllUnitsByType(requiredKindofs, disqualifyingKindofs)
 
         disp = GameMessageDisposition.DESTROY_MESSAGE
         break

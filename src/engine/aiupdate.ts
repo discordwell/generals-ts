@@ -2326,6 +2326,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     let goalObj = this.getStateMachine()!.getGoalObject()
     if (goalObj && goalObj.getID() === fromID) this.getStateMachine()!.setGoalObject(newTarget)
 
+    if (RTS.GENERALS) return
+
     // Transfer the turrets too this frame.
     for (let i = 0; i < WhichTurretType.MAX_TURRETS; i++) {
       goalObj = this.getTurretTargetObject(i as WhichTurretType, false)
