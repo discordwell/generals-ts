@@ -20,7 +20,7 @@ const dist = fileURLToPath(new URL('../../dist', import.meta.url))
 async function writeCompressed(): Promise<void> {
   const { writeDist } = await import('../page.ts')
   await writeDist(dist, true)
-  await Promise.all(readdirSync(dist).filter(name => /\.(js|md)$/.test(name)).map(async name => {
+  await Promise.all(readdirSync(dist).filter(name => /\.(js|md|wasm)$/.test(name)).map(async name => {
     const content = readFileSync(join(dist, name))
     writeFileSync(join(dist, `${name}.br`), await promisify(brotliCompress)(content, { params: { [constants.BROTLI_PARAM_SIZE_HINT]: content.length } }))
     writeFileSync(join(dist, `${name}.gz`), await promisify(gzip)(content, { level: 9 }))

@@ -1,11 +1,14 @@
 //! Work for several threads, natively and in WebAssembly. The result is the same with one thread or eight as long as a part looks only at what no other part changes: so many parts there are, and which one
 //! writes where, never depends on the number of threads.
 //!
-//! `each` is for rows that are changed in place, `gather` for what comes of them (who is hit, who died), which is then gone through in the order of the rows.
+//! `each` is for rows that are changed in place, `gather` for what comes of them (who is hit, who died), which is then gone through in the order of the rows. `Beside` is for what goes on beside
+//! something else, as the logic beside the picture.
 
+mod beside;
 mod columns;
 mod gather;
 
+pub use beside::Beside;
 pub use columns::Columns;
 pub use gather::Gathered;
 

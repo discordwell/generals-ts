@@ -12,7 +12,7 @@ const print = (line: string, isError: boolean): void => say({ line, isError })
 self.addEventListener('message', async ({ data: { program, words, threads } }: MessageEvent<Order>) => {
   try {
     const module = await WebAssembly.compileStreaming(fetch(program))
-    const helpers = isThreaded(module) && mayShare() ? Array.from({ length: threads - 1 }, () => helperFrom('thread.js', print)) : []
+    const helpers = isThreaded(module) && mayShare() ? Array.from({ length: threads - 1 }, () => helperFrom('thread.js')) : []
     const loaded = await load(module, { words, environment: [`THREADS=${threads}`], print }, helpers)
     say({ code: main(loaded) })
   } catch (error) {

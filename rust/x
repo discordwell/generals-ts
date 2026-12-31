@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Everything one does with the engine in Rust. docs/rust.md says more.
 #
-#   rust/x check [CRATE...]            what is wrong: compiler, lints, form. Seconds after a change
-#   rust/x fix                         puts the form right
+#   rust/x check [CRATE...]            what is wrong, by compiler and lints. Seconds after a change. It puts the form of the text right
 #   rust/x test [CRATE...] [-- WORDS]  tests, natively. WASM=1: as WebAssembly in Node, on one thread
 #   rust/x run CRATE [WORDS...]        its program, natively, in the folder where one stands. FAST=1: as players get it (slower to build)
 #   rust/x wasm CRATE                  its program for the page, once for one thread and once for several: build/rust/CRATE.wasm and CRATE-threads.wasm
@@ -45,17 +44,23 @@ export CARGO_TARGET_DIR=$slot/target ENGINE_ROOT=$slot/rust ENGINE_TARGET=$slot/
 } 8>> "$home/tool.lock"
 export ENGINE_RUSTC RUSTC_WRAPPER=$tool
 
-# The fixed kind only: the relaxed one gives other bits on other machines.
+# SIMD of the fixed kind only: the relaxed one gives other bits on other machines.
 fixed='-C target-feature=+simd128'
 
 crates() { local each; for each; do printf -- '-p\n%s\n' "$each"; done; }
 some() { [ $# = 0 ] && echo --workspace || crates "$@"; }
 
+# rustfmt says how it looks: nobody has to think of it.
+fix() {
+  cargo fmt --all
+  rsync -rlpc --exclude /target --exclude /Cargo.lock ./ "$root/rust/"
+}
+
 check() {
   local each missing
   missing=$(for each in */Cargo.toml; do grep -q '^\[lints\]' "$each" || echo "$each"; done)
   [ -z "$missing" ] || { echo "has to say [lints] workspace = true: $missing" >&2; return 1; }
-  cargo fmt --all --check || { echo "rust/x fix puts the form right." >&2; return 1; }
+  fix
   # shellcheck disable=SC2046
   cargo clippy --quiet --all-targets $(some "$@") -- -D warnings
 }
@@ -69,17 +74,21 @@ tests() (
   cargo test --quiet --all-targets $(some ${names[@]+"${names[@]}"}) ${words[@]+"${words[@]}"} | { grep -vE '^$|^running 0 tests|^test result: ok. 0 passed' || true; }
 )
 
-# wasm CRATE KIND...   its program or, where it has none, its library for the page. KIND: wasip1 for one thread, wasip1-threads for several
+# wasm CRATE KIND...   its program, or its library for the page if it has one (cdylib). KIND: wasip1 for one thread, wasip1-threads for several
 wasm() {
-  local crate=$1 kind file; shift
+  local crate=$1 part=--bins start='' kind; shift
   mkdir -p "$root/build/rust"
+  if grep -q cdylib "$crate/Cargo.toml"; then
+    part=--lib
+    # What begins the C library in a library, its export _initialize: rustc has it and does not take it by itself. Without the other export the linker would let each function for the page begin and end the C library.
+    start="-C link-arg=--export=_initialize -C link-arg=--export=__wasm_call_ctors -C link-arg=$(rustc --print sysroot)/lib/rustlib/wasm32-KIND/lib/self-contained/crt1-reactor.o"
+  fi
+  export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="$fixed ${start/KIND/wasip1}" CARGO_TARGET_WASM32_WASIP1_THREADS_RUSTFLAGS="$fixed ${start/KIND/wasip1-threads}"
   # shellcheck disable=SC2046
-  RUSTFLAGS=$fixed cargo build --quiet --profile "$profile" -p "$crate" $(printf -- '--target wasm32-%s ' "$@")
-  for kind; do
-    for file in "$slot/target/wasm32-$kind/$profile/$crate.wasm" "$slot/target/wasm32-$kind/$profile/$(tr - _ <<< "$crate").wasm"; do
-      [ ! -e "$file" ] || { cp "$file" "$root/build/rust/$crate${kind#wasip1}.wasm"; break; }
-    done
-  done
+  cargo build --quiet --profile "$profile" -p "$crate" $part $(printf -- '--target wasm32-%s ' "$@")
+  # From which source, as git names the folder: tools/rust/built.ts looks at it.
+  (export GIT_INDEX_FILE=$slot/index; rm -f "$slot/index"; cd "$root"; git add rust && git write-tree --prefix=rust/) > "$root/build/rust/$crate.source"
+  for kind; do cp "$slot/target/wasm32-$kind/$profile/$crate.wasm" "$root/build/rust/$crate${kind#wasip1}.wasm"; done
 }
 
 # Is the result of a program the same in all ways?
@@ -95,7 +104,6 @@ same() {
 command=${1:-}; [ $# = 0 ] || shift
 case $command in
   check) check "$@" ;;
-  fix) cargo fmt --all; rsync -rlpc --exclude /target --exclude /Cargo.lock ./ "$root/rust/" ;;
   test) tests "$@" ;;
   run)
     cargo build --quiet --profile "$profile" -p "$1"

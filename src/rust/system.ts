@@ -7,8 +7,8 @@ export interface System {
   environment?: string[] | undefined
   /** What it prints, line by line. */
   print(line: string, isError: boolean): void
-  /** Starts a thread with this number in a worker that is ready, or says that there is none. */
-  spawn?(thread: number, start: number): boolean
+  /** Starts a thread in a helper that waits, and gives its number, or null when there is none. */
+  spawn?(start: number): number | null
 }
 
 /** The program has ended itself, or panicked. */
@@ -25,8 +25,6 @@ const BADF = 8
 const NOSYS = 52
 /** EAGAIN: std::thread::Builder::spawn gives an error then. */
 const NO_THREAD = -6
-/** WASI has 29 bits for the number of a thread. */
-const THREADS = 1 << 29
 
 type Imports = Record<string, Record<string, WebAssembly.ImportValue>>
 type Call = (...words: number[]) => number
@@ -93,16 +91,8 @@ export function systemFor(module: WebAssembly.Module, memory: () => WebAssembly.
   }
   const imports: Imports = {
     wasi_snapshot_preview1: {},
-    wasi: {
-      'thread-spawn': (start: number) => {
-        const next = nextThread
-        if (!spawn?.(next, start)) return NO_THREAD
-        nextThread = (nextThread % (THREADS - 1)) + 1
-        return next
-      },
-    },
+    wasi: { 'thread-spawn': (start: number) => spawn?.(start) ?? NO_THREAD },
   }
   for (const { module: from, name } of WebAssembly.Module.imports(module)) if (from === 'wasi_snapshot_preview1') imports[from]![name] = table[name] ?? (() => NOSYS)
   return imports
 }
-let nextThread = 1

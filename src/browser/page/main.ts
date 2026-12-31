@@ -7,6 +7,7 @@ import { type Link, linkTo } from '../link.ts'
 import { attachMiles } from '../miles-page.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
+import { engineWorker } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { filesOfEntry, filesOfHandle, filesOfInput, findGames, type GameFile, type Games, missingLine, playable, replaceGames } from './folders.ts'
 import { bindOwnFiles } from './owndialog.ts'
@@ -19,8 +20,6 @@ import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
-/** The name of the worker's script. */
-declare const WORKER: string
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const canvas = document.querySelector('canvas')!
@@ -163,7 +162,7 @@ function sizeOfPicture(): { width: number; height: number } {
 
 /** The program of the game has megabytes. So it is read while the player still looks at this page. */
 function prepare(): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
-  const worker = new Worker(new URL(WORKER, document.baseURI), { type: 'module' })
+  const worker = engineWorker()
   const link = linkTo(worker)
   link.on('unable', () => {
     canDraw = false

@@ -20,6 +20,7 @@ import { KeptFiles } from '../stored.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
+import { canDraw } from './candraw.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
@@ -440,12 +441,6 @@ function failed(error: unknown): void {
   void settled().then(() => link.send('failed', { message, stack, file: error instanceof Unreadable ? error.file : null } satisfies Failure))
 }
 
-/** Asked of a canvas of its own, since one keeps the kind of its first context. Safari has none in a worker before macOS 14 and iOS 17. */
-const canDraw = ((): boolean => {
-  const gl = new OffscreenCanvas(1, 1).getContext('webgl2')
-  gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  return gl !== null
-})()
 if (!canDraw) link.send('unable')
 
 startInput(link, () => run(running => running.hearPlayer()))

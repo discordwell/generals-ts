@@ -9,7 +9,10 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 import { household, visitor, Visitors } from './limits.ts'
 import { Rooms } from './rooms.ts'
 
-const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', map: 'application/octet-stream', tga: 'application/octet-stream', ini: 'text/plain; charset=utf-8' }
+const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', map: 'application/octet-stream', tga: 'application/octet-stream', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm' }
+
+/** With them a page may share memory between its workers, which the engine in Rust needs for its threads: nobody else has a part in it. */
+export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' }
 
 /** Connections of any kind. */
 const CONNECTIONS = 6000
@@ -43,9 +46,8 @@ export class Page {
     for (const content of [this.start, ...this.contents.values()]) if (!content.br && content.type !== TYPES.woff2) void this.compress(content)
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
-      'content-security-policy': `default-src 'none'; script-src 'self' ${scripts.join(' ')}; worker-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
-      'cross-origin-opener-policy': 'same-origin',
-      'cross-origin-resource-policy': 'same-origin',
+      'content-security-policy': `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
+      ...ALONE,
       // The address of a room is for those who got it.
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',

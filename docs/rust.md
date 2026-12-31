@@ -8,8 +8,7 @@
 
 | | |
 |---|---|
-| `rust/x check` | Compiler, lints and form. In seconds after a change |
-| `rust/x fix` | Puts the form right |
+| `rust/x check` | Compiler and lints, in seconds after a change. It puts the form of the text right (rustfmt) |
 | `rust/x test [CRATE...]` | Tests, natively. With `WASM=1` as WebAssembly |
 | `rust/x run CRATE [WORDS...]` | The program of a crate, natively. With `FAST=1` as players get it |
 | `rust/x node CRATE [WORDS...]` | The same program as WebAssembly in Node |

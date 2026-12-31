@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use threads::{Gathered, Threads};
+use threads::{Beside, Gathered, Threads};
 
 #[test]
 fn every_part_is_done_once() {
@@ -60,4 +60,22 @@ fn a_part_that_fails_is_told_and_the_threads_go_on() {
         sum.fetch_add(1, Relaxed);
     });
     assert_eq!(sum.load(Relaxed), 100);
+}
+
+#[test]
+fn what_lives_beside_carries_out_its_orders_in_turn() {
+    for is_alone in [false, true] {
+        let (say, heard) = std::sync::mpsc::channel();
+        let mut list = Beside::new("list", is_alone, Vec::new);
+        for number in 0..100 {
+            let say = say.clone();
+            list.tell(move |list| {
+                list.push(number);
+                if number == 99 {
+                    say.send(list.clone()).unwrap();
+                }
+            });
+        }
+        assert_eq!(heard.recv().unwrap(), (0..100).collect::<Vec<_>>());
+    }
 }
