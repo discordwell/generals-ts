@@ -32,6 +32,7 @@ use math::basetype::Coord3D;
 use math::real::toInt;
 use object::*;
 use players::*;
+use std::sync::Arc;
 use teams::*;
 use text::AsciiString;
 use world::{Idx, Now, W};
@@ -77,6 +78,24 @@ pub(crate) fn findTemplate(w: &W, name: &[u8]) -> Option<ThingTemplateRef> {
 /// prepForPlayerCounting: those of them that there are
 fn templatesOf(w: &W, p: &Parameter) -> Vec<ThingTemplateRef> {
     typesNamed(w, p.getString()).iter().filter_map(|name| findTemplate(w, name)).collect()
+}
+/// The same for the one parameter of a condition that names kinds of things: it is asked again and again, and looked up once, until a script changes a list.
+fn templatesFor(w: &mut Now, c: &Condition, p: &Parameter) -> Arc<[ThingTemplateRef]> {
+    let at = c.number as usize;
+    let it = w.the_mut::<ScriptEngine>();
+    if it.m_templatesOf.0 != it.m_listsChanged {
+        it.m_templatesOf = (it.m_listsChanged, Vec::new())
+    }
+    if let Some(Some(known)) = it.m_templatesOf.1.get(at) {
+        return known.clone();
+    }
+    let all: Arc<[ThingTemplateRef]> = templatesOf(w, p).into();
+    let known = &mut w.the_mut::<ScriptEngine>().m_templatesOf.1;
+    if known.len() <= at {
+        known.resize(at + 1, None)
+    }
+    known[at] = Some(all.clone());
+    all
 }
 /// Who is in a team, the newest first
 pub(crate) fn members<'w>(w: &'w W, team: Idx<Team>) -> impl Iterator<Item = Obj> + 'w {
@@ -181,7 +200,10 @@ pub(crate) fn evaluatePlayerHasNOrFewerFactionBuildings(w: &mut Now, _: &Conditi
     playerOf(w, &p[0]).is_some_and(|player| p[1].getInt() >= Player::countObjects(w, player, factionBuilding, KindOfMaskType::NONE))
 }
 /// How many a player has of these kinds, without what is still being built
-fn countOf(w: &W, player: Idx<Player>, templates: &[ThingTemplateRef], ignoreDead: bool) -> i32 {
+fn countOf(w: &mut Now, player: Idx<Player>, templates: &[ThingTemplateRef], ignoreDead: bool) -> i32 {
+    if !ignoreDead {
+        Player::countKinds(w, player)
+    }
     Player::countObjectsByThingTemplate(w, player, templates, ignoreDead, true).into_iter().fold(0, i32::wrapping_add)
 }
 pub(crate) fn evaluatePlayerUnitCondition(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
@@ -189,7 +211,8 @@ pub(crate) fn evaluatePlayerUnitCondition(w: &mut Now, c: &Condition, p: &[Param
         return holds;
     }
     let Some(player) = playerOf(w, &p[0]) else { return false };
-    let holds = compare(countOf(w, player, &templatesOf(w, &p[3]), false), &p[1], p[2].getInt());
+    let templates = templatesFor(w, c, &p[3]);
+    let holds = compare(countOf(w, player, &templates, false), &p[1], p[2].getInt());
     keepForCount(w, c, holds)
 }
 pub(crate) fn evaluateBuiltByPlayer(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
@@ -198,10 +221,14 @@ pub(crate) fn evaluateBuiltByPlayer(w: &mut Now, c: &Condition, p: &[Parameter])
     }
     let Some(player) = playerOf(w, &p[1]) else { return false };
     // A fault of the original: the name of a list is no thing, so that is never true.
-    if findTemplate(w, p[0].getString()).is_none() {
+    if engine(w).getObjectTypes(p[0].getString()).is_some() && findTemplate(w, p[0].getString()).is_none() {
         return false;
     }
-    let holds = countOf(w, player, &templatesOf(w, &p[0]), false) != 0;
+    let templates = templatesFor(w, c, &p[0]);
+    if templates.is_empty() {
+        return false;
+    }
+    let holds = countOf(w, player, &templates, false) != 0;
     keepForCount(w, c, holds)
 }
 pub(crate) fn evaluatePlayerLostObjectType(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {

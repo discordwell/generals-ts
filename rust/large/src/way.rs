@@ -10,7 +10,7 @@ use enums::*;
 use math::basetype::{Coord3D, REAL_TO_INT_FLOOR};
 use moving::PathMembers;
 use object::*;
-use paths::{CELL_IMPASSABLE, Cell, Cells, Pathfinder, Seeker, Who, coordOfCell};
+use paths::{CELL_IMPASSABLE, Cell, Cells, Pathfinder, Seeker, Who, chain, coordOfCell};
 use weapons::WeaponMembers;
 
 /// So far a unit that stands where nothing is open looks for a way out.
@@ -426,20 +426,6 @@ enum Behind {
     Stays,
     /// To this cell, as to any other place
     At(u32),
-}
-
-/// Each corner leads to the next one.
-pub fn chain(path: &mut Path) {
-    for i in 1..path.m_nodes.len() {
-        let next = path.m_nodes[i].m_pos;
-        path.m_nodes[i - 1].m_nextOpti = Some(i as u32);
-        path.m_nodes[i - 1].setNextOptimized(&next)
-    }
-    if let Some(last) = path.m_nodes.last_mut() {
-        last.m_nextOpti = None
-    }
-    path.m_isOptimized = true;
-    path.m_cpopValid = false
 }
 
 /// Is this a way for `findPath`? The original's search has those into a building that is no obstacle to the unit, and on walls.

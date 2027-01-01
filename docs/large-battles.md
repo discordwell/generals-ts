@@ -2,7 +2,7 @@
 
 What "Rules: Optimized" means in a skirmish and in a room, beside the known faults that are repaired ([repairs.md](repairs.md)): thousands of units. "Original" is the game of 2003 bit for bit, with its limits and its faults. None of this is translated. `Large.on` (`src/engine/large.ts`) says whether the running game has them; with the original's rules none of this code runs.
 
-The engine in Rust has all of this in the crate `large`, in files of the same names, and with it every game that is not Original. Ways, places of groups and places to shoot from are the same there, node by node. The crowd goes by the same numbers and rules, but all look at the same moment and are then moved together
+The engine in Rust has all of this in the crate `large`, in files of the same names, and with it every game that is not Original. Ways, places of groups and places to shoot from are the same there, node by node, but where two ways cost the same. The crowd goes by the same numbers and rules, but all look at the same moment and are then moved together
 ([fast-order.md](fast-order.md)), so it is the same as a whole and not unit by unit. What differs on purpose: who waits for a way gets it side by side with many others, and where two of them choose the same place to shoot from the one who has waited longer gets it, and the other one chooses again. What an order counts of who goes through which gate is
 worked out anew in each frame in which somebody asks.
 
@@ -31,6 +31,8 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **The way** (`largetrace.ts` searches, `largepath.ts` makes the corners, `largeway.ts` is what units ask). For the goals in a square of 8 by 8 cells one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit
   takes the gate that is cheapest from its cell, follows the fields from gate to gate, and the line is pulled taut: straight wherever the ground allows it at no higher cost. The result is a `Path` like the original's,
   whole, with corners only, and what draws or saves a path stays as it is. It costs less than a tenth of a millisecond, and with a new goal half of one.
+  In Rust a search looks toward the tile from which somebody asks (A*, with what the way would cost over open ground), so it meets a strip of the map and not all of it. Of ways that cost the same it takes the one to the gate with the lower number: what comes of it is the same from wherever somebody has
+  asked before, and may be another way than in TypeScript, as long. A search is kept until something changes that it has reached. Whoever goes into a building from more than 50 cells away has the way up to its wall read off the ground too, and only from there on the original's search goes over the cells.
 - **It looks at the ground and not at units.** How units pass each other is the crowd's matter. Only near its start and near its end the way of somebody who goes alone or is stuck goes around those who stand there.
 - **Following it** (`largefollow.ts`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
   on the way, or the unit was pushed behind a wall, the path is made anew from where it is.

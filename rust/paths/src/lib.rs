@@ -54,6 +54,20 @@ use math::trig::{Cos, Sin};
 use object::*;
 use weapons::WeaponMembers;
 
+/// Each corner leads to the next one.
+pub fn chain(path: &mut Path) {
+    for i in 1..path.m_nodes.len() {
+        let next = path.m_nodes[i].m_pos;
+        path.m_nodes[i - 1].m_nextOpti = Some(i as u32);
+        path.m_nodes[i - 1].setNextOptimized(&next)
+    }
+    if let Some(last) = path.m_nodes.last_mut() {
+        last.m_nextOpti = None
+    }
+    path.m_isOptimized = true;
+    path.m_cpopValid = false
+}
+
 /// Whose way it is: his whose turn it is.
 fn me(w: &W) -> Who {
     Who::of(w, w.me().idx())
@@ -119,6 +133,35 @@ pub fn takeCellsExamined() -> u32 {
 }
 
 /// Puts the functions that other areas call into their slots. After `moving::fill`, which has stand-ins there.
+/// Into a building that he need not go around (he enters it, captures it, unloads there), or out of it, only the original's search finds a way, and that looks at cell after cell in all directions, up to 30,000 of them. So in a large battle whoever is
+/// far away has his way up to the wall read off the ground, and searches only from there on. None: he is near.
+fn goUpAndIn(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID) -> Option<Path> {
+    const FAR: Real = 50.0 * PATHFIND_CELL_SIZE_F;
+    let isFar = |from: &Coord3D| {
+        let (dx, dy) = (to.x - from.x, to.y - from.y);
+        dx * dx + dy * dy > FAR * FAR
+    };
+    if !w.isOptimized() || !isFar(from) {
+        return None;
+    }
+    let mut way = object::Large_findPath(w, set, from, to, 0.0).flatten()?;
+    let end = way.m_nodes.last()?.m_pos;
+    // No way leads near it. He goes as far as he comes.
+    if isFar(&end) {
+        return Some(way);
+    }
+    let rest = find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(&end, to));
+    if let Some(rest) = rest {
+        let mut next = rest.m_nodes.first().and_then(|node| node.m_nextOpti);
+        while let Some(node) = next.and_then(|at| rest.m_nodes.get(at as usize)) {
+            way.m_nodes.push(node.clone());
+            next = node.m_nextOpti
+        }
+        chain(&mut way)
+    }
+    Some(way)
+}
+
 pub fn fill() {
     use slots::*;
     Pathfinder_validMovementTerrain
@@ -185,6 +228,9 @@ pub fn fill() {
         {
             return way;
         }
+        if let Some(way) = goUpAndIn(w, set, from, to, ignore) {
+            return Some(way);
+        }
         let path = find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to));
         // It gives up after 30,000 cells, and into a building it looks around in all directions: nobody would capture what lies behind a river. So in a large battle he goes up to it first.
         if path.is_none() && w.isOptimized() { object::Large_findPath(w, set, from, to, 0.0).flatten() } else { path }
@@ -201,6 +247,10 @@ pub fn fill() {
                 *to = end.m_pos
             }
             return way;
+        }
+        if let Some(way) = goUpAndIn(w, set, from, to, ignore) {
+            *to = way.m_nodes.last()?.m_pos;
+            return Some(way);
         }
         find::search(w, &me(w).with(&w[set]), ignore, |search| search.findClosestPath(from, to, blocked, pathCostMultiplier))
     });

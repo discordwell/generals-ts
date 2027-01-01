@@ -13,6 +13,7 @@ mod follow;
 mod gates;
 mod ground;
 mod group;
+mod paged;
 mod taut;
 #[cfg(test)]
 mod tests;
@@ -73,6 +74,10 @@ impl State for Large {
 }
 
 impl Large {
+    /// For whoever measures: where the memory is
+    pub fn room(&self) -> Vec<(&'static str, usize)> {
+        self.map.room()
+    }
     /// The kinds of these units that have no ground yet
     fn missing(&self, w: &Now, units: impl Iterator<Item = Obj>) -> Vec<Kind> {
         // The one thing that kindOf asks of it: whether one plays on a part of the map only
@@ -80,7 +85,7 @@ impl Large {
         let mut all: Vec<Kind> = Vec::new();
         for unit in units {
             let kind = Kind::of(&group::whoOf(w, unit), hasOutside);
-            if kind.surfaces != 0 && self.map.find(kind).is_none() && !all.contains(&kind) {
+            if isOnGround(kind) && self.map.find(kind).is_none() && !all.contains(&kind) {
                 all.push(kind)
             }
         }
@@ -112,6 +117,10 @@ impl Large {
         self.waits = self.flows.iter().map(|_| AllWaits::new(self.map.count())).collect()
     }
 }
+/// Who flies has no ground that could be made for him.
+fn isOnGround(kind: Kind) -> bool {
+    kind.surfaces & !(LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 as u32) != 0
+}
 /// While nobody else is at work: the ground as it is now, for these units
 fn renewNow(w: &mut Now, units: &[Obj]) {
     w.with(|large: &mut Large, w| {
@@ -136,8 +145,8 @@ fn renewBetween(w: &mut World) {
         })
     })
 }
-/// Some two milliseconds on one thread, and six seconds until a large map is ready
-const TILES_PER_FRAME: usize = 32;
+/// On each thread, some half a millisecond. When which tile is worked out makes no difference to anybody.
+const TILES_PER_FRAME: usize = 8;
 /// Before all think
 fn beginFrame(w: &mut World) {
     if w.isExact() {
@@ -155,7 +164,7 @@ fn beginFrame(w: &mut World) {
     w.with(|large: &mut Large, w| {
         large.forgetWaits();
         large.map.forget();
-        large.map.prepare(&threads, TILES_PER_FRAME);
+        large.map.prepare(&threads, TILES_PER_FRAME * threads.count());
         large.crowd.fill(w, &threads)
     })
 }
@@ -236,7 +245,7 @@ fn wantGround(w: &mut W, set: Mine<LocomotorSet>) {
     let kind = way::kindOf(w, &Who::of(w, me).with(&w[set]));
     w.then(rank::COUNT, me, move |w| {
         let large = w.the_mut::<Large>();
-        if large.map.find(kind).is_none() && !large.wanted.contains(&kind) {
+        if isOnGround(kind) && large.map.find(kind).is_none() && !large.wanted.contains(&kind) {
             large.wanted.push(kind)
         }
     })

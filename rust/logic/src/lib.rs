@@ -37,7 +37,7 @@ use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::{Gathered, Threads};
 use weapons::{ObjectWeapons, WeaponStoreState, isPossible};
-use world::{Class, Done, Order, Sees, World};
+use world::{Class, Done, Order, PHASE_PHYSICS, Sees, World};
 
 fn fill() {
     static ONCE: Once = Once::new();
@@ -234,7 +234,12 @@ fn step(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
     orders(w);
     Large_beginFrame(w);
     w.mark("who is seen");
-    w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
+    w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |w, phase| {
+        if phase == PHASE_PHYSICS {
+            // Each factory asks how many like it there are.
+            players::countAll(w)
+        }
+    });
     let behind: [(Part, fn(&mut World)); 7] = [
         (Part::paths, Pathfinder_processPathfindQueue),
         (Part::players, PlayerList_update),

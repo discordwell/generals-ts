@@ -2,7 +2,7 @@
 
 use crate::flow::Waits;
 use crate::gates::{ENDLESS, GOAL_SHIFT, GateWays, Goal};
-use crate::ground::{Ground, SHIFT, SITE, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, Shape, Sheet};
+use crate::ground::{Ground, SHIFT, SITE, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, Shape, Sheet, TILE};
 use crate::tile::{FAR, HERE};
 use enums::ObjectID;
 use paths::{Cell, Cells, UNIT_PRESENT_FIXED};
@@ -226,7 +226,7 @@ impl<'a> Search<'a> {
         let cost = &self.ground.ways(self.shape, tile).cost;
         let (mut best, mut bestCost) = (None, ENDLESS);
         for (slot, gate) in self.ground.gatesOf(tile).iter().enumerate() {
-            let (here, there) = (cost[slot << 8 | place as usize], ways.cost[*gate as usize]);
+            let (here, there) = (cost[slot << 8 | place as usize], ways.cost(*gate));
             if here != FAR && there != ENDLESS && here as i32 + there < bestCost {
                 bestCost = here as i32 + there;
                 best = Some((slot as u8, bestCost))
@@ -540,10 +540,47 @@ impl<'a> Search<'a> {
     }
     /// The same on the whole sheet, for a cell that is closed or lies in another part. Many units ask for the same one.
     pub fn nearestOfAll(&self, cell: u32, part: Option<u32>) -> Option<u32> {
-        self.ground.memory.nearest(cell, part, || {
-            let sheet = self.shape.sheetOf(cell);
-            self.nearestOpen(cell, part, sheet.width.max(sheet.height))
-        })
+        self.ground.memory.nearest(cell, part, || self.nearestByTiles(cell, part))
+    }
+    /// What `nearestOpen` finds when it goes over the whole sheet, tile by tile: most of a part that is far away, or of none, lies in tiles of which one knows at once that they have nothing of it.
+    pub fn nearestByTiles(&self, cell: u32, part: Option<u32>) -> Option<u32> {
+        let (ground, shape, sheet) = (self.ground, self.shape, self.shape.sheetOf(cell));
+        let (x, y) = sheet.xy(cell);
+        // Of equally near ones that which `nearestWhere` meets first: in the inner ring, and there the one with the lower x
+        let mut best: Option<((i32, i32, i32, i32), u32)> = None;
+        let (tileX, tileY) = (x >> SHIFT, y >> SHIFT);
+        let away = |from: i32, at: i32| (from - at).max(at - from - TILE + 1).max(0);
+        for ring in 0..=(sheet.width.max(sheet.height) >> SHIFT) + 1 {
+            let least = ((ring - 1) * TILE + 1).max(0);
+            if best.is_some_and(|best| least * least > best.0.0) {
+                break;
+            }
+            for i in tileX - ring..=tileX + ring {
+                let step = if ring == 0 || (i - tileX).abs() == ring { 1 } else { 2 * ring };
+                for j in (tileY - ring..=tileY + ring).step_by(step as usize) {
+                    let (fromX, fromY) = (i << SHIFT, j << SHIFT);
+                    if i < 0 || j < 0 || fromX >= sheet.width || fromY >= sheet.height {
+                        continue;
+                    }
+                    let (dx, dy) = (away(fromX, x), away(fromY, y));
+                    let tile = shape.tileOf(sheet.cell(fromX, fromY)).0;
+                    let isIn = part.is_none_or(|part| ground.gatesOf(tile).iter().any(|gate| ground.partOfGate(*gate) == part));
+                    if !isIn || best.is_some_and(|best| dx * dx + dy * dy > best.0.0) {
+                        continue;
+                    }
+                    for atX in fromX..(fromX + TILE).min(sheet.width) {
+                        for atY in fromY..(fromY + TILE).min(sheet.height) {
+                            let (dx, dy, at) = (atX - x, atY - y, sheet.cell(atX, atY));
+                            let order = (dx * dx + dy * dy, dx.abs().max(dy.abs()), atX, atY);
+                            if best.is_none_or(|best| order < best.0) && self.isOpenForNew(at) && (part.is_none() || self.partOf(at) == part) {
+                                best = Some((order, at))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|best| best.1)
     }
 
     /// How far two cells are from each other, in cells

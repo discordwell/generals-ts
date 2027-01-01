@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 enums = { path = "../enums" }
 files = { path = "../files" }
+large = { path = "../large" }
 logic = { path = "../logic" }
 object = { path = "../object" }
 page = { path = "../page" }

@@ -32,6 +32,7 @@ impl TeamPrototype {
         w[old].m_playerTeamPrototypes.retain(|it| *it != this);
         w[newController].m_playerTeamPrototypes.push(this);
         let player = w[newController].m_playerIndex;
+        [w[old].m_playerIndex, player].into_iter().for_each(|player| forgetCounts(w, Some(player)));
         w[this].m_owningPlayer = player;
         for team in w[this].m_teamInstances.clone() {
             w[team].m_player = player;

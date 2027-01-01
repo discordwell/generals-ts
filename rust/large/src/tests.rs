@@ -2,6 +2,7 @@
 
 use crate::gates::Goal;
 use crate::ground::{Ground, Kind, LargeMap, Shape};
+use crate::trace::{Search, withDesk};
 use enums::{LocomotorSurfaceType, ObjectID, PathfindLayerEnum};
 use math::basetype::{Coord2D, ICoord2D, IRegion2D, Region2D};
 use math::randomvalue::RandomValue;
@@ -116,13 +117,19 @@ fn a_ground_that_is_made_anew_in_parts_is_the_whole_one() {
                 let most = map.shape.tileCount() as u32;
                 tails[0] += (now.gateCount > 6 * most as usize) as u32;
                 tails[1] += (0..most).any(|tile| now.gatesOf(tile).len() > 12) as u32;
+                withDesk(|desk| {
+                    let search = Search { shape: &map.shape, ground: now, frame: 1, desk };
+                    for i in 0..6 {
+                        let (from, other) = (chance.upTo(WIDTH * HEIGHT - 1) as u32, chance.upTo(WIDTH * HEIGHT - 1) as u32);
+                        let part = if i % 2 == 0 { search.partOf(other) } else { None };
+                        let whole = search.nearestOpen(from, part, WIDTH.max(HEIGHT));
+                        assert_eq!(search.nearestByTiles(from, part), whole, "round {round}: near {from}, part {part:?}")
+                    }
+                });
                 for (goal, from) in goalsOf(now, map.shape.tileCount(), &mut chance) {
                     let (one, other) = (now.memory.ways(now, &map.shape, goal, from, 1, None), new.memory.ways(new, &whole.shape, goal, from, 1, None));
                     for gate in now.gatesOf(from) {
-                        assert!(
-                            one.cost[*gate as usize] == other.cost[*gate as usize] && one.next(*gate) == other.next(*gate),
-                            "round {round}: the way from gate {gate}"
-                        )
+                        assert!(one.cost(*gate) == other.cost(*gate) && one.next(*gate) == other.next(*gate), "round {round}: the way from gate {gate}")
                     }
                 }
             }

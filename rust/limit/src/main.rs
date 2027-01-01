@@ -7,7 +7,9 @@
 //!         steps=60 minutes=5,10,20,30               up to the last of these minutes of the game, and a table behind each
 //!         deep=1                                    also how long the turns of each class and the deeds of each function took; the watch itself costs some of it
 //!         slow=12                                   the longest frames by name: when, how long, and the three stages that took most of it
-//!         sums=1                                    the state of each part as a number, to compare
+//!         sums=600                                  the state of each part as a number, each so many frames: where the lines of two runs differ first they have parted
+//!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
+//!         order=exact                               by the rules Original, with no more than eight
 //!
 //! THREADS in the environment says on how many threads. On one it is the processor's time that is measured, where the system tells it.
 //! The first word of its last line is a sum of the whole state: it is the same with each number of threads, natively, in Node and in a page.
@@ -15,7 +17,8 @@
 use enums::KindOfType;
 use object::{Object, PlayerList, Rules};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, Instant};
 use threads::Threads;
 use world::{Order, Spent, World, clock};
@@ -42,49 +45,106 @@ fn play(words: &[String]) -> Result<(), String> {
     }
     files.init(first);
     let files = Arc::new(files);
-    let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
-    rules.repairFiles();
+    let order = if word("order") == Some("exact") { Order::Exact } else { Order::Fast(1) };
+    let rules = || -> Result<Rules, String> {
+        let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
+        if order != Order::Exact {
+            rules.repairFiles()
+        }
+        Ok(rules)
+    };
     let settings = match word("settings") {
         Some(settings) => settings.into(),
         None => {
-            let slots = slotsOf(&rules, number("computers", 8)? as usize, word("level").unwrap_or("medium,hard"))?;
+            let slots = slotsOf(number("computers", 8)? as usize, word("level").unwrap_or("medium,hard"))?;
             let (map, seed, cash) = (word("map").unwrap_or("Meridian"), number("seed", 7)?, number("cash", 10000)?);
             format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots};")
         }
     };
-    let mut game = start::GameInfo::parse(&settings, &rules).ok_or_else(|| format!("these settings are not understood: {settings}"))?;
+    let mut game = start::GameInfo::parse(&settings, &rules()?).ok_or_else(|| format!("these settings are not understood: {settings}"))?;
+    if word("beside").is_some() {
+        let on = |threads: usize| start::startNewGame(rules()?, &files, &mut game.clone(), order, steps, Arc::new(Threads::new(threads))).map(|it| it.0);
+        let both = [on(1)?, on(number("beside", 8)? as usize)?];
+        return compare(both, number("from", 0)?, minutes.iter().max().unwrap_or(&0) * 60 * steps);
+    }
     let begin = Instant::now();
-    let (mut w, _) = start::startNewGame(rules, &files, &mut game, Order::Fast(1), steps, Arc::new(Threads::from_environment()))?;
+    let (mut w, _) = start::startNewGame(rules()?, &files, &mut game, order, steps, Arc::new(Threads::from_environment()))?;
     println!("{} computers, {} threads, {steps} steps a second; begun in {:.1} s", computers(&w).len(), w.threads.count(), begin.elapsed().as_secs_f64());
 
     w.watch_it(number("deep", 0)? != 0);
     let isAlone = w.threads.count() == 1;
+    let sums = number("sums", 0)?;
     let (mut last, mut sofar) = (0, BTreeMap::new());
     for minute in minutes {
         let mut frames = Vec::new();
         while w.frame < minute * 60 * steps {
             let (frame, begin) = (w.frame, clock(isAlone));
             logic::update(&mut w);
-            frames.push(Frame { frame, time: clock(isAlone) - begin, stages: stagesOf(&w, &mut sofar) })
+            let time = clock(isAlone) - begin;
+            if sums != 0 && w.frame % sums == 0 {
+                let all: Vec<String> = w.sums().iter().filter(|(_, sum)| *sum != 0).map(|(name, sum)| format!("{name} {:08x}", *sum as u32)).collect();
+                println!("sums {}: {}", w.frame, all.join(", "))
+            }
+            frames.push(Frame { frame, time, stages: stagesOf(&w, &mut sofar) })
         }
         println!("\nMinutes {last} to {minute}: {}", standing(&mut w));
+        let room: Vec<String> = w.the::<large::Large>().room().iter().map(|(what, bytes)| format!("{what} {}", bytes >> 20)).collect();
+        println!("  memory {} MB: rows {}, {}", memory(), w.bytes() >> 20, room.join(", "));
         say(&frames, slow, steps);
         sayDeep(&mut w, frames.len());
         last = minute
     }
-    let sums = w.sums();
-    if number("sums", 0)? != 0 {
-        sums.iter().for_each(|(name, sum)| println!("{sum:016x} {name}"))
-    }
-    let sum = sums.iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
+    let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
     println!("\nNot there yet: {}\n{sum:016x} is the state in frame {}", world::missing().join(", "), w.frame);
     Ok(())
 }
 
-/// Everybody has a side of those that one can choose, one after the other, and a place by chance.
-fn slotsOf(rules: &Rules, computers: usize, levels: &str) -> Result<String, String> {
-    let sides = rules.ThePlayerTemplateStore.iter().enumerate().filter(|(_, (_, side))| !side.m_startingBuilding.is_empty());
-    let sides: Vec<usize> = sides.map(|(i, _)| i).collect();
+/// Each world has its frames on a thread of its own, as in a program of its own: what a search leaves behind for the next one lies there.
+fn compare(worlds: [World; 2], from: u32, last: u32) -> Result<(), String> {
+    let worlds = worlds.map(Mutex::new);
+    let (steps, done) = (Barrier::new(3), Barrier::new(3));
+    let isOver = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for world in &worlds {
+            let (steps, done, isOver) = (&steps, &done, &isOver);
+            scope.spawn(move || {
+                loop {
+                    steps.wait();
+                    if isOver.load(Relaxed) {
+                        return;
+                    }
+                    logic::update(&mut world.lock().unwrap());
+                    done.wait();
+                }
+            });
+        }
+        let mut result = Ok(());
+        loop {
+            steps.wait();
+            if isOver.load(Relaxed) {
+                return result;
+            }
+            done.wait();
+            let (one, other) = (worlds[0].lock().unwrap(), worlds[1].lock().unwrap());
+            // The cells of a map are many, and who walks over them stands in his own row too.
+            let isSmall = |name: &str| name != "Pathfinder" && name != "PartitionManager";
+            if one.frame % 1000 == 0 {
+                println!("frame {}", one.frame)
+            }
+            if one.frame >= from && one.sumsOf(isSmall) != other.sumsOf(isSmall) {
+                let mut state = Vec::new();
+                other.put_state(&mut state);
+                for it in one.differences(&state, 6).unwrap_or_default() {
+                    println!("{} of {}: {}: {} and {}", it.part, it.whose, it.field, it.mine, it.its)
+                }
+                result = Err(format!("they have parted in frame {}", one.frame))
+            }
+            isOver.store(result.is_err() || one.frame >= last, Relaxed)
+        }
+    })
+}
+/// Everybody has a side and a place by chance.
+fn slotsOf(computers: usize, levels: &str) -> Result<String, String> {
     let level = |level| match level {
         "easy" => Ok("CE"),
         "medium" => Ok("CM"),
@@ -92,7 +152,7 @@ fn slotsOf(rules: &Rules, computers: usize, levels: &str) -> Result<String, Stri
         _ => Err(format!("{level} is none of easy, medium and hard")),
     };
     let levels: Vec<&str> = levels.split(',').map(level).collect::<Result<_, _>>()?;
-    let slot = |i: usize| if i < computers { format!("{},-1,{},-1,-1:", levels[i % levels.len()], sides[i * 5 % sides.len()]) } else { "X:".into() };
+    let slot = |i: usize| if i < computers { format!("{},-1,-1,-1,-1:", levels[i % levels.len()]) } else { "X:".into() };
     Ok((0..start::MAX_SLOTS.max(computers)).map(slot).collect())
 }
 fn computers(w: &World) -> Vec<u8> {
@@ -117,7 +177,7 @@ fn standing(w: &mut World) -> String {
     let players = computers(w);
     let of = |counts: &BTreeMap<u8, u32>| players.iter().filter_map(|player| counts.get(player)).sum::<u32>();
     let alive = players.iter().filter(|player| buildings.contains_key(player)).count();
-    format!("{alive} computers have a building, {} units and {} buildings are theirs, {all} things in all; memory {} MB", of(&units), of(&buildings), memory())
+    format!("{alive} computers have a building, {} units and {} buildings are theirs, {all} things in all", of(&units), of(&buildings))
 }
 /// Of the whole program, in MB
 fn memory() -> usize {
@@ -173,7 +233,10 @@ fn say(frames: &[Frame], slow: usize, steps: u32) {
         let each = frames.iter().map(|it| it.stages.get(name).map_or(0.0, |times| ms(times.0))).collect();
         println!("  {name:22}{:9.3}{}{:12.3}", all / count, parts(each), alone / count)
     }
+    let seconds = frames.chunks(steps as usize).map(|second| (second.iter().map(|it| ms(it.time)).sum::<f64>(), second[0].frame));
+    let worst = seconds.max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or_default();
     println!("  longer than 5 ms: {}, 10: {}, 16: {}, 30: {}, of {}", over(5.0), over(10.0), over(16.0), over(30.0), frames.len());
+    println!("  the worst second of the game took {:.0} ms, from frame {} on", worst.0, worst.1);
     let mut longest: Vec<&Frame> = frames.iter().collect();
     longest.sort_by_key(|it| std::cmp::Reverse(it.time));
     for it in longest.into_iter().take(slow) {

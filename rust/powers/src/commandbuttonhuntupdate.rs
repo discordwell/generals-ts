@@ -139,6 +139,9 @@ impl CommandButtonHuntUpdate {
     /// The nearest one, or whom scripts have said that it likes most.
     fn scanClosestTarget(w: &W, button: &CommandButton, scanRange: Real, kind: SpecialPowerType) -> Option<Obj> {
         let me = w.me().idx();
+        if !ActionManager::isReadyFor(w, me, button.m_specialPower) {
+            return None;
+        }
         let isCapture = kind == SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING;
         let may = |it: Obj| {
             let r = Object::getRelationship(w, me, it);
@@ -160,6 +163,9 @@ impl CommandButtonHuntUpdate {
         let worthOf = |curPriority: i32, dist: Real| (curPriority.wrapping_sub((dist / far) as i32).max(1), curPriority);
         // Its own size and that of the other one lie between the distance of their centres, by which they come, and the one that counts.
         let worth = |other: Obj, _| {
+            if isCapture && !Object::isKindOf(w, other, KindOfType::KINDOF_STRUCTURE) {
+                return None;
+            }
             let dist = WWMath::Sqrt(getDistanceSquared(w, me, other, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D));
             let curPriority = match info {
                 Some(info) => AttackPriorityInfo_getPriority(w, info, other),

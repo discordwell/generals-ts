@@ -25,7 +25,7 @@ use bitflags::KindOfMaskType;
 use enums::*;
 use math::basetype::REAL_TO_INT_CEIL;
 use object::*;
-use world::{Idx, Now, W};
+use world::{Idx, Now, W, World};
 
 #[members::members]
 impl Player {
@@ -34,13 +34,24 @@ impl Player {
     /// For each of the things how many he has. One that is like several of them counts for the first.
     pub fn countObjectsByThingTemplate(w: &W, this: Idx<Player>, things: &[ThingTemplateRef], ignoreDead: bool, ignoreUnderConstruction: bool) -> Vec<i32> {
         let mut counts = vec![0; things.len()];
+        let whichOf = |template| things.iter().position(|thing| rules(w).isEquivalentTo(template, *thing));
+        if !ignoreDead
+            && ignoreUnderConstruction
+            && let Some(Some(all)) = w.the::<GameLogic>().m_counted.get(w[this].m_playerIndex as usize)
+            && !things.iter().any(|thing| rules(w).TheThingFactory[*thing].isKindOf(KindOfType::KINDOF_PROJECTILE))
+        {
+            for (template, count) in all {
+                whichOf(*template).into_iter().for_each(|which| counts[which] += count)
+            }
+            return counts;
+        }
         // Of the object before: things of a kind mostly stand together.
         let (mut last, mut which) = (ThingTemplateRef::NONE, None);
         for obj in Player::objects(w, this) {
             let row = &w[obj];
             if row.m_template != last {
                 last = row.m_template;
-                which = things.iter().position(|thing| rules(w).isEquivalentTo(last, *thing))
+                which = whichOf(last)
             }
             let Some(which) = which else { continue };
             if ignoreDead && row.isEffectivelyDead() || ignoreUnderConstruction && row.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
@@ -49,6 +60,19 @@ impl Player {
             counts[which] += 1
         }
         counts
+    }
+    /// Before somebody asks several times: see `GameLogic::m_counted`.
+    pub fn countKinds(w: &mut Now, this: Idx<Player>) {
+        let at = w[this].m_playerIndex as usize;
+        if matches!(w.the::<GameLogic>().m_counted.get(at), Some(Some(_))) {
+            return;
+        }
+        let kinds = kindsOf(rules(w), Player::objects(w, this).map(|it| &w[it]));
+        let counted = &mut w.the_mut::<GameLogic>().m_counted;
+        if counted.len() <= at {
+            counted.resize(at + 1, None)
+        }
+        counted[at] = Some(kinds)
     }
     pub fn countObjects(w: &W, this: Idx<Player>, setMask: KindOfMaskType, clearMask: KindOfMaskType) -> i32 {
         Player::objects(w, this).filter(|obj| Object::getTemplate(w, *obj).m_kindof.testSetAndClear(setMask, clearMask)).count() as i32
@@ -342,4 +366,42 @@ impl Player {
         }
         w[this].m_money.m_money = 0 // force $$$ to 0 on death
     }
+}
+
+fn kindsOf<'a>(rules: &Rules, all: impl Iterator<Item = &'a Object>) -> Kinds {
+    let mut kinds = Kinds::new();
+    for it in all.filter(|it| !it.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)) {
+        match kinds.iter_mut().find(|kind| kind.0 == it.m_template) {
+            Some(kind) => kind.1 += 1,
+            None if rules.TheThingFactory[it.m_template].isKindOf(KindOfType::KINDOF_PROJECTILE) => {}
+            None => kinds.push((it.m_template, 1)),
+        }
+    }
+    kinds
+}
+/// Before a batch in which many ask: what has changed is counted again, of all players at once.
+pub fn countAll(w: &mut World) {
+    let players = w.the::<PlayerList>().m_players.clone();
+    let mut all = std::mem::take(&mut w.the_mut::<GameLogic>().m_counted);
+    all.resize(players.len(), None);
+    let world = &*w;
+    world.threads.each(&mut all[..], 1, |i, kinds| {
+        let teams = world[players[i]].m_playerTeamPrototypes.iter().flat_map(|proto| &world[*proto].m_teamInstances);
+        let count = || kindsOf(world.rules::<Rules>(), teams.flat_map(|team| &world[*team].m_members).map(|it| &world[*it]));
+        match &kinds[0] {
+            // Whoever changes something of a player without `forgetCounts` is found here.
+            Some(known) => debug_assert!(
+                {
+                    let inOrder = |mut kinds: Kinds| {
+                        kinds.sort_by_key(|kind| kind.0.index());
+                        kinds
+                    };
+                    inOrder(known.clone()) == inOrder(count())
+                },
+                "player {i} has other things than were counted"
+            ),
+            None => kinds[0] = Some(count()),
+        }
+    });
+    w.the_mut::<GameLogic>().m_counted = all
 }

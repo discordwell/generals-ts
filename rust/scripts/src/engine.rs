@@ -221,6 +221,10 @@ fields! {
         m_gameDifficulty: GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL, state;
         m_freezeByScript: bool, state;
         m_allObjectTypeLists: Vec<ObjectTypes>, state;
+        /// How often a script has changed one of them
+        m_listsChanged: u32, state;
+        /// By the number of a condition: of which kinds of things it asks. From its words and m_allObjectTypeLists, after so many changes
+        m_templatesOf: (u32, Vec<Option<Arc<[ThingTemplateRef]>>>), derived;
         m_objectsShouldReceiveDifficultyBonus: bool = true, state;
         m_ChooseVictimAlwaysUsesNormal: bool, state;
         m_shownMPLocalDefeatWindow: bool, state;

@@ -133,12 +133,16 @@ impl World {
     }
     /// A sum for each class and for each thing that is there once, and one for who there is and the random numbers. So the first look says in which part two machines have parted.
     pub fn sums(&self) -> Vec<(&'static str, u64)> {
+        self.sumsOf(|_| true)
+    }
+    /// The same of some parts only, by their names: those of a map are large.
+    pub fn sumsOf(&self, isWanted: impl Fn(&str) -> bool) -> Vec<(&'static str, u64)> {
         let mut sums = vec![("World", self.sum_of_numbers())];
-        for pool in self.pools.iter().flatten() {
+        for pool in self.pools.iter().flatten().filter(|pool| isWanted(pool.info.name)) {
             let parts = self.in_pieces(pool.owners.len(), |piece, sum: &mut u64| *sum = self.sum_of_rows(pool, piece, &mut Vec::new()));
             sums.push((pool.info.name, parts.into_iter().fold(0, u64::wrapping_add)))
         }
-        for entry in self.ones.iter().flatten() {
+        for entry in self.ones.iter().flatten().filter(|entry| isWanted(entry.name)) {
             let mut bytes = Vec::new();
             (entry.put)(&*entry.one, &mut bytes);
             sums.push((entry.name, xfer::sum(&bytes)))

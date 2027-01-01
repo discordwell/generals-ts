@@ -1,6 +1,7 @@
 //! Searches from gate to gate, and what is remembered of them.
 
-use crate::ground::{Ground, STEP_STRAIGHT, Shape, note};
+use crate::ground::{Ground, STEP_DIAGONAL, STEP_STRAIGHT, Shape, note};
+use crate::paged::Paged;
 use crate::tile::FAR;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -11,55 +12,89 @@ pub const ENDLESS: i32 = 0x7fffffff;
 /// One search over the gates serves all goals in a square of 1 << 3 cells, or for the places of a group of 1 << 4.
 pub const GOAL_SHIFT: u8 = 3;
 pub const GROUP_SHIFT: u8 = 4;
-/// So many costs of gates are kept in all searches together, which is some 1200 of them on a large map of the original and 80 on one of 1900 cells.
-const KEPT: usize = 4000000;
+/// So many costs of gates are kept in all searches of a ground together: some hundred ways across a map of 1,900 cells, or a dozen searches that went everywhere.
+const KEPT: usize = 1000000;
 const NEAREST_KEPT: usize = 4096;
+/// Of a goal to which ways lead from more sides than these all ways are worked out.
+const SIDES: usize = 6;
 
-/// What the way from each gate to a goal costs, and where it leads
+/// What the way from each gate to a goal costs, and where it leads: as far as a search has come that looks for the way from one tile, and nearly nowhere else. What is final in it is a function of the ground alone, and of equal ways it is the one
+/// that leads to the gate with the lower number. So it makes no difference from where somebody else has asked before.
 pub struct GateWays {
-    pub cost: Box<[i32]>,
-    /// The next gate + 1, or 0 where the goal lies in the tile; << 1, and the side of the gate itself on which the way goes on
-    to: Box<[u32]>,
-    /// Costs below this are final: a search ends when it has reached the tile for which it was made.
+    /// What it costs, and the next gate + 1, or 0 where the goal lies in the tile; << 1, and the side of the gate itself on which the way goes on
+    reached: Paged<(i32, u32)>,
+    /// The tile from which it was asked. None: all
+    only: Option<Rect>,
+    /// What is together with the way to `only` less than this is final.
     last: i32,
+    /// The one by which one leaves the tile of the goal: between it and those of its part ways lead.
+    first: u32,
     askedIn: AtomicU32,
 }
 impl GateWays {
+    #[inline(always)]
+    pub fn cost(&self, gate: u32) -> i32 {
+        self.reached.get(gate).0
+    }
     pub fn next(&self, gate: u32) -> Option<u32> {
-        (self.to[gate as usize] >> 1).checked_sub(1)
+        (self.reached.get(gate).1 >> 1).checked_sub(1)
     }
     /// The side on which the way goes on
     pub fn side(&self, gate: u32) -> u32 {
-        self.to[gate as usize] & 1
+        self.reached.get(gate).1 & 1
+    }
+    /// At least so much more the way costs that goes from `only` by this gate.
+    #[inline(always)]
+    fn rest(&self, ground: &Ground, gate: u32) -> i32 {
+        self.only.map_or(0, |only| only.apart(ground.gateAt[gate as usize]))
     }
     fn isFinal(&self, ground: &Ground, tile: u32) -> bool {
-        self.last == ENDLESS || isFinal(ground, &self.cost, tile, self.last)
+        self.last == ENDLESS
+            || ground.gatesOf(tile).iter().all(|gate| {
+                let cost = self.cost(*gate);
+                if cost == ENDLESS { ground.partOfGate(*gate) != ground.partOfGate(self.first) } else { cost + self.rest(ground, *gate) < self.last }
+            })
     }
 }
-fn isFinal(ground: &Ground, cost: &[i32], tile: u32, last: i32) -> bool {
-    ground.gatesOf(tile).iter().all(|gate| cost[*gate as usize] < last)
+
+/// The places of the cells of a tile on the map, in halves of a cell: the first and the last
+#[derive(Clone, Copy)]
+pub struct Rect(pub [i32; 2], pub [i32; 2]);
+impl Rect {
+    /// What the way from it to a place costs at least
+    #[inline(always)]
+    fn apart(&self, at: [u16; 2]) -> i32 {
+        let away = |i: usize| (self.0[i] - at[i] as i32).max(at[i] as i32 - self.1[i]).max(0);
+        let (dx, dy) = (away(0), away(1));
+        STEP_STRAIGHT / 2 * dx.max(dy) + (STEP_DIAGONAL - STEP_STRAIGHT) / 2 * dx.min(dy)
+    }
 }
 
 /// What is remembered of a ground until it changes. Everything in it is a function of the ground, so it makes no difference who has asked first, on which thread, and what has been forgotten.
 #[derive(Default)]
 pub struct Memory {
-    ways: RwLock<BTreeMap<u64, Arc<GateWays>>>,
+    ways: RwLock<BTreeMap<u64, Vec<Arc<GateWays>>>>,
     nearest: RwLock<BTreeMap<(u32, u32), Option<u32>>>,
 }
 impl Memory {
     /// At least from the tile `from` on. `waits`: where gates are dearer for an order, and then this is the memory of that order.
-    pub fn ways(&self, ground: &Ground, shape: &Shape, key: Goal, from: u32, frame: u32, waits: Option<&[i32]>) -> Arc<GateWays> {
-        let old = self.ways.read().unwrap_or_else(PoisonError::into_inner).get(&key.number()).cloned();
-        if let Some(old) = &old
-            && old.isFinal(ground, from)
-        {
-            note(&old.askedIn, frame);
-            return old.clone();
+    pub fn ways(&self, ground: &Ground, shape: &Shape, key: Goal, from: u32, frame: u32, waits: Option<&Paged<i32>>) -> Arc<GateWays> {
+        let mut sides = 0;
+        if let Some(all) = self.ways.read().unwrap_or_else(PoisonError::into_inner).get(&key.number()) {
+            if let Some(old) = all.iter().find(|ways| ways.isFinal(ground, from)) {
+                note(&old.askedIn, frame);
+                return old.clone();
+            }
+            sides = all.len()
         }
-        // Whoever asks from farther away gets all at once.
-        let ways = Arc::new(searchGates(ground, shape, key.tile, key.middle, if old.is_some() { None } else { Some(from) }, waits));
+        let ways = Arc::new(searchGates(ground, shape, key, if sides < SIDES { Some(from) } else { None }, waits));
         ways.askedIn.store(frame, Relaxed);
-        self.ways.write().unwrap_or_else(PoisonError::into_inner).insert(key.number(), ways.clone());
+        let mut all = self.ways.write().unwrap_or_else(PoisonError::into_inner);
+        let all = all.entry(key.number()).or_default();
+        if ways.last == ENDLESS {
+            all.clear()
+        }
+        all.push(ways.clone());
         ways
     }
     pub fn nearest(&self, cell: u32, part: Option<u32>, find: impl FnOnce() -> Option<u32>) -> Option<u32> {
@@ -71,32 +106,46 @@ impl Memory {
         self.nearest.write().unwrap_or_else(PoisonError::into_inner).insert(key, found);
         found
     }
+    pub fn room(&self) -> usize {
+        let ways = self.ways.read().unwrap_or_else(PoisonError::into_inner);
+        ways.values().flatten().map(|ways| ways.reached.room() * size_of::<(i32, u32)>()).sum()
+    }
     #[cfg(test)]
     pub fn count(&self) -> usize {
         self.ways.read().unwrap().len()
     }
     /// Some tiles have changed. Of `gates`, all that they had and have now, no search that is kept knows a final cost: it has not come so far, so nothing behind them can be another for it. What it says of others is what it would say if it were
     /// made again. The goal's own tile always has gates with a final cost, unless it has none.
-    pub fn keep<'a>(&mut self, tiles: &[u32], gates: impl Iterator<Item = &'a [u32]>) {
+    pub fn keep<'a>(&mut self, ground: &Ground, tiles: &[u32], gates: impl Iterator<Item = &'a [u32]>) {
         let gates: Vec<u32> = gates.flatten().copied().collect();
         self.nearest.get_mut().unwrap_or_else(PoisonError::into_inner).clear();
-        self.ways.get_mut().unwrap_or_else(PoisonError::into_inner).retain(|key, ways| {
+        self.ways.get_mut().unwrap_or_else(PoisonError::into_inner).retain(|key, all| {
             let goal = (*key >> 24) as u32;
-            ways.last != ENDLESS && tiles.binary_search(&goal).is_err() && gates.iter().all(|gate| ways.cost[*gate as usize] >= ways.last)
+            let isFar = |ways: &GateWays, gate: u32| ways.cost(gate) == ENDLESS || ways.cost(gate) + ways.rest(ground, gate) >= ways.last;
+            all.retain(|ways| ways.last != ENDLESS && gates.iter().all(|gate| isFar(ways, *gate)));
+            !all.is_empty() && tiles.binary_search(&goal).is_err()
         })
     }
     /// Those go first for which nobody has asked for the longest time.
-    pub fn forget(&mut self, gates: usize) {
+    pub fn forget(&mut self) {
         let nearest = self.nearest.get_mut().unwrap_or_else(PoisonError::into_inner);
         if nearest.len() >= NEAREST_KEPT {
             nearest.clear()
         }
         let ways = self.ways.get_mut().unwrap_or_else(PoisonError::into_inner);
-        let most = (KEPT / gates.max(1)).max(8);
-        if ways.len() > most {
-            let mut all: Vec<(u32, u64)> = ways.iter().map(|(key, ways)| (ways.askedIn.load(Relaxed), *key)).collect();
+        let room = |all: &Vec<Arc<GateWays>>| all.iter().map(|ways| ways.reached.room()).sum::<usize>();
+        let mut sum: usize = ways.values().map(room).sum();
+        if sum > KEPT {
+            let lastAsked = |all: &Vec<Arc<GateWays>>| all.iter().map(|ways| ways.askedIn.load(Relaxed)).max().unwrap_or(0);
+            let mut all: Vec<(u32, u64, usize)> = ways.iter().map(|(key, all)| (lastAsked(all), *key, room(all))).collect();
             all.sort_unstable();
-            all[..ways.len() - most * 3 / 4].iter().for_each(|(_, key)| _ = ways.remove(key))
+            for (_, key, room) in all {
+                if sum <= KEPT * 3 / 4 {
+                    break;
+                }
+                ways.remove(&key);
+                sum -= room
+            }
         }
     }
 }
@@ -122,7 +171,7 @@ impl Goal {
 // The gates that wait, in a ring of lists for costs that are nearly the same. A gate stands in it again each time that a cheaper way from it is found.
 const GATE_SHIFT: i32 = 4;
 /// More than one way through a tile can cost
-const GATE_RING: usize = 4096;
+const GATE_RING: usize = 8192;
 const NONE: u32 = u32::MAX;
 struct Waiting {
     first: Box<[u32; GATE_RING]>,
@@ -131,8 +180,9 @@ struct Waiting {
     count: usize,
 }
 impl Waiting {
-    fn push(&mut self, gate: u32, all: i32) {
-        let list = &mut self.first[(all >> GATE_SHIFT) as usize % GATE_RING];
+    /// `least`: what the way by it costs at least, all in all
+    fn push(&mut self, gate: u32, all: i32, least: i32) {
+        let list = &mut self.first[(least >> GATE_SHIFT) as usize % GATE_RING];
         self.entries.push((gate, all, std::mem::replace(list, self.entries.len() as u32)));
         self.count += 1
     }
@@ -141,42 +191,44 @@ thread_local! {
     static WAITING: std::cell::RefCell<Waiting> = std::cell::RefCell::new(Waiting { first: Box::new([NONE; GATE_RING]), entries: Vec::new(), count: 0 });
 }
 
-/// The ways of all gates to a place in a tile. With `only` it ends when those of the gates of this tile are known.
-fn searchGates(ground: &Ground, shape: &Shape, goalTile: u32, goalPlace: u8, only: Option<u32>, waits: Option<&[i32]>) -> GateWays {
+/// The ways of the gates to the goal. With `only` it looks toward this tile first, and ends when those of its gates are known.
+fn searchGates(ground: &Ground, shape: &Shape, goal: Goal, only: Option<u32>, waits: Option<&Paged<i32>>) -> GateWays {
     WAITING.with_borrow_mut(|waiting| {
         waiting.entries.clear();
         waiting.count = 0;
-        let mut cost = vec![ENDLESS; ground.gateCount].into_boxed_slice();
-        let mut to = vec![0u32; ground.gateCount].into_boxed_slice();
-        let wait = |gate: u32| waits.map_or(0, |waits| waits[gate as usize]);
+        let first = ground.gatesOf(goal.tile)[goal.slot as usize];
+        let reached = Paged::new(ground.gateCount, (ENDLESS, 0));
+        let mut found = GateWays { reached, only: only.map(|tile| shape.rectOf(tile)), last: 0, first, askedIn: AtomicU32::new(0) };
+        let wait = |gate: u32| waits.map_or(0, |waits| waits.get(gate));
         let sideOf = |gate: u32, tile: u32| (ground.gateTile[(gate << 1) as usize] != tile) as u32;
-        let ways = ground.ways(shape, goalTile);
-        for (slot, &gate) in ground.gatesOf(goalTile).iter().enumerate() {
-            let first = ways.cost[slot << 8 | goalPlace as usize];
+        let ways = ground.ways(shape, goal.tile);
+        let mut now = i32::MAX;
+        for (slot, &gate) in ground.gatesOf(goal.tile).iter().enumerate() {
+            let first = ways.cost[slot << 8 | goal.middle as usize];
             if first != FAR {
-                cost[gate as usize] = first as i32 + wait(gate);
-                to[gate as usize] = sideOf(gate, goalTile);
-                waiting.push(gate, cost[gate as usize])
+                let all = first as i32 + wait(gate);
+                let least = all + found.rest(ground, gate);
+                found.reached.set(gate, (all, sideOf(gate, goal.tile)));
+                waiting.push(gate, all, least);
+                now = now.min(least >> GATE_SHIFT)
             }
         }
-        let mut last = ENDLESS;
-        let mut now = 0;
         while waiting.count > 0 {
             let at = now as usize % GATE_RING;
             if waiting.first[at] == NONE {
                 now += 1;
                 continue;
             }
-            if only.is_some_and(|only| isFinal(ground, &cost, only, now << GATE_SHIFT)) {
-                last = now << GATE_SHIFT;
+            found.last = now << GATE_SHIFT;
+            if only.is_some_and(|only| found.isFinal(ground, only)) {
                 waiting.first.fill(NONE);
-                break;
+                return found;
             }
             while waiting.first[at] != NONE {
                 let (gate, base, next) = waiting.entries[waiting.first[at] as usize];
                 waiting.first[at] = next;
                 waiting.count -= 1;
-                if cost[gate as usize] != base {
+                if found.cost(gate) != base {
                     continue;
                 }
                 for side in gate << 1..=(gate << 1 | 1) {
@@ -188,16 +240,20 @@ fn searchGates(ground: &Ground, shape: &Shape, goalTile: u32, goalPlace: u8, onl
                             continue;
                         }
                         let all = base + way as i32 + STEP_STRAIGHT + wait(from);
-                        if all < cost[from as usize] {
-                            cost[from as usize] = all;
-                            to[from as usize] = (gate + 1) << 1 | sideOf(from, through);
-                            waiting.push(from, all)
+                        let to = (gate + 1) << 1 | sideOf(from, through);
+                        let old = found.reached.get(from);
+                        if (all, to) < old {
+                            found.reached.set(from, (all, to));
+                            if all < old.0 {
+                                waiting.push(from, all, all + found.rest(ground, from))
+                            }
                         }
                     }
                 }
             }
             now += 1
         }
-        GateWays { cost, to, last, askedIn: AtomicU32::new(0) }
+        found.last = ENDLESS;
+        found
     })
 }

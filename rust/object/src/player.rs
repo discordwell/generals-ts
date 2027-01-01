@@ -501,6 +501,7 @@ impl Object {
         if !was {
             return;
         }
+        forgetCounts(w, Object::getPlayerIndex(w, this));
         let it = &w[this];
         for them in PartitionManager_iteratePotentialCollisions(w, it.getPosition(), &it.m_geometryInfo, it.getOrientation(), false) {
             if !Object::isKindOf(w, them, KindOfType::KINDOF_MINE) {

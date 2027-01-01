@@ -2,7 +2,9 @@
 
 use crate::gates::Memory;
 use crate::ground::{Ground, Kind};
+use crate::paged::Paged;
 use fields::fields;
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 /// Each unit that goes through a gate before another one holds that one up by so much, on a gate one cell wide.
@@ -20,8 +22,8 @@ fields! {
         /// The version of the ground whose gates these are
         version: u32, state;
         began: u32, state;
-        /// By gate
-        loads: Vec<u32>, state;
+        /// By gate, of those through which somebody goes
+        loads: BTreeMap<u32, u32>, state;
     }
 }
 fields! {
@@ -41,29 +43,31 @@ impl Flow {
         let kind = ground.kind;
         if self.of(ground).is_none() {
             self.loads.retain(|load| load.kind != kind);
-            self.loads.push(Load { kind, version: ground.version, began: frame, loads: vec![0; ground.gateCount] })
+            self.loads.push(Load { kind, version: ground.version, began: frame, loads: BTreeMap::new() })
         }
         if let Some(load) = self.loads.iter_mut().find(|load| load.kind == kind) {
-            gates.iter().for_each(|gate| load.loads[*gate as usize] += 1)
+            gates.iter().for_each(|gate| *load.loads.entry(*gate).or_insert(0) += 1)
         }
     }
 }
 
 /// What the gates cost more for an order, and the ways that come of it. A function of its `Load` and of the frame.
 pub struct Waits {
-    pub waits: Vec<i32>,
+    pub waits: Paged<i32>,
     pub memory: Memory,
 }
 impl Waits {
     /// `seconds`: frames of 30 a second since its first unit
     fn of(ground: &Ground, load: Option<&Load>, frames: f64) -> Waits {
-        let wait = |gate: usize| {
-            let Some(load) = load else { return 0 };
-            let width = ground.gateWidth[gate] as f64;
-            let left = load.loads[gate] as f64 - frames * width / THROUGH;
-            if left > 0.0 { crate::trace::round(left * DELAY / width).min(LONGEST) } else { 0 }
-        };
-        Waits { waits: (0..ground.gateCount).map(wait).collect(), memory: Memory::default() }
+        let mut waits = Paged::new(ground.gateCount, 0);
+        for (gate, count) in load.iter().flat_map(|load| &load.loads) {
+            let width = ground.gateWidth[*gate as usize] as f64;
+            let left = *count as f64 - frames * width / THROUGH;
+            if left > 0.0 {
+                waits.set(*gate, crate::trace::round(left * DELAY / width).min(LONGEST))
+            }
+        }
+        Waits { waits, memory: Memory::default() }
     }
 }
 

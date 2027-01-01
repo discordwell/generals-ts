@@ -325,12 +325,18 @@ impl StealthUpdate {
             let Some(mine) = Object::getPlayerIndex(w, me) else { return };
             let list = w.the::<PlayerList>();
             let enemies = (0..list.getPlayerCount() as u8).filter(|player| list.getRelationship(*player, mine) == Relationship::ENEMIES);
-            let sees = |it: &Obj| {
-                let (from, to) = (w[*it].getPosition(), w[me].getPosition());
-                let way = math::basetype::Coord3D { x: from.x - to.x, y: from.y - to.y, z: from.z - to.z };
-                w[*it].m_ai.is_some() && way.length() <= w[*it].m_visionRange
+            let enemies = enemies.fold(Players::NONE, |all, player| all | Players::of(player));
+            let to = *w[me].getPosition();
+            // A Stinger Site whose soldiers cannot hide asks for each of them in each step, so for deeds it is noted once in a frame who can see how far.
+            let all = if !w.isExact()
+                && let Some(w) = w.asDeed()
+            {
+                whoSees(w, enemies, &to)
+            } else {
+                let list = w.the::<PlayerList>();
+                enemies.iter().flat_map(|player| Player::objects(w, list.getNthPlayer(player))).filter(|it| sees(w, *it, &to)).collect()
             };
-            for it in enemies.flat_map(|player| Player::objects(w, list.getNthPlayer(player))).filter(sees).collect::<Vec<_>>() {
+            for it in all {
                 w.tell(rank::ORDER, it, |w| {
                     if let Some(ai) = w[w.me()].m_ai.map(|ai| w.mine(ai)) {
                         wakeUpAndAttemptToTarget(w, ai)

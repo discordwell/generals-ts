@@ -48,25 +48,37 @@ impl Fields {
 
 /// To most kinds of movers a tile looks as it does to some other kind: then they have one together. By a sum of its cells and gates.
 #[derive(Default)]
-pub struct Known(RwLock<BTreeMap<u64, Vec<(Padded, Arc<TileFields>)>>>);
-/// Each house makes new ones of those around it. More than this are forgotten: twice as many as the largest map has at its beginning.
-const MOST_KNOWN: usize = 80000;
+pub struct Known {
+    all: RwLock<BTreeMap<u64, Vec<(Padded, Arc<TileFields>)>>>,
+    /// How many there were when those that no ground has any more were forgotten last
+    used: usize,
+}
 impl Known {
     pub fn fields(&self, gate: Vec<u8>, padded: &Padded) -> Arc<TileFields> {
         let key = xfer::sum(padded) ^ xfer::sum(&gate).rotate_left(17);
         let isSame = |(cells, fields): &&(Padded, Arc<TileFields>)| cells == padded && fields.gate == gate;
-        if let Some((_, fields)) = self.0.read().unwrap_or_else(PoisonError::into_inner).get(&key).and_then(|all| all.iter().find(isSame)) {
+        if let Some((_, fields)) = self.all.read().unwrap_or_else(PoisonError::into_inner).get(&key).and_then(|all| all.iter().find(isSame)) {
             return fields.clone();
         }
         let fields = Arc::new(TileFields::new(gate, padded));
-        self.0.write().unwrap_or_else(PoisonError::into_inner).entry(key).or_default().push((*padded, fields.clone()));
+        self.all.write().unwrap_or_else(PoisonError::into_inner).entry(key).or_default().push((*padded, fields.clone()));
         fields
     }
-    /// While nobody else is at work
+    pub fn room(&self) -> [(&'static str, usize); 2] {
+        let all = self.all.read().unwrap_or_else(PoisonError::into_inner);
+        let of = |it: &(Padded, Arc<TileFields>)| (size_of_val(it) + size_of::<TileFields>() + 128, it.1.ways.get().map_or(0, |ways| ways.step.len() * 3));
+        let sums = all.values().flatten().map(of).fold((0, 0), |sum, it| (sum.0 + it.0, sum.1 + it.1));
+        [("tiles", sums.0), ("fields of tiles", sums.1)]
+    }
+    /// While nobody else is at work. Each house makes new ones of those around it, and nobody asks for the old ones again.
     pub fn forget(&mut self) {
-        let all = self.0.get_mut().unwrap_or_else(PoisonError::into_inner);
-        if all.len() > MOST_KNOWN {
-            all.clear()
+        let all = self.all.get_mut().unwrap_or_else(PoisonError::into_inner);
+        if all.len() > 2 * self.used + 1000 {
+            all.retain(|_, same| {
+                same.retain(|(_, fields)| Arc::strong_count(fields) > 1);
+                !same.is_empty()
+            });
+            self.used = all.len()
         }
     }
 }

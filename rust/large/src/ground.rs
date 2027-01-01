@@ -3,7 +3,7 @@
 //! Everything here is a function of the cells of the path finder alone. It is made anew where they have changed, by `LargeMap::renew`, at moments of the frame that are the same everywhere; in between everybody reads it. What a tile knows of
 //! its gates is worked out when somebody asks for the first time, on whatever thread: it comes to the same.
 
-use crate::gates::Memory;
+use crate::gates::{Memory, Rect};
 use crate::tile::{Fields, Known, TileFields};
 use enums::*;
 use fields::fields;
@@ -167,6 +167,21 @@ impl Shape {
     pub fn heightAt(&self, tile: u32) -> i32 {
         self.sheetOfTile(tile).height
     }
+    /// The place of a cell on the map, in halves of a cell
+    fn atPlace(&self, tile: u32, place: u8) -> [u16; 2] {
+        let (at, sheet) = (self.tiles[tile as usize], self.sheetOfTile(tile));
+        [(2 * (at.x + sheet.x + (place >> 4) as i32)) as u16, (2 * (at.y + sheet.y + (place & 15) as i32)) as u16]
+    }
+    /// Of a gate of a border: between the last cell of the tile and the first one of the next
+    fn atBorder(&self, border: u32, gate: u8) -> [u16; 2] {
+        let along = gate & 15;
+        let [x, y] = self.atPlace(border >> 1, if border & 1 == 0 { 15 << 4 | along } else { along << 4 | 15 });
+        if border & 1 == 0 { [x + 1, y] } else { [x, y + 1] }
+    }
+    pub fn rectOf(&self, tile: u32) -> Rect {
+        let place = |place| self.atPlace(tile, place).map(i32::from);
+        Rect(place(0), place(u8::MAX))
+    }
     /// A tile and those that touch it
     fn around(&self, tile: u32, mut each: impl FnMut(u32)) {
         let (at, sheet) = (self.tiles[tile as usize], self.sheetOfTile(tile));
@@ -252,6 +267,8 @@ pub struct Ground {
     pub gateSlot: Vec<u8>,
     /// How many cells wide each gate is, 0 if there is none with this number
     pub gateWidth: Vec<u8>,
+    /// Where it lies on the map, in halves of a cell: between its two sides
+    pub gateAt: Vec<[u16; 2]>,
     /// Borders with more than GATES gates, in their order
     ragged: Vec<u32>,
     /// The gates of each tile in the order of their slots: ROW places for each, and the few with more have theirs in `longRows`.
@@ -300,6 +317,7 @@ impl Ground {
             gateTile: (0..tiles as u32).flat_map(|tile| shape.nextTiles(tile).map(|next| [[tile, next.unwrap_or(tile)]; GATES])).flatten().flatten().collect(),
             gateSlot: vec![0; 2 * tiles * GATES * 2],
             gateWidth: vec![0; 2 * tiles * GATES],
+            gateAt: vec![[0; 2]; 2 * tiles * GATES],
             ragged: Vec::new(),
             rows: vec![0; tiles * ROW],
             rowLengths: vec![0; tiles],
@@ -484,9 +502,10 @@ impl Ground {
             if old != gates {
                 isTailNew |= old.count as usize > GATES || gates.count as usize > GATES;
                 again.extend([tile, next]);
-                let widths = &mut self.gateWidth[border as usize * GATES..][..GATES];
-                widths.fill(0);
-                widths.iter_mut().zip(gates.all()).for_each(|(width, gate)| *width = gate >> 4)
+                for i in 0..GATES {
+                    let (number, gate) = (border as usize * GATES + i, gates.all().get(i).copied().unwrap_or(0));
+                    (self.gateWidth[number], self.gateAt[number]) = (gate >> 4, shape.atBorder(border, gate))
+                }
             }
         }
         inOrder(&mut again);
@@ -504,7 +523,7 @@ impl Ground {
             self.memory = Memory::default()
         } else {
             let mut memory = std::mem::take(&mut self.memory);
-            memory.keep(&again, before.iter().map(|gates| &gates[..]).chain(again.iter().map(|tile| self.gatesOf(*tile))));
+            memory.keep(self, &again, before.iter().map(|gates| &gates[..]).chain(again.iter().map(|tile| self.gatesOf(*tile))));
             self.memory = memory
         }
         for tile in changed {
@@ -522,15 +541,18 @@ impl Ground {
         self.ragged = (0..self.borders.len() as u32).filter(|border| self.borders[*border as usize].count as usize > GATES).collect();
         let tail = self.tail();
         self.gateWidth.truncate(tail);
+        self.gateAt.truncate(tail);
         self.gateTile.truncate(2 * tail);
         for link in &self.links {
             self.gateWidth.push(GATE_CELLS as u8);
+            self.gateAt.push(shape.atPlace(link.tile, link.place));
             self.gateTile.extend([link.tile, link.otherTile])
         }
         for &border in &self.ragged {
             let next = shape.nextTiles(border >> 1)[border as usize & 1].unwrap_or_default();
             for gate in &self.borders[border as usize].all()[GATES..] {
                 self.gateWidth.push(gate >> 4);
+                self.gateAt.push(shape.atBorder(border, *gate));
                 self.gateTile.extend([border >> 1, next])
             }
         }
@@ -880,6 +902,17 @@ impl LargeMap {
         }
         true
     }
+    /// Where the memory is: what, and how many bytes
+    pub fn room(&self) -> Vec<(&'static str, usize)> {
+        let grounds: Vec<&Ground> = self.grounds.iter().flat_map(|pair| [&pair.alone, &pair.crowd]).collect();
+        let bytes = |ground: &&Ground| {
+            let words = ground.changedIn.len() + ground.gateTile.len() + ground.gateAt.len() + ground.rows.len() + ground.parts.get().map_or(0, Vec::len);
+            ground.cells.len() + 4 * words + ground.gateSlot.len() + ground.gateWidth.len() + ground.fields.len() * size_of::<Fields>()
+        };
+        let mut room = vec![("grounds", grounds.iter().map(bytes).sum()), ("searches over gates", grounds.iter().map(|ground| ground.memory.room()).sum())];
+        room.extend(self.known.room());
+        room
+    }
     /// For whoever comes later and has made the same grounds anew: they get the numbers that they had.
     pub fn setVersions(&mut self, kinds: &[(Kind, u32)]) {
         for (kind, version) in kinds {
@@ -938,8 +971,7 @@ impl LargeMap {
     pub fn forget(&mut self) {
         for pair in &mut self.grounds {
             for ground in [&mut pair.alone, &mut pair.crowd] {
-                let gates = ground.gateCount;
-                ground.memory.forget(gates)
+                ground.memory.forget()
             }
         }
     }

@@ -182,6 +182,40 @@ pub fn getClosestObjectOf(
     PartitionManager_closest(w, around, maxDist, dc, players, &mut allow)
 }
 
+/// A search from the nearest to the farthest that may end at any time: ring by ring, so that on a large map with thousands of things only those are looked at that stand as near as the one that is taken. In the exact order it is one ring.
+#[derive(Clone, Copy)]
+pub struct Ring {
+    /// Who is nearer stood in the one before: the square of the distance
+    from: Real,
+    to: Real,
+}
+impl Ring {
+    pub fn all(w: &W, maxDist: Real) -> impl Iterator<Item = Ring> + use<> {
+        const RANGES: [Real; 4] = [400.0, 1200.0, 3600.0, 10800.0];
+        let isOne = w.isExact();
+        let mut from = -1.0;
+        RANGES
+            .into_iter()
+            .filter(move |range| *range < maxDist && !isOne)
+            .chain([maxDist])
+            .map(move |to| Ring { from: std::mem::replace(&mut from, to * to), to })
+    }
+    /// Nobody in the rings behind this one is nearer: the square of the distance.
+    pub fn end(&self) -> Real {
+        self.to * self.to
+    }
+    pub fn nearToFar(&self, w: &W, players: u128, around: Around, dc: DistanceCalculationType, allow: impl Fn(Obj) -> bool) -> Vec<(Obj, Real)> {
+        let mut all = Vec::new();
+        PartitionManager_iterate(w, around, self.to, dc, players, &mut |it, distSqr| {
+            if distSqr >= self.from && allow(it) {
+                all.push((it, distSqr))
+            }
+        });
+        all.sort_by(|a, b| a.1.total_cmp(&b.1));
+        all
+    }
+}
+
 /// Of all in range, from the nearest to the farthest, the one that is worth the most, and of equals the first one. `worth` says it, or None for whom nobody wants, and only who would be taken is asked `allow`: it may take as long as it likes, but has to depend
 /// on nothing that `worth` does. `most`: nobody who is so far away or farther is worth more (the square of the distance), so the search ends when that is not enough any more. On a large map with thousands of things that is nearly at once.
 pub fn getWorthiestObject(
@@ -194,14 +228,9 @@ pub fn getWorthiestObject(
     most: impl Fn(Real) -> (i32, i32),
     allow: impl Fn(Obj) -> bool,
 ) -> Option<Obj> {
-    /// So far it looks at first, one after the other, and then everywhere
-    const RANGES: [Real; 4] = [400.0, 1200.0, 3600.0, 10800.0];
-    let (mut best, mut bestWorth, mut from) = (None, (0, 0), -1.0);
-    for range in RANGES.into_iter().filter(|range| *range < maxDist && !w.isExact()).chain([maxDist]) {
-        let mut all = iterateObjectsInRangeOf(w, players, around, range, dc, |_| true);
-        all.retain(|(_, distSqr)| *distSqr >= from);
-        all.sort_by(|a, b| a.1.total_cmp(&b.1));
-        for (it, distSqr) in all {
+    let (mut best, mut bestWorth) = (None, (0, 0));
+    for ring in Ring::all(w, maxDist) {
+        for (it, distSqr) in ring.nearToFar(w, players, around, dc, |_| true) {
             if best.is_some() && most(distSqr) <= bestWorth {
                 return best;
             }
@@ -211,8 +240,7 @@ pub fn getWorthiestObject(
                 (best, bestWorth) = (Some(it), worth)
             }
         }
-        from = range * range;
-        if best.is_some() && most(from) <= bestWorth {
+        if best.is_some() && most(ring.end()) <= bestWorth {
             break;
         }
     }

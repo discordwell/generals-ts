@@ -268,6 +268,7 @@ pub(crate) fn setCurrentTrackName(w: &mut Now, p: &[Parameter]) {
 // ---- Lists of kinds of things, and whom one likes to shoot at ----
 
 pub(crate) fn addObjectType(w: &mut Now, p: &[Parameter]) {
+    w.the_mut::<ScriptEngine>().m_listsChanged += 1;
     let (list, name) = (p[0].getString(), p[1].getString());
     let lists = &mut w.the_mut::<ScriptEngine>().m_allObjectTypeLists;
     let at = lists.iter().position(|it| it.m_listName == *list).unwrap_or_else(|| {
@@ -279,6 +280,7 @@ pub(crate) fn addObjectType(w: &mut Now, p: &[Parameter]) {
     }
 }
 pub(crate) fn removeObjectType(w: &mut Now, p: &[Parameter]) {
+    w.the_mut::<ScriptEngine>().m_listsChanged += 1;
     let (list, name) = (p[0].getString(), p[1].getString());
     let lists = &mut w.the_mut::<ScriptEngine>().m_allObjectTypeLists;
     if let Some(at) = lists.iter().position(|it| it.m_listName == *list) {
@@ -831,23 +833,24 @@ pub(crate) fn doTeamGarrisonNearestBuilding(w: &mut Now, p: &[Parameter]) {
     let Some(&leader) = members.first() else { return };
     // If the leader is a hacker, then look for an internet center instead of a normal building!
     let isHacker = Object::isKindOf(w, leader, KindOfType::KINDOF_MONEY_HACKER);
-    let may = |it: Obj| {
+    let may = |w: &W, it: Obj| {
         let is = if isHacker { Object::isKindOf(w, it, KindOfType::KINDOF_FS_INTERNET_CENTER) } else { isGarrisonableBy(w, it, player) };
         is && isOffMap(w, it) == isOffMap(w, leader)
     };
-    let houses = iterateObjectsNearToFar(w, Around::Thing(leader), REALLY_FAR, DistanceCalculationType::FROM_CENTER_3D, may);
     let canGo = |w: &W, obj: Obj| {
         w[obj].m_ai.is_some() && Object::isKindOf(w, obj, KindOfType::KINDOF_INFANTRY) && !Object::isKindOf(w, obj, KindOfType::KINDOF_NO_GARRISON)
     };
     let mut waiting = members.into_iter();
-    for (house, _) in houses {
-        let Some(contain) = w[house].m_contain else { continue };
-        let mut room = ContainModuleInterface::getContainMax(w, contain) - ContainModuleInterface::getContainCount(w, contain) as i32;
-        while room > 0 {
-            let Some(obj) = waiting.next() else { return };
-            if canGo(w, obj) {
-                order(w, obj, to(AICommandType::AICMD_ENTER, house));
-                room -= 1
+    for ring in Ring::all(w, REALLY_FAR) {
+        for (house, _) in ring.nearToFar(w, ANYBODY, Around::Thing(leader), DistanceCalculationType::FROM_CENTER_3D, |it| may(w, it)) {
+            let Some(contain) = w[house].m_contain else { continue };
+            let mut room = ContainModuleInterface::getContainMax(w, contain) - ContainModuleInterface::getContainCount(w, contain) as i32;
+            while room > 0 {
+                let Some(obj) = waiting.next() else { return };
+                if canGo(w, obj) {
+                    order(w, obj, to(AICommandType::AICMD_ENTER, house));
+                    room -= 1
+                }
             }
         }
     }

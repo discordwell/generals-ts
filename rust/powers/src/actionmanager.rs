@@ -54,13 +54,21 @@ impl ActionManager {
         Object::getRelationship(w, obj, target) == Relationship::ENEMIES && !w[target].isEffectivelyDead() && !isObjectShroudedForAction(w, obj, target, source)
     }
 
-    pub fn canCaptureBuilding(w: &W, obj: Obj, target: Obj, source: Source) -> bool {
-        let (soldier, hero) = (T::SPECIAL_INFANTRY_CAPTURE_BUILDING, T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING);
-        if !Object::hasSpecialPower(w, obj, soldier) && !Object::hasSpecialPower(w, obj, hero) || Object::isKindOf(w, target, K::KINDOF_IMMUNE_TO_CAPTURE) {
-            return false;
+    /// What `canDoSpecialPowerAtObject` asks of himself, whoever the target is: if he is not ready, he need not look for one.
+    pub fn isReadyFor(w: &W, obj: Obj, power: SpecialPowerTemplateRef) -> bool {
+        match Self::mayUse(w, obj, power, true) {
+            Some(T::SPECIAL_INFANTRY_CAPTURE_BUILDING | T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING) => Self::isReadyToCapture(w, obj),
+            kind => kind.is_some(),
         }
+    }
+    fn isReadyToCapture(w: &W, obj: Obj) -> bool {
+        let (soldier, hero) = (T::SPECIAL_INFANTRY_CAPTURE_BUILDING, T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING);
         let module = Object::findSpecialPowerModuleInterface(w, obj, soldier).or_else(|| Object::findSpecialPowerModuleInterface(w, obj, hero));
-        if module.is_none_or(|module| SpecialPowerModule::getPercentReady(w, module) < 1.0) {
+        (Object::hasSpecialPower(w, obj, soldier) || Object::hasSpecialPower(w, obj, hero))
+            && module.is_some_and(|module| !(SpecialPowerModule::getPercentReady(w, module) < 1.0))
+    }
+    pub fn canCaptureBuilding(w: &W, obj: Obj, target: Obj, source: Source) -> bool {
+        if Object::isKindOf(w, target, K::KINDOF_IMMUNE_TO_CAPTURE) || !Self::isReadyToCapture(w, obj) {
             return false;
         }
         if w[target].isEffectivelyDead() || !Object::isKindOf(w, target, K::KINDOF_STRUCTURE) {

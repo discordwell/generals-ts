@@ -25,7 +25,7 @@ try {
     symlinkSync(from, join(folder, name))
   }
   cpSync(join(root, 'maps'), join(folder, 'Maps'), { recursive: true })
-  const first = join(folder, 'ZH_Generals'), env = { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: existsSync(first) ? first : '' }
+  const first = join(folder, 'ZH_Generals'), env = { ...process.env, FAST: process.env['FAST'] ?? '1', ZEROHOUR: folder, GENERALS: existsSync(first) ? first : '' }
   const sums = new Map<string, string>()
   for (let round = 1; round <= Number(values.again); round++) {
     for (const way of values.ways.split(',')) {

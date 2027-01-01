@@ -2,12 +2,12 @@
 
 use crate::gates::GOAL_SHIFT;
 use crate::trace::{Search, round};
-use crate::way::{Mover, chain};
+use crate::way::Mover;
 use enums::*;
 use math::basetype::Coord3D;
 use moving::PathMembers;
 use object::*;
-use paths::Who;
+use paths::{Who, chain};
 
 /// So many cells ahead a unit looks for walls.
 const LOOK: i32 = 12;
