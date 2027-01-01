@@ -122,7 +122,7 @@ impl TunnelContain {
         if w.isOptimized() && !w[of::<Self>(this)].m_isCurrentlyRegistered {
             return None;
         }
-        Object::getControllingPlayer(w, owner(w, this)).map(Tunnels::OfPlayer)
+        Object::getControllingPlayer(w, owner(w, this)).map(|player| Tunnels::of(w, player))
     }
     fn takeAll(w: &mut Now, this: Idx<OpenContain>) -> Vec<Obj> {
         let Some(tunnels) = Self::getTunnels(w, this) else { return Vec::new() };
@@ -171,7 +171,7 @@ impl TunnelContain {
         }
         let me = owner(w, this.up());
         if let Some(player) = Object::getControllingPlayer(w, me) {
-            Tunnels::OfPlayer(player).onTunnelCreated(w, me);
+            Tunnels::of(w, player).onTunnelCreated(w, me);
             w[this].m_isCurrentlyRegistered = true
         }
     }
@@ -180,7 +180,7 @@ impl TunnelContain {
         if w[this].m_isCurrentlyRegistered
             && let Some(player) = Object::getControllingPlayer(w, me)
         {
-            Tunnels::OfPlayer(player).onTunnelDestroyed(w, me);
+            Tunnels::of(w, player).onTunnelDestroyed(w, me);
             w[this].m_isCurrentlyRegistered = false
         }
     }
@@ -198,9 +198,12 @@ impl TunnelContain {
     fn onCapture(w: &mut Now, this: Idx<TunnelContain>, oldOwner: u8, newOwner: u8) {
         if w[this].m_isCurrentlyRegistered && !RTS::GENERALS() {
             let me = owner(w, this.up());
-            let of = |w: &Now, player| Tunnels::OfPlayer(w.the::<PlayerList>().getNthPlayer(player));
-            of(w, oldOwner).onTunnelDestroyed(w, me);
-            of(w, newOwner).onTunnelCreated(w, me)
+            let [old, new] = [oldOwner, newOwner].map(|player| Tunnels::of(w, w.the::<PlayerList>().getNthPlayer(player)));
+            // One of those who have one net gives it to another: it stays in it, and nobody inside is buried.
+            if old != new {
+                old.onTunnelDestroyed(w, me);
+                new.onTunnelCreated(w, me)
+            }
         }
     }
 }

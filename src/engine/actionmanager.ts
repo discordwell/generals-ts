@@ -22,7 +22,7 @@ import {
   AbleToAttackType, CanAttackResult, CanEnterType, CellShroudStatus, CommandSourceType, Coord3D, DamageType, DisabledType, DockUpdateInterface, DozerTask, G,
   KindOfType, Object, ObjectShroudStatus, ObjectStatusTypes, Player, PlayerType, RailedTransportDockUpdate, RailroadBehavior, Region3D, Relationship,
   SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, SupplyCenterDockUpdate, SupplyWarehouseDockUpdate, WeaponSlotType, RTS,
-  isTruce, Pro,
+  isTruce, Pro, areTogether,
 } from './all.ts'
 
 const key_warehouseUpdate = new StaticNameKey('SupplyWarehouseDockUpdate')
@@ -220,7 +220,7 @@ export class ActionManager extends SubsystemInterface {
       const containCount = contain.getContainCount() | 0
       const stealthContainCount = contain.getStealthUnitsContained() | 0
       const nonStealthContainCount = (containCount - stealthContainCount) | 0
-      if (objectToEnter.getControllingPlayer() !== obj.getControllingPlayer()) {
+      if (!areTogether(objectToEnter.getControllingPlayer(), obj.getControllingPlayer())) {
         if (nonStealthContainCount > 0) return false
         if (objectToEnter.isFactionStructure()) return false
         if (stealthContainCount > 0 && nonStealthContainCount === 0) checkCapacity = false

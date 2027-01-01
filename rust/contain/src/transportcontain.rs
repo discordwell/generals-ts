@@ -80,7 +80,7 @@ impl TransportContain {
         // Replace the object we are checking with the *first* object contained within it.
         let rider = fake.and_then(|contain| Contain::getContainedItemsList(w, contain).first().copied()).unwrap_or(rider);
         // extend functionality. no... actually, only OUR OWN units can be transported.
-        if !OpenContain::isValidContainerFor(w, this, rider) || Object::getPlayerIndex(w, rider) != Object::getPlayerIndex(w, owner(w, this)) {
+        if !OpenContain::isValidContainerFor(w, this, rider) || !areTogether(w, Object::getPlayerIndex(w, rider), Object::getPlayerIndex(w, owner(w, this))) {
             return false;
         }
         // if 0, this object isn't transportable.

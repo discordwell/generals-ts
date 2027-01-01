@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { Condition_ConditionType, G, Parameter, Parameter_ParameterType, type Player, ScriptAction_ScriptActionType, ScriptConditions, asks, goes, signOfMap } from '../src/engine/all.ts'
+import { Condition_ConditionType, G, Parameter, Parameter_ParameterType, Player, ScriptAction_ScriptActionType, ScriptConditions, type TunnelTracker, areTogether, asks, goes, netsInOne, signOfMap } from '../src/engine/all.ts'
 
 const rust = readFileSync(join(import.meta.dirname, '../rust/scripts/src/party.rs'), 'utf8')
 /** The names before `=> Kind::Arm` in a function of party.rs, with what stands as a condition behind them */
@@ -47,4 +47,18 @@ test('a question of a script remembers who its player is where one plays alone, 
     assert.deepEqual(asked, m_party ? [0, 1, 0, 1] : [0, 0, 0, 0])
   }
   Object.assign(G, { TheScriptEngine: before.scripts, ThePlayerList: before.players })
+})
+
+test('who play a mission together have one net of tunnels, with room for as many as each of them would have alone; others have each their own', () => {
+  const before = G.TheScriptEngine, [first, second, stranger] = [1, 2, 3].map(() => Object.assign(Object.create(Player.prototype) as Player, { m_tunnelSystem: {} as TunnelTracker })) as [Player, Player, Player]
+  const nets = (): number => new Set([first, second, stranger].map(it => it.getTunnelSystem())).size
+  Object.assign(G, { TheScriptEngine: { m_party: { members: [first, second] } } })
+  assert.equal(second.getTunnelSystem(), first.getTunnelSystem())
+  assert.equal(nets(), 2)
+  assert.deepEqual([areTogether(first, second), areTogether(second, second), areTogether(stranger, stranger), areTogether(first, stranger), areTogether(null, first)], [true, true, true, false, false])
+  assert.deepEqual([netsInOne(second), netsInOne(stranger), netsInOne(null)], [2, 1, 1])
+  Object.assign(G, { TheScriptEngine: { m_party: null } })
+  assert.equal(nets(), 3)
+  assert.deepEqual([areTogether(first, second), netsInOne(first)], [false, 1])
+  Object.assign(G, { TheScriptEngine: before })
 })

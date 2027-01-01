@@ -27,6 +27,19 @@ the map has none near the second base our line puts one beside it, like the one 
 
 **What is one's already stays his.** Scripts give away a team by its name, and all others of that name go along; some bring a new one to whoever has lost one. If each time another one got it, one would lose what the other gets, and a new one would come for ever.
 
+**Whose is it?** Each has what is his, and the friend may use what carries and shelters people:
+
+| | |
+|---|---|
+| Tunnels | One net for both. Whoever goes into one of them comes out of any, and there is room for as many as in two nets. Each of the two can open each tunnel: he clicks on it and sends out one or all. Everything else with it, to sell it or to give it an upgrade, is for him who owns it |
+| Transports, bunkers, palaces, and houses in which somebody sits | They take the friend's people beside one's own. Who sits in there stays his own player's, and he who owns the thing drives it and lets them out |
+| What lies on the ground, money, salvage | his who drives over it |
+| Money for kills | his who has shot, if he has the science |
+| A vehicle that is hijacked, a car that becomes a bomb, one without a driver | his whose man got in |
+| A house, a derrick, a base that is captured | his whose man has done it. What a script hands over goes by the table above |
+
+The original lets nobody into the tunnels, bunkers and transports of an ally, and in all other games that is still so. In a mission it would shut the second one out: behind a surprise tunnel of the first one, on islands that only tunnels join, and where one ferry is all there is.
+
 **Where the camera begins:** the map's own place, and after the opening scene each page goes to its own base.
 
 **Computers of a mission** choose whom they fight among all who are their enemies, as in a skirmish. What their scripts send by a path of the map goes where the map leads it, and that is the first one's base. So the second one's place is chosen beside that path or before it where that is possible, and not behind the first.
@@ -132,7 +145,7 @@ Everything else is the one table above, which is the same for all. In this order
 
 ## In the engines
 
-`src/engine/party.ts` and `rust/scripts/src/party.rs` have the table above, line by line the same (`test/party.test.ts` holds them together). Where somebody plays alone there is no party, and nothing of this is asked. `Party.next` says who comes beside the map's person before a mission begins, and `Party.here` who of them
+`src/engine/party.ts` and `rust/scripts/src/party.rs` have the table above, line by line the same (`test/party.test.ts` holds them together). Whether two belong together the containers ask `areTogether`, and the tunnels lie with the first of the party (`keeperOfTunnels`). Where somebody plays alone there is no party, and nothing of this is asked. `Party.next` says who comes beside the map's person before a mission begins, and `Party.here` who of them
 sits at this screen. The second is `player1`, as in a skirmish. Who "the local player" of a script is does not depend on the screen: it is always the first. A saved game of several has a block `CHUNK_Party`.
 
 In a room `src/engine/crew.ts` says which army a seat leads: the armies are dealt out in the order of the seats, and a third and a fourth person lead one with somebody. Where somebody goes for good and nobody leads his army with him it goes to the other.

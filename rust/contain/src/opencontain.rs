@@ -267,7 +267,7 @@ impl OpenContain {
             }
             // last-minute change: don't allow units from multiple (different) players to occupy the same unit. so eject everyone else if they aren't controlled by the same player. (srj)
             for rider in w[this].m_containList.clone() {
-                if Object::getPlayerIndex(w, rider) == Object::getPlayerIndex(w, other) || w[rider].m_containedBy != Some(me) {
+                if areTogether(w, Object::getPlayerIndex(w, rider), Object::getPlayerIndex(w, other)) || w[rider].m_containedBy != Some(me) {
                     continue;
                 }
                 if w[rider].m_ai.is_some() {

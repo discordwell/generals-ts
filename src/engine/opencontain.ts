@@ -23,7 +23,7 @@ import {
   type DieModuleInterface, DieMuxData, DistanceCalculationType, type EvacDisposition, ExitDoorType, ExitInterface, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND,
   Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes,
   OpenContain_MAX_FIRE_POINTS, PI, type Player, type Ref, Relationship, Sin, StaticNameKey, type Thing, type ThingTemplate, UpdateModule, UpdateModuleData, UpdateSleepTime, type Weapon, WhichTurretType, type Xfer,
-  XferMode, XferType, isNetworkGame, mixin, ref, refTo, RTS, isTruce, Pro,
+  XferMode, XferType, isNetworkGame, mixin, ref, refTo, RTS, isTruce, Pro, areTogether,
 } from './all.ts'
 
 const fround = Math.fround
@@ -568,7 +568,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
     // last-minute change: don't allow units from multiple (different) players to occupy the same
     // unit. so eject everyone else if they aren't controlled by the same player. (srj)
     forEachRider(this.m_containList, rider => {
-      if (rider.getControllingPlayer() !== other.getControllingPlayer()) {
+      if (!areTogether(rider.getControllingPlayer(), other.getControllingPlayer())) {
         if (rider.getAI()) {
           if (rider.isKindOf(KindOfType.KINDOF_STEALTH_GARRISON)) {
             // aiExit is needed to walk away from the building well, but it doesn't take the Unstealth flag

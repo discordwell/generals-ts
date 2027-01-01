@@ -51,9 +51,9 @@ pub fn fill() {
             withContain(w, container, |w, it| OpenContain::exitObjectInAHurry(w, it, who))
         }
     });
-    slots::TunnelTracker_getCurNemesis.fill(|w, player| Tunnels::OfPlayer(player).getCurNemesis(w));
-    slots::TunnelTracker_updateNemesis.fill(|w, player, target| Tunnels::OfPlayer(player).updateNemesis(w, target));
-    slots::TunnelTracker_forgetNemesis.fill(|w, player| Tunnels::OfPlayer(player).forgetNemesis(w));
+    slots::TunnelTracker_getCurNemesis.fill(|w, player| Tunnels::of(w, player).getCurNemesis(w));
+    slots::TunnelTracker_updateNemesis.fill(|w, player, target| Tunnels::of(w, player).updateNemesis(w, target));
+    slots::TunnelTracker_forgetNemesis.fill(|w, player| Tunnels::of(w, player).forgetNemesis(w));
     slots::Object_orderAllPassengersToExit
         .fill(|w, container, source, instantly| withContain(w, container, |w, it| Contain::orderAllPassengersToExit(w, it, source, instantly)));
     slots::Object_markAllPassengersDetected.fill(|w, container| withContain(w, container, OpenContain::markAllPassengersDetected));
@@ -137,7 +137,7 @@ pub fn canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: Comman
         return !isFactionStructure();
     }
     let mut checkCapacity = mode == CanEnterType::CHECK_CAPACITY;
-    if Object::getPlayerIndex(w, objectToEnter) != Object::getPlayerIndex(w, obj) {
+    if !areTogether(w, Object::getPlayerIndex(w, objectToEnter), Object::getPlayerIndex(w, obj)) {
         let hidden = w[contain].m_stealthUnitsContained;
         if Contain::getContainCount(w, contain) as i32 - hidden as i32 > 0 || isFactionStructure() {
             return false;

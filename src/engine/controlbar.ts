@@ -32,7 +32,7 @@ import {
   type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames, TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList,
   type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED,
   WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_ON_MOUSE_DOWN, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager,
-  type WinInstanceData, RTS, isTruce, barScale, heightAboveBar,
+  type WinInstanceData, RTS, isTruce, barScale, heightAboveBar, opensTunnel,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1461,7 +1461,7 @@ export class ControlBar extends SubsystemInterface {
     //Make sure the selected objects are in fact, controllable! If not, then
     //we don't show any GUI commands for them!!!
     //This is used when we select enemy objects or objects on another team.
-    if (!G.TheInGameUI!.areSelectedObjectsControllable()) {
+    if (!G.TheInGameUI!.areSelectedObjectsControllable() && !opensTunnel(G.ThePlayerList!.getLocalPlayer(), selectedDrawables[0]?.getObject() ?? null)) {
       //Also make sure the unit isn't a garrisonable neutral civ team building!
       const draw = selectedDrawables[0]!
       const obj = draw && draw.getObject()

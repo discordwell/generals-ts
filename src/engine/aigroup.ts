@@ -23,7 +23,7 @@ import {
   G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType,
   PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath,
-  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK, Large, largeGroupPlaces, placeAttackers, Pro } from './all.ts'
+  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK, Large, largeGroupPlaces, placeAttackers, Pro, opensTunnel } from './all.ts'
 
 const fround = Math.fround
 
@@ -261,10 +261,10 @@ export class AIGroup extends Snapshot {
     return false
   }
 
-  /** Remove any objects that aren't owned by the player, and return true if the group was destroyed due to emptiness */
-  removeAnyObjectsNotOwnedByPlayer(ownerPlayer: Player | null): boolean {
+  /** Remove any objects that aren't owned by the player, and return true if the group was destroyed due to emptiness. `isToOpen`: tunnels stay that he may open all the same. */
+  removeAnyObjectsNotOwnedByPlayer(ownerPlayer: Player | null, isToOpen = false): boolean {
     for (let it = this.m_memberList.first; it; it = it.next) {
-      if (it.obj.getControllingPlayer() !== ownerPlayer) {
+      if (it.obj.getControllingPlayer() !== ownerPlayer && !(isToOpen && opensTunnel(ownerPlayer, it.obj))) {
         if (this.remove(it.obj)) {
           return true
         }

@@ -21,7 +21,7 @@
 import {
   CommandSourceType, type CreateModuleInterface, type DamageInfo, DisabledType, type FieldParse, G, INI, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK,
   type Module, ModuleInterfaceType, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, OpenContain, OpenContainModuleData, type Player, Relationship, StaticNameKey,
-  type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS, Pro, ObjectStatusTypes, type TunnelTracker,
+  type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS, Pro, ObjectStatusTypes, type TunnelTracker, netsInOne,
 } from './all.ts'
 
 const fround = Math.fround
@@ -229,7 +229,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   override isValidContainerFor(obj: Object | null, checkCapacity: boolean): boolean {
     const tunnelSystem = this.getTunnels()
-    return tunnelSystem ? tunnelSystem.isValidContainerFor(obj, checkCapacity) : false
+    return tunnelSystem ? tunnelSystem.isValidContainerFor(obj, false) && (!checkCapacity || this.getContainCount() < this.getContainMax()) : false
   }
 
   override getContainCount(): number {
@@ -239,7 +239,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   override getContainMax(): number {
     const tunnelSystem = this.getTunnels()
-    return tunnelSystem ? tunnelSystem.getContainMax() : 0
+    return tunnelSystem ? tunnelSystem.getContainMax() * netsInOne(this.getObject()!.getControllingPlayer()) : 0
   }
 
   override getContainedItemsList(): (Object | null)[] | null {
@@ -307,11 +307,12 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   override onCapture(oldOwner: Player | null, newOwner: Player | null): void {
     if (this.m_isCurrentlyRegistered && !RTS.GENERALS) {
-      const oldTunnelTracker = oldOwner!.getTunnelSystem()
-      if (oldTunnelTracker) oldTunnelTracker.onTunnelDestroyed(this.getObject())
-
-      const newTunnelTracker = newOwner!.getTunnelSystem()
-      if (newTunnelTracker) newTunnelTracker.onTunnelCreated(this.getObject())
+      const oldTunnelTracker = oldOwner!.getTunnelSystem(), newTunnelTracker = newOwner!.getTunnelSystem()
+      // One of those who have one net gives it to another: it stays in it, and nobody inside is buried.
+      if (oldTunnelTracker !== newTunnelTracker) {
+        if (oldTunnelTracker) oldTunnelTracker.onTunnelDestroyed(this.getObject())
+        if (newTunnelTracker) newTunnelTracker.onTunnelCreated(this.getObject())
+      }
     }
 
     // extend base class

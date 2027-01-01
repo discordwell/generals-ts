@@ -68,6 +68,10 @@ pub fn fill() {
     slots::ScriptEngine_windClock.fill(windClock);
     slots::ScriptEngine_beginStandIn.fill(beginStandIn);
     slots::ScriptEngine_getGlobalDifficulty.fill(|w| engine(w).m_gameDifficulty);
+    slots::ScriptEngine_getParty.fill(|w, player| {
+        let party = &engine(w).m_party;
+        party.contains(&player).then(|| (party[0], party.len() as u8))
+    });
     slots::ScriptEngine_isInSinglePlayerGame.fill(|w| engine(w).m_isSinglePlayerGame);
     slots::ScriptEngine_getSkirmishEnemyPlayer.fill(ScriptEngine::getSkirmishEnemyPlayer);
     slots::ScriptEngine_addObjectToCache.fill(ScriptEngine::addObjectToCache);

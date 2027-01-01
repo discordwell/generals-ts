@@ -21,7 +21,7 @@
 import {
   AIFreeToExitType, AttitudeType, CommandSourceType, Coord3D, DisabledType, ExitDoorType, type FieldParse, G, INI, KindOfType, MAKE_KINDOF_MASK, ModelConditionFlagType, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, OpenContain, OpenContainModuleData, type Player, SECONDS_PER_LOGICFRAME_REAL, StaticNameKey, type Thing, type ThingTemplate,
-  type UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, ref, refTo, RTS, Pro, Relationship, isShutUp,
+  type UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, ref, refTo, RTS, Pro, Relationship, isShutUp, areTogether,
 } from './all.ts'
 
 const fround = Math.fround
@@ -141,7 +141,7 @@ export class TransportContain extends OpenContain {
     if (super.isValidContainerFor(rider, checkCapacity) === false) return false
 
     // no... actually, only OUR OWN units can be transported.
-    if (rider.getControllingPlayer() !== this.getObject()!.getControllingPlayer()) return false
+    if (!areTogether(rider.getControllingPlayer(), this.getObject()!.getControllingPlayer())) return false
 
     const transportSlotCount = rider.getTransportSlotCount()
 

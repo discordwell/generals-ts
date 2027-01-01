@@ -29,6 +29,9 @@ pub enum Tunnels {
     OfCaves(i32),
 }
 impl Tunnels {
+    pub fn of(w: &W, player: Idx<Player>) -> Tunnels {
+        Tunnels::OfPlayer(keeperOfTunnels(w, player))
+    }
     pub fn get<'a>(self, w: &'a W) -> Option<&'a TunnelTracker> {
         match self {
             Tunnels::OfPlayer(player) => Some(&w[player].m_tunnelSystem),
@@ -46,7 +49,12 @@ impl Tunnels {
         self.get(w).map_or(0, |it| it.m_containList.len() as u32)
     }
     pub fn getContainMax(self, w: &W) -> i32 {
-        rules(w).TheGlobalData.m_maxTunnelCapacity as i32
+        // As many people have room in it as in the nets that each of them would have alone.
+        let nets = match self {
+            Tunnels::OfPlayer(player) => ScriptEngine_getParty(w, w[player].m_playerIndex).map_or(1, |(_, count)| count as i32),
+            Tunnels::OfCaves(_) => 1,
+        };
+        rules(w).TheGlobalData.m_maxTunnelCapacity as i32 * nets
     }
     pub fn getContainedItemsList(self, w: &W) -> Vec<Obj> {
         self.get(w).map_or(Vec::new(), |it| it.m_containList.iter().filter_map(|id| w.findObjectByID(*id)).collect())

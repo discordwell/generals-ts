@@ -268,6 +268,19 @@ function named(of: Condition | ScriptAction, names: readonly string[]): number {
   return -1
 }
 
+const membersWith = (player: Player): readonly Player[] | undefined => {
+  const members = G.TheScriptEngine?.m_party?.members
+  return members?.includes(player) ? members : undefined
+}
+/** Whether these two are one, or play a mission together: then what belongs to one carries and shelters the people of the other like his own. */
+export const areTogether = (one: Player | null, other: Player | null): boolean => one === other || one !== null && other !== null && Boolean(membersWith(one)?.includes(other))
+/** All who play a mission together have one net of tunnels: this one's. */
+export const keeperOfTunnels = (player: Player): Player => membersWith(player)?.[0] ?? player
+/** As many people have room in it as in the nets that each of them would have alone. */
+export const netsInOne = (player: Player | null): number => (player && membersWith(player)?.length) || 1
+/** Each of them lets people out of it, whosever it is. */
+export const opensTunnel = (player: Player | null, obj: Object | null): boolean => obj !== null && Boolean(obj.getContain()?.isTunnelContain()) && areTogether(player, obj.getControllingPlayer())
+
 /** What the script engine has of a party: ScriptEngine.m_party, or null where one plays alone. */
 export class ScriptedParty {
   readonly members: readonly Player[]

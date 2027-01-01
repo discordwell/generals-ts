@@ -202,9 +202,6 @@ pub fn isAnswer(msg: &Message) -> bool {
     answerOf(msg).is_some()
 }
 
-fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
-    w[object].m_team.map(|team| w[team].m_player)
-}
 /// GameLogic::logicMessageDispatcher
 pub fn dispatch(w: &mut World, msg: &Message) {
     carryOut(w, msg, false)
@@ -237,7 +234,8 @@ fn carryOut(w: &mut World, msg: &Message, isBesideComputer: bool) {
 
     // We can't issue commands to groups that contain units that don't belong the issuing player.
     let mut group = w.now_nobody(|w| currentSelection(w, this));
-    group.retain(|it| controllingPlayer(w, *it) == Some(player));
+    let isToOpen = matches!(msg.kind, Type::MSG_EVACUATE | Type::MSG_EXIT);
+    w.ask(|w| group.retain(|it| Object::getPlayerIndex(w, *it) == Some(player) || isToOpen && opensTunnel(w, player, *it)));
     // A closed fault: what is still being built can only be cancelled, and does nothing at any other order.
     if w.ask(|w| w.isOptimized()) && msg.kind != Type::MSG_DOZER_CANCEL_CONSTRUCT {
         let underConstruction = ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION]);
@@ -366,7 +364,7 @@ fn carryOut(w: &mut World, msg: &Message, isBesideComputer: bool) {
         Type::MSG_EXIT => {
             // sanity, the player must actually control this object
             if let (Some(who), Some(container)) = (find(w, 0), single)
-                && controllingPlayer(w, who) == Some(player)
+                && w.ask(|w| areTogether(w, Object::getPlayerIndex(w, who), Some(player)))
             {
                 w.now(who, |w| {
                     AIGroup_releaseWeaponLockForGroup(w, &[who], WeaponLockType::LOCKED_TEMPORARILY);

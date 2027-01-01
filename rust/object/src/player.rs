@@ -494,6 +494,19 @@ pub struct PlayerList {
     /// Who keeps the truce of the pro rules in this frame: none of them is an enemy of another. Nobody when there is none.
     pub m_truce: Players,
 }
+/// Whether these two are one, or play a mission together: then what belongs to one carries and shelters the people of the other like his own.
+pub fn areTogether(w: &W, one: Option<u8>, other: Option<u8>) -> bool {
+    let party = |it: Option<u8>| it.and_then(|player| ScriptEngine_getParty(w, player));
+    one == other || party(one).is_some_and(|it| party(other) == Some(it))
+}
+/// All who play a mission together have one net of tunnels: this one's.
+pub fn keeperOfTunnels(w: &W, player: Idx<Player>) -> Idx<Player> {
+    ScriptEngine_getParty(w, w[player].m_playerIndex).map_or(player, |(first, _)| w.the::<PlayerList>().getNthPlayer(first))
+}
+/// Each of them lets people out of it, whosever it is.
+pub fn opensTunnel(w: &W, player: u8, obj: Obj) -> bool {
+    w[obj].m_contain.is_some_and(|it| ContainModuleInterface::isTunnelContain(w, it)) && areTogether(w, Some(player), Object::getPlayerIndex(w, obj))
+}
 impl PlayerList {
     pub fn getPlayerCount(&self) -> usize {
         self.m_players.len()

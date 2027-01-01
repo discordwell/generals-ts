@@ -512,6 +512,8 @@ calls! {
     /// The time of the scripts of somebody for whom a computer stands in goes on to that of the game: see scripts/src/standin.rs.
     fn ScriptEngine_windClock(w: &mut Now, player: Idx<Player>);
     fn ScriptEngine_getGlobalDifficulty(w: &W) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;
+    /// Of somebody who plays a mission together with others, each with an army of his own (docs/own-armies.md): the number of the first of them, and how many they are
+    fn ScriptEngine_getParty(w: &W, player: u8) -> Option<(u8, u8)> = None;
     /// TheGameLogic->isInSinglePlayerGame(): a mission
     fn ScriptEngine_isInSinglePlayerGame(w: &W) -> bool = false;
     /// Whom the player fights against whose scripts run now: a computer player looks for him.

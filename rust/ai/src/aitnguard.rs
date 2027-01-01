@@ -45,7 +45,7 @@ static MACHINE: Machine<AIStates> = inner(&[
 fn findBestTunnel(w: &W, pos: &Coord3D) -> Option<Obj> {
     let player = Object::getControllingPlayer(w, w.me().idx())?;
     let mut best: Option<(Obj, Real)> = None;
-    for tunnel in w[player].m_tunnelSystem.m_tunnelIDs.iter().filter_map(|id| w.findObjectByID(*id)) {
+    for tunnel in w[keeperOfTunnels(w, player)].m_tunnelSystem.m_tunnelIDs.iter().filter_map(|id| w.findObjectByID(*id)) {
         let (dx, dy) = (w[tunnel].getPosition().x - pos.x, w[tunnel].getPosition().y - pos.y);
         let distSqr = dx * dx + dy * dy;
         if best.is_none_or(|(_, nearest)| distSqr < nearest) {
@@ -59,7 +59,7 @@ fn getCurNemesis(w: &mut W) -> Option<Obj> {
     let me = w.me().idx();
     let player = Object::getControllingPlayer(w, me)?;
     let nemesis = TunnelTracker_getCurNemesis(w, player);
-    if nemesis.is_none() && w[player].m_tunnelSystem.m_curNemesisID != ObjectID::INVALID_ID {
+    if nemesis.is_none() && w[keeperOfTunnels(w, player)].m_tunnelSystem.m_curNemesisID != ObjectID::INVALID_ID {
         w.then(rank::COUNT, me, move |w| TunnelTracker_forgetNemesis(w, player))
     }
     nemesis
@@ -92,7 +92,7 @@ fn lookForInnerTarget(w: &mut W, this: States) -> bool {
     let isEnemy = |w: &W, it: Obj| Object::getRelationship(w, me, it) == Relationship::ENEMIES;
     let rate = rules(w).TheAIData.m_guardEnemyScanRate;
     let mut found = None;
-    for tunnel in w[player].m_tunnelSystem.m_tunnelIDs.iter().filter_map(|id| w.findObjectByID(*id)) {
+    for tunnel in w[keeperOfTunnels(w, player)].m_tunnelSystem.m_tunnelIDs.iter().filter_map(|id| w.findObjectByID(*id)) {
         // Check for attacking.
         if let Some(victim) = w[tunnel].m_ai.and_then(|ai| AIStateMachine::getGoalObject(w, ai)).filter(|victim| isEnemy(w, *victim)) {
             found = Some((victim, false));
