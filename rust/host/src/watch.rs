@@ -11,6 +11,8 @@ pub struct Second {
     pub at: u32,
     /// Milliseconds of the rules and of the letters, and of the longest step with both
     pub rules: f64,
+    /// For the door to read the engine, and that with all letters
+    pub reads: f64,
     pub letters: f64,
     pub longest: f64,
     pub steps: u32,
@@ -19,6 +21,16 @@ pub struct Second {
     pub bytes: u64,
     pub up: u64,
     pub down: u64,
+    /// Milliseconds of all processors together for this program, also on a machine that has other work
+    pub processor: u64,
+}
+/// Of this program since it began, in milliseconds, and its memory in megabytes, where the system tells them
+fn usage() -> (u64, u64) {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    // Behind the name, which may have anything in it
+    let words: Vec<u64> = stat.rsplit(')').next().unwrap_or("").split_whitespace().skip(1).map(|word| word.parse().unwrap_or(0)).collect();
+    let at = |i: usize| words.get(i).copied().unwrap_or(0);
+    ((at(10) + at(11)) * 10, at(20) * 4096 / 1_000_000)
 }
 pub struct Watch {
     steps: u32,
@@ -30,6 +42,7 @@ pub struct Watch {
     /// All of them
     pub seconds: Vec<Second>,
     traffic: (usize, usize),
+    processor: u64,
 }
 impl Watch {
     pub fn new(steps: u32) -> Watch {
@@ -43,6 +56,7 @@ impl Watch {
             last: Second { steps, ..Default::default() },
             seconds: Vec::new(),
             traffic: (0, 0),
+            processor: usage().0,
         }
     }
     pub fn say(&self, text: &str) {
@@ -51,6 +65,9 @@ impl Watch {
     pub fn letter(&mut self, size: usize) {
         self.now.count += 1;
         self.now.bytes += size as u64
+    }
+    pub fn looked(&mut self, from: Instant) {
+        self.now.reads += from.elapsed().as_secs_f64() * 1000.0
     }
     pub fn letters(&mut self, from: Instant, to: Instant) {
         self.now.letters += to.duration_since(from).as_secs_f64() * 1000.0
@@ -73,6 +90,9 @@ impl Watch {
         let (up, down) = (net.up.load(Relaxed), net.down.load(Relaxed));
         (self.now.up, self.now.down) = ((up - self.traffic.0) as u64, (down - self.traffic.1) as u64);
         self.traffic = (up, down);
+        let (processor, _) = usage();
+        self.now.processor = processor - self.processor;
+        self.processor = processor;
         self.now.at = self.began.elapsed().as_secs() as u32;
         self.last = std::mem::take(&mut self.now);
         self.seconds.push(self.last);
@@ -88,14 +108,20 @@ impl Watch {
         let most = |of: fn(&Second) -> f64| last.iter().map(of).fold(0.0, |most, it| if it > most { it } else { most });
         let mean = |of: fn(&Second) -> f64| last.iter().map(of).sum::<f64>() / count;
         format!(
-            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} for letters ({:.0}); the longest step {:.1} ms; {:.2} Mbit/s out ({:.2} at most), {:.2} in",
+            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} for letters ({:.0}), {:.0} of them to read the engine; the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in",
             mean(|it| f64::from(it.steps)),
             last.iter().map(|it| it.steps).min().unwrap_or(0),
             mean(|it| it.rules),
             most(|it| it.rules),
             mean(|it| it.letters),
             most(|it| it.letters),
+            mean(|it| it.reads),
             most(|it| it.longest),
+            mean(|it| it.processor as f64) / 1000.0,
+            most(|it| it.processor as f64) / 1000.0,
+            usage().1,
+            mean(|it| f64::from(it.count)),
+            mean(|it| it.bytes as f64) / mean(|it| f64::from(it.count)).max(1.0),
             mean(|it| it.down as f64) * 8e-6,
             most(|it| it.down as f64) * 8e-6,
             mean(|it| it.up as f64) * 8e-6,

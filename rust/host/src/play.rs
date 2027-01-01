@@ -2,6 +2,7 @@
 
 use crate::form::*;
 use crate::game::Game;
+use crate::late::{Late, Turn as LateTurn};
 use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
 use crate::ours::{Heard, Ours, Stands, Wish};
@@ -9,18 +10,22 @@ use crate::people::{Due, People, Person, Said};
 use crate::setup::{self, MOST_SEATS, Setup};
 use crate::watch::Watch;
 use door::{Door, Limit, Viewer, Who};
-use enums::GameMessage_Type;
+use files::FileSystem;
 use orders::{Argument, Message};
+use scripts::{MSG_HAND_BACK, MSG_TAKE_OVER};
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-/// src/engine/takeover.ts: no player can give these two.
-const MSG_TAKE_OVER: GameMessage_Type = GameMessage_Type(1800);
-const MSG_HAND_BACK: GameMessage_Type = GameMessage_Type(1801);
-const FIRST_OF_OURS: i32 = 1800;
+/// No player can give orders from this one on: MSG_TAKE_OVER and MSG_HAND_BACK are the host's.
+const FIRST_OF_OURS: i32 = MSG_TAKE_OVER.0;
 
 /// A host that was held up does not hurry: nobody could have given orders meanwhile.
 const BEHIND: Duration = Duration::from_millis(250);
+/// Whose line is back sooner has only stumbled, and nobody is told.
+const STUMBLES: Duration = Duration::from_secs(3);
 /// A pause ends so long after the first one has taken it back.
 const PAUSE_ENDS: Duration = Duration::from_secs(30);
 /// For so long the match is still there when it is over, for those whose line has just broken off.
@@ -35,7 +40,7 @@ const SUMS: u32 = 600;
 pub const SAVES: u32 = 60;
 
 /// Nobody looks at less than some of the map.
-fn viewOf(View { x, y, across, up }: View) -> seen::View {
+pub fn viewOf(View { x, y, across, up }: View) -> seen::View {
     seen::View { x: f64::from(x), y: f64::from(y), across: f64::from(across.max(50)), up: f64::from(up.max(50)) }
 }
 /// Letters a second and the bytes of each, by how many they are for: the heads of more than thirty a second cost more than they bring.
@@ -58,6 +63,8 @@ enum Phase {
 struct Seat {
     /// His number in the engine
     player: Option<u8>,
+    /// He watches, later than the match.
+    isLate: bool,
     is: Is,
     viewer: Viewer,
     /// The series of letters that the viewer is in
@@ -71,7 +78,8 @@ impl Seat {
     fn new(player: Option<u8>, secret: u32) -> Seat {
         Seat {
             player,
-            is: Is::Gone,
+            isLate: false,
+            is: Is::Here,
             viewer: Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default()),
             series: 0,
             asksPause: false,
@@ -79,6 +87,17 @@ impl Seat {
             linesAt: Instant::now(),
         }
     }
+}
+/// What those see who watch later
+struct Later {
+    late: Late,
+    /// So many steps behind the match
+    delay: u32,
+    /// So far it shall come, and so far it has
+    target: u32,
+    step: u32,
+    /// What is told to all of them when it has come to this step
+    news: VecDeque<(u32, Vec<u8>)>,
 }
 pub struct Play {
     net: Net,
@@ -98,8 +117,10 @@ pub struct Play {
     phase: Phase,
     /// The relay has ended it.
     isEnded: bool,
+    next: Option<Setup>,
     pausedSince: Option<Instant>,
     aloneSince: Option<Instant>,
+    later: Option<Later>,
     other: Option<String>,
     /// When it has been asked last whether it leads
     askedAt: Instant,
@@ -108,11 +129,19 @@ pub struct Play {
     pub watch: Watch,
 }
 /// Why this machine plays no more
-#[derive(Clone, Copy, PartialEq)]
 pub enum End {
-    Over,
+    /// And perhaps the next one of the room has to begin already.
+    Over(Option<Setup>),
     /// The other machine has gone on with it.
     Led,
+}
+/// Where a match is played
+pub struct Place<'a> {
+    pub files: &'a Arc<FileSystem>,
+    /// Where it lies on the disk
+    pub folder: &'a Path,
+    /// Where the second machine is
+    pub other: Option<String>,
 }
 /// A match that another machine, or this program before it ended, has brought so far
 pub struct Before {
@@ -121,8 +150,7 @@ pub struct Before {
 }
 
 impl Play {
-    /// `other`: where the second machine is.
-    pub fn new(net: Net, ours: Ours, setup: Setup, mut game: Game, before: Option<Before>, log: Option<Log>, other: Option<String>) -> Play {
+    pub fn new(net: Net, ours: Ours, setup: Setup, mut game: Game, before: Option<Before>, log: Option<Log>, place: Place) -> Play {
         let now = Instant::now();
         let (letters, most) = pace(setup.seats.len());
         let bears = f64::from(letters) * (most + crate::flow::HEADS) as f64;
@@ -145,6 +173,17 @@ impl Play {
         let mut door = Door::new(&mut game.world);
         door.look(&mut game.world);
         net.leads(true);
+        let delay = setup.watchDelay * setup.steps;
+        let later = (delay > 0).then(|| {
+            let target = step.saturating_sub(delay);
+            // They are few, and a moment later is no matter to them.
+            let threads = (game.world.threads.count() / 4).max(1);
+            let before = (!isNew).then(|| (place.folder.into(), target));
+            Later { late: Late::begin(place.files.clone(), setup.clone(), threads, before), delay, target, step: target, news: VecDeque::new() }
+        });
+        if later.is_some() {
+            seats.iter_mut().filter(|it| it.player.is_none()).for_each(|it| it.isLate = true)
+        }
         let phase = if isNew { Phase::Gathering { since: now } } else { Phase::Playing };
         Play {
             watch: Watch::new(setup.steps),
@@ -163,9 +202,11 @@ impl Play {
             orders: Vec::new(),
             phase,
             isEnded: false,
+            next: None,
             pausedSince: None,
             aloneSince: None,
-            other,
+            later,
+            other: place.other,
             askedAt: now,
         }
     }
@@ -189,6 +230,7 @@ impl Play {
             }
             let ran = Instant::now();
             self.letters(goes, ran);
+            self.lateLetters(ran);
             self.watch.step(goes, began, ran, &self.net);
             if !goes && self.hasLostThem() {
                 self.watch.say("the other machine leads now");
@@ -197,6 +239,10 @@ impl Play {
             }
             if let Phase::Over { since } = self.phase
                 && since.elapsed() > LINGERS
+                && self
+                    .later
+                    .as_ref()
+                    .is_none_or(|it| it.step >= self.step || since.elapsed() > LINGERS * 2 + Duration::from_secs(u64::from(self.setup.watchDelay)))
             {
                 break;
             }
@@ -215,7 +261,7 @@ impl Play {
         for who in 0..self.people.all.len() {
             self.people.end(&self.net, who, Closed::Over)
         }
-        (self.net, self.ours, End::Over)
+        (self.net, self.ours, End::Over(self.next))
     }
     /// More than half of them are gone at once: have they gone to the other machine, because nothing came through from here?
     fn hasLostThem(&mut self) -> bool {
@@ -252,6 +298,8 @@ impl Play {
     fn wish(&mut self, wish: Wish) {
         match wish {
             Wish::End { of } if of == self.setup.name => self.isEnded = true,
+            // Who still looks at the end of this one is told that it is over, and comes to the next.
+            Wish::Begin(setup) if matches!(self.phase, Phase::Over { .. }) => (self.isEnded, self.next) = (true, Some(setup)),
             Wish::Seat { of, ticket, name } if of == self.setup.name && self.seats.len() < MOST_SEATS as usize => {
                 self.write(&Entry::Seat(setup::Seat { ticket, slot: WATCHER, name: name.clone() }));
                 self.sit(setup::Seat { ticket, slot: WATCHER, name })
@@ -265,13 +313,17 @@ impl Play {
             return;
         }
         self.people.sit(&seat);
-        self.seats.push(Seat::new(None, self.secret));
+        let isLate = self.later.is_some();
+        self.seats.push(Seat { isLate, ..Seat::new(None, self.secret) });
         self.told.push(None);
         self.setup.seats.push(seat)
     }
     fn write(&mut self, entry: &Entry) {
         let bytes = entry.write();
         self.ours.send(&self.net, &bytes);
+        if let Some(later) = &self.later {
+            later.late.tell(entry.clone())
+        }
         if let Some(log) = &mut self.log
             && let Err(error) = log.add(&bytes)
         {
@@ -285,7 +337,8 @@ impl Play {
             return;
         }
         let names: Vec<Option<String>> = (0..self.game.players.len()).map(|slot| self.nameOf(slot)).collect();
-        let slot = self.people.all[who].slot;
+        // Whoever has lost watches from then on.
+        let slot = if self.seats[who].player.is_some() { self.people.all[who].slot } else { WATCHER };
         let players = self.game.playersFor(&self.setup.settings, (slot != WATCHER).then_some(usize::from(slot)), &names);
         let (letters, _) = pace(self.seats.len());
         let settings = self.setup.openSettings();
@@ -298,8 +351,12 @@ impl Play {
             players: &players,
             ground: self.ground(),
         };
+        let isLate = self.seats[who].isLate;
         let person = &mut self.people.all[who];
         person.tell(&setup);
+        if isLate {
+            return;
+        }
         for (seat, other) in self.seats.iter().zip(&self.setup.seats) {
             if other.slot != WATCHER && seat.is != Is::Here {
                 person.tell(&News::Seat { slot: other.slot, is: seat.is })
@@ -320,7 +377,24 @@ impl Play {
         self.setup.seats.iter().find(|it| usize::from(it.slot) == slot).map(|it| it.name.clone())
     }
     fn tellAll(&mut self, news: &News) {
-        self.people.all.iter_mut().filter(|it| it.life.is_some()).for_each(|it| it.tell(news))
+        let all = self.people.all.iter_mut().zip(&self.seats);
+        all.filter(|(person, seat)| person.life.is_some() && !seat.isLate).for_each(|(person, _)| person.tell(news));
+        self.tellLater(news)
+    }
+    fn tellLater(&mut self, news: &News) {
+        if let Some(later) = &mut self.later {
+            later.news.push_back((self.step, news.write()))
+        }
+    }
+    /// He has lost, and sees from now on what those see who watch.
+    fn looksOn(&mut self, who: usize) {
+        let isLate = self.later.is_some();
+        let (lines, linesAt) = (self.seats[who].lines, self.seats[who].linesAt);
+        self.seats[who] = Seat { isLate, lines, linesAt, is: Is::Out, ..Seat::new(None, self.secret) };
+        if self.people.all[who].life.is_some() {
+            self.people.all[who].restart();
+            self.came(who, true)
+        }
     }
     fn becomes(&mut self, who: usize, is: Is) {
         if self.seats[who].is == is {
@@ -369,10 +443,13 @@ impl Play {
         let (slot, own, isPlaying) = (self.people.all[who].slot, self.seats[who].player, self.plays(who));
         let list = self.game.world.the::<object::PlayerList>();
         let isAlly = |other: Option<u8>| own.zip(other).is_some_and(|(own, other)| list.getRelationship(own, other) == enums::Relationship::ALLIES);
-        let hears = |other: usize| (!isForAllies || isAlly(self.seats[other].player)) && (isPlaying || !self.plays(other));
+        let hears =
+            |other: usize| !(isPlaying && self.seats[other].isLate) && (!isForAllies || isAlly(self.seats[other].player)) && (isPlaying || !self.plays(other));
         let all: Vec<usize> = (0..self.seats.len()).filter(|other| *other == who || self.people.all[*other].life.is_some() && hears(*other)).collect();
-        for other in all {
-            self.people.all[other].tell(&News::Chat { slot, isForAllies, text: &text })
+        let news = News::Chat { slot, isForAllies, text: &text };
+        all.into_iter().for_each(|other| self.people.all[other].tell(&news));
+        if isPlaying && !isForAllies {
+            self.tellLater(&news)
         }
     }
 
@@ -385,13 +462,16 @@ impl Play {
             let (isHere, isReady) = (person.isHere(), person.isHere() && person.isReady);
             let isGone = person.hasLeft || !isHere && now.duration_since(person.goneAt) > patience;
             let Some(player) = seat.player else {
-                self.seats[who].is = if isHere { Is::Here } else { Is::Gone };
+                if person.slot == WATCHER {
+                    self.seats[who].is = if isHere { Is::Here } else { Is::Gone }
+                }
                 continue;
             };
             if self.game.isDefeated(player) {
                 let slot = usize::from(self.people.all[who].slot);
                 self.outAt[slot].get_or_insert(self.step / self.setup.steps);
                 self.becomes(who, Is::Out);
+                self.looksOn(who);
                 continue;
             }
             let strength = Argument([self.setup.strength, 0, 0, 0]);
@@ -406,7 +486,7 @@ impl Play {
                     self.orders.push(order(MSG_TAKE_OVER));
                     self.becomes(who, Is::Computer)
                 }
-                Is::Here if !isHere => self.becomes(who, Is::Gone),
+                Is::Here if !isHere && now.duration_since(person.goneAt) > STUMBLES => self.becomes(who, Is::Gone),
                 _ => {}
             }
             if self.seats[who].is != Is::Computer {
@@ -517,10 +597,11 @@ impl Play {
         let beat = self.setup.steps / rate;
         // Who stands still has a beat of his own.
         let count = if goes { self.step } else { self.watch.beats };
-        let half = if beat > 2 { 2 } else { beat };
-        let isLook = count.is_multiple_of(half);
+        // To read the engine costs more than the letters themselves, so all of them are of the same moment.
+        let isLook = count.is_multiple_of(beat);
         if isLook {
-            self.door.look(&mut self.game.world)
+            self.door.look(&mut self.game.world);
+            self.watch.looked(now)
         }
         let (at, speed) = ((f64::from(self.step) * 1000.0 / f64::from(self.setup.steps)) as u32, if goes { self.watch.speed() } else { 0 });
         struct Turn<'a> {
@@ -530,12 +611,12 @@ impl Play {
             letter: Vec<u8>,
         }
         let mut turns = Vec::with_capacity(self.seats.len());
-        for (who, (seat, person)) in self.seats.iter_mut().zip(&mut self.people.all).enumerate() {
+        for (seat, person) in self.seats.iter_mut().zip(&mut self.people.all).filter(|(seat, _)| !seat.isLate) {
             if seat.series != person.series {
                 seat.series = person.series;
                 seat.viewer.again()
             }
-            let isTurn = isLook && (count / half + who as u32).is_multiple_of(beat / half) && person.isHere();
+            let isTurn = isLook && person.isHere();
             let room = if isTurn { person.room(now, f64::from(rate)).map(|room| if room < most { room } else { most }) } else { None };
             turns.push(Turn { viewer: &mut seat.viewer, person, room, letter: Vec::new() })
         }
@@ -563,5 +644,55 @@ impl Play {
         });
         self.net.send(packets.collect::<Vec<_>>());
         self.watch.letters(now, made)
+    }
+
+    /// The same for those who watch later. Their match has a clock of its own, which goes on when the other one stands still.
+    fn lateLetters(&mut self, now: Instant) {
+        let (rate, most) = pace(self.seats.len());
+        let steps = self.setup.steps;
+        let isOver = matches!(self.phase, Phase::Over { .. });
+        let Some(later) = &mut self.later else { return };
+        let end = if isOver { self.step } else { self.step.saturating_sub(later.delay) };
+        // Behind by more than that, after the other machine has gone on with the match, it catches up.
+        let goes = if end > later.target + 2 * steps { 2 } else { 1 };
+        let stands = later.target >= end;
+        later.target = end.min(later.target + goes);
+        let mut packets = Vec::new();
+        if let Some(done) = later.late.take() {
+            later.step = done.step;
+            while later.news.front().is_some_and(|(step, _)| *step <= done.step) {
+                let Some((_, news)) = later.news.pop_front() else { break };
+                let all = self.people.all.iter_mut().zip(&self.seats).filter(|(person, seat)| seat.isLate && person.life.is_some());
+                all.for_each(|(person, _)| person.tellBytes(news.clone()))
+            }
+            let (at, speed) = ((f64::from(done.step) * 1000.0 / f64::from(steps)) as u32, if stands { 0 } else { 100 });
+            for made in &done.made {
+                let person = &mut self.people.all[made.who];
+                if person.series == made.series {
+                    self.watch.letter(made.letter.len());
+                    packets.extend(person.packet(Some(Due { at, speed, bytes: &made.letter, room: made.room }), now))
+                }
+            }
+        }
+        if later.late.isFree() && self.watch.beats.is_multiple_of(steps / rate) {
+            let mut turns = Vec::new();
+            for (who, (person, seat)) in self.people.all.iter_mut().zip(&self.seats).enumerate() {
+                if !seat.isLate || !person.isHere() {
+                    continue;
+                }
+                match person.room(now, f64::from(rate)) {
+                    Some(room) => turns.push(LateTurn {
+                        who,
+                        series: person.series,
+                        confirmed: std::mem::take(&mut person.confirmed),
+                        view: person.view,
+                        room: room.min(most),
+                    }),
+                    None => packets.extend(person.packet(None, now)),
+                }
+            }
+            later.late.beat(later.target, turns)
+        }
+        self.net.send(packets)
     }
 }

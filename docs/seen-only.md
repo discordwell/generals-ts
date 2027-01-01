@@ -3,7 +3,7 @@
 A plan, with a trial of its middle part. In the original and here every machine works out the whole game, so whoever changes his own page sees the whole map ([multiplayer.md](multiplayer.md), "What it cannot prevent"). In a room of the kind described here one machine works the
 game out, the host. The others get what their side sees, draw it, and send orders. What a machine does not have nobody can read out of it.
 
-It exists so far as `src/seen` (what a host tells, how it is written and read), `src/guest` (the page that only shows it) and `judge/seen.ts` (whole games through it: what it costs, how old it is, and the proof that nothing hidden is in it). No game uses it yet. The page says what has to be built, for the engine
+It exists so far as `src/seen` (what a host tells, how it is written and read), `src/guest` (the page that only shows it) and `judge/seen.ts` (whole games through it: what it costs, how old it is, and the proof that nothing hidden is in it). The engine in Rust plays such a match for a whole room, on a machine of its own: [hosted.md](hosted.md). The page says what has to be built, for the engine
 in TypeScript as for the one in Rust, and why.
 
 ## Who does what
@@ -325,4 +325,4 @@ Of somebody else's thing it needs what stands in a row.
 Hours are those of one agent at work, 21 in all, reckoned from the trial: its 2,500 lines took one hour to write and two more to find their faults and to count, on busy machines. 1 to 4 can go side by side from the first minute, since `World` and the letter stand between them, and with 7 they are what two players can try, after some five hours. As long as 5
 is missing a click into the dark still tells something, and the room says so. The rest follows in three more.
 
-Then the engine in Rust: host first, as a program without a window, since `src/seen` is small and stands behind one door; and as the machine of a player that draws with the crate `draw` from the rows of a letter and has no logic at all.
+The engine in Rust was the first to host, as a program without a window: `rust/door` is piece 1, `src/net/hosted.ts` and `rust/host` are 2, 7 and 8 ([hosted.md](hosted.md)), `src/guest` stands for 3 and 4.

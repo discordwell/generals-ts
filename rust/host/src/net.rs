@@ -27,6 +27,8 @@ const HEAD: usize = 8192;
 const BURST: f64 = 524288.0;
 const RATE: f64 = 200_000.0;
 const COST: f64 = 100.0;
+/// To ask the system about all connections costs more than anything else here. Whoever plays the match looks at what has come once a step, so that is not asked more often than this.
+const ROUND: Duration = Duration::from_millis(3);
 /// So much may wait for a line of a guest, and for the second machine, which gets whole states.
 const WAITING: usize = 1 << 20;
 const WAITING_OF_OURS: usize = 1 << 30;
@@ -190,6 +192,7 @@ impl All {
                 whose.push(*number)
             }
             wait(&mut fds, 100);
+            std::thread::sleep(ROUND);
             let now = Instant::now();
             if fds[0].revents != 0 {
                 while (&self.woken).read(&mut [0; 256]).is_ok_and(|count| count == 256) {}
@@ -301,6 +304,9 @@ impl All {
                             self.greet(number, now)
                         }
                         None => self.take(number, &piece[..count], now),
+                    }
+                    if count < piece.len() {
+                        return;
                     }
                 }
                 Err(error) if error.kind() == ErrorKind::WouldBlock => return,

@@ -22,7 +22,7 @@ The parts of `src` and `tools`:
 | `src/engine` | The game: its rules, its computer players, its windows and its drawing. It knows no browser and no Node |
 | `src/formats` | The formats of its files: archives (`big.ts`), models (`w3d.ts`), textures (`dds.ts`, `tga.ts`), texts (`csf.ts`), films (`bink.ts`), compression, sound |
 | `src/net` | Games against each other: the player's line, the relay's rooms and the list of the open ones, without Node and without a browser ([multiplayer.md](multiplayer.md)) |
-| `src/seen` | A trial: what a host would tell a player who is sent only what he can see ([seen-only.md](seen-only.md)). No game uses it yet |
+| `src/seen` | What a host tells a player who is sent only what he can see ([seen-only.md](seen-only.md)), for rooms whose matches a machine plays ([hosted.md](hosted.md)) |
 | `src/browser` | What stands in for Windows: Direct3D 8 on WebGL 2, sound, films, fonts, mouse, keyboard, files |
 | `src/browser/page` | The page: choosing the folders, starting the engine, the page's own settings, the file for a fault that a player hands over |
 | `src/rust` | Starts what is written in Rust, in the page |

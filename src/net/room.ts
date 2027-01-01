@@ -727,12 +727,11 @@ export class RelayRoom {
   private haveItPlayed(players: Member[]): void {
     const { slots, values, machines, members } = this
     const game = this.games + 1, name = `${this.code}-${game}`, tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
-    const wait = this.wait ?? usualWaiting(players.length)
     const seats: Ticketed[] = members.map(({ token, seat }) => ({ ticket: tickets.get(token)!, slot: seat.place < SLOTS ? seat.place : WATCHES_MATCH, name: seat.name }))
     const hasBegun = machines?.begin({
       name, number: game, settings: settingsOf({ seats: slots, values }, this.seed, this.textOfSet()), steps: values.get('rules') === '1' ? 60 : 30,
-      // Nobody waits here, so a computer comes sooner than where all of them stand still for him.
-      patience: wait.each, strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats,
+      // Nobody waits here. So long somebody is gone until a computer plays for him, if the host has not said how long.
+      patience: this.wait?.each ?? (players.length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats,
     })
     if (!hasBegun) {
       for (const member of members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: '', ticket: new Uint8Array(16) })

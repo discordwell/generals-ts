@@ -131,16 +131,25 @@ pub struct Log {
     folder: PathBuf,
     file: File,
     states: Vec<u32>,
+    /// So many of them stay: also one from before the moment that those see who watch later.
+    kept: usize,
 }
-/// So many states stay.
 const KEPT: usize = 4;
+fn keptOf(setup: &Setup) -> usize {
+    KEPT + setup.watchDelay.min(600) as usize / 60
+}
 
 impl Log {
     /// Of a match that begins
     pub fn begin(folder: &Path, setup: &Setup) -> std::io::Result<Log> {
         Log::remove(folder)?;
         std::fs::create_dir_all(folder)?;
-        let mut log = Log { folder: folder.into(), file: OpenOptions::new().create(true).append(true).open(folder.join("match"))?, states: Vec::new() };
+        let mut log = Log {
+            folder: folder.into(),
+            file: OpenOptions::new().create(true).append(true).open(folder.join("match"))?,
+            states: Vec::new(),
+            kept: keptOf(setup),
+        };
         log.add(&Entry::Begin(setup.clone()).write())?;
         Ok(log)
     }
@@ -154,7 +163,7 @@ impl Log {
         std::fs::rename(to, name)?;
         self.states.retain(|it| *it != step);
         self.states.push(step);
-        while self.states.len() > KEPT {
+        while self.states.len() > self.kept {
             std::fs::remove_file(self.folder.join(format!("state-{}", self.states.remove(0))))?
         }
         Ok(())
@@ -165,25 +174,38 @@ impl Log {
             _ => Ok(()),
         }
     }
-    /// The match that lies here, and whoever goes on writing it: its entries as far as they are whole, and its last state that is. `skip`: so many of the newest states do not count. None: there is none, or it was over.
-    pub fn again(folder: &Path, skip: usize) -> std::io::Result<Option<(Log, Vec<Entry>, Option<Entry>)>> {
-        let Ok(bytes) = std::fs::read(folder.join("match")) else { return Ok(None) };
+    /// The entries that lie here as far as they are whole, so many bytes, and the steps of the states, the oldest first
+    fn found(folder: &Path) -> std::io::Result<(Vec<Entry>, u64, Vec<u32>)> {
+        let bytes = std::fs::read(folder.join("match"))?;
         let (mut entries, mut from) = (Vec::new(), &bytes[..]);
         while let Some(entry) = unframed(&mut from).and_then(|it| Entry::read(it).ok()) {
             entries.push(entry)
         }
-        if !matches!(entries.first(), Some(Entry::Begin(_))) || entries.contains(&Entry::End) {
-            return Ok(None);
-        }
-        let file = OpenOptions::new().append(true).open(folder.join("match"))?;
-        // What was written by half goes, or nobody could read what comes behind it.
-        file.set_len((bytes.len() - from.len()) as u64)?;
         let names = std::fs::read_dir(folder)?.flatten().filter_map(|it| it.file_name().to_str()?.strip_prefix("state-")?.parse::<u32>().ok());
         let mut states: Vec<u32> = names.collect();
         states.sort();
-        let read = |step: &u32| Entry::read(unframed(&mut &std::fs::read(folder.join(format!("state-{step}"))).ok()?[..])?).ok();
-        let state = states.iter().rev().skip(skip).find_map(read);
-        Ok(Some((Log { folder: folder.into(), file, states }, entries, state)))
+        Ok((entries, (bytes.len() - from.len()) as u64, states))
+    }
+    fn state(folder: &Path, step: u32) -> Option<Entry> {
+        Entry::read(unframed(&mut &std::fs::read(folder.join(format!("state-{step}"))).ok()?[..])?).ok()
+    }
+    /// The match that lies here, and whoever goes on writing it: its entries, and its last state that is whole. `skip`: so many of the newest states do not count. None: there is none, or it was over.
+    pub fn again(folder: &Path, skip: usize) -> std::io::Result<Option<(Log, Vec<Entry>, Option<Entry>)>> {
+        if !folder.join("match").exists() {
+            return Ok(None);
+        }
+        let (entries, size, states) = Log::found(folder)?;
+        let Some(Entry::Begin(setup)) = entries.first().filter(|_| !entries.contains(&Entry::End)) else { return Ok(None) };
+        let file = OpenOptions::new().append(true).open(folder.join("match"))?;
+        // What was written by half goes, or nobody could read what comes behind it.
+        file.set_len(size)?;
+        let state = states.iter().rev().skip(skip).find_map(|step| Log::state(folder, *step));
+        Ok(Some((Log { folder: folder.into(), file, states, kept: keptOf(setup) }, entries, state)))
+    }
+    /// For whoever reads a match that another one goes on writing: its entries, and the last state that is not behind this step
+    pub fn read(folder: &Path, step: u32) -> std::io::Result<(Vec<Entry>, Option<Entry>)> {
+        let (entries, _, states) = Log::found(folder)?;
+        Ok((entries, states.into_iter().rev().filter(|it| *it <= step).find_map(|step| Log::state(folder, step))))
     }
 }
 fn framed(entry: &[u8]) -> Vec<u8> {

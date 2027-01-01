@@ -80,6 +80,8 @@ impl Single {
 pub struct Told {
     pub letters: u32,
     pub bytes: u64,
+    /// The time of the match in the last of them, in milliseconds
+    pub at: u32,
     /// Milliseconds from an order to the letter that says it has counted
     pub orders: Vec<f64>,
     /// Milliseconds between two letters, the longest of them, and how often more than 250
@@ -89,6 +91,8 @@ pub struct Told {
     pub back: Vec<f64>,
     pub closed: Option<u8>,
     pub isOver: bool,
+    /// What he has heard of who sits where: the slot, and what has become of him
+    pub seats: Vec<(u8, u8)>,
     /// Letters that could not be read, rows and things that he sees at the end, and milliseconds that reading has taken
     pub spoilt: u32,
     pub rows: u64,
@@ -283,6 +287,9 @@ impl Guest {
                 if number == self.newsHere {
                     self.newsHere += 1;
                     self.told.isOver |= block.first() == Some(&4);
+                    if let [1, slot, is] = block {
+                        self.told.seats.push((*slot, *is))
+                    }
                     if block.first() == Some(&0) {
                         self.of = Match::read(block).unwrap_or_default()
                     }
@@ -325,6 +332,7 @@ impl Guest {
             None => self.newest = Some(number),
         }
         self.told.letters += 1;
+        self.told.at = self.told.at.max(letter.at);
         self.told.bytes += letter.bytes.len() as u64;
         if let Some(at) = self.lostAt.take() {
             self.told.back.push(now.duration_since(at).as_secs_f64() * 1000.0)
@@ -339,9 +347,16 @@ impl Guest {
         self.gaps = letter.speed > 0;
         self.send(true)
     }
-    fn run(mut self, until: &AtomicBool, orders: Duration) -> Told {
+    /// `away`: for so long he has no line, after his first quarter of a minute.
+    fn run(mut self, until: &AtomicBool, orders: Duration, away: Duration) -> Told {
+        let leaves = Instant::now() + Duration::from_secs(15);
         let mut next = Instant::now() + orders;
         while !until.load(Relaxed) && self.told.closed.is_none() {
+            if !away.is_zero() && Instant::now() > leaves && Instant::now() < leaves + away {
+                self.lines.clear();
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            }
             if self.lines.iter().all(Option::is_none) || self.heardAt.elapsed() > SILENT {
                 if self.letterAt.is_some() {
                     self.lostAt.get_or_insert(self.heardAt);
@@ -358,7 +373,7 @@ impl Guest {
                 }
                 all.iter().for_each(|bytes| self.heard(bytes))
             }
-            if self.letterAt.is_some() && Instant::now() > next {
+            if !orders.is_zero() && self.letterAt.is_some() && Instant::now() > next {
                 next += orders;
                 self.order();
                 self.send(true)
@@ -367,14 +382,6 @@ impl Guest {
         }
         self.told.things = self.eyes.as_ref().map_or(0, |eyes| eyes.shown.len());
         self.told.own = self.army().len();
-        if let Some(eyes) = &self.eyes {
-            let mut owners = std::collections::BTreeMap::<i32, (u32, u32)>::new();
-            for shown in eyes.shown.values() {
-                let one = owners.entry(shown.row[F::OWNER]).or_default();
-                if shown.row[F::MARKS] & i32::from(M::BUILDING) != 0 { one.0 += 1 } else { one.1 += 1 }
-            }
-            eprintln!("player {}: facts {:?}, by owner buildings and others {owners:?}", self.of.player, eyes.facts)
-        }
         self.told
     }
 }
@@ -396,6 +403,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
     let tickets: Vec<Ticket> = text.lines().filter_map(ticketOf).take(words.number("count", 1000)? as usize).collect();
     let (isOver, all) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
     let isBlind = words.text("blind").is_some();
+    let away = Duration::from_secs(u64::from(words.number("away", 0)?));
     let orders = Duration::from_millis(u64::from(words.number("orders", 300)?));
     let threads: Vec<_> = (tickets.into_iter().enumerate())
         .map(|(i, ticket)| {
@@ -428,7 +436,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
                     lostAt: None,
                     told: Told::default(),
                 };
-                let told = guest.run(&isOver, orders);
+                let told = guest.run(&isOver, orders, if i == 0 { away } else { Duration::ZERO });
                 all.lock().expect("nobody panics with it").push((i, told))
             })
         })
@@ -442,7 +450,8 @@ pub fn guests(words: &Words) -> Result<(), String> {
     all.sort_by_key(|(i, _)| *i);
     for (i, told) in &mut all {
         println!(
-            "guest {i}: {} letters, {} bytes each, {} rows, {:.2} ms to read one, {} spoilt; {} things, {} units of his own; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}{}{}",
+            "guest {i}: as far as {:.1} s; {} letters, {} bytes each, {} rows, {:.2} ms to read one, {} spoilt; {} things, {} units of his own; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}; heard {:?}{}{}",
+            f64::from(told.at) / 1000.0,
             told.letters,
             told.bytes / u64::from(told.letters.max(1)),
             told.rows / u64::from(told.letters.max(1)),
@@ -455,6 +464,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
             told.stood,
             told.longest,
             told.back.iter().map(|it| *it as u32).collect::<Vec<_>>(),
+            told.seats,
             if told.isOver { "; saw the end" } else { "" },
             told.closed.map_or(String::new(), |why| format!("; closed: {why}"))
         )

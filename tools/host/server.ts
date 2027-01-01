@@ -7,7 +7,8 @@ import type { Relay } from '../../src/net/relay.ts'
 import type { RoomNow } from '../../src/net/room.ts'
 import { Pictures } from './pictures.ts'
 import { Recordings } from './recordings.ts'
-import { isFromHere, isNear, NO_LIST, Page, relayServer } from '../relay/server.ts'
+import { namedMachines } from '../relay/machines.ts'
+import { HAS_MACHINES, isFromHere, isNear, NO_LIST, Page, relayServer } from '../relay/server.ts'
 import { Disk } from '../relay/shelf.ts'
 
 export type FromServer =
@@ -56,7 +57,9 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   let isVisited = false
   const RECORDING = `/${SIGN}/recording/`
   const PICTURES = `/${SIGN}/art/`
-  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
+  // A rented machine may play the matches of this house: docs/hosted.md.
+  const machines = namedMachines()
+  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
   const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, hasList, answer: (request, response) => {
     const isHere = isFromHere(request)
     if (!isHere && !isVisited) say({ kind: 'visited' })
@@ -75,6 +78,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
     return true
   } })
   const { relay } = rooms
+  if (machines) rooms.letPlay(machines)
   relay.onRenewed = (old, code) => say({ kind: 'renewed', old, code })
   // A recording may come over a slow line.
   server.requestTimeout = 120_000

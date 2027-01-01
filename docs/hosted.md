@@ -5,17 +5,29 @@ see, nobody drags the others down, nobody can fall out of step, and whoever load
 
 ## Start it
 
-It needs the rules and the maps of the game, by Zero Hour and by Generals, and nothing that is only seen or heard: `host files` says which (below, "What lies on the machine").
+On rented machines, with their names for ssh:
 
 ```
-export ZEROHOUR=... GENERALS=...                                 # the folders of the game
-FAST=1 rust/x run host play map=Meridian people=2 computers=6    # a match of its own. It says the ticket of each place
-host stand port=8100 key=KEY other=B:8100                        # a machine that waits for the relay to say what shall be played
-host stand port=8100 key=KEY other=A:8100                        # and the one that stands by for it
-node tools/relay.ts 8080 --machines ws://A:8100+ws://B:8100 --key KEY
+node tools/machine.ts pack FOLDER        # the program, and of the game in FOLDER what the rules read
+node tools/machine.ts up A B             # puts both there and starts them. B stands by for A. It says with which words the relay starts:
+node tools/relay.ts 8080 --machines=ws://A:8100+ws://B:8100 --key=build/machine-key
+node tools/machine.ts wipe A B           # afterwards: nothing is left there
 ```
 
-`KEY` is a file with 32 letters or more that nobody can guess, the same on all three. Between machines that are not in one house the lines go through a tunnel or a proxy with TLS: the program itself speaks plain WebSocket.
+A machine behind an address with TLS, such as rented ones have, is named with `--url A=https://...`. The program itself speaks plain WebSocket: whatever lies between two machines has to be closed to others, by TLS or a tunnel.
+
+By hand, with `ZEROHOUR` and `GENERALS` for the folders of the game:
+
+```
+FAST=1 rust/x run host play map=Meridian maps=maps people=2 computers=6    # a match of its own. It says the ticket of each place
+FAST=1 rust/x run host keep stand port=8100 key=KEY other=B:8100           # waits for the relay to say what shall be played, and starts again after a fault
+```
+
+`KEY` is a file with 32 letters or more that nobody can guess, the same on all of them.
+
+Whoever [hosts](hosting.md) at home gives the same two words in the environment, `MACHINES` and `MACHINES_KEY` (the key itself), before he starts the download.
+
+The room of such a relay has the choice **Anti-maphack**. Where there is no machine nobody sees it.
 
 ## Who is who
 
@@ -41,9 +53,14 @@ node tools/relay.ts 8080 --machines ws://A:8100+ws://B:8100 --key KEY
 | is gone | the clock goes on. After the time that the room says (20 seconds from 32 on, else 30) a computer plays for him |
 | is back, or has loaded his page again | is told everything that he may know anew, and has his army back with the first letter that he confirms |
 | more than half at once | that is the line of the machine and not one of them: the clock stands still, for as long as for one |
-| has lost | goes on looking with his allies' eyes |
+| has lost | watches from then on, as late as the others who watch |
 
 At the beginning the clock waits for all, two minutes at most. All who are there can ask for a pause together.
+
+## Who watches
+
+Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they
+like and come and go, and the match that is played never waits for theirs. What is told beside the letters, who is out and who has won, comes to them as late.
 
 ## Two machines
 
@@ -55,12 +72,11 @@ and so none is lost and none counts twice.
 
 - A first machine that lives and has only lost its line stands still without its guests, asks the other one whether it leads, and follows it then. So there are never two matches.
 - **A program that has ended in the middle** starts again, finds the match on its disk (the orders of all steps, and the last states), runs it to the last step that was written down and waits for the guests like the second machine.
+- **A fault that comes again:** the two do the same, so a fault of the program ends both at the same step, and again after each start. From the second time on the match goes on from its last state with other random numbers, then without the last orders, then from an earlier state.
 - Without a second machine the one keeps the state itself, each minute.
+- `node judge/hosted.ts FOLDER --kills 10` kills the one that leads, ten times at any moment, and looks whether all go on.
 
 ## What lies on the machine
 
-`host files OUT` copies out of the player's folders what the rules read, and nothing else: INI files, scripts, maps, and of the models the places of bones and the sizes. No pictures, no sounds, no films, no texts. The program answers three paths, `/health`, its own lines and the lines of guests, and knows nothing that could hand out a file.
+`host files OUT` copies out of the player's folders what the rules read, and nothing else: INI files, scripts, maps, and of the models the places of bones and the sizes. No pictures, no sounds, no films, no texts, and of the models no face: 240 MB. The program answers three paths, `/health`, its own lines and the lines of guests, and knows nothing that could hand out a file.
 
-## What it costs
-
-See the table that `rust/host/measure.sh` writes.

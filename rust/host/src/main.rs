@@ -1,12 +1,14 @@
 //! One machine plays a match for all, without a window, and sends each player only what he can see. docs/hosted.md says how.
 //!
-//!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 minutes=90 limit=0 pro=RULES
+//!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 limit=0 pro=RULES teams=2, watchers=3 late=180 (seconds behind),
+//!                                                                      led=yes (computers lead the armies of those who sit there)
 //!     host stand port=8100 other=ADDRESS:PORT key=FILE                 the second machine: it works the match of the first one out beside it, and goes on with it when that one is gone. Started again in the middle of a match it goes on with what
 //!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key.
 //!     host keep stand port=8100 ...                                    the same, started again whenever it has broken off
 //!
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
+//!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same
 //!
 //! The player's folders are ZEROHOUR and GENERALS, maps=FOLDER has more maps, and THREADS says on how many threads it runs.
 
@@ -17,6 +19,7 @@ mod bytes;
 mod flow;
 mod form;
 mod game;
+mod late;
 mod log;
 mod net;
 mod ours;
@@ -65,7 +68,8 @@ fn main() {
         "where" => std::env::current_exe().map(|it| println!("{}", it.display())).map_err(|error| error.to_string()),
         "guests" => robots::guests(&words),
         "files" => pack(&words),
-        _ => Err("host play|stand|keep|guests|files [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        "same" => same(&words),
+        _ => Err("host play|stand|keep|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");
@@ -89,6 +93,8 @@ fn made(words: &Words) -> Result<Setup, String> {
     let (people, computers) = (words.number("people", 2)?, words.number("computers", 0)?);
     let (watchers, teams, side) = (words.number("watchers", 0)?, words.number("teams", 0)?, words.text("side").unwrap_or("-1"));
     let isOriginal = words.text("rules") == Some("original");
+    // Computers lead the armies of those who sit there, and they only look: a whole match with everything in it, without people.
+    let isLed = words.text("led").is_some();
     let levels = words.text("level").unwrap_or("M").as_bytes();
     let count = people + computers;
     if !(2..=64).contains(&count) {
@@ -96,8 +102,8 @@ fn made(words: &Words) -> Result<Setup, String> {
     }
     let team = |slot: u32| if teams == 0 { -1 } else { (slot % teams) as i32 };
     let slot = |slot: u32| match slot {
-        _ if slot < people => format!("HP{slot},0,0,TT,-1,{side},-1,{},1:", team(slot)),
-        _ if slot < count => format!("C{},-1,{side},-1,{}:", levels[(slot - people) as usize % levels.len()] as char, team(slot)),
+        _ if slot < people && !isLed => format!("HP{slot},0,0,TT,-1,{side},-1,{},1:", team(slot)),
+        _ if slot < count => format!("C{},-1,{side},-1,{}:", levels[slot as usize % levels.len()] as char, team(slot)),
         _ => "X:".into(),
     };
     let slots: String = (0..count.max(8)).map(slot).collect();
@@ -119,7 +125,7 @@ fn made(words: &Words) -> Result<Setup, String> {
         steps: words.number("steps", if isOriginal { 30 } else { 60 })?,
         patience: words.number("patience", if count >= 32 { 20 } else { 30 })?,
         strength: 1,
-        watchDelay: 0,
+        watchDelay: words.number("late", 0)?,
         gathering: words.number("gathering", 120)?,
         seats,
     })
@@ -185,4 +191,26 @@ fn keep(words: Vec<String>) -> Result<(), String> {
         println!("it has broken off ({status}), and starts again");
         std::thread::sleep(Duration::from_millis(300))
     }
+}
+
+fn same(words: &Words) -> Result<(), String> {
+    let (maps, other) = (words.text("maps").map(Path::new), words.text("as").ok_or("as=FOLDER")?);
+    let setup = made(words)?;
+    let begin = |files| game::Game::begin(&files, &setup, Arc::new(Threads::from_environment()));
+    let nothing = files::Folder::new("");
+    let mut both = [begin(game::files(maps))?, begin(game::filesIn([files::Folder::new(other), nothing], None))?];
+    for step in 0..words.number("until", 3000)? {
+        if step % 100 == 0 && both[0].sum() != both[1].sum() {
+            for it in both[0].world.differences(&both[1].state(), 3).map_err(|error| error.0)? {
+                println!("  {} {}: {}: {}  |  {}", it.part, it.whose, it.field, it.mine, it.its)
+            }
+            return Err(format!("they differ in step {step}"));
+        }
+        for game in &mut both {
+            game.step(&[]);
+            game.forgetShown()
+        }
+    }
+    println!("the same: {:016x}", both[0].sum());
+    Ok(())
 }

@@ -21,6 +21,7 @@ class Machine {
   private readonly key: string
   private socket: WebSocket | null = null
   private last: { said: FromMachine; at: number } | null = null
+  private isClosed = false
 
   constructor(address: string, key: string) {
     this.url = new URL(address)
@@ -40,9 +41,13 @@ class Machine {
     }
     socket.onclose = () => {
       this.last = null
-      setTimeout(() => this.open(), AGAIN).unref()
+      setTimeout(() => this.isClosed || this.open(), AGAIN).unref()
     }
     socket.onerror = () => {}
+  }
+  close(): void {
+    this.isClosed = true
+    this.socket?.close()
   }
   /** Null: it is not there. */
   get state(): FromMachine | null {
@@ -68,7 +73,7 @@ class Pair {
   }
   get isFree(): boolean {
     const states = this.machines.map(({ state }) => state)
-    return states.some(state => state) && states.every(state => !state || state.match === '')
+    return states.some(state => state) && states.every(state => !state || state.match === '' || state.isOver)
   }
   leads(match: string): Machine | undefined {
     return this.machines.find(({ state }) => state?.match === match)
@@ -86,10 +91,12 @@ export class PlayingMachines implements Machines {
   constructor(addresses: string, key: string) {
     this.pairs = addresses.split(',').map(pair => new Pair(pair.split('+'), key))
   }
+  close(): void { for (const { machines } of this.pairs) for (const machine of machines) machine.close() }
   get areThere(): boolean { return this.pairs.some(pair => pair.machines.some(({ state }) => state)) }
   begin(match: Match): boolean {
     const pair = this.pairs.find(pair => pair.isFree)
-    const machine = pair?.machines.find(({ state }) => state)
+    // The one that still shows the end of the match before plays the next one too.
+    const machine = pair?.machines.find(({ state }) => state?.isOver) ?? pair?.machines.find(({ state }) => state)
     if (!pair || !machine) return false
     pair.match = match.name
     machine.tell({ kind: 'begin', setup: match })
@@ -137,4 +144,9 @@ export class PlayingMachines implements Machines {
     socket.setTimeout(0)
     return true
   }
+}
+
+/** Those that MACHINES names in the environment, with the key that MACHINES_KEY has. Null: none. */
+export function namedMachines({ MACHINES, MACHINES_KEY = '' } = process.env): PlayingMachines | null {
+  return MACHINES ? new PlayingMachines(MACHINES, MACHINES_KEY) : null
 }

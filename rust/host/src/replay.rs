@@ -19,20 +19,24 @@ pub struct Follower {
     stands: BTreeMap<u16, Stand>,
     /// A sum was another one.
     pub hasParted: bool,
+    /// What is to be seen and heard stays in the world for a door.
+    pub keepsShown: bool,
 }
 impl Follower {
     pub fn begin(files: &Arc<FileSystem>, setup: Setup, threads: Arc<Threads>) -> Result<Follower, String> {
         let mut game = Game::begin(files, &setup, threads)?;
         // As in Play::new
         game.step(&[]);
-        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), hasParted: false })
+        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), hasParted: false, keepsShown: false })
     }
     fn advance(&mut self, orders: &[Message]) {
         self.game.step(orders);
-        self.game.forgetShown();
+        if !self.keepsShown {
+            self.game.forgetShown()
+        }
         self.step += 1
     }
-    fn runTo(&mut self, step: u32) {
+    pub fn runTo(&mut self, step: u32) {
         while self.step < step {
             self.advance(&[])
         }

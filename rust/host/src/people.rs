@@ -89,10 +89,13 @@ impl Person {
         !self.lines.is_empty()
     }
     pub fn tell(&mut self, news: &News) {
-        self.news.push((news.write(), None))
+        self.tellBytes(news.write())
+    }
+    pub fn tellBytes(&mut self, news: Vec<u8>) {
+        self.news.push((news, None))
     }
     /// All letters begin anew. The one who makes them has to do the same.
-    fn restart(&mut self) {
+    pub fn restart(&mut self) {
         self.series += 1;
         self.letters = 0;
         self.confirmed.clear();

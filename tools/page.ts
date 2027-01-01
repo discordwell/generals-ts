@@ -20,8 +20,9 @@ import type { PageModels } from '../src/browser/page/pagemodels.ts'
 import { USUAL } from '../src/browser/page/which.ts'
 import { readOwnModel } from '../src/formats/ownmodel.ts'
 import { shareFiles } from './host/files.ts'
+import { namedMachines } from './relay/machines.ts'
 import { Rooms } from './relay/rooms.ts'
-import { ALONE } from './relay/server.ts'
+import { ALONE, HAS_MACHINES } from './relay/server.ts'
 import { built } from './rust/built.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -136,7 +137,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
       made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models)])
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
-      return send('text/html', html(typeof art === 'string' ? ['art/'] : art))
+      return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', machines ? `$&${HAS_MACHINES}` : '$&'))
     }
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
@@ -147,7 +148,9 @@ export async function serve(port: number, games: string | null = null, maps?: st
     response.writeHead(404).end()
   }
   const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
-  new Rooms().take(server)
+  const rooms = new Rooms(), machines = namedMachines()
+  if (machines) rooms.letPlay(machines)
+  rooms.take(server)
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
   const origin = `http://localhost:${(server.address() as AddressInfo).port}`
   const share = games === null ? null : await shareFiles(findGames(filesIn(games)), origin)

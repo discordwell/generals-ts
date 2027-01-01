@@ -11,7 +11,7 @@ use crate::log::{Entry, Log};
 use crate::net::{Event, Net};
 use crate::ours::{Heard, Ours, Stands, Wish};
 use crate::people::{People, Person};
-use crate::play::{Before, End, Play, SAVES};
+use crate::play::{Before, End, Place, Play, SAVES};
 use crate::replay::Follower;
 use crate::setup::Setup;
 use crate::websocket::{self, Came, Incoming};
@@ -181,7 +181,7 @@ impl Stand {
                 (None, None, Some(setup)) => {
                     let game = Game::begin(&self.files, &setup, self.threads.clone())?;
                     let log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
-                    Play::new(net, ours, setup, game, None, Some(log), self.other.clone())
+                    Play::new(net, ours, setup, game, None, Some(log), self.place())
                 }
                 (line, found, _) => {
                     let Some(Leads { setup, game, before, log }) = self.follow(&net, &mut ours, line, found)? else {
@@ -190,18 +190,22 @@ impl Stand {
                         }
                         continue;
                     };
-                    Play::new(net, ours, setup, game, Some(before), log, self.other.clone())
+                    Play::new(net, ours, setup, game, Some(before), log, self.place())
                 }
             };
             let end;
             (net, ours, end) = leads.run();
-            if end == End::Over {
+            if let End::Over(next) = end {
+                first = next;
                 Log::remove(&self.save).map_err(|error| error.to_string())?;
                 if isOnce {
                     return Ok(());
                 }
             }
         }
+    }
+    fn place(&self) -> Place<'_> {
+        Place { files: &self.files, folder: &self.save, other: self.other.clone() }
     }
     fn connect(&self) -> Option<Line> {
         connect(self.other.as_ref()?, &self.key).ok()

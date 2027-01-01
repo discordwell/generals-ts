@@ -5,7 +5,8 @@
  *   node judge/hosted.ts <folder of Zero Hour> --minutes 10 --people 64 --computers 0       one machine, nobody dies: what a minute costs
  *
  * Two programs stand by for each other. So many times the one that leads is killed, at any moment, and started again some seconds later. Everybody has to go on with the other one within ten seconds, no letter may be spoilt, and the two have to
- * come to the same sums. --orders: milliseconds between two orders of a guest.
+ * come to the same sums. --orders: milliseconds between two orders of a guest, 0: none. --watchers 2 --late 20: so many more who watch, so many seconds behind. --away 20: the first guest is gone for so long, a computer plays for him from the tenth second on, and he
+ * gets his army back. --led: computers lead the armies of the guests, as in a whole match.
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -17,7 +18,7 @@ import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
   kills: { type: 'string', default: '10' }, people: { type: 'string', default: '8' }, computers: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, level: { type: 'string', default: 'M' }, threads: { type: 'string', default: '4' },
-  orders: { type: 'string', default: '300' }, minutes: { type: 'string' }, blind: { type: 'boolean', default: false }, port: { type: 'string', default: '8123' },
+  orders: { type: 'string', default: '300' }, minutes: { type: 'string' }, blind: { type: 'boolean', default: false }, led: { type: 'boolean', default: false }, watchers: { type: 'string', default: '0' }, late: { type: 'string', default: '0' }, away: { type: 'string', default: '0' }, port: { type: 'string', default: '8123' },
 } })
 if (!game) throw new Error('usage: node judge/hosted.ts <folder of Zero Hour> [--kills 10 | --minutes 10] [--people 8] [--computers 4]')
 /** From the death of the one that led until the last guest is with the other one, in milliseconds. */
@@ -70,14 +71,14 @@ class Machine {
   }
 }
 
-const isLong = values.minutes !== undefined, kills = isLong ? 0 : Number(values.kills), port = Number(values.port)
+const isAway = values.away !== '0', isLong = values.minutes !== undefined, kills = isLong ? 0 : Number(values.kills), port = Number(values.port)
 let [first, second] = [new Machine('a', port), new Machine('b', port + 1)]
 const before = loadavg()[0]!
-first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`], isLong ? null : second)
+first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`, `watchers=${values.watchers}`, `late=${values.late}`, ...values.led ? ['led=yes'] : [], ...isAway ? ['patience=10'] : []], isLong ? null : second)
 await first.has('ticket', 120)
 if (!isLong) second.start(['stand'], first)
 const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * 25 + 40
-const guests = spawn(program, ['guests', `at=127.0.0.1:${port}${isLong ? '' : `,127.0.0.1:${port + 1}`}`, `tickets=${join(place, 'a.txt')}`, `seconds=${seconds}`, `orders=${values.orders}`, ...values.blind ? ['blind=yes'] : []], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+const guests = spawn(program, ['guests', `at=127.0.0.1:${port}${isLong ? '' : `,127.0.0.1:${port + 1}`}`, `tickets=${join(place, 'a.txt')}`, `seconds=${seconds}`, `orders=${values.orders}`, `away=${values.away}`, ...values.blind ? ['blind=yes'] : []], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 all.add(guests)
 let told = ''
 guests.stdout.setEncoding('utf8').on('data', (more: string) => { told += more })
@@ -98,12 +99,19 @@ const faults: string[] = []
 const lines = told.trim().split('\n')
 for (const line of lines) {
   const back = (/came back \[([^\]]*)\]/.exec(line)?.[1] ?? '').split(', ').filter(Boolean).map(Number)
-  if (back.length !== kills) faults.push(`${line.split(':')[0]} came back ${back.length} times after ${kills} deaths`)
-  if (back.some(took => took > LONGEST)) faults.push(`${line.split(':')[0]} was away for ${Math.max(...back)} ms`)
+  if (back.length !== kills && !(isAway && lines.indexOf(line) === 0)) faults.push(`${line.split(':')[0]} came back ${back.length} times after ${kills} deaths`)
+  // He who stays away on purpose must be back as quickly after his time as the others.
+  const meant = isAway && lines.indexOf(line) === 0 ? Number(values.away) * 1000 : 0
+  if (back.some(took => took - meant > LONGEST)) faults.push(`${line.split(':')[0]} was away for ${Math.max(...back)} ms`)
   if (!/, 0 spoilt/.test(line)) faults.push(`${line.split(':')[0]} got letters that could not be read`)
   if (/closed/.test(line)) faults.push(line)
 }
-if (lines.length !== Number(values.people)) faults.push(`${lines.length} guests of ${values.people}`)
+// Gone, led by a computer, here again: IS of src/net/hosted.ts.
+const heard = [...(/heard \[(.*)\]/.exec(lines[1] ?? '')?.[1] ?? '').matchAll(/\(0, (\d)\)/g)].map(([, is]) => is).filter((is, i, all) => is !== all[i - 1]).join('')
+if (isAway && heard !== '120') faults.push(`the second guest has heard something else of the first one: ${lines[1]}`)
+if (lines.length !== Number(values.people) + Number(values.watchers)) faults.push(`${lines.length} guests of ${values.people} and ${values.watchers} who watch`)
+const seen = lines.map(line => Number(/as far as ([\d.]+) s/.exec(line)?.[1])), behind = seen.slice(0, Number(values.people)).reduce((a, b) => Math.min(a, b), Infinity) - seen.slice(Number(values.people)).reduce((a, b) => Math.max(a, b), 0)
+if (values.watchers !== '0' && (behind < Number(values.late) - 0.5 || behind > Number(values.late) + 5)) faults.push(`who watches is ${behind.toFixed(1)} s behind, and not ${values.late}`)
 for (const machine of [first, second]) for (const line of machine.said.split('\n')) if (/differ|panicked|is over|no longer/.test(line)) faults.push(line)
 console.log([...first.said.split('\n'), ...isLong ? [] : ['-- the other one', ...second.said.split('\n')]].filter(line => !line.startsWith('ticket')).join('\n').trim())
 console.log(lines.length > 12 ? [...lines.slice(0, 6), `... ${lines.length - 6} more`].join('\n') : lines.join('\n'))

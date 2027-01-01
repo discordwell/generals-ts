@@ -87,12 +87,13 @@ export class Rooms {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host
-      if (this.machines && isOurs && isUpgrade(request) && /\/play\//.test(request.url!) && comes(request) && this.machines.take(request, socket, head, this.addressOf(request))) return
-      const [, isLook] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|(rooms))$/.exec(request.url!) ?? [null]
-      const status = !isUpgrade(request) || isLook === null ? '400 Bad Request' : isLook && !this.listing ? '404 Not Found' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
-      if (status === null) return isLook ? this.look(this.listing!, request, socket, head) : this.open(request, socket, head)
+      const [path, isLook] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms))$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
+      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : isLook && !this.listing ? '404 Not Found' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
+      // As long as nobody knows which machine plays the match, the page tries again.
+      if (status === null && isMatch && this.machines?.take(request, socket, head, this.addressOf(request))) return
+      if (status === null && !isMatch) return isLook ? this.look(this.listing!, request, socket, head) : this.open(request, socket, head)
       socket.on('error', () => {})
-      socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`, () => socket.destroy())
+      socket.end(`HTTP/1.1 ${status ?? '503 Service Unavailable'}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`, () => socket.destroy())
     })
   }
   private look(listing: Listing, request: IncomingMessage, socket: Socket, head: Buffer): void {

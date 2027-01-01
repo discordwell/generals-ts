@@ -189,7 +189,7 @@ A room has the eight slots of the original until its host says another number. T
 
 Each machine works out the whole game, so whoever changes his own page can see the whole map, and nobody notices. The other players' machines check his orders, so he can do nothing that the rules do not allow. Against looking other services need a
 program beside the game that watches over the player's machine, which a page cannot have. Against a friend who watches and tells, or a second window, there is the distance at which the host lets others watch.
-What would prevent it is a room in which only the host works the game out and sends each player what he can see: [seen-only.md](seen-only.md) is the plan, with a trial of it.
+What prevents it is a room with Anti-maphack, in which a machine of nobody who plays works the game out and sends each player what he can see: [hosted.md](hosted.md).
 
 ## In the engine
 

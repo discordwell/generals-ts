@@ -1,9 +1,10 @@
-//! What of the game's files the rules read, and nothing that is only seen, heard or read by people: this is all that a rented machine gets. Models become what the rules ask of them, where their bones are and how they move: no face and no picture is left.
+//! What of the game's files the rules read, and nothing that is only seen, heard or read by people: this is all that a rented machine gets. Models become what the rules ask of them, where their bones are and how they move, and how wide a bridge is:
+//! no face and no picture is left. `host same` plays a match with both and holds them against each other.
 
 use files::FileSystem;
 use formats::chunkio::{Chunk, Chunks};
 use formats::w3d::W3dPrototype;
-use formats::w3d_file::{W3D_CHUNK_ANIMATION, W3D_CHUNK_COMPRESSED_ANIMATION, W3D_CHUNK_HIERARCHY, W3D_CHUNK_HLOD, W3D_CHUNK_NULL_OBJECT};
+use formats::w3d_file::*;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -16,10 +17,18 @@ fn chunk(id: u32, isHolder: bool, data: &[u8]) -> Vec<u8> {
     let size = data.len() as u32 | (isHolder as u32) << 31;
     [&id.to_le_bytes()[..], &size.to_le_bytes(), data].concat()
 }
+/// `Rules::bridgeSides` asks for the points of this one.
+fn isSideOfBridge(mesh: &Chunk) -> bool {
+    W3dPrototype::Load_W3D(mesh).is_some_and(|part| part.Get_Name().to_ascii_uppercase().windows(12).any(|name| name == b".BRIDGE_LEFT"))
+}
 /// Whatever is no bone and no motion is only a name. What `rules::Bones` makes of both is the same.
 pub fn bonesOf(model: &[u8]) -> Vec<u8> {
     let one = |it: Chunk| match it.id {
         W3D_CHUNK_HIERARCHY | W3D_CHUNK_ANIMATION | W3D_CHUNK_COMPRESSED_ANIMATION | W3D_CHUNK_HLOD => Some(chunk(it.id, true, it.data)),
+        W3D_CHUNK_MESH if isSideOfBridge(&it) => {
+            let parts = it.chunks().filter(|part| [W3D_CHUNK_MESH_HEADER3, W3D_CHUNK_VERTICES].contains(&part.id));
+            Some(chunk(it.id, true, &parts.flat_map(|part| chunk(part.id, false, part.data)).collect::<Vec<_>>()))
+        }
         _ => {
             let part = W3dPrototype::Load_W3D(&it)?;
             let mut nothing = [0; 48];

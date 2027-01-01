@@ -2,7 +2,7 @@
 
 use crate::form::{Player, Score};
 use crate::setup::Setup;
-use files::{FileSystem, Folder};
+use files::{Disk, FileSystem, Folder};
 use object::{PlayerList, Rules, Shown};
 use orders::Message;
 use players::VictoryConditions;
@@ -21,9 +21,12 @@ pub struct Game {
 }
 /// The player's folders, as rust/page says where they are, and maps of one's own beside them
 pub fn files(maps: Option<&Path>) -> Arc<FileSystem> {
+    filesIn(page::folders(), maps)
+}
+pub fn filesIn(folders: [Arc<dyn Disk>; 2], maps: Option<&Path>) -> Arc<FileSystem> {
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";
-    for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
+    for (path, disk) in [&b""[..], first].into_iter().zip(folders) {
         files.mount(path, disk)
     }
     for map in maps.into_iter().flat_map(|folder| std::fs::read_dir(folder).into_iter().flatten().flatten()) {
