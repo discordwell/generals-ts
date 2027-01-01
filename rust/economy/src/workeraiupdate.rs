@@ -25,7 +25,7 @@ use fields::fields;
 use object::INVALID_STATE_ID;
 use object::*;
 use world::{Idx, Mine, W};
-use xfer::{Saved, Snapshot, Xfer, xferVersion};
+use xfer::{Saved, Snapshot, Xfer, xferVersion, xferVersionOf};
 
 fields! {
     /// Whether it is a dozer or a supply truck now
@@ -57,14 +57,15 @@ fields! {
 }
 impl Snapshot for WorkerAIUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        xferVersion(xfer, 1)?;
+        let version = xferVersionOf(xfer, self.m_work.version(), 2)?;
         self.base.xfer(xfer)?;
         self.m_work.xfer(xfer)?;
         Snapshot::xfer(&mut self.m_supplyTruckStateMachine, xfer)?;
         self.m_preferredDock.xfer(xfer)?;
         self.m_numberBoxes.xfer(xfer)?;
         self.m_forcePending.xfer(xfer)?;
-        Snapshot::xfer(&mut self.m_workerMachine, xfer)
+        Snapshot::xfer(&mut self.m_workerMachine, xfer)?;
+        self.m_work.xferBrokenOff(version, xfer)
     }
 }
 class!(WorkerAIUpdate = classes::WORKER_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);

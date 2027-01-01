@@ -203,7 +203,8 @@ impl Player {
             return;
         }
         let costToBuild = ThingTemplate::calcCostToBuild(w, w[victim].m_template, Object::getControllingPlayer(w, victim));
-        let bounty = REAL_TO_INT_CEIL(costToBuild as Real * w[this].m_cashBountyPercent);
+        // A closed fault: the share of a price that is a whole number became one more by rounding up.
+        let bounty = REAL_TO_INT_CEIL(costToBuild as Real * w[this].m_cashBountyPercent - if w.isOptimized() { 0.0001 } else { 0.0 });
         if bounty != 0 {
             Money::deposit(w, this, bounty as u32);
             ScoreKeeper::addMoneyEarned(w, this, bounty)

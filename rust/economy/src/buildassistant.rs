@@ -37,20 +37,24 @@ use world::{Idx, Now, One, W, World};
 const FRAMES_TO_ALLOW_SCAFFOLD: Real = 45.0;
 const TOTAL_FRAMES_TO_SELL_OBJECT: Real = 90.0;
 
-/// What is being sold: whom, and since when. The newest first
 #[derive(Default)]
 pub struct BuildAssistant {
+    /// What is being sold: whom, and since when. The newest first
     pub m_sellList: Vec<(ObjectID, u32)>,
+    /// Ours: what has been begun, and when. Whoever asks for a place finds it from the next frame on only.
+    m_begun: Vec<(ObjectID, u32)>,
 }
 impl One for BuildAssistant {
     const NUMBER: usize = ones::BUILD_ASSISTANT;
 }
 impl xfer::State for BuildAssistant {
     fn put(&self, to: &mut Vec<u8>) {
-        self.m_sellList.put(to)
+        self.m_sellList.put(to);
+        self.m_begun.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
-        self.m_sellList.take(from)
+        self.m_sellList.take(from)?;
+        self.m_begun.take(from)
     }
 }
 
@@ -66,6 +70,22 @@ impl BuildAssistant {
                 w.the_mut::<BuildAssistant>().m_sellList.retain(|it| it.0 != id)
             }
         }
+    }
+    /// A building has been begun here.
+    pub fn begins(w: &mut Now, site: Obj) {
+        let (now, id) = (w.getFrame(), w.getID(site));
+        let begun = &mut w.the_mut::<BuildAssistant>().m_begun;
+        begun.retain(|(_, since)| *since == now);
+        begun.push((id, now))
+    }
+    /// A closed fault: two buildings that are begun in one frame come to stand in the same place.
+    fn hasJustBegun(w: &W, worldPos: &Coord3D, build: &ThingTemplate, angle: Real) -> bool {
+        let isHere = |it: &Object| {
+            PartitionManager_geomCollidesWithGeom(w, worldPos, &build.m_geometryInfo, angle, it.getPosition(), &it.m_geometryInfo, it.getOrientation())
+        };
+        let now = w.getFrame();
+        w.isOptimized()
+            && w.the::<BuildAssistant>().m_begun.iter().any(|(site, since)| *since == now && w.findObjectByID(*site).is_some_and(|site| isHere(&w[site])))
     }
     /// Whether there is more to sell
     fn sellAPiece(w: &mut Now, obj: Obj, since: u32) -> bool {
@@ -203,6 +223,9 @@ impl BuildAssistant {
 
     /// Some objects will be automatically removed when something is built on them so they aren't considered as obstacles when placing them
     pub fn isRemovableForConstruction(w: &W, obj: Obj) -> bool {
+        if w.isOptimized() && isPrize(w, obj) {
+            return false;
+        }
         let kinds = [KindOfType::KINDOF_SHRUBBERY, KindOfType::KINDOF_CLEARED_BY_BUILD];
         !Object::isKindOf(w, obj, KindOfType::KINDOF_INERT) && (Object::isAnyKindOf(w, obj, KindOfMaskType::of(kinds)) || w[obj].isEffectivelyDead())
     }
@@ -346,7 +369,13 @@ impl BuildAssistant {
             && let Some(builder) = builderObject.filter(|builder| !Object::isKindOf(w, *builder, KindOfType::KINDOF_IMMOBILE))
         {
             // if there is no AI interface for this object, it cannot possible pass a clear path check since it will never be able to move there
-            if w[builder].m_ai.is_none() || !Pathfinder_canReach(w, builder, worldPos) {
+            if w[builder].m_ai.is_none() || !Pathfinder_canReach(w, builder, w[builder].getPosition(), worldPos) {
+                return LegalBuildCode::LBC_NO_CLEAR_PATH;
+            }
+            // Closed faults: whoever stands there himself must be able to come out from under the building, and whoever stands below another one that has just been begun could build in any place, also in one that he cannot reach.
+            if w.isOptimized()
+                && (Pathfinder_isCutOff(w, builder, worldPos) || matches!(wayOutOfSite(w, builder, worldPos, &template.m_geometryInfo, angle), WayOut::BoxedIn))
+            {
                 return LegalBuildCode::LBC_NO_CLEAR_PATH;
             }
         }
@@ -439,6 +468,9 @@ impl BuildAssistant {
                 && !is(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
         };
 
+        if Self::hasJustBegun(w, worldPos, build, angle) {
+            return IN_THE_WAY;
+        }
         for them in PartitionManager_iteratePotentialCollisions(w, worldPos, &build.m_geometryInfo, angle, false) {
             let rel = relationTo(them);
             let mut failure = IN_THE_WAY;
@@ -455,6 +487,10 @@ impl BuildAssistant {
             }
             // ignore any kind of class of objects that we will "remove" for building, mines, since you can build on them, and inert things: ie, radiation fields, pings, and projectile streams (!)...
             let ignored = [KindOfType::KINDOF_MINE, KindOfType::KINDOF_INERT];
+            // Repaired: a building that is begun and cancelled takes a crate away from whoever is on his way to it.
+            if w.isOptimized() && isPrize(w, them) {
+                return IN_THE_WAY;
+            }
             if Self::isRemovableForConstruction(w, them) || Object::isAnyKindOf(w, them, KindOfMaskType::of(ignored)) {
                 continue;
             }

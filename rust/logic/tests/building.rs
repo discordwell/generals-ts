@@ -424,6 +424,26 @@ fn a_dozer_repairs() {
     }
 }
 
+/// Optimized repairs what goes wrong around a building site: whoever stands on it builds from outside, whoever was disabled goes on, and two cannot begin in one place.
+#[test]
+fn a_site_is_repaired() {
+    let mut b = base(FAST);
+    b.have(b.plant, -200.0, 0.0);
+    let (one, other) = (b.put(b.dozer, 1, 3.0, 2.0), b.put(b.dozer, 1, 80.0, 0.0));
+    let site = b.build(one, b.barracks, 0.0, 0.0).unwrap();
+    assert!(b.build(other, b.barracks, 10.0, 0.0).is_none() && b.money() == 4500, "the place is taken at once");
+    b.until(10 * SECOND, |b| b.w[site].m_constructionPercent > 10.0);
+    assert!(b.away(one, 0.0, 0.0) > 20.0, "{:?}", b.w[one].getPosition());
+
+    b.w.now(one, |w| Object_setDisabledUntil(w, one, DisabledType::DISABLED_EMP, 1 << 20));
+    b.steps(5);
+    let percent = b.w[site].m_constructionPercent;
+    b.steps(SECOND);
+    assert!(b.w[site].m_constructionPercent == percent && !b.isAtWork(one));
+    b.w.now(one, |w| Object_clearDisabled(w, one, DisabledType::DISABLED_EMP));
+    b.until(20 * SECOND, |b| b.isFinished(site));
+}
+
 /// Whoever has nothing left has lost, and what he still has goes with him. Then the other one has won.
 #[test]
 fn who_has_nothing_left_has_lost() {

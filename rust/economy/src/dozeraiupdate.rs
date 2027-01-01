@@ -23,7 +23,7 @@ use ai::AIUpdateInterfaceMembers;
 use fields::fields;
 use object::*;
 use world::{Idx, W};
-use xfer::{Snapshot, Xfer, xferVersion};
+use xfer::{Snapshot, Xfer, xferVersionOf};
 
 fields! {
     #[derive(Clone)]
@@ -33,9 +33,10 @@ fields! {
 }
 impl Snapshot for DozerAIUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        xferVersion(xfer, 1)?;
+        let version = xferVersionOf(xfer, self.m_work.version(), 2)?;
         self.base.xfer(xfer)?;
-        self.m_work.xfer(xfer)
+        self.m_work.xfer(xfer)?;
+        self.m_work.xferBrokenOff(version, xfer)
     }
 }
 class!(DozerAIUpdate = classes::DOZER_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);

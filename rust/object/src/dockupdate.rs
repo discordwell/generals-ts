@@ -122,6 +122,7 @@ virtuals! {
     /// SupplyTruckAIInterface: whoever carries boxes, a truck, a helicopter or a worker
     pub struct SupplyTruckInterface by truckClass;
     fn getNumberBoxes(w: &W, this: Idx<AIUpdateInterface>) -> i32;
+    fn getMaxBoxes(w: &W, this: Idx<AIUpdateInterface>) -> i32;
     /// Whether there was one
     fn loseOneBox(w: &mut Now, this: Idx<AIUpdateInterface>) -> bool;
     /// Whether there is room for it

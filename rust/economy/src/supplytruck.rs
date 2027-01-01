@@ -220,5 +220,6 @@ pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
             }
         },
         getUpgradedSupplyBoost: |_, _| 0,
+        getMaxBoxes: |w, this| T::delays(data::<T::Data>(w, this)).maxBoxes,
     }
 }

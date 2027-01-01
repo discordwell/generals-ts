@@ -57,7 +57,7 @@ pub fn findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOpt
     None
 }
 
-fn tryPosition(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &FindPositionOptions) -> Option<Coord3D> {
+pub fn tryPosition(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &FindPositionOptions) -> Option<Coord3D> {
     let has = |flag: FindPositionFlags| options.flags & flag.0 as u32 != 0;
     // compute the spot on the terrain we've picked
     let mut pos = Coord3D { x: dist * Cos(angle) + center.x, y: dist * Sin(angle) + center.y, z: 99999.0 };
@@ -100,13 +100,18 @@ fn tryPosition(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &FindP
                 || has(FindPositionFlags::FPF_IGNORE_ENEMY_UNITS) && isEnemy && isUnit
                 || has(FindPositionFlags::FPF_IGNORE_ENEMY_STRUCTURES) && isEnemy && isStructure
         };
-        let isInTheWay = |them: &Obj| Some(*them) != options.ignoreObject && Some(*them) != options.sourceToPathToDest && !isIgnored(*them);
+        let isInTheWay = |them: &Obj| {
+            !(options.ignoreMines && Object::isKindOf(w, *them, KindOfType::KINDOF_MINE))
+                && Some(*them) != options.ignoreObject
+                && Some(*them) != options.sourceToPathToDest
+                && !isIgnored(*them)
+        };
         if PartitionManager_iteratePotentialCollisions(w, &pos, &geometry, angle, true).iter().any(isInTheWay) {
             return None;
         }
     }
     // finally ... if sourceToPathDest is valid ... the source object must be able to find a path the the position we have selected.  We want to do this last because a pathfind can sometimes be an relatively expensive operation
-    if options.sourceToPathToDest.is_some_and(|source| !Pathfinder_canReach(w, source, &pos)) {
+    if options.sourceToPathToDest.is_some_and(|source| !Pathfinder_canReach(w, source, w[source].getPosition(), &pos)) {
         return None;
     }
     Some(pos)

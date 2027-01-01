@@ -387,8 +387,14 @@ calls! {
     /// The ground below a building becomes flat.
     fn TerrainLogic_flattenTerrain(w: &mut Now, building: Obj);
     fn PartitionManager_findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOptions) -> Option<Coord3D> = None;
-    /// clientSafeQuickDoesPathExist, or isQuickPathAvailable, for anybody: whether he could get there at all
-    fn Pathfinder_canReach(w: &W, who: Obj, to: &Coord3D) -> bool = true;
+    /// clientSafeQuickDoesPathExist, or isQuickPathAvailable, for anybody: whether he could get from here to there at all
+    fn Pathfinder_canReach(w: &W, who: Obj, from: &Coord3D, to: &Coord3D) -> bool = true;
+    /// Ours: where a building was begun, or has gone, nobody knows for ten seconds what can be reached from there. This is his own place when it is known, and otherwise the first known ground that he comes to, or none when he is shut in.
+    fn Pathfinder_knownGround(w: &W, who: Obj) -> Option<Coord3D> = Some(*w[who].getPosition());
+    /// Ours: can he not get to this place, although the original says yes because the ground below him is not known?
+    fn Pathfinder_isCutOff(w: &W, who: Obj, place: &Coord3D) -> bool = false;
+    /// Ours: where whoever stands inside the walls of a building, without having gone into it, comes out
+    fn Object_outOfWalls(w: &W, who: Obj) -> Option<Coord3D> = None;
 }
 
 /// Object::setTransformMatrix for the one whose turn it is.
@@ -439,6 +445,8 @@ pub struct FindPositionOptions {
     pub sourceToPathToDest: Option<Obj>,
     /// object to use for relationship tests
     pub relationshipObject: Option<Obj>,
+    /// Ours: mines are not in the way
+    pub ignoreMines: bool,
 }
 impl Default for FindPositionOptions {
     fn default() -> Self {
@@ -451,6 +459,7 @@ impl Default for FindPositionOptions {
             ignoreObject: None,
             sourceToPathToDest: None,
             relationshipObject: None,
+            ignoreMines: false,
         }
     }
 }

@@ -130,6 +130,9 @@ fields! {
         m_buildSubTask: DozerBuildSubTask = DozerBuildSubTask::DOZER_SELECT_BUILD_DOCK_LOCATION, state;
         /// is this a rebuild of a previous building?
         m_isRebuild: bool, state;
+        /// A closed fault: what he was at when he was disabled, and at whom
+        m_brokenOff: DozerTask = DozerTask::DOZER_TASK_INVALID, state;
+        m_brokenOffTarget: ObjectID, state;
     }
 }
 impl Snapshot for DozerWork {
@@ -147,6 +150,17 @@ impl Snapshot for DozerWork {
     }
 }
 impl DozerWork {
+    /// The second version of a saved dozer and of a worker has this too, at its end. In a game by the original's rules there is never anything in it.
+    pub fn version(&self) -> u8 {
+        if self.m_brokenOff == DozerTask::DOZER_TASK_INVALID { 1 } else { 2 }
+    }
+    pub fn xferBrokenOff(&mut self, version: u8, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        if version < 2 {
+            return Ok(());
+        }
+        self.m_brokenOff.xfer(xfer)?;
+        self.m_brokenOffTarget.xfer(xfer)
+    }
     /// Is there a given task waiting to be done
     pub fn isTaskPending(&self, task: DozerTask) -> bool {
         self.getTaskTarget(task) != ObjectID::INVALID_ID
@@ -309,11 +323,22 @@ fn idle<T: Dozer>(w: &mut W, this: Mine<T>) -> StateReturn {
             Some(target) => aiRepair(w, this, target, CommandSourceType::CMD_FROM_AI),
             None => {
                 clearMinesPerhaps(w, true);
-                notYet("DozerAIUpdate.findMine")
+                if let Some(mine) = findMine(w, me.idx(), d.boredRange) {
+                    AIUpdateInterface::aiAttackObject(w, this.up(), mine, 1, CommandSourceType::CMD_FROM_DOZER)
+                }
             }
         }
     }
     Continue
+}
+/// srj sez: only clear enemy or neutal mines. clearing allied mines (ie, OURS) is really dumb. (and no, PossibleToAttack won't necessarily filter these out.)
+fn findMine(w: &W, me: Obj, range: Real) -> Option<Obj> {
+    let isOne = |it: Obj| {
+        let may = || Object_getAbleToAttackSpecificObject(w, me, AbleToAttackType::ATTACK_NEW_TARGET, Some(it), CommandSourceType::CMD_FROM_DOZER);
+        Object::getRelationship(w, me, it) != Relationship::ALLIES
+            && [CanAttackResult::ATTACKRESULT_POSSIBLE, CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING].contains(&may())
+    };
+    getClosestObject(w, Around::Thing(me), range, DistanceCalculationType::FROM_CENTER_2D, isOne).map(|(it, _)| it)
 }
 fn findObjectToRepair(w: &W, me: Obj, range: Real) -> Option<Obj> {
     let mine = Object::getPlayerIndex(w, me);
@@ -599,6 +624,9 @@ pub fn updateWork<T: Dozer>(w: &mut W, this: Mine<T>) {
         if !target.is_some_and(|target| canRepairObject(w, me, target)) {
             cancelTask(w, this, currentTask)
         }
+    } else if w.isOptimized() && w.findObjectByID(w[this].work().getTaskTarget(currentTask)).is_none() {
+        // A closed fault: he drives on to a building that is gone.
+        cancelTask(w, this, currentTask)
     }
     T::PRIMARY.updateStateMachine(w, this);
 }
@@ -628,6 +656,7 @@ pub fn constructBy<T: Dozer>(
             return None;
         }
     }
+    let wayOut = if w.isOptimized() { wayOutOfSite(w, dozer, pos, &rules(w).TheThingFactory[what].m_geometryInfo, angle) } else { WayOut::StandsElsewhere };
     // leave the supply truck state and now behave like a dozer.
     let mut he = w.be(dozer);
     let mine = he.mine(this);
@@ -653,6 +682,7 @@ pub fn constructBy<T: Dozer>(
     setPosition(&mut it, &Coord3D { z, ..*pos });
     // Note - very important that we add to map AFTER we flatten terrain. jba.
     Pathfinder_addObjectToPathfindMap(w, obj);
+    BuildAssistant::begins(w, obj);
 
     // set a construction percent for the new object to zero, and newly constructed objects start at one hit point
     w[obj].m_constructionPercent = 0.0;
@@ -662,6 +692,10 @@ pub fn constructBy<T: Dozer>(
     }
     w[obj].m_modelCondition.clearAndSet(beingBuilt(), awaiting());
     newTask(w, this, dozer, DozerTask::DOZER_TASK_BUILD, obj);
+    // A closed fault: he builds from outside and not from under the building.
+    if let WayOut::To(place) = wayOut {
+        w[this].work_mut().m_dockPoint[DozerTask::DOZER_TASK_BUILD.0 as usize].iter_mut().for_each(|point| point.location = place)
+    }
     Some(obj)
 }
 
@@ -804,10 +838,28 @@ pub fn internalTaskComplete<T: Dozer>(w: &mut W, this: Mine<T>, task: DozerTask)
 }
 /// Have to say goodbye to the thing we might be building or repairing so someone else can do it.
 pub fn dropWork<T: Dozer>(w: &mut Now, this: Idx<T>, becomingDisabled: bool) {
-    let task = w[this].work().m_currentTask;
-    if becomingDisabled && task != DozerTask::DOZER_TASK_INVALID {
-        let mine = w.mine(this);
-        cancelTask(w, mine, task)
+    if !w.isOptimized() {
+        return;
+    }
+    let me = buildingOf(w, this.up());
+    if becomingDisabled {
+        let task = w[this].work().m_currentTask;
+        if task != DozerTask::DOZER_TASK_INVALID {
+            let target = w[this].work().getTaskTarget(task);
+            let mut w = w.be(me);
+            let mine = w.mine(this);
+            cancelTask(&mut w, mine, task);
+            let work = w[this].work_mut();
+            (work.m_brokenOff, work.m_brokenOffTarget) = (task, target)
+        }
+        return;
+    }
+    let task = std::mem::replace(&mut w[this].work_mut().m_brokenOff, DozerTask::DOZER_TASK_INVALID);
+    let Some(building) = w.findObjectByID(w[this].work().m_brokenOffTarget) else { return };
+    if task == DozerTask::DOZER_TASK_BUILD {
+        privateResumeConstruction(w, this, me, building)
+    } else if task == DozerTask::DOZER_TASK_REPAIR {
+        privateRepair(w, this, me, building)
     }
 }
 /// If we were building something, kill the active-construction flag on it: the original has forgotten by then what it was.

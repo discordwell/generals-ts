@@ -105,12 +105,19 @@ impl SupplyCenterDockUpdate {
     fn action(w: &mut Now, this: Idx<SupplyCenterDockUpdate>, docker: Obj) -> bool {
         let us = buildingOf(w, this.up());
         let (Some(truck), Some(player)) = (Object::getSupplyTruckAI(w, docker), Object::getControllingPlayer(w, us)) else { return false };
-        let mut value = 0;
+        // A closed fault: whoever captures the centre is paid by the trucks that stand at it.
+        if w.isOptimized() && Object::getControllingPlayer(w, docker) != Some(player) {
+            return false;
+        }
+        let (mut value, mut boxes) = (0, 0);
         while SupplyTruckInterface::loseOneBox(w, truck) {
-            value += rules(w).TheGlobalData.m_baseValuePerSupplyBox // getSupplyBoxValue
+            value += rules(w).TheGlobalData.m_baseValuePerSupplyBox; // getSupplyBoxValue
+            boxes += 1
         }
         // Add money boost from upgrades that give extra money
-        value += SupplyTruckInterface::getUpgradedSupplyBoost(w, truck);
+        let boost = SupplyTruckInterface::getUpgradedSupplyBoost(w, truck);
+        // A closed fault: who brings a single box, or none, gets the bonus of a full load.
+        value += if w.isOptimized() { boost * boxes / SupplyTruckInterface::getMaxBoxes(w, truck).max(1) } else { boost };
         if value > 0 {
             Money::deposit(w, player, value as u32);
             ScoreKeeper::addMoneyEarned(w, player, value);

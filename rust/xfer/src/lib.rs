@@ -104,7 +104,11 @@ impl<T: Snapshot> Snapshot for Box<T> {
 
 /// The version that the file has. A higher one than the class knows is an error.
 pub fn xferVersion(xfer: &mut dyn Xfer, currentVersion: u8) -> Result<u8> {
-    let mut version = [currentVersion];
+    xferVersionOf(xfer, currentVersion, currentVersion)
+}
+/// Where what is written needs an older version than the newest one that can be read.
+pub fn xferVersionOf(xfer: &mut dyn Xfer, written: u8, newest: u8) -> Result<u8> {
+    let mut version = [written];
     xfer.xferImplementation(&mut version)?;
-    if version[0] > currentVersion { Err(Error("XFER_INVALID_VERSION")) } else { Ok(version[0]) }
+    if version[0] > newest { Err(Error("XFER_INVALID_VERSION")) } else { Ok(version[0]) }
 }

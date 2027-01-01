@@ -184,6 +184,7 @@ fn computeApproachPosition(w: &mut Now, this: Idx<DockUpdate>, i: usize, forWhom
     let options = FindPositionOptions {
         maxRadius: 100.0,
         sourceToPathToDest: Some(forWhom),
+        ignoreMines: w.isOptimized(), // A closed fault: the mines around a supply centre send its own trucks far around it.
         // Flyers can ignore us, so they can approach right over us if they want.
         ignoreObject: isUsingAirborneLocomotor(&w.be(forWhom)).then_some(us),
         ..Default::default()

@@ -65,6 +65,7 @@ pub fn fill() {
     slots::SpawnBehavior_orderSlavesDisabledUntil.fill(SpawnBehavior::orderSlavesDisabledUntil);
     slots::SpawnBehavior_orderSlavesToClearDisabled.fill(SpawnBehavior::orderSlavesToClearDisabled);
     slots::ResourceGatheringManager_addSupplyDock.fill(addSupplyDock);
+    slots::Object_outOfWalls.fill(outOfWalls);
     slots::Object_setRallyPoint.fill(setRallyPoint)
 }
 /// The same order to each of a group

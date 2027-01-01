@@ -48,7 +48,7 @@ pub use zones::*;
 
 use ai::AIUpdateInterfaceMembers;
 use enums::*;
-use math::basetype::{Coord2D, Coord3D, Region2D};
+use math::basetype::{Coord2D, Coord3D, REAL_TO_INT_FLOOR, Region2D};
 use math::trig::{Cos, Sin};
 use object::*;
 use weapons::WeaponMembers;
@@ -62,6 +62,40 @@ fn with<R>(w: &W, who: &Who, does: impl FnOnce(Seeker) -> R) -> R {
 }
 fn isReady(w: &W) -> bool {
     w.the::<Pathfinder>().m_isMapReady
+}
+/// On what he drives. His set of locomotors is his own, but what is in it stands in his template.
+fn surfacesOf(w: &W, who: Obj) -> u32 {
+    let Some(ai) = w[who].m_ai else { return 0 };
+    let sets = data::<AIUpdateModuleData>(w, ai).m_locomotorTemplates.iter().filter(|(set, _)| *set == w[ai].m_curLocomotorSet);
+    sets.flat_map(|(_, all)| all).fold(0, |surfaces, it| surfaces | rules(w).TheLocomotorStore[*it].m_surfaces)
+}
+/// Of knownfaults.ts: see the slot.
+fn knownGround(w: &W, unit: Obj) -> Option<Coord3D> {
+    let at = *w[unit].getPosition();
+    if !isReady(w) {
+        return Some(at);
+    }
+    let (pf, surfaces) = (w.the::<Pathfinder>(), surfacesOf(w, unit));
+    let isKnown = |cell| pf.m_zoneManager.getEffectiveZone(surfaces, false, pf.m_cells.getZone(cell)) != PathfindZoneManager_UNINITIALIZED_ZONE as u32;
+    let Some(own) = pf.getClippedCell(w[unit].m_layer, &at).filter(|own| !isKnown(*own)) else { return Some(at) };
+    let first = [REAL_TO_INT_FLOOR(at.x / PATHFIND_CELL_SIZE_F), REAL_TO_INT_FLOOR(at.y / PATHFIND_CELL_SIZE_F)];
+    let (mut waiting, mut seen) = (std::collections::VecDeque::from([first]), std::collections::BTreeSet::from([own.0]));
+    while let Some([x, y]) = waiting.pop_front() {
+        for [i, j] in [[x + 1, y], [x, y + 1], [x - 1, y], [x, y - 1]] {
+            let Some(cell) = pf.getCell(PathfindLayerEnum::LAYER_GROUND, i, j).filter(|cell| seen.insert(cell.0)) else { continue };
+            let kind = pf.m_cells.getType(cell);
+            let isFlat = kind == CELL_CLEAR || kind == CELL_RUBBLE;
+            if !isKnown(cell) {
+                if isFlat || kind == CELL_OBSTACLE {
+                    waiting.push_back([i, j])
+                }
+            } else if isFlat {
+                let (x, y) = ((i as Real + 0.5) * PATHFIND_CELL_SIZE_F, (j as Real + 0.5) * PATHFIND_CELL_SIZE_F);
+                return Some(Coord3D { x, y, z: TerrainLogic_getLayerHeight(w, x, y, PathfindLayerEnum::LAYER_GROUND) });
+            }
+        }
+    }
+    None
 }
 /// Where there is no map, as in some tests, everybody drives in a straight line.
 fn straight(w: &W, to: &Coord3D) -> Option<Path> {
@@ -109,12 +143,13 @@ pub fn fill() {
     Pathfinder_clientSafeQuickDoesPathExist.fill(|w, set, from, to| {
         !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, w[set].m_validLocomotorSurfaces as u32, from, to, ObjectID::INVALID_ID)
     });
-    Pathfinder_canReach.fill(|w, who, to| {
-        let Some(ai) = w[who].m_ai else { return false };
-        // His set of locomotors is his own, but what is in it stands in his template.
-        let sets = data::<AIUpdateModuleData>(w, ai).m_locomotorTemplates.iter().filter(|(set, _)| *set == w[ai].m_curLocomotorSet);
-        let surfaces = sets.flat_map(|(_, all)| all).fold(0, |surfaces, it| surfaces | rules(w).TheLocomotorStore[*it].m_surfaces);
-        !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, surfaces, w[who].getPosition(), to, ObjectID::INVALID_ID)
+    Pathfinder_canReach.fill(|w, who, from, to| {
+        w[who].m_ai.is_some() && (!isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, surfacesOf(w, who), from, to, ObjectID::INVALID_ID))
+    });
+    Pathfinder_knownGround.fill(knownGround);
+    Pathfinder_isCutOff.fill(|w, who, place| {
+        let Some(from) = knownGround(w, who) else { return true };
+        from != *w[who].getPosition() && !w.the::<Pathfinder>().quickDoesPathExistForUI(w, surfacesOf(w, who), &from, place)
     });
     Pathfinder_clientSafeQuickDoesPathExistForUI
         .fill(|w, surfaces, from, to| !isReady(w) || w.the::<Pathfinder>().quickDoesPathExistForUI(w, surfaces, from, to));

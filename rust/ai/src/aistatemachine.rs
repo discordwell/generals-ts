@@ -287,9 +287,17 @@ mod idle {
 
     /// Just sit there.
     pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        let states = AIStateMachine::states(w, ai);
+        // A closed fault: whoever has done what he was told and stands inside the walls of a building comes out.
+        if w.isOptimized()
+            && w[states].m_idle.m_inited
+            && let Some(place) = Object_outOfWalls(w, w.me().idx())
+        {
+            AIUpdateInterface::aiMoveToPosition(w, ai, &place, CommandSourceType::CMD_FROM_AI);
+            return Continue;
+        }
         doInitIdleState(w, ai);
 
-        let states = AIStateMachine::states(w, ai);
         let oldSleepOffset = std::mem::take(&mut w[states].m_idle.m_initialSleepOffset);
         let mut timeToSleep = idleCountdownDelay(w) + oldSleepOffset as u32;
 
