@@ -134,11 +134,11 @@ impl State for PerPlayer {
 }
 impl Saved for PerPlayer {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        let mut all = std::mem::take(&mut self.0);
+        let mut all = self.0.clone();
         all.resize(xfer.getPlayerCount(), 0);
         all.iter_mut().try_for_each(|count| count.xfer(xfer))?;
-        if all.iter().any(|count| *count != 0) {
-            self.0 = all
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            self.0 = if all.iter().any(|count| *count != 0) { all } else { Vec::new() }
         }
         Ok(())
     }

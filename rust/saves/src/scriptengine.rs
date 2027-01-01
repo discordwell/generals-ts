@@ -148,8 +148,10 @@ fn players<T: Default + Clone>(all: &mut Vec<Vec<T>>, xfer: &mut Linked, mut eac
     if count != most {
         return Err(Error("SC_INVALID_DATA"));
     }
-    all.resize(all.len().max(count as usize), Vec::new());
-    all.iter_mut().take(count as usize).try_for_each(|it| each(it, xfer))
+    if xfer.getXferMode() == XferMode::XFER_LOAD {
+        all.resize(all.len().max(count as usize), Vec::new())
+    }
+    (0..count as usize).try_for_each(|player| each(all.get_mut(player).unwrap_or(&mut Vec::new()), xfer))
 }
 /// How many of a list there are, once more, as the original says it
 fn again(count: usize, xfer: &mut Linked) -> Done {

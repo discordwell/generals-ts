@@ -83,13 +83,13 @@ impl Columns {
         }
         let (fx, fy, ffactor) = (F32x4::splat(x), F32x4::splat(y), F32x4::splat(factor));
         let middle = cells.window(x, y, 0.0).0.1;
-        let (lo, size) = (cells.m_worldExtents.lo.y, cells.m_cellSize);
+        let (lo, size, last) = (cells.m_worldExtents.lo.y, cells.m_cellSize, cells.m_cellCountY - 1);
         let mut row = |cy: i32, most: &mut Real| {
-            // How far the row is from him. The first and the last one have who is off the map too.
+            // How far the row is from him. The first and the last one have who is off the map too, as far outside as he is himself.
             let (bottom, top) = (lo + cy as Real * size, lo + (cy + 1) as Real * size);
-            let away = if y < bottom {
+            let away = if y < bottom && cy > 0 {
                 bottom - y
-            } else if y > top {
+            } else if y > top && cy < last {
                 y - top
             } else {
                 0.0

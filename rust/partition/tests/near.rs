@@ -54,8 +54,9 @@ impl Field {
     }
     fn place(&mut self) -> Coord3D {
         // Some are off the map, which ends at 5000: they are where nobody else is.
-        let middle = if self.chance(1.0) < 0.05 { 4990.0 } else { 0.0 };
-        Coord3D { x: middle + self.chance(1200.0) - 600.0, y: self.chance(1200.0) - 600.0, z: self.chance(10.0) }
+        let edge = self.chance(1.0);
+        let middle = |isThere: bool| if isThere { 4990.0 } else { 0.0 };
+        Coord3D { x: middle(edge < 0.05) + self.chance(1200.0) - 600.0, y: middle(edge > 0.95) + self.chance(1200.0) - 600.0, z: self.chance(10.0) }
     }
     fn new(order: Order, threads: usize) -> Field {
         let mut rules = Rules::default();
@@ -128,7 +129,8 @@ impl Field {
         self.w.rules::<Rules>().TheThingFactory[self.w[it].m_template].m_kindof.test(kind)
     }
     fn isOnMap(&self, it: Obj) -> bool {
-        self.w[it].getPosition().x - self.w[it].m_geometryInfo.m_boundingSphereRadius <= 5000.0
+        let (at, radius) = (self.w[it].getPosition(), self.w[it].m_geometryInfo.m_boundingSphereRadius);
+        at.x - radius <= 5000.0 && at.y - radius <= 5000.0
     }
 }
 

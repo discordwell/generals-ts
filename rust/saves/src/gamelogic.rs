@@ -320,6 +320,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     let mut names = Names::new(rules);
     names.unknown = kept.unknown.clone();
     names.isLargeBattle = kept.game.isLargeBattle();
+    names.isExact = w.isExact();
     names.players = w.the::<PlayerList>().getPlayerCount();
     names.areas = areasOf(w);
     names.waypoints = w.the::<TerrainLogic>().m_waypoints.0.iter().map(|way| (way.m_id, way.m_name.clone())).collect();

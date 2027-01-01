@@ -78,7 +78,11 @@ pub fn startNewGame(
     game.checkForDuplicateColors(&rules);
     let locked = files.readFile(b"Data\\INI\\ChallengeMode.ini").map(|file| lockedSides(&file)).unwrap_or_default();
     game.populateRandomSideAndColor(&rules, &locked, &mut random);
-    game.populateRandomStartPosition(&placesOf(&ground, game.m_slot.len()), &mut random);
+    let places = placesOf(&ground, game.m_slot.len());
+    if places.is_empty() && game.m_slot.iter().any(|slot| slot.isOccupied()) {
+        return Err("the map has no place where a player begins".into());
+    }
+    game.populateRandomStartPosition(&places, &mut random);
     let isSkirmish = game.m_slot.iter().any(|slot| slot.isAI());
     let mission = game.m_mission.clone();
 

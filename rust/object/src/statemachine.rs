@@ -21,7 +21,7 @@
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
-use xfer::{Saved, Xfer, xferVersion};
+use xfer::{Saved, Xfer, XferMode, xferVersion};
 
 pub const INVALID_STATE_ID: u32 = 999999;
 fields! {
@@ -45,18 +45,22 @@ impl StateMachine {
         xferVersion(xfer, 1)?;
         self.m_sleepTill.xfer(xfer)?;
         self.m_defaultStateID.xfer(xfer)?;
+        // too late to find out why there is none, but the C++ would crash
+        let defaultState = self.m_defaultStateID;
+        let orDefault = |state: u32| if state == INVALID_STATE_ID { defaultState } else { state };
         // We are going to jump into the current state. We don't call onEnter or onExit, because the state was already active when we saved.
-        self.m_currentState.xfer(xfer)?;
+        let mut currentState = if xfer.mendsTheGame() { self.m_currentState } else { orDefault(self.m_currentState) };
+        currentState.xfer(xfer)?;
+        currentState = orDefault(currentState);
+        if xfer.getXferMode() == XferMode::XFER_LOAD || xfer.mendsTheGame() {
+            self.m_currentState = currentState
+        }
         let mut snapshotAllStates = false;
         snapshotAllStates.xfer(xfer)?;
         if snapshotAllStates {
             return Err(xfer::Error("a file with all states of a machine"));
         }
-        // too late to find out why there is none, but the C++ would crash
-        if self.m_currentState == INVALID_STATE_ID {
-            self.m_currentState = self.m_defaultStateID
-        }
-        state(self.m_currentState, xfer)?;
+        state(currentState, xfer)?;
         self.m_goalObjectID.xfer(xfer)?;
         self.m_goalPosition.xfer(xfer)?;
         self.m_locked.xfer(xfer)?;

@@ -74,6 +74,8 @@ pub struct World {
     pub(crate) later: Later,
     /// How often in this frame something was done from outside: each time with other random numbers.
     pub(crate) outside: u16,
+    /// The same when the last step of the game was over: `step`
+    pub(crate) counted: u16,
     pub threads: Arc<Threads>,
     /// How often in a second there is a frame: 30, the original's, or 60. It stays the same as long as the world does, and the rules were read for it.
     pub(crate) steps: u32,
@@ -112,6 +114,7 @@ impl World {
             outs: Vec::new(),
             later: Later::default(),
             outside: 0,
+            counted: 0,
             threads,
             steps: 30,
             backwards: false,
@@ -320,6 +323,13 @@ impl World {
     /// The same when it is nobody's turn: an order to a player himself.
     pub fn now_nobody<R>(&mut self, does: impl FnOnce(&mut Now) -> R) -> R {
         self.run_outside(0, 0, does)
+    }
+    /// A step of the game. What was done from outside since the last one does not count: whoever has saved the game, or has looked at it with `now`, has changed no random number of this step.
+    pub fn step<R>(&mut self, does: impl FnOnce(&mut World) -> R) -> R {
+        self.outside = self.counted;
+        let result = does(self);
+        self.counted = self.outside;
+        result
     }
     /// A question to the rules by whoever only looks: the page, a test. It changes nothing, so a world that is asked goes on like one that is not.
     pub fn ask<R>(&mut self, question: impl FnOnce(&W) -> R) -> R {

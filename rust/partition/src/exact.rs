@@ -242,24 +242,25 @@ pub fn makeDirty(w: &mut Now, it: Obj, needToUpdateCells: bool) {
     }
 }
 /// isPosDifferent and isAngleDifferent: this is necessary because PhysicsBehavior may generate tiny changes even when "standing still", due to roundoff errors. Of who is not on the map nobody has noted where he was.
-pub fn hasMoved(w: &W, it: Obj) -> bool {
+pub fn hasMoved(w: &W, it: Obj) -> (bool, bool) {
     const THRESH: Real = 0.01; // in radians, this is approx 1/2 degree.
     let p = w.the::<PartitionManager>();
     if !p.isRegistered(it) {
-        return true;
+        return (true, true);
     }
     let (pos, data) = (w[it].getPosition(), &p.lists.of[it.place()]);
     let was = data.m_lastPos;
-    [(pos.x, was.x), (pos.y, was.y), (pos.z, was.z), (w[it].getOrientation(), data.m_lastAngle)].into_iter().any(|(a, b)| (a - b).abs() > THRESH)
+    let isDifferent = |(a, b): (Real, Real)| (a - b).abs() > THRESH;
+    ([(pos.x, was.x), (pos.y, was.y), (pos.z, was.z)].into_iter().any(isDifferent), isDifferent((w[it].getOrientation(), data.m_lastAngle)))
 }
 /// Of Object::reactToTransformChange: whoever stands and looks as before is not looked at again.
 pub fn moved(w: &mut Now, it: Obj) {
-    let isElsewhere = hasMoved(w, it);
+    let (posDiff, angDiff) = hasMoved(w, it);
     let (pos, angle) = (*w[it].getPosition(), w[it].getOrientation());
     let p = w.the_mut::<PartitionManager>();
     if p.isRegistered(it) {
         (p.lists.of[it.place()].m_lastPos, p.lists.of[it.place()].m_lastAngle) = (pos, angle);
-        if isElsewhere {
+        if posDiff || angDiff {
             makeDirty(w, it, true)
         }
     }

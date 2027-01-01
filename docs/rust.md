@@ -139,6 +139,8 @@ remembers lies in the row too, and is set back when the state is entered: no tur
 One declaration, `fields!` (below, "The rules, saved games and the judge"). Pointers that a saved game has as IDs, and lists in the middle of a class, are written by hand near the C++'s `xfer`. `World::put_state` gives everything as bytes, `take_state` takes it, and the other machine goes on
 exactly; `World::sums` is a sum for each class, which says where two machines have parted.
 
+Whoever saves a game, or looks at it between two steps, goes on like all the others of his room: an `xfer` writes into the game only while it loads (`rust/x run line save GAME` holds a game that is saved all the time against one that is not).
+
 ### Sixty-four players
 
 There are two numbers and no third: `MOST_PLAYERS` (128: 64 who play, the neutral one, the map's own, who watches) is what a set of players can hold, and the length of `PlayerList::m_players` is how many this game has. A list for each player is as long as that and not longer, so a game of two costs

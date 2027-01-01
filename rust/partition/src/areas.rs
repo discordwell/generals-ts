@@ -30,12 +30,20 @@ pub(crate) const OFF_MAP: u8 = Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8;
 
 /// Of the one whose turn it is: he stands elsewhere, or has turned.
 pub fn reactToTransformChange(w: &mut W, me: Mine<Object>) {
-    let hasMoved = !w.isExact() || hasMoved(w, me.idx());
+    let (posDiff, angDiff) = if w.isExact() { hasMoved(w, me.idx()) } else { (true, true) };
     moved(w);
-    if hasMoved && w[me].m_contain.is_some() {
+    if (posDiff || angDiff) && w[me].m_contain.is_some() {
         Object_containReactToTransformChange(w, me)
     }
     let pos = *w[me].getPosition();
+    if pos.x.is_nan() || pos.y.is_nan() || pos.z.is_nan() {
+        // Object pos is nan.
+        let me = me.idx();
+        return w.then(rank::MAKE, me, move |w| TheGameLogic_destroyObject(w, me));
+    }
+    if !posDiff {
+        return;
+    }
     let Some(more) = w[me].m_more.map(|more| w.mine(more)) else { return };
     // didn't move enough to change integer position.
     let (x, y) = (REAL_TO_INT(pos.x), REAL_TO_INT(pos.y));

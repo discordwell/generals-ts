@@ -88,7 +88,7 @@ Each unit has numbers of its own, so nobody's change when somebody else draws mo
 | the turn of a module | the number of its class, 1 to 511 (`classes` in `rust/object/src/lib.rs`: a number is given once and stays) | the unit's |
 | a deed | `pass * 2048 + batch * 256 + rank`. `pass`: how often the rank has been at work in this batch, from 1, at most 15 | those of who does it |
 | what somebody is told, and the second step | the same | his own |
-| from outside, between batches | 32768 plus how often that was in this frame, from 0 | those of whom it is done to |
+| from outside, between batches | 32768 plus how often that was in this frame, from 0. What is done between two frames, by whoever saves the game or only looks at it, does not count for the next one | those of whom it is done to |
 
 - **The lots:** `lots = mix(mix(seed ^ 0x9e3779b9) ^ (frame * 8 + batch))`, 7 for what is done between batches. `mix(h)` is `h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16`, and never gives the same for two different numbers.
 

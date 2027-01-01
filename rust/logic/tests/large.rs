@@ -226,19 +226,22 @@ fn who_comes_late_goes_on_as_the_others() {
         let mut f = field((FAST, 30, threads), THINGS);
         f.put(b"Wall", 0, 900.0, 900.0);
         let (there, back) = (block(&mut f, b"Tank", 50, (700.0, 500.0), 30.0), block(&mut f, b"Man", 50, (900.0, 1200.0), 10.0));
+        let walls = [1500.0, 1600.0].map(|y| f.put(b"Wall", 0, 300.0, y));
+        paths::newMap(&mut f.w);
         logic::update(&mut f.w);
         order(&mut f, &there, |w, all| AIGroup_groupMoveToPosition(w, all, &at(900.0, 1300.0), false, PLAYER));
         order(&mut f, &back, |w, all| AIGroup_groupMoveToPosition(w, all, &at(800.0, 500.0), false, PLAYER));
-        f
+        (f, walls)
     };
-    let mut first = begin(3);
-    for frames in [3, 200] {
+    let (mut first, walls) = begin(3);
+    for (frames, wall) in [3, 200].into_iter().zip(walls) {
         (0..frames).for_each(|_| logic::update(&mut first.w));
-        // Something is built meanwhile, and the ground is another one.
-        first.put(b"Wall", 0, 300.0, 900.0 + frames as Real);
+        // In the frame before a wall has gone, and the ground is another one.
+        first.w.now(wall, |w| TheGameLogic_destroyObject(w, wall));
+        logic::update(&mut first.w);
         let mut bytes = Vec::new();
         first.w.put_state(&mut bytes);
-        let mut late = begin(1);
+        let (mut late, _) = begin(1);
         late.w.take_state(&mut &bytes[..]).unwrap();
         late.w.backwards = true;
         for frame in 0..200 {

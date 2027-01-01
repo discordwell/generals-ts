@@ -86,12 +86,7 @@ impl WorldHeightMap {
         }
         self.m_boundaries = if info.version >= 4 {
             let numBorders = file.readInt();
-            (0..numBorders)
-                .take_while(|_| !file.atEndOfFile())
-                .collect::<Vec<_>>()
-                .into_iter()
-                .map(|_| ICoord2D { x: file.readInt(), y: file.readInt() })
-                .collect()
+            (0..numBorders).map_while(|_| (!file.atEndOfFile()).then(|| ICoord2D { x: file.readInt(), y: file.readInt() })).collect()
         } else {
             vec![ICoord2D { x: width - 2 * self.m_borderSize, y: height - 2 * self.m_borderSize }]
         };

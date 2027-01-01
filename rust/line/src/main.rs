@@ -2,6 +2,7 @@
 //!
 //!     line again GAME [NAME=VALUE...]     plays it, and says whether all sums are those that stand in it
 //!     line hand GAME [every=30]           every so many steps a second world takes the state of the first as bytes, and both go on side by side until the next time
+//!     line save GAME [every=30]           every so many steps the first of two worlds is saved, and both go on side by side: whoever saves a game plays the same one as before
 //!     line turns GAME log=OUT [from=100] [last=130] [want=FILE] [like=LOG]
 //!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
 //!     line look GAME object=ID [from=0]   where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
@@ -101,6 +102,8 @@ fn play(history: &History, words: &Words) -> Option<Game> {
         history.words.len(),
         world::missing().join(", ")
     );
+    // Only a build with debug assertions knows them.
+    world::readAgain().iter().for_each(|place| println!("reads somebody again after a deed: {place}"));
     if let Some(file) = words.get("keep") {
         std::fs::write(file, game.history()).unwrap_or_else(|error| panic!("{file}: {error}"))
     }
@@ -207,6 +210,30 @@ fn hand(history: &History, words: &Words) -> bool {
     wrong == 0
 }
 
+fn save(history: &History, words: &Words) -> bool {
+    let every = words.number("every", 30);
+    let (mut first, mut second) = (begin(history, words), begin(history, words));
+    let (mut bytes, mut wrong) = (0, 0);
+    for (step, orders) in orders(history) {
+        if step % every == 0 {
+            bytes = first.save().unwrap_or_else(|error| panic!("step {step}: {}", error.0)).len()
+        }
+        first.frame(orders);
+        second.frame(orders);
+        if first.sum() != second.sum() {
+            println!("frame {}, {} steps after it was saved:", first.world.frame, step % every + 1);
+            show(&first, &second.state());
+            wrong += 1;
+            if wrong == 5 {
+                return false;
+            }
+            second.take(&first.state()).unwrap_or_else(|error| panic!("{}", error.0))
+        }
+    }
+    println!("behind frame {} both are the same, {} things; the last file had {bytes} bytes", first.world.frame, units(&first));
+    wrong == 0
+}
+
 fn weigh(history: &History, words: &Words) -> bool {
     let Some(mut game) = play(history, words) else { return false };
     let mut parts = game.world.weigh();
@@ -242,6 +269,7 @@ fn main() {
     let isGood = match &words.0.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["again", _, ..] => play(&history(&words), &words).is_some(),
         ["hand", _, ..] => hand(&history(&words), &words),
+        ["save", _, ..] => save(&history(&words), &words),
         ["turns", _, ..] => turns(&history(&words), &words).inspect_err(|error| eprintln!("{error}")).is_ok(),
         ["where"] => {
             println!("{}", std::env::current_exe().expect("it has a place").display());
@@ -259,7 +287,7 @@ fn main() {
             true
         }
         _ => {
-            println!("line again | hand | time | weigh | flip GAME [NAME=VALUE...] | line differ GAME A B");
+            println!("line again | hand | save | time | weigh | flip GAME [NAME=VALUE...] | line differ GAME A B");
             false
         }
     };

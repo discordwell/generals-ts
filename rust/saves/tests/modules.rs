@@ -167,3 +167,25 @@ fn an_attack_out_of_a_file_is_of_the_same_kind() {
         assert_eq!((attack.m_follow, attack.m_isAttackingObject, attack.m_isForceAttacking), (follows, isThing, isForced), "{state:?}")
     }
 }
+
+/// One of several saves the game, or looks at it, and the others do not: it goes on with the same things and the same random numbers.
+#[test]
+fn whoever_saves_a_game_plays_the_same_one_as_the_others() {
+    let ai = TheModuleFactory.iter().find(|it| it.name == "AIUpdateInterface").unwrap();
+    let after = [false, true].map(|saves| {
+        let (mut w, object, rules) = with(ai, "", Order::Fast(1));
+        let kept = saves::Kept::ofNewGame(&w);
+        w.put(kept);
+        let more = w[object].m_more.unwrap();
+        *w[more].m_visionSpiedBy.of(1) = 2;
+        if saves {
+            saves::save(&mut w, rules.clone()).unwrap();
+            saved(&mut w, object, &rules);
+        }
+        let mut drawn = Vec::new();
+        logic::updateWith(&mut w, |w| (0..3).for_each(|_| drawn.push(w.now_nobody(|w| w.int(0, 1 << 30)))));
+        (drawn, w.sums())
+    });
+    assert_eq!(after[0].0, after[1].0);
+    after[0].1.iter().zip(&after[1].1).for_each(|(one, other)| assert_eq!(one, other))
+}

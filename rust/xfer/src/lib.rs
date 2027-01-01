@@ -86,6 +86,10 @@ pub trait Xfer {
     fn isLargeBattle(&self) -> bool {
         false
     }
+    /// Whether what is found wrong while a game is saved is put right in the game too, as the C++ does it: by the rules Original. In every other game whoever saves it goes on like those who do not.
+    fn mendsTheGame(&self) -> bool {
+        false
+    }
 
     /// Which field comes next, for a dump that names them.
     fn at(&mut self, _class: &'static str, _field: &'static str) {}

@@ -330,6 +330,10 @@ impl Game {
                     again.isGood = Some(again.wanted.map_or(word != again.said, |wanted| word == wanted))
                 }
             }
+            // Shots and sounds of these steps were seen and heard already.
+            if self.again.as_ref().is_some_and(|again| self.step <= again.until) {
+                self.world.the_mut::<Shown>().0.clear()
+            }
             if self.again.as_ref().is_some_and(|again| again.until == self.step && !again.wrong.is_empty()) {
                 let wrong = self.again.as_mut().map(|again| std::mem::take(&mut again.wrong)).unwrap_or_default();
                 self.differences = self.differences_to(&wrong)

@@ -38,6 +38,7 @@ impl World {
         self.byNumber.put(to);
         self.updates.put(to);
         self.gone.put(to);
+        self.counted.put(to);
         for (class, pool) in self.pools.iter().enumerate() {
             let Some(pool) = pool else { continue };
             (class as u16).put(to);
@@ -75,6 +76,7 @@ impl World {
         self.byNumber.take(from)?;
         self.updates.take(from)?;
         self.gone.take(from)?;
+        self.counted.take(from)?;
         for pool in self.pools.iter_mut().flatten() {
             (0..pool.owners.len()).for_each(|place| pool.renew(place));
             pool.owners.clear();

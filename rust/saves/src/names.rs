@@ -53,6 +53,8 @@ pub struct Names {
     pub waypoints: Vec<(i32, AsciiString)>,
     pub unknown: Unknown,
     pub isLargeBattle: bool,
+    /// By the rules Original: `Xfer::mendsTheGame`
+    pub isExact: bool,
     /// For how many players the file has room, if the original's 16 do not do
     pub players: usize,
     /// Class and field that come next, for whoever asks why it failed
@@ -70,6 +72,7 @@ impl Names {
             waypoints: Vec::new(),
             unknown: Unknown::default(),
             isLargeBattle: false,
+            isExact: false,
             players: 0,
             at: ("", ""),
             attackInfos: Vec::new(),
@@ -206,6 +209,9 @@ impl Xfer for Linked<'_> {
     }
     fn isLargeBattle(&self) -> bool {
         self.names.isLargeBattle
+    }
+    fn mendsTheGame(&self) -> bool {
+        self.names.isExact
     }
     fn getPlayerCount(&self) -> usize {
         self.names.players.max(self.xfer.getPlayerCount())

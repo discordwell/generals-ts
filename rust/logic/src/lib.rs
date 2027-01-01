@@ -154,21 +154,31 @@ pub use partition::settle;
 
 fn destroyObject(w: &mut Now, object: Obj) {
     deed!(w, GameLogic.destroyObject, "-", object);
-    if !w[object].isDestroyed() {
-        w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_DESTROYED, true);
-        if let Some(ai) = w[object].m_ai {
-            let mut him = w.be(object);
-            let ai = him.mine(ai);
-            him[ai].setLocomotorGoalNone();
-            <AIUpdateInterface as ai::AIUpdateInterfaceMembers>::destroyPath(&mut him, ai)
+    if w[object].isDestroyed() {
+        return;
+    }
+    w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_DESTROYED, true);
+    if let Some(ai) = w[object].m_ai {
+        let mut him = w.be(object);
+        let ai = him.mine(ai);
+        him[ai].setLocomotorGoalNone();
+        <AIUpdateInterface as ai::AIUpdateInterfaceMembers>::destroyPath(&mut him, ai)
+    }
+    w.be(object).go();
+    // Object::onDestroy: This is the old cleanUpContain safeguard. Say goodbye so they don't try to look us up.
+    if let Some(contain) = w[object].m_containedBy.and_then(|it| w[it].m_contain) {
+        ContainModuleInterface::removeFromContain(w, contain, object, false)
+    }
+    // run the onDelete on all modules present so they each have an opportunity to cleanup anything they need to ... including talking to any other modules
+    for module in w[object].m_behaviors.clone().iter() {
+        if let Some(onDelete) = moduleClass(w, *module).onDelete {
+            onDelete(&mut w.be(object), *module)
         }
-        // Object::onDestroy: This is the old cleanUpContain safeguard. Say goodbye so they don't try to look us up.
-        if let Some(contain) = w[object].m_containedBy.and_then(|it| w[it].m_contain) {
-            ContainModuleInterface::removeFromContain(w, contain, object, false)
-        }
-        w.be(object).go();
-        // Have to remove ourself from looking as well.  RebuildHoleWorkers definately hit here.
-        Object_handlePartitionCellMaintenance(w, object)
+    }
+    // Have to remove ourself from looking as well.  RebuildHoleWorkers definately hit here.
+    Object_handlePartitionCellMaintenance(w, object);
+    if Object::isKindOf(w, object, KindOfType::KINDOF_WALK_ON_TOP_OF_WALL) {
+        Pathfinder_removeWallPiece(w, object)
     }
 }
 
@@ -203,6 +213,16 @@ pub fn update(w: &mut World) {
 /// The same with the orders of the players, which come behind the scripts and the ground. Whether time has gone on: while a script has stopped it, nobody asks for the orders.
 pub fn updateWith(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
     w.mark("between frames");
+    w.step(|w| step(w, orders))
+}
+/// More than this nobody has to see at once. Where no page fetches it, it would pile up as long as the game goes on.
+const MOST_SHOWN: usize = 1 << 18;
+fn step(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
+    if w.the::<Shown>().0.len() > MOST_SHOWN {
+        w.the_mut::<Shown>().0.clear()
+    }
+    // Whoever has taken the state of another machine makes the ground of large battles anew. It is the one that the other has, since that was made to fit the cells at the end of the last step, and nothing has changed them yet.
+    Large_beforeWays(w);
     // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
     for part in head {
@@ -240,6 +260,7 @@ pub fn updateWith(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
         w.now(object, |w| Object::checkDisabledStatus(w, object))
     }
     w.mark("disabled");
+    Large_beforeWays(w);
     w.next_frame();
     settleTruce(w);
     true
@@ -256,7 +277,7 @@ fn processDestroyList(w: &mut World) {
     }
     w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)))
 }
-/// Object::onDestroy, and its destructor
+/// Object's destructor
 fn goForGood(w: &mut World, object: Obj) {
     // Say goodbye to whoever he sits in, so they don't try to look us up. That one may be gone already.
     if let Some(around) = w[object].m_containedBy {
@@ -268,11 +289,6 @@ fn goForGood(w: &mut World, object: Obj) {
     }
     w.now(object, |w| PartitionManager_unRegisterObject(w, object));
     let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
-    for module in modules.iter() {
-        if let Some(onDelete) = w.the::<ModuleClasses>().get(module.class()).onDelete {
-            w.now(object, |w| onDelete(w, *module))
-        }
-    }
     w.now(object, |w| {
         Pathfinder_removeObjectFromPathfindMap(w, object);
         tellScripts(w, object);
