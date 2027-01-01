@@ -8,16 +8,17 @@ import { writeZip } from '../../../formats/zip.ts'
 import { saveFile } from '../../desktop-page.ts'
 import type { Link } from '../../link.ts'
 import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
+import { HAPPENS } from './happens.ts'
 import { check, choice, dress, field, make, press, text } from './look.ts'
 import { type OnShelf, Shelf } from './shelf.ts'
-import type { Chosen, FromStage, Kind, MapEntry, Shows, Tool, ToStage } from './words.ts'
+import type { Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Tool, ToStage } from './words.ts'
 
 const NOBODY: Chosen = { things: [], areas: [] }
 const TITLES: Record<string, string> = { STRUCTURE: 'Buildings', INFANTRY: 'Soldiers', VEHICLE: 'Vehicles', SHRUBBERY: 'Trees and bushes', MISC_MAN_MADE: 'Made by people', MISC_NATURAL: 'Rocks and the like', DEBRIS: 'Wrecks', AUDIO: 'Sounds', TEST: 'Others', FOR_REVIEW: 'Others' }
 const isMac = /^Mac/.test(navigator.platform)
 
 /** Beside 'Map': whoever adds one writes it in here. */
-const PANELS: readonly PanelKind[] = []
+const PANELS: readonly PanelKind[] = [HAPPENS]
 
 export class Editor implements Desk {
   private declare readonly link: Link
@@ -33,7 +34,7 @@ export class Editor implements Desk {
   private readonly kindList = make('div', { className: 'kinds' })
   private readonly ended = new AbortController()
   private shelf: Shelf | null = null
-  private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [] }
+  private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [], names: { lists: {}, armies: [], soldiers: {} } }
   private kindOf = new Map<string, Kind>()
   private open: MapDoc | null = null
   /** Only while a map is open */
@@ -71,6 +72,7 @@ export class Editor implements Desk {
   private tell(words: ToStage): void { this.link.send('edit', words) }
   get kinds(): readonly Kind[] { return this.lists.kinds }
   get sides(): readonly string[] { return this.lists.sides }
+  get names(): GameNames { return this.lists.names }
   lookAt(x: number, y: number): void { this.tell({ do: 'look at', x, y }) }
   choose(chosen: Chosen): void {
     this.chosen = chosen
@@ -413,8 +415,15 @@ export class Editor implements Desk {
   private mouse: [number, number] = [0, 0]
 
   /** For a panel: what does he click on next? Null when he does something else. */
-  ask(what: Extract<Tool, { is: 'ask' }>['for']): Promise<Answer | null> {
-    this.asks?.(null)
+  ask(what: Extract<Tool, { is: 'ask' }>['for'] | null): Promise<Answer | null> {
+    const old = this.asks
+    this.asks = null
+    old?.(null)
+    if (what === null) {
+      if (this.tool.is === 'ask') this.take({ is: 'choose' })
+      if (old) this.say('')
+      return Promise.resolve(null)
+    }
     return new Promise(answer => {
       this.take({ is: 'ask', for: what })
       this.asks = answer
@@ -453,7 +462,7 @@ export class Editor implements Desk {
       this.tell({ do: 'wheel', notches: -Math.sign(event.deltaY) * Math.min(1, Math.abs(event.deltaY) / 60), ...where(event) })
     }, { signal, passive: false })
     // The game hears nothing of what is done in the editor.
-    for (const kind of ['mousedown', 'mousemove', 'wheel', 'contextmenu', 'auxclick'] as const) this.root.addEventListener(kind, event => {
+    for (const kind of ['mousedown', 'mousemove', 'wheel', 'contextmenu', 'auxclick', 'keydown'] as const) this.root.addEventListener(kind, event => {
       event.stopPropagation()
       if (kind === 'contextmenu') event.preventDefault()
     }, { signal })
@@ -473,8 +482,10 @@ export class Editor implements Desk {
         return
       }
       if (this.isPlaying) return
+      // Where he writes it is for that field, and ends below at the editor itself.
+      if ((event.target as HTMLElement).matches?.('input, select, textarea')) return
       event.stopPropagation()
-      if (this.root.dataset.state !== 'open' || (event.target as HTMLElement).matches?.('input, select, textarea')) return
+      if (this.root.dataset.state !== 'open') return
       const hasCtrl = event.ctrlKey || event.metaKey, acts: Record<string, () => void> = hasCtrl
         ? { KeyZ: () => (event.shiftKey ? this.redo() : this.undo()), KeyY: () => this.redo(), KeyC: () => this.copy(), KeyV: () => this.paste(), KeyS: () => this.save(), KeyX: () => { this.copy(); this.remove() }, KeyD: () => { this.copy(); this.paste() } }
         : {

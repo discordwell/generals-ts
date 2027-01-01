@@ -13,12 +13,15 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 | Ctrl C, V, X, D, Z, Y, S | copy, paste where the mouse is, cut, double, undo, redo, save to disk |
 | Delete | delete |
 
+**What happens** is a tab of its own, in the original's sentences, 446 of them, whose blanks are blue: click on one, and then on the map, or choose or write what belongs there. An ambush, a wave, help, a task, a clock, won and lost are put in with one press and a click or two. Whoever gets a new name has it in every sentence at once. What a mission still lacks stands there too, such as that nothing says when it is lost, and often a button that mends it.
+
 **A map of the game stays what it is:** you edit a copy. Do not hand a changed one on, since most of it is Electronic Arts' work. How only the changes are passed on comes with the campaigns.
 
 ## How it is made
 
 - `src/formats/map.ts` reads and writes the file. `src/editor/map.ts` is the map that is edited: the same as plain data, with a number for each thing. `src/editor/doc.ts` does a deed, which is a list of changes, and knows the way back. `src/editor/deeds.ts` has what one does to a map.
-- **The page has the document** (`src/browser/page/edit/edit.ts`) and keeps it in the browser (`shelf.ts`): the file as it was opened, and each deed since. Panels work on the document and never on the engine.
+- **The page has the document** (`src/browser/page/edit/edit.ts`) and keeps it in the browser (`shelf.ts`): the file as it was opened, and each deed since. Panels work on the document and never on the engine: `desk.ts` says what one gets, and `happens.ts` is one.
+- **Sentences:** `src/editor/sentences.ts` has them as Electronic Arts' source has them, `blanks.ts` what may stand in each blank, `names.ts` who speaks of whom by name, `patterns.ts` what goes in with one press, `missing.ts` what is missing. Texts for people lie in `map.str` beside the map, as in the original.
 - **The worker shows it** (`stage.ts`): a game on that map whose clock stands, in the engine in TypeScript, which has the map without its things; each of them is put there by the stage, so that it is known which is which. The tools work there, where the picture is, and the page hears of a deed when the button is let go.
 - **Play** hands the whole map over as a file in memory, `_editor`, and begins a game on it with whatever engine the page has. It ends, and the map is loaded again.
-- `node tools/editpages.ts FOLDER` does all of this in a browser without a window.
+- `node tools/editpages.ts FOLDER` does all of this in a browser without a window, and `node tools/missionpages.ts FOLDER` makes a small mission.

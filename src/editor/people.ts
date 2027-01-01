@@ -7,8 +7,10 @@ import { textOf } from './names.ts'
 export const nameOf = (side: Side): string => textOf(side.props.playerName)
 /** The side of whoever plays: the first that a map gives to a person. Another one is on the map for together, and comes in no file. */
 export const playerOf = (map: MapData): Side | null => inOrder(map.sides).find(({ props }) => props.playerIsHuman === true) ?? null
+/** A map for a skirmish has a side for each army that a computer may have there. In a mission nobody is in them. */
+export const isSpare = (side: Side): boolean => /^Skirmish/.test(nameOf(side))
 /** Sides that somebody fights: not the one without a name, who owns what belongs to nobody, and no civilians. */
-const fights = (side: Side): boolean => nameOf(side) !== '' && !/Civilian$/.test(textOf(side.props.playerFaction))
+const fights = (side: Side): boolean => nameOf(side) !== '' && !isSpare(side) && !/Civilian$/.test(textOf(side.props.playerFaction))
 /** Whom the player fights: who is called his enemy, else the first who fights at all */
 export function enemyOf(map: MapData): Side | null {
   const player = playerOf(map), others = inOrder(map.sides).filter(side => side !== player && fights(side)), name = player ? nameOf(player) : ''

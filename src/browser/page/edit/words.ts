@@ -1,5 +1,6 @@
 // What the page of the editor and the worker that shows its map say to each other, all of it under the one word 'edit'.
 
+import type { OfGame } from '../../../editor/blanks.ts'
 import type { Deed } from '../../../editor/doc.ts'
 import type { MapData, Props } from '../../../editor/map.ts'
 
@@ -9,6 +10,13 @@ export interface Beside { name: string; bytes: Uint8Array }
 export interface MapEntry { path: string; title: string; isOfGame: boolean; players: number }
 /** A thing of the game, for the list from which one takes them. `sort` is one of the original's (EditorSortingNames). */
 export interface Kind { name: string; title: string; side: string; sort: string }
+/** What sentences speak of by a name of the game. `soldiers` has for each army the one in whom a new group begins. */
+export interface GameNames {
+  readonly lists: Readonly<Partial<Record<OfGame, readonly string[]>>>
+  /** `isPlayed`: somebody can choose it for a skirmish. */
+  readonly armies: readonly { readonly name: string; readonly title: string; readonly side: string; readonly isPlayed: boolean }[]
+  readonly soldiers: Readonly<Record<string, string>>
+}
 export interface Chosen { things: number[]; areas: number[] }
 
 /** What a click on the map does */
@@ -45,7 +53,7 @@ export type ToStage =
   | { do: 'back' }
 
 export type FromStage =
-  | { is: 'lists'; maps: MapEntry[]; kinds: Kind[]; sides: string[] }
+  | { is: 'lists'; maps: MapEntry[]; kinds: Kind[]; sides: string[]; names: GameNames }
   | { is: 'map'; path: string; bytes: Uint8Array; beside: Beside[] }
   | { is: 'open' }
   /** A tool has done it, and the stage shows it already. */

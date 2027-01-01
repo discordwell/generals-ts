@@ -11,6 +11,7 @@ import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Spot, 
 import { besideOf, writeMap } from '../../../editor/mapfile.ts'
 import type { Link } from '../../link.ts'
 import type { KeptFiles } from '../../stored.ts'
+import { gameNames } from './gamenames.ts'
 import { Paint } from './paint.ts'
 import type { Beside, Camera, Chosen, FromStage, MapEntry, Shows, Tool, ToStage } from './words.ts'
 
@@ -127,7 +128,7 @@ export class Stage {
       const sort = EditorSortingNames[kind.m_editorSorting] ?? 'NONE'
       if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title: kind.getDisplayName(), side: kind.getDefaultOwningSide(), sort })
     }
-    this.tell({ is: 'lists', maps, kinds, sides })
+    this.tell({ is: 'lists', maps, kinds, sides, names: gameNames() })
   }
 
   private read(path: string): void {

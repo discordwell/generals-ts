@@ -53,6 +53,12 @@ export function dress(): void {
   document.head.append(style)
 }
 
+/** What a panel looks like besides, once */
+export function wear(name: string, rules: string): void {
+  if (document.querySelector(`#edit-look-${name}`)) return
+  document.head.append(make('style', { id: `edit-look-${name}`, textContent: rules }))
+}
+
 type Child = Node | string | null
 /** An element with its words and what lies in it */
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, words: Partial<HTMLElementTagNameMap[K]> & { data?: Record<string, string> } = {}, ...inside: Child[]): HTMLElementTagNameMap[K] {

@@ -2,7 +2,7 @@
 
 import { BLANKS, blankOf, kindOf, type Named, valueOf } from './blanks.ts'
 import { type Change, inOrder } from './doc.ts'
-import { type Blank, FLAG, isWayPoint, type Lists, type MapData, type Props, type Sentence, type Value } from './map.ts'
+import { type Blank, FLAG, isWayPoint, type Lists, type MapData, type Props, type Sentence, type Thing, type Value } from './map.ts'
 
 /** Where a name stands. `isMade`: this is what has the name, or the sentence that gives it, as one that sets a counter. */
 export interface Use { readonly named: Named; readonly name: string; readonly isMade: boolean; readonly in: keyof Lists; readonly id: number }
@@ -109,3 +109,12 @@ export function rename(map: MapData, named: Named, from: string, to: string): Ch
   }
   return changes
 }
+
+/** All way points that hang together with this one: a way has its name on each of them. */
+export function pointsOfWay(map: MapData, point: Thing): Thing[] {
+  const points = new Map([...map.things.values()].filter(isWayPoint).map(thing => [Number(thing.props.waypointID), thing])), seen = new Set([Number(point.props.waypointID)])
+  for (const at of seen) for (const { from, to } of map.links.values()) if (from === at || to === at) [from, to].forEach(one => seen.add(one))
+  return [...seen].flatMap(at => points.get(at) ?? [])
+}
+/** What a way is called, or null where it has no name yet */
+export const wayOf = (point: Thing): string | null => ['waypointPathLabel1', 'waypointPathLabel2', 'waypointPathLabel3'].map(key => textOf(point.props[key])).find(name => name !== '') ?? null
