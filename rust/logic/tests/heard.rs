@@ -157,6 +157,33 @@ Object Gunner
   GeometryMajorRadius = 3
   GeometryHeight = 10
 End
+Object Tank
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  UnitSpecificSounds
+    TurretMoveLoop = Grinds
+  End
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 50
+  End
+  Behavior = AIUpdateInterface Tag_3
+    Turret
+      TurretTurnRate = 180
+      ControlledWeaponSlots = PRIMARY
+    End
+  End
+  Locomotor = SET_NORMAL Legs
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+  GeometryHeight = 10
+End
 ";
 
 fn attack(f: &mut Field, who: Obj, victim: Obj) {
@@ -226,6 +253,29 @@ fn a_gun_is_heard_with_each_shot_and_a_fast_one_until_it_stops() {
         });
         let all = said(&mut f, 2);
         assert_eq!(rattles(&all, true), 1)
+    }
+}
+
+/// With 60 steps a second the gun waits in each second one, and there it was forgotten that it had been heard: a tank that had shot once ground on for ever, also when it stood.
+#[test]
+fn a_turret_is_heard_while_it_turns_and_no_longer() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let (house, tank) = (f.put(b"House", 2, 1000.0, 1150.0), f.put(b"Tank", 1, 1000.0, 1000.0));
+        said(&mut f, 1);
+        attack(&mut f, tank, house);
+        let grinds = |all: &[Seen]| -> Vec<bool> {
+            all.iter().filter_map(|it| if let Seen::Loop { name, isOn, .. } = it { (name[..] == *b"Grinds").then_some(*isOn) } else { None }).collect()
+        };
+        let all = said(&mut f, 4);
+        assert!(all.iter().any(|it| matches!(it, Seen::Shot { .. })));
+        assert_eq!(grinds(&all), [true, false], "{game:?}: it has turned to the house and shoots at it");
+        f.w.now(tank, |w| {
+            let ai = w.mine(w[tank].m_ai.unwrap());
+            AIUpdateInterface::aiIdle(w, ai, CommandSourceType::CMD_FROM_PLAYER)
+        });
+        let all = said(&mut f, 6);
+        assert_eq!(grinds(&all), [true, false], "{game:?}: and back again")
     }
 }
 

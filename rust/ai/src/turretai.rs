@@ -454,11 +454,6 @@ impl TurretAI {
         if it.m_sleepUntil != 0 && now < it.m_sleepUntil {
             return it.m_sleepUntil - now;
         }
-        let wasHeard = it.m_playRotSound || it.m_playPitchSound;
-        // either we don't care about continuous fire stuff, or we care, but time has elapsed
-        if !it.m_firesWhileTurning || it.m_continuousFireExpirationFrame <= now {
-            (it.m_playRotSound, it.m_playPitchSound) = (false, false)
-        }
         let mut subMachineSleep = UPDATE_SLEEP_FOREVER; // assume the best!
         // It aims and turns in each step, but shoots 30 times a second.
         let state = it.m_turretStateMachine.m_currentState;
@@ -467,6 +462,12 @@ impl TurretAI {
         if waits {
             subMachineSleep = UPDATE_SLEEP_NONE
         } else if it.m_enabled || state == RECENTER {
+            // In a step in which it only waits it is heard as before.
+            let wasHeard = it.m_playRotSound || it.m_playPitchSound;
+            // either we don't care about continuous fire stuff, or we care, but time has elapsed
+            if !it.m_firesWhileTurning || it.m_continuousFireExpirationFrame <= now {
+                (it.m_playRotSound, it.m_playPitchSound) = (false, false)
+            }
             it.m_didFire = false;
             // run the behavior state machine BEFORE doing sound check
             let stRet = MACHINE.updateStateMachine(w, this);
