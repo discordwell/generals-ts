@@ -31,6 +31,7 @@ test('a page and the host write the same bytes', () => {
     ['waits', toBytes(newsBlock, { kind: 'waits', why: 'loading', name: 'Ännë', more: 3, seconds: 72 })],
     ['name', toBytes(newsBlock, { kind: 'name', slot: 3, name: 'Player 4' })],
     ['score', toBytes(newsBlock, { kind: 'score', score: { slot: 1, hasWon: false, ...numbers } })],
+    ['down', toBytes(downHosted, { anew: true })],
   ] as const
   assert.equal(lines.map(([kind, bytes]) => `${kind} ${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/forms.txt', import.meta.url), 'utf8'))
 })
@@ -134,4 +135,20 @@ test('a page whose host is gone knows it, and one that was only busy itself does
   assert.equal(line.isLost, true)
   answer({ heard: 0 })
   assert.equal(line.isLost, false)
+})
+test('when another program has the match behind the same line the page says once more who it is, and gives again what nobody has confirmed', () => {
+  const { line, sent, answer, open, ways } = trial()
+  line.step(0)
+  open()
+  answer({ letter: { series: 4, at: 1, speed: 100, bytes: text('a') }, heard: 0 })
+  line.order(3, text('go'))
+  line.step(1000)
+  sent()
+  answer({ anew: true })
+  const [packet] = sent()
+  assert.deepEqual([packet.hello?.series, packet.blocks?.list.length, packet.blocks?.first], [5, 1, 0])
+  answer({ letter: { series: 5, at: 2, speed: 100, bytes: text('b') }, heard: 1 })
+  line.step(1100)
+  assert.equal(sent().some(({ hello }) => hello), false)
+  assert.equal(ways.length, 1, 'over the line that it has')
 })

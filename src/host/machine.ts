@@ -292,8 +292,11 @@ export class HostMachine {
         this.word = what.word.slice()
         return
       case 'again':
-        for (const line of this.guests) this.running?.tell(CLOSED, line, new Uint8Array())
-        this.guests.clear()
+        // One with a new number may have come over another of the three before this.
+        for (const line of this.guests) if (line < what.from) {
+          this.guests.delete(line)
+          this.running?.tell(CLOSED, line, new Uint8Array())
+        }
         this.freight.again()
         return this.running?.tell(ALL, RELAY, new Uint8Array())
       case 'followed': return this.running?.tell(FOLLOWED, Number(what.is), new Uint8Array())

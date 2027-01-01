@@ -65,8 +65,8 @@ export const toPage = message({
   leads: {},
   /** By this the relay knows again who has had the match, also when it has lost everything else. It changes with those who are in it. */
   word: { word: exactly(16) },
-  /** The relay has begun anew, or something was lost when a line broke off. The lines of all guests are gone, and the relay needs all that is written down of the match. */
-  again: {},
+  /** The relay has begun anew, or something was lost when a line broke off. The lines of guests with a lower number than `from` are no more, and the relay needs all that is written down of the match. */
+  again: { from: uint },
   /** To the page that leads: another one plays along, and gives the states. */
   followed: { is: flag },
   /** The match is over, or somebody else has it. */

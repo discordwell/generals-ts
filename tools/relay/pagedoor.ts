@@ -46,7 +46,10 @@ interface Bundle {
   lines: Map<number, WebSocketLine>
   /** The stamp of his ticket, as soon as he has shown it */
   who: string
+  /** Another program has the match since then, and he has not said to that one yet who he is. What he says before is for the last one. */
+  isUnmet: boolean
 }
+const ANEW = toBytes(downHosted, { anew: true })
 interface Said { may: number; at: number }
 
 export class PageDoor {
@@ -56,6 +59,7 @@ export class PageDoor {
   /** By the stamps */
   private readonly said = new Map<string, Said>()
   private numbers = 1
+  private readonly numberOf = new WeakMap<WebSocketLine, number>()
   private readonly opened: (number: number, name: string) => void
   private readonly message: (number: number, bytes: Uint8Array) => void
   private readonly closed: (number: number) => void
@@ -76,19 +80,20 @@ export class PageDoor {
   /** `name`: 32 digits that his page has made for all of its lines, and which of them it is. What it gives has to be called when the line has ended. */
   take(line: WebSocketLine, name: string): () => void {
     const of = name.slice(0, -1), own = Number.parseInt(name.slice(-1), 16) % LANES, number = this.numbers++ * LANES + own
-    const bundle = this.bundles.get(of) ?? { name: of, lines: new Map(), who: '' }
+    const bundle = this.bundles.get(of) ?? { name: of, lines: new Map(), who: '', isUnmet: false }
     const old = [...bundle.lines].filter(([other]) => other % LANES === own)
     this.bundles.set(of, bundle)
     bundle.lines.set(number, line)
     this.lines.set(number, bundle)
-    line.onMessage = bytes => this.hear(number, line, bytes)
+    this.numberOf.set(line, number)
+    line.onMessage = bytes => this.hear(this.numberOf.get(line)!, line, bytes)
     if (bundle.who) this.opened(number, name)
     // There is one of each: whoever opens it again has lost the one before.
     for (const [other, line] of old) {
       this.gone(other)
       line.close()
     }
-    return () => this.gone(number)
+    return () => this.gone(this.numberOf.get(line)!)
   }
   private gone(number: number): void {
     const bundle = this.lines.get(number)
@@ -114,10 +119,12 @@ export class PageDoor {
       const ticket = up.hello!.ticket, stamp = stampOf(ticket), who = Buffer.from(stamp).toString('hex')
       if (!this.isTicket(ticket) || (bundle.who && bundle.who !== who)) return this.refuse(number, line, 'ticket')
       if (!bundle.who) this.knows(bundle, who)
+      bundle.isUnmet = false
       what = toBytes(upHosted, { ...up, hello: { ...up.hello!, ticket: stamp } })
     }
     // One of three lines that was opened again after the others had gone: he notices, and comes anew.
     if (!bundle.who) return line.close()
+    if (bundle.isUnmet) return
     if (this.may(bundle.who, bytes.length)) this.message(number, what)
   }
   private knows(bundle: Bundle, who: string): void {
@@ -138,8 +145,27 @@ export class PageDoor {
   }
   private shut(bundle: Bundle, why?: HostedClosed): void { for (const [number, line] of [...bundle.lines]) this.refuse(number, line, why) }
 
-  /** To another page, which knows none of them yet. */
-  tellAgain(): void { for (const [number, { name, who }] of this.lines) if (who) this.opened(number, `${name}${number % LANES}`) }
+  /** Lines from now on have this number or a higher one. */
+  get next(): number { return this.numbers * LANES }
+  /** Another page plays now, or the same one has lost everybody. The lines stay open, and each page says once more over them who it is: so nobody has to open a new one, which takes several ways there and back. */
+  meetAnew(): void {
+    for (const bundle of this.bundles.values()) {
+      const all = [...bundle.lines]
+      bundle.lines.clear()
+      bundle.isUnmet = bundle.who !== ''
+      for (const [old, line] of all) {
+        const own = old % LANES, number = this.numbers++ * LANES + own
+        this.lines.delete(old)
+        this.lines.set(number, bundle)
+        this.numberOf.set(line, number)
+        bundle.lines.set(number, line)
+        if (!bundle.who) continue
+        this.opened(number, `${bundle.name}${own}`)
+        // Over each of the three, and the quickest counts.
+        line.send(ANEW)
+      }
+    }
+  }
   send(number: number, bytes: Uint8Array): void { this.lines.get(number)?.lines.get(number)?.send(bytes) }
   /** The page has done with this line. */
   end(number: number): void {

@@ -2,7 +2,7 @@
 
 use crate::bytes::*;
 
-pub const HOSTED: u32 = 3;
+pub const HOSTED: u32 = 4;
 pub type Ticket = [u8; 16];
 /// The place of somebody who has been sent away has this one, and nobody comes in with it.
 pub const NOBODY: Ticket = [0; 16];
@@ -199,11 +199,13 @@ pub struct Down<'a> {
     pub news: Option<(u32, &'a [Vec<u8>])>,
     /// Whose ping, and for how many milliseconds it has waited
     pub pong: Option<(u32, u32)>,
+    /// Only a relay says it, which has led the lines of the guests to another program (tools/relay/pages.ts): they say once more who they are.
+    pub anew: bool,
 }
 impl Down<'_> {
     pub fn write(&self) -> Vec<u8> {
         let to = &mut Writer(Vec::with_capacity(40 + self.letter.map_or(0, |it| it.bytes.len())));
-        let has = [self.closed.is_some(), self.letter.is_some(), self.heard.is_some(), self.news.is_some(), self.pong.is_some()];
+        let has = [self.closed.is_some(), self.letter.is_some(), self.heard.is_some(), self.news.is_some(), self.pong.is_some(), self.anew];
         to.byte(has.iter().enumerate().fold(0, |parts, (bit, has)| parts | (*has as u8) << bit));
         self.closed.into_iter().for_each(|why| to.byte(why as u8));
         if let Some(Letter { series, at, speed, bytes }) = self.letter {
@@ -219,6 +221,9 @@ impl Down<'_> {
         if let Some((id, held)) = self.pong {
             to.word(id);
             to.uint(held)
+        }
+        if self.anew {
+            to.flag(true)
         }
         std::mem::take(&mut to.0)
     }
@@ -239,6 +244,7 @@ impl Down<'_> {
                 None
             },
             pong: if has(4) { Some((word(from)?, uint(from)?)) } else { None },
+            anew: has(5) && byte(from)? == 1,
         })
     }
 }
@@ -249,6 +255,7 @@ pub struct Heard<'a> {
     pub news: Option<(u32, Vec<&'a [u8]>)>,
     #[cfg_attr(not(test), expect(dead_code, reason = "only pages measure by it"))]
     pub pong: Option<(u32, u32)>,
+    pub anew: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -467,7 +474,9 @@ mod tests {
         let waits = Waits { why: Why::Loading, name: "Ännë".into(), more: 3, seconds: 72 };
         assert_eq!(News::Waits(&waits).write(), line(9));
         assert_eq!(News::Name { slot: 3, name: "Player 4" }.write(), line(10));
-        assert_eq!(News::Score(&Score { slot: 1, hasWon: false, numbers: [1, 2, 3, 4, 5, 6, 70000, 900] }).write(), line(11))
+        assert_eq!(News::Score(&Score { slot: 1, hasWon: false, numbers: [1, 2, 3, 4, 5, 6, 70000, 900] }).write(), line(11));
+        assert_eq!(Down { anew: true, ..Default::default() }.write(), line(12));
+        assert!(Down::read(&line(12)).expect("a good packet").anew)
     }
     #[test]
     fn nothing_that_is_spoilt_is_taken() {

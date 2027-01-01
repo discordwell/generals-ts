@@ -20,6 +20,9 @@ struct Lines {
     sender: Sender<Event>,
     links: BTreeMap<Number, (Link, Instant)>,
     lanes: [Arc<AtomicUsize>; LANES],
+    /// The match is played here. Before, while it is still being read or follows another page, guests have to wait: nobody would take what they say.
+    leads: bool,
+    held: Vec<Event>,
 }
 static LINES: Mutex<Option<Lines>> = Mutex::new(None);
 /// Another page plays this match along, and keeps its states.
@@ -69,7 +72,7 @@ impl Net {
     pub fn open(key: &str) -> Net {
         let (sender, events) = channel();
         let lanes = std::array::from_fn(|_| Arc::default());
-        *held(&LINES) = Some(Lines { sender: sender.clone(), links: BTreeMap::new(), lanes });
+        *held(&LINES) = Some(Lines { sender: sender.clone(), links: BTreeMap::new(), lanes, leads: false, held: Vec::new() });
         hear(OPENED, RELAY, STEER.as_bytes());
         hear(MESSAGE, RELAY, key.as_bytes());
         Net { events, sender, up: Arc::default(), down: Arc::default() }
@@ -78,8 +81,16 @@ impl Net {
         let sender = self.sender.clone();
         move || drop(sender.send(Event::Woken))
     }
-    /// The relay knows by what `Stands` says.
-    pub fn leads(&self, _: bool) {}
+    pub fn leads(&self, is: bool) {
+        let mut lines = held(&LINES);
+        let Some(Lines { sender, links, leads, held, .. }) = &mut *lines else { return };
+        *leads = is;
+        if is {
+            // Their time to say who they are begins now.
+            links.values_mut().for_each(|(_, at)| *at = Instant::now());
+            held.drain(..).for_each(|event| drop(sender.send(event)))
+        }
+    }
     pub fn send(&self, all: impl IntoIterator<Item = (Number, Vec<u8>)>) {
         let (mut words, mut size) = (Vec::new(), 0);
         for (link, bytes) in all {
@@ -133,7 +144,7 @@ pub fn leads() -> bool {
 /// Who has not said in time who he is
 fn strangers() -> Vec<Number> {
     let mut lines = held(&LINES);
-    let Some(Lines { links, sender, .. }) = &mut *lines else { return Vec::new() };
+    let Some(Lines { links, sender, leads: true, .. }) = &mut *lines else { return Vec::new() };
     let over: Vec<Number> = links.iter().filter(|(_, (link, at))| !link.isKnown.load(Relaxed) && at.elapsed() > UNKNOWN).map(|(link, _)| *link).collect();
     for link in &over {
         links.remove(link);
@@ -158,7 +169,7 @@ pub fn hear(word: u8, number: Number, mut bytes: &[u8]) {
         _ => {}
     }
     let mut lines = held(&LINES);
-    let Some(Lines { sender, links, lanes }) = &mut *lines else { return };
+    let Some(Lines { sender, links, lanes, leads, held }) = &mut *lines else { return };
     let event = match word {
         OPENED => {
             let link = Link { number, waiting: lanes[number as usize % LANES].clone(), isKnown: Arc::new(AtomicBool::new(number == RELAY)) };
@@ -182,5 +193,9 @@ pub fn hear(word: u8, number: Number, mut bytes: &[u8]) {
         }
         _ => return,
     };
-    let _ = sender.send(event);
+    if number == RELAY || *leads {
+        let _ = sender.send(event);
+    } else {
+        held.push(event)
+    }
 }

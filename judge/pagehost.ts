@@ -94,6 +94,7 @@ async function judge(): Promise<void> {
   }
   const begin = (): Pages => new Pages({ codeOf: code => code, isIn: code => code === CODE, mayPlay: () => true, mayFollow: () => true, hostOf: () => '', wordOf: () => word, hasTicket: (_, ticket) => tickets.some(other => Buffer.compare(other, ticket) === 0) })
   const tickets = Array.from({ length: people }, () => new Uint8Array(randomBytes(16)))
+  let isKnown = true
   let pages = begin(), match = pages.match(CODE, hears)
   /** Of each page that could play, by the port from which it calls: what it has sent and got so far */
   const sockets = new Map<Socket, string>()
@@ -105,7 +106,8 @@ async function judge(): Promise<void> {
     const [, kind, name] = /^\/(host|play)\/(?:abcd-1\/)?([0-9a-f]{33})$/.exec(request.url!) ?? []
     if (kind === 'host') sockets.set(socket as Socket, name!.slice(0, 32))
     if (kind === 'host') pages.comes(new WebSocketLine(request, socket as never, head, 1 << 24, now()))
-    else if (kind === 'play') match.take(request, socket as never, head, name!)
+    // Until the page that has the match is known here nobody can say where it is played, and the guest tries again.
+    else if (kind === 'play' && isKnown) match.take(request, socket as never, head, name!)
     else socket.destroy()
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
@@ -180,7 +182,11 @@ async function judge(): Promise<void> {
       console.log(`second ${second}: the relay is another one`)
       said = null
       pages = begin()
-      pages.finds = () => (match = pages.match(CODE, hears))
+      isKnown = false
+      pages.finds = () => {
+        isKnown = true
+        return (match = pages.match(CODE, hears))
+      }
       for (const socket of all) socket.destroy()
       while ((stands()?.seconds ?? 0) < second) await sleep(5)
       console.log(`  the page that has the match is there again after ${Math.round(now() - from)} ms`)

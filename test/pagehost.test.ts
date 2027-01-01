@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fromBytes, joined, toBytes } from '../src/net/bytes.ts'
+import { downHosted, HOSTED, upHosted } from '../src/net/hosted.ts'
 import { fromMachine, toMachine } from '../src/net/machines.ts'
 import { type FromPage, PIECE } from '../src/net/pagehost.ts'
+import type { WebSocketLine } from '../tools/relay/websocket.ts'
 import { PlayingMachines } from '../tools/relay/machines.ts'
 import type { Pages } from '../tools/relay/pages.ts'
 import { bytes, FakePage, hexOf, later, pagesOf, ROOM, room, setupOf, text, token } from './fakepages.ts'
@@ -214,6 +216,32 @@ test('a relay without machines has the page of a room play its match, and believ
   assert.equal(own.kinds, 'ends')
   assert.equal(machines.stateOf('room-1'), null)
   machines.close()
+})
+test('when another page goes on the lines of the guests stay, and nothing that was meant for the last one reaches the next', () => {
+  const { pages, match, begin } = room(), host = new FakePage(pages, 1), next = new FakePage(pages, 2), heard: string[] = []
+  const guest = (lane: number): WebSocketLine => {
+    const line = { onMessage() {}, onGone() {}, look() {}, close: () => heard.push('closed'), send: (bytes: Uint8Array) => heard.push(fromBytes(downHosted, bytes).anew ? 'anew' : 'letter') } as unknown as WebSocketLine
+    match.comes(line, 'f'.repeat(32) + lane)
+    return line
+  }
+  begin()
+  const hello = toBytes(upHosted, { hello: { protocol: HOSTED, ticket: token(1), life: 1, series: 1, news: 0 } }), other = toBytes(upHosted, { news: 7 })
+  const lines = [0, 1].map(guest), opened = (page: FakePage): number[] => page.take().flatMap(what => (what.kind === 'opened' ? [what.line] : []))
+  lines[0]!.onMessage(hello)
+  const before = opened(host)
+  assert.deepEqual(before.map(line => line % 3), [0, 1])
+  host.say({ kind: 'send', line: before[0]!, bytes: toBytes(downHosted, { heard: 1 }) }, 0)
+  host.say({ kind: 'ends', why: 'goes' })
+  const after = opened(next)
+  assert.deepEqual([after.map(line => line % 3), heard.splice(0).slice(1)], [[0, 1], ['anew', 'anew']])
+  lines[1]!.onMessage(other)
+  lines[1]!.onMessage(hello)
+  lines[0]!.onMessage(other)
+  assert.deepEqual(next.take().flatMap(what => (what.kind === 'message' ? [[what.line, what.bytes.length]] : [])), [[after[1], hello.length], [after[0], other.length]])
+  assert.deepEqual(heard, [])
+  match.close()
+  assert.deepEqual(heard, ['closed', 'closed'])
+  pages.close()
 })
 test('the page that still shows the end of a match plays the next one too, and is free when nobody begins one', () => {
   const pages = pagesOf(), machines = new PlayingMachines('', '')

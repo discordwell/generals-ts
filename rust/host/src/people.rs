@@ -218,11 +218,11 @@ impl Person {
         }
         let pong = self.ping.take().map(|(id, at)| (id, now.duration_since(at).as_millis() as u32));
         let down = Down {
-            closed: None,
             letter: letter.map(|Due { at, speed, bytes, .. }| Letter { series: self.series, at, speed, bytes }),
             heard: Some(self.heard).filter(|heard| *heard > 0),
             news: from.map(|_| (first, &blocks[..])),
             pong,
+            ..Default::default()
         };
         let bytes = down.write();
         self.owes = None;

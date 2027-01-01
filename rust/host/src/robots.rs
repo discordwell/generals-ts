@@ -304,6 +304,11 @@ impl Guest {
             }
             return;
         }
+        if heard.anew {
+            self.isAnswered = false;
+            self.blocks.iter_mut().for_each(|(.., sent)| *sent = None);
+            return self.send(true);
+        }
         self.isAnswered = true;
         while heard.heard.is_some_and(|heard| heard > self.first) && !self.blocks.is_empty() {
             let (_, given, _) = self.blocks.remove(0);

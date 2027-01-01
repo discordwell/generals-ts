@@ -17,13 +17,15 @@ import { WebSocketLine } from './websocket.ts'
 /** Milliseconds: so long a line that has broken off may take to come back, so long a page may say nothing, until another one goes on with the match, and between two looks. */
 const BACK = 700, SILENT = 3500, LOOKS = 100
 /** The same where another page has played along: to change costs less than to wait then. */
-const BACK_TO_SECOND = 250
+const BACK_TO_SECOND = 100
 /** So long after one page has begun another one begins to play along. */
 const FOLLOWS = 5000
 /** A page whose program has run for so long without a fault begins to count anew. */
 const STEADY = 90_000
 /** Milliseconds there and back, and kbit/s with which a page was loaded: a line beyond the one or below the other is taken only if there is no better. */
 const FAR = 200, THIN = 4000
+/** More than any line has as its number: the numbers of the relay before are nobody's. */
+const ALL = 0xFFFFFFFF
 /** So many states of a match stay: the newest one may be spoilt. */
 const STATES = 2
 /** So much may lie here of one match, with what is on its way here, and of it a state, packed. One of sixty-four armies has 6 MB. */
@@ -225,16 +227,15 @@ export class PageMatch implements Way {
       if (!this.files.has('match')) for (const bytes of this.opening) page.say({ kind: 'said', bytes })
     }
     for (const bytes of this.missed.splice(0)) page.say({ kind: 'said', bytes })
-    this.guests.tellAgain()
+    this.guests.meetAnew()
   }
-  /** Whoever has played it does so no more. All come anew, and say then how much they have. */
+  /** Whoever has played it does so no more. The lines of the guests stay. */
   private loses(why: string): void {
     console.log(`match ${this.name} has no page any more: ${why}`)
     this.release(this.page)
     this.page = null
     this.since = this.pages.now()
     this.hears.gone()
-    this.guests.close()
     if (this.isAlong) this.close()
     else this.next()
   }
@@ -255,7 +256,7 @@ export class PageMatch implements Way {
     page.match = this
     page.mayBring()
     this.beganAt = this.pages.now()
-    page.say({ kind: 'again' })
+    page.say({ kind: 'again', from: ALL })
   }
   /** The relay has begun anew, and with it the program that had the match. So much lies there of it. */
   standsAgain(lies: Played, { map, files }: NonNullable<ReturnType<Played['read']>>): void {
@@ -269,9 +270,9 @@ export class PageMatch implements Way {
     if (page === this.second) return this.losesSecond('a line of its has broken off', true)
     console.log(`match ${this.name}: a line of its page has broken off and is back`)
     page.coming.clear()
-    this.guests.close()
     page.mayBring(this.guests.count)
-    page.say({ kind: 'again' })
+    page.say({ kind: 'again', from: this.guests.next })
+    this.guests.meetAnew()
   }
   /** Its player has left the room, or was sent away. */
   losesPage(page: Page): void {

@@ -9,7 +9,7 @@ import type { Connect, Transport } from './client.ts'
 import { reached } from './reach.ts'
 
 /** Both sides have to have the same. It goes up with each change of a form in this file. */
-export const HOSTED = 3
+export const HOSTED = 4
 /** So many letters before the newest one a confirmation names. */
 export const WINDOW = 64
 
@@ -114,6 +114,8 @@ export const downHosted = parts({
   heard: uint,
   news: record({ first: uint, list: list(blob(MOST.blockBytes), MOST.blocks) }),
   pong: record({ id: word, held: uint }),
+  /** Another program has the match now, behind the same lines, and has to hear once more who this is. The relay says it (tools/relay/pages.ts). */
+  anew: flag,
 })
 export type UpHosted = ValueOf<typeof upHosted>
 export type DownHosted = ValueOf<typeof downHosted>
@@ -316,7 +318,7 @@ export class HostedLine {
     }
   }
   private hear(packet: DownHosted, cameAt: number): void {
-    const { closed, letter, heard, news, pong } = packet
+    const { closed, letter, heard, news, pong, anew } = packet
     this.lostFor = 0
     this.retry = RETRY
     if (closed === 'later') return this.drop('the host is not ready')
@@ -325,6 +327,11 @@ export class HostedLine {
       this.line?.close()
       this.line = null
       return
+    }
+    if (anew) {
+      this.isAnswered = false
+      for (const each of this.blocks) each.at = -Infinity
+      return this.send()
     }
     this.isAnswered = true
     if (heard !== undefined) while (this.first < heard && this.blocks.length > 0) {
