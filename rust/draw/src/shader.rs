@@ -190,6 +190,9 @@ void main() {
   gl_Position = seen(spot);
   uvec4 now2 = row(unit.x, 2u);
   uint marks = emissiveMarks >> 24;
+  // The original does not bring a normal back to its length when a unit has another size: a small one is brighter, but what hangs on several bones is darker.
+  float size = uintBitsToFloat(row(unit.x, 3u).w);
+  n *= (marks & 128u) != 0u ? size : 1. / size;
   vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
   int set = int((now2.w >> 8) & 255u) * 7;
   uint house = now2.w & 255u;

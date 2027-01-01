@@ -61,6 +61,8 @@ const FADES: u8 = 16;
 const DIMS: u8 = 32;
 /// The heat of its unit is seen on it.
 const GLOWS: u8 = 64;
+/// Its points hang on several bones. The light falls on it otherwise when its unit has another size.
+const HANGS: u8 = 128;
 /// More meshes than bits: this one is always seen, unless its bone is hidden.
 const NO_MESH: u8 = 255;
 const HIDEABLE: usize = 8 * size_of::<Hidden>();
@@ -579,8 +581,10 @@ impl Model {
     fn add_mesh(&mut self, parts: &MeshParts, number: usize, rest: &[Pose], geometry: &mut Geometry, heaps: &mut Vec<Heap>) {
         let MeshParts { bone, flags, level, places, normals, links, corners, passes } = parts;
         let has = |flag: u32| flags & flag != 0;
-        let marks =
-            [(HOUSE_COLOUR, HOUSE), (TREAD_LEFT, TREADS[0]), (TREAD_RIGHT, TREADS[1])].iter().map(|&(flag, mark)| if has(flag) { mark } else { 0 }).sum::<u8>();
+        let marks = [(HOUSE_COLOUR, HOUSE), (TREAD_LEFT, TREADS[0]), (TREAD_RIGHT, TREADS[1]), (SKIN, HANGS)]
+            .iter()
+            .map(|&(flag, mark)| if has(flag) { mark } else { 0 })
+            .sum::<u8>();
         let mesh = if number < HIDEABLE { number as u8 } else { NO_MESH };
         let adds = passes.first().is_some_and(|pass| pass.parts.iter().any(|part| part.shader.adds()));
         let own = self.bone(*bone);
