@@ -265,6 +265,46 @@ impl World {
         all
     }
 
+    /// For a test: each row, by its class, whose it is and the how many it is of his: its fields, where a reference is the number of who owns what it points to. So two worlds can be held against each other in which the rows lie otherwise.
+    /// What belongs to nobody has for a number what stands first in it, as the number of a team.
+    pub fn eachRow(&self, mut does: impl FnMut((&'static str, u32, usize), Vec<(String, Vec<u8>)>)) {
+        let who = |bits: u32| {
+            let Some(at) = crate::Idx::<()>::of_bits(bits) else { return bits };
+            self.pools
+                .get(at.class() as usize)
+                .and_then(Option::as_ref)
+                .map_or(u32::MAX, |pool| (at.class() as u32) << 23 | self.number_at(pool, at.place()) & 0x7f_ffff)
+        };
+        let fields = |(mut bytes, names): (Vec<u8>, Names)| {
+            for at in &names.references {
+                let bits = u32::from_le_bytes([0, 1, 2, 3].map(|i| bytes[at + i]));
+                bytes[*at..at + 4].copy_from_slice(&who(bits).to_le_bytes())
+            }
+            let mut all = Vec::new();
+            names.each(&bytes, |name, bytes| all.push((name, bytes.to_vec())));
+            if all.is_empty() { vec![(String::new(), bytes)] } else { all }
+        };
+        for pool in self.pools.iter().flatten() {
+            let mut counts = std::collections::BTreeMap::new();
+            for place in (0..pool.owners.len()).filter(|place| pool.owners[*place] != 0) {
+                let mut shown = (Vec::new(), Names::default());
+                // SAFETY: a row of the class is there.
+                unsafe { (pool.info.show)(pool.at(place), &mut shown.0, &mut shown.1) };
+                let owner = self.number_at(pool, place);
+                let first = shown.0.first_chunk().map_or(0, |four| u32::from_le_bytes(*four));
+                let whose = if owner == 0 { first } else { owner };
+                let count = counts.entry(whose).or_insert(0);
+                does((pool.info.name, whose, *count), fields(shown));
+                *count += 1
+            }
+        }
+        for entry in self.ones.iter().flatten() {
+            let mut shown = (Vec::new(), Names::default());
+            (entry.show)(&*entry.one, &mut shown.0, &mut shown.1);
+            does((entry.name, 0, 0), fields(shown))
+        }
+    }
+
     /// For a test: some bit of the state is another from now on, as if the memory of this machine had a fault. Which one follows from the number. What it was, or nothing where it could not be.
     pub fn spoil(&mut self, number: u64) -> Option<String> {
         let mut rest = number;

@@ -5,6 +5,7 @@
 //!     line hand GAME [every=30]           every so many steps a second world takes the state of the first as bytes, and both go on side by side until the next time
 //!                                         With anew=1 it is a fresh world each time, as of a page that has just been loaded.
 //!     line save GAME [every=30]           every so many steps the first of two worlds is saved, and both go on side by side: whoever saves a game plays the same one as before
+//!     line loaded A B                     two states of a game, one before it was saved and one behind loading (judge/rustsaves.ts --states): each field that is another one then, whoever's rows lie elsewhere
 //!     line turns GAME log=OUT [from=100] [last=130] [want=FILE] [like=LOG]
 //!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
 //!     line turns GAME brief=OUT [last=9000]
@@ -52,6 +53,7 @@
 
 mod flip;
 mod hundred;
+mod loaded;
 mod referee;
 mod time;
 mod trucks;
@@ -564,6 +566,7 @@ fn main() {
         ["room", _, ..] => room(&history(&words), &words),
         ["hand", _, ..] => hand(&history(&words), &words),
         ["save", _, ..] => save(&history(&words), &words),
+        ["loaded", before, after, ..] => loaded::loaded([before, after], &words),
         ["turns", _, ..] => turns(&history(&words), &words).inspect_err(|error| eprintln!("{error}")).is_ok(),
         ["where"] => {
             println!("{}", std::env::current_exe().expect("it has a place").display());

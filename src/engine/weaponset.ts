@@ -224,6 +224,10 @@ export class WeaponSet extends Snapshot {
           this.m_weapons[i] = G.TheWeaponStore!.allocateNewWeapon(wt, i as WeaponSlotType)
         }
         xfer.xferSnapshot(this.m_weapons[i])
+      } else if (Pro.repairs && xfer.getXferMode() === XferMode.XFER_LOAD) {
+        // A closed fault: a dozer begins with what clears mines, and has it again after loading when he had put it away.
+        this.m_weapons[i]?.destroy()
+        this.m_weapons[i] = null
       }
     }
     xfer.xferUser_Ref(refTo(this, 'm_curWeapon'), XferType.Enum)

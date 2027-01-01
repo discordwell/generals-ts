@@ -2,14 +2,15 @@
  * Saved games of the engine in Rust, as the page has them, without a page: computers play, again and again the game is saved and loaded, and goes on from what was loaded. Each block of the file has to be read to its end and not
  * further, and behind the loading everybody has to be there as before.
  *
- *   FAST=1 rust/x wasm web && node judge/rustsaves.ts <folder of Zero Hour, with Generals in ZH_Generals> [--sides 2,3] [--map "tournament desert"] [--level H] [--last 54000] [--every 900] [--original] [--keep FOLDER]
+ *   FAST=1 rust/x wasm web && node judge/rustsaves.ts <folder of Zero Hour, with Generals in ZH_Generals> [--sides 2,3] [--map "tournament desert"] [--level H] [--last 54000] [--every 900] [--original] [--keep FOLDER] [--states FOLDER]
  *
  * --sides: two of the twelve armies by their numbers, 2 to 13; "all" plays six games in which each of them is once. --keep: a file that is not read right is kept there. Nothing of it may go into the repository.
+ * --states: Rust's whole state before each saving and behind the loading. `rust/x run line loaded FOLDER/900-before FOLDER/900-after` names each field that is another one then.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AvailableGameInfo, G, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, SaveCode, SaveFileType, setStringInRegistry, Snapshot, Version, XferDisk, XferLoad } from '../src/engine/all.ts'
+import { AvailableGameInfo, G, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, REPAIRS, SaveCode, SaveFileType, setStringInRegistry, Snapshot, Version, XferDisk, XferLoad } from '../src/engine/all.ts'
 import { rustLogic } from '../tools/rust/node-logic.ts'
 import { nodeFolder } from './disk.ts'
 import { mountMaps } from './maps.ts'
@@ -17,7 +18,7 @@ import { start } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   sides: { type: 'string', default: 'all' }, map: { type: 'string', default: 'tournament desert' }, level: { type: 'string', default: 'H' }, last: { type: 'string', default: '27000' }, every: { type: 'string', default: '900' },
-  original: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, keep: { type: 'string' },
+  original: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, keep: { type: 'string' }, states: { type: 'string' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rustsaves.ts <folder of Zero Hour>, see the head of this file') })())
 
@@ -74,21 +75,36 @@ function frame(): void {
   G.TheMessageStream!.propagateMessages()
   rust.UPDATE()
 }
+/** What `rust/x run line loaded A B` holds against each other. */
+function writeState(when: string): void {
+  if (!values.states) return
+  mkdirSync(values.states, { recursive: true })
+  const name = join(values.states, `${logic.getFrame()}-${when}`)
+  writeFileSync(`${name}.game`, rust.history())
+  writeFileSync(`${name}.state`, rust.state())
+}
 function again(): void {
   const before = everybody(), money = moneyOfAll(), count = wrong.size
   if (state.saveGame('judge.sav', 'judge', SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) return note('it cannot be saved')
+  writeState('before')
   const path = state.getFilePathInSaveDirectory('judge.sav'), file = XferDisk.files.get(path)!.slice(), info = new AvailableGameInfo()
   info.filename = 'judge.sav'
   state.getSaveGameInfoFromFile(path, info.saveGameInfo)
   open.length = 0
   const code = state.loadGame(info)
+  if (values.states && code === SaveCode.SC_OK) {
+    // Else Rust takes the game over in the first frame.
+    rust['begin'](logic)
+    writeState('after')
+  }
   if (code === SaveCode.SC_OK) {
     if (moneyOfAll() !== money) note('the money is another')
     // What loading makes here beside the things of the file, such as a second turret, goes with the first frame of Rust.
     frame()
     const after = everybody()
-    // In one frame somebody may be born or die anyway.
-    const gone = [...before].filter(([id]) => !after.has(id)), born = [...after].filter(([id]) => !before.has(id))
+    // In one frame somebody may be born or die anyway. And behind loading a computer's scripts are all asked at once, so a plane may come with all who will jump out of it.
+    const sits = (id: number): boolean => logic.findObjectByID(id)?.getContainedBy() != null
+    const gone = [...before].filter(([id]) => !after.has(id)), born = [...after].filter(([id]) => !before.has(id) && !sits(id))
     for (const [what, all] of [['gone', gone], ['new', born]] as const) if (all.length > MAY_CHANGE) for (const [, name] of all) note(`${name} is ${what}`)
     for (const line of rust.differences()) note(`the twin of ${after.get(Number(/^\d+/.exec(line)?.[0])) ?? 'somebody'} is another: ${line.replace(/[-\d.]+/g, '#')}`)
   } else note(`it does not load: ${code}`)
@@ -103,7 +119,7 @@ const pairs = values.sides === 'all' ? [[2, 3], [4, 5], [6, 7], [8, 9], [10, 11]
 let saves = 0
 for (const [a, b] of pairs) {
   const began = performance.now()
-  start(`skirmish US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=50000;O=N;S=C${values.level},1,${a},0,-1:C${values.level},2,${b},1,-1:X:X:X:X:X:X:${values.original ? '' : 'R1:'};`)
+  start(`skirmish US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=50000;O=N;S=C${values.level},1,${a},0,-1:C${values.level},2,${b},1,-1:X:X:X:X:X:X:${values.original ? '' : `R1:F${REPAIRS}:`};`)
   G.TheMessageStream!.propagateMessages()
   const levels = new Set<number>()
   try {

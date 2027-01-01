@@ -255,6 +255,7 @@ What lies in the files of the game is repaired by rules that ask what a thing is
 
 - **Sister generals.** Who captures the factory of a sister general cannot build there what he builds at home without a promotion. **The repair** (ours): he has each science that a unit with the same `ButtonImage` as one of his own asks for, when his own asks for none.
 - **Bounties** are a dollar too high for many prices. **The repair:** 0.0001 is taken off before they are rounded up.
+- **A dozer behind loading.** One that was at work when the game was saved has his mine weapon in hand again behind loading, since he is made with it and the file says only that he has none. **The repair:** `WeaponSet::xfer` takes away what the file does not have.
 - **Mines around a supply centre** send its own trucks around it. **The repair:** the place to wait at a dock is looked for as if there were no mines.
 - **Supplies for the enemy.** Whoever captures a supply centre is paid by the trucks that stand at it. **The repair** (ours): a centre takes boxes from trucks of its own player only.
 - **Powers without a button.** An upgrade that changes the buttons of a building takes some of its powers away. **The repair:** a button for a power (`SPECIAL_POWER`, `SPECIAL_POWER_CONSTRUCT`) of the building's own set that the new set lacks is put at its old place or, when that is taken, at the first free one. One that is there keeps its old place if it is free.
