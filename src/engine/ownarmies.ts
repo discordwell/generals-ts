@@ -60,7 +60,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14], isPlayed: true },
   'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }], isPlayed: true },
   'b1992e4e': { places: [{ at: [400, 1000], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }], isPlayed: true },
-  '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
+  '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], isPlayed: true },
   'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }] },
   '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }] },
   // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7

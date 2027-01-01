@@ -77,7 +77,7 @@ is there in no mission: the allies that some maps have are people of an opening 
 | USA 5 | a command centre, two who build, three cars | wide, 350, flat | the first one's, and more on the way | a clock that starts when the enemy's base is entered; lost when nothing is left | **TWO BASES, 1 line** |
 | GLA 1 | 36 units, no base; gets one on the way | enough, but only once the road is open | one | lost when one certain car is gone | SHARED OUT: half of the bikes each, the base to the second. 3 lines |
 | GLA 2 | a command centre, one who builds | narrow and 1,300 off; none near the first | one | capture two command centres, each with a power for each of them | ONE BASE FOR TWO, 1 line |
-| GLA 3 | units on an island, no base at first | none | | islands one after the other; an enemy weapon to take and hold | NO: the way to the next island are two tunnels, and a tunnel lets in the people of its owner alone |
+| GLA 3 | units on an island, no base at first | none | | islands one after the other; an enemy weapon to take and hold | SHARED OUT, 1 line: every second one of the people, and a tunnel each on the way to the next island, which are one net for both |
 | GLA 4 | two teams in two halves of the map, no money | none, no base | | each half is lost by itself, each half is sent its own new people | **SHARED OUT as if it were made for two: a half each. 2 lines** |
 | GLA 5 | units of three teams; who builds comes with them | narrow until the first base is taken, then the castle | piles | lost when nothing is left | SHARED OUT, 3 lines |
 | China 1 | a command centre, two who build, seven tanks | wide, 330, toward the enemy | the first one's within reach, piles beyond | lost when nothing is left; won when the enemy has no factories; everything else is talk | **TWO BASES, 1 line. The simplest of all** |
@@ -140,7 +140,7 @@ The infantry and the demolition general are in the ladders only as players. Nobo
 
 Everything else is the one table above, which is the same for all. In this order: China 1 of Zero Hour (the simplest), USA 5 and China 2, the whole Challenge, China 3 to 5, then the eleven of the first game, then GLA 4 with its two halves. The first three missions of a campaign matter most, since everybody begins there.
 
-**Offered now,** because two robots have won them without a picture, and each had an army of his own while it lasted: Zero Hour China 1 to 5, USA 1, 2, 4, 5 and GLA 1, 2; the whole Generals Challenge; Generals USA 1, 3, 6, 7, GLA 2, 5, 7, 8, China 1, 2, 3. China 1 and 3 of Zero Hour were also won so by two real pages.
+**Offered now,** because two robots have won them without a picture, and each had an army of his own while it lasted: Zero Hour China 1 to 5, USA 1, 2, 4, 5 and GLA 1, 2, 3; the whole Generals Challenge; Generals USA 1, 3, 6, 7, GLA 2, 5, 7, 8, China 1, 2, 3. China 1 and 3 and GLA 1 of Zero Hour were also won so by two real pages.
 
 **That it is won is not enough.** In four missions the first one won while the second had a command center, or a handful of men, and could build nothing. In the last battle of the Challenge a second base beside the first shut both armies in, and one further out was lost at once; now the second has somebody who builds and the two build one base. In Zero Hour's GLA 1 he had seven men, and now he has somebody who builds too. The first game's GLA 4 (no money at the beginning, and only the first has a place to bring supplies to) still needs another beginning.
 
