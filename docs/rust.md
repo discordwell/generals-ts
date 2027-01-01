@@ -176,6 +176,7 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **Contacts:** a parachute does not hear that it has landed, and nobody takes a vehicle without a driver (`moving/src/contacts.rs`, `notYet`).
 - **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
 - **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
+- **Being inside:** the barrel and the flash at a window, and how a parachute sways, are seen by nobody yet. A bike does not take over the selection of whoever gets on it.
 - **Formations:** nobody waits for the slowest of his group yet, and a unit without a formation does not either in the original.
 
 ## Building
@@ -350,7 +351,8 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `paths` | Pathfinder: the cells of the map and who is in them, zones, layers of bridges and walls, every kind of search, the queue of those who wait for a way. Others ask it by the slots `Pathfinder_...` |
 | `judge-paths` | Gives its own answers to what the path finder in TypeScript was asked in a game, and compares: `judge/rustpaths.ts` |
 | `ai` | What every unit does that thinks (AIUpdateInterface: orders, its way, driving), the machine of its states, those that wait and move, and the attack |
-| `damage`, `weapons`, `contain` | The areas, each with its first modules: bodies, death and merit; whom a shot hits; houses |
+| `damage`, `weapons` | The areas, each with its first modules: bodies, death and merit; whom a shot hits |
+| `contain` | Being inside of something: houses with their windows, transports, tunnels and caves, healing places, what rides on a tank or a helicopter, bikes, parachutes, mobs; who may go in, and the door |
 | `players` | Players, teams, money, power, score, ranks and sciences, upgrades and who has lost; whose somebody is, and what comes with it when he changes hands. `newGame` begins a game, `settleTeams` comes behind a loaded one |
 | `economy` | What one may build and where, selling, dozers and workers, production and its doors, docks, trucks and supplies |
 | `thing`, `air`, `powers`, `small` | More of them, so far with little but the fields of their modules: what every object does; what flies; special powers; stealth, upgrades, crates and all that is small |

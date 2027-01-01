@@ -107,6 +107,10 @@ impl HelixContain {
             if Object::isKindOf(w, obj, KindOfType::KINDOF_PORTABLE_STRUCTURE) && w[of::<Self>(this)].m_portableStructureID == ObjectID::INVALID_ID {
                 let me = owner(w, this);
                 w[of::<Self>(this)].m_portableStructureID = w.getID(obj);
+                // A closed fault: the helicopter learns nothing from what its gun kills, and a tank does.
+                if w.isOptimized() {
+                    w[obj].m_experienceTracker.m_experienceSink = w.getID(me)
+                }
                 w[obj].m_containedBy = Some(me) // fool portable into thinking my object is his container
             } else {
                 OpenContain::addToContain(w, this, obj)
@@ -114,7 +118,10 @@ impl HelixContain {
         },
         removeFromContain: |w, this, obj, exposeStealthUnits| {
             if Self::getPortableStructure(w, of(this)) == Some(obj) {
-                w[of::<Self>(this)].m_portableStructureID = ObjectID::INVALID_ID
+                w[of::<Self>(this)].m_portableStructureID = ObjectID::INVALID_ID;
+                if w.isOptimized() {
+                    w[obj].m_experienceTracker.m_experienceSink = ObjectID::INVALID_ID
+                }
             } else {
                 OpenContain::removeFromContain(w, this, obj, exposeStealthUnits)
             }

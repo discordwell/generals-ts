@@ -437,6 +437,10 @@ impl OpenContain {
                 setPosition(&mut w, &containerPos);
                 let ai = w.mine(ai);
                 w[ai].m_ignoreObstacleID = id;
+                // A closed fault: whoever was attacking from inside runs to his victim first, out of a burning car.
+                if w.isOptimized() {
+                    AIStateMachine::setGoalObject(&mut w, ai, None)
+                }
                 AIUpdateInterface::aiMoveToPosition(&mut w, ai, &pos, CommandSourceType::CMD_FROM_AI)
             }
             // no ai, just set position at the target pos
@@ -644,11 +648,17 @@ impl OpenContain {
         if !isDieApplicable(w, &d.m_dieMuxData, owner(w, this), damageInfo) {
             return;
         }
+        // A closed fault: whoever cannot leave is killed before the damage of the fall is dealt, or he lives on.
+        if w.isOptimized() {
+            Contain::killRidersWhoAreNotFreeToExit(w, this)
+        }
         // Check to see if we are going to inflict damage on contained units.
         if d.m_damagePercentageToUnits > 0.0 {
             Contain::processDamageToContained(w, this, d.m_damagePercentageToUnits)
         }
-        Contain::killRidersWhoAreNotFreeToExit(w, this);
+        if !w.isOptimized() {
+            Contain::killRidersWhoAreNotFreeToExit(w, this)
+        }
         // We are about to die, so they will have zero chance to hit an exitState::Update.  At least we would clean them up in onDelete.
         Contain::removeAllContained(w, this, false)
     }

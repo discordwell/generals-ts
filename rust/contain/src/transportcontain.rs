@@ -109,6 +109,10 @@ impl TransportContain {
         if w[me].m_ai.is_some_and(|ai| AIInterface::getAiFreeToExit(w, ai, specificObject) != AIFreeToExitType::FREE_TO_EXIT) {
             return false;
         }
+        // A closed fault: nobody gets out of a car in the air, because it is a helicopter that carries it.
+        if w.isOptimized() && w[me].m_containedBy.is_some() {
+            return false;
+        }
         // I can always kick people out if I am in the air, I know what I'm doing
         if isUsingAirborneLocomotor(w, me) {
             return true;
@@ -245,7 +249,10 @@ impl TransportContain {
         if w[owner(w, this.up())].isDisabledByType(DisabledType::DISABLED_UNMANNED) {
             Contain::removeAllContained(w, this.up(), false)
         } else {
-            // Use standard
+            // Use standard. A closed fault: whoever gets it from an ally keeps the ally's people in it.
+            if w.isOptimized() && isAlly(w, oldOwner, newOwner) {
+                return;
+            }
             Contain::orderAllPassengersToExit(w, this.up(), CommandSourceType::CMD_FROM_AI, false)
         }
     }
