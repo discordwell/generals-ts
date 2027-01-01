@@ -5,7 +5,8 @@ use crate::pose::Pose;
 use crate::store::Table;
 
 /// A pose in the 128 bits of a texel. Of a turn the three smaller parts, each to a hundred-thousandth, and which one the largest is: that one is never below 0, since a turn and its opposite are the same. A place goes 2,048 steps
-/// of the world in each direction, to the 256th part of one. Of our men some parts are seen in another size: that goes to 2.
+/// of the world in each direction, to the 256th part of one. In scenes of missions something hangs on a bone that is far away: 8,192, 32,768 and 131,072 steps, each time four times as coarse. Of our men some parts are seen in
+/// another size: that goes to 2.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Packed([u32; 4]);
@@ -20,9 +21,10 @@ impl Packed {
         let whole = |number: f32, most: f32| if number > 0.0 { if number < most { (number + 0.5) as u32 } else { most as u32 } } else { 0 };
         let mut others = (0..4).filter(|&k| k != largest).map(|k| whole((pose.turn[k] * sign * std::f32::consts::FRAC_1_SQRT_2 + 0.5) * TURN, TURN));
         let [a, b, c] = std::array::from_fn(|_| others.next().unwrap());
-        let [x, y, z] = pose.place.map(|at| whole((at + 2048.0) * 256.0, PLACE));
-        let seen = whole(pose.seen * 16384.0, 32767.0);
-        Packed([a | b << 17, b >> 15 | c << 2 | (largest as u32) << 19 | seen << 21, x | y << 20, y >> 12 | z << 8 | (seen >> 11) << 28])
+        let far = (0..3).find(|far| pose.place.iter().all(|at| at.abs() < (2048 << (2 * far)) as f32)).unwrap_or(3);
+        let [x, y, z] = pose.place.map(|at| whole((at / (1 << (2 * far)) as f32 + 2048.0) * 256.0, PLACE));
+        let seen = whole(pose.seen * 4096.0, 8191.0);
+        Packed([a | b << 17, b >> 15 | c << 2 | (largest as u32) << 19 | seen << 21, x | y << 20, y >> 12 | z << 8 | (seen >> 11) << 28 | far << 30])
     }
 }
 
@@ -35,8 +37,8 @@ Bone poseAt(uint at) {
   float rest = sqrt(max(1. - dot(three, three), 0.));
   uint largest = p.y >> 19 & 3u;
   vec4 turn = largest == 0u ? vec4(rest, three) : largest == 1u ? vec4(three.x, rest, three.yz) : largest == 2u ? vec4(three.xy, rest, three.z) : vec4(three, rest);
-  vec3 place = vec3(p.z & 0xfffffu, p.z >> 20 | (p.w & 0xffu) << 12, p.w >> 8 & 0xfffffu) / 256. - 2048.;
-  return Bone(turn, vec4(place, float(p.y >> 21 | (p.w >> 28) << 11) / 16384.));
+  vec3 place = (vec3(p.z & 0xfffffu, p.z >> 20 | (p.w & 0xffu) << 12, p.w >> 8 & 0xfffffu) / 256. - 2048.) * float(1u << (p.w >> 30 << 1));
+  return Bone(turn, vec4(place, float(p.y >> 21 | (p.w >> 28 & 3u) << 11) / 4096.));
 }
 ";
 
@@ -101,8 +103,8 @@ mod tests {
         let three = [x & 0x1ffff, x >> 17 | (y & 3) << 15, y >> 2 & 0x1ffff].map(|k| (k as f32 / 131071.0 - 0.5) * std::f32::consts::SQRT_2);
         let mut turn = three.to_vec();
         turn.insert((y >> 19 & 3) as usize, (1.0 - three.iter().map(|k| k * k).sum::<f32>()).sqrt());
-        let place = [z & 0xfffff, z >> 20 | (w & 0xff) << 12, w >> 8 & 0xfffff].map(|k| k as f32 / 256.0 - 2048.0);
-        Pose { turn: turn.try_into().unwrap(), place, seen: (y >> 21 | (w >> 28) << 11) as f32 / 16384.0 }
+        let place = [z & 0xfffff, z >> 20 | (w & 0xff) << 12, w >> 8 & 0xfffff].map(|k| (k as f32 / 256.0 - 2048.0) * (1 << (w >> 30 << 1)) as f32);
+        Pose { turn: turn.try_into().unwrap(), place, seen: (y >> 21 | (w >> 28 & 3) << 11) as f32 / 4096.0 }
     }
 
     #[test]
@@ -122,8 +124,17 @@ mod tests {
             assert!(pose.place.iter().zip(back.place).all(|(a, b)| (a - b).abs() <= 0.0022), "{pose:?} {back:?}");
         }
         assert_eq!(unpacked(Packed::of(&Pose::default())).place, [0.0; 3], "what does not move does not tremble");
-        let far = unpacked(Packed::of(&Pose { place: [-1e5, 1e5, 0.0], ..Pose::default() }));
-        assert!(far.place[0] == -2048.0 && far.place[1] > 2047.0);
+        let far = unpacked(Packed::of(&Pose { place: [-1e6, 1e6, 0.0], ..Pose::default() }));
+        assert!(far.place[0] == -131_072.0 && far.place[1] > 131_000.0);
+    }
+
+    /// In the third mission of the USA of Zero Hour a large dark box hangs 13,000 away on the mountain. At 2,048 it covered the sky.
+    #[test]
+    fn what_hangs_far_away_stays_there() {
+        for (place, off) in [([-12_980.3, -17_049.7, 156.7], 0.032), ([2100.2, 0.0, -3.1], 0.0079), ([0.0, 90_000.0, 5.0], 0.13)] {
+            let back = unpacked(Packed::of(&Pose { place, ..Pose::default() }));
+            assert!(place.iter().zip(back.place).all(|(a, b)| (a - b).abs() <= off) && back.seen == 1.0, "{place:?} {back:?}");
+        }
     }
 
     #[test]
