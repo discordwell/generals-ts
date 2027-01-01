@@ -183,10 +183,11 @@ fn turnTowardsAngle(w: &mut W, this: Turret, desiredAngle: Real, rateModifier: R
     }
     beginsFrame(w, w[this].m_aimsSince) && (angle - desiredAngle).abs() <= relThresh
 }
-/// How far it turns in this step. At 60 steps a second it goes half of the original's way in each, but for the frame in which it gets there: that one it makes in one go, so that it is there as soon as in the original.
+/// How far it turns in this step. At 60 steps a second it goes half of the original's way in each, but for the frame in which it gets there: that one it makes in one go, so that it is there as soon as in the original. What is left
+/// of the way from there on, for a weapon that may shoot before it looks straight at its victim, it goes as fast as before. One that sweeps while it fires turns between two shots only, and there it has both halves.
 fn rateOf(w: &W, this: Turret, rate: Real, way: Real, relThresh: Real) -> Real {
-    let whole = rate * stepsPerFrame(w);
-    if beginsFrame(w, w[this].m_aimsSince) && way.abs() - whole <= relThresh { whole } else { rate }
+    let (whole, way, isSweeping) = (rate * stepsPerFrame(w), way.abs(), w[this].m_enableSweepUntil > w.getFrame());
+    if beginsFrame(w, w[this].m_aimsSince) && way > relThresh && way - whole <= relThresh && !isSweeping { whole } else { rate }
 }
 /// friend_turnTowardsPitch
 fn turnTowardsPitch(w: &mut W, this: Turret, desiredPitch: Real, rateModifier: Real) -> bool {
