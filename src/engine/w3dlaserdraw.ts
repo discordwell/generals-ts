@@ -190,6 +190,8 @@ export class W3DLaserDraw extends DrawModule implements LaserDrawInterface {
   /** The simulation asks for it: LaserUpdate::getTemplateLaserRadius. */
   getLaserTemplateWidth(): number { return fround(this.getW3DLaserDrawModuleData().m_outerBeamWidth * 0.5) }
 
+  override isLong(): boolean { return true }
+
   override doDrawModule(transformMtx: Matrix3D | null): void {
     const data = this.getW3DLaserDrawModuleData()
 

@@ -133,6 +133,8 @@ export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
     super.destroy()
   }
 
+  override isLong(): boolean { return true }
+
   override doDrawModule(transformMtx: Matrix3D | null): void {
     if (this.m_segments.length === 0) this.buildSegments()
 

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { ChallengeLoadScreen, Clock, type Coord3D, FilterModes, FilterTypes, type FramePacer, G, GameEngine, ScreenMotionBlurFilter, W3DDisplay, W3DShaderManager, W3DView } from '../src/engine/all.ts'
+import {
+  aimBeam, canWait, ChallengeLoadScreen, Clock, Comfort, Coord3D, type Drawable, FilterModes, FilterTypes, type FramePacer, G, GameEngine, NameKeyGenerator, type Outside, ScreenMotionBlurFilter, W3DDisplay, W3DLaserDraw,
+  W3DModelDraw, W3DProjectileStreamDraw, W3DRopeDraw, W3DShaderManager, W3DTracerDraw, W3DView,
+} from '../src/engine/all.ts'
 
 const { timeGetTime } = Clock, { canRenderToTexture } = W3DShaderManager
 afterEach(() => {
@@ -42,4 +45,23 @@ test('the last words on the screen before a battle are heard, less half the time
   assert.ok(takes(1400) <= 100)
   isPlaying = false // The player has switched voices off.
   assert.ok(takes(5500) <= 100)
+})
+
+// The beam of a particle cannon stands halfway up to where it begins. Seen from near that is above the picture, and the beam was not drawn there, while the ground burned.
+test('a beam is drawn also when its middle is out of the picture, and nobody else is', () => {
+  const nowhere = { has: () => true } as unknown as Outside, here = { has: () => false } as unknown as Outside
+  const draw = (m_isLong: boolean): Drawable => ({ m_isLong, isKindOf: () => false, getPosition: () => null, getDrawableGeometryInfo: () => ({ getBoundingSphereRadius: () => 10 }) }) as unknown as Drawable
+  assert.deepEqual([canWait(draw(true), nowhere), canWait(draw(false), nowhere), canWait(draw(false), here)], [false, true, false])
+  assert.ok([W3DLaserDraw, W3DProjectileStreamDraw, W3DRopeDraw, W3DTracerDraw].every(kind => kind.prototype.isLong()) && !W3DModelDraw.prototype.isLong())
+})
+test('the beam of a particle cannon is heard from as low as in the original, however high the camera may stand', () => {
+  let height = 0, top = 0
+  const update = { initLaser: (_parent: null, _target: null, from: Coord3D, to: Coord3D) => void (top = from.z, height = (from.z + to.z) / 2) }
+  const beam = { findClientUpdateModule: () => update, setPosition: (pos: Coord3D) => void (height = pos.z) } as unknown as Drawable
+  Comfort.m_fitWideScreens = true
+  Object.assign(G, { TheDisplay: { getWidth: () => 1920, getHeight: () => 1080 }, TheNameKeyGenerator: new NameKeyGenerator() })
+  aimBeam(beam, new Coord3D(1, 2, 10))
+  Comfort.m_fitWideScreens = false
+  assert.ok(top > 600)
+  assert.equal(height, 260)
 })

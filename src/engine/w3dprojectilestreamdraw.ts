@@ -107,6 +107,8 @@ export class W3DProjectileStreamDraw extends DrawModule {
   }
 
   /** Map behavior states into W3D animations. */
+  override isLong(): boolean { return true }
+
   override doDrawModule(transformMtx: Matrix3D | null): void {
     // get object from logic
     const me = this.getDrawable()!.getObject()

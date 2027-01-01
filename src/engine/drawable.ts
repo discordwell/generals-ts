@@ -540,6 +540,8 @@ export class Drawable extends Thing implements Snapshot {
   m_hasShadows: boolean | null = null
   /** One of its draw modules leaves tracks on the ground. */
   m_leavesTracks = false
+  /** One of them is a beam, a stream of shots, a rope: it is seen far from where it stands. */
+  m_isLong = false
   /** Not in the C++: of all draw modules together. Every weapon tells its ammunition in every frame, and hardly a model shows it. */
   m_projectileBoneFeedbackEnabledSlots = 0
 
@@ -601,6 +603,7 @@ export class Drawable extends Thing implements Snapshot {
       if (!isNetworkGame() && G.TheWritableGlobalData!.m_useDrawModuleLOD && newModData.getMinimumRequiredGameLOD() > G.TheGameLODManager!.getStaticLODLevel()) continue
       drawModules.push(G.TheModuleFactory!.newModule(this, drawMI.getNthName(modIdx), newModData, MODULETYPE_DRAW)!)
       this.m_projectileBoneFeedbackEnabledSlots |= newModData.getAsW3DModelDrawModuleData()?.m_projectileBoneFeedbackEnabledSlots ?? 0
+      this.m_isLong ||= (drawModules.at(-1) as DrawModule).isLong()
     }
 
     const cuMI = thingTemplate.getClientUpdateModuleInfo()

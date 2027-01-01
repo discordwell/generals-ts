@@ -118,13 +118,19 @@ const BEAM_HEIGHT = 500
 /** How high above the ground the beam begins: more than in the original where the camera may stand higher, or one would see its end. */
 const beamHeight = (): number => BEAM_HEIGHT * cameraHeightFactor()
 
-/** LaserUpdate puts the beam halfway between its ends, and there it is heard: as low as in the original, or it would be fainter. */
-function keepSoundLow(beam: Drawable, target: Coord3D): void {
-  if (beamHeight() === BEAM_HEIGHT) return
-  const { heard } = scratch
+/** The beam comes down here. LaserUpdate puts it halfway between its ends, and there it is heard: as low as in the original, or it would be fainter. */
+export function aimBeam(beam: Drawable, target: Coord3D, growthFrames = 0): LaserUpdate | null {
+  const update = beam.findClientUpdateModule(nameKeyClientUpdate.key()) as LaserUpdate | null
+  if (!update) return null
+  const { orbitPosition, heard } = scratch
+  orbitPosition.set(target)
+  orbitPosition.z = fround(orbitPosition.z + beamHeight())
+  update.initLaser(null, null, orbitPosition, target, '', growthFrames)
+  if (beamHeight() === BEAM_HEIGHT) return update
   heard.set(target)
   heard.z = fround(heard.z + BEAM_HEIGHT / 2)
   beam.setPosition(heard)
+  return update
 }
 
 export class ParticleUplinkCannonUpdateModuleData extends ModuleData {
@@ -546,18 +552,12 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
         // Regardless of which method we used to set the target position, make sure the z position is at the terrain.
         current.z = G.TheTerrainLogic!.getGroundHeight(current.x, current.y)
 
-        const orbitPosition = scratch.orbitPosition
-        orbitPosition.set(current)
-        orbitPosition.z = fround(orbitPosition.z + beamHeight())
-
         let scorchRadius = 0
         let damageRadius = 0
 
         // Reset the laser position
-        const update = beam.findClientUpdateModule(nameKeyClientUpdate.key()) as LaserUpdate | null
+        const update = aimBeam(beam, current)
         if (update) {
-          update.initLaser(null, null, orbitPosition, current, '')
-          keepSoundLow(beam, current)
           this.m_orbitToTargetLaserRadius.updateRadius()
           const currentLaserRadius = fround(update.getTemplateLaserRadius() * this.m_orbitToTargetLaserRadius.getWidthScale())
           scorchRadius = fround(currentLaserRadius * data.m_scorchMarkScalar)
@@ -844,13 +844,7 @@ export class ParticleUplinkCannonUpdate extends SpecialPowerUpdateModule {
         const beam = G.TheThingFactory!.newDrawable(thingTemplate)
         if (beam) {
           this.m_orbitToTargetBeamID = beam.getID()
-          const update = beam.findClientUpdateModule(nameKeyClientUpdate.key()) as LaserUpdate | null
-          if (update) {
-            const orbitPosition = this.m_initialTargetPosition.clone()
-            orbitPosition.z = fround(orbitPosition.z + beamHeight())
-            update.initLaser(null, null, orbitPosition, this.m_initialTargetPosition, '', growthFrames)
-            keepSoundLow(beam, this.m_initialTargetPosition)
-          }
+          aimBeam(beam, this.m_initialTargetPosition, growthFrames)
         }
       }
       if (this.m_annihilationSound.getEventName() !== '') {

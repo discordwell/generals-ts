@@ -82,6 +82,8 @@ export class W3DTracerDraw extends DrawModule implements TracerDrawInterface {
     if (this.m_theTracer) this.m_theTracer.Set_Transform(this.getDrawable()!.getTransformMatrix())
   }
 
+  override isLong(): boolean { return true }
+
   override doDrawModule(transformMtx: Matrix3D | null): void {
     // create tracer
     if (this.m_theTracer === null && W3DDisplay.m_3DScene) {

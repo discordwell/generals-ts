@@ -222,10 +222,9 @@ const drawDrawable = (draw: Drawable, view: View): void => {
 }
 /** The region is a box around what the camera sees, twice as large. When the crate draws, whoever stands in a corner of it and throws no shadow into the picture waits until he comes near. */
 let outside: Outside
-const drawIfNear = (draw: Drawable, view: View): void => {
-  if (draw.isLent()) return
-  if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE) || !outside.has(draw.getPosition(), draw.getDrawableGeometryInfo().getBoundingSphereRadius() + 1.5 * BESIDE)) drawDrawable(draw, view)
-}
+export const canWait = (draw: Drawable, outside: Outside): boolean =>
+  !draw.m_isLong && !draw.isKindOf(KindOfType.KINDOF_STRUCTURE) && outside.has(draw.getPosition(), draw.getDrawableGeometryInfo().getBoundingSphereRadius() + 1.5 * BESIDE)
+const drawIfNear = (draw: Drawable, view: View): void => { if (!draw.isLent() && !canWait(draw, outside)) drawDrawable(draw, view) }
 const moveBetween = (draw: Drawable, view: View): void => { if (!draw.isLent()) G.TheFramePacer!.moveBetween(draw, view) }
 
 /** An opportunity to draw something after all drawables have been drawn once */

@@ -44,6 +44,8 @@ export abstract class DrawModule extends DrawableModule {
   setTerrainDecalOpacity(o: number): void {}
   abstract setFullyObscuredByShroud(fullyObscured: boolean): void
   isVisible(): boolean { return true }
+  /** See Drawable.m_isLong. */
+  isLong(): boolean { return false }
   abstract reactToTransformChange(oldMtx: Matrix3D | null, oldPos: Coord3D | null, oldAngle: number): void
   abstract reactToGeometryChange(): void
   /** What Drawable.workOutReach asks: the model that it has in the scene. */

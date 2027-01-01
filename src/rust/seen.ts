@@ -1,6 +1,6 @@
 // What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
 import {
-  AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, type DynamicShroudClearingRangeUpdate, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, noteAttack, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, soundOf, SpecialPowerType, StaticNameKey,
+  aimBeam, AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, type DynamicShroudClearingRangeUpdate, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, noteAttack, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, soundOf, SpecialPowerType, StaticNameKey,
 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
 
@@ -181,11 +181,8 @@ function seeUplink(cannon: ParticleUplinkCannonUpdate, status: PUCStatus, laser:
     }
     cannon.m_laserStatus = laser
   }
-  const beamUpdate = laserOf(cannon.m_orbitToTargetBeamID)
+  const drawnBeam = G.TheGameClient!.findDrawableByID(cannon.m_orbitToTargetBeamID), beamUpdate = drawnBeam && aimBeam(drawnBeam, at)
   if (!beamUpdate) return
-  const orbit = at.clone()
-  orbit.z += 500 * cameraHeightFactor()
-  beamUpdate.initLaser(null, null, orbit, at, '')
   if (scorch) {
     const radius = beamUpdate.getTemplateLaserRadius() * beamUpdate.getLaserRadiusUpdate().getWidthScale() * data.m_scorchMarkScalar
     G.TheGameClient!.addScorch(at, radius, GameClientRandomValue(Scorches.SCORCH_1, Scorches.SCORCH_4) as Scorches)
