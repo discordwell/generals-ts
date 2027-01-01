@@ -553,7 +553,7 @@ const extra: typeof steps = {
   },
   async attacked() {
     // Nobody does anything here, until the computer comes: some of his who fight, at the player's base. By --only, since it takes him some ten minutes of the game.
-    const comes = (): Promise<{ frame: number, who: string[], lost: number }> => game.ask(() => {
+    const comes = (): Promise<{ frame: number, who: string[], harm: number }> => game.ask(() => {
       const { G, KindOfType } = Engine, here = G.ThePlayerList!.getLocalPlayer()!, mine: { x: number, y: number }[] = [], who: string[] = []
       const all = []
       for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (!it.isEffectivelyDead()) all.push(it)
@@ -563,11 +563,13 @@ const extra: typeof steps = {
         if (!it.getControllingPlayer()?.isSkirmishAIPlayer() || it.isKindOf(KindOfType.KINDOF_STRUCTURE) || it.isKindOf(KindOfType.KINDOF_DOZER) || !it.isKindOf(KindOfType.KINDOF_SELECTABLE)) continue
         if (mine.some(at => Math.hypot(at.x - x, at.y - y) < 350)) who.push(it.getTemplate()!.getName())
       }
-      const score = here.getScoreKeeper()!
-      return { frame: G.TheGameLogic!.getFrame(), who, lost: score.m_totalBuildingsLost + score.m_totalUnitsLost }
+      // What his buildings lack. An idle dozer repairs them again and again, so it may be that nothing ever falls.
+      const buildings = all.filter(it => it.getControllingPlayer() === here && it.isKindOf(KindOfType.KINDOF_STRUCTURE)).map(it => it.getBodyModule()!)
+      const score = here.getScoreKeeper()!, lacks = buildings.reduce((sum, body) => sum + body.getMaxHealth() - body.getHealth(), 0)
+      return { frame: G.TheGameLogic!.getFrame(), who, harm: lacks + 1000 * (score.m_totalBuildingsLost + score.m_totalUnitsLost) }
     }, null)
     let now = await comes()
-    for (let most = 0, round = 0; round < 90 && !(now.lost > 0 && most > 0); round++) {
+    for (let most = 0, round = 0; round < 90 && !(now.harm > 100 && most > 0); round++) {
       await wait(300)
       now = await comes()
       if (now.who.length > most) {
@@ -576,7 +578,7 @@ const extra: typeof steps = {
         await shot('attacked')
       }
     }
-    check(now.lost > 0, `the computer comes and shoots: in frame ${now.frame} the player has lost ${now.lost}`)
+    check(now.harm > 100, `the computer comes and shoots: in frame ${now.frame} the player's base lacks ${now.harm.toFixed(0)} health`)
   },
   /** A train goes its way with all its cars, and what is seen of it goes with it: --map NAME --only train */
   async train() {
