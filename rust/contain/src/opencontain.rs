@@ -227,14 +227,20 @@ impl OpenContain {
         for (i, rider) in riders.into_iter().rev().enumerate() {
             let place = if bones.is_empty() { None } else { Some(bones[i % bones.len()]) };
             let isInside = Contain::isEnclosingContainerFor(w, this, rider);
-            w.tell(rank::CONTAIN, rider, move |w| match place {
-                Some(matrix) if !isInside => setTransformMatrix(w, &matrix),
-                Some(matrix) => {
-                    let at = matrix.Get_Translation();
-                    setPosition(w, &Coord3D { x: at.X, y: at.Y, z: at.Z })
+            w.tell(rank::CONTAIN, rider, move |w| {
+                // He may have got out in this very step, and stands at the door.
+                if w[w.me()].m_containedBy != Some(me) {
+                    return;
                 }
-                // if there are no fire points in the art we just put the object at the center of the object
-                None => setPosition(w, &center),
+                match place {
+                    Some(matrix) if !isInside => setTransformMatrix(w, &matrix),
+                    Some(matrix) => {
+                        let at = matrix.Get_Translation();
+                        setPosition(w, &Coord3D { x: at.X, y: at.Y, z: at.Z })
+                    }
+                    // if there are no fire points in the art we just put the object at the center of the object
+                    None => setPosition(w, &center),
+                }
             })
         }
     }

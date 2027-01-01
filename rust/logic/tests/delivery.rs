@@ -383,6 +383,24 @@ fn a_parachute_forgets_who_is_gone() {
     }
 }
 
+/// Those inside follow the plane side by side with everything else. Whoever gets out in the step in which it moves stays at the door: put back to the middle of the plane, the bombs of a carpet fell too far on and too soon.
+#[test]
+fn who_has_got_out_of_a_plane_is_not_carried_on() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let (plane, man) = (f.put(b"Plane", 1, 600.0, 600.0), f.put(b"Man", 1, 500.0, 600.0));
+        let inside = f.w[plane].m_contain.unwrap();
+        f.w.now(plane, |w| ContainModuleInterface::addToContain(w, inside, man));
+        let door = Coord3D { x: 580.0, y: 600.0, z: 0.0 };
+        f.w.now(plane, |w| {
+            setPosition(&mut w.be(plane), &Coord3D { x: 605.0, y: 600.0, z: 0.0 });
+            ContainModuleInterface::removeFromContain(w, inside, man, false);
+            setPosition(&mut w.be(man), &door)
+        });
+        assert_eq!(*f.w[man].getPosition(), door, "{game:?}")
+    }
+}
+
 /// Bombers, soldiers on parachutes and a gunship at once: after each second everything is at the same place to the last bit and has the same health, on 1, 3 and 8 threads.
 #[test]
 fn the_same_on_any_number_of_threads() {
