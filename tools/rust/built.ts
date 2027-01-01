@@ -4,9 +4,11 @@
 // Page and crate have to agree on what they say to each other. So a build goes by a number, a checksum over the source that settles it, and the page takes none but the one with the number of the source beside it. The
 // branch keeps the builds of the last such numbers side by side, for whoever does not have the newest commit.
 //
+// main is some minutes ahead of its builds, since nobody who lands waits for one: a program beside builds the newest commit, whenever one has landed (docs/rust.md). Whoever takes a commit that is so young waits for it here.
+//
 //   node tools/rust/built.ts number CRATE FOLDER   the number of the source in this rust/
-//   node tools/rust/built.ts landing               git's hook pre-push where work lands (docs/rust.md): what main is about to get is built and on its branch before. `git config rust.builder PROGRAM`: it is built
-//                                                  by PROGRAM FOLDER COMMAND, on another machine
+//   node tools/rust/built.ts behind [CRATE...]     behind a landing: builds what the commit here lacks, and puts it on its branch. `git config rust.builder PROGRAM`: it is built by PROGRAM FOLDER COMMAND, on
+//                                                  another machine
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -45,10 +47,10 @@ const must = (words: string[], input?: Uint8Array | string): string => {
 }
 
 /** The crate, those it uses, and those that these use. */
-function sourceOf(crate: Crate, read: (path: string) => string): readonly string[] {
+function sourceOf(crate: Crate, read: (path: string) => string, isWhole = false): readonly string[] {
   const all: string[] = [crate]
   for (const each of all) for (const [, used] of read(`${each}/Cargo.toml`).matchAll(/path = "\.\.\/([^"]+)"/g)) if (!all.includes(used!)) all.push(used!)
-  return CRATES[crate].source ?? all
+  return !isWhole && CRATES[crate].source || all
 }
 /** Of files with git's own checksums. */
 const numberOf = (files: [path: string, checksum: string][]): string =>
@@ -64,8 +66,8 @@ export function numberIn(crate: Crate, folder = join(root, 'rust')): string {
     return [relative(folder, file).replaceAll(sep, '/'), createHash('sha1').update(`blob ${content.length}\0`).update(content).digest('hex')]
   }))
 }
-const numberAt = (crate: Crate, commit: string): string =>
-  numberOf(must(['ls-tree', '-r', '--full-tree', commit, ...sourceOf(crate, path => must(['show', `${commit}:rust/${path}`])).map(path => `rust/${path}`)]).split('\n').map(line => {
+const numberAt = (crate: Crate, commit: string, isWhole = false): string =>
+  numberOf(must(['ls-tree', '-r', '--full-tree', commit, ...sourceOf(crate, path => must(['show', `${commit}:rust/${path}`]), isWhole).map(path => `rust/${path}`)]).split('\n').map(line => {
     const [, checksum, path] = /^\d+ blob (\w+)\trust\/(.*)$/.exec(line)!
     return [path!, checksum!]
   }))
@@ -79,7 +81,15 @@ function kept(crate: Crate, number: string): Buffer[] | null {
   const files = CRATES[crate].files.map(name => git(['show', `origin/${CRATES[crate].branch}:${number}/${name}`]))
   return files.every(file => file !== null) ? files : null
 }
-const fetchBranch = (crate: Crate, from: string): void => void git(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', from, `+refs/heads/${CRATES[crate].branch}:refs/remotes/origin/${CRATES[crate].branch}`])
+const fetchBranch = (from: string, ...branches: string[]): void =>
+  void git(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', from, ...branches.map(branch => `+refs/heads/${branch}:refs/remotes/origin/${branch}`)])
+
+/** So long after a commit of main its build is there, or none comes. */
+const LATEST = 20 * 60_000, LOOK = 5_000
+/** Does a build for the source here still come? Not when a later commit has one already: then it was passed over. */
+const comes = (crate: Crate, number: string): boolean =>
+  git(['merge-base', '--is-ancestor', 'HEAD', 'origin/main']) !== null && numberAt(crate, 'HEAD') === number && Date.now() < Number(must(['log', '-1', '--format=%ct'])) * 1000 + LATEST &&
+  !listed(crate).some(each => git(['merge-base', '--is-ancestor', 'HEAD', each.commit]))
 
 const missed = new Set<string>()
 /** The files of the build that fits the source here, in the order of CRATES. Null if there is none, and then the console says so. */
@@ -89,15 +99,22 @@ export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
   if (!files && !missed.has(number)) {
     missed.add(number)
     // From where everybody can read it: a copy of the repository may be older than the build, or have main alone.
-    fetchBranch(crate, (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }).repository)
-    files = kept(crate, number)
+    const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }
+    for (let isFirst = true; ; isFirst = false) {
+      fetchBranch(repository, CRATES[crate].branch)
+      files = kept(crate, number)
+      if (files || !comes(crate, number)) break
+      if (isFirst) console.warn(`This commit is so new that its build of ${crate} is still being made: a few minutes. FAST=1 rust/x wasm ${crate} makes one here.`)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOOK)
+      fetchBranch(repository, 'main')
+    }
   }
-  if (!files) console.warn(`This page is without ${CRATES[crate].without}. No build fits the source in rust/ (${number}). FAST=1 rust/x wasm ${crate} makes one. Without Rust: git fetch (a ZIP of the repository has none, a clone does), and rust/ as a commit of main has it.`)
+  if (!files) console.warn(`This page is without ${CRATES[crate].without}. No build fits the source in rust/ (${number}). FAST=1 rust/x wasm ${crate} makes one. Without Rust: the newest commit of main has one, some minutes after it has landed (a ZIP of the repository has none, a clone does).`)
   return files?.map(file => new Uint8Array(file)) ?? null
 }
 
-/** What stands in list.json on the branch, the newest first. */
-interface Listed { number: string; commit: string }
+/** What stands in list.json on the branch, the newest first. `source`: the number of all that the build is made of, `at`: when it was made, in seconds since 1970. */
+interface Listed { number: string; commit: string; source?: string; at?: number }
 const listed = (crate: Crate): Listed[] => JSON.parse(git(['show', `origin/${CRATES[crate].branch}:list.json`])?.toString() ?? '[]')
 /** Whoever builds without FAST=1 has the folders of his machine in it. */
 const isForAll = (file: Buffer): boolean => !/\/(home|Users)\/|\.debug_info/.test(file.toString('latin1'))
@@ -105,7 +122,7 @@ const isForAll = (file: Buffer): boolean => !/\/(home|Users)\/|\.debug_info/.tes
 /** Puts the build of this commit's source onto the branch, before those of other numbers. It is one commit without a parent, so the repository does not grow with each. */
 export function publish(crate: Crate, commit: string): void {
   const { branch, files, most } = CRATES[crate], number = numberAt(crate, commit), ref = `refs/heads/${branch}`
-  fetchBranch(crate, 'origin')
+  fetchBranch('origin', CRATES[crate].branch)
   const tip = git(['rev-parse', '--verify', '--quiet', `origin/${branch}`])?.toString().trim() ?? '', others = listed(crate)
   const keep = (content: Uint8Array | string): string => must(['hash-object', '-w', '--stdin'], content)
   const folder = (lines: string[]): string => must(['mktree'], `${lines.join('\n')}\n`)
@@ -113,7 +130,7 @@ export function publish(crate: Crate, commit: string): void {
   if (here && !here.every(isForAll)) throw new Error(`${crate} knows a folder of the machine on which it was built. Was it built with FAST=1?`)
   const fresh = here && folder(here.map((file, at) => `100644 blob ${keep(file)}\t${files[at]}`))
   if (!fresh && !others.some(other => other.number === number)) throw new Error(`build/rust has no ${crate} from the source of ${commit}. FAST=1 rust/x wasm ${crate} makes one`)
-  const list = [{ number, commit }, ...others.filter(other => other.number !== number)].slice(0, most)
+  const list: Listed[] = [{ number, commit, source: numberAt(crate, commit, true), at: Math.floor(Date.now() / 1000) }, ...others.filter(other => other.number !== number)].slice(0, most)
   const about = `The crate ${crate} of rust/ as WebAssembly, for whoever has no Rust. Each folder has the number of the source that it fits (tools/rust/built.ts), and list.json says from which commit it is built.\nLICENSE.md and NOTICES.md hold for all.\n`
   const made = must(['commit-tree', folder([
     ...list.map((each, at) => `040000 tree ${at === 0 && fresh ? fresh : must(['rev-parse', `${tip}:${each.number}`])}\t${each.number}`),
@@ -123,46 +140,32 @@ export function publish(crate: Crate, commit: string): void {
   must(['push', '--quiet', '--no-verify', `--force-with-lease=${ref}:${tip}`, 'origin', `${made}:${ref}`])
 }
 
-function build(crates: Crate[]): void {
-  const command = crates.map(crate => `FAST=1 rust/x wasm ${crate}`).join(' && '), builder = git(['config', '--get', 'rust.builder'])?.toString().trim()
-  console.error(`What ${crates.join(' and ')} and the page say to each other has changed, and no build for it is published. Now: ${command}`)
-  const { status } = spawnSync(builder ?? 'bash', builder ? [root, command] : ['-c', command], { cwd: root, stdio: ['ignore', 2, 2] })
-  if (status !== 0) throw new Error(`${command} has failed`)
-}
+/** The rules of the game are no part of the number of `web`, and yet whoever has no Rust wants the newest ones: after so many seconds a build that fits is made anew. */
+const OLD = 3600
 
-/** `pushes` are the lines that git gives its hook: what is pushed, its commit, the branch there, the commit there. */
-function land(pushes: string): void {
-  for (const line of pushes.split('\n')) {
-    const [, commit = '', branch] = line.split(' ')
-    if (branch !== 'refs/heads/main' || /^0+$/.test(commit)) continue
-    const isNewest = (crate: Crate): boolean => listed(crate)[0]?.number === numberAt(crate, commit)
-    const late = (Object.keys(CRATES) as Crate[]).filter(crate => {
-      if (!isNewest(crate)) fetchBranch(crate, 'origin')
-      return !isNewest(crate)
-    })
-    const missing = late.filter(crate => {
-      const number = numberAt(crate, commit)
-      return !listed(crate).some(each => each.number === number) && !own(crate, number)?.every(isForAll)
-    })
-    for (const crate of missing) {
-      if (numberIn(crate) !== numberAt(crate, commit)) throw new Error(`rust/ here is not as in ${commit}, so ${crate} cannot be built for it. Commit what is changed there, or put it away`)
-    }
-    if (missing.length > 0) build(missing)
-    for (const crate of late) {
-      publish(crate, commit)
-      console.error(`${CRATES[crate].branch} has ${crate} for ${commit.slice(0, 8)} (${numberAt(crate, commit)})`)
-    }
+/** Builds of the commit here what no build fits, or only an old one, and publishes it. */
+function behind(crates: readonly Crate[]): void {
+  const commit = must(['rev-parse', 'HEAD']), now = Math.floor(Date.now() / 1000)
+  for (const crate of crates) {
+    fetchBranch('origin', CRATES[crate].branch)
+    const number = numberAt(crate, commit), there = listed(crate).find(each => each.number === number)
+    if (there && (there.source === numberAt(crate, commit, true) || now - (there.at ?? 0) < OLD)) continue
+    if (numberIn(crate) !== number) throw new Error(`rust/ here is not as in ${commit}`)
+    const command = `FAST=1 rust/x wasm ${crate}`, builder = git(['config', '--get', 'rust.builder'])?.toString().trim()
+    if (spawnSync(builder ?? 'bash', builder ? [root, command] : ['-c', command], { cwd: root, stdio: ['ignore', 2, 2] }).status !== 0) throw new Error(`${command} has failed for ${commit}`)
+    publish(crate, commit)
+    console.log(`${CRATES[crate].branch} has ${crate} for ${commit.slice(0, 8)} (${number})`)
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [command, crate, folder] = process.argv.slice(2)
+  const [command, ...words] = process.argv.slice(2), [crate, folder] = words
   try {
-    if (command === 'landing') land(readFileSync(0, 'utf8'))
+    if (command === 'behind' && words.every(word => word in CRATES)) behind(words.length > 0 ? words as Crate[] : Object.keys(CRATES) as Crate[])
     else if (command === 'number' && crate! in CRATES && folder) console.log(numberIn(crate as Crate, folder))
-    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | landing')
+    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | behind [CRATE...]')
   } catch (error) {
-    console.error(`${command === 'landing' ? 'Not pushed. ' : ''}${(error as Error).message}.`)
+    console.error(`${(error as Error).message}.`)
     process.exitCode = 1
   }
 }

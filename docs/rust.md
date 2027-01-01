@@ -280,8 +280,8 @@ The page is built with what lies in `build/rust` (`rust/x wasm web`, `rust/x was
 with another one. Without Rust it takes the build with that number from the branches `engine-built` and `drawpage-built`. They hold nothing but the last few builds side by side, each for one number, in a single commit without a past, and
 git fetches them with the rest. Where nothing fits, whoever builds the page reads so, with what to do, and `test/built.test.ts` fails.
 
-A build is on its branch before `main` has the source for it. Where work lands, git's hook `.git/hooks/pre-push` sees to that, and nobody has to think of it: `exec node tools/rust/built.ts landing`. It builds what is missing, or
-refuses the push.
+`main` is some minutes ahead of its builds: nobody who lands waits for one. Behind each landing a program builds the newest commit (`node tools/rust/built.ts behind`) and puts it on the branch. Whoever takes a commit that has just landed, and has no Rust,
+waits for its build when he builds the page. The rules of the game are no part of the number of `web`, so a build that fits may have older ones: it is made anew when it is an hour old. A commit that was passed over, since a later one came too soon, has none: take the later one.
 
 ## Crates
 
