@@ -20,7 +20,7 @@
 
 import {
   G, GadgetGameMessage, GadgetListBoxGetEntryBasedOnXY, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection,
-  GadgetStaticTextSetText, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT, KEY_STATE_UP, KeyDefType, LANPreferences, LOLONGTOSHORT, MAX_SLOTS, NAMEKEY, NameKeyType,
+  GadgetStaticTextSetText, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT, KEY_STATE_UP, KeyDefType, LANPreferences, LOLONGTOSHORT, ROWS, NAMEKEY, NameKeyType,
   type Ref, WIN_STATUS_IMAGE, type WinInstanceData, type WindowLayout, WindowMsgHandledType, destroySkirmishMapSelectLayout, getMapPreviewImage, populateMapListbox, populateMapListboxNoReset,
   positionStartSpots_AsciiString, ref, skirmishPositionStartSpots, skirmishUpdateSlotList, toLower, translate_UnicodeString,
 } from './all.ts'
@@ -37,7 +37,7 @@ export const SkirmishMapSelectMenuFile = {
   radioButtonSystemMapsID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
   radioButtonUserMapsID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
 
-  buttonMapStartPosition: new Array<GameWindow | null>(MAX_SLOTS).fill(null) as GameWindows,
+  buttonMapStartPosition: new Array<GameWindow | null>(ROWS).fill(null) as GameWindows,
   winMapPreview: null as GameWindow | null,
 }
 const file = SkirmishMapSelectMenuFile
@@ -67,7 +67,7 @@ function mapListTooltipFunc(window: GameWindow, instData: WinInstanceData, mouse
 
 const perPlayer = ['ComboBoxTeam', 'ComboBoxColor', 'ComboBoxPlayerTemplate']
 const underlying = [
-  'MapWindow', 'StaticTextTeam', 'StaticTextFaction', 'StaticTextColor', ...perPlayer.flatMap(name => Array.from({ length: MAX_SLOTS }, (_, i) => `${name}${i}`)), 'TextEntryMapDisplay',
+  'MapWindow', 'StaticTextTeam', 'StaticTextFaction', 'StaticTextColor', ...perPlayer.flatMap(name => Array.from({ length: ROWS }, (_, i) => `${name}${i}`)), 'TextEntryMapDisplay',
   'ButtonSelectMap', 'ButtonStart', 'StaticTextMapPreview',
 ]
 
@@ -120,7 +120,7 @@ export function SkirmishMapSelectMenuInit(layout: WindowLayout, userData: unknow
   file.radioButtonUserMapsID = key('RadioButtonUserMaps')
   GadgetRadioSetSelection(TheWindowManager.winGetWindowFromId(parent, usesSystemMapDir ? file.radioButtonSystemMapsID : file.radioButtonUserMapsID), false)
 
-  for (let i = 0; i < MAX_SLOTS; i++) {
+  for (let i = 0; i < ROWS; i++) {
     const button = (file.buttonMapStartPosition[i] = TheWindowManager.winGetWindowFromId(file.winMapPreview, key(`ButtonMapStartPosition${i}`)))!
     button.winHide(true)
     button.winEnable(false)
@@ -183,7 +183,7 @@ function acceptMap(): void {
   game.setMapSize(md ? md.m_filesize : 0)
 
   // reset the start positions
-  for (let i = 0; i < MAX_SLOTS; ++i) game.getSlot(i)!.setStartPos(-1)
+  for (let i = 0; i < ROWS; ++i) game.getSlot(i)!.setStartPos(-1)
   const win = G.TheWindowManager!.winGetWindowFromId(file.parent, NAMEKEY('SkirmishGameOptionsMenu.wnd:TextEntryMapDisplay'))
   if (win && md) GadgetStaticTextSetText(win, md.m_displayName)
 

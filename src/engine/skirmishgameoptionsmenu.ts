@@ -28,7 +28,7 @@ import {
   GadgetComboBoxSetItemData, GadgetComboBoxSetSelectedPos, GadgetGameMessage, GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color, GadgetListBoxReset,
   GadgetSliderGetPosition, GadgetSliderSetPosition, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameDifficulty, type GameInfo, GameMakeColor, GameMessage_Type,
   GameSlot, type GameWindow, GameWindowMessage, type GameWindows, GetUnsignedIntFromRegistry, HILONGTOSHORT, ICoord2D, InitGameLogicRandom, InsertBattleHonor, KEY_STATE_UP, KeyDefType,
-  LOLONGTOSHORT, MAX_GLOBAL_GENERAL_TYPES, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_MIN, ParseAsciiStringToGameInfo,
+  LOLONGTOSHORT, MAX_GLOBAL_GENERAL_TYPES, ROWS, type MapMetaData, MessageBoxOk, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_MIN, ParseAsciiStringToGameInfo,
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, type Ref, SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED,
   SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME, SHELL_SCRIPT_HOOK_SKIRMISH_OPENED, SUPPLY_TECH_SIZE, ShowUnderlyingGUIElements, SignalUIInteraction, SkirmishBattleHonors, SkirmishGameInfo,
   SkirmishPreferences, SlotState, TechAndSupplyImages, UpdateSlotList, WIN_STATUS_IMAGE, type WinInstanceData, type WindowLayout, WindowMsgHandledType, findDrawPositions, format,
@@ -38,8 +38,8 @@ import {
 const fround = Math.fround
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
-const windows = (): GameWindows => new Array<GameWindow | null>(MAX_SLOTS).fill(null)
-const windowIDs = (): NameKeyType[] => new Array<NameKeyType>(MAX_SLOTS).fill(NameKeyType.NAMEKEY_INVALID)
+const windows = (): GameWindows => new Array<GameWindow | null>(ROWS).fill(null)
+const windowIDs = (): NameKeyType[] => new Array<NameKeyType>(ROWS).fill(NameKeyType.NAMEKEY_INVALID)
 
 export const SkirmishGameOptionsMenuFile = {
   // window ids
@@ -99,7 +99,7 @@ function selectedData(combo: GameWindow | null): number {
 function getNextSelectablePlayer(start: number): number {
   const game = G.TheSkirmishGameInfo!
   if (!game.amIHost()) return -1
-  for (let j = start; j < MAX_SLOTS; ++j) {
+  for (let j = start; j < ROWS; ++j) {
     const slot = game.getSlot(j)
     if (slot && slot.getStartPos() === -1 && (j === game.getLocalSlotNum() || slot.isAI())) return j
   }
@@ -217,7 +217,7 @@ export function positionStartSpotControls(win: GameWindow | null, mapWindow: Gam
   const gadgetPos = placeOnPreview(pos, mmd, ul, lr, gadgetSize.x, gadgetSize.y)
 
   // loop through and make sure we're not on top of anyone else
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     if (buttonMapStartPositions[i] === win) break
     const tempPos = new ICoord2D()
     buttonMapStartPositions[i]!.winGetScreenPosition(refTo(tempPos, 'x'), refTo(tempPos, 'y'))
@@ -276,7 +276,7 @@ export function positionStartSpots_AsciiString(mapName: string, buttonMapStartPo
     showUnknownMap(mapWindow!)
 
     positionAdditionalImages(null, mapWindow, true)
-    for (let i = 0; i < MAX_SLOTS; ++i) {
+    for (let i = 0; i < ROWS; ++i) {
       buttonMapStartPositions[i]?.winHide(true)
     }
   } else {
@@ -302,7 +302,7 @@ export function positionStartSpots_AsciiString(mapName: string, buttonMapStartPo
       }
     }
     // hide the rest
-    for (; i < MAX_SLOTS; ++i) {
+    for (; i < ROWS; ++i) {
       buttonMapStartPositions[i]?.winHide(true)
     }
   }
@@ -325,13 +325,13 @@ export function positionStartSpots(myGame: GameInfo, buttonMapStartPositions: Ga
 export function updateMapStartSpots(myGame: GameInfo, buttonMapStartPositions: GameWindows, onLoadScreen = false): void {
   const mmd = G.TheMapCache!.get(toLower(myGame.getMap()))
   if (!mmd) {
-    for (let i = 0; i < MAX_SLOTS; ++i) {
+    for (let i = 0; i < ROWS; ++i) {
       buttonMapStartPositions[i]?.winHide(true)
     }
     return
   }
 
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     const button = buttonMapStartPositions[i]
     if (button) {
       GadgetButtonSetText(button, '')
@@ -340,12 +340,12 @@ export function updateMapStartSpots(myGame: GameInfo, buttonMapStartPositions: G
       }
     }
   }
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     if (!buttonMapStartPositions[i]) continue
 
     const gs = myGame.getSlot(i)!
     if (onLoadScreen) {
-      if (gs.getApparentStartPos() >= 0 && gs.getApparentStartPos() < mmd.m_numPlayers && gs.getPlayerTemplate() > PLAYERTEMPLATE_MIN) {
+      if (gs.getApparentStartPos() >= 0 && gs.getApparentStartPos() < Math.min(ROWS, mmd.m_numPlayers) && gs.getPlayerTemplate() > PLAYERTEMPLATE_MIN) {
         const displayNumber = `NUMBER:${i + 1}`
         GadgetButtonSetText(buttonMapStartPositions[gs.getApparentStartPos()]!, G.TheGameText!.fetch(displayNumber))
       }
@@ -361,7 +361,7 @@ export function updateMapStartSpots(myGame: GameInfo, buttonMapStartPositions: G
 }
 
 function handlePlayerSelection(index: number): void {
-  if (index === 0 || index >= MAX_SLOTS) return
+  if (index === 0 || index >= ROWS) return
 
   const combo = file.comboBoxPlayer[index]!
   const title = GadgetComboBoxGetText(combo)
@@ -377,7 +377,7 @@ function handleColorSelection(index: number): void {
   if (!slot || color === slot.getColor()) return
 
   if (color >= -1 && color < G.TheMultiplayerSettings!.getNumColors() && color !== -1) {
-    for (let i = 0; i < MAX_SLOTS; i++) {
+    for (let i = 0; i < ROWS; i++) {
       const checkSlot = myGame!.getSlot(i)
       if (checkSlot && color === checkSlot.getColor() && slot !== checkSlot) return
     }
@@ -405,7 +405,7 @@ function handleStartPositionSelection(index: number, position: number): void {
     return
   }
 
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     if (i !== index && myGame.getSlot(i)!.getStartPos() === position) return
   }
   slot.setStartPos(position)
@@ -471,7 +471,7 @@ export function InitSkirmishGameGadgets(): void {
   file.windowMap!.winSetTooltipFunc(MapSelectorTooltip)
 
   const white = GameMakeColor(255, 255, 255, 255)
-  for (let i = 0; i < MAX_SLOTS; i++) {
+  for (let i = 0; i < ROWS; i++) {
     if (i === 0) {
       GadgetTextEntrySetText(file.textEntryPlayerName, TheGameText.fetch('GUI:Player'))
     } else {
@@ -508,7 +508,7 @@ export function InitSkirmishGameGadgets(): void {
     file.buttonMapStartPosition[i] = TheWindowManager.winGetWindowFromId(parent, file.buttonMapStartPositionID[i]!)
   }
 
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     PopulateColorComboBox(i, file.comboBoxColor, game)
     GadgetComboBoxSetSelectedPos(file.comboBoxColor[i]!, 0)
     PopulatePlayerTemplateComboBox(i, file.comboBoxPlayerTemplate, game, false)
@@ -555,7 +555,7 @@ export function updateSkirmishGameOptions(): void {
   }
   ShowUnderlyingGUIElements(isSkirmish, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide)
   if (!isSkirmish) {
-    for (let i = 1; i < MAX_SLOTS; ++i) GadgetComboBoxSetSelectedPos(file.comboBoxPlayer[i]!, 0)
+    for (let i = 1; i < ROWS; ++i) GadgetComboBoxSetSelectedPos(file.comboBoxPlayer[i]!, 0)
   }
 
   if (RTS.GENERALS) return
@@ -646,7 +646,7 @@ export function SkirmishGameOptionsMenuInit(layout: WindowLayout, userData: unkn
   setFPSTextBox(sliderPos)
   file.buttonStart!.winSetText(G.TheGameText!.fetch('GUI:Start'))
 
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     file.comboBoxColor[i]!.winEnable(true)
     file.comboBoxPlayerTemplate[i]!.winEnable(true)
     file.comboBoxTeam[i]!.winEnable(true)
@@ -732,7 +732,7 @@ export function SkirmishGameOptionsMenuInput(window: GameWindow, msg: number, mD
 
 /** The slot that stands at start position `position`, or -1. */
 function playerAtPosition(position: number): number {
-  for (let j = 0; j < MAX_SLOTS; ++j) {
+  for (let j = 0; j < ROWS; ++j) {
     if (G.TheSkirmishGameInfo!.getSlot(j)?.getStartPos() === position) return j
   }
   return -1
@@ -779,7 +779,7 @@ export function SkirmishGameOptionsMenuSystem(window: GameWindow, msg: number, m
       if (controlID === file.comboBoxStartingCashID) {
         handleStartingCashSelection()
       } else {
-        for (let i = 0; i < MAX_SLOTS; i++) {
+        for (let i = 0; i < ROWS; i++) {
           if (controlID === file.comboBoxColorID[i]) handleColorSelection(i)
           else if (controlID === file.comboBoxPlayerTemplateID[i]) handlePlayerTemplateSelection(i)
           else if (controlID === file.comboBoxTeamID[i]) handleTeamSelection(i)

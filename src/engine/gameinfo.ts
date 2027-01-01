@@ -21,7 +21,7 @@
 // Left out: the second isSlotLocalAlly(game, slot), which nobody calls. Added: the rules of the game (large.ts, prorules.ts).
 
 import {
-  Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, Money,
+  Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, ROWS, Money,
   MultiByteToWideCharSingleLine, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, type Ref, SlotState, type Snapshot, WideCharStringToMultiByte, type Xfer, XferMode, atoi,
   compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readChanges, readProRules, REPAIRS, repairsOf, USUAL_REACH, withinReach,
 } from './all.ts'
@@ -699,7 +699,10 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
   // add player info for each slot
   optionsString += slotListID
   optionsString += '='
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  // Not in the C++, which has eight: of those behind them only as many as are not closed. So a game of eight is the same on a page that has room for more.
+  let count = MAX_SLOTS
+  while (count > ROWS && game.getConstSlot(count - 1)?.getState() === SlotState.SLOT_CLOSED) --count
+  for (let i = 0; i < count; ++i) {
     const slot = game.getConstSlot(i)
 
     let str: string
@@ -715,7 +718,7 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
       // make sure name doesn't cause overflow of m_lanMaxOptionsLength
       const lenCur = tmp.length + optionsString.length + 2 // +2 for H and trailing ;
       const lenRem = m_lanMaxOptionsLength - lenCur // length remaining before overflowing
-      const lenMax = Math.trunc(lenRem / (MAX_SLOTS - i)) // share lenRem with all remaining slots
+      const lenMax = Math.trunc(lenRem / (count - i)) // share lenRem with all remaining slots
       // Without any room for the name the C++ never ends here. The reference repaired that, and here the name is empty then.
       const name = WideCharStringToMultiByte(slot.getName()).slice(0, Math.max(lenMax, 0))
 
@@ -876,6 +879,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
       let rawSlotBuf: string | null = val
       for (let i = 0; i < MAX_SLOTS; ++i) {
         const slot = newSlot[i]!
+        if (i >= ROWS && !/^:*[HCOX]/.test(pos.value)) continue // It is closed.
         const rawSlot = strtok_r(rawSlotBuf, ':', pos) ?? ''
         rawSlotBuf = null
         const slotPos = ref('')

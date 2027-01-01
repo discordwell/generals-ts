@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
-const { G, MAX_PLAYER_COUNT, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { G, GameInfoToAsciiString, MAX_PLAYER_COUNT, Money, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
 type Xfer = import('../src/engine/all.ts').Xfer
@@ -88,4 +88,20 @@ test('the fortieth player chooses units and groups as the first does, and who fa
   assert.deepEqual(chosen.m_objectIDs, [77])
   GameLogic.prototype.deselectObject.call(GameLogic.prototype, tank, PLAYERMASK_ALL, true)
   assert.deepEqual(chosen.m_objectIDs, [])
+})
+
+test('a page that has room for sixty-four says a game of two as every other page does, and one of forty whole', () => {
+  Object.assign(G, {
+    TheGameState: { realMapPathToPortableMapPath: (path: string) => path, portableMapPathToRealMapPath: (path: string) => path }, TheMultiplayerSettings: { getNumColors: () => 64 }, ThePlayerTemplateStore: { getPlayerTemplateCount: () => 12 },
+    TheWritableGlobalData: { m_defaultStartingCash: new Money() }, TheMapCache: { getMapExtension: () => 'map', findMap: () => null }, TheGameText: { fetch: (name: string) => name },
+  })
+  for (const [players, slots] of [[2, 8], [8, 8], [9, 9], [40, 40], [64, 64]] as const) {
+    const game = new SkirmishGameInfo(), read = new SkirmishGameInfo()
+    game.setMap('maps\\small\\small.map')
+    for (let i = 0; i < players; i++) game.getSlot(i)!.setState(SlotState.SLOT_MED_AI)
+    const settings = GameInfoToAsciiString(game)
+    assert.equal(settings.split('S=').at(-1)!.split(':').filter(slot => /^[HCOX]/.test(slot)).length, slots)
+    assert.ok(ParseAsciiStringToGameInfo(read, settings), settings)
+    assert.equal(read.getNumPlayers(), players)
+  }
 })

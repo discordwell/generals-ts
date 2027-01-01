@@ -20,7 +20,7 @@
 
 import {
   G, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetText, GadgetListBoxSetSelected, GadgetRadioSetSelection, type GameWindow, GameWindowMessage,
-  type GameWindows, KEY_STATE_UP, KeyDefType, LANPreferences, LanPositionStartSpots, MAX_SLOTS, NAMEKEY, NameKeyType, type Ref, ShowUnderlyingGUIElements, WIN_STATUS_IMAGE, type WindowLayout,
+  type GameWindows, KEY_STATE_UP, KeyDefType, LANPreferences, LanPositionStartSpots, ROWS, NAMEKEY, NameKeyType, type Ref, ShowUnderlyingGUIElements, WIN_STATUS_IMAGE, type WindowLayout,
   WindowMsgHandledType, destroyLanMapSelectLayout, getMapPreviewImage, populateMapListbox, positionStartSpots_AsciiString, ref, toLower, translate_UnicodeString,
 } from './all.ts'
 
@@ -36,7 +36,7 @@ export const LanMapSelectMenuFile = {
   parent: null as GameWindow | null,
   mapList: null as GameWindow | null,
   winMapPreview: null as GameWindow | null,
-  buttonMapStartPosition: new Array<GameWindow | null>(MAX_SLOTS).fill(null) as GameWindows,
+  buttonMapStartPosition: new Array<GameWindow | null>(ROWS).fill(null) as GameWindows,
 }
 const file = LanMapSelectMenuFile
 
@@ -82,7 +82,7 @@ export function LanMapSelectMenuInit(layout: WindowLayout, userData: unknown): v
   file.radioButtonUserMapsID = key('RadioButtonUserMaps')
   GadgetRadioSetSelection(TheWindowManager.winGetWindowFromId(parent, usesSystemMapDir ? file.radioButtonSystemMapsID : file.radioButtonUserMapsID), false)
 
-  for (let i = 0; i < MAX_SLOTS; i++) {
+  for (let i = 0; i < ROWS; i++) {
     const button = (file.buttonMapStartPosition[i] = TheWindowManager.winGetWindowFromId(file.winMapPreview, key(`ButtonMapStartPosition${i}`)))!
     button.winHide(true)
     button.winEnable(false)

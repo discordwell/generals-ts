@@ -25,7 +25,7 @@ import {
   AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
   GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetSelectedPos,
   GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
-  ICoord2D, KEY_STATE_UP, KeyDefType, type LANGameInfo, LANPreferences, LOLONGTOSHORT, MAX_SLOTS, MapSelectorTooltip, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_OBSERVER,
+  ICoord2D, KEY_STATE_UP, KeyDefType, type LANGameInfo, LANPreferences, LOLONGTOSHORT, MAX_SLOTS, ROWS, MapSelectorTooltip, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_OBSERVER,
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, RTS, type Ref, SlotState, UpdateSlotList, WIN_STATUS_NO_INPUT, type WinInstanceData,
   type WindowLayout, WindowMsgHandledType, format, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, positionStartSpots,
   positionStartSpots_AsciiString, ref, refTo, sayWhyClosed, translate_AsciiString, trim, updateMapStartSpots,
@@ -33,8 +33,8 @@ import {
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
-const windows = (): GameWindows => new Array<GameWindow | null>(MAX_SLOTS).fill(null)
-const windowIDs = (): NameKeyType[] => new Array<NameKeyType>(MAX_SLOTS).fill(NameKeyType.NAMEKEY_INVALID)
+const windows = (): GameWindows => new Array<GameWindow | null>(ROWS).fill(null)
+const windowIDs = (): NameKeyType[] => new Array<NameKeyType>(ROWS).fill(NameKeyType.NAMEKEY_INVALID)
 
 export const LANGameOptionsMenuFile = {
   /** LanLobbyMenu.cpp has these two. */
@@ -80,7 +80,7 @@ export const LANGameOptionsMenuFile = {
   hostSlot: -1,
   myName: '',
   /** Whether a computer can be chosen a side for in each slot, for whom there is no observer. */
-  isAI: new Array<boolean>(MAX_SLOTS).fill(false),
+  isAI: new Array<boolean>(ROWS).fill(false),
 }
 const file = LANGameOptionsMenuFile
 
@@ -284,7 +284,7 @@ export function lanUpdateSlotList(): void {
   if (!AreSlotListUpdatesEnabled() || file.s_isIniting || !file.parentLanGameOptions) return
   const myGame = G.TheLAN!.GetMyGame()
   if (file.localSlot !== myGame.getLocalSlotNum() || file.hostSlot !== myGame.getHostSlotNum() || file.myName !== G.TheLAN!.GetMyName()) layOutControls()
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     const isAI = myGame.getSlot(i)!.isAI()
     if (isAI !== file.isAI[i]) PopulatePlayerTemplateComboBox(i, file.comboBoxPlayerTemplate, myGame, !isAI)
     file.isAI[i] = isAI
@@ -292,7 +292,7 @@ export function lanUpdateSlotList(): void {
   UpdateSlotList(myGame, file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept, file.buttonStart, file.buttonMapStartPosition)
   updateMapStartSpots(myGame, file.buttonMapStartPosition)
   if (!G.TheLAN!.isOpen()) disableControls()
-  else for (let i = 0; i < MAX_SLOTS; ++i) if (i === file.localSlot || (!myGame.amIHost() && myGame.getSlot(i)!.getState() === SlotState.SLOT_OPEN)) file.comboBoxPlayer[i]!.winEnable(true)
+  else for (let i = 0; i < ROWS; ++i) if (i === file.localSlot || (!myGame.amIHost() && myGame.getSlot(i)!.getState() === SlotState.SLOT_OPEN)) file.comboBoxPlayer[i]!.winEnable(true)
 }
 
 /** While the others play. */
@@ -331,7 +331,7 @@ function InitLanGameGadgets(): void {
   file.windowMap = find(key('MapWindow'))
   file.windowMap!.winSetTooltipFunc(MapSelectorTooltip)
 
-  for (let i = 0; i < MAX_SLOTS; i++) {
+  for (let i = 0; i < ROWS; i++) {
     file.comboBoxPlayerID[i] = key(`ComboBoxPlayer${i}`)
     file.comboBoxPlayer[i] = find(file.comboBoxPlayerID[i]!)
     GadgetComboBoxGetEditBox(file.comboBoxPlayer[i]!)!.winSetTooltipFunc(playerTooltip)
@@ -376,7 +376,7 @@ function layOutControls(): void {
   const white = GameMakeColor(255, 255, 255, 255)
 
   EnableSlotListUpdates(false)
-  for (let i = 0; i < MAX_SLOTS; i++) {
+  for (let i = 0; i < ROWS; i++) {
     const combo = file.comboBoxPlayer[i]!
     GadgetComboBoxReset(combo)
     const editBox = GadgetComboBoxGetEditBox(combo)!
