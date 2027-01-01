@@ -7,6 +7,21 @@ use object::*;
 use player::{Book, Ground, Makes, SQUARE, Weapon};
 use world::World;
 
+/// What these do takes nobody's health: they heal, clear, mark, or put a machine to sleep.
+const HARMLESS: [DamageType; 11] = [
+    DamageType::DAMAGE_HEALING,
+    DamageType::DAMAGE_HAZARD_CLEANUP,
+    DamageType::DAMAGE_DISARM,
+    DamageType::DAMAGE_DEPLOY,
+    DamageType::DAMAGE_STATUS,
+    DamageType::DAMAGE_KILLPILOT,
+    DamageType::DAMAGE_SURRENDER,
+    DamageType::DAMAGE_SUBDUAL_MISSILE,
+    DamageType::DAMAGE_SUBDUAL_VEHICLE,
+    DamageType::DAMAGE_SUBDUAL_BUILDING,
+    DamageType::DAMAGE_SUBDUAL_UNRESISTABLE,
+];
+
 fn words(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| *byte as char).collect()
 }
@@ -31,6 +46,16 @@ pub fn bookOf(w: &World) -> Book {
                 }
                 _ => None,
             });
+            let modules = || it.m_behaviorModuleInfo.iter();
+            let body = modules().find_map(|info| rules.moduleDatas.find::<ActiveBodyModuleData>(info.data));
+            let sets = modules().find_map(|info| rules.moduleDatas.find::<AIUpdateModuleData>(info.data));
+            let loco = sets.and_then(|ai| ai.getLocomotorSet(LocomotorSetType::LOCOMOTORSET_NORMAL)?.first().copied()).filter(|loco| loco.is_some());
+            let armor = it
+                .m_armorTemplateSets
+                .first()
+                .map(|set| set.m_template)
+                .filter(|armor| armor.is_some())
+                .map(|armor| rules.TheArmorStore[armor].m_damageCoefficient.to_vec());
             // What somebody has in hand from the beginning
             let weapons =
                 it.m_weaponTemplateSets.first().into_iter().flat_map(|set| set.m_template.iter().enumerate()).filter(|(_, weapon)| weapon.is_some()).map(
@@ -41,11 +66,19 @@ pub fn bookOf(w: &World) -> Book {
                             slot: slot as i32,
                             range: weapon.m_attackRange,
                             damage: weapon.m_primaryDamage,
+                            kind: weapon.m_damageType.0 as usize,
+                            near: weapon.m_primaryDamageRadius,
+                            isBlind: weapon.m_affectsMask & WeaponAffectsMaskType::WEAPON_AFFECTS_ALLIES.0 as u32 != 0,
+                            scatter: [weapon.m_scatterRadius, weapon.m_infantryInaccuracyDist],
+                            around: [weapon.m_secondaryDamage, weapon.m_secondaryDamageRadius],
+                            nearest: weapon.m_minimumAttackRange,
+                            clip: weapon.m_clipSize,
+                            load: weapon.m_clipReloadTime as f32 / steps,
+                            flies: weapon.m_weaponSpeed * steps,
                             pause: (weapon.m_minDelayBetweenShots + weapon.m_maxDelayBetweenShots) as f32 / 2.0 / steps,
                             hitsAir: hits(WeaponAntiMaskType::WEAPON_ANTI_AIRBORNE_VEHICLE) || hits(WeaponAntiMaskType::WEAPON_ANTI_AIRBORNE_INFANTRY),
                             hitsGround: hits(WeaponAntiMaskType::WEAPON_ANTI_GROUND),
-                            hurts: ![DamageType::DAMAGE_HEALING, DamageType::DAMAGE_HAZARD_CLEANUP, DamageType::DAMAGE_DISARM, DamageType::DAMAGE_DEPLOY]
-                                .contains(&weapon.m_damageType),
+                            hurts: !HARMLESS.contains(&weapon.m_damageType),
                         }
                     },
                 );
@@ -72,6 +105,9 @@ pub fn bookOf(w: &World) -> Book {
                 power: it.m_energyProduction,
                 sight: it.m_visionRange,
                 radius: it.m_geometryInfo.m_boundingCircleRadius,
+                health: body.map_or(0.0, |body| body.m_maxHealth),
+                speed: loco.map_or(0.0, |loco| rules.TheLocomotorStore[loco].m_maxSpeed * steps),
+                armor: armor.unwrap_or_default(),
                 weapons: weapons.collect(),
                 makes: makes.collect(),
                 needs: needs.collect(),

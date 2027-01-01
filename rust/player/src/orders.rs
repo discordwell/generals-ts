@@ -48,6 +48,43 @@ impl Orders {
         self.all.push(bytes)
     }
 
+    /// One in words: the name of a function below and what it takes, with blanks between them. `choose 4 7`, `build NAME 120 340`, `attackTowards 500 500`. Whether it is understood
+    pub fn say(&mut self, line: &str) -> bool {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let Some((what, rest)) = words.split_first() else { return true };
+        let name = |i: usize| rest.get(i).and_then(|word| word.parse::<u16>().ok());
+        let number = |i: usize| rest.get(i).and_then(|word| word.parse::<f32>().ok()).filter(|it| it.is_finite());
+        let names = |from: usize| rest.get(from..).and_then(|rest| rest.iter().map(|word| word.parse::<u16>().ok()).collect::<Option<Vec<u16>>>());
+        let group = || name(0).filter(|group| *group < 10).map(|group| group as u8);
+        let mut done = || {
+            match *what {
+                "choose" => self.choose(&names(0)?),
+                "number" => self.number(group()?, &names(1)?),
+                "call" => self.call(group()?),
+                "goTo" => self.goTo(number(0)?, number(1)?),
+                "attackTowards" => self.attackTowards(number(0)?, number(1)?),
+                "attack" => self.attack(name(0)?),
+                "shootAt" => self.shootAt(number(0)?, number(1)?),
+                "guard" => self.guard(number(0)?, number(1)?),
+                "stop" => self.stop(),
+                "dock" => self.dock(name(0)?),
+                "enter" => self.enter(name(0)?),
+                "leaveAll" => self.leaveAll(),
+                "repair" => self.repair(name(0)?),
+                "goOnBuilding" => self.goOnBuilding(name(0)?),
+                "build" => self.build(rest.first()?, number(1)?, number(2)?, number(3).unwrap_or(0.0)),
+                "train" => self.train(rest.first()?, 1),
+                "research" => self.research(name(0)?, rest.get(1)?),
+                "sell" => self.sell(),
+                "gather" => self.gather(name(0)?, number(1)?, number(2)?),
+                "learn" => self.learn(rest.first()?),
+                _ => return None,
+            }
+            Some(())
+        };
+        done().is_some()
+    }
+
     // ---- who
 
     /// These are chosen from now on, and nobody else. Names of `Glance::names`

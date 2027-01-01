@@ -1,7 +1,7 @@
 //! What a thing is at, as the buttons and the pointer ask it: words whose meaning src/rust/twins.ts has too.
 
 use ai::AIUpdateInterfaceMembers;
-use economy::{ProductionUpdate, workOf};
+use economy::{ProductionUpdate, RebuildHoleBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::*;
 use object::*;
 use powers::{BattlePlanUpdate, HackInternetAIUpdate, ObjectObjectPowers, OverchargeBehavior, SpecialAbilityUpdate};
@@ -23,6 +23,10 @@ pub struct Kind {
     dock: Option<Idx<DockUpdate>>,
     /// An airfield, or a carrier
     pub hasPlaces: bool,
+    pub hole: Option<Idx<RebuildHoleBehavior>>,
+    warehouse: Option<Idx<SupplyWarehouseDockUpdate>>,
+    truck: Option<Idx<SupplyTruckAIUpdate>>,
+    worker: Option<Idx<WorkerAIUpdate>>,
     /// Whether the page shows what its weapons are at
     pub hasWeapons: bool,
 }
@@ -45,6 +49,10 @@ pub fn kindOf(w: &W, object: Obj) -> Kind {
         overcharge: module(it),
         plans: module(it),
         dock: it.m_behaviors.iter().find_map(|module| w.down(*module)),
+        hole: module(it),
+        warehouse: module(it),
+        truck: it.m_ai.and_then(|ai| w.down(ai)),
+        worker: it.m_ai.and_then(|ai| ai.down()),
         hasPlaces: it.m_behaviors.iter().any(|module| air::hasPlaces(*module)),
         hasWeapons: buttons.is_some_and(|(_, set)| set.m_command.iter().any(isOfWeapon))
             || template.m_weaponTemplateSets.iter().any(|set| set.m_template.iter().any(hasMarks)),
@@ -81,6 +89,11 @@ pub fn powers(w: &W, object: Obj) -> Vec<i32> {
             .map(|it| it as i32)
     })
     .collect()
+}
+/// How many boxes of supplies there are, and whether everybody can count them: a pile gets smaller, and what a truck has loaded is its owner's affair.
+pub fn boxes(w: &World, kind: &Kind) -> Option<(i32, bool)> {
+    let carried = || kind.truck.map(|it| w[it].m_numberBoxes).or_else(|| kind.worker.map(|it| w[it].m_numberBoxes));
+    kind.warehouse.map(|it| (w[it].m_boxesStored, true)).or_else(|| carried().map(|count| (count, false)))
 }
 /// From the lowest bit: its AI has nothing to do; a dozer waits for work; it is moving; something is to be built, repaired, fortified by it; it hacks; it is overcharged; its one command has been given; its dock is closed; 3 bits each for
 /// the battle plan that holds and the one that is wanted; and 8 for m_scriptStatus

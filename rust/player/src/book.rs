@@ -26,6 +26,11 @@ pub struct Thing {
     pub sight: f32,
     /// So far from its middle it reaches.
     pub radius: f32,
+    pub health: f32,
+    /// How far it goes in a second. 0 for what stands
+    pub speed: f32,
+    /// What of a damage it gets, by `Weapon::kind`: 1 is all of it
+    pub armor: Vec<f32>,
     pub weapons: Vec<Weapon>,
     /// What can be ordered of it, button by button
     pub makes: Vec<Makes>,
@@ -37,8 +42,25 @@ pub struct Weapon {
     pub slot: i32,
     pub range: f32,
     pub damage: f32,
+    /// Which place in `Thing::armor` counts for it
+    pub kind: usize,
+    /// Whoever is so near to where it hits gets all of it.
+    pub near: f32,
+    /// Others get so much who are so near.
+    pub around: [f32; 2],
+    /// It does the same to his own side.
+    pub isBlind: bool,
+    /// So far beside it can hit: beside whoever it is, and that much more beside a soldier
+    pub scatter: [f32; 2],
+    /// Not nearer than this
+    pub nearest: f32,
     /// Seconds from one shot to the next, in the middle
     pub pause: f32,
+    /// So many shots, and then so many seconds to load. 0 shots: it never has to
+    pub clip: i32,
+    pub load: f32,
+    /// How far a shot flies in a second
+    pub flies: f32,
     pub hitsAir: bool,
     pub hitsGround: bool,
     /// It does harm. There are some that heal, clear mines or clean the ground.
@@ -71,17 +93,18 @@ impl Book {
         let list = |items: Vec<String>| format!("[{}]", items.join(","));
         let things = self.things.iter().map(|it| {
             let weapons = it.weapons.iter().map(|it| {
-                format!(
-                    r#"{{"slot":{},"range":{},"damage":{},"pause":{},"hitsAir":{},"hitsGround":{},"hurts":{}}}"#,
-                    it.slot, it.range, it.damage, it.pause, it.hitsAir, it.hitsGround, it.hurts
-                )
+                let numbers = [("slot", it.slot as f32), ("range", it.range), ("nearest", it.nearest), ("damage", it.damage), ("kind", it.kind as f32), ("near", it.near), ("scatter", it.scatter[0]),
+                    ("scatterSoldier", it.scatter[1]), ("aroundDamage", it.around[0]), ("aroundRange", it.around[1])];
+                let others = [("pause", it.pause), ("clip", it.clip as f32), ("load", it.load), ("flies", it.flies)];
+                let numbers: Vec<String> = numbers.iter().chain(&others).map(|(name, number)| format!("\"{name}\":{number}")).collect();
+                format!("{{{},\"hitsAir\":{},\"hitsGround\":{},\"hurts\":{},\"isBlind\":{}}}", numbers.join(","), it.hitsAir, it.hitsGround, it.hurts, it.isBlind)
             });
             let makes = it.makes.iter().map(|it| match it {
                 Makes::Thing(look) => format!(r#"{{"thing":{look}}}"#),
                 Makes::Upgrade(at) => format!(r#"{{"upgrade":{at}}}"#),
             });
             format!(
-                r#"{{"look":{},"name":{},"side":{},"kinds":{},"cost":{},"time":{},"power":{},"sight":{},"radius":{},"weapons":{},"makes":{},"needs":{}}}"#,
+                r#"{{"look":{},"name":{},"side":{},"kinds":{},"cost":{},"time":{},"power":{},"sight":{},"radius":{},"health":{},"speed":{},"armor":{},"weapons":{},"makes":{},"needs":{}}}"#,
                 it.look,
                 text(&it.name),
                 text(&it.side),
@@ -91,6 +114,9 @@ impl Book {
                 it.power,
                 it.sight,
                 it.radius,
+                it.health,
+                it.speed,
+                list(it.armor.iter().map(|part| part.to_string()).collect()),
                 list(weapons.collect()),
                 list(makes.collect()),
                 list(it.needs.iter().map(|any| list(any.iter().map(|look| look.to_string()).collect())).collect())

@@ -1,7 +1,7 @@
 //! What stands in the notes of a letter (`seen::NOTE`): of his own things what the buttons ask, of everybody's what can be seen and has no place in a row, and of the players what each of them, or all, may know.
 
 use crate::capture::{Door, halves};
-use crate::deeds::{deeds, frames, powers, production, weapons};
+use crate::deeds::{boxes, deeds, frames, powers, production, weapons};
 use bitflags::ObjectStatusMaskType;
 use enums::*;
 use object::*;
@@ -83,6 +83,10 @@ pub(crate) fn read(w: &mut World, door: &mut Door) {
             words.extend(second.map_or([0; 2], |it| [steps(it.m_angle, 256.0), steps(it.m_pitch, 64.0)]));
             notes.push(Note { kind: NOTE::SEEMS, about, to: For::Thing, words, ..Note::default() })
         }
+        let boxes = boxes(w, &kind);
+        if let Some((count, true)) = boxes {
+            notes.push(Note { kind: NOTE::BOXES, about, to: For::Thing, words: vec![count], ..Note::default() })
+        }
         let Some(owner) = me.m_team.map(|team| w[team].m_player) else { continue };
         let player = w.the::<PlayerList>().getNthPlayer(owner);
         // Nobody plays the neutral ones, and a shell has no buttons.
@@ -100,6 +104,13 @@ pub(crate) fn read(w: &mut World, door: &mut Door) {
         let (made, builder) = (door.rowOfID(me.m_producerID), door.rowOfID(me.m_builderID));
         let bonus = [me.m_weaponBonusCondition as i32, me.m_curWeaponSetFlags.0 as i32];
         let to = For::One(owner);
+        if let Some((count, false)) = boxes {
+            notes.push(Note { kind: NOTE::BOXES, about, to, words: vec![count], ..Note::default() })
+        }
+        if let Some(hole) = kind.hole.map(|hole| &w[hole]).filter(|hole| hole.m_rebuildTemplate.is_some()) {
+            let look = w.rules::<Rules>().thing(hole.m_rebuildTemplate).m_templateID as i32;
+            notes.push(Note { kind: NOTE::HOLE, about, to, words: vec![look], things: vec![door.rowOfID(hole.m_reconstructingID)], ..Note::default() })
+        }
         if kind.hasWeapons {
             notes.push(Note { kind: NOTE::WEAPONS, about, to, words: weapons(w, *it).map(|word| word as i32).into(), ..Note::default() })
         }

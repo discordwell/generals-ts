@@ -78,6 +78,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
     let (mut out, mut names) = (Vec::new(), 0);
     let [mut logic, mut reading, mut writing] = [0.0; 3];
     let (mut frames, mut all) = (0, 0xcbf2_9ce4_8422_2325_u64);
+    let leak = words.get("leak");
     while door.world.frame < last {
         let frame = door.world.frame;
         for seat in &mut seats {
@@ -148,7 +149,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             if let Some(arrived) = arrived {
                 seat.counts.events += arrived.events.len() as u32;
                 if isProved {
-                    seat.arrived(&door, &shown[i], &arrived.listed, frame)
+                    seat.arrived(&w, &door, &shown[i], &arrived.listed, frame)
                 }
             }
         }
@@ -157,6 +158,9 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
         logic += begins.elapsed().as_secs_f64();
         let begins = Instant::now();
         door.look(&mut w);
+        if let Some(leak) = leak {
+            plant(&mut door, leak)
+        }
         reading += begins.elapsed().as_secs_f64();
         frames += 1
     }
@@ -197,10 +201,30 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
         let bytes: Vec<u8> = out.iter().flat_map(|word| word.to_le_bytes()).collect();
         std::fs::write(file, bytes).map_err(|error| format!("{file}: {error}"))?
     }
-    let isBad = seats.iter().any(|seat| seat.counts.forbidden + seat.counts.unseen > 0);
+    let isBad = seats.iter().any(|seat| seat.counts.forbidden + seat.counts.unseen + seat.counts.unlike > 0);
     if isBad { Err("something is shown that he may not see, or not shown that he sees".into()) } else { Ok(()) }
 }
 
+/// A fault that somebody could make in the door, for whoever wants to know whether the proof would find it.
+fn plant(door: &mut Door, leak: &str) {
+    for it in &mut door.world.things {
+        match leak {
+            // Who hides, and who sits in something, is told to whoever looks at the place.
+            "hidden" => it.marks &= !M::HIDDEN,
+            "inside" => it.marks &= !M::INSIDE,
+            // Where somebody in the fog is
+            "fog" if it.id % 7 == 0 && it.marks & (M::BUILDING | M::INSIDE | M::HIDDEN) == 0 => it.marks |= M::ALWAYS,
+            // The exact health of an enemy
+            "health" => it.level = (it.health * 255.0) as u8,
+            // What stands behind a front, and who in a disguise
+            "front" => (it.seemsLook, it.seemsOwner) = (it.look, it.owner),
+            // How old it is
+            "number" => it.seemsLook = it.id as u16,
+            _ => {}
+        }
+    }
+    door.world.see()
+}
 fn key(row: &Row) -> [i32; 5] {
     [row[F::X], row[F::Y], row[F::LOOK], row[F::OWNER], row[F::ANGLE]]
 }
@@ -241,7 +265,7 @@ impl Seat {
         }
     }
     /// Each row that comes is a thing that the engine shows him now, and says of it what is true.
-    fn arrived(&mut self, door: &Door, shown: &[bool], listed: &[(u16, Listed)], frame: i32) {
+    fn arrived(&mut self, w: &World, door: &Door, shown: &[bool], listed: &[(u16, Listed)], frame: i32) {
         let mut rows: BTreeMap<[i32; 5], Vec<usize>> = BTreeMap::new();
         for i in (0..shown.len()).filter(|i| shown[*i]) {
             rows.entry(key(&rowOf(&door.world, i, self.player, 0))).or_default().push(i)
@@ -261,10 +285,48 @@ impl Seat {
                 }
                 continue;
             };
+            if let Some(i) = twins.first()
+                && let Some(lie) = lie(w, door, *i, self.player, row)
+            {
+                self.counts.unlike += 1;
+                if self.counts.unlike < 6 {
+                    println!("frame {frame}, player {}: {lie}: {row:?}", self.player)
+                }
+                continue;
+            }
             let isSame = |i: &usize| rowOf(&door.world, *i, self.player, row[F::HOLDER])[..FIELDS] == row[..];
             self.counts.unlike += !twins.iter().any(isSame) as u32
         }
     }
+}
+
+/// Of a row about somebody who is not on his side: does it say more than he sees, or something else? Asked of the engine, and not of the World.
+fn lie(w: &World, door: &Door, i: usize, player: u8, row: &Row) -> Option<&'static str> {
+    let it = w.find::<Object>(door.world.things[i].id)?;
+    let (me, rules, list) = (&w[it], w.rules::<Rules>(), w.the::<PlayerList>());
+    let owner = me.m_team.map(|team| w[team].m_player);
+    if owner.is_some_and(|owner| owner == player || list.m_allies[player as usize].has(owner)) {
+        return None;
+    }
+    let look = rules.TheThingFactory.iter().map(|(_, it)| it).find(|it| it.m_templateID as i32 == row[F::LOOK])?;
+    let disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised);
+    let template = rules.thing(me.m_template);
+    if let Some(disguise) = disguise {
+        if rules.thing(disguise.m_disguiseAsTemplate).m_templateID != look.m_templateID || row[F::OWNER] != disguise.m_disguiseAsPlayerIndex {
+            return Some("a disguise is told");
+        }
+    } else if look.m_kindof.test(KindOfType::KINDOF_FS_FAKE) || look.m_displayName != template.m_displayName {
+        return Some("it is not what it seems to be");
+    }
+    if row[F::LEVEL] != me.m_experienceTracker.m_currentLevel.0 {
+        return Some("its rank is another");
+    }
+    let body = me.m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).map(|body| &w[body]).filter(|body| body.m_maxHealth > 0.0);
+    let bar = body.map_or(0, |body| (body.m_currentHealth / body.m_maxHealth * 32.0).ceil() as i32);
+    if (row[F::HEALTH] - bar.clamp(0, 32)).abs() > 1 {
+        return Some("its health is another, or told too exactly");
+    }
+    (F::TASK..FIELDS).any(|field| row[field] != 0).then_some("what it is at is told")
 }
 
 /// What the original's client asks before it draws a thing (W3DView, W3DScene and StealthUpdate), for each of these players in the place of the one at the machine: for each row whether he sees it. It knows nothing of `World::see`.
@@ -285,7 +347,7 @@ fn isShown(w: &W, it: Obj, player: u8, isFirst: bool, isHidden: bool) -> bool {
     if isAlly {
         return true;
     }
-    if isHidden {
+    if isHidden || rules(w).thing(me.m_template).drawsNothing() {
         return false;
     }
     let holder = me.m_containedBy;

@@ -5,6 +5,7 @@
 //!
 //! docs/seen-only.md says what may go out, docs/players.md how somebody writes a player.
 
+mod arena;
 mod book;
 mod capture;
 mod deeds;
@@ -14,6 +15,7 @@ mod matches;
 mod notes;
 mod orders;
 mod viewer;
+pub use arena::Arena;
 pub use book::{bookOf, groundOf};
 pub use capture::{Door, WATCHER};
 pub use deeds::*;

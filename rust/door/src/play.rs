@@ -2,7 +2,7 @@
 
 use crate::{Words, files};
 use door::{Limit, Match, Outcome, Rule};
-use player::{Example, Idle, Net, Player};
+use player::{Example, Idle, Net, Outside, Player};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
@@ -25,6 +25,9 @@ struct Took {
 }
 
 fn someone(name: &str, seed: u32) -> Option<Box<dyn Player>> {
+    if let Some(command) = name.strip_prefix("run:") {
+        return Some(Box::new(Outside::start(command).unwrap_or_else(|error| panic!("{error}"))));
+    }
     Some(match name {
         "example" => Box::new(Example::default()),
         "net" => Box::new(Net::new(seed)),

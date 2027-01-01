@@ -7,12 +7,13 @@
 //!         lost=1           so many of 100 letters are lost; rtt=4: 30ths of a second there and back
 //!         every=1          a letter each so many 30ths
 //!         prove=yes        each row that comes is held against what the engine itself lets this player see, and the other way round
+//!         leak=NAME        plants a fault in the door that prove=yes has to find: hidden, inside, fog, health, front, number
 //!         words=FILE       the worlds and the letters, for judge/seenrust.ts, from=0 on; seats=2,3 only of these players
 //!         again=3000       in this 30th of a second the host's machine dies, and another one goes on
 //!         maps=FOLDER      maps of one's own
 //!
 //!     door play map=NAME [NAME=VALUE...]   whole matches, as many side by side as there are processors, and a line for each: who won, when and why, and what it took
-//!         players=example,easy   who plays: example, net, idle behind the door; easy, medium, hard are the game's own computers
+//!         players=example,easy   who plays: example, net, idle behind the door, or 'run:PROGRAM WORDS' for one of your own (docs/players.md); easy, medium, hard are the game's own computers
 //!         sides=2,3        their armies, as numbers of the rules: 2 America, 3 China, 4 the GLA
 //!         seed=1 matches=8 each match has the next seed, and the players change places with every second one
 //!         jobs=8           so many at a time
@@ -25,8 +26,12 @@
 //!         deep=yes         what the time went for. The watch itself costs some of it
 //!         long=yes         what each of them has after every minute
 //!         keep=FOLDER      a recording of each match: rust/x run line again FILE
+//!
+//!     door try [NAME=VALUE...]         fights by chance in the small copy that a player can make (player::Trial) and in the engine itself: how often the same side wins, and how long each takes
+//!         fights=200 each=20 seconds=10 seed=1 long=yes
 
 mod play;
+mod trial;
 mod watch;
 
 use files::FileSystem;
@@ -50,6 +55,7 @@ fn main() {
     let done = match words.0.first().map(|word| &word[..]) {
         Some("watch") => watch::watch(&words),
         Some("play") => play::play(&words),
+        Some("try") => trial::try_out(&words),
         _ => Err("usage: door watch SETTINGS [NAME=VALUE...]: see the head of rust/door/src/main.rs".into()),
     };
     if let Err(error) = done {

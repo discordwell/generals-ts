@@ -6,13 +6,17 @@ mod book;
 mod example;
 mod net;
 mod orders;
+mod outside;
 #[cfg(test)]
 mod tests;
+mod trial;
 pub use book::*;
 pub use example::Example;
 pub use net::Net;
 pub use orders::*;
+pub use outside::*;
 pub use seen::{F, FACT, Glance, KIND, M, NOBODY, NOTE, Row};
+pub use trial::{Fighter, Trial};
 
 /// Somebody who plays. He is asked again and again, at the same distance in time, and everything that he knows he has from here.
 pub trait Player: Send {
