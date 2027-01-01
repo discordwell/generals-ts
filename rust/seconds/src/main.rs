@@ -44,7 +44,7 @@ fn main() {
                         stopped(error.downcast_ref::<String>().map(String::as_str).or(error.downcast_ref::<&str>().copied()).unwrap_or("?"))
                     });
                     if let Some((since, _)) = work.lock().unwrap()[thread]
-                        && since.elapsed() > LONGEST / 10
+                        && since.elapsed() > LONGEST / 15
                     {
                         eprintln!("scene {} took {:.1} s", scene.split(' ').next().unwrap_or(""), since.elapsed().as_secs_f32())
                     }
@@ -69,7 +69,7 @@ fn main() {
     }
 }
 
-const LONGEST: Duration = Duration::from_secs(40);
+const LONGEST: Duration = Duration::from_secs(150);
 
 fn stopped(why: &str) -> String {
     format!("0 stopped {}\n", why.replace('\n', " "))

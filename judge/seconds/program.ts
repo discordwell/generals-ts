@@ -6,7 +6,9 @@ import { type Line, readLine, type Scene, writeScene } from './scene.ts'
 export interface How { rate: number; rules: string; isGenerals: boolean; game: string }
 
 /** The answers in the order of the scenes, and what the engine says that it lacks. What has no answer, since the program has ended before, is asked once more. */
-export function playInProgram(program: string, scenes: readonly Scene[], how: How): { answers: Line[][]; missing: string[] } {
+export function playInProgram(program: string, all: readonly Scene[], how: How): { answers: Line[][]; missing: string[] } {
+  // Two of them may have one name: that of a scene that was halved.
+  const scenes = all.map((scene, i) => ({ ...scene, name: `${i + 1}` }))
   const key = (scene: { name: string; seed: number }): string => `${scene.name} ${scene.seed}`, found = new Map<string, Line[]>(), missing = new Set<string>()
   for (let left = [...scenes]; left.length; left = left.filter(scene => !found.has(key(scene)))) {
     const before = found.size, { answers, missing: lacks, ended } = ask(program, left.map(writeScene).join(''), how)

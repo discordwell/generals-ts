@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { compare } from '../judge/seconds/compare.ts'
+import { playInProgram } from '../judge/seconds/program.ts'
 import { drive, harm, Log, shots, turret } from '../judge/seconds/reading.ts'
-import { type Line, readScenes, writeScene } from '../judge/seconds/scene.ts'
+import { type Line, readScenes, type Scene, writeScene } from '../judge/seconds/scene.ts'
 
 const gun = (...times: number[]): Line[] => times.map(time => [time, 'shot', 1, 'Gun', 0, 0, 0, 0])
 const round = (values: Record<string, readonly [number, string]>): Record<string, number> => Object.fromEntries(Object.entries(values).map(([name, [value]]) => [name.replace('Gun: ', ''), Number(value.toFixed(3))]))
@@ -52,4 +56,15 @@ test('a turret has one speed, however fine the steps are, and where somebody fli
 test('a scene says the same as text', () => {
   const scene = { name: '7', width: 2000, factions: ['One', 'Two'] as const, seed: 3, end: 12.5, lines: [[0, 'put', 101, 'Tank', 1, 10.5, 20, 0], [1, 'attack', 101, 102]] as Line[] }
   assert.deepEqual(readScenes(writeScene(scene) + writeScene({ ...scene, name: '8' })), [scene, { ...scene, name: '8' }])
+})
+test('each scene gets its own answer, also when two have one name and the program ends before all are done', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'seconds-')), program = join(folder, 'program.mjs')
+  // Says who is put, and never answers more than two.
+  writeFileSync(program, `import { readFileSync } from 'node:fs'
+const all = readFileSync(0, 'utf8').split('scene ').slice(1)
+for (const scene of all.slice(0, 2)) console.log('scene ' + scene.split(' ')[0] + ' ' + scene.split('\\n')[0].split(' ').at(-1) + '\\n0 has 1 ' + / put 1 (\\w+)/.exec(scene)[1] + '\\nend')`)
+  const scenes = ['One', 'Two', 'Three'].map((kind): Scene => ({ name: '1', width: 2000, factions: ['A', 'B'], seed: 3, end: 1, lines: [[0, 'put', 1, kind, 1, 0, 0, 0]] }))
+  const { answers } = playInProgram(`${process.execPath} ${program}`, scenes, { rate: 30, rules: 'original', isGenerals: false, game: folder })
+  rmSync(folder, { recursive: true })
+  assert.deepEqual(answers, [[[0, 'has', 1, 'One']], [[0, 'has', 1, 'Two']], [[0, 'has', 1, 'Three']]])
 })
