@@ -24,6 +24,7 @@
 //!
 //! Others ask by the slots `PartitionManager_...` and the functions in `object/src/distance.rs`.
 
+mod areas;
 pub mod cells;
 mod collide;
 mod columns;

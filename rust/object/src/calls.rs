@@ -74,6 +74,8 @@ calls! {
     fn PartitionManager_unRegisterObject(w: &mut Now, object: Obj);
     /// It has got another team, or its team another player.
     fn PartitionManager_updatePlayer(w: &mut Now, object: Obj);
+    /// Somebody has gone into an area of the map or out of one: his team hears of it (Team::setEnteredExited), and the scripts that wait for it (updateObjectsChangedTriggerAreas).
+    fn ScriptEngine_objectChangedTriggerAreas(w: &mut Now, team: Option<Idx<Team>>);
     /// It has come into another cell of the partition manager: what it sees there. The exact order's.
     fn Object_onPartitionCellChange(w: &mut Now, this: Obj);
     // thing
