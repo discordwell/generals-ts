@@ -48,6 +48,8 @@ const spread = (list: readonly number[], digits = 1): string => {
 
 /** MSG_SELF_DESTRUCT, and nobody gets what he has: as orderToBytes of src/engine/networkorders.ts writes it */
 const GIVES_UP = Uint8Array.of(138, 17, 98, 2, 0)
+/** So long somebody who has given up watches a match that does not end. */
+const STAYS = 10 * 60_000
 /** Where a second without a letter is a standstill: the host sends fifteen a second. */
 const SILENCE = 1000
 
@@ -217,6 +219,7 @@ class Visitor {
   }
   private askedAt = -Infinity
   private gaveUpIn = ''
+  private gaveUpAt: number | null = null
 
   // A match that a machine plays
 
@@ -225,6 +228,7 @@ class Visitor {
     this.match = match
     this.guest = null
     this.hasLeft = false
+    this.gaveUpAt = null
     this.matchAt = this.heardAt = now
     this.line = new HostedLine(lines.map(line => abreast(line.replace(/line$/, `play/${match}`))), ticket)
     this.line.onDrop = why => {
@@ -280,8 +284,10 @@ class Visitor {
     } else if (!this.hasLeft && this.minutes > 0 && inMatch > this.minutes * 60_000) {
       this.hasLeft = true
       line.order(this.guest?.newest ?? 0, GIVES_UP)
+      this.gaveUpAt = now
     }
-    if (this.minutes > 0 && inMatch > this.minutes * 60_000 + 5000) this.end(client, now)
+    // He watches the rest. Who went out of it now would leave the others an army that a computer leads.
+    if (this.gaveUpAt !== null && now - this.gaveUpAt > STAYS) this.end(client, now)
   }
   private end(client: Client, now: number): void {
     this.line?.close()

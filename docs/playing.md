@@ -72,7 +72,7 @@ While you play, the settings are in the corner as long as the game's Escape menu
 - **Rule sets.** Under "More", beside the menu of a skirmish or a room. The ready ones are what players agree on, such as no superweapons: [pro-rules.md](pro-rules.md). With "Write one…" anybody makes his own: other prices, speeds and weapons, what is banned, and new units made of old ones. "Test" plays it at once, "All of a side…"
   begins with all that an army has and its numbers, out of your own copy. Whoever comes into a room sees what is different: [balance.md](balance.md). `rules/wizards.json5` is one to try: open it there, and every Barracks trains wizards.
 - **Camera.** Under "More" whoever hosts can let the camera go up to 1.25 or 1.5 times as high as usual, for all who sit in the room alike, since who sees farther knows more. The game begins at the usual height, and the wheel goes on from there. By the rules "Original" and with pro rules there is no such choice.
-- **Large maps.** Seven of our own stand among the maps of the game, with room for 16, 32 and 64. Eight can play on them today. [maps.md](maps.md) shows how to make one.
+- **Large maps.** Seven of our own stand among the maps of the game, with room for 16, 32 and 64. So many can play in one room, with computers in the free places: [hosting.md](hosting.md#what-the-host-can-do-while-it-runs). [maps.md](maps.md) shows how to make one.
 
 ## Saves
 
