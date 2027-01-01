@@ -36,6 +36,8 @@ pub mod state {
     pub const STUNNED_FLAILING: u32 = 1 << 26;
     pub const DEPLOYED: u32 = 1 << 27;
     pub const ACTIVELY_CONSTRUCTING: u32 = 1 << 28;
+    /// It is night on the map.
+    pub const NIGHT: u32 = 1 << 29;
 }
 use state::*;
 

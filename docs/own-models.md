@@ -16,6 +16,9 @@ Our files lie in the folder `models/`, one `.glb` for each. They are wholly ours
 - **The body** is every mesh that has none of the names of the game's parts. It takes the place of the game's skin. There may be several.
 - **A part of the game's model keeps the game's own look if the file has none of its name:** the flash at the muzzle, a flag, a turret. An object with the name of a part takes its place, hangs on its bone, and is hidden and shown with it. So a vehicle
   or a building is made part by part, and may be made in steps. A part that the body has already: `without`, beside `replaces`, names it, and nobody sees it any more.
+- **Tracks and tyres:** the picture of a mesh whose name ends in `_left` or `_right` goes on along its width as far as that side of the vehicle does over the ground, so what touches the ground stands still on it, in a turn as well. How long the picture is
+  there and how far the sides lie apart is read out of the mesh. The game's own track is left out by `without`.
+- **Where snow, dust and mud stay:** `lies`, beside `replaces`, with the value `red`: the red of the metal and roughness picture says it, 1 all and 0 nothing.
 - **Where shots start** is a bone of the game's. The end of the barrel has to lie there.
 - **Materials, up to eight:** colour, normals (OpenGL, green is up), metal and roughness, and shade in the red of that picture if the material also names it as occlusion. Each can be a picture or a plain number. Pictures are PNG, JPEG or WebP in the file
   itself. `alphaMode` MASK makes holes. Not taken: BLEND, colours of corners, what shines of itself, a second unfolding.
@@ -51,6 +54,19 @@ A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first
 - **Differences between men of one kind:** of the meshes `a:1 head`, `a:2 head`, `a:3 head` each man has one, by the number of his thing, and so for each letter. What belongs to all has another name.
 - The flash at the game's muzzle hangs at the end of his barrel, the bone `muzzle`, whose X points where the barrel does.
 - All movements lie in one file, `models/men/movements.glb`, which is fetched with the first of them.
+
+## In a pack
+
+Packs are not built yet ([packs.md](packs.md)). When they are, they can use the same way for what their authors have modelled:
+
+- **A new look for a thing that is there:** a `.glb` in `assets/` whose `replaces` names the game's model. Whoever plays with the pack sees it, with every setting of the graphics and not only with Upscaled, since it is what the author wants to be seen. What
+  the crate needs for that is one more reason to choose ours in `Ours::level`, and the list of `page/pagemodels.ts` with the files of the pack behind it.
+- **A new thing** ("like" one that is there) takes the model of the one that it is like, and the file stands in for it only on things of its own kind: then the list goes by the name of the thing and not of the model. `CrateModels.know` has both in its hand.
+  So it has bones, movements, places from which shots start and a size from the first day, and the logic takes nothing out of a file of somebody else.
+- **A man of its own** needs nothing but a body on our skeleton and the word how he carries what he has. He has all movements then, and moves of his own can be a second file like `movements.glb`.
+- **What has no counterpart in the game,** a dragon, brings skeleton and movements itself. That way is not built. It is the one of our men: a movement for each state, by name, worked out when it is first made. It wants a table of the bones at which shots start
+  that is made when the pack is read and is the same on all machines, since the logic asks for those.
+- The reader takes what comes from strangers: sizes, numbers of faces, bones and pictures have their ends (`MOST` in `src/formats/ownmodel.ts`), a file that is broken leaves the game's own model where it was, and nothing in it is an address that is called.
 
 ## How it gets into the picture
 

@@ -1,6 +1,7 @@
 //! The programs of the graphics card. They compute what the fixed functions of Direct3D 8 do with the states that the game sets (src/browser/d3d8shaders.ts writes the same formulas for each state), but find
 //! place, turn and bones by themselves, for thousands of units in one call.
 
+use crate::enhance_drive;
 use crate::enhance_light;
 use crate::enhance_matter;
 use crate::enhance_men;
@@ -44,7 +45,10 @@ pub const OURS: u32 = 1 << 23;
 pub const TAKES_COLOUR: u32 = 1 << 24;
 /// The bones are those of one of our men, who moves by himself: enhance_men.rs
 pub const MEN: u32 = 1 << 25;
-const NAMES: [(u32, &str); 18] = [
+/// Of a vehicle of ours with tracks or tyres, whose picture goes on with the ground: enhance_drive.rs
+pub const DRIVES: u32 = 1 << 26;
+const NAMES: [(u32, &str); 19] = [
+    (DRIVES, "DRIVES"),
     (TAKES_COLOUR, "TAKES_COLOUR"),
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
@@ -142,6 +146,9 @@ Bone boneAt(uint at) {
 #endif
 }
 
+#ifdef DRIVES
+uniform usampler2D men;
+#endif
 #ifdef MEN
 MOVED
 #else
@@ -306,6 +313,9 @@ void main() {
     float was = float((row(unit.y & 0x7fffffffu, 2u).z >> shift) & 65535u) / 65536., is = float((now2.z >> shift) & 65535u) / 65536.;
     coordinate.x += was + (is - was - round(is - was)) * eye.w;
   }
+#ifdef DRIVES
+DRIVEN
+#endif
   if ((marks & 8u) != 0u) {
     vec3 mirrored = reflect(normalize(spot - eye.xyz), n);
     coordinate.xy = .5 + .5 * vec2(dot(right.xyz, mirrored), dot(up.xyz, mirrored));
@@ -537,7 +547,10 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
     let number = gl::program(
         &format!(
             "{HEAD}{defines}invariant gl_Position;\n{}",
-            vertex.replace("HUNG", if traits.0 & OURS != 0 { enhance_own::HUNG } else { "" }).replace("MOVED", enhance_men::MOVED)
+            vertex
+                .replace("HUNG", if traits.0 & OURS != 0 { enhance_own::HUNG } else { "" })
+                .replace("MOVED", enhance_men::MOVED)
+                .replace("DRIVEN", enhance_drive::DRIVEN)
         ),
         &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & (GLOWS | GLARES) != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
     );

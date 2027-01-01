@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::enhance_curves::{Span, on_bone, turned_back};
+use crate::enhance_drive::{LEFT, Sides, sides};
 use crate::enhance_fewer::{Surface, fewer};
 use crate::enhance_men::{Hung, Man, Men};
 use crate::enhance_shapes::{LEVELS, OFF};
@@ -26,6 +27,8 @@ const SHARES: [usize; FEWER] = [1, 3, 9, 27];
 /// `Material::marks`: its picture says where the colour of the army lies.
 pub const ARMY: u32 = 1;
 pub const TWO_SIDED: u32 = 2;
+/// The red of its third picture says where snow, dust and mud stay on it, 1 all and 0 none.
+pub const LIES: u32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
@@ -54,7 +57,7 @@ impl Material {
             [r, g, b, if self.marks & ARMY != 0 { 1.0 } else { 0.0 }],
             [self.metal, self.rough, self.shade, self.bend],
             // The programs of the game's units let through what has less than 96 of 255.
-            [if self.holes > 0.0 { 96.0 / 255.0 / self.holes } else { 0.0 }, 0.0, 0.0, 0.0],
+            [if self.holes > 0.0 { 96.0 / 255.0 / self.holes } else { 0.0 }, if self.marks & LIES != 0 { 1.0 } else { 0.0 }, 0.0, 0.0],
         ]
     }
 }
@@ -131,7 +134,8 @@ pub struct Corner {
     pub holds: [u32; 3],
     /// Their numbers, a byte each
     pub bones: u32,
-    /// One of several that take turns from man to man: which letter it has, which one of that letter it is, and how many there are, a byte each and two. 0: everybody has it.
+    /// One of several that take turns from man to man: which letter it has, which one of that letter it is, and how many there are, a byte each. 0: everybody has it. In the highest byte `enhance_drive::LEFT` or the right one, for a track or a tyre whose
+    /// picture goes on as its side of the vehicle does.
     pub choice: u32,
 }
 
@@ -150,6 +154,8 @@ struct Own {
     hung: Vec<Span>,
     /// His movement is on the card.
     is_moving: bool,
+    /// It has tracks or tyres whose picture goes on with the ground.
+    sides: Option<Sides>,
 }
 
 pub struct Ours {
@@ -214,6 +220,9 @@ impl Ours {
                 marks[mesh as usize] |= theirs & (HANGS | TREADS[0] | TREADS[1]);
             }
         }
+        let side_of = |v: usize| own.choices[v] >> 24;
+        let sides = sides(own.places, own.normals, own.coordinates, own.corners, side_of);
+        let along = |v: usize| sides.filter(|_| side_of(v) >= LEFT).map_or(0.0, |sides| sides.along[(side_of(v) - LEFT).min(1) as usize]);
         let mut corners = Vec::with_capacity(own.places.len());
         for v in 0..own.places.len() {
             let [one, others @ ..] = std::array::from_fn::<_, 4, _>(|k| {
@@ -229,6 +238,7 @@ impl Ours {
                     normal: normal.map(|k| (k * 32767.0) as i16),
                     bone,
                     coordinates: own.coordinates[v],
+                    detail: [along(v), 0.0],
                     diffuse: [255; 4],
                     ambient: [255; 3],
                     mesh: own.parts[v] as u8,
@@ -273,6 +283,7 @@ impl Ours {
             man: None,
             hung: Vec::new(),
             is_moving: false,
+            sides,
         };
         let hung: &[Hung] = man.as_ref().map_or(&[], |man| &man.hung);
         let hung_of = |part: u8| hung.iter().find(|hung| hung.part == part as u32);
@@ -355,6 +366,9 @@ impl Ours {
     pub fn hung(&self, model: usize, batch: usize) -> Span {
         self.known.get(&model).and_then(|own| own.hung.get(batch)).copied().unwrap_or_default()
     }
+    pub fn sides(&self, model: usize) -> Option<Sides> {
+        self.known.get(&model)?.sides
+    }
     pub fn is_man(&self, model: usize) -> bool {
         self.known.get(&model).is_some_and(|own| own.man.is_some())
     }
@@ -399,7 +413,7 @@ layout(location=12) in vec3 secondThere;
 layout(location=13) in vec3 thirdThere;
 layout(location=14) in uint choice;
 #ifndef MEN
-bool wears(uint choice) { return choice >> 16 == 0u || ((choice >> 8) & 255u) == 0u; }
+bool wears(uint choice) { return ((choice >> 16) & 255u) == 0u || ((choice >> 8) & 255u) == 0u; }
 #endif
 bool hangOnAll(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
   if (!wears(choice)) return false;

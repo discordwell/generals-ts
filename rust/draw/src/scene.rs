@@ -18,8 +18,8 @@ use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
-    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program, SAMPLED, SETS, SHINES,
-    SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
+    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program, SAMPLED, SETS,
+    SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead, Table, round_up};
@@ -405,15 +405,22 @@ impl Scene {
     }
     /// What each of our men does in this frame
     fn play(&mut self, clock: u32) {
-        let Some(men) = &self.men else { return };
         self.plays.begin(clock, self.frames.number());
+        let mut drives = false;
         for group in &self.frames.groups {
-            let Some(man) = self.ours.man(group.model) else { continue };
+            if let Some(sides) = self.ours.sides(group.model) {
+                drives = true;
+                group.all().for_each(|at| self.plays.drive(self.frames.id(at), self.frames.unit(at), self.frames.row(at), sides.half));
+            }
+            let (Some(men), Some(man)) = (&self.men, self.ours.man(group.model)) else { continue };
             for at in group.all() {
                 let [was, is] = self.frames.spheres[at];
                 let way = ((is[0] - was[0]) * (is[0] - was[0]) + (is[1] - was[1]) * (is[1] - was[1])).sqrt();
                 self.is_new |= self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, &mut self.baked);
             }
+        }
+        if drives {
+            self.plays.forget(|id| self.frames.has(id));
         }
         let (first, room) = self.frames.rows();
         self.plays.send(first, room);
@@ -889,6 +896,7 @@ impl Scene {
             for (is_so, bit) in [
                 (self.models[model].is_controlled, CONTROLLED),
                 (self.ours.is_man(model), MEN),
+                (self.ours.sides(model).is_some(), DRIVES),
                 (is_veiled, VEILED),
                 (material.holes > 0.0, ALPHA_TEST),
                 (is_sampled, SAMPLED),

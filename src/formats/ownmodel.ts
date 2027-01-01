@@ -28,6 +28,8 @@ export interface OwnMaterial {
   shade: number
   /** How much the normals of the picture count */
   bend: number
+  /** The red of the third picture says where snow, dust and mud stay on it, and not where it is shaded. */
+  lies: boolean
   /** In `pictures`: colour, normals, and shade, roughness and metal. -1 for none */
   pictures: [number, number, number]
 }
@@ -93,7 +95,7 @@ export const plainName = (name: string): string => name.replace(/\.\d{3}$/, '').
 export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
-  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; carries?: unknown })
+  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; carries?: unknown; lies?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
   const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', bones: [], materials: [], meshes: [], pictures: [] }
 
@@ -131,13 +133,13 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
     if (!pictureOf.has(source)) pictureOf.set(source, model.pictures.push({ type: image.mimeType ?? '', bytes: glb.piece(image.bufferView).slice() }) - 1)
     return pictureOf.get(source)!
   }
-  const materials = json.materials?.length ? json.materials : [{ name: 'none' }]
+  const materials = json.materials?.length ? json.materials : [{ name: 'none' }], lies = said.some(({ lies }) => lies === 'red')
   if (materials.length > MOST.materials) throw new Error(`It has ${materials.length} materials. ${MOST.materials} are the most.`)
   for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, alphaMode, alphaCutoff = 0.5, doubleSided = false } of materials) {
-    const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`)
+    const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`), isLaid = lies && matter >= 0
     model.materials.push({
       name, isArmy: /_army$/i.test(name.replace(/\.\d{3}$/, '')), isTwoSided: doubleSided, holes: alphaMode === 'MASK' ? alphaCutoff : 0, colour: (base.baseColorFactor ?? [1, 1, 1]).slice(0, 3),
-      metal: base.metallicFactor ?? 1, rough: base.roughnessFactor ?? 1, shade: occlusionTexture && matter >= 0 && picture(occlusionTexture, `The shade of '${name}'`) === matter ? occlusionTexture.strength ?? 1 : 0, bend: normalTexture?.scale ?? 1,
+      metal: base.metallicFactor ?? 1, rough: base.roughnessFactor ?? 1, shade: occlusionTexture && matter >= 0 && !isLaid && picture(occlusionTexture, `The shade of '${name}'`) === matter ? occlusionTexture.strength ?? 1 : 0, bend: normalTexture?.scale ?? 1, lies: isLaid,
       pictures: [picture(base.baseColorTexture, `The colour of '${name}'`), picture(normalTexture, `The normals of '${name}'`), matter],
     })
   }
@@ -289,9 +291,9 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   const HEAD = 4 + gone.length, MATERIAL = 13, words = new Uint32Array(HEAD + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1 + 1) + 3 * faces), numbers = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
   let at = HEAD
   const row = (count: number): number => (at += count) - count
-  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, pictures }, number) => {
+  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, lies, pictures }, number) => {
     const from = row(MATERIAL)
-    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0), sorted.reduce((sum, { material }, i) => sum + (material === number ? triangles[i]! : 0), 0)], from)
+    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0) | (lies ? 4 : 0), sorted.reduce((sum, { material }, i) => sum + (material === number ? triangles[i]! : 0), 0)], from)
     numbers.set([colour[0]!, colour[1]!, colour[2]!, metal, rough, shade, bend, holes], from + 5)
   })
   const [places, normals, coordinates, links, weights, mesh, choices, order] = [3, 3, 2, 1, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number, number]
@@ -305,7 +307,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
     for (let i = 0; i < 3 * count; i++) numbers[places + 3 * first + i] = own.places[i]! * scale
     numbers.set(own.normals, normals + 3 * first)
     numbers.set(own.coordinates, coordinates + 2 * first)
-    const bodyOf = isPart ? part : skin, [letter, which, of] = own.choice ?? [0, 0, 0]
+    const bodyOf = isPart ? part : skin, [letter, which, of] = own.choice ?? [0, 0, 0], side = laid.rest ? 0 : /_left$/.test(name) ? 1 : /_right$/.test(name) ? 2 : 0
     for (let v = 0; v < count; v++) {
       for (let k = 0; k < 4; k++) {
         const weight = own.weights ? own.weights[4 * v + k]! : k === 0 ? 255 : 0
@@ -313,7 +315,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
         bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links ? laid.bone(own.links[4 * v + k]!, own.name) : stiff
       }
       words[mesh + first + v] = bodyOf >= 0 && bodyOf < PARTS_WITH_A_BIT ? bodyOf : ALWAYS_SEEN
-      words[choices + first + v] = letter | (which << 8) | (of << 16)
+      words[choices + first + v] = (letter | (which << 8) | (of << 16) | (side << 24)) >>> 0
     }
     for (let i = 0; i < own.corners.length; i++) words[order + done + i] = own.corners[i]! + first
     first += count

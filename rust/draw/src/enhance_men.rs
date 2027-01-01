@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::enhance_drive::Drives;
 use crate::format::{Did, Unit, rows};
 use crate::gl;
 use crate::men_play::{Doing, Movement, Playing, Repertoire};
@@ -214,6 +215,7 @@ impl Repertoire for Own<'_> {
 #[derive(Default)]
 pub struct Plays {
     playing: BTreeMap<u32, (Playing, u32)>,
+    drives: Drives,
     pub table: Option<Table>,
     rows: Vec<[u32; WORDS]>,
     clock: u32,
@@ -262,12 +264,27 @@ impl Plays {
             to.copy_from_slice(&[base, frames | if is_round { ROUND } else { 0 }, (part.second * steps).to_bits(), (part.pace * step * steps).to_bits()]);
         }
         said[8..].copy_from_slice(&[playing.over.to_bits(), (playing.over_pace * step).to_bits(), number, men.parents.len() as u32]);
+        self.say(row, said);
+        self.playing.insert(number, (playing, self.clock));
+        baked.len() > count
+    }
+
+    /// The same for a vehicle whose tracks or tyres are ours. `number` is that of its row, and `half` how far its sides lie from its middle.
+    pub fn drive(&mut self, number: u32, unit: &Unit, row: usize, half: f32) {
+        let ahead = crate::pose::rotate(unit.turn.map(|k| k as f32 / 32767.0), [1.0, 0.0, 0.0]);
+        let mut said = [0; WORDS];
+        said[..4].copy_from_slice(&self.drives.go_on(number, unit.place, ahead, half * unit.scale).map(f32::to_bits));
+        self.say(row, said);
+    }
+    /// Vehicles that are not among these any more are forgotten.
+    pub fn forget(&mut self, is_there: impl Fn(u32) -> bool) {
+        self.drives.forget(is_there);
+    }
+    fn say(&mut self, row: usize, said: [u32; WORDS]) {
         if self.rows.len() <= row {
             self.rows.resize(row + 1, [0; WORDS]);
         }
         self.rows[row] = said;
-        self.playing.insert(number, (playing, self.clock));
-        baked.len() > count
     }
 
     /// The card gets the rows, from this row of the table on, which has room for so many.
@@ -315,7 +332,7 @@ bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal)
 }
 /// Of each letter he wears one: `Corner::choice`
 bool wears(uint choice) {
-  uint of = choice >> 16;
+  uint of = (choice >> 16) & 255u;
   return of == 0u || ((made.how.z * 2654435761u + (choice & 255u) * 40503u) >> 16) % of == ((choice >> 8) & 255u);
 }
 ";

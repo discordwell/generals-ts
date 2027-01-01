@@ -19,7 +19,7 @@ A pack is a folder, or one file with all of it, that makes another game out of t
 | `pack.json5` | Name, author, version, what it builds on (the game or another pack), and its look: logo, colours, title picture, one sentence |
 | `rules/` | Numbers, bans and limits, and new things, each "like" one that is there, with other blocks and other numbers |
 | `events/` | When something happens, something is done: conditions and actions out of a list, as in the scripts of the original's maps |
-| `assets/` | Models, pictures and sounds in formats that people's programs write: glTF, PNG, OGG |
+| `assets/` | Models, pictures and sounds in formats that people's programs write: glTF ([own-models.md](own-models.md)), PNG, OGG |
 | `maps/`, `text/` | Maps, and words in several languages |
 
 ```json5

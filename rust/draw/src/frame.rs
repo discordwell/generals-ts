@@ -133,6 +133,14 @@ impl Frames {
     pub fn rows(&self) -> (u32, u32) {
         ((self.now * self.unit_rows) as u32, (PLACES * self.unit_rows) as u32)
     }
+    /// The number of its thing that came with its row
+    pub fn id(&self, at: usize) -> u32 {
+        self.places[self.now].names[self.row(at)].1
+    }
+    /// Whether this frame has such a thing. Rows stand in the order of their numbers.
+    pub fn has(&self, id: u32) -> bool {
+        self.places[self.now].names.binary_search_by_key(&id, |&(_, id)| id).is_ok()
+    }
     /// Which one of this frame it is
     pub fn row(&self, at: usize) -> usize {
         self.order[at] as usize

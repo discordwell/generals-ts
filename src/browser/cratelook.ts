@@ -1,7 +1,7 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DModelDraw, type W3DProjectedShadow, W3DVolumetricShadow,
+  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import { brightnessOf } from '../engine/manycolours.ts'
 import { type CrateModels, HOUSES, type Known } from './cratemodels.ts'
@@ -28,10 +28,12 @@ const STATES: readonly (readonly string[])[] = [
   ['BETWEEN_FIRING_SHOTS_A', 'BETWEEN_FIRING_SHOTS_B', 'BETWEEN_FIRING_SHOTS_C'], ['RELOADING_A', 'RELOADING_B', 'RELOADING_C'], ['USING_WEAPON_B'], ['USING_WEAPON_C'], ['PRONE'], ['RAISING_FLAG'], ['UNPACKING'], ['PACKING'], ['SPECIAL_CHEERING'],
   ['PANICKING'], ['AFLAME'], ['CLIMBING'], ['RAPPELLING'], ['REALLYDAMAGED'], ['SPLATTED'], ['CARRYING'], ['STUNNED'], ['STUNNED_FLAILING'], ['DEPLOYED'], ['ACTIVELY_CONSTRUCTING'],
 ]
+/** Behind them: it is night on the map. */
+const NIGHT = 1 << STATES.length
 const bitsOf = STATES.map(names => names.map(name => ModelConditionFlags.getBitNames().indexOf(name)))
 function statesOf(draw: Drawable): number {
   const flags = draw.getModelConditionFlags()
-  return bitsOf.reduce((all, bits, state) => (bits.some(bit => flags.test(bit)) ? all | (1 << state) : all), 0) >>> 0
+  return bitsOf.reduce((all, bits, state) => (bits.some(bit => flags.test(bit)) ? all | (1 << state) : all), G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT ? NIGHT : 0) >>> 0
 }
 
 /** What RTS3DScene.renderOneObject and queueForOcclusion ask a drawable for. Without one it is what a player remembers. `isShrouded`: some of the shroud lies on it. */

@@ -4,6 +4,7 @@
 pub mod effects;
 pub mod enhance;
 pub mod enhance_curves;
+pub mod enhance_drive;
 pub mod enhance_effects;
 pub mod enhance_fewer;
 pub mod enhance_ground;
