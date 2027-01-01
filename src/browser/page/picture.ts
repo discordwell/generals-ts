@@ -1,5 +1,6 @@
 // The worker that draws: it plays the tapes of the engine's worker (d3d8record.ts), one picture for each tick of the screen, and never holds the engine up. docs/two-threads.md
 
+import { CardCount } from '../../../tools/cardcount.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { D3DCAPS8 } from '../../engine/d3d8.ts'
 import { graphicsOf } from '../d3d8.ts'
@@ -13,7 +14,7 @@ import { type Chosen, Graphics } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
 
-export interface Canvas { port: MessagePort; width: number; height: number; isCardIdle: boolean }
+export interface Canvas { port: MessagePort; width: number; height: number; isCardIdle: boolean; isCardCounted: boolean }
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -45,13 +46,20 @@ link.on<Chosen>('graphics', wanted => void (chosen = wanted))
 /** Instead of it, for tools */
 let tried: Chosen | null = null
 
-link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
+link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted }) => {
   const canvas = new OffscreenCanvas(width, height)
-  const idle = EYES && isCardIdle ? new IdleCard() : null
+  const idle = EYES && isCardIdle ? new IdleCard(isCardCounted) : null
   if (idle) Object.assign(canvas, { getContext: () => idle.gl })
+  let count: CardCount | null = null
+  if (EYES && isCardCounted) {
+    const own = canvas.getContext.bind(canvas) as (...words: unknown[]) => WebGL2RenderingContext | null
+    let made: WebGL2RenderingContext | null = null
+    Object.assign(canvas, { getContext: (...words: unknown[]) => (made ??= (count = new CardCount(own(...words)!)).gl) })
+  }
   const engine = linkTo(port)
   port.start()
   const present = (): void => {
+    count?.present()
     if (idle) return idle.present()
     const picture = canvas.transferToImageBitmap()
     link.send('picture', picture, [picture])
@@ -126,7 +134,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     }
     link.send('ticked')
   })
-  if (DEVELOPMENT) Object.assign(self, { choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, isSettled: () => isSettled, clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
+  if (DEVELOPMENT) Object.assign(self, { choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, count, isSettled: () => isSettled, clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
 
   // The engine waits for this letter, and the page's ticks do not.
   void Promise.resolve(crate).then(module => {

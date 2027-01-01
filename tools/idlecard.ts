@@ -1,4 +1,6 @@
-// WebGL 2 that takes everything, does nothing and counts what it is asked for: a machine without a graphics card can say with it what our own code costs in a picture.
+// WebGL 2 that takes everything, does nothing and counts what it is asked for: a machine without a graphics card can say with it what our own code costs in a picture. What it has to keep counts cardcount.ts.
+
+import { NUMBERS } from './cardcount.ts'
 
 export interface PictureCounts {
   draws: number
@@ -44,8 +46,9 @@ export class IdleCard {
   private picture = 0
   readonly gl: WebGL2RenderingContext
 
-  constructor() {
-    this.gl = this.context()
+  /** `isWhole`: with all that a good card has and a page asks for: packed pictures, several samples for a point, fences. Then also that is made which else nobody makes where no card is. */
+  constructor(isWhole = false) {
+    this.gl = this.context(isWhole)
   }
 
   /** At the end of each picture. */
@@ -55,12 +58,12 @@ export class IdleCard {
     this.picture++
   }
 
-  private context(): WebGL2RenderingContext {
+  private context(isWhole: boolean): WebGL2RenderingContext {
     let last = 0
     // What is not known is made when it is first asked for: a number for a constant, and a function that only counts.
     const others = new Proxy({}, {
       get: (_target, name, card) => {
-        const value = /^[A-Z]/.test(String(name)) ? (last += 16) : () => void this.now.calls++
+        const value = /^[A-Z]/.test(String(name)) ? NUMBERS[name as keyof typeof NUMBERS] ?? (last += 16) : () => void this.now.calls++
         Object.defineProperty(card, name, { value, writable: true })
         return value
       },
@@ -108,7 +111,8 @@ export class IdleCard {
     Object.assign(gl, {
       canvas: new EventTarget(),
       getParameter: (name: number) => (name === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : name === gl.MAX_TEXTURE_SIZE ? 8192 : [gl.VIEWPORT, gl.COLOR_CLEAR_VALUE, gl.COLOR_WRITEMASK].includes(name) ? new Float32Array(4) : 16),
-      getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 3 } : name === 'OES_draw_buffers_indexed' ? { colorMaskiOES: () => void this.now.calls++ } : null),
+      getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 0x83f1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 0x83f2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 0x83f3 } : name === 'OES_draw_buffers_indexed' ? { colorMaskiOES: () => void this.now.calls++ }
+        : !isWhole ? null : name === 'EXT_texture_compression_bptc' ? { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c } : name === 'EXT_texture_filter_anisotropic' ? { TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff } : null),
       isContextLost: () => false,
       isTexture: (texture: unknown) => Boolean(texture),
       checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
@@ -170,6 +174,8 @@ export class IdleCard {
       texSubImage3D: (_target: number, _level: number, _x: number, _y: number, _z: number, width: number, height: number, depth: number, _format: number, type: number) => upload(width, height * depth, pixel(type)),
       compressedTexSubImage2D: (_target: number, _level: number, _x: number, _y: number, width: number, height: number) => upload(width, height, 1),
       getError: wait(0), readPixels: wait(undefined), finish: wait(undefined),
+      createQuery: () => ({}),
+      ...(isWhole && { fenceSync: () => ({}), getSyncParameter: () => gl.SIGNALED, getInternalformatParameter: () => Int32Array.of(4) }),
     })
     return gl as unknown as WebGL2RenderingContext
   }

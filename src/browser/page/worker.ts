@@ -84,6 +84,8 @@ export interface Start {
   settings?: Partial<Settings>
   /** Of a test: the graphics card is asked for nothing, and what is left is what our own code costs. */
   isCardIdle?: boolean
+  /** Of a test: what is made on the graphics card and given back is counted (tools/cardcount.ts). */
+  isCardCounted?: boolean
   /** The way to the worker that draws (picture.ts), if this one does not. */
   painter?: MessagePort
   /** Pictures a second, as in the settings. */
