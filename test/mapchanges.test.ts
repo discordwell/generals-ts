@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { say, sayAll, THEN, WHEN } from '../src/editor/blanks.ts'
-import { changesOf, makeWhole, type MapChanges, readChanges, sumOf, writeChanges } from '../src/editor/changes.ts'
+import { alignedTo, changesOf, isMadeOf, makeWhole, type MapChanges, readChanges, sumOf, writeChanges } from '../src/editor/changes.ts'
 import { type Change, inOrder, MapDoc } from '../src/editor/doc.ts'
 import type { MapData, Script } from '../src/editor/map.ts'
 import { besideOf, readMap, writeMap } from '../src/editor/mapfile.ts'
@@ -76,6 +76,26 @@ test('nothing of the map itself stands in its changes', () => {
   for (const text of texts) assert.ok(!file.replaceAll('Ambush once more', '').includes(text), text)
   for (let at = 0; at + 24 < LETTER.length; at++) assert.ok(!file.includes(LETTER.slice(at, at + 24)), LETTER.slice(at, at + 24))
   assert.ok(file.includes('bell tower') && file.includes('Wolves'))
+})
+
+test('of a text that was changed in several places only the new words are passed on', () => {
+  const doc = new MapDoc(open()), { map } = doc, letter = [...map.texts.values()].find(({ name }) => name === 'Letter')!, now = LETTER.replace('They have', 'Wolves have').replace('above the river', 'by the lake').replace('its roof', 'the trees')
+  doc.do('', [{ in: 'texts', was: letter, is: { ...letter, text: now } }])
+  const changes = changesOf(open(), map, 'Reedwater', 'sum'), file = new TextDecoder().decode(writeChanges(changes))
+  for (let at = 0; at + 16 <= LETTER.length; at++) assert.ok(!file.includes(LETTER.slice(at, at + 16)), LETTER.slice(at, at + 16))
+  assert.equal(makeWhole(open(), changes).made!.texts.get(letter.id)!.text, now)
+})
+
+test('a map of the game that somebody has saved and opened from a file is known again, and only its changes go out', () => {
+  const { map } = edited(), file = readMap(writeMap(map), besideOf(map, []) as { name: string; bytes: Uint8Array }[]), own = readMap(readFileSync(new URL('../maps/Whitehorn/Whitehorn.map', import.meta.url)))
+  assert.deepEqual([isMadeOf(open(), file), isMadeOf(open(), own)], [true, false])
+  const changes = changesOf(open(), alignedTo(open(), file), 'Reedwater', 'sum'), words = writeChanges(changes), { made } = makeWhole(open(), readChanges(words))
+  assert.equal(sumOf(made!), changes.sum)
+  assert.ok(words.length < 30_000, `${words.length} bytes`)
+  const say = (map: MapData): unknown => [inOrder(map.sides).map(side => [nameOf(side), side.props.playerEnemies]), inOrder(map.scripts).map(({ name, then, when }) => [name, when, then]).sort(), inOrder(map.things).map(({ name, x, y, props }) => JSON.stringify([name, x, y, props])).sort(), inOrder(map.texts).map(({ name, text }) => [name, text]).sort()]
+  assert.deepEqual(say(made!), say(map))
+  for (const script of made!.scripts.values()) assert.ok(made!.sides.has(script.side))
+  for (const text of [LETTER, 'Secret riders', 'Ambush 1: text']) assert.ok(!new TextDecoder().decode(words).includes(text), text)
 })
 
 /** The same map as others may have it: two things more at its beginning, so that all numbers are others, and one script less */

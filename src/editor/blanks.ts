@@ -136,6 +136,17 @@ const numbered = new Map([WHEN, THEN].map(all => [all, new Map([...all.values()]
 /** Maps of the first game have only the number. `undefined`: nobody knows it, and the game does nothing with it. */
 export const aboutSentence = (all: ReadonlyMap<string, Kind>, { name, number }: Sentence): Kind | undefined => name === '' ? numbered.get(all)!.get(number) : all.get(name)
 
+/** What the game itself puts where an older map has fewer blanks (Condition::ParseConditionDataChunk, ScriptAction::ParseAction). Who is missing in front is the one whose script it is, and all else comes behind. */
+const IN_FRONT = new Set(['SKIRMISH_SPECIAL_POWER_READY', 'SKIRMISH_FIRE_SPECIAL_POWER_AT_MOST_COST'])
+const IS_YES = new Set(['SPEECH_PLAY', 'TEAM_FOLLOW_WAYPOINTS'])
+/** The sentence with as many blanks as it has words for. One that is whole stays the same object. */
+export function healed(all: ReadonlyMap<string, Kind>, sentence: Sentence): Sentence {
+  const kind = aboutSentence(all, sentence), { blanks } = sentence
+  if (!kind || blanks.length >= kind.kinds.length) return sentence
+  if (IN_FRONT.has(kind.name)) return { ...sentence, blanks: [blankOf('SIDE', '<This Player>'), ...blanks] }
+  return { ...sentence, blanks: [...blanks, ...kind.kinds.slice(blanks.length).map(one => blankOf(one, BLANKS[one].holds === 'text' ? '' : one === 'SURFACES_ALLOWED' ? 3 : one === 'BOOLEAN' && IS_YES.has(kind.name) ? 1 : 0))] }
+}
+
 /** A sentence with these values in its blanks, in their order. What is left out gets the usual value, or stays open. */
 export function say(all: ReadonlyMap<string, Kind>, name: string, ...values: (number | string | Point3 | undefined)[]): Sentence {
   const kind = all.get(name)
@@ -159,4 +170,4 @@ export function sayBlank(blank: Blank, textOf: (name: string) => string | undefi
 }
 /** The whole sentence in words */
 export const sayAll = (all: ReadonlyMap<string, Kind>, sentence: Sentence, textOf?: (name: string) => string | undefined): string =>
-  aboutSentence(all, sentence)?.pieces.map(piece => typeof piece === 'string' ? piece : sentence.blanks[piece.blank] ? sayBlank(sentence.blanks[piece.blank]!, textOf) : '?').join('') ?? `${sentence.name || sentence.number}: nobody knows this sentence`
+  aboutSentence(all, sentence)?.pieces.map(piece => typeof piece === 'string' ? piece : sayBlank(healed(all, sentence).blanks[piece.blank]!, textOf)).join('') ?? `${sentence.name || sentence.number}: nobody knows this sentence`

@@ -2,10 +2,10 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BLANKS, blankOf, kindOf, say, sayAll, sayBlank, THEN, valueOf, WHEN } from '../src/editor/blanks.ts'
+import { BLANKS, blankOf, healed, type Kind, kindOf, say, sayAll, sayBlank, THEN, valueOf, WHEN } from '../src/editor/blanks.ts'
 import { inOrder, MapDoc } from '../src/editor/doc.ts'
 import { at, LESSON } from '../src/editor/lesson.ts'
-import { FLAG, type Script } from '../src/editor/map.ts'
+import { FLAG, type Script, type Sentence } from '../src/editor/map.ts'
 import { missing, never } from '../src/editor/missing.ts'
 import { namesOf, rename, usesOf } from '../src/editor/names.ts'
 import { type Ground, NEW, PATTERNS, type PatternName } from '../src/editor/patterns.ts'
@@ -111,11 +111,48 @@ test('a mission says what it still lacks, and a press mends it', () => {
   const { doc, ground } = field(), { map } = doc
   assert.equal(missing(map).length, 3)
   for (const { cure } of missing(map)) doc.do(cure!.says, cure!.pattern ? PATTERNS[cure!.pattern].make(ground, []).changes : cure!.make!(ground))
+  assert.match(missing(map).map(({ says }) => says).join(), /^"Won 1": the mission is won as soon as it begins, because nothing on the map belongs to The wolves then/)
+  doc.do('somebody of theirs', setCount(map, ground.newId, 'teamWolves', 'Wolf', 1, [900, 900]))
   assert.deepEqual(missing(map), [])
   const [side] = map.sides.keys(), bad: Script = { ...NEW, name: 'bad', id: doc.newId(), side: side!, folder: 0, at: 9, isActive: false, then: [say(THEN, 'MOVE_TEAM_TO', 'nobody', undefined), { name: 'FLY', number: 999, blanks: [] }] }
   doc.do('bad', [{ in: 'scripts', was: null, is: bad }])
   assert.deepEqual(missing(map).map(({ says }) => says), ['There is no group "nobody".', '"bad": which way point?', '"bad" has a sentence that nobody knows: FLY.'])
   assert.deepEqual(never(map), [bad])
+})
+
+test('a mission that is over as soon as it begins says so', () => {
+  const ends = (patterns: readonly (readonly [PatternName, ...(readonly [number, number])[]])[], hasGuard: boolean, hasMen = true): string[] => {
+    const { doc, ground } = field(), { map } = doc
+    if (!hasMen) doc.do('nobody', setCount(map, ground.newId, 'teamYou', 'Man', 0))
+    if (hasGuard) doc.do('guard', setCount(map, ground.newId, 'teamWolves', 'Wolf', 1, [900, 900]))
+    for (const [name, ...spots] of patterns) put(doc, ground, name, ...spots.map(([x, y]): [number, number] => [x, y]))
+    return missing(map).map(({ says }) => says).filter(says => says.includes('as soon as it begins')).map(says => says.split(',')[0]!)
+  }
+  const wave = ['wave', [900, 900], [100, 100]] as const, help = ['help', [900, 900], [100, 100]] as const
+  // A wave comes a minute later, and until then nobody of theirs is there: played in the engine such a mission is won in its first step.
+  assert.deepEqual(ends([wave, ['won'], ['lost']], false), ['"Won 1": the mission is won as soon as it begins'])
+  assert.deepEqual(ends([help, ['won'], ['lost']], true, false), ['"Lost 1": the mission is lost as soon as it begins'])
+  assert.deepEqual(ends([wave, ['won'], ['lost']], true), [])
+  assert.deepEqual(ends([['ambush', [500, 500], [300, 300]], ['won'], ['lost']], false), [])
+})
+
+test('a name that differs in one large letter is another one, as in the game', () => {
+  const { doc, ground } = field(), { map } = doc, ambush = put(doc, ground, 'ambush', [500, 500], [300, 300])
+  doc.do('', [{ in: 'scripts', was: ambush, is: { ...ambush, then: [say(THEN, 'TEAM_HUNT', 'ambush 1'), say(THEN, 'DISABLE_SCRIPT', 'AMBUSH 1')] } }])
+  assert.deepEqual(missing(map).map(({ says }) => says).filter(says => says.startsWith('There is no')), ['There is no group "ambush 1".', 'There is no script "AMBUSH 1".'])
+})
+
+test('a sentence of an older map has the blanks that the game adds to it', () => {
+  const short = (all: ReadonlyMap<string, Kind>, name: string, count: number, from = 0): Sentence => { const one = say(all, name); return { ...one, blanks: one.blanks.slice(from, from + count) } }
+  for (const [name, count, added] of [['ZOOM_CAMERA', 2, [0, 0]], ['MOVE_CAMERA_TO', 3, [0, 0]], ['CAMERA_LOOK_TOWARD_WAYPOINT', 2, [0, 0, 0]], ['CAMERA_LOOK_TOWARD_WAYPOINT', 4, [0]], ['SPEECH_PLAY', 1, [1]], ['TEAM_FOLLOW_WAYPOINTS', 2, [1]], ['MAP_REVEAL_ALL', 0, ['']]] as const) {
+    const old = short(THEN, name, count), now = healed(THEN, old)
+    assert.deepEqual([now.blanks.slice(0, count), now.blanks.slice(count).map(valueOf)], [old.blanks, added], name)
+    assert.deepEqual(now.blanks.map(kindOf), say(THEN, name).blanks.map(kindOf), name)
+    assert.doesNotMatch(sayAll(THEN, old), /\?$/, name)
+  }
+  assert.deepEqual(healed(WHEN, short(WHEN, 'SKIRMISH_SPECIAL_POWER_READY', 1, 1)).blanks.map(valueOf), ['<This Player>', ''])
+  const whole = say(THEN, 'ZOOM_CAMERA')
+  assert.equal(healed(THEN, whole), whole)
 })
 
 test('a group gets larger and smaller around the place where it stands', () => {

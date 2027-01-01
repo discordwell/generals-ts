@@ -1,12 +1,12 @@
 // What somebody has changed on a map of the game, and nothing else of it: only that is passed on (docs/campaigns.md). Whoever gets it makes the map whole again out of his own copy of the game.
 //
 // Nothing of the old map stands in here. What is gone or changed is named by its number and its print, a sum of what it says. Where something new speaks of what was there, as a sentence of a group that the map has, the print of that
-// name stands in its place, and a text that was changed has only the new piece. Of the ground there is how much higher a corner lies, and not how high.
+// name stands in its place, and a text that was changed has only the new pieces. Of the ground there is how much higher a corner lies, and not how high.
 
 import { sha256 } from '../formats/sha256.ts'
 import { THEN, WHEN } from './blanks.ts'
-import type { Cells, Change } from './doc.ts'
-import type { Ground, Lists, MapData } from './map.ts'
+import { type Cells, type Change, inOrder } from './doc.ts'
+import type { Area, Folder, Ground, Lists, MapData, Script, Side, Team, Text, Thing } from './map.ts'
 import { writeMap } from './mapfile.ts'
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json }
@@ -15,7 +15,7 @@ interface OfList { readonly gone: readonly Entry[]; readonly changed: readonly (
 /** Runs of numbers that are others now: from where on, and by how much. `was`: the print of what stands there before */
 interface OfCells { readonly was: string; readonly runs: readonly (readonly [at: number, by: readonly number[]])[] }
 export interface MapChanges {
-  readonly form: 1
+  readonly form: 2
   /** The map of the game: its folder, the sum of its unpacked file, and the last number in it */
   readonly of: { readonly map: string; readonly sum: string; readonly last: number }
   /** The sum of what comes out of the same map */
@@ -51,19 +51,22 @@ const own = (one: { id: number }): Record<string, unknown> => {
 
 /** Words of the original's source and of the game's own lists: they say nothing of the map. */
 const isCommon = (value: string): boolean => value === '' || /^[<[]/.test(value) || WHEN.has(value) || THEN.has(value)
-/** So long a text is looked for in pieces too. */
-const LONG = 24
+/** So many letters in a row that stand in a text of the old map are never written down. */
+const RUN = 16
 
+type Piece = string | readonly [print: string, at: number, count: number]
 /** Every text and every sentence of a map by its print */
 class Known {
   readonly parts = new Map<string, unknown>()
-  private readonly long: string[] = []
+  private readonly texts: string[] = []
+  /** Where each run of letters stands in them */
+  private runs: Map<string, [text: number, at: number][]> | null = null
   constructor(map: MapData) {
     const see = (value: unknown): void => {
       if (typeof value === 'string') {
         if (isCommon(value)) return
         const key = print(value)
-        if (!this.parts.has(key) && value.length >= LONG) this.long.push(value)
+        if (!this.parts.has(key) && value.length >= RUN) this.texts.push(value)
         this.parts.set(key, value)
       } else if (Array.isArray(value)) value.forEach(see)
       else if (isGroup(value)) Object.values(value).forEach(see)
@@ -72,36 +75,55 @@ class Known {
     see(map.world)
     for (const { when, then, otherwise } of map.scripts.values()) for (const sentence of [...when.flat(), ...then, ...otherwise]) this.parts.set(print(sentence), sentence)
   }
-  /** The old text that begins and ends as this one does, if they have half of it in common */
-  near(value: string): string | null {
-    let best: string | null = null, most = LONG / 2
-    for (const old of value.length < LONG ? [] : this.long) {
-      const [before, , behind] = between(old, value)
-      if (before + behind > most) [best, most] = [old, before + behind]
-    }
-    return best
+  private runsOf(): Map<string, [text: number, at: number][]> {
+    if (this.runs) return this.runs
+    const runs = this.runs = new Map<string, [text: number, at: number][]>()
+    this.texts.forEach((text, n) => {
+      for (let at = 0; at + RUN <= text.length; at++) {
+        const run = text.slice(at, at + RUN), all = runs.get(run)
+        if (all) all.push([n, at])
+        else runs.set(run, [[n, at]])
+      }
+    })
+    return runs
   }
-}
-/** So many letters at the beginning and at the end are the same, and what is new stands between them. */
-function between(old: string, now: string): [before: number, is: string, behind: number] {
-  const most = Math.min(old.length, now.length)
-  let before = 0, behind = 0
-  while (before < most && old[before] === now[before]) before++
-  while (behind < most - before && old[old.length - 1 - behind] === now[now.length - 1 - behind]) behind++
-  return [before, now.slice(before, now.length - behind), behind]
+  /** What is new in a text, and between it what old texts have: where that stands, and not what it says. Null where nothing of it is old. */
+  piecesOf(value: string): Piece[] | null {
+    const runs = value.length < RUN ? null : this.runsOf(), pieces: Piece[] = []
+    let fresh = ''
+    for (let at = 0; at < value.length;) {
+      let best: [text: string, at: number, count: number] | null = null
+      for (const [n, from] of runs?.get(value.slice(at, at + RUN)) ?? []) {
+        const old = this.texts[n]!
+        let count = RUN
+        while (at + count < value.length && from + count < old.length && old[from + count] === value[at + count]) count++
+        if (!best || count > best[2]) best = [old, from, count]
+      }
+      if (!best) {
+        fresh += value[at++]
+        continue
+      }
+      if (fresh !== '') pieces.push(fresh)
+      fresh = ''
+      pieces.push([print(best[0]), best[1], best[2]])
+      at += best[2]
+    }
+    if (pieces.length === 0) return null
+    return fresh === '' ? pieces : [...pieces, fresh]
+  }
 }
 
 // ----------------------------------------------------------- new things, and patches
 
-// A value stands there as it is. In a group with one of these words it is something else: '=' the print of what the old map has, '~' an old text with a new middle, 'u8' bytes, and '{}' a group that has one of these words itself.
+// A value stands there as it is. In a group with one of these words it is something else: '=' the print of what the old map has, '~' new pieces of a text and where the old ones between them stand, 'u8' bytes, and '{}' a group that has one of these words itself.
 const REFERS = '=', NEAR = '~', BYTES = 'u8', GROUP = '{}'
 function written(value: unknown, known: Known, isName = false): Json {
   if (typeof value === 'string') {
     if (isName || isCommon(value)) return value
     const key = print(value)
     if (known.parts.has(key)) return { [REFERS]: key }
-    const old = known.near(value)
-    return old ? { [NEAR]: [print(old), ...between(old, value)] } : value
+    const pieces = known.piecesOf(value)
+    return pieces ? { [NEAR]: pieces } : value
   }
   if (value instanceof Uint8Array) return { [BYTES]: [...value] }
   if (Array.isArray(value)) return value.map(one => written(one, known))
@@ -122,10 +144,7 @@ function read(json: Json, known: Known): unknown {
   const { [REFERS]: refers, [NEAR]: near, [BYTES]: bytes, [GROUP]: group } = json as Record<string, Json>
   if (refers !== undefined) return old(refers)
   if (bytes !== undefined) return Uint8Array.from(bytes as number[])
-  if (near !== undefined) {
-    const [key, before, is, behind] = near as [string, number, string, number], was = old(key) as string
-    return was.slice(0, before) + is + was.slice(was.length - behind)
-  }
+  if (near !== undefined) return (near as readonly Piece[]).map(piece => typeof piece === 'string' ? piece : String(old(piece[0])).slice(piece[1], piece[1] + piece[2])).join('')
   return Object.fromEntries(Object.entries((group ?? json) as Record<string, Json>).map(([key, one]) => [key, read(one, known)]))
 }
 
@@ -223,7 +242,7 @@ export function changesOf(old: MapData, now: MapData, map: string, sumOfOld: str
     return [list, [...ids].filter(id => old[list].has(id) && !lists[list]?.changed.some(([one]) => one === id)).map((id): Entry => [id, print(own(old[list].get(id)!))])]
   }))
   const cells = Object.fromEntries(CELLS.flatMap(name => { const one = cellsOf(old.ground[name], now.ground[name]); return one ? [[name, one]] : [] }))
-  const rest = restOf(old), changes: MapChanges = { form: 1, of: { map, sum: sumOfOld, last: lastOf(old) }, sum: '', size: [old.ground.width, old.ground.height], cells, rest: patch(rest, restOf(now), known), lists, used }
+  const rest = restOf(old), changes: MapChanges = { form: 2, of: { map, sum: sumOfOld, last: lastOf(old) }, sum: '', size: [old.ground.width, old.ground.height], cells, rest: patch(rest, restOf(now), known), lists, used }
   const { made, lacks } = makeWhole(old, changes)
   if (!made || LISTS.some(list => made[list].size !== now[list].size) || !isEqual(restOf(made), restOf(now))) throw new Error(`the changes do not make the map whole again${lacks > 0 ? `: ${lacks} are missing` : ''}`)
   return { ...changes, sum: sumOf(made) }
@@ -303,6 +322,47 @@ export function makeWhole(old: MapData, changes: MapChanges): { made: MapData | 
   return { made: lacks === 0 ? now : null, lacks, pieces }
 }
 
+// ----------------------------------------------------------- a map of the game that somebody has as a file
+
+/** What a thing is called, by which one knows it again though it says something else now */
+const NAMES: Partial<Record<keyof Lists, (one: never) => unknown>> = {
+  sides: ({ props }: Side) => props.playerName, teams: ({ props }: Team) => props.teamName, folders: ({ name }: Folder) => name, scripts: ({ name }: Script) => name, areas: ({ name }: Area) => name, texts: ({ name }: Text) => name,
+  things: ({ props }: Thing) => props.uniqueID ?? props.waypointName,
+}
+/** Each of `now` with the number that the same one has in the old map. Who came out of a file has numbers of his own, and changesOf() goes by them. */
+export function alignedTo(old: MapData, now: MapData): MapData {
+  const to = new Map<number, number>()
+  let last = Math.max(lastOf(old), lastOf(now))
+  for (const list of LISTS) {
+    const was = inOrder(old[list] as ReadonlyMap<number, { id: number }>), is = inOrder(now[list] as ReadonlyMap<number, { id: number }>), free = new Set(was.map(({ id }) => id))
+    for (const keyOf of [(one: { id: number }): unknown => print(own(one)), NAMES[list] as ((one: { id: number }) => unknown) | undefined]) {
+      const byKey = new Map<unknown, number[]>()
+      if (keyOf) for (const one of was) if (free.has(one.id)) { const key = keyOf(one); (byKey.get(key) ?? byKey.set(key, []).get(key)!).push(one.id) }
+      if (keyOf) for (const one of is) {
+        const key = to.has(one.id) ? undefined : keyOf(one), id = key === undefined ? undefined : byKey.get(key)?.shift()
+        if (id === undefined) continue
+        to.set(one.id, id)
+        free.delete(id)
+      }
+    }
+    for (const { id } of is) if (!to.has(id)) to.set(id, ++last)
+  }
+  const numberOf = (id: number): number => to.get(id) ?? id, made = { ...now }
+  for (const list of LISTS) Object.assign(made, { [list]: new Map([...now[list].values()].map(one => [numberOf(one.id), { ...one, id: numberOf(one.id), ...'side' in one && { side: numberOf(one.side as number) }, ...'folder' in one && { folder: one.folder === 0 ? 0 : numberOf(one.folder as number) } }])) })
+  return made
+}
+/** Whether somebody has made the one map out of the other: a third of its things stand where they stood, or half of its slopes are the same. */
+export function isMadeOf(old: MapData, now: MapData): boolean {
+  if (old.ground.width !== now.ground.width || old.ground.height !== now.ground.height) return false
+  const placeOf = ({ name, x, y }: Thing): string => `${name} ${Math.round(x)} ${Math.round(y)}`, places = new Set([...now.things.values()].map(placeOf)), { heights } = old.ground, its = now.ground.heights
+  let same = 0, slopes = 0
+  for (let n = 1; n < heights.length; n++) if (heights[n] !== heights[n - 1]) {
+    slopes++
+    if (heights[n] === its[n] && heights[n - 1] === its[n - 1]) same++
+  }
+  return [...old.things.values()].filter(thing => places.has(placeOf(thing))).length * 3 > old.things.size || same * 2 > slopes
+}
+
 /** The way from one to the other as a deed of the editor, for a map that is opened there again */
 export function deedFor(was: MapData, is: MapData): Change[] {
   const all: Change[] = was.ground === is.ground ? [] : [{ in: 'ground', was: was.ground, is: is.ground }]
@@ -322,6 +382,6 @@ export function readChanges(file: Uint8Array): MapChanges {
   try {
     changes = JSON.parse(new TextDecoder().decode(file)) as MapChanges
   } catch {}
-  if (changes?.form !== 1 || typeof changes.of?.map !== 'string' || !/^[\w .'()&-]{1,80}$/.test(changes.of.map) || !isGroup(changes.lists) || !isGroup(changes.used) || !isGroup(changes.cells) || !Array.isArray(changes.size)) throw new Error('these are no changes of a map')
+  if (changes?.form !== 2 || typeof changes.of?.map !== 'string' || !/^[\w .'()&-]{1,80}$/.test(changes.of.map) || !isGroup(changes.lists) || !isGroup(changes.used) || !isGroup(changes.cells) || !Array.isArray(changes.size)) throw new Error('these are no changes of a map')
   return changes
 }

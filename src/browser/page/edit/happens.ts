@@ -1,6 +1,6 @@
 // The tab 'What happens': on the left what one can put in and all scripts, on the right the one that is chosen, as sentences whose blanks one fills by a click on the map, by a choice or by writing.
 
-import { aboutSentence, BLANKS, blankOf, fill, type Kind, kindOf, type KindOfBlank, say, sayAll, sayBlank, THEN, valueOf, WHEN } from '../../../editor/blanks.ts'
+import { aboutSentence, BLANKS, blankOf, fill, healed, type Kind, kindOf, type KindOfBlank, say, sayAll, sayBlank, THEN, valueOf, WHEN } from '../../../editor/blanks.ts'
 import { freeName, nextArea, nextWayPoint, placeNames, thingNames } from '../../../editor/deeds.ts'
 import { type Change, inOrder } from '../../../editor/doc.ts'
 import type { Blank, Folder, MapData, Point3, Script, Sentence } from '../../../editor/map.ts'
@@ -64,7 +64,8 @@ const STYLE = `
 type Part = 'when' | 'then' | 'otherwise'
 /** Where a sentence stands. `row` is which of several 'or' it belongs to, and 0 for deeds. */
 interface Place { readonly part: Part; readonly row: number; readonly at: number }
-const sentencesAt = (script: Script, { part, row }: Pick<Place, 'part' | 'row'>): readonly Sentence[] => part === 'when' ? script.when[row] ?? [] : script[part]
+/** With all their blanks, also where the map is older than some of them */
+const sentencesAt = (script: Script, { part, row }: Pick<Place, 'part' | 'row'>): readonly Sentence[] => (part === 'when' ? script.when[row] ?? [] : script[part]).map(one => healed(tableOf(part), one))
 const withSentences = (script: Script, { part, row }: Pick<Place, 'part' | 'row'>, all: readonly Sentence[]): Script =>
   part === 'when' ? { ...script, when: all.length > 0 ? script.when.length > row ? script.when.map((old, n) => n === row ? all : old) : [...script.when, all] : script.when.filter((_, n) => n !== row) } : { ...script, [part]: all }
 const tableOf = (part: Part): ReadonlyMap<string, Kind> => part === 'when' ? WHEN : THEN
@@ -242,14 +243,14 @@ class Happens implements Panel {
     const { doc } = this.desk, switched = script.isSubroutine ? 'called' : script.isActive ? 'on' : 'off'
     const level = (name: string, key: 'easy' | 'medium' | 'hard'): HTMLElement => check(name, script[key], is => this.set('For whom it happens', script, { [key]: is }))
     const groups = [...new Set(this.sentencesOf(script).flatMap(one => one.blanks).filter(blank => kindOf(blank) === 'TEAM').map(blank => valueOf(blank) as string))].filter(name => name !== '' && !name.startsWith('<'))
-    const when = script.when.flatMap((all, row) => [...row > 0 ? [make('div', { className: 'or', textContent: 'or' })] : [], ...this.part(script, 'when', row, all)])
+    const when = script.when.flatMap((_, row) => [...row > 0 ? [make('div', { className: 'or', textContent: 'or' })] : [], ...this.part(script, 'when', row)])
     return [
       make('div', { className: 'row' }, press('All of the mission', () => this.show(0))), text(script.name, name => name.trim() !== '' && name.trim() !== script.name && doc.do('Rename', rename(this.map, 'script', script.name, freeName(new Set(namesOf(this.map, 'script')), name.trim()))), { className: 'title', ariaLabel: 'Name' }),
       make('div', { className: 'when' }, choice([['once', 'once'], ['again', 'each time']], script.isOnce ? 'once' : 'again', to => this.set('How often', script, { isOnce: to === 'once' })),
         choice([['on', 'from the beginning'], ['off', 'when switched on'], ['called', 'when called']], switched, to => this.set('From when', script, { isActive: to !== 'off', isSubroutine: to === 'called' })), level('easy', 'easy'), level('medium', 'medium'), level('hard', 'hard')),
       make('h3', { textContent: 'When' }), ...when, ...script.when.length === 0 ? [this.more(script, { part: 'when', row: 0, at: 0 }, 'say when')] : [], ...script.when.length > 0 ? [this.more(script, { part: 'when', row: script.when.length, at: 0 }, 'or when')] : [],
-      make('h3', { textContent: 'Then' }), ...this.part(script, 'then', 0, script.then),
-      ...script.otherwise.length > 0 || this.adding?.part === 'otherwise' ? [make('h3', { textContent: 'And as long as it is not so' }), ...this.part(script, 'otherwise', 0, script.otherwise)] : [make('button', { type: 'button', className: 'more', textContent: '+ what happens as long as it is not so', onclick: () => this.add({ part: 'otherwise', row: 0, at: 0 }) })],
+      make('h3', { textContent: 'Then' }), ...this.part(script, 'then', 0),
+      ...script.otherwise.length > 0 || this.adding?.part === 'otherwise' ? [make('h3', { textContent: 'And as long as it is not so' }), ...this.part(script, 'otherwise', 0)] : [make('button', { type: 'button', className: 'more', textContent: '+ what happens as long as it is not so', onclick: () => this.add({ part: 'otherwise', row: 0, at: 0 }) })],
       ...groups.map(name => groupCard(this.desk, name, this.card, this.turn) ?? make('p', { textContent: `There is no group "${name}".` })),
       make('h3', { textContent: 'For yourself' }), text(script.comment, comment => this.set('A note', script, { comment }), { placeholder: 'A note that nobody else sees' }),
       make('div', { className: 'row' }, press('Copy', () => this.copy(script)), press('Delete', () => doc.do(`Delete ${script.name}`, [{ in: 'scripts', was: script, is: null }]))),
@@ -264,7 +265,8 @@ class Happens implements Panel {
 
   // ---- Sentences
 
-  private part(script: Script, part: Part, row: number, all: readonly Sentence[]): Node[] {
+  private part(script: Script, part: Part, row: number): Node[] {
+    const all = sentencesAt(script, { part, row })
     return [...all.flatMap((sentence, at) => [...at > 0 && part === 'when' ? [make('div', { className: 'or', textContent: 'and' })] : [], this.sentence(script, { part, row, at }, sentence, all)]), this.more(script, { part, row, at: all.length }, part === 'when' ? 'and when' : 'one more sentence')]
   }
   private more(script: Script, place: Place, says: string): HTMLElement {
@@ -303,7 +305,7 @@ class Happens implements Panel {
     const isOpen = isSame(this.open, place), blank = isOpen ? sentence.blanks[this.open!.blank] : undefined
     return make('div', { className: 'sentence' }, ...about ? about.pieces.map(piece => {
       if (typeof piece === 'string') return piece
-      const value = sentence.blanks[piece.blank] ?? blankOf(piece.kind), isPressed = isOpen && this.open!.blank === piece.blank
+      const value = sentence.blanks[piece.blank]!, isPressed = isOpen && this.open!.blank === piece.blank
       return make('button', { type: 'button', className: valueOf(value) === '' ? 'blank open' : 'blank', ariaPressed: String(isPressed), title: BLANKS[piece.kind].title, onclick: () => isPressed ? this.close() : this.turnTo({ ...place, blank: piece.blank }) }, sayBlank(value, this.textOf))
     }) : [`${sentence.name || sentence.number}: nobody knows this sentence`], acts, blank ? this.filling(script, { ...place, blank: this.open!.blank }, sentence, blank) : null)
   }
@@ -346,7 +348,7 @@ class Happens implements Panel {
       const options: Option[] = [
         ...(about.choices ?? []).map(({ value, says }) => ({ value: String(value), says })),
         ...about.named === 'side' ? sideTitles(this.desk).filter(([name]) => name !== '').map(([value, says]) => ({ value, says })) : about.named === 'group' ? groupList(this.desk) : about.named ? namesOf(this.map, about.named).map(value => ({ value, says: value })) : [],
-        ...about.ofGame === 'object' ? this.desk.kinds.map(({ name, title, side }) => ({ value: name, says: title || name, more: title ? `${side} ${name}` : side })) : about.ofGame ? (lists[about.ofGame] ?? []).map(value => ({ value, says: value })) : [],
+        ...about.ofGame === 'object' ? this.desk.kinds.map(({ name, title, side }) => ({ value: name, says: title || name, more: title ? `${side} ${name}` : side })) : about.ofGame ? (lists[about.ofGame] ?? []).map(value => ({ value, says: value })) : kind === 'FACTION_NAME' ? this.desk.sides.map(value => ({ value, says: value })) : [],
       ]
       if (options.length === 0 && !about.named && !about.ofGame) return [text(String(now), put)]
       return [pick(options, String(now), put, about.named !== 'side' && about.named !== 'bridge')]

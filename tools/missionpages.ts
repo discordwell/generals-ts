@@ -190,6 +190,19 @@ try {
   assert.equal(await page.evaluate(() => editor.doc.map.scripts.size), 3, 'what was done to the map of the game is done to it here')
   console.log(`${since()}: opened again from the disk`)
 
+  // Also when he saves the map to his disk, as for another computer, and opens it from there: it is still one of the game's, and only his changes go out.
+  const [onDisk] = await Promise.all([page.waitForEvent('download'), button('Save to disk').click()])
+  await button('Maps').click()
+  await page.locator('.edit .open input[type=file]').setInputFiles({ name: onDisk.suggestedFilename(), mimeType: 'application/zip', buffer: readFileSync(await onDisk.path()) })
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('.edit')?.dataset.state === 'open' && !editor.kept.isOfGame, null, { timeout: 120_000 })
+  await button('Campaign').click()
+  await button('Another campaign').click()
+  await write('By', 'somebody')
+  const asked = performance.now(), [again] = await Promise.all([page.waitForEvent('download'), button('Save as a pack').click()]), files = await unpackFile(new Uint8Array(readFileSync(await again.path())))
+  const ofMap = [...files].filter(([path]) => path.startsWith('maps/'))
+  assert.ok(ofMap.length === 1 && ofMap[0]![0].endsWith('/changes.json'), [...files.keys()].join())
+  console.log(`${since()}: out of a file from his disk too only ${ofMap[0]![1].length} bytes of changes go out, after ${Math.round(performance.now() - asked)} ms`)
+
   // And somebody else plays it
   const packs = join(values.out, 'packs')
   for (const [name, content] of await unpackFile(file)) {

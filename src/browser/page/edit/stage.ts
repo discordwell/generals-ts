@@ -139,7 +139,7 @@ export class Stage {
     const maps = [...new Map(paths.map(path => [toLower(path), path])).values()].filter(path => toLower(path) !== ours).map((path): MapEntry => {
       const data = cache.findMap(toLower(path)), name = path.split('\\').at(-1)!.replace(/\.map$/i, '')
       const title = data?.m_displayName ?? ''
-      return { path, title: title === '' || /^MISSING|\.map$/i.test(title) ? name : title, isOfGame: !toLower(path).startsWith(toLower(cache.getUserMapDir())), players: data?.m_numPlayers ?? 0 }
+      return { path, title: title === '' || /^MISSING|\.map$/i.test(title) ? name : title, isOfGame: !toLower(path).startsWith(toLower(cache.getUserMapDir())), players: data?.m_numPlayers ?? 0, size: data ? [data.m_extent.hi.x - data.m_extent.lo.x, data.m_extent.hi.y - data.m_extent.lo.y] : null }
     })
     const sides = [...new Set(Array.from({ length: G.ThePlayerTemplateStore!.getPlayerTemplateCount() }, (_, n) => G.ThePlayerTemplateStore!.getNthPlayerTemplate(n)!.getSide()).filter(side => side !== ''))]
     const kinds = []

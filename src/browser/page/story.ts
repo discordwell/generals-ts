@@ -56,6 +56,8 @@ export class StorySeat implements Story {
   private key = ''
   private came: Carried = NOTHING
   private ended: { ending: Ending; next: string } | null = null
+  /** The game in which that was is no longer there. */
+  private isBehind = false
   /** The score screen waits for the page. */
   private waiting: (() => void) | null = null
   private wasInMenu = false
@@ -102,6 +104,12 @@ export class StorySeat implements Story {
       this.after()
       this.after = null
     }
+    // A game that runs then is another one: loaded from a file, or once more in a room. Nobody has begun it here.
+    if (!G.TheGameLogic!.isInGame()) this.isBehind = this.ended !== null
+    else if (this.isBehind && !G.TheGameLogic!.isInShellGame()) {
+      this.ended = null
+      this.isBehind = false
+    }
     const { m_playIntro, m_afterIntro } = G.TheWritableGlobalData!, isInMenu = !this.waiting && !m_playIntro && !m_afterIntro && (G.TheShell?.isShellActive() ?? false) && !G.TheGameLogic!.isLoadingMap() && (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame()) && G.TheShell!.getScreenCount() <= 1
     if (isInMenu !== this.wasInMenu) this.tell({ is: 'menu', isIn: isInMenu })
     this.wasInMenu = isInMenu
@@ -144,6 +152,7 @@ export class StorySeat implements Story {
     this.key = key
     this.came = carried
     this.ended = null
+    this.isBehind = false
   }
 
   // ---- With several, in a room (crewseat.ts)
@@ -192,8 +201,8 @@ export class StorySeat implements Story {
   // ---- What the game asks of a story
 
   ends(isWon: boolean): void {
-    // In a room nobody has begun it here: all go by what the room has said.
-    const current = G.TheCrew ? [...this.missions].find(([, mission]) => mission === G.TheCampaignManager!.getCurrentMission())?.[0] ?? '' : this.key
+    // In a room, or out of a saved game, nobody has begun it here: the game's own list says which one it is.
+    const current = [...this.missions].find(([, mission]) => mission === G.TheCampaignManager!.getCurrentMission())?.[0] ?? ''
     if (current !== this.key) this.starts(current, NOTHING)
     if (this.ended || this.key === '') return
     const ending: Ending = !isWon ? 'lost' : this.isFlagSet(EARLY) ? 'early' : 'won', next = whereTo(this.campaign, this.key, ending)

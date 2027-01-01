@@ -1,4 +1,4 @@
-// A campaign of four small missions in a browser without a window, played as somebody does who gets it from a friend: what stands before a mission, won early, lost, what goes along, back to the list, and the end.
+// A campaign of four small missions in a browser without a window, played as somebody does who gets it from a friend: what stands before a mission, won early, lost, what goes along, back to the list, the end, and once more out of a saved game.
 //
 //   node tools/storypages.ts FOLDER [--out .audit/story] [--rust 0] [--generals]
 //   node tools/storypages.ts --make [--out FOLDER]      only makes the pack, with more time in each mission: for two in a room, node tools/crew.ts FOLDER --pack wolves --packs FOLDER/packs
@@ -113,6 +113,7 @@ try {
   await press('Begin')
   await until('the first mission', isPlaying)
   console.log(`${since()}: The Gate`, await mine())
+  await game.ask(() => void Engine.G.TheGameState!.saveGame('gate.sav', 'gate', Engine.SaveFileType.SAVE_FILE_TYPE_NORMAL))
   await shot('gate')
   await goOn('won early')
   await until('what stands before the next one', async () => await title() === 'The Quarry')
@@ -140,6 +141,21 @@ try {
   assert.equal(await game.page.locator('.campaign small').first().textContent(), 'You have come to its end.')
   await shot('end')
   console.log(`${since()}: to its end`)
+
+  // Another day he opens what he has saved in the first mission, and it goes on from there as it did then.
+  await press('Menu of the game')
+  await game.ask(() => {
+    const { AvailableGameInfo, G } = Engine, info = new AvailableGameInfo()
+    info.filename = 'gate.sav'
+    G.TheGameState!.getSaveGameInfoFromFile(G.TheGameState!.getFilePathInSaveDirectory(info.filename), info.saveGameInfo)
+    G.TheShell!.hideShell()
+    G.TheGameState!.loadGame(info)
+  })
+  await until('the saved game', isPlaying)
+  await goOn('won early out of a saved game')
+  await until('what stands before the next one again', async () => await title() === 'The Quarry')
+  await shot('saved')
+  console.log(`${since()}: out of a saved game to The Quarry`)
 } finally {
   await shot('last').catch(() => {})
   await game.close()

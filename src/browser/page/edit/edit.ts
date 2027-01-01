@@ -1,5 +1,6 @@
 // The editor of maps and missions, on the page: what lies around the map. The document is here, with its undo (src/editor/doc.ts), and every deed goes from here to the worker that shows the map (stage.ts), or comes from there when a tool has done it.
 
+import { isMadeOf } from '../../../editor/changes.ts'
 import { COUNTRIES, type CountryName, countryOf, isCountry } from '../../../editor/countries.ts'
 import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
@@ -13,7 +14,7 @@ import { writeZip } from '../../../formats/zip.ts'
 import { unpackFile } from '../../../packs/pack.ts'
 import { saveFile } from '../../desktop-page.ts'
 import type { Link } from '../../link.ts'
-import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
+import { type Answer, type Desk, folderOf, type Origin, type Panel, type PanelKind } from './desk.ts'
 import { CAMPAIGN_TAB, takeCampaign } from './campaign.ts'
 import { newMap } from '../../../editor/newmap.ts'
 import { HAPPENS } from './happens.ts'
@@ -159,7 +160,10 @@ export class Editor implements Desk {
         this.tell({ do: 'shows', shows: this.shows })
         this.take({ is: 'choose' })
         return this.map.focus()
-      case 'failed': return this.say(words.why, true)
+      case 'failed':
+        this.wantsMap?.(null)
+        this.wantsMap = null
+        return this.say(words.why, true)
     }
   }
 
@@ -209,7 +213,7 @@ export class Editor implements Desk {
     const folder = path.slice(0, path.lastIndexOf('/') + 1), name = path.slice(folder.length)
     return take(name.replace(/\.map$/i, ''), map, [...files].flatMap(([other, bytes]) => other !== path && other.startsWith(folder) && !other.slice(folder.length).includes('/') ? [{ name: other.slice(folder.length), bytes }] : []))
   }
-  private wantsMap: ((map: Extract<FromStage, { is: 'map' }>) => void) | null = null
+  private wantsMap: ((map: Extract<FromStage, { is: 'map' }> | null) => void) | null = null
   /** One of the game's own maps by its folder, or null */
   private async mapOfGame(folder: string): Promise<Extract<FromStage, { is: 'map' }> | null> {
     const entry = this.lists.maps.find(({ path, isOfGame }) => isOfGame && path.toLowerCase().endsWith(`\\${folder}\\${folder}.map`.toLowerCase()))
@@ -217,6 +221,16 @@ export class Editor implements Desk {
       this.wantsMap = answer
       this.tell({ do: 'read', path: entry.path })
     }) : null
+  }
+  async originOf(on: OnShelf, map: MapData): Promise<Origin | null> {
+    if (on.isOfGame) return { ...on, isHere: true }
+    const { border, width, height, sizes } = map.ground, [size = { x: width - 2 * border, y: height - 2 * border }] = sizes
+    for (const { path, isOfGame, size: its } of this.lists.maps) {
+      if (!isOfGame || its && (Math.abs(its[0] - size.x * 10) > 10 || Math.abs(its[1] - size.y * 10) > 10)) continue
+      const found = await this.mapOfGame(folderOf(path))
+      if (found && isMadeOf(readMap(found.bytes, [], this.isGenerals), map)) return { ...found, isHere: false }
+    }
+    return null
   }
   async openMap(id: string, tab: PanelKind | null = this.panel?.kind ?? null): Promise<void> {
     const map = (await this.shelf?.all())?.find(one => one.id === id)

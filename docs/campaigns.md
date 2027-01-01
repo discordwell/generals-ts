@@ -9,7 +9,7 @@ Behind `?edit`, [the editor](editor.md), is a tab "Campaign". "Begin a campaign"
 - **Play the campaign** opens it in a page beside the editor, as whoever gets it will see it.
 - **Save as a pack** gives one file. Hand it to a friend: he puts `?pack=mine` behind the address of the page and opens it. [pack-brand.md](pack-brand.md) says how it gets an address of its own. You can open it in the editor again too, also on another computer.
 
-**A map of the game that you have changed** can be a mission. What goes into the file is only what you did: this thing 30 to the east, the ground 6 higher here, that sentence in place of the old one, and what is new. Nothing of the map itself is in it, neither its texts nor its scripts. Whoever plays it has his own copy of the game, and out of that the page makes the map whole again. If his copy is another edition, each piece is looked for in it, and the mission begins only if all are there.
+**A map of the game that you have changed** can be a mission. What goes into the file is only what you did: this thing 30 to the east, the ground 6 higher here, that sentence in place of the old one, and what is new. Nothing of the map itself is in it, neither its texts nor its scripts. That is so too when you have saved such a map to your disk and opened it from there: the editor looks whether it was made out of one of your game's. Whoever plays it has his own copy of the game, and out of that the page makes the map whole again. If his copy is another edition, each piece is looked for in it, and the mission begins only if all are there.
 
 ## The file
 
@@ -51,7 +51,7 @@ missions: {
 - **Who comes along** stands on the next map around the way point `Arrive`, or else where the player is looking at the beginning. If that map has a group of the same name they are in it, so its scripts can speak of them.
 - **Money** that comes along is added to what the next mission gives.
 - Easy, medium and hard are chosen at the beginning, and each script says for which of them it is there.
-- How far somebody has come stays in his browser, and he can play again each mission that he has come to. Saving within a mission works as ever.
+- How far somebody has come stays in his browser, and he can play again each mission that he has come to. Saving within a mission works as ever, and whoever opens such a saved game goes on from there through the campaign.
 - A campaign has 50 missions at most, and a briefing 4,000 letters.
 
 `node tools/pack.ts check FOLDER` says what is wrong in it, by file and line.
@@ -60,6 +60,6 @@ missions: {
 
 - `src/packs/campaign.ts` reads and writes the file, and says where it goes on.
 - `src/browser/page/story.ts`, in the worker of the engine, makes an entry of it in the game's own list of campaigns, so the score, saved games and the way to the next mission are the game's. `Story` in `src/engine/campaignmanager.ts` is all that the engine knows of it. `storypage.ts` is what one sees.
-- `src/editor/campaignwork.ts` makes a pack of what the editor has, and the other way round. `src/editor/changes.ts` says what is different on a map of the game, and makes it whole again. What was there has only a sum in the file, by which it is found, and a test looks for texts of the old map in it.
+- `src/editor/campaignwork.ts` makes a pack of what the editor has, and the other way round. `src/editor/changes.ts` says what is different on a map of the game, and makes it whole again. What was there has only a sum in the file, by which it is found, and of a text that was changed only the new words stand there. A test looks for texts of the old map in it.
 - What comes along is put onto the next map before it is loaded, as things and as sentences of its scripts (`src/editor/carry.ts`). So no rule of either engine knows of campaigns.
 - `node tools/storypages.ts FOLDER` plays one of four small missions in a browser without a window. With `--make` it only makes the pack, and `node tools/crew.ts FOLDER --pack wolves --packs ...` plays it with several pages in a room.

@@ -9,7 +9,8 @@ import type { Played } from '../../../editor/trace.ts'
 export interface Camera { x: number; y: number; angle: number; zoom: number }
 /** A file in the folder of a map beside it, as its own rules and texts */
 export interface Beside { name: string; bytes: Uint8Array }
-export interface MapEntry { path: string; title: string; isOfGame: boolean; players: number }
+/** `size`: how wide and how high what is played on is, in the game's units, or null where the game's list of maps does not say */
+export interface MapEntry { path: string; title: string; isOfGame: boolean; players: number; size: readonly [x: number, y: number] | null }
 /** A thing of the game, for the list from which one takes them. `sort` is one of the original's (EditorSortingNames). */
 /** `room` is how far it reaches around its middle. */
 export interface Kind { name: string; title: string; side: string; sort: string; room: number }
