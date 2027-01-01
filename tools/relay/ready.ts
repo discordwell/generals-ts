@@ -79,6 +79,8 @@ async function take(commit: string): Promise<void> {
 function make(folder: string): void {
   const commit = git(root, 'rev-parse', 'HEAD')
   if (!readFileSync(join(dist, 'index.html'), 'utf8').includes(commit)) throw new Error(`The page in dist is not that of ${commit}`)
+  // A page is built without them too when theirs is not there yet, and only a console says so.
+  for (const program of ['engine', 'threads', 'drawing']) if (!readdirSync(dist).some(name => name.startsWith(`${program}-`) && name.endsWith('.wasm'))) throw new Error(`The page is without ${program}.wasm, of which there was no build`)
   const own = new Map(git(root, 'ls-tree', '-r', '--full-tree', '-z', commit).split('\0').filter(Boolean).map(line => {
     const [, blob, path] = /^\d+ \w+ (\w+)\t(.*)$/.exec(line)!
     return [blob!, path!]

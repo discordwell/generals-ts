@@ -24,6 +24,7 @@ function git(folder: string, ...words: string[]): string {
 const ready = (folder: string, ...words: string[]): { status: number | null; said: string } => run(folder, process.execPath, 'tools/relay/ready.ts', ...words)
 const update = (...words: string[]): string => run(relay, process.execPath, 'tools/relay.ts', 'update', ...words).said
 
+const PROGRAMS = { 'drawing-01234567.wasm': 'd', 'engine-01234567.wasm': 'e', 'threads-01234567.wasm': 't' }
 const SCRIPT = 'let program = 1\n'.repeat(500), MODEL = 'glTF of our own'
 /** One more commit on these branches. */
 function commit(...branches: string[]): string {
@@ -38,7 +39,7 @@ function build(commit: string, script = SCRIPT): void {
   const dist = join(builder, 'dist')
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
-  for (const [name, content] of Object.entries({ 'index.html': `<meta charset="utf-8">${commit}`, 'page-01234567.js': script, 'model-a-01234567.glb': MODEL })) writeFileSync(join(dist, name), content)
+  for (const [name, content] of Object.entries({ 'index.html': `<meta charset="utf-8">${commit}`, 'page-01234567.js': script, 'model-a-01234567.glb': MODEL, ...PROGRAMS })) writeFileSync(join(dist, name), content)
   writeFileSync(join(dist, 'page-01234567.js.br'), brotliCompressSync(script))
   writeFileSync(join(dist, 'page-01234567.js.gz'), '')
 }
@@ -66,13 +67,13 @@ test('a page that was built elsewhere comes whole to the relay, and what the com
   assert.equal(ready(builder, 'wanted').said, `built ${tip}\n`)
   publish('built', tip)
   assert.equal(ready(builder, 'wanted').said, '')
-  assert.deepEqual(onBranch('ls-tree', '--name-only', `page-built:${tip}`), ['files.json', 'index.html', 'page-01234567.js.br'])
+  assert.deepEqual(onBranch('ls-tree', '--name-only', `page-built:${tip}`), ['drawing-01234567.wasm', 'engine-01234567.wasm', 'files.json', 'index.html', 'page-01234567.js.br', 'threads-01234567.wasm'])
 
   git(relay, 'fetch', '--quiet')
   git(relay, 'checkout', '--quiet', tip)
   assert.deepEqual(ready(relay, 'take', tip), { status: 0, said: '' })
   const dist = join(relay, 'dist'), read = (name: string): Buffer => readFileSync(join(dist, name))
-  assert.deepEqual(readdirSync(dist).filter(name => !/\.(br|gz)$/.test(name)).sort(), ['index.html', 'model-a-01234567.glb', 'page-01234567.js'])
+  assert.deepEqual(readdirSync(dist).filter(name => !/\.(br|gz)$/.test(name)).sort(), [...Object.keys(PROGRAMS), 'index.html', 'model-a-01234567.glb', 'page-01234567.js'].sort())
   assert.equal(read('page-01234567.js').toString(), SCRIPT)
   assert.equal(read('model-a-01234567.glb').toString(), MODEL)
   assert.equal(gunzipSync(read('page-01234567.js.gz')).toString(), SCRIPT, 'what costs little is packed here')
@@ -109,6 +110,10 @@ test('a page with a file that is not the one that was built is not taken', () =>
   // Nor is a page of another commit made into one of this.
   build(first)
   assert.match(ready(builder, 'make', 'out').said, /not that of/)
+  // Nor one whose engine was not built yet.
+  build(tip)
+  rmSync(join(builder, 'dist/engine-01234567.wasm'))
+  assert.match(ready(builder, 'make', 'out').said, /without engine\.wasm/)
 })
 
 test('the branch keeps the last two pages of each branch that is followed, in one commit', () => {
