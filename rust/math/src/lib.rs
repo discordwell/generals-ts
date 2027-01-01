@@ -6,6 +6,7 @@
 
 pub mod aabox;
 pub mod basetype;
+pub mod bezier;
 pub mod castres;
 pub mod colmath;
 pub mod crc;

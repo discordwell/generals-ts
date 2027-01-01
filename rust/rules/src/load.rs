@@ -33,6 +33,7 @@ macro_rules! unless {
 /// INI.cpp's theTypeTable: what we keep. All other blocks are gone over, line by line.
 pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
     Some(match token {
+        b"AIData" => unless!(TAiData::parseAiDataDefinition),
         b"Armor" => unless!(ArmorStore::parseArmorDefinition),
         b"CommandButton" => unless!(Overridables::<CommandButton>::nameOf),
         b"DamageFX" => unless!(Overridables::<DamageFX>::nameOf),
@@ -40,7 +41,7 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
         b"GameData" => unless!(Rules::parseGameDataDefinition),
         b"Locomotor" => unless!(LocomotorStore::parseLocomotorTemplateDefinition),
         b"Object" => unless!(Rules::parseObjectDefinition),
-        b"ObjectCreationList" => unless!(Overridables::<ObjectCreationList>::nameOf),
+        b"ObjectCreationList" => unless!(ObjectCreationListStore::parseObjectCreationListDefinition),
         b"ObjectReskin" => unless!(Rules::parseObjectReskinDefinition),
         b"ParticleSystem" => unless!(Overridables::<ParticleSystemTemplate>::nameOf),
         b"Science" => unless!(ScienceStore::friend_parseScienceDefinition),
@@ -96,14 +97,21 @@ impl Rules {
         for name in ["Default\\Upgrade.ini", "Upgrade.ini", "Default\\Crate.ini", "Crate.ini"] {
             rules.loadFile(files, format!("Data\\INI\\{name}").as_bytes(), FILES)?
         }
+        for name in ["Default\\AIData.ini", "AIData.ini"] {
+            rules.loadFile(files, format!("Data\\INI\\{name}").as_bytes(), FILES)?
+        }
         // postProcessLoadAll
         rules.resolveAllNames();
+        ObjectCreationListStore::postProcessLoad(&mut rules);
+        WeaponStore::postProcessLoad(&mut rules);
         rules.isLoaded = true;
         Ok(rules)
     }
     /// The rules of a map on top: until `reset`.
     pub fn loadMap(&mut self, files: &FileSystem, name: &[u8]) -> Result<()> {
-        self.loadFile(files, name, INILoadType::INI_LOAD_CREATE_OVERRIDES)
+        self.loadFile(files, name, INILoadType::INI_LOAD_CREATE_OVERRIDES)?;
+        ObjectCreationListStore::postProcessLoad(self);
+        Ok(())
     }
     /// SubsystemInterfaceList::resetAll: what a map has changed is as the files have it.
     pub fn reset(&mut self) {
@@ -111,6 +119,7 @@ impl Rules {
         self.TheSpecialPowerStore.reset();
         self.TheLocomotorStore.reset();
         self.TheScienceStore.reset();
-        self.resetGlobalData()
+        self.resetGlobalData();
+        self.resetAIData()
     }
 }

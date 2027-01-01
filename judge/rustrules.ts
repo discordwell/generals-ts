@@ -59,7 +59,21 @@ function putAll(before: string): void {
   for (const [key, it] of G.TheArmorStore!.m_armorTemplates) put('ArmorTemplate', before + KEYNAME(key), copy(it))
   for (let it = G.TheUpgradeCenter!.firstUpgradeTemplate(); it; it = it.friend_getNext()) put('UpgradeTemplate', before + it.m_name, copy(it))
   for (const it of G.TheSpecialPowerStore!.m_specialPowerTemplates) put('SpecialPowerTemplate', before + it.m_name, copy(last(it)))
+  for (const [key, it] of G.TheObjectCreationListStore!.m_ocls) put('ObjectCreationList', before + KEYNAME(key), { m_name: KEYNAME(key), m_nuggets: [...it.m_nuggets] })
+  put('TAiData', `${before}all`, aiData())
   put('GlobalData', `${before}all`, { ...copy(G.TheWritableGlobalData!), m_defaultStartingCash: G.TheWritableGlobalData!.m_defaultStartingCash.countMoney() })
+}
+/** The lists of the sides as lists, and of what may not be in them all that is */
+function aiData(): Template {
+  const list = <T extends object>(first: T | null, next: keyof T): T[] => (first ? [first, ...list(first[next] as T | null, next)] : [])
+  const data = G.TheAI!.getAiData()!
+  // Whoever stands first is found first. Each side is there once.
+  const bySide = <T extends { m_side: string }>(all: T[]): T[] => all.sort((a, b) => (a.m_side < b.m_side ? -1 : 1))
+  return {
+    ...data,
+    m_sideInfo: bySide(list(data.m_sideInfo, 'm_next')).map(it => ({ ...it, m_skillSets: [it.m_skillSet1, it.m_skillSet2, it.m_skillSet3, it.m_skillSet4, it.m_skillSet5].map(set => ({ m_skills: set.m_skills.slice(0, set.m_numSkills) })) })),
+    m_sideBuildLists: bySide(list(data.m_sideBuildLists, 'm_next')).map(it => ({ m_side: it.m_side, m_buildList: list(it.m_buildList, 'm_nextBuildList') })),
+  }
 }
 /** Things and the data of their modules, of a map only those that it has changed. */
 function putThings(before: string): void {
@@ -90,7 +104,7 @@ putAll('after all maps ')
 /** Whatever stands under a key in its store and does not know its name */
 const names = new Map<unknown, string>([G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap].flatMap(all => [...(all as Map<NameKeyType, unknown>)].map(([key, it]) => [it, KEYNAME(key)] as const)))
 /** What only one of the two engines has: numbers of its own, and names that this one forgets when it has the picture. */
-const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_selectedPortraitImageName', 'm_buttonImageName'])
+const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_selectedPortraitImageName', 'm_buttonImageName', 'm_templates', 'm_containerTemplate', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_projectileTmpl'])
 
 // ---- what the Rust engine has, as its Debug writes it
 

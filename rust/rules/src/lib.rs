@@ -20,6 +20,7 @@
 //!
 //! What is declared with `fields!` is read by it. A parse function that looks a name up gets `&mut Rules`.
 
+mod aidata;
 mod armor;
 mod armorset;
 pub mod classes;
@@ -29,6 +30,7 @@ mod load;
 mod locomotor;
 mod modules;
 mod names;
+mod objectcreationlist;
 mod productionprerequisite;
 mod science;
 mod specialpower;
@@ -37,6 +39,7 @@ mod thingtemplate;
 mod upgrade;
 mod weapon;
 mod weaponset;
+pub use aidata::*;
 pub use armor::*;
 pub use armorset::*;
 pub use geometry::*;
@@ -45,6 +48,7 @@ pub use load::theTypeTable;
 pub use locomotor::*;
 pub use modules::*;
 pub use names::*;
+pub use objectcreationlist::*;
 pub use productionprerequisite::*;
 pub use science::*;
 pub use specialpower::*;
@@ -84,11 +88,14 @@ pub struct Rules {
     pub TheUpgradeCenter: UpgradeCenter,
     pub TheThingFactory: ThingFactory,
     pub m_nextTemplateID: u16,
+    /// TheAI's
+    pub TheAIData: TAiData,
+    pub m_aiDataOfTheFiles: Option<Box<TAiData>>,
     pub moduleDatas: ModuleDatas,
+    pub TheObjectCreationListStore: ObjectCreationListStore,
     // These have only their names yet.
     pub TheFXListStore: Overridables<FXList>,
     pub TheParticleSystemManager: Overridables<ParticleSystemTemplate>,
-    pub TheObjectCreationListStore: Overridables<ObjectCreationList>,
     pub TheDamageFXStore: Overridables<DamageFX>,
     pub TheCommandButtons: Overridables<CommandButton>,
 }

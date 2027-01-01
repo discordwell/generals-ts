@@ -39,7 +39,6 @@ macro_rules! later {
 later! {
     FXList FXListRef findFXList parseFXList TheFXListStore;
     ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager;
-    ObjectCreationList ObjectCreationListRef findObjectCreationList parseObjectCreationList TheObjectCreationListStore;
     DamageFX DamageFXRef findDamageFX parseDamageFX TheDamageFXStore;
     CommandButton CommandButtonRef findCommandButton parseCommandButton TheCommandButtons;
 }

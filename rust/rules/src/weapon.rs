@@ -116,6 +116,9 @@ fields! {
         m_projectileTmpl: ThingTemplateRef;
         m_fireOCLNames: [AsciiString; LEVEL_COUNT], "FireOCL": parseAllVetLevelsAsciiString, "VeterancyFireOCL": parsePerVetLevelAsciiString;
         m_projectileDetonationOCLNames: [AsciiString; LEVEL_COUNT], "ProjectileDetonationOCL": parseAllVetLevelsAsciiString, "VeterancyProjectileDetonationOCL": parsePerVetLevelAsciiString;
+        /// What these names stand for, as above
+        m_fireOCLs: [ObjectCreationListRef; LEVEL_COUNT];
+        m_projectileDetonationOCLs: [ObjectCreationListRef; LEVEL_COUNT];
         m_projectileExhausts: [ParticleSystemTemplateRef; LEVEL_COUNT], "ProjectileExhaust": parseAllVetLevelsPSys, "VeterancyProjectileExhaust": parsePerVetLevelPSys;
         m_fireFXs: [FXListRef; LEVEL_COUNT], "FireFX": parseAllVetLevelsFXList, "VeterancyFireFX": parsePerVetLevelFXList;
         m_projectileDetonateFXs: [FXListRef; LEVEL_COUNT], "ProjectileDetonationFX": parseAllVetLevelsFXList, "VeterancyProjectileDetonationFX": parsePerVetLevelFXList;
@@ -260,10 +263,15 @@ impl Rules {
 impl WeaponStore {
     /// When all files are read.
     pub fn postProcessLoad(rules: &mut Rules) {
-        let all: Vec<_> = rules.TheWeaponStore.iter().map(|(at, weapon)| (at, weapon.m_projectileName.clone())).collect();
-        for (at, name) in all {
+        let all: Vec<_> = rules.TheWeaponStore.iter().map(|(at, _)| at).collect();
+        for at in all {
+            let weapon = &rules.TheWeaponStore[at];
+            let (name, fire, burst) = (weapon.m_projectileName.clone(), weapon.m_fireOCLNames.clone(), weapon.m_projectileDetonationOCLNames.clone());
             let projectile = if name.is_empty() { Ref::NONE } else { rules.TheThingFactory.find(rules.TheNameKeyGenerator.nameToKey(&name)) };
-            rules.TheWeaponStore[at].m_projectileTmpl = projectile
+            let mut lists = |names: [AsciiString; LEVEL_COUNT]| names.map(|name| if name.is_empty() { Ref::NONE } else { rules.findObjectCreationList(&name) });
+            let (fire, burst) = (lists(fire), lists(burst));
+            let weapon = &mut rules.TheWeaponStore[at];
+            (weapon.m_projectileTmpl, weapon.m_fireOCLs, weapon.m_projectileDetonationOCLs) = (projectile, fire, burst)
         }
     }
     /// A second block of the same name counts for nothing. The original forgets to put the override of a map into its list, so a map that changes a weapon changes nothing but the m_extraBonus that both share.

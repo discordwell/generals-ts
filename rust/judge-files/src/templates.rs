@@ -27,7 +27,7 @@ pub fn rules(files: &FileSystem) {
     }
     show(&rules, "after all maps ");
 
-    let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData };
+    let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData TAiData GenericObjectCreationNugget };
     for (class, tokens) in tables {
         tokens.iter().for_each(|(token, field, parse)| println!("table\t{class}\t{token} {field} {}", parse.split_whitespace().collect::<String>()));
     }
@@ -92,6 +92,10 @@ fn line(rules: &Rules, kind: &str, name: &str, it: &(impl Debug + ?Sized)) {
 /// The last override of each template, by its name, with `before` in front of that.
 fn show(rules: &Rules, before: &str) {
     line(rules, "GlobalData", &format!("{before}all"), &rules.TheGlobalData);
+    let mut ai = rules.TheAIData.clone();
+    ai.m_sideInfo.sort_by(|a, b| a.m_side.cmp(&b.m_side));
+    ai.m_sideBuildLists.sort_by(|a, b| a.m_side.cmp(&b.m_side));
+    line(rules, "TAiData", &format!("{before}all"), &ai);
     let names = &rules.TheNameKeyGenerator;
     let keys = (1..).map(NameKeyType).take_while(|&key| !names.keyToName(key).is_empty());
     for key in keys {
@@ -112,6 +116,10 @@ fn show(rules: &Rules, before: &str) {
         let power = rules.TheSpecialPowerStore.find(key);
         if power.is_some() {
             line(rules, "SpecialPowerTemplate", &name, rules.specialPower(power));
+        }
+        let ocl = rules.TheObjectCreationListStore.find(key);
+        if ocl.is_some() {
+            line(rules, "ObjectCreationList", &name, &rules.TheObjectCreationListStore[ocl]);
         }
         if armor.is_some() {
             line(rules, "ArmorTemplate", &name, &rules.TheArmorStore[armor]);
