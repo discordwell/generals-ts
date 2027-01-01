@@ -271,11 +271,20 @@ pub struct XferJudge {
     /// Leaves out what no rule asks, as judge/rustturns.ts does.
     pub leavesOut: bool,
     isWaitingForPath: bool,
+    isEmptyHouse: bool,
 }
 impl XferJudge {
     pub const BASIS: u32 = 2166136261;
     pub fn new(detail: bool) -> Self {
-        XferJudge { sum: Self::BASIS, detail: detail.then(String::new), place: ("", ""), pieces: 0, leavesOut: false, isWaitingForPath: false }
+        XferJudge {
+            sum: Self::BASIS,
+            detail: detail.then(String::new),
+            place: ("", ""),
+            pieces: 0,
+            leavesOut: false,
+            isWaitingForPath: false,
+            isEmptyHouse: false,
+        }
     }
 }
 impl XferJudge {
@@ -284,6 +293,12 @@ impl XferJudge {
         match self.place {
             ("StealthUpdate", "m_pulsePhase") | ("PhysicsBehavior", "m_velMag") | ("AIInternalMoveToState", "m_blockedRepathTimestamp") => true,
             ("GarrisonPointData", "lastEffectFrame") => true,
+            // An empty house may have noted its team or not: when a recording begins each does, since the player at the screen changes.
+            ("GarrisonContain", "m_originalTeam") => self.isEmptyHouse,
+            ("OpenContain", "m_containList") => {
+                self.isEmptyHouse = data == [0; 4];
+                false
+            }
             ("AIInternalMoveToState", "m_pathGoalPosition" | "m_pathTimestamp") => self.isWaitingForPath,
             ("AIInternalMoveToState", "m_waitingForPath") => {
                 self.isWaitingForPath = data != [0];

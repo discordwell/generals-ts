@@ -38,7 +38,7 @@ use ContainModuleInterface as Contain;
 
 pub const MAX_GARRISON_POINTS: usize = GarrisonContain_MAX_GARRISON_POINTS as usize;
 pub const MAX_GARRISON_POINT_CONDITIONS: usize = 3;
-const HUGE_FRAME_IN_FUTURE: u32 = 0x00ff_ffff;
+const HUGE_FRAME_IN_FUTURE: i32 = LOGICFRAMES_PER_SECOND * 1000;
 
 fields! {
     #[derive(Clone)]
@@ -201,7 +201,7 @@ impl GarrisonContain {
                 // remove from container
                 Contain::removeFromContain(w, this.up(), contained, false);
                 // set the safe occlusion frame to way way way in the future so we never see it during death
-                w[contained].m_safeOcclusionFrame = w.getFrame() + HUGE_FRAME_IN_FUTURE
+                w[contained].m_safeOcclusionFrame = w.getFrame() + frames(w, HUGE_FRAME_IN_FUTURE)
             }
         }
         Self::matchObjectsToGarrisonPoints(w, this);

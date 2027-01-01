@@ -653,7 +653,9 @@ impl AIUpdateInterface {
             // for now, airborne objects don't pathfind: build a trivial one-node path containing destination
             let (mut to, isInRange) = Weapon::computeApproachTarget(w, weapon, source, target, 0.0);
             if isInRange && Self::isAircraftThatAdjustsDestination(w, this) {
-                Pathfinder_adjustTargetDestination(w, victim, &localVictimPos, weapon, &mut to);
+                // A fault of the original: who attacks a place on the ground takes the first free one near `to`, whether he reaches his goal from there or not.
+                let goal = if w.isOptimized() { localVictimPos } else { to };
+                Pathfinder_adjustTargetDestination(w, victim, &goal, weapon, &mut to);
             }
             // First, see if our path already goes to the destination.
             if let Some(path) = Self::getPath(w, this)
@@ -1245,6 +1247,11 @@ impl AIUpdateInterface {
                 Pathfinder_queueForPath(w)
             }
         }
+        // clearGuardRetaliate: who strikes back forgets what he guards when he ends that, so he ends it before he is told what to guard. Else he walks to the corner of the map.
+        let isToGuard = matches!(parms.m_cmd, C::AICMD_GUARD_POSITION | C::AICMD_GUARD_OBJECT | C::AICMD_GUARD_AREA | C::AICMD_GUARD_TUNNEL_NETWORK);
+        if isToGuard && w[this].isInState(AIStateType::AI_GUARD_RETALIATE) {
+            AIStateMachine::clear(w, this)
+        }
         match parms.m_cmd {
             C::AICMD_MOVE_TO_POSITION | C::AICMD_MOVE_TO_POSITION_EVEN_IF_SLEEPING => Self::privateMoveToPosition(w, this, pos, source),
             C::AICMD_MOVE_TO_OBJECT => Self::privateMoveToObject(w, this, obj, source),
@@ -1344,7 +1351,14 @@ impl AIUpdateInterface {
                 w.then(rank::ORDER, me, move |w| ProneUpdate_goProne(w, me, &info))
             }
             // There is no "default" way for generic objects to do these, and nobody gives any other.
-            C::AICMD_REPAIR | C::AICMD_RESUME_CONSTRUCTION | C::AICMD_EXECUTE_RAILED_TRANSPORT | C::AICMD_DEPLOY_ASSAULT_RETURN | C::AICMD_HACK_INTERNET => {}
+            C::AICMD_REPAIR | C::AICMD_RESUME_CONSTRUCTION | C::AICMD_EXECUTE_RAILED_TRANSPORT | C::AICMD_DEPLOY_ASSAULT_RETURN => {}
+            // Whoever is selected together with hackers and is none stops.
+            C::AICMD_HACK_INTERNET => {
+                if !RTS::GENERALS() || Object::isMobile(w, w.me().idx()) {
+                    AIStateMachine::clear(w, this);
+                    w[this].m_lastCommandSource = source
+                }
+            }
             _ => notYet("this order to an AI"),
         }
     }
@@ -1485,7 +1499,9 @@ impl AIUpdateInterface {
         }
         AIStateMachine::clear(w, this);
         Self::setGoalPositionClipped(w, this, pos, cmdSource);
-        Self::setNotBlocked(w, this);
+        if state != AIStateType::AI_MOVE_AND_TIGHTEN {
+            Self::setNotBlocked(w, this)
+        }
         w[this].m_lastCommandSource = cmdSource;
         AIStateMachine::setState(w, this, state);
     }
@@ -1504,7 +1520,10 @@ impl AIUpdateInterface {
         }
         AIStateMachine::clear(w, this);
         AIStateMachine::setGoalObject(w, this, obj);
-        Self::setNotBlocked(w, this);
+        // Whoever is sent into something stays blocked by who stands before him.
+        if state != AIStateType::AI_DOCK && state != AIStateType::AI_ENTER {
+            Self::setNotBlocked(w, this)
+        }
         w[this].m_lastCommandSource = cmdSource;
         AIStateMachine::setState(w, this, state);
     }

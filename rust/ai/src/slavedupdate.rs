@@ -24,6 +24,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::{Coord3D, PI, REAL_TO_INT, sqr};
 use math::trig::{Cos, Sin};
+use moving::PathMembers;
 use object::*;
 use world::{Idx, Mine, Now, W};
 
@@ -136,8 +137,10 @@ impl SlavedUpdate {
             return Self::goTowards(w, this, ai, master, &goal, data.m_attackRange, data.m_attackWanderRange);
         }
         // 3RD PRIORITY: Hover above master's current move destination (as close as wander distance allows).
-        // Where his way leads is known to nobody but him: what he has asked for is the same.
-        if let Some(masterDest) = masterAI.filter(|ai| data.m_scoutRange != 0 && w[*ai].m_hasPath).map(|ai| w[ai].m_requestedDestination) {
+        // Where his way leads. In the fast order that is known to nobody but him, and what he has asked for stands in for it: it may be newer than the way.
+        let scouted = masterAI.filter(|ai| data.m_scoutRange != 0 && w[*ai].m_hasPath);
+        let endOfWay = w.asDeed().and_then(|w| w[w[scouted?].m_path?].getLastNode().map(|last| last.m_pos));
+        if let Some(masterDest) = endOfWay.or(scouted.map(|ai| w[ai].m_requestedDestination)) {
             // If the master's distance to destination is more than half of the guarding range of the slave, then order the slave to scout it.
             let half = data.m_guardMaxRange as Real * 0.5;
             if getDistanceSquaredToPos(w, master, &masterDest, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D) > half * half {

@@ -124,6 +124,20 @@ fn a_number_key_selects_its_squad() {
     assert_eq!(selected(&w), [one])
 }
 
+/// The button of hackers reaches all who are selected with them, and whoever is none stops.
+#[test]
+fn who_is_no_hacker_stops_at_the_button_of_hackers() {
+    let (mut w, tanks) = scene(1, None);
+    select(&mut w, 0, &tanks[..1]);
+    order(&mut w, 0, GameMessage_Type::MSG_DO_MOVETO, &[location(100.0, 0.0)]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    order(&mut w, 0, GameMessage_Type::MSG_INTERNET_HACK, &[]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    let there = x(&w, tanks[0]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    assert!(there > 1.0 && there < 99.0 && x(&w, tanks[0]) == there, "{there}, {}", x(&w, tanks[0]))
+}
+
 /// Civilians and the animals of a map have no KINDOF_SELECTABLE. The first of a selection is taken without being asked, but no order reaches it.
 #[test]
 fn who_cannot_be_chosen_obeys_nobody() {

@@ -9,7 +9,8 @@
 //!                                         nothing but a line for each step: x FRAME DRAWS SEED, a sum of where all stand and how they are, one of who sleeps until when, and one of that in the order of the heap
 //!     line turns GAME far=OUT [last=9000] the same as judge/rustturns.ts --brief has it, for judge/rustjudge.ts --far
 //!         upgrades=FILE                   of a recording: the numbers by which its orders call upgrades, those of their names in the engine that has made it: judge/rustturns.ts --upgrades
-//!     line look GAME object=ID [from=0]   where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
+//!     line look GAME object=ID [from=0] [every=30]
+//!                                         where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
 //!     line time GAME [from=0]             how long the frames of each second take, from this step on, and of the worst second and the slowest frame what for
 //!     line trucks GAME [every=600] [player=N]
 //!                                         every so many steps what this player has earned (without a number the first person), and where each of those is who bring his supplies
@@ -276,7 +277,7 @@ fn turns(history: &History, words: &Words) -> std::io::Result<()> {
 }
 
 fn look(history: &History, words: &Words) -> bool {
-    let (object, from) = (words.number("object", 1), words.number("from", 0));
+    let (object, from, every) = (words.number("object", 1), words.number("from", 0), words.number("every", 30));
     let mut game = begin(history, words);
     let mut last = None;
     for (step, orders) in orders(history) {
@@ -285,7 +286,7 @@ fn look(history: &History, words: &Words) -> bool {
         let health = game.world.ask(|w| Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth));
         let w = &game.world;
         let at = w[it].getPosition();
-        let mut line = format!("frame {}: {:.1}, {:.1}, {:.1}, health {health}", w.frame, at.x, at.y, at.z);
+        let mut line = format!("frame {}: {:.1}, {:.1}, {:.1}, health {health}, angle {:?}", w.frame, at.x, at.y, at.z, w[it].getOrientation());
         let ai = w[it].m_ai.map(|ai| &w[ai]);
         let state = ai.map(|ai| (ai.m_stateMachine.m_currentState, ai.m_hasPath, ai.m_waitingForPath, ai.m_isBlocked, ai.m_isBlockedAndStuck));
         if let Some(ai) = ai {
@@ -306,7 +307,7 @@ fn look(history: &History, words: &Words) -> bool {
                 ai.m_currentVictimID
             )
         }
-        if step % 30 == 0 || state != last {
+        if step % every == 0 || state != last {
             println!("{line}")
         }
         last = state

@@ -423,7 +423,7 @@ fn stealthSound(w: &mut W, which: ThingTemplateAudioType) {
 /// AIUpdateInterface::isAttacking: a state that it is in, or an attack inside of it
 fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
     w[ai].getCurrentStateID() == object::INVALID_STATE_ID
-        || w.owner::<_, Object>(ai).is_some_and(|it| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING))
+        || !w[ai].hidesItsAttack() && w.owner::<_, Object>(ai).is_some_and(|it| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING))
 }
 /// AIUpdateInterface::wakeUpAndAttemptToTarget
 fn wakeUpAndAttemptToTarget(w: &mut W, ai: Mine<AIUpdateInterface>) {

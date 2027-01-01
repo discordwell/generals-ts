@@ -187,8 +187,8 @@ fn isObjectShroudedForAction(w: &W, obj: Obj, target: Obj, commandSource: Comman
 
 /// Of AIExitState::update what comes behind the question whether his carrier lets him, and of AIExitInstantlyState::onEnter.
 fn exitViaDoor(w: &mut Now, goal: Obj, obj: Obj, isInstant: bool) -> ExitResult {
-    // Somebody else has let him out already.
-    if w[obj].m_containedBy.is_none() {
+    // Somebody else has let him out already. A fault of the original: he is put to the door once more.
+    if w.isOptimized() && w[obj].m_containedBy.is_none() {
         return ExitResult::NoDoor;
     }
     let hasDoor = |it: &Idx<OpenContain>| moduleClass(w, it.up()).exit.is_some();

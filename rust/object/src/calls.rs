@@ -318,8 +318,8 @@ calls! {
     fn Pathfinder_findGroundPath(w: &W, from: &Coord3D, to: &Coord3D, pathDiameter: i32, crusher: bool) -> Option<Path> = None;
     /// What of the map can be walked on is asked anew: water has risen or fallen.
     fn Pathfinder_forceMapRecalculation(w: &mut Now);
-    /// What one can see of whether a way leads there: buildings do not count.
-    fn Pathfinder_clientSafeQuickDoesPathExistForUI(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> bool = true;
+    /// What one can see of whether a way leads there: buildings do not count. Of AIUpdateInterface, for whoever wants to build there
+    fn Pathfinder_isQuickPathAvailable(w: &W, who: Obj, to: &Coord3D) -> bool = true;
     /// Whether somebody goes there, or stands there and does not move: of PathfindCell::getFlags
     fn Pathfinder_getCellFlags(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> PathfindCell_CellFlags = PathfindCell_CellFlags::NO_UNITS;
     /// The bridge that has to be repaired so that a way leads there
@@ -612,7 +612,7 @@ calls! {
     /// The nearest waypoint of a path with this label
     fn TerrainLogic_getClosestWaypointOnPath(w: &W, pos: &Coord3D, label: &[u8]) -> Option<Coord3D> = None;
     fn PartitionManager_findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOptions) -> Option<Coord3D> = None;
-    /// clientSafeQuickDoesPathExist, or isQuickPathAvailable, for anybody: whether he could get from here to there at all
+    /// clientSafeQuickDoesPathExist, or isPathAvailable, for anybody: whether he could get from here to there at all
     fn Pathfinder_canReach(w: &W, who: Obj, from: &Coord3D, to: &Coord3D) -> bool = true;
     /// Ours: where a building was begun, or has gone, nobody knows for ten seconds what can be reached from there. This is his own place when it is known, and otherwise the first known ground that he comes to, or none when he is shut in.
     fn Pathfinder_knownGround(w: &W, who: Obj) -> Option<Coord3D> = Some(*w[who].getPosition());

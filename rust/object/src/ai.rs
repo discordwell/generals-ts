@@ -58,7 +58,8 @@ impl AICommandParmsStorage {
             m_coords: parms.m_coords.clone(),
             m_waypoint: parms.m_waypoint,
             m_polygon: parms.m_polygon,
-            m_intValue: parms.m_intValue,
+            // How many have asked each other to make way is no part of the order: whoever carries it out later is the first again.
+            m_intValue: if parms.m_cmd == AICommandType::AICMD_MOVE_AWAY_FROM_UNIT { 0 } else { parms.m_intValue },
             m_damage: parms.m_damage,
             m_commandButton: parms.m_commandButton,
             m_path: None,

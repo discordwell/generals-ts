@@ -128,7 +128,7 @@ impl HackInternetAIUpdate {
             w[this].m_pendingCommand = AICommandParmsStorage::store(w, parms);
             w[this].m_hasPendingCommand = true;
             if state == HACKS {
-                MACHINE.clear(w, ai);
+                AIStateMachine::clear(w, ai);
                 w[ai].m_lastCommandSource = CommandSourceType::CMD_FROM_AI;
                 MACHINE.setState(w, ai, PACKS);
             }
@@ -137,7 +137,7 @@ impl HackInternetAIUpdate {
         w[this].m_hasPendingCommand = false;
         if parms.m_cmd == AICommandType::AICMD_HACK_INTERNET {
             // privateHackInternet. We need to be able to hack in containers, so nobody asks isMobile() here.
-            MACHINE.clear(w, ai);
+            AIStateMachine::clear(w, ai);
             w[ai].m_lastCommandSource = parms.m_cmdSource;
             MACHINE.setState(w, ai, UNPACKS);
             return;

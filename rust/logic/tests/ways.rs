@@ -4,8 +4,9 @@ use ai::AIUpdateInterfaceMembers;
 use bitflags::KindOfMaskType;
 use economy::QueueProductionExitUpdate;
 use enums::*;
-use math::basetype::{Coord3D, Region3D};
+use math::basetype::{Coord3D, PI, Region3D};
 use object::*;
+use powers::{SpecialAbility, SpecialAbilityUpdate};
 use std::sync::Arc;
 use threads::Threads;
 use world::{Class, Order, World};
@@ -47,6 +48,30 @@ fn field(order: Order, threads: usize) -> Field {
         let body = ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() };
         let physics = PhysicsBehaviorModuleData { m_mass: 5.0, ..Default::default() };
         let mut m_behaviorModuleInfo = vec![ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body), ..Default::default() }];
+        if kind == KindOfType::KINDOF_INFANTRY {
+            // Something that he does to others from afar
+            let power = SpecialPowerTemplate {
+                m_name: "aims".into(),
+                m_id: 1,
+                m_type: SpecialPowerType::SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES,
+                ..Default::default()
+            };
+            let m_specialPowerTemplate = rules.TheSpecialPowerStore.put(rules.TheNameKeyGenerator.nameToKey(b"aims"), power, false);
+            let base = SpecialPowerModuleData { m_specialPowerTemplate, m_updateModuleStartsAttack: true, ..Default::default() };
+            let aims = SpecialAbilityUpdateModuleData {
+                m_specialPowerTemplate,
+                m_startAbilityRange: 400.0,
+                m_abilityAbortRange: 500.0,
+                m_preparationFrames: 60,
+                ..Default::default()
+            };
+            m_behaviorModuleInfo.push(ModuleInfo {
+                class: SpecialAbility::NUMBER,
+                data: datas.add(SpecialAbilityModuleData { base, ..Default::default() }),
+                ..Default::default()
+            });
+            m_behaviorModuleInfo.push(ModuleInfo { class: SpecialAbilityUpdate::NUMBER, data: datas.add(aims), ..Default::default() })
+        }
         if speed > 0.0 {
             m_behaviorModuleInfo.push(ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics), ..Default::default() });
             m_behaviorModuleInfo.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(ai), ..Default::default() });
@@ -308,5 +333,68 @@ fn who_belongs_to_a_house_sees_past_it() {
             w[slaved].m_slaver = w.getID(house)
         });
         assert!(!isBlocked(&mut f), "{order:?}: his own house is in his way")
+    }
+}
+
+/// Who aims at somebody from afar, as a soldier with a laser does, goes around the house between them first.
+#[test]
+fn nobody_aims_through_a_house() {
+    for order in [Order::Exact, FAST] {
+        for hasHouse in [false, true] {
+            let mut f = field(order, 1);
+            let (man, tank) = (f.put(f.man, 0, 500.0, 400.0), f.put(f.tank, 1, 500.0, 600.0));
+            f.w.the_mut::<PlayerList>().setPlayerRelationship(0, 1, Relationship::ENEMIES);
+            // A person aims at nobody whom he does not see, and here nobody sees anything.
+            let player = f.w.the::<PlayerList>().getNthPlayer(0);
+            f.w[player].m_playerType = PlayerType::PLAYER_COMPUTER;
+            if hasHouse {
+                f.put(f.house, 0, 500.0, 500.0);
+            }
+            f.w.now(man, |w| AIGroup_groupDoSpecialPowerAtObject(w, &[man], 1, tank, 0));
+            (0..30).for_each(|_| logic::update(&mut f.w));
+            let gone = f.away(man, 500.0, 400.0);
+            assert_eq!(gone > 20.0, hasHouse, "{order:?}: he has gone {gone}")
+        }
+    }
+}
+
+/// In the order of the original a thing keeps its height above the ground until it moves, also when the ground below it goes.
+#[test]
+fn who_stands_keeps_his_height_when_the_ground_goes() {
+    thread_local!(static GROUND: std::cell::Cell<Real> = const { std::cell::Cell::new(0.0) });
+    slots::TerrainLogic_getLayerHeight.fill(|_, _, _, _| GROUND.get());
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let man = f.put(f.man, 0, 500.0, 500.0);
+        (0..3).for_each(|_| logic::update(&mut f.w));
+        let isAbove = |f: &mut Field| f.w.now(man, |w| Object::isAboveTerrain(w, man));
+        assert!(!isAbove(&mut f), "{order:?}");
+        GROUND.set(-5.0);
+        assert_eq!(isAbove(&mut f), order != Order::Exact, "{order:?}: while he stands");
+        f.w.now(man, |w| setPosition(&mut w.be(man), &at(501.0, 500.0)));
+        assert!(isAbove(&mut f), "{order:?}: when he has moved");
+        GROUND.set(0.0)
+    }
+}
+
+/// A worker between houses cannot get out, and all the same he may begin a building outside: only the ground counts for that.
+#[test]
+fn who_is_shut_in_can_build_outside() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let man = f.put(f.man, 0, 500.0, 500.0);
+        for (x, y, angle) in [(500.0, 400.0, 0.0), (500.0, 600.0, 0.0), (400.0, 500.0, PI / 2.0), (600.0, 500.0, PI / 2.0)] {
+            let house = f.put(f.house, 0, 100.0, 100.0);
+            f.w.now(house, |w| {
+                Pathfinder_removeObjectFromPathfindMap(w, house);
+                setOrientation(w, angle);
+                setPosition(w, &at(x, y));
+                Pathfinder_addObjectToPathfindMap(w, house)
+            })
+        }
+        (0..3).for_each(|_| logic::update(&mut f.w));
+        let (goes, sees) =
+            f.w.now(man, |w| (Pathfinder_canReach(w, man, &at(500.0, 500.0), &at(500.0, 800.0)), Pathfinder_isQuickPathAvailable(w, man, &at(500.0, 800.0))));
+        assert_eq!((goes, sees), (false, true), "{order:?}")
     }
 }

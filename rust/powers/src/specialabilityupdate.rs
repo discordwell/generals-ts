@@ -464,7 +464,9 @@ impl SpecialAbilityUpdate {
         // Make sure we can see the target!
         // The original looks 2.5 less far than he has come near, so whoever ends just there stands beside an oil derrick for ever and never captures it. In a large battle he begins.
         let range = if w.isOptimized() { limit } else { range };
-        !requiresLOS || target.is_some_and(|target| getDistanceSquared(w, me, target, sphere) <= range * range && isClearLineOfSightTerrain(w, me, target))
+        // PartitionFilterLineOfSight: neither a hill nor a house between them
+        let sees = |it: Obj| isClearLineOfSightTerrain(w, me, it) && !Pathfinder_isViewBlockedByObstacle(w, me, it);
+        !requiresLOS || target.is_some_and(|target| getDistanceSquared(w, me, target, sphere) <= range * range && sees(target))
     }
 
     fn approachTarget(w: &mut W, this: This) {

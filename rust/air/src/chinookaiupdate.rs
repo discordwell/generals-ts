@@ -103,7 +103,9 @@ fn isWaitedFor(w: &W, helicopter: Obj) -> bool {
 }
 /// A chinook given transport duty loses his supplies.
 fn loseSupplies(w: &mut W, ai: Ai) {
-    w[ai.cast::<SupplyTruckAIUpdate>()].m_numberBoxes = 0
+    let me = w.me();
+    w[ai.cast::<SupplyTruckAIUpdate>()].m_numberBoxes = 0;
+    w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_CARRYING, false)
 }
 fn setPrecise(w: &mut W, ai: Ai, isPrecise: bool) {
     AIUpdateInterface::withCurLocomotor(w, ai, |loco, _| {

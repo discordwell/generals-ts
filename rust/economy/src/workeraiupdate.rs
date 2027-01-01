@@ -211,7 +211,9 @@ impl WorkerAIUpdate {
         dozerDoCommand(w, this, parms);
         // if clearing mines, we drop any boxes we were carrying
         if w[this].m_numberBoxes > 0 && Object::isClearingMines(w, w.me().idx()) {
-            w[this].m_numberBoxes = 0
+            let me = w.me();
+            w[this].m_numberBoxes = 0;
+            w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_CARRYING, false)
         }
     }
     /// The original finds the upgrade by its name, the shoes of a worker.

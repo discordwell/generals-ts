@@ -49,7 +49,7 @@ pub use zones::*;
 use ai::AIUpdateInterfaceMembers;
 use enums::*;
 use ground::{Bridge, TerrainLogic};
-use math::basetype::{Coord2D, Coord3D, REAL_TO_INT_FLOOR, Region2D};
+use math::basetype::{Coord2D, Coord3D, REAL_TO_INT_FLOOR, RTS, Region2D};
 use math::trig::{Cos, Sin};
 use object::*;
 use weapons::WeaponMembers;
@@ -200,8 +200,11 @@ pub fn fill() {
         let Some(from) = knownGround(w, who) else { return true };
         from != *w[who].getPosition() && !w.the::<Pathfinder>().quickDoesPathExistForUI(w, surfacesOf(w, who), &from, place)
     });
-    Pathfinder_clientSafeQuickDoesPathExistForUI
-        .fill(|w, surfaces, from, to| !isReady(w) || w.the::<Pathfinder>().quickDoesPathExistForUI(w, surfaces, from, to));
+    Pathfinder_isQuickPathAvailable.fill(|w, who, to| {
+        let (from, surfaces, pf) = (w[who].getPosition(), surfacesOf(w, who), w.the::<Pathfinder>());
+        let isThere = || if RTS::GENERALS() { pf.quickDoesPathExist(w, surfaces, from, to, ignored(w)) } else { pf.quickDoesPathExistForUI(w, surfaces, from, to) };
+        w[who].m_ai.is_some() && (!isReady(w) || isThere())
+    });
     Pathfinder_findBrokenBridge.fill(|w, surfaces, from, to| w.the::<Pathfinder>().findBrokenBridge(w, surfaces, from, to));
     Pathfinder_isAttackViewBlockedByObstacle.fill(isAttackViewBlockedByObstacle);
     Pathfinder_isViewBlockedByObstacle.fill(|w, obj, other| {

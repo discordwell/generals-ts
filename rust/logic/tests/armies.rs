@@ -170,6 +170,24 @@ fn a_guard_stays_at_his_place() {
     }
 }
 
+/// Who strikes back at somebody and is told to guard a place goes to that place, and not to the corner of the map.
+#[test]
+fn who_strikes_back_can_be_told_to_guard() {
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
+        let guard = f.put(f.tank, 1, 0.0, 0.0);
+        let enemy = f.put(f.truck, 2, 400.0, 400.0);
+        f.steps(5);
+        let back = AICommandType::AICMD_GUARD_RETALIATE;
+        f.order(&[guard], AICommandParms { m_obj: Some(enemy), m_pos: at(0.0, 0.0), m_intValue: NO_MAX_SHOTS_LIMIT, ..says(back) });
+        f.steps(5);
+        assert!(f.state(guard) == AIStateType::AI_GUARD_RETALIATE, "{order:?}");
+        f.order(&[guard], AICommandParms { m_pos: at(200.0, 0.0), m_intValue: 0, ..says(AICommandType::AICMD_GUARD_POSITION) });
+        f.until(20 * second, |f| f.away(guard, 200.0, 0.0) < 15.0);
+        assert!(f.state(guard) == AIStateType::AI_GUARD, "{order:?}")
+    }
+}
+
 /// Who attacks on his way stops for whoever he sees and then goes on to where he was sent.
 #[test]
 fn an_attack_move_arrives() {

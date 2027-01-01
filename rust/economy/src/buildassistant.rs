@@ -21,7 +21,6 @@
 //! Open: tiles that forbid to build, trees and bibs, which are the picture's, and lines of walls that end where one may not build.
 
 use crate::*;
-use ai::AIUpdateInterfaceMembers;
 use bitflags::{KindOfMaskType, ObjectStatusMaskType};
 use enums::BuildAssistant_LocalLegalToBuildOptions as Options;
 use enums::*;
@@ -274,9 +273,8 @@ impl BuildAssistant {
             // note that this is an extra-special case... even if the unit's mood is "sleep" it still needs to move here.
             let mut him = w.be(them);
             let ai = him.mine(ai);
-            let attitude = std::mem::replace(&mut him[ai].m_attitude, AttitudeType::AI_NORMAL);
-            AIUpdateInterface::aiMoveToPosition(&mut him, ai, &destPos, CommandSourceType::CMD_FROM_AI);
-            him[ai].m_attitude = attitude
+            let order = AICommandParms::new(AICommandType::AICMD_MOVE_TO_POSITION_EVEN_IF_SLEEPING, CommandSourceType::CMD_FROM_AI);
+            AIInterface::aiDoCommand(&mut him, ai, &AICommandParms { m_pos: destPos, ..order })
         }
         !anyUnmovables
     }
@@ -392,7 +390,7 @@ impl BuildAssistant {
             && let Some(builder) = builderObject.filter(|builder| RTS::GENERALS() || !Object::isKindOf(w, *builder, KindOfType::KINDOF_IMMOBILE))
         {
             // if there is no AI interface for this object, it cannot possible pass a clear path check since it will never be able to move there
-            if w[builder].m_ai.is_none() || !Pathfinder_canReach(w, builder, w[builder].getPosition(), worldPos) {
+            if w[builder].m_ai.is_none() || !Pathfinder_isQuickPathAvailable(w, builder, worldPos) {
                 return LegalBuildCode::LBC_NO_CLEAR_PATH;
             }
             // Closed faults: whoever stands there himself must be able to come out from under the building, and whoever stands below another one that has just been begun could build in any place, also in one that he cannot reach.
