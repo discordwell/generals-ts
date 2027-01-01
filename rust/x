@@ -102,8 +102,8 @@ check() {
 tests() (
   names=() words=() bad=0
   while [ $# -gt 0 ]; do [ "$1" != -- ] || { shift; words=(-- "$@"); break; }; names+=("$1"); shift; done
-  # Node has no graphics card for what draws, and a program for one thread no second one for the nets.
-  [ -z "${WASM:-}" ] || [ ${#names[@]} -gt 0 ] || names=($(printf '%s\n' */Cargo.toml | cut -d/ -f1 | grep -vxE 'draw|nets'))
+  # Node has no graphics card for what draws, a program for one thread no second one for the nets, and a machine that plays for others is no page.
+  [ -z "${WASM:-}" ] || [ ${#names[@]} -gt 0 ] || names=($(printf '%s\n' */Cargo.toml | cut -d/ -f1 | grep -vxE 'draw|nets|host'))
   [ -z "${WASM:-}" ] || export CARGO_BUILD_TARGET=wasm32-wasip1 CARGO_TARGET_WASM32_WASIP1_RUNNER="node $root/tools/rust.ts file" RUSTFLAGS=$fixed
   sorts ${names[@]+"${names[@]}"}
   # Without the lines of crates that have no tests.
