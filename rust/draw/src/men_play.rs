@@ -2,6 +2,8 @@
 //!
 //! `goal` is what the state wants. On the way to it something may come first (the blast lifts him up, the parachute opens), and a goal that is a round may be broken for a moment: a shot while he aims, a new magazine or a look around
 //! while he waits. Whatever ends falls back to the goal.
+//!
+//! Whose shot throws him a step back has `brace` beside `fire`: he stands braced (`brace`) until the next shot hits him there (`fire_on`), and steps forward again (`recover`) when none has come for a while.
 
 /// Bits of `Doing::states`: the words of the engine's ModelConditionFlags
 pub mod state {
@@ -90,6 +92,8 @@ pub struct Playing {
     since_shot: f32,
     /// How long he waits after the last shot before he loads. Infinite when he has done it, or does not want to.
     loads_after: f32,
+    /// His shots throw him a step back: he has `brace`.
+    braces: bool,
     chance: u32,
 }
 
@@ -97,6 +101,10 @@ pub struct Playing {
 const RUNS: [f32; 2] = [15.5, 13.5];
 /// So many seconds after a shot he still aims, whatever his state says: between two shots some weapons have none that tells of a fight.
 const AIMS_ON: f32 = 2.2;
+/// So long after his last shot he stands braced: more than the second that lies between two shots of who has `brace`.
+const BRACES_ON: f32 = 1.3;
+/// In this part of `recover` his foot is still behind him.
+const STILL_BACK: f32 = 0.2;
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -113,6 +121,7 @@ impl Playing {
             shots: doing.shots,
             since_shot: f32::INFINITY,
             loads_after: f32::INFINITY,
+            braces: all.find("brace").is_some(),
             chance: doing.number.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995,
         };
         playing.goal = playing.wanted(doing, all);
@@ -149,16 +158,35 @@ impl Playing {
                 ("free_fall", "hang") => "chute_opens",
                 ("hang" | "chute_opens", "stand") => "touch_down",
                 (_, "flail") => "blown_up",
+                // What he carries low he brings up to his eye, if he has a movement for it. A shot does not wait for that.
+                ("run" | "walk" | "limp", "aim") => "take_aim",
                 _ => goal,
             };
             self.goal = goal;
-            self.start(if all.find(first).is_some() { first } else { goal }, all);
+            // Who is stepping forward again does so to the end before he waits.
+            if self.name != "recover" || !matches!(goal, "aim" | "stand" | "wounded") {
+                self.start(if all.find(first).is_some() { first } else { goal }, all);
+            }
         }
         if fired && matches!(self.goal, "strike" | "strike_b") {
             self.start(self.goal, all);
         } else if fired && self.goal == "aim" {
             let second = doing.states & (USING_WEAPON_B | USING_WEAPON_C) != 0 && all.find("fire_b").is_some();
-            self.start(if second { "fire_b" } else { "fire" }, all);
+            let is_back = self.is_thrown_back() || self.name == "recover" && self.now.second < STILL_BACK * all.of(self.now.movement).seconds;
+            let name = match () {
+                _ if second => "fire_b",
+                _ if !is_back => "fire",
+                // Two that take turns by chance: then a row of shots does not look like a loop.
+                _ if self.random() < 0.5 && all.find("fire_on_2").is_some() => "fire_on_2",
+                _ => "fire_on",
+            };
+            self.start(name, all);
+        } else if self.is_thrown_back() && self.since_shot > BRACES_ON {
+            self.start("recover", all);
+        } else if rounds > 0 && self.is_thrown_back() {
+            if self.name != "brace" {
+                self.start("brace", all);
+            }
         } else if rounds > 0 {
             let is_round = all.of(self.now.movement).is_round;
             if self.name != self.goal {
@@ -170,7 +198,7 @@ impl Playing {
                 }
             }
         }
-        if self.goal == "stand" && self.since_shot > self.loads_after && !matches!(self.name, "load" | "touch_down") {
+        if self.goal == "stand" && self.since_shot > self.loads_after && !matches!(self.name, "load" | "touch_down" | "recover") {
             self.loads_after = f32::INFINITY;
             if all.find("load").is_some() {
                 self.start("load", all);
@@ -259,6 +287,11 @@ impl Playing {
         if is(REALLYDAMAGED) && has("wounded").is_some() { "wounded" } else { "stand" }
     }
 
+    /// He stands a step back, where a shot has thrown him, or is on his way there.
+    fn is_thrown_back(&self) -> bool {
+        self.braces && matches!(self.name, "fire" | "fire_on" | "fire_on_2" | "brace")
+    }
+
     fn start(&mut self, name: &'static str, all: &impl Repertoire) {
         let Some(movement) = all.find(name).or_else(|| all.find("stand")) else { return };
         // Two can be mixed and not three: of a passing that has hardly begun the older one goes on.
@@ -269,10 +302,16 @@ impl Playing {
         // Who begins to walk while he runs goes on with the same foot.
         let was = all.of(self.before.movement);
         let second = if way > 0.0 { if was.way > 0.0 { self.before.second / was.seconds * seconds } else { self.random() * seconds } } else { 0.0 };
+        let is_still = self.is_thrown_back() || self.braces && self.name == "aim" && self.over >= 1.0;
         self.over = 0.0;
         self.over_pace = 1.0
             / match (self.name, name) {
-                (_, "fire" | "fire_b" | "strike" | "strike_b" | "blown_up") => 0.06,
+                // It begins where he stands, and its largest step is the first: nothing may soften that.
+                (_, "fire" | "fire_on" | "fire_on_2") if is_still => 0.03,
+                (_, "fire" | "fire_on" | "fire_on_2" | "fire_b" | "strike" | "strike_b" | "blown_up") => 0.06,
+                ("fire" | "fire_on" | "fire_on_2", "brace") => 0.1,
+                // An order takes him out of it: his foot has a long way.
+                _ if self.is_thrown_back() || self.name == "recover" => 0.2,
                 ("crash", "stand") => 0.5,
                 ("stand" | "aim", "aim" | "stand") | (_, "load") => 0.2,
                 _ => 0.1,
@@ -392,6 +431,124 @@ mod tests {
             assert!(names.contains(&"fire"));
         }
         assert_eq!(play(&mut playing, doing, 1.3), ["aim", "stand"]);
+    }
+
+    /// Whose shot throws him about, and who carries his weapon low while he runs
+    const THROWN: Man = Man(&[
+        ("take_aim", 0.5, false, 0.0),
+        ("stand", 5.0, true, 0.0),
+        ("run", 0.7333, true, 16.0),
+        ("aim", 4.0, true, 0.0),
+        ("fire", 0.8, false, 0.0),
+        ("brace", 4.0, true, 0.0),
+        ("fire_on", 0.8, false, 0.0),
+        ("fire_on_2", 0.8, false, 0.0),
+        ("recover", 1.2, false, 0.0),
+        ("load", 3.0, false, 0.0),
+        ("die_back", 2.3, false, 0.0),
+        ("die_front", 2.6, false, 0.0),
+        ("die_spin", 2.4, false, 0.0),
+    ]);
+    /// So many shots, `every` seconds one behind the other. What he does, each thing once; the two further shots count as one.
+    fn shots(playing: &mut Playing, doing: &mut Doing, count: u32, every: f32) -> Vec<&'static str> {
+        let mut names = vec![playing.name];
+        for _ in 0..count {
+            doing.shots = doing.shots.wrapping_add(1);
+            for frame in 0..(every / STEP).round() as u32 {
+                playing.go_on(doing, &THROWN, STEP);
+                let name = if playing.name == "fire_on_2" { "fire_on" } else { playing.name };
+                if *names.last().unwrap() != name || frame == 0 {
+                    names.push(name);
+                }
+            }
+        }
+        names
+    }
+    fn aiming(number: u32) -> (Playing, Doing) {
+        let doing = Doing { states: ATTACKING, number, ..Doing::default() };
+        (Playing::begin(&doing, &THROWN), doing)
+    }
+
+    #[test]
+    fn a_shot_throws_him_back_the_next_ones_hit_him_there_and_behind_the_last_he_steps_forward() {
+        let (mut playing, mut doing) = aiming(7);
+        assert_eq!(shots(&mut playing, &mut doing, 3, 1.0), ["aim", "fire", "brace", "fire_on", "brace", "fire_on", "brace"]);
+        doing.states = 0;
+        let mut names = vec![playing.name];
+        for _ in 0..60 {
+            playing.go_on(&doing, &THROWN, STEP);
+            if *names.last().unwrap() != playing.name {
+                names.push(playing.name);
+            }
+        }
+        assert_eq!(names, ["brace", "recover", "stand"], "the step forward is not broken off by waiting");
+    }
+
+    #[test]
+    fn with_a_shot_each_half_second_each_is_seen_from_its_beginning() {
+        let (mut playing, mut doing) = aiming(3);
+        assert_eq!(shots(&mut playing, &mut doing, 1, 0.5), ["aim", "fire"]);
+        let mut kinds = std::collections::BTreeSet::new();
+        for _ in 0..12 {
+            doing.shots += 1;
+            playing.go_on(&doing, &THROWN, STEP);
+            assert!(matches!(playing.name, "fire_on" | "fire_on_2") && playing.now.second == 0.0);
+            kinds.insert(playing.name);
+            playing.go_on(&doing, &THROWN, STEP);
+            assert!(playing.over == 1.0 && playing.now.second > 0.0, "the first picture of the shot is not softened: {}", playing.over);
+            (0..13).for_each(|_| playing.go_on(&doing, &THROWN, STEP));
+        }
+        assert_eq!(kinds.len(), 2, "it is not a loop");
+    }
+
+    #[test]
+    fn an_order_and_death_break_off_all_that_a_shot_does_to_him_at_any_moment() {
+        for order in [Doing { states: MOVING, speed: 20.0, ..Doing::default() }, Doing { states: DYING, ..Doing::default() }] {
+            for frames in 1..90 {
+                let (mut playing, mut doing) = aiming(frames);
+                shots(&mut playing, &mut doing, 2, 1.0);
+                (0..frames).for_each(|_| playing.go_on(&doing, &THROWN, STEP));
+                let was = playing.name;
+                playing.go_on(&Doing { shots: doing.shots, number: frames, ..order }, &THROWN, STEP);
+                assert!(playing.name == "run" || playing.name.starts_with("die_"), "{was} goes on: {}", playing.name);
+                let passing = 1.0 / playing.over_pace;
+                assert!(playing.over < 0.5 && (0.09..0.31).contains(&passing), "{was}: {passing}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shot_finds_him_where_his_foot_is() {
+        for (after, name) in [(1.4, "fire_on"), (2.0, "fire"), (3.5, "fire")] {
+            let (mut playing, mut doing) = aiming(5);
+            shots(&mut playing, &mut doing, 1, after);
+            assert_eq!(shots(&mut playing, &mut doing, 1, 0.1)[1], name, "{after} seconds after the one before");
+        }
+    }
+
+    #[test]
+    fn he_brings_up_what_he_carries_low_and_a_shot_does_not_wait_for_it() {
+        let run = Doing { states: MOVING, speed: 20.0, number: 8, ..Doing::default() };
+        for (shot_after, expected) in [(None, ["run", "take_aim", "aim"]), (Some(5), ["run", "take_aim", "fire"])] {
+            let mut playing = Playing::begin(&run, &THROWN);
+            let mut names = vec![playing.name];
+            for frame in 0..20 {
+                playing.go_on(&Doing { states: ATTACKING, speed: 0.0, shots: shot_after.is_some_and(|after| frame >= after) as u8, ..run }, &THROWN, STEP);
+                if *names.last().unwrap() != playing.name {
+                    names.push(playing.name);
+                }
+            }
+            assert_eq!(names, expected);
+        }
+    }
+
+    #[test]
+    fn who_has_no_brace_passes_over_into_his_shot_as_ever() {
+        let doing = Doing { states: ATTACKING, number: 7, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &SOLDIER);
+        play(&mut playing, Doing { shots: 1, ..doing }, STEP);
+        assert_eq!((playing.name, playing.over_pace), ("fire", 1.0 / 0.06));
+        assert_eq!(play(&mut playing, Doing { shots: 1, ..doing }, 2.5), ["fire", "aim"]);
     }
 
     #[test]
