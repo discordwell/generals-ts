@@ -65,6 +65,8 @@ export class Director {
   }
 
   get isFlying(): boolean { return this.flight !== null }
+  /** How often it has come to another place, by a flight or a cut */
+  places = 0
 
   /** Somebody else has had the camera, and it stands there now. */
   comeFrom(at: Place): void {
@@ -112,6 +114,7 @@ export class Director {
   private go(to: Place, now: number, speed = 1000): void {
     if (Math.hypot(to.x - this.at.x, to.y - this.at.y) <= CUT) return this.fly(to, now, speed)
     this.comeFrom(to)
+    this.places++
     this.arrived = this.looked = now
     this.height = this.heights.usual
   }
@@ -140,6 +143,7 @@ export class Director {
       this.at = { x: from.x + (to.x - from.x) * way, y: from.y + (to.y - from.y) * way }
       if (part < 1) return { ...this.at, height: this.height + rise * Math.sin(Math.PI * way) }
       this.flight = null
+      this.places++
       this.arrived = now
     } else if (now > this.struck + STRIKES) this.follow(passed)
     return { ...this.at, height: this.height }

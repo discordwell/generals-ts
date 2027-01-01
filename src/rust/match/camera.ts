@@ -66,6 +66,8 @@ export class Camera {
   }
 
   crowd(all: Iterable<Stands>): void { this.director.crowd(all) }
+  /** See there. */
+  get places(): number { return this.director.places }
   see(at: Place, much: number): void { this.director.see(at, much) }
   launch(to: Place): void { if (!this.isPlayers) this.director.launch(to, seconds()) }
 

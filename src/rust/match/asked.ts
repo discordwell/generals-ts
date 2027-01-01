@@ -17,6 +17,9 @@ const MOST = 64
 /** The maps of this repository that have room for so many. */
 const MAPS: readonly (readonly [number, string])[] = [[16, 'Cinder Lake'], [32, 'Reedwater'], [MOST, 'Meridian']]
 
+/** What is not asked for: the largest map, and another match each time */
+export const usualMatch = (count: number, me = 0): Asked => ({ count, map: MAPS.find(([room]) => count <= room)![1], seed: 1 + Math.floor(Math.random() * 1e6), me, army: '' })
+
 /** &show=64 says the same: so it was called first. */
 export const armiesIn = (words: URLSearchParams): string | null => words.get('armies') ?? words.get('show')
 
@@ -25,5 +28,6 @@ export function matchAsked(words = new URLSearchParams(location.search)): Asked 
   const armies = armiesIn(words)
   if (armies === null) return null
   const count = Math.min(MOST, Math.max(2, Math.trunc(Number(armies)) || MOST))
-  return { count, map: words.get('map') ?? MAPS.find(([room]) => count <= room)![1], seed: Number(words.get('seed')) || 1 + Math.floor(Math.random() * 1e6), me: words.has('play') ? Math.min(count, Math.max(1, Math.trunc(Number(words.get('play'))) || 1)) : 0, army: words.get('army') ?? '' }
+  const usual = usualMatch(count, words.has('play') ? Math.min(count, Math.max(1, Math.trunc(Number(words.get('play'))) || 1)) : 0)
+  return { ...usual, map: words.get('map') ?? usual.map, seed: Number(words.get('seed')) || usual.seed, army: words.get('army') ?? '' }
 }

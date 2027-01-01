@@ -105,6 +105,8 @@ export class Match {
   private giveBack = (): void => {}
   private hasEnded = false
   private isCovered = false
+  /** At how many the camera had been when they were counted last: the bar and the list say at once who is in the picture. */
+  private places = 0
   private signs: Signs | null = null
   /** Null: this page has begun it itself. */
   private readonly names: ReadonlyMap<number, string> | null
@@ -138,9 +140,10 @@ export class Match {
     // Who plays looks where he likes. Who is out watches the others.
     if (!this.camera && !this.tally!.me) this.watch()
     this.camera?.step()
-    const now = performance.now(), window = DiplomacyFile.theWindow, isCovered = window !== null && !window.winIsHidden()
-    if (now - this.counted < 1000 && isCovered === this.isCovered) return
+    const now = performance.now(), window = DiplomacyFile.theWindow, isCovered = window !== null && !window.winIsHidden(), places = this.camera?.places ?? 0
+    if (now - this.counted < 1000 && isCovered === this.isCovered && places === this.places) return
     this.isCovered = isCovered
+    this.places = places
     this.counted = now
     this.tally!.count()
     this.look(now)

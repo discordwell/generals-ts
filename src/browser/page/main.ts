@@ -32,6 +32,7 @@ import type { Trial, Tried } from './trial.ts'
 import type { Battle } from './verdicts.ts'
 import { matchAsked } from '../../rust/match/asked.ts'
 import { watchMatch } from '../../rust/match/list.ts'
+import { offerMatch } from '../../rust/match/offer.ts'
 import { chosenEngine, chooseEngine, type Which } from './which.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
@@ -156,8 +157,8 @@ function sizeOfPicture(): { width: number; height: number } {
 }
 
 /** The program of the game has megabytes. So it is read while the player still looks at this page. */
-function prepare(): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
-  const worker = engineWorker()
+function prepare(armies?: string): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
+  const worker = engineWorker(armies)
   const link = linkTo(worker)
   link.on('unable', () => {
     canDraw = false
@@ -261,7 +262,14 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
   canvas.after(corner)
   const fold = foldAway(corner)
-  const room = watchRoom(link, canvas, corner, fold, watchRules(link, canvas, corner, fold), start.isGenerals ?? false)
+  const rules = watchRules(link, canvas, corner, fold), room = watchRoom(link, canvas, corner, fold, rules, start.isGenerals ?? false)
+  // The lists of the engine are as long as they are from its beginning, so a match of many takes a worker of its own.
+  if (canTakeRust && !start.isGenerals) offerMatch(fold.plate, rules, asked => {
+    end(null, true)
+    prepared.worker.terminate()
+    prepared = prepare(String(asked.count))
+    play({ armies: asked })
+  })
   links.prepend(room.menu)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()

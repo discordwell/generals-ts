@@ -19,16 +19,16 @@ const isShown = words.get('rust') === 'show' && RUST !== null && lackingForRust(
 /** Whether this browser can take the engine in Rust, and this page has it. */
 export const canTakeRust = RUST !== null && lackingForRust() === ''
 
-/** The engine in TypeScript plays wherever the one in Rust cannot, and nobody is asked. ?rust&threads=4: on so many threads, for whoever measures. */
-export function engineWorker(): Worker {
-  const asked = askedFor(words), isRust = (asked ?? chosenEngine()) === 'rust' && canTakeRust
+/** The engine in TypeScript plays wherever the one in Rust cannot, and nobody is asked. ?rust&threads=4: on so many threads, for whoever measures. `count`: for a match of so many armies. */
+export function engineWorker(count = armiesIn(words)): Worker {
+  const asked = askedFor(words), isRust = (count !== null || (asked ?? chosenEngine()) === 'rust') && canTakeRust
   if (asked === 'rust' && !isRust) console.warn(`The engine in TypeScript plays: ${RUST ? `this browser has no ${lackingForRust()}` : 'this page was built without the one in Rust'}.`)
   const script = new URL(isShown ? RUST!.rust : WORKER, document.baseURI)
   if (isRust) {
     // Whoever has asked for it in the address, as tools do, would rather hear that it does not start than play with the other one.
     script.searchParams.set('rust', asked === 'rust' ? 'asked' : '')
     // A match of many armies (src/rust/match) is for this engine alone, and takes all that the machine has but for who draws and the page.
-    const armies = armiesIn(words), threads = words.get('threads') ?? (armies === null ? null : String(Math.min(16, Math.max(1, navigator.hardwareConcurrency - 2))))
+    const armies = count, threads = words.get('threads') ?? (armies === null ? null : String(Math.min(16, Math.max(1, navigator.hardwareConcurrency - 2))))
     if (armies !== null) script.searchParams.set('armies', armies)
     if (threads !== null) script.searchParams.set('threads', threads)
   }
