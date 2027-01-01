@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { ICoord3D, PolygonTrigger } from '../src/engine/all.ts'
+import { CameraClass, G, ICoord3D, isWaterSeen, PolygonTrigger, type TerrainLogic } from '../src/engine/all.ts'
 import { waterAtCorners } from '../src/engine/watercorners.ts'
 
 afterEach(() => PolygonTrigger.deleteTriggers())
@@ -21,4 +21,15 @@ test('a map with an area of water that has no corner loads, and its other water 
   }
   assert.deepEqual(heightsOf(0), [0, 0, 0, 0])
   assert.deepEqual(heightsOf(1), [0, 7, 7, 0])
+})
+
+test('such an area is not looked for in the picture: with Upscaled two missions of the first game stopped at their first picture', () => {
+  const before = G.TheTerrainLogic
+  G.TheTerrainLogic = { getGroundHeight: () => 0 } as unknown as TerrainLogic
+  try {
+    water()
+    assert.equal(isWaterSeen(new CameraClass()), false)
+  } finally {
+    G.TheTerrainLogic = before
+  }
 })

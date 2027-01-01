@@ -216,9 +216,9 @@ function clampSkybox(skyBox: RenderObjClass | null): void {
 const areaSphere = new SphereClass()
 const areaMiddle = new Coord3D()
 /** Not in the C++: whether an area of water may be in the picture. */
-function isWaterSeen(camera: CameraClass): boolean {
+export function isWaterSeen(camera: CameraClass): boolean {
   for (let area = PolygonTrigger.getFirstPolygonTrigger(); area; area = area.getNext()) {
-    if (!area.isWaterArea()) continue
+    if (!area.isWaterArea() || area.getNumPoints() === 0) continue // There are some without a corner in maps of the game.
     area.getCenterPoint(areaMiddle)
     areaSphere.Center.X = areaMiddle.x
     areaSphere.Center.Y = areaMiddle.y
