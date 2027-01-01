@@ -33,6 +33,10 @@ pub fn stepsPerSecond(w: &W) -> u32 {
 pub fn frames(w: &W, frames: i32) -> u32 {
     (frames * stepsPerSecond(w) as i32 / ORIGINAL as i32) as u32
 }
+/// SECONDS_PER_LOGICFRAME_REAL of this game
+pub fn secondsPerStep(w: &W) -> Real {
+    1.0 / ORIGINAL as Real * (ORIGINAL as Real / stepsPerSecond(w) as Real)
+}
 /// What the original multiplies by `factor` in each of its frames: by how much here in each step.
 pub fn eachStep(w: &W, factor: Real) -> Real {
     let steps = stepsPerSecond(w);

@@ -345,6 +345,12 @@ virtuals! {
     fn isTemporarilyPreventingAimSuccess(w: &W, this: Idx<AIUpdateInterface>) -> bool;
     /// Where a shot goes that is meant for it while it rolls
     fn getSneakyTargetingOffset(w: &W, this: Idx<AIUpdateInterface>) -> Option<Coord3D>;
+    /// Whether it rolls or walks, and does not fly or hover
+    fn isDoingGroundMovement(w: &W, this: Idx<AIUpdateInterface>) -> bool;
+    /// It has nowhere to go. A jet on the runway goes straight on.
+    fn setLocomotorGoalNone(w: &mut W, this: Mine<AIUpdateInterface>);
+    /// Whom it attacks is dead, or cannot be attacked any more.
+    fn notifyVictimIsDead(w: &mut W, this: Mine<AIUpdateInterface>);
 }
 
 fields! {

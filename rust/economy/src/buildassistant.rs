@@ -141,8 +141,8 @@ impl BuildAssistant {
             notYet("ContainModuleInterface.onSelling")
         }
         AIUpdateInterface_aiIdle(w, obj, CommandSourceType::CMD_FROM_AI);
-        if hasParkingPlaces(w, obj) {
-            notYet("ParkingPlaceBehavior.killAllParkedUnits")
+        if let Some(pp) = Object::getParkingPlaceBehaviorInterface(w, obj) {
+            ParkingPlaceBehaviorInterface::killAllParkedUnits(w, pp)
         }
         // destroy any mines that are owned by this structure, right now.
         if let Some(player) = Object::getControllingPlayer(w, obj) {

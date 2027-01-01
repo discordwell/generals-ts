@@ -729,7 +729,7 @@ mod moveAndTighten {
 }
 
 /// AIFollowPathState: from point to point.
-mod followPath {
+pub mod followPath {
     use super::*;
     const CLASS: MoveTo = MoveTo { memory, computePath: internalMoveTo::computePath };
 
@@ -753,6 +753,15 @@ mod followPath {
     }
 
     pub fn onEnter(w: &mut W, ai: Ai, exitsProduction: bool) -> StateReturn {
+        // In the C++ this is still what the last time has left there, mostly true.
+        memory(w, ai).m_adjustDestinations = !exitsProduction;
+        if exitsProduction && AIStateMachine::getGoalPathPosition(w, ai, 0).is_some() {
+            w[ai].setCanPathThroughUnits(true)
+        }
+        begin(w, ai)
+    }
+    /// The same for a state derived from it, which has said itself whether its first place may be another one
+    pub fn begin(w: &mut W, ai: Ai) -> StateReturn {
         let states = AIStateMachine::states(w, ai);
         w[states].m_followPath.m_index = 0;
         let Some(pos) = AIStateMachine::getGoalPathPosition(w, ai, 0) else { return Failure };
@@ -760,11 +769,6 @@ mod followPath {
         memory(w, ai).m_goalPosition = pos;
         w[states].m_followPath.m_adjustFinal = true;
         w[ai].m_nextGoalPathIndex = 0;
-        // In the C++ this is still what the last time has left there, mostly true.
-        memory(w, ai).m_adjustDestinations = !exitsProduction;
-        if exitsProduction {
-            w[ai].setCanPathThroughUnits(true)
-        }
         let result = internalMoveTo::onEnter(w, ai, &CLASS);
         if !lookAhead(w, ai, 0, &pos) {
             memory(w, ai).m_adjustDestinations = true;
@@ -910,7 +914,7 @@ mod dead {
 }
 
 /// AIFaceState
-mod face {
+pub mod face {
     use super::*;
 
     pub fn onEnter(w: &mut W, ai: Ai, isObject: bool) -> StateReturn {

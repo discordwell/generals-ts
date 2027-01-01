@@ -151,6 +151,8 @@ calls! {
     /// How long wrecks stay, if a script says so
     fn TheGameLogic_getHulkMaxLifetimeOverride(w: &W) -> Option<u32> = None;
     // air
+    /// Its flares are there again at once.
+    fn CountermeasuresBehavior_reloadCountermeasures(w: &mut Now, this: Obj);
     /// ParkingPlaceBehavior: whether this one has a place here, also if he is elsewhere
     fn ParkingPlaceBehavior_hasReservedSpace(w: &W, airfield: Obj, who: ObjectID) -> bool = false;
     // ground, partition

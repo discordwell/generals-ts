@@ -104,6 +104,8 @@ pub struct ModuleClass {
     pub specialPowerUpdate: Option<&'static SpecialPowerUpdateInterface>,
     /// getUpdateExitInterface, getContainExitInterface
     pub exit: Option<&'static ExitInterface>,
+    /// getParkingPlaceBehaviorInterface
+    pub parking: Option<&'static ParkingPlaceBehaviorInterface>,
     /// getDockUpdateInterface
     pub dock: Option<&'static DockInterface>,
     /// getSupplyTruckAIInterface
@@ -158,6 +160,7 @@ impl ModuleClass {
             specialPower: None,
             specialPowerUpdate: None,
             exit: None,
+            parking: None,
             dock: None,
             truck: None,
         }
@@ -165,7 +168,7 @@ impl ModuleClass {
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit dock truck);
+        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.

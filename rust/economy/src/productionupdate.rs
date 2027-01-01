@@ -169,10 +169,11 @@ impl ProductionUpdate {
 
     // ---- orders
 
-    pub fn canQueueCreateUnit(w: &W, this: Idx<ProductionUpdate>, _unitType: ThingTemplateRef) -> CanMakeType {
-        let building = buildingOf(w, this.up());
-        if hasParkingPlaces(w, building) {
-            notYet("ParkingPlaceBehavior.hasAvailableSpaceFor")
+    pub fn canQueueCreateUnit(w: &W, this: Idx<ProductionUpdate>, unitType: ThingTemplateRef) -> CanMakeType {
+        if let Some(pp) = needsParkingPlace(w, buildingOf(w, this.up()), unitType)
+            && !ParkingPlaceBehaviorInterface::hasAvailableSpaceFor(w, pp, unitType)
+        {
+            return CanMakeType::CANMAKE_PARKING_PLACES_FULL;
         }
         if Self::isFull(w, this) { CanMakeType::CANMAKE_QUEUE_FULL } else { CanMakeType::CANMAKE_OK }
     }
@@ -184,8 +185,15 @@ impl ProductionUpdate {
         if BuildAssistant::canMakeUnit(w, Some(building), unitType) != CanMakeType::CANMAKE_OK {
             return false;
         }
-        if hasParkingPlaces(w, building) {
-            notYet("ProductionUpdate.queueCreateUnit: a parking place")
+        // An airfield keeps a place for it from now on.
+        let mut m_exitDoor = ExitDoorType::DOOR_NONE_AVAILABLE;
+        if needsParkingPlace(w, building, unitType).is_some() {
+            if let Some(exit) = Object::getObjectExitInterface(w, building) {
+                m_exitDoor = ExitInterface::reserveDoorForExit(w, exit, unitType, None)
+            }
+            if m_exitDoor == ExitDoorType::DOOR_NONE_AVAILABLE {
+                return false;
+            }
         }
         // take the cost for the build away from the player
         let cost = ThingTemplate::calcCostToBuild(w, unitType, Some(player));
@@ -204,7 +212,7 @@ impl ProductionUpdate {
             m_objectToProduce: unitType,
             m_productionID: productionID,
             m_productionQuantityTotal: quantity,
-            m_exitDoor: ExitDoorType::DOOR_NONE_AVAILABLE,
+            m_exitDoor,
             ..Default::default()
         };
         Self::addToProductionQueue(w, this, production);
@@ -522,8 +530,9 @@ pub fn onBuildComplete(w: &mut Now, object: Obj) {
         }
     }
 }
-pub fn hasParkingPlaces(w: &W, object: Obj) -> bool {
-    w[object].m_behaviors.iter().any(|module| [classes::PARKING_PLACE_BEHAVIOR, classes::FLIGHT_DECK_BEHAVIOR].contains(&module.class()))
+/// The parking places of a building, if whoever is made there has to have one
+fn needsParkingPlace(w: &W, building: Obj, unitType: ThingTemplateRef) -> Option<Idx<BehaviorModule>> {
+    Object::getParkingPlaceBehaviorInterface(w, building).filter(|pp| ParkingPlaceBehaviorInterface::shouldReserveDoorWhenQueued(w, *pp, unitType))
 }
 
 use crate::*;

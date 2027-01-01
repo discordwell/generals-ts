@@ -142,6 +142,12 @@ impl<'a> W<'a> {
     pub fn othersLook(&self) -> bool {
         self.mode == Mode::Copies
     }
+    /// The whole world, for a rule that needs an answer from somebody whom it changes: in the exact order always, in the fast one only inside of a deed. Whoever may come to such a place in a turn has the whole turn as a deed
+    /// (`then`), with a rank that says among whom he is.
+    #[inline(always)]
+    pub fn asDeed(&mut self) -> Option<&mut Now<'a>> {
+        if self.mode == Mode::Alone { Some(as_now(self)) } else { None }
+    }
     /// What there is once: `w.the::<TerrainLogic>()`. In a turn it is as the batch found it.
     #[inline(always)]
     pub fn the<T: One>(&self) -> &T {

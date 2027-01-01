@@ -94,6 +94,7 @@ pub fn update(w: &mut W, this: Mine<AIAttackState>) -> StateReturn {
 - **`w.then(rank, whom, |w| ...)`** is a deed. In the exact order it is done when the line is over. In the fast one it waits until all have had their turn, and `rank` says when (docs/fast-order.md). So it answers nothing.
 - **`w.tell(rank, whom, |w| ...)`** lets him do it himself: it is his turn there, `w.me()`, and he writes only to himself. All who are told something do it at the same time. For what is done often and touches one: the many `then` of a frame run on one thread.
 - **`w.again(|w| ...)`** is the rest of a rule that has to know what came of its deeds. Some fifteen functions of the engine need it: who fires and asks whether the victim lives, who hurts himself and asks how he is, who waits for the answer to a claim.
+- **Who needs an answer at each step** from somebody whom he changes has his whole turn as a deed, with a rank that says among whom he is: a jet with its airfield (`rust/air/src/jetaiupdate.rs`). `w.asDeed()` is the whole world for a function that is written for a turn, and nothing when others are at work.
 - **Something made and set up** is one deed as a whole: the lines from the first `new` to the last become one function with `&mut Now`. It is the original's text, moved.
 - **What one does to oneself** counts at once, in both orders.
 - Inside of a deed somebody else's turn is `w.be(rider)`: `setPosition(&mut w.be(rider), &pos)`.
@@ -171,9 +172,10 @@ number, and tests run on one, three and eight, and with every batch from its end
 
 What a rule leaves out, and what the original has there. Whoever writes it takes the line away.
 
-- **Base and money:** open: parking places for what is produced, fog over a place, mines under a building, beacons, airfields and holes as builders, and handing over all that a player has.
+- **Base and money:** open: fog over a place, mines under a building, beacons, airfields and holes as builders, and handing over all that a player has.
 - **Shooting and dying:** orders to attack, turrets, whom an idle unit takes by itself, weapons with all their rules, shells and missiles that fly, damage that arrives later, ranks, slow deaths, buildings that collapse, and what a death leaves behind (object creation lists) are as in the original. Open: laser beams, streams, EMP, point defence, the deaths of helicopters, jets and nuclear missiles (they die as all others do), buildings that topple, fire and poison, pilots that jump out, crates, retaliation of friends, the throwing of a driver, aircraft that bring something (DeliverPayload). How fast all die is a setting for slow machines in the original and always 1 in a room: here it is 1 for everybody.
 - **Special powers:** open: what an object creation list makes for one (bombers, paradrops, scans: `ObjectCreationList_create`), missiles out of their silos, disguise, the circles on the ground that show where something will come down or how far it reaches (RadiusDecal), what tournaments forbid, and the advice that the original's academy counts for.
+- **What flies:** open: carriers, helicopters that carry and fetch supplies, deliveries, the gunship, the wave. Who has lost his airfield looks for the nearest one that has a place. The original asks several of them, and keeps a place in each that it has asked.
 - **Ways:** found and made shorter as in the original. Open: the ways and the crowd of large battles, which Optimized shall have; two who choose the same place at the same time both get it; where the original runs out of infos for its cells in the middle of a search over blocks it would crash, and the one in TypeScript goes over to another way to search, which is not here; on a bridge the first cell of `tightenPath` has zeros where the original has what the bridge has left on the stack.
 - **Contacts:** a parachute does not hear that it has landed, and nobody takes a vehicle without a driver (`moving/src/contacts.rs`, `notYet`).
 - **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
@@ -359,7 +361,8 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `contain` | Being inside of something: houses with their windows, transports, tunnels and caves, healing places, what rides on a tank or a helicopter, bikes, parachutes, mobs; who may go in, and the door |
 | `players` | Players, teams, money, power, score, ranks and sciences, upgrades and who has lost; whose somebody is, and what comes with it when he changes hands. `newGame` begins a game, `settleTeams` comes behind a loaded one |
 | `economy` | What one may build and where, selling, dozers and workers, production and its doors, docks, trucks and supplies |
-| `thing`, `air`, `powers`, `small` | More of them, so far with little but the fields of their modules: what every object does; what flies; special powers; stealth, upgrades, crates and all that is small |
+| `air` | What flies: airfields with their hangars and runways, and who takes off and lands there |
+| `thing`, `powers`, `small` | More of them, so far with little but the fields of their modules: what every object does; special powers; stealth, upgrades, crates and all that is small |
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |

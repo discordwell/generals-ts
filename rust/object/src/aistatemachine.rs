@@ -282,6 +282,8 @@ fields! {
         m_heliTakeoffOrLanding: HeliTakeoffOrLandingState, state;
         m_jetTakeoffOrLanding: JetTakeoffOrLandingState, state;
         m_reloadAmmo: JetOrHeliReloadAmmoState, state;
+        /// JetOrHeliCirclingDeadAirfieldState's: in so many frames it looks again for another airfield. The original does not save it.
+        m_checkAirfield: i32, state;
         m_chinookTakeoffOrLanding: ChinookTakeoffOrLandingState, state;
         m_chinookMoveToBldg: ChinookMoveToBldgState, state;
         m_ropes: Vec<RopeInfo>, state;

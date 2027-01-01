@@ -73,6 +73,9 @@ impl AIUpdateInterface {
         getAiFreeToExit: |_, _, _| AIFreeToExitType::FREE_TO_EXIT,
         isTemporarilyPreventingAimSuccess: |_, _| false,
         getSneakyTargetingOffset: |_, _| None,
+        isDoingGroundMovement: |w, this| Self::rollsOrWalks(w, this),
+        setLocomotorGoalNone: |w, this| w[this].setLocomotorGoalNone(),
+        notifyVictimIsDead: |_, _| {},
     };
 
     // ---- it comes and goes
@@ -227,8 +230,11 @@ impl AIUpdateInterface {
 
     /// Of anybody
     pub fn isDoingGroundMovement(w: &W, this: impl Into<Idx<AIUpdateInterface>>) -> bool {
+        AIInterface::isDoingGroundMovement(w, this.into())
+    }
+    /// By its locomotors, which is how most of them say it
+    pub fn rollsOrWalks(w: &W, this: Idx<AIUpdateInterface>) -> bool {
         const AIR: u32 = LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 as u32;
-        let this = this.into();
         let Some(it) = w.owner::<_, Object>(this) else { return false };
         if w[it].isDisabledByType(DisabledType::DISABLED_UNMANNED) && Object::isKindOf(w, it, KindOfType::KINDOF_PRODUCED_AT_HELIPAD) {
             return true;
@@ -308,7 +314,7 @@ impl AIUpdateInterface {
         }
         let ai = &mut w[this];
         (ai.m_hasPath, ai.m_waitingForPath, ai.m_isAttackPath) = (false, false, false);
-        ai.setLocomotorGoalNone()
+        AIInterface::setLocomotorGoalNone(w, this)
     }
     /// This is used by the jetai to set a specific path.
     pub fn friend_setPath(w: &mut W, this: Ai, path: Option<Path>) {

@@ -476,6 +476,7 @@ mod approach {
     fn updateInternal(w: &mut W, this: Attack) -> StateReturn {
         let (me, ai) = (w.me().idx(), myAI(w));
         if isGoalObjectDestroyed(w, this) {
+            AIInterface::notifyVictimIsDead(w, ai);
             AIUpdateInterface::setCurrentVictim(w, ai, None);
             return Failure;
         }
@@ -599,6 +600,7 @@ mod pursue {
     fn updateInternal(w: &mut W, this: Attack) -> StateReturn {
         let (me, ai) = (w.me().idx(), myAI(w));
         if isGoalObjectDestroyed(w, this) {
+            AIInterface::notifyVictimIsDead(w, ai);
             AIUpdateInterface::setCurrentVictim(w, ai, None);
             return Failure;
         }
@@ -956,7 +958,10 @@ impl AIAttackState {
         let (goalID, goalPos) = outerGoal(w, ai);
         if isAttackingObject {
             let victim = w.findObjectByID(goalID).filter(|victim| !w[*victim].isEffectivelyDead());
-            let Some(victim) = victim else { return Failure }; // we have nothing to attack!
+            let Some(victim) = victim else {
+                AIInterface::notifyVictimIsDead(w, ai);
+                return Failure; // we have nothing to attack!
+            };
             let (team, pos) = (w[victim].m_team, *w[victim].getPosition());
             (w[this].m_victimTeam, w[this].m_originalVictimPos) = (team, pos);
             machine(w, this).setGoalObject(w, this, Some(victim))
@@ -1022,7 +1027,10 @@ impl AIAttackState {
         }
         if w[this].m_isAttackingObject {
             let victim = w.findObjectByID(outerGoal(w, ai).0).filter(|victim| !w[*victim].isEffectivelyDead());
-            let Some(victim) = victim else { return Success }; // my, that was easy
+            let Some(victim) = victim else {
+                AIInterface::notifyVictimIsDead(w, ai);
+                return Success; // my, that was easy
+            };
             AIUpdateInterface::setCurrentVictim(w, ai, Some(victim));
             // The team of the victim has changed since we began attacking it. Evaluate whether or not we should keep attacking it: also a recently de-garrisoned building has lost its ability to attack.
             // order matters: we want to know if I consider it to be an enemy, not vice versa
@@ -1032,6 +1040,7 @@ impl AIAttackState {
                 if let Some(team) = w[me].m_team.filter(|team| w[*team].m_teamTargetObject == id) {
                     w.then(rank::ORDER, me, move |w| w[team].m_teamTargetObject = ObjectID::INVALID_ID)
                 }
+                AIInterface::notifyVictimIsDead(w, ai); // well, not "dead", but longer attackable
                 return Failure;
             }
             // Our parent machine has changed the goal.  We need to reset to the new goal.  jba.
