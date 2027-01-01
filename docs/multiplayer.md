@@ -24,7 +24,8 @@ wait for the slowest. Here a relay stands in the middle.
 - While the map loads the game begins without whoever is gone for as long, but 20 seconds at least, and without whoever has not loaded it when another one has waited for as long as in the whole game, but two minutes at least. More than half of the others can begin sooner, after a minute.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
   Such a machine still shows a picture each 66 ms. The relay sees it after about a second, and is back at full speed some six seconds after the machine can do more.
-- Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
+- Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Whoever is more than three seconds behind sees one picture a second and hears nothing, so that all of the time goes to the frames that are missing. What is left is the logic itself:
+  in the engine in TypeScript the first 15 minutes of a game with seven hard computer players, 1,100 things at the end, take about three minutes on one of our busy workers. Who only watches gets the stream later, as the room says.
 - **The relay's program may end in the middle of a game**, by a crash or with its machine. Everybody is back in the same game at the same frame as soon as it has started again: see "A relay that ends".
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
 

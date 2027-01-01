@@ -37,6 +37,8 @@ const LONGEST_ROUND = 100
 const LONGEST_PICTURE = 66
 /** The same when another worker draws, which shows what moves on its way all the while. So the logic gets more of the time. */
 const LONGEST_TAPE = 100
+/** From one picture to the next for somebody who has more than three seconds of the game to catch up. */
+const HURRIED_PICTURE = 1000
 
 type Globals = typeof G
 type Subsystems = { [K in keyof Globals as Globals[K] extends SubsystemInterface | null ? K : never]: Globals[K] }
@@ -299,6 +301,9 @@ export abstract class GameEngine extends SubsystemInterface {
       if (!wait() && this.m_wait === wait) this.m_wait = null
       return
     }
+
+    // Whoever comes late to a game over a network shall not wait longer for the pictures of what has been.
+    if (G.TheNetwork?.isInGame() && G.TheNetwork.isCatchingUp() && Clock.QueryPerformanceCounter() - this.m_pictureBegun < HURRIED_PICTURE) return this.updateUnseen()
 
     // As in the C++ nothing else goes on while a loaded game waits for the others.
     if (G.TheGameLogic!.m_isWaitingForOthers) return G.TheGameLogic!.UPDATE()

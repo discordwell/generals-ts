@@ -66,6 +66,7 @@ const STAYS = 2 * HOUR
 const STAY = 3
 /** So often a process may end as soon as it has started, before its rooms are given up. */
 const TRIES = 3
+const STANDS = 5
 /** So many connections may be about to say what they want. One more, and the oldest has to go: whoever means it says it at once. */
 const UNREAD = 1000
 /** So long it takes until the memory of a room that has ended is free. */
@@ -313,7 +314,7 @@ export class Front {
   }
   /** Games with which a process ends each time as soon as it has started are given up. */
   private lookAtRooms({ commit, sign, startedAt }: Worker): void {
-    const times = Date.now() - startedAt < 60 * SECOND ? (this.failed.get(sign) ?? 0) + 1 : 0
+    const times = Date.now() - startedAt < STANDS * SECOND ? (this.failed.get(sign) ?? 0) + 1 : 0
     this.failed.set(sign, times)
     if (times >= TRIES) rmSync(roomsOf(this.folderOf(commit), sign), { recursive: true, force: true })
   }

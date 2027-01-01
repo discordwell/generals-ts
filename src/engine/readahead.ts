@@ -26,11 +26,12 @@ export function startReadingAhead(): void {
   ways = Large.on ? workAhead() : null
 }
 
-/** Reads one model or texture, or works out some ways. False when all is there, or the game is over. */
+/** Reads one model or texture, or works out some ways. False when all is there, the game is over, or there is no time for it. */
 export function readAhead(): boolean {
   if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame() || G.TheGameLogic!.m_startNewGame) return readChosen()
   if (!isLoaded) endReading()
   isLoaded = true
+  if (G.TheNetwork?.isCatchingUp()) return false // All of the time is for the frames that are missing.
   isWaysTurn = ways !== null && (files === null || !isWaysTurn)
   if (isWaysTurn) {
     if (ways!.next().done) ways = null
