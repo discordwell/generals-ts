@@ -107,6 +107,8 @@ function treadsIn(from: unknown): OwnTread[] {
 }
 /** Blender puts a number behind a name that it has already. */
 export const plainName = (name: string): string => name.replace(/\.\d{3}$/, '').trim().toLowerCase()
+/** Some names in the game's files end in a tab, which nobody can see who writes them down. */
+const inGame = (name: string): string => name.trim().toLowerCase()
 
 /** `name` is that of the file: whose place it takes, if it says nothing else. */
 export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
@@ -256,7 +258,7 @@ const plus = (a: Vector, b: Vector, k = 1): number[] => a.map((value, i) => valu
 interface Laid { bone(number: number, mesh: string): number; rest: { turn: number[]; place: number[] }[] | null; size: number }
 
 function layOnTheirs({ bones }: OwnModel, { scale, bones: theirs }: Theirs): Laid {
-  const numberOf = new Map(theirs.map(({ name }, i) => [name.toLowerCase(), i] as const).reverse())
+  const numberOf = new Map(theirs.map(({ name }, i) => [inGame(name), i] as const).reverse())
   const boneOf = bones.map(({ name, place }) => {
     const at = numberOf.get(name.toLowerCase()) ?? -1, there = theirs[at]?.place
     return { at, name, isBeside: there !== undefined && Math.hypot(...place.map((value, k) => value * scale - there[k]!)) > BESIDE * scale }
@@ -302,11 +304,11 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   const materialOf = (mesh: OwnMesh): number => (isShadow(mesh) ? own.materials.length : mesh.material)
   if (carries && !men) throw new Error('The movements of our men are not there.')
   const laid = carries ? layOnMen(own, men!, scale) : layOnTheirs(own, theirs)
-  const partOf = (name: string): number => parts.findIndex(part => part.name.toLowerCase() === name)
+  const partOf = (name: string): number => parts.findIndex(part => inGame(part.name) === name)
   const gone = new Uint32Array(PARTS_WITH_A_BIT / 32)
   const leave = (part: number): void => { if (part >= 0 && part < PARTS_WITH_A_BIT) gone[part >> 5]! |= 1 << (part & 31) }
   without.forEach(name => leave(partOf(name)))
-  if (without.includes('solid')) parts.forEach(({ name, isSolid }, i) => { if (isSolid && !keep.includes(name.toLowerCase())) leave(i) })
+  if (without.includes('solid')) parts.forEach(({ name, isSolid }, i) => { if (isSolid && !keep.includes(inGame(name))) leave(i) })
 
   const sorted = [...meshes].sort((a, b) => materialOf(a) - materialOf(b)), corners = sorted.reduce((sum, { places }) => sum + places.length / 3, 0), triangles = sorted.map(({ corners }) => corners.length / 3)
   // Some of the game's models have a knife or a case as a skin beside the man.

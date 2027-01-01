@@ -63,12 +63,12 @@ const isShadow = ({ name }: OwnMesh): boolean => plainName(name) === 'shadow'
 const cornersOf = ({ meshes }: OwnModel, isOfShadow = false): number[][] => meshes.filter(mesh => isShadow(mesh) === isOfShadow).flatMap(({ places }) => Array.from({ length: places.length / 3 }, (_, v) => [places[3 * v]!, places[3 * v + 1]!, places[3 * v + 2]!]))
 
 function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): void {
-  const parts = theirs.parts.filter(({ isSeen }) => isSeen), partNames = parts.map(({ name }) => name.toLowerCase())
+  const parts = theirs.parts.filter(({ isSeen }) => isSeen), partNames = parts.map(({ name }) => plainName(name))
   const isSoldier = parts.some(({ isSkin }) => isSkin), body = own.meshes.filter(mesh => !partNames.includes(plainName(mesh.name)))
   /** Our own tracks stand in the place of no part (docs/vehicles.md). */
   const strange = body.filter(({ name }) => !/^(track_(left|right)|shadow)$/.test(plainName(name)))
   /** Nothing of ours stands in its place. */
-  const kept = (part: string): boolean => !own.without.includes(part) && !(own.without.includes('solid') && !own.keep.includes(part) && parts.some(({ name, isSolid }) => isSolid && name.toLowerCase() === part)) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && name.toLowerCase() === part))
+  const kept = (part: string): boolean => !own.without.includes(part) && !(own.without.includes('solid') && !own.keep.includes(part) && parts.some(({ name, isSolid }) => isSolid && plainName(name) === part)) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && plainName(name) === part))
   try {
     fitOwnModel(own, theirs, own.pictures.map((_, i) => i + 1), men)
     good.push(`It fits on ${name}, which ${uses.units.length} kinds of units show.`)
@@ -87,7 +87,7 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   // Bones
   const used = new Set(own.meshes.flatMap(({ links, weights, bone }) => (links ? [...new Set(links.filter((_, i) => weights![i]! > 0))] : [bone])))
   if (!own.carries) own.bones.forEach((bone, i) => {
-    const there = theirs.bones.find(({ name }) => name.toLowerCase() === bone.name.toLowerCase())
+    const there = theirs.bones.find(({ name }) => plainName(name) === bone.name.toLowerCase())
     if (!there) return void (!used.has(i) && odd.push(`${name} has no bone ${bone.name}. Nothing hangs on it, so it does no harm.`))
     const away = Math.hypot(...bone.place.map((value, k) => value - there.place[k]!))
     if (away > 0.05) (used.has(i) ? bad : odd).push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest: the rest pose has been changed.`)
@@ -108,7 +108,7 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   }
 
   // Size
-  const [ours, game] = [boxOf(places), boxOf(theirs.meshes.filter(({ isSolid, name }) => isSolid && !kept(name.toLowerCase())).flatMap(({ places }) => places))]
+  const [ours, game] = [boxOf(places), boxOf(theirs.meshes.filter(({ isSolid, name }) => isSolid && !kept(plainName(name))).flatMap(({ places }) => places))]
   const ways = ['to its back', 'to its right', 'down', 'to its front', 'to its left', 'up']
   ;[...ours[0].map((value, axis) => game[0][axis]! - value), ...ours[1].map((value, axis) => value - game[1][axis]!)].forEach((more, way) => {
     if (!own.carries && more > Math.max(0.3, 0.02 * (game[1][way % 3]! - game[0][way % 3]!))) odd.push(`At rest it reaches ${round(more)} further ${ways[way]} than ${name}. Nothing may get larger.`)
@@ -134,7 +134,7 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   good.push(`${triangles} triangles, ${own.meshes.length} meshes, ${own.materials.length} materials, ${own.pictures.length} pictures.`)
   if (triangles > plenty) odd.push(`${triangles} triangles are more than one sees: ${plenty} are plenty.`)
   const armies = own.materials.filter(({ isArmy }) => isArmy)
-  if (theirs.meshes.some(({ hasArmy, name }) => hasArmy && !kept(name.toLowerCase())) && armies.length === 0) odd.push("No material's name ends in _army, so nobody sees whose it is.")
+  if (theirs.meshes.some(({ hasArmy, name }) => hasArmy && !kept(plainName(name))) && armies.length === 0) odd.push("No material's name ends in _army, so nobody sees whose it is.")
   let turned = 0
   for (const { corners, places, normals, name: mesh } of own.meshes) {
     for (let t = 0; t < corners.length; t += 3) {

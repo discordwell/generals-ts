@@ -53,6 +53,13 @@ test('a house takes the place of all that is solid, whatever its name, and its s
   assert.deepEqual([rest.slice(3 + 4, 3 + 6), rest.slice(3 + 17 + 4, 3 + 17 + 6)], [[1, 1], [8, 1]])
 })
 
+test('a part and a bone are found whose names end in a tab in the game\'s file', () => {
+  const tab = <Named extends { name: string }>(named: Named): Named => ({ ...named, name: `${named.name}\t` }), tabs = { ...theirs, bones: theirs.bones.map(tab), parts: theirs.parts.map(tab) }
+  assert.deepEqual(fitOwnModel(readOwnModel(file()), tabs, []), fitOwnModel(readOwnModel(file()), theirs, []))
+  const without = { ...readOwnModel(file()), without: ['flash'], meshes: [] }
+  assert.equal(fitOwnModel(without, tabs, [])[3], 0b10)
+})
+
 test('what is cut off, hangs on other bones or has too many faces is an error and nothing worse', () => {
   const good = file()
   for (let end = 0; end < good.length; end++) assert.throws(() => readOwnModel(good.subarray(0, end)), Error)
