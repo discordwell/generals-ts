@@ -92,7 +92,7 @@ impl StandInPlayer {
     /// His turn among those who are no soldiers: once in two seconds.
     fn isTurn(w: &W, this: Idx<Self>) -> bool {
         let every = seconds(w, 2) as u32;
-        w.getFrame() % every == w[w[this].m_player].m_playerIndex as u32 % every
+        isTimeFor(w, every - w[w[this].m_player].m_playerIndex as u32 % every, every)
     }
 
     /// He takes the player's place.

@@ -20,21 +20,26 @@ fn begin(level: &str) -> (World, [Idx<Player>; 2]) {
     beginAt(level, 30)
 }
 fn beginAt(level: &str, steps: u32) -> (World, [Idx<Player>; 2]) {
+    let (w, all) = beginOf(&format!("C{level},-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X"), steps);
+    (w, [all[0], all[1]])
+}
+/// Whoever plays on these slots, in their order
+fn beginOf(slots: &str, steps: u32) -> (World, Vec<Idx<Player>>) {
     let mut files = FileSystem::default();
     files.mount(b"Maps\\field", Arc::new(OneFile("field.map", map(true))));
     let mut rules = Rules::default();
     rules.TheGlobalData.m_partitionCellSize = 40.0;
     INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    let line = format!("US=1;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;SR=0;SC=5000;S=C{level},-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X:;");
+    let line = format!("US=1;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;SR=0;SC=5000;S={slots}:;");
     let mut game = GameInfo::parse(&line, &rules).expect("a line of settings");
     let (w, _) = startNewGame(rules, &files, &mut game, Order::Fast(1), steps, Arc::new(Threads::new(1))).unwrap();
     let at = |place: i32| {
         let is = |player: &&Idx<Player>| w[**player].m_isPlayableSide && w[**player].m_mpStartIndex == place;
         *w.the::<PlayerList>().m_players.iter().find(is).expect("somebody at this place")
     };
-    let both = [at(game.m_slot[0].m_startPos), at(game.m_slot[1].m_startPos)];
-    (w, both)
+    let all = game.m_slot.iter().filter(|slot| slot.isOccupied()).map(|slot| at(slot.m_startPos)).collect();
+    (w, all)
 }
 fn knows(w: &World, player: Idx<Player>) -> Vec<Sighting> {
     let ai = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).expect("a computer");
@@ -164,5 +169,20 @@ fn brutal_looks_through_the_whole_map_for_who_is_left() {
     let isNear = |x: f32, y: f32, at: &Coord3D| (at.x - x).abs() <= 150.0 && (at.y - y).abs() <= 150.0;
     for (x, y) in (0..ROW * ROW).map(placeOf).filter(|(x, y)| (x - home.x).abs() > 300.0 || (y - home.y).abs() > 300.0) {
         assert!(pieces.iter().any(|at| isNear(x, y, at)), "nobody would look at {x} {y}")
+    }
+}
+/// In macro mode players have a turn once a second. Whose was to come between two of them had none at all.
+#[test]
+fn in_macro_mode_brutal_plays_at_every_place() {
+    let line: Vec<String> = (0..12).map(|i| format!("CB,-1,-1,{i},-1")).collect();
+    for steps in [5, 10, 30] {
+        let (mut w, players) = beginOf(&line.join(":"), steps);
+        for _ in 0..3 * steps {
+            logic::update(&mut w)
+        }
+        for player in players {
+            let ai = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).expect("a computer");
+            assert!(w[ai].m_brutal.m_hasBegun, "{steps} steps: number {} has not had a turn in three seconds", w[player].m_playerIndex)
+        }
     }
 }

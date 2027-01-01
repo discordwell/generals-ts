@@ -188,8 +188,7 @@ fn enemyOf(w: &W, player: Idx<Player>) -> Option<Idx<Player>> {
 impl AISkirmishPlayer {
     /// Everything of its war that is not asked by scripts. They do not all think in the same step.
     pub fn wageWar(w: &mut Now, this: Idx<AISkirmishPlayer>) {
-        let (every, turn) = (2 * stepsPerSecond(w), w[this].m_playerIndex as u32);
-        if (w.getFrame() + turn * 7) % every == 0 {
+        if isTimeFor(w, 7 * w[this].m_playerIndex as u32, 2 * stepsPerSecond(w)) {
             w.timed("leadArmies", |w| Self::leadArmies(w, this));
             w.timed("search", |w| Self::search(w, this));
             w.timed("callStrays", |w| Self::callStrays(w, this));

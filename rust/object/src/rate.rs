@@ -66,6 +66,11 @@ pub fn andOneFrame(w: &W, steps: u32) -> u32 {
 pub fn stepsOfATurn(w: &W) -> u32 {
     if w.isMacro() { stepsPerSecond(w) } else { 1 }
 }
+/// For players who do not all think in the same step: is it time for the one who is so many steps ahead of the others? Where players have a turn only once in some steps it comes with the next one.
+pub fn isTimeFor(w: &W, ahead: u32, every: u32) -> bool {
+    let each = stepsOfATurn(w);
+    (w.getFrame() + ahead / each * each).is_multiple_of(every)
+}
 /// Macro mode: who goes somewhere on the ground goes on once in so many steps, which is some half a second.
 pub fn stepsOfAMove(w: &W) -> u32 {
     frames(w, 16)

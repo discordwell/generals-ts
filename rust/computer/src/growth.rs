@@ -112,7 +112,7 @@ impl AIPlayer {
     pub fn grow(w: &mut Now, this: Idx<AIPlayer>) {
         let Some(growth) = Self::growth(w, this) else { return };
         let player = w[this].m_player;
-        let isTime = (w.getFrame() + 11 * w[this].m_playerIndex as u32).is_multiple_of(seconds(w, growth.seconds) as u32);
+        let isTime = isTimeFor(w, 11 * w[this].m_playerIndex as u32, seconds(w, growth.seconds) as u32);
         if !isTime || !w[player].m_canBuildBase {
             return;
         }

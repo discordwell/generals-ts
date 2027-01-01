@@ -48,7 +48,7 @@ impl AISkirmishPlayer {
     }
     /// Its turn, once a second. Not all think in the same step.
     pub fn playBrutal(w: &mut Now, this: Idx<AISkirmishPlayer>) {
-        if !(w.getFrame() + 7 * w[this].m_playerIndex as u32).is_multiple_of(stepsPerSecond(w)) {
+        if !isTimeFor(w, 7 * w[this].m_playerIndex as u32, stepsPerSecond(w)) {
             return;
         }
         if !w[this].m_brutal.m_hasBegun {
