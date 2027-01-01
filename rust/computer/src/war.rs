@@ -6,6 +6,7 @@
 //! - an army goes on from building to building, parts into squads when nobody can stop it any more, and then goes for the next enemy from where it stands. It comes home when the base is in danger and not strong enough alone,
 //! - when those who are out are too weak for whom they fight, the next army helps them and attacks nobody else,
 //! - who grows no more sets out with nearly all that he has: a war without supplies comes to its end too,
+//! - planes fly where an army is, or against who stands in the base, and by themselves when there are many of them: its scripts send each team of them once, and then they would stand at home for ever,
 //! - a superweapon strikes when an army is there, or when it has waited a while, and not everybody strikes the same one.
 //!
 //! What it knows of others is what the original's scripts ask: how much somebody has, and where his buildings stand.
@@ -14,6 +15,7 @@ use crate::*;
 use bitflags::KindOfMaskType;
 use math::trig::Sqrt;
 use members::members;
+use weapons::ObjectWeapons as _;
 
 /// How often it looks around: whom it fights, and who has struck it
 const SECONDS_BETWEEN_LOOKS: i32 = 5;
@@ -52,6 +54,9 @@ const IN_SIGHT: Real = 900.0;
 /// An army that has not come so far in so many seconds, and does not fight, stands.
 const A_STEP: Real = 150.0;
 const STANDS_AT_MOST: i32 = 60;
+/// So many planes fly to one goal. Without an army that needs them they wait until there are so many goals' worth of them.
+const WING: usize = 4;
+const WINGS_OF_A_RAID: usize = 3;
 /// So many superweapons may strike one player in a minute.
 const MOST_STRIKES: usize = 3;
 /// Who has not got so much stronger at home in so many seconds, in money, grows no more.
@@ -183,7 +188,8 @@ impl AISkirmishPlayer {
         if (w.getFrame() + turn * 7) % every == 0 {
             w.timed("leadArmies", |w| Self::leadArmies(w, this));
             w.timed("callStrays", |w| Self::callStrays(w, this));
-            w.timed("setOut", |w| Self::setOut(w, this))
+            w.timed("setOut", |w| Self::setOut(w, this));
+            w.timed("flyOut", |w| Self::flyOut(w, this))
         }
     }
 
@@ -258,26 +264,32 @@ impl AISkirmishPlayer {
         let far = w[this].m_baseRadius + AROUND_THE_BASE;
         distSqr(at, &w[this].m_baseCenter) < far * far
     }
-    /// Who stands at home and belongs to no army
-    fn atHome(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
-        let isOut = |obj: Obj| w[this].m_war.m_armies.iter().any(|army| army.m_soldiers.contains(&w.getID(obj)));
-        // A team that is still being made is waited for, but not for ever: what it lacks may never come.
+    /// A team that is still being made is waited for, but not for ever: what it lacks may never come.
+    fn isReady(w: &W, this: Idx<AISkirmishPlayer>, obj: Obj) -> bool {
         let hasWaited = |team: Idx<Team>| {
             let began = w[this].m_teamBuildQueue.iter().find(|queued| queued.m_team == Some(team)).map_or(0, |queued| queued.m_frameStarted);
             began + seconds(w, WAITS_FOR_A_TEAM) as u32 <= w.getFrame()
         };
-        let isReady = |obj: Obj| w[obj].m_team.is_some_and(|team| w[team].m_active || hasWaited(team));
+        w[obj].m_team.is_some_and(|team| w[team].m_active || hasWaited(team))
+    }
+    /// Who stands at home and belongs to no army
+    fn atHome(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
+        let isOut = |obj: Obj| w[this].m_war.m_armies.iter().any(|army| army.m_soldiers.contains(&w.getID(obj)));
         Player::objects(w, w[this].m_player)
-            .filter(|obj| isSoldier(w, *obj) && isReady(*obj) && Self::isAtHome(w, this, w[*obj].getPosition()) && !isOut(*obj))
+            .filter(|obj| isSoldier(w, *obj) && Self::isReady(w, this, *obj) && Self::isAtHome(w, this, w[*obj].getPosition()) && !isOut(*obj))
             .collect()
     }
-    /// What the fighters of others who stand in its base are worth
-    fn dangerAtHome(w: &W, this: Idx<AISkirmishPlayer>) -> Real {
+    /// The fighters of others who stand in its base
+    fn invaders(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
         let all = w.the::<PlayerList>().enemiesOf(w[this].m_playerIndex);
         let far = w[this].m_baseRadius + AROUND_THE_BASE;
         let isOne = |obj: Obj| isInvader(w, w[this].m_player, obj);
         let found = iterateObjectsInRangeOf(w, all, Around::Pos(w[this].m_baseCenter), far, DistanceCalculationType::FROM_CENTER_2D, isOne);
-        found.into_iter().map(|(obj, _)| costOf(w, obj)).sum()
+        found.into_iter().map(|(obj, _)| obj).collect()
+    }
+    /// What they are worth
+    fn dangerAtHome(w: &W, this: Idx<AISkirmishPlayer>) -> Real {
+        Self::invaders(w, this).into_iter().map(|obj| costOf(w, obj)).sum()
     }
     /// A new army, when one may be out and it is strong enough
     fn setOut(w: &mut Now, this: Idx<AISkirmishPlayer>) {
@@ -478,11 +490,54 @@ impl AISkirmishPlayer {
     }
     /// By the clock of its scripts it is time for an attack. What its teams are to do then its armies do here; but superweapons and generals' powers wait for the same word, and strike when an army is there, or when they have waited too long.
     pub fn mayLaunch(w: &Now, this: Idx<AISkirmishPlayer>) -> bool {
-        let isThere = |army: &Army| {
-            let first = army.m_soldiers.iter().find_map(|id| w.findObjectByID(*id));
-            !army.m_isHome && first.is_some_and(|obj| distSqr(w[obj].getPosition(), &army.m_goal) < ARRIVED * ARRIVED)
+        w[this].m_war.m_armies.iter().any(|army| hasArrived(w, army)) || hasWaited(w, w[this].m_player)
+    }
+    /// Planes that stand idle: first against whoever is in the base, then with an army that is where it goes, each wing against something else. When no army needs them, many of them go for what the enemy has paid most for.
+    fn flyOut(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let me = w[this].m_player;
+        let isPlane = |obj: &Obj| {
+            isFighter(w, *obj)
+                && Object::isKindOf(w, *obj, KindOfType::KINDOF_AIRCRAFT)
+                && w[*obj].m_containedBy.is_none()
+                && isIdle(w, *obj)
+                && Self::isReady(w, this, *obj)
         };
-        w[this].m_war.m_armies.iter().any(isThere) || hasWaited(w, w[this].m_player)
+        let planes: Vec<Obj> = Player::objects(w, me).filter(isPlane).collect();
+        if planes.len() < WING {
+            return;
+        }
+        let current = Self::getAiEnemy(w, this);
+        let mut goals = Self::invaders(w, this);
+        let armies = &w[this].m_war.m_armies;
+        if goals.is_empty()
+            && let Some(army) = armies.iter().find(|army| hasArrived(w, army))
+        {
+            // What shoots at the army comes first.
+            let isGoal = |obj: &Obj| !w[*obj].isEffectivelyDead() && distSqr(w[*obj].getPosition(), &army.m_goal) < ARRIVED * ARRIVED;
+            goals = Player::objects(w, w.the::<PlayerList>().getNthPlayer(army.m_whom)).filter(isGoal).collect();
+            goals.sort_by_key(|obj| {
+                let isGun = isFighter(w, *obj) || Object::isKindOf(w, *obj, KindOfType::KINDOF_FS_BASE_DEFENSE);
+                (!isGun, distSqr(w[*obj].getPosition(), &army.m_goal) as i64, w.getID(*obj))
+            })
+        } else if goals.is_empty()
+            && planes.len() >= WING * WINGS_OF_A_RAID
+            && let Some(enemy) = current
+        {
+            goals = Player::objects(w, enemy).filter(|obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && !w[*obj].isEffectivelyDead()).collect();
+            goals.sort_by_key(|obj| (-costOf(w, *obj) as i64, w.getID(*obj)))
+        }
+        let mut orders = Vec::new();
+        for wing in planes.chunks(WING) {
+            let can = |goal: &Obj| {
+                let how = AbleToAttackType::ATTACK_NEW_TARGET;
+                weapons::isPossible(Object::getAbleToAttackSpecificObject(w, wing[0], how, Some(*goal), CommandSourceType::CMD_FROM_AI))
+            };
+            let Some(i) = goals.iter().position(can) else { continue };
+            orders.push((wing, goals.remove(i)))
+        }
+        for (wing, goal) in orders {
+            AIGroup_groupAttackObject(w, wing, goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+        }
     }
 
     // ---- superweapons
@@ -508,6 +563,11 @@ impl AISkirmishPlayer {
         let war = &mut w[this].m_war;
         (war.m_struckAt, war.m_struckWhom, war.m_struckFrame) = (*at, whom, now)
     }
+}
+/// It is so near to where it goes that planes and superweapons help it.
+fn hasArrived(w: &W, army: &Army) -> bool {
+    let first = army.m_soldiers.iter().find_map(|id| w.findObjectByID(*id));
+    !army.m_isHome && first.is_some_and(|obj| distSqr(w[obj].getPosition(), &army.m_goal) < ARRIVED * ARRIVED)
 }
 /// One of his superweapons has been ready for so many seconds.
 const WAITS_FOR_ARMY: i32 = 30;

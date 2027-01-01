@@ -1,6 +1,7 @@
 //! What is seen of the game: nothing here changes it.
 
 use crate::computers;
+use computer::AISkirmishPlayerWar;
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
@@ -207,6 +208,11 @@ impl<T: Write> Look<T> {
             things.iter().for_each(|it| {
                 places.insert(it.id, (it.x, it.y));
             });
+            // Who waits at home for an army to set out, and what those are worth who stand there against him
+            let (ready, danger) = self.ask(w, |w| {
+                let ai = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai));
+                ai.map_or((0, 0.0), |ai| (AISkirmishPlayer::atHome(w, ai).len(), AISkirmishPlayer::dangerAtHome(w, ai)))
+            });
             let hitBy = said(self.hits.iter().filter(|((_, victim), _)| *victim == me).map(|((who, _), times)| (*who, *times)));
             let row = &w[player];
             let score = &row.m_scoreKeeper;
@@ -214,7 +220,7 @@ impl<T: Write> Look<T> {
             let _ = write!(
                 text,
                 "{}{{\"player\":{me},\"enemy\":{},\"far\":{:.0},\"nearer\":{nearer},\"money\":{},\"earned\":{},\"spent\":{},\"supplies\":{supplies},\"power\":[{},{}],\
-                 \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"inside\":{},\"making\":{},\"stillHome\":{},\"stillAway\":{},\
+                 \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"inside\":{},\"making\":{},\"stillHome\":{},\"stillAway\":{},\"ready\":{},\"danger\":{:.0},\
                  \"buildings\":{},\"factories\":{},\"defences\":{},\"centers\":{},\"derricks\":{},\"markets\":{},\"zones\":{},\"superweapons\":{},\"unfinished\":{},\"earns\":{},\"bare\":{},\
                  \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"armies\":[{}],\"centersAt\":[{}],\"things\":[{}]}}",
                 if isFirst { "" } else { "," },
@@ -239,6 +245,8 @@ impl<T: Write> Look<T> {
                 has.making,
                 has.stillHome,
                 has.stillAway,
+                ready,
+                danger,
                 has.buildings,
                 has.factories,
                 has.defences,
@@ -512,5 +520,17 @@ fn teamsOf(w: &W, player: Idx<Player>) -> Vec<String> {
         let kinds = kinds.iter().map(|(kind, many)| format!("\"{kind}\":{many}")).collect::<Vec<_>>().join(",");
         format!("{{\"name\":\"({name})\",\"active\":true,\"many\":{},\"x\":0,\"y\":0,\"states\":{{}},\"kinds\":{{{kinds}}}}}", found.len())
     };
-    all.chain([group("buildings", &|_| true), group("not finished", &isSite), group("makes nothing", &isIdle)]).collect()
+    let said = |name: &str, all: BTreeMap<String, u32>| {
+        let kinds = all.iter().map(|(kind, many)| format!("\"{kind}\":{many}")).collect::<Vec<_>>().join(",");
+        format!("{{\"name\":\"({name})\",\"active\":true,\"many\":{},\"x\":0,\"y\":0,\"states\":{{}},\"kinds\":{{{kinds}}}}}", all.values().sum::<u32>())
+    };
+    // What he has decided to build and does not have: who has money and builds nothing may wait for that. And where those sit who are inside of something.
+    let (mut wanted, mut inside) = (BTreeMap::<String, u32>::new(), BTreeMap::<String, u32>::new());
+    let list = w[player].m_pBuildList.iter().filter(|info| info.m_priorityBuild && info.isBuildable() && w.findObjectByID(info.m_objectID).is_none());
+    list.for_each(|info| *wanted.entry(text::shown(&info.m_templateName)).or_default() += 1);
+    let holders = Player::objects(w, player).filter(|obj| computer::isFighter(w, *obj)).filter_map(|obj| w[obj].m_containedBy);
+    holders.for_each(|holder| *inside.entry(text::shown(&Object::getTemplate(w, holder).m_nameString)).or_default() += 1);
+    let more =
+        [group("buildings", &|_| true), group("not finished", &isSite), group("makes nothing", &isIdle), said("wanted", wanted), said("inside of", inside)];
+    all.chain(more).collect()
 }

@@ -126,6 +126,8 @@ fn game(more: [&[&str]; 2]) -> String {
         unit("Worker", "INFANTRY DOZER HARVESTER SELECTABLE", "Depot", 200, &truck.replace("SupplyTruck", "Worker")),
         unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  Behavior = AIUpdateInterface Tag_3\n  End\n"),
         unit("Taker", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, &format!("  Behavior = AIUpdateInterface Tag_3\n  End\n{TAKES}")),
+        "Weapon Gun\n  PrimaryDamage = 20\n  AttackRange = 100\n  AcceptableAimDelta = 5\n  DelayBetweenShots = 200\nEnd\n".into(),
+        unit("Plane", "AIRCRAFT SELECTABLE CAN_ATTACK", "Barracks", 900, "  Behavior = AIUpdateInterface Tag_3\n  End\n  WeaponSet\n    Weapon = PRIMARY Gun\n  End\n"),
         unit("Clicker", "INFANTRY SELECTABLE MONEY_HACKER", "Barracks", 600, CLICKS),
         buttons("Dozer", &[&["Plant", "Barracks", "Depot", "Tower", "Shack"], more[0]].concat()),
         buttons("Center", &["Dozer"]),
@@ -768,6 +770,19 @@ fn among_many_help_goes_where_an_army_is_too_weak() {
         let ai = s.w.down::<AIPlayer, AISkirmishPlayer>(s.w[s.me].m_ai.unwrap()).unwrap();
         let whom: Vec<u8> = s.w[ai].m_war.m_armies.iter().map(|army| army.m_whom).collect();
         assert_eq!(whom, if guards > 0 { vec![2, 2] } else { vec![2] }, "{guards} guards")
+    }
+}
+
+/// Its scripts send each team of planes once. What they had forgotten stood at home for the rest of the war, in the end half of all that somebody had.
+#[test]
+fn among_many_idle_planes_fly() {
+    for (players, many, fly) in [(9, 12, true), (9, 8, false), (8, 12, false)] {
+        let mut s = among((FAST, 60), players);
+        s.put("Center", 2, -1000.0, 0.0);
+        let planes: Vec<Obj> = (0..many).map(|i| s.put("Plane", 1, 1100.0 + 15.0 * i as Real, 200.0)).collect();
+        (0..15 * 60).for_each(|_| logic::update(&mut s.w));
+        let gone = planes.iter().filter(|obj| s.w[**obj].getPosition().x < 1000.0).count();
+        assert_eq!(gone > 0, fly, "{players} players, {many} planes: {gone} are on their way")
     }
 }
 
