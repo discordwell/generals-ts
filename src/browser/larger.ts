@@ -380,6 +380,9 @@ export class Larger {
       if (target.isFlat) gl.texStorage2D(kind, levels, picture.format, width, height)
       else gl.texStorage3D(kind, levels, picture.format, width, height, target.layers)
       ;[gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER, gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((name, i) => { if (target.filters[i]) gl.texParameteri(kind, name, target.filters[i]) })
+      // On what lies back the card else takes a level by the longer side of a point, and of a larger picture that is a softer one than the game's own.
+      const along = gl.getExtension('EXT_texture_filter_anisotropic')
+      if (along) gl.texParameterf(kind, along.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(along.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number))
     }
     const { level, x, y, width, height, bytes } = now.parts[0]!, pitch = 16 * Math.ceil(width / 4)
     const rows = Math.min(Math.ceil(height / 4) - now.row, Math.max(1, Math.floor(PIECE / pitch)))
