@@ -32,7 +32,7 @@ export class Own {
     if (sciences) {
       // First how many there are in each of the three lists.
       let at = 3
-      const list = (n: number): ScienceType[] => Array.from({ length: sciences[n] ?? 0 }, () => G.TheNameKeyGenerator!.nameToKey(guest.text(sciences[at++]!)) as unknown as ScienceType)
+      const list = (n: number): ScienceType[] => Array.from(sciences.subarray(at, at += Math.max(0, sciences[n] ?? 0)), name => G.TheNameKeyGenerator!.nameToKey(guest.text(name)) as unknown as ScienceType)
       player.m_sciences = list(0)
       player.m_sciencesDisabled = list(1)
       player.m_sciencesHidden = list(2)

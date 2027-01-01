@@ -128,8 +128,8 @@ export class Memory {
     this.written.set(number, { names: letter.listed.map(({ name }) => name), notes: letter.notes.map(keyOf), isSettled: false })
     this.guesses.set(number, guesses)
     this.frames.set(number, frame)
-    this.guesses.delete(number - 2 * WINDOW)
-    this.frames.delete(number - 2 * WINDOW)
+    // All of them: of those that are lost none would ever come and take its own away.
+    for (const all of [this.guesses, this.frames]) for (const old of all.keys()) if (old <= number - 2 * WINDOW) all.delete(old)
   }
 }
 
@@ -157,8 +157,8 @@ function upTo(c: Coder, at: number, value: number, most: number): number {
   return number
 }
 
-/** All that stands in a letter behind its head of three bytes. `player` is the one to whom it goes. `across`: so many bits has a place on this map. */
-export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: number, across: number): void {
+/** All that stands in a letter behind its head of three bytes. `player` is the one to whom it goes. `across`: so many bits has a place on this map. `most`: so many cells of the fog it has. */
+export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: number, across: number, most = MOST.cells): void {
   const { base } = letter
   if (base >= 0) for (let i = 0; i < WINDOW; i++) letter.confirmed[i] = c.bit(G.CONFIRMED, letter.confirmed[i] ? 1 : 0) === 1
   memory.settle(letter)
@@ -185,10 +185,10 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: numb
   if (letter.facts.length !== count) letter.facts = new Int32Array(count)
   for (let i = 0; i < count; i++) letter.facts[i] = (facts?.[i] ?? 0) + signed(c, G.FACT, letter.facts[i]! - (facts?.[i] ?? 0))
 
-  const cells = upTo(c, G.CELLS, letter.cells.length / 2, MOST.cells)
+  const cells = upTo(c, G.CELLS, letter.cells.length / 2, most)
   if (letter.cells.length !== 2 * cells) letter.cells = new Int32Array(2 * cells)
   for (let i = 0, last = -1, before = 0; i < cells; i++) {
-    last += 1 + whole(c, G.CELL, letter.cells[2 * i]! - last - 1)
+    last += 1 + upTo(c, G.CELL, letter.cells[2 * i]! - last - 1, most - last - 2)
     letter.cells[2 * i] = last
     before = letter.cells[2 * i + 1] = c.bit(G.STATE + before, letter.cells[2 * i + 1] === 2 ? 1 : 0) ? 2 : c.bit(G.STATE + 3, letter.cells[2 * i + 1] === 0 ? 1 : 0) ? 0 : 1
   }

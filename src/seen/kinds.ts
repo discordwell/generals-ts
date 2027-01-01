@@ -140,6 +140,12 @@ export function wordsOf(text: string): Int32Array {
   for (let i = 0; i < text.length; i++) words[1 + (i >> 2)]! |= (text.charCodeAt(i) & 0xff) << 8 * (i & 3)
   return words
 }
+/** The texts that stand one behind the other from this place to the end. */
+export function textsOf(words: ArrayLike<number>, at: number): string[] {
+  const texts: string[] = []
+  for (; at < words.length && words[at]! >= 0; at += 1 + Math.ceil(words[at]! / 4)) texts.push(textOf(words, at))
+  return texts
+}
 export function textOf(words: ArrayLike<number>, at = 0): string {
   let text = ''
   for (let i = 0; i < Math.min(words[at]!, 4 * words.length); i++) text += String.fromCharCode((words[at + 1 + (i >> 2)]! >> 8 * (i & 3)) & 0xff)

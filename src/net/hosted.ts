@@ -12,6 +12,10 @@ export const HOSTED = 1
 /** So many letters before the newest one a confirmation names. */
 export const WINDOW = 64
 
+/** Nobody's map is larger: its longer side in units, and its cells of the fog each way. */
+const LARGEST = { across: 1 << 18, cells: 1 << 11 } as const
+/** So many blocks of news may be here before one that is missing. */
+const EARLY = 1024
 const MOST = { letter: 0x3000, order: 0x7FFF, chat: 200, name: 60, settings: 0x50000, blocks: 64, players: 64, blockBytes: 0x10000 } as const
 
 const protocol: Field<number> = { write: uint.write, read(from) {
@@ -73,7 +77,7 @@ export const newsBlock = message({
    * Comes first, and anew with each match. `me`: his slot, or 255 for somebody who watches. `settings` is the line in the head of a recording, with a 0 for its seed, which is nobody's business. `across` is the longer side of the map,
    * and `wide` and `high` are its cells of the fog: with them letters can be read before the map is loaded.
    */
-  setup: { match: uint, me: upTo(255), steps: upTo(240), letters: upTo(60), settings: text(MOST.settings), players: list(player, MOST.players), across: uint, wide: uint, high: uint },
+  setup: { match: uint, me: upTo(255), steps: upTo(240), letters: upTo(60), settings: text(MOST.settings), players: list(player, MOST.players), across: upTo(LARGEST.across), wide: upTo(LARGEST.cells), high: upTo(LARGEST.cells) },
   /** What has become of whoever sits there. */
   seat: { slot: upTo(255), is: oneOf(...IS) },
   chat: { slot: upTo(255), isForAllies: flag, text: text(MOST.chat) },
@@ -291,13 +295,14 @@ export class HostedLine {
 
   /** `cameAt`: on the clock of `step`. */
   private receive(bytes: Uint8Array, cameAt = this.now): void {
-    let packet: DownHosted
     try {
-      packet = fromBytes(downHosted, bytes)
+      this.hear(fromBytes(downHosted, bytes), cameAt)
     } catch (error) {
       if (!(error instanceof Malformed)) throw error
-      return this.drop(`a packet cannot be read: ${error.message}`)
+      this.drop(`a packet cannot be read: ${error.message}`)
     }
+  }
+  private hear(packet: DownHosted, cameAt: number): void {
     const { closed, letter, heard, news, pong } = packet
     this.lostFor = 0
     this.retry = RETRY
@@ -332,7 +337,7 @@ export class HostedLine {
     }
   }
   private takeBlocks(first: number, list: Uint8Array[]): void {
-    list.forEach((bytes, i) => { if (first + i >= this.newsHere) this.news.set(first + i, bytes.slice()) })
+    list.forEach((bytes, i) => { if (first + i >= this.newsHere && first + i < this.newsHere + EARLY) this.news.set(first + i, bytes.slice()) })
     for (let bytes = this.news.get(this.newsHere); bytes; bytes = this.news.get(this.newsHere)) {
       this.news.delete(this.newsHere++)
       const block = fromBytes(newsBlock, bytes)

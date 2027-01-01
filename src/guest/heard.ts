@@ -1,7 +1,7 @@
 // What a letter tells of what can be seen or heard and is no thing (KIND in src/seen/kinds.ts), as words of rust/engine/src/twins.rs: src/rust/logic.ts shows them as it shows those of the Rust engine.
 
 import { G } from '../engine/all.ts'
-import { KIND, NAMED, textOf } from '../seen/kinds.ts'
+import { KIND, NAMED, textsOf } from '../seen/kinds.ts'
 import type { Heard } from '../seen/letter.ts'
 import type { Out } from './out.ts'
 
@@ -118,8 +118,7 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
       return true
     case KIND.SUB_OBJECTS: {
       // How many are shown, and then the names, those that are hidden too.
-      const names: string[] = [], shown = more[0] ?? 0
-      for (let at = 1; at < more.length; at += 1 + Math.ceil(more[at]! / 4)) names.push(textOf(more, at))
+      const names = textsOf(more, 1), shown = more[0] ?? 0
       begins(SAY.SUB_OBJECTS)
       out.int(who)
       for (const list of [names.slice(0, shown), names.slice(shown)]) {
@@ -132,7 +131,7 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
       begins(SAY.DEBRIS)
       out.int(who)
       ints(0, 1)
-      for (let at = 2; at < more.length; at += 1 + Math.ceil(more[at]! / 4)) out.text(textOf(more, at))
+      for (const name of textsOf(more, 2)) out.text(name)
       return true
     case KIND.FADE:
       begins(SAY.FADE)

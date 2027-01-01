@@ -48,11 +48,11 @@ export class Guest {
     if (!guesses) throw new Parted(`letter ${number} goes on from ${base}, which is not here`)
     const letter: Letter = { number, frame: 0, base, confirmed: new Array<boolean>(WINDOW).fill(false), names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [], notes: [] }
     const reader = new Reader(guesses, bytes.subarray(3))
-    sayLetter(reader, letter, this.memory, this.player, this.bits)
+    sayLetter(reader, letter, this.memory, this.player, this.bits, this.cells.length)
     this.memory.keep(letter, reader.guesses)
     this.memory.guesses.delete(base - WINDOW)
     this.got.add(number)
-    this.got.delete(number - 2 * WINDOW)
+    for (const old of this.got) if (old <= number - 2 * WINDOW) this.got.delete(old)
 
     for (const { name, kind, row } of letter.listed) {
       if ((this.shown.get(name)?.letter ?? -1) > number || (this.ends.get(name) ?? -1) > number) continue // A letter that was overtaken
