@@ -1,0 +1,72 @@
+# The computers of strangers: does the download start on a real Windows and a real Mac, does it find the game where shops put it, and does each browser there get as far as the files? tools/guests.ts says what it tries.
+# NOTHING OF THE GAME COMES HERE, not a byte: the folders are made up, with empty files. It has no secrets and may only read.
+name: guests
+on:
+  # Each night the download that everybody gets.
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+    inputs:
+      what:
+        description: The download that everybody gets, or one made of this commit
+        type: choice
+        options: [download, commit]
+  # The same by hand with git alone: git push origin HEAD:refs/heads/guests tries that commit. Nobody else pushes there.
+  push:
+    branches: [guests]
+permissions:
+  contents: read
+env:
+  IS_COMMIT: ${{ github.event_name == 'push' || inputs.what == 'commit' }}
+
+jobs:
+  make:
+    if: github.event_name == 'push' || inputs.what == 'commit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: git fetch --depth 1 origin +refs/heads/engine-built:refs/remotes/origin/engine-built +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      - run: node tools/host.ts build --unchecked
+      - run: mv build/host generals-ts-download && zip -qr download.zip generals-ts-download
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: download
+          path: download.zip
+          retention-days: 3
+
+  try:
+    needs: make
+    if: ${{ !cancelled() && needs.make.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [windows-latest, windows-11-arm, macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - if: env.IS_COMMIT == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: download
+      - if: env.IS_COMMIT != 'true'
+        run: curl -fL -o download.zip ${{ github.server_url }}/${{ github.repository }}/archive/refs/heads/download.zip
+      - run: node tools/guests.ts download.zip pictures
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.machine }}
+          path: pictures
+          retention-days: 14

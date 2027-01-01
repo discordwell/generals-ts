@@ -1,0 +1,156 @@
+// What differs between Windows, macOS and Linux for somebody who unpacks the download and starts it there.
+
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import { missingArchives } from '../../src/browser/page/folders.ts'
+
+const { platform } = process
+const isWindows = platform === 'win32', isMac = platform === 'darwin'
+export const wait = (milliseconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, milliseconds))
+const run = (program: string, words: string[]): string => execFileSync(program, words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 })
+/** Windows' own, which is on every machine: a newer one need not be. */
+const shell = (text: string): string => run(join(process.env.SystemRoot!, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${text}`])
+const quoted = (text: string): string => `'${text.replaceAll("'", "''")}'`
+
+/** With blanks, brackets and letters that no old program expects. */
+export const FOLDER = join(homedir(), 'Downloads', 'Générals für Ünal (1)')
+
+/** Unpacks as the system's own window does, with the mark that a browser lays on what comes from the internet. */
+export function unpack(zip: string): string {
+  rmSync(FOLDER, { recursive: true, force: true })
+  mkdirSync(FOLDER, { recursive: true })
+  if (isWindows) {
+    shell(`Set-Content -LiteralPath ${quoted(zip)} -Stream Zone.Identifier -Value "[ZoneTransfer]\`r\`nZoneId=3"; $shell = New-Object -ComObject Shell.Application; $shell.NameSpace(${quoted(FOLDER)}).CopyHere($shell.NameSpace(${quoted(zip)}).Items(), 0x614)`)
+  } else if (isMac) {
+    run('ditto', ['-x', '-k', zip, FOLDER])
+    run('xattr', ['-r', '-w', 'com.apple.quarantine', `0083;${Math.floor(Date.now() / 1000).toString(16)};Safari;`, FOLDER])
+  } else run('unzip', ['-q', zip, '-d', FOLDER])
+  const [only] = readdirSync(FOLDER)
+  if (only === undefined) throw new Error('The system has unpacked nothing.')
+  return join(FOLDER, only)
+}
+
+/** Puts a program in the place of the one that opens an address in the usual browser. It writes the address down, since that has a ticket that is good once. */
+export class Opener {
+  private readonly folder = join(tmpdir(), 'opener')
+  private readonly file = join(this.folder, 'opened')
+  constructor() {
+    rmSync(this.folder, { recursive: true, force: true })
+    mkdirSync(this.folder, { recursive: true })
+    if (isWindows) {
+      const source = join(this.folder, 'opener.cs')
+      writeFileSync(source, `class Opener { static void Main(string[] words) { System.IO.File.AppendAllText(@"${this.file}", words[words.Length - 1] + "\\n"); } }`)
+      run(join(process.env.SystemRoot!, 'Microsoft.NET/Framework/v4.0.30319/csc.exe'), ['/nologo', `/out:${join(this.folder, 'rundll32.exe')}`, source])
+    } else {
+      const program = join(this.folder, isMac ? 'open' : 'xdg-open')
+      writeFileSync(program, `#!/bin/sh\necho "$1" >> "${this.file}"\n`)
+      chmodSync(program, 0o755)
+    }
+  }
+  /** As on a machine without Node.js: only the system's own folders, and the stand-in before them. */
+  path(isReal = false): string {
+    const own = isWindows ? [join(process.env.SystemRoot!, 'System32'), process.env.SystemRoot!] : ['/usr/bin', '/bin', '/usr/sbin', '/sbin']
+    return [...(isReal ? [] : [this.folder]), ...own].join(delimiter)
+  }
+  private read(): string[] { return existsSync(this.file) ? readFileSync(this.file, 'utf8').split('\n').filter(Boolean) : [] }
+  async next(before = this.count, seconds = 90): Promise<string | null> {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(50)) if (this.read().length > before) return this.read()[before]!
+    return null
+  }
+  get count(): number { return this.read().length }
+}
+
+/** The program of whoever hosts, as its start file starts it. */
+export class Host {
+  private readonly child: ChildProcess
+  /** All that it has written. */
+  text = ''
+  isOver = false
+  constructor(folder: string, path: string, words: string[] = []) {
+    const [program, ...start] = isWindows ? [join(process.env.SystemRoot!, 'System32/cmd.exe'), '/d', '/c', join(folder, 'host.cmd')] : ['/bin/sh', join(folder, 'host.sh')]
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^path$/i.test(name)))
+    this.child = spawn(program!, [...start, ...words], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...env, PATH: path } })
+    for (const stream of [this.child.stdout!, this.child.stderr!]) stream.setEncoding('utf8').on('data', (piece: string) => (this.text += piece))
+    this.child.once('exit', () => (this.isOver = true))
+    this.child.stdin!.on('error', () => {})
+  }
+  press(key: string): void { this.child.stdin!.write(key) }
+  async says(what: RegExp, seconds: number, from = 0): Promise<RegExpExecArray | null> {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end && !this.isOver; await wait(50)) {
+      const found = what.exec(this.text.slice(from))
+      if (found) return found
+    }
+    return what.exec(this.text.slice(from))
+  }
+  async end(): Promise<boolean> {
+    this.press('q')
+    for (let i = 0; i < 100 && !this.isOver; i++) await wait(50)
+    const isGood = this.isOver
+    this.child.kill()
+    return isGood
+  }
+}
+
+/** What stands on the screen, with the windows of the system. */
+export function desktop(file: string): void {
+  try {
+    if (isMac) run('screencapture', ['-x', file])
+    else if (isWindows) shell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $at = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $it = New-Object System.Drawing.Bitmap $at.Width, $at.Height; [System.Drawing.Graphics]::FromImage($it).CopyFromScreen(0, 0, 0, 0, $it.Size); $it.Save(${quoted(file)})`)
+  } catch (error) {
+    console.log(`no picture of the screen: ${String(error).split('\n')[0]}`)
+  }
+}
+
+/** Where a shop or a disc puts the two games. Empty files with the names that the page asks for: nothing of the game is in them. */
+export interface Place { name: string; zeroHour: string; generals: string; before?(): void; /** What was written beside the two folders. */ after?(): void }
+
+const put = (file: string, text = ''): void => {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, text)
+}
+export function install(place: Place): void {
+  for (const game of ['generals', 'zeroHour'] as const) for (const name of missingArchives(game, [])) put(join(place[game], name))
+  place.before?.()
+}
+export function remove(place: Place): void {
+  for (const folder of [place.zeroHour, place.generals]) rmSync(folder, { recursive: true, force: true })
+  place.after?.()
+}
+
+const key = (path: string, name: string, value: string): Pick<Place, 'before' | 'after'> => ({
+  before: () => void run('reg', ['add', path, '/v', name, '/t', 'REG_SZ', '/d', value, '/f', '/reg:32']),
+  after: () => void run('reg', ['delete', path, '/f', '/reg:32']),
+})
+const STEAM = { generals: 'steamapps/common/Command and Conquer Generals', zeroHour: 'steamapps/common/Command & Conquer Generals - Zero Hour' }
+
+export function places(): Place[] {
+  const home = homedir(), within = (folder: string, generals: string, zeroHour: string): Pick<Place, 'generals' | 'zeroHour'> => ({ generals: join(folder, generals), zeroHour: join(folder, zeroHour) })
+  if (isWindows) {
+    // GitHub's Arm machines have no D.
+    const other = existsSync('D:\\') ? 'D:\\' : 'C:\\', x86 = 'C:\\Program Files (x86)', library = join(other, 'SteamLibrary'), list = join(x86, 'Steam/steamapps/libraryfolders.vdf')
+    const steam = key('HKLM\\SOFTWARE\\Valve\\Steam', 'InstallPath', join(x86, 'Steam'))
+    return [
+      { name: 'Steam, in a library on another disk', ...within(library, STEAM.generals, STEAM.zeroHour),
+        before() { steam.before!(); put(list, `"libraryfolders"\n{\n\t"1"\n\t{\n\t\t"path"\t\t"${library.replaceAll('\\', '\\\\')}"\n\t}\n}\n`) }, after() { steam.after!(); rmSync(list) } },
+      { name: 'the EA app', ...within('C:\\Program Files\\EA Games\\Command and Conquer Generals Zero Hour', 'Command and Conquer Generals', 'Command and Conquer Generals Zero Hour'),
+        ...key('HKLM\\SOFTWARE\\EA Games\\Command and Conquer Generals Zero Hour', 'Install Dir', 'C:\\Program Files\\EA Games\\Command and Conquer Generals Zero Hour\\') },
+      { name: 'The First Decade', ...within(join(x86, 'EA Games/Command & Conquer The First Decade'), 'Command & Conquer(tm) Generals', 'Command & Conquer(tm) Generals Zero Hour'),
+        ...key('HKLM\\SOFTWARE\\Electronic Arts\\EA Games\\Command and Conquer The First Decade', 'Path', join(x86, 'EA Games/Command & Conquer The First Decade\\')) },
+      { name: 'an old disc', ...within(join(x86, 'EA Games'), 'Command & Conquer Generals', 'Command & Conquer Generals Zero Hour'),
+        ...key('HKLM\\SOFTWARE\\Electronic Arts\\EA Games\\Command and Conquer Generals Zero Hour', 'InstallPath', join(x86, 'EA Games/Command & Conquer Generals Zero Hour\\')) },
+      { name: 'a copied folder that nothing knows of, in OneDrive', ...within(join(home, 'OneDrive/Spiele/Alte Spiele'), 'Generals', 'Zero Hour') },
+    ]
+  }
+  if (isMac) return [
+    { name: "Steam's console", ...within(join(home, 'Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content'), 'app_2229870/depot_2229871', 'app_2732960/depot_2732961') },
+    { name: 'CrossOver', ...within(join(home, 'Library/Application Support/CrossOver/Bottles/C&C/drive_c/Program Files (x86)/EA Games'), 'Command & Conquer Generals', 'Command & Conquer Generals Zero Hour') },
+    { name: 'a copied folder in Downloads', ...within(join(home, 'Downloads/Alte Spiele'), 'Generals', 'Zero Hour') },
+    { name: 'a copied folder in iCloud', ...within(join(home, 'Library/Mobile Documents/com~apple~CloudDocs/Spiele'), 'Generals', 'Zero Hour') },
+  ]
+  return [
+    { name: 'Steam', ...within(join(home, '.local/share/Steam'), STEAM.generals, STEAM.zeroHour) },
+    { name: 'a copied folder', ...within(join(home, 'Alte Spiele'), 'Generals', 'Zero Hour') },
+  ]
+}
