@@ -73,7 +73,7 @@ window.trials = {
     let at = 0
     return () => { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, at = (at + 1) % 2048, 2048, 1, gl.RGBA, gl.FLOAT, row); drawn(gl) }
   },
-  'the ground as it was: in each tenth picture 2,500 writes of 1.5 MB into one table': gl => {
+  'the ground as it was: in each tenth picture 3,400 writes of 1.5 MB into one table': gl => {
     large(gl, MB)
     const texture = gl.createTexture(), all = new Float32Array(1024 * 4 * 96)
     gl.bindTexture(gl.TEXTURE_2D, texture)
@@ -81,7 +81,7 @@ window.trials = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
     let n = 0
-    return () => { if (n++ % 10 === 0) for (let i = 0; i < 2500; i++) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i % 100, 1024, 96, gl.RGBA, gl.FLOAT, all); drawn(gl) }
+    return () => { if (n++ % 10 === 0) for (let i = 0; i < 3400; i++) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i % 100, 1024, 96, gl.RGBA, gl.FLOAT, all); drawn(gl) }
   },
   'the ground as it is now: in each tenth picture one write of 3 MB into it': gl => {
     large(gl, MB)
@@ -129,7 +129,7 @@ const open = async () => {
   return { browser, page }
 }
 if (options.battle) {
-  const guard = await CardGuard.begin(Number(options.limit) * 1e9, why => {
+  const guard = new CardGuard(Number(options.limit) * 1e9, why => {
     console.log(why)
     process.exit(3)
   })
@@ -155,7 +155,7 @@ if (options.battle) {
   for (let at = 0; at < seconds; at += 10) {
     await new Promise(done => setTimeout(done, 10_000))
     const text = await page.evaluate(() => { const { count, describeLook } = window as unknown as { count: import('./cardcount.ts').CardCount; describeLook: typeof import('./cardcount.ts').describeLook }; return describeLook(count.look(), false) })
-    console.log(`${armies} armies, ${((performance.now() - begun) / 1000).toFixed()} s: the system says ${(guard.now / 1e6).toFixed()} MB, at most ${(guard.most / 1e6).toFixed()}; ${text.replaceAll('\n', ' ')}`)
+    console.log(`${armies} armies, ${((performance.now() - begun) / 1000).toFixed()} s: ${guard.text}; ${text.replaceAll('\n', ' ')}`)
   }
   guard.end()
   await browser.close()
@@ -166,18 +166,19 @@ if (options.battle) {
   await browser.close()
   // Each in a browser of its own, so that none leaves anything to the next.
   for (const name of names.filter(name => options.only.split(',').some(part => name.includes(part)))) {
-    let isOver = false
-    const guard = await CardGuard.begin(Number(options.limit) * 1e9, why => {
-      isOver = true
+    let told = (): void => {}
+    const isTold = new Promise<void>(resolve => (told = resolve)), guard = new CardGuard(Number(options.limit) * 1e9, why => {
       console.log(`${name}: ${why}`)
+      told()
     })
     const { browser, page } = await open(), seen: string[] = []
-    const watch = setInterval(() => seen.push((guard.now / 1e6).toFixed(0)), 1000)
+    const watch = setInterval(() => seen.push(((guard.now.system ?? guard.now.graphics) / 1e6).toFixed(0)), 1000)
     try {
       const { pictures, error } = await page.evaluate(([name, seconds]) => (window as unknown as { begin(name: string, seconds: number): Promise<{ pictures: number; error: number }> }).begin(name as string, seconds as number), [name, seconds] as const)
-      console.log(`${name}: at most ${(guard.most / 1e6).toFixed(0)} MB; each second ${seen.join(' ')}; ${(pictures / seconds).toFixed(1)} pictures a second${error ? `, error ${error}` : ''}`)
+      console.log(`${name}: ${guard.text}; each second, MB, ${seen.join(' ')}; ${(pictures / seconds).toFixed(1)} pictures a second${error ? `, error ${error}` : ''}`)
     } catch (error) {
-      console.log(`${name}: at most ${(guard.most / 1e6).toFixed(0)} MB; each second ${seen.join(' ')}; ${isOver ? 'ended by the guard' : String(error).slice(0, 300)}`)
+      console.log(`${name}: ${guard.text}; each second, MB, ${seen.join(' ')}; ${guard.isOver ? 'ended by the guard' : String(error).slice(0, 300)}`)
+      if (guard.isOver) await isTold
     }
     clearInterval(watch)
     guard.end()

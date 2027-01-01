@@ -3,7 +3,7 @@
 //   node tools/cardmemory.ts FOLDER [--armies 64 | --map NAME --slots LIST] [--rust 4] [--enhance 324] [--at 0,1,2,4,6,10,20] [--idle | --card] [--fast] [--limit 4] [--size 1440x900]      FOLDER as for tools/play.ts
 //
 // --at: minutes of the game at which it says what is there. --idle: nothing is drawn (tools/idlecard.ts), with all that a good card has. --card: this machine's own card. Without both the processor draws, and keeps everything in the
-// memory of the browser's graphics process. --limit: gigabytes.
+// memory of the browser's graphics process. --limit: gigabytes of all processes of the browser together; above it they are ended.
 
 import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
@@ -31,7 +31,7 @@ const [width, height] = options.size.split('x').map(Number) as [number, number],
 const since = (): string => `${((performance.now() - begun) / 1000).toFixed(0)} s here`
 
 let said = 'nothing yet', isOver = false
-const guard = await CardGuard.begin(Number(options.limit) * 1e9, why => {
+const guard = new CardGuard(Number(options.limit) * 1e9, why => {
   isOver = true
   console.log(`STOPPED after ${since()}: ${why}. The last count:\n${said}`)
   process.exit(3)
@@ -61,7 +61,7 @@ const copies = (): string => {
 const tell = async (when: string): Promise<void> => {
   const now = await look()
   said = now ? describeLook(now) : 'nobody draws yet'
-  console.log(`${when}, ${since()}, the system says ${(guard.now / 1e9).toFixed(2)} GB, at most ${(guard.most / 1e9).toFixed(2)}\n${said}\n  ${await game.ask(copies)}`)
+  console.log(`${when}, ${since()}, ${guard.text}\n${said}\n  ${await game.ask(copies)}`)
 }
 // While it loads: each two seconds a line, since all of it may come there.
 let isLoading = true
@@ -69,7 +69,7 @@ const watch = (async () => {
   while (isLoading && !isOver) {
     await new Promise(done => setTimeout(done, 2000))
     const now = await look().catch(() => null)
-    if (now && isLoading) console.log(`  loading, ${since()}, the system says ${(guard.now / 1e9).toFixed(2)} GB; ${(said = describeLook(now)).split('\n').slice(0, 2).join('\n  ')}`)
+    if (now && isLoading) console.log(`  loading, ${since()}, ${guard.text}; ${(said = describeLook(now)).split('\n').slice(0, 2).join('\n  ')}`)
   }
 })()
 await game.until(2)

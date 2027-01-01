@@ -5,10 +5,12 @@ import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
+/** Who does not answer in time may be held up by a machine that has no memory left. */
+const LARGE = { maxBuffer: 1 << 26, timeout: 5000 }
 
 /** This process and all that it has begun, with their command lines */
 async function family(of = process.pid): Promise<{ pid: number; command: string }[]> {
-  const { stdout } = await run('ps', ['-axo', 'pid=,ppid=,command='], { maxBuffer: 1 << 26 }), all = stdout.split('\n').flatMap(line => {
+  const { stdout } = await run('ps', ['-axo', 'pid=,ppid=,command='], LARGE), all = stdout.split('\n').flatMap(line => {
     const [, pid, parent, command] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? []
     return pid ? [{ pid: Number(pid), parent: Number(parent), command: command! }] : []
   })
@@ -19,55 +21,77 @@ async function family(of = process.pid): Promise<{ pid: number; command: string 
   }
   return all.filter(({ pid }) => found.has(pid))
 }
+const isBrowser = ({ pid, command }: { pid: number; command: string }): boolean => pid !== process.pid && /chrom|firefox|webkit/i.test(command.split(' --')[0]!)
 const isGraphics = ({ command }: { command: string }): boolean => command.includes('--type=gpu-process')
 
-/** Bytes of the graphics card that are in use: on a Mac what all programs have of it together. Where a processor draws the browser's graphics process has them in its own memory, so there it is that one's. */
-export async function inUse(): Promise<number> {
+export interface Taken {
+  /** Bytes of all processes of the browsers that this one has begun, and of those that draw. On a Mac what the card holds for them is in it, elsewhere what a processor draws with. */
+  all: number
+  graphics: number
+  /** Of the graphics card of a Mac, by all programs together. Others give back and take, so nobody may be guarded by it. */
+  system: number | null
+}
+const UNITS: Record<string, number> = { B: 1, K: 2 ** 10, M: 2 ** 20, G: 2 ** 30, T: 2 ** 40 }
+
+/** Throws when it cannot be read. */
+export async function taken(): Promise<Taken> {
+  const browsers = (await family()).filter(isBrowser), sizes = new Map<number, number>()
+  let system: number | null = null
   if (process.platform === 'darwin') {
-    const { stdout } = await run('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator'], { maxBuffer: 1 << 26 })
-    return Math.max(0, ...[...stdout.matchAll(/"In use system memory"\s*=\s*(\d+)/g)].map(([, bytes]) => Number(bytes)))
-  }
-  const sizes = await Promise.all((await family()).filter(isGraphics).map(({ pid }) => readFile(`/proc/${pid}/status`, 'utf8').then(text => 1024 * Number(/^VmRSS:\s+(\d+)/m.exec(text)?.[1] ?? 0), () => 0)))
-  return sizes.reduce((sum, size) => sum + size, 0)
+    // `ps` and `footprint` leave out what the card holds.
+    const [{ stdout: top }, { stdout: card }] = await Promise.all([run('top', ['-l', '1', '-stats', 'pid,mem'], LARGE), run('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator'], LARGE)])
+    for (const [, pid, size, unit] of top.matchAll(/^\s*(\d+)\*?\s+([\d.]+)([BKMGT])[+-]?\s*$/gm)) sizes.set(Number(pid), Number(size) * UNITS[unit!]!)
+    system = Math.max(0, ...[...card.matchAll(/"In use system memory"\s*=\s*(\d+)/g)].map(([, bytes]) => Number(bytes)))
+    if (browsers.length > 0 && !browsers.some(({ pid }) => sizes.has(pid))) throw new Error('top knows none of the processes of the browser')
+  } else for (const { pid } of browsers) sizes.set(pid, await readFile(`/proc/${pid}/status`, 'utf8').then(text => 1024 * Number(/^VmRSS:\s+(\d+)/m.exec(text)?.[1] ?? 0), () => 0))
+  const sum = (some: { pid: number }[]): number => some.reduce((sum, { pid }) => sum + (sizes.get(pid) ?? 0), 0)
+  return { all: sum(browsers), graphics: sum(browsers.filter(isGraphics)), system }
 }
 
 export class CardGuard {
-  /** What was in use before the browser began. */
-  private readonly before: number
   private readonly limit: number
   private readonly ended: (said: string) => void
   private readonly timer: ReturnType<typeof setInterval>
   private isAsking = false
-  /** Bytes, more than at the beginning: now and at most */
-  now = 0
-  most = 0
-  private constructor(before: number, limit: number, ended: (said: string) => void) {
-    this.before = before
+  isOver = false
+  now: Taken = { all: 0, graphics: 0, system: null }
+  /** Of each the most that it has been */
+  most: Taken = { all: 0, graphics: 0, system: null }
+
+  /** Before the browser begins. Each second it asks what all of its processes have together. `ended` hears that it is over, when they have been killed for having more than `limit` bytes, or because nobody can see any more what they have. */
+  constructor(limit: number, ended: (said: string) => void) {
     this.limit = limit
     this.ended = ended
     this.timer = setInterval(() => void this.look(), 1000)
-  }
-  /** Before the browser begins. `ended` hears that it is over, when all browsers that this process has begun have been killed for having more than `limit` bytes. */
-  static async begin(limit: number, ended: (said: string) => void): Promise<CardGuard> {
-    return new CardGuard(process.platform === 'darwin' ? await inUse() : 0, limit, ended)
   }
   private async look(): Promise<void> {
     if (this.isAsking) return
     this.isAsking = true
     try {
-      this.now = (await inUse()) - this.before
-      this.most = Math.max(this.most, this.now)
-      if (this.now <= this.limit) return
-      this.end()
-      for (const { pid, command } of await family()) if (pid !== process.pid && /chrom|firefox|webkit/i.test(command)) try { process.kill(pid, 'SIGKILL') } catch {}
-      this.ended(`the browser had ${(this.now / 1e9).toFixed(1)} GB of the graphics card, more than ${(this.limit / 1e9).toFixed(1)}, and was ended`)
+      const { now, most } = { now: (this.now = await taken()), most: this.most }
+      this.most = { all: Math.max(most.all, now.all), graphics: Math.max(most.graphics, now.graphics), system: now.system === null ? null : Math.max(most.system ?? 0, now.system) }
+      if (now.all > this.limit) await this.kill(`the browser had ${gb(now.all)} GB, more than ${gb(this.limit)}: ${this.text}`)
     } catch (error) {
-      // Whoever cannot see it must not go on.
-      this.end()
-      this.ended(`the memory of the graphics card cannot be read: ${(error as Error).message}`)
+      await this.kill(`what the browser has cannot be read: ${(error as Error).message}`)
     } finally {
       this.isAsking = false
     }
   }
+  private async kill(why: string): Promise<void> {
+    this.end()
+    this.isOver = true
+    // Whoever waits for an answer of the browser gets an error now, and must not end this program before it has looked whether all are gone.
+    process.on('uncaughtException', () => {})
+    for (const { pid } of (await family()).filter(isBrowser)) try { process.kill(pid, 'SIGKILL') } catch {}
+    await new Promise(done => setTimeout(done, 1000))
+    const left = (await family()).filter(isBrowser).length
+    this.ended(`${why}. ${left === 0 ? 'It was ended, and none of its processes is left' : `${left} OF ITS PROCESSES ARE STILL THERE: end them by hand`}`)
+  }
+  /** What is in use now and was at most */
+  get text(): string {
+    const { now, most } = this
+    return `all processes of the browser ${gb(now.all)} GB (at most ${gb(most.all)}), the one that draws ${gb(now.graphics)} (${gb(most.graphics)})${now.system === null ? '' : `, the card by all programs ${gb(now.system)} (${gb(most.system!)})`}`
+  }
   end(): void { clearInterval(this.timer) }
 }
+const gb = (bytes: number): string => (bytes / 1e9).toFixed(2)
