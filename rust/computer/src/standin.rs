@@ -453,7 +453,7 @@ impl StandInPlayer {
             is(KindOfType::KINDOF_STRUCTURE)
                 && !is(KindOfType::KINDOF_MINE)
                 && !hasStatus(w, *obj, ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING)
-                && (isFactionStructure(w, *obj) || is(KindOfType::KINDOF_REBUILD_HOLE) || ProductionUpdate::of(w, *obj).is_some())
+                && (Object::isFactionStructure(w, *obj) || is(KindOfType::KINDOF_REBUILD_HOLE) || ProductionUpdate::of(w, *obj).is_some())
         };
         let structures: Vec<Obj> = Self::standing(w, player).into_iter().filter(isOfBase).collect();
         let home = Self::homeOf(w, &structures, start);
