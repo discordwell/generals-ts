@@ -27,7 +27,7 @@ import {
   G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch,
   GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, InitGameLogicRandom, KEYNAME, KindOfType,
   LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID,
-  ObjectStatusMaskType, ObjectStatusTypes, ORIGINAL_PLAYERS, PLAYERMASK_ALL, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RTS, RecorderFile,
+  ObjectStatusMaskType, ObjectStatusTypes, ORIGINAL_PLAYERS, PLAYERMASK_ALL, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, ROWS, RTS, RecorderFile,
   RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen,
   SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal,
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
@@ -212,6 +212,8 @@ export function canStartWith(game: GameInfo, playerTemplate: number): boolean {
 
 export function populateRandomSideAndColor(game: GameInfo | null): void {
   if (!game) return
+  // Not in the C++, where eight play: with more of them than colors the one below would be looked for without end, in a recording of such a match too.
+  if (game.getNumPlayers() > ROWS) G.TheMultiplayerSettings!.addColorsForMany()
 
   const startSlots: number[] = []
   for (let i = 0; i < G.ThePlayerTemplateStore!.getPlayerTemplateCount(); ++i) {

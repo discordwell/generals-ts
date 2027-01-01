@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
-const { G, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { G, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, PlayerTemplate, PlayerTemplateStore, populateRandomSideAndColor, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
 const { MORE_COLOURS, onDark } = await import('../src/engine/manycolours.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
@@ -136,6 +136,32 @@ test('behind a match of many there are the eight colours of the files again, and
     assert.ok(settings.getColor(63))
     settings.dropColorsForMany()
     assert.deepEqual([settings.getNumColors(), settings.getColor(7) === own, settings.getColor(8)], [8, true, null])
+  }
+})
+
+test('each of sixty-four gets a colour of his own by chance, also behind a menu for eight', () => {
+  const before = { settings: G.TheMultiplayerSettings, templates: G.ThePlayerTemplateStore }
+  const settings = new MultiplayerSettings(), side = new PlayerTemplate()
+  for (let i = 0; i < 8; i++) settings.newMultiplayerColorDefinition(`${i}`)
+  const store = new PlayerTemplateStore()
+  store.m_playerTemplates.push(side)
+  Object.assign(G, { TheMultiplayerSettings: settings, ThePlayerTemplateStore: store })
+  try {
+    for (const [players, colours] of [[64, 64], [8, 8]] as const) {
+      settings.dropColorsForMany()
+      const game = new SkirmishGameInfo()
+      game.init()
+      game.enterGame()
+      for (let i = 0; i < players; i++) {
+        game.getSlot(i)!.setState(SlotState.SLOT_MED_AI)
+        game.getSlot(i)!.setPlayerTemplate(0)
+      }
+      populateRandomSideAndColor(game)
+      assert.equal(settings.getNumColors(), colours)
+      assert.equal(new Set(Array.from({ length: players }, (_, i) => game.getSlot(i)!.getColor())).size, players)
+    }
+  } finally {
+    Object.assign(G, { TheMultiplayerSettings: before.settings, ThePlayerTemplateStore: before.templates })
   }
 })
 
