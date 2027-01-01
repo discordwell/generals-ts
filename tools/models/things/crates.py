@@ -12,7 +12,7 @@ def tray(v, a, b, high, wood=TAN, seed=0, wide=1.):
 
 def money():
     """Blue, with a white frame and two tan straps crossed over its lid, on a pallet: everybody looks for it."""
-    v = Thing(size=512, snow=.25); v.on('BOX01'); a, b, low, top = 14.6, 18.6, 1.2, 12.1; h = top - low
+    v = Thing(size=512); v.on('BOX01'); a, b, low, top = 14.6, 18.6, 1.2, 12.1; h = top - low
     tray(v, 20.4, 23.6, 2.5)
     def panel(c):
         u, w, U, W, k = walls(c, (a / 2, b / 2, h / 2)); c.lay(c.all, BLUE); c.col = c.col * np.where(k == 2, .96 + .3 * step(.1, .9, np.maximum(np.abs(u) / U, np.abs(w) / W)) + .5 * (cloud(c.L * V(1, .6, 1), .2, 4, 2) - .5), 1 + .2 * np.sin(u * 2 * np.pi / 1.75) * step(W - 1.2, W - 1.8, np.abs(w)))[:, None]; c.rough[:] = .55
@@ -34,7 +34,7 @@ def unit_to(d):
 
 def salvage():
     """What a wreck leaves for the GLA: two wooden crates on a pallet, dark cases, four shells with bright heads."""
-    v = Thing(size=512, snow=.3, bright=.93); v.on('BOX01'); box = lambda a, b, c, at, turn=0, paint=None, w=.22, **k: v.add(block(a, b, c, w), paint, put(at, turned(('z', turn))), **k)
+    v = Thing(size=512, bright=.93); v.on('BOX01'); box = lambda a, b, c, at, turn=0, paint=None, w=.22, **k: v.add(block(a, b, c, w), paint, put(at, turned(('z', turn))), **k)
     def planks(c): boards(c, c.a, c.b, 1.5, DARK_WOOD * .8, 5, .16)
     box(8.2, 8.6, .5, (-3.9, -2.8, .55), 0, planks, .08); [box(1, 8.4, .55, (-3.9 + x, -2.8, 0), 0, DARK_WOOD * .8, .08) for x in (-3.3, 0, 3.3)]
     box(6.3, 6.3, 4., (-4., -2.8, 1.05), 4, timber((3.15, 3.15, 2.), WOOD, PALE_WOOD, .7, 1.25)); box(4.8, 4.8, 2.9, (-4.3, -2.6, 5.05), 21, timber((2.4, 2.4, 1.45), WOOD * .96, PALE_WOOD, .55, 1.1, 2, 7))
@@ -51,13 +51,13 @@ def salvage():
 
 def rank():
     """What lifts a unit by a rank: an olive case on a wooden and a reddish one."""
-    v = Thing(snow=.3); v.on('PMCRATES'); v.add(block(5.9, 5.9, 3.6, .2), timber((2.95, 2.95, 1.8), rgb(188, 142, 76), rgb(200, 156, 90), .5, 1.95, 0, 2), put((-.02, 0, 0)))
+    v = Thing(); v.on('PMCRATES'); v.add(block(5.9, 5.9, 3.6, .2), timber((2.95, 2.95, 1.8), rgb(188, 142, 76), rgb(200, 156, 90), .5, 1.95, 0, 2), put((-.02, 0, 0)))
     v.add(block(2.9, 3.4, 2.9, .18), sheet_metal((1.45, 1.7, 1.45), CLAY, rgb(190, 150, 132), .32, 0, 4), put((4.5, .1, 0), turned(('z', 2))))
     def olive(c): sheet_metal((1.45, 1.45, 1.2), OLIVE, OLIVE * 1.12, .3, 0, 5)(c); u, w, U, W, k = walls(c, (1.45, 1.45, 1.2)); c.lay((k < 2) * band(.25, .42, w / W, .05), OLIVE * .5); c.lay((k < 2) * step(.28, .2, np.abs(u)) * band(0, .6, w / W, .05), rgb(162, 158, 110))
     v.add(block(2.9, 2.9, 2.4, .2), olive, put((1.75, -.1, 3.6), turned(('z', 27)))); return v
 
 def wooden():
-    v = Thing(snow=.45, bright=.82); v.on('PMCRATES01')
+    v = Thing(bright=.82); v.on('PMCRATES01')
     def planks(c): boards(c, c.a, c.b, 1.5, DARK_WOOD * .8, 5, .16)
     v.add(block(8.8, 9., .45, .08), planks, put((0, 0, .5))); v.add(block(.9, 8.8, .5, .06), DARK_WOOD * .75, [put((x, 0, 0)) for x in (-3.6, 0, 3.6)])
     v.add(block(6.7, 6.7, 4., .22), timber((3.35, 3.35, 2.), WOOD, PALE_WOOD, .7, 1.3), put((0, 0, .95), turned(('z', 3)))); v.add(block(5.3, 5.3, 2.95, .22), timber((2.65, 2.65, 1.5), WOOD, PALE_WOOD, .6, 1.1, 2, 7), put((-.1, .1, 4.95), turned(('z', -14)))); return v

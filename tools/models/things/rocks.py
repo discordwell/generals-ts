@@ -1,21 +1,57 @@
-# Groups of rocks. Each rock is a lump from which flat pieces have been knocked off (`stone`); snow and sand come to lie on them by the map.
+# Groups of rocks. Each has broken with flat faces, and shows the layers in which its stone was laid down. Snow and sand come to lie on them by the map.
 from things.things import *
 
-def group(part, rocks, base, pale, dark, seed=0, snowy=False):
-    """rocks: (x, y, half its length, half its width, half its height, turn, how round: see `stone`)"""
+def group(part, rocks, base, pale, dark, seed=0, snowy=False, size=512):
+    """rocks: what `boulder` takes: (x, y, half its length, half its width, height, turn, {more})"""
     def make():
-        v = Thing(size=512, side=.66, deep=.4, rim=.1, dusty=0.); v.on(part)
-        def skin(c):
-            fine, large = cloud(c.P * V(1, 1, .55), 1.1, seed, 3), cloud(c.P, .13, seed + 3, 2); c.lay(c.all, base * (1 + 2.1 * (fine[:, None] - .5) + .5 * (large[:, None] - .5))); c.lay(.7 * step(.52, .68, cloud(c.P * V(1, 1, .4), .42, seed + 4, 3)), dark); up = c.N[:, 2]; c.lay(.5 * step(.3, .9, up + .9 * (fine - .5)), pale)
-            c.col = c.col * (1 + .3 * np.exp(-(c.edge / .4) ** 2) * step(.42, .6, cloud(c.P, .5, seed + 2, 2)))[:, None]; c.lay(.5 * step(2.6, -.6, c.z + 2.2 * (fine - .5)), dark * .8); c.rough[:] = .95
-            if snowy: c.lay(step(-.05, .3, up + .9 * (fine - .5)), SNOW * (.94 + .12 * cloud(c.P, .3, seed + 20, 2))[:, None])
-        for i, (x, y, a, b, h, turn, round_) in enumerate(rocks): v.add(stone(a, b, h, seed * 31 + i, blunt=round_), skin, put((x, y, -h * .05), turned(('z', turn))))
+        v = Thing(size=size, side=.84 if snowy else .66, deep=.4, rim=.02, dusty=0.); v.on(part)
+        for i, (x, y, a, b, h, turn, more) in enumerate(rocks): k = dict(more); tilt = k.pop('layers', (14. + 23 * i, 30. + 70 * i)); v.add(boulder(a, b, h, k.pop('seed', seed * 31 + i), **k), strata(base, pale, dark, seed + i, tilt, snowy), put((x, y, 0), turned(('z', turn))))
         return v
     return make
 
-SNOW = rgb(226, 231, 238)
-OCHRE = rgb(112, 99, 68), rgb(190, 174, 126), rgb(46, 39, 27)
-LARGE = [(6., -7., 9., 9.8, 12.4, 15, .1), (-8., 8.4, 4.6, 8.4, 13.4, -24, .06), (4.6, 11.4, 6., 5., 7., 50, .25), (-8.4, -10.6, 4.4, 4., 3.6, 30, .5)]
-SMALL = [(4., 4., 10.2, 8.2, 7.5, 18, .22), (-14.8, 1.6, 5.4, 5.4, 4.8, -20, .35), (11.6, -8.6, 7., 6.6, 6.2, 50, .25), (-4.6, -5.6, 3., 2.6, 2., 0, .5)]
-MIDDLE = [(5., -.6, 12., 7.6, 3.9, 62, .6), (-7.8, -4.8, 5.8, 5.6, 4.6, 10, .35), (-5.4, 6.6, 3.8, 3.2, 2.8, 35, .4)]
+def strata(base, pale, dark, seed, tilt=(12., 30.), snowy=False, wide=1., moss=None, rough=1.):
+    """Stone in layers that lean: (by how much, which way). Spots of lichen, pale where the light falls, dark at the foot. wide: how wide a layer is against those of a small rock. moss: its colour, if there is some. rough: how strong the streaks are."""
+    n = turned(('y', tilt[0]), ('z', tilt[1]))
+    def skin(c):
+        q = c.L @ n; far = cloud(q * V(.2, .2, .55) / wide, 1., seed, 2); thin = cloud(q * V(.42, .42, 1.3) / wide, 1., seed + 5, 3); large = cloud(c.L, .13 / wide, seed + 3, 2); up = c.N[:, 2]; c.lay(c.all, base * (1 + 1.2 * (far[:, None] - .5) + 2.1 * rough * (thin[:, None] - .5) + .6 * (large[:, None] - .5)))
+        c.lay(.8 * step(.56, .68, thin) * step(.35, .55, far), dark); c.lay(.55 * step(.3, 1.1, up + 1.6 * (thin - .5)), pale); c.lay(.5 * step(2.6, -.6, c.z + 2.2 * (thin - .5)), dark * .8); c.rough[:] = .95; c.lies -= .7 * step(.6, .7, thin)
+        if moss is not None: c.lay(.4 * step(.52, .68, cloud(c.P, .3 / wide, seed + 30, 3)) * step(-.1, .6, up), moss); c.lay(.35 * step(.54, .68, cloud(c.P, .16 / wide, seed + 31, 2)), rgb(104, 97, 104))
+        if snowy: lies = step(-.62, .1, up + 1.5 * (thin - .5) + .7 * (far - .5)) * step(-.5, 2.6, c.z + 2.4 * (thin - .2)); c.lay(.95 * lies, SNOW * (.8 + .36 * cloud(c.L, .3, seed + 20, 3))[:, None])
+    return skin
+
+SNOW = rgb(222, 227, 235)
+OCHRE = rgb(118, 107, 75), rgb(178, 166, 122), rgb(38, 34, 24)
+LARGE = [(6.5, -8.5, 9.5, 10., 21., 0, dict(top=.42, slope=(.3, .7), lean=(-1., -2.5), belt=.16)), (-9.5, -9.5, 6., 6.5, 22., 0, dict(top=.24, lean=(1.6, 1.4), belt=.35, sides=5)), (-5., 10.5, 8.5, 7.5, 8., 0, dict(top=.3, slope=(.2, -.2), lean=(2., -2.), belt=.35, sides=5))]
+SMALL = [(1.5, 5.5, 9.5, 9.5, 11.5, 0, dict(top=.3, slope=(-.4, .4), lean=(1., 1.5), belt=.2)), (14., -7.5, 7., 7.5, 6.5, 0, dict(top=.34, slope=(.3, .4), belt=.2)), (-15., -4., 5.5, 5., 8.5, 0, dict(top=.12, lean=(1., 1.), belt=.35, sides=5))]
+MIDDLE = [(3.5, 4.5, 9.5, 8.5, 7.5, 0, dict(top=.2, slope=(.4, .1), lean=(-4., -1.5), belt=.16, layers=(9., 20.))), (-7.5, -7., 6., 6.5, 6.5, 0, dict(top=.3, slope=(-.3, .4), belt=.22)), (-9., 7., 3.5, 4., 4.5, 0, dict(top=.3, slope=(.1, 0.), belt=.45, sides=5))]
 ALL = {name: group(part, rocks, *OCHRE, seed, 'scluster' in name) for name, part, rocks, seed in (('pmlclusters', 'PMLCLUSTERS', LARGE, 3), ('pmlsclusters', 'PMLSCLUSTERS', LARGE, 3), ('pmcluster', 'PMCLUSTER', SMALL, 5), ('pmsscluster', 'PMSSCLUSTER', SMALL, 5), ('pmmcluster', 'PMMCLUSTER', MIDDLE, 7), ('pmmscluster', 'PMMSCLUSTER', MIDDLE, 7))}
+
+def boulders(part, groups, size=512, gone=()):
+    """Brown, worn rocks as they lie by the dozen on dry maps, some larger than a house. groups: (x, y, half its length, half its width, height, turn): what is twice as high as wide is a spire."""
+    def make():
+        v = Thing(size=size, side=.66, deep=.42, rim=.02, dusty=0.); v.on(part); v.without = list(gone)
+        for i, (x, y, a, b, h, turn) in enumerate(groups):
+            k = i * 13 + len(groups) * 7; spire = h > 2.2 * min(a, b); big = a * b > 250; wide = float(np.clip((a * b) ** .5 / 13, .7, 2.))
+            shape = boulder(a, b, h, k, .36, (.2 * (-1) ** i, .3), (0., 0.), .3, 6, 1.) if i % 3 == 1 and not (big or spire) else lump(a, b, h, k, 42 if big else 30 if spire else 15, .3 if spire else .6, .6 if big else .45)          # every third one is sharp
+            v.add(shape, strata(rgb(88, 78, 60), rgb(128, 115, 90), rgb(31, 27, 21), k, (16. + 31 * (i % 4), 50. * i), False, wide, rgb(84, 84, 44), 1.5), put((x, y, 0), turned(('z', turn))))
+        return v
+    return make
+
+ALL |= {f'prg{n:02d}': boulders(f'PRG{n:02d}', rocks, size, ['PRG01_SHADOW'] if n == 15 else ()) for n, size, rocks in (
+    (2, 512, [(-26, 15, 7, 5, 7, 20), (-16, -6, 6, 7, 5, 0), (9, 13, 4, 5, 4.5, 30), (-21, 10, 4, 3.5, 4.5, 0), (27, -4, 4, 3, 5, 10), (4, -9, 7, 5, 7, 10), (15, -12, 4, 4.5, 4.5, 40), (5, 7, 4, 3.5, 4.5, 0), (-15, 8, 3.5, 3.5, 4, 0), (-8, -7, 4, 4, 3.5, 20), (35, -4, 4, 3.5, 5, 0), (-32, 6, 3.5, 3, 4, 0), (21, 6, 3, 3, 3.5, 0)]),
+    (3, 1024, [(6, -11, 30, 40, 20, 12), (4, 18, 17, 34, 26, 0), (-3, -22, 11, 15, 30, 10), (28, -28, 16, 12, 15, 20), (-41, 46, 11, 10, 3.5, 30), (19, 18, 11, 10, 20, 0)]),
+    (4, 1024, [(6, -11, 30, 40, 20, 12), (-46, -4, 22, 16, 14.5, 10), (13, 50, 11, 11, 7, 0), (-12, -57, 8, 8, 4, 20), (5, -37, 15, 16, 17, 0), (-41, 46, 11, 10, 3.5, 30), (19, 18, 11, 10, 20, 0), (-3, 15, 12, 17, 26, 0)]),
+    (5, 1024, [(-38, 5, 28, 19, 18, 15), (11, -31, 13, 14, 9, 30), (-51, 57, 13, 12, 4.5, 40), (21, -12, 10, 10, 5, 0), (23, 22, 14, 13, 4, 20), (-4, 18, 14, 21, 10, 15), (63, -3, 18, 15, 10, 20), (62, 33, 6, 8, 9, 0), (35, -27, 5, 6, 4.5, 0), (98, 46, 6, 5, 4.5, 0), (1, 62, 6, 5, 4.5, 20), (21, -37, 6, 5, 8, 0)]),
+    (6, 1024, [(1, 2, 19, 22, 21, 15), (28, -20, 15, 11, 9, 160), (-34, 25, 11, 9, 5, 20), (-27, 1, 17, 15, 10, 10), (41, -4, 6, 8, 9, 0), (-6, -2, 6, 8, 29, 0), (-21, -19, 5, 6, 4.5, 0), (-14, -26, 5, 6, 8, 0), (21, 15, 10, 10, 9, 0)]),
+    (7, 512, [(16, 20, 19, 13, 7, 15), (-38, 3, 11, 9, 9, 10), (28, -14, 7, 7, 6, 30), (39, -40, 6, 8, 9, 0), (18, 41, 5, 5.5, 5, 0), (21, -19, 5, 5, 5, 0), (5, -13, 5, 6, 4.5, 0), (-23, 20, 5.5, 5.5, 5, 0), (-37, -62, 5, 6, 5, 0), (-6, 16, 11, 9, 9.5, 0), (6, 2, 10, 9, 8.5, 0), (-11, 34, 8, 8, 8, 0)]),
+    (8, 1024, [(21, 29, 13, 19, 10.5, 0), (20, -20, 24, 18, 16.5, 15), (32, 7, 17, 24, 28, 0), (47, 19, 11, 12, 12, 0), (4, 10, 7, 6.5, 6, 0), (46, -28, 4.5, 4, 4, 0), (-1, 18, 5, 5, 4.5, 0), (5, -36, 7, 10, 9, 0)]),
+    (9, 1024, [(-8, 0, 21, 19, 66, 10), (1, -36, 13, 13, 41, 0), (27, 11, 9, 9, 44, 0), (12, -43, 6, 5, 24, 0), (-22, -17, 7, 9, 14, 0), (-29, 6, 8, 10, 40, 0)]),
+    (10, 1024, [(-5, -5, 18, 13, 71, 10), (5, -33, 9, 15, 31, 0), (27, 11, 9, 9, 34, 0), (22, -16, 6, 5, 12, 0), (-2, 11, 6, 5, 12, 0), (-16, -17, 9, 7.5, 14, 0), (30, -17, 3, 3, 4.5, 0), (-15, 15, 3, 3, 4.5, 0)]),
+    (11, 1024, [(-4, 1, 14, 12, 66, 10), (16, -10, 5.5, 5, 49, 0), (-4, 18, 5, 5.5, 29, 0), (10, 7, 6, 5, 12, 0), (18, -16, 6, 5, 12, 0), (-8, -16, 8, 8, 14, 0), (11, -20, 3, 3, 4.5, 0), (19, -3, 3, 3, 4.5, 0), (-21, -4, 3, 3, 4.5, 0)]),
+    (12, 1024, [(-4, 1, 9, 7.5, 57, 0), (8.5, -3, 8, 8, 47, 0), (-23, 7.5, 6.5, 5, 28, 0), (5, -13, 5, 6, 12, 0), (10, 7, 6, 5, 12, 0), (-9, -13, 6.5, 8, 9, 0), (11, -20, 3, 3, 4.5, 0), (19, -3, 3, 3, 4.5, 0), (-21, -4, 3, 3, 4.5, 0)]),
+    (13, 1024, [(2, 2, 34, 39, 36, 0), (9, 58, 16, 17, 14, 20), (-16, 48, 9, 9, 11, 0), (20, -28, 14, 11, 15, 0)]),
+    (14, 512, [(-52, 31, 12, 9, 13.5, 20), (-25, -7, 11, 12, 9.5, 20), (-20, 16, 7, 8, 9, 0), (-43, 21, 7, 6, 9, 0), (49, -17, 7, 5, 6.5, 10), (-2, -7, 12, 9, 10.5, 10), (30, -23, 7, 8, 9, 0), (10, 15, 6, 6, 6.5, 0), (71, -8, 6.5, 5.5, 7, 0), (-30, 17, 6, 6, 8, 0), (-12, -19, 4, 3.5, 4, 0), (-20, -29, 6, 6, 6.5, 0), (33, -10, 7, 6, 9, 0), (42, -31, 6, 5, 7, 0), (52, -5, 8, 7, 10, 0), (60, -18, 5, 5, 5.5, 0)]),
+    (15, 1024, [(-42, 10, 26, 46, 31, 12), (12, -45, 46, 28, 30, -12), (39, 32, 31, 25, 23, 50), (86, -52, 18, 22, 21, 10), (-85, 38, 21, 17, 20, 10), (-47, -54, 12, 10, 11, 0), (62, -64, 8, 7, 7, 0)]),
+    (16, 512, [(-11, -7, 18, 14, 10, 20), (45, -8, 12, 9, 12, 0), (-12, 28, 6, 8, 9, 0), (26, -20, 5, 6, 8, 0), (-14, -40, 6, 5, 8, 0), (17, 32, 6, 5, 8, 0), (-3, 32, 6, 5, 8, 0), (-47, 20, 6, 5, 8, 0), (9, -31, 8, 8, 6.5, 0), (-39, 12, 8, 8, 11, 0), (12, -10, 10, 9, 12.5, 0), (24, 3, 8, 8, 11, 0)]),
+    (17, 512, [(8, 5, 13, 10, 5, 10), (-30, -6, 8, 6, 6, 0), (16, -18, 4.5, 5, 4, 0), (2, 28, 4, 3.5, 3.5, 0), (-37, -28, 4, 3.5, 3.5, 0), (11, -22, 4, 3.5, 3.5, 0), (37, -5, 4, 3.5, 3.5, 0), (-20, 5, 4, 4, 3.5, 0), (-8, 3, 8, 6, 6.5, 0), (-14, -10, 6, 5.5, 5.5, 0), (1, -7, 7, 7, 6, 0), (-12, 15, 6, 6, 5.5, 0)]),
+    (18, 512, [(16, 20, 19, 13, 7, 15), (-16, -15, 11, 9, 9, 10), (53, 29, 7, 7, 6, 30), (-12, 0, 6, 5, 5, 0), (-23, 9, 6, 5, 5, 0), (46, 23, 6, 5, 5, 0), (58, 5, 6, 5, 5, 0), (-23, 20, 5.5, 5.5, 5, 0), (-6, 16, 11, 9, 9.5, 0), (23, -5, 9, 8, 8, 0), (6, 2, 10, 9, 8.5, 0), (24, -22, 8, 8, 8, 0)]))}
