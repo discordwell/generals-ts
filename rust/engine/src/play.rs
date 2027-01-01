@@ -44,6 +44,10 @@ impl Play {
         &self.bytes
     }
 
+    /// See `Twins::anew`.
+    pub fn anew(&mut self, id: u32) -> Option<u32> {
+        self.twins.anew(&self.game.world, id)
+    }
     /// For a test, in the place of the rows: of all that is there the number, the template, the matrix and the health.
     pub fn look(&mut self) {
         self.rows.clear();

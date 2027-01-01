@@ -34,6 +34,7 @@ interface Exports {
   room(size: number): number
   play_begin(threads: number): void
   play_frame(): void
+  play_anew(id: number): number
   play_look(): void
   play_counter(): number
   play_save(): number
@@ -83,7 +84,7 @@ export class RustLogic {
   private scripts = new PageOfScripts()
   private scriptsHere: ScriptsHere | null = null
   /** As Rust numbers them. */
-  private kinds: Kinds = { templates: [], weapons: [], upgrades: [] }
+  private kinds: Kinds = { templates: [], weapons: [], upgrades: [], ofLost: () => null }
 
   /** Of the game that runs, a second: 30 or 60. The frames here are always 30. */
   steps = 30
@@ -222,7 +223,7 @@ export class RustLogic {
       return template?.getFinalOverride() as ThingTemplate
     })
     const weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
-    this.kinds = { templates, weapons, upgrades: Array.from({ length: names.int }, () => G.TheUpgradeCenter!.findUpgrade(names.text)) }
+    this.kinds = { templates, weapons, upgrades: Array.from({ length: names.int }, () => G.TheUpgradeCenter!.findUpgrade(names.text)), ofLost: id => templates[this.exports.play_anew(id)] ?? null }
     this.frame = logic.getFrame()
     seeThroughRust(true)
     this.scripts = new PageOfScripts()

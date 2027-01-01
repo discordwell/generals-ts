@@ -19,7 +19,6 @@
 //! Translated to Rust and changed: of AIPlayer.cpp how a computer player builds: what comes next, with which dozer, where there is room, and who does it again when it is lost.
 
 use crate::*;
-use bitflags::ObjectStatusMaskType;
 use damage::*;
 use economy::{BuildAssistant, RebuildHoleBehavior, workOf};
 use enums::BuildAssistant_LocalLegalToBuildOptions as Options;
@@ -227,9 +226,7 @@ impl AIPlayer {
             w[bldg].m_scriptStatus &= !unsellable
         }
         // clear the under construction status
-        w[bldg]
-            .m_status
-            .clear_BitFlags(ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION, ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING]));
+        Object::endConstruction(w, bldg);
         // UnderConstruction just cleared, so update our upgrades
         Object_updateUpgradeModules(w, bldg);
         ScriptEngine_addObjectToCache(w, bldg);

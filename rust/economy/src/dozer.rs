@@ -547,9 +547,8 @@ fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesT
     if w[goalObject].m_constructionPercent < 100.0 {
         return;
     }
+    Object::endConstruction(w, goalObject);
     let goal = &mut w[goalObject];
-    goal.setStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION, false);
-    goal.setStatus(ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING, false);
     // object will now be idle instead of in one of the construction actions
     goal.m_modelCondition.clear_BitFlags(awaiting());
     goal.m_modelCondition.clear_BitFlags(beingBuilt());

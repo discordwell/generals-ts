@@ -27,7 +27,7 @@ use enums::*;
 use fields::fields;
 use std::collections::BTreeMap;
 use text::{AsciiString, NameKeyType, UnicodeString};
-use world::{Idx, W};
+use world::{Idx, Now, W};
 use xfer::State;
 
 /// Nobody's side: what stands on the map for whoever takes it
@@ -439,6 +439,23 @@ impl State for PlayerList {
 }
 
 impl Object {
+    /// Object::clearStatus of a building that is finished. Mines beneath it go: an enemy's explode, the others are only taken away.
+    pub fn endConstruction(w: &mut Now, this: Obj) {
+        let it = &mut w[this];
+        let was = it.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+        it.setStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION, false);
+        it.setStatus(ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING, false);
+        if !was {
+            return;
+        }
+        let it = &w[this];
+        for them in PartitionManager_iteratePotentialCollisions(w, it.getPosition(), &it.m_geometryInfo, it.getOrientation(), false) {
+            if !Object::isKindOf(w, them, KindOfType::KINDOF_MINE) {
+                continue;
+            }
+            if Object::getRelationship(w, this, them) == Relationship::ENEMIES { Object_kill(w, them) } else { TheGameLogic_destroyObject(w, them) }
+        }
+    }
     #[inline]
     pub fn getRelationship(w: &W, this: Obj, that: Obj) -> Relationship {
         match (w[this].m_team, w[that].m_team) {

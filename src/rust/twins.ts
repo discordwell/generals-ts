@@ -54,7 +54,11 @@ export function make(logic: GameLogic, id: ObjectID, template: ThingTemplate, te
 }
 
 /** What Rust says by numbers */
-export interface Kinds { templates: readonly ThingTemplate[]; weapons: readonly (WeaponTemplate | null)[]; upgrades: readonly (UpgradeTemplate | null)[] }
+export interface Kinds {
+  templates: readonly ThingTemplate[]; weapons: readonly (WeaponTemplate | null)[]; upgrades: readonly (UpgradeTemplate | null)[]
+  /** What a thing is that has gone here and not in Rust, which says all of it once more behind the next frame. */
+  ofLost(id: ObjectID): ThingTemplate | null
+}
 
 export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   const { templates } = kinds
@@ -72,7 +76,13 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     }
     thing.setProducer(logic.findObjectByID(maker))
   }
-  if (!thing) throw new Error(`Rust knows a thing ${id} that is not here.`)
+  if (!thing) {
+    // A fault of ours. But the game goes on, and somebody stands in for it until Rust has said all of it again.
+    const template = kinds.ofLost(id)
+    if (!template) throw new Error(`Rust speaks of a thing ${id} that it does not have.`)
+    console.error(`Rust knows a thing ${id} that is not here: ${template.getName()}`)
+    thing = make(logic, id, template, G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
+  }
   if (mask & INSIDE) putInside(thing, logic.findObjectByID(words.int))
   if (mask & PLACE) {
     for (let at = 0; at < 12; at++) matrix.Row[at] = words.real
@@ -87,8 +97,9 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   let isOtherwise = false
   if (mask & STATUS) {
     const burned = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
-    thing.setStatus(words.bits(status), false)
-    thing.setStatus(words.bits(status), true)
+    // Not by setStatus(): what follows from it, such as mines that go off beneath a finished building, is for Rust to say.
+    thing.m_status.clear_BitFlags(words.bits(status))
+    thing.m_status.set_BitFlags(words.bits(status))
     isOtherwise = burned !== thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
     // What has burst is there for a moment yet, for its trail of smoke or its slow end.
     const hasBurst = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_NO_COLLISIONS) || thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_MISSILE_KILLING_SELF)

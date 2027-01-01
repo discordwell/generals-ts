@@ -70,6 +70,12 @@ extern "C" fn play_counter() -> i32 {
     CALLED.with_borrow(|called| called.play.as_ref().map_or(0, |play| play.counter(&called.room)))
 }
 
+/// The page has nobody for this number: which kind of thing it is, -1 if there is none. The next frame says all of it.
+#[unsafe(no_mangle)]
+extern "C" fn play_anew(id: u32) -> i32 {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().and_then(|play| play.anew(id)).map_or(-1, |it| it as i32))
+}
+
 /// For a test: all things there are, in the place of the rows.
 #[unsafe(no_mangle)]
 extern "C" fn play_look() {

@@ -26,6 +26,7 @@ struct Base {
     warehouse: ThingTemplateRef,
     center: ThingTemplateRef,
     truck: ThingTemplateRef,
+    mine: ThingTemplateRef,
     better: UpgradeTemplateRef,
     me: Idx<Player>,
 }
@@ -130,6 +131,9 @@ fn base(order: Order) -> Base {
     let truck = thing("truck", &[K::KINDOF_VEHICLE, K::KINDOF_HARVESTER], 100, 5.0, vec![], nothing, &|it| {
         it.m_geometryInfo = GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, true, 10.0, 5.0, 5.0)
     });
+    let small = GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, true, 5.0, 5.0, 5.0);
+    let modules = vec![info(ActiveBody::NUMBER, datas.add(body(100.0)))];
+    let mine = thing("mine", &[K::KINDOF_MINE, K::KINDOF_IMMOBILE], 0, 1.0, modules, nothing, &|it| it.m_geometryInfo = small.clone());
     let goesFast = SupplyTruckAIUpdateModuleData {
         base: goes(),
         m_maxBoxesData: 4,
@@ -181,7 +185,7 @@ fn base(order: Order) -> Base {
         list.setPlayerRelationship(player, 0, Relationship::NEUTRAL)
     }
     w.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, 1));
-    Base { w, dozer, plant, barracks, soldier, warehouse, center, truck, better, me }
+    Base { w, dozer, plant, barracks, soldier, warehouse, center, truck, mine, better, me }
 }
 fn at(x: Real, y: Real) -> Coord3D {
     Coord3D { x, y, z: 0.0 }
@@ -276,6 +280,25 @@ fn a_dozer_builds() {
         assert!((time - 5 * SECOND).abs() <= 1, "{order:?}: {time}");
         assert_eq!((b.money(), b.power()), (3300, (5, 5)));
         assert_eq!(b.w[b.me].m_scoreKeeper.m_totalMoneySpent, 1700);
+    }
+}
+
+/// Mines lie where somebody builds. As long as he builds they stay. When the building is finished those of the enemy go off, and his own are taken away.
+#[test]
+fn a_finished_building_clears_the_mines_beneath_it() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        b.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        let [own, enemys, beside] = [(1, 190.0), (2, 210.0), (1, 260.0)].map(|(player, x)| b.put(b.mine, player, x, 0.0));
+        b.steps(SECOND);
+        let plant = b.build(dozer, b.plant, 200.0, 0.0).unwrap();
+        b.until(30 * SECOND, |b| b.w[plant].m_constructionPercent > 90.0);
+        assert_eq!([own, enemys, beside].map(|it| b.w[it].isDestroyed() || b.w[it].isEffectivelyDead()), [false; 3], "{order:?}");
+        b.until(5 * SECOND, |b| b.isFinished(plant));
+        b.steps(1);
+        assert_eq!(b.count(b.mine), 1, "{order:?}");
+        assert!(!b.w[beside].isEffectivelyDead(), "{order:?}")
     }
 }
 

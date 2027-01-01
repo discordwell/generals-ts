@@ -293,6 +293,13 @@ impl Twins {
         &mut self.twins[place]
     }
 
+    /// The page has lost it: with the next frame it comes as somebody new. What it is, by the number of its template.
+    pub fn anew(&mut self, w: &World, id: u32) -> Option<u32> {
+        let object = w.find::<Object>(id)?;
+        self.of(object).told.id = 0;
+        Some(w[object].m_template.index() as u32)
+    }
+
     pub fn look(&self, w: &World, to: &mut Vec<u32>) {
         for object in w.all::<Object>() {
             let it = look(w, object, &Kind::default());
