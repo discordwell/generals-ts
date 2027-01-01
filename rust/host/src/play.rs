@@ -2,6 +2,7 @@
 
 use crate::form::*;
 use crate::game::Game;
+use crate::hand::Hand;
 use crate::late::{Late, Turn as LateTurn};
 use crate::letters::{Done, Letters, Made, Moment, Shared, Turn};
 use crate::log::{Entry, Log, Stand};
@@ -78,6 +79,7 @@ struct Seat {
     viewer: Shared,
     /// His orders, each with the letter that he had: they count as soon as nobody writes a letter for him.
     given: Vec<(u32, Vec<u8>)>,
+    hand: Hand,
     /// The series of letters that the viewer is in
     series: u32,
     asksPause: bool,
@@ -93,6 +95,7 @@ impl Seat {
             is: Is::Here,
             viewer: Shared::new(Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default())),
             given: Vec::new(),
+            hand: Hand::new(Instant::now()),
             series: 0,
             asksPause: false,
             lines: LINES,
@@ -778,12 +781,15 @@ impl Play {
                 self.ends()
             }
         }
+        let now = Instant::now();
         if let Ok(door) = self.door.read() {
             for seat in &mut self.seats {
                 // Else in the next step
                 let Some(mut viewer) = seat.viewer.ifFree() else { continue };
                 seat.given.drain(..).for_each(|(letter, bytes)| viewer.order(&door, &self.game.rules, letter as i32, &bytes));
-                orders.extend(viewer.due(&door).into_iter().filter(|it| Some(it.player) == seat.player && it.kind.0 < FIRST_OF_OURS))
+                let Some(player) = seat.player else { continue };
+                let his = viewer.due(&door).into_iter().filter(|it| it.player == player && it.kind.0 < FIRST_OF_OURS);
+                orders.extend(seat.hand.gives(his, self.game.chosen(player), now))
             }
         }
         let stands = self.changed();

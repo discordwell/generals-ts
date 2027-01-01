@@ -85,6 +85,7 @@ Whatever a guest sends is read as bytes that may be anything. What is no packet 
 
 - A ticket has three lines. Whoever opens one of them again has lost the one before.
 - 400 orders and words at once and 60 a second. An order with many units counts as many.
+- What his units may cost (`hand.rs`): to send 1,000 units somewhere takes the machine nearly three times as long as to send 15, and whoever does either at the speed of a hand never notices a limit. Whoever gives sixty such orders a second waits, and of those that wait only the newest counts. Without that one of them alone would hold up the clock of all.
 - Everything anew, by another page or because he asks for it: eight times at once, and then once in two seconds.
 - What he does not confirm is kept up to a thousand pieces. Behind that he is told the match anew when he comes.
 - At the door 400 may stand who have not said yet who they are, five seconds at most. One more, and the one goes who has stood there the longest, of those from where the most come.

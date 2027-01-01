@@ -1,6 +1,7 @@
 //! The engine with one match in it: it begins, runs its steps, and gives and takes its whole state.
 
 use crate::form::{Player, Score};
+use crate::hand::Chosen;
 use crate::ownmap::OwnMap;
 use crate::setup::Setup;
 use door::Door;
@@ -74,6 +75,11 @@ impl Game {
         let numberOf = |slot: &start::GameSlot| takesPart.iter().find(|at| world[list[usize::from(*at)]].m_mpStartIndex == slot.m_startPos);
         let players = info.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { numberOf(slot) } else { None }).collect();
         Ok(Game { world, rules, players, info })
+    }
+    /// How many units this player has chosen, and how many are in each of his groups
+    pub fn chosen(&self, player: u8) -> Chosen {
+        let player = &self.world[self.world.the::<PlayerList>().getNthPlayer(player)];
+        Chosen { units: player.m_currentSelection.len(), groups: std::array::from_fn(|at| player.m_squads[at].len()) }
     }
     /// What is to be seen and heard gathers in the world until somebody takes it: the door, or `forgetShown`.
     pub fn step(&mut self, all: &[Message]) {

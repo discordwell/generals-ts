@@ -4,6 +4,7 @@
 //!     host ill map=Meridian maps=maps people=4 computers=2 seeds=1-5 minutes=2 each=40     `each`: in so many of 100 steps each of them gives an order, or several. The last words say what took the longest
 
 use crate::game::{self, Game};
+use crate::hand::Hand;
 use crate::{Words, made};
 use door::{Door, Limit, Viewer, Who};
 use enums::*;
@@ -150,6 +151,7 @@ struct Guest {
     page: Option<seen::Guest>,
     last: Vec<u8>,
     given: usize,
+    hand: Hand,
 }
 impl Guest {
     fn names(&self, is: impl Fn(&seen::Row) -> bool) -> Vec<i32> {
@@ -353,8 +355,16 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     let mut door = Door::new(&mut game.world);
     door.look(&mut game.world);
     let people = setup.seats.iter().filter_map(|it| game.players.get(usize::from(it.slot)).copied().flatten());
-    let mut guests: Vec<Guest> =
-        people.map(|player| Guest { player, viewer: Viewer::new(Who::Player(player), seed, Limit::default()), page: None, last: vec![0], given: 0 }).collect();
+    let mut guests: Vec<Guest> = people
+        .map(|player| Guest {
+            player,
+            viewer: Viewer::new(Who::Player(player), seed, Limit::default()),
+            page: None,
+            last: vec![0],
+            given: 0,
+            hand: Hand::new(Instant::now()),
+        })
+        .collect();
     let (mut slowest, mut times, mut unread, mut carried) = (Vec::<(f64, u32, String)>::new(), Vec::new(), 0, 0);
     let first = game.state().len();
     for step in 0..seconds * setup.steps {
@@ -363,7 +373,8 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
             if dice.chance(each) {
                 guest.gives(dice, &names, &door, &game.rules)
             }
-            orders.extend(guest.viewer.due(&door).into_iter().filter(|it| it.player == guest.player && it.kind.0 < MSG_TAKE_OVER.0))
+            let his = guest.viewer.due(&door).into_iter().filter(|it| it.player == guest.player && it.kind.0 < MSG_TAKE_OVER.0);
+            orders.extend(guest.hand.gives(his, game.chosen(guest.player), Instant::now()))
         }
         carried += orders.len();
         let began = Instant::now();
@@ -419,7 +430,8 @@ fn weigh(words: &Words, files: &Arc<files::FileSystem>) -> std::result::Result<(
     let chosen = words.number("chosen", u32::MAX)? as usize;
     let (names, dice) = (Names::new(&game.rules), &mut Dice(1));
     let mut door = Door::new(&mut game.world);
-    let mut guest = Guest { player, viewer: Viewer::new(Who::Player(player), 1, Limit::default()), page: None, last: vec![0], given: 0 };
+    let mut guest =
+        Guest { player, viewer: Viewer::new(Who::Player(player), 1, Limit::default()), page: None, last: vec![0], given: 0, hand: Hand::new(Instant::now()) };
     let mut second = |game: &mut Game, guest: &mut Guest, dice: &mut Dice, pattern: Option<(Type, &str)>| {
         let (mut all, mut most) = (0.0, 0.0);
         for step in 0..setup.steps {

@@ -25,6 +25,7 @@ mod bytes;
 mod flow;
 mod form;
 mod game;
+mod hand;
 mod ill;
 mod late;
 mod letters;

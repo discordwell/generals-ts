@@ -31,18 +31,18 @@ const CONFIRMED: usize = 64;
 const SILENT: f64 = 5000.0;
 
 /// So much at once, and so much more in a second
-struct Measure {
+pub struct Measure {
     left: f64,
     at: Instant,
     most: f64,
     grows: f64,
 }
 impl Measure {
-    fn new(most: f64, grows: f64, at: Instant) -> Measure {
+    pub fn new(most: f64, grows: f64, at: Instant) -> Measure {
         Measure { left: most, at, most, grows }
     }
     /// Whether he may have so much now. Then it is his.
-    fn takes(&mut self, much: f64, now: Instant) -> bool {
+    pub fn takes(&mut self, much: f64, now: Instant) -> bool {
         let more = self.left + now.saturating_duration_since(self.at).as_secs_f64() * self.grows;
         (self.left, self.at) = (if more > self.most { self.most } else { more }, self.at.max(now));
         let has = self.left >= much;
