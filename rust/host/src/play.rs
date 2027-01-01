@@ -27,8 +27,8 @@ use world::World;
 /// No player can give orders from this one on: MSG_TAKE_OVER and MSG_HAND_BACK are the host's.
 pub const FIRST_OF_OURS: i32 = MSG_TAKE_OVER.0;
 
-/// A host that was held up does not hurry: nobody could have given orders meanwhile.
-const BEHIND: Duration = Duration::from_millis(250);
+/// A host that was held up makes up for as much as this, as fast as it can: a single long step costs the match no time, and those who look on see it go quicker for a moment. For more it does not hurry: nobody could have given orders meanwhile.
+const BEHIND: Duration = Duration::from_secs(1);
 /// Whose line is back sooner has only stumbled, and nobody is told.
 const STUMBLES: Duration = Duration::from_secs(3);
 /// A pause ends so long after the first one has taken it back.
@@ -304,8 +304,8 @@ impl Play {
         let delay = setup.watchDelay * setup.steps;
         let later = (delay > 0).then(|| {
             let target = step.saturating_sub(delay);
-            // They are few, and a moment later is no matter to them.
-            let threads = (game.world.threads.count() / 4).max(1);
+            // It stands behind the match that is played (`threads::stand_behind`), and has to go as fast as that one: with fewer threads it would fall behind more and more where many fight.
+            let threads = game.world.threads.count().div_ceil(2);
             let before = (!isNew).then(|| (place.folder.into(), target));
             Later { late: Late::begin(place.files.clone(), setup.clone(), threads, before), delay, target, step: target, overAt: None, news: VecDeque::new() }
         });

@@ -8,9 +8,11 @@ use std::time::Duration;
 pub const FEW: u32 = 30;
 /// What was done counts for so much time of the match, in milliseconds.
 const LOOKS_BACK: f64 = 1000.0;
-/// Above this part of the time there is no room any more, and below the other one there would be room for twice as many steps.
-const FULL: f64 = 0.92;
-const EASY: f64 = 0.7;
+/// Above this part of the time there is no room any more, and below the other one there would be room for twice as many steps. A second that is as full as this in the middle has steps in it that are too long already, and the next one may be fuller.
+const FULL: f64 = 0.85;
+const EASY: f64 = 0.65;
+/// What the rules take for twice as many steps: much of what they do is so often in a second, whatever steps it has. Sixty-four armies in their thirteenth minute took 326 ms of a second with thirty steps and 524 with sixty.
+const TWICE: f64 = 1.7;
 /// For so long it has to have been easy before there are more steps again, and so long it stays after each change: everything in the world is counted anew for it.
 const SURE: f64 = 30_000.0;
 const STAYS: f64 = 5_000.0;
@@ -41,7 +43,7 @@ impl Load {
         }
         let (time, rules, reads) = (sum(|it| it.lasts, &self.steps), sum(|it| it.rules, &self.steps), sum(|it| it.reads, &self.steps));
         // What is read for the letters is read as often with fewer steps.
-        let withMore = (rules * f64::from(most) / f64::from(now) + reads) / time;
+        let withMore = (rules * if now < most { TWICE } else { 1.0 } + reads) / time;
         self.easy = if withMore < EASY { self.easy + lasts } else { 0.0 };
         if time < LOOKS_BACK * 0.9 || self.since < STAYS {
             return None;

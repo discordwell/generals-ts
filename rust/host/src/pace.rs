@@ -30,10 +30,10 @@ struct Guests {
     took: Duration,
 }
 impl Guests {
-    fn new(game: &Game, door: Door, count: usize) -> Result<Guests, String> {
+    fn new(game: &Game, door: Door, count: usize, threads: usize) -> Result<Guests, String> {
         let viewer = |player: &u8| Shared::new(Viewer::new(Who::Player(*player), 7, Limit::default()));
         let (door, viewers) = (Arc::new(RwLock::new(door)), game.players.iter().flatten().cycle().take(count).map(viewer).collect());
-        let letters = Letters::new(door.clone(), game.world.threads.count().div_ceil(2), || ()).map_err(|error| error.to_string())?;
+        let letters = Letters::new(door.clone(), threads, || ()).map_err(|error| error.to_string())?;
         Ok(Guests { door, letters, viewers, beat: 0, took: Duration::ZERO })
     }
     /// Whether the door may read: the last letters are written.
@@ -112,8 +112,8 @@ fn deeply(world: &world::World, seconds: f64) {
 }
 
 /// `at=300,780` seconds of the match, `on=1,2,4,8` threads, `measured=600` steps of each, or as much of the match with half as many: `rates=60,30`. The match itself is as for `host play`. In the place of `at`: `from=FILE,FILE`, states that `host hours` has left with the same words.
-/// `viewers=64`: for so many letters are written beside it. `clocked=yes`: no step begins before it is due, as in a match. `stages=yes`: what of a step takes how long, and how much of that is done by one thread alone;
-/// `stages=deep`: also each class and each deed, whose measuring itself takes some of the time.
+/// `viewers=64`: for so many letters are written beside it, on half as many threads or `letters=2`. `clocked=yes`: no step begins before it is due, as in a match. `stages=yes`: what of a step takes how long, and how much of that is done by one thread alone;
+/// `stages=deep`: also each class and each deed, whose measuring itself takes some of the time. With `count=yes` and `on=1` these are no times but the instructions of the processor, five for a nanosecond: the same whatever else the machine does, for a before and after.
 pub fn pace(words: &Words) -> Result<(), String> {
     let list = |name: &str, other: &str| -> Result<Vec<u32>, String> {
         let text = words.text(name).unwrap_or(other);
@@ -122,6 +122,9 @@ pub fn pace(words: &Words) -> Result<(), String> {
     let (moments, counts, many) = (list("at", "300,780")?, list("on", "1,2,4,8")?, words.number("measured", 600)?);
     let (rates, viewers, isClocked) = (list("rates", "60")?, words.number("viewers", 0)? as usize, words.text("clocked").is_some());
     let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
+    if words.text("count").is_some() && !threads::count_instructions() {
+        return Err("count=yes: this system does not count them, or does not say so".into());
+    }
     let begin = |threads: Threads| -> Result<Game, String> {
         let mut game = Game::begin(&files, &setup, Arc::new(threads))?;
         game.step(&[]);
@@ -168,7 +171,7 @@ pub fn pace(words: &Words) -> Result<(), String> {
             other.goOnWith(rate);
             (0..WARM * rate / setup.steps).for_each(|_| other.step(&[]));
             door.look(&mut other.world);
-            let mut guests = Guests::new(&other, door, viewers)?;
+            let mut guests = Guests::new(&other, door, viewers, words.number("letters", count.div_ceil(2))? as usize)?;
             let (mut steps, mut isDue, mut stages) = (Vec::new(), false, Stages::default());
             if let Some(how) = words.text("stages") {
                 other.world.watch_it(how == "deep")
@@ -226,6 +229,8 @@ pub fn pace(words: &Words) -> Result<(), String> {
             deeply(&other.world, f64::from(many) / f64::from(rate));
             sums.entry(rate).or_insert_with(Vec::new).push(other.sum())
         }
+        // For whoever compares two builds of this program
+        sums.iter().for_each(|(rate, all)| println!("  the state behind it with {rate} steps: {:016x}", all[0]));
         if sums.values().any(|all: &Vec<u64>| all.iter().any(|it| *it != all[0])) {
             return Err(format!("they have not all done the same from step {step} on, so the times say nothing: {sums:x?}"));
         }

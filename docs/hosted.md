@@ -131,12 +131,20 @@ The relay hands it on to the machine that leads the match (`src/net/machines.ts`
 
 ## When the machine has too much to do
 
-One second of the match shall take one second. Whatever stands beside the rules stands behind them: the letters, the match of those who watch later and the writing of a state get only the time of the processors that the rules leave (`stand_behind` in `rust/threads`). All threads do the parts of a step together,
-and each part waits for the last of them: with the letters beside them on equal terms the rules of sixty-four armies took a third to two thirds as long again on eight processors.
+One second of the match shall take one second. `rate.rs` and `play.rs` see to that, in this order:
 
-When the machine has no room for sixty steps of the engine in a second, all go on with thirty from the same step on (`rate.rs`): everything lasts as long and is as fast, since whatever is in the world is counted anew for it. That saves a fifth of the time early in a match of sixty-four computers and hardly anything in its greatest minutes. It stands in the log of the match, so the second machine, those who watch later and whoever plays the match again do it at the same step, and each kept state says which of the two it has. When it has been easy for half a minute there are sixty again.
+- **Whatever stands beside the rules stands behind them:** the letters, the match of those who watch later and the writing of a state get only the time of the processors that the rules leave (`stand_behind` in `rust/threads`). All threads do the parts of a step together, some thirty of them, and each part waits for the last thread.
+- **A single long step costs no time.** The match makes up for as much as a second, as fast as it can.
+- **Thirty steps in place of sixty:** when the rules and the reading of the engine take more than 85 percent of the time, all go on with thirty steps a second from the same step on. Everything lasts as long and is as fast, since whatever is in the world is counted anew for it. That saves a quarter to a third of the time. It stands in the log of the match, so the second machine, those who watch later and whoever plays the match again do it at the same step,
+  and each kept state says which of the two it has. When there has been room for sixty for half a minute they come again.
 
-Nothing else gives way. When thirty are too many as well the clock falls behind, for all alike: 64 armies of strong computers on a machine with eight processors of 4.2 GHz, which also made the 64 guests, went at full speed for thirteen minutes, and then at 63 to 96 percent of it. The line that the program says each minute has the speed of the clock, in the worst second too, and how many steps there are. Two more lines say for what the clock has waited in a step, in the middle and in the worst hundred of the minute, and how many processors the threads of each name have had and waited for.
+Nothing else gives way: with fewer than thirty steps fights end otherwise. When thirty are too many as well the clock falls behind, for all alike.
+
+**The machine needs processors of its own.** Many rented ones share theirs with others, and then the system says that they were "stolen": the eighth number of the first line of `/proc/stat`. A step waits for the slowest of its threads, so that counts many times over: the same twenty seconds of a match of sixty-four took 0.6 to 0.7 s of each second for the rules while 3 percent were taken away, and 1.0 to 1.4 s while it was 17.
+Look at it while all processors are at work, before the evening: `sh -c 'for i in $(seq $(nproc)); do timeout 9 yes > /dev/null & done; a=$(head -1 /proc/stat); sleep 8; echo $a; head -1 /proc/stat'`. More than one percent, and it is the wrong machine.
+
+**What the program says each minute:** how fast its clock went, in the worst second too, and with how many steps; for what the clock has waited in a step, in the middle and in the worst hundred of the minute; how many processors the threads of each name have had and waited for, and how much of the machine was taken away.
+
 `rust/x run host pace` says what a stretch of a match costs on so many threads, with sixty steps and with thirty, also from a state that `host hours` has kept; and `host lays` makes of such a state a match that `host stand` goes on with, for guests and all.
 
 **How much fits** is measured with a battle as large as one likes: `rust/x run host battle total=10000 people=2 after=0,10 save=FOLDER` gives each side as many units, of every kind that its army can train and for as much money of each, lays them opposite each other in eight rows and lets them fight.

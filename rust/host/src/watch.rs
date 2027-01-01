@@ -63,8 +63,15 @@ fn threads() -> BTreeMap<u64, (String, [f64; 2])> {
     })
     .collect()
 }
+/// Of all processors of this machine since it began: what was wanted and somebody else has had, on a rented machine that shares them with others, and all of it
+fn taken() -> [f64; 2] {
+    let all = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+    let words: Vec<f64> = all.lines().next().unwrap_or("").split_whitespace().skip(1).take(8).map(|word| word.parse().unwrap_or(0.0)).collect();
+    [words.get(7).copied().unwrap_or(0.0), words.iter().sum()]
+}
 pub struct Watch {
     steps: u32,
+    taken: [f64; 2],
     /// Milliseconds of each part of this step, and of all steps of this minute
     parts: [f32; PARTS.len()],
     minutes: Vec<[f32; PARTS.len()]>,
@@ -90,6 +97,7 @@ impl Watch {
         let now = Instant::now();
         Watch {
             steps,
+            taken: taken(),
             parts: Default::default(),
             minutes: Vec::new(),
             threads: threads(),
@@ -188,8 +196,13 @@ impl Watch {
             (0..2).for_each(|i| sum[i] += (times[i] - before[i]) / lasts)
         }
         let all: Vec<String> = all.iter().map(|(name, (count, [works, waits]))| format!("{count} {name} {works:.2} ({waits:.2})")).collect();
-        (self.threads, self.threadsAt) = (now, Instant::now());
-        format!("    processors by threads, and those that they have waited for: {}", all.join(", "))
+        let (before, taken) = (self.taken, taken());
+        let part = (taken[0] - before[0]) * 100.0 / (taken[1] - before[1]).max(1.0);
+        (self.threads, self.threadsAt, self.taken) = (now, Instant::now(), taken);
+        format!(
+            "    processors by threads, and those that they have waited for: {}; {part:.1} % of this machine's were taken away from it by whoever it belongs to",
+            all.join(", ")
+        )
     }
     pub fn saved(&mut self, size: usize, began: Instant) {
         self.state = (size, began.elapsed().as_secs_f64() * 1000.0)
