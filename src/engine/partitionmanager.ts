@@ -661,6 +661,20 @@ function calcHeights(world: Region3D, cellSize: Real, x: Int, y: Int, loZ: Ref<R
   }
 }
 
+/** One row of heights, of which every `steps` and the first of the next belong to a cell */
+function rangesOfRow(heights: Float32Array, row: number, steps: number, lowest: Float32Array, highest: Float32Array): void {
+  for (let x = 0; x < lowest.length; x++) {
+    let loZ = lowest[x]!, hiZ = highest[x]!
+    for (let at = row + x * steps, last = at + steps; at <= last; at++) {
+      const h = heights[at]!
+      if (h < loZ) loZ = h
+      if (h > hiZ) hiZ = h
+    }
+    lowest[x] = loZ
+    highest[x] = hiZ
+  }
+}
+
 /** Not in the C++: whose the object of a PartitionData is, the index of a player or this for what belongs to nobody. */
 const NO_PLAYER = MAX_PLAYER_COUNT
 const PLAYERS = MAX_PLAYER_COUNT + 1
@@ -2755,19 +2769,12 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     // These are the corners of the ground. Two cells share those between them.
     const width = this.m_cellCountX * steps + 1
     const heights = G.TheTerrainLogic!.getCornerHeights(lo.x / MAP_XY_FACTOR, lo.y / MAP_XY_FACTOR, width, this.m_cellCountY * steps + 1)
+    const lowest = new Float32Array(this.m_cellCountX), highest = new Float32Array(this.m_cellCountX)
     for (let y = 0, i = 0; y < this.m_cellCountY; y++) {
-      for (let x = 0; x < this.m_cellCountX; x++, i++) {
-        let loZ = HUGE_DIST // huge positive
-        let hiZ = -HUGE_DIST // huge negative
-        for (let yy = 0, row = (y * width + x) * steps; yy <= steps; yy++, row += width) {
-          for (let at = row; at <= row + steps; at++) {
-            const h = heights[at]!
-            if (h < loZ) loZ = h
-            if (h > hiZ) hiZ = h
-          }
-        }
-        this.m_cells[i]!.init(x, y, loZ, hiZ)
-      }
+      lowest.fill(HUGE_DIST)
+      highest.fill(-HUGE_DIST)
+      for (let yy = 0, row = y * steps * width; yy <= steps; yy++, row += width) rangesOfRow(heights, row, steps, lowest, highest)
+      for (let x = 0; x < this.m_cellCountX; x++, i++) this.m_cells[i]!.init(x, y, lowest[x]!, highest[x]!)
     }
   }
   /**

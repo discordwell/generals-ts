@@ -10,8 +10,9 @@
 //   --wait SECONDS          so long the player looks at the menu before he clicks. 1 if nothing is said
 //   --shell                 with the battle behind the menu, as a player has it
 //   --draw old, --settings best, --large, --generals    as for tools/play.ts
-//   --card, --software      with this machine's graphics card, or with a processor that draws. If nothing is said the card draws nothing, and only our own code is measured
-//   --profile [NAME,NAME]   also the functions that take the most time, by themselves and with all that they call. With names: what these call
+//   --card                  with this machine's graphics card. Without it the processor draws, which takes its time in another worker
+//   --idle                  the card draws nothing: only what our own code costs, with --draw old
+//   --profile               also the functions that take the most time, by themselves and with all that they call. --inside NAME: only what this one calls
 //   --json                  one line for a program
 //
 // Times are of the wall. `busy` is the time in which the processor worked for the engine's worker, which counts on a machine that others use as well.
@@ -35,6 +36,8 @@ const STEPS: [number, string][] = [
 interface Loaded {
   marks: [number, number][]
   end: number
+  /** In milliseconds of the world, since the worker that draws has a clock of its own */
+  endedAt: number
   pictures: number
   longest: number
   sum: string
@@ -80,7 +83,20 @@ async function load(what: { skirmish?: Skirmish; mission?: string }): Promise<Lo
   await isOver
   Object.assign(logic, { updateLoadProgress })
   Object.assign(display, { draw })
-  return { marks, end: now(), pictures, longest, sum: `${logic.getObjectCount()} objects` }
+  return { marks, end: now(), endedAt: performance.timeOrigin + performance.now(), pictures, longest, sum: `${logic.getObjectCount()} objects` }
+}
+
+/** Runs in the worker that draws: when each picture was done, and how long it took. */
+function watchScreen(): void {
+  const { player } = self as unknown as { player: { draw(phase: number): void } }, { draw } = player
+  const drawn: [at: number, took: number][] = []
+  player.draw = function (phase) {
+    const begun = performance.now()
+    draw.call(this, phase)
+    const now = performance.now()
+    drawn.push([performance.timeOrigin + now, now - begun])
+  }
+  Object.assign(self, { drawn })
 }
 
 /** Milliseconds by the name of the function: of its own, and with all that it calls. */
@@ -114,14 +130,14 @@ const { values, positionals } = parseArgs({
   options: {
     map: { type: 'string' }, mission: { type: 'string' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1' }, again: { type: 'boolean', default: false }, wait: { type: 'string', default: '1' },
     shell: { type: 'boolean', default: false }, draw: { type: 'string' }, settings: { type: 'string', default: '{}' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
-    card: { type: 'boolean', default: false }, software: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, inside: { type: 'string' }, json: { type: 'boolean', default: false }, lines: { type: 'string', default: '45' }, out: { type: 'string' },
+    card: { type: 'boolean', default: false }, idle: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, inside: { type: 'string' }, json: { type: 'boolean', default: false }, lines: { type: 'string', default: '45' }, out: { type: 'string' },
   },
 })
 const [games] = positionals
 if (!games) throw new Error('usage: node tools/loading.ts FOLDER --map NAME, see the head of this file')
 const once = [...(values.map?.split(',') ?? []).map(map => ({ name: map, skirmish: { map, seed: 1, slots: values.slots, cash: 10000, speed: 30, rules: values.large ? RULES_LARGE_BATTLES : RULES_ORIGINAL } })), ...(values.mission ? [{ name: values.mission, mission: values.mission }] : [])]
 const game = await openGame(games, {
-  words: values.shell ? [] : ['-noshellmap', '-quickstart'], isCardIdle: !values.card && !values.software && !values.draw, hasCard: values.card, draw: values.draw, isGenerals: values.generals,
+  words: values.shell ? [] : ['-noshellmap', '-quickstart'], isCardIdle: values.idle, hasCard: values.card, draw: values.idle ? 'old' : values.draw, isGenerals: values.generals,
   settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), onMessage: text => console.log(`[page] ${text.slice(0, 500)}`),
 })
 try {
@@ -131,14 +147,22 @@ try {
   }))) await sleep(200)
   await sleep(1000 * Number(values.wait))
   console.log((await game.times()).split('\n')[0])
+  await game.screen()?.evaluate(watchScreen)
   for (const { name, ...what } of once) for (let time = 0; time < (values.again ? 2 : 1); time++) {
     let loaded!: Loaded
     const work = async (): Promise<void> => void (loaded = await game.ask(load, what))
     const profile = values.profile ? await game.profile(work) : (await work(), null)
-    const { marks, end, pictures, longest, sum } = loaded
+    const { marks, end, endedAt, pictures, longest, sum } = loaded
+    let shown = ''
+    if (game.screen()) {
+      await sleep(1500)
+      const drawn = await game.screen()!.evaluate<[number, number][]>('drawn.splice(0)')
+      const first = drawn.find(([at, took]) => at - took >= endedAt)
+      if (first) shown = `, on the screen after ${((end + first[0] - endedAt) / 1000).toFixed(2)} s (that picture took ${first[1].toFixed(0)} ms, the longest until then ${Math.max(...drawn.filter(([at]) => at <= first[0]).map(([, took]) => took)).toFixed(0)})`
+    }
     if (values.json) console.log(JSON.stringify({ name, time, end, marks }))
     else {
-      console.log(`\n${name}${time ? ', once more' : ''}: ${(end / 1000).toFixed(2)} s, ${sum}, ${pictures} pictures, the longest time without one ${(longest / 1000).toFixed(2)} s`)
+      console.log(`\n${name}${time ? ', once more' : ''}: ${(end / 1000).toFixed(2)} s${shown}, ${sum}, ${pictures} pictures, the longest time without one ${(longest / 1000).toFixed(2)} s`)
       let from = 0
       let [at, step] = [0, 0]
       const all = [...marks, [101, end] as [number, number]]
