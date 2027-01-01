@@ -368,7 +368,10 @@ impl PhysicsBehavior {
                 }
             } else if mtx.Get_Z_Translation() > groundZ {
                 if w[this].getFlag(Flag::IS_IN_FREEFALL) {
-                    w[me].m_disabledMask.set(DisabledType::DISABLED_FREEFALL, true);
+                    if !w[me].isDisabledByType(DisabledType::DISABLED_FREEFALL) {
+                        let me = me.idx();
+                        w.then(rank::ORDER, me, move |w| Object_setDisabledUntil(w, me, DisabledType::DISABLED_FREEFALL, object::FOREVER))
+                    }
                     w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_FREEFALL, true)
                 } else if w[this].getFlag(Flag::STICK_TO_GROUND) && !w[this].getFlag(Flag::ALLOW_TO_FALL) {
                     mtx.Set_Z_Translation(groundZ)
@@ -431,7 +434,10 @@ impl PhysicsBehavior {
         if !airborneAtEnd {
             // just in case.
             w[this].setFlag(Flag::IS_IN_FREEFALL, false);
-            w[me].m_disabledMask.set(DisabledType::DISABLED_FREEFALL, false);
+            if w[me].isDisabledByType(DisabledType::DISABLED_FREEFALL) {
+                let me = me.idx();
+                w.then(rank::ORDER, me, move |w| _ = Object_clearDisabled(w, me, DisabledType::DISABLED_FREEFALL))
+            }
             w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_FREEFALL, false)
         }
 

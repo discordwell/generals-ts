@@ -87,6 +87,38 @@ fn who_is_disabled_still_falls() {
     }
 }
 
+/// Who has lost his parachute does nothing until he is down, in all the frames of his fall: between two steps of his physics he was his own master, and looked for enemies.
+#[test]
+fn who_falls_does_nothing_until_he_is_down() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        let mut rules = Rules::default();
+        let text = b"Object Man\n Behavior = PhysicsBehavior ModuleTag_01\n  Mass = 5.0\n End\nEnd\n";
+        INI::new(text, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+        rules.resolveAllNames();
+        let man = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Man").unwrap());
+        let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(1)));
+        let man = w.now(Obj::default(), |w| {
+            let man = TheThingFactory_newObject(w, man, None);
+            setPosition(&mut w.be(man), &math::basetype::Coord3D { x: 0.0, y: 0.0, z: 100.0 });
+            let physics = w[man].m_physics.unwrap();
+            w[physics].setFlag(enums::PhysicsBehavior_PhysicsFlagsType::IS_IN_FREEFALL, true);
+            man
+        });
+        let falls = |w: &world::World| w[man].isDisabledByType(DisabledType::DISABLED_FREEFALL);
+        let mut frames = 0;
+        while w[man].getPosition().z == 100.0 {
+            logic::update(&mut w)
+        }
+        while w[man].getPosition().z > 0.0 {
+            assert!(falls(&w), "{order:?}: after {frames} frames at {}", w[man].getPosition().z);
+            logic::update(&mut w);
+            frames += 1
+        }
+        logic::update(&mut w);
+        assert!(frames > 5 && !falls(&w), "{order:?}: {frames}")
+    }
+}
+
 /// Whoever is destroyed says goodbye at once, and whoever sits in him goes in the same moment. He used to wait for the end of the frame: until then the rider stood there alone with what belonged to his bike, and the engine stopped.
 #[test]
 fn who_is_destroyed_takes_his_rider_with_him() {
