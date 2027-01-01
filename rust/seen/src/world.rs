@@ -172,6 +172,13 @@ impl World {
         &self.cells[it.cells[0] as usize..it.cells[1] as usize]
     }
 
+    /// One more thing, with the cells that it touches
+    pub fn add(&mut self, it: Thing, cells: &[u32]) {
+        let first = self.cells.len() as u32;
+        self.cells.extend(cells);
+        self.things.push(Thing { cells: [first, self.cells.len() as u32], ..it })
+    }
+
     /// Who sees each thing, for all players at once: the one place where that is decided. A thing asks its few cells once, however many players there are. The first line that fits counts:
     /// his own side's things; what is inside something or hidden is not seen; what everybody sees; what rides as what carries it; else who looks at one of its cells. One is enough, as in the original.
     pub fn see(&mut self) {

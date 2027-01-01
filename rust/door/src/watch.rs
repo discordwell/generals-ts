@@ -21,6 +21,8 @@ struct Seat {
     /// Of each building the last rows that were true while he saw it. What a lost letter said of it is told again, also when it lies in the fog by then.
     saw: BTreeMap<u32, Vec<Row>>,
     counts: Counts,
+    /// The buildings on his screen when the host's machine died
+    was: Option<Vec<[i32; 5]>>,
 }
 #[derive(Default, Debug)]
 struct Counts {
@@ -46,6 +48,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
     let (beat, rtt, lost) = (words.number("every", 1) as i32, words.number("rtt", 4) as i32, words.number("lost", 0));
     let (from, isProved) = (words.number("from", 0) as i32, words.get("prove").is_some());
     let steps = w.steps() / 30;
+    Door::keepMemories(&mut w);
     let mut door = Door::new(&mut w);
     door.look(&mut w);
     let wanted: Option<Vec<u8>> = words.get("seats").map(|text| text.split(',').filter_map(|player| player.parse().ok()).collect());
@@ -64,6 +67,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             most: 0,
             saw: BTreeMap::new(),
             counts: Counts::default(),
+            was: None,
         })
         .collect();
     let mut dice = 1u32;
@@ -79,6 +83,16 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
         for seat in &mut seats {
             if frame % 150 == 0 {
                 seat.look(&door, chance(1 << 20))
+            }
+        }
+        // The host's machine has died: another one goes on with the same game and knows nothing of what was told.
+        if frame as u32 == words.number("again", u32::MAX) {
+            for seat in &mut seats {
+                seat.viewer = Viewer::new(Who::Player(seat.player), SECRET + 1, Limit::default());
+                seat.viewer.remember(&door.memories(&w, seat.player));
+                seat.was = Some(seat.buildings());
+                seat.guest = Guest::new(door.world.across, door.world.clear.len(), seat.player);
+                seat.answers.clear()
             }
         }
         let isKept = words.get("words").is_some() && frame >= from;
@@ -164,6 +178,16 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             seat.counts
         )
     }
+    for seat in &seats {
+        let (Some(was), now) = (&seat.was, seat.buildings()) else { continue };
+        println!(
+            "player {}: of {} buildings that he had on his screen when the host's machine died {} are there at the end, among {}",
+            seat.player,
+            was.len(),
+            was.iter().filter(|it| now.contains(it)).count(),
+            now.len()
+        )
+    }
     println!("Not there yet: {}", world::missing().join(", "));
     if let Some(file) = words.get("words") {
         let bytes: Vec<u8> = out.iter().flat_map(|word| word.to_le_bytes()).collect();
@@ -177,6 +201,9 @@ fn key(row: &Row) -> [i32; 5] {
     [row[F::X], row[F::Y], row[F::LOOK], row[F::OWNER], row[F::ANGLE]]
 }
 impl Seat {
+    fn buildings(&self) -> Vec<[i32; 5]> {
+        self.guest.shown.values().filter(|it| it.row[F::MARKS] & M::BUILDING as i32 != 0).map(|it| key(&it.row)).collect()
+    }
     /// He looks at one of his.
     fn look(&mut self, door: &Door, chance: u32) {
         let own: Vec<_> = door.world.things.iter().filter(|it| it.owner == self.player && it.marks & (M::INSIDE | M::SHOT) == 0).collect();

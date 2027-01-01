@@ -31,6 +31,10 @@ impl Viewer {
         Viewer { who, seen: seen::Viewer::new(player, Settings::new(secret)), desk: Desk::new(limit, 0) }
     }
 
+    /// He begins in the middle of a game: `Door::memories`, before his first look.
+    pub fn remember(&mut self, past: &seen::World) {
+        self.seen.remember(past)
+    }
     /// Behind each `Door::look`, also when he gets no letter for it: what turns and what is heard is told once.
     pub fn look(&mut self, door: &Door) {
         self.seen.look(&door.world)

@@ -88,7 +88,7 @@ export class Capture {
     world.look[i] = this.looks.get(template)!
     world.seemsOwner[i] = isDisguised ? this.numberOf[stealth!.getDisguisedPlayerIndex()] ?? NOBODY : player
     world.seemsLook[i] = this.looks.get(isDisguised ? stealth!.getDisguisedTemplate()! : this.fronts.get(template) ?? template)!
-    world.marks[i] = (thing.isKindOf(KindOfType.KINDOF_IMMOBILE) ? M.BUILDING : 0) | (isStealthy ? isFound ? M.FOUND : M.HIDDEN : 0) | (isDead ? M.DEAD : 0) | (thing.isKindOf(KindOfType.KINDOF_PROJECTILE) ? M.SHOT : 0) |
+    world.marks[i] = (thing.isKindOf(KindOfType.KINDOF_IMMOBILE) && !thing.isKindOf(KindOfType.KINDOF_MINE) ? M.BUILDING : 0) | (isStealthy ? isFound ? M.FOUND : M.HIDDEN : 0) | (isDead ? M.DEAD : 0) | (thing.isKindOf(KindOfType.KINDOF_PROJECTILE) ? M.SHOT : 0) |
       (template.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE) || this.isFromTheMap(thing) ? M.ALWAYS : 0) | (thing.isDisabled() ? M.OFF : 0) | (holder ? holder.getContain()!.isEnclosingContainerFor(thing) ? M.INSIDE : M.RIDES : 0) | ((draw as unknown as { m_hidden: boolean }).m_hidden ? M.INSIDE : 0)
     world.holder[i] = holder ? this.rowOf.get(holder.getID()) ?? -1 : -1
     world.x[i] = place.x

@@ -26,6 +26,8 @@ pub(crate) struct Twin {
     flies: bool,
     /// Its row in this frame
     pub row: u32,
+    /// The look in which it was there last
+    round: u32,
     last: Option<Last>,
 }
 #[derive(Clone, Copy)]
@@ -41,11 +43,14 @@ pub struct Door {
     pub world: seen::World,
     /// By the places of the engine's rows
     pub(crate) twins: Vec<Twin>,
-    /// Those that are there, by their numbers
-    places: BTreeMap<u32, u32>,
+    /// By the numbers of things: 1 + the place of its row, or 0
+    places: Vec<u32>,
+    round: u32,
     /// A building that is only a front, and what it pretends to be
     fronts: BTreeMap<u16, u16>,
     pub(crate) heard: Heard,
+    /// The houses of the map as they stood when this began, for whoever comes later
+    houses: seen::World,
     isBegun: bool,
 }
 
@@ -86,7 +91,59 @@ impl Door {
         self.hear(w, shown);
         notes::read(w, self);
         self.world.see();
-        self.isBegun = true
+        if !self.isBegun {
+            self.isBegun = true;
+            self.houses = self.only(|it| it.marks & M::ALWAYS != 0 && it.marks & M::BUILDING != 0)
+        }
+    }
+    fn only(&self, which: impl Fn(&Thing) -> bool) -> seen::World {
+        let mut some = seen::World { allies: self.world.allies.clone(), ..Default::default() };
+        for it in self.world.things.iter().filter(|it| which(it)) {
+            some.add(it.clone(), self.world.cellsOf(it))
+        }
+        some
+    }
+
+    /// From now on the engine keeps what each player has seen of a building as it last was, so that somebody can begin in the middle of the game (`memories`). Call it before the first frame, on each machine of the game alike.
+    pub fn keepMemories(w: &mut World) {
+        w.the_mut::<PartitionManager>().sight.asksWhoSees = true
+    }
+    /// What this player remembers and does not see: for `Viewer::remember`, when his viewer begins later than the game. Behind a `look`
+    pub fn memories(&self, w: &World, player: u8) -> seen::World {
+        let (rules, partition, ground) = (w.rules::<Rules>(), w.the::<PartitionManager>(), w.the::<ground::TerrainLogic>());
+        let mut past = seen::World { allies: self.world.allies.clone(), ..Default::default() };
+        for it in partition.rememberedBy(player) {
+            let template = rules.thing(it.template);
+            let look = template.m_templateID;
+            let high = it.place.z - ground.getGroundHeight(it.place.x, it.place.y);
+            let isBuilt = it.constructionPercent == object::CONSTRUCTION_COMPLETE;
+            let row = Thing {
+                id: it.thing.0 as u32,
+                marks: M::BUILDING | if it.health <= 0.0 { M::DEAD } else { 0 },
+                owner: it.owner,
+                seemsOwner: it.owner,
+                look,
+                seemsLook: self.frontOf(look),
+                x: it.place.x,
+                y: it.place.y,
+                high: heightOf(high, false),
+                angle: it.angle,
+                health: it.health,
+                built: if isBuilt { 101 } else { (it.constructionPercent as i32).clamp(0, 100) as u8 },
+                conditions: halves(it.condition.0),
+                seemsConditions: halves(it.condition.0),
+                ..Thing::default()
+            };
+            past.add(row, &it.cells)
+        }
+        // A house where he has never been stands for him as it stood at the start.
+        for it in &self.houses.things {
+            let cells = self.houses.cellsOf(it);
+            if !cells.iter().any(|cell| seen::has(self.world.explored[*cell as usize], player)) {
+                past.add(it.clone(), cells)
+            }
+        }
+        past
     }
 
     fn sides(&mut self, w: &World) {
@@ -132,17 +189,18 @@ impl Door {
         self.world.things.clear();
         self.world.cells.clear();
         self.heard.gone.clear();
-        let mut left = std::mem::take(&mut self.places);
-        for (place, twin) in objects.iter().filter_map(|it| Some((it.place(), self.twins.get(it.place())?))) {
-            if w.number(w.at_place::<Object>(place)) == twin.id {
-                left.remove(&twin.id);
+        self.round += 1;
+        for it in objects {
+            if let Some(twin) = self.twins.get_mut(it.place()).filter(|twin| twin.id == w.number(*it)) {
+                twin.round = self.round
             }
         }
-        for (id, place) in left {
-            if let Some(last) = self.twins[place as usize].last {
-                self.heard.gone.insert(id, last.at);
+        for twin in self.twins.iter_mut().filter(|twin| twin.id != 0 && twin.round != self.round) {
+            if let Some(last) = twin.last {
+                self.heard.gone.insert(twin.id, last.at);
             }
-            self.twins[place as usize] = Twin::default()
+            self.places[twin.id as usize] = 0;
+            *twin = Twin::default()
         }
         for it in objects {
             let (me, place, id) = (&w[*it], it.place(), w.number(*it));
@@ -150,14 +208,17 @@ impl Door {
                 self.twins.resize(place + 1, Twin::default())
             }
             if self.twins[place].id != id {
-                self.twins[place] = Twin { id, ..self.meet(w, *it) }
+                self.twins[place] = Twin { id, round: self.round, ..self.meet(w, *it) };
+                if self.places.len() <= id as usize {
+                    self.places.resize(2 * id as usize + 1, 0)
+                }
+                self.places[id as usize] = 1 + place as u32
             }
             let twin = &mut self.twins[place];
             twin.row = u32::MAX;
             if me.isDestroyed() || rules.thing(me.m_template).m_drawModuleInfo.is_empty() {
                 continue;
             }
-            self.places.insert(id, place as u32);
             twin.row = self.world.things.len() as u32;
             let mut row = rowOf(w, *it, twin, passed);
             if self.heard.hidden.contains(&id) {
@@ -200,13 +261,13 @@ impl Door {
         let is = |kind: KindOfType| template.m_kindof.test(kind);
         let mark = |kind: KindOfType, mark: u16| if is(kind) { mark } else { 0 };
         let look = template.m_templateID;
+        // A mine in the fog is not remembered.
+        let fixed = if is(KindOfType::KINDOF_MINE) { 0 } else { mark(KindOfType::KINDOF_IMMOBILE, M::BUILDING) };
         Twin {
             kind: kindOf(w, it),
             look,
             seemsLook: self.frontOf(look),
-            marks: mark(KindOfType::KINDOF_IMMOBILE, M::BUILDING)
-                | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT)
-                | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
+            marks: fixed | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT) | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
             flies: is(KindOfType::KINDOF_PROJECTILE) || is(KindOfType::KINDOF_AIRCRAFT),
             row: u32::MAX,
             ..Twin::default()
@@ -222,8 +283,8 @@ impl Door {
     }
     /// The row of a thing by its number, if it is there and has something to draw
     pub(crate) fn rowOfID(&self, id: ObjectID) -> Option<u32> {
-        let row = self.twins[*self.places.get(&(id.0 as u32))? as usize].row;
-        (row != u32::MAX).then_some(row)
+        let place = self.places.get(usize::try_from(id.0).ok()?)?.checked_sub(1)?;
+        Some(self.twins[place as usize].row).filter(|row| *row != u32::MAX)
     }
 }
 
@@ -246,6 +307,10 @@ fn isOfTheMap(w: &W, it: Obj) -> bool {
         (0..list.getPlayerCount() as u8).filter(|player| w[list.getNthPlayer(*player)].m_isPlayableSide && !w[list.getNthPlayer(*player)].isPlayerObserver());
     Object::getPlayerIndex(w, it).is_none_or(|owner| all.into_iter().all(|player| list.getRelationship(player, owner) == Relationship::NEUTRAL))
 }
+/// What stands or drives on the ground has the ground for its height, though it hops on a slope.
+fn heightOf(high: f32, flies: bool) -> f32 {
+    if high.abs() < 2.0 || high < 15.0 && !flies { 0.0 } else { high }
+}
 pub(crate) fn halves(bits: u128) -> [u32; 4] {
     [0, 32, 64, 96].map(|shift| (bits >> shift) as u32)
 }
@@ -267,8 +332,7 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, passed: i32) -> Thing {
 
     let at = me.getPosition();
     let high = Object::getHeightAboveTerrain(w, it);
-    // What stands or drives on the ground has the ground for its height, though it hops on a slope.
-    let high = if high.abs() < 2.0 || high < 15.0 && !twin.flies { 0.0 } else { high };
+    let high = heightOf(high, twin.flies);
     let angle = me.getOrientation();
     let (mut speed, mut drift, mut climb) = (0.0, 0.0, 0.0);
     let mut went = [[0.0; 2]; 2];
