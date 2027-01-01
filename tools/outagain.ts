@@ -11,6 +11,7 @@
  *
  * --program FILE   rust/host, built before (rust/x run host where): a machine plays the first match for all
  * --beside         and a second one plays matches of more than eight beside it
+ * REFEREE=8200     before it, and `rust/x run line referee port=8200` beside it: one more plays along where all compute, and says so when it has come to something else than all the players
  * --watching 180   whoever watches sees it so many seconds later
  * --engine ts      without the one in Rust: for up to eight, and nobody who comes late
  * --draws 2        so many of the guests draw. The others cost nothing but their engine

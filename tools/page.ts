@@ -26,6 +26,7 @@ import { brandIn } from '../src/packs/brand.ts'
 import { shareFiles } from './host/files.ts'
 import { filesOf } from './pack.ts'
 import { namedMachines } from './relay/machines.ts'
+import { NativeReferees } from './relay/referee.ts'
 import { Rooms } from './relay/rooms.ts'
 import { ALONE, ENTRY, HAS_MACHINES } from './relay/server.ts'
 import { built } from './rust/built.ts'
@@ -181,6 +182,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
   const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
   const rooms = new Rooms(), machines = namedMachines()
   if (machines) rooms.letPlay(machines)
+  if (process.env.REFEREE) rooms.letJudge(new NativeReferees(Number(process.env.REFEREE)))
   rooms.take(server)
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
   const origin = `http://localhost:${(server.address() as AddressInfo).port}`
