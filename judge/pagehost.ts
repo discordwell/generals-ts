@@ -92,7 +92,8 @@ async function judge(): Promise<void> {
     gone() { said = null },
     saved: (seconds: number, bytes: Uint8Array) => console.log(`the match of second ${seconds} is here for another day, ${Math.round(bytes.length / 1000)} kB, ${((now() - askedAt) / 1000).toFixed(1)} s after the host has asked`),
   }
-  const begin = (): Pages => new Pages({ codeOf: code => code, isIn: code => code === CODE, hostOf: () => '', wordOf: () => word })
+  const begin = (): Pages => new Pages({ codeOf: code => code, isIn: code => code === CODE, mayPlay: () => true, mayFollow: () => true, hostOf: () => '', wordOf: () => word, hasTicket: (_, ticket) => tickets.some(other => Buffer.compare(other, ticket) === 0) })
+  const tickets = Array.from({ length: people }, () => new Uint8Array(randomBytes(16)))
   let pages = begin(), match = pages.match(CODE, hears)
   /** Of each page that could play, by the port from which it calls: what it has sent and got so far */
   const sockets = new Map<Socket, string>()
@@ -122,7 +123,6 @@ async function judge(): Promise<void> {
   }
   while (pages.of(CODE).length < of.size) await sleep(50)
 
-  const tickets = Array.from({ length: people }, () => new Uint8Array(randomBytes(16)))
   const seats = Array.from({ length: people + computers }, (_, slot) => ({ place: slot, kind: slot < people ? 'player' : 'computer', name: '', values: new Map([['level', values.level]]) })) as unknown as Parameters<typeof settingsOf>[0]['seats']
   const room = new Map([['map', `maps\\${values.map}\\${values.map}.map`], ['cash', '10000'], ['rules', '1']])
   const beganAt = now()

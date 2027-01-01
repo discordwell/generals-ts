@@ -49,7 +49,7 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
     const { user, system } = process.cpuUsage()
     const { up, down } = WebSocketLine.traffic
     const { rooms, players, watchers } = relay.counts
-    return { rooms, players, watchers, memory: process.memoryUsage.rss(), processor: (user + system) / 1000, up, down: down + page.sent }
+    return { rooms, players, watchers, crowd: relay.crowd, memory: process.memoryUsage.rss(), processor: (user + system) / 1000, up, down: down + page.sent }
   }
   // A relay that is older than this version names no folder.
   const disk = shelf === '' || shelf.startsWith('--') ? null : new Disk(shelf)

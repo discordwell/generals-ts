@@ -46,6 +46,7 @@ const AWAY = 10_000
 /** All names and values of a seat and of the game, in bytes. All seats together have to fit into one letter. */
 const SEAT_VALUES = 1000
 const GAME_VALUES = 16000
+const sizeOf = (values: Values): number => [...values].reduce((sum, [name, value]) => sum + (name.length + value.length) * 3, 0)
 /** What somebody who is not the host chooses, and whether he is ready, goes to all: some at once, and then four a second. So does what is written down at once while a match runs. */
 const CHOICE = 12_000
 /** What a letter costs beside its bytes: more, when all others get something for it, or he himself the whole game anew. So nobody can give more than 60 orders a second for long. */
@@ -88,6 +89,8 @@ const BEFORE = 20
 const TOGETHER = 60
 const FALLS = 3
 
+/** What the relay or the host has settled for this room, and no battle that is opened in it. */
+const OF_NOW = [LISTED, PASS, RUNS]
 /** What belongs to a place of a battle that was saved, whoever sits there. */
 const OF_PLACE = ['side', 'color', 'start', 'team']
 const cutInPieces = (bytes: Uint8Array): Uint8Array[] => Array.from({ length: Math.ceil(bytes.length / MOST.piece) }, (_, i) => bytes.subarray(i * MOST.piece, (i + 1) * MOST.piece))
@@ -102,8 +105,8 @@ const BLIND = 180
 /** So many of those who have been told its address are remembered. */
 const TOLD = 50
 
-/** Milliseconds: a machine from which nothing has come for so long will not play the next match. */
-const SILENT = 3000
+/** Milliseconds: a machine from which nothing has come for so long will not play the next match, and so long everybody has to read that another one does. */
+const SILENT = 3000, READS = 2000
 
 /** So many files of the host, a map, a balance set and a pack. */
 const FILES = 3
@@ -115,6 +118,8 @@ interface File {
   pieces: Uint8Array[]
   usedAt: number
 }
+
+interface Played { name: string; tickets: Map<string, Uint8Array>; heardAt: number; host: string }
 
 /** What whoever runs the relay may see of a room. */
 export interface RoomNow {
@@ -233,7 +238,9 @@ export class RelayRoom {
   private toldMain = 'null'
   private lookedBesideAt = -Infinity
   /** The match that a machine plays for this room, and the ticket of each who was given one. */
-  private played: { name: string; tickets: Map<string, Uint8Array>; heardAt: number; host: string } | null = null
+  private played: Played | null = null
+  /** The last one, also when it is over */
+  private ticketed: Played | null = null
   /** These have another ticket there since a moment ago. */
   private moved: { was: Uint8Array; ticket: Uint8Array; until: number; at: number }[] = []
   /** The next match is this one, which was saved on another day. */
@@ -246,13 +253,16 @@ export class RelayRoom {
   /** The word that opens the window of a stream, how late the host wants it, and who has been told the word: with "Make host" it may be several. Null: nobody has asked for one. */
   private stream: { key: Uint8Array; late: number; told: string[] } | null = null
   private readonly oneRuns: boolean
+  /** Until then not everybody has read on whose computer the next match runs now, who could see everything, and it does not begin. */
+  private readBy = -Infinity
   /** Since when there has been no machine for the next match, though the room still says that there is one. */
   private lacksSince = Infinity
   /** A machine plays the match along, to lead it soon. */
   private over: GoesOver | null = null
   private overOn: Free = 'server'
-  /** Behind which frames of this game somebody was out of step, and since when a machine leads it that each page has worked out until then */
+  /** Behind which frames of this game somebody was out of step, whose word against others that was, by their tokens, and since when a machine leads it that each page has worked out until then */
   private parted: number[] = []
+  private readonly doubted = new Set<string>()
   private apartSince: number | null = null
   private wentOverAt: number | null = null
   private triesAgainAt = -Infinity
@@ -325,7 +335,7 @@ export class RelayRoom {
     for (const { place, token } of began) own.began.set(token, place)
     for (const { token, frame } of came) own.came.set(token, frame)
     own.kept = { name: room.code, game: room.game, size: stream.length, changes: 0, room: new Uint8Array(0), at: now }
-    for (const { name, tickets } of played) own.played = { name, tickets: new Map(tickets.map(({ token, ticket }) => [token, ticket])), heardAt: now, host: '' }
+    for (const { name, tickets } of played) own.played = own.ticketed = { name, tickets: new Map(tickets.map(({ token, ticket }) => [token, ticket])), heardAt: now, host: '' }
     if (stream.length === 0) {
       if (room.phase !== 'room' && !own.played) throw new Malformed('game')
       return own
@@ -358,7 +368,7 @@ export class RelayRoom {
   /** Bytes that it keeps. */
   get size(): number {
     const games = new Set([this.game, ...this.members.map(({ game }) => game)])
-    return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), [...this.files.values()].reduce((sum, file) => sum + file.have, 0) + (this.handover?.size ?? 0) + (this.game?.saves.size ?? 0))
+    return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), [...this.files.values()].reduce((sum, file) => sum + file.have, 0) + (this.handover?.size ?? 0) + (this.game?.saves.size ?? 0) + (this.machines?.sizeOf(this.played?.name ?? this.nameOfMatch) ?? 0))
   }
 
   get now(): RoomNow {
@@ -464,7 +474,7 @@ export class RelayRoom {
     const { players } = this.game!
     const together = players.filter(({ fell }) => fell !== null && Math.abs(fell - frame) <= TOGETHER)
     // That of one alone: his computer makes faults, as when he is out of step.
-    if (together.length * 2 <= players.length) return this.hasParted(frame)
+    if (together.length * 2 <= players.length) return players.includes(member) ? this.hasParted(frame, [member]) : undefined
     if (this.falls >= FALLS) return
     const back = this.back!
     if (this.falls++ === 0 || back > 0) return this.goBack(back, now)
@@ -845,9 +855,10 @@ export class RelayRoom {
   private get isMany(): boolean { return this.slots.length > USUAL_SLOTS }
   /** What everybody reads of it. '': there is nothing to say, each page works it out as usual. */
   private get runner(): string {
-    const { values, battle, isMany, free } = this
-    const usual = isMany ? ALL : ''
+    const { values, battle, isMany } = this, usual = isMany ? ALL : ''
     if (battle ? battle.match.length === 0 : !wantsOne(values, this.slots.length) || values.get('mapCRC') === this.refusedMap) return usual
+    // Asked in each round of each room that wants one: it costs a look at all pages that could play.
+    const { free } = this
     return free === null ? battle ? NOBODY : usual : this.runnerOn(free)
   }
   private runnerOn(free: Free): string {
@@ -857,7 +868,9 @@ export class RelayRoom {
   /** It is no reason to ask anybody whether he is ready: nobody has chosen it, and a machine may come or go at any moment. */
   private runsBy(runner: string): void {
     this.lacksSince = Infinity
-    if ((this.values.get(RUNS) ?? '') === runner) return
+    const before = this.values.get(RUNS) ?? '', isOfPerson = (value: string): boolean => ![SERVER, ALL, NOBODY, ''].includes(value)
+    if (before === runner) return
+    if (isOfPerson(runner) && (before === SERVER || isOfPerson(before))) this.readBy = this.next + READS
     if (runner === '') this.values.delete(RUNS)
     else this.values.set(RUNS, runner)
     if (this.isMany) {
@@ -905,6 +918,7 @@ export class RelayRoom {
     if (this.wentOverAt !== null) for (const name of [ANTI_MAPHACK, RUNS]) this.values.delete(name)
     this.wentOverAt = this.over = null
     this.parted = []
+    this.doubted.clear()
     this.seatThoseLeftOut()
     if (this.members.some(({ beside }) => beside !== '') && startsIn(this.values) === '') this.values.set(STARTS, String(Math.round(this.neighbours!.date(now) + NEXT)))
     this.changeSetup()
@@ -980,7 +994,10 @@ export class RelayRoom {
         if (letter.game !== game?.number) return
         this.handover?.hearSum(member, letter.frame, letter.sum)
         const differs = game.compare(member, letter.frame, letter.sum)
-        if (differs) this.tellDiffering(differs, letter.frame, isPlaying ? this.members : [member])
+        if (!differs) return
+        // Whoever only watches may say what he likes of his own engine.
+        if (isPlaying) this.hasParted(letter.frame, this.whoDiffers(differs))
+        this.tellDiffering(differs, letter.frame, isPlaying ? this.members : [member])
         return
       }
       case 'stuck':
@@ -1214,8 +1231,7 @@ export class RelayRoom {
     if (values.get(name) === value || (place === GAME && (name === RUNS || (this.oneRuns && this.isMany && name === ANTI_MAPHACK)))) return
     if (this.battle && !FACTS.has(name) && !(place === GAME && (name === BATTLE || name === LISTED))) return // All of that is as it was.
     if (place === GAME && values.has(FIXED) && (name === FIXED || values.get(FIXED)!.split(',').includes(name))) return
-    const size = [...values].reduce((sum, [other, value]) => other === name ? sum : sum + (other.length + value.length) * 3, (name.length + value.length) * 3)
-    if (size > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
+    if (sizeOf(new Map([...values, [name, value]])) > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
     values.set(name, value)
     if (place === GAME && name === BATTLE) {
       this.battle = null
@@ -1334,7 +1350,7 @@ export class RelayRoom {
       // Somebody may have a page that cannot work it out itself: his host sees that now, and begins without him.
       const isRefused = runner === NOBODY || (runner === ALL && this.values.get(ANTI_MAPHACK) === '1' && this.mainCode === '')
       this.runsBy(runner)
-      if (isRefused) return
+      if (isRefused || (this.mainCode === '' && this.next < this.readBy)) return
     }
     // It begins as soon as the machine can have the map and the balance set.
     const lacking = this.battle ? [] : this.lacking
@@ -1508,15 +1524,18 @@ export class RelayRoom {
   private openBattle(file: File): void {
     this.files.delete(file.name)
     this.sent = null
-    const battle = fromFile(joined(file.pieces)), word = this.values.get(BATTLE)!, online = this.values.get(LISTED)
+    const battle = fromFile(joined(file.pieces)), word = this.values.get(BATTLE)!, ofNow = OF_NOW.flatMap(name => this.values.has(name) ? [[name, this.values.get(name)!] as const] : [])
     this.isChanged = true
-    if (typeof battle === 'string') return void this.values.delete(BATTLE)
+    // What the relay writes among the values of a room itself is beside what the host may.
+    const isTooLarge = typeof battle !== 'string' && (sizeOf(battle.room.values) > GAME_VALUES * 2 || battle.room.seats.some(({ values }) => sizeOf(values) > SEAT_VALUES))
+    if (typeof battle === 'string' || isTooLarge) return void this.values.delete(BATTLE)
     for (const member of this.members) if (member.seat.place < SLOTS) this.leaveSlot(member)
     this.battle = battle
     this.values.clear()
-    for (const [name, value] of battle.room.values) if (name !== LISTED && name !== STARTS) this.values.set(name, value)
-    this.values.set(BATTLE, word)
-    if (online !== undefined) this.values.set(LISTED, online)
+    for (const [name, value] of battle.room.values) this.values.set(name, value)
+    for (const name of [...OF_NOW, STARTS, ANTI_MAPHACK]) this.values.delete(name)
+    // Anybody can write such a file, and only a machine keeps what this word promises.
+    for (const [name, value] of [[BATTLE, word], ...ofNow, ...battle.match.length > 0 ? [[ANTI_MAPHACK, '1']] as const : []]) this.values.set(name!, value!)
     const isOfSomebody = (place: number): boolean => battle.people.some(person => person.place === place)
     this.slots = battle.room.seats.filter(({ place }) => place < SLOTS).map(({ place, kind, values }) => isOfSomebody(place) ? this.vacant(place) : { ...this.vacant(place), kind: kind === 'computer' ? 'computer' : 'closed', values: new Map(values) })
     for (const { name, bytes } of battle.files) this.files.set(name, { name, size: bytes.length, have: bytes.length, pieces: cutInPieces(bytes), usedAt: this.next })
@@ -1581,13 +1600,23 @@ export class RelayRoom {
     this.isChanged = true
     return true
   }
-  /** What only whoever has played this match for all knows: the tickets of everybody, laid over each other. Null: this room is not in it. */
-  wordOf(match: string): Uint8Array | null {
-    if (this.played?.name !== match) return null
-    const word = new Uint8Array(16)
-    for (const ticket of this.played.tickets.values()) ticket.forEach((byte, i) => { word[i]! ^= byte })
-    return word
+  /** Of everybody in the match that is played for this room. Null: it is none of this name. */
+  ticketsOf(match: string): Uint8Array[] | null { return this.played?.name === match ? [...this.played.tickets.values()] : null }
+  /** Whether somebody of the last match that was played for this room comes with this ticket, also when he wants to see its score. Compares all of them, so that the time it takes says nothing. */
+  hasTicket(match: string, ticket: Uint8Array): boolean {
+    const differs = (other: Uint8Array): number => ticket.reduce((all, byte, i) => all | (byte ^ other[i]!), 0)
+    return this.ticketed?.name === match && [...this.ticketed.tickets.values()].filter(other => differs(other) === 0).length > 0
   }
+  /**
+   * Whether his page may play the match of this room for all, or play it along: with that he has all of it. So he has an army in it, or is the host. Whoever only watches may be anybody who has the link, and shall see it later. And whoever was out of step
+   * with the others in a match is not the one who has it from then on.
+   */
+  mayPlay(token: string): boolean {
+    const member = this.members.find(member => member.token === token)
+    return member !== undefined && !this.doubted.has(token) && (member.seat.place < SLOTS || member.seat.place === this.host)
+  }
+  /** The same while another one plays it. Not where the host has chosen Anti-maphack: there the room says whose computer it is, and that he could see everything, and it shall be nobody else's too. Where each page has worked it out until now all have had it. */
+  mayFollow(token: string): boolean { return this.mayPlay(token) && (this.isMany || this.wentOverAt !== null) }
   get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
   /** The word in hexadecimal digits, and what its window shows. It shows the whole map: so when one of those who know the word has an army himself it is late, whatever he has asked for, and it is where nobody may watch. */
   get streamed(): (Streamed & { key: string }) | null {
@@ -1626,7 +1655,7 @@ export class RelayRoom {
     return settingsOf(setupNow, setupNow.seed, this.textOfSet())
   }
   private lookWhetherItGoesOver(now: number): void {
-    const { over, game, machines } = this, stands = this.phase === 'playing' && game ? over!.step(now) : 'lost'
+    const { over, game, machines, overOn } = this, isBelieved = typeof overOn === 'string' || !this.doubted.has(overOn.token), stands = this.phase === 'playing' && game && isBelieved ? over!.step(now) : 'lost'
     if (stands === 'plays along') return
     if (stands === 'lost') {
       machines!.end(this.nameOfMatch)
@@ -1644,15 +1673,16 @@ export class RelayRoom {
     this.over = this.game = this.handover = null
     this.results.goesOver(this.games, name)
     this.wentOverAt = now
-    this.played = { name, tickets, heardAt: now, host: this.hostsToken }
+    this.played = this.ticketed = { name, tickets, heardAt: now, host: this.hostsToken }
     for (const member of members) {
       member.watch(null)
       this.giveTicket(member)
     }
     this.isChanged = true
   }
-  /** Somebody is out of step. What happens once may be a bit that has flipped, and heals by itself. */
-  private hasParted(frame: number): void {
+  /** One of those who play is out of step. What happens once may be a bit that has flipped, and heals by itself. */
+  private hasParted(frame: number, whose: readonly Member[]): void {
+    for (const { token } of whose) this.doubted.add(token)
     const last = this.parted.at(-1)
     if (last !== undefined && frame - last < GOES_OVER.apart) return
     this.parted.push(frame)
@@ -1681,7 +1711,7 @@ export class RelayRoom {
     this.game?.saves.forget()
     this.game = null
     this.reached = 0
-    this.played = { name, tickets, heardAt: this.next, host: this.hostsToken }
+    this.played = this.ticketed = { name, tickets, heardAt: this.next, host: this.hostsToken }
     for (const member of members) {
       member.watch(null)
       this.giveTicket(member)
@@ -1705,6 +1735,11 @@ export class RelayRoom {
     if (state && ticket && played.host !== this.hostsToken) {
       played.host = this.hostsToken
       this.machines!.host(played.name, ticket)
+    }
+    const on = state && this.values.has(RUNS) ? this.machines!.runsOn(played.name) : null, runner = on && this.runnerOn(on)
+    if (runner && runner !== this.values.get(RUNS)) {
+      this.values.set(RUNS, runner)
+      this.isChanged = true
     }
     const saved = this.saves ? this.machines?.savedOf(played.name) : null, host = this.members.find(({ seat }) => seat.place === this.host)
     if (saved) {
@@ -1769,8 +1804,13 @@ export class RelayRoom {
     if (wants.next === file.pieces.length && file.have === file.size) member.wants = null
   }
 
+  /** Where no more than half agree one of them has to be believed: the host. */
+  private whoDiffers({ parted, sums }: Differing): readonly Member[] {
+    if (parted.length > 0) return parted
+    const all = this.members.filter(({ seat }) => sums.some(({ slot }) => slot === seat.place)).sort((a, b) => Number(b.seat.place === this.host) - Number(a.seat.place === this.host) || a.seat.place - b.seat.place)
+    return all.slice(1)
+  }
   private tellDiffering({ parted, sums }: Differing, frame: number, members: readonly Member[]): void {
-    this.hasParted(frame)
     for (const other of parted) other.isParted = true
     for (const other of parted.length > 0 ? parted : members) if (!other.isFull) other.tell({ kind: 'differs', game: this.game!.number, frame, sums })
   }
@@ -1793,7 +1833,9 @@ export class RelayRoom {
     referee.follow(game.stream)
     for (const { frame, sum } of referee.sums()) {
       const differs = game.compareWithReferee(frame, sum)
-      if (differs) this.tellDiffering(differs, frame, this.members)
+      if (!differs) continue
+      this.hasParted(frame, this.whoDiffers(differs))
+      this.tellDiffering(differs, frame, this.members)
     }
     if (referee.isGone) game.referee = null
   }

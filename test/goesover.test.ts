@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { mixed, numberIn, wordOf } from '../judge/lines.ts'
+import { toHex } from '../src/net/bytes.ts'
 import { CHANGES, type FrameEntry } from '../src/net/line.ts'
 import type { Machines, Match } from '../src/net/machines.ts'
 import { GAME } from '../src/net/protocol.ts'
@@ -27,6 +28,9 @@ class Machine implements Machines {
   isOver = false
   readonly areThere = true
   recordOf(): null { return null }
+  on: ReturnType<Machines['runsOn']> = null
+  runsOn(): ReturnType<Machines['runsOn']> { return this.on }
+  sizeOf(): number { return 0 }
   readonly canPlayBeside = false
   freeFor(): ReturnType<Machines['freeFor']> { return this.state === null && this.led.length === 0 ? this.free : null }
   along(match: string, _: unknown, settings: string, state: Uint8Array | null): boolean {
@@ -81,8 +85,8 @@ class Machine implements Machines {
   save(): void {}
 }
 
-function evening(people: number, { oneRuns = true, size = 1 << 16 } = {}): { company: Company; machine: Machine; part(who: number): void; runs(): string | undefined } {
-  const company = new Company(people, { size }), [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
+function evening(people: number, { oneRuns = true, size = 1 << 16, watch = null as number | null } = {}): { company: Company; machine: Machine; part(who: number): void; runs(): string | undefined } {
+  const company = new Company(people, { size, ...(watch !== null && { watch }) }), [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
   const machine = new Machine(() => room!['game']!.saves.states.at(-1)!.frame)
   Object.assign(room!, { machines: machine, oneRuns })
   company.tell({ kind: 'set', place: GAME, name: 'rules', value: '1' })
@@ -182,6 +186,53 @@ test('somebody whose computer is too slow has the match from the machine soon, b
     assert.equal(company.room.seats[2]!.isLetGo, false)
   }
   assert.equal(machine.led.length, 1)
+})
+
+test('a match goes to no page of somebody who was out of step, and nobody who only watches can move it', () => {
+  const { company, machine, part } = evening(3, { watch: 0 }), { relay } = company.service, may = (): boolean[] => company.tokens.map(token => relay!.mayPlay(company.room.code, toHex(token)))
+  company.wait(70)
+  company.come()
+  company.wait(20)
+  assert.deepEqual(may(), [true, true, true, false])
+  part(3)
+  part(3)
+  company.reload(3, { fell: { game: 1, frame: 100 } })
+  company.wait(5)
+  company.reload(3, { fell: { game: 1, frame: 2000 } })
+  company.wait(5)
+  assert.equal(machine.from, null)
+  part(1)
+  assert.deepEqual(may(), [true, false, true, false])
+  machine.free = { token: toHex(company.tokens[1]!) }
+  part(1)
+  assert.equal(machine.led.length, 0)
+  company.tell({ kind: 'end', game: company.room.game })
+  company.wait(2)
+  assert.deepEqual(may(), [true, true, true, false], 'the next match is another one')
+})
+
+test('whoever plays the match for all now is named in the room, also when that changes while it runs, and nobody else has all of it where the host has chosen that', () => {
+  const { company, machine, part, runs } = evening(3), { relay } = company.service, follows = (): boolean[] => company.tokens.map(token => relay!.mayFollow(company.room.code, toHex(token)))
+  company.wait(70)
+  assert.deepEqual(follows(), [false, false, false])
+  part(1)
+  part(1)
+  assert.deepEqual([machine.led.length, runs(), follows()], [1, 'server', [true, false, true]])
+  machine.on = { token: toHex(company.tokens[2]!) }
+  company.wait(1)
+  assert.deepEqual(runnerOf(company.room), { on: 'person', name: 'P2', plays: true })
+  machine.on = null
+  company.wait(1)
+  assert.equal(runs(), 'person', 'as long as nobody else has it')
+})
+
+test('where two differ and nobody knows who is right, only the computer of the host can have the match', () => {
+  for (const who of [0, 1]) {
+    const { company, part } = evening(2)
+    company.wait(70)
+    part(who)
+    assert.deepEqual(company.tokens.map(token => company.service.relay!.mayPlay(company.room.code, toHex(token))), [true, false])
+  }
 })
 
 test('it stays as it was where the lead has not turned it on, no machine is free, or the rules are those of the original', () => {

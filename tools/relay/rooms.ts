@@ -14,6 +14,7 @@ import { Streaming } from '../../src/net/streaming.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import { ONE_RUNS } from '../../src/net/runs.ts'
 import { PlayingMachines } from './machines.ts'
+import { wordOf } from './pagedoor.ts'
 import { MOST_OF_PAGE, Pages } from './pages.ts'
 import { awakeClock } from './awake.ts'
 import { Disk } from './shelf.ts'
@@ -155,7 +156,10 @@ export class Rooms {
   /** The page of a player can play the match of his own room: pages.ts. `own`: and a program beside this relay that of any. */
   letPagesPlay(own = ''): void {
     const { relay } = this, machines = this.machines ?? new PlayingMachines('', '')
-    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), hostOf: code => relay.hostOf(code), wordOf: match => relay.wordOf(match), own })
+    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), mayPlay: (code, token) => relay.mayPlay(code, token), mayFollow: (code, token) => relay.mayFollow(code, token), hostOf: code => relay.hostOf(code), hasTicket: (match, ticket) => relay.hasTicket(match, ticket), own, wordOf(match) {
+      const tickets = relay.ticketsOf(match)
+      return tickets && wordOf(tickets)
+    } })
     machines.letPagesPlay(this.pagesThatPlay)
     if (!this.machines) this.letPlay(machines)
   }

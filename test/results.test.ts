@@ -21,7 +21,7 @@ function machine(): Machines & { begun: Match[]; record: Recorded | null; isOver
     begin(match: Match) { return own.begun.push(match) > 0 },
     stateOf: () => ({ seconds: 1, isOver: own.isOver, back: 0 }), recordOf: (match: string) => own.record?.match === match ? own.record : null,
     freeFor: () => 'server' as const, along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {},
-    armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {}, savedOf: () => null,
+    armiesOf: () => [], runsOn: () => null, sizeOf: () => 0, seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {}, savedOf: () => null,
   }
   return own
 }

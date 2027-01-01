@@ -3,64 +3,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fromBytes, toBytes } from '../src/net/bytes.ts'
-import { fromMachine, type Purpose, toMachine } from '../src/net/machines.ts'
-import { type FromPage, fromPage, LANES, PAGE_HOST, PIECE, type ToPage, toPage } from '../src/net/pagehost.ts'
+import { fromMachine, toMachine } from '../src/net/machines.ts'
+import { type FromPage, PIECE } from '../src/net/pagehost.ts'
 import { PlayingMachines } from '../tools/relay/machines.ts'
-import { Pages, type PageMatch } from '../tools/relay/pages.ts'
-import type { WebSocketLine } from '../tools/relay/websocket.ts'
-
-const ROOM: Purpose = { isBeside: false, isMany: false, isLent: true }
-
-const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes), bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
-const token = (number: number): Uint8Array => new Uint8Array(16).fill(number)
-
-/** What a page says at its door that has no match yet */
-const NOTHING = { plays: '', map: '', follows: false, word: new Uint8Array(16) }
-class FakePage {
-  heard: ToPage[] = []
-  lines: WebSocketLine[] = []
-  took = 20
-  private readonly hello: (lane: number) => FromPage
-  constructor(pages: Pages, number: number, threads = 2, code = 'room', loads = 0, plays: Partial<typeof NOTHING> = {}) {
-    this.hello = lane => ({ kind: 'hello', protocol: PAGE_HOST, lane, code, token: token(number), life: number, threads, loads, ...NOTHING, ...plays })
-    for (let lane = 0; lane < LANES; ++lane) {
-      const line = { onMessage() {}, onGone() {}, isOurs: false, waiting: 0, look() {}, close: () => line.onGone(), send: (bytes: Uint8Array) => this.heard.push(fromBytes(toPage, bytes.slice())) } as unknown as WebSocketLine
-      this.lines.push(line)
-      pages.comes(line)
-      this.say(this.hello(lane), lane)
-    }
-  }
-  /** One of its lines breaks off and is back. */
-  breaks(pages: Pages, lane: number): void {
-    const line = this.lines[lane]!
-    line.onGone()
-    pages.comes(line)
-    this.say(this.hello(lane), lane)
-  }
-  say(what: FromPage, lane = 0): void { this.lines[lane]!.onMessage(toBytes(fromPage, what)) }
-  goes(): void { for (const line of this.lines) line.onGone() }
-  /** What it has heard since the last time, without the word that somebody is there */
-  take(): ToPage[] { return this.heard.splice(0).filter(({ kind }) => kind !== 'here') }
-  get kinds(): string { return this.take().map(({ kind }) => kind).join(' ') }
-  add(what: string): void { this.say({ kind: 'disk', does: 'add', name: 'match', bytes: bytes(what) }) }
-  keep(name: string, size = 10): void { for (let at = 0; at < size; at += PIECE) this.say({ kind: 'piece', name, size, at, bytes: new Uint8Array(Math.min(PIECE, size - at)).fill(7) }) }
-}
-let clock = 0
-/** So many milliseconds later. Whoever is there has said so meanwhile. */
-function later(pages: Pages, milliseconds: number, ...here: FakePage[]): void {
-  for (; milliseconds > 0; milliseconds -= 100) {
-    clock += 100
-    for (const page of here) page.say({ kind: 'here', took: page.took })
-    pages.look()
-  }
-}
-const setupOf = (name: string): Parameters<PlayingMachines['begin']>[0] =>
-  ({ name, number: 1, settings: 'US=1;M=07maps/meridian;S=X:;', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 60, seats: [], host: token(1), map: new Uint8Array(0) })
-function room(): { pages: Pages; match: PageMatch; said: string[]; begin(): void } {
-  const said: string[] = [], hex = (number: number): string => Buffer.from(token(number)).toString('hex')
-  const pages = new Pages({ codeOf: code => (code === 'old' ? 'room' : code), isIn: (code, by) => code !== 'other' && by !== hex(9), hostOf: () => hex(1), wordOf: () => null }, () => clock), match = pages.match('room', { said: bytes => said.push(fromBytes(fromMachine, bytes).match), gone: () => said.push('gone'), saved: (seconds, bytes) => said.push(`${seconds} ${bytes.length}`) })
-  return { pages, match, said, begin: () => match.say(toBytes(toMachine, { kind: 'begin', setup: setupOf('room-1'), absent: [] })) }
-}
+import { bytes, FakePage, hexOf, later, pagesOf, ROOM, room, setupOf, text, token } from './fakepages.ts'
 
 test('the wanted page plays, and nobody else before the relay has said what', () => {
   const { pages, match, said, begin } = room(), strong = new FakePage(pages, 2, 8), host = new FakePage(pages, 1)
@@ -84,11 +30,11 @@ test('whoever has a good line goes before the host, and among the others the str
   far.took = 300
   later(pages, 100, host, far, weak, strong)
   begin()
-  assert.deepEqual([match.page?.token, pages.freeFor('room')], [token(4), token(3)].map(token => Buffer.from(token).toString('hex')))
+  assert.deepEqual([match.page?.token, pages.freeFor('room')], [hexOf(4), hexOf(3)])
   strong.goes()
   weak.goes()
   later(pages, 1000, host, far)
-  assert.equal(match.page?.token, Buffer.from(token(1)).toString('hex'), 'nobody is left with a good one')
+  assert.equal(match.page?.token, hexOf(1), 'nobody is left with a good one')
   pages.close()
 })
 test('a room that has got another code is still the same one', () => {
@@ -247,7 +193,7 @@ test('when a line of the page that plays breaks off everything is told anew, sin
   pages.close()
 })
 test('a relay without machines has the page of a room play its match, and believes it nothing about the match of another one', () => {
-  const pages = new Pages({ codeOf: code => code, isIn: () => true, hostOf: () => '', wordOf: () => null }, () => clock), machines = new PlayingMachines('', '')
+  const pages = pagesOf(), machines = new PlayingMachines('', '')
   assert.equal(machines.begin(setupOf('room-1'), ROOM), false)
   machines.letPagesPlay(pages)
   assert.equal(machines.begin(setupOf('room-1'), ROOM), false, 'no page has come')
@@ -266,7 +212,7 @@ test('a relay without machines has the page of a room play its match, and believ
   machines.close()
 })
 test('the page that still shows the end of a match plays the next one too, and is free when nobody begins one', () => {
-  const pages = new Pages({ codeOf: code => code, isIn: () => true, hostOf: () => '', wordOf: () => null }, () => clock), machines = new PlayingMachines('', '')
+  const pages = pagesOf(), machines = new PlayingMachines('', '')
   machines.letPagesPlay(pages)
   const own = new FakePage(pages, 1)
   const stands = (match: string, isOver: boolean): void => own.say({ kind: 'said', bytes: toBytes(fromMachine, { kind: 'state', match, seconds: 9, here: 1, isOver, back: 0 }) })
@@ -280,13 +226,13 @@ test('the page that still shows the end of a match plays the next one too, and i
   stands('room-2', true)
   stands('', false)
   assert.equal(own.kinds, 'ends')
-  assert.equal(pages.freeFor('room'), Buffer.from(token(1)).toString('hex'))
+  assert.equal(pages.freeFor('room'), hexOf(1))
   assert.equal(machines.stateOf('room-2'), null)
   machines.close()
 })
 test('a relay that has begun anew lets the page go on that has had the match, and nobody who only says so', () => {
-  const rooms = { codeOf: (code: string) => code, isIn: () => true, hostOf: () => '', wordOf: (match: string) => (match === 'room-3' ? token(42) : null) }
-  const first = new Pages(rooms, () => clock), before = new PlayingMachines('', '')
+  const wordOf = (match: string): Uint8Array | null => (match === 'room-3' ? token(42) : null)
+  const first = pagesOf({ wordOf }), before = new PlayingMachines('', '')
   before.letPagesPlay(first)
   const own = new FakePage(first, 1)
   before.begin(setupOf('room-3'), ROOM)
@@ -295,7 +241,7 @@ test('a relay that has begun anew lets the page go on that has had the match, an
   assert.deepEqual(word, [token(42)])
   before.close()
 
-  const pages = new Pages(rooms, () => clock), machines = new PlayingMachines('', ''), plays = { plays: 'room-3', map: 'maps/meridian' }
+  const pages = pagesOf({ wordOf }), machines = new PlayingMachines('', ''), plays = { plays: 'room-3', map: 'maps/meridian' }
   machines.letPagesPlay(pages)
   const liar = new FakePage(pages, 7, 2, 'room', 0, { ...plays, word: token(41) }), follower = new FakePage(pages, 2, 2, 'room', 0, { ...plays, word: token(42), follows: true })
   assert.deepEqual([liar.kinds, follower.kinds], ['ends ends ends', 'ends ends ends'])
@@ -307,7 +253,7 @@ test('a relay that has begun anew lets the page go on that has had the match, an
   machines.close()
 })
 test('a match that goes over to one machine while it runs is played along by a page, and led from there on', () => {
-  const pages = new Pages({ codeOf: code => code, isIn: () => true, hostOf: () => '', wordOf: () => null }, () => clock), machines = new PlayingMachines('', '')
+  const pages = pagesOf(), machines = new PlayingMachines('', '')
   machines.letPagesPlay(pages)
   const own = new FakePage(pages, 1), other = new FakePage(pages, 2), settings = setupOf('').settings
   const said = (page: FakePage): string => page.take().map(what => (what.kind === 'said' ? fromBytes(toMachine, what.bytes).kind : what.kind)).join(' ')

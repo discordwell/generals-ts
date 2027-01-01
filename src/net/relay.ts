@@ -21,6 +21,8 @@ export const LIMITS = {
   connectionsOfAddress: 120,
   /** So many of them stand in the list. */
   listedOfAddress: 8,
+  /** So many of its people count for how many this relay bears (`crowd`). */
+  crowdOfAddress: 24,
   /** Bytes of all rooms together, and of those that one address has made. */
   bytes: 1 << 30,
   bytesOfAddress: 1 << 28,
@@ -173,6 +175,12 @@ export class Relay {
     const players = places.filter(place => place < SLOTS).length
     return { rooms: this.rooms.size, players, watchers: places.length - players }
   }
+  /** People in rooms, for the number with which there are no new ones. Of one address no more than a few rooms full of them: else two with nothing but open lines would shut everybody out. What a whole hall behind one address costs is seen by the processor and the memory. */
+  get crowd(): number {
+    const all = new Map<string, number>()
+    for (const { address, member } of this.peers.values()) if (member) all.set(address, (all.get(address) ?? 0) + 1)
+    return [...all.values()].reduce((sum, count) => sum + Math.min(count, this.limits.crowdOfAddress), 0)
+  }
   /** For whoever runs it, about all rooms with somebody in them. */
   get list(): RoomNow[] {
     return [...this.rooms.values()].flatMap(({ room }) => room.members.length > 0 ? [room.now] : [])
@@ -232,11 +240,17 @@ export class Relay {
   claim(code: string, token: string, name: string, address: string, now: number): Answer { return this.rooms.get(code)?.room.claim(token, name, address, now) ?? 'nobody' }
   /** The code that this room has now. '': there is none. */
   codeOf(code: string): string { return this.rooms.has(code) ? code : this.before.get(code)?.code ?? '' }
-  /** Whether whoever has this token has a place there. */
-  isIn(code: string, token: string): boolean { return this.rooms.get(this.codeOf(code))?.room.knows(token) ?? false }
-  /** What only whoever has played this match for all knows. Null: no room is in it. */
-  wordOf(match: string): Uint8Array | null { return this.rooms.get(this.codeOf(match.slice(0, match.lastIndexOf('-'))))?.room.wordOf(match) ?? null }
-  hostOf(code: string): string { return this.rooms.get(this.codeOf(code))?.room.hostsToken ?? '' }
+  private roomOf(code: string): RelayRoom | undefined { return this.rooms.get(this.codeOf(code))?.room }
+  private roomOfMatch(match: string): RelayRoom | undefined { return this.roomOf(match.slice(0, match.lastIndexOf('-'))) }
+  /** Whether whoever has this token is in this room. */
+  isIn(code: string, token: string): boolean { return this.roomOf(code)?.holds(token) ?? false }
+  /** Whether his page may play its match for all. */
+  mayPlay(code: string, token: string): boolean { return this.roomOf(code)?.mayPlay(token) ?? false }
+  mayFollow(code: string, token: string): boolean { return this.roomOf(code)?.mayFollow(token) ?? false }
+  /** Of everybody in the match of this name, as long as a machine plays it. Null: no room is in it. */
+  ticketsOf(match: string): Uint8Array[] | null { return this.roomOfMatch(match)?.ticketsOf(match) ?? null }
+  hasTicket(match: string, ticket: Uint8Array): boolean { return this.roomOfMatch(match)?.hasTicket(match, ticket) ?? false }
+  hostOf(code: string): string { return this.roomOf(code)?.hostsToken ?? '' }
   /** So many can play there. A page is made for eight, or for more: it asks before it begins. */
   slotsOf(code: string): number {
     return this.rooms.get(code)?.room.slotCount ?? USUAL_SLOTS

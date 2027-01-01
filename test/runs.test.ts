@@ -16,7 +16,7 @@ interface Trial {
 function roomOf(people: number, free: Trial['free'], oneRuns = true): { company: Company; trial: Trial; set(name: string, value: string): void; runs(): string } {
   const company = new Company(people), trial: Trial = { free, asked: null, begun: [], state: { seconds: 1, isOver: false, back: 0 } }
   const machines = {
-    areThere: true, canPlayBeside: false, freeFor: (_: string, purpose: Purpose) => (trial.asked = purpose, trial.free), begin: match => trial.free !== null && trial.begun.push(match) > 0, stateOf: () => trial.state, along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, armiesOf: () => [], recordOf: () => null, savedOf: () => null,
+    areThere: true, canPlayBeside: false, freeFor: (_: string, purpose: Purpose) => (trial.asked = purpose, trial.free), begin: match => trial.free !== null && trial.begun.push(match) > 0, stateOf: () => trial.state, along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, armiesOf: () => [], recordOf: () => null, runsOn: () => null, sizeOf: () => 0, savedOf: () => null,
     seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {},
   } satisfies Machines
   for (const { room } of company.service.relay!['rooms'].values()) Object.assign(room, { machines, oneRuns })
@@ -108,6 +108,20 @@ test('when the machine has just been taken more than eight hear it before they b
   company.tell({ kind: 'start', isWithout: false })
   company.wait(1)
   assert.deepEqual([trial.begun.length, company.room.phase === 'room'], [0, false])
+})
+
+test('nobody plays on the computer of a player before he has read whose it is', () => {
+  const { company, trial, runs } = roomOf(9, 'server'), [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
+  for (const { client } of company.robots) client.ready()
+  company.wait(1)
+  trial.free = { token: room!.members[1]!.token }
+  company.tell({ kind: 'start', isWithout: false })
+  company.wait(1)
+  assert.deepEqual([runs(), trial.begun.length, company.room.phase], [JSON.stringify({ on: 'person', name: 'P1', plays: true }), 0, 'room'])
+  company.wait(1)
+  company.tell({ kind: 'start', isWithout: false })
+  company.wait(1)
+  assert.equal(trial.begun.length, 1)
 })
 
 test('on somebody\'s own computer the room has his name, also when he takes another one or only watches', () => {

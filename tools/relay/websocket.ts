@@ -71,6 +71,8 @@ export class WebSocketLine {
   private isAsked = false
   /** Only the last of several pings gets its answer. */
   private question: Buffer | null = null
+  private burst: number = BURST
+  private rate: number = RATE
   private budget: number = BURST
   private budgetAt: number
 
@@ -90,6 +92,14 @@ export class WebSocketLine {
     socket.on('data', (piece: Buffer) => this.take(piece))
   }
 
+  /** So many bytes may come over it from now on: at once, and for a long time in a second. Without a number as many as of anybody. */
+  bears(burst = BURST, rate = RATE): void {
+    this.earn()
+    this.budget = Math.min(burst, this.budget + Math.max(0, burst - this.burst))
+    Object.assign(this, { burst, rate })
+  }
+  /** Bytes that wait for it here */
+  get backlog(): number { return this.socket.writableLength }
   send(bytes: Uint8Array): void {
     if (this.isOpen) this.write(BINARY, bytes)
   }
@@ -136,7 +146,7 @@ export class WebSocketLine {
   }
   private earn(): void {
     const now = performance.now()
-    this.budget = Math.min(BURST, this.budget + (now - this.budgetAt) * RATE / 1000)
+    this.budget = Math.min(this.burst, this.budget + (now - this.budgetAt) * this.rate / 1000)
     this.budgetAt = now
   }
   /** Reads as much as the budget allows. The rest has to wait, and nothing more is taken from the network meanwhile. */
@@ -161,7 +171,7 @@ export class WebSocketLine {
       if (!this.isOpen) return
       this.earn()
       this.work()
-    }, -this.budget * 1000 / RATE + 50)
+    }, -this.budget * 1000 / this.rate + 50)
   }
   /** The length of the frame that begins at `at`, when it is whole. */
   private read(bytes: Buffer, at: number): number {

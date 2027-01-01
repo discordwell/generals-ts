@@ -174,6 +174,8 @@ export class Game {
   private judge: Referee | null = null
   private readonly judged = new Map<number, number>()
   private judgedTo = 0
+  /** The states of these frames have brought a machine to something else than the players. */
+  readonly spoilt = new Set<number>()
   /** Who has worked that frame out again, and came to the same as before. */
   private readonly stuckAt = new Set<Member>()
 
@@ -379,10 +381,16 @@ export class Game {
   }
   /** Somebody is out of step, and has not come right yet. */
   get isApart(): boolean { return this.differsAt < Infinity || this.players.some(({ isParted, connection }) => isParted && connection) }
-  /** Whether this is what the players have come to behind a frame. Null: nobody knows it. Where no more than half of them agree it is enough that one of them has the same. */
-  isRight(frame: number, sum: number): boolean | null {
-    const sums = [...this.sums.get(frame) ?? []].map(([slot, sum]) => ({ isParted: this.players.find(({ seat }) => seat.place === slot)?.isParted ?? false, sum })), right = usual(sums)
-    return right !== null ? right === sum : sums.some(said => said.sum === sum) ? true : sums.length > 0 && sums.length === this.players.length ? false : null
+  private saidOf(frame: number): { isParted: boolean; sum: number }[] { return [...this.sums.get(frame) ?? []].map(([slot, sum]) => ({ isParted: this.players.find(({ seat }) => seat.place === slot)?.isParted ?? false, sum })) }
+  /** Whether this is what the players have come to behind a frame: 'all' when more than half of them say the same. Null: nobody knows it. Where no more than half of them agree it is enough that one of them has the same. */
+  isRight(frame: number, sum: number): 'all' | 'one' | 'none' | null {
+    const sums = this.saidOf(frame), right = usual(sums)
+    return right !== null ? (right === sum ? 'all' : 'none') : sums.some(said => said.sum === sum) ? 'one' : sums.length > 0 && sums.length === this.players.length ? 'none' : null
+  }
+  /** The players were together behind this frame and for so many more, as far as they have said. */
+  wereTogether(frame: number, long: number): boolean {
+    const said = [...this.sums.keys()].filter(at => at > frame).sort((a, b) => a - b), last = said.findIndex(at => at - frame >= long)
+    return last >= 0 && said.slice(0, last + 1).map(at => this.saidOf(at)).every(sums => sums.length === 0 || usual(sums) !== null)
   }
   /** It goes over to a machine: whatever has come so far is in its last frame. */
   finish(now: number): void {

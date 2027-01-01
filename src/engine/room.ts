@@ -33,7 +33,7 @@ import { dealt } from '../net/dealt.ts'
 import { startsIn } from '../net/beside.ts'
 import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { runnerOf } from '../net/runs.ts'
+import { RUNS, runnerOf } from '../net/runs.ts'
 import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
 import { type Army, type Closed, CREW, FILM, isSameWaiting, PARTS, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, isStopped, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, OTHER_GAME, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
@@ -428,7 +428,10 @@ export class LANRoom {
       this.sayEngines()
     }
     if (old !== room) this.sayWhoWatches(old)
-    if (old && old !== room) this.sayWhoHosts(old)
+    if (old && old !== room) {
+      this.sayWhoHosts(old)
+      this.sayWhoRuns(old)
+    }
     this.lookAtLine()
     this.moveMap()
     if (room.main && room.phase === 'room' && this.AmIHost() && LANGameOptionsMenuFile.parentLanGameOptions) this.fitMap()
@@ -519,6 +522,13 @@ export class LANRoom {
     this.m_partsSaid = null
     if (room.me !== room.host) this.sayOf('host', `${now.name} is the host now.`)
     else this.say(`You are the host now.${this.m_currentGame.isGameInProgress() ? ' Press Escape, then Players, for what a host can do.' : ''}`)
+  }
+  /** The match has gone over to another computer while it ran, and whoever plays at that one could see everything. In the words with which the room says it before the start. */
+  private sayWhoRuns(old: Room): void {
+    const room = this.m_room!, runner = runnerOf(room)
+    if (room.phase === 'room' || room.game !== old.game || old.values.get(RUNS) === room.values.get(RUNS)) return
+    if (runner?.on === 'person') this.sayOf('runs', `Runs on ${runner.name}'s computer`)
+    else if (runner?.on === 'server') this.sayOf('runs', 'Runs on the server')
   }
   private sayWhoWatches(old: Room | null): void {
     if (this.isMany()) return // The list has room for it.

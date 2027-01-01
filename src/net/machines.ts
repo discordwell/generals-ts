@@ -172,6 +172,10 @@ export interface Machines {
   stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean; isFull?: boolean } | null
   /** The armies of its computers, as it has said them last. */
   armiesOf(match: string): readonly Army[]
+  /** On whose computer it runs now, when that is a player's or this one: another one goes on with it when he is gone. Null: on a server, or on none at this moment. */
+  runsOn(match: string): Free | null
+  /** Bytes that the relay keeps of a match which the page of a player works out. */
+  sizeOf(match: string): number
   /** Whether a room can have Anti-maphack now. */
   readonly areThere: boolean
 }

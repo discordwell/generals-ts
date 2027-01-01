@@ -13,6 +13,11 @@ const NEAR = 15
 const PATIENCE = 120_000
 /** Bytes of frames at once */
 const AT_ONCE = 1 << 20
+/**
+ * A state comes from the page of one player, who may have put into it what he likes, and a word says in each frame only the sum of a share of it (SHARES in rust/line/src/game.rs). So many frames behind it the players have said all of it, and as long they have to
+ * have been together, and the machine with them: else it would lead the match that one of them has made.
+ */
+const WHOLE = 140
 
 export class GoesOver {
   private readonly game: Game
@@ -25,11 +30,14 @@ export class GoesOver {
   private came = 0
   /** Behind these the players say something else than a word. */
   private readonly asked = new Set<number>()
-  private hasAgreed = false
+  /** Behind this frame is the state with which it began, or 0. */
+  private readonly from: number
+  /** So far it has had what most of the players had. */
+  private agreedTo = 0
 
   /** Null: there is no machine for it. */
   static begin(game: Game, machines: Machines, match: string, purpose: Purpose, settings: string, slots: number, now: number): GoesOver | null {
-    const state = game.saves.states.at(-1), bytes = state ? game.saves.read(state) : null
+    const state = game.saves.states.findLast(({ frame }) => !game.spoilt.has(frame) && game.wereTogether(frame, WHOLE)), bytes = state ? game.saves.read(state) : null
     if (!machines.along(match, purpose, settings, bytes)) return null
     // Behind its place in the stream comes first the frame whose end it is.
     return state && bytes ? new GoesOver(game, machines, match, new Reader(slots, state.at), state.frame - 1, 1, now) : new GoesOver(game, machines, match, new Reader(slots), 0, 0, now)
@@ -41,6 +49,7 @@ export class GoesOver {
     this.since = now
     this.reader = reader
     this.given = frame
+    this.from = frame + known
     this.give(known)
   }
   /** `known`: so many of them it has in its state. */
@@ -69,13 +78,15 @@ export class GoesOver {
     this.came = Math.max(this.came, came.frame)
     for (const { frame, sum } of came.words) {
       const is = this.asked.has(frame) ? null : this.game.isRight(frame, sum)
-      if (is === false) {
+      if (is === 'none') {
         console.warn(`${this.match}: the machine that plays along differs from the players behind frame ${frame}`)
+        if (this.from > 0) this.game.spoilt.add(this.from)
         return 'lost'
       }
-      this.hasAgreed ||= is === true
+      if (is === 'all') this.agreedTo = Math.max(this.agreedTo, frame)
     }
-    return this.hasAgreed && this.game.closed - this.came <= NEAR ? 'ready' : 'plays along'
+    const hasAgreed = this.from > 0 ? this.agreedTo - this.from >= WHOLE : this.agreedTo > 0
+    return hasAgreed && this.game.closed - this.came <= NEAR ? 'ready' : 'plays along'
   }
   /** The last frame is closed: it gets what it has not yet. */
   finish(): void { this.give() }

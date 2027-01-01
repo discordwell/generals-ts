@@ -84,6 +84,8 @@ class Trial implements Machines {
   }
   armies: Army[] = []
   armiesOf(): readonly Army[] { return this.armies }
+  runsOn(): null { return null }
+  sizeOf(): number { return 0 }
   unseat(match: string, ticket: Uint8Array): void { this.unseated.push(`${match} ${hex(ticket)}`) }
   end(match: string): void { this.ended.push(match) }
   over(match: string): void { this.ended.push(`${match} over`) }

@@ -37,6 +37,8 @@ export interface Count {
   rooms: number
   players: number
   watchers: number
+  /** Relay.crowd. Versions from before 2 January 2027 do not say it. */
+  crowd?: number
   memory: number
   processor: number
   up: number
@@ -483,7 +485,7 @@ export class Front {
     else if (worker) worker.visit(socket, head)
     else answer(socket, '503 Service Unavailable\r\nrefresh: 3', 'text/plain', 'Starting')
   }
-  private sum(what: keyof Count): number {
+  private sum(what: Exclude<keyof Count, 'crowd'>): number {
     return [...this.workers.values()].reduce((sum, { count }) => sum + count[what], 0)
   }
   /** The rooms of each version. */
@@ -502,7 +504,7 @@ export class Front {
     return { commit: this.newest?.commit ?? null, ...(this.warning && { warning: this.warning }), missing: this.missing.size, processes }
   }
   /** Processor in percent of one, memory and bytes in megabytes, since the hour began. */
-  private numbers(): { [K in keyof Count]: number } {
+  private numbers(): Required<Omit<Count, 'crowd'>> {
     const { at, before, gone } = this.hour
     const since = (what: 'processor' | 'up' | 'down'): number => [...this.workers.values()].reduce((sum, worker) => sum + worker.count[what] - (before.get(worker)?.[what] ?? 0), gone[what])
     const mega = (bytes: number): number => Math.round(bytes / 1e5) / 10
@@ -518,7 +520,7 @@ export class Front {
     const workers = [...this.workers.values()]
     for (const worker of workers) if (now - worker.heardAt > 60 * SECOND) worker.end()
     const used = this.sum('memory')
-    const isCrowded = this.sum('players') + this.sum('watchers') >= this.mostPeople
+    const isCrowded = workers.reduce((sum, { count: { players, watchers, crowd = players + watchers } }) => sum + crowd, 0) >= this.mostPeople
     if (isCrowded !== this.isCrowded) log(isCrowded ? `no new rooms: ${this.mostPeople} people are here` : 'new rooms again')
     this.isCrowded = isCrowded
     for (const worker of workers) worker.tell({ kind: 'full', is: isCrowded || used > FULL })

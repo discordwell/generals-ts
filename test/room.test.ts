@@ -206,6 +206,18 @@ test('when somebody else becomes the host he is told so, and the others who it i
   assert.equal(hear(2, 5, [{ ...seats[0]!, place: 5 }, ...seats.slice(1)]), undefined)
 })
 
+test('when the match goes over to another computer while it runs everybody reads whose it is', () => {
+  const said: string[] = [], seats = [{ ...player(0, 'A'), id: 1 }, { ...player(1, 'B'), id: 2 }]
+  const hear = (before: string, now: string, phase: Room['phase'] = 'playing'): string => {
+    const { room } = roomOf(0, ...seats), inner = room as unknown as { m_room: Room; sayWhoRuns(old: Room): void }, of = (runs: string): Room => ({ ...inner.m_room, phase, values: new Map(runs ? [['runs', runs]] : []) }), old = of(before)
+    Object.assign(room, { add: (word: string) => void said.push(word), m_room: of(now) })
+    inner.sayWhoRuns(old)
+    return said.splice(0).join()
+  }
+  assert.deepEqual([hear('1', '2'), hear('', 'server'), hear('server', '1')], ["Runs on B's computer", 'Runs on the server', "Runs on A's computer"])
+  assert.deepEqual([hear('1', '1'), hear('1', ''), hear('1', '2', 'room')], ['', '', ''])
+})
+
 test('the page asks for the room as soon as the relay has answered, which is before the main menu is there and the room is shown', () => {
   const { room } = roomOf(1, player(0, 'A'), player(1, 'B'))
   Object.assign(room, { m_room: null })

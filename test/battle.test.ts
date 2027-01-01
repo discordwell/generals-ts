@@ -6,7 +6,8 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import type { Machines, Match } from '../src/net/machines.ts'
 import { joined, withLength } from '../src/net/bytes.ts'
 import { anew, Pack } from '../src/net/pack.ts'
-import { GAME, SLOTS, slotsIn } from '../src/net/protocol.ts'
+import { ANTI_MAPHACK, GAME, LISTED, PASS, SLOTS, slotsIn } from '../src/net/protocol.ts'
+import { RUNS } from '../src/net/runs.ts'
 
 /** One evening and the next. */
 class Days extends Company {
@@ -181,11 +182,29 @@ test('only the host saves and opens one, another file is none, and he can play s
   assert.deepEqual([second.room.phase, second.room.back], ['playing', 0])
 })
 
+test('a battle from a file that somebody has written himself opens no machine, and promises nothing that is not so', () => {
+  const first = new Days(2)
+  first.begin(70)
+  const saved = fromFile(first.save())
+  assert.ok(typeof saved !== 'string')
+  const open = (match: Uint8Array, more: readonly (readonly [string, string])[]): Days => {
+    const second = new Days(1)
+    for (const [name, value] of more) for (const { room } of second.service.relay!['rooms'].values()) room['values'].set(name, value)
+    second.open(toFile({ ...saved, match, room: { ...saved.room, values: new Map([...saved.room.values, [PASS, '1'], [RUNS, 'server'], [ANTI_MAPHACK, '1'], [LISTED, 'generals'], ['cash', '12345']]) } }))
+    assert.equal(second.room.values.get('cash'), '12345')
+    return second
+  }
+  const of = (days: Days): (string | undefined)[] => [PASS, RUNS, ANTI_MAPHACK, LISTED].map(name => days.room.values.get(name))
+  assert.deepEqual(of(open(new Uint8Array(0), [])), [undefined, undefined, undefined, undefined])
+  assert.deepEqual(of(open(new Uint8Array(0), [[PASS, '1'], [LISTED, 'zerohour']])), ['1', undefined, undefined, 'zerohour'], 'what is so in this room stays')
+  assert.deepEqual(of(open(new Uint8Array(9), [])), [undefined, undefined, '1', undefined], 'the match of a machine is played by one')
+})
+
 test('where a machine plays the match that one gives it, and another one goes on with it', () => {
   const begun: [Match, { bytes: Uint8Array; absent: number[] } | undefined][] = [], asked: string[] = []
   let saved: { seconds: number; bytes: Uint8Array } | null = null
   const machines: Machines = {
-    areThere: true, recordOf: () => null, canPlayBeside: false, freeFor: () => 'server', along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, begin: (match, _, saved) => begun.push([match, saved]) > 0, stateOf: () => ({ seconds: 9000, isOver: false, back: 8940 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
+    areThere: true, recordOf: () => null, runsOn: () => null, sizeOf: () => 0, canPlayBeside: false, freeFor: () => 'server', along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, begin: (match, _, saved) => begun.push([match, saved]) > 0, stateOf: () => ({ seconds: 9000, isOver: false, back: 8940 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
     save: match => void asked.push(match), savedOf: () => [saved, saved = null][0],
   }
   const day = (players: number): Days => {

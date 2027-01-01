@@ -279,9 +279,9 @@ export class PlayingMachines implements Machines, Streams {
     this.pairs = addresses.split(',').filter(Boolean).flatMap(named => pairsOf(named, key, (said, pair) => this.hear(said, pair)))
   }
   private hear(said: Said, pair: Pair): void {
-    if (said.kind === 'ground' || said.kind === 'second') return this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })
     // A page may say anything, but of its own match alone.
     if (pair.own !== '' && pair.own !== said.match) return
+    if (said.kind === 'ground' || said.kind === 'second') return this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })
     if (said.kind === 'record') {
       // It is said several times, and to all relays.
       this.records.delete(said.match)
@@ -296,7 +296,8 @@ export class PlayingMachines implements Machines, Streams {
     // Another process of this relay, or another relay, was quicker by a moment.
     if (pair.match === said.match) pair.match = ''
     one.tried.add(pair)
-    if (!this.give(one)) this.unplaced.add(said.match)
+    // The room has read that a server plays it. To a player's own computer it goes only when they have read that.
+    if (!this.give(one, false)) this.unplaced.add(said.match)
   }
   /** What a machine says of a match for the window of a stream */
   onStreamed: ((match: string, what: { ground: Uint8Array } | { names: Names; second: Uint8Array }) => void) | null = null
@@ -333,8 +334,8 @@ export class PlayingMachines implements Machines, Streams {
     return pair ? (pair.isHere ? 'here' : 'server') : token === null ? null : this.pages!.isOwn(token) ? 'here' : { token }
   }
   begin(match: Match, purpose: Purpose, saved?: { bytes: Uint8Array; absent: number[] }): boolean { return this.give({ match, purpose, saved, tried: new Set() }) }
-  private give(one: Beginning): boolean {
-    const { match, purpose, saved, tried } = one, pair = this.pairFor(purpose, tried) ?? this.ownFor(match.name)
+  private give(one: Beginning, mayBePage = true): boolean {
+    const { match, purpose, saved, tried } = one, pair = this.pairFor(purpose, tried) ?? (mayBePage ? this.ownFor(match.name) : undefined)
     // The one that still shows the end of the match before plays the next one too.
     const machine = pair?.machines.find(({ state }) => state?.isOver) ?? pair?.machines.find(({ state, way }) => state || way instanceof PageMatch)
     if (!pair || !machine) return false
@@ -413,6 +414,11 @@ export class PlayingMachines implements Machines, Streams {
     this.records.delete(match)
     return record
   }
+  runsOn(match: string): Free | null {
+    const way = this.own.get(match)?.machines[0]!.way
+    return way instanceof PageMatch ? way.runsOn : null
+  }
+  sizeOf(match: string): number { return (this.own.get(match)?.machines ?? []).reduce((sum, { way }) => sum + (way instanceof PageMatch ? way.weight : 0), 0) }
   stream(match: string, wantsGround: boolean): void { this.tell(match, { kind: 'stream', match, wantsGround }) }
   end(match: string): void {
     const pair = this.pairOf(match), along = this.playsAlong(match)
