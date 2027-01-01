@@ -437,7 +437,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   })
   links.prepend(room.menu)
   watchOut(link, canvas, corner.lastElementChild!, fold.plate, ended.signal)
-  watchResults(link, fold.plate, ended.signal)
+  room.onPlaying = watchResults(link, fold.plate, ended.signal)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   _ComboBoxData, _EntryData, G, GadgetComboBoxSystem, GadgetTextEntryGetText, GadgetTextEntryInput, GadgetTextEntrySystem, GameWindow, GameWindowManagerDummy, GameWindowMessage, GWS_COMBO_BOX, GWS_ENTRY_FIELD, KEY_STATE_DOWN, KEY_STATE_UP,
-  KeyDefType, LANGameOptionsMenuFile as file, LanGameOptionsMenuInput, LanGameOptionsMenuUpdate, GadgetTextEntryMark,
+  Comfort, ComfortTranslator, GadgetGameMessage, GameMessage, GameMessage_Type, KeyDefType, LANGameOptionsMenuFile as file, LanGameOptionsMenuInput, LanGameOptionsMenuUpdate, GadgetTextEntryMark,
 } from '../src/engine/all.ts'
 
 G.TheWindowManager = new GameWindowManagerDummy()
@@ -19,6 +19,9 @@ class Text {
   removeLastChar(): void { this.text = this.text.slice(0, -1) }
 }
 
+/** The page's own list for a campaign together lies over the line. */
+let isBelow = false
+
 /** The room's window with the own line, and what it asks of the room. */
 function room(): { entry: GameWindow; parent: GameWindow; renamed: string[]; write(text: string): void; press(key: number, state?: number): void } {
   const parent = new TestWindow(), line = new TestWindow(), entry = new TestWindow()
@@ -32,7 +35,7 @@ function room(): { entry: GameWindow; parent: GameWindow; renamed: string[]; wri
   const renamed: string[] = []
   Object.assign(file, { parentLanGameOptions: parent, localSlot: 0, written: null, asksName: false, LANisShuttingDown: false, LANbuttonPushed: false })
   file.comboBoxPlayer[0] = line
-  G.TheLAN = { GetMyName: () => 'Player 12', RequestNameChange: (name: string) => void renamed.push(name) } as unknown as typeof G.TheLAN
+  G.TheLAN = { GetMyName: () => 'Player 12', RequestNameChange: (name: string) => void renamed.push(name), isCrew: () => isBelow, isMany: () => false } as unknown as typeof G.TheLAN
   const data = entry.winGetUserData() as _EntryData
   data.text!.setText('Player 12')
   data.charPos = 9
@@ -61,6 +64,42 @@ test('whoever has no name is asked for it when the menu has come up, but not fro
     round()
     assert.deepEqual([isMarked(), G.TheWindowManager!.winGetFocus() === entry], [expected, expected])
   }
+})
+
+test('nobody writes his name where he does not see it: below the list for a campaign together the line takes no letter', () => {
+  const { entry } = room(), isMarked = (): boolean => (entry.winGetUserData() as _EntryData).isMarked
+  G.TheTransitionHandler = { isFinished: () => true } as unknown as typeof G.TheTransitionHandler
+  file.asksName = isBelow = true
+  G.TheWindowManager!.winSetFocus(null)
+  round()
+  isBelow = false
+  assert.deepEqual([isMarked(), G.TheWindowManager!.winGetFocus()], [false, null])
+  round()
+  assert.equal(isMarked(), true)
+})
+
+test('Escape shuts a list that is open, and only the next one leaves the menu', () => {
+  room()
+  const line = file.comboBoxPlayer[0]!, list = new TestWindow(), seen: number[] = []
+  Object.assign(line.winGetUserData() as _ComboBoxData, { listBox: list, dropDownButton: new TestWindow() })
+  const back = new TestWindow()
+  back.winGetInstanceData().m_decoratedNameString = 'Menu.wnd:ButtonBack'
+  back.winSetSystemFunc(((_window: unknown, message: number) => (seen.push(message), 1)) as never)
+  back.winSetOwner(back)
+  back.winEnable(true)
+  G.TheShell = { isShellActive: () => true } as unknown as typeof G.TheShell
+  G.TheDisplay = { isMoviePlaying: () => false } as unknown as typeof G.TheDisplay
+  G.TheWindowManager!.m_windowList = back
+  G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => 0 }) } as unknown as typeof G.ThePlayerList
+  Comfort.m_moreKeys = true
+  const escape = new GameMessage(GameMessage_Type.MSG_RAW_KEY_UP), keys = new ComfortTranslator()
+  escape.appendIntegerArgument(KeyDefType.KEY_ESC)
+  escape.appendIntegerArgument(KEY_STATE_UP)
+  G.TheWindowManager!.winSetLoneWindow(line)
+  keys.translateGameMessage(escape)
+  assert.deepEqual([list.winIsHidden(), seen], [true, []])
+  keys.translateGameMessage(escape)
+  assert.deepEqual(seen, [GadgetGameMessage.GBM_SELECTED])
 })
 
 test('the first letter takes the place of the marked name, and a click elsewhere takes what is written', () => {

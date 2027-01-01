@@ -491,13 +491,13 @@ function layOutControls(): void {
         [TheGameText.fetch('GUI:Open'), SlotState.SLOT_OPEN], [TheGameText.fetch('GUI:Closed'), SlotState.SLOT_CLOSED], [TheGameText.fetch('GUI:EasyAI'), SlotState.SLOT_EASY_AI],
         [TheGameText.fetch('GUI:MediumAI'), SlotState.SLOT_MED_AI], [TheGameText.fetch('GUI:HardAI'), SlotState.SLOT_BRUTAL_AI], [BRUTAL, SlotState.SLOT_HARDEST_AI],
       ]
-      // Who is not the host, or watches, can go into an open slot.
-      if (!amIHost || localSlot < 0) lines.push([file.myName, SlotState.SLOT_PLAYER])
+      // Who is not the host, or watches, can go into an open slot. His name is at the top: the list shows five lines, and below Brutal nobody found it.
+      if (!amIHost || localSlot < 0) lines.unshift([file.myName, SlotState.SLOT_PLAYER])
       lines.forEach(([label, state], line) => {
         GadgetComboBoxAddEntry(combo, label, white)
         GadgetComboBoxSetItemData(combo, line, state)
       })
-      GadgetComboBoxSetSelectedPos(combo, 0)
+      GadgetComboBoxSetSelectedPos(combo, lines.findIndex(([, state]) => state === SlotState.SLOT_OPEN))
       editBox.winSetStatus(WIN_STATUS_NO_INPUT)
     }
     combo.winEnable(amIHost || i === localSlot)
@@ -647,7 +647,7 @@ const ownLine = (): GameWindow | null => file.comboBoxPlayer[file.localSlot] ?? 
 /** Whoever has never chosen a name finds his own line open, and the first letter that he types is his name. Once in a room, and not when he is somewhere else with the keys already. While the menu comes up its windows are hidden for a moment, and a hidden one loses the keys. */
 function askForName(): void {
   const line = ownLine(), entry = line && GadgetComboBoxGetEditBox(line), focus = G.TheWindowManager!.winGetFocus()
-  if (!file.asksName || !entry || !G.TheTransitionHandler!.isFinished()) return
+  if (!file.asksName || !entry || !G.TheTransitionHandler!.isFinished() || G.TheLAN!.isCrew() || G.TheLAN!.isMany()) return // There the page's own list lies over it and asks (crewroom.ts, manyroom.ts).
   file.asksName = false
   G.TheLAN!.m_hasAskedName = true
   if (focus === null || focus === file.parentLanGameOptions) GadgetTextEntryMark(entry)

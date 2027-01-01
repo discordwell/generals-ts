@@ -192,7 +192,8 @@ const formatMoneyForStartingCashComboBox = (moneyAmount: Money): string => forma
 export function PopulateStartingCashComboBox(comboBox: GameWindow | null, myGame: GameInfo): void {
   GadgetComboBoxReset(comboBox)
 
-  const color = comboBox!.winGetEnabled() ? comboBox!.winGetEnabledTextColor() : comboBox!.winGetDisabledTextColor()
+  // The original takes the dark red of a box that cannot be used when it happens to be shut just then, and the list keeps it. A shut box is drawn darker anyway.
+  const color = comboBox!.winGetEnabledTextColor()
   let currentSelectionIndex = -1
 
   for (const money of G.TheMultiplayerSettings!.getStartingMoneyList()) {

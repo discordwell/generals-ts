@@ -22,7 +22,7 @@
 // Nothing of it is on until somebody switches it on: the page does (src/browser/page/settings.ts), and the comparisons with the original do not. All of it belongs to the client.
 
 import {
-  ContextParent, DiplomacyFile, G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, type Image, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT,
+  ContextParent, DiplomacyFile, G, GWS_COMBO_BOX, GadgetComboBoxGetListBox, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, type Image, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT,
   KeyDefType, LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, Reach, gm_cos, gm_sin, gm_tan, isAmongOthers,
 } from './all.ts'
 
@@ -167,9 +167,18 @@ function findButton(first: GameWindow | null, name: RegExp): GameWindow | null {
   return null
 }
 
+/** The list of a box, such as that of the colors, lies open. */
+function isListOpen(): boolean {
+  const box = G.TheWindowManager!.m_loneWindow
+  return box !== null && (box.winGetStyle() & GWS_COMBO_BOX) !== 0 && GadgetComboBoxGetListBox(box)?.winIsHidden() === false
+}
 /** Between games. Many of the menus wait for Escape in the original too, but have not got the keyboard. */
 function leaveMenu(): boolean {
   if (!G.TheShell!.isShellActive() || G.TheDisplay!.isMoviePlaying()) return false
+  if (isListOpen()) {
+    G.TheWindowManager!.winSetLoneWindow(null)
+    return true
+  }
   // What lies behind a box has to wait for it.
   const modal = G.TheWindowManager!.m_modalHead?.window
   const button = modal ? findButton(modal.winGetChild(), WAY_BACK) ?? findButton(modal.winGetChild(), SEEN) : findButton(G.TheWindowManager!.winGetWindowList(), WAY_BACK)
@@ -191,7 +200,7 @@ const TURN_FRAMES = 12
 
 /**
  * Keys that the original does not have: control and I the next worker without work, control and + or - the speed of the game, shift and P a pause, control and 4 or 6 of the number pad, or control, shift and an arrow,
- * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first. Escape leaves every menu, and closes a window of the game.
+ * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first. Escape leaves every menu, but shuts a list that is open there first, and closes a window of the game.
  */
 export class ComfortTranslator extends GameMessageTranslator {
   /** What is left of the turn. */

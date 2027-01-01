@@ -145,6 +145,7 @@ function acceptMap(): void {
   // set the map name in the global data map name
   const map = (GadgetListBoxGetItemData(file.mapList, selected.value) as string | null) ?? translate_UnicodeString(GadgetListBoxGetText(file.mapList, selected.value, 0))
   close()
+  LanPositionStartSpots() // The same map is no news for the room, and the supplies of the small picture still stand where this menu had them.
   G.TheLAN!.RequestMap(map)
 }
 

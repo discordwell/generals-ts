@@ -100,9 +100,9 @@
   .what .wrong { color: #ff9c7a }
   .beside .changes > .what { position: static; display: block; max-width: 26rem; max-height: 40dvh; padding: 0; overflow-y: auto; background: none }
   .slow { display: flex; flex-wrap: wrap; gap: 0 1.2rem }
-  .gone { position: absolute; z-index: 1; inset: 0 0 auto; width: fit-content; max-width: min(46rem, 92%); margin: 0 auto; padding: .5rem 1rem; border-radius: 0 0 .5rem .5rem; background: #131310e0; font-variant-numeric: tabular-nums; pointer-events: none }
-  #stage:has(.slow:not([hidden]), .own:not([hidden])) .gone { top: 2.4rem; border-radius: .5rem }
-  .gone button { margin-left: .8rem; padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em; pointer-events: auto }
+  #stage > .gone { position: absolute; z-index: 1; inset: 0 0 auto; width: fit-content; max-width: min(46rem, 92%); margin: 0 auto; padding: .5rem 1rem; border-radius: 0 0 .5rem .5rem; background: #131310e0; font-variant-numeric: tabular-nums; pointer-events: none }
+  #stage:has(.slow:not([hidden]), .own:not([hidden])) > .gone { top: 2.4rem; border-radius: .5rem }
+  #stage > .gone button { margin-left: .8rem; padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em; pointer-events: auto }
   .people { width: min(44rem, 100vw - 1.5rem) }
   .people .head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.4rem; padding-bottom: .6rem; border-bottom: max(1px, .05rem) solid #3b3a31 }
   .people ul { margin: 0; padding: 0; list-style: none; max-height: 55dvh; overflow: auto; font-size: .9rem }

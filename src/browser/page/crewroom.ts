@@ -1,6 +1,7 @@
 // "Campaign together" in the page: which mission, how hard, and who does what. It lies over the rows of the room's window, as the list of a room for many does (manyroom.ts), and the chat and the buttons below it are the game's own.
 // The names are written by strangers, and so are the words for what each does: they are only ever text here.
 
+import { MOST } from '../../net/protocol.ts'
 import type { Link } from '../link.ts'
 import type { Campaigns, CrewNow, CrewRow, CrewWish, General, ToCrewRoom } from './crewseat.ts'
 import { button } from './fault.ts'
@@ -24,6 +25,7 @@ const STYLE = `
   .crew li.mine { outline: 1px solid var(--mark); outline-offset: -1px; background: #e2a63b20 }
   .crew li.gone { opacity: .5 }
   .crew b { width: 1.2em; height: 1.2em; border-radius: .2em }
+  .crew input.name { padding: .1em .4em }
   .crew .name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap }
   .crew .mark { color: #7fd06a }
   .crew .mark.waits { color: #b9b5a8 }
@@ -43,19 +45,30 @@ class Line {
   readonly element = make('li')
   private readonly color = make('b')
   private readonly name = make('span', 'name')
+  /** In his own line, until the mission begins */
+  readonly own = make('input', 'name')
   private readonly part = make('input')
   private readonly mark = make('span', 'mark')
   private readonly sit: HTMLButtonElement
   private place = 0
 
-  constructor(send: (wish: CrewWish) => void, list: string) {
-    this.name.dir = 'auto'
+  /** `leave`: the keys go to the game again. */
+  constructor(send: (wish: CrewWish) => void, leave: () => void, list: string) {
+    this.name.dir = this.own.dir = 'auto'
+    this.own.maxLength = MOST.player
+    this.own.title = this.own.ariaLabel = 'Your name'
+    this.own.spellcheck = false
+    this.own.addEventListener('change', () => void (this.own.value.trim() !== '' && send({ kind: 'name', name: this.own.value.trim() })))
+    this.own.addEventListener('keydown', ({ key }) => {
+      if (key === 'Escape') this.own.value = this.name.textContent ?? ''
+      if (key === 'Enter' || key === 'Escape') leave()
+    })
     this.part.maxLength = 24
     this.part.setAttribute('list', list)
     this.part.addEventListener('change', () => send({ kind: 'part', place: this.place, words: this.part.value }))
     this.part.addEventListener('keydown', ({ key }) => void (key === 'Enter' && this.part.blur()))
     this.sit = button('Sit here', () => send({ kind: 'sit', place: this.place }))
-    this.element.append(this.color, this.name, this.part, this.mark, this.sit)
+    this.element.append(this.color, this.name, this.own, this.part, this.mark, this.sit)
   }
   show(row: CrewRow, { me, isHost, isOpen }: CrewNow): void {
     this.place = row.place
@@ -63,6 +76,9 @@ class Line {
     this.color.style.background = row.isOpen || row.color === null ? '#2a2922' : `#${row.color.toString(16).padStart(6, '0')}`
     write(this.name, row.isOpen ? 'Free' : row.name)
     this.name.title = this.name.textContent ?? ''
+    this.name.hidden = row.place === me && isOpen
+    this.own.hidden = !this.name.hidden
+    if (document.activeElement !== this.own) this.own.value = row.name
     if (document.activeElement !== this.part) this.part.value = row.part
     this.part.disabled = !isHost
     this.part.hidden = row.isOpen || (!isHost && row.part === '')
@@ -142,7 +158,7 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     write(says, count < 2 ? 'You all lead one army: the same units, the same base, one purse.' : 'Each has a base, money and units of his own, side by side. You win together, and lose when both have nothing left. The enemy does not grow: choose the next difficulty if it is too easy.')
     for (const select of [campaign, mission, level, armies, general, rules]) select.disabled = !isHost || !isOpen
     back.hidden = !isHost || !isOpen
-    while (lines.length < rows.length) lines.push(new Line(send, parts.id))
+    while (lines.length < rows.length) lines.push(new Line(send, () => canvas.focus(), parts.id))
     for (const [i, row] of rows.entries()) lines[i]!.show(row, now)
     if (list.children.length !== rows.length) list.replaceChildren(...lines.slice(0, rows.length).map(({ element }) => element))
   }
@@ -154,15 +170,27 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     generals = all
     show()
   })
+  /** His name is not there yet, and the first letter that he types begins it. */
+  let isAsked = false
+  const askName = (): void => {
+    const own = lines.find(({ own }) => !own.hidden && own.isConnected)?.own
+    if (!isAsked || all.hidden || !own) return
+    isAsked = false
+    own.focus()
+    own.select()
+  }
   link.on<ToCrewRoom>('crew', said => {
+    isAsked = said.now !== null && (isAsked || (now === null && said.now.asksName))
     now = said.now
     begin.hidden = !said.mayBegin
     show()
     lay()
+    askName()
   })
   link.on<Box>('crew box', said => {
     box = said
     lay()
+    askName()
   })
   const resized = new ResizeObserver(lay)
   resized.observe(canvas)

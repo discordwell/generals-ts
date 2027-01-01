@@ -1,6 +1,6 @@
 // A room in which all lead one army through a mission, in the worker of the engine: what the page's list of it says (crewroom.ts), and what is chosen there. docs/together.md
 
-import { type CrewMission, CREW_SEATS, G, mostArmies, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, missionsInOrder, titleOfCampaign, toLower } from '../../engine/all.ts'
+import { type CrewMission, CREW_SEATS, G, LANPreferences, mostArmies, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, missionsInOrder, titleOfCampaign, toLower } from '../../engine/all.ts'
 import { type Room, SLOTS } from '../../net/protocol.ts'
 import type { Link } from '../link.ts'
 import type { Box } from './manyseats.ts'
@@ -34,12 +34,14 @@ export interface CrewNow {
   isOpen: boolean
   mission: Chosen
   isOptimized: boolean
+  /** He has never chosen a name, and is asked for one. */
+  asksName: boolean
   rows: CrewRow[]
 }
 /** To the page. `mayBegin`: he is the host of a room, and can have one. */
 export interface ToCrewRoom { now: CrewNow | null; mayBegin: boolean }
 /** From the page. `mission` null: a match as ever, and '' for the last one that was played, or the first. */
-export type CrewWish = { kind: 'mission'; mission: Chosen | '' | null } | { kind: 'rules'; isOptimized: boolean } | { kind: 'part'; place: number; words: string } | { kind: 'sit'; place: number }
+export type CrewWish = { kind: 'mission'; mission: Chosen | '' | null } | { kind: 'rules'; isOptimized: boolean } | { kind: 'part'; place: number; words: string } | { kind: 'sit'; place: number } | { kind: 'name'; name: string }
 
 /** Those that the menus have: the campaigns, and a ladder for each general of the Challenge. */
 function campaigns(): Campaigns[] {
@@ -62,6 +64,8 @@ export class CrewSeat {
   private told = ''
   private box = ''
   private hasCampaigns = false
+  /** Null: no such room */
+  private asksName: boolean | null = null
 
   /** That of the pack of this page (story.ts) */
   private declare readonly ownCampaign: () => Omit<Campaigns, 'isChallenge'> | null
@@ -78,6 +82,7 @@ export class CrewSeat {
     const mayBegin = room !== null && !isCrew && room.me === room.host && room.phase === 'room' && !room.main && !room.battle && !lan!.isMany() && !lan!.GetMyGame().isGameInProgress()
     if (isCrew || mayBegin) this.sayCampaigns()
     if (isCrew || this.box !== '') this.place(isCrew)
+    if (!isCrew) this.asksName = null
     const text = JSON.stringify({ now: isCrew ? this.nowOf(room) : null, mayBegin } satisfies ToCrewRoom)
     if (text !== this.told) this.link.send('crew', JSON.parse(text))
     this.told = text
@@ -97,10 +102,17 @@ export class CrewSeat {
     if (text !== this.box) this.link.send('crew box', box)
     this.box = isCrew ? text : ''
   }
+  /** Once in a room, as its own window does (askForName in langameoptionsmenu.ts), which lies below this list. */
+  private hasToAsk(): boolean {
+    const lan = G.TheLAN!, hasToAsk = !lan.m_hasAskedName && new LANPreferences().get('UserName') === undefined
+    lan.m_hasAskedName = true
+    return hasToAsk
+  }
   private nowOf({ seats, me, host, phase }: Room): CrewNow {
     const lan = G.TheLAN!, { campaign, mission, difficulty, armies, side } = lan.crew()!, parts = lan.parts()
     return {
       me, isHost: me === host, isOpen: phase === 'room', mission: { campaign, mission, difficulty, armies, side }, isOptimized: lan.getRoom()!.values.get('rules') === String(RULES_LARGE_BATTLES),
+      asksName: this.asksName ??= this.hasToAsk(),
       rows: seats.filter(({ place, kind }) => place < SLOTS && (kind === 'player' || (kind === 'open' && place < CREW_SEATS))).map(({ place, kind, name, isReady, isHere }) => ({
         place, isOpen: kind === 'open', name, color: armies < 2 ? lan.colorIn(place) : phase === 'room' ? null : G.TheCrew?.armyColor(place) ?? null,
         army: armies < 2 || kind === 'open' ? null : phase === 'room' ? seats.filter(it => it.kind === 'player' && it.place < place).length % armies : G.TheCrew?.armyAmong(armies, place) ?? null,
@@ -115,11 +127,12 @@ export class CrewSeat {
     if (wish.kind === 'part') return room.me === room.host ? lan.RequestPart(wish.place, wish.words) : undefined
     if (room.phase !== 'room') return
     if (wish.kind === 'sit') return lan.RequestSlot(wish.place)
+    if (wish.kind === 'name') return lan.RequestNameChange(wish.name)
     if (room.me !== room.host) return
     if (wish.kind === 'rules') return lan.isCrew() ? lan.RequestCrew(lan.crew(), wish.isOptimized ? RULES_LARGE_BATTLES : RULES_ORIGINAL) : undefined
     if (wish.mission === null) return lan.RequestCrew(null)
     if (wish.mission !== '') return lan.RequestCrew({ ...wish.mission, rankPoints: 0 })
-    const [first] = campaigns()
+    const all = campaigns(), first = all.find(({ isChallenge, missions }) => !isChallenge && missions.length > 1) ?? all[0] // The training is a campaign of one mission, and stands before them.
     const own = this.ownCampaign(), [ofPack] = own?.missions ?? []
     // On the page of a pack it is that campaign which one wants to play.
     if (own && ofPack) return lan.RequestCrew({ campaign: own.id, mission: ofPack.id, difficulty: 1, rankPoints: 0, armies: ofPack.armies, side: -1 })

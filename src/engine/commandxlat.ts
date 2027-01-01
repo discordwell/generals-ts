@@ -1698,10 +1698,10 @@ export class CommandTranslator extends GameMessageTranslator {
       case GameMessage_Type.MSG_META_CHAT_ALLIES:
       case GameMessage_Type.MSG_META_CHAT_EVERYONE:
         if (isAmongOthers() && !TheGameLogic.isInReplayGame()) {
-          if (G.ThePlayerList!.getLocalPlayer()?.isPlayerActive() || !TheGlobalData.m_netMinPlayers) {
-            ToggleInGameChat()
-            SetInGameChatType(msg.getType() === GameMessage_Type.MSG_META_CHAT_ALLIES ? InGameChatType.INGAME_CHAT_ALLIES : InGameChatType.INGAME_CHAT_EVERYONE)
-          }
+          // Whoever is beaten or only watches has no chat in the original. Here he talks with the others who look on, and those who still play do not hear him (OnChatInGame in room.ts).
+          const isPlaying = G.ThePlayerList!.getLocalPlayer()?.isPlayerActive() ?? false
+          ToggleInGameChat()
+          SetInGameChatType(isPlaying && msg.getType() === GameMessage_Type.MSG_META_CHAT_ALLIES ? InGameChatType.INGAME_CHAT_ALLIES : InGameChatType.INGAME_CHAT_EVERYONE)
         }
         disp = GameMessageDisposition.DESTROY_MESSAGE
         break
