@@ -172,7 +172,10 @@ pub fn startNewGame(
     }
     // The grounds of a large map take most of a second. The first step would make them, and the picture would stand still.
     Large_beforeWays(&mut w);
-    logic::settle(&mut w);
+    // By the original's order nobody finds the buildings that a computer has from the beginning before the first frame is over: a soldier who is made in it at the door of one of them goes in one frame later.
+    if !w.isExact() {
+        logic::settle(&mut w)
+    }
     let kept = saves::Kept::ofNewGame(&w);
     w.put(kept);
     Ok((w, rules))
