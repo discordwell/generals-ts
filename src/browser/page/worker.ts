@@ -24,7 +24,7 @@ import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { letWait, playsNow } from '../waits.ts'
 import { KeptFiles } from '../stored.ts'
-import { Sparing } from '../sparing.ts'
+import { Sparing, TELLS } from '../sparing.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
 import { addressesOf, Ways } from '../../net/either.ts'
@@ -326,6 +326,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     tellSpared = () => {
       G.TheFramePacer!.m_isSparing = sparing.now.isFew
       way.send('spared', sparing.now satisfies ToPainter['spared'])
+      if (hasEyes) Object.assign(self, { spared: `${sparing.level} of ${sparing.most}` })
     }
     const readers: Parameters<NonNullable<typeof D3D8.ReadScreen>>[0][] = []
     D3D8.ReadScreen = hear => {
@@ -428,9 +429,10 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       const isCrowded = processors < logic.threads + 4 // The rules, this worker, the one that draws, and two halves for the page and what the browser does for it
       logic.onTook = (ruled, told, late) => {
         keep(times.logic, ruled + told)
-        if (isCrowded && sparing.saw(late, ruled + told, 1000 / engine!.getFramesPerSecondLimit(), performance.now())) tellSpared()
+        if (sparing.saw(late, ruled + told, 1000 / engine!.getFramesPerSecondLimit(), performance.now())) tellSpared()
       }
-      logic.hasMoreToSpare = () => isCrowded && !sparing.isSpent
+      if (!isCrowded) sparing = new Sparing(TELLS)
+      logic.hasMoreToSpare = () => !sparing.isSpent
       logic.onNews = () => { if (isDivided) ownRound() }
       rules = logic
     }
@@ -903,7 +905,7 @@ function runDue(): void {
 }
 
 /** What gives way while the processors have not enough time for all. */
-const sparing = new Sparing()
+let sparing = new Sparing()
 let tellSpared = (): void => {}
 /** The engine in Rust, whose rules may have a thread and a clock of their own. */
 let rules: RustLogic | null = null

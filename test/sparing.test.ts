@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Even, everyOf, LEVELS, Sparing } from '../src/browser/sparing.ts'
+import { Even, everyOf, LEVELS, Sparing, TELLS } from '../src/browser/sparing.ts'
 import { StepDown, stepsOf } from '../src/browser/stepdown.ts'
 
 /** Some seconds of a game of 30 frames each on a machine where a frame takes as long as `tookAt` says at a level, and begins later the longer that is too long. What was at which second */
-function play(seconds: number, tookAt: (level: number, second: number) => number): { level: number[]; changes: number; most: number } {
-  const sparing = new Sparing(), level: number[] = []
+function play(seconds: number, tookAt: (level: number, second: number) => number, sparing = new Sparing()): { level: number[]; changes: number; most: number } {
+  const level: number[] = []
   let behind = 0, changes = 0, most = 0
   for (let frame = 0; frame < seconds * 30; frame++) {
     const now = frame * 1000 / 30, took = tookAt(sparing.level, now / 1000)
@@ -90,4 +90,10 @@ test('pictures do not come sooner and later all the time where two turns are too
     before = even.turns
   }
   assert.ok(changes < 40, `${changes}`)
+})
+
+test('where there are processors enough the page only hears of every second frame, when the rules need the time, and nothing that is seen goes', () => {
+  const sparing = new Sparing(TELLS), { level, changes } = play(60, (at, second) => second < 30 ? (at === 0 ? 35 : 32) : 15, sparing)
+  assert.deepEqual([level[20], level.at(-1), changes], [1, 0, 2])
+  assert.ok(TELLS.every(({ pictures, graphics, isFew }) => pictures === Infinity && graphics === 'all' && !isFew))
 })

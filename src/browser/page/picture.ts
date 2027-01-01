@@ -126,7 +126,6 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   engine.on<ToPainter['spared']>('spared', now => {
     spared = now
     graphics.spare(now.graphics)
-    if (DEVELOPMENT) Object.assign(self, { spared: LEVELS.findIndex(it => JSON.stringify(it) === JSON.stringify(now)) })
   })
   engine.on('read screen', () => {
     if (!isAsked) player.draw(1)

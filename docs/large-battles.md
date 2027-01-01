@@ -172,7 +172,7 @@ With the engine in Rust that is for browsers that do not let a page share memory
 1. **Pictures.** The page makes one tape for each time that it hears of the rules, as often as it can, and the worker that draws shows what moves on its way between two tapes, so that 15 tapes a second look like 60 pictures. Where there are fewer processors than threads that work (the rules, the page, who draws, and the browser), and the
    rules begin late, the screen gets 45, 30 and 20 pictures a second, each of them standing equally long: on a screen with 60 that is 30 and 20. The worker that draws does the same by itself when one picture takes its processor longer than a turn of the screen (`Even` in `src/browser/sparing.ts`), since pictures after one turn and after two by turns look worse than all after two.
 2. **What is only to be seen** (`src/browser/sparing.ts`): the better light, then our own ground and the rounder shapes, then smoke and debris that do not matter, which the original leaves out by the same rule. What the graphics card has no time for goes by itself, whatever the processors do (`src/browser/stepdown.ts`).
-3. **Steps of the game:** 30 a second in place of 60, for all from the same frame on (`src/rust/steps.ts`). Where there are processors enough for all threads fewer pictures would not help the rules, and this comes first.
+3. **Steps of the game:** 30 a second in place of 60, for all from the same frame on (`src/rust/steps.ts`). Where there are processors enough for all threads fewer pictures would not help the rules, and this comes first but for one thing: what they tell the page they tell on their own thread, so with a battle too large for them it hears of every second frame.
 
 4. **Only then the number of units,** and only if the host has said so before the match: the pro rule `units` ([pro-rules.md](pro-rules.md)). Nobody has it who has not chosen it.
 
@@ -198,7 +198,7 @@ Before the picture gave way, on an Apple M4 Max, 1440 by 900, with a later and a
 | after | 83 to 94 % | 15 to 20 | 19 to 25 / 29 to 31 | 9 to 12 |
 | 500 against 500, after | 100 % | 28 to 30 | 9 to 12 / 13 to 18 | 5 to 10 |
 
-On rented machines with eight processors and other work on them, 4 threads, the worst ten seconds (`node tools/nightspeed.ts FOLDER`), each once:
+On rented machines with eight processors and other work on them, 4 threads, 30 steps a second, what the page heard of in its worst ten seconds, each once (`node tools/nightspeed.ts FOLDER` counts by the clock of the rules since then, and says what the page heard of beside it):
 
 | | The page calls for each frame, pictures give way | The rules go by themselves |
 |---|--:|--:|

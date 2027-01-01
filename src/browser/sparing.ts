@@ -21,6 +21,11 @@ export const LEVELS: readonly Spared[] = [
   { pictures: 20, graphics: 'least', rounds: 50, isFew: true },
   { pictures: 20, graphics: 'least', rounds: 100, isFew: true },
 ]
+/**
+ * Where there is a processor for each thread fewer pictures would give the rules no more time. But what they tell the page they tell on their own thread, and with thousands of units that is a tenth of it: so it hears of every second frame, and what moves is shown on its way
+ * as ever.
+ */
+export const TELLS: readonly Spared[] = [LEVELS[0]!, { ...LEVELS[0]!, rounds: 50 }]
 /** So many milliseconds behind its time a frame of the rules may begin. */
 const LATE = 50
 /** When that is so for this long, and it does not come nearer, one thing more goes, and that has as long to show what it brings. */
@@ -31,6 +36,7 @@ const ROOM = 0.7, PATIENCE = 8_000, MOST_PATIENCE = 240_000, STAYED = 60_000
 
 export class Sparing {
   level = 0
+  private readonly levels: readonly Spared[]
   private changed = -Infinity
   /** Since when frames have been late, and since when there is room */
   private late = -1
@@ -40,9 +46,12 @@ export class Sparing {
   private cameBack = -Infinity
   private patience = PATIENCE
 
-  get now(): Spared { return LEVELS[this.level]! }
+  constructor(levels: readonly Spared[] = LEVELS) { this.levels = levels }
+
+  get now(): Spared { return this.levels[this.level]! }
+  get most(): number { return this.levels.length - 1 }
   /** Nothing is left that could go. */
-  get isSpent(): boolean { return this.level === LEVELS.length - 1 }
+  get isSpent(): boolean { return this.level === this.most }
 
   /** Behind each frame of the rules: how many milliseconds late it began, how many it took, and how many there are for one. Whether the level is another one now */
   saw(behind: number, took: number, period: number, now: number): boolean {
