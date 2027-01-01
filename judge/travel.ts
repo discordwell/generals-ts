@@ -2,11 +2,11 @@
  * Does everybody find his way? On each map one player sends a tank, a light vehicle and a soldier from his base to each other start, each supply source and each tech building: as groups, with one click each. Who is there, after how long, who
  * stands still somewhere else, and is that the same in both engines?
  *
- *   node judge/travel.ts <folder of Zero Hour, with Generals in ZH_Generals> [--maps "NAME,NAME"] [--part 1/4] [--jobs 4] [--engines rust,ts] [--seconds 300] [--from 1] [--original] [--generals] [--ours maps] [--all]
+ *   node judge/travel.ts <folder of Zero Hour, with Generals in ZH_Generals> [--maps "NAME,NAME"] [--part 1/4] [--jobs 4] [--engines rust,ts] [--seconds 300] [--from 1] [--original] [--generals] [--ours maps] [--all] [--to PATTERN]
  *
  * --keep FOLDER: each game of Rust, for `rust/x run line look FILE object=NUMBER`, which says what a unit does; the numbers of the units stand in what this prints.
  *
- * For Rust: `FAST=1 rust/x wasm web` before it. --from: the start from which they go. --all also names those who stand elsewhere in both engines. --log NUMBER: each second of the unit with this number in the list.
+ * For Rust: `FAST=1 rust/x wasm web` before it. --from: the start from which they go. --all also names those who stand elsewhere in both engines. --to: only to goals with such names, as in '434$'. --log NUMBER: each second of the unit with this number in the list.
  */
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -18,12 +18,13 @@ import type { RustLogic } from '../src/rust/logic.ts'
 import { kindsOf } from '../tools/many.ts'
 import { rustLogic } from '../tools/rust/node-logic.ts'
 import { nodeFolder } from './disk.ts'
+import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
 
 const { Coord3D, G, GameMessage, GameMessage_Type, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, playGenerals, Region3D, setStringInRegistry, Version } = Engine
 const OPTIONS = {
   maps: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, jobs: { type: 'string', default: '4' }, engines: { type: 'string', default: 'rust,ts' }, seconds: { type: 'string', default: '300' }, from: { type: 'string', default: '1' },
-  original: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, ours: { type: 'string' }, all: { type: 'boolean', default: false }, log: { type: 'string' }, keep: { type: 'string' }, here: { type: 'boolean', default: false },
+  original: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, ours: { type: 'string' }, all: { type: 'boolean', default: false }, log: { type: 'string' }, keep: { type: 'string' }, to: { type: 'string' }, here: { type: 'boolean', default: false },
 } as const
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: OPTIONS })
 if (!game) throw new Error('usage: node judge/travel.ts <folder of Zero Hour> [--maps NAME,NAME]')
@@ -48,7 +49,7 @@ if (values.generals) {
   mountFolder('ZH_Generals', nodeFolder(generals))
   setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
 }
-if (values.ours) mountFolder('Maps', nodeFolder(resolve(values.ours)))
+if (values.ours) mountMaps(values.ours)
 G.TheVersion = new Version()
 G.TheVersion.setVersion(1, values.generals ? 8 : 4, 0, 0, '', '', '', '')
 const engine = new HeadlessGameEngine(), engines = values.engines.split(',')
@@ -99,6 +100,7 @@ function play(map: string, seconds: number): { all: Traveller[]; took: number } 
     }
   }
   goals.sort((a, b) => (a.name < b.name ? -1 : 1))
+  if (values.to) goals.splice(0, goals.length, ...goals.filter(goal => new RegExp(values.to!).test(goal.name)))
 
   // Free places, the nearest to the start first, all in the zone in which most of them are.
   const home = terrain.getWaypointByName(`Player_${values.from}_Start`)!.getLocation()!, extent = new Region3D()

@@ -454,7 +454,7 @@ impl Twins {
         if isMissing {
             self.missing = missing.len();
             one(&mut |to| {
-                to.extend([kind::MISSING, 0, 0]);
+                to.extend([Says::MISSING as u32, 0, 0]);
                 text(to, missing.join("\n").as_bytes())
             })
         }
@@ -470,226 +470,230 @@ impl Twins {
     }
 }
 
-mod kind {
-    pub const SHOT: u32 = 1;
-    pub const BURST: u32 = 2;
-    pub const HIT: u32 = 3;
-    pub const DIED: u32 = 4;
-    pub const EFFECT: u32 = 5;
-    pub const SOUND: u32 = 6;
-    pub const MESSAGE: u32 = 7;
-    pub const EVA: u32 = 8;
+/// What a row says. src/rust has the same names and numbers (test/rustkinds.test.ts). Two with one number do not compile.
+#[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+#[derive(Clone, Copy)]
+#[repr(u32)]
+enum Says {
+    SHOT = 1,
+    BURST = 2,
+    HIT = 3,
+    DIED = 4,
+    EFFECT = 5,
+    SOUND = 6,
+    MESSAGE = 7,
+    EVA = 8,
     /// The names of what was asked for and is not written yet: all of them, when there is one more
-    pub const MISSING: u32 = 9;
-    pub const FLOATING: u32 = 10;
-    pub const LASER: u32 = 11;
-    pub const STREAM: u32 = 19;
-    pub const PARTICLES: u32 = 12;
-    pub const LOOP: u32 = 13;
-    pub const ANIMATION: u32 = 14;
-    pub const FLASH: u32 = 15;
-    pub const SCRIPT: u32 = 16;
-    pub const NAMED: u32 = 20;
-    pub const UPLINK: u32 = 17;
-    pub const GRID: u32 = 21;
-    pub const RADAR: u32 = 18;
+    MISSING = 9,
+    FLOATING = 10,
+    LASER = 11,
+    STREAM = 19,
+    PARTICLES = 12,
+    LOOP = 13,
+    ANIMATION = 14,
+    FLASH = 15,
+    SCRIPT = 16,
+    NAMED = 20,
+    UPLINK = 17,
+    GRID = 21,
+    RADAR = 18,
     // src/rust/dying.ts
-    pub const SMOKE: u32 = 30;
-    pub const SMOKE_ENDS: u32 = 31;
-    pub const SCORCH: u32 = 32;
-    pub const TINT: u32 = 33;
-    pub const OFFSET: u32 = 34;
-    pub const DESELECTED: u32 = 35;
+    SMOKE = 30,
+    SMOKE_ENDS = 31,
+    SCORCH = 32,
+    TINT = 33,
+    OFFSET = 34,
+    DESELECTED = 35,
     /// Done of object/src/shown.rs
-    pub const DONE: u32 = 40;
+    DONE = 40,
     // src/rust/air.ts
-    pub const DECAL: u32 = 60;
-    pub const DECAL_ENDS: u32 = 61;
-    pub const DECAL_MOVES: u32 = 62;
-    pub const SELECTED: u32 = 63;
-    pub const STRAFED: u32 = 64;
-    pub const PARTICLES_AT: u32 = 65;
-    pub const WAVE: u32 = 66;
+    DECAL = 60,
+    DECAL_ENDS = 61,
+    DECAL_MOVES = 62,
+    SELECTED = 63,
+    STRAFED = 64,
+    PARTICLES_AT = 65,
+    WAVE = 66,
     // What src/rust/small.ts shows
-    pub const MISC_SOUND: u32 = 23;
-    pub const HEALED: u32 = 24;
-    pub const DETECTED: u32 = 25;
-    pub const PING: u32 = 26;
-    pub const ICON: u32 = 27;
-    pub const SUB_OBJECTS: u32 = 28;
-    pub const HIDDEN: u32 = 50;
-    pub const ONCE: u32 = 51;
+    MISC_SOUND = 23,
+    HEALED = 24,
+    DETECTED = 25,
+    PING = 26,
+    ICON = 27,
+    SUB_OBJECTS = 28,
+    HIDDEN = 50,
+    ONCE = 51,
 }
 /// Its kind, for whom it is (two words), and what it says.
 fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
-    let begin = |to: &mut Vec<u32>, kind: u32| {
+    let begin = |to: &mut Vec<u32>, kind: Says| {
         let whom = match audience {
             Audience::All => [0, 0],
             Audience::Place => [1, 0],
             Audience::Thing => [2, 0],
             Audience::Player(player) => [3, player as u32],
         };
-        to.push(kind);
+        to.push(kind as u32);
         to.extend(whom)
     };
     match seen {
         Seen::Shot { who, weapon, slot, victim, pos } => {
-            begin(to, kind::SHOT);
+            begin(to, Says::SHOT);
             to.extend([who.0 as u32, weapon.index() as u32, slot.0 as u32, victim.0 as u32]);
             to.extend(coord(pos))
         }
         Seen::Burst { who, weapon, pos } => {
-            begin(to, kind::BURST);
+            begin(to, Says::BURST);
             to.extend([who.0 as u32, weapon.index() as u32]);
             to.extend(coord(pos))
         }
         Seen::Hit { victim, source, damageType, amount } => {
-            begin(to, kind::HIT);
+            begin(to, Says::HIT);
             to.extend([victim.0 as u32, source.0 as u32, damageType.0 as u32, amount.to_bits()])
         }
         Seen::Died { who, killer, damageType, deathType } => {
-            begin(to, kind::DIED);
+            begin(to, Says::DIED);
             to.extend([who.0 as u32, killer.0 as u32, damageType.0 as u32, deathType.0 as u32])
         }
         Seen::Effect { fx, who, pos } => {
-            begin(to, kind::EFFECT);
+            begin(to, Says::EFFECT);
             to.push(who.0 as u32);
             to.extend(coord(pos));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*fx))
         }
         Seen::Sound { name, who, pos } => {
-            begin(to, kind::SOUND);
+            begin(to, Says::SOUND);
             to.push(who.0 as u32);
             to.extend(coord(pos));
             text(to, name)
         }
         Seen::Smoke { system, who, pos, slot } => {
-            begin(to, kind::SMOKE);
+            begin(to, Says::SMOKE);
             to.extend([who.0 as u32, *slot]);
             to.extend(coord(pos));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
         }
         Seen::SmokeEnds { who, slots } => {
-            begin(to, kind::SMOKE_ENDS);
+            begin(to, Says::SMOKE_ENDS);
             to.extend([who.0 as u32, slots.start, slots.end])
         }
         Seen::Scorch { pos, size } => {
-            begin(to, kind::SCORCH);
+            begin(to, Says::SCORCH);
             to.extend(coord(pos));
             to.push(size.to_bits())
         }
         Seen::Tint { who, tint, isOn } => {
-            begin(to, kind::TINT);
+            begin(to, Says::TINT);
             to.extend([who.0 as u32, tint.0 as u32, *isOn as u32])
         }
         Seen::Deselected { who } => {
-            begin(to, kind::DESELECTED);
+            begin(to, Says::DESELECTED);
             to.push(who.0 as u32)
         }
         Seen::Offset { who, offset } => {
-            begin(to, kind::OFFSET);
+            begin(to, Says::OFFSET);
             to.push(who.0 as u32);
             to.extend(coord(offset))
         }
         Seen::Message { label } => {
-            begin(to, kind::MESSAGE);
+            begin(to, Says::MESSAGE);
             text(to, label)
         }
         Seen::Eva { message } => {
-            begin(to, kind::EVA);
+            begin(to, Says::EVA);
             to.push(*message as u32)
         }
         Seen::Floating { label, amount, pos, color } => {
-            begin(to, kind::FLOATING);
+            begin(to, Says::FLOATING);
             to.extend([*amount as u32, *color]);
             to.extend(coord(pos));
             text(to, label)
         }
         Seen::Stream { stream, source, projectile, victim, pos } => {
-            begin(to, kind::STREAM);
+            begin(to, Says::STREAM);
             to.extend([stream, source, projectile, victim].map(|id| id.0 as u32));
             to.extend(coord(pos))
         }
         Seen::Laser { laser, from, to: target, start, end, bone } => {
-            begin(to, kind::LASER);
+            begin(to, Says::LASER);
             to.extend([laser.0 as u32, from.0 as u32, target.0 as u32]);
             to.extend(coord(start));
             to.extend(coord(end));
             text(to, bone)
         }
         Seen::Particles { system, who, offset, frames: long } => {
-            begin(to, kind::PARTICLES);
+            begin(to, Says::PARTICLES);
             to.extend([who.0 as u32, frames(w, *long)]);
             to.extend(coord(offset));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
         }
         Seen::Loop { name, who, isOn } => {
-            begin(to, kind::LOOP);
+            begin(to, Says::LOOP);
             to.extend([who.0 as u32, *isOn as u32]);
             text(to, name)
         }
         Seen::Animation { who, frames: long, isLoop } => {
-            begin(to, kind::ANIMATION);
+            begin(to, Says::ANIMATION);
             to.extend([who.0 as u32, frames(w, *long), *isLoop as u32])
         }
         Seen::Flash { who, by } => {
-            begin(to, kind::FLASH);
+            begin(to, Says::FLASH);
             to.extend([who.0 as u32, by.0 as u32])
         }
         Seen::Grid { who, isOn, range, whole, frames } => {
-            begin(to, kind::GRID);
+            begin(to, Says::GRID);
             to.extend([who.0 as u32, *isOn as u32, range.to_bits(), whole.to_bits(), *frames])
         }
         Seen::Uplink { who, status, laser, at, scorch } => {
-            begin(to, kind::UPLINK);
+            begin(to, Says::UPLINK);
             to.extend([who.0 as u32, status.0 as u32, laser.0 as u32, *scorch as u32]);
             to.extend(coord(at))
         }
         Seen::Hidden { who, isHidden } => {
-            begin(to, kind::HIDDEN);
+            begin(to, Says::HIDDEN);
             to.extend([who.0 as u32, *isHidden as u32])
         }
         Seen::Once { name, who } => {
-            begin(to, kind::ONCE);
+            begin(to, Says::ONCE);
             to.push(who.0 as u32);
             text(to, name)
         }
         Seen::Radar { event, who, pos } => {
-            begin(to, kind::RADAR);
+            begin(to, Says::RADAR);
             to.extend([*event as u32, who.0 as u32]);
             to.extend(coord(pos))
         }
         Seen::Done { what, who, by, number } => {
-            begin(to, kind::DONE);
+            begin(to, Says::DONE);
             to.extend([*what as u32, who.0 as u32, by.0 as u32, *number as u32])
         }
         Seen::MiscSound { what, who, .. } => {
-            begin(to, kind::MISC_SOUND);
+            begin(to, Says::MISC_SOUND);
             to.push(who.0 as u32);
             text(to, what.as_bytes())
         }
         Seen::Healed { who } => {
-            begin(to, kind::HEALED);
+            begin(to, Says::HEALED);
             to.push(who.0 as u32)
         }
         Seen::Detected { who, isMine } => {
-            begin(to, kind::DETECTED);
+            begin(to, Says::DETECTED);
             to.extend([who.0 as u32, *isMine as u32])
         }
         Seen::Ping { who, found } => {
-            begin(to, kind::PING);
+            begin(to, Says::PING);
             to.extend([who.0 as u32, found.len() as u32]);
             to.extend(found.iter().map(|it| it.0 as u32))
         }
         Seen::Icon { name, pos, seconds, risePerSecond } => {
-            begin(to, kind::ICON);
+            begin(to, Says::ICON);
             to.extend(coord(pos));
             to.extend([seconds.to_bits(), risePerSecond.to_bits()]);
             text(to, name)
         }
         Seen::Decal { decal } => {
             let (who, t) = (decal.who.0 as u32, &decal.template);
-            begin(to, kind::DECAL);
+            begin(to, Says::DECAL);
             to.extend([who, decal.place as u32, decal.player as u32]);
             to.extend(coord(&decal.pos));
             to.extend([decal.radius, t.m_minOpacity, t.m_maxOpacity].map(Real::to_bits));
@@ -697,34 +701,34 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             text(to, &t.m_name)
         }
         Seen::DecalMoves { who, place, pos } => {
-            begin(to, kind::DECAL_MOVES);
+            begin(to, Says::DECAL_MOVES);
             to.extend([who.0 as u32, *place as u32]);
             to.extend(coord(pos))
         }
         Seen::Wave { who, isOver } => {
-            begin(to, kind::WAVE);
+            begin(to, Says::WAVE);
             to.extend([who.0 as u32, *isOver as u32])
         }
         Seen::ParticlesAt { system, at } => {
-            begin(to, kind::PARTICLES_AT);
+            begin(to, Says::PARTICLES_AT);
             to.extend(at.Row.iter().flatten().map(|it| it.to_bits()));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
         }
         Seen::Strafed { system, pos } => {
-            begin(to, kind::STRAFED);
+            begin(to, Says::STRAFED);
             to.extend(coord(pos));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
         }
         Seen::Selected { who } => {
-            begin(to, kind::SELECTED);
+            begin(to, Says::SELECTED);
             to.push(who.0 as u32)
         }
         Seen::DecalEnds { who, place } => {
-            begin(to, kind::DECAL_ENDS);
+            begin(to, Says::DECAL_ENDS);
             to.extend([who.0 as u32, *place as u32])
         }
         Seen::SubObjects { who, show, hide } => {
-            begin(to, kind::SUB_OBJECTS);
+            begin(to, Says::SUB_OBJECTS);
             to.push(who.0 as u32);
             for names in [show, hide] {
                 to.push(names.len() as u32);
@@ -732,11 +736,11 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             }
         }
         Seen::Script { script, isFalse, place, whom } => {
-            begin(to, kind::SCRIPT);
+            begin(to, Says::SCRIPT);
             to.extend([*script, *isFalse as u32, *place as u32, whom.callingTeam, whom.conditionTeam, whom.object.0 as u32, whom.player as u32])
         }
         Seen::Named { who, name } => {
-            begin(to, kind::NAMED);
+            begin(to, Says::NAMED);
             to.push(who.0 as u32);
             text(to, name)
         }

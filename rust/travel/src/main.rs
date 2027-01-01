@@ -27,6 +27,7 @@ use world::{Now, Order, World};
 
 /// Who has not moved for so many seconds stands.
 const STANDS: u32 = 25;
+const MOST: usize = 100;
 
 struct Goal {
     name: String,
@@ -141,7 +142,9 @@ fn goals(w: &World, from: u32) -> Vec<Goal> {
         }
     }
     all.sort_by(|a, b| a.name.cmp(&b.name));
-    all
+    // On the largest maps there are five hundred, and no base has room for so many.
+    let every = all.len().div_ceil(MOST);
+    all.into_iter().step_by(every.max(1)).collect()
 }
 fn rules_of(w: &World) -> &Rules {
     w.rules::<Rules>()
