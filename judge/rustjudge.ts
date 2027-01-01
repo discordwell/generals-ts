@@ -157,7 +157,7 @@ function changesOf(frame: Frame | undefined, id: string): string {
 
 interface Fault { kind: string; cut: string; offset: number; example: string; template: string }
 const faults: Fault[] = []
-interface Way { cut: string; frames: number; loaded: string; same: number; members: number; teams: number; first: string; missing: string[] }
+interface Way { cut: string; frames: number; loaded: string; same: number; members?: number; teams?: number; first: string; missing: string[] }
 const ways: Way[] = []
 const classOf = (author: string | undefined): string => (author ?? 'nobody').replace(/#\d+$/, '')
 
@@ -309,7 +309,7 @@ await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
 }))
 
 ways.sort((a, b) => order.indexOf(a.cut) - order.indexOf(b.cut))
-for (const way of ways) console.log(`${way.cut}: when loaded ${way.loaded} things the same; then all the same for ${way.same} of ${way.frames} frames; the same people in all teams in ${way.members} of them, all of the teams in ${way.teams}${way.first ? `; then ${way.first}` : ''}`)
+for (const way of ways) console.log(`${way.cut}: when loaded ${way.loaded} things the same; then all the same for ${way.same} of ${way.frames} frames${way.members === undefined ? '' : `; the same people in all teams in ${way.members} of them, all of the teams in ${way.teams}`}${way.first ? `; then ${way.first}` : ''}`)
 for (const text of told) console.log(text)
 const missing = [...new Set(ways.flatMap(way => way.missing))].sort()
 if (missing.length) console.log(`\nNot there yet: ${missing.join(', ')}`)

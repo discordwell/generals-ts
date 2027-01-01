@@ -1,12 +1,12 @@
 /**
  * Lets both engines go on from the same saved game, whole or with the same parts missing, and says which objects then stand differently, and in which field.
  *
- *   node judge/rustframes.ts <folder of Zero Hour, with Generals in ZH_Generals> <file.sav> --last 6010 [--turns PhysicsBehavior] [--parts touch] [--holes damage,make] [--show 510]
+ *   node judge/rustframes.ts <folder of Zero Hour, with Generals in ZH_Generals> <file.sav> --last 6010 [--turns PhysicsBehavior] [--parts touch] [--holes damage,make] [--show 510,511]
  *
  *   node judge/rustframes.ts <folder> --start "SETTINGS" --last 30       both begin this skirmish themselves, by the settings as judge/start.ts has them: the Rust engine by its crate start
  *
  * --turns, --parts and --holes are those of judge/holes.ts. Without them everything runs: what the Rust engine does not have yet it names at the end. Of the last frame each object is compared field by field; --show has what stands
- * around the first difference of one object. A saved game comes from judge/port.ts, --save 100 --to <folder>, out of a recording too.
+ * around the first difference of these objects, or says that they are the same. A saved game comes from judge/port.ts, --save 100 --to <folder>, out of a recording too.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util'
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' }, turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, show: { type: 'string' }, start: { type: 'string' } } })
 const [game, file] = positionals
 if (!game || !(file || values.start) || !values.last) throw new Error('usage: node judge/rustframes.ts <folder of Zero Hour> <file.sav> --last <frame>')
-const last = Number(values.last)
+const last = Number(values.last), shown = new Set(values.show?.split(','))
 const out = mkdtempSync(join(tmpdir(), 'rustframes-'))
 const root = resolve(import.meta.dirname, '..')
 
@@ -69,13 +69,18 @@ try {
   for (const [id, one] of a.get(last)!.things) {
     const two = b.get(last)?.things.get(id)
     if (!two) { console.log(`  only in TypeScript: ${id} ${one.template}`); continue }
-    if (one.bytes === two.bytes) continue
+    const isShown = shown.has(id)
+    if (one.bytes === two.bytes) {
+      if (isShown) console.log(`  the same: ${id} ${one.template}`)
+      continue
+    }
     let at = 0
     while (one.bytes[at] === two.bytes[at]) at++
     const [i, j] = [around(one, at), around(two, at)]
     const key = `${one.fields[i]!.name} | ${two.fields[j]!.name}`
     kinds.set(key, [...kinds.get(key) ?? [], `${id} ${one.template}: ${one.fields[i]!.bytes.slice(0, 48)} | ${two.fields[j]!.bytes.slice(0, 48)}`])
-    if (values.show === id) for (const [it, k] of [[one, i], [two, j]] as const) console.log(it.fields.slice(Math.max(k - 8, 0), k + 8).map(field => `    ${field.name} ${field.bytes.slice(0, 96)}`).join('\n'), '\n')
+    if (isShown) console.log(`  not the same: ${id} ${one.template}`)
+    if (isShown) for (const [it, k] of [[one, i], [two, j]] as const) console.log(it.fields.slice(Math.max(k - 8, 0), k + 8).map(field => `    ${field.name} ${field.bytes.slice(0, 96)}`).join('\n'), '\n')
   }
   for (const id of b.get(last)?.things.keys() ?? []) if (!a.get(last)!.things.has(id)) console.log(`  only in Rust: ${id}`)
   for (const [key, which] of [...kinds].sort((x, y) => y[1].length - x[1].length)) console.log(`  ${which.length} differ first in ${key}, as ${which[0]}`)

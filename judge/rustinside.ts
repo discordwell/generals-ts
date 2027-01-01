@@ -2,9 +2,9 @@
  * Holds being inside of something in the Rust engine (rust/contain) against this one. This engine begins a skirmish, puts one thing of each kind that holds others beside the next, with people in it and an enemy before it, and saves the game.
  * Then judge/rustframes.ts lets both engines go on from there and says which object parts from its twin, in which field.
  *
- *   node judge/rustinside.ts <folder of Zero Hour, with Generals in ZH_Generals> [--frames 60] [--each 2] [--before 30] [--only TunnelContain,GarrisonContain] [--keep FILE.sav] [-- WORDS FOR rustframes]
+ *   node judge/rustinside.ts <folder of Zero Hour, with Generals in ZH_Generals> [--frames 60] [--each 2] [--before 30] [--only TunnelContain,GarrisonContain] [--keep FILE.sav] [--guard] [-- WORDS FOR rustframes]
  *
- * --each: so many things of each class. --before: so many frames pass before the game is saved. Behind `--` stands what rustframes takes, such as --turns GarrisonContain --parts "".
+ * --guard: three soldiers more beside each tunnel, who are told to guard the tunnels, and how they stand at the end. --each: so many things of each class. --before: so many frames pass before the game is saved. Behind `--` stands what rustframes takes, such as --turns GarrisonContain --parts "".
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  Coord3D, G, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, type Object as Thing, OpenContainModuleData, ParachuteContainModuleData, type Player, SaveCode, SaveFileType, setStringInRegistry, type ThingTemplate, Version, XferDisk,
+  CommandSourceType, Coord3D, G, GlobalDataFile, GuardMode, HeadlessGameEngine, KindOfType, mountFolder, type Object as Thing, OpenContainModuleData, ParachuteContainModuleData, type Player, SaveCode, SaveFileType, setStringInRegistry, type ThingTemplate, Version, XferDisk,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 import { mountMaps } from './maps.ts'
@@ -20,7 +20,7 @@ import { start } from './start.ts'
 
 const split = process.argv.indexOf('--'), words = process.argv.slice(2, split < 0 ? undefined : split), rest = split < 0 ? [] : process.argv.slice(split + 1)
 const { values, positionals: [game] } = parseArgs({ args: words, allowPositionals: true, options: {
-  frames: { type: 'string', default: '60' }, each: { type: 'string', default: '2' }, before: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, keep: { type: 'string' },
+  frames: { type: 'string', default: '60' }, each: { type: 'string', default: '2' }, before: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, keep: { type: 'string' }, guard: { type: 'boolean' },
 } })
 if (!game) throw new Error('usage: node judge/rustinside.ts <folder of Zero Hour>')
 const root = resolve(import.meta.dirname, '..')
@@ -67,7 +67,7 @@ const put = (it: ThingTemplate, player: Player, x: number, y: number, high = 0):
 const only = values.only === '' ? null : new Set(values.only.split(','))
 const taken = new Map<string, number>()
 let [x, y, widest] = [600, 600, 0]
-const names = new Map<number, string>()
+const names = new Map<number, string>(), guards: Thing[] = []
 for (const template of all) {
   const data = template.getBehaviorModuleInfo().m_info.map(({ second }) => second).find(data => data instanceof OpenContainModuleData)
   if (!data) continue
@@ -87,6 +87,7 @@ for (const template of all) {
       else logic.destroyObject(rider)
     }
   }
+  if (values.guard && name === 'TunnelContain') for (let guard = 0; guard < 3; guard++) guards.push(put(soldiers[guard % soldiers.length]!, mine, at[0] + 20 * guard, at[1] - radius - 30))
   const enemy = put(tank, other, at[0] + radius + 90, at[1])
   enemy.getBodyModule()!.setMaxHealth(100000)
   enemy.setOrientation(Math.PI)
@@ -95,6 +96,7 @@ for (const template of all) {
   x += 2 * space
   widest = Math.max(widest, 2 * space)
 }
+for (const it of guards) it.getAI()!.aiGuardTunnelNetwork(GuardMode.GUARDMODE_NORMAL, CommandSourceType.CMD_FROM_SCRIPT)
 pass(Number(values.before))
 console.log([...taken].map(([name, count]) => `${count} ${name}`).join(', '))
 console.log([...names].map(([id, name]) => `${id} ${name}: ${logic.findObjectByID(id)?.getContain()?.getContainCount() ?? 'gone'}`).join(', '))
@@ -103,7 +105,7 @@ const folder = mkdtempSync(join(tmpdir(), 'rustinside-')), file = values.keep ??
 if (G.TheGameState!.saveGame('inside.sav', 'inside', SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) throw new Error('it cannot be saved')
 writeFileSync(file, XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory('inside.sav'))!)
 try {
-  execFileSync(process.execPath, [join(root, 'judge/rustframes.ts'), game, file, '--last', `${logic.getFrame() + Number(values.frames)}`, ...rest], { stdio: 'inherit' })
+  execFileSync(process.execPath, [join(root, 'judge/rustframes.ts'), game, file, '--last', `${logic.getFrame() + Number(values.frames)}`, ...guards.length > 0 ? ['--show', guards.map(it => it.getID()).join()] : [], ...rest], { stdio: 'inherit' })
 } finally {
   rmSync(folder, { recursive: true })
 }

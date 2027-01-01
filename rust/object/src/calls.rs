@@ -172,8 +172,6 @@ calls! {
     fn GameLogic_deselectObject(w: &mut Now, this: Obj);
     /// GameLogic::selectObject: this player has it and nothing else selected.
     fn GameLogic_selectObject(w: &mut Now, this: Obj, player: u8);
-    /// How long wrecks stay, if a script says so
-    fn TheGameLogic_getHulkMaxLifetimeOverride(w: &W) -> Option<u32> = None;
     // air
     /// Its flares are there again at once.
     fn CountermeasuresBehavior_reloadCountermeasures(w: &mut Now, this: Obj);

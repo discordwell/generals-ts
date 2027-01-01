@@ -20,6 +20,7 @@
 
 use crate::*;
 use enums::*;
+use math::basetype::RTS;
 use object::*;
 use world::{Mine, Now, W};
 
@@ -39,7 +40,16 @@ impl AIUpdateInterface {
                 AIStateMachine::setGoalObject(&mut w, ai, Some(to))
             }
             // Transfer the turrets too this frame.
-            notYet("AIUpdateInterface.transferAttack: the turrets")
+            if !RTS::GENERALS() {
+                for tur in [WhichTurretType::TURRET_MAIN, WhichTurretType::TURRET_ALT] {
+                    let turret = AIUpdateInterface::turret(&w, ai, tur);
+                    let isAtIt =
+                        |turret: Mine<TurretAI>| w[turret].m_target == TurretTargetType::TARGET_OBJECT && w[turret].m_turretStateMachine.m_goalObjectID == from;
+                    if turret.is_some_and(isAtIt) {
+                        AIUpdateInterface::setTurretTarget(&mut w, ai, tur, Some(Target::Object(to)), true)
+                    }
+                }
+            }
         }
     }
     /// He goes where the others of his team are and does what they do.

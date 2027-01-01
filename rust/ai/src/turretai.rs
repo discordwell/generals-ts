@@ -482,7 +482,7 @@ impl TurretAI {
 /// What an AI asks and tells its turrets
 #[members(Turrets)]
 impl AIUpdateInterface {
-    fn turret(w: &W, this: Ai, tur: WhichTurretType) -> Option<Turret> {
+    pub fn turret(w: &W, this: Ai, tur: WhichTurretType) -> Option<Turret> {
         w[this].m_turretAI.get(tur.0 as usize).copied().flatten().map(|it| w.mine(it))
     }
     pub fn setTurretTarget(w: &mut W, this: Ai, tur: WhichTurretType, target: Option<Target>, forceAttacking: bool) {

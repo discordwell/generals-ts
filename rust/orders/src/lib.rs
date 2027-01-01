@@ -22,7 +22,7 @@ use bitflags::ObjectStatusMaskType;
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
-use world::{One, World, notYet};
+use world::{One, World};
 use xfer::State;
 
 type Type = GameMessage_Type;
@@ -336,7 +336,8 @@ pub fn dispatch(w: &mut World, msg: &Message) {
         Type::MSG_SELF_DESTRUCT => w.now_nobody(|w| Player_selfDestruct(w, player, msg.getArgument(0).boolean())),
         Type::MSG_PLACE_BEACON => w.now_nobody(|w| Player_placeBeacon(w, player, &at(0))),
         Type::MSG_REMOVE_BEACON => toGroup(w, &|w| Player_removeBeacons(w, player, group)),
-        Type::MSG_META_BEGIN_PATH_BUILD | Type::MSG_META_END_PATH_BUILD => notYet("waypoints"),
+        // In the original all subjects of the plan would go now, and nobody ever becomes one: each goes as soon as he has his first waypoint.
+        Type::MSG_META_BEGIN_PATH_BUILD | Type::MSG_META_END_PATH_BUILD => {}
         _ => {}
     }
 }

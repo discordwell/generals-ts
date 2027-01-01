@@ -173,7 +173,9 @@ fn play(files: &[String], words: &[String]) {
     let (steps, seconds, threads) = (word("steps").unwrap_or(30), word("seconds").unwrap_or(180), word("threads").unwrap_or(1));
     std::panic::set_hook(Box::new(|info| eprintln!("  {info}\n{}", whereOf(&std::backtrace::Backtrace::force_capture().to_string()))));
     for file in files {
-        let rules = Arc::new(Arc::into_inner(theRules()).expect("nobody else has them yet").finish(steps));
+        let mut rules = Arc::into_inner(theRules()).expect("nobody else has them yet");
+        rules.repairFiles();
+        let rules = Arc::new(rules.finish(steps));
         let beside = file.replace(".sav", ".beside");
         let beside = std::path::Path::new(&beside).exists().then_some(&beside[..]);
         let (mut frame, mut slowest, begin) = (0, std::time::Duration::ZERO, std::time::Instant::now());
@@ -196,7 +198,7 @@ fn play(files: &[String], words: &[String]) {
                 println!("  microseconds of a frame, and what of them is on one thread:");
                 stages.iter().filter(|it| it.1 >= 1.0).for_each(|(name, all, alone)| println!("    {name}\t{all:.0}\t{alone:.0}"))
             }
-            Ok(format!("{began} things, then {}", w.all::<object::Object>().count()))
+            Ok(format!("{began} things, then {}; {}", w.all::<object::Object>().count(), whoHasWhat(&mut w)))
         }));
         let end = match result {
             Ok(Ok(end)) => end,
@@ -208,6 +210,27 @@ fn play(files: &[String], words: &[String]) {
             println!("  missing\t{times}\t{what}")
         }
     }
+}
+/// Of each player who can win: how many buildings and how many others he has, and his money. judge/rustmaps.ts says the same of the other engine.
+fn whoHasWhat(w: &mut World) -> String {
+    let all: Vec<Obj> = w.all().collect();
+    w.ask(|w| {
+        let count = |player: u8, isBuilding: bool| {
+            let is = |it: &&Obj| {
+                !w[**it].isEffectivelyDead()
+                    && object::Object::getPlayerIndex(w, **it) == Some(player)
+                    && object::Object::isKindOf(w, **it, enums::KindOfType::KINDOF_STRUCTURE) == isBuilding
+            };
+            all.iter().filter(is).count()
+        };
+        let list = w.the::<object::PlayerList>();
+        let row = |player: u8| {
+            let it = &w[list.getNthPlayer(player)];
+            format!("{}+{} ${}", count(player, true), count(player, false), it.m_money.m_money)
+        };
+        // The neutral one, the civilians and whoever watches
+        (0..list.getPlayerCount() as u8).filter(|player| w[list.getNthPlayer(*player)].m_ai.is_some()).map(row).collect::<Vec<_>>().join(", ")
+    })
 }
 /// Of a trace of calls those that are ours
 fn whereOf(trace: &str) -> String {

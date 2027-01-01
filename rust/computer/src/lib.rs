@@ -49,6 +49,7 @@ pub fn fill() {
         Player::updateGenericScripts(w, player)
     });
     slots::Player_getPlayerDifficulty.fill(Player::getPlayerDifficulty);
+    slots::Player_getAiBaseCenter.fill(|w, whose| Player::getAiBaseCenter(w, Object::getControllingPlayer(w, whose)?));
     slots::AIPlayer_onUnitProduced.fill(|w, player, factory, unit| with(w, player, |w, this| AIPlayer::onUnitProduced(w, this, factory, unit)));
     slots::AIPlayer_onStructureProduced.fill(|w, player, building| with(w, player, |w, this| AIPlayer::onStructureProduced(w, this, building)));
     slots::AIPlayer_aiPreTeamDestroy.fill(|w, player, team| with(w, player, |w, this| AIPlayer::aiPreTeamDestroy(w, this, team)));

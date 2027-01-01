@@ -68,6 +68,8 @@ pub fn fill() {
     fn of(w: &W, object: Obj, power: SpecialPowerTemplateRef) -> Option<Idx<SpecialPowerModule>> {
         Object::getSpecialPowerModule(w, object, power)
     }
+    slots::Object_isUsingAbility
+        .fill(|w, object, ability| Object::findSpecialAbilityUpdate(w, object, ability).is_some_and(|it| SpecialPowerUpdateInterface::isActive(w, it.up())));
     slots::SpecialPowerModule_isReady.fill(|w, object, power| of(w, object, power).is_some_and(|it| SpecialPowerModule::isReady(w, it)));
     slots::SpecialPowerModule_getReadyFrame.fill(|w, object, power| of(w, object, power).map_or(u32::MAX, |it| SpecialPowerModule::getReadyFrame(w, it)));
     slots::SpecialPowerModule_setReadyFrame.fill(|w, object, power, frame| {
