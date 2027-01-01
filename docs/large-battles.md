@@ -6,14 +6,16 @@ The engine in Rust has all of this in the crate `large`, in files of the same na
 ([fast-order.md](fast-order.md)), so it is the same as a whole and not unit by unit. What differs on purpose: who waits for a way gets it side by side with many others, and where two of them choose the same place to shoot from the one who has waited longer gets it, and the other one chooses again. What an order counts of who goes through which gate is
 worked out anew in each frame in which somebody asks.
 
-The scenes of `judge/many.ts` in both, on the same machine: `judge/rustpaths.ts` writes the scene, `judge-paths march=3600` plays it ([rust.md](rust.md)). Rust with one thread; it comes to the same state with eight.
+The scenes of `judge/many.ts` in both, at 045911cf, each of the first three rows in one go on one machine that had other work too: `judge/rustpaths.ts` writes the scene, `judge-paths march=3600` plays it ([rust.md](rust.md)). Rust with one thread; it comes to the same state with eight.
 
 | | frames | there, TypeScript | there, Rust | with 60 steps | ms in the middle, TypeScript | Rust |
 |---|--:|--:|--:|--:|--:|--:|
 | 1,000 of three kinds through a gap | 6,000 | 838 | 837 | 860 | 12 | 3.1 |
 | 2,000 tanks | 1,500 | 37 | 39 | 40 | 36 | 11 |
 | 4,000 tanks | 3,600 | 2,172 | 2,211 | | 54 | 12 |
-| 1,000 against 1,000, alive | 1,200 | 1,492 | 1,490 | 1,533 | 88 | 14 |
+| 1,000 against 1,000, alive | 1,200 | 1,492 | 1,490 | 1,533 | 88 | 14 (on another machine) |
+
+Since whoever is barred goes past those who stand (below), 867 of the first row are there after 6,000 frames.
 
 ## How a game says it
 

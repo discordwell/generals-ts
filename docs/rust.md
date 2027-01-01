@@ -211,8 +211,8 @@ long its turns take, and for each rank how many deeds there are. `march=600` of 
 | REST | 27 (27) | 28 (28) |
 | LAST | 20 (1) | 18 (1) |
 
-**A twentieth stays on one thread,** so eight could make it six times as fast. Of 4,000 tanks it is a twenty-fifth, of a fight of 1,000 against 1,000 a fifteenth. More threads than two say little here: the eight cores of that machine had as much other work.
-On a quieter one a step of 4,000 took 12.3 ms with one thread and 3.5 with eight.
+**A twentieth stays on one thread,** so eight could make it six times as fast. Of 4,000 tanks it is a twenty-fifth, of a fight of 1,000 against 1,000 a fifteenth. Four and eight threads were no faster than two there, since the eight cores of that machine had more than enough other work: those columns are still to be measured on a quiet one.
+On another machine, busy too, a step of 4,000 took 12.3 ms in the middle with one thread and 3.5 with eight.
 
 `FAST=1 rust/x run fight time 1000 1000`, `rust/x node fight ...` and `rust/x page fight ...` measure a frame, on `THREADS=4`.
 
