@@ -30,6 +30,9 @@ const { deviceMemory = 8 } = navigator as { deviceMemory?: number }
 const picturesFor = deviceMemory >= 8 ? 15 : deviceMemory >= 4 ? 2 : 1
 
 const STEADY = 20_000
+/** So many times as long as it should be from one picture to the next is late. */
+const LATE = 1.2
+const BUSY = 0.6
 
 export class Graphics {
   private readonly gl: WebGL2RenderingContext
@@ -40,7 +43,10 @@ export class Graphics {
   private asked: Chosen | null = null
   private most = 0
   private steps: StepDown | null = null
+  /** Milliseconds from one picture to the next: as it should be, and as the last ones came */
   private between = 1000 / 60
+  private gap = 0
+  private drawn = 0
   private last = 0
   private since = 0
 
@@ -52,7 +58,8 @@ export class Graphics {
     this.isHeard = hear !== null
     this.time = new CardTime(gl, milliseconds => {
       hear?.(milliseconds)
-      this.steps?.took(milliseconds, this.between, performance.now())
+      // A fence does not know of what the card did while the picture was still being said. So when pictures come late and it is busy for most of the time, it is the card that is late.
+      this.steps?.took(this.gap > LATE * this.between && milliseconds > BUSY * this.between ? this.gap : milliseconds, this.between, performance.now())
     })
   }
   private get points(): number { return this.gl.drawingBufferWidth * this.gl.drawingBufferHeight }
@@ -90,7 +97,10 @@ export class Graphics {
   /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds until the next one. */
   draw(draw: () => void, between: number): void {
     if (!this.steps && !this.isHeard) return draw()
+    const now = performance.now()
     this.between = Math.max(between, 1000 / 60)
+    this.gap += (Math.min(now - this.drawn, 100) - this.gap) / 15
+    this.drawn = now
     this.time.begin()
     draw()
     this.time.end()

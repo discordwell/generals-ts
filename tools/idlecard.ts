@@ -109,6 +109,7 @@ export class IdleCard {
       getParameter: (name: number) => (name === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : name === gl.MAX_TEXTURE_SIZE ? 8192 : [gl.VIEWPORT, gl.COLOR_CLEAR_VALUE, gl.COLOR_WRITEMASK].includes(name) ? new Float32Array(4) : 16),
       getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 3 } : null),
       isContextLost: () => false,
+      isTexture: (texture: unknown) => Boolean(texture),
       checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
       // The device asks a program which uniforms it has: those that its source declares.
       createShader: () => ({ source: '' }),

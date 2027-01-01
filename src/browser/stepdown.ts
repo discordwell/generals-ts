@@ -98,6 +98,9 @@ export class StepDown {
   }
 }
 
+/** Milliseconds from one look whether a picture is ready to the next */
+const LOOKS = 2
+
 /** Tells how long the card needed for each picture, some pictures later: by its own clock, or where the browser does not give that by looking every few milliseconds whether it is ready. */
 export class CardTime {
   private readonly gl: WebGL2RenderingContext
@@ -105,7 +108,6 @@ export class CardTime {
   private readonly clock: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
   private readonly asked: WebGLQuery[] = []
   private readonly free: WebGLQuery[] = []
-  private begun = 0
   private ready = 0
 
   constructor(gl: WebGL2RenderingContext, tell: (milliseconds: number) => void) {
@@ -116,7 +118,6 @@ export class CardTime {
 
   begin(): void {
     const { gl, clock, asked, free } = this
-    this.begun = performance.now()
     if (!clock) return
     const isBroken = gl.getParameter(clock.GPU_DISJOINT_EXT) as boolean
     while (asked.length > 0 && gl.getQueryParameter(asked[0]!, gl.QUERY_RESULT_AVAILABLE)) {
@@ -129,18 +130,24 @@ export class CardTime {
     asked.push(query)
   }
   end(): void {
-    const { gl, clock, begun } = this
+    const { gl, clock } = this
     if (clock) return gl.endQuery(clock.TIME_ELAPSED_EXT)
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
     if (!fence) return
     gl.flush()
+    // It begins with one picture when it is ready with the one before. When this worker is busy it looks late, so what counts is when the card was last seen at work.
+    const from = Math.max(performance.now(), this.ready)
+    let atWork = from
     const look = (): void => {
-      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost()) return void setTimeout(look, 2)
-      gl.deleteSync(fence)
       const now = performance.now()
-      this.tell(now - Math.max(begun, this.ready)) // It begins with one picture when it is ready with the one before.
-      this.ready = now
+      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost()) {
+        atWork = Math.max(atWork, now)
+        return void setTimeout(look, LOOKS)
+      }
+      gl.deleteSync(fence)
+      this.ready = Math.max(atWork, Math.min(now, atWork + LOOKS))
+      this.tell(this.ready - from)
     }
-    setTimeout(look, 2)
+    setTimeout(look, LOOKS)
   }
 }
