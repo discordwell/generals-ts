@@ -27,6 +27,8 @@ export interface Thing {
   isInside: boolean
   isSelectable: boolean
   isSelected: boolean
+  /** The keys that select all units leave it out. */
+  isLeftOut: boolean
   isStealthed: boolean
   health: number
   /** How much of a building stands, of 100: somebody who shoots at it takes only from its health. */
@@ -161,7 +163,7 @@ export function makeEyes() {
       isBuilding: object.isKindOf(K.KINDOF_STRUCTURE), isInfantry: object.isKindOf(K.KINDOF_INFANTRY),
       isReady: !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) && !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD),
       isIdle: ai === null || (ai.isIdle() && dozer?.isAnyTaskPending() !== true), isInside: object.getContainedBy() !== null,
-      isSelectable: object.isSelectable(), isSelected: drawable !== null && drawable.isSelected(),
+      isSelectable: object.isSelectable(), isSelected: drawable !== null && drawable.isSelected(), isLeftOut: object.isKindOf(K.KINDOF_IGNORES_SELECT_ALL) || object.isKindOf(K.KINDOF_IGNORED_IN_GUI),
       isStealthed: object.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED),
       health: body ? body.getHealth() / Math.max(1, body.getMaxHealth()) : 0,
       built: object.getConstructionPercent(), builder: object.getBuilderID(),

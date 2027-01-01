@@ -523,13 +523,13 @@ export class Robot {
     await this.press('ControlBar.wnd:ButtonGeneral')
     await this.ask(() => eyes.wait(200, 0, () => eyes.look().buttons.some(({ row }) => row === 'science')), null) // At the beginning of a game it waits for the control bar.
     await this.wait(20)
-    const choices = (await this.look()).buttons.filter(({ row, isEnabled }) => row === 'science' && isEnabled)
+    const before = await this.look(), choices = before.buttons.filter(({ row, isEnabled }) => row === 'science' && isEnabled)
     const button = oneOf(choices)
     if (button) {
       await this.use(button)
       await this.wait(4)
       const after = await this.look()
-      if (after.sciencePoints >= now.sciencePoints) this.fault('a science is not bought', button.window)
+      if (after.sciencePoints >= before.sciencePoints && after.rank === before.rank) this.fault('a science is not bought', `${button.window}, rank ${after.rank}, points ${before.sciencePoints} and ${after.sciencePoints}`)
       else this.count('science')
     } else this.refuse('science', 1500)
     await this.press('GeneralsExpPoints.wnd:ButtonExit', 20)
@@ -738,7 +738,7 @@ export class Robot {
   }
 
   private army(now: Look): Thing[] {
-    return now.mine.filter(({ role, isInside, isReady, isSelectable }) => role === 'fighter' && isSelectable && !isInside && isReady) // The soldiers of a Stinger Site go nowhere.
+    return now.mine.filter(({ role, isInside, isReady, isSelectable, isLeftOut }) => role === 'fighter' && isSelectable && !isLeftOut && !isInside && isReady) // The soldiers of a Stinger Site go nowhere.
   }
 
   private async fight(now: Look, atLeast = options.keen ? 20 : now.frame < 9000 ? 12 : 8): Promise<boolean> {
