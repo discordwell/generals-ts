@@ -148,6 +148,13 @@ impl CommandButtonHuntUpdate {
             return None;
         }
         let isCapture = kind == SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING;
+        // Don't target things near explosives... It's just not a good idea. Zero Hour asks this only where it captures, so never.
+        let isPlaceExplosive = RTS::GENERALS() && matches!(kind, SpecialPowerType::SPECIAL_TIMED_CHARGES | SpecialPowerType::SPECIAL_TANKHUNTER_TNT_ATTACK);
+        let isMined = |it: Obj| {
+            let (range, mine) = (rules(w).specialPower(button.m_specialPower).m_viewObjectRange, Object::getPlayerIndex(w, me));
+            let isOurs = |other: Obj| Object::isKindOf(w, other, KindOfType::KINDOF_MINE) && Object::getPlayerIndex(w, other) == mine;
+            getClosestObject(w, Around::Thing(it), range, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, isOurs).is_some()
+        };
         let may = |it: Obj| {
             let r = Object::getRelationship(w, me, it);
             // It's ok (in fact necessary for oil derricks) to capture special buildings. It's not polite to capture allies buildings.
@@ -160,6 +167,7 @@ impl CommandButtonHuntUpdate {
             let isDone = kind == SpecialPowerType::SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK && w[it].isDisabled();
             isWanted
                 && !isDone
+                && !(isPlaceExplosive && isMined(it))
                 && (RTS::GENERALS() || isInSight(w, it))
                 && ActionManager::canDoSpecialPowerAtObject(w, me, it, CommandSourceType::CMD_FROM_AI, button.m_specialPower, 0, true)
         };
