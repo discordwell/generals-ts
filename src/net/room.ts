@@ -10,7 +10,7 @@ import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
-import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, slotsIn, SOLE, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
+import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, slotsIn, SOLE, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
 import { HEAD } from './streams.ts'
@@ -103,6 +103,27 @@ export interface RoomNow {
   people: number
   /** With Anti-maphack: a machine plays, and everybody gets more than in any other room. */
   isPlayed: boolean
+}
+
+/** The same for whoever watches over an evening (tools/evening-side.ts), with what becomes of each. It goes to the door of the relay's own machine and nowhere else. */
+export interface RoomSeen extends Pick<RoomNow, 'code' | 'phase' | 'game' | 'seconds' | 'isPlayed'> {
+  /** So many people can play here. */
+  places: number
+  isLocked: boolean
+  /** Why the clock stands still, where each page works the game out for itself. */
+  held: Held['reason'] | null
+  people: {
+    place: number
+    name: string
+    isHost: boolean
+    isHere: boolean
+    /** Milliseconds since his line has gone. 0: it is there. */
+    away: number
+    isReady: boolean
+    loaded: number
+    isOut: boolean
+    delay: number
+  }[]
 }
 
 /** What awaits somebody new with the link of a room: a place to play, or only to watch before or during a match, or none. */
@@ -262,6 +283,14 @@ export class RelayRoom {
     const names = (isPlayer: boolean): string[] => this.members.map(({ seat }) => seat).filter(({ place }) => place < SLOTS === isPlayer).toSorted((a, b) => a.place - b.place).map(({ name }) => name)
     const seconds = this.played ? this.machines?.stateOf(this.played.name)?.seconds ?? 0 : phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0
     return { code, phase, isPlayed: this.values.get(ANTI_MAPHACK) === '1', game: this.played ? this.games : game?.number ?? 0, seconds, players: names(true), watchers: names(false), people: this.members.length + (phase === 'room' ? this.slots.filter(({ kind }) => kind === 'open').length : 0) }
+  }
+
+  seen(now: number): RoomSeen {
+    const { code, phase, game, seconds, isPlayed } = this.now
+    return {
+      code, phase, game, seconds, isPlayed, isLocked: this.isLocked, held: this.running?.held?.reason ?? null, places: this.slots.filter(({ kind }) => kind === 'open' || kind === 'player').length,
+      people: this.members.map(({ goneAt, seat: { place, name, isHere, isReady, loaded, isOut, delay } }) => ({ place, name, isHost: place === this.host, isHere, away: isHere ? 0 : Math.round(now - goneAt), isReady, loaded, isOut, delay })),
+    }
   }
 
   /** What everybody may see of it, when the host wants that and somebody is here. The same object as long as nobody in the room has been told of a change. */

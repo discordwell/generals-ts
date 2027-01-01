@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { type AddressInfo, connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +13,7 @@ const VERSION = `
 const sign = process.argv[3]
 process.on('disconnect', () => process.exit())
 process.on('message', ({ kind, head }, socket) => {
+  if (kind === 'look') process.send({ kind: 'seen', seen: { rooms: [], machines: [null], hasSecond: true } })
   if (kind !== 'visit') return
   if (head.includes('/end')) process.exit(1)
   if (head.includes('/shared')) process.send({ kind: 'shared', why: 'Everybody comes from one address.' })
@@ -20,7 +22,10 @@ process.on('message', ({ kind, head }, socket) => {
 process.send({ kind: 'ready' })
 `
 const folder = realpathSync(mkdtempSync(join(tmpdir(), 'relay-')))
-const front = new Front([], () => folder)
+/** The page of another program on this machine. */
+const side = createServer((request, response) => request.on('data', piece => response.write(piece)).on('end', () => response.end(`${request.method} ${request.url}`)))
+await new Promise<void>(resolve => side.listen(0, '127.0.0.1', resolve))
+const front = new Front([`--side=${(side.address() as AddressInfo).port}`], () => folder)
 const line = (): Socket => connect((front.server.address() as AddressInfo).port, '127.0.0.1').on('error', () => {})
 const ask = (path: string): Promise<string> => new Promise(resolve => {
   let said = ''
@@ -60,4 +65,23 @@ test('whoever looks how the relay stands reads what he has to put right', async 
   await ask('/shared')
   await pause(100)
   assert.match(await ask('/health'), /"warning":"Everybody comes from one address\."/)
+})
+
+test('at the door of the machine the relay says what each of its processes has', async () => {
+  const { processes, missing } = await front.seen()
+  assert.equal(missing, 0)
+  assert.ok(processes.length > 0)
+  for (const { seen } of processes) assert.deepEqual(seen, { rooms: [], machines: [null], hasSecond: true })
+})
+
+test('what begins with /side/ goes to the program beside the relay, as it came, and nobody reads a page of the game where that one is gone', async () => {
+  const say = (head: string, body = ''): Promise<string> => new Promise(resolve => {
+    let said = ''
+    line().on('data', piece => (said += piece)).on('close', () => resolve(said)).write(`${head} HTTP/1.1\r\nhost: a\r\nconnection: close\r\ncontent-length: ${body.length}\r\n\r\n${body}`)
+  })
+  assert.match(await say('GET /side/abc/now'), /GET \/side\/abc\/now/)
+  assert.match(await say('POST /side/abc/press', 'hello'), /hello[^]*POST \/side\/abc\/press/)
+  assert.doesNotMatch(await say('GET /sidereal'), /sidereal/)
+  await new Promise(resolve => side.close(resolve))
+  assert.match(await say('GET /side/abc/now'), /^HTTP\/1.1 503 [^]*Nobody watches/)
 })

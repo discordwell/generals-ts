@@ -3,12 +3,14 @@
 //   node tools/relay.ts [PORT] [options]            builds what is checked out here and hands it out (port 8080)
 //   node tools/relay.ts update [COMMIT]             gets the newest version (or this one) and builds and tries it beside the running one. Then new rooms are on it, and the old ones go on
 //   node tools/relay.ts install [PORT] [options]    the first, as a service of this user that systemd starts with the machine and after each fault
+//   node tools/relay.ts look                        how the one that runs here stands, with its rooms and the people in them, as JSON
 //
 // --proxy: only a proxy on this machine reaches the port, and it says who comes. --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey.
 // --machines=ws://A+ws://B --key=FILE: these machines play the matches of rooms with Anti-maphack (docs/hosted.md), B stands by for A, and all have the same key.
 //
 // --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, of which the second one goes on with the rooms when the first one dies (docs/relay.md).
 // --referee=8200: `rust/x run line referee port=8200` runs on this machine and plays along in the games of rooms with the engine in Rust (docs/multiplayer.md).
+// --side=8090: what begins with /side/ is led to that port of this machine, for the page of whoever sits beside the host (tools/evening-side.ts).
 //
 // This program needs no packages. Each version of the page and of the rooms runs from a folder of its own, build/relay/COMMIT, in processes of its own (relay/version.ts), one for each processor. The codes of the
 // rooms of a process and the addresses of its files begin with its sign. This process holds the port, reads the first line of each request, and hands the connection itself to the process that it is for, so no
@@ -16,12 +18,13 @@
 
 import { type ChildProcess, fork, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { createServer, type Server, type Socket } from 'node:net'
+import { connect, createServer, type Server, type Socket } from 'node:net'
 import { availableParallelism, homedir, totalmem, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Told } from '../src/net/listing.ts'
 import { Door, tell } from './relay/door.ts'
+import type { RoomsSeen } from './relay/rooms.ts'
 import { hasRooms } from './relay/shelf.ts'
 
 /** What a process says of itself every few seconds. Bytes and processor (in milliseconds) since it began. */
@@ -45,9 +48,14 @@ export type ToVersion =
   | { kind: 'shrink' }
   /** The rooms that another process of this version has in its list, by the sign of that process. */
   | { kind: 'rooms'; from: string; rooms: Told[] }
+  /** It answers with 'seen'. */
+  | { kind: 'look' }
 export type FromVersion = { kind: 'ready' } | { kind: 'count'; count: Count } | { kind: 'rooms'; rooms: Told[] }
   /** All guests come from one address, whose limits they share. */
   | { kind: 'shared'; why: string }
+  | { kind: 'seen'; seen: RoomsSeen }
+/** What `look` says: /health, and what each process has. Null: it does not answer. */
+export interface RelaySeen { commit: string | null; warning?: string; missing: number; processes: { sign: string; commit: string; seen: RoomsSeen | null }[] }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const place = join(root, 'build/relay')
@@ -77,6 +85,8 @@ const TRIES = 3
 const STANDS = 5
 /** So many connections may be about to say what they want. One more, and the oldest has to go: whoever means it says it at once. */
 const UNREAD = 1000
+/** So long a process may take to say what it has. */
+const SAYS = 1500
 /** So long it takes until the memory of a room that has ended is free. */
 const FREED = 30 * SECOND
 
@@ -215,6 +225,19 @@ class Worker {
   onShared(then: (why: string) => void): void {
     this.child.on('message', (message: FromVersion) => void (message.kind === 'shared' && then(message.why)))
   }
+  look(): Promise<RoomsSeen | null> {
+    return new Promise(done => {
+      const hear = (message: FromVersion): void => void (message.kind === 'seen' && end(message.seen))
+      const end = (seen: RoomsSeen | null): void => {
+        clearTimeout(timer)
+        this.child.off('message', hear)
+        done(seen)
+      }
+      const timer = setTimeout(() => end(null), SAYS)
+      this.child.on('message', hear)
+      this.tell({ kind: 'look' })
+    })
+  }
   tell(message: ToVersion): void {
     if (this.child.connected) this.child.send(message)
   }
@@ -246,6 +269,8 @@ export class Front {
   /** Somebody has to let it listen. */
   readonly server: Server = createServer(socket => this.receive(socket))
   private readonly options: readonly string[]
+  /** The port for /side/, or 0. */
+  private readonly side: number
   private readonly folderOf: (commit: string) => string
   private readonly workers = new Map<string, Worker>()
   /** Signs of processes that have broken off and come again. Their pages have to wait for them: another one would say that they are of an old version. */
@@ -265,6 +290,7 @@ export class Front {
 
   constructor(options: readonly string[], folder = folderOf) {
     this.options = options
+    this.side = Number(options.find(option => option.startsWith('--side='))?.slice('--side='.length) ?? 0)
     this.folderOf = folder
   }
 
@@ -383,6 +409,7 @@ export class Front {
       socket.off('data', read)
       clearTimeout(timer)
       this.unread.delete(socket)
+      if (this.side && /^[A-Z]+ \/side\//.test(head)) return this.leadAside(socket, head)
       // Node has no public word for it: what comes from now on stays in the system, for the process that gets the connection.
       ;(socket as unknown as { _handle: { readStop(): void } | null })._handle?.readStop()
       this.handOn(socket, head)
@@ -393,6 +420,15 @@ export class Front {
       this.unread.delete(socket)
     })
     socket.on('data', read)
+  }
+  private leadAside(socket: Socket, head: string): void {
+    socket.pause()
+    const line = connect(this.side, '127.0.0.1', () => {
+      line.write(head, 'latin1')
+      socket.pipe(line).pipe(socket)
+    }).once('error', () => answer(socket, '503 Service Unavailable', 'text/plain', 'Nobody watches here now.'))
+    for (const side of [socket, line]) side.setTimeout(30 * SECOND, () => side.destroy())
+    socket.on('close', () => line.destroy())
   }
   private handOn(socket: Socket, head: string): void {
     const [, first = ''] = /^[A-Z]+ \/([^/? ]*)/.exec(head) ?? []
@@ -414,6 +450,11 @@ export class Front {
   }
   private health(): object {
     return { commit: this.newest?.commit ?? null, ...(this.warning && { warning: this.warning }), ...this.numbers(), versions: this.versions }
+  }
+  /** With names of people and codes of rooms: only for whoever knocks at the door of this machine. */
+  async seen(): Promise<RelaySeen> {
+    const processes = await Promise.all([...this.workers.values()].map(async worker => ({ sign: worker.sign, commit: worker.commit, seen: await worker.look() })))
+    return { commit: this.newest?.commit ?? null, ...(this.warning && { warning: this.warning }), missing: this.missing.size, processes }
   }
   /** Processor in percent of one, memory and bytes in megabytes, since the hour began. */
   private numbers(): { [K in keyof Count]: number } {
@@ -474,6 +515,8 @@ async function knock(commit: string): Promise<string> {
   return said
 }
 const FAILED = 'It stays as it was: '
+/** At the door, in the place of a commit. */
+export const LOOK = 'look'
 const refereeOf = (options: readonly string[]): { REFEREE?: string } => {
   const port = options.find(option => option.startsWith('--referee='))?.slice('--referee='.length)
   return port === undefined ? {} : { REFEREE: port }
@@ -491,7 +534,7 @@ const PERMITTED = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ['--a
 
 async function serve(port: number, options: readonly string[]): Promise<void> {
   const front = new Front(options)
-  await new Door(root, commit => front.update(commit).catch(error => FAILED + reason(error))).open()
+  await new Door(root, async word => word === LOOK ? JSON.stringify(await front.seen()) : front.update(word).catch(error => FAILED + reason(error))).open()
   await listen(front.server, port, ...(options.includes('--proxy') ? ['127.0.0.1'] : []) as [string?])
   log(`starts on port ${port}`)
   // Whatever goes wrong with one of them, the games of the others go on.
@@ -548,14 +591,15 @@ WantedBy=default.target
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|referee=\d+|(first|second)=https?:\/\/.+)$/.test(word)
+  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|(referee|side)=\d+|(first|second)=https?:\/\/.+)$/.test(word)
   const words = process.argv.slice(2).filter(word => !isOption(word))
   const [command = '8080', more] = words
   try {
     if (command === 'update') await update(more)
+    else if (command === LOOK) console.log((await tell(root, LOOK)) ?? 'No relay runs here.')
     else if (command === 'install') await install(process.argv.slice(3))
     else if (/^\d+$/.test(command)) await serve(Number(command), process.argv.filter(isOption))
-    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [COMMIT] | install [PORT] [options], with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --second=ADDRESS and --first=ADDRESS')
+    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [COMMIT] | install [PORT] [options] | look, with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --side=PORT, --second=ADDRESS and --first=ADDRESS')
   } catch (error) {
     console.error(reason(error))
     process.exit(1)

@@ -6,7 +6,7 @@ import type { Machines } from './machines.ts'
 import type { Referees } from './referee.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
-import { type Entry, RelayRoom, type RoomNow } from './room.ts'
+import { type Entry, RelayRoom, type RoomNow, type RoomSeen } from './room.ts'
 import { Memory } from './saves.ts'
 import { fromEntries, type Shelf } from './shelf.ts'
 
@@ -145,6 +145,9 @@ export class Relay {
   /** For whoever runs it, about all rooms with somebody in them. */
   get list(): RoomNow[] {
     return [...this.rooms.values()].flatMap(({ room }) => room.members.length > 0 ? [room.now] : [])
+  }
+  seen(now: number): RoomSeen[] {
+    return [...this.rooms.values()].flatMap(({ room }) => room.members.length > 0 ? [room.seen(now)] : [])
   }
   /** What anybody may see: the rooms whose hosts want it, and the oldest of each address, so that nobody fills the list. */
   get listed(): Listed[] {

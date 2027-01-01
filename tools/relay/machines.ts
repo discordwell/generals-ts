@@ -102,6 +102,10 @@ export class PlayingMachines implements Machines {
   /** One of them is this computer. */
   get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ url }) => /^(localhost|127\.[\d.]+|\[::1\])$/.test(url.hostname))) }
   close(): void { for (const { machines } of this.pairs) for (const machine of machines) machine.close() }
+  /** How each of them stands, in the order of their addresses. Null: it is not there. */
+  get stands(): (Omit<State, 'kind' | 'back'> | null)[] {
+    return this.pairs.flatMap(({ machines }) => machines.map(({ state }) => state && { match: state.match, seconds: state.seconds, here: state.here, isOver: state.isOver }))
+  }
   get areThere(): boolean { return this.pairs.some(pair => pair.machines.some(({ state }) => state)) }
   begin(match: Match): boolean {
     const pair = this.pairs.find(pair => pair.isFree)

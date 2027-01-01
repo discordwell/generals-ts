@@ -34,6 +34,8 @@ node tools/relay.ts update            gets the newest version, builds it and tri
 - **One relay in a clone at a time**: a second one ends at once and says so. It hears of updates at a socket in `/run/user`, or in `build/relay` where there is no such folder, and makes that anew when it is lost.
   An `update` that finds a relay which does not answer changes nothing and ends with an error.
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment.
+- **How it stands**, with its rooms, the people in them and the machines that play: `node tools/relay.ts look`, on its own machine and for its own user, as JSON. Names are in that, so it is for no page that everybody can open.
+- **A page of somebody else's beside it:** with `--side=8090` whatever begins with `/side/` is led to that port of this machine. So it has the same address and certificate.
 - **What a game costs.** A room of eight takes 0.7 % of a processor, 2 MB of memory for each hour, and 30 KB a second down to its players. Each of them sends less than 3 KB a second and gets less than 4, with the heads of all layers.
   `node tools/relay/load.ts` plays with as many as you like.
 - **What the list costs.** With 200 rooms, ten people a second who come or go, and 1000 who look, no more of the processor than without those who look: what they add could not be measured. Each of them gets 19 KB at first and 0.9 KB a second after that,

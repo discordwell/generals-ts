@@ -70,6 +70,7 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
     else if (message.kind === 'full') rooms.isShortOfMemory = message.is
     else if (message.kind === 'shrink') relay.endLargest()
     else if (message.kind === 'rooms') rooms.listing?.hear(message.from, message.rooms)
+    else if (message.kind === 'look') say({ kind: 'seen', seen: rooms.seen })
     // It may have ended on its way.
     else if (socket) {
       socket.unshift(Buffer.from(message.head, 'latin1'))

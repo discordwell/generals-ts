@@ -9,6 +9,7 @@ import { Listing, type Told } from '../../src/net/listing.ts'
 import { closeWith } from '../../src/net/member.ts'
 import type { Referees } from '../../src/net/referee.ts'
 import { Relay } from '../../src/net/relay.ts'
+import type { RoomSeen } from '../../src/net/room.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import type { PlayingMachines } from './machines.ts'
 import { awakeClock } from './awake.ts'
@@ -36,6 +37,15 @@ export interface RoomsOptions {
   first?: string
   /** Hears of the rooms in it, for other processes that hand out the same page. */
   tell?: ((rooms: Told[]) => void) | null
+}
+
+/** For whoever watches over an evening: tools/evening-side.ts. */
+export interface RoomsSeen {
+  rooms: RoomSeen[]
+  /** In the order in which the relay was told of them. Null: that one is not there. */
+  machines: PlayingMachines['stands']
+  /** The other one of two relays hears this one. Null: this one has none, or is the second one. */
+  hasSecond: boolean | null
 }
 
 function checkKey(key: string): void {
@@ -82,6 +92,10 @@ export class Rooms {
   private step(): void {
     const now = this.now()
     setTimeout(() => this.step(), Math.max(1, this.relay.step(now) - this.now())).unref()
+  }
+
+  get seen(): RoomsSeen {
+    return { rooms: this.relay.seen(this.now()), machines: this.machines?.stands ?? [], hasSecond: this.beside?.isSure ?? null }
   }
 
   /** There running games are kept from now on, and those that are there already stand again: so many. Nobody may have come yet. */

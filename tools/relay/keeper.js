@@ -52,6 +52,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', event => {
   const { request } = event, address = new URL(request.url)
-  if (request.method !== 'GET' || address.origin !== self.location.origin) return
+  // What lies at /side/ is another program's (tools/evening-side.ts).
+  if (request.method !== 'GET' || address.origin !== self.location.origin || address.pathname.startsWith('/side/')) return
   event.respondWith(request.mode === 'navigate' ? start(request) : file(request, address))
 })
