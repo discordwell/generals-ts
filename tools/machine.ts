@@ -6,7 +6,7 @@
 //   node tools/machine.ts wipe A [B]                  ends it, takes everything away, and looks whether anything is left
 //
 //   --url A=https://...    where the others reach the port of a machine, for each of the two: such an address leads to its port 8100, with TLS. Without it A and B are names that both can reach.
-//   --relay https://R      the machines call this relay and open nothing themselves, so they need no address. It is started with their checksums and has no key. For two relays that stand by for each other it is given twice
+//   --relay https://R      the machines call this relay and open nothing themselves, so they need no address, and their port is for programs on the machine itself. The relay is started with their checksums and has no key. For two relays that stand by for each other it is given twice
 //   --other A=ADDRESS:PORT where A finds the other one, when neither its name nor its address with TLS leads there: a tunnel of one's own, such as `ssh -R`
 //   --port 8100
 //   --beside               on the last of them a second program, two ports higher, for matches of more than eight beside a large one (docs/multiplayer.md). It has only what the first one leaves over
@@ -49,6 +49,10 @@ export function pack(folder: string): void {
 /** Of which commit that is which lies here, or '': nothing does. */
 export const packedCommit = (): string => existsSync(join(packed, 'commit')) ? readFileSync(join(packed, 'commit'), 'utf8') : ''
 
+/** A machine that calls listens to itself alone. The second one comes to it over a tunnel that ends there. */
+const ofCaller = (relays: readonly string[]): string[] => relays.length > 0 ? ['at=127.0.0.1'] : []
+/** What a relay has to know of a machine that calls it: --machines=call:... */
+export const wordOf = (secret: string): string => `call:${createHash('sha256').update(secret).digest('hex')}`
 /** Where the relay finds them: ws://A:8100+ws://B:8100 */
 export const addressesOf = (all: readonly Playing[], port: number): string => all.map(({ name, url }) => (url ?? `ws://${name}:${port}`).replace(/^http/, 'ws')).join('+')
 /** At which address of its own a machine finds the other one. */
@@ -58,11 +62,11 @@ export const otherOf = (one: Playing, other: Playing, port: number): string => o
 const OURS = `ours() { for pid in $(pgrep -f "$1"); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}$2" ] && echo "$pid"; done; }
 all='host (keep|stand) |tunnel[.]|calls[.]|run[.]sh'
 `
-/** Ends what of ours runs there, takes it away, and puts everything there anew. It does not start it. `relays`: those that it calls. Gives the checksum by which they know it (tools/relay/called.ts). */
-export async function put(one: Playing, other: Playing | undefined, key: string, port: number, environment: readonly string[] = [], relays: readonly string[] = []): Promise<string> {
-  const secret = randomBytes(32).toString('hex')
+/** Ends what of ours runs there, takes it away, and puts everything there anew. It does not start it. `calls`: the relays that it calls, when nobody calls it, and the secret that it has for them. */
+export async function put(one: Playing, other: Playing | undefined, key: string, port: number, environment: readonly string[] = [], calls: { relays: readonly string[]; secret: string } = { relays: [], secret: '' }): Promise<void> {
+  const { relays, secret } = calls
   if (packedCommit() === '') throw new Error('node tools/machine.ts pack FOLDER comes first')
-  const words = [`port=${port}`, 'key=key', 'save=save', ...other ? [`other=${otherOf(one, other, port)}`] : []], throughTunnel = other?.url && !one.other
+  const words = [`port=${port}`, ...ofCaller(relays), 'key=key', 'save=save', ...other ? [`other=${otherOf(one, other, port)}`] : []], throughTunnel = other?.url && !one.other
   await on(one.name, `${end}mkdir -p ${PLACE} && chmod 700 ${PLACE}`)
   await send(packed, one.name, PLACE)
   // The program speaks plain WebSocket. Through an address with TLS it reaches the other one by a small program beside it.
@@ -91,7 +95,6 @@ ${relays.length > 0 ? './calls.sh >> log 2>&1 &\n' : ''}export ZEROHOUR=$PWD/gam
 exec ./host keep ${['stand', ...words].join(' ')}
 END
 chmod 700 run.sh tunnel.sh calls.sh`)
-  return createHash('sha256').update(secret).digest('hex')
 }
 /** Starts it, unless it runs: a match that lies there goes on. */
 export const start = async (name: string): Promise<void> => void await on(name, `${OURS}cd ${PLACE}
@@ -107,9 +110,9 @@ umask 077
 [ -s secret ] || printf %s ${randomBytes(32).toString('hex')} > secret
 ${relays.length > 0 ? 'sha256sum < secret | cut -d" " -f1' : ''}
 [ -n "$(ours 'host stand ' /beside)" ] && exit 0
-export ZEROHOUR=$HOME/${PLACE}/game GENERALS=
+export ZEROHOUR=$HOME/${PLACE}/game GENERALS= MODS=yes
 ${relays.length > 0 ? `setsid nohup bash -c 'while :; do node ../calls.mjs ${port} secret ../key ${relays.map(relay => JSON.stringify(relay)).join(' ')}; sleep 1; done' >> log 2>&1 < /dev/null &
-` : ''}setsid nohup nice -n 19 ../host keep stand port=${port} key=../key save=save >> log 2>&1 < /dev/null &
+` : ''}setsid nohup nice -n 19 ../host keep stand ${[`port=${port}`, ...ofCaller(relays)].join(' ')} key=../key save=save >> log 2>&1 < /dev/null &
 sleep 2
 kill -0 $!`)
 /** Ends the program, and what starts it again does so at once. For one that does not answer any more. */
@@ -145,17 +148,19 @@ if (process.argv[1] === import.meta.filename) {
   else if (command === 'up' && isSome) {
     const key = randomBytes(32).toString('hex')
     writeFileSync(keyFile, key, { mode: 0o600 })
-    const checksums: string[] = []
+    const secrets: string[] = []
     for (const one of all) {
       console.log(`${one.name}: puts everything there`)
-      checksums.push(await put(one, all.find(other => other !== one), key, port, [], values.relay))
+      const secret = randomBytes(32).toString('hex')
+      secrets.push(secret)
+      await put(one, all.find(other => other !== one), key, port, [], { relays: values.relay, secret })
       await start(one.name)
     }
     const last = names.at(-1)!
     const ofBeside = values.beside ? await startBeside(last, port + 2, values.relay) : ''
     await lookAtAll()
     const beside = values.beside ? `,beside=${ofBeside ? `call:${ofBeside}` : addressesOf([{ name: last, ...(values['beside-url'] && { url: values['beside-url'] }) }], port + 2)}` : ''
-    console.log(`The relay: node tools/relay.ts PORT --machines=${values.relay.length > 0 ? checksums.map(checksum => `call:${checksum}`).join('+') : addressesOf(all, port)}${beside}${values.relay.length > 0 ? '' : ` --key=${keyFile}`}`)
+    console.log(`The relay: node tools/relay.ts PORT --machines=${values.relay.length > 0 ? secrets.map(wordOf).join('+') : addressesOf(all, port)}${beside}${values.relay.length > 0 ? '' : ` --key=${keyFile}`}`)
   } else if (command === 'look' && isSome) await lookAtAll()
   else if (command === 'wipe' && isSome) {
     const left = await Promise.all(names.map(wipe))
