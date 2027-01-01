@@ -1,12 +1,15 @@
 //! A scene of tools/many.ts goes on in this engine: many units get an order, as in judge/many.ts, which says what the numbers are.
 //!
-//!     judge-paths FILE FOLDER large=1 march=900 threads=1,8 steps=30,60
+//!     judge-paths FILE FOLDER large=1 march=900 threads=1,8 steps=30,60 runs=5
+//!
+//! It is the same work in each run, so with `runs` the table at the end has for each stage of each step the fastest time of them all: what else the machine does falls out.
 
 use crate::Words;
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
-use std::time::Instant;
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 use world::World;
 
 pub struct Scene {
@@ -77,8 +80,48 @@ fn look(w: &World, units: &mut [Unit], near: Real, frame: u32) -> [usize; 6] {
     now
 }
 
-/// Lets it go on for so many frames of thirty a second. Gives the sum of the state at the end.
-pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
+/// Of each step how long each stage took, and how much of it on one thread
+pub type Steps = Vec<BTreeMap<&'static str, (Duration, Duration)>>;
+
+pub fn takeFaster(best: &mut Steps, times: Steps) {
+    if best.is_empty() {
+        return *best = times;
+    }
+    for (best, step) in best.iter_mut().zip(times) {
+        for (name, (time, alone)) in step {
+            let best = best.entry(name).or_insert((time, alone));
+            *best = (best.0.min(time), best.1.min(alone))
+        }
+    }
+}
+/// For docs/rust.md: a row for each stage, a column for each number of threads
+pub fn table(threads: &[u32], all: &[Steps]) {
+    let micros = |time: Duration, steps: &Steps| time.as_secs_f64() * 1e6 / steps.len() as f64;
+    let sums: Vec<BTreeMap<&str, (f64, f64)>> = all
+        .iter()
+        .map(|steps| {
+            let mut sums = BTreeMap::new();
+            for (name, (time, alone)) in steps.iter().flatten() {
+                for name in [*name, "all"] {
+                    let sum: &mut (f64, f64) = sums.entry(name).or_default();
+                    *sum = (sum.0 + micros(*time, steps), sum.1 + micros(*alone, steps))
+                }
+            }
+            sums
+        })
+        .collect();
+    let mut names: Vec<(&str, f64)> = sums[0].iter().map(|(name, (time, _))| (*name, *time)).collect();
+    names.sort_by(|a, b| b.1.total_cmp(&a.1));
+    println!("| microseconds of a step, and of them on one thread |{} |", threads.iter().map(|n| format!(" {n} |")).collect::<String>().trim_end_matches('|'));
+    println!("|---|{}", "--:|".repeat(threads.len()));
+    for (name, _) in names.iter().filter(|(_, time)| *time >= 10.0) {
+        let cell = |sums: &BTreeMap<&str, (f64, f64)>| sums.get(name).map_or(" |".into(), |(time, alone)| format!(" {time:.0} ({alone:.0}) |"));
+        println!("| {name} |{}", sums.iter().map(cell).collect::<String>())
+    }
+}
+
+/// Lets it go on for so many frames of thirty a second. Gives the sum of the state at the end, and how long each step took.
+pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> (u64, Steps) {
     let map = w.now_nobody(|w| TerrainLogic_getMaximumPathfindExtent(w));
     let cellSize = w.rules::<Rules>().TheGlobalData.m_partitionCellSize;
     w.put(partition::PartitionManager::new(map, cellSize, w.isExact()));
@@ -155,6 +198,7 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
         println!("  frame   alive started waiting    gone arrived gave up |  logic: 50%     95%     99%  longest")
     }
     let (mut times, mut shown) = (Vec::new(), 0);
+    let (mut steps, mut sofar) = (Steps::new(), BTreeMap::new());
     let share = |list: &[f64], part: f64| {
         let mut list = list.to_vec();
         list.sort_by(f64::total_cmp);
@@ -165,7 +209,15 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
         for _ in 0..k {
             let begin = Instant::now();
             logic::update(w);
-            times.push(begin.elapsed().as_secs_f64() * 1e3)
+            times.push(begin.elapsed().as_secs_f64() * 1e3);
+            let stages = w.watch.as_ref().map_or(Vec::new(), |watch| watch.stages.clone());
+            let mut step = BTreeMap::new();
+            for stage in stages.iter().filter(|stage| stage.name != "between frames") {
+                let now = (stage.time, stage.time.saturating_sub(stage.shared));
+                let before = sofar.insert(stage.name, now).unwrap_or_default();
+                step.insert(stage.name, (now.0 - before.0, now.1.saturating_sub(before.1)));
+            }
+            steps.push(step)
         }
         let now = look(w, &mut units, scene.near, frame);
         let isOver = frame == last || now[4] == now[0];
@@ -218,5 +270,5 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
     }
     let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
     println!("{} steps a second, {} threads: a step takes{} ms, the state {sum:016x}", w.steps(), w.threads.count(), parts(&times));
-    sum
+    (sum, steps)
 }

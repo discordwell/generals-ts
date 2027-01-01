@@ -487,12 +487,14 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
       return console.log(seen ? `${ours.replace('pictures', 'tapes')}\n${seen}` : ours)
     }
     case 'armies':
-      await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${x}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
+      await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${x}, middle), Engine.G.TheTacticalView.lookAt(middle), globalThis.rust?.again()))((${middleOfMap})(Engine))`)
       return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
     case 'many': {
       const [scene, count, kinds = ''] = rest!.split(' ')
       const many = { scene: scene as Many['scene'], count: Number(count), kinds: kinds.split(',').filter(Boolean).map(Number) } satisfies Many
       await game.evaluate(`void (globalThis.many = (${placeMany})(Engine, ${JSON.stringify(many)}, (${kindsOf})(Engine)), Engine.G.TheTacticalView.lookAt(new Engine.Coord3D(many.units[0].x, many.units[0].y, 0)))`)
+      // They are put there in TypeScript, and the engine in Rust gets all anew.
+      await game.evaluate(`void globalThis.rust?.again()`)
       await game.until((await game.frame()) + 30)
       return void (await game.evaluate(`void (${orderMany})(Engine, globalThis.many)`))
     }

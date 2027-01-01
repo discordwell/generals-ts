@@ -127,12 +127,18 @@ fn main() {
     {
         for file in &files {
             for steps in numbers("steps", 30) {
-                let mut sums = Vec::new();
-                for (i, threads) in numbers("threads", 1).into_iter().enumerate() {
-                    let rules = Arc::new(Rules::load(&all).unwrap_or_else(|error| panic!("{error}")).finish(steps));
-                    let (mut w, scene) = begin(&read(file), rules, threads as usize);
-                    sums.push(march::march(&mut w, &scene, last, i == 0))
+                let (mut sums, threads, runs) = (Vec::new(), numbers("threads", 1), numbers("runs", 1)[0]);
+                let mut fastest = vec![march::Steps::new(); threads.len()];
+                for run in 0..runs {
+                    for (i, threads) in threads.iter().enumerate() {
+                        let rules = Arc::new(Rules::load(&all).unwrap_or_else(|error| panic!("{error}")).finish(steps));
+                        let (mut w, scene) = begin(&read(file), rules, *threads as usize);
+                        let (sum, times) = march::march(&mut w, &scene, last, run == 0 && i == 0);
+                        sums.push(sum);
+                        march::takeFaster(&mut fastest[i], times)
+                    }
                 }
+                march::table(&threads, &fastest);
                 isGood &= sums.iter().all(|sum| *sum == sums[0])
             }
         }
