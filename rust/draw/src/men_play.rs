@@ -15,6 +15,8 @@
 //!
 //! Whose `fire` is a round does not shoot but spray (the American who cleans poison away, 25 shots a second): the shots that follow each other find him in it and do not begin it anew, and it ends when no more come. While he goes and sprays he has `walk_fire`. No blow breaks it off.
 //!
+//! Who runs at his victim and has `charge` (the terrorist) does so with both arms up, from the order to attack until he is there; on every other way he runs as all do.
+//!
 //! Who is shot at what he has set up before him (a hacker at the keys) and has `die_at_work` falls over it.
 //!
 //! Who is hit and does not fall flinches now and then, where he stands: `hurt` while he waits, `hurt_aim` while he aims, `hurt_brace` while he stands braced. It is for the eye alone: no shot waits for it, and nothing that he does with his hands is broken off.
@@ -140,6 +142,9 @@ const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
 /// The same for who is shot at what he has set up before him: he falls over it, and it stays as it is.
 const AT_WORK: &str = "die_at_work";
+/// The same for who is shot below his parachute: he hangs dead in its straps, and falls in a heap when it has set him down.
+const HANGS: &str = "hang_dead";
+const LANDED: &str = "die_landed";
 /// The kinds that one movement may have beside its first
 const KINDS: [&str; 3] = ["", "_2", "_3"];
 /// What takes turns with its other kinds at the end of each round
@@ -226,7 +231,7 @@ impl Playing {
         }
 
         // What hangs on his speed and on the last shot can change without his state.
-        let can_change = matches!(self.goal, "run" | "walk" | "walk_fire" | "panic" | "limp" | "stand" | "wounded" | "aim");
+        let can_change = matches!(self.goal, "run" | "charge" | "walk" | "walk_fire" | "panic" | "limp" | "stand" | "wounded" | "aim");
         let goal = if doing.states == self.states && !can_change { self.goal } else { self.wanted(doing, all) };
         self.states = doing.states;
         if goal != self.goal {
@@ -305,10 +310,11 @@ impl Playing {
             return match self.goal {
                 _ if is(EXPLODED_BOUNCING) => "crash",
                 _ if is(EXPLODED_FLAILING) => "flail",
-                // He comes down first.
-                _ if is(PARACHUTING) => "hang",
+                // He comes down first, and lies where he is set down.
+                _ if is(PARACHUTING) => has(HANGS).unwrap_or("hang"),
                 _ if is(FREEFALL) => "free_fall",
                 "crash" => "crash",
+                HANGS | LANDED if has(LANDED).is_some() => LANDED,
                 begun if begun == AT_WORK || DEATHS.iter().flatten().any(|&death| death == begun) => begun,
                 _ if has(AT_WORK).is_some() && self.is_at_work(all) => AT_WORK,
                 _ => {
@@ -354,6 +360,9 @@ impl Playing {
             }
             if is(CARRYING) && has("carry").is_some() {
                 return "carry";
+            }
+            if is(ATTACKING) && has("charge").is_some() {
+                return "charge";
             }
             let runs = doing.speed > RUNS[(self.goal == "run") as usize];
             return if runs || has("walk").is_none() {
@@ -555,6 +564,10 @@ impl Playing {
                 // An order takes him out of it: his foot has a long way.
                 _ if self.is_thrown_back() || self.name == "recover" => 0.2,
                 (_, "set_off" | "dash_off") => 0.15,
+                // His arms come down from the lines.
+                (_, HANGS) => 0.3,
+                // Both arms have to go up, or come down.
+                (_, "charge") | ("charge", "run" | "walk" | "stand") => 0.2,
                 ("crash", "stand") => 0.5,
                 // He comes into the middle of what he does there.
                 _ if takes_turns => 0.35,
@@ -763,6 +776,71 @@ mod tests {
         // It is still on his shoulder.
         assert_eq!(goes(&mut playing, at(20.0), 4), ["aim", "dash_off"]);
         assert_eq!(goes(&mut playing, Doing { states: ATTACKING, ..still }, 22), ["dash_off", "raise", "aim"]);
+    }
+
+    #[test]
+    fn who_is_shot_below_his_parachute_hangs_dead_in_it_and_falls_in_a_heap_where_it_sets_him_down() {
+        const IN_THE_AIR: Man = Man(&[
+            ("stand", 5.0, true, 0.0),
+            ("hang", 2.1, true, 0.0),
+            ("touch_down", 2.0, false, 0.0),
+            ("die_back", 2.2, false, 0.0),
+            ("die_front", 2.3, false, 0.0),
+            ("die_spin", 2.2, false, 0.0),
+            ("hang_dead", 2.1, true, 0.0),
+            ("die_landed", 1.9, false, 0.0),
+        ]);
+        for number in 0..20 {
+            let hangs = Doing { states: PARACHUTING, number, ..Doing::default() };
+            let mut playing = Playing::begin(&hangs, &IN_THE_AIR);
+            let mut after = |states: u32, frames: u32| {
+                (0..frames).for_each(|_| playing.go_on(&Doing { states, ..hangs }, &IN_THE_AIR, STEP));
+                playing.name
+            };
+            assert_eq!(after(PARACHUTING, 30), "hang");
+            assert_eq!(after(PARACHUTING | DYING, 90), "hang_dead");
+            assert_eq!(after(DYING, 1), "die_landed");
+            assert_eq!(after(DYING, 200), "die_landed", "and he does not fall once more");
+        }
+    }
+
+    #[test]
+    fn who_is_told_to_attack_charges_all_the_way_and_only_then() {
+        const BOMBER: Man = Man(&[
+            ("stand", 5.0, true, 0.0),
+            ("run", 0.6667, true, 14.8),
+            ("walk", 1.1, true, 11.5),
+            ("charge", 0.6, true, 14.4),
+            ("ready", 0.8, false, 0.0),
+            ("die_back", 2.2, false, 0.0),
+            ("die_front", 2.3, false, 0.0),
+            ("die_spin", 2.2, false, 0.0),
+        ]);
+        let still = Doing { number: 9, ..Doing::default() };
+        let goes = Doing { states: MOVING, speed: 20.0, ..still };
+        let attacks = Doing { states: MOVING | ATTACKING, ..goes };
+        for (man, its) in [(&BOMBER, "charge"), (&SOLDIER, "run")] {
+            let mut playing = Playing::begin(&still, man);
+            let mut after = |doing: Doing, seconds: f32| {
+                for _ in 0..(seconds / STEP).round() as u32 {
+                    playing.go_on(&doing, man, STEP);
+                }
+                (playing.name, playing.now.pace)
+            };
+            assert_eq!(after(goes, 0.5).0, "run");
+            assert_eq!(after(attacks, 0.1).0, its);
+            let (name, pace) = after(attacks, 2.0);
+            let Movement { seconds, way, .. } = man.of(man.find(name).unwrap());
+            assert!(name == its && (pace - 20.0 * seconds / way).abs() < 1e-4, "his feet do not slide: {pace}");
+            // A slope or a crowd slows him down, and he charges on.
+            assert_eq!(after(Doing { speed: 9.0, ..attacks }, 0.5).0, if its == "charge" { its } else { "walk" });
+            assert_eq!(after(goes, 0.5).0, "run", "told to go elsewhere he lets his arms down");
+            assert_eq!(after(attacks, 0.5).0, its);
+            assert_eq!(after(still, 0.2).0, "stand");
+        }
+        let mut playing = Playing::begin(&attacks, &BOMBER);
+        playing.go_on(&Doing { states: ATTACKING | PREATTACK, ..still }, &BOMBER, STEP);
+        assert_eq!(playing.name, "ready");
     }
 
     #[test]
