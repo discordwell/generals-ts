@@ -189,11 +189,15 @@ pub fn agree(words: &Words) -> std::result::Result<(), String> {
         println!("{case}: {same} of {count} pairs that full matches tell apart")
     }
     for (what, pairs) in [("that full matches tell apart", &sure), ("in all", &all)] {
+        if pairs.is_empty() {
+            println!("no pairs {what}: it takes more matches, or plans that differ more");
+            continue;
+        }
         let (right, count) = (pairs.iter().map(|it| it.2).sum::<f64>(), pairs.len());
         let [low, high] = spread(pairs);
         println!(
             "{right} of {count} pairs {what} are in the same order: {:.0} of 100 (by chance 50), and {low:.0} to {high:.0} with other plans of this kind (95 of 100)",
-            right * 100.0 / count.max(1) as f64
+            right * 100.0 / count as f64
         )
     }
     Ok(())
