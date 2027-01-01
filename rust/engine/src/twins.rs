@@ -554,14 +554,20 @@ impl Twins {
             _ => Some((audience, seen)),
         }
     }
-    /// How many, and of each first how many words it has: who does not read all of them goes on at the right place all the same.
+    /// How many, and of each first how many words it has: who does not read all of them goes on at the right place all the same. What has no words, a shot that only tools count, is no line for the page: it would read the next one in its place.
     fn put_all(&self, w: &World, to: &mut Vec<u32>, shown: &[(Audience, Seen)]) {
-        to.push(shown.len() as u32);
+        let count = to.len();
+        to.push(0);
         for (audience, seen) in shown {
             let at = to.len();
             to.push(0);
             put_seen(to, w, *audience, seen);
-            to[at] = (to.len() - at - 1) as u32
+            if to.len() == at + 1 {
+                to.pop();
+                continue;
+            }
+            to[at] = (to.len() - at - 1) as u32;
+            to[count] += 1
         }
     }
 

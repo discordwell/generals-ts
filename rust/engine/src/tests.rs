@@ -150,6 +150,32 @@ fn a_shell_far_away_is_told_of_when_it_comes_near_with_its_smoke() {
     assert_eq!(twins.held(), 0)
 }
 
+/// It was counted and had no words: the page read what came behind it, and where nothing did, the game stopped.
+#[test]
+fn a_shot_whose_effect_is_held_back_is_no_line_for_the_page() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    let (house, mut twins) = (f.put(b"House", 1, 100.0, 100.0), Twins::default());
+    let mut told = |f: &mut Field, seen: Vec<Seen>| {
+        f.w.now(house, |w| seen.into_iter().for_each(|it| show(w, Audience::All, it)));
+        let mut to = Vec::new();
+        twins.write(&mut f.w, &mut to);
+        to
+    };
+    (0..3).for_each(|_| drop(told(&mut f, vec![])));
+    let silent = || Seen::SilentShot {
+        who: ObjectID::INVALID_ID,
+        weapon: WeaponTemplateRef::default(),
+        slot: WeaponSlotType::PRIMARY_WEAPON,
+        victim: ObjectID::INVALID_ID,
+        pos: Coord3D::default(),
+    };
+    let heard = || Seen::Launch { pos: Coord3D::default() };
+    let (nothing, one) = (told(&mut f, vec![]), told(&mut f, vec![heard()]));
+    assert!(one.len() > nothing.len());
+    assert_eq!(told(&mut f, vec![silent()]), nothing);
+    assert_eq!(told(&mut f, vec![silent(), heard(), silent()]), one)
+}
+
 #[test]
 fn who_is_lent_goes_on_in_his_row() {
     let mut f = field((FAST, 60, 1), THINGS);
