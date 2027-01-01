@@ -15,18 +15,29 @@ test('a file says how many steps a second its game has, and one that is cut off 
   assert.equal(stepsOfFile(Uint8Array.from([...text('CHUNK_Players'), 255, 255, 255, 255, 0])), 0)
 })
 
-test('a loaded game goes over to Rust with the campaign that stands in its file, and not as this engine would write it now', () => {
-  const before = G.TheGameState, ofPage = new GameState_SnapshotBlock({ xfer: (to: Xfer) => to.xferUser(Uint8Array.of(7), 1) } as Snapshot, 'CHUNK_Campaign'), blocks = [ofPage]
-  const file = Uint8Array.from([...block('CHUNK_Campaign', 4, 5), ...block('CHUNK_GameLogic', 4, 5, 6), ...text('SG_EOF')]), written: number[] = []
+/** What goes to Rust, or with `steps` into a file, of these blocks: each has a 7 when the page writes it. */
+function writtenOf(names: readonly string[], file: readonly number[], steps = 0): number[] {
+  const before = G.TheGameState, blocks = names.map(name => new GameState_SnapshotBlock({ xfer: (to: Xfer) => to.xferUser(Uint8Array.of(7), 1) } as Snapshot, name)), written: number[] = []
   try {
     G.TheGameState = { m_snapshotBlockList: { [SnapshotType.SNAPSHOT_SAVELOAD]: blocks } } as unknown as GameState
-    withBlocksOf(file, 0, () => {
+    withBlocksOf(Uint8Array.from([...file, ...text('SG_EOF')]), steps, () => {
       for (const { snapshot } of G.TheGameState!.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD]!) snapshot.xfer({ xferUser: (data: Uint8Array) => written.push(...data) } as unknown as Xfer)
     })
   } finally {
     G.TheGameState = before
   }
-  assert.deepEqual(written, [4, 5])
+  return written
+}
+
+test('a loaded game goes over to Rust with the campaign that stands in its file, and not as this engine would write it now', () => {
+  assert.deepEqual(writtenOf(['CHUNK_Campaign'], [...block('CHUNK_Campaign', 4, 5), ...block('CHUNK_GameLogic', 4, 5, 6)]), [4, 5])
+})
+
+test('what is large in a loaded game goes over as it stands in its file, and into a new file as the page has it by then', () => {
+  const file = block('CHUNK_GameClient', 1, 2)
+  assert.deepEqual(writtenOf(['CHUNK_GameClient', 'CHUNK_TerrainLogic'], file), [1, 2, 7])
+  assert.deepEqual(writtenOf(['CHUNK_GameClient'], file, 60), [7, 60])
+  assert.deepEqual(writtenOf(['CHUNK_GameClient'], []), [7], 'a file without it')
 })
 
 test('two modules of a thing with one name, as older saved games have them, each read the block of their own', t => {
