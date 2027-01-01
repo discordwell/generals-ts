@@ -206,6 +206,8 @@ struct Own {
     is_moving: bool,
     /// It has tracks or tyres whose picture goes on with the ground.
     sides: Option<Sides>,
+    /// Out of a pack (docs/pack-brand.md): its author wants it seen with the original's graphics too.
+    is_always: bool,
 }
 
 pub struct Ours {
@@ -255,7 +257,7 @@ impl Default for Ours {
 
 impl Ours {
     /// Puts one in the place of this model. None if the words are none, or if it hangs on what the model does not have.
-    pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, men: Option<&Men>, words: &[u32]) -> Option<()> {
+    pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, men: Option<&Men>, words: &[u32], is_always: bool) -> Option<()> {
         let own = Words::read(words)?;
         let man = match own.man {
             Some(words) => Some(Man::read(words, men?)?),
@@ -341,6 +343,7 @@ impl Ours {
             hung: Vec::new(),
             is_moving: false,
             sides,
+            is_always,
         };
         let hung: &[Hung] = man.as_ref().map_or(&[], |man| &man.hung);
         let hung_of = |part: u8| hung.iter().find(|hung| hung.part == part as u32);
@@ -412,8 +415,8 @@ impl Ours {
 
     /// Which of ours a unit gets, or None: then it is the game's own. `points` is how many points of the picture a step of the world is where it stands, `step` that of the shapes.
     pub fn level(&self, model: usize, points: f32, step: u32) -> Option<usize> {
-        let own = self.known.get(&model).filter(|own| step > 0 && !self.is_away && (own.man.is_none() || own.is_moving))?;
-        let off = OFF[(step as usize).min(OFF.len()) - 1];
+        let own = self.known.get(&model).filter(|own| (own.is_always || step > 0 && !self.is_away) && (own.man.is_none() || own.is_moving))?;
+        let off = OFF[(step as usize).clamp(1, OFF.len()) - 1];
         Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= off).unwrap_or(0))
     }
 

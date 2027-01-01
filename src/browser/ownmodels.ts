@@ -7,12 +7,12 @@ import type { Drawing } from '../rust/drawing.ts'
 import type { Larger } from './larger.ts'
 
 /** What the engine says of a model of the game: the addresses of our file, from where the scripts of the page lie, with a blank between them, that of the movements if it is one of our men, and on what it has to fit. */
-export interface OwnWish extends Theirs { address: string; men: string | null }
+export interface OwnWish extends Theirs { address: string; men: string | null; isAlways?: boolean }
 
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
 
-interface Ready { model: OwnModel; pictures: ImageBitmap[]; /** Once they are on the card */ textures: WebGLTexture[]; first: number; /** Packed by now, in the place of which one: for the next picture */ packed: [number, WebGLTexture][]; /** Goes up when its textures are given back. */ round: number }
+interface Ready { model: OwnModel; pictures: ImageBitmap[]; /** Once they are on the card */ textures: WebGLTexture[]; first: number; /** Out of a pack: also with the original's graphics */ isAlways: boolean; /** Packed by now, in the place of which one: for the next picture */ packed: [number, WebGLTexture][]; /** Goes up when its textures are given back. */ round: number }
 
 const picturesOf = ({ pictures }: OwnModel): Promise<ImageBitmap[]> => Promise.all(pictures.map(({ type, bytes }) => createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })))
 
@@ -59,17 +59,20 @@ export class OwnModels {
   }
 
   /** Between two pictures: what has come goes to the crate, one model at a time. Its simpler forms (enhance_fewer.rs) take many milliseconds, so a worker beside makes them, if there is one.
-   * `isThere`: somebody on the map has this model. What the engine has only read, whatever may be built in this game, stays where it lies. True if there was something. */
-  look(drawing: Drawing, beside: Pick<Larger, 'pack' | 'simplify'> | null = null, isThere: (number: number) => boolean = () => true): boolean {
-    if (this.away) return this.comeBack(drawing, beside?.pack ?? null)
+   * `isThere`: somebody on the map has this model. What the engine has only read, whatever may be built in this game, stays where it lies. True if there was something.
+   * Without `isBetter` the graphics are the original's, and only what a pack brings is looked at. */
+  look(drawing: Drawing, beside: Pick<Larger, 'pack' | 'simplify'> | null = null, isThere: (number: number) => boolean = () => true, isBetter = true): boolean {
+    if (isBetter && this.away) return this.comeBack(drawing, beside?.pack ?? null)
     for (const ready of this.files.values()) for (const [i, packed] of ready?.packed.splice(0) ?? []) this.change(ready!, i, packed, drawing)
     for (const one of [...this.wishes]) {
       const { number, wish } = one
+      if (!isBetter && !wish.isAlways) continue
       if (!one.words && !isThere(number)) continue
       const ready = this.files.get(wish.address)
       if (ready === undefined) void this.fetch(wish.address)
       if (wish.men !== null && this.men === undefined) void this.fetchMen(wish.men)
       if (!ready || (wish.men !== null && !this.men)) continue
+      ready.isAlways ||= wish.isAlways ?? false
       try {
         if (!one.words) {
           one.words = fitOwnModel(ready.model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men)
@@ -87,7 +90,7 @@ export class OwnModels {
           drawing.setMen(wordsOfMen(this.men!))
           this.hasMen = true
         }
-        if (!drawing.setOwn(number, one.words, one.less)) throw new Error('It does not fit on the bones.')
+        if (!drawing.setOwn(number, one.words, one.less, wish.isAlways)) throw new Error('It does not fit on the bones.')
         return true
       } catch (error) {
         const at = this.wishes.indexOf(one)
@@ -106,18 +109,18 @@ export class OwnModels {
   }
   /** The card gets back what it holds for them. The crate has been told to show the game's own: Drawing.giveBack. */
   giveBack(): void {
-    for (const ready of this.files.values()) if (ready) this.free(ready)
+    for (const ready of this.files.values()) if (ready && !ready.isAlways) this.free(ready)
     this.away ??= 'gone'
   }
   /** True when they are there again. */
   private comeBack(drawing: Drawing, pack: Larger['pack'] | null): boolean {
     if (this.away === 'gone') {
       this.away = 'coming'
-      void Promise.all([...this.files.values()].map(async ready => void (ready && ready.first > 0 && (ready.pictures = await picturesOf(ready.model))))).catch(console.warn).then(() => void (this.away = 'there'))
+      void Promise.all([...this.files.values()].map(async ready => void (ready && ready.first > 0 && !ready.isAlways && (ready.pictures = await picturesOf(ready.model))))).catch(console.warn).then(() => void (this.away = 'there'))
     }
     if (this.away !== 'there') return false
     this.away = null
-    for (const ready of this.files.values()) if (ready && ready.first > 0) this.skinsOf(ready, drawing, pack)
+    for (const ready of this.files.values()) if (ready && ready.first > 0 && !ready.isAlways) this.skinsOf(ready, drawing, pack)
     drawing.ownBack()
     return true
   }
@@ -160,7 +163,7 @@ export class OwnModels {
       const model = readOwnModel(bytes, address)
       const pictures = await picturesOf(model)
       if (pictures.some(({ width, height }) => Math.max(width, height) > MOST.picture)) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
-      this.files.set(address, { model, pictures, textures: [], first: 0, packed: [], round: 0 })
+      this.files.set(address, { model, pictures, textures: [], first: 0, isAlways: false, packed: [], round: 0 })
     })
   }
 

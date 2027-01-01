@@ -24,7 +24,7 @@
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, ControlBarObserverFile, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, ROWS, RULES_LARGE_BATTLES, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, type Player, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
-  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, type VictoryConditions, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
+  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, type VictoryConditions, destroyLanMapSelectLayout, readChanges, format, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
   ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, teamsOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
 } from './all.ts'
 import { whyNot } from '../packs/check.ts'
@@ -35,7 +35,7 @@ import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
 import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
-import { type Army, type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LATECOMERS, letsLatecomersPlay, LISTED, NEAR, type Main, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
+import { type Army, type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
 import { colourEach, onDark } from './manycolours.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
@@ -67,8 +67,8 @@ function numberOf(text: string | undefined, least: number, end: number): number 
   return value >= least && value < end ? value : -1
 }
 
-/** What a machine has to have before its player can be ready: the map, and the balance set where there is one. */
-const neededOf = (values: Room['values']): string => [values.get('mapCRC') ?? '', ...(values.get('balance') ? [values.get('balance')!.slice(0, 16)] : [])].join(' ')
+/** What a machine has to have before its player can be ready: the map, and the balance set and the pack where there is one. */
+const neededOf = (values: Room['values']): string => [values.get('mapCRC') ?? '', ...['balance', 'pack'].flatMap(name => (values.get(name) ? [values.get(name)!.slice(0, 16)] : []))].join(' ')
 
 export const LANRoomFile = {
   /** Makes a room, or goes into the one with that code. Null where there is no relay. */
@@ -80,6 +80,18 @@ export const LANRoomFile = {
   /** All that lies in the folder of a map of the player's own, as one file, and back. */
   packMap: null as ((map: string) => Promise<Uint8Array>) | null,
   unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
+  /** The pack of this page (docs/pack-brand.md). Null where nobody shows anything, and then no pack is missed. */
+  pack: null as null | {
+    /** By the first letters of its sum: whether it is the one that is here now, with all that the list names of it */
+    has(sum: string): boolean
+    bytes(): Uint8Array
+    /** What a room says of it behind its sum */
+    word(): string
+    /** One that the host has sent, for this list. Throws with a word when it is not that one, or broken. */
+    take(bytes: Uint8Array, list: string): Promise<void>
+    /** From its author, when it is too large for the way over the room, or from this browser. False when it is at neither. */
+    get(list: string): Promise<boolean>
+  },
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
   showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void }) => void) | null,
   /** It is not played after all. */
@@ -255,6 +267,10 @@ export class LANRoom {
   private m_offeredSet = ''
   private m_wantedSet = ''
   private m_isSetHere = false
+  /** The same of the pack that the set is out of */
+  private m_offeredPack = ''
+  private m_wantedPack = ''
+  private m_isPackHere = false
   /** Whether this machine has the map as the host has it, and his balance set. */
   private m_hasMap = false
   /** Those of whom it was said that they have not the engine in Rust, by their places. */
@@ -471,7 +487,7 @@ export class LANRoom {
   private moveMap(): void {
     const { m_currentGame: game, m_lobby: lobby } = this
     const { packMap, unpackMap } = LANRoomFile
-    if (!this.moveSet()) return // One file after the other, and this is the small one.
+    if (!this.moveSet() || !this.movePack()) return // One file after the other, and the map can be in the pack.
     const map = game.getMap()
     const name = this.m_room!.values.get('mapCRC')
     if (!name || !packMap || !unpackMap || !isPathInDirectory(map, G.TheMapCache!.getUserMapDir())) return
@@ -524,12 +540,42 @@ export class LANRoom {
     return false
   }
 
+  /** And the pack that it is out of, with what is seen and heard of it, and its maps. True when it is here, or none is wanted. */
+  private movePack(): boolean {
+    const { m_lobby: lobby } = this, { pack } = LANRoomFile, word = this.m_room!.values.get('pack') ?? '', sum = word.slice(0, 16), name = `pack ${sum}`
+    if (!pack || word === '') return true
+    if (pack.has(sum)) {
+      if (this.AmIHost() && sum !== this.m_offeredPack) {
+        const bytes = pack.bytes()
+        if (bytes.length <= NET_MOST.file) lobby.offer(name, bytes, `pack ${this.m_offeredPack}`)
+        this.m_offeredPack = sum
+      }
+      return true
+    }
+    const list = this.m_sets.get(this.m_room!.values.get('balance') ?? '') ?? ''
+    const isHere = (coming: Promise<unknown>): void => void coming.then(() => void (this.m_isStale = true)).catch(error => this.say(`${nameOfWord(wordOfList(list))}: ${(error as Error).message}`))
+    if (word !== this.m_wantedPack) {
+      this.m_wantedPack = word
+      this.m_isPackHere = false
+      isHere(pack.get(list).then(is => {
+        if (is || this.m_wantedPack !== word) return
+        if (Number(word.split(' ')[1]) > NET_MOST.file) throw new Error('it does not come from its author. Open its own page once')
+        lobby.fetch(name)
+      }))
+    } else if (!this.m_isPackHere && !this.m_currentGame.isGameInProgress() && lobby.file?.name === name && lobby.file.bytes) {
+      this.m_isPackHere = true
+      isHere(pack.take(lobby.file.bytes, list))
+    }
+    return false
+  }
+
   // What the menus ask for.
 
   /** Another balance set (docs/balance.md) for the games of this room, by the host. '' is none. */
   RequestBalance(list: string): void {
-    const word = wordOfList(list)
+    const word = wordOfList(list), mark = list === '' ? null : readChanges(list)?.pack
     this.m_sets.set(word, list)
+    this.RequestGameSetting('pack', mark && LANRoomFile.pack?.has(mark.sum.slice(0, 16)) ? `${mark.sum.slice(0, 16)} ${LANRoomFile.pack.bytes().length}${LANRoomFile.pack.word()}` : '')
     this.RequestGameSetting('balance', word)
   }
 
@@ -552,12 +598,12 @@ export class LANRoom {
   }
 
   /** What stands in the game itself, by the host. */
-  RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapCRC' | 'mapSize' | 'rules' | 'pro' | 'reach' | 'balance' | typeof ROOM_ON_MAP, value: string | number): void {
+  RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapCRC' | 'mapSize' | 'rules' | 'pro' | 'reach' | 'balance' | 'pack' | typeof ROOM_ON_MAP, value: string | number): void {
     if (this.m_room!.values.get(name) !== String(value)) this.m_lobby.tell({ kind: 'set', place: GAME, name, value: String(value) })
   }
 
   /** For all games of this room, whoever is the host. */
-  FixRules(): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: FIXED, value: 'rules,pro,reach,balance' }) }
+  FixRules(): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: FIXED, value: 'rules,pro,reach,balance,pack' }) }
   areRulesFixed(): boolean { return this.m_room!.values.has(FIXED) }
 
   /** Whether everybody finds the room in the list, by the host. */
@@ -1002,7 +1048,7 @@ export class LANRoom {
     game.setMapCRC(strtoul(values.get('mapCRC') ?? '0'))
     const list = this.m_sets.get(values.get('balance') ?? '')
     game.setBalance(list ?? '')
-    this.m_hasMap = values.has('mapCRC') && sumOfMap(map) === values.get('mapCRC') && list !== undefined
+    this.m_hasMap = values.has('mapCRC') && sumOfMap(map) === values.get('mapCRC') && list !== undefined && (!values.get('pack') || !LANRoomFile.pack || LANRoomFile.pack.has(values.get('pack')!.slice(0, 16)))
     for (let i = 0; i < Math.min(MAX_SLOTS, slots); ++i) game.getSlot(i)!.setMapAvailability(i === me ? this.m_hasMap : seats[i]!.isBeside || seats[i]!.values.get('has') === neededOf(values))
   }
 

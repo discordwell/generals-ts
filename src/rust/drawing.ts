@@ -10,7 +10,7 @@ interface Exports {
   room(words: number): number
   add_model(): number
   add_animation(model: number): number
-  set_own(model: number): number
+  set_own(model: number, isAlways: number): number
   is_there(model: number): number
   set_men(): number
   add_skin(number: number): void
@@ -128,10 +128,10 @@ export class Drawing {
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
     if (answer !== undefined && (name.startsWith('add_') && name !== 'add_tracks' ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
   }
-  /** A model of our own in the place of the one with this number, as fitOwnModel (src/formats/ownmodel.ts) has laid it. False if it does not fit: then the game's own stays. */
-  setOwn(model: number, words: Uint32Array, less: Uint32Array | null = null): boolean {
+  /** A model of our own in the place of the one with this number, as fitOwnModel (src/formats/ownmodel.ts) has laid it. False if it does not fit: then the game's own stays. `isAlways`: also with the original's graphics, as what a pack brings. */
+  setOwn(model: number, words: Uint32Array, less: Uint32Array | null = null, isAlways = false): boolean {
     this.put(words, less ?? new Uint32Array(0))
-    return this.crate.set_own(model) !== 0
+    return this.crate.set_own(model, Number(isAlways)) !== 0
   }
   /** Somebody in the newest frame has this model. */
   isThere(model: number): boolean { return this.crate.is_there(model) !== 0 }

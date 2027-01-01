@@ -31,6 +31,7 @@ import {
 import type { Listed } from '../net/listing.ts'
 import type { Looker } from '../net/looker.ts'
 import { ANTI_MAPHACK, LISTED, MOST } from '../net/protocol.ts'
+import { contrast } from '../packs/brand.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
@@ -266,8 +267,16 @@ function nameOfMap({ values }: Listed): string {
 }
 /** "Optimized", "Original" and "Anti-maphack" are the owner's words of 2026-12-31. */
 const nameOfRules = ({ values }: Listed): string => [
-  atoi(values.get('rules')!) === RULES_LARGE_BATTLES ? 'Optimized' : 'Original', values.get(ANTI_MAPHACK) === '1' ? 'Anti-maphack' : '', nameOfProRules(values.get('pro')!, RTS.GENERALS), filtered(nameOfWord(values.get('balance')!)),
+  // The game of a pack goes by its name first.
+  values.get('pack') ? filtered(nameOfWord(values.get('balance')!)) : '', atoi(values.get('rules')!) === RULES_LARGE_BATTLES ? 'Optimized' : 'Original', values.get(ANTI_MAPHACK) === '1' ? 'Anti-maphack' : '', nameOfProRules(values.get('pro')!, RTS.GENERALS), values.get('pack') ? '' : filtered(nameOfWord(values.get('balance')!)),
 ].filter(Boolean).join(', ')
+/** In the colour of its brand, when that can be read on the dark of this list */
+function colorOfRules(room: Listed, usual: number): number {
+  const color = /#[\da-f]{6}$/.exec(room.values.get('pack') ?? '')?.[0]
+  if (color === undefined || !canEnter(room) || contrast(color, '#000000') < 4.5) return usual
+  const [r, g, b] = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16)) as [number, number, number]
+  return GameMakeColor(r, g, b, 255)
+}
 
 /** GameSortStruct */
 function compareGames(a: Listed, b: Listed): number {
@@ -282,7 +291,7 @@ function insertGame(win: GameWindow, room: Listed, distance: number | null): num
   const index = GadgetListBoxAddEntryText(win, filtered(room.name), gameColor, -1, COLUMN_NAME)
   GadgetListBoxSetItemData(win, room.code, index)
   GadgetListBoxAddEntryText(win, nameOfMap(room), gameColor, index, COLUMN_MAP)
-  GadgetListBoxAddEntryText(win, nameOfRules(room), gameColor, index, COLUMN_RULES)
+  GadgetListBoxAddEntryText(win, nameOfRules(room), colorOfRules(room, gameColor), index, COLUMN_RULES)
   GadgetListBoxAddEntryText(win, `${room.taken}/${room.places}`, gameColor, index, COLUMN_NUMPLAYERS)
   GadgetListBoxAddEntryText(win, isOpen(room) ? '' : room.canWatch ? 'Watch' : room.hasBegun ? 'Playing' : '', gameColor, index, COLUMN_STATE)
   GadgetListBoxAddEntryText(win, distance === null ? '' : `${Math.ceil(distance)} ms`, gameColor, index, COLUMN_PING)

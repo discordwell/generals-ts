@@ -13,12 +13,14 @@ In `pack.json5`:
   brand: {
     logo: "logo.png", title: "title.jpg",                            // files in assets/
     colors: { mark: "#e8c04a", ink: "#eef0ff", back: "#14152c" },    // the button, the words, and what lies behind them
+    theme: "theme.ogg", music: ["battle.ogg"],                       // in the menu, and in battle one after the other
   },
 }
 ```
 
 - **The logo** is shown some 60 points high, the title picture 21 to 9, in the middle of what is there. PNG, JPEG or WebP, 1 MB each, since they come before anything else does.
 - **Colours** have to be readable: `ink` on `back` with a contrast of 4.5, as the guidelines for the web ask for it.
+- **Music:** ten minutes a piece at most, as OGG, MP3 or WAV. Without it the game's own plays.
 - **A name of its own:** no pack goes by the name of Electronic Arts.
 
 What is wrong in a brand is left out, and the author hears of it.
@@ -51,9 +53,16 @@ New things and those of the game alike, in `rules/`:
 
 `throws` stands with a weapon and says what its shell looks like, for a weapon whose shell one sees.
 
+- **Models** are made as [own-models.md](own-models.md) says: a man of one's own needs a body on our skeleton and the word how he carries what he has, and anything else has the bones of the thing that it is like. They are seen with every setting of the graphics, also with Original. One file does for all states of a thing, so a building looks the same when it is damaged.
 - **Pictures:** 5 to 4, and 640 by 512 points are enough. One does for the button and the portrait.
 - **Sounds:** 20 seconds at most, as OGG, MP3 or WAV. Of several one is heard by chance. Safari from before 2025 plays no OGG: whoever has it hears the game's own.
 - **Whatever is broken, too large or of another kind** leaves the game's own in its place, with a word to the author in the console of the browser. No state of a game goes by a picture or a sound, so somebody without them plays with everybody else.
+
+## Where it is seen
+
+The start page; the menu of a skirmish and the room, which go by the name of the pack; the loading screen, with the title picture behind it; and the list of open rooms, where the pack's name stands first, in the colour `mark`.
+
+In a room everybody has to have the pack before he can be ready. A guest gets it from the host as he gets a map, without doing anything, up to 8 MB, and it stays in his browser. A larger one comes from its author: the page says what it weighs and asks first. Recordings and saved games hold all rules of the pack and its sum: with the same version at hand they look as they did, and without it they play the same with the looks of the game.
 
 ## Where it lies
 

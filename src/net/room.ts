@@ -82,9 +82,9 @@ const numbered = (place: number): string => `Player ${place + 1}`
 /** After so many milliseconds a page that was on its way to a room beside this one has not come there. */
 const ON_ITS_WAY = 60_000
 
-/** So many files of the host, a map and a balance set. */
-const FILES = 2
-/** Something that the host has alone, on its way to those who lack it: a map of his own, or a balance set. */
+/** So many files of the host, a map, a balance set and a pack. */
+const FILES = 3
+/** Something that the host has alone, on its way to those who lack it: a map of his own, a balance set, or the pack that this is out of. */
 interface File {
   name: string
   size: number
@@ -993,6 +993,7 @@ export class RelayRoom {
     if (size > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
     values.set(name, value)
     if (place === GAME && name === 'balance') this.need(this.nameOfSet())
+    if (place === GAME && name === 'pack') this.need(this.nameOfPack())
     if (place === GAME && (name === 'map' || name === ANTI_MAPHACK)) this.need(this.nameOfMap())
     this.isChanged = true
     if (FACTS.has(name)) return
@@ -1064,6 +1065,11 @@ export class RelayRoom {
     const word = this.values.get('balance') ?? ''
     return word === '' ? '' : `balance ${word.slice(0, 16)}`
   }
+  /** The same of the pack with its pictures, models and sounds: the first letters of its sum, and how large it is. One that is too large for this way everybody gets from its author. */
+  private nameOfPack(): string {
+    const [, sum, size] = /^([\da-f]{16}) (\d{1,8})\b/.exec(this.values.get('pack') ?? '') ?? []
+    return sum === undefined || Number(size) > MOST.file ? '' : `pack ${sum}`
+  }
   /** That with a map of the host's own, when a machine plays the matches of this room: it has only those of the game and ours. Its checksum is the name. */
   private nameOfMap(): string {
     return this.values.get(ANTI_MAPHACK) === '1' && isOwnMap(this.values.get('map') ?? '') ? this.values.get('mapCRC') ?? '' : ''
@@ -1076,9 +1082,9 @@ export class RelayRoom {
       return name !== '' && !(file && file.have === file.size)
     })
   }
-  /** The map that is chosen now, or the balance set. What else somebody asks for the host does not hear of. */
-  private isOfRoom(name: string): boolean { return name === this.values.get('mapCRC') || name === this.nameOfSet() }
-  private isNeeded(name: string): boolean { return name === this.nameOfSet() || name === this.nameOfMap() }
+  /** The map that is chosen now, the balance set, or the pack. What else somebody asks for the host does not hear of. */
+  private isOfRoom(name: string): boolean { return name === this.values.get('mapCRC') || name === this.nameOfSet() || name === this.nameOfPack() }
+  private isNeeded(name: string): boolean { return name === this.nameOfSet() || name === this.nameOfPack() || name === this.nameOfMap() }
   private need(name: string): void {
     if (name !== '' && !this.files.has(name)) this.askFor(name)
   }

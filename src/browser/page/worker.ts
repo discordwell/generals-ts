@@ -5,7 +5,7 @@ import * as Engine from '../../engine/all.ts'
 import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
-  GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
+  GadgetGameMessage, GadgetStaticTextGetText, GadgetStaticTextSetText, type GameWindow, NAMEKEY, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
   StartPressed, lookAtPlayer, type Spare, timeOfFrame, signOf,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
@@ -46,7 +46,7 @@ import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
 import { type Heard, makeReady, mountMaps, openHere, type PackHere, rulesOf } from './packwork.ts'
-import { wear } from '../../packs/looks.ts'
+import { showTitle, wear } from '../../packs/looks.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import { ManySeats } from './manyseats.ts'
@@ -122,7 +122,15 @@ export interface NotKept {
 }
 
 /** Of the pack of this page: why it cannot be played, or '', and what is left out of it */
-export interface PackSaid { name: string; why: string; said: { file: string; line: number; text: string }[] }
+export interface PackSaid {
+  name: string
+  why: string
+  said: { file: string; line: number; text: string }[]
+  /** Its sum, its logo, and its file when it has come over a room: the page keeps that. */
+  sum?: string
+  logo?: Uint8Array<ArrayBuffer> | undefined
+  file?: Uint8Array<ArrayBuffer>
+}
 
 /** An error that has ended the game. */
 export interface Failure {
@@ -263,7 +271,8 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)
   }
   if (given.pack) {
-    here = await openHere(new Uint8Array(await given.pack.file.arrayBuffer()), given.pack.address)
+    packFile = new Uint8Array(await given.pack.file.arrayBuffer())
+    here = await openHere(packFile, given.pack.address)
     mountMaps(here.pack)
   }
   await Promise.all([startGDI(isGenerals ? generals : zeroHour), readBefore([...zeroHour, ...generals], before)])
@@ -435,6 +444,7 @@ function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
   hasMachines = rooms.hasMachines
   LANRoomFile.main = rooms.main
+  LANRoomFile.pack = packOfRoom
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {
@@ -610,7 +620,17 @@ function showRules(): void {
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now
+  titleMenu(menu === LanGameOptionsMenuUpdate ? 'LanGameOptionsMenu' : 'SkirmishGameOptionsMenu', game ? readChanges(game.getBalance()) : null)
   link.send('rules', rulesNow)
+}
+/** The menu whose name is that of a pack now, and what the game calls it */
+let titled: { title: GameWindow; usual: string } | null = null
+function titleMenu(menu: string, changes: ReturnType<typeof readChanges>): void {
+  const title = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY(`${menu}.wnd:StaticTextTitle`))
+  if (!title) return
+  const usual = titled?.title === title ? titled.usual : GadgetStaticTextGetText(title)
+  titled = { title, usual }
+  GadgetStaticTextSetText(title, changes?.pack ? changes.name : usual)
 }
 link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRules, reach }) => {
   if (!rulesNow?.isMine) return
@@ -630,9 +650,10 @@ link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRu
   pref.setReach(reach)
   pref.write()
 })
-// ---- the pack of this page
+// ---- the pack of this page, or of the room in which it is
 
 let here: PackHere | null = null
+let packFile = new Uint8Array(0)
 /** Its list, and the game or the room that has it already: whoever takes it out there again has his way. */
 let packRules = { list: '', pro: '' }
 let hasPack: unknown = null
@@ -642,19 +663,48 @@ link.on<{ id: number; heard: Heard | null }>('heard', ({ id, heard }) => {
   listening.delete(id)
 })
 let sounds = 0
-async function wearPack(now: PackHere): Promise<void> {
+/** `list`: of a room, whose host has compiled it */
+async function wearPack(now: PackHere, list = ''): Promise<void> {
+  const { name, assets } = now.pack
   try {
     packRules = rulesOf(now)
-    wear(await makeReady(now, packRules.list, sound => new Promise(resolve => {
+    const hand = await makeReady(now, list || packRules.list, sound => new Promise(resolve => {
       listening.set(++sounds, resolve)
       link.send('hear', { id: sounds, sound })
-    })))
+    }))
+    wear(hand)
+    showTitle(hand, now.brand.title)
+    here = now
   } catch (error) {
     here = null
-    link.send('pack', { name: now.pack.name, why: (error as Error).message, said: [] } satisfies PackSaid)
-    return
+    if (list !== '') throw error
+    return link.send('pack', { name, why: (error as Error).message, said: [] } satisfies PackSaid)
   }
-  link.send('pack', { name: now.pack.name, why: '', said: now.said } satisfies PackSaid)
+  link.send('pack', { name, why: '', said: now.said, sum: now.mark.sum, logo: assets.get(now.brand.logo), ...(list !== '' && { file: packFile }) } satisfies PackSaid)
+}
+const coming: ((file: Uint8Array<ArrayBuffer> | null) => void)[] = []
+link.on<Uint8Array<ArrayBuffer> | null>('pack comes', file => coming.shift()?.(file))
+/** How a room gets its pack to everybody: LANRoomFile.pack */
+const packOfRoom: NonNullable<typeof LANRoomFile.pack> = {
+  has: sum => here?.mark.sum.startsWith(sum) ?? false,
+  bytes: () => packFile,
+  word: () => ` ${here!.brand.colors.mark}`,
+  async take(bytes, list) {
+    const mark = readChanges(list)?.pack, file = new Uint8Array(bytes), now = await openHere(file, mark?.address ?? '')
+    if (now.mark.sum !== mark?.sum) throw new Error('what came is another pack')
+    packFile = file
+    mountMaps(now.pack)
+    await wearPack(now, list)
+    G.TheMapCache!.updateCache()
+  },
+  async get(list) {
+    const changes = readChanges(list), file = changes?.pack ? await new Promise<Uint8Array<ArrayBuffer> | null>(resolve => {
+      coming.push(resolve)
+      link.send('get pack', { ...changes.pack!, name: changes.name, size: Number(G.TheLAN?.m_lobby.room?.values.get('pack')?.split(' ')[1]) })
+    }) : null
+    if (file) await this.take(file, list)
+    return file !== null
+  },
 }
 /** Whoever makes a game on the page of a pack plays that pack. */
 function takePack(): void {

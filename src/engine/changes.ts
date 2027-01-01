@@ -2,7 +2,7 @@
 // here. Names, languages and shares are settled by then, so this engine and the one in Rust (rust/rules/src/changes.rs) only do what it says, one line after the other. All of it is taken back when the game is over.
 
 import {
-  ArmorTemplate, G, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse, forgetKinds,
+  ArmorTemplate, G, type Image, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse, forgetKinds,
 } from './all.ts'
 import { PACK_ADDRESS, type PackMark } from './packmark.ts'
 
@@ -155,6 +155,19 @@ export const Looks = {
   sounds: new Map<string, Map<string, string>>(),
   /** What is heard when somebody of this name dies */
   dies: new Map<string, string>(),
+  /** A game of the pack with this sum begins: its music plays in the place of the game's. Gives the way back. */
+  begin: null as ((pack: PackMark) => (() => void) | null) | null,
+  /** The title picture of the pack with this sum, behind what the loading screen says */
+  title: null as { sum: string; image: Image; width: number; height: number } | null,
+}
+/** For the game that begins now with this list: as much of the middle as fills the screen */
+export function titleOfPack(list: string): Image | null {
+  const { title } = Looks
+  if (title === null || readChanges(list)?.pack?.sum !== title.sum) return null
+  const { lo, hi } = title.image.getUV(), wide = G.TheDisplay!.getWidth() * title.height / (G.TheDisplay!.getHeight() * title.width), x = Math.min(1, wide) / 2, y = Math.min(1, 1 / wide) / 2
+  Object.assign(lo, { x: Math.fround(0.5 - x), y: Math.fround(0.5 - y) })
+  Object.assign(hi, { x: Math.fround(0.5 + x), y: Math.fround(0.5 + y) })
+  return title.image
 }
 /** The logic names a sound of the game's, and a thing of a pack has another one. */
 export const soundOf = (name: string, thing: ThingTemplate | null | undefined): string => (Looks.sounds.size === 0 || !thing ? name : Looks.sounds.get(thing.getName())?.get(name) ?? name)
@@ -393,6 +406,8 @@ export function applyChanges(list: string): void {
   const changes = readChanges(list)
   if (!changes) throw new Error('INI_INVALID_DATA: a list of changes that this program does not know')
   undo.push(() => G.TheGameText!.m_ownStrings.clear())
+  const quiet = changes.pack ? Looks.begin?.(changes.pack) : null
+  if (quiet) undo.push(quiet)
   for (const change of changes.all) {
     try {
       changeOne(change, changes.pack ?? null)

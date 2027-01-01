@@ -423,7 +423,7 @@ function anyLetter(random: () => number): UpLetter {
     } catch {
       continue
     }
-    const word = ['map', 'mapCRC', 'balance', 'antimaphack', 'rules', 'pro', 'color', 'start', 'side', 'team', 'program', 'files', 'has', 'online', 'level', 'colors', 'teams', '7', '1', '', 'x;y:z,=', 'userdata\\maps\\x\\x.map'][number(21)]!
+    const word = ['map', 'mapCRC', 'balance', 'pack', 'antimaphack', 'rules', 'pro', 'color', 'start', 'side', 'team', 'program', 'files', 'has', 'online', 'level', 'colors', 'teams', '7', '1', '', 'x;y:z,=', 'userdata\\maps\\x\\x.map'][number(21)]!
     if ('name' in letter && random() < 0.9) Object.assign(letter, { name: word })
     if ('value' in letter) Object.assign(letter, { value: ['0', '1', '-1', '99999999999', '7', 'a,b,c', word][number(6)] })
     if ('game' in letter && random() < 0.9) Object.assign(letter, { game: 1 + number(3) })

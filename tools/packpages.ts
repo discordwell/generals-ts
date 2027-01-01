@@ -3,7 +3,7 @@
 //
 //   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
 
-import { mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
@@ -14,7 +14,7 @@ declare const Engine: typeof import('../src/engine/all.ts')
 
 const { values, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true, options: {
-    packs: { type: 'string', default: 'packs' }, pack: { type: 'string', default: 'wizards' }, only: { type: 'string', default: 'start,skirmish' }, rust: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' }, enhance: { type: 'string' }, out: { type: 'string', default: '.audit/packs' },
+    packs: { type: 'string', default: 'packs' }, pack: { type: 'string', default: 'wizards' }, only: { type: 'string', default: 'start,skirmish' }, rust: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' }, enhance: { type: 'string' }, wait: { type: 'string', default: '12' }, out: { type: 'string', default: '.audit/packs' },
   },
 })
 if (!folder) throw new Error('usage: node tools/packpages.ts FOLDER [--pack wizards]')
@@ -95,17 +95,86 @@ async function skirmish(): Promise<void> {
     const name = await game.page.title()
     check((await shown(game)).startsWith(name) && await game.page.locator(SETS).inputValue() === '?', `in the menu of a skirmish it is there without doing anything: "${await shown(game)}"`)
     await press(game, 'SkirmishGameOptionsMenu.wnd:ButtonStart')
-    await until('loading screen', () => game.ask(() => Engine.G.TheGameLogic!.isLoadingMap()), 30).catch(() => {})
-    await sleep(700)
-    await shot('loading')
+    // The worker answers nothing while it loads, but its pictures come.
+    for (let i = 1; i <= 6; i++) {
+      await sleep(350)
+      await shot(`loading-${i}`)
+    }
     await until('game', () => game.ask(() => Engine.G.TheGameLogic!.isInGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 60), 240)
     const all = await things(game)
     check(all.length > 0 && all.every(({ button, portrait, isSeen }) => /^PACK/.test(button) && /^PACK/.test(portrait) && isSeen), `${all.length} new things have pictures of their own on their buttons and below`)
     check(all.some(({ voices }) => voices.some(voice => voice.startsWith('PACK'))), `voices of their own: ${all[0]?.voices.join(', ')}`)
     await shot('game')
-    console.log(JSON.stringify(all[0]))
+    if (values.rust === '0') {
+      // All of this side's, side by side before his base, as they come out of nowhere in this engine alone.
+      const placed = await game.ask(() => {
+        const { Coord3D, G, KindOfType } = Engine, me = G.ThePlayerList!.getLocalPlayer()!, base = [...function* () { for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) yield it }()].find(it => it.getControllingPlayer() === me && it.isKindOf(KindOfType.KINDOF_COMMANDCENTER))!
+        const names: string[] = [], { x, y } = base.getPosition()!
+        for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) if (it.getName().startsWith('Pack_') && it.getDefaultOwningSide() === me.getSide()) names.push(it.getName())
+        const all = names.length > 0 ? names : [...new Set([...function* () { for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) if (it.getName().startsWith('Pack_')) yield it.getName() }()])].slice(0, 5)
+        all.forEach((name, i) => {
+          const thing = G.TheThingFactory!.newObject(G.TheThingFactory!.findTemplate(name)!, me.getDefaultTeam()!)!, at = new Coord3D(x + 25 * (i - all.length / 2), y - 130, 0)
+          at.z = G.TheTerrainLogic!.getGroundHeight(at.x, at.y)
+          thing.setPosition(at)
+          thing.setOrientation(-Math.PI / 2)
+        })
+        G.TheTacticalView!.lookAt(new Coord3D(x, y - 130, 0))
+        G.TheTacticalView!.setZoom(0.45)
+        return all
+      })
+      // The better graphics have much to do first, and here a processor draws.
+      await sleep(Number(values.wait) * 1000)
+      await shot('models')
+      check(placed.length > 0, `${placed.join(', ')} stand there`)
+    }
   } finally {
     await game.close()
+  }
+}
+
+// ---- a room of two: the guest comes by a link without the pack, and has nothing of it
+
+async function room(): Promise<void> {
+  const games: Game[] = [], shot = (i: number, name: string): Promise<unknown> => games[i]!.page.screenshot({ path: join(values.out, `${name}.png`) })
+  const isInRoom = (game: Game): Promise<boolean> => game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null)
+  try {
+    for (const i of [0, 1]) {
+      const code = i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)
+      const game = await openGame(folder, { link: `${i === 0 ? page : `${address}${code}`}#${ticket}`, rust: values.rust, browser: values.browser as 'chromium', line: `${address.replace(/^http/, 'ws')}line`, words: ['-noshellmap', '-quickstart'], settings: {}, isCardIdle: false, onMessage: text => void said.push(`${i === 0 ? 'host' : 'guest'}: ${text}`) })
+      games.push(game)
+      await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))
+      if (i === 0) await game.ask(() => Engine.enterRoom(''))
+      await until('room', () => isInRoom(game))
+      if (i === 0) await until('pack in the room', () => game.ask(() => (Engine.G.TheLAN!.m_lobby.room?.values.get('pack') ?? '') !== ''))
+    }
+    const [host, guest] = games as [Game, Game]
+    check(await host.page.locator('.changes .logo').count() === 1, `the host makes a room, and the pack is in it: "${await shown(host)}"`)
+    await until('pack at the guest', () => guest.ask(() => Engine.G.TheLAN!.GetMyGame()!.getConstSlot(1)!.hasMap()), 60)
+    await until('logo at the guest', async () => await guest.page.locator('.changes .logo').count() === 1, 20)
+    await sleep(500)
+    await shot(1, 'room-guest')
+    writeFileSync(join(values.out, 'windows.txt'), (await guest.windows()).map(({ name, text }) => `${name} ${text}`).join('\n'))
+    check(await shown(guest) === await shown(host), `the guest gets it from the host without doing anything: "${await shown(guest)}"`)
+    await until('pack in his browser', () => guest.page.evaluate(() => new Promise<boolean>(done => {
+      const opening = indexedDB.open('generals-ts packs')
+      opening.onsuccess = () => {
+        const asking = opening.result.transaction('sizes').objectStore('sizes').count()
+        asking.onsuccess = () => done(asking.result === 1)
+      }
+    })), 20)
+    check(true, 'and it stays in his browser')
+    await guest.ask(() => Engine.G.TheLAN!.RequestAccept())
+    await sleep(1000)
+    await host.ask(() => Engine.G.TheLAN!.RequestGameStart())
+    await Promise.all(games.map(game => until('game', () => game.ask(() => Engine.G.TheGameLogic!.isInGame() && !Engine.G.TheGameLogic!.isInShellGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 60), 240)))
+    const [his, mine] = [await things(host), await things(guest)]
+    check(mine.length > 0 && JSON.stringify(mine) === JSON.stringify(his), `both see and hear the same ${mine.length} new things`)
+    await shot(1, 'room-game')
+  } catch (error) {
+    for (const i of games.keys()) await shot(i, `stuck-${i}`).catch(() => {})
+    throw error
+  } finally {
+    for (const game of games) await game.close()
   }
 }
 
@@ -115,7 +184,7 @@ for (const [name, play] of Object.entries({
     await start('empty', 1440, 900, false)
     await start('phone', 390, 760, false)
   },
-  skirmish,
+  skirmish, room,
 })) if (values.only.split(',').includes(name)) {
   console.log(`-- ${name}`)
   await play().catch((error: unknown) => {

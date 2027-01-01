@@ -24,7 +24,7 @@ import {
   AudioEventRTS, AudioHandleSpecialValues, Clock, G, GadgetProgressBarSetEnabledBarColor, GadgetProgressBarSetProgress, GadgetStaticTextGetText, GadgetStaticTextSetText,
   GameClient, type GameInfo, type GameWindow, type GeneralPersona, type Image, MAX_DISPLAYED_UNITS, MAX_OBJECTIVE_LINES, MAX_SLOTS, NAMEKEY, ROWS, type PlayerTemplate, type VideoBuffer,
   type VideoStreamInterface, WIN_STATUS_IMAGE, WindowVideoManager, WindowVideoPlayType, compareNoCase, getMapPreviewImage, playMovieAndWait, positionStartSpots,
-  updateMapStartSpots, RTS,
+  updateMapStartSpots, RTS, titleOfPack,
 } from './all.ts'
 
 const fround = Math.fround
@@ -821,10 +821,12 @@ export class MultiPlayerLoadScreen extends LoadScreen {
     loadScreen.winBringToTop()
     this.m_mapPreview = winOf(loadScreen, 'MultiplayerLoadScreen.wnd:WinMapPreview')
     const pt = localPlayerTemplate(game!)
+    const ofPack = titleOfPack(game!.getBalance())
+    if (ofPack) loadScreen.winSetEnabledImage(0, ofPack)
 
     if (RTS.GENERALS) {
       const loadScreenImage = G.TheMappedImageCollection!.findImageByName(pt.getLoadScreen())
-      if (loadScreenImage) loadScreen.winSetEnabledImage(0, loadScreenImage)
+      if (loadScreenImage && !ofPack) loadScreen.winSetEnabledImage(0, loadScreenImage)
     } else {
       // add portrait, features, and name for the local player's general
       const { portrait, localName } = localGeneralOf(pt, 'SAFactionLogoLg_US', 'SUFactionLogoLg_GLA', 'SNFactionLogoLg_China')

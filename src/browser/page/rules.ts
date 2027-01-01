@@ -8,6 +8,7 @@ import { hasReach, REACHES, USUAL_REACH } from '../../engine/reach.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import type { More } from './more.ts'
+import { logoOf } from './brand.ts'
 import { listOf, type Own, ownSets, type SetNow, takeSet, titleOf, writeSet } from './sets.ts'
 
 /** What the worker says of the menu that is open: the rules of its game, and whether this player may choose them. */
@@ -100,6 +101,8 @@ export interface Rules {
   readonly now: RulesNow | null
   readonly canChange: boolean
   choose(proRules: string): void
+  /** The logo of its pack is there now. */
+  redraw(): void
   /** Somebody has changed them, here or at the host's. */
   onChange(): void
 }
@@ -131,6 +134,10 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     },
     choose: proRules => send(proRules),
     onChange() {},
+    redraw() {
+      shown = ''
+      if (now) show()
+    },
   }
   const canChange = (): boolean => now !== null && now.isMine && now.isFixed !== true
   const send = (proRules: string, reach = now!.reach): void => link.send('rules', { rules: Number(ways.value), proRules, reach })
@@ -195,7 +202,7 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     what.hidden = set === null
     if (set && shown !== set.sign) {
       const summary = document.createElement('summary')
-      summary.textContent = titleOf(set)
+      summary.append(...logoOf(set.name), titleOf(set))
       what.replaceChildren(summary, listOf(set.what))
       what.open = true
       if (!canChange()) open()

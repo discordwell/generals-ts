@@ -794,6 +794,23 @@ test('two who lack different files of the host both get theirs, and his balance 
   assert.ok(isSame(d, set))
 })
 
+test('a pack of the host comes to whoever lacks it, and one that is too large for that nobody asks him for', () => {
+  const table = new Table(3), [host, b, c] = table.robots.map(robot => robot.client), pack = table.world.bytes(1_500_000)
+  host!.offer('pack 0123456789abcdef', pack)
+  host!.offer('pack fedcba9876543210', pack)
+  host!.tell({ kind: 'set', place: GAME, name: 'pack', value: '0123456789abcdef 1500000 #e8c04a' })
+  table.wait(1)
+  b!.fetch('pack 0123456789abcdef')
+  c!.fetch('pack fedcba9876543210')
+  table.wait(40)
+  assert.deepEqual([Buffer.compare(b!.file?.bytes ?? new Uint8Array(), pack), c!.file], [0, null], 'and no other one than that of the room')
+  host!.tell({ kind: 'set', place: GAME, name: 'pack', value: 'fedcba9876543210 30000000 #e8c04a' })
+  table.wait(1)
+  c!.fetch('pack fedcba9876543210')
+  table.wait(40)
+  assert.equal(c!.file, null)
+})
+
 /** Says what no client says. */
 class Stranger {
   isClosed = false

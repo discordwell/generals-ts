@@ -2,6 +2,7 @@
 // Whatever a pack has not, or whatever is of no use, leaves the game's own where it was.
 
 import { AudioControl, AudioEventInfo, AudioType, type CommandButton, type DiskEntry, type DiskFolder, DynamicAudioEventRTS, G, ICoord2D, Image, Looks, mountFolder, ThingTemplateAudioType, type ThingTemplate } from '../engine/all.ts'
+import { ofPack, type OwnAddress } from '../browser/cratemodels.ts'
 import { isLook, type Look } from './assets.ts'
 
 /** A file of a pack as the engine reads files of its kind: a picture as TGA, with its size, a sound as WAV. What was broken is not here. */
@@ -10,11 +11,15 @@ export interface AtHand {
   sum: string
   pictures: ReadonlyMap<string, { width: number; height: number; tga: Uint8Array<ArrayBuffer> }>
   sounds: ReadonlyMap<string, Uint8Array<ArrayBuffer>>
-  models: ReadonlySet<string>
+  /** As they are, OGG or MP3: in the menu, and in battle one after the other */
+  theme: Uint8Array<ArrayBuffer> | null
+  music: readonly Uint8Array<ArrayBuffer>[]
+  /** Where the page has each, and how it is moved */
+  models: ReadonlyMap<string, OwnAddress>
 }
 
 /** The folders of the engine in which it looks for them. No file of the game lies in one of this name. */
-const TEXTURES = 'Art\\Textures\\PACK', SOUNDS = 'Data\\Audio\\Sounds\\PACK'
+const TEXTURES = 'Art\\Textures\\PACK', TRACKS = 'Data\\Audio\\Tracks\\PACK', SOUNDS = 'Data\\Audio\\Sounds\\PACK'
 function folderOf(files: ReadonlyMap<string, Uint8Array<ArrayBuffer>>): DiskFolder & { piece(path: string, offset: number, size: number): Blob } {
   return {
     list: (): DiskEntry[] => [...files].map(([name, { length }]) => ({ name, isDirectory: false, size: length, time: 0 })),
@@ -31,12 +36,38 @@ let worn: AtHand | null = null
 /** What the engine calls the files of the pack: a number for each. Of two packs none has a name of the other's, since it keeps what it has read by its name. */
 const nameFor = (at: AtHand, all: Iterable<string>, file: string): string => `${at.sum.slice(0, 12)}-${[...all].indexOf(file)}`
 
+/** The files of the game's music, before any pack was here */
+const tracks = new Map<AudioEventInfo, string>()
+/** From now on the game's pieces are these, by turns. Their names stay, since scripts ask whether one has come to its end. Without any it is the game's own music again. */
+function playInstead(files: readonly string[]): void {
+  let count = 0
+  for (const info of G.TheAudio!.getAllAudioEvents().values()) if (info?.m_soundType === AudioType.AT_Music) {
+    const own = tracks.get(info) ?? info.m_filename
+    tracks.set(info, own)
+    info.m_filename = files.length > 0 ? files[count++ % files.length]! : own
+  }
+}
+
 /** From now on whoever begins a game with this pack sees and hears it. Null: none is here. */
 export function wear(pack: AtHand | null): void {
   worn = pack
+  Looks.title = null
+  const before = pack ? `PACK\\${pack.sum.slice(0, 12)}-` : '', theme = pack?.theme ? [`${before}theme`] : [], music = pack?.music.map((_, i) => `${before}${i}`) ?? []
+  mountFolder(TRACKS, folderOf(new Map(pack ? [...(pack.theme ? [[theme[0]!.slice(5), pack.theme] as const] : []), ...pack.music.map((bytes, i) => [music[i]!.slice(5), bytes] as const)] : [])))
+  playInstead(theme)
+  Looks.begin = pack && (({ sum }) => {
+    if (sum !== pack.sum || music.length === 0) return null
+    playInstead(music)
+    return () => playInstead(theme)
+  })
   Looks.put = pack && (({ name, what, file }, mark) => (mark?.sum !== pack.sum || !isLook(what) ? null : put(pack, name, what, file)))
   mountFolder(TEXTURES, folderOf(new Map(pack ? [...pack.pictures].map(([file, { tga }]) => [`${nameFor(pack, pack.pictures.keys(), file)}.tga`, tga]) : [])))
   mountFolder(SOUNDS, folderOf(new Map(pack ? [...pack.sounds].map(([file, wav]) => [`${nameFor(pack, pack.sounds.keys(), file)}.wav`, wav]) : [])))
+}
+/** The title picture of its brand, which stands behind what the loading screen says */
+export function showTitle(pack: AtHand, file: string): void {
+  const image = imageOf(pack, file), picture = pack.pictures.get(file)
+  Looks.title = image && picture ? { sum: pack.sum, image, width: picture.width, height: picture.height } : null
 }
 export const wornNow = (): AtHand | null => worn
 
@@ -53,17 +84,14 @@ export function imageOf(pack: AtHand, file: string): Image | null {
   return image
 }
 
-/** Models by the names of the things that have them */
-export const modelsOfThings = new Map<string, string>()
-
 function put(pack: AtHand, name: string, what: Look, file: string): (() => void) | null {
   const thing = G.TheThingFactory!.findTemplate(name, false)?.friend_getFinalOverride()
   if (!thing) return null
   if (what === 'model') {
-    if (!pack.models.has(file)) return null
-    const before = modelsOfThings.get(name)
-    modelsOfThings.set(name, file)
-    return () => void (before === undefined ? modelsOfThings.delete(name) : modelsOfThings.set(name, before))
+    const model = pack.models.get(file), before = ofPack.get(name)
+    if (!model) return null
+    ofPack.set(name, model)
+    return () => void (before === undefined ? ofPack.delete(name) : ofPack.set(name, before))
   }
   if (what === 'picture' || what === 'portrait') {
     const image = imageOf(pack, file)

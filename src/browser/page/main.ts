@@ -38,7 +38,8 @@ import type { Battle } from './verdicts.ts'
 import { matchAsked } from '../../rust/match/asked.ts'
 import { watchMatch } from '../../rust/match/list.ts'
 import { offerMatch } from '../../rust/match/offer.ts'
-import { PackPage } from './brand.ts'
+import { findPack, PackPage, type PackWish, showLogo } from './brand.ts'
+import { keepPack } from './packs.ts'
 import { packIn } from '../../packs/address.ts'
 import { chosenEngine, chooseEngine, type Which } from './which.ts'
 import type { Failure, NotKept, PackSaid, Start, Tick } from './worker.ts'
@@ -249,6 +250,8 @@ engines.addEventListener('change', () => {
 function toStage(is: boolean): void {
   element('start').hidden = is
   element('stage').hidden = !is
+  undress()
+  undress = is && pack?.dress(element('stage')) || (() => {})
   if (!is) standLogo() // It would build itself up anew.
   element('progress').hidden = false
   element('progress').textContent = 'Loading'
@@ -270,6 +273,7 @@ async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<v
 
 /** The pack of this page, once it is here */
 let packFile: Blob | null = null
+let undress = (): void => {}
 /** True when there is none to get, or it is here. */
 async function getPack(): Promise<boolean> {
   await opening
@@ -396,6 +400,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   painter?.addEventListener('error', () => link.send('no painter')) // Then the engine draws by itself.
   ended.signal.addEventListener('abort', () => painter?.terminate())
   const showPicture = (picture: ImageBitmap): void => {
+    if (!progress.hidden) undress()
     progress.hidden = true
     // The player can choose another resolution in the options of the game.
     if (canvas.width !== picture.width || canvas.height !== picture.height) {
@@ -462,10 +467,14 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     missing.dataset.all = known.join(', ')
   })
   link.on<{ id: number; sound: Uint8Array<ArrayBuffer> }>('hear', ({ id, sound }) => void hearSound(sound).then(heard => link.send('heard', { id, heard }, heard ? [heard.samples.buffer] : [])))
-  link.on<PackSaid>('pack', ({ name, why, said }) => {
+  link.on<PackSaid>('pack', ({ name, why, said, sum, logo, file }) => {
     if (why !== '') faults.show(`${name} cannot be played. ${why}`)
+    if (sum && file) void keepPack(sum, file)
+    showLogo(name, logo)
+    rules.redraw()
     for (const { file, line, text } of said) console.warn(`${name}: ${file}, line ${line}: ${text}`)
   })
+  link.on<PackWish>('get pack', async wish => link.send('pack comes', await findPack(wish, pack, (words, act) => faults.show(words, act))))
   link.on('quit', () => end(null))
   // The room has become larger or smaller than what the engine was made for. His place there is his as long as he has his token.
   link.on<{ code: string; isForMany: boolean }>('other size', ({ code, isForMany }) => {

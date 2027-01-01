@@ -4,6 +4,7 @@ import { decodeWav, parseWav } from '../formats/wav.ts'
 import type { Link } from './link.ts'
 import { CHANGE_SIZE, type Order, type Orders } from './miles-orders.ts'
 import { CHANNELS, type Layout, type Place, type Speakers, layoutOf, shares } from './speakers.ts'
+import { OggTune } from './oggtune.ts'
 import { type Piece, Tune } from './tune.ts'
 
 /** Nearly all files of the game have this rate or half of it. */
@@ -311,9 +312,10 @@ class Clip extends Voice {
   }
 }
 
-/** Music: an MP3 whose pieces are decoded one after the other. */
+const OGG = 'audio/ogg'
+/** Music: an MP3, or an OGG of a pack, whose pieces are decoded one after the other. */
 class Track extends Voice {
-  private declare readonly tune: Tune
+  private declare readonly tune: Pick<Tune, 'next'>
   private readonly pieces: Piece[] = []
   private readonly sources = new Set<AudioBufferSourceNode>()
   private isReading = false
@@ -322,7 +324,7 @@ class Track extends Voice {
 
   constructor(desk: Desk, place: Place, file: Blob, loop: boolean) {
     super(desk, place)
-    this.tune = new Tune(file, loop)
+    this.tune = file.type === OGG ? new OggTune(file, loop) : new Tune(file, loop)
     this.tend()
   }
 
@@ -544,7 +546,7 @@ export class MilesPage implements Desk {
         break
       }
       case 'stream':
-        voices.set(order.handle, order.file.type === 'audio/mpeg' ? new Track(this, order.place, order.file, order.loop) : this.speak(order.file, order.place, order.loop))
+        voices.set(order.handle, order.file.type === 'audio/mpeg' || order.file.type === OGG ? new Track(this, order.place, order.file, order.loop) : this.speak(order.file, order.place, order.loop))
         break
       case 'pause':
         voices.get(order.handle)?.pause(order.pause)

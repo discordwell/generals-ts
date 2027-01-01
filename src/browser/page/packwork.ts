@@ -2,9 +2,12 @@
 // A file that is broken or too large is left out with a word for the author, and everybody plays with the game's own in its place.
 
 import { type Changes, MapUtilFile, mountFolder, type PackMark, readChanges } from '../../engine/all.ts'
-import { pictureSize } from '../../formats/picturesize.ts'
+import { readOwnModel } from '../../formats/ownmodel.ts'
+import { type PictureSize, pictureSize } from '../../formats/picturesize.ts'
 import { soundSeconds } from '../../formats/soundlength.ts'
 import { encodeWav, parseWav } from '../../formats/wav.ts'
+import type { OwnAddress } from '../cratemodels.ts'
+import { movements } from './pagemodels.ts'
 import { LOOKS, type Look, PICTURE, SECONDS } from '../../packs/assets.ts'
 import { type Brand, brandIn } from '../../packs/brand.ts'
 import { compile, type Compiled } from '../../packs/compile.ts'
@@ -50,16 +53,23 @@ const named = ({ all }: Changes, sort: string): Set<string> => new Set(all.flatM
 
 /** As much as a picture has, and no more than the card needs for a button or a portrait, or for the whole screen */
 const sizeFor = (points: number, most: number): number => Math.min(most, 2 ** Math.ceil(Math.log2(Math.max(1, points))))
-async function textureOf(bytes: Bytes, widest: number, highest: number): Promise<{ width: number; height: number; tga: Bytes }> {
+/** Throws for one that nobody unpacks here. */
+function sizeOf(bytes: Uint8Array): PictureSize {
   const size = pictureSize(bytes)
   if (!size) throw new Error('it is no PNG, JPEG or WebP')
-  const { width, height, type } = size
+  const { width, height } = size
   if (width === 0 || height === 0 || width > PICTURE.side || height > PICTURE.side || width * height > PICTURE.points) throw new Error(`it has ${width} by ${height} points, and ${PICTURE.side} are the most on a side, ${PICTURE.points >> 20} million in all`)
-  const picture = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none' }).catch(() => { throw new Error('it is broken') })
+  return size
+}
+/** `shade`: how much of it goes, where words stand before it */
+async function textureOf(bytes: Bytes, widest: number, highest: number, shade: number): Promise<{ width: number; height: number; tga: Bytes }> {
+  const { width, height, type } = sizeOf(bytes), picture = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none' }).catch(() => { throw new Error('it is broken') })
   const canvas = new OffscreenCanvas(sizeFor(width, widest), sizeFor(height, highest)), pen = canvas.getContext('2d', { willReadFrequently: true })!
   pen.imageSmoothingQuality = 'high'
   pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
   picture.close()
+  pen.fillStyle = `rgb(0 0 0 / ${shade})`
+  if (shade > 0) pen.fillRect(0, 0, canvas.width, canvas.height)
   return { width, height, tga: tgaOf(canvas.width, canvas.height, pen.getImageData(0, 0, canvas.width, canvas.height).data) }
 }
 /** Blue, green, red, alpha, from below */
@@ -102,15 +112,31 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
       said.push({ file: `assets/${file}`, line: 1, text: (error as Error).message })
     }
   }
-  const picture = (file: string, widest: number, highest: number): Promise<void> => attempt(file, async bytes => {
-    const made = await textureOf(bytes, widest, highest)
+  const picture = (file: string, widest: number, highest: number, shade = 0): Promise<void> => attempt(file, async bytes => {
+    const made = await textureOf(bytes, widest, highest, shade)
     if ((room -= made.tga.length) < 0) throw new Error('all pictures together are too large')
     pictures.set(file, made)
   })
   for (const file of named(changes, 'picture')) await picture(file, 512, 512)
-  if (brand.title !== '') await picture(brand.title, 2048, 1024)
+  if (brand.title !== '') await picture(brand.title, 2048, 1024, 0.5)
   for (const file of named(changes, 'sound')) await attempt(file, async bytes => void sounds.set(file, await waveOf(bytes, hear)))
-  return { sum: mark.sum, pictures, sounds, models: new Set([...named(changes, 'model')].filter(file => pack.assets.has(file))) }
+  const models = new Map<string, OwnAddress>()
+  for (const file of named(changes, 'model')) await attempt(file, async bytes => {
+    const { carries, treads, pictures: skins } = readOwnModel(bytes, file)
+    for (const { bytes } of skins) sizeOf(bytes)
+    if (carries !== '' && movements === null) throw new Error('this page has no movements for him')
+    models.set(file, { address: URL.createObjectURL(new Blob([bytes])), men: carries === '' ? null : new URL(movements!.split(' ')[0]!, import.meta.url).href, treads, isAlways: true })
+  })
+  let theme: Bytes | null = null
+  const music: Bytes[] = [], tune = (file: string, act: (bytes: Bytes) => void): Promise<void> => attempt(file, async bytes => {
+    const seconds = soundSeconds(bytes)
+    if (!(seconds > 0)) throw new Error('it is no OGG, MP3 or WAV')
+    if (seconds > SECONDS.music) throw new Error(`it lasts ${Math.round(seconds)} seconds, and ${SECONDS.music} are the most`)
+    act(bytes)
+  })
+  if (brand.theme !== '') await tune(brand.theme, bytes => void (theme = bytes))
+  for (const file of brand.music) await tune(file, bytes => void music.push(bytes))
+  return { sum: mark.sum, pictures, sounds, theme, music, models }
 }
 
 /** The maps of the pack beside those that come with the page */

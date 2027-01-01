@@ -27,8 +27,8 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
-    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture,
-    Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
+    SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead};
@@ -430,8 +430,8 @@ impl Scene {
     }
 
     /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
-    pub fn set_own(&mut self, model: u32, words: &[u32]) -> Option<()> {
-        self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words)?;
+    pub fn set_own(&mut self, model: u32, words: &[u32], is_always: bool) -> Option<()> {
+        self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
         self.is_new = true;
         Some(())
     }
@@ -1303,7 +1303,7 @@ impl Scene {
                         let place = cover(seen, ball[3] * unit.scale, wide);
                         let item = Item { place, depth: seen[3], turn, level: level as u32, run: 0, layer: 0, is_twice, triangle: 0, instance };
                         let Batch { first, count, .. } = models[model].batches[self.turns[turn as usize].batch];
-                        if !is_original || place[2] < LARGE || count > 3 * TRIANGLES {
+                        if !is_original || level >= OURS || place[2] < LARGE || count > 3 * TRIANGLES {
                             self.items.push(item);
                             continue;
                         }

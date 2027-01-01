@@ -5,7 +5,10 @@ import { homeOf, type Shelf, type Version, weightOf } from '../../packs/address.
 import { type Colors, inkOn } from '../../packs/brand.ts'
 import { pictureSize } from '../../formats/picturesize.ts'
 import { PICTURE } from '../../packs/assets.ts'
-import { PackPlace } from './packs.ts'
+import type { PackMark } from '../../engine/packmark.ts'
+import { MOST } from '../../net/protocol.ts'
+import { button } from './fault.ts'
+import { keptPack, PackPlace } from './packs.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
 
@@ -23,7 +26,6 @@ const STYLE = `
   .brand .title { display: block; width: 100%; max-height: 42dvh; aspect-ratio: 21 / 9; object-fit: cover; border-radius: .6rem; margin-bottom: 1.25rem }
   .brand #area.empty { min-height: 9rem; outline-color: var(--edge) }
   .brand footer .made { display: block; margin-bottom: .2rem }
-  .beside .logo { height: 1.4em; max-width: 6em; object-fit: contain; vertical-align: -.35em; margin-right: .4em }
 `
 
 /** A picture of a stranger, when its head says that it is one and not too large. The browser unpacks it outside of the page's own thread. */
@@ -47,6 +49,33 @@ function paint(start: HTMLElement, { mark, ink, back }: Colors): void {
   document.documentElement.style.setProperty('--back', back)
 }
 
+let logo: { name: string; bytes: Bytes } | null = null
+/** Of the pack that is played, for beside the picture */
+export const showLogo = (name: string, bytes: Bytes | undefined): void => void (logo = bytes ? { name, bytes } : null)
+export function logoOf(name: string): HTMLImageElement[] {
+  const image = logo?.name === name ? pictureFor(logo.bytes) : null
+  if (!image) return []
+  image.className = 'logo'
+  Object.assign(image.style, { height: '1.5em', maxWidth: '6em', objectFit: 'contain', verticalAlign: '-.4em', marginRight: '.4em' })
+  return [image]
+}
+
+/** The pack of a room that this player has not */
+export interface PackWish extends PackMark { name: string; size: number }
+/** From this browser, or from its author: at once when this page is the one of that pack, and else when it is too large for the way over the room, and the player says yes to what it weighs. Null: the host has to send it. */
+export async function findPack({ address, sum, name, size }: PackWish, own: PackPage | null, ask: (words: string, act?: HTMLElement) => void): Promise<Bytes | null> {
+  const kept = await keptPack(sum)
+  if (kept || address === '') return kept
+  const place = own?.place.address === address ? own.place : new PackPlace(address), isOwn = place === own?.place
+  if (!isOwn && size <= MOST.file) return null
+  if (!isOwn) await new Promise<void>(resolve => ask(`${name}: ${weightOf(size)}, from github.com/${address}.`, button('Get it', () => {
+    ask('')
+    resolve()
+  })))
+  const version = await place.shelf().then(({ versions }) => versions.find(version => version.sum === sum), () => undefined)
+  return version ? place.pack(version) : null
+}
+
 /** What the rest of the page asks of it */
 export class PackPage {
   readonly place: PackPlace
@@ -57,6 +86,7 @@ export class PackPage {
   version: Version | null = null
   /** It lies in this browser already. */
   isHere = false
+  private title: Bytes | null = null
 
   constructor(address: string) { this.place = new PackPlace(address) }
 
@@ -104,9 +134,22 @@ export class PackPage {
     if (shelf.title) void place.file(shelf.title).then(bytes => {
       const title = pictureFor(bytes)
       if (!title) return
+      this.title = bytes
       title.className = 'title'
       header.before(title)
     })
+  }
+
+  /** Its picture stands there while the game loads, until the first one of the game comes. What this gives takes it away. */
+  dress(stage: HTMLElement): () => void {
+    const size = this.title && pictureSize(this.title)
+    if (!size) return () => {}
+    const address = URL.createObjectURL(new Blob([this.title!], { type: size.type }))
+    stage.style.background = `#000 url(${address}) center / cover no-repeat`
+    return () => {
+      stage.style.background = ''
+      URL.revokeObjectURL(address)
+    }
   }
 
   /** Whether one plays it with this game. As long as nobody knows, with both */

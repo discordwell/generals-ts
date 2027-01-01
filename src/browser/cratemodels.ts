@@ -100,8 +100,10 @@ export interface Sink {
   addOwn?(model: number, own: OwnAddress, theirs: Theirs): void
 }
 
-/** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md */
-export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[] }
+/** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md. `isAlways`: out of a pack, and seen with the original's graphics too */
+export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean }
+/** The models of the pack that is played, by the names of the things that have them: src/packs/looks.ts */
+export const ofPack = new Map<string, OwnAddress>()
 /** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he stays the game's. */
 export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 'isKindOf'> | null): own is OwnAddress => own !== undefined && (own.men === null || template?.isKindOf(KindOfType.KINDOF_INFANTRY) === true)
 
@@ -132,7 +134,7 @@ export class CrateModels {
     // The colour of its player makes no other model, but its size does, and the engine calls all sizes by one name. A dark spot below it is a matter of what it belongs to.
     const spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? [template.getShadowTextureName(), template.getShadowSizeX(), template.getShadowSizeY(), template.getShadowOffsetX(), template.getShadowOffsetY()] : ''
     const runsOn = this.partsOf(robj).some(part => part.Class_ID() === RenderObjClass_CLASSID_MESH && isTread(part as MeshClass)) && !movesTracks(template)
-    const name = `${robj.Get_Name()} ${this.sizeOf(robj, tree)} ${robj.Get_Num_Sub_Objects()} ${spot}${runsOn ? ' runs on' : ''}`, held = `${name} held`
+    const name = `${robj.Get_Name()} ${this.sizeOf(robj, tree)} ${robj.Get_Num_Sub_Objects()} ${spot}${runsOn ? ' runs on' : ''}${template && ofPack.get(template.getName())?.address || ''}`, held = `${name} held`
     // One whose bones can be held does for one that nobody holds yet.
     const isControlled = tree !== null && ((isHeld ?? tree.Is_Held) || this.known.has(held)), key = isControlled ? held : name
     let known = this.known.get(key)
@@ -162,7 +164,7 @@ export class CrateModels {
       })
       known.others = bits.map(own => bits.reduce((all, one) => all | (one === own ? 0 : one), 0) >>> 0)
     }
-    const words = this.words.again(), named = this.ours.get(robj.Get_Name().toLowerCase()), own = fits(named, template) ? named : undefined
+    const words = this.words.again(), named = (template && ofPack.get(template.getName())) ?? this.ours.get(robj.Get_Name().toLowerCase()), own = fits(named, template) ? named : undefined
     if (this.writeModel(words, robj, tree, isControlled, template, known.treads, own !== undefined)) known.look = this.sink.addModel(words.take())
     if (known.look === null) this.drawn.set(robj.Get_Name(), false)
     if (own !== undefined && known.look !== null) {

@@ -100,7 +100,7 @@ export class CratePlayer implements CrateHere {
   swapTexture(from: WebGLTexture, to: WebGLTexture): void { this.with(drawing => drawing.swapTexture(from, to)) }
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     this.with(drawing => {
-      if ((enhance >> 4 & 15) >= 1 && this.models.look(drawing, this.beside, number => drawing.isThere(number))) this.isNew = true
+      if (this.models.look(drawing, this.beside, number => drawing.isThere(number), (enhance >> 4 & 15) >= 1)) this.isNew = true
       let isSame = !this.isNew && enhance === this.enhance && strength === this.strength
       for (let i = 0; i < VIEW_WORDS && isSame; i++) isSame = this.begun[i] === view[i]
       if (!isSame) {

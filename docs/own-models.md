@@ -75,12 +75,10 @@ A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first
 
 ## In a pack
 
-Packs with models of their own are not built yet ([packs.md](packs.md)). When they are, they can use the same way for what their authors have modelled:
+[pack-brand.md](pack-brand.md) says how an author uses this way for what he has modelled: `model: "wizard.glb"` with a thing of `rules/`, new or old.
 
-- **A new look for a thing that is there:** a `.glb` in `assets/` whose `replaces` names the game's model. Whoever plays with the pack sees it, with every setting of the graphics and not only with Upscaled, since it is what the author wants to be seen. What
-  the crate needs for that is one more reason to choose ours in `Ours::level`, and the list of `page/pagemodels.ts` with the files of the pack behind it.
-- **A new thing** ("like" one that is there) takes the model of the one that it is like, and the file stands in for it only on things of its own kind: then the list goes by the name of the thing and not of the model. `CrateModels.know` has both in its hand.
-  So it has bones, movements, places from which shots start and a size from the first day, and the logic takes nothing out of a file of somebody else.
+- **The file goes by the name of the thing** and not by that of the game's model, whatever `replaces` says: `ofPack` in `cratemodels.ts`. So it stands on things of its kind alone, in all their states, and with every setting of the graphics (`isAlways`, `Ours::level`).
+- **A new thing** has the bones, movements, places from which shots start and size of the one that it is like, from the first day, and the logic takes nothing out of a file of somebody else.
 - **A man of its own** needs nothing but a body on our skeleton and the word how he carries what he has. He has all movements then, and moves of his own can be a second file like `movements.glb`.
 - **What has no counterpart in the game,** a dragon, brings skeleton and movements itself. That way is not built. It is the one of our men: a movement for each state, by name, worked out when it is first made. It wants a table of the bones at which shots start
   that is made when the pack is read and is the same on all machines, since the logic asks for those.

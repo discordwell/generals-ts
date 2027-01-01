@@ -10,6 +10,7 @@ import {
 } from '../engine/mss.ts'
 import type { Ref } from '../engine/ref.ts'
 import { mp3Milliseconds, mp3Reckoned } from '../formats/mp3.ts'
+import { soundSeconds } from '../formats/soundlength.ts'
 import { type Wav, decodeWav, encodeWav, parseWav } from '../formats/wav.ts'
 import type { FilesFolder } from './disk.ts'
 import type { Link } from './link.ts'
@@ -426,14 +427,14 @@ export class Miles implements MilesSoundSystem {
       seek(file, offset, 0)
       return buffer.subarray(0, read(file, buffer, buffer.length))
     }
-    const wav = parseWav(bytes, size)
-    const milliseconds = wav ? Math.floor((wav.samples * 1000) / wav.rate) : mp3Milliseconds(bytes, size)
+    const wav = parseWav(bytes, size), isOgg = String.fromCharCode(...bytes(0, 4)) === 'OggS' // Of a pack
+    const milliseconds = isOgg ? Math.floor(soundSeconds(bytes(0, size)) * 1000) || 0 : wav ? Math.floor((wav.samples * 1000) / wav.rate) : mp3Milliseconds(bytes, size)
     if (milliseconds === 0) {
       close(file)
       return 0
     }
-    const reckoned = wav ? Math.round(wav.length * 1000 / wav.bytesPerSecond) : mp3Reckoned(bytes, size)
-    return this.add(handle => new Stream(handle, file, wav ? 'audio/wav' : 'audio/mpeg', milliseconds, reckoned)).handle
+    const reckoned = isOgg ? milliseconds : wav ? Math.round(wav.length * 1000 / wav.bytesPerSecond) : mp3Reckoned(bytes, size)
+    return this.add(handle => new Stream(handle, file, isOgg ? 'audio/ogg' : wav ? 'audio/wav' : 'audio/mpeg', milliseconds, reckoned)).handle
   }
 
   AIL_close_stream(stream: number): void {
