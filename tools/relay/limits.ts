@@ -1,6 +1,6 @@
 // How often and with how many lines one address may come. What it may do in rooms is in src/net/relay.ts. An address is compared and never written down.
 
-import { isIPv6 } from 'node:net'
+import { isIPv6, type Socket } from 'node:net'
 
 /** So many connections at once, and one more after so many milliseconds. To load the page takes five, and a school has one address. */
 const VISITS = 300
@@ -8,6 +8,9 @@ const EACH = 300
 const LINES = 400
 /** Addresses that are remembered. */
 const ADDRESSES = 50_000
+/** So many lines may be about to say what they want, and so many from one address. */
+const UNREAD = 1000
+const UNREAD_OF_ADDRESS = 200
 
 /**
  * Whoever came to the proxy, by its X-Forwarded-For. What stands in front anybody can have written, so the last entry counts. Behind it a helper on this machine may have added itself, and everybody would
@@ -32,14 +35,14 @@ export class Visitors {
   private readonly known = new Map<string, { lines: number; until: number }>()
 
   /** A connection more, unless there are too many. Then `gone` has to be called when it ends. */
-  comes(address: string, now: number): boolean {
+  comes(address: string, now: number, lines = LINES): boolean {
     let visitor = this.known.get(address)
     if (!visitor) {
       if (this.known.size >= ADDRESSES) for (const [address, { lines }] of this.known) if (lines === 0) this.known.delete(address)
       this.known.set(address, visitor = { lines: 0, until: now })
     }
     const until = Math.max(visitor.until, now) + EACH
-    if (visitor.lines >= LINES || until > now + VISITS * EACH) return false
+    if (visitor.lines >= lines || until > now + VISITS * EACH) return false
     visitor.lines += 1
     visitor.until = until
     return true
@@ -49,5 +52,25 @@ export class Visitors {
   }
   forget(now: number): void {
     for (const [address, { lines, until }] of this.known) if (lines === 0 && until <= now) this.known.delete(address)
+  }
+}
+
+/** Lines that have not said yet what they want. One too many, and the oldest has to go: whoever means it says it at once. */
+export class Unread {
+  private readonly lines = new Map<Socket, string>()
+
+  /** `address`: null for those of a proxy, which brings everybody. */
+  comes(line: Socket, address: string | null): void {
+    const ofAddress = address === null ? [] : [...this.lines].filter(([, other]) => other === address)
+    const [oldest] = ofAddress.length >= UNREAD_OF_ADDRESS ? ofAddress : this.lines.size >= UNREAD ? this.lines : []
+    if (oldest) {
+      this.said(oldest[0])
+      oldest[0].destroy()
+    }
+    this.lines.set(line, address ?? '')
+    line.once('close', () => this.said(line))
+  }
+  said(line: Socket): void {
+    this.lines.delete(line)
   }
 }

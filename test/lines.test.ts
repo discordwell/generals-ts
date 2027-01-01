@@ -1,0 +1,87 @@
+// What anybody can do with lines to the page and the rooms: tools/relay/server.ts and limits.ts.
+
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { type AddressInfo, connect, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
+import { Unread } from '../tools/relay/limits.ts'
+import { Page, relayServer, type ServerOptions } from '../tools/relay/server.ts'
+
+/** Of the range that is kept for examples. */
+const example = (last: number): string => [203, 0, 113, last].join('.')
+const lineWith = (...heads: string[]): string => ['GET /go/line HTTP/1.1', 'upgrade: websocket', 'connection: upgrade', 'sec-websocket-version: 13', 'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==', ...heads, '', ''].join('\r\n')
+
+async function begin(context: TestContext, options: Partial<ServerOptions> = {}) {
+  const dist = mkdtempSync(join(tmpdir(), 'dist-'))
+  writeFileSync(join(dist, 'index.html'), '<meta charset="utf-8">')
+  const { server } = relayServer(new Page(dist, 'go'), { sign: 'go', isProxied: true, hasList: true, ...options })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const open = new Set<Socket>()
+  context.after(() => {
+    for (const socket of open) socket.destroy()
+    server.close()
+    rmSync(dist, { recursive: true })
+  })
+  /** The line, and the first line of what it has heard after a while. */
+  const say = async (text: string, wait = 100): Promise<{ socket: Socket; status: string; said: string }> => {
+    const socket = connect((server.address() as AddressInfo).port, '127.0.0.1').on('error', () => {})
+    open.add(socket)
+    let said = ''
+    socket.on('data', piece => (said += piece))
+    await once(socket, 'connect')
+    if (text) socket.write(text)
+    await pause(wait)
+    return { socket, status: /^HTTP\/1.1 (\d+)/.exec(said)?.[1] ?? '', said }
+  }
+  return { server, say }
+}
+
+test('lines that say nothing are kept for a while, but not all of them, and keep nobody out', async context => {
+  const { server, say } = await begin(context)
+  for (let i = 0; i < 15; ++i) await Promise.all(Array.from({ length: 100 }, () => say('', 0)))
+  const { status } = await say(`GET / HTTP/1.1\r\nhost: play.example.org\r\n\r\n`, 300)
+  assert.equal(status, '200')
+  const count = await new Promise<number>(resolve => server.getConnections((_, count) => resolve(count)))
+  assert.ok(count <= 1001, `${count}`)
+})
+
+test('of one address the oldest line that says nothing goes, and of nobody else', () => {
+  const unread = new Unread(), gone: string[] = []
+  const line = (name: string): Socket => ({ once() {}, destroy: () => gone.push(name) }) as unknown as Socket
+  const said = line('said')
+  unread.comes(said, 'a')
+  unread.said(said)
+  unread.comes(line('other'), 'b')
+  for (let i = 0; i < 202; ++i) unread.comes(line(`${i}`), 'a')
+  assert.deepEqual(gone, ['0', '1'])
+})
+
+test('whoever sits at the machine gets in when all lines are taken, and nobody else does', async context => {
+  const { say } = await begin(context, { connections: 3 })
+  for (let i = 1; i <= 3; ++i) assert.equal((await say(lineWith('host: play.example.org', `x-forwarded-for: ${example(i)}`))).status, '101')
+  assert.equal((await say(lineWith('host: play.example.org', `x-forwarded-for: ${example(4)}`))).status, '429')
+  assert.equal((await say(lineWith('host: localhost:8080'))).status, '101')
+})
+
+test('behind a proxy that carries few lines no address has all of them', async context => {
+  const { say } = await begin(context, { linesBehindProxy: 2 })
+  const from = async (last: number): Promise<string> => (await say(lineWith('host: play.example.org', `x-forwarded-for: ${example(last)}`))).status
+  assert.deepEqual([await from(1), await from(1), await from(1), await from(2)], ['101', '101', '429', '101'])
+})
+
+test('a line has one question, and what stands behind it costs nothing and is no word in the window of whoever hosts', async context => {
+  const { say } = await begin(context)
+  const warnings: Error[] = []
+  const hear = (warning: Error): void => void warnings.push(warning)
+  process.on('warning', hear)
+  context.after(() => process.off('warning', hear))
+  const question = 'GET / HTTP/1.1\r\nhost: play.example.org\r\n\r\n'
+  const { said } = await say(question.repeat(400), 300)
+  assert.equal(said.match(/^HTTP\/1.1 200/gm)?.length, 1)
+  assert.deepEqual(warnings, [])
+  assert.equal((await say(question)).status, '200')
+})

@@ -42,6 +42,8 @@ export type ToServer =
 /** All codes and all addresses of files begin with it. */
 const SIGN = 'go'
 const PORTS = 10
+/** Cloudflare lets 200 through at once, and no single address shall have them all. A player has three. */
+const LINES = 120
 /** So many milliseconds a page that is still open may take to come back. */
 const COMES_BACK = 8000
 
@@ -60,7 +62,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   // A rented machine may play the matches of this house: docs/hosted.md.
   const machines = namedMachines()
   const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
-  const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, hasList, answer: (request, response) => {
+  const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, linesBehindProxy: LINES, hasList, answer: (request, response) => {
     const isHere = isFromHere(request)
     if (!isHere && !isVisited) say({ kind: 'visited' })
     isVisited ||= !isHere

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { isOfRoom } from '../../src/net/words.ts'
-import { household, visitor, Visitors } from './limits.ts'
+import { household, Unread, visitor, Visitors } from './limits.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
 const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' }
@@ -17,7 +17,7 @@ export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origi
 
 const POLICY = 'content-security-policy'
 
-/** Connections of any kind. */
+/** Connections of any kind. Whoever sits at the machine itself always gets in. */
 const CONNECTIONS = 6000
 
 interface Content {
@@ -112,19 +112,23 @@ export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
   sign: string
   /** Whoever comes from this machine may be a proxy, which says who has come to it. */
   isProxied: boolean
+  /** So many lines at once has an address behind a proxy that does not carry many itself. */
+  linesBehindProxy?: number
+  connections?: number
   /** Is asked before the page, and says whether it has taken the request. */
   answer?: (request: IncomingMessage, response: ServerResponse) => boolean
 }
-export function relayServer(page: Page, { sign, isProxied, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
-  const visitors = new Visitors()
+export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, connections: most = CONNECTIONS, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
+  const visitors = new Visitors(), unread = new Unread()
   setInterval(() => visitors.forget(performance.now()), 60_000).unref()
   let connections = 0
-  const addressOf = ({ headers, socket: { remoteAddress = '' } }: IncomingMessage): string =>
-    household((isProxied && isLoopback(remoteAddress) && visitor(String(headers['x-forwarded-for'] ?? ''))) || remoteAddress)
+  const behindProxy = ({ headers, socket: { remoteAddress = '' } }: IncomingMessage): string => isProxied && isLoopback(remoteAddress) ? visitor(String(headers['x-forwarded-for'] ?? '')) : ''
+  const addressOf = (request: IncomingMessage): string => household(behindProxy(request) || (request.socket.remoteAddress ?? ''))
   /** Counts the connection until it ends, unless there are too many. */
   const comes = (request: IncomingMessage): boolean => {
     const address = addressOf(request)
-    if (connections >= CONNECTIONS || !visitors.comes(address, performance.now())) return false
+    unread.said(request.socket)
+    if (connections >= most && !isFromHere(request) || !visitors.comes(address, performance.now(), behindProxy(request) ? linesBehindProxy : undefined)) return false
     connections += 1
     request.socket.once('close', () => {
       connections -= 1
@@ -137,6 +141,9 @@ export function relayServer(page: Page, { sign, isProxied, answer = () => false,
     if (!comes(request)) response.writeHead(429, { 'retry-after': '60', connection: 'close' }).end()
     else if (!answer(request, response)) page.answer(request, response)
   })
+  // No line is used twice. What somebody asks behind his first question gets a short no.
+  server.maxRequestsPerSocket = 1
+  server.on('connection', line => unread.comes(line, isLoopback(line.remoteAddress ?? '') ? null : household(line.remoteAddress ?? '')))
   const rooms = new Rooms({ sign, addressOf, isOwner: isFromHere, isNear, ...list })
   rooms.take(server, comes)
   return { server, rooms }

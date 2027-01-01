@@ -127,7 +127,7 @@ The link works as long as the address does. One of the house or the router stays
 Without `https` everything else works: the folder, sound, full screen, the mouse, the clipboard. Browsers may ask before they open such a page of the internet. A recording can then be saved at the end of the game, and the host gets it anyway.
 
 The tunnel, measured for 15 minutes with two rooms of eight players: from an order to its frame 75 ms in the middle and 164 in 99 of 100 cases, the longest 230, and no line was cut. On one machine without a tunnel it was 31 and 52. By its [documentation](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/) Cloudflare promises nothing for tunnels without an account,
-means them for testing and development, and lets 200 requests through at once. A player has three open, so about 60 people should fit; that many have not been tried. Others that need no account, each measured once, for half a minute to a minute with eight players, where Cloudflare's had 80 and 114 ms:
+means them for testing and development, and lets 200 requests through at once. A player has three open, so about 60 people should fit; that many have not been tried. One address may have 120 of them, which are 40 players behind one line, so that nobody takes them all. Others that need no account, each measured once, for half a minute to a minute with eight players, where Cloudflare's had 80 and 114 ms:
 pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and the host's address in the link; localhost.run 306 and 9162, which cannot be played.
 
 ## A tournament
