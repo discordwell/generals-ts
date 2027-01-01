@@ -231,15 +231,17 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     },
   }
 
-  // Each shot is one call of this, whoever fires, also what fires by itself when it dies.
+  // Each shot is one call of this, whoever fires, also what fires by itself when it dies. Who is too far away or too near is asked in it, and then it gives back 0 and nothing has been made.
   const { prototype } = WeaponTemplate, { fireWeaponTemplate } = prototype
   prototype.fireWeaponTemplate = function (...args) {
-    const [source, slot, , victim, place, , isDetonation] = args
-    if (source && !isDetonation) {
-      const where = victim?.getPosition() ?? place!
-      say('shot', numberOf(source), this.getName(), slot, where.x, where.y, where.z)
+    const [source, slot, , victim, place, , isDetonation, , , , isHarmful] = args, before = G.TheGameLogic!.m_nextObjID, where = (victim?.getPosition() ?? place)?.clone()
+    const number = numberOf(source), said = answer.length, when = fireWeaponTemplate.apply(this, args)
+    if (source && where && !isDetonation && (when !== 0 || !isHarmful || G.TheGameLogic!.m_nextObjID !== before)) {
+      // Before whatever has come of it already.
+      say('shot', number, this.getName(), slot, where.x, where.y, where.z)
+      answer.splice(said, 0, answer.pop()!)
     }
-    return fireWeaponTemplate.apply(this, args)
+    return when
   }
   try {
     const waiting = [...lines].sort((a, b) => a[0] - b[0]), last = Math.round(end * rate), money = [0, 0, 0]
