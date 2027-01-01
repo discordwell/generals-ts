@@ -2,8 +2,10 @@
 // windows, the pointer and the picture stand over them as in any game, and no rule of the game runs here. docs/seen-only.md
 
 import {
-  ActiveBodyModuleData, CONSTRUCTION_COMPLETE, Coord3D, DisabledType, G, KindOfType, Matrix3D, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ProductionType, Relationship, type ThingTemplate,
+  ActiveBodyModuleData, CONSTRUCTION_COMPLETE, Coord3D, DisabledType, G, KindOfType, Locomotor_LocoFlag, Matrix3D, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, PhysicsTurningType, type Player, ProductionType, Relationship, type ThingTemplate,
 } from '../engine/all.ts'
+import { fogWord } from '../rust/fog.ts'
+import type { Exports } from '../rust/logic.ts'
 import type { Program } from '../rust/program.ts'
 import { levelGround } from '../rust/twins.ts'
 import { FACT, KIND, NAMED, NOTE, textOf } from '../seen/kinds.ts'
@@ -36,6 +38,8 @@ const SPEEDS = 32, CLIMBS = 8, TURNS = 2 * Math.PI
 const BAR = 32, WHOLE = 255
 /** What was shown wrong is put right over some frames: so much of it is left behind each. What is farther off than LEAP is put there. */
 const LEFT = 0.66, LEAP = 50, SMALL = 0.05
+/** For so many frames something waits that is said of somebody who is not here yet. */
+const WAITS = 30
 /** For so many frames somebody is seen yet who has gone into the dark. */
 const LEAVES = 60
 /** As much of a turn as is made in a frame of what is still missing. */
@@ -52,6 +56,9 @@ export interface Puppet {
   x: number; y: number; z: number
   offX: number; offY: number; offZ: number
   angle: number
+  /** How fast it went each way a frame ago, and where it looked then. `goes`: that is another now. */
+  went: [x: number, y: number, angle: number]
+  goes: boolean
   /** Of both turrets where they look and how far up */
   guns: number[]
   /** It had the same place in the map's own file, and stands there already. */
@@ -80,6 +87,7 @@ export class LetterTwins {
   private readonly placeOf = new Map<number, number>()
   private readonly byName = new Map<number, Puppet>()
   private readonly byId = new Map<number, Puppet>()
+  private early: { event: Heard; until: number }[] = []
   private series = -1
   private nextId = 0
   /** What the map has brought by itself, by what it is and where it stands. */
@@ -92,18 +100,18 @@ export class LetterTwins {
   onSuperweapon: (owner: number, look: number) => void = () => {}
 
   constructor() {
-    const { out } = this, twins = this
-    this.program = {
-      end() {},
-      get memory() { return { buffer: out.buffer } as WebAssembly.Memory },
-      exports: {
-        _initialize() {}, room: (size: number) => (this.kept.length < size && (this.kept = new Uint8Array(size)), 0),
-        play_begin: () => twins.begin(), play_frame: () => twins.frame(), play_rows: () => 0, play_words: () => out.length,
-        play_anew: () => 0xffffffff, play_sum: () => 0, play_counter: () => 0, play_save: () => 0, play_look: () => out.clear(), play_random: () => out.clear(), play_sums: () => out.clear(), play_history: () => 0, play_state: () => 0, play_bytes: () => 0,
-      } as unknown as WebAssembly.Exports,
+    const { out } = this, nothing = (): number => 0, noWords = (): void => out.clear()
+    const exports: Exports & { _initialize(): void } = {
+      _initialize() {}, play_sit() {},
+      // Nobody reads what logic.ts puts there.
+      room: size => (out.holds(size), 0),
+      play_begin: () => this.begin(), play_frame: () => this.frame(), play_rows: nothing, play_words: () => out.length,
+      play_anew: () => 0xffffffff, play_counter: nothing, play_flag: nothing, play_sum: nothing, play_look: noWords, play_random: noWords, play_sums: noWords,
+      // Nothing is saved here, and nobody can part from the others.
+      play_save: nothing, play_history: nothing, play_state: nothing, play_bytes: nothing, play_differs: noWords, play_take: nothing, play_parted: nothing, play_spoil: nothing,
     }
+    this.program = { end() {}, get memory() { return { buffer: out.buffer } as WebAssembly.Memory }, exports: exports as unknown as WebAssembly.Exports }
   }
-  private kept = new Uint8Array(0)
 
   /** Of nobody, and of whoever is not here: 0 */
   private idOf(name: number): number { return this.byName.get(name)?.id ?? 0 }
@@ -119,9 +127,10 @@ export class LetterTwins {
       if (thing?.isKindOf(KindOfType.KINDOF_STRUCTURE) && thing.getControllingPlayer()?.isPlayableSide()) levelGround(thing)
     }
   }
-  /** The same: where their guns look, which no word of twins.rs says. */
-  turrets(): void {
+  /** The same: what wheels, treads and springs make of the way they go, and where their guns look. */
+  parts(): void {
     for (const puppet of this.byId.values()) {
+      if (puppet.goes) this.drive(puppet)
       const { row } = puppet.shown!, seems = puppet.notes[NOTE.SEEMS] ?? null, steps = [row[F.TURRET]!, row[F.PITCH]!, this.words(seems, SEEMS.TURRET), this.words(seems, SEEMS.PITCH)]
       if (steps.every((step, n) => step === 0 && puppet.guns[n] === 0)) continue
       const guns = G.TheGameLogic!.findObjectByID(puppet.id)?.getAI()?.m_turretAI
@@ -132,6 +141,19 @@ export class LetterTwins {
         if (gun) gun[n & 1 ? 'm_pitch' : 'm_angle'] = short(puppet.guns[n]!)
       }
     }
+  }
+
+  private drive(puppet: Puppet): void {
+    const thing = G.TheGameLogic!.findObjectByID(puppet.id), physics = thing?.getPhysics(), { row } = puppet.shown!, way = row[F.ANGLE]! * TURNS / TURN + row[F.DRIFT]! * TURNS / DRIFT, speed = row[F.SPEED]! / SPEEDS
+    const [x, y, angle] = [Math.cos(way) * speed, Math.sin(way) * speed, puppet.angle], [oldX, oldY, oldAngle] = puppet.went, turned = short(angle - oldAngle)
+    puppet.went = [x, y, angle]
+    // Once more when it has stopped: then it swings back.
+    puppet.goes = puppet.isMoving || x !== oldX || y !== oldY || turned !== 0
+    if (!physics) return
+    physics.m_turning = Math.abs(turned) < 0.005 ? PhysicsTurningType.TURN_NONE : turned > 0 ? PhysicsTurningType.TURN_POSITIVE : PhysicsTurningType.TURN_NEGATIVE
+    physics.m_motiveForceExpires = speed > 0 ? 0xffffffff : 0
+    physics.m_prevAccel.set_Real_Real_Real(x - oldX, y - oldY, 0)
+    thing!.getAIUpdateInterface()?.getCurLocomotor()?.setFlag(Locomotor_LocoFlag.MOVING_BACKWARDS, speed > 0 && Math.cos(row[F.DRIFT]! * TURNS / DRIFT) < -0.7)
   }
 
   /** `Twins::names`. This engine has started the map, and what stands on it goes when the first letter does not know it. */
@@ -159,6 +181,7 @@ export class LetterTwins {
     this.byName.clear()
     this.byId.clear()
     this.leaving = []
+    this.early = []
     this.beganAt = logic.getFrame()
     this.series = this.letters.series
     this.nextId = logic.m_objVector.length
@@ -238,7 +261,13 @@ export class LetterTwins {
     this.players()
     const events = out.later()
     count = 0
-    for (const event of letters.takeEvents()) {
+    const heard = [...this.early.splice(0), ...letters.takeEvents().map(event => ({ event, until: now + WAITS }))]
+    for (const { event, until } of heard) {
+      // What must not get lost may come before those of whom it is.
+      if (event.serial >= 0 && until > now && event.things.some(name => name >= 0 && !this.byName.has(name))) {
+        this.early.push({ event, until })
+        continue
+      }
       const at = out.length, size = out.later()
       if (this.say(event)) {
         size(out.length - at - 1)
@@ -266,7 +295,7 @@ export class LetterTwins {
     }
     const at = known?.getPosition()
     const puppet: Puppet = {
-      id: known?.getID() ?? this.nextId++, name, look, owner: -1, shown: null, x: at?.x ?? x, y: at?.y ?? y, z: at?.z ?? 0, offX: 0, offY: 0, offZ: 0, angle: row[F.ANGLE]! * TURNS / TURN, guns: [0, 0, 0, 0],
+      id: known?.getID() ?? this.nextId++, name, look, owner: -1, shown: null, x: at?.x ?? x, y: at?.y ?? y, z: at?.z ?? 0, offX: 0, offY: 0, offZ: 0, angle: row[F.ANGLE]! * TURNS / TURN, went: [0, 0, row[F.ANGLE]! * TURNS / TURN], goes: false, guns: [0, 0, 0, 0],
       isSet: at !== undefined && at !== null && (row[F.MARKS]! & M.BUILDING) !== 0, isMoving: false, notes: [], inside: 0,
     }
     this.byName.set(name, puppet)
@@ -460,6 +489,7 @@ export class LetterTwins {
     puppet.y = toY
     puppet.z = toZ
     puppet.isMoving = row[F.SPEED] !== 0 || row[F.CLIMB] !== 0 || puppet.offX !== 0 || puppet.offY !== 0 || puppet.offZ !== 0 || !isTurned
+    puppet.goes ||= puppet.isMoving
     if (!isMoved) return 0
 
     const way = angle + row[F.DRIFT]! * TURNS / DRIFT, speed = row[F.SPEED]! / SPEEDS, climb = row[F.CLIMB]! / CLIMBS, { matrix } = this
@@ -502,15 +532,12 @@ export class LetterTwins {
     }
   }
 
-  /** As the page reads it: which part of the map is the whole of it, and of each cell who looks at it and, 16 bits higher, who knows it. */
+  /** As `readFog` reads it. In a letter a cell is 0 when he never saw it, 1 when he knows it, and 2 when he looks at it. */
   private fog(): void {
-    const { out } = this, local = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex(), cells = this.letters.takeCells()
+    const { out } = this, cells = this.letters.takeCells()
     out.int(G.TheTerrainLogic!.m_activeBoundary)
     out.int(cells.length / 2)
-    for (let i = 0; i < cells.length; i += 2) {
-      out.int(cells[i]!)
-      out.int(cells[i + 1] === 2 ? 0x10001 << local : cells[i + 1] === 1 ? 0x10000 << local : 0)
-    }
+    for (let i = 0; i < cells.length; i += 2) out.int(fogWord(cells[i]!, cells[i + 1] === 2, cells[i + 1]! > 0))
   }
 
   private begins(kind: number): void {

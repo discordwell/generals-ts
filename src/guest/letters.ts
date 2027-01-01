@@ -34,7 +34,8 @@ export class Letters {
   private pace = new Pace()
   private since = 0
   private isSettled = false
-  private readonly player: number
+  /** For whom they are. It counts from the next ones that begin anew. */
+  player: number
   private readonly size: MapSize
   private readonly answers: Answers
 

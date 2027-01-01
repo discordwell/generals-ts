@@ -34,6 +34,7 @@
 //   --words=-quickstart    of the game's command line
 //   --graphics upscaled    with --by-hand: chooses that in the settings there
 //   --link ADDRESS    plays a page that is handed out already, with its ticket: the download, when it was built with what tests need
+//   --match ws://127.0.0.1:8100/play,TICKET   plays in a match that another machine plays (src/guest/match.ts), with the clock
 //   --room 2          --link is that of a room: chooses an army in it and says that he is ready, or begins as the host when so many are there. The next game is in the same room
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
@@ -45,7 +46,7 @@ import { BEST } from '../src/browser/page/settings.ts'
 import { lookAtFight } from './armies.ts'
 import { USUAL } from '../src/browser/page/which.ts'
 import { makeEyes, type Button, type Eyes, type Look, type Role, type Thing } from './eyes.ts'
-import { openGame, type Game } from './play.ts'
+import { matchOf, openGame, type Game } from './play.ts'
 
 declare const eyes: Eyes
 declare const rust: import('../src/rust/logic.ts').RustLogic
@@ -58,7 +59,7 @@ const { values: options, positionals: [folder = ''] } = parseArgs({
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
-    draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
+    draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, match: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
 if (isMain && !folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
@@ -67,7 +68,7 @@ if (isMain && !folder) throw new Error('usage: node tools/robot.ts FOLDER [optio
 let [width, height] = options.size.split('x').map(Number) as [number, number]
 /** Of the window of the browser, in which the picture lies as large as it fits. */
 const pageWidth = width
-const every = Number(options.every)
+const every = options.match ? 0 : Number(options.every)
 const isRust = options.rust ? options.rust !== '0' : USUAL === 'rust'
 const deadline = isMain ? performance.now() + Number(options.minutes) * 60000 : Infinity
 /** Above this line of the picture is the world, below it the control bar. */
@@ -394,10 +395,10 @@ export class Robot {
     await this.untilPlaying()
   }
 
-  private async untilPlaying(from = 5, isRecording = false): Promise<void> {
+  async untilPlaying(from = 5, isRecording = false): Promise<void> {
     for (let tries = 0; tries < 600; tries++) {
       const seen = await this.look()
-      if (seen.isInGame && !seen.isShell && !seen.isLoading && seen.frame > from && seen.frame < from + 3000 && (seen.mine.length > 0 || isRecording)) {
+      if (seen.isInGame && !seen.isShell && !seen.isLoading && seen.frame > from && (seen.frame < from + 3000 || options.match !== undefined) && (seen.mine.length > 0 || isRecording)) {
         await this.wait(40) // The control bar slides in.
         return
       }
@@ -1743,7 +1744,7 @@ if (isMain) {
   const said = new Map<string, number>()
   const game = await openGame(folder, {
     ...(options.generals && { isGenerals: true }),
-    width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, link: options.link, graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
+    width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, link: options.link, match: matchOf(options.match), graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)
@@ -1768,7 +1769,8 @@ if (isMain) {
     else if (options.everything) for (const [i, army] of options.armies.split(',').map(Number).entries()) await robot.everything(army, i)
     else if (options.powers) for (const army of options.armies.split(',').map(Number)) await robot.unleash(army)
     else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
-      if (options.room) await robot.sit(army, Number(options.room))
+      if (options.match) await robot.untilPlaying(5)
+      else if (options.room) await robot.sit(army, Number(options.room))
       else await robot.begin(army, i)
       const { how, frame } = await robot.play()
       await robot.tellWhatHeHad()

@@ -75,10 +75,14 @@ export class GuestMatch {
     const isIn = G.TheGameLogic?.isInGame() ?? false
     if (this.room && this.isIn && !isIn) return this.end()
     this.isIn = isIn
+    if (isIn && !this.hasCompared && this.letters!.ran > 0) this.compare()
     if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
     const { setup } = this.hosted
+    // Whoever has lost looks on from then on. It is the same match, and his letters begin anew.
+    if (setup && setup.match === this.begun && this.letters) this.letters.player = setup.players.find(({ slot }) => slot === setup.me)?.index ?? WATCHER
     if (!setup || setup.match === this.begun || !G.TheShell || G.TheWritableGlobalData!.m_playIntro) return
     this.begun = setup.match
+    this.hasCompared = false
     this.hasScore = false
     this.players = setup.players
     const me = setup.players.find(({ slot }) => slot === setup.me), names = new Map(setup.players.map(({ slot, name }) => [slot, name]))
@@ -123,6 +127,16 @@ export class GuestMatch {
     const player = G.ThePlayerList!.getNthPlayer(owner), powers = Lists.powersOf(this.twins.lists?.things.get(look))
     const building = { m_interfaces: { m_specialPower: [] }, hasSpecialPower: (power: SpecialPowerType) => powers.includes(power), getControllingPlayer: () => player, getTeam: () => player?.getDefaultTeam() ?? null }
     player?.tellOfSuperweapon(building as unknown as Thing)
+  }
+
+  private hasCompared = false
+  /** Both engines make the same list of players out of the same map and settings, and the letters count on it. */
+  private compare(): void {
+    this.hasCompared = true
+    for (const { slot, index } of this.players) {
+      const here = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))?.getPlayerIndex()
+      if (here !== index) console.error(`The player in slot ${slot} has the number ${index} with the host and ${here} here.`)
+    }
   }
 
   private hasScore = false
@@ -183,8 +197,8 @@ export class GuestMatch {
     G.TheAudio!.addAudioEvent(new AudioEventRTS('GUICommunicatorIncoming'))
   }
 }
-/** Whoever only looks on is nobody's owner. */
-const WATCHER = 254
+/** The number of whoever only looks on: he is on every side, and nobody's owner (rust/door/src/capture.rs). */
+const WATCHER = 127
 
 /** The frames of RustLogic, with the letters in the place of the program. */
 class GuestLogic extends RustLogic {
@@ -209,6 +223,6 @@ class GuestLogic extends RustLogic {
     this.own.update(letters.guest, G.ThePlayerList!.getLocalPlayer()!)
     this.clocks.update(letters.guest)
     this.twins.ground()
-    this.twins.turrets()
+    this.twins.parts()
   }
 }

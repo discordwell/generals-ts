@@ -17,6 +17,12 @@ export class Out {
     return (this.length += count) - count
   }
   clear(): void { this.length = 0 }
+  /** So many bytes have room from the beginning on. */
+  holds(bytes: number): void {
+    this.clear()
+    this.room(bytes + 3 >> 2)
+    this.clear()
+  }
   int(value: number): void {
     const at = this.room(1)
     this.ints[at] = value

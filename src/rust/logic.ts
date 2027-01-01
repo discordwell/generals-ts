@@ -34,7 +34,8 @@ import { Bytes, Words } from './words.ts'
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
 export interface Built { one: string; several: string; helper: string; build: string }
 
-interface Exports {
+/** Whoever stands in the place of the program has them too: src/guest/twins.ts. */
+export interface Exports {
   room(size: number): number
   play_begin(threads: number, areForMany: boolean): void
   play_sit(player: number): void
