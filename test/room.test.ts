@@ -357,3 +357,22 @@ test('a room whose players say different engines in Rust plays with the one that
   }
   assert.deepEqual([engineOf(0, 0), engineOf(0, 1), engineOf(1, 0, 0)], ['one', '', ''])
 })
+
+test('a name that the host hides in the middle of a match is another one everywhere on the page', t => {
+  const { room } = roomOf(0, player(0, 'A'), player(1, 'Bad'), player(2, 'C'))
+  const inner = room as unknown as { m_room: Room; m_setup: Room; fillGame(room: Room): void; takeNames(): void }
+  const players = ['A', 'Bad', 'C'].map(name => ({ m_playerDisplayName: name })), renamed: unknown[] = []
+  Object.assign(G, { TheNetwork: null, TheNameKeyGenerator: { nameToKey: (name: string) => Number(name.at(-1)) }, ThePlayerList: { findPlayerWithNameKey: (slot: number) => players[slot] } })
+  t.after(() => void Object.assign(G, { TheNetwork: null }))
+  LANRoomFile.onName = (...what) => void renamed.push(what)
+  t.after(() => void (LANRoomFile.onName = null))
+  inner.m_setup = inner.m_room = { ...inner.m_room, game: 1, phase: 'playing' }
+  inner.fillGame(inner.m_setup)
+  inner.m_room = { ...inner.m_room, seats: inner.m_room.seats.map(seat => (seat.place === 1 ? { ...seat, name: 'Player 2' } : seat)) }
+  inner.takeNames()
+  assert.deepEqual(renamed, [], 'nobody is there yet')
+  Object.assign(G, { TheNetwork: { isInGame: () => true } })
+  inner.takeNames()
+  inner.takeNames()
+  assert.deepEqual([players.map(({ m_playerDisplayName }) => m_playerDisplayName), room.GetMyGame().getSlot(1)!.getName(), renamed], [['A', 'Player 2', 'C'], 'Player 2', [[1, 'Player 2']]])
+})

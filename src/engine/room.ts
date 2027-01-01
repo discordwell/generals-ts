@@ -86,6 +86,8 @@ export const LANRoomFile = {
   onOtherFiles: null as ((code: string) => void) | null,
   /** The room is for more than eight and this engine has no room for them (many.ts), or it was made for many and only the one in TypeScript can play here now. So another one has to begin, which comes back to this room. */
   onOtherSize: null as ((code: string, isForMany: boolean) => void) | null,
+  /** In the running game the one in this slot has another name. */
+  onName: null as ((slot: number, name: string) => void) | null,
   /** A game begins whose frames this page works out itself. */
   onBegin: null as ((game: LANGameInfo) => void) | null,
   /** What this player alone has to know when he comes in. */
@@ -616,6 +618,8 @@ export class LANRoom {
   RequestLock(isLocked: boolean): void { this.m_lobby.tell({ kind: 'lock', is: isLocked }) }
   /** Another link, and the old one is dead. */
   RequestRenewal(): void { this.m_lobby.tell({ kind: 'renew' }) }
+  /** He has another name for everybody, and cannot take it back. */
+  RequestHideName(id: number): void { this.m_lobby.tell({ kind: 'hide', id }) }
   RequestRemoval(id: number, isForGood: boolean): void { this.m_lobby.tell({ kind: 'remove', id, isForGood }) }
   /** Of one, or with 0 of all. */
   RequestMute(id: number, isMuted: boolean): void { this.m_lobby.tell({ kind: 'mute', id, is: isMuted }) }
@@ -903,8 +907,22 @@ export class LANRoom {
     return place === me || !(isAll || ids.includes(seats.find(seat => seat.place === place)?.id ?? 0))
   }
 
+  /** The host has taken somebody's name away while the game runs, or had done so before this page came into it. */
+  private takeNames(): void {
+    const { seats, game, phase } = this.m_room!
+    if (phase === 'room' || game !== this.m_setup?.game || !G.TheNetwork?.isInGame()) return
+    for (const { place, kind, name } of seats) {
+      const slot = kind === 'player' && place < MAX_SLOTS ? this.m_currentGame.getSlot(place) : null
+      if (!slot || slot.getName() === name) continue
+      slot.setName(name)
+      const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${place}`))
+      if (player) player.m_playerDisplayName = name
+      LANRoomFile.onName?.(place, name)
+    }
+  }
   /** While a game runs: for whom the clock stands still, and who asks for a pause. */
   private OnGameState(old: Room | null): void {
+    this.takeNames()
     const { seats, me, phase, game } = this.m_room!
     const held = game === this.m_lobby.setup?.game ? this.m_room!.held : null // Who watches may still see the end of the game before.
     const now = Clock.timeGetTime()

@@ -110,13 +110,13 @@ export class Match {
   private places = 0
   private signs: Signs | null = null
   /** Null: this page has begun it itself. */
-  private readonly names: ReadonlyMap<number, string> | null
+  private readonly names: Map<number, string> | null
 
   private constructor(count: number, link: Link, logic: RustLogic, names: ReadonlyMap<number, string> | null = null) {
     this.count = count
     this.link = link
     this.logic = logic
-    this.names = names
+    this.names = names && new Map(names)
     link.on<FromList>('match', ({ look }) => {
       const member = this.tally?.members.find(it => it.number === look)
       const place = member && this.placeOf(member)
@@ -127,6 +127,13 @@ export class Match {
       else if (!member) this.camera?.follow()
       this.counted = 0
     })
+  }
+
+  /** Somebody has another name from now on. */
+  rename(slot: number, name: string): void {
+    this.names?.set(slot, name)
+    const member = this.tally?.members.find(it => it.number === slot + 1)
+    if (member) member.army = name
   }
 
   /** Before each picture, and between two of them */

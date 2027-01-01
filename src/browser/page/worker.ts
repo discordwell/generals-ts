@@ -317,6 +317,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     }
   }
   LANRoomFile.onOtherSize = (code, isForMany) => void settled().then(() => link.send('other size', { code, isForMany }))
+  LANRoomFile.onName = (slot, name) => many?.rename(slot, name)
   // A match of many has a list beside the picture here too.
   LANRoomFile.onBegin = game => {
     many?.end()
@@ -477,6 +478,7 @@ function tellPeople(): void {
 }
 
 link.on<{ id: number; is: boolean }>('mute', ({ id, is }) => G.TheLAN?.RequestMute(id, is))
+link.on<number>('hide name', id => G.TheLAN?.RequestHideName(id))
 link.on<{ id: number; isForGood: boolean }>('remove', ({ id, isForGood }) => G.TheLAN?.RequestRemoval(id, isForGood))
 link.on<boolean>('lock', isLocked => G.TheLAN?.RequestLock(isLocked))
 link.on('renew', () => G.TheLAN?.RequestRenewal())

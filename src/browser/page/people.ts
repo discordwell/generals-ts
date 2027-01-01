@@ -47,6 +47,7 @@ class Row {
   private readonly state = document.createElement('span')
   private readonly watch: HTMLButtonElement
   private readonly mute: ReturnType<typeof tick>
+  private readonly nameless: HTMLButtonElement
   private readonly away: HTMLButtonElement[]
   private id = 0
   private place = -1
@@ -59,10 +60,11 @@ class Row {
       close()
     })
     this.mute = tick('Mute', is => link.send('mute', { id: this.id, is }))
+    this.nameless = button('Hide name', () => link.send('hide name', this.id))
     this.away = [false, true].map(isForGood => button(isForGood ? 'Keep out' : 'Remove', () => link.send('remove', { id: this.id, isForGood })))
     this.away[0]!.title = 'Can come back by the link'
     this.away[1]!.title = 'Cannot come back'
-    this.element.append(this.name, this.state, this.watch, this.mute.element, ...this.away)
+    this.element.append(this.name, this.state, this.watch, this.mute.element, this.nameless, ...this.away)
   }
   show({ id, place, name, isGone, delay, isMuted, isHost, hasArmy }: Person, { me, mayRule, looksOn }: People): void {
     Object.assign(this, { id, place })
@@ -71,6 +73,9 @@ class Row {
     this.watch.hidden = !looksOn || !hasArmy
     this.mute.element.hidden = id === me
     this.mute.box.checked = isMuted
+    const number = `Player ${place + 1}`
+    this.nameless.title = `Everybody sees "${number}"`
+    this.nameless.hidden = !mayRule || id === me || name === number
     for (const away of this.away) away.hidden = !mayRule || id === me
   }
 }

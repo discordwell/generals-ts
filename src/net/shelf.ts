@@ -36,6 +36,8 @@ export const keptRoom = record({
     place: upTo(PLACES - 1), token: text(TOKEN), isOwner: flag, hasLeft: flag, bearsFull: flag,
     /** Is one of those who play this game, and has not lost it by being gone. What the others have lost by him, in milliseconds. */
     isPlaying: flag, lost: uint, waited: uint,
+    /** The host has taken his name away. */
+    isNameless: flag,
     /** Whom he does not hear: these, or nobody at all. */
     hearsNobody: flag, muted: list(uint, PLACES),
   }), PLACES),

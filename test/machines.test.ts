@@ -65,7 +65,8 @@ class Trial implements Machines {
   back(match: string, seconds: number): void { this.ended.push(`${match} back to ${seconds}`) }
   readonly hosts: string[] = []
   host(_: string, ticket: Uint8Array): void { this.hosts.push(hex(ticket)) }
-  name(match: string, _: Uint8Array, name: string): void { this.seats.push(`${match} ${name}`) }
+  readonly named: string[] = []
+  name(match: string, ticket: Uint8Array, name: string): void { this.named.push(`${match} ${hex(ticket)} ${name}`) }
   stateOf(): ReturnType<Machines['stateOf']> { return this.state }
 }
 
@@ -178,6 +179,9 @@ test('whoever is sent away has no ticket for the match any more, nor has who wat
   company.tell({ kind: 'remove', id: company.room.seats[2]!.id, isForGood: false })
   company.wait(1)
   assert.deepEqual(machines.unseated, [ticketOf(2)])
+  company.tell({ kind: 'hide', id: company.room.seats[1]!.id })
+  company.wait(1)
+  assert.deepEqual(machines.named, [`${ticketOf(1)} Player 2`])
   // He may come once more, and watches.
   const again = company.come({}, company.tokens[2]!)
   assert.ok(again.client.room!.me >= SLOTS)

@@ -73,6 +73,9 @@ const BEFORE = 20
 const TOGETHER = 60
 const FALLS = 3
 
+/** What somebody is called who has no name. */
+const numbered = (place: number): string => `Player ${place + 1}`
+
 /** So many files of the host, a map and a balance set. */
 const FILES = 2
 /** Something that the host has alone, on its way to those who lack it: a map of his own, or a balance set. */
@@ -148,6 +151,8 @@ export class RelayRoom {
   private people: number = 0
   /** Whose the room is, when he has been gone for so long that his place is free again. */
   private owner: { token: string; goneAt: number } | null = null
+  /** Whose names the host has taken away, by their tokens. */
+  private readonly nameless = new Set<string>()
   /** What is left of the first lines of each address. */
   private readonly firstLines = new Map<string, { may: number; at: number }>()
   private isLocked = false
@@ -197,7 +202,7 @@ export class RelayRoom {
     for (const [name, value] of room.values) own.values.set(name, value)
     own.sentAway.push(...sentAway.map(token => ({ token, address: '' })))
     const players: Member[] = []
-    for (const { place, token, isOwner, hasLeft, isPlaying, bearsFull, lost, waited, hearsNobody } of members) {
+    for (const { place, token, isOwner, hasLeft, isPlaying, bearsFull, lost, waited, hearsNobody, isNameless } of members) {
       const seat = room.seats.find(seat => seat.place === place)
       if (!seat) throw new Malformed('seat')
       const member = new Member(token, null, seat, now)
@@ -205,6 +210,7 @@ export class RelayRoom {
       member.lost.inAll = lost
       member.waited.inAll = waited
       own.members.push(member)
+      if (isNameless) own.nameless.add(token)
       if (isPlaying) players.push(member)
     }
     for (const [i, { muted }] of members.entries()) for (const { id, token } of own.members) if (muted.includes(id)) own.members[i]!.muted.add(token)
@@ -290,7 +296,7 @@ export class RelayRoom {
       if (place === null) return 'full'
       member = this.absent.find(member => member.token === token && member.life === life)
       this.absent = this.absent.filter(other => other !== member)
-      const seat: Seat = { ...emptySeat(place), kind: 'player', id: member?.id ?? ++this.people, name: this.nameFor(member?.seat.name ?? name, null) || this.nameFor('Player', null) }
+      const seat: Seat = { ...emptySeat(place), kind: 'player', id: member?.id ?? ++this.people, name: this.nameFor(this.nameless.has(token) ? numbered(place) : member?.seat.name ?? name, null) || this.nameFor('Player', null) }
       if (member) {
         for (const [name, value] of member.seat.values) if (!SOLE.has(name)) seat.values.set(name, value)
         member.seat = seat
@@ -570,7 +576,7 @@ export class RelayRoom {
       }
       case 'rename':
         // In a game nobody becomes somebody else.
-        if (phase === 'room') seat.name = this.nameFor(letter.name, member) || seat.name
+        if (phase === 'room' && !this.nameless.has(member.token)) seat.name = this.nameFor(letter.name, member) || seat.name
         break
       case 'ready':
         if (phase === 'room' && letter.changes === this.changes) seat.isReady = letter.is
@@ -606,6 +612,15 @@ export class RelayRoom {
         if (!this.mayRule(member, now) || !other || other === member || other.isOwner) return
         for (let times = letter.isForGood ? SENT_AWAY : 1; times > 0; --times) this.sentAway.push({ token: other.token, address: other.address })
         return this.sendAway(other)
+      }
+      case 'hide': {
+        const other = this.members.find(({ id }) => id === letter.id)
+        if (!this.mayRule(member, now) || !other || other === member || other.isOwner) return
+        this.nameless.add(other.token)
+        other.seat.name = this.nameFor(numbered(other.seat.place), other)
+        const ticket = this.played?.tickets.get(other.token)
+        if (ticket) this.machines?.name(this.played!.name, ticket, other.seat.name)
+        break
       }
       case 'lock':
         if (!this.mayRule(member, now)) return
@@ -804,10 +819,12 @@ export class RelayRoom {
     const old = this.game!, mark = old.saves.marks.find(mark => mark.frame === frame)!
     const host = this.members.find(({ seat }) => seat.place === this.host)
     const before = fromBytes(roomField, blocksOf(old.stream.read(0, old.stream.after(0))).next().value!.block)
-    const setup: Room = { ...before, game: ++this.games, back: frame }
+    const tokens = new Map([...this.began].map(([token, place]) => [place, token]))
+    // The host may have taken away a name since it began.
+    const nameOf = ({ place, name }: Seat): string => this.members.find(({ token }) => token === tokens.get(place))?.seat.name ?? name
+    const setup: Room = { ...before, game: ++this.games, back: frame, seats: before.seats.map(seat => ({ ...seat, name: nameOf(seat) })) }
     const first = withLength(toBytes(roomField, setup)), from = old.stream.after(0)
     const stream = joined([first, old.stream.read(from, mark.end)])
-    const tokens = new Map([...this.began].map(([token, place]) => [place, token]))
     const players: Member[] = [], pending: FrameChange[] = [], sitting = new Set<Member>()
     this.slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, values }) => {
       const seat: Seat = { ...emptySeat(place), kind, name, values: new Map(values), isOut: mark.isOut.includes(place), isLetGo: mark.isLetGo.includes(place) }
@@ -1032,7 +1049,7 @@ export class RelayRoom {
       isUsualWait: this.wait === null, isStanding: this.isStanding, isPaused: game?.isPausedNow ?? false, isHalved: game?.isHalved ?? false, before: this.before,
       members: this.members.map(member => {
         const { seat, token, isOwner, hasLeft, bearsFull, lost, waited, hearsNobody } = member
-        return { hearsNobody, muted: this.mutedBy(member), place: seat.place, token, isOwner, hasLeft, bearsFull, isPlaying: game?.players.includes(member) ?? false, lost: Math.floor(lost.inAll), waited: Math.floor(waited.inAll) }
+        return { isNameless: this.nameless.has(token), hearsNobody, muted: this.mutedBy(member), place: seat.place, token, isOwner, hasLeft, bearsFull, isPlaying: game?.players.includes(member) ?? false, lost: Math.floor(lost.inAll), waited: Math.floor(waited.inAll) }
       }),
       sentAway: this.sentAway.map(({ token }) => token), pending: game?.pending ?? [],
       began: [...this.began].map(([token, place]) => ({ token, place })), marks: game?.saves.marks ?? [], states: game?.saves.states ?? [], from: game?.from ?? 0, reached: this.reached,

@@ -53,7 +53,7 @@ The rooms that players make by ONLINE in the game's menu are found there by ever
 
 ## What the host can do while it runs
 
-- **Players**, beside the link in the room, and with the Escape menu in the game: who is there and how far his line is. Each can mute one of the others there, or all. The host can remove somebody, also out of a running game, keep him out for good, lock the room, and give it a new link: with the old one nobody new comes in.
+- **Players**, beside the link in the room, and with the Escape menu in the game: who is there and how far his line is. Each can mute one of the others there, or all. The host can remove somebody, also out of a running game, keep him out for good, hide his name (then everybody sees "Player 12"), lock the room, and give it a new link: with the old one nobody new comes in.
 - **Back to 21:00**, with the Escape menu in the game and under More in the room: when something has gone wrong with a match it goes on from a full minute before, with everybody at his old place. Once more, and it is a minute earlier. When the engines of most have ended with an error at the same moment it happens by itself.
 - **Hide link**, under More, for whoever films his screen: the address of the page no longer shows the room, and Copy link works as ever. The key H does the same in the window of this program.
 - **Watching**, under More: how many minutes later those who watch see the match. Whoever has lost can choose it for himself in the corner, when the engine is the one in Rust.

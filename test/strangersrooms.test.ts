@@ -357,3 +357,38 @@ test('nobody makes the relay write to its disk all the time', () => {
   const usual = written(false), most = written(true)
   assert.ok(most < usual + 30 * 6 * 3000, `${usual} bytes in half a minute, and ${most}`)
 })
+
+test('a name that the host has hidden is a number for everybody and stays one', () => {
+  const company = new Company(3, { size: 20_000 }), { service } = company
+  const names = (who = 1): string[] => company.robots[who]!.client.room!.seats.slice(0, 3).map(({ name }) => name)
+  const hide = (who: number): void => company.tell({ kind: 'hide', id: company.room.seats[2]!.id }, who)
+  const rename = (): void => {
+    company.tell({ kind: 'rename', name: 'Again' }, 2)
+    company.wait(1)
+  }
+  company.begin()
+  company.wait(130)
+  hide(1)
+  company.wait(1)
+  assert.deepEqual(names(), ['P0', 'P1', 'P2'])
+  hide(0)
+  company.wait(1)
+  assert.deepEqual(names(), ['P0', 'P1', 'Player 3'])
+  // When the relay has started again, and in a game that goes on from before.
+  service.end()
+  company.wait(2)
+  service.start()
+  company.wait(5)
+  company.tell({ kind: 'back', game: company.room.game, frame: company.room.back! })
+  company.wait(10)
+  assert.deepEqual([names()[2], company.robots[1]!.client.setup!.seats[2]!.name], ['Player 3', 'Player 3'])
+  for (const { client } of company.robots) client.leave()
+  company.wait(5)
+  rename()
+  assert.equal(names()[2], 'Player 3')
+  company.robots[2]!.client.quit()
+  company.wait(1)
+  company.come({ name: 'P2' }, company.tokens[2]!)
+  assert.equal(names()[2], 'Player 3')
+  assert.ok(company.isSame())
+})
