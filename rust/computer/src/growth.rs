@@ -16,7 +16,7 @@ pub struct Growth {
     seconds: i32,
     /// Money that stays for what its scripts want
     keeps: u32,
-    /// So many buildings at the same time
+    /// So many buildings at the same time, and so many teams of a kind
     sites: usize,
     /// So many factories of each kind for each base
     factories: usize,
@@ -32,12 +32,14 @@ pub struct Growth {
     buysUpgrades: bool,
 }
 const EASY: Growth =
-    Growth { seconds: 45, keeps: 5000, sites: 1, factories: 1, bases: 1, guards: 0, teams: 1, incomes: 1, superweapons: 0, buysUpgrades: false };
+    Growth { seconds: 45, keeps: 5000, sites: 1, factories: 2, bases: 1, guards: 0, teams: 1, incomes: 2, superweapons: 0, buysUpgrades: false };
 const MEDIUM: Growth =
     Growth { seconds: 15, keeps: 2500, sites: 1, factories: 2, bases: 2, guards: 1, teams: 2, incomes: 2, superweapons: 1, buysUpgrades: true };
 const HARD: Growth =
     Growth { seconds: 5, keeps: 1500, sites: 3, factories: 3, bases: 12, guards: 2, teams: 4, incomes: 6, superweapons: 4, buysUpgrades: true };
 
+/// For so much more money in hand its armies may be as large once more.
+const ANOTHER_ARMY: u32 = 10000;
 /// Supplies that are worth a base
 const WORTH_A_BASE: i32 = 5000;
 /// So far around a supply centre stands what guards it, in units of the map.
@@ -58,9 +60,11 @@ impl AIPlayer {
     fn isRich(w: &W, this: Idx<AIPlayer>, growth: &Growth) -> bool {
         w[w[this].m_player].m_money.countMoney() > growth.keeps
     }
-    /// So many times as many teams of a kind as its scripts allow
-    pub fn timesAsManyTeams(w: &W, this: Idx<AIPlayer>) -> i32 {
-        Self::growth(w, this).filter(|growth| Self::isRich(w, this, growth)).map_or(1, |growth| growth.teams)
+    /// How many teams of a kind there may be, and how many of them in the making: so many as its scripts allow, and more as its money grows.
+    pub fn mostTeams(w: &W, this: Idx<AIPlayer>, scripts: i32) -> (i32, usize) {
+        let Some(growth) = Self::growth(w, this).filter(|growth| Self::isRich(w, this, growth)) else { return (scripts, 1) };
+        let more = (w[w[this].m_player].m_money.countMoney() / ANOTHER_ARMY) as i32;
+        (scripts.saturating_mul(growth.teams.saturating_mul(1 + more)), growth.sites)
     }
     /// One decision, if it is time for one. Not all think in the same frame.
     pub fn grow(w: &mut Now, this: Idx<AIPlayer>) {

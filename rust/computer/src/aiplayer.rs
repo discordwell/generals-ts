@@ -431,14 +431,19 @@ impl AIPlayer {
     }
     /// Check if this team is buildable, doesn't exceed maximum limits, meets conditions, and isn't under construction.
     pub fn isAGoodIdeaToBuildTeam(w: &mut Now, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
-        TeamPrototype::evaluateProductionCondition(w, proto)
-            && TeamPrototype::countTeamInstances(w, proto) < w[proto].m_teamTemplate.m_maxInstances.saturating_mul(Self::timesAsManyTeams(w, this))
-            && !Self::isInQueue(w, this, proto)
-            && Self::isPossibleToBuildTeam(w, this, proto, true).0
+        TeamPrototype::evaluateProductionCondition(w, proto) && Self::mayHaveAnother(w, this, proto) && Self::isPossibleToBuildTeam(w, this, proto, true).0
+    }
+    /// Not too many of them yet, and none is being built. In the C++ that is all that there is to it: see growth.rs.
+    fn mayHaveAnother(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
+        let (most, atOnce) = Self::mostTeams(w, this, w[proto].m_teamTemplate.m_maxInstances);
+        TeamPrototype::countTeamInstances(w, proto) < most && Self::countInQueue(w, this, proto) < atOnce
     }
     /// currently building one of these.
     fn isInQueue(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
-        w[this].m_teamBuildQueue.iter().any(|queued| queued.m_team.is_some_and(|team| w[team].m_proto == proto))
+        Self::countInQueue(w, this, proto) > 0
+    }
+    fn countInQueue(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> usize {
+        w[this].m_teamBuildQueue.iter().filter(|queued| queued.m_team.is_some_and(|team| w[team].m_proto == proto)).count()
     }
     /// See if any existing teams need reinforcements, and have higher priority.
     pub fn selectTeamToReinforce(w: &mut Now, this: Idx<AIPlayer>, minPriority: i32) -> bool {
