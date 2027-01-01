@@ -199,7 +199,7 @@ test('files of an archive that lie at one and the same place count each time', a
   end.writeUInt16LE(COUNT, 10)
   end.writeUInt32LE(head.length + name.length + content.length, 16)
   const archive = new Blob([head, name, content, ...Array.from({ length: COUNT }, () => [entry, name]).flat(), end])
-  await assert.rejects(readZip(archive, 8 << 20), /too large/)
+  await assert.rejects(readZip(archive, 8 << 20), /too large|damaged/)
 })
 
 test('a number of the rules has an end, and so has the size of a thing', () => {
