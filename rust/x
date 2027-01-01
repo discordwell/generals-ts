@@ -2,7 +2,7 @@
 # Everything one does with the engine in Rust. docs/rust.md says more.
 #
 #   rust/x check [CRATE...]            what is wrong, by compiler and lints. Seconds after a change. It puts the form of the text right
-#   rust/x test [CRATE...] [-- WORDS]  tests, natively. WASM=1: as WebAssembly in Node, on one thread
+#   rust/x test [CRATE...] [-- WORDS]  tests, natively. WASM=1: as WebAssembly in Node, on one thread, but for crates that cannot be it: `wasm = false` in their Cargo.toml
 #   rust/x run CRATE [WORDS...]        its program, natively, in the folder where one stands. FAST=1: as players get it (slower to build)
 #   rust/x wasm CRATE                  its program for the page, once for one thread and once for several: build/rust/CRATE.wasm and CRATE-threads.wasm
 #   rust/x node CRATE [WORDS...]       that, and runs it in Node. THREADS=4: on so many threads. tools/rust.ts says more
@@ -110,8 +110,8 @@ check() {
 tests() (
   names=() words=() bad=0
   while [ $# -gt 0 ]; do [ "$1" != -- ] || { shift; words=(-- "$@"); break; }; names+=("$1"); shift; done
-  # Node has no graphics card for what draws, a program for one thread no second one for the nets, and a machine that plays for others is no page.
-  [ -z "${WASM:-}" ] || [ ${#names[@]} -gt 0 ] || names=($(printf '%s\n' */Cargo.toml | cut -d/ -f1 | grep -vxE 'draw|nets|host'))
+  # All but those that say `wasm = false` below [package.metadata.engine] in their Cargo.toml, and why.
+  [ -z "${WASM:-}" ] || [ ${#names[@]} -gt 0 ] || names=($(grep -L '^wasm = false' */Cargo.toml | cut -d/ -f1))
   [ -z "${WASM:-}" ] || export CARGO_BUILD_TARGET=wasm32-wasip1 CARGO_TARGET_WASM32_WASIP1_RUNNER="node $root/tools/rust.ts file" RUSTFLAGS=$fixed
   sorts ${names[@]+"${names[@]}"}
   # Without the lines of crates that have no tests.
