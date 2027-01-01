@@ -6,10 +6,14 @@
  *   node tools/outagain.ts <folder> --late [--players 12]
  *       somebody opens the link in the middle, takes the army of a computer, gives an order, loads his page again, and sits in this slot when the match is over
  *
+ *   node tools/outagain.ts <folder> --stops
+ *       the map stops the engine of everybody in the room, twice. Then the match is over, all read it in the room, it does not begin there again, and another map does
  *   node tools/outagain.ts <folder> --crowd 30 --out-of 20 [--players 32]
  *       one page hosts, and so many people without one come by the link (tools/crowd.ts), so many of whom are out within two minutes, or within --out-within SECONDS, and play beside the match. It is over after --seconds, and the next one begins with all of them
  *
+ * --beaten         they are not out by giving up: each sells all that he has, and is beaten when the last building is gone
  * --program FILE   rust/host, built before (rust/x run host where): a machine plays the first match for all
+ *                  MACHINES and MACHINES_KEY before it instead, as tools/relay.ts reads them: machines that stand already (tools/machine.ts up A --beside)
  * --beside         and a second one plays matches of more than eight beside it
  * REFEREE=8200     before it, and `rust/x run line referee port=8200` beside it: one more plays along where all compute, and says so when it has come to something else than all the players
  * --watching 180   whoever watches sees it so many seconds later
@@ -32,7 +36,7 @@ import type { Room } from '../src/net/protocol.ts'
 import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  late: { type: 'boolean', default: false }, guests: { type: 'string', default: '3' }, lost: { type: 'string', default: '3' }, crowd: { type: 'string' }, 'out-of': { type: 'string', default: '0' }, 'out-within': { type: 'string', default: '100' }, players: { type: 'string', default: '' }, draws: { type: 'string', default: '2' }, seconds: { type: 'string', default: '60' }, watching: { type: 'string' }, program: { type: 'string' }, beside: { type: 'boolean', default: false }, engine: { type: 'string', default: 'rust' }, out: { type: 'string', default: '.audit/outagain' },
+  late: { type: 'boolean', default: false }, stops: { type: 'boolean', default: false }, beaten: { type: 'boolean', default: false }, guests: { type: 'string', default: '3' }, lost: { type: 'string', default: '3' }, crowd: { type: 'string' }, 'out-of': { type: 'string', default: '0' }, 'out-within': { type: 'string', default: '100' }, players: { type: 'string', default: '' }, draws: { type: 'string', default: '2' }, seconds: { type: 'string', default: '60' }, watching: { type: 'string' }, program: { type: 'string' }, beside: { type: 'boolean', default: false }, engine: { type: 'string', default: 'rust' }, out: { type: 'string', default: '.audit/outagain' },
 } })
 if (!given) throw new Error('usage: node tools/outagain.ts <folder of Zero Hour> [--late], see the head of this file')
 const folder = withOurMaps(resolve(given)), out = resolve(values.out)
@@ -100,6 +104,20 @@ class Visitor {
     }
     return `${((performance.now() - from) / 1000).toFixed(1)} s`
   }
+  /** From now on each engine of this page stops with an error when it begins a match on the map that is chosen now. */
+  async stopsOnThisMap(): Promise<void> {
+    const map = await this.ask(() => Engine.G.TheLAN!.GetMyGame().getMap())
+    const plant = (worker: Worker): Promise<void> => worker.evaluate(async map => {
+      while (typeof Engine === 'undefined') await new Promise(done => setTimeout(done, 20))
+      const logic = Engine.GameLogic.prototype, begin = logic.startNewGame
+      logic.startNewGame = function (isLoading) {
+        if (Engine.G.TheLAN?.GetMyGame().isGameInProgress() && Engine.G.TheLAN.GetMyGame().getMap() === map) throw new Error('this map stops the engine')
+        begin.call(this, isLoading)
+      }
+    }, map).catch(() => {})
+    for (const worker of this.page.workers()) if (/\/worker\.js/.test(worker.url())) void plant(worker)
+    this.page.on('worker', worker => { if (/\/worker\.js/.test(worker.url())) void plant(worker) })
+  }
   async shot(name: string): Promise<void> { if (this.draws) await this.page.screenshot({ path: join(out, `${name}-${this.name}.png`) }) }
 
   sees(selector: string): Promise<boolean> { return this.page.locator(selector).isVisible() }
@@ -141,7 +159,34 @@ class Visitor {
       return true
     }, window), seconds)
   }
+  /** What the room has said to him since he was asked last */
+  hears(): Promise<string[]> {
+    return this.ask(() => {
+      const lan = Engine.G.TheLAN! as unknown as { say(text: string): void; heard?: string[] }
+      if (!lan.heard) {
+        const all: string[] = lan.heard = [], say = lan.say
+        lan.say = text => {
+          all.push(text)
+          say.call(lan, text)
+        }
+      }
+      return lan.heard.splice(0)
+    })
+  }
   givesUp(): Promise<void> { return this.ask(() => void Engine.G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_SELF_DESTRUCT).appendBooleanArgument(true)) }
+  /** All his buildings. Whether he is beaten. */
+  sellsAll = (): Promise<boolean> => this.ask(() => {
+    const { G, KindOfType, GameMessage_Type } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+    if (!me.isPlayerActive()) return true
+    for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) {
+      if (it.getControllingPlayer() !== me || !it.isKindOf(KindOfType.KINDOF_STRUCTURE) || it.isEffectivelyDead() || it.testStatus(Engine.ObjectStatusTypes.OBJECT_STATUS_SOLD)) continue
+      const chosen = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
+      chosen.appendBooleanArgument(true)
+      chosen.appendObjectIDArgument(it.getID())
+      G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_SELL)
+    }
+    return false
+  })
 }
 
 function check(is: boolean, what: string): void {
@@ -162,7 +207,7 @@ async function makeRoom(browser: Browser, players: number, draws: boolean): Prom
     const [map] = [...Engine.G.TheMapCache!].filter(([, it]) => it.m_isMultiplayer && it.m_isOfficial && it.m_numStarts >= people).sort((a, b) => a[1].m_numStarts - b[1].m_numStarts)[0]!
     Engine.G.TheLAN!.RequestMap(map, 8)
   }, players)
-  if (values.program) await host.clicks('.shield input')
+  if (values.program || process.env.MACHINES) await host.clicks('.shield input')
   if (values.watching) await host.ask(seconds => Engine.G.TheLAN!.RequestWatchDelay(seconds), Number(values.watching))
   await sleep(1500)
   return host
@@ -177,7 +222,14 @@ async function fill(host: Visitor): Promise<void> {
 async function begin(host: Visitor, guests: readonly Visitor[]): Promise<void> {
   for (const guest of guests) await guest.presses(START)
   await host.until('the last one to be ready', async () => (await host.room()).people.every(({ place, isReady }) => isReady || place === 0))
-  await host.presses(START)
+  // The host is told why it does not begin yet, such as that somebody has only just come back and still looks up the map, and presses again.
+  for (let times = 0; times < 10 && (await host.room()).phase === 'room'; times++) {
+    await host.hears()
+    await host.presses(START)
+    await sleep(7000) // Up to eight count down first.
+    const heard = await host.hears()
+    if ((await host.room()).phase === 'room') host.say(`has pressed the button, and it does not begin: ${heard.join(' / ')}`)
+  }
   await Promise.all([host, ...guests].map(async it => it.say(`plays after ${await it.until('the match', it.plays, 240)}`)))
 }
 
@@ -192,7 +244,8 @@ async function someAreOut(browser: Browser): Promise<void> {
   await begin(host, guests)
   await sleep(8000)
   const PANEL = '.lasted', beaten = guests.slice(0, lost), beside = beaten.slice(0, -1), watcher = beaten.at(-1)!, [first, ...others] = beside as [Visitor, ...Visitor[]]
-  for (const guest of beaten) await guest.givesUp()
+  if (values.beaten) await Promise.all(beaten.map(async guest => guest.say(`is beaten after ${await guest.until('the end of his army', guest.sellsAll, 60)}`)))
+  else for (const guest of beaten) await guest.givesUp()
   for (const guest of beaten) guest.say(`is out, and reads after ${await guest.until('the line for whoever is out', () => guest.sees(PANEL), 60)}: ${await guest.reads(PANEL)}`)
   await sleep(1500)
   await first.shot('1-out')
@@ -266,6 +319,36 @@ async function manyAreOut(browser: Browser): Promise<void> {
   check(crowd.exitCode === 0, 'the crowd is still there')
 }
 
+async function aMapStopsAll(browser: Browser): Promise<void> {
+  const host = await makeRoom(browser, 4, true), { code } = await host.room(), guests: Visitor[] = []
+  for (let i = 1; i <= 2; i++) {
+    const guest = await Visitor.open(browser, `guest ${i}`, code, false)
+    await guest.until('the room', guest.isInRoom)
+    guests.push(guest)
+  }
+  const all = [host, ...guests], isStopped = async (it: Visitor): Promise<boolean> => await it.isInRoom() && it.ask(() => { const { values, phase } = Engine.G.TheLAN!.getRoom()!; return values.has('stops') && phase === 'room' })
+  for (const it of all) await it.stopsOnThisMap()
+  for (const guest of guests) await guest.presses(START)
+  await sleep(1500)
+  await host.presses(START)
+  for (const it of all) it.say(`is in the room again after ${await it.until('the room behind the match', () => isStopped(it), 240)}`)
+  await sleep(3000)
+  check((await host.room()).people.length === 3, 'somebody is not there any more')
+  await host.shot('1-stopped')
+  await host.hears()
+  await host.presses(START)
+  await sleep(1000)
+  const said = (await host.hears()).join(' / ')
+  host.say(`presses the button again, and reads: ${said}`)
+  check(said.includes('has stopped the game twice') && (await host.room()).phase === 'room', 'it can begin once more')
+  await host.ask(() => {
+    const own = Engine.G.TheLAN!.GetMyGame().getMap(), [map] = [...Engine.G.TheMapCache!].find(([name, it]) => name !== own && it.m_isMultiplayer && it.m_isOfficial && it.m_numStarts === 4)!
+    Engine.G.TheLAN!.RequestMap(map, 8)
+  })
+  await sleep(2000)
+  await begin(host, guests)
+}
+
 async function somebodyComesLate(browser: Browser): Promise<void> {
   const host = await makeRoom(browser, Number(values.players) || 12, false), { code } = await host.room()
   const guest = await Visitor.open(browser, 'guest', code, false)
@@ -307,7 +390,7 @@ async function somebodyComesLate(browser: Browser): Promise<void> {
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] })
 try {
-  await (values.crowd ? manyAreOut(browser) : values.late ? somebodyComesLate(browser) : someAreOut(browser))
+  await (values.crowd ? manyAreOut(browser) : values.stops ? aMapStopsAll(browser) : values.late ? somebodyComesLate(browser) : someAreOut(browser))
   say('yes: all of it was as it should be')
 } catch (error) {
   say(`NO: ${String(error).slice(0, 1000)}`)
