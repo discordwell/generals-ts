@@ -7,6 +7,8 @@
 //!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
 //!     line look GAME object=ID [from=0]   where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
 //!     line time GAME [from=0]             how long the frames of each second take, from this step on, and of the worst second and the slowest frame what for
+//!     line trucks GAME [every=600] [player=N]
+//!                                         every so many steps what this player has earned (without a number the first person), and where each of those is who bring his supplies
 //!     line weigh GAME                     plays it, and says what its state weighs at the end, and how long it takes to sum it up, to write it and to take it
 //!     line differ GAME A B                two states of this game, of two machines behind the same step: what differs
 //!     line flip GAME [players=2] [flips=100] [seed=1]
@@ -28,6 +30,7 @@
 mod flip;
 mod time;
 mod wild;
+mod trucks;
 
 use line::{Game, History, Start};
 use object::Object;
@@ -283,6 +286,7 @@ fn main() {
         ["wild", _, ..] => wild::wild(&words),
         ["look", _, ..] => look(&history(&words), &words),
         ["time", _, ..] => time::time(&history(&words), &words),
+        ["trucks", _, ..] => trucks::trucks(&history(&words), &words),
         ["weigh", _, ..] => weigh(&history(&words), &words),
         ["differ", _, a, b] => {
             let history = history(&words);
