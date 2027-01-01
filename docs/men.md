@@ -27,6 +27,17 @@ bones of ours find their way from the shoulder to the hand and from the hip to t
 
 Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
 
+## Who is there
+
+| Man | Program in `tools/models/men/` | File in `models/` | Known by |
+|---|---|---|---|
+| American missile defender | `defender.py` | `nithnt_skn.glb` | the launcher on his shoulder with its sight and round caps, pads on his knees |
+| American ranger | `ranger.py` | `airngr_skn.glb` | the plate before his chest, bare lower arms, a short rifle |
+| China's Red Guard | `redguard.py` | `nicnsc_skn.glb` | the soft cap, the bayonet, the blanket across his pack |
+| The GLA's rebel | `rebel.py` | `uirgrd_skn.glb` | cloth round head and neck, a waistcoat, a belt of cartridges |
+
+America is tidy and full of gear, China wears a uniform with caps and tunics, with the GLA nothing matches. Whoever has no model of ours yet is the game's own.
+
 ## How one is made
 
     blender -b --factory-startup -P tools/models/men/make.py -- defender OUT.glb --look FOLDER
@@ -39,7 +50,7 @@ and feet.
 - **`body.py`**: trunk, sleeves, trousers, boots, hands, head, helmet, pouches, pack: functions with numbers to turn. `Man(cloth=..., vest=...)` takes his colours.
 - **`weapons.py`**: what he holds, in the space of the bone `weapon`, and where hands, eye and load belong on it.
 - **`stage.py`**: how he stands for a picture, and the pictures.
-- **`defender.py`** and its like: one man each, a list of calls. `REPLACES` names the game's models in whose place he stands, `CARRIES` the movements that are his.
+- **`defender.py`** and its like: one man each, a list of calls. `REPLACES` names the game's models in whose place he stands, `CARRIES` the movements that are his, `WITHOUT` a part of the game's model that is not to be seen any more.
 
 What a man must have:
 

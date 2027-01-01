@@ -20,7 +20,7 @@ if not grey:
     for p in ps:
         if p.like: continue
         c = Canvas(p, p.rect[2], p.rect[3]); p.paint(c); cs.append(c)
-    C, T, R = finish(cs, pose); write_glb(out, {f'{k} {who.CHOICES[k[0]][0]}' if ':' in k else k: m for k, m in meshes.items()}, np.dstack([C, T]), R, name, dict(replaces=who.REPLACES, carries=who.CARRIES)); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start), 's')
+    C, T, R = finish(cs, pose); write_glb(out, {f'{k} {who.CHOICES[k[0]][0]}' if ':' in k else k: m for k, m in meshes.items()}, np.dstack([C, T]), R, name, dict(replaces=who.REPLACES, carries=who.CARRIES, **({'without': who.WITHOUT} if hasattr(who, 'WITHOUT') else {}))); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start), 's')
 
 look = value('--look')
 if look:

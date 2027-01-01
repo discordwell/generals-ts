@@ -7,7 +7,7 @@ CHOICES = {'a': ('head', 'dark glasses and night vision', 'an open face', 'an op
 
 def make():
     m = Man(cloth=(rgb(112, 130, 138), rgb(150, 160, 156), rgb(84, 101, 111)), cover=(rgb(160, 158, 132), rgb(190, 184, 158), rgb(124, 130, 108)), vest=rgb(138, 118, 88), web=rgb(112, 94, 68), strap=rgb(104, 104, 82), leather=rgb(140, 108, 76))
-    m.trunk(army=True); m.braces(); m.trousers(); m.boots(); m.cargo(); m.neck(); m.sleeves(until=3.75, army=False); m.hands(); L = m.look; brown = rgb(128, 96, 70)
+    m.trunk(army=True); m.braces(army=True); m.trousers(); m.boots(); m.cargo(); m.neck(); m.sleeves(until=3.75); m.hands(); L = m.look; brown = rgb(128, 96, 70)
     m.pouch('mag', (1, 0, 9.62), .62, .92, .34, colour=brown); m.pouch('mags', (1, .68, 9.60), .62, .92, .34, both=True, colour=brown); m.pouch('side', (-.05, 2, 9.75), .85, .90, .34, both=True, colour=brown); m.pouch('belt', (-.5, 1.6, 8.6), .72, .80, .34, flap=.45); m.pouch('canteen', (-.9, -1.3, 8.5), .8, 1.0, .42, flap=.3)
     m.helmet(); dark = rgb(128, 86, 62)
     m.only = 'a:1'; m.head('head1', eyes=False, beard=.4); m.goggles('goggles1'); m.night_vision('nv1', 2); m.forearms(3.4, 'forearm1')

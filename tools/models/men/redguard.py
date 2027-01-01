@@ -2,7 +2,7 @@
 from body import *
 from weapons import kalashnikov
 
-REPLACES, CARRIES = 'nicnsc_skn, nicnsc_f_skn', 'rifle'
+REPLACES, CARRIES, WITHOUT = 'nicnsc_skn, nicnsc_f_skn', 'rifle', 'bayonette'          # the game's own bayonet goes: this man has one
 CHOICES = {'a': ('head', 'a narrow face', 'a broad face', 'an older one')}
 
 def make():
@@ -18,7 +18,7 @@ def make():
     m.leg.paint = wound; m.boots()
     # the army's colour: armband, collar, the band of his cap, the blanket
     sleeve = m.part('sleeve'); cloth = sleeve.paint
-    def armband(c): cloth(c); on = band(2.35, 3.15, c.y, .02); c.H *= 1 - .6 * on; c.lay(on, ARMY, .9, .02, team=True)
+    def armband(c): cloth(c); on = band(2.15, 3.30, c.y, .02); c.H *= 1 - .6 * on; c.lay(on, ARMY, .9, .02, team=True)
     sleeve.paint = armband; trunk = m.part('trunk'); tunic = trunk.paint
     def collar(c): tunic(c); c.lay(c.rows(15, 18, .004) * (c.x > .1) * band(.10, .48, np.abs(c.y), .03), ARMY, .9, .02, team=True)
     trunk.paint = collar

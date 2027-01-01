@@ -63,7 +63,7 @@ class Man:
                 on = c.rows(9, 13, .003); c.H *= 1 - on; c.lay(on, L['vest'])
                 for z in (9.68, 10.03, 10.38, 10.73, 11.08): c.lay(on * band(z - .09, z + .09, c.z, .02) * (1 - step(10.95, 11.25, c.z) * .6), L['vest'] * .97, rise=.014)
                 c.lay(on * np.maximum(1 - step(0, .10, (c.u - c.row(9)) * c.p.lu), step(-.16, -.04, (c.u - c.row(13)) * c.p.lu)), L['web'], rise=.02); seam(c, np.where(on > .5, y - 1.18, 9), .03)
-                if army: d = np.maximum(np.abs(c.z - np.where(front, 10.72, 10.55)) - np.where(front, .58, .82), y - 1.08); c.lay(1 - step(-.03, .03, d - .07), L['vest'] * .8, rise=.02); c.lay(1 - step(-.03, .03, d), ARMY, .9, .02, team=True)
+                if army: d = np.maximum(np.maximum(10.12 - c.z, (c.u - c.row(13)) * c.p.lu + .20), .09 - np.abs(c.x + .05)); c.lay(1 - step(-.03, .03, d - .07), L['vest'] * .8, rise=.02); c.lay(1 - step(-.03, .03, d), ARMY, .9, .02, team=True)
         m.body = m.add('trunk', net, W_TRUNK, paint, fine=.95); return m.body
 
     def sleeves(m, until=5.98, name='sleeve', army=True, loose=1., fine=1.):
@@ -204,7 +204,7 @@ class Man:
         def paint(c):
             c.lay(c.all, camo(c, *L['cover'], size=.85, seed=21, k=.9)); drape(c, .014, 1.2, (1, 1, 1)); t = c.u
             for q in (-.62, .62): seam(c, np.where(t > c.row(4) + .36 * (c.row(5) - c.row(4)), c.y - q, 9), .035, .014, .07)
-            if army: a, b = c.row(3), c.row(4) + .3 * (c.row(5) - c.row(4)); c.lay(band(a - .02, b + .014, t, .005), L['cover'][2]); c.lay(band(a, b, t, .004), ARMY, .9, .0, team=True)
+            if army: a, b = c.row(3), c.row(4) + .5 * (c.row(5) - c.row(4)); c.lay(band(a - .02, b + .014, t, .005), L['cover'][2]); c.lay(band(a, b, t, .004), ARMY, .9, .0, team=True)
             c.lay(1 - step(c.row(2) - .01, c.row(2) + .012, t), L['strap'] * .7)
         m.add(name, np.array(R), HEAD, paint, fine=fine)
         def ear(c): c.lay(c.all, L['strap'] * .95, .8); d = edge_of(c, .2); c.lay(step(0, .05, d), L['strap'] * 1.2, .7, .03)
@@ -225,15 +225,15 @@ class Man:
         if tubes == 2: m.add(name + '-bridge', block([0, .24], -.3, .3, -.16, .17, .05, at=tuple(o + up @ V(.12, 0, 0)), R=up), HEAD, plain(iron * .88, .7), flat=3)
 
     def cap(m, name='cap', army=True, star=True, peak=.62, colour=None, puffy=1.):
-        """A soft field cap with a band and a short peak."""
+        """A soft field cap with a band and a short peak; army: its crown has the army's colour, which one sees from above."""
         C = m.look['cloth'] if colour is None else colour; a = np.array(m.DOME); cs = np.cos(np.radians(a)); R = []
         for z, k, f in [(13.42, .88, 0), (13.40, 1.0, 0), (13.72, 1.02, 0), (13.78, 1.05, 0), (14.06, 1.12 * puffy, .06), (14.30, 1.08 * puffy, .10), (14.44, .86, .08), (14.49, .50, .04), (14.50, .18, .01), (14.50, 0, 0)]:
             P = ring((-.03, 0, 0), .99 * k + f, .96 * k, .86 * k, .86 * k, 2.1, m.DOME); P[:, 2] = z + .10 * np.clip(cs, 0, 1) - .10 * np.clip(-cs, 0, 1) + (z > 14) * .08 * cs * k; R.append(P)
         def paint(c):
-            c.lay(c.all, camo(c, *C, size=.9, seed=31, k=.5)); drape(c, .02, 1.3, (1, 1, 1)); seam(c, np.where(c.u > c.row(4), c.s - c.p.lu * c.row(5), 9), .05, .02, .12)
-            on = band(c.row(1) + .01, c.row(3) - .004, c.u, .006); c.lay(on, ARMY if army else C[2], .9, .015, team=army)
+            c.lay(c.all, camo(c, *C, size=.9, seed=31, k=.5)); army and c.lay((c.u > c.row(3)) * 1., ARMY, .9, team=True); drape(c, .02, 1.3, (1, 1, 1)); seam(c, np.where(c.u > c.row(4), c.s - c.p.lu * c.row(5), 9), .05, .02, .12)
+            on = band(c.row(1) + .01, c.row(3) - .004, c.u, .006); c.lay(on, C[2], .9, .015)
             if star:
-                y, z = c.y / .21, (c.z - 14.0) / .21; r = np.hypot(y, z); w = np.abs((np.arctan2(y, z) + np.pi / 5) % (2 * np.pi / 5) - np.pi / 5); c.lay((1 - step(-.05, .05, r * np.cos(np.radians(72) - w) - .309)) * (c.x > .3) * (r < 1.1), rgb(206, 62, 46), .6, .02)
+                y, z = c.y / .21, (c.z - 14.0) / .21; r = np.hypot(y, z); w = np.abs((np.arctan2(y, z) + np.pi / 5) % (2 * np.pi / 5) - np.pi / 5); c.lay((1 - step(-.05, .05, r * np.cos(np.radians(72) - w) - .309)) * (c.x > .3) * (r < 1.1), rgb(214, 176, 84), .6, .02)
         m.add(name, np.array(R), HEAD, paint, fine=1.3)
         if peak:
             a = np.radians(np.linspace(-62, 62, 9)); R = []
@@ -251,7 +251,7 @@ class Man:
         m.add(name, np.array(R), HEAD, paint, fine=1.25)
         if tail:
             path = np.array([(-.86, .15, 13.75), (-1.16, .2, 13.3), (-1.24, .24, 12.6), (-1.30, .26, 11.9), (-1.34, .30, 11.25)]); R = []
-            for i, p in enumerate(path): w = (.34, .46, .52, .56, .50)[i]; R.append([p + V(-.05 * math.cos(x * 2.2 + i), x * w, -.10 * abs(x)) for x in np.linspace(-1, 1, 5)])
+            for i, p in enumerate(path): w = (.40, .56, .66, .70, .64)[i]; R.append([p + V(-.05 * math.cos(x * 2.2 + i), x * w, -.10 * abs(x)) for x in np.linspace(-1, 1, 5)])
             def hang(c): cloth(c, c.s); c.H += .04 * np.sin(c.t * 9 + .8 * c.s); c.lay(step(.90, .93, c.u), (ARMY if army else C[0]) * .8, team=army)
             m.add(name + '-tail', np.array(R), chain(('chest',), ('head', Z, 11.9, 13.0)), hang, loop=False, inside=(0, 0, 12.5))
     def scarf(m, name='scarf', army=False, colour=None, face=False):
@@ -277,7 +277,7 @@ class Man:
             d = step(8.3, 6.0, Z(P)) * .92; s = step(-.55, .55, Y(P)); return {'hips': 1 - d, 'leg_l': d * s, 'leg_r': d * (1 - s)}
         def paint(c):
             c.lay(c.all, camo(c, *C, seed=17)); t = c.v * 2 * np.pi; down = step(0, .6, c.u); c.H += .05 * down * np.sin(t * 6 + .5 + .6 * np.sin(c.s * 2)); drape(c, .03); seam(c, c.u * c.p.lu - c.p.lu * c.row(n) + .16, .03)
-            if hem is not None: c.lay(step(c.row(n) - .09, c.row(n) - .08, c.u), ARMY if isinstance(hem, str) else hem, .9, team=isinstance(hem, str))
+            if hem is not None: on = step(-.02, .02, c.s - c.p.lu * c.row(n) + .46); c.lay(on, ARMY if hem == 'army' else hem, .9, .02, team=hem == 'army')
             if open_: c.lay(np.exp(-(c.y / .05) ** 2) * (c.x > 0), C[2] * .55, rise=-.05)
         m.add(name, np.array(R), w, paint, fine=.9)
     def over_chest(m, name, points, width, paint, thick=.07, back_=None):
@@ -300,10 +300,10 @@ class Man:
             if tab: c.lay(band(-1, .11, t, .015) * (1 - step(s + .10, s + .14, q)), colour * .82, rise=.03)
             seam(c, np.where(q < s, edge_of(c) - .16, 9), .025)
         return m.add(name, pillow(c0, r, tall, n, w, h, d, edge=edge, sink=sink, **k), stuck(weights, c0), paint, loop=False, flat=3, both=both)
-    def braces(m):
+    def braces(m, army=False):
         """The shoulder straps of the plate carrier."""
         over = [(-1.04, .78, 11.48), (-.79, .80, 11.98), (-.16, .84, 12.28), (.48, .82, 12.04), (.84, .76, 11.50)]; S = np.array(over); o = unit(S - V(-.09, .8, 11.2)); w = V(0, .30, 0); L = m.look
-        def paint(c): c.lay(c.all, L['vest']); d = np.minimum(c.t, c.p.lv - c.t); c.lay(1 - step(.08, .12, d), L['web']); [c.lay(band(q - .05, q + .05, c.u, .008), L['web'], rise=.02) for q in (.2, .8)]
+        def paint(c): c.lay(c.all, ARMY if army else L['vest'], team=army); d = np.minimum(c.t, c.p.lv - c.t); c.lay(1 - step(.08, .12, d), L['web']); [c.lay(band(q - .05, q + .05, c.u, .008), L['web'], rise=.02) for q in (.2, .8)]
         m.add('braces', np.array([[p - w - n * .05, p - w * .8 + n * .07, p + w * .8 + n * .07, p + w - n * .05] for p, n in zip(S, o)]), lambda P: W_TRUNK(P * V(1, .2, 1)), paint, loop=False, both=True)
     def cargo(m):
         """The pocket on the outer side of the left thigh."""

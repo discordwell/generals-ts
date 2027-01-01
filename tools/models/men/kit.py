@@ -266,7 +266,7 @@ def finish(cs, pose):
     for c, a in zip(cs, ao):
         up0, up = standing(c, c.N, pose), standing(c, c.normal(), pose); sun = V(.35, .1, .93); sky = .5 + .5 * up[..., 2]; a = c.open + (1 - c.open) * np.clip(a, 0, 1)
         fold = np.clip((up - up0) @ sun, -.8, .8); dent = np.clip((c.H - blur(c.H, 5)) * 9, -.35, .2)
-        shade = (.54 + .50 * a) * (.80 + .27 * sky) * (1 + .75 * fold) * (1 + .5 * dent)
+        shade = (.62 + .57 * a) * (.80 + .27 * sky) * (1 + .75 * fold) * (1 + .5 * dent)
         if not c.p.space: shade = shade * (.93 + .10 * step(0, 12, c.z))                       # lighter above, heavier below
         deep = np.clip(1 - shade, 0, 1)[..., None]; col = c.col * shade[..., None] * (1 - deep * V(.02, .05, .0) * 1.5) + c.glow * (.4 + .6 * a[..., None])
         x, y, h, w, rot = c.p.rect; wrap = lambda q: np.pad(q, [(PAD, PAD)] * 2 + [(0, 0)] * (q.ndim - 2), 'edge'); put = lambda q: wrap(q.swapaxes(0, 1) if rot else q); H, W = ((w, h) if rot else (h, w)); sl = (slice(y - PAD, y + H + PAD), slice(x - PAD, x + W + PAD))
@@ -276,6 +276,16 @@ def png(a):
     """The bytes of a picture of 0..1, its first row below."""
     a = np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8)[::-1]; h, w = a.shape[:2]; k = 0 if a.ndim == 2 else {3: 2, 4: 6}[a.shape[2]]; raw = np.concatenate([np.zeros((h, 1), np.uint8), a.reshape(h, -1)], 1).tobytes()
     chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, k, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
+
+def webp(a, quality=90):
+    """The same as WebP, a sixth as large; (type, bytes). Who is wholly transparent there loses his colour, so the army's share begins at 1 of 255."""
+    a = np.dstack([a[..., :3], np.maximum(a[..., 3:], 1 / 255)])
+    if not BLENDER:
+        try: from PIL import Image
+        except ImportError: return 'image/png', png(a)
+        import io; f = io.BytesIO(); Image.fromarray(np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8)[::-1]).save(f, 'WEBP', quality=quality, method=6); return 'image/webp', f.getvalue()
+    import bpy, tempfile
+    i = bpy.data.images.new('colour', a.shape[1], a.shape[0], alpha=True); i.alpha_mode = 'CHANNEL_PACKED'; i.pixels.foreach_set(a.astype(np.float32).ravel()); i.file_format = 'WEBP'; f = os.path.join(tempfile.mkdtemp(), 'colour.webp'); i.save(filepath=f, quality=quality); b = open(f, 'rb').read(); os.remove(f); os.rmdir(os.path.dirname(f)); return 'image/webp', b
 
 # ---------------------------------------------------------------- paint: cloth
 ARMY = rgb(220, 220, 216)          # the army's colour is multiplied onto this light grey
@@ -365,8 +375,8 @@ def write_glb(path, meshes, colour, rough, material, extras=None):
         order = np.argsort(-m.weight, 1, kind='stable')[:, :4]; w = np.take_along_axis(m.weight, order, 1); b = np.floor(w * 255 + .5).astype(int); b[:, 0] += 255 - b.sum(1)
         prim = dict(attributes=dict(POSITION=put(lay(m.co), 'VEC3', '<f4', True), NORMAL=put(lay(m.normal), 'VEC3', '<f4'), TEXCOORD_0=put(np.c_[m.uv[:, 0], 1 - m.uv[:, 1]], 'VEC2', '<f4'), JOINTS_0=put(np.where(b > 0, order, 0), 'VEC4', 'u1'), WEIGHTS_0=put(b, 'VEC4', 'u1', normalized=True)), indices=put(m.tri.ravel(), 'SCALAR', '<u2'), material=0)
         made.append(dict(name=name, primitives=[prim])); nodes.append(dict(name=name, mesh=len(made) - 1, skin=0))
-    images = [dict(name=f'{material}-{n}', mimeType='image/png', bufferView=store(png(a))) for n, a in (('colour', colour), ('rough', rough))]
+    kind, paint = webp(colour); images = [dict(name=f'{material}-colour', mimeType=kind, bufferView=store(paint)), dict(name=f'{material}-rough', mimeType='image/png', bufferView=store(png(rough)))]
     json_ = dict(asset=dict(version='2.0', generator='tools/models/men'), scene=0, scenes=[dict(nodes=[0] + list(range(len(NAMES), len(nodes))), **(dict(extras=extras) if extras else {}))], nodes=nodes, skins=[skin], meshes=made, materials=[dict(name=f'{material}_army', pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=1), metallicFactor=0))],
-                 textures=[dict(source=0), dict(source=1)], images=images, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))])
+                 textures=[dict(source=0) if kind == 'image/png' else dict(extensions=dict(EXT_texture_webp=dict(source=0))), dict(source=1)], **(dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if kind == 'image/webp' else {}), images=images, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))])
     j = json.dumps(json_, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(j) + len(out) + 28) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))
