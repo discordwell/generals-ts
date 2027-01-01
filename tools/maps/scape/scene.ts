@@ -196,7 +196,7 @@ export class Scene extends Making {
         for (const at of this.near(part, width / 2 + 6)) taken[at] = taken[at]! | Taken.road
         if (worn) this.stripe(part, width + 2 * shoulder, worn)
       }
-      if (gap.deck !== null) {
+      if (gap.deck !== null && !this.isBridged(all[gap.from]!, all[gap.to]!)) {
         const p = all[gap.from]!, q = all[gap.to]!
         this.bridges.push({ kind: bridge, from: p, to: q })
         for (const at of this.near([p, q], width / 2 + 20)) taken[at] = taken[at]! | Taken.road
@@ -204,6 +204,11 @@ export class Scene extends Making {
       from = gap.to
       start = gap.deck
     }
+  }
+  /** Whether a bridge from p to q would lie across or upon one that is there. Then the road ends on both banks. */
+  private isBridged(p: Place, q: Place): boolean {
+    const line = pieces([p, q], 20)
+    return this.bridges.some(({ from, to }) => line.some(place => nearest([from, to], place).far < 80))
   }
   /** A strip beside a street, which ends where it meets water or another street. */
   pavement(line: Line, kind: string): void {

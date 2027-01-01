@@ -21,7 +21,7 @@ const QUARTERS: { heart: House[]; streets: House[] }[] = [
 ]
 
 function make(): Scene {
-  const make = new Scene(6464, { across: 17900, up: 17900 }, 420, 6400)
+  const make = new Scene(6464, { across: 17900, up: 17900 }, 160, 6400)
   const { land, dice } = make
   const small = make.layers(1, 300, 3), hills = make.layers(4, 1200, 2), r = make.from([0, 0])
   land.field(() => 500, (x, y) => STREET + 7 * hills(x, y))

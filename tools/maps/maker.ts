@@ -259,8 +259,23 @@ export class Maker {
     if (path.length < 2) return
     const far = lengths(path), total = far.at(-1)!, count = isCurved ? Math.max(1, Math.round(total / 14)) : 1
     if (total < 2) return
-    const stops = Array.from({ length: count + 1 }, (_, i) => along(path, (total * i) / count).at)
-    for (let i = 0; i < count; i++) this.pair(kind, stops[i]!, stops[i + 1]!, FLAG_ROAD_POINT1, FLAG_ROAD_POINT2)
+    const all = Array.from({ length: count + 1 }, (_, i) => along(path, (total * i) / count).at), stops = all.slice(0, 1)
+    // No corner where the road goes straight on: the game joins two pieces where their edges cross, and those of two that lie almost in one line cross far away. Then the road is as wide as the map.
+    for (let i = 1; i <= count; i++) {
+      const bend = i < count ? angleTo(all[i]!, all[i + 1]!) - angleTo(stops.at(-1)!, all[i]!) : 1
+      if (Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend))) > 0.02) stops.push(all[i]!)
+    }
+    // One copy after the other, since the game strings the pieces together in the order of the file.
+    const before: Point[] = []
+    for (const turn of this.turns) {
+      const middle = turned(turn, along(path, total / 2).at)
+      if (before.some(other => distance(other, middle) < 0.5)) continue
+      before.push(middle)
+      for (let i = 1; i < stops.length; i++) {
+        this.putOne(kind, turned(turn, stops[i - 1]!), 0, 'team', FLAG_ROAD_POINT1)
+        this.putOne(kind, turned(turn, stops[i]!), 0, 'team', FLAG_ROAD_POINT2)
+      }
+    }
   }
   private pair(name: string, p: Point, q: Point, first: number, second: number): void {
     const before: Point[] = []

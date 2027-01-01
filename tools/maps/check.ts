@@ -17,7 +17,7 @@ export function check(file: MapFile): boolean {
   return table(file, grid, file.starts.filter(({ number }) => number <= 8)) && isGood
 }
 
-/** Whether one can drive on behind both ends of every bridge. */
+/** Whether one can drive on behind both ends of every bridge, and no bridge lies across another one. */
 function bridges({ things, width, height, border }: MapFile, grid: Grid): boolean {
   const isOutside = ([x, y]: Point): boolean => x < 0 || y < 0 || x > (width - 2 * border) * 10 || y > (height - 2 * border) * 10
   const bad = things.flatMap(({ name, flags, x, y }, n) => {
@@ -28,7 +28,11 @@ function bridges({ things, width, height, border }: MapFile, grid: Grid): boolea
     return leadsOn(p, q) && leadsOn(q, p) ? [] : [`${name} at ${Math.round(x)}, ${Math.round(y)}`]
   })
   for (const which of bad) console.log(`LEADS NOWHERE: ${which}`)
-  return bad.length === 0
+  const all = things.flatMap(({ flags, x, y }, n) => flags & FLAG_BRIDGE_POINT1 ? [[[x, y], [things[n + 1]!.x, things[n + 1]!.y]] as const] : [])
+  const side = ([px, py]: readonly number[], [qx, qy]: readonly number[], [x, y]: readonly number[]): number => Math.sign((qx! - px!) * (y! - py!) - (qy! - py!) * (x! - px!))
+  const across = all.flatMap(([p, q], n) => all.slice(0, n).filter(([r, t]) => side(p, q, r) !== side(p, q, t) && side(r, t, p) !== side(r, t, q)).map(() => `${Math.round(p[0]!)}, ${Math.round(p[1]!)}`))
+  for (const which of across) console.log(`LIES ACROSS ANOTHER BRIDGE: ${which}`)
+  return bad.length + across.length === 0
 }
 
 function table(file: MapFile, grid: Grid, starts: MapFile['starts']): boolean {

@@ -63,8 +63,8 @@ The first eight starts are every second base of Cinder Lake and Whitehorn, one o
 Three things make computer players rich or poor that nobody sees from above:
 
 - They place their buildings at the same angle to the camera everywhere, and look for a free place from the south-west on. So the first supplies and the small heaps lie on the same side of every base of a map, by the compass (`supplySide`).
-- Their first soldiers take the tech building that is nearest as the crow flies. So the nearest one is oil for each of them, and about as far.
-- They earn from the oil that their attacks pass. So whoever has a base at a field of oil has it as every other one has.
+- Their first soldiers take the tech building that is nearest as the crow flies. So the nearest one is of the same kind for each of them, best oil, and about as far.
+- Who sees an area `CombatZone` in the middle, which some maps of the original have, sends his first teams there and leaves the oil at his own door: after seven minutes he has earned two thirds of what he earns without it. So our maps have none.
 
 ## What the game needs of a map
 
@@ -76,9 +76,6 @@ Three things make computer players rich or poor that nobody sees from above:
 | A side for each general, `SkirmishAmerica` and so on, without scripts. Then the game loads `SkirmishScripts.scb` of its own | `mapfile.ts` |
 | Whether a cell is a cliff: more than 9.8 units between its corners, 16 steps | `mapfile.ts` |
 | Which tile lies on a cell, and what fades in over it | `tiles.ts` |
-
-Some maps of the original have an area `CombatZone` in the middle too. Ours have none: computer players send their first teams there and leave the oil at their own door, and after seven minutes they have earned two thirds of what they
-earn without it.
 
 A computer player turns its base by the third of the map in which it stands, not towards the enemy. So a start needs room all around, 45 cells to each side.
 
