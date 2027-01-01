@@ -183,8 +183,13 @@ impl Disk for OneFile {
     }
 }
 
+/// So many easy computers. A line has eight places at least, and those that are left are closed.
+fn computers(count: usize) -> String {
+    let slots: Vec<&str> = (0..count.max(start::MAX_SLOTS)).map(|i| if i < count { "CE,-1,-1,-1,-1" } else { "X" }).collect();
+    format!("SR=0;SC=5000;S={}", slots.join(":"))
+}
 fn begin(places: usize, order: Order, steps: u32, threads: usize) -> std::result::Result<(World, GameInfo), String> {
-    beginWith(THINGS, map(true), None, &format!("SR=0;SC=5000;S={}", vec!["CE,-1,-1,-1,-1"; places].join(":")), order, steps, threads)
+    beginWith(THINGS, map(true), None, &computers(places), order, steps, threads)
 }
 fn beginWith(
     things: &str,
@@ -195,6 +200,18 @@ fn beginWith(
     steps: u32,
     threads: usize,
 ) -> std::result::Result<(World, GameInfo), String> {
+    beginWithRules(things, map, scripts, settings, order, steps, threads).map(|(w, game, _)| (w, game))
+}
+/// The same with the rules that came of it, for whoever saves the game.
+fn beginWithRules(
+    things: &str,
+    map: Vec<u8>,
+    scripts: Option<Vec<u8>>,
+    settings: &str,
+    order: Order,
+    steps: u32,
+    threads: usize,
+) -> std::result::Result<(World, GameInfo, Arc<Rules>), String> {
     let mut files = FileSystem::default();
     files.mount(b"Maps\\field", Arc::new(OneFile("field.map", map)));
     files.mount(b"Data\\INI", Arc::new(OneFile("ChallengeMode.ini", b"GeneralPersona9\n  StartsEnabled = No\n  PlayerTemplate = FactionGrey\nEnd\n".to_vec())));
@@ -207,8 +224,8 @@ fn beginWith(
     rules.resolveAllNames();
     let line = format!("US=1;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;{settings}:;");
     let mut game = GameInfo::parse(&line, &rules).ok_or("a line that is none")?;
-    let (w, _) = startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(threads)))?;
-    Ok((w, game))
+    let (w, rules) = startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(threads)))?;
+    Ok((w, game, rules))
 }
 fn playersOf(w: &World, game: &GameInfo) -> Vec<u8> {
     let isAt = |place: i32| move |player: &world::Idx<Player>| w[*player].m_isPlayableSide && w[*player].m_mpStartIndex == place;
@@ -416,4 +433,24 @@ fn whoever_is_beaten_takes_his_own_things_along_and_nobody_elses() {
             assert!(all.iter().all(|it| w.isThere(*it) && w.number(*it) != 0) && w.isThere(player), "{order:?}");
         }
     }
+}
+
+/// With eight places everything has the names and the widths of the original, so its files can be read there: a digit behind the names of teams, and no word of ours in a saved game. One of sixty-four says for how many players it has room.
+#[test]
+fn a_game_of_eight_is_named_and_saved_as_the_originals() {
+    let saved = |places: usize, order: Order| {
+        let (mut w, game, rules) = beginWithRules(THINGS, map(true), None, &computers(places), order, 30, 1).unwrap();
+        let mut names: Vec<String> = w.the::<TeamFactory>().m_prototypes.iter().map(|kind| text::shown(&w[*kind].m_name).to_string()).collect();
+        names.retain(|name| name.starts_with("Guards") && !name.starts_with("Guards1"));
+        names.sort();
+        let bytes = saves::save(&mut w, rules).unwrap_or_else(|error| panic!("{places}: {}", error.0));
+        let count = w.the::<PlayerList>().getPlayerCount();
+        (names, saves::SavedGame::read(&bytes).unwrap().players(), count, game.m_slot.len())
+    };
+    let (names, room, count, places) = saved(8, Order::Exact);
+    assert_eq!(names, (0..8).filter(|place| *place != 1).map(|place| format!("Guards{place}")).collect::<Vec<_>>());
+    assert!(room == 16 && count <= 16 && places == 8);
+    let (names, room, count, places) = saved(64, Order::Fast(1));
+    assert!(names.contains(&"Guards02".to_string()) && !names.contains(&"Guards2".to_string()), "{names:?}");
+    assert!(room == count && count > 64 && places == 64, "{room} {count}")
 }
