@@ -447,6 +447,8 @@ const HAND_BACK: Type = GameMessage_Type(1801);
 const GOES: usize = 4000;
 const LEAVES: usize = 40000;
 const COMES_BACK: usize = 1500;
+/// Once in so many somebody comes who was not there before, and takes the army of a computer.
+const COMES_LATE: usize = 2500;
 fn change(dice: &mut Dice, player: u8, away: &mut Vec<u8>) -> Option<Message> {
     let is_away = away.contains(&player);
     if dice.next(LEAVES) == 0 {
@@ -578,15 +580,17 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let played = catch_unwind(AssertUnwindSafe(|| {
         let (mut first, mut second, mut third) = (begin(1), begin(4), begin(1));
         second.world.backwards = true;
-        let people: Vec<u8> = {
+        let named = |slots: std::ops::Range<u8>| -> Vec<u8> {
             let w = &first.world;
-            let key = |slot: &u8| format!("player{slot}");
-            let named = |name: String| w.the::<PlayerList>().m_players.iter().position(|it| w[*it].m_playerName.iter().eq(name.as_bytes())).map(|at| at as u8);
-            slots.iter().filter_map(|slot| named(key(slot))).collect()
+            let named = |slot: u8| {
+                w.the::<PlayerList>().m_players.iter().position(|it| w[*it].m_playerName.iter().eq(format!("player{slot}").as_bytes())).map(|at| at as u8)
+            };
+            slots.filter_map(named).collect()
         };
+        let (mut people, mut computers) = (named(0..slots.len() as u8), named(slots.len() as u8..64));
         assert!(people.len() == slots.len(), "not all are there: {people:?}");
-        let dice = &mut Dice(seed as u64);
-        let (mut wrong, mut away) = (0, Vec::new());
+        let (dice, late) = (&mut Dice(seed as u64), &mut Dice(seed as u64 ^ 0x6c61_7465));
+        let (mut wrong, mut came, mut away) = (0, 0, Vec::new());
         let (mut known, mut owners) = (std::collections::BTreeSet::new(), crate::whole::Owners::new());
         for step in 0..steps {
             if step % every == 0 {
@@ -596,6 +600,12 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
             // The machine of somebody is too slow, and then it is not.
             if step % rates == rates - 1 {
                 orders.splice(0..0, rateOrder(90 - first.world.steps()));
+            }
+            if !computers.is_empty() && late.next(COMES_LATE) == 0 {
+                let player = computers.swap_remove(late.next(computers.len()));
+                orders.extend(line::bytesOf(&Message { kind: HAND_BACK, player, arguments: Vec::new() }));
+                people.push(player);
+                came += 1
             }
             {
                 let mut history = history.borrow_mut();
@@ -640,7 +650,7 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
             return false;
         }
         let w = &first.world;
-        println!("{seed}: good, {} things, {:08x}, rate {rate}, {text}", w.the::<GameLogic>().objects.len(), first.sum());
+        println!("{seed}: good, {} things, {:08x}, rate {rate}, {came} came late, {text}", w.the::<GameLogic>().objects.len(), first.sum());
         if words.get("all").is_some() {
             keep();
         }
