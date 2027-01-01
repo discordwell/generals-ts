@@ -5,6 +5,7 @@ use crate::engine::*;
 use crate::scripts::*;
 use enums::{Condition_ConditionType as C, Parameter_ParameterType as P, ScriptAction_ScriptActionType as A};
 use object::*;
+use players::PlayerMembers;
 use teams::*;
 use text::AsciiString;
 use world::{Idx, Now, W};
@@ -56,7 +57,7 @@ pub enum Goes {
     First,
     /// Each of them gets it, as much as the one would get.
     ToEach,
-    /// A team, a building, a unit: this time one, next time the other
+    /// A team, a building, a unit: to whoever has fewer of what comes, and where they have as many this time to one and next time to the other
     ByTurns,
 }
 /// `isOfHim`: it is he whom its first parameter names, or his team: he does something, or it is done with what is his.
@@ -108,6 +109,15 @@ pub(crate) fn together(w: &W, player: Idx<Player>) -> [Option<Idx<Player>>; MOST
     }
     all
 }
+/// By whose command centre he has the battles against generals find out which side he is, and choose what is shown and said: that goes by the first one, whatever side the others have.
+pub(crate) fn isAskedForSide(w: &W, first: Idx<Player>, member: Idx<Player>, kinds: &[ThingTemplateRef]) -> bool {
+    let asksFor = |player: Idx<Player>| {
+        let side = w[player].m_playerTemplate;
+        let building = side.is_some().then(|| crate::conditions::findTemplate(w, &rules(w).ThePlayerTemplateStore[side].m_startingBuilding)).flatten();
+        building.is_some_and(|building| kinds.iter().any(|it| rules(w).isEquivalentTo(*it, building)))
+    };
+    first != member && asksFor(member) && !asksFor(first)
+}
 pub(crate) fn evaluate(w: &mut Now, condition: &Condition, ask: fn(&mut Now, &Condition) -> bool) -> bool {
     let whom = if engine(w).named(&condition.m_parms).is_some() { asks(condition.m_conditionType) } else { Asks::First };
     if matches!(whom, Asks::First | Asks::Together) {
@@ -138,10 +148,22 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
         Goes::First => does(w),
         Goes::ToEach => (0..members).for_each(|member| of(w, member)),
         Goes::ByTurns => {
+            if let Some(member) = whoseAlready(w, action) {
+                return of(w, member);
+            }
+            let kinds = whatComes(w, action, team);
+            let has: Vec<i32> = (0..members as usize)
+                .map(|member| {
+                    let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member]);
+                    Player::countObjectsByThingTemplate(w, player, &kinds, true, false).into_iter().sum()
+                })
+                .collect();
+            let least = has.iter().min().copied().unwrap_or(0);
             let it = w.the_mut::<ScriptEngine>();
             // The first has begun with more: so the second is the first who gets something.
             it.m_gifts = it.m_gifts.wrapping_add(1);
-            let member = (it.m_gifts % members as u32) as u8;
+            let gifts = it.m_gifts;
+            let member = (0..members).map(|at| ((gifts + at as u32) % members as u32) as u8).find(|member| has[*member as usize] == least).unwrap_or(0);
             if let Some(team) = team {
                 let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member as usize]);
                 TeamPrototype::setControllingPlayer(w, team, player)
@@ -149,6 +171,39 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
             of(w, member)
         }
     }
+}
+/// What changes hands and is one's of them already stays his: a team takes all others of its name along, and who loses somebody by it may get a new one by a script, for ever.
+fn whoseAlready(w: &W, action: &ScriptAction) -> Option<u8> {
+    let what = action
+        .m_parms
+        .first()
+        .filter(|_| matches!(action.m_actionType, A::TEAM_TRANSFER_TO_PLAYER | A::NAMED_TRANSFER_OWNERSHIP_PLAYER | A::TEAM_MERGE_INTO_TEAM))?;
+    let owner = if what.m_paramType == P::UNIT {
+        Object::getControllingPlayer(w, engine(w).getUnitNamed(what.getString())?)?
+    } else {
+        Team::getControllingPlayer(w, ScriptEngine::getTeamNamed(w, what.getString())?)
+    };
+    engine(w).m_party.iter().position(|it| *it == w[owner].m_playerIndex).map(|at| at as u8)
+}
+/// Which things these are, as far as the action says it
+fn whatComes(w: &W, action: &ScriptAction, kind: Option<Idx<TeamPrototype>>) -> Vec<ThingTemplateRef> {
+    let named = |name: &AsciiString| crate::conditions::findTemplate(w, name);
+    let of = |obj: Obj| w[obj].m_template;
+    let mut all: Vec<ThingTemplateRef> = match kind {
+        Some(kind) => w[kind].m_teamTemplate.m_unitsInfo.iter().filter(|it| it.maxUnits > 0).filter_map(|it| named(&it.unitThingName)).collect(),
+        None => match action.m_parms.iter().find(|it| matches!(it.m_paramType, P::OBJECT_TYPE | P::UNIT | P::TEAM)) {
+            Some(it) if it.m_paramType == P::UNIT && action.m_actionType == A::NAMED_TRANSFER_OWNERSHIP_PLAYER => {
+                engine(w).getUnitNamed(it.getString()).map(of).into_iter().collect()
+            }
+            Some(it) if it.m_paramType == P::TEAM => {
+                ScriptEngine::getTeamNamed(w, it.getString()).into_iter().flat_map(|team| Team::members(w, team)).map(of).collect()
+            }
+            _ => action.m_parms.iter().find(|it| it.m_paramType == P::OBJECT_TYPE).and_then(|it| named(it.getString())).into_iter().collect(),
+        },
+    };
+    all.sort_by_key(|it| it.index());
+    all.dedup();
+    all
 }
 /// A kind of team of one of them of which nobody is there any more or yet: who comes now can be another one's. While there are some the next ones go where they have gone, since scripts call all of them by one name.
 fn teamForThem(w: &W, name: &Parameter) -> Option<Idx<TeamPrototype>> {

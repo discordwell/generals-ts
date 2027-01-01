@@ -285,7 +285,8 @@ pub(crate) fn evaluatePlayerUnitCondition(w: &mut Now, c: &Condition, p: &[Param
     }
     let Some(player) = playerOf(w, &p[0]) else { return false };
     let templates = templatesFor(w, c, &p[3]);
-    let count = together(w, player).into_iter().flatten().fold(0i32, |sum, player| sum.wrapping_add(countOf(w, player, &templates)));
+    let members = together(w, player).into_iter().flatten().filter(|member| !isAskedForSide(w, player, *member, &templates.all)).collect::<Vec<_>>();
+    let count = members.into_iter().fold(0i32, |sum, player| sum.wrapping_add(countOf(w, player, &templates)));
     let holds = compare(count, &p[1], p[2].getInt());
     keepForCount(w, c, holds)
 }

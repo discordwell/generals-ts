@@ -22,7 +22,15 @@ fn begin(partners: usize, order: Order) -> World {
     rules.TheGlobalData.m_partitionCellSize = 40.0;
     INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    let second = Partner { m_name: text::UnicodeString::default(), m_color: 1, m_playerTemplate: -1, m_begins: Begins::WithBase, m_x: SPOT.0, m_y: SPOT.1 };
+    let second = Partner {
+        m_name: text::UnicodeString::default(),
+        m_color: 1,
+        m_playerTemplate: -1,
+        m_begins: Begins::WithBase,
+        m_x: SPOT.0,
+        m_y: SPOT.1,
+        ..Default::default()
+    };
     let mut game = GameInfo {
         m_map: "Maps\\field\\field.map".into(),
         m_startingCash: 1000,
@@ -124,7 +132,7 @@ fn each_of_two_can_earn_what_the_one_alone_could() {
         let crowd = player(w, "Crowd");
         w.ask(|w| Player::objects(w, crowd).filter_map(|it| economy::SupplyWarehouseDockUpdate::of(w, it)).map(|it| w[it].m_boxesStored).collect::<Vec<_>>())
     };
-    assert_eq!([0, 1].map(|partners| holds(&mut begin(partners, Order::Exact))), [vec![40], vec![80]])
+    assert_eq!([0, 1, 2].map(|partners| holds(&mut begin(partners, Order::Exact))), [vec![40], vec![80], vec![120]])
 }
 
 #[test]
@@ -138,12 +146,12 @@ fn what_a_script_gives_and_asks_goes_for_the_two() {
         assert!(!script(&mut w, C::PLAYER_ALL_DESTROYED, vec![of(P::SIDE, "<Local Player>")], vec![]), "{order:?}: so he is called too");
         assert!(script(&mut w, C::BUILT_BY_PLAYER, vec![of(P::OBJECT_TYPE, "House"), hero()], vec![]), "{order:?}: one of them has built it");
         assert!(!script(&mut w, C::PLAYER_HAS_OBJECT_COMPARISON, more(2), vec![]));
-        // What comes goes to the second, the first, the second.
-        for turn in [[0, 3], [1, 3], [1, 4]] {
+        // What comes goes to whoever has fewer of it, and by turns where they have as many: to the first, the first, the second.
+        for turn in [[1, 2], [2, 2], [2, 3]] {
             comes(&mut w, "House");
             assert_eq!(counts(&mut w, &two), turn, "{order:?}")
         }
-        assert!(script(&mut w, C::PLAYER_HAS_OBJECT_COMPARISON, more(4), vec![]), "{order:?}: one and three are four");
+        assert!(script(&mut w, C::PLAYER_HAS_OBJECT_COMPARISON, more(4), vec![]), "{order:?}: two and two are four");
         assert!(!script(&mut w, C::PLAYER_HAS_OBJECT_COMPARISON, more(5), vec![]));
         // Money each, and both purses together.
         does(&mut w, A::PLAYER_SET_MONEY, vec![hero(), number(P::INT, 700)]);
@@ -174,7 +182,10 @@ fn a_team_that_comes_goes_whole_to_one_and_the_next_to_the_other() {
         };
         does(&mut w, A::CREATE_REINFORCEMENT_TEAM, vec![of(P::TEAM, "Helpers"), of(P::WAYPOINT, "Gate")]);
         assert_eq!(ownerOf(&mut w, "Helpers"), two[1], "{order:?}");
-        does(&mut w, A::TEAM_TRANSFER_TO_PLAYER, vec![of(P::TEAM, "teamRival"), hero()]);
-        assert_eq!(ownerOf(&mut w, "teamRival"), two[0], "{order:?}")
+        // Whoever has it keeps it, however often a script gives it away.
+        for _ in 0..3 {
+            does(&mut w, A::TEAM_TRANSFER_TO_PLAYER, vec![of(P::TEAM, "teamRival"), hero()]);
+            assert_eq!(ownerOf(&mut w, "teamRival"), two[0], "{order:?}")
+        }
     }
 }

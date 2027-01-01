@@ -24,7 +24,7 @@ import {
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL,
   PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByObjectStatus,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type Player, ScienceType, StaticNameKey, SubsystemInterface,
-  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, isNetworkGame, toInt, PartitionFilterPolygonTrigger, RTS, teamsOfAll, together,
+  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, isNetworkGame, toInt, PartitionFilterPolygonTrigger, RTS, teamsOfAll, together, isAskedForSide,
 } from './all.ts'
 
 const fround = Math.fround
@@ -948,6 +948,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     let count = 0
     if (numObjs > 0) {
       for (const each of together(pPlayer)) {
+        if (isAskedForSide(pPlayer, each, templates)) continue
         each.countObjectsByThingTemplate(numObjs, templates, false, counts)
         count += sum(counts)
       }

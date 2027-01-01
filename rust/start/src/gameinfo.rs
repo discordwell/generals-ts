@@ -139,7 +139,7 @@ fields! {
     #[derive(Clone)]
     pub struct Partner, state {
         m_name: UnicodeString, state;
-        /// A number among the colours of TheMultiplayerSettings
+        /// A number among the colours of TheMultiplayerSettings, or -1: one that nobody has
         m_color: i32, state;
         /// His side by its number, or -1: that of the first one
         m_playerTemplate: i32 = -1, state;
@@ -147,6 +147,10 @@ fields! {
         /// Where
         m_x: f32, state;
         m_y: f32, state;
+        /// A store of his own beside it, as the one that lies nearest to the first one's base, and where
+        m_hasStore: bool, state;
+        m_storeX: f32, state;
+        m_storeY: f32, state;
     }
 }
 /// What he has in the first frame

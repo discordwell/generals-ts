@@ -14,13 +14,18 @@ team. So each sentence of a script that means him is read for the party, by one 
 | he has built, owns, has entered, has seen, has attacked, was attacked, has used a power, has researched | **one of them** has |
 | he is outside of an area with everybody | **both** are |
 | money, rank, points, sciences, what he may build, how he stands to others, what of the map he sees | **each** gets it, as much as the one would get |
-| units that come for him, and what changes hands to him: reinforcements, freed prisoners, a captured base | **by turns,** whole teams: the first one who gets something is the second, since the first has begun with more. Our line can say of a mission that all of it goes to one |
+| units that come for him, and what changes hands to him: reinforcements, freed prisoners, a captured base | whole teams, to **whoever has fewer** of what comes, so somebody who has lost his last one who builds gets the new one. Where they have as many they go **by turns,** the second first, since the first has begun with more |
 | orders to a team by its name | that team, whoever has it |
 | a question of a hero, a truck, a building by its name | as it stands: it does not ask whose it is. When a hero who must not die is dead, both have lost |
 | the camera flies, the clock stands, a film, a text, a voice | for both, in the same step (docs of the crew) |
 | won, lost | both |
 
-**What the map has to gather** is so many times as much: each store holds for two what it held for one, so each can earn what the one alone could. Two robots that shared one's stores were both poor after twelve minutes, and the mission had no end.
+**What the map has to gather** is so many times as much: each store holds for two what it held for one, so each can earn what the one alone could. Two robots that shared one's stores were both poor after twelve minutes, and the mission had no end. That was not enough by itself, for only so many trucks can load at one store: where
+the map has none near the second base our line puts one beside it, like the one beside the first one's base and as full, and that one is then not doubled.
+
+**Where the two have different sides,** as in the Challenge, scripts take the first one's for both: which opening is shown, which voice speaks. Some find it out by whose command centre he has, so the second one's is not counted there.
+
+**What is one's already stays his.** Scripts give away a team by its name, and all others of that name go along; some bring a new one to whoever has lost one. If each time another one got it, one would lose what the other gets, and a new one would come for ever.
 
 **Where the camera begins:** the map's own place, and after the opening scene each page goes to its own base.
 
@@ -30,7 +35,7 @@ team. So each sentence of a script that means him is read for the party, by one 
 
 ## The line of ours
 
-For each mission its campaign and number, and for the second one: where (a point and a direction), and where it is not the usual, what he begins with. The usual is what his side begins a skirmish with, a command centre and somebody who builds, and the money that the first has. That is some 60 to 120 bytes for each mission
+For each mission the sign of its map, and for the second one: where, where a store of his own, and if it is not the usual, what he begins with. The usual is what his side begins a skirmish with, a command centre and somebody who builds, and the money that the first has. That is some 60 to 120 bytes for each mission
 in one file, `src/engine/ownarmies.ts`. The engine in TypeScript reads it and tells the one in Rust. Three missions need a few more: who of the first one's people is the second one's from the start.
 
 ## All missions

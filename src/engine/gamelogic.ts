@@ -94,7 +94,7 @@ function findNamedWaypoint(name: string): Waypoint | null {
 }
 
 /** `pos` is moved to where the object could be put. */
-function placeObjectAtPosition(objectTemplateName: string, pos: Coord3D, pPlayer: Player): Object | null {
+export function placeObjectAtPosition(objectTemplateName: string, pos: Coord3D, pPlayer: Player): Object | null {
   const btt = G.TheThingFactory!.findTemplate(objectTemplateName)
 
   const obj = G.TheThingFactory!.newObject(btt, pPlayer.getDefaultTeam())

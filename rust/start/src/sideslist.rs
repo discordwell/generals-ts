@@ -383,6 +383,14 @@ impl SidesList {
         self.m_teamrec.push(TeamsInfo::default(&"ReplayObserver".into()))
     }
 
+    /// Nobody has chosen one: the one that is least like all that the map's players have
+    fn freeColor(&self, colors: &[MultiplayerColor]) -> usize {
+        let parts = |color: i32| [color >> 16 & 255, color >> 8 & 255, color & 255];
+        let unlike = |one: i32, other: i32| parts(one).into_iter().zip(parts(other)).map(|(a, b)| (a - b) * (a - b)).sum::<i32>();
+        let taken: Vec<i32> = self.m_sides.iter().filter_map(|side| side.playerColor).collect();
+        let free = |color: &MultiplayerColor| taken.iter().map(|it| unlike(*it, color.getColor())).min().unwrap_or(0);
+        (0..colors.len()).rev().max_by_key(|i| free(&colors[*i])).unwrap_or(0)
+    }
     /// Who plays a mission beside the map's own person: what the map says of that one holds for him too, and the two are allies.
     pub fn addPartners(&mut self, partners: &[Partner], rules: &Rules) {
         let Some(first) = self.m_sides.iter().position(|side| side.multiplayerIsLocal).or_else(|| self.m_sides.iter().position(|side| side.playerIsHuman))
@@ -392,7 +400,8 @@ impl SidesList {
         for (i, partner) in partners.iter().enumerate() {
             let name = partnerName(i);
             let side = rules.ThePlayerTemplateStore.iter().nth(partner.m_playerTemplate as usize).map(|(_, side)| side);
-            let color = rules.TheMultiplayerSettings.m_colorList.get(partner.m_color as usize);
+            let colors = &rules.TheMultiplayerSettings.m_colorList;
+            let color = colors.get(partner.m_color as usize).or_else(|| colors.get(self.freeColor(colors)));
             let of = self.m_sides[first].clone();
             for side in &mut self.m_sides {
                 for names in [&mut side.playerAllies, &mut side.playerEnemies] {

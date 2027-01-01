@@ -2,9 +2,9 @@
 // each sentence of a script means when he is several. rust/scripts/src/party.rs and rust/start/src have the same, line by line.
 
 import {
-  Coord3D, Condition_ConditionType as C, type Condition, Dict, G, KEYNAME, NAMEKEY, Parameter_ParameterType, type Player, type ScriptAction, ScriptAction_ScriptActionType as A, GAME_SINGLE_PLAYER, TEAM_THE_PLAYER, THE_PLAYER, LOCAL_PLAYER, Snapshot, type Xfer, XferMode, ref,
+  Coord3D, Condition_ConditionType as C, type Condition, Dict, Dict_DataType, G, KEYNAME, NAMEKEY, Parameter_ParameterType, type Player, type Parameter, type ScriptAction, ScriptAction_ScriptActionType as A, GAME_SINGLE_PLAYER, TEAM_THE_PLAYER, THE_PLAYER, LOCAL_PLAYER, Snapshot, type Xfer, XferMode, ref,
   TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_playerNightColor,
-  TheKey_playerStartMoney, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type TeamPrototype, type SupplyWarehouseDockUpdate, placeBase,
+  TheKey_playerStartMoney, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type TeamPrototype, type SupplyWarehouseDockUpdate, type Object, KindOfType, type ThingTemplate, placeBase, placeObjectAtPosition,
 } from './all.ts'
 
 /** So many can play one mission. */
@@ -14,13 +14,15 @@ export const Begins = { WITH_NOTHING: 0, WITH_BASE: 1, WITH_BUILDER: 2 } as cons
 export type Begins = typeof Begins[keyof typeof Begins]
 export interface Partner {
   name: string
-  /** A number among the colors of TheMultiplayerSettings */
+  /** A number among the colors of TheMultiplayerSettings, or -1: one that nobody has */
   color: number
   /** His side by its number, or -1: that of the first one */
   side: number
   begins: Begins
   x: number
   y: number
+  /** Where a store of his own lies beside his base, as the one that is nearest to the first one's. Null where one of the map's is near. */
+  store: readonly [x: number, y: number] | null
 }
 export const Party = {
   /** Who plays the next mission beside the map's own person. Whoever begins one sets it before, each time: it goes for that one alone. */
@@ -33,9 +35,22 @@ export const Party = {
   gifts: 0,
 }
 
+/** Three minutes: no opening is longer, and no other scene comes so early. */
+const SCENES_OF_OPENING = 5400
 /** How the map calls its own person */
 let firstName = ''
 
+/** Nobody has chosen one: the one that is least like all that the map's players have */
+function freeColor(sides: readonly Dict[]): number {
+  const settings = G.TheMultiplayerSettings!, parts = (color: number): number[] => [color >> 16 & 255, color >> 8 & 255, color & 255]
+  const taken = sides.filter(side => side.getType(TheKey_playerColor.key()) === Dict_DataType.DICT_INT).map(side => parts(side.getInt(TheKey_playerColor.key())))
+  let [best, most] = [0, -1]
+  for (let i = 0; i < settings.getNumColors(); i++) {
+    const its = parts(settings.getColor(i)!.getColor()), unlike = taken.length ? Math.min(...taken.map(it => it.reduce((sum, part, at) => sum + (part - its[at]!) ** 2, 0))) : 0
+    if (unlike > most) [best, most] = [i, unlike]
+  }
+  return best
+}
 /** SidesList: what the map says of the first one holds for them too, and they are allies. Those of a saved game are known by then. */
 export function addPartners(isLoad: boolean): void {
   if (!isLoad) [Party.partners, Party.next] = [Party.next, []]
@@ -46,7 +61,7 @@ export function addPartners(isLoad: boolean): void {
   firstName = first.getAsciiString(TheKey_playerName.key())
   const add = (side: Dict, key: typeof TheKey_playerAllies, name: string): void => side.setAsciiString(key.key(), `${side.getAsciiString(key.key())} ${name}`.trim())
   Party.partners.forEach((partner, i) => {
-    const name = `player${i + 1}`, side = partner.side < 0 ? null : G.ThePlayerTemplateStore!.getNthPlayerTemplate(partner.side), color = G.TheMultiplayerSettings!.getColor(partner.color)
+    const name = `player${i + 1}`, side = partner.side < 0 ? null : G.ThePlayerTemplateStore!.getNthPlayerTemplate(partner.side), color = G.TheMultiplayerSettings!.getColor(partner.color >= 0 ? partner.color : freeColor(all))
     const allies = first.getAsciiString(TheKey_playerAllies.key()), d = new Dict()
     for (const side of all) for (const key of [TheKey_playerAllies, TheKey_playerEnemies]) if (side.getAsciiString(key.key()).split(' ').includes(firstName)) add(side, key, name)
     add(first, TheKey_playerAllies, name)
@@ -91,11 +106,51 @@ export function placePartners(): void {
     at.y = Math.fround(y)
     placeBase(at, null, player, side, begins === Begins.WITH_BASE)
   })
-  // Each of several armies can earn as much as the one for which the map was made: what its stores hold is so many times as much.
-  const armies = G.TheScriptEngine!.m_party?.members.length ?? 1
-  if (armies > 1) for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+  fillStores()
+}
+/** Where the camera stood when a scene took it. The scenes of a mission end over the first one's base. */
+let before: Coord3D | null = null
+export function sceneBegins(): void {
+  if (Party.here === 0 || !G.TheInGameUI!.getInputEnabled()) return
+  before = new Coord3D()
+  G.TheTacticalView!.getPosition(before)
+}
+/** The others go back to where they were, and after the opening to their own base. Only the picture of this page. */
+export function sceneEnds(): void {
+  const me = G.ThePlayerList!.getLocalPlayer()
+  if (Party.here === 0 || me !== G.TheScriptEngine!.m_party?.members[Party.here]) return
+  const isOpening = G.TheGameLogic!.getFrame() < SCENES_OF_OPENING
+  for (let obj = isOpening ? G.TheGameLogic!.getFirstObject() : null; obj; obj = obj.getNextObject()) if (obj.getControllingPlayer() === me && obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) before = obj.getPosition()!.clone()
+  if (before) G.TheTacticalView!.lookAt(before)
+}
+
+/**
+ * Each of several armies can earn as much as the one for which the map was made: what its stores hold is so many times as much. Where a store lies far from a second base he has one of his own beside it, and then the one beside the
+ * first one's base holds no more for him.
+ */
+function fillStores(): void {
+  const first = G.TheScriptEngine!.m_party?.members[0], stores: { obj: Object; store: SupplyWarehouseDockUpdate }[] = []
+  if (!first) return
+  let base: Object | null = null
+  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+    if (obj.getControllingPlayer() === first && obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) base = obj
     const store = obj.findUpdateModule(NAMEKEY('SupplyWarehouseDockUpdate')) as SupplyWarehouseDockUpdate | null
-    if (store) store.m_boxesStored *= armies
+    if (store) stores.push({ obj, store })
+  }
+  const from = base?.getPosition(), far = ({ obj }: { obj: Object }): number => {
+    const at = obj.getPosition()!, x = Math.fround(at.x - from!.x), y = Math.fround(at.y - from!.y)
+    return Math.fround(Math.fround(x * x) + Math.fround(y * y))
+  }
+  const nearest = from ? stores.reduce<(typeof stores)[number] | null>((best, it) => best && (far(best) < far(it) || far(best) === far(it) && best.obj.getID() < it.obj.getID()) ? best : it, null) : null
+  const holds = nearest?.store.m_boxesStored ?? 0, own = Party.partners.flatMap(({ store }) => store && nearest ? [store] : [])
+  for (const it of stores) it.store.m_boxesStored *= 1 + Party.partners.length - (it === nearest ? own.length : 0)
+  for (const [x, y] of own) {
+    const at = new Coord3D()
+    at.x = Math.fround(x)
+    at.y = Math.fround(y)
+    at.z = G.TheTerrainLogic!.getGroundHeight(at.x, at.y)
+    const store = placeObjectAtPosition(nearest!.obj.getTemplate()!.getName(), at, nearest!.obj.getControllingPlayer()!)?.findUpdateModule(NAMEKEY('SupplyWarehouseDockUpdate')) as SupplyWarehouseDockUpdate | null | undefined
+    if (store) store.m_boxesStored = holds
   }
 }
 
@@ -111,11 +166,12 @@ export class PartySnapshot extends Snapshot {
     if (count.value < 2 || count.value > MOST_MEMBERS) throw new Error('SC_INVALID_DATA')
     for (let i = 0; i < count.value; i++) xfer.xferInt(ref(party?.members[i]?.getPlayerIndex() ?? 0))
     const partners = Array.from({ length: count.value - 1 }, (_, i): Partner => {
-      const it = isLoad ? null : Party.partners[i]!, name = ref(it?.name ?? ''), numbers = [it?.color ?? 0, it?.side ?? -1, it?.begins ?? 0].map(value => ref<number>(value)), at = [it?.x ?? 0, it?.y ?? 0].map(value => ref(value))
+      const it = isLoad ? null : Party.partners[i]!, name = ref(it?.name ?? ''), numbers = [it?.color ?? 0, it?.side ?? -1, it?.begins ?? 0].map(value => ref<number>(value)), at = [it?.x ?? 0, it?.y ?? 0, it?.store?.[0] ?? 0, it?.store?.[1] ?? 0].map(value => ref(value)), hasStore = ref(Boolean(it?.store))
       xfer.xferUnicodeString(name)
       for (const number of numbers) xfer.xferInt(number)
       for (const number of at) xfer.xferReal(number)
-      return { name: name.value, color: numbers[0]!.value, side: numbers[1]!.value, begins: numbers[2]!.value as Begins, x: at[0]!.value, y: at[1]!.value }
+      xfer.xferBool(hasStore)
+      return { name: name.value, color: numbers[0]!.value, side: numbers[1]!.value, begins: numbers[2]!.value as Begins, x: at[0]!.value, y: at[1]!.value, store: hasStore.value ? [at[2]!.value, at[3]!.value] : null }
     })
     if (isLoad) [Party.partners, Party.gifts] = [partners, gifts.value]
   }
@@ -138,7 +194,7 @@ const ASKS = new Map<C, Asks>([
 ])
 export const asks = (condition: C): Asks => ASKS.get(condition) ?? 'one'
 
-/** To whom an action goes that names the player: to the first; to each of them, as much as the one would get; or by turns: a team, a building, a unit, this time to one, next time to the other. */
+/** To whom an action goes that names the player: to the first; to each of them, as much as the one would get; or by turns: a team, a building, a unit goes to whoever has fewer of what comes, and where they have as many this time to one and next time to the other. */
 type Goes = 'first' | 'each' | 'turns'
 const TURNS = new Set<A>([
   A.TEAM_TRANSFER_TO_PLAYER, A.NAMED_TRANSFER_OWNERSHIP_PLAYER, A.CREATE_REINFORCEMENT_TEAM, A.CREATE_OBJECT, A.CREATE_NAMED_ON_TEAM_AT_WAYPOINT, A.CREATE_UNNAMED_ON_TEAM_AT_WAYPOINT, A.UNIT_SPAWN_NAMED_LOCATION_ORIENTATION,
@@ -209,11 +265,38 @@ export class ScriptedParty {
     if (whom === 'first') does()
     else if (whom === 'each') this.members.forEach((_, member) => of(member))
     else {
+      const already = this.whoseAlready(action)
+      if (already >= 0) return of(already)
+      const kinds = this.whatComes(action, team), counts: number[] = []
+      const has = this.members.map(member => {
+        member.countObjectsByThingTemplate(kinds.length, kinds, true, counts, false)
+        return kinds.reduce((sum, _, i) => sum + counts[i]!, 0)
+      }), least = Math.min(...has)
       // The first has begun with more: so the second is the first who gets something.
-      const member = ++this.gifts % this.members.length
+      const turn = ++this.gifts, member = this.members.map((_, at) => (turn + at) % this.members.length).find(member => has[member] === least) ?? 0
       team?.setControllingPlayer(this.members[member]!)
       of(member)
     }
+  }
+  /** What changes hands and is one's of them already stays his: a team takes all others of its name along, and who loses somebody by it may get a new one by a script, for ever. */
+  private whoseAlready(action: ScriptAction): number {
+    const type = action.getActionType(), what = action.getParameter(0)
+    if (!what || type !== A.TEAM_TRANSFER_TO_PLAYER && type !== A.NAMED_TRANSFER_OWNERSHIP_PLAYER && type !== A.TEAM_MERGE_INTO_TEAM) return -1
+    const scripts = G.TheScriptEngine!, owner = (what.getParameterType() === Parameter_ParameterType.UNIT ? scripts.getUnitNamed(what.getString()) : scripts.getTeamNamed(what.getString()))?.getControllingPlayer()
+    return owner ? this.members.indexOf(owner) : -1
+  }
+  /** Which things these are, as far as the action says it */
+  private whatComes(action: ScriptAction, kind: TeamPrototype | null): ThingTemplate[] {
+    const named = (name: string): ThingTemplate | null => G.TheThingFactory!.findTemplate(name, false), scripts = G.TheScriptEngine!, all = new Set<ThingTemplate | null>()
+    if (kind) for (const it of kind.getTemplateInfo()!.m_unitsInfo) it.maxUnits > 0 && all.add(named(it.unitThingName))
+    else {
+      const parameters = Array.from({ length: action.m_numParms }, (_, i) => action.getParameter(i)!), isOf = (type: Parameter_ParameterType) => (it: Parameter): boolean => it.getParameterType() === type
+      const { OBJECT_TYPE, UNIT, TEAM } = Parameter_ParameterType, first = parameters.find(it => isOf(OBJECT_TYPE)(it) || isOf(UNIT)(it) || isOf(TEAM)(it)), thing = parameters.find(isOf(OBJECT_TYPE))
+      if (first && isOf(UNIT)(first) && action.getActionType() === A.NAMED_TRANSFER_OWNERSHIP_PLAYER) all.add(scripts.getUnitNamed(first.getString())?.getTemplate() ?? null)
+      else if (first && isOf(TEAM)(first)) scripts.getTeamNamed(first.getString())?.iterateObjects(obj => void all.add(obj!.getTemplate()), null)
+      else if (thing) all.add(named(thing.getString()))
+    }
+    return [...all].filter(it => it !== null)
   }
   /** A kind of team of one of them of which nobody is there any more or yet: who comes now can be another one's. While there are some the next ones go where they have gone, since scripts call all of them by one name. */
   private teamForThem(name: string): TeamPrototype | null {
@@ -225,5 +308,14 @@ export class ScriptedParty {
 }
 /** All of the party where the first is meant, else him alone */
 export const together = (player: Player): readonly Player[] => G.TheScriptEngine!.m_party?.members[0] === player ? G.TheScriptEngine!.m_party.members : [player]
+/** By whose command centre he has the battles against generals find out which side he is, and choose what is shown and said: that goes by the first one, whatever side the others have. */
+export function isAskedForSide(first: Player, member: Player, kinds: readonly (ThingTemplate | null)[]): boolean {
+  if (member === first) return false
+  const asksFor = (player: Player): boolean => {
+    const building = G.TheThingFactory!.findTemplate(player.getPlayerTemplate()?.getStartingBuilding() ?? '', false)
+    return building !== null && kinds.some(it => it?.isEquivalentTo(building))
+  }
+  return asksFor(member) && !asksFor(first)
+}
 /** The kinds of teams of all of them */
 export const teamsOfAll = (player: Player): readonly (TeamPrototype | null)[] => G.TheScriptEngine!.m_party?.members[0] === player ? together(player).flatMap(it => [...it.getPlayerTeams()!]) : player.getPlayerTeams()!

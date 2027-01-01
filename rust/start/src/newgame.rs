@@ -168,7 +168,9 @@ pub fn startNewGame(
             placePartner(&mut w, partner, player)
         }
     }
-    fillStores(&mut w);
+    if let Some(mission) = &mission {
+        fillStores(&mut w, &mission.m_partners)
+    }
     // We need to do the initial update so that it can be queried during the first frame.  jba.
     PartitionManager_update(&mut w);
     for player in w.the::<PlayerList>().m_players.clone() {
@@ -647,16 +649,44 @@ pub(crate) fn placeNetworkBuildingsForPlayer(w: &mut World, place: i32, player: 
         placeBase(w, start, rally, player, true)
     }
 }
-/// Each of several armies can earn as much as the one for which the map was made: what its stores hold is so many times as much.
-fn fillStores(w: &mut World) {
-    let armies = w.the::<ScriptEngine>().m_party.len().max(1) as i32;
-    if armies == 1 {
-        return;
-    }
+/// Each of several armies can earn as much as the one for which the map was made: what its stores hold is so many times as much. Where a store lies far from a second base he has one of his own beside it, and then the one beside the first
+/// one's base holds no more for him.
+fn fillStores(w: &mut World, partners: &[Partner]) {
+    let Some(first) = w.the::<ScriptEngine>().m_party.first().map(|first| w.the::<PlayerList>().getNthPlayer(*first)) else { return };
     let players = w.the::<PlayerList>().m_players.clone();
-    let stores = w
-        .ask(|w| players.into_iter().flat_map(|player| Player::objects(w, player)).filter_map(|obj| SupplyWarehouseDockUpdate::of(w, obj)).collect::<Vec<_>>());
-    w.now_nobody(|w| stores.into_iter().for_each(|store| w[store].m_boxesStored *= armies))
+    let stores: Vec<Obj> =
+        w.ask(|w| players.into_iter().flat_map(|player| Player::objects(w, player)).filter(|obj| SupplyWarehouseDockUpdate::of(w, *obj).is_some()).collect());
+    let nearest = w.ask(|w| {
+        let base = Player::objects(w, first)
+            .filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_COMMANDCENTER))
+            .min_by_key(|it| w.getID(*it))
+            .map(|it| *w[it].getPosition())?;
+        let far = |it: &Obj| {
+            let at = w[*it].getPosition();
+            let (x, y) = (at.x - base.x, at.y - base.y);
+            (x * x + y * y, w.getID(*it))
+        };
+        stores.iter().copied().min_by(|a, b| far(a).partial_cmp(&far(b)).unwrap())
+    });
+    let holds = nearest.and_then(|it| w.ask(|w| SupplyWarehouseDockUpdate::of(w, it).map(|store| w[store].m_boxesStored))).unwrap_or(0);
+    let own = if nearest.is_some() { partners.iter().filter(|it| it.m_hasStore).count() as i32 } else { 0 };
+    w.now_nobody(|w| {
+        for it in &stores {
+            let store = SupplyWarehouseDockUpdate::of(w, *it).unwrap();
+            w[store].m_boxesStored *= partners.len() as i32 + 1 - if Some(*it) == nearest { own } else { 0 }
+        }
+    });
+    let Some(nearest) = nearest else { return };
+    for partner in partners.iter().filter(|it| it.m_hasStore) {
+        w.now_nobody(|w| {
+            let (name, owner) = (Object::getTemplate(w, nearest).m_nameString.clone(), Object::getControllingPlayer(w, nearest).unwrap());
+            let mut pos = Coord3D { x: partner.m_storeX, y: partner.m_storeY, z: getGroundHeight(w, partner.m_storeX, partner.m_storeY) };
+            let store = placeObjectAtPosition(w, &name, &mut pos, owner).and_then(|it| SupplyWarehouseDockUpdate::of(w, it));
+            if let Some(store) = store {
+                w[store].m_boxesStored = holds
+            }
+        })
+    }
 }
 /// Where the map has no place for him: the point is ours, and what he begins with is what his side has.
 fn placePartner(w: &mut World, partner: &Partner, player: Idx<Player>) {

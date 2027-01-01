@@ -17,11 +17,13 @@ export function newMission(logic: GameLogic): ((to: Bytes) => void) | null {
     to.int(difficulty, rankPoints)
     for (const is of [isChallenge, m_useTrees, isFluffSeenOnly]) to.boolean(is)
     to.int(partners.length)
-    for (const { name, color, side, begins, x, y } of partners) {
+    for (const { name, color, side, begins, x, y, store } of partners) {
       to.int(name.length)
       to.bytes(new Uint8Array(Uint16Array.from(name, letter => letter.charCodeAt(0)).buffer))
       to.int(color, side, begins)
       to.real(x, y)
+      to.boolean(store !== null)
+      to.real(...store ?? [0, 0])
     }
     to.int(...words)
     to.boolean(Boolean(chosen))
