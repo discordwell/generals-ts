@@ -611,19 +611,23 @@ pub fn settleDown(w: &mut W, this: Mine<AIUpdateInterface>) {
     if me.is & (INFANTRY | SWARMS | inCrowd::WORKS as u32) != INFANTRY || isApart(w, &me, me.x, me.y) {
         return;
     }
-    // All who come to the same spot in one frame choose at the same time, each without the others: so the third of them, by their numbers, takes the third free place.
+    // All who come to the same spot in one frame choose at the same time, each without the others: so the third of them, by their numbers, takes the third free place, and all count from the same one on.
     let (mut before, number) = (0, w.number(me.it));
+    let mut first = number;
     w.the::<Large>().crowd.look(w.the::<PartitionManager>(), me.x, me.y, me.wide + MARGIN + LOOK, |seen, _| {
         let apart = me.wide + seen.wide + MARGIN;
         let isOnSpot = (seen.x - me.x) * (seen.x - me.x) + (seen.y - me.y) * (seen.y - me.y) < apart * apart;
         let settles = seen.is & (INFANTRY | SWARMS | DEAD | ASIDE | inCrowd::WORKS as u32) == INFANTRY;
-        before += (isOnSpot && settles && seen.it.is_some_and(|it| w.number(it) < number)) as i32
+        if let Some(other) = seen.it.filter(|_| isOnSpot && settles).map(|it| w.number(it)) {
+            before += (other < number) as i32;
+            first = first.min(other)
+        }
     });
     let step = 2.0 * me.wide + 2.0 * MARGIN;
     for ring in 1..=3 {
         for turn in 0..8 * ring {
-            // Two who come to a stand in the same step do not see where the other one goes, so each begins elsewhere.
-            let i = (turn + (w.number(me.it) % 24) as i32) % (8 * ring);
+            // Who comes to a stand near by in the same step does not see where they go, so others begin elsewhere.
+            let i = (turn + (first % 24) as i32) % (8 * ring);
             // Around the square, from its edge on, so that no angle has to be worked out
             let at = i % (2 * ring) - ring;
             let (x, y) = match i / (2 * ring) {
@@ -668,6 +672,14 @@ pub fn placeAside(w: &mut W, this: Mine<AIUpdateInterface>, maxSpeed: Real) -> O
             return None;
         }
         let isFree = isFree(w, this, &me, mine.homeX, mine.homeY);
+        let hasSettled = (mine.asideX, mine.asideY) == (mine.homeX, mine.homeY);
+        if !isFree && hasSettled && !isApart(w, &me, me.x, me.y) {
+            // Two from different spots have chosen the same place.
+            settleDown(w, this);
+            if w[me.states].m_inCrowd.askedIn == now {
+                return None;
+            }
+        }
         let mine = &mut w[me.states].m_inCrowd;
         if !isFree {
             if mine.askedIn + long < now {
@@ -689,7 +701,8 @@ fn paceAside(w: &W, me: &Me, mut speed: Real) -> Real {
     w.the::<Large>().crowd.look(w.the::<PartitionManager>(), me.x, me.y, me.reach + LOOK, |seen, _| {
         let (dx, dy) = (seen.x - me.x, seen.y - me.y);
         let along = dx * x1 + dy * y1;
-        if !me.isOther(seen) || along <= 0.0 {
+        // Two who stand in one another go apart, and do not each wait for the other.
+        if !me.isOther(seen) || along <= 0.0 || dx * dx + dy * dy < me.wide * me.wide {
             return;
         }
         let (facing, aside) = ((seen.headX * x1 + seen.headY * y1).abs(), (seen.headX * y1 - seen.headY * x1).abs());

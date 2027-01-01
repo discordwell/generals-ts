@@ -7,6 +7,7 @@ mod field;
 use enums::*;
 use field::*;
 use math::basetype::Coord3D;
+use math::trig::{Cos, Sin};
 use object::*;
 
 /// The soldiers are as large as those of the game: they settle to within 3 of their places.
@@ -27,6 +28,7 @@ Object Man
   TransportSlotCount = 1
   Geometry = CYLINDER
   GeometryMajorRadius = 7
+  GeometryMinorRadius = 7
   GeometryHeight = 8
   GeometryIsSmall = Yes
   Body = ActiveBody ModuleTag_01
@@ -80,28 +82,43 @@ fn inside(w: &W, house: Obj) -> u32 {
     ContainModuleInterface::getContainCount(w, w[house].m_contain.unwrap())
 }
 
-/// All of a house come out in the same frame and at the same place, and arrive together. In the fast order they think at the same time, and went on as one once: now each settles in a place of his own. judge/rustinside.ts --out holds the
-/// order of the original.
+/// All of a house come out in the same frame and at the same place, and arrive together. In the fast order they think at the same time, and went on as one once: now each settles in a place of his own, however many they are, whatever numbers
+/// they have, and also where other houses leave them little room. judge/rustinside.ts --out holds the order of the original.
 #[test]
 fn who_leaves_a_house_goes_to_a_place_of_his_own() {
     for game in &GAMES[1..] {
-        let game = *game;
-        let mut f = field(game, THINGS);
-        paths::newMap(&mut f.w);
-        let house = f.put(b"House", 1, 600.0, 600.0);
-        f.w.now(house, |w| Pathfinder_addObjectToPathfindMap(w, house));
-        // So long nobody knows what can be reached from a new building.
-        (0..11 * f.steps).for_each(|_| logic::update(&mut f.w));
-        let men = [0, 1, 2, 3, 4].map(|i| f.put(b"Man", 1, 500.0 + 50.0 * i as Real, 660.0));
-        logic::update(&mut f.w);
-        f.w.now(house, |w| AIGroup_groupEnter(w, &men, house, CommandSourceType::CMD_FROM_PLAYER));
-        f.until(20, "all are in", |w| inside(w, house) == 5);
-        f.w.now(house, |w| AIGroup_groupEvacuate(w, &[house], CommandSourceType::CMD_FROM_PLAYER));
-        f.until(5, "all are out", |w| inside(w, house) == 0);
-        (0..10 * f.steps).for_each(|_| logic::update(&mut f.w));
-        let places = men.map(|man| *f.w[man].getPosition());
-        for (i, one) in places.iter().enumerate() {
-            assert!(places[i + 1..].iter().all(|other| (*other - *one).length() > 7.0), "{game:?}: {places:?}")
+        for (count, before, yard) in [5, 24, 43].into_iter().flat_map(|yard| (0..32).map(move |i| (3 + i % 4, i / 4, yard))) {
+            let game = *game;
+            let mut f = field(game, THINGS);
+            paths::newMap(&mut f.w);
+            let house = f.put(b"House", 1, 600.0, 600.0);
+            f.w.now(house, |w| Pathfinder_addObjectToPathfindMap(w, house));
+            // Three more stand around it, in each yard others.
+            for k in 0..3 {
+                let way = ((yard * 7 + k * 5) % 16) as Real * 0.3927;
+                let far = 62.0 + 9.0 * ((yard + k) % 3) as Real;
+                let other = f.put(b"House", 1, 600.0 + far * Cos(way), 600.0 + far * Sin(way));
+                f.w.now(other, |w| Pathfinder_addObjectToPathfindMap(w, other));
+            }
+            (0..before).for_each(|i| {
+                f.put(b"Man", 1, 1000.0 + 30.0 * i as Real, 1000.0);
+            });
+            // So long nobody knows what can be reached from a new building.
+            (0..11 * f.steps).for_each(|_| logic::update(&mut f.w));
+            let men: Vec<Obj> = (0..count).map(|i| f.put(b"Man", 1, 500.0 + 25.0 * i as Real, 660.0)).collect();
+            logic::update(&mut f.w);
+            f.w.now(house, |w| AIGroup_groupEnter(w, &men, house, CommandSourceType::CMD_FROM_PLAYER));
+            f.until(20, "all are in", |w| inside(w, house) == count as u32);
+            f.w.now(house, |w| AIGroup_groupEvacuate(w, &[house], CommandSourceType::CMD_FROM_PLAYER));
+            f.until(5, "all are out", |w| inside(w, house) == 0);
+            (0..10 * f.steps).for_each(|_| logic::update(&mut f.w));
+            let places: Vec<_> = men.iter().map(|man| *f.w[*man].getPosition()).collect();
+            for (i, one) in places.iter().enumerate() {
+                assert!(
+                    places[i + 1..].iter().all(|other| (*other - *one).length() > 7.0),
+                    "{game:?}, {count} men behind {before} others, yard {yard}: {places:?}"
+                )
+            }
         }
     }
 }
