@@ -204,6 +204,9 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
       // The path finder looks at the map without them now and not 300 frames later, when it would let everybody wait for his way for one frame.
       const pathfinder = G.TheAI!.pathfinder()!
       pathfinder.m_zoneManager.calculateZones(pathfinder.m_blockOfMapCells!, pathfinder.m_layers, pathfinder.m_extent)
+      // Some buildings give whoever has them an upgrade. Nobody has had one.
+      for (const player of players.slice(1)) player.deleteUpgradeList()
+      for (const mask of upgrades) mask.clear()
       // And nobody has lost who has nothing.
       G.TheVictoryConditions!.setVictoryConditions(0)
     },

@@ -82,6 +82,7 @@ pub struct Scene<'a> {
     pub isDark: bool,
     pub players: [Idx<Player>; 3],
     missing: &'a Mutex<BTreeSet<String>>,
+    orders: Vec<Message>,
     pub said: Said,
 }
 
@@ -131,6 +132,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         isDark: false,
         players,
         missing,
+        orders: Vec::new(),
         said: Said::default(),
     };
     let mut lines: Vec<(f64, Vec<&str>)> = lines
@@ -164,7 +166,8 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         while let Some((_, words)) = waiting.next_if(|(second, _)| isReached(*second, at, rate)) {
             scene.act(&words);
         }
-        logic::update(&mut scene.w);
+        let orders = std::mem::take(&mut scene.orders);
+        logic::updateWith(&mut scene.w, |w| orders.iter().for_each(|order| orders::dispatch(w, order)));
         scene.look();
         if isReached(last, at, rate) {
             break;
@@ -211,7 +214,7 @@ impl Scene<'_> {
     fn spot(&self, x: &str, y: &str) -> Coord3D {
         Coord3D { x: number(x), y: number(y), z: LEVEL as Real * ground::MAP_HEIGHT_SCALE }
     }
-    /// What a click sends
+    /// What a click sends. The next step takes it up, behind the scripts, when all others of this second have come too.
     fn order(&mut self, kind: Type, who: &str, arguments: &[Argument]) {
         // One, or several together: 5+6+7
         let all: Vec<Obj> = who.split('+').filter_map(|who| self.alive(who)).collect();
@@ -219,7 +222,7 @@ impl Scene<'_> {
         let player = owner(&self.w, *it);
         let group = std::iter::once(flag(true)).chain(all.iter().map(|it| Argument([self.w.number(*it), 0, 0, 0]))).collect();
         for (kind, arguments) in [(Type::MSG_CREATE_SELECTED_GROUP, group), (kind, arguments.to_vec())] {
-            orders::dispatch(&mut self.w, &Message { kind, player, arguments })
+            self.orders.push(Message { kind, player, arguments })
         }
     }
     fn enter(&mut self, number: u32, it: Obj) {

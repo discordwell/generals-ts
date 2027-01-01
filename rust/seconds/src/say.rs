@@ -184,7 +184,8 @@ pub fn changes(scene: &mut Scene) {
             ))
         }
     }
-    let gone: Vec<u32> = things.iter().filter(|(_, it)| !w.isThere(**it)).map(|(number, _)| *number).collect();
+    // Whom a bullet kills at the end of a step goes in the next one, and is dead for good already.
+    let gone: Vec<u32> = things.iter().filter(|(_, it)| !w.isThere(**it) || w[**it].isDestroyed()).map(|(number, _)| *number).collect();
     for number in gone {
         things.remove(&number);
         left.insert(number);
@@ -199,7 +200,7 @@ pub fn changes(scene: &mut Scene) {
     }
     for (i, player) in scene_players.iter().enumerate().skip(1) {
         let it = &w[*player];
-        let (money, made, used, upgrades) = (it.m_money.m_money, it.m_energy.m_energyProduction, it.m_energy.m_energyConsumption, it.m_upgradesCompleted);
+        let (money, made, used, upgrades) = (it.m_money.m_money, it.m_energy.getProduction(w.frame), it.m_energy.m_energyConsumption, it.m_upgradesCompleted);
         let was = said.players[i - 1];
         if money != was.0 {
             said.say(format_args!("money {i} {money}"))
