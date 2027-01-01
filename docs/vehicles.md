@@ -38,6 +38,43 @@ the turret's wall), `straps`, `smashed` (what a fire leaves of a `grille`), `aga
 from where one plays; `tile` gives each plate of a deck its own green and a dark joint round it), `guns` (long barrels in segments light and dark in turn, ochre before the muzzle, whose brake has rings and slots that reach over the top),
 `red_star` with `lift` for walls in the shade, `loudspeakers`, and `running(burst=True)`, which lays the tracks of a wreck on their sides.
 
+`drones_parts.py` is for what is small or flies: `Drone` (a picture of 512 points, soot of the right size, and parts that the game turns all the way round keep all their faces: `v.on('FAN', about=(place, axis))`), `rotor`, `wing`, `loft` (a smooth body through outlines), `eye` (a ball with a light lens in a dark pane), `window` (a small dark pane on a nose that is to stay bright), `wing_marks` (what is painted black on a wing, with a made up mark on its tip),
+`drum` (a housing that is flat on one side and round on the other), `torn` (what a shell has torn into an upright plate: a ragged black hole, a bright lip below, soot only above it, so that one sees the hole; on a round rim `lip` and `bright` put light all round it), `warped` (bends a finished body), `tyres` (covered with pale studs; four of them have one picture, as all that stands in `v.same`) and `wheels` with few faces, `barred` (the links of a narrow track: thin bars in three pieces, no two alike, so that they glint and are no stripes), and `airframe`, which the scout and the spy drone share. `v.patchy` and `v.smoky` say how much of its paint a fire leaves to a burnt one: at 3 one sees a pale machine through the soot. What is bent keeps its paint if the paint asks where each place was before (`straight` in `battledrone.py`). What turns, such as a rotor, is looked at in twelve positions before a face of it is thrown away.
+
+`artillery_parts.py` has what the Inferno cannon and the Nuke cannon needed: `standing` (a thing that the game has twice, packed and set up, or four times, such as a leg: made, lit and painted once in one pose, and put under each of its parts where that lies at rest), `v.on(part, whole=True)` (what rises keeps
+its lower side, which the toolbox takes away as unseen), `inlay` and `grate` (plates and slots in a slanting wall without a broken edge), `segments` (a barrel in pieces that one can count), `trefoil` (the sign of radiation), `mouth` (the hole of a gun that stays black: a black disc near the rim is grey in the sun, since even what is black shines a little), `toothed` (a track whose narrow pads one counts from the side; `teeth` in the look), `carried` (wheels that lie inside the belt, with a lower run that one sees under them; `band` in the look), `washed` (streaks that the rain has drawn down a wall), `chipped` (edges worn with a ragged, rather sharp border, in place of a soft light that looks sprayed on), `slit` (a slit painted into a plate, since the narrow side of a plate let in breaks up into dots), and for the damaged form `Battery.blazes` (soot drawn out one way from where it burnt), `torn` and `peeled` (a hole, and beside it the piece that stood there, of the same shape, still hanging by its whole edge).
+
+## Aircraft
+
+`from vehicles.air import *` in place of `vehicles.kit` brings all of the above and `air.py`. `raptor.py` is the pattern. An aircraft banks, so its underside stays and is painted nearly as bright as its back; no snow, dust or mud lies on it. `Craft(coat)` is a `Vehicle` with that, and with the fires and holes of `Tank`;
+`size` and `shift` make a smaller or larger sister out of the same list.
+
+| Call | What for |
+|---|---|
+| `body(stations)`, `loft(rings)` | a fuselage out of few cross-sections (`oval`: 1 a roof, 2 an ellipse, 4 nearly a box); `hard` names the columns along which it has an edge |
+| `mouth(ring)`, `hollow` | an open intake or nozzle of any form: its rim and its dark inside |
+| `Wing(stations)` | wing, tailplane, fin (`at=fin(place, lean)`) out of its outline from above. In the paint `w.lead(c)`, `w.trail(c)`, `w.tip(c)` are units from each edge, `w.chord(c)` from 0 to 1; `bite` is what has been shot away |
+| `canopy`, `pane` | a bubble of glass with bows and who sits below it; paint of any other glass |
+| `fan`, `nozzle`, `petals` | the front and the back of a jet engine |
+| `rotor`, `propeller`, `blade` | about the Z, or the X, of a place that is the bone which turns |
+| `missile`, `bomb`, `store`, `pylon`, `gear` | what hangs below |
+| `plates`, `edged`, `flaps` | joints, strips along an edge, flaps and ailerons |
+| `cockpit` | a cockpit of flat panes with pale bows, a flat windscreen and a hard rear edge |
+| `mark` | America's made-up badge, painted flat on a wing |
+| `v.fires`, `v.singed`, `ragged` | hit: soot drawn out backwards by the wind, smoke in streaks over all of it, and the torn edge where a `bite` is gone (`ragged(c, w.torn(c))`) |
+| `v.seared` | few deep black burns with a hard ragged edge, drawn out backwards, on paint that stays as pale as ever. `v.singed` alone is another coat of paint |
+| `v.charred` | burnt black from nose to tail, with few pale places left |
+| `raised(sheets, place)` | turns the light of faces that hang in the shade, such as the outer side of a fin, towards the sky |
+| `parted(sheets, x)` | one body in two pieces, so that its nose gets more points of the picture |
+| `settled(sheets)` | the same shapes without bends that are next to nothing; `Craft.add` calls it for everything |
+
+`heli_parts.py` has what was first made for the helicopters and fits others: `long_body`, `tower` (bodies through cross-sections), `head` (the cap of a rotor whose blades are the game's blur), `duct` (a rotor in a ring), `decal` and `porthole` (marks and panes that shine on the side away from
+the sun too), `petal` (sheet metal bent out of a hole), `arch`, `torn`, `smoke`, and `clean` (soot that leaves the army's colour what it is).
+Two thin sides that meet are one plate to the program that leaves out faces far away, and it shrinks from its tip. So the two sides of a `Wing` do not touch, and its tip is one straight edge. Whoever makes a thin plate of another kind does the same.
+What is painted black is not black in a match: where it looks at the sun it shines by 15 to 20 of 255, and more when it is smooth. A mark that has to look nearly black is painted `rgb(15, 16, 18)` with a roughness of 1.
+An aircraft's shadow falls far below it, and a hole in it runs as a bright slit over the ground. The drawing takes two faces that are bent by less than a quarter of a degree for one, also where the sun lights only one of them, and then leaves out the wall of the shadow between them. So no two faces of an aircraft are bent
+that little: `settled` makes them flat or bends them by .3 degrees, and no corner moves by more than some hundredths of a unit.
+
 ## What a vehicle must have
 
 - **Its outline from above, as people have known it for twenty years**, and nothing larger than the game's in any direction. A turret that stands off from the hull, wheels and skirts that one can count, a round barrel.
@@ -67,3 +104,6 @@ makes all of a family, each as `FOLDER/NAME.glb` under the name of the game's mo
   the highest numbers go first, so what lies on top needs a higher number than what carries it.
 - **Shapes:** `block` (a box on the ground), `stone` (a lump from which flat pieces have been knocked off, `blunt` for a boulder and not a peak), `sack` (a filled bag). **Paint:** `timber`, `sheet_metal`, `boards`, `worn`, and `container` and `drum` in `supplies.py`.
 - **Snow and sand** the drawing lays on by the map, as on vehicles. `Thing(snow=.3)` lets little of it stay: people look for the blue of a crate with money, also in winter. Only the rocks that the game has in a snowy form of their own have it painted, since those also stand on maps without snow.
+`stealth_parts.py` has what was first made for the Stealth fighter: `facets` (a body of flat faces out of corners with names, a narrow bright slope along each edge; `mirrored` gives it its right half, `torn` bites a hole with black walls out of it), `enamel` (the army's colour as paint on plates, with joints), `scored` (few hard scratches of bare metal that no smoke lies on),
+`Hit` (a `Craft` with `streams` of smoke that the wind draws back, `tears`, lines round which all is black, `shots` and `grime`; `c.spared` keeps what it is known by), `spars` (stumps of the beams in a torn wing),
+and two signs of our own without a letter or a number: `tailmark` (a star and two bars for a fin) and `winged` (for a wing). Few large burns, black in the middle with smoke round them, and the paint between them as bright as ever. A sign has to be solid: of an outline only the rim is left from where one plays, and that is a letter. Two thin plates never lie over each other: when they are far away the drawing leaves out faces, and one comes through the other. The next one begins where the first ends. No narrow piece with a cut edge lies along a back either: from where one plays it is a row of bright beads. A ridge is a fold of the skin itself (`fuselage` in `aurora.py`). Glass, and all else that is pale on a black craft, is measured in the picture of a real match, where the sun is half as strong again as in the sheet.
