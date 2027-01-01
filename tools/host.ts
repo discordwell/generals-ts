@@ -65,8 +65,10 @@ async function tryOut(): Promise<void> {
 function publish(): void {
   const { commit, files } = existsSync(CHECKED) ? JSON.parse(readFileSync(CHECKED, 'utf8')) as Checked : { commit: '', files: [] }
   if (commit === '') throw new Error('node tools/host.ts build comes first')
-  git('fetch', '--quiet', 'origin', 'main')
-  git('merge-base', '--is-ancestor', commit, 'FETCH_HEAD')
+  // Everybody has to be able to get its source. `stable` may have repairs alone on top of an older main.
+  const branches = ['main', 'stable']
+  git('fetch', '--quiet', 'origin', ...branches.map(branch => `+refs/heads/${branch}:refs/remotes/origin/${branch}`))
+  if (!branches.some(branch => spawnSync('git', ['merge-base', '--is-ancestor', commit, `origin/${branch}`], { cwd: root }).status === 0)) throw new Error(`${commit} is on neither ${branches.join(' nor ')}`)
   const index = join(tmpdir(), `host-${process.pid}`)
   const into = (...words: string[]): string => run('git', [`--work-tree=${folder}`, ...words], { env: { GIT_INDEX_FILE: index } })
   into('add', '--force', '--', ...files)
