@@ -1,8 +1,10 @@
 /**
  * The window of a stream and the line over the picture (docs/streaming.md) in a real room: a page that hosts and watches, one that plays, computers in all other places, a machine that plays the match for all, and the window that a streaming program would show.
  *
- *   node tools/streamroom.ts <folder of Zero Hour, with Generals in ZH_Generals> --program FILE [--players 12] [--late 60] [--minutes 4] [--twins] [--out .audit/streamroom]
+ *   node tools/streamroom.ts <folder of Zero Hour, with Generals in ZH_Generals> --program FILE [--players 12] [--late 60] [--minutes 4] [--twins] [--pause] [--shots] [--out .audit/streamroom]
  *
+ * --pause     the host stops the clock for a while (Shift P, with more than eight people alone; here his page says it to the machine), and the window has to stand as well
+ * --shots     the page that watches draws, and pictures of it and of the window lie in --out. Without it no page draws: what is asked here is who gets what, and when
  * --twins     page and room come from two relays that stand by for each other (docs/relay.md), and the first one is killed behind the minutes: the window goes on at the second one
  *
  * FILE is rust/host (rust/x run host where), and 'rust/x wasm web' has to have made the engine before. Each thing that has to be so is said with yes or NO. Pictures of all three pages lie in --out.
@@ -21,7 +23,7 @@ import { shareFiles } from './host/files.ts'
 import { filesIn, serve, writeDist } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  program: { type: 'string' }, players: { type: 'string', default: '12' }, late: { type: 'string', default: '60' }, minutes: { type: 'string', default: '4' }, twins: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/streamroom' },
+  program: { type: 'string' }, players: { type: 'string', default: '12' }, late: { type: 'string', default: '60' }, minutes: { type: 'string', default: '4' }, twins: { type: 'boolean', default: false }, pause: { type: 'boolean', default: false }, shots: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/streamroom' },
 } })
 if (!given || !values.program) throw new Error('usage: node tools/streamroom.ts <folder of Zero Hour> --program FILE')
 declare const Engine: typeof import('../src/engine/all.ts')
@@ -64,14 +66,15 @@ async function serveByTwins(): Promise<Served> {
 }
 const { address, ticket, kill, end } = values.twins ? await serveByTwins() : await serveHere(), browser = await chromium.launch()
 
-/** Of the worker that has the engine, whatever its file is called */
+/** Of the worker that has the engine, in a page that is served and in one that was built. Its helpers are not asked: they sleep until there is work, and never answer. */
 async function ask<T, A>(page: Page, question: (argument: A) => T, argument?: A): Promise<T> {
-  for (const worker of page.workers().toReversed()) if (await worker.evaluate(() => 'Engine' in self).catch(() => false)) return worker.evaluate(question as never, argument as never) as Promise<T>
-  throw new Error('no engine')
+  const engine = page.workers().findLast(one => /\/worker(-\w+)?\.js/.test(one.url()))
+  if (!engine) throw new Error('no engine')
+  return Promise.race([engine.evaluate(question as never, argument as never) as Promise<T>, sleep(20_000).then(() => { throw new Error('the engine does not answer') })])
 }
-async function open(name: string, code = ''): Promise<{ page: Page; context: BrowserContext }> {
+async function open(name: string, code = '', draws = false): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, permissions: ['clipboard-read', 'clipboard-write'] }), page = await context.newPage()
-  await context.addInitScript(() => void Object.assign(window, { hasEyes: true }))
+  await context.addInitScript(isBlind => void Object.assign(window, { hasEyes: true, ...(isBlind && { isBlind }) }), !draws)
   page.on('pageerror', error => say(`[${name}] ${String(error).slice(0, 300)}`))
   await page.goto(`${address}${code}?engine=rust#${ticket}`)
   await page.locator('#play').click({ timeout: 60_000 })
@@ -88,10 +91,12 @@ const plays = (page: Page) => (): Promise<boolean> => ask(page, () => Engine.G.T
 /** What the host of the match has said of the players to this page: of so many */
 const told = (page: Page): Promise<number> => ask(page, () => Array.from({ length: Engine.G.ThePlayerList!.getPlayerCount() }, (_, at) => guest!.rowOf(at)).filter(row => row !== null).length)
 const lineOf = (page: Page): Promise<string> => page.evaluate(() => { const line = document.querySelector<HTMLElement>('.story'); return line && line.getClientRects().length > 0 ? line.innerText.replace(/\s+/g, ' ') : '' })
+/** The second of the match in the newest letter that this page has got, whatever it shows by now */
+const newest = (page: Page): Promise<number> => ask(page, () => guest!.letters!.guest!.frame / 30)
 const secondsIn = (clock: string): number => clock.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
 
 try {
-  const host = (await open('host')).page
+  const host = (await open('host', '', values.shots)).page
   await until('the menu', () => ask(host, () => Engine.G.TheShell?.isShellActive() ?? false))
   await ask(host, () => Engine.enterRoom(''))
   await until('the room', () => ask(host, () => Engine.G.TheLAN!.m_lobby.room !== null && Engine.G.TheLAN!.hasSettings()))
@@ -109,7 +114,7 @@ try {
   const offers = (): Promise<string> => window.locator('option:not([hidden])').evaluateAll(all => all.map(it => it.textContent).join(', '))
   check(await offers() === '3 min late, 5 min late, 10 min late', `as long as the host has an army the window is late: ${await offers()}`)
   await host.locator('.many button', { hasText: 'Watch' }).first().click()
-  await sleep(1500)
+  await until('the shorter times', async () => (await offers()).startsWith('1 min late'), 20).catch(() => {})
   check(await offers() === '1 min late, 3 min late, 5 min late, 10 min late', `when he watches it is as those who watch: ${await offers()}`)
   check(await window.isVisible(), 'the host has "Stream window" under More')
   await window.locator('select').selectOption(String(late))
@@ -117,7 +122,7 @@ try {
   await until('"Copied"', () => window.getByRole('button', { name: 'Copied' }).isVisible(), 10)
   const link = await host.evaluate(() => navigator.clipboard.readText()), code = await ask(host, () => Engine.G.TheLAN!.m_lobby.room!.code)
   check(new RegExp(`^http://[^/]+/${code.slice(0, 2)}/stream#${code}\\.[0-9a-f]{32}$`).test(link), 'and its link is that of a window')
-  await host.screenshot({ path: join(out, 'room.png') })
+  if (values.shots) await host.screenshot({ path: join(out, 'room.png') })
   const view = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage()
   view.on('pageerror', error => say(`[window] ${String(error).slice(0, 300)}`))
   view.on('console', message => { if (message.type() === 'error') say(`[window] ${message.text().slice(0, 300)}`) })
@@ -136,15 +141,18 @@ try {
   await until('the match', plays(player), 240)
   await until('the window shows the match', async () => await view.evaluate(() => getComputedStyle(document.body).opacity) === '1', late + 60)
   check(await told(player) === 0 && await lineOf(player) === '', 'whoever plays is told nothing of it, and has no line')
-  await player.screenshot({ path: join(out, 'plays.png') })
 
+  /** By the time of the match. The window says whole seconds, and its second is up to one old. */
+  const checkLate = async (what = 'the window'): Promise<void> => {
+    const [now, clock] = await Promise.all([newest(player), view.locator('#list header b').innerText()]), behind = now - secondsIn(clock)
+    check(behind >= late - 0.5 && behind < late + 6, `${what} is ${behind.toFixed(1)} s of the match behind the one who plays`)
+  }
   for (let minute = 2; minute <= Number(values.minutes); minute += 2) {
     await until(`minute ${minute}`, async () => await ask(player, () => Engine.G.TheGameLogic!.getFrame()) >= minute * 1800, 400)
-    const clock = await view.locator('#list header b').innerText(), now = await ask(player, () => Engine.G.TheGameLogic!.getFrame()) / 30, behind = now - secondsIn(clock)
-    check(behind > late - 2 && behind < late + 6, `the window is ${behind.toFixed(1)} s behind the one who plays`)
+    await checkLate()
     say(`the window: ${await lineOf(view)}`)
     say(`who watches: ${await lineOf(host)}`)
-    await Promise.all([view.screenshot({ path: join(out, `window-${minute}.png`), omitBackground: true }), host.screenshot({ path: join(out, `watcher-${minute}.png`) })])
+    if (values.shots) await Promise.all([view.screenshot({ path: join(out, `window-${minute}.png`), omitBackground: true }), host.screenshot({ path: join(out, `watcher-${minute}.png`) })])
   }
   check(await told(host) === Number(values.players), 'whoever watches is told of each player')
   if (values.twins) {
@@ -154,8 +162,19 @@ try {
     await sleep(5000)
     // The second one hears of the match from now on, and keeps each second for as long as the window is late.
     await until('the window goes on', async () => secondsIn(await clock()) > secondsIn(before) + 1, late + 60)
-    const now = await ask(player, () => Engine.G.TheGameLogic!.getFrame()) / 30, behind = now - secondsIn(await clock())
-    check(behind > late - 2 && behind < late + 8, `and is ${behind.toFixed(1)} s behind the one who plays`)
+    await checkLate('and')
+  }
+  if (values.pause) {
+    const pauses = (is: boolean): Promise<void> => ask(player, is => void guest!.hosted.say({ kind: 'pause', is }), is)
+    await pauses(true)
+    await sleep(4000)
+    const before = await newest(player)
+    await sleep((late + 20) * 1000)
+    check(await newest(player) - before < 1, `the match has stood for ${late + 20} s`)
+    await checkLate('in the pause the window')
+    await pauses(false)
+    await until('the match goes on', async () => await newest(player) > before + 5, 60)
+    await checkLate('behind the pause the window')
   }
   await host.keyboard.press('KeyN')
   await sleep(1500)
@@ -166,9 +185,8 @@ try {
 
   await ask(player, () => void Engine.G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_SELF_DESTRUCT).appendBooleanArgument(true))
   await until('he has given up, and has the line that says so', async () => /is out|fell to/.test(await lineOf(player)), late + 60)
-  await player.screenshot({ path: join(out, 'lost.png') })
   await until('the window says it too', async () => /is out|fell to/.test(await lineOf(view)), 30)
-  await view.screenshot({ path: join(out, 'window-end.png'), omitBackground: true })
+  if (values.shots) await view.screenshot({ path: join(out, 'window-end.png'), omitBackground: true })
 } catch (error) {
   for (const [i, page] of browser.contexts().flatMap(context => context.pages()).entries()) await page.screenshot({ path: join(out, `no-${i}.png`) }).catch(() => {})
   throw error

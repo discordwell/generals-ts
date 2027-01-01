@@ -1,5 +1,5 @@
 // The window of a stream, at the relay: an address of a room that only its host gets, for his streaming program. It shows who leads and where the armies are, without the game (docs/streaming.md). The machine that plays the match says each second of it at once, and here it waits
-// for as long as the host wants, and never less than for those who watch. So nobody reads his own map from the stream, and the end of a match comes as late as all the rest, also when the next one has begun.
+// for as long as the host wants, and never less than for those who watch. It is the time of the match that counts: in a pause, or when the match is slow, the window stands or is slow too, or it would catch up with it. So nobody reads his own map from the stream, and the end of a match comes as late as all the rest, also when the next one has begun.
 
 import { blob, flag, fromBytes, list, Malformed, message, record, text, toBytes, uint, upTo, type ValueOf } from './bytes.ts'
 import { MOST, SLOTS } from './protocol.ts'
@@ -41,13 +41,18 @@ const WINDOWS = 4
 /** So many bytes may wait for all rooms together, some forty wars of sixty-four that are three minutes late. Of those with the most the oldest go first. */
 const WAITING = 256 << 20
 
-interface Piece { at: number; bytes: Uint8Array; isGround: boolean }
+/** `at`: so many seconds of its match had been played. */
+interface Piece { match: string; at: number; bytes: Uint8Array; isGround: boolean }
+/** How much of a match has been played since somebody listens, in seconds, also when it has gone back meanwhile. Only when it is over the time on the wall counts, or nobody would ever see its end. */
+interface Played { seconds: number; overAt: number | null }
 interface Room {
   windows: Window[]
   waiting: Piece[]
   /** What the windows show now */
   ground: Uint8Array | null
   second: Uint8Array | null
+  /** Of each match of which something still waits, and of the one that runs */
+  played: Map<string, Played>
   /** The match whose ground has come from the machine */
   has: string | null
   askedAt: number
@@ -89,18 +94,21 @@ export class Streaming {
   }
   private roomOf(key: string): Room {
     let room = this.rooms.get(key)
-    if (!room) this.rooms.set(key, (room = { windows: [], waiting: [], ground: null, second: null, has: null, askedAt: -Infinity, said: null }))
+    if (!room) this.rooms.set(key, (room = { windows: [], waiting: [], played: new Map(), ground: null, second: null, has: null, askedAt: -Infinity, said: null }))
     return room
   }
 
-  /** A machine has said something of this match. */
-  hear(match: string, what: { ground: Uint8Array } | { names: Names; second: Uint8Array }, now: number): void {
+  /** A machine has said something of this match. Each second of it comes once. */
+  hear(match: string, what: { ground: Uint8Array } | { names: Names; second: Uint8Array }): void {
     for (const [key, { match: of }] of this.all()) {
       if (of !== match) continue
       const room = this.roomOf(key), isGround = 'ground' in what
       if (isGround) room.has = match
       else if (room.has !== match) continue // Nobody could read it without its ground.
-      room.waiting.push({ at: now, isGround, bytes: toBytes(toWindow, isGround ? { kind: 'ground', bytes: what.ground } : { kind: 'second', names: what.names, bytes: what.second }) })
+      const played = room.played.get(match) ?? { seconds: 0, overAt: null }
+      room.played.set(match, played)
+      if (!isGround) played.seconds++
+      room.waiting.push({ match, at: played.seconds, isGround, bytes: toBytes(toWindow, isGround ? { kind: 'ground', bytes: what.ground } : { kind: 'second', names: what.names, bytes: what.second }) })
     }
   }
 
@@ -125,8 +133,16 @@ export class Streaming {
       const said = toBytes(toWindow, { kind: 'room', isPlaying: match !== null, late })
       if (String(said) !== String(room.said)) this.send(room, said)
       room.said = said
+      for (const [of, played] of room.played) {
+        if (of !== match) played.overAt ??= now
+        if (of !== match && !room.waiting.some(piece => piece.match === of)) room.played.delete(of)
+      }
+      const ageOf = ({ match, at }: Piece): number => {
+        const { seconds, overAt } = room.played.get(match)!
+        return seconds - at + (overAt === null ? 0 : (now - overAt) / 1000)
+      }
       let due = 0
-      while (due < room.waiting.length && room.waiting[due]!.at + late * 1000 <= now) due++
+      while (due < room.waiting.length && ageOf(room.waiting[due]!) >= late) due++
       for (const { bytes, isGround } of room.waiting.splice(0, due)) {
         if (isGround) [room.ground, room.second] = [bytes, null]
         else room.second = bytes

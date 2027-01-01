@@ -49,11 +49,10 @@ server.on('upgrade', (request, socket: Socket, head: Buffer) => {
 await new Promise<void>(done => server.listen(Number(values.serve ?? 0), '127.0.0.1', done))
 const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/ab/stream${values.show ? `?show=${values.show}` : ''}#room.${KEY}`
 let next = 0
-streaming.hear('war-1', { ground: thinned() }, now)
+streaming.hear('war-1', { ground: thinned() })
 function pass(many: number): void {
-  for (let left = many; left > 0 && next < seconds.length; left--) streaming.hear('war-1', { names, second: seconds[next++]! }, (now += 1000))
-  // As if the time by which it is late had passed.
-  streaming.step(now + Number(values.late) * 1000)
+  for (let left = many; left > 0 && next < seconds.length; left--) streaming.hear('war-1', { names, second: seconds[next++]! })
+  streaming.step(now += 1000 * many)
 }
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 if (values.serve) {

@@ -142,7 +142,7 @@ export class Rooms {
   letPlay(machines: PlayingMachines): void {
     this.relay.machines = this.machines = machines
     const { relay, now } = this, streaming = this.streaming = new Streaming(machines, () => relay.streamed, (code, key) => relay.isStreamOf(code, key))
-    machines.onStreamed = (match, what) => streaming.hear(match, what, now())
+    machines.onStreamed = (match, what) => streaming.hear(match, what)
     setInterval(() => streaming.step(now()), STREAMS).unref()
   }
   /** They play along where each machine works the game out for itself. */
