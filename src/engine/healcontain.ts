@@ -20,7 +20,7 @@
 
 import {
   DamageInfo, DamageType, DeathType, ExitDoorType, type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, OpenContain, OpenContainModuleData,
-  StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref,
+  StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref, type Coord3D, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -59,6 +59,14 @@ export class HealContain extends OpenContain {
 
   override isHealContain(): boolean { return true } // true when container only contains units while healing (not a transport!)
   override isTunnelContain(): boolean { return false }
+
+  /** A closed fault: who was healed stayed at the door, for only whoever is made here knew of the building's rally point. */
+  override getRallyPoint(): Coord3D | null {
+    const own = super.getRallyPoint()
+    if (own || !Pro.repairs) return own
+    const exit = this.getObject()!.getObjectExitInterface()
+    return exit && exit !== this.getContainExitInterface() ? exit.getRallyPoint() : null
+  }
 
   /** Per frame update */
   override update(): UpdateSleepTime {

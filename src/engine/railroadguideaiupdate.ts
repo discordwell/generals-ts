@@ -22,7 +22,7 @@ import {
   AudioEventRTS, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfType, Matrix3D,
   ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PartitionFilter, PhysicsBehavior,
   PhysicsBehaviorModuleData, RailroadBehavior_ConductorState, RailroadBehavior_StationTask, type Ref, Relationship, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime,
-  WWMath, type Waypoint, WaypointID, type Xfer, XferType, MuLaw, NormalizeToRange, ref, refTo, stdAngleDiff, sum3, RTS,
+  WWMath, type Waypoint, WaypointID, type Xfer, XferType, MuLaw, NormalizeToRange, ref, refTo, stdAngleDiff, sum3, RTS, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -395,7 +395,9 @@ export class RailroadBehavior extends PhysicsBehavior {
           other.isKindOf(KindOfType.KINDOF_FS_FACTORY) ||
           other.isKindOf(KindOfType.KINDOF_FS_BASE_DEFENSE) ||
           other.isKindOf(KindOfType.KINDOF_FS_TECHNOLOGY) ||
-          other.isKindOf(KindOfType.KINDOF_REBUILD_HOLE)) {
+          other.isKindOf(KindOfType.KINDOF_REBUILD_HOLE) ||
+          // A closed fault: supply centers, internet centers, fake buildings and others stood in its way for ever.
+          (Pro.repairs && other.isFactionStructure())) {
         this.playImpactSound(other, other.getPosition()!)
         other.kill()
         return

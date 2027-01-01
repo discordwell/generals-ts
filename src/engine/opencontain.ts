@@ -739,7 +739,8 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
       const exitPath: Coord3D[] = []
       exitPath.push(endPosition.clone())
       exitPath.push(endPosition.clone()) // Do it twice, in case units stack up due to brief flying.  jba.
-      if (this.m_rallyPointExists) exitPath.push(this.m_rallyPoint.clone())
+      const rallyPoint = this.getRallyPoint()
+      if (rallyPoint) exitPath.push(rallyPoint.clone())
 
       if (ai) {
         if (physics) physics.setAllowToFall(false)
@@ -802,7 +803,8 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
         G.TheAI!.pathfinder()!.adjustToPossibleDestination(exitObj, ai.getLocomotorSet(), endPosition)
       }
       exitPath.push(endPosition.clone())
-      if (this.m_rallyPointExists) exitPath.push(this.m_rallyPoint.clone())
+      const rallyPoint = this.getRallyPoint()
+      if (rallyPoint) exitPath.push(rallyPoint.clone())
 
       if (ai) {
         ai.doQuickExit(exitPath)

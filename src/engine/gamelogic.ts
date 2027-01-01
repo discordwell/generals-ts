@@ -1916,7 +1916,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     // Handle disabled statii (and re-enable objects once frame matches)
     for (let obj = this.m_objList; obj; obj = obj.getNextObject()) if (obj.isDisabled()) obj.checkDisabledStatus()
 
-    for (const obj of this.m_movedObjects) obj.bringWhatFollows() // The riders who move then stand at the end of the list.
+    for (const obj of this.m_movedObjects) if (!obj.isDestroyed()) obj.bringWhatFollows() // The riders who move then stand at the end of the list.
     this.m_movedObjects.length = 0
 
     // increment world time

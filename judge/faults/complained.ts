@@ -1,10 +1,10 @@
 /** What people who play against each other complain about to this day, after the lists of TheSuperHackers and of Generals Online: docs/repairs.md, from "Never disabled" on. */
 import {
   type ActiveBodyModuleData, type AIUpdateModuleData, type CommandSetUpgradeModuleData, type AutoHealBehaviorModuleData, CommandOption, Coord3D, DamageInfo, DamageType, DeathType, DeliverPayloadNugget, type DeployStyleAIUpdate, DisabledType as D, ExperienceTracker, G, GameMessage_Type as T, GUICommandType, HACK_INTERNET, type JetAIUpdate, type JetAIUpdateModuleData, JetAIStateType, KindOfType as K, LocomotorSetType, MaxHealthChangeType, type ModuleData, type Object as Thing,
-  ObjectCreationList, ObjectID, ObjectStatusTypes as S, type PlayerTemplate, Relationship, sciencesOfOwnUnits, SpecialPowerType as P, StickyBombUpdate, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType, VeterancyLevel, WeaponAntiMaskType as Anti, WeaponBonusConditionType as Bonus, WeaponPrefireType, type WeaponTemplate,
+  ObjectCreationList, ObjectID, ObjectStatusTypes as S, type PlayerTemplate, RailroadBehavior, Relationship, sciencesOfOwnUnits, SpecialPowerType as P, StickyBombUpdate, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType, VeterancyLevel, WeaponAntiMaskType as Anti, WeaponBonusConditionType as Bonus, WeaponPrefireType, type WeaponTemplate,
 } from '../../src/engine/all.ts'
 import {
-  begin, building, buildings, capturer, enemy, factory, finish, first, id, infantry, int, isIn, isThere, kindOf, me, near, newcomers, now, number, order, orderToBuild, partOf, powerOf, prepare, put, run, type Scenes, spot, tank, templates, at, things, unfinished, unit, units, x, y, wound,
+  barracks, begin, building, buildings, capturer, enemy, factory, finish, first, id, infantry, int, isIn, isThere, kindOf, me, near, newcomers, now, number, order, orderToBuild, partOf, powerOf, prepare, put, run, type Scenes, spot, tank, templates, at, things, unfinished, unit, units, x, y, wound, useOn,
 } from './lab.ts'
 
 const { hypot, max, min, abs } = Math
@@ -622,6 +622,58 @@ export const complained: Scenes = {
     car.attemptDamage(damage)
     const goes = run(600, () => !isThere(car)), lost = health - healthOf(house)
     return { fault: lost > 100, right: goes, says: `the building loses ${lost.toFixed(0)} by a wreck beside it` }
+  },
+  healedStays() {
+    const house = put(me, barracks(), 0, 0), flag = spot(0, 260)
+    order(T.MSG_SET_RALLY_POINT, house, id(house), at(flag))
+    const man = put(me, infantry(), 110, 0), full = healthOf(man)
+    wound(man, full / 2)
+    run(5)
+    order(T.MSG_GET_HEALED, man, id(house))
+    const goesIn = run(900, () => isIn(man, house)), isHealed = run(1500, () => !isIn(man, house) && healthOf(man) >= full)
+    run(600, () => near(man, 0, 260) < 30)
+    return { fault: near(man, 0, 260) > 60, right: goesIn && isHealed, says: `healed he stands ${near(man, 0, 260).toFixed(0)} from the rally point` }
+  },
+  trainStops() {
+    const train = put(null, first(templates(), t => has(t, 'RailroadBehavior')), 500, 500), rail = train.getBehaviorModules().find(m => m instanceof RailroadBehavior)!
+    rail.m_waitingInWings = false
+    const survivors = [...buildings.keys()].filter(t => t.getBuildCost() > 0).filter(t => {
+      const house = put(enemy, t, 0, 0)
+      rail.onCollide(house, house.getPosition(), new Coord3D(1, 0, 0))
+      const lives = !house.isEffectivelyDead()
+      for (const o of things()) if (near(o, 0, 0) < 200) G.TheGameLogic!.destroyObject(o)
+      run(2)
+      return lives
+    })
+    return { fault: survivors.some(t => kindOf(t, K.KINDOF_FS_SUPPLY_CENTER)), right: survivors.length < buildings.size / 2, says: `${survivors.length} of ${buildings.size} kinds of buildings hold a train` }
+  },
+  emptyCarCharge() {
+    const types = [P.SPECIAL_REMOTE_CHARGES, P.SPECIAL_TIMED_CHARGES, P.SPECIAL_TANKHUNTER_TNT_ATTACK], ofCharge = (o: Thing): P | undefined => types.find(type => o.findSpecialAbilityUpdate(type))
+    let lost = 0, laid = 0, entered = 0, kinds = 0
+    for (const t of units.keys()) {
+      if (!kindOf(t, K.KINDOF_INFANTRY)) continue
+      const man = put(me, t, -60, 0), type = ofCharge(man)
+      if (type !== undefined) {
+        kinds++
+        const car = put(enemy, tank(), 0, 0)
+        car.setDisabled(D.DISABLED_UNMANNED)
+        run(5)
+        useOn(man, powerOf(man, type), car)
+        run(400, () => !isThere(man) || car.testStatus(S.OBJECT_STATUS_BOOBY_TRAPPED) || healthOf(car) === 0 || [...things()].some(o => kindOf(o, K.KINDOF_MINE) && near(o, 0, 0) < 30))
+        if (!isThere(man)) lost++
+        else laid++
+        if (isThere(car)) G.TheGameLogic!.destroyObject(car)
+        const other = put(enemy, tank(), 0, 60), driver = put(me, t, -60, 60)
+        other.setDisabled(D.DISABLED_UNMANNED)
+        run(5)
+        order(T.MSG_ENTER, driver, id(null), id(other))
+        if (run(400, () => !other.isDisabledByType(D.DISABLED_UNMANNED))) entered++
+        for (const o of [other, driver]) if (isThere(o)) G.TheGameLogic!.destroyObject(o)
+      }
+      if (isThere(man)) G.TheGameLogic!.destroyObject(man)
+      run(3)
+    }
+    return { fault: lost > 0, right: kinds > 0 && laid + lost === kinds && entered > 0, says: `${lost} of ${kinds} kinds of soldiers got into the empty car on which they had laid a charge, ${entered} do so when told` }
   },
 }
 

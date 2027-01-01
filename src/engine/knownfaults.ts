@@ -2,7 +2,7 @@
 
 import {
   AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, type DamageInfoInput, DamageType, FindPositionOptions, G, type GeometryInfo, GeometryType, ICoord2D, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path, type PathfindCell, PathfindCell_CellType, PathfindZoneManager_UNINITIALIZED_ZONE,
-  PathfindLayerEnum, Pro, REAL_TO_INT_FLOOR, type ScienceType, Sin, type ThingTemplate, CrushDie, type DamageInfo, DestroyDie, InstantDeathBehavior, KeepObjectDie,
+  PathfindLayerEnum, Pro, REAL_TO_INT_FLOOR, type ScienceType, Sin, type ThingTemplate, CrushDie, type DamageInfo, DestroyDie, InstantDeathBehavior, KeepObjectDie, AIStateType,
 } from './all.ts'
 
 const fround = Math.fround
@@ -157,4 +157,9 @@ export function lookForOtherWays(building: Object): void {
     const ai = unit.getAI(), path = ai?.getPath()
     if (path && ai!.isDoingGroundMovement() && ai!.getIgnoredObstacleID() !== building.getID() && leadsThrough(path, building.getPosition()!, radius)) ai!.lookForWayAgain()
   }
+}
+
+/** A closed fault: whoever had laid a charge on an empty car got in when he touched it on his way off, and was gone for ever. */
+export function wantsToGetIn(soldier: Object): boolean {
+  return soldier.getAI()!.getStateMachine()!.getCurrentStateID() === AIStateType.AI_ENTER
 }

@@ -22,7 +22,7 @@ import {
   type AudioEventRTS, CollideModuleInterface, Coord3D, CrushEnum, CrushSquishTestType, DamageInfo, DamageType, DeathType, DISABLEDMASK_ALL, DisabledMaskType, DisabledType, type DynamicAudioEventRTS, type FieldParse,
   HUGE_DAMAGE_AMOUNT, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, LocomotorSurfaceType, Matrix3D, ModelConditionFlagType, Module, ModuleData, ModuleInterfaceType, MultiIniFieldParse, NameKeyType,
   Object, ObjectID, ObjectStatusTypes, PathfindLayerEnum, PhysicsBehavior_PhysicsFlagsType, PhysicsTurningType, PI, ProjectileUpdateInterface, type Ref, SECONDS_PER_LOGICFRAME_REAL, Sin, SleepyUpdatePhase, Sqrt,
-  StaticNameKey, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, WWMath, WeaponTemplate, Xfer, XferType, GameLogicRandomValue, isNetworkGame, ref, refTo, sqr, sum2, sum3, RTS, Pro, FXList,
+  StaticNameKey, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, WWMath, WeaponTemplate, Xfer, XferType, GameLogicRandomValue, isNetworkGame, ref, refTo, sqr, sum2, sum3, RTS, Pro, FXList, wantsToGetIn,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -1079,7 +1079,7 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
     if (ai !== null && ai.getIgnoredObstacleID() === other.getID()) {
       //Before we return, check for a very special case of an infantry colliding with an unmanned vehicle.
       //If this is the case, it'll become its new pilot!
-      if (obj.isKindOf(KindOfType.KINDOF_INFANTRY) && other.isDisabledByType(DisabledType.DISABLED_UNMANNED)) {
+      if (obj.isKindOf(KindOfType.KINDOF_INFANTRY) && other.isDisabledByType(DisabledType.DISABLED_UNMANNED) && (!Pro.repairs || wantsToGetIn(obj))) {
         //This is in fact the case, and we are doing it here because it applies to all infantry in any unmanned vehicle.
         other.clearDisabled(DisabledType.DISABLED_UNMANNED)
 
