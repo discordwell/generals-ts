@@ -71,7 +71,7 @@ export async function tryPage(address: string, dist: string): Promise<void> {
   if (come !== given) throw new Error(`${come} of ${given} orders have come`)
 
   // The worker's script has the whole engine in it, and a wrong order of its files shows only when it begins. Without WebGL it says that it cannot draw, and waits.
-  Object.assign(globalThis, { self: globalThis, addEventListener() {}, postMessage() {}, OffscreenCanvas: class { getContext(): null { return null } } })
+  Object.assign(globalThis, { self: globalThis, location: new URL(worker!, base), addEventListener() {}, postMessage() {}, OffscreenCanvas: class { getContext(): null { return null } } })
   await import(pathToFileURL(join(dist, worker!)).href)
 }
 /** Five seconds. */
