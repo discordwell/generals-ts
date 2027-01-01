@@ -51,7 +51,7 @@ else if (values.one !== undefined) {
         const { sides, winner, seconds } = JSON.parse(line) as Battle
         console.log(`${game}: ${sides.join(' against ')}: ${winner < 0 ? 'nobody' : sides[winner]} wins after ${(seconds / 60).toFixed(1)} minutes`)
       } catch (error) {
-        console.log(`${game} has broken off: ${String((error as { stderr?: string }).stderr ?? error).split('\n').filter(line => /Error|panicked/.test(line))[0] ?? String(error)}`)
+        console.log(`${game} has broken off: ${String((error as { stderr?: string }).stderr ?? error).split('\n').filter(line => /Error:|panicked/.test(line))[0] ?? String(error)}`)
       }
     }
   }))

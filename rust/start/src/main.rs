@@ -6,6 +6,7 @@
 //!         draws=OUT        each random number of a frame, and who has drawn it: the lines `d` of judge/rustturns.ts --log
 //!         save=OUT         the game as it stands then, with the blocks that this engine knows
 //!         order=fast       as Optimized, and not as the original: threads=4, on so many
+//!         steps=60         so many in a second
 //!         every=300        says how everybody stands, each so many frames
 
 use files::FileSystem;
@@ -38,7 +39,7 @@ fn play(words: &[String]) -> Result<(), String> {
     let rules = Rules::load(&files).map_err(|error| error.to_string())?;
     let mut game = start::GameInfo::parse(settings, &rules).ok_or("these settings are not understood")?;
     let threads = Arc::new(Threads::new(numberOf("threads", 1)? as usize));
-    let (mut w, rules) = start::startNewGame(rules, &files, &mut game, order, threads)?;
+    let (mut w, rules) = start::startNewGame(rules, &files, &mut game, order, numberOf("steps", 30)?, threads)?;
 
     let detail = match word("detail").map(|detail| detail.split_once('-').unwrap_or((detail, detail))) {
         Some((first, last)) => number(first)?..=number(last)?,

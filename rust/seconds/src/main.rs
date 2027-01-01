@@ -1,8 +1,11 @@
 //! This engine as one that answers scenes: `seconds --rate 30|60 --rules original|optimized [--generals] [--threads 4]` reads scenes, as judge/seconds/scene.ts describes them, and writes what happens, in the same words. Of several scenes each has its
 //! answer behind a line `scene NAME SEED`, up to a line `end`, in the order in which they are done. The games lie in the folders that ZEROHOUR and GENERALS say. judge/seconds.ts is the one that asks.
 //!
+//! Lines `battle NAME SEED SECONDS SETTINGS` in place of scenes are whole battles of computers (judge/seconds/battles.ts): it says who has won, and what each has earned, built and lost.
+//!
 //! It knows nothing of what is measured. A word that it does not know yet is named at the end, as all that the engine lacks, and the scene goes on.
 
+mod battle;
 mod play;
 mod say;
 
@@ -21,6 +24,9 @@ fn main() {
     let how = play::theRules(rate, word("--rules") == Some("optimized"), words.iter().any(|word| word == "--generals"));
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).expect("scenes are text");
+    for line in text.lines().filter_map(|line| line.strip_prefix("battle ")) {
+        println!("battle {}\n{}end", line.splitn(3, ' ').take(2).collect::<Vec<_>>().join(" "), battle::play(line, &how))
+    }
     let scenes: Vec<&str> = text.split("scene ").skip(1).collect();
 
     let (next, missing) = (AtomicUsize::new(0), Mutex::new(BTreeSet::new()));

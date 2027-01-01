@@ -27,6 +27,7 @@ pub struct How {
     pub templates: BTreeMap<String, ThingTemplateRef>,
     pub rate: u32,
     pub isOptimized: bool,
+    pub files: Arc<files::FileSystem>,
 }
 
 pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool) -> How {
@@ -38,13 +39,14 @@ pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool) -> How {
         files.mount(path, disk)
     }
     files.init(first);
-    let mut rules = Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}"));
+    let files = Arc::new(files);
+    let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
     if isOptimized {
         rules.repairFiles()
     }
     let rules = rules.finish(rate);
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();
-    How { rules: Arc::new(rules), templates, rate, isOptimized }
+    How { rules: Arc::new(rules), templates, rate, isOptimized, files }
 }
 
 pub struct Scene<'a> {

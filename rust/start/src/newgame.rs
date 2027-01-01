@@ -42,12 +42,13 @@ use world::{Idx, Now, Order, World};
 /// Why a game cannot begin
 pub type Error = String;
 
-/// A world in its frame 0, with all that the map and the slots bring. `rules` are those of the files, `game` what has been agreed on. What was left to chance stands in it afterwards. The rules that come back are those with what the map changes.
+/// A world in its frame 0, with all that the map and the slots bring. `rules` are those of the files, `game` what has been agreed on, `steps` 30 or 60 in a second. What was left to chance stands in it afterwards. The rules that come back are those with what the map changes.
 pub fn startNewGame(
     mut rules: Rules,
     files: &FileSystem,
     game: &mut GameInfo,
     order: Order,
+    steps: u32,
     threads: Arc<Threads>,
 ) -> std::result::Result<(World, Arc<Rules>), Error> {
     let isOptimized = order != Order::Exact;
@@ -59,7 +60,6 @@ pub fn startNewGame(
         }
     }
     let proRules = ProRules::read(&text::shown(&game.m_proRules), &rules).ok_or("rules that this program does not know")?;
-    let steps = rules.steps();
     let rules = Arc::new(rules.finish(steps));
     let bytes = files.readFile(&[&folder[..], b"\\", folder.rsplit(|c| *c == b'\\').next().unwrap_or(b""), b".map"].concat());
     let bytes = files::decompressData(bytes.ok_or("the map has no file")?).ok_or("the map is broken")?;
