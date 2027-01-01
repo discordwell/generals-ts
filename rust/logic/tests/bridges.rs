@@ -9,6 +9,7 @@ use enums::*;
 use ground::{TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, ICoord2D};
 use object::*;
+use paths::{CELL_OBSTACLE, Pathfinder};
 use small::{BridgeBehavior, BridgeTowerBehavior};
 use std::sync::Arc;
 use threads::Threads;
@@ -22,6 +23,7 @@ const GORGE: (i32, i32) = (45, 55);
 struct Field {
     w: World,
     tank: ThingTemplateRef,
+    house: ThingTemplateRef,
     bridge: Obj,
 }
 fn at(x: Real, y: Real) -> Coord3D {
@@ -75,6 +77,7 @@ fn field(order: Order, threads: usize) -> Field {
     };
     let shape = |major, minor| GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 10.0, major, minor);
     let tank = thing("tank", &[KindOfType::KINDOF_VEHICLE], shape(8.0, 6.0), tank, false);
+    let house = thing("house", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE], shape(20.0, 20.0), Vec::new(), false);
     let bridge = thing("bridge", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_BRIDGE], shape(100.0, 30.0), bridge, true);
     thing("tower", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_BRIDGE_TOWER], shape(5.0, 5.0), tower, false);
     let road = TerrainRoadType { m_name: "bridge".into(), m_towerObjectName: std::array::from_fn(|_| "tower".into()), ..Default::default() };
@@ -96,7 +99,7 @@ fn field(order: Order, threads: usize) -> Field {
     small::addLandmarkBridgeToLogic(&mut w, bridge);
     Pathfinder_newMap(&mut w);
     logic::settle(&mut w);
-    Field { w, tank, bridge }
+    Field { w, tank, house, bridge }
 }
 impl Field {
     fn put(&mut self, x: Real, y: Real) -> Obj {
@@ -185,5 +188,32 @@ fn it_breaks() {
         (0..1200).for_each(|_| logic::update(&mut f.w));
         assert!(f.w.find::<Object>(f.w.number(stands)).is_none_or(|it| f.w[it].isEffectivelyDead()), "{order:?}: whoever stood there lives");
         assert!(f.w[comes].getPosition().x < 460.0, "{order:?}: over a broken bridge to {:?}", f.w[comes].getPosition())
+    }
+}
+
+/// A map can have a house on top of a wall. When its cells are laid out the height of the wall is asked for, while the Pathfinder is at work.
+#[test]
+fn a_house_on_a_wall_does_not_stop_a_map() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let house = f.house;
+        let isClosed = |f: &Field, x: Real| {
+            let pf = f.w.the::<Pathfinder>();
+            pf.getCellAt(PathfindLayerEnum::LAYER_GROUND, &at(x, 200.0)).map(|cell| pf.m_cells.getType(cell)) == Some(CELL_OBSTACLE)
+        };
+        let places = [(200.0, LEVEL), (300.0, LEVEL + 40.0)];
+        f.w.now_nobody(|w| {
+            for (x, z) in places {
+                let it = TheThingFactory_newObject(w, house, None);
+                setPosition(&mut w.be(it), &Coord3D { z, ..at(x, 200.0) });
+                w[it].m_layer = PathfindLayerEnum::LAYER_WALL
+            }
+        });
+        Pathfinder_newMap(&mut f.w);
+        assert_eq!(
+            places.map(|(x, _)| isClosed(&f, x)),
+            [true, false],
+            "{order:?}: who stands on the ground is gone around, and nobody below who is high above it"
+        )
     }
 }

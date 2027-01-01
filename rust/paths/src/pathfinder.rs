@@ -335,11 +335,20 @@ impl Pathfinder {
             return false;
         }
         // Don't add bounds that are up in the air.... unless a blast crater wants to do just that
-        let isThere = isCrater || Object::getHeightAboveTerrain(w, obj) <= PATHFIND_CELL_SIZE_F;
+        let isThere = isCrater || self.getHeightAboveTerrain(w, obj) <= PATHFIND_CELL_SIZE_F;
         if isThere {
             self.internal_classifyObjectFootprint(w, obj, insert)
         }
         isThere
+    }
+    /// The same as Object's. The height of a wall is the Pathfinder's own, and nobody finds him in the world while he is at work.
+    fn getHeightAboveTerrain(&self, w: &W, obj: Obj) -> Real {
+        if w[obj].m_layer != PathfindLayerEnum::LAYER_WALL {
+            return Object::getHeightAboveTerrain(w, obj);
+        }
+        let pos = w[obj].getPosition();
+        let height = TerrainLogic_getLayerHeight(w, pos.x, pos.y, PathfindLayerEnum::LAYER_GROUND);
+        pos.z - if self.isPointOnWall(&Coord3D { z: height, ..*pos }) { self.m_wallHeight } else { height }
     }
     /// recalc the wall.
     pub fn classifyWall(&mut self, w: &W) {
