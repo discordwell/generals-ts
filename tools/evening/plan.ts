@@ -12,6 +12,8 @@ export type Deed =
   | { kind: 'reload'; at: number }
   /** He closes the computer without a word. So many seconds later he opens the link again, or never. */
   | { kind: 'close'; at: number; seconds: number | null }
+  /** He closes the tab, and so many seconds later opens the address alone, without the code of the room: the start page asks him whether he wants to go back (src/browser/page/entry.ts). */
+  | { kind: 'tab'; at: number; seconds: number }
 
 export interface Guest {
   name: string

@@ -152,7 +152,11 @@ class Visitor {
     })
     await this.context.addInitScript(watchPage)
     if (!draws) await this.context.addInitScript(() => Object.assign(window, { isBlind: true }))
-    const page = this.page = this.context.pages()[0] ?? (await this.context.newPage())
+    this.watch(this.context.pages()[0] ?? (await this.context.newPage()))
+    await this.visit(link)
+  }
+  private watch(page: Page): void {
+    this.page = page
     page.on('worker', worker => {
       if (!/\/worker-/.test(worker.url())) return
       this.workers.push(worker)
@@ -163,7 +167,6 @@ class Visitor {
       if (message.type() === 'error' && !/ERR_NAME_NOT_RESOLVED|favicon/.test(message.text())) say({ kind: 'trouble', what: `the page's console: ${message.text().slice(0, 300)}` })
     })
     page.on('dialog', dialog => void dialog.accept().catch(() => {}))
-    await this.visit(link)
   }
   /** The link, as somebody opens it who has it in a chat. */
   private async visit(link: string): Promise<void> {
@@ -438,6 +441,17 @@ class Visitor {
       say({ kind: 'line', is: 'cut' })
       setTimeout(() => say({ kind: 'line', is: 'back' }), deed.seconds * 1000)
       return
+    }
+    if (deed.kind === 'tab') {
+      await this.letGo().catch(() => {})
+      const old = this.page!, { origin } = new URL(old.url())
+      this.watch(await this.context!.newPage()) // With its last tab the browser would end.
+      await old.close()
+      this.seeing = null
+      await sleep(deed.seconds * 1000)
+      await this.visit(`${origin}/`)
+      await this.page!.locator('#note button').click({ timeout: 20_000 })
+      return say({ kind: 'did', what: 'has closed the tab, and goes back by the button of the start page' })
     }
     this.isAway = true
     await this.letGo().catch(() => {})
