@@ -9,8 +9,8 @@ import { allThings, withoutLooks } from './looks.ts'
 /** What Rust reads of a saved game. The others are the picture and the windows. */
 export const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_Campaign', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_ProRules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition', 'CHUNK_GhostObject'])
 
-/** Those that Rust writes anew. */
-const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Players', 'CHUNK_TeamFactory', 'CHUNK_Partition'])
+/** Those that Rust writes anew. What campaign it is stands in CHUNK_GameLogic once more, and Rust looks whether both say the same: here the closed places of a challenge count as ready once they were loaded. */
+const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_Campaign', 'CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Players', 'CHUNK_TeamFactory', 'CHUNK_Partition'])
 /** Beside them, how many steps a second the game has: all frames in them are such steps. */
 const STEPS = 'CHUNK_RustSteps'
 

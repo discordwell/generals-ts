@@ -486,7 +486,8 @@ impl Twins {
             };
             put(isNew, has::NEW, &[w[object].m_template.index() as u32, now.team.0, now.team.1, w[object].m_producerID.0 as u32]);
             put(isNew || now.inside != told.inside, has::INSIDE, &[now.inside]);
-            put(isNew || now.transform != told.transform, has::PLACE, &now.transform);
+            // Whoever goes into something is put where that stands by the page, also when he goes from one tunnel to the next and has not moved here.
+            put(isNew || now.transform != told.transform || now.inside != told.inside, has::PLACE, &now.transform);
             put(isNew || now.speed != told.speed, has::SPEED, &now.speed);
             // A new level gives a twin another health by itself.
             put(isNew || now.health != told.health || now.level != told.level, has::HEALTH, &now.health);
