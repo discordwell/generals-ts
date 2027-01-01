@@ -35,7 +35,7 @@ use formats::w3d_file::*;
 use math::matrix3d::Matrix3D;
 use math::quat::Build_Matrix3D;
 use math::vector3::Vector3;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 const scale_epsilon: Real = 0.01;
@@ -204,7 +204,7 @@ impl Bones {
         let files = self.files.as_ref()?;
         let mut models = self.models.lock().unwrap();
         let it = models.pose(files, model, b"", false, 1.0)?;
-        let parts = it.parts.iter().map(|(name, bone)| ((*name).clone(), it.bones[*bone])).collect();
+        let parts = it.parts.into_iter().map(|(name, bone)| (name, it.bones[bone])).collect();
         Some((parts, readModel(files, &[&model.to_ascii_lowercase()[..], b".w3d"].concat())?))
     }
     fn validateStuff(&self, draw: &W3DModelDrawModuleData, info: &ModelConditionInfo, scale: Real, standardPublicBones: &[AsciiString]) -> StateBones {
@@ -252,13 +252,13 @@ impl StateBones {
 }
 
 /// A model in its place: each of its bones, and on which one its parts hang
-struct Model<'a> {
-    tree: &'a W3dHTree,
+struct Model {
+    tree: W3dHTree,
     bones: Vec<Matrix3D>,
     /// Each part that is there, with its bone
-    parts: Vec<(&'a AsciiString, usize)>,
+    parts: Vec<(AsciiString, usize)>,
 }
-impl Model<'_> {
+impl Model {
     fn findSingleBone(&self, name: &[u8]) -> Option<(Matrix3D, i32)> {
         let index = self.tree.Pivot.iter().position(|pivot| equalNoCase(&pivot.Name, name)).filter(|&index| index != 0)?;
         Some((self.bones[index], index as i32))
@@ -292,88 +292,96 @@ fn readModel(files: &FileSystem, file: &[u8]) -> Option<Vec<u8>> {
     [&own[..], b"Art/W3D/"].iter().find_map(|folder| files.readFile(&[folder, file].concat()))
 }
 
-/// What the files of models have for it: all that was read stays.
+/// What the files of models have for it, by their names: all that was read stays.
+///
+/// What is different: the original puts everything under its name into one list, and of two skeletons, parts or animations with one name the first one counts that anybody has loaded. Two files of a mod, or of the game for a
+/// building by day and in snow, can have such, and then it hangs on who has asked first, which threads do in any order. Here a model takes what its own file has, and otherwise what lies in the file of that name.
 #[derive(Default)]
 struct Models {
-    trees: BTreeMap<Vec<u8>, W3dHTree>,
+    trees: BTreeMap<Vec<u8>, BTreeMap<Vec<u8>, W3dHTree>>,
+    others: BTreeMap<Vec<u8>, Others>,
+}
+#[derive(Default)]
+struct Others {
     animations: BTreeMap<Vec<u8>, W3dAnim>,
     /// A model of parts, or None for a part, which has no bones itself
     objects: BTreeMap<Vec<u8>, Option<W3dHLod>>,
-    tried: BTreeSet<Vec<u8>>,
+}
+/// `x.y` belongs to the file `x.w3d`, and so does `x`.
+fn fileOf(name: &[u8]) -> Vec<u8> {
+    name.split(|&c| c == b'.').next().unwrap_or(name).to_ascii_lowercase()
 }
 impl Models {
-    /// WW3DAssetManager::Load_3D_Assets: everything in the file that has no namesake yet
-    fn load(&mut self, files: &FileSystem, file: &[u8]) {
-        let file = [&file.to_ascii_lowercase()[..], b".w3d"].concat();
-        if !self.tried.insert(file.clone()) {
+    /// The skeletons in the file, each of which is the first with its name there
+    fn readTrees(&mut self, files: &FileSystem, file: &[u8]) {
+        if self.trees.contains_key(file) {
             return;
         }
-        let Some(bytes) = readModel(files, &file) else { return };
-        let key = |name: &AsciiString| name.to_ascii_lowercase();
-        for chunk in Chunks(&bytes) {
-            match chunk.id {
-                W3D_CHUNK_HIERARCHY => {
-                    if let Some(tree) = W3dHTree::Load_W3D(&chunk) {
-                        self.trees.entry(key(&tree.Name)).or_insert(tree);
+        let bytes = readModel(files, &[file, b".w3d"].concat()).unwrap_or_default();
+        let mut trees = BTreeMap::new();
+        for tree in Chunks(&bytes).filter(|chunk| chunk.id == W3D_CHUNK_HIERARCHY).filter_map(|chunk| W3dHTree::Load_W3D(&chunk)) {
+            trees.entry(tree.Name.to_ascii_lowercase()).or_insert(tree);
+        }
+        self.trees.insert(file.into(), trees);
+    }
+    /// That of a model or an animation in this file
+    fn tree(&mut self, files: &FileSystem, file: &[u8], name: &[u8]) -> Option<&W3dHTree> {
+        let name = name.to_ascii_lowercase();
+        self.readTrees(files, file);
+        self.readTrees(files, &name);
+        self.trees[file].get(&name).or_else(|| self.trees[&name].get(&name))
+    }
+    /// WW3DAssetManager::Load_3D_Assets: everything else in the file that has no namesake before it
+    fn others(&mut self, files: &FileSystem, file: &[u8]) -> &Others {
+        if !self.others.contains_key(file) {
+            let bytes = readModel(files, &[file, b".w3d"].concat()).unwrap_or_default();
+            let mut all = Others::default();
+            for chunk in Chunks(&bytes) {
+                match chunk.id {
+                    W3D_CHUNK_HIERARCHY => {}
+                    W3D_CHUNK_ANIMATION | W3D_CHUNK_COMPRESSED_ANIMATION => {
+                        // Its bones can lie in another file.
+                        let Some(head) = chunk.chunks().next().and_then(|head| head.one::<W3dAnimHeaderStruct>()) else { continue };
+                        let bones = self.tree(files, file, &head.HierarchyName).map(|tree| tree.Pivot.len());
+                        if let Some(animation) = W3dAnim::Load_W3D(&chunk, &|_| bones) {
+                            all.animations.entry(animation.Get_Name().to_ascii_lowercase()).or_insert(animation);
+                        }
                     }
-                }
-                W3D_CHUNK_ANIMATION | W3D_CHUNK_COMPRESSED_ANIMATION => {
-                    // Its bones can lie in another file.
-                    let Some(head) = chunk.chunks().next().and_then(|head| head.one::<W3dAnimHeaderStruct>()) else { continue };
-                    self.find_tree(files, &head.HierarchyName);
-                    let animation = W3dAnim::Load_W3D(&chunk, &|name| self.trees.get(&key(name)).map(|tree| tree.Pivot.len()));
-                    if let Some(animation) = animation {
-                        self.animations.entry(key(animation.Get_Name())).or_insert(animation);
+                    W3D_CHUNK_HLOD => {
+                        if let Some(model) = W3dHLod::Load_W3D(&chunk) {
+                            all.objects.entry(model.Name.to_ascii_lowercase()).or_insert(Some(model));
+                        }
                     }
-                }
-                W3D_CHUNK_HLOD => {
-                    if let Some(model) = W3dHLod::Load_W3D(&chunk) {
-                        self.objects.entry(key(&model.Name)).or_insert(Some(model));
-                    }
-                }
-                _ => {
-                    // A mesh, a box, an emitter: it has no bones of its own.
-                    if let Some(part) = W3dPrototype::Load_W3D(&chunk) {
-                        self.objects.entry(key(part.Get_Name())).or_insert(None);
+                    _ => {
+                        // A mesh, a box, an emitter: it has no bones of its own.
+                        if let Some(part) = W3dPrototype::Load_W3D(&chunk) {
+                            all.objects.entry(part.Get_Name().to_ascii_lowercase()).or_insert(None);
+                        }
                     }
                 }
             }
+            self.others.insert(file.into(), all);
         }
-    }
-    fn find_tree(&mut self, files: &FileSystem, name: &[u8]) {
-        if !self.trees.contains_key(&name.to_ascii_lowercase()) {
-            self.load(files, name)
-        }
-    }
-    /// `x.y` belongs to the file `x.w3d`, and so does `x`.
-    fn find(&mut self, files: &FileSystem, name: &[u8]) {
-        if !self.objects.contains_key(&name.to_ascii_lowercase()) {
-            self.load(files, name.split(|&c| c == b'.').next().unwrap_or(name))
-        }
+        &self.others[file]
     }
 
-    fn pose(&mut self, files: &FileSystem, name: &[u8], animation: &[u8], isInFinalFrame: bool, scale: Real) -> Option<Model<'_>> {
-        self.find(files, name);
+    fn pose(&mut self, files: &FileSystem, name: &[u8], animation: &[u8], isInFinalFrame: bool, scale: Real) -> Option<Model> {
+        let (name, file) = (name.to_ascii_lowercase(), fileOf(name));
+        let model = self.others(files, &file).objects.get(&name)?.clone()?;
+        let tree = self.tree(files, &file, &model.HierarchyTreeName)?.clone();
         // if we have any animations in this state, always choose the first, since the animations vary on a per-client basis.
-        if !self.animations.contains_key(animation)
-            && let Some(at) = animation.iter().position(|&c| c == b'.')
-        {
-            self.load(files, &animation[at + 1..])
+        let ownFile = animation.iter().position(|&c| c == b'.').map(|at| animation[at + 1..].to_ascii_lowercase());
+        let isHere = self.others(files, &file).animations.contains_key(animation);
+        let from = if isHere { Some(file.clone()) } else { ownFile };
+        let motion = from.and_then(|from| self.others(files, &from).animations.get(animation));
+        let bones = Self::update(&tree, motion, isInFinalFrame, scale);
+        let mut parts = Vec::new();
+        for (part, bone) in model.Lod.into_iter().flat_map(|lod| lod.ModelName.into_iter().zip(lod.BoneIndex)) {
+            let key = part.to_ascii_lowercase();
+            if self.others(files, &file).objects.contains_key(&key) || self.others(files, &fileOf(&part)).objects.contains_key(&key) {
+                parts.push((part, (bone as usize).min(bones.len() - 1)))
+            }
         }
-        let model = self.objects.get(&name.to_ascii_lowercase())?.as_ref()?;
-        let tree = model.HierarchyTreeName.clone();
-        let parts: Vec<(AsciiString, usize)> =
-            model.Lod.iter().flat_map(|lod| lod.ModelName.iter().zip(&lod.BoneIndex)).map(|(name, bone)| (name.clone(), *bone as usize)).collect();
-        self.find_tree(files, &tree);
-        parts.iter().for_each(|(name, _)| self.find(files, name));
-
-        let tree = self.trees.get(&tree.to_ascii_lowercase())?;
-        let model = self.objects.get(&name.to_ascii_lowercase())?.as_ref()?;
-        let bones = Self::update(tree, self.animations.get(animation), isInFinalFrame, scale);
-        let parts = (model.Lod.iter().flat_map(|lod| lod.ModelName.iter().zip(&lod.BoneIndex)))
-            .filter(|(name, _)| self.objects.contains_key(&name.to_ascii_lowercase()))
-            .map(|(name, bone)| (name, (*bone as usize).min(bones.len() - 1)))
-            .collect();
         Some(Model { tree, bones, parts })
     }
     /// HTreeClass::Anim_Update, or Base_Update without an animation
@@ -399,5 +407,81 @@ impl Models {
             bones.push(transform)
         }
         bones
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use files::{Disk, DiskEntry};
+    use formats::chunkio::ChunkSave;
+
+    struct Shelf(Vec<(&'static str, Vec<u8>)>);
+    impl Disk for Shelf {
+        fn list(&self, path: &str) -> Vec<DiskEntry> {
+            let all = self.0.iter().map(|(name, bytes)| DiskEntry { name: name.to_string(), isDirectory: false, size: bytes.len() as u64, time: 0.0 });
+            if path.is_empty() { all.collect() } else { Vec::new() }
+        }
+        fn read(&self, path: &str, offset: u64, buffer: &mut [u8]) -> usize {
+            let bytes = &self.0.iter().find(|(name, _)| *name == path).unwrap().1[offset as usize..];
+            buffer.copy_from_slice(&bytes[..buffer.len()]);
+            buffer.len()
+        }
+    }
+    fn name(text: &str, length: usize) -> Vec<u8> {
+        let mut name = text.as_bytes().to_vec();
+        name.resize(length, 0);
+        name
+    }
+    /// A box on the second bone, which lies so far out. The skeleton has the same name in both files.
+    fn model(own: &str, x: f32) -> Vec<u8> {
+        let mut save = ChunkSave::default();
+        let ints = |save: &mut ChunkSave, all: &[u32]| all.iter().for_each(|it| save.data.extend(it.to_le_bytes()));
+        save.chunk(W3D_CHUNK_HIERARCHY, true, |save| {
+            save.chunk(W3D_CHUNK_HIERARCHY_HEADER, false, |save| {
+                ints(save, &[0x40001]);
+                save.data.extend(name("SKL", 16));
+                ints(save, &[2, 0, 0, 0])
+            });
+            save.chunk(W3D_CHUNK_PIVOTS, false, |save| {
+                for (bone, parent, x) in [("ROOT", u32::MAX, 0.0f32), ("ARM", 0, x)] {
+                    save.data.extend(name(bone, 16));
+                    ints(save, &[parent, x.to_bits(), 0, 0, 0, 0, 0, 0, 0, 0, 1f32.to_bits()])
+                }
+            })
+        });
+        save.chunk(W3D_CHUNK_BOX, false, |save| {
+            ints(save, &[0x10000, 0]);
+            save.data.extend(name(&format!("{own}.BOX"), 32));
+            save.data.extend([0; 28])
+        });
+        save.chunk(W3D_CHUNK_HLOD, true, |save| {
+            save.chunk(W3D_CHUNK_HLOD_HEADER, false, |save| {
+                ints(save, &[0x10000, 1]);
+                save.data.extend([name(own, 16), name("SKL", 16)].concat())
+            });
+            save.chunk(W3D_CHUNK_HLOD_LOD_ARRAY, true, |save| {
+                save.chunk(W3D_CHUNK_HLOD_SUB_OBJECT_ARRAY_HEADER, false, |save| ints(save, &[1, 0]));
+                save.chunk(W3D_CHUNK_HLOD_SUB_OBJECT, false, |save| {
+                    ints(save, &[1]);
+                    save.data.extend(name(&format!("{own}.BOX"), 32))
+                })
+            })
+        });
+        save.data
+    }
+
+    #[test]
+    fn where_the_bones_are_does_not_hang_on_who_asks_first() {
+        let out = |order: [&str; 2]| {
+            let mut files = FileSystem::default();
+            files.mount(b"Art\\W3D", Arc::new(Shelf(vec![("day.w3d", model("DAY", 3.0)), ("snow.w3d", model("SNOW", 5.0))])));
+            let bones = Bones::of(&Arc::new(files));
+            let mut all = order.map(|model| (model.to_string(), bones.partsOf(model.as_bytes()).unwrap().0[0].1.Get_Translation().X));
+            all.sort_by(|a, b| a.0.cmp(&b.0));
+            all
+        };
+        let both = [("day".to_string(), 3.0), ("snow".to_string(), 5.0)];
+        assert_eq!((out(["day", "snow"]), out(["snow", "day"])), (both.clone(), both))
     }
 }
