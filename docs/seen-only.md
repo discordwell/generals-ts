@@ -138,7 +138,8 @@ Whole games in the engine in TypeScript, with `node judge/seen.ts`: 30 letters a
 | Game | Units in his sight, his own and others | In his view, and how many of these move | Effects and sounds a second | To him, kbit/s | Host, ms a letter | His machine, ms a letter |
 |---|---|---|---|---|---|---|
 | Two people and two computer players, recorded, 10 minutes | 17 and 43 | 22, 2 | 90 | 41, 62 | 0.3 | 0.1 |
-| Three people and one computer player, recorded, 4 minutes | 10 and 16 | 17, 1 | 10 | 40, 72 | 0.2 | 0.1 |
+| Three people and one computer player, recorded, 4 minutes | 10 and 16 | 17, 1 | 10 | 40, 73 | 0.2 | 0.1 |
+| Three people and three computer players, recorded, 15 minutes | 36 and 100 | 18, 1 | 55 | 42, 59 | 0.4 | 0.2 |
 | Eight computer players, large battle, Whitehorn, 8 minutes | 31 and 6 | 16, 2 | 20 | 40, 51 | 0.7 | 0.2 |
 | 100 against 100 | 101 and 82 | 183, 96 | 290 | 109, 159 | 1.2 | 0.8 |
 | 250 against 250 | 251 and 197 | 309, 158 | 530 | 185, 240 | 2.4 | 1.5 |
@@ -148,7 +149,7 @@ Whole games in the engine in TypeScript, with `node judge/seen.ts`: 30 letters a
 | 1,400 against 1,400 | 1,554 and 657 | 517, 269 | 2,240 | 270, 361 | 19 | 5.3 |
 | the same with letters of up to 3,600 bytes | | | | 601, 822 | 18 | 8.4 |
 
-So **200 units in sight take some 110 kbit a second, 500 some 190, and 2,000 some 300 when letters are kept to one packet**, or 600 when everything may be told at once. Times are of one thread of a busy server, in TypeScript.
+So **200 units in sight take some 110 kbit a second, 500 some 190, and 2,000 some 300 when letters are kept to one packet**, or 600 when everything may be told at once. Times are of one thread in TypeScript, on servers with other work, which makes them up to three times as long: those of the quietest run stand here, and for the third game what it took beside the first.
 
 - **40 kbit/s is what a quiet player costs,** and two thirds of that are heads. From him to the host it is what it is today, 20 to 25.
 - **Full letters do little harm,** since what is in the view goes first: with 1,000 against 1,000, 95 of 100 units in the view are within 7.7 units of where they are now, and within 7.6 with letters twice as long. With 15 letters a second it is 14.9 when they are full, and 8.2 when they may be twice as long. So: 30 a second and 1,200 bytes, and 15 a second with 2,400 bytes for
@@ -206,7 +207,7 @@ it as for anybody who is gone. With a referee in the room it is over in a second
 
 ## Coming back, late, watching, allies
 
-- **Coming back:** the host tells everything anew, with what he only remembers (`Viewer.again`). That takes one way there and back and 5 KB in three letters in a usual game, 50 KB in a second in the middle of 1,400 against 1,400, where today the machine runs the whole game again. For that the memory of buildings belongs to the state and not to the picture.
+- **Coming back:** the host tells everything anew, with what he only remembers (`Viewer.again`). That takes one way there and back and 5 to 9 KB in three to five letters in a usual game, 50 KB in a second in the middle of 1,400 against 1,400, where today the machine runs the whole game again. For that the memory of buildings belongs to the state and not to the picture.
 - **A slow machine or a bad line** holds up nobody. The clock is the host's. Whoever hears nothing for as long as the room waits counts as gone, by the same settings.
 - **Late:** somebody who takes the place of a computer player gets what that one sees and remembers.
 - **Watching:** a player who is on every side. His letters are held back by the host for as long as the room says. A machine that can work out the game may get the orders instead, as today, just as late.
@@ -248,6 +249,12 @@ Played so far, each from its beginning until somebody had won or the recording e
 | Game | Letters to all players | Rows in them | Of 100 things that there were, hidden from a player | Letters that parted | Rows of things that he may not see | Rows that were not true | Things that the original shows and he had not |
 |---|---|---|---|---|---|---|---|
 | Three people and one computer player, recorded | 29,628 | 183,162 | 51 | 0 | 0 | 0 | 0 |
+| Three people and three computer players, recorded, 1 of 100 lost | 216,953 | 1,714,218 | 38 | 0 | 0 | 0 | 0 |
+| Two people and two computer players, recorded | 74,052 | 461,634 | 48 | 0 | 0 | 0 | 0 |
+| Eight computer players, large battle, 230 ms there and back | 96,000 | 268,281 | 91 | 0 | 0 | 0 | 0 |
+| 250 against 250, large battle | 2,400 | 251,702 | 35 | 0 | 0 | 0 | 0 |
+
+Six of these 2.9 million rows said again what a lost letter had said of a building that lay in the fog by then: he had seen it just so.
 
 It has earned its keep: on the way here it found an event that named a building which was only remembered, a lost letter that counted as confirmed after two seconds, twins that were named by their age, and places beyond the edge of the map that did not fit into their bits. The test has all four now.
 
@@ -278,12 +285,12 @@ Of somebody else's thing it needs what stands in a row.
 | Piece | What | Files | Hours |
 |---|---|---|---|
 | 1. World | `judge/seen/capture.ts` becomes part of the engine. Everything that asks for the player at this machine in the middle of a rule leaves a row "what, where, for whom" when the engine is a host, and nobody at it hears it twice. Letters leave at a fixed moment | new `seenworld.ts`; `fxlist.ts`, `gameaudio.ts`, `radar.ts`, `eva.ts`, `ingameui.ts`, `weapon.ts`, `stealthdetectorupdate.ts`, `specialpowermodule.ts`, `specialabilityupdate.ts`, `object.ts`, `player.ts` and some twenty with one line each | 2 |
-| 2. Line | A kind of game in which orders go to the host alone and letters from him to one player, each over the next of the three sockets and once. Confirmations go with the orders. The relay looks into neither | `src/net/protocol.ts`, `room.ts`, `game.ts`, `client.ts`, `abreast.ts`, new `hosted.ts` | 2 |
+| 2. Line | A kind of game in which orders go to the host alone and letters from him to one player, each over the next of the three sockets and once. Confirmations go with the orders. The relay looks into neither, but reckons with the lengths above when it says for how many a line is enough (`needOf`). Later: what a side sees together goes from the host to the relay once, for all of that side | `src/net/protocol.ts`, `room.ts`, `game.ts`, `client.ts`, `abreast.ts`, new `hosted.ts` | 2 |
 | 3. Puppet | From rows to objects: make, place, turn, conditions, health, who is inside, fade, remembered houses, shots. `GameLogic.update` only counts. Pictures between two letters by the clock of the letters | new `puppet.ts`; `gamelogic.ts`, `gameengine.ts`, `framepacer.ts` | 4 |
 | 4. His own | Money, power, sciences, upgrades, queues, countdowns, so that the control bar is right; his orders by names, there and back | new `puppetplayer.ts`; `networkorders.ts`, `network.ts` | 3 |
 | 5. `known` | The table of orders above | `actionmanager.ts`, `buildassistant.ts`, `aipathfind.ts`, `aistatemachine.ts`, `gamelogicdispatch.ts`, `placeeventtranslator.ts`, `dozeraiupdate.ts`, `workeraiupdate.ts`; later `largeground.ts`, `largepath.ts` | 3 |
 | 6. Ground | Trees, flat ground, bridges and marks as each has seen them last | `terrainlogic.ts`, `w3dterrainvisual.ts`, `w3dtreebuffer.ts`, `baseheightmap.ts` | 2 |
-| 7. Room | The choice, its line, a mark in the list of rooms, a host without a window | `src/browser/page/room.ts`, `src/engine/room.ts`, `src/net/listing.ts`, `tools/host.ts` | 1 |
+| 7. Room | The choice, its line, a host without a window. The list of rooms has its mark already (`ANTI_MAPHACK` in `protocol.ts`) | `src/browser/page/room.ts`, `src/engine/room.ts`, `tools/host.ts` | 1 |
 | 8. Coming back | `Viewer.again`, the host's own return, watchers, recordings of letters | `src/seen/host.ts`, `recorder.ts`, `hosted.ts` | 2 |
 | 9. The proof on the line | The same two witnesses on the bytes that a player's socket gets in games over the real relay, with orders: people who click at everything, also into the dark, in two worlds that differ only there; what comes back has to be the same. And when each letter leaves | `judge/seen.ts`, `judge/seen/prove.ts`, `judge/netplay.ts` | 2 |
 
