@@ -353,7 +353,10 @@ fn updatePursuit(w: &mut W, this: States) -> StateReturn {
 /// AIGuardAttackAggressorState: attack something that attacked me (that I can attack).
 fn attackAggressor(w: &mut W, this: States, kind: Kind) -> StateReturn {
     let me = w.me().idx();
-    setLastDamageCleared(w, true);
+    // Whoever comes here because he has asked who hit him has forgotten that one by it.
+    if !std::mem::take(&mut w[this].m_guard.m_isTold) {
+        setLastDamageCleared(w, true)
+    }
     let last = Object::getActiveBody(w, me).map(|body| (w[body].m_lastDamageInfo.in_.m_sourceID, w[body].m_lastDamageInfo.in_.m_damageType));
     let last = last.filter(|(source, _)| *source != ObjectID::INVALID_ID);
     let nemesis = if kind == Guard {
@@ -522,11 +525,11 @@ pub(crate) mod guardRetaliate {
     pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
         let this = AIStateMachine::makeInner(w, ai, &RETALIATE);
         let goal = AIStateMachine::getGoalObject(w, ai.idx()).map_or(ObjectID::INVALID_ID, |it| w.getID(it));
-        w[this].m_guard = AIGuardMachine { m_positionToGuard: w[ai].m_stateMachine.m_goalPosition, m_nemesisToAttack: goal, ..Default::default() };
-        // It begins with the attack on whoever it is that it has been told, and not because it has asked.
-        let cleared = Object::getActiveBody(w, w.me().idx()).is_some_and(|body| w[body].m_lastDamageCleared);
+        w[this].m_guard =
+            AIGuardMachine { m_positionToGuard: w[ai].m_stateMachine.m_goalPosition, m_nemesisToAttack: goal, m_isTold: true, ..Default::default() };
+        // When he cannot attack him he turns for home, asks there for the first time who has hit him, and tries once more, all in the same moment.
         let result = RETALIATE.initDefaultState(w, this);
-        setLastDamageCleared(w, cleared);
+        forgetAggressor(w, this, &RETALIATE);
         result
     }
     pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {

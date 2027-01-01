@@ -167,6 +167,8 @@ fields! {
         /// The inner state has an attack state or an enter state: its onExit asks which.
         m_hasAttackState: bool, state;
         m_hasEnterState: bool, state;
+        /// He has just been told whom to attack: this first step nobody has asked for.
+        m_isTold: bool, derived;
     }
 }
 fields! {

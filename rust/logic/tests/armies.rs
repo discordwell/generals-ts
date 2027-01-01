@@ -362,3 +362,25 @@ fn who_wanders_about_goes_to_the_middle_of_a_cell() {
         assert!(fromMiddle(goal.x) < 0.01 && fromMiddle(goal.y) < 0.01, "{order:?}: {goal:?}")
     }
 }
+
+/// Who is told to strike back at somebody he cannot attack turns for home, asks there who has hit him, and is done with that one in the same moment. He asked only in his next turn, a frame later than in the original.
+#[test]
+fn who_strikes_back_asks_at_once_who_has_hit_him() {
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
+        // It has no weapon, so it can attack nobody.
+        let one = f.put(f.truck, 1, 0.0, 0.0);
+        let enemy = f.put(f.tank, 2, 900.0, 900.0);
+        f.steps(5);
+        let source = f.w.now_nobody(|w| w.getID(enemy));
+        let hasForgotten = |f: &mut Field| f.w.now(one, |w| w[Object::getActiveBody(w, one).unwrap()].m_lastDamageCleared);
+        f.w.now(one, |w| {
+            let body = Object::getActiveBody(w, one).unwrap();
+            w[body].m_lastDamageInfo.in_.m_sourceID = source;
+            w[body].m_lastDamageCleared = false
+        });
+        assert!(!hasForgotten(&mut f));
+        f.order(&[one], AICommandParms { m_obj: Some(enemy), m_pos: at(0.0, 0.0), m_intValue: NO_MAX_SHOTS_LIMIT, ..says(AICommandType::AICMD_GUARD_RETALIATE) });
+        assert!(hasForgotten(&mut f), "{order:?}: before his next turn")
+    }
+}
