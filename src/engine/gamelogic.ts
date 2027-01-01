@@ -63,14 +63,20 @@ const LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS = LOAD_PROGRESS_LOOP_INITIAL_
 const LOAD_PROGRESS_POST_PRELOAD_ASSETS = LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS + 1
 const LOAD_PROGRESS_POST_STARTING_CAMERA = LOAD_PROGRESS_POST_PRELOAD_ASSETS + 1
 const LOAD_PROGRESS_POST_STARTING_CAMERA_2 = LOAD_PROGRESS_POST_STARTING_CAMERA + 1
+// What the C++ does not have: see rehearse().
+const LOAD_PROGRESS_POST_REHEARSAL = LOAD_PROGRESS_POST_STARTING_CAMERA_2 + 1
+const LOAD_PROGRESS_POST_OTHER_ENGINE = LOAD_PROGRESS_POST_REHEARSAL + 1
+const LOAD_PROGRESS_CARD_READY = 99
 const LOAD_PROGRESS_END = 100
 
 /** Milliseconds from one picture of the loading screen to the next */
 const LOAD_SCREEN_EVERY = 150
+/** So many milliseconds the game waits for the card at most. */
+const LONGEST_REHEARSAL = 15_000
 /** How much of the time has gone when a step is done, of a hundred, as measured on maps of all sizes */
 const SHARES: readonly (readonly [progress: number, share: number])[] = [
   [LOAD_PROGRESS_START, 2], [LOAD_PROGRESS_POST_PARTICLE_INI_LOAD, 5], [LOAD_PROGRESS_POST_LOAD_MAP, 27], [LOAD_PROGRESS_POST_SIDE_LIST_INIT, 31], [LOAD_PROGRESS_POST_GHOST_OBJECT_MANAGER_RESET, 38],
-  [LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP, 41], [LOAD_PROGRESS_POST_PATHFINDER_NEW_MAP, 50], [LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS, 80], [LOAD_PROGRESS_POST_STARTING_CAMERA_2, 90], [LOAD_PROGRESS_END, 100],
+  [LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP, 41], [LOAD_PROGRESS_POST_PATHFINDER_NEW_MAP, 50], [LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS, 80], [LOAD_PROGRESS_POST_STARTING_CAMERA_2, 85], [LOAD_PROGRESS_POST_REHEARSAL, 90], [LOAD_PROGRESS_POST_OTHER_ENGINE, 93], [LOAD_PROGRESS_CARD_READY, 99], [LOAD_PROGRESS_END, 100],
 ]
 function shareOfLoading(progress: number): number {
   const at = SHARES.findIndex(([step]) => step >= progress)
@@ -457,11 +463,11 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_startNewGame: boolean = false
   /** Milliseconds that the last map has taken to load */
   m_mapLoadedIn = 1000
-  /** The map of a game over a network is loaded, and the game begins when the others have it, too. */
+  /** The map is loaded, and the game begins when the card is ready for its first picture, and over a network when the others have the map, too. */
   m_isWaitingForOthers: boolean = false
   /** Another machine plays this game, and tells this one what its player sees (src/guest): what the players begin with, and what they know of the map, comes from there. */
   m_onlyShows: boolean = false
-  /** What else takes time at the start of a game over a network: the picture of the map still stands, and nobody waits for the first frame yet. */
+  /** What else takes time at the start of a game: the loading screen still stands, and nobody waits for the first frame yet. */
   onMapLoaded: (() => void) | null = null
   m_background: WindowLayout | null = null
   /** All of the objects in the world. */
@@ -591,6 +597,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_controlBarOverrides.clear()
 
     this.m_isWaitingForOthers = false
+    this.m_rehearsal = null
     this.m_gamePaused = false
     this.m_inputEnabledMemory = true
     this.m_mouseVisibleMemory = true
@@ -1381,13 +1388,53 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       }
     }
 
-    this.updateLoadProgress(LOAD_PROGRESS_END)
-
-    if (G.TheNetwork) {
-      this.m_isWaitingForOthers = true
+    // A game that is loaded is read on behind this, and the one behind the menu holds nobody up.
+    const isBegun = loadingSaveGame || this.m_gameMode === GAME_SHELL
+    this.m_rehearsal = isBegun || TheGlobalData.m_headless ? null : this.rehearse()
+    this.m_isWaitingForOthers = G.TheNetwork !== null || this.m_rehearsal !== null
+    if (!isBegun) {
+      this.updateLoadProgress(LOAD_PROGRESS_POST_REHEARSAL)
       this.onMapLoaded?.()
-      G.TheNetwork.loadProgressComplete()
-    } else this.finishNewGame(loadingSaveGame)
+      this.updateLoadProgress(LOAD_PROGRESS_POST_OTHER_ENGINE)
+    }
+    if (this.m_rehearsal) return
+    this.updateLoadProgress(LOAD_PROGRESS_END)
+    if (G.TheNetwork) G.TheNetwork.loadProgressComplete()
+    else this.finishNewGame(loadingSaveGame)
+  }
+
+  /** How much is done of the picture that rehearse() has drawn. */
+  private m_rehearsal: (() => number) | null = null
+  private m_rehearsedAt = 0
+  /**
+   * Not in the C++: the first picture of the game takes a graphics card seconds, in which it gets its textures and programs, and while it is seen already nothing moves and no order is heard. So it is drawn once behind the loading screen, which goes on meanwhile. Nobody else waits for this player then either.
+   */
+  private rehearse(): (() => number) | null {
+    const screen = this.m_loadScreen?.m_loadScreen ?? null, player = G.ThePlayerList!.getLocalPlayer()!
+    this.m_rehearsedAt = Clock.timeGetTime()
+    const rehearsal = G.TheDisplay!.rehearse(() => {
+      screen?.winHide(true)
+      G.TheControlBar!.setControlBarSchemeByPlayer(player)
+      ShowControlBar()
+      for (const obj of this.m_movedObjects) obj.bringDrawable()
+      G.TheGameClient!.updateDrawables(player.getPlayerIndex(), true) // What of them the player sees
+    })
+    if (!rehearsal) return null
+    HideControlBar()
+    screen?.winHide(false)
+    screen?.winBringToTop()
+    return rehearsal
+  }
+  /** Whether the card is ready. However long it says nothing, the game begins. */
+  private isRehearsed(): boolean {
+    if (!this.m_rehearsal) return true
+    const done = this.m_rehearsal()
+    this.updateLoadProgress(LOAD_PROGRESS_POST_OTHER_ENGINE + (LOAD_PROGRESS_CARD_READY - LOAD_PROGRESS_POST_OTHER_ENGINE) * done)
+    if (done < 1 && Clock.timeGetTime() - this.m_rehearsedAt < LONGEST_REHEARSAL) return false
+    this.m_rehearsal = null
+    this.updateLoadProgress(LOAD_PROGRESS_END)
+    G.TheNetwork?.loadProgressComplete()
+    return true
   }
 
   /** Not in the C++: the ground of large battles for those with whom the players begin. Their first orders come in the first frames. */
@@ -1864,8 +1911,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       this.m_mapLoadedIn = Clock.timeGetTime() - begun
     }
     if (this.m_isWaitingForOthers) {
-      this.updateLoadProgress(101) // keep greater then 100
-      if (!G.TheNetwork!.isProgressComplete()) return
+      const isRehearsed = this.isRehearsed()
+      if (G.TheNetwork && isRehearsed) this.updateLoadProgress(101) // keep greater then 100
+      if (G.TheNetwork && !G.TheNetwork.isProgressComplete() || !isRehearsed) return
       this.m_isWaitingForOthers = false
       this.finishNewGame(false)
     }

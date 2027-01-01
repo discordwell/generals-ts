@@ -694,6 +694,16 @@ impl Effects {
         gl::depth_mask(1);
     }
 
+    /// Has the programs built that draw them. Both kinds are made before a step can come or go.
+    pub fn prepare(&mut self) {
+        for number in 0..=self.own.is_on as usize {
+            self.programs[number].get_or_insert_with(|| {
+                [(PIXEL, 0, false, false), (PIXEL, 0, false, true), (PIXEL, GLOWS, false, false), (PIXEL, GLOWS, false, true), (HEAT_PIXEL, 0, true, false)]
+                    .map(|(pixel, traits, is_heat, is_test)| program(pixel, traits | (number as u32 * OWN), is_heat, is_test))
+            });
+        }
+    }
+
     /// `is_rich`: what glows goes into a picture of its own too.
     pub fn draw_run(&mut self, run: usize, is_rich: bool, view: &View, light: &Light) {
         let range = if run == 0 { 0 } else { self.runs[run - 1] }..self.runs[run];
@@ -706,13 +716,7 @@ impl Effects {
         gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.pictures.texture);
         gl::disable(gl::CULL_FACE);
         gl::depth_func(gl::LEQUAL);
-        // Both are made before a step can come or go.
-        for number in 0..=self.own.is_on as usize {
-            self.programs[number].get_or_insert_with(|| {
-                [(PIXEL, 0, false, false), (PIXEL, 0, false, true), (PIXEL, GLOWS, false, false), (PIXEL, GLOWS, false, true), (HEAT_PIXEL, 0, true, false)]
-                    .map(|(pixel, traits, is_heat, is_test)| program(pixel, traits | (number as u32 * OWN), is_heat, is_test))
-            });
-        }
+        self.prepare();
         let Some(programs) = &self.programs[self.own.is_on as usize] else { return };
         let rich = if is_rich { 2 } else { 0 };
         let mut first = range.start as u32;

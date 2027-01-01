@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { type CrateHere, Player } from '../src/browser/d3d8play.ts'
 import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
+import { hearOfProgram } from '../src/browser/newprograms.ts'
 import { Stage } from '../src/engine/crate.ts'
 import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
 import { IdleCard } from '../tools/idlecard.ts'
@@ -121,4 +122,41 @@ test('what the crate copies out of a picture, for hot air, comes from the one in
   player.take(recorder.take({ frame: 1, at: 0, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
   player.draw(1)
   assert.equal(drawn, 2)
+})
+
+test('a picture that nobody shall see is drawn bit by bit, each thing in it once, the loading screen stands between two bits, and what it needs is not freed before its end', () => {
+  const canvas = { width: 100, height: 100, getContext: () => new IdleCard().gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  let shown = 0
+  const back: object[] = [], drawn: string[] = [], player = new Player({ canvas, present: () => void shown++, lost() {}, desktop: { Width: 100, Height: 100 } }, used => void back.push(used))
+  player.crate = { prepare: () => (hearOfProgram('new to this card'), 0), draw: (stage: number) => void drawn.push(`stage ${stage}`), drawGround: (part: number) => void drawn.push(`ground ${part}`) } as unknown as CrateHere
+  const recorder = new Recorder()
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  const take = (isRehearsal: boolean): void => player[isRehearsal ? 'rehearse' : 'take'](recorder.take({ frame: 1, at: 1, step: 33, beyond: 0, heard: 0, isAtOnce: true, isRehearsal, isCameraTold: false }))
+  const texture = 1, isThere = (): boolean => (player as unknown as { pictures: object[] }).pictures[texture] !== undefined
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  tell(OP.TEXTURE, texture, 1, 8, 8, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT)
+  take(false)
+  tell(OP.SETTEXTURE, 0, texture)
+  tell(OP.GROUND, 0, 0, 0, 0, 0)
+  tell(OP.WORLD, Stage.SOLID, 0)
+  tell(OP.WORLD, Stage.GLASS, 0)
+  take(true)
+  assert.deepEqual(drawn, [], 'first only its programs are built')
+  tell(OP.FREE, texture)
+  take(false)
+  const parts: number[] = []
+  while (player.isRehearsing) {
+    player.draw(1)
+    parts.push(player.rehearseOn())
+    take(false)
+    assert.equal(isThere(), player.isRehearsing, 'the texture goes when it is over, and not before')
+  }
+  assert.deepEqual(drawn, ['ground 0', `stage ${Stage.SOLID}`, `stage ${Stage.GLASS}`])
+  assert.ok(parts.length > 1 && parts.at(-1) === 1 && parts.every((part, i) => i === 0 || part > parts[i - 1]!), String(parts))
+  assert.equal(shown, parts.length, 'and nobody has seen it')
+
+  drawn.length = 0
+  tell(OP.WORLD, Stage.SOLID, 0)
+  take(true)
+  assert.ok(!player.isRehearsing && player.rehearseOn() === 1 && drawn.length === 0, 'a card that has had all programs needs no rehearsal')
 })
