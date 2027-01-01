@@ -23,7 +23,8 @@ const page = `
   import { openStorage } from ${file('browser/storage.ts')}
   import { KeyDefType } from ${file('engine/enums.ts')}
   const who = new URLSearchParams(location.search).get('who'), names = new Map(Object.entries(KeyDefType).map(([name, key]) => [key, name.slice(4)]))
-  const tell = text => void fetch('/heard?who=' + who, { method: 'POST', body: text, keepalive: true })
+  let told = 0
+  const tell = text => void fetch('/heard?who=' + who + '&at=' + told++, { method: 'POST', body: text, keepalive: true })
   Object.assign(window, { openStorage, tell })
   const canvas = document.querySelector('canvas')
   const handlers = new Map(), link = { on: (kind, take) => void handlers.set(kind, take), send: (_, { kind, key, isDown, button, action, notches }) => {
@@ -34,7 +35,15 @@ const page = `
   attachInput(link, canvas)
   const full = window.full = keepFull(() => document.body.requestFullscreen({ navigationUI: 'hide' }), canvas, new AbortController().signal)
   document.querySelector('#full').addEventListener('click', () => full.turn())
-  document.addEventListener('fullscreenchange', () => tell(document.fullscreenElement ? 'FULL SCREEN' : 'NO FULL SCREEN'))
+  // A menu as the game's: Escape opens and shuts it, also by the end of full screen, and a click shuts it.
+  let isOpen = false
+  const menu = () => setTimeout(() => { full.menu(isOpen = !isOpen); tell(isOpen ? 'the menu opens' : 'the menu shuts') }, 50)
+  addEventListener('keydown', ({ key }) => key === 'Escape' && menu())
+  canvas.addEventListener('mouseup', () => isOpen && menu())
+  document.addEventListener('fullscreenchange', () => {
+    tell(document.fullscreenElement ? 'FULL SCREEN' : 'NO FULL SCREEN')
+    if (!document.fullscreenElement && !location.search.includes('quiet')) menu()
+  })
   document.addEventListener('visibilitychange', () => tell(document.hidden ? 'THE PAGE IS HIDDEN' : 'the page is seen again'))
   addEventListener('blur', () => tell('the page has lost the keys'))
   addEventListener('focus', () => tell('the page has the keys'))
@@ -53,13 +62,13 @@ const page = `
 
 const { outputFiles } = await build({ stdin: { contents: page, resolveDir: root, loader: 'ts' }, bundle: true, format: 'esm', target: 'es2022', write: false })
 const html = `<!doctype html><meta charset="utf-8"><title>A page that listens</title><style>html, body { margin: 0; height: 100%; background: #234 } canvas { position: absolute; inset: 0; width: 100%; height: 100% } button { position: absolute; left: 40px; top: 40px; width: 200px; height: 60px }</style><canvas width="800" height="600" tabindex="0"></canvas><button id="full">Full screen</button><script type="module" src="/page.js"></script>`
-const heard: string[] = [], orders = new Map<string, { id: number; code: string }[]>(), waiting = new Map<string, ServerResponse>(), answers = new Map<number, (said: unknown) => void>()
+const heard: { at: number; text: string }[] = [], orders = new Map<string, { id: number; code: string }[]>(), waiting = new Map<string, ServerResponse>(), answers = new Map<number, (said: unknown) => void>()
 const server = createServer((request, response) => {
   const { pathname, searchParams } = new URL(request.url!, 'http://localhost'), who = searchParams.get('who') ?? ''
   let body = ''
   request.on('data', part => { body += part }).on('end', () => {
     const send = (type: string, text: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(text)
-    if (pathname === '/heard') return heard.push(who === 'game' ? body : `${who}: ${body}`), send('text/plain', '')
+    if (pathname === '/heard') return heard.push({ at: Number(searchParams.get('at')), text: who === 'game' ? body : `${who}: ${body}` }), send('text/plain', '')
     if (pathname === '/answer') return answers.get(Number(searchParams.get('id')))?.(JSON.parse(body)), send('text/plain', '')
     if (pathname === '/order') {
       waiting.set(who, response)
@@ -91,7 +100,7 @@ const script = (language: 'JavaScript' | 'AppleScript', text: string): string =>
   if (stderr) console.log(`  the system says: ${stderr.trim().slice(0, 300)}`)
   return stdout.trim()
 }
-const KEYS: Record<string, number> = { A: 0, S: 1, D: 2, F: 3, Q: 12, W: 13, R: 15, 1: 18, '=': 24, '-': 27, '[': 33, N: 45, Tab: 48, Space: 49, Escape: 53, F10: 109, Left: 123 }
+const KEYS: Record<string, number> = { I: 34, A: 0, S: 1, D: 2, F: 3, Q: 12, W: 13, R: 15, 1: 18, '=': 24, '-': 27, '[': 33, N: 45, Tab: 48, Space: 49, Escape: 53, F10: 109, Left: 123 }
 const HELD: Record<string, [code: number, flag: number]> = { Command: [55, 0x100000], Shift: [56, 0x20000], Option: [58, 0x80000], Control: [59, 0x40000] }
 const EVENTS = `ObjC.import('CoreGraphics')
 const post = (event, flags) => { if (flags !== undefined) $.CGEventSetFlags(event, flags); $.CGEventPost(0, event); delay(0.06) }
@@ -114,12 +123,12 @@ const scroll = (pixels: number, sideways = 0): void => void script('JavaScript',
 const open = (path: string): void => void spawnSync('open', ['-a', 'Safari', `${address}${path}`])
 let pictures = 0
 const shot = (): void => void spawnSync('screencapture', ['-x', '-t', 'jpg', join(out, `${++pictures}.jpg`)])
-/** What the page hears of this, in words with the same next to each other counted. */
+/** What the page hears of this. */
 async function hears(what: string, act: () => unknown, seconds = 1.2): Promise<string[]> {
   heard.length = 0
   await act()
   await wait(seconds)
-  const all = [...heard]
+  const all = heard.toSorted((a, b) => a.at - b.at).map(({ text }) => text)
   say(what, all.join(', ') || 'nothing')
   return all
 }
@@ -133,7 +142,7 @@ await wait(5)
 say('browser', await run('return navigator.userAgent', 'game', 90))
 say('this Mac', spawnSync('sh', ['-c', 'sw_vers -productVersion; sysctl -n hw.memsize machdep.cpu.brand_string'], { encoding: 'utf8' }).stdout.trim().replaceAll('\n', ', '))
 say('screen', await run('return { screen: [screen.width, screen.height], free: [screen.availWidth, screen.availHeight], page: [innerWidth, innerHeight], points: devicePixelRatio, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory ?? null }'))
-say('what it has', await run(`return Object.fromEntries(Object.entries({ threads: crossOriginIsolated, 'keyboard.lock': navigator.keyboard?.lock, 'full screen': document.fullscreenEnabled, 'holds the mouse': document.body.requestPointerLock, 'stays awake': navigator.wakeLock, WebGPU: navigator.gpu, 'folder picker': window.showDirectoryPicker, GestureEvent: window.GestureEvent, 'move of a file': window.FileSystemFileHandle?.prototype.move }).map(([name, it]) => [name, Boolean(it)]))`))
+say('what it has', await run(`return Object.fromEntries(Object.entries({ threads: crossOriginIsolated, 'keyboard.lock': navigator.keyboard?.lock, 'full screen': document.fullscreenEnabled, 'holds the mouse': document.body.requestPointerLock, 'stays awake': navigator.wakeLock, WebGPU: navigator.gpu, 'folder picker': window.showDirectoryPicker, GestureEvent: window.GestureEvent, 'move of a file': window.FileSystemFileHandle?.prototype.move, 'pointers with fine points': CSS.supports('cursor', 'image-set(url(a.png) 2x) 1 1, default'), 'worker without an address': await new Promise(done => { const worker = new Worker('data:text/javascript,postMessage(1)'); worker.onmessage = () => done(true); worker.onerror = () => done(false) }) }).map(([name, it]) => [name, Boolean(it)]))`))
 say('pictures a second', await run(`let count = 0; const begun = performance.now(); for (; performance.now() - begun < 3000; count++) await new Promise(requestAnimationFrame); return Math.round(count / 3)`))
 say('the card, from a worker', await run(`return new Promise(done => { const worker = new Worker(URL.createObjectURL(new Blob([\`
   const gl = new OffscreenCanvas(1, 1).getContext('webgl2'), name = gl && gl.getExtension('WEBGL_debug_renderer_info')
@@ -154,6 +163,33 @@ const STORES = `const kept = await openStorage(), { quota, usage } = await navig
   return { files: true, localStorage: isLocal, quotaGB: Math.round(quota / 1e9), usage, 'for good': await navigator.storage.persisted(), 'for good when asked': await navigator.storage.persist(), writes: speed, 'names of 255 bytes': long }`
 say('what it stores', await run(STORES))
 
+// What is left of threads that wait ----------------------------------------------------------------------------------------------------------------------------
+
+/** Of Safari's processes with pages in them: how much each holds, and how many threads. */
+const held = (): string => spawnSync('sh', ['-c', 'top -l 1 -o mem -n 30 -stats command,mem,threads | grep -i web'], { encoding: 'utf8' }).stdout.trim().split('\n').map(line => line.replace(/\s+/g, ' ')).join('; ')
+/**
+ * A game of several threads, as the page has one: a worker with shared memory of 1 GB, and three of its own that wait for work in it, two in JavaScript and one in a program.
+ * Until Safari 27.3 worker.terminate() does not end such a one (WebKit 147482360).
+ */
+const GAME = `const program = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 2, 11, 1, 1, 101, 1, 109, 2, 3, 1, 128, 128, 1, 3, 2, 1, 0, 7, 5, 1, 1, 119, 0, 0, 10, 15, 1, 13, 0, 65, 0, 65, 0, 66, 127, 254, 1, 2, 0, 26, 11])
+  const waits = 'onmessage = ({ data: { memory, program } }) => { postMessage(1); if (program) new WebAssembly.Instance(new WebAssembly.Module(program), { e: { m: memory } }).exports.w(); else Atomics.wait(new Int32Array(memory.buffer), 0, 0) }'
+  window.game = new Worker(URL.createObjectURL(new Blob(['onmessage = async ({ data: { program, waits } }) => { const memory = new WebAssembly.Memory({ initial: 16384, maximum: 16384, shared: true }), all = new Uint8Array(memory.buffer), part = new Uint8Array(65536); for (let at = 65536; at < all.length; at += 65536) { crypto.getRandomValues(part); all.set(part, at) } const address = URL.createObjectURL(new Blob([waits])); for (const own of [null, null, program]) await new Promise(done => { const helper = new Worker(address); helper.onmessage = done; helper.postMessage({ memory, program: own }) }); postMessage(1) }'])))
+  await new Promise(done => { game.onmessage = done; game.postMessage({ program, waits }) })
+  return 'there'`
+say('before a game', held())
+for (let i = 1; i <= 3; i++) {
+  await run(GAME, 'game', 90)
+  await wait(3)
+  say(`game ${i}`, held())
+  await run('game.terminate()')
+  await wait(15)
+  say(`and behind it`, held())
+}
+await run(GAME, 'game', 90)
+await run('setTimeout(() => location.reload(), 200)')
+await wait(20)
+say('a fourth, and the page is loaded again', held())
+
 // Keys and mouse ---------------------------------------------------------------------------------------------------------------------------------------------
 
 script('AppleScript', 'tell application "Safari" to activate')
@@ -164,7 +200,7 @@ await hears('a click of the right button', () => click(500, 400, { isRight: true
 await hears('two fingers up', () => scroll(12))
 await hears('two fingers sideways', () => scroll(0, 30))
 say('the page is where it was', await run('return [location.pathname, visualViewport.scale, scrollX, scrollY]'))
-for (const keys of ['1', 'Control 1', 'Command 1', 'Command A', 'Command S', 'Command D', 'Command F', 'Command =', 'Command -', 'Command R', 'Command [', 'Command Left', 'Tab', 'Space', 'F10', 'Escape', 'Option 1']) {
+for (const keys of ['1', 'Control 1', 'Command 1', 'Command A', 'Command S', 'Command D', 'Command F', 'Command =', 'Command -', 'Command R', 'Command [', 'Command Left', 'Command I', 'Command Shift Left', 'Tab', 'Space', 'F10', 'Escape', 'Option 1']) {
   const all = await hears(keys, () => press(keys))
   if (!all.some(line => line.includes('HIDDEN') || line.includes('LEFT'))) continue
   shot()
@@ -183,16 +219,18 @@ shot()
 await hears('1 there', () => press('1'))
 await hears('Command 1 there', () => press('Command 1'))
 await hears('Escape there', () => press('Escape'), 3)
-await run('full.menu(true)')
-await wait(1)
-await run(`document.querySelector('canvas').addEventListener('mouseup', () => full.menu(false), { once: true })`)
 await hears('the click that shuts the menu', () => click(500, 500), 3)
 await hears('Escape once more', () => press('Escape'), 3)
+await hears('and the same key shuts the menu', () => press('Escape'), 3)
+await hears('the next click', () => click(500, 500), 3)
 await run('if (full.isFull) full.turn()')
+await wait(3)
 await run(`document.querySelector('canvas').addEventListener('mouseup', () => document.querySelector('canvas').requestPointerLock()?.catch?.(error => tell('the mouse is not held: ' + error)), { once: true }); document.addEventListener('pointerlockchange', () => tell(document.pointerLockElement ? 'the mouse is held' : 'the mouse is free'))`)
 await hears('a click that wants to hold the mouse', () => click(500, 500), 2)
 shot()
-await hears('Escape then', () => press('Escape'), 2)
+await hears('Escape then', () => press('Escape'), 4)
+await hears('and once more', () => press('Escape'), 2)
+await hears('a click', () => click(500, 500), 2)
 
 // A window that keeps nothing ------------------------------------------------------------------------------------------------------------------------------------
 
@@ -205,19 +243,28 @@ shot()
 press('Command W')
 await wait(2)
 
-// Memory of a tab behind another one: what WebKit publishes is 4 GB, and no more than nine tenths of what the Mac has (MemoryPressureHandler.cpp) ------------------------------------------------------
+// A tab behind another one --------------------------------------------------------------------------------------------------------------------------------------
 
+open('/?who=behind')
+await wait(4)
+await run(`window.say = (what, begun) => tell(what + ' after ' + Math.round((performance.now() - begun) / 1000) + ' s')
+  document.addEventListener('visibilitychange', () => { const begun = performance.now(); if (document.hidden) for (const seconds of [5, 30, 60, 120]) setTimeout(() => say('a timer of ' + seconds + ' s', begun), seconds * 1000) })
+  const worker = new Worker(URL.createObjectURL(new Blob(['onmessage = () => setTimeout(() => postMessage(1), 60000)']))); worker.onmessage = () => tell('a letter of a worker, whose timer was one of 60 s, has come')
+  document.addEventListener('visibilitychange', () => document.hidden && worker.postMessage(1))`, 'behind')
+await hears('the page behind another one, its own timers', () => open('/other'), 200)
+
+// What WebKit publishes is 4 GB there, and no more than nine tenths of what the Mac has (MemoryPressureHandler.cpp)
 for (const gigabytes of [3, 5]) {
   const who = `of${gigabytes}`
   open(`/?who=${who}`)
   await wait(4)
   say(`a tab takes ${gigabytes} GB`, await run(`window.kept = []; for (let i = 0; i < ${gigabytes * 4}; i++) { const part = new Uint8Array(1 << 28); for (let at = 0; at < part.length; at += 65536) crypto.getRandomValues(part.subarray(at, at + 65536)); kept.push(part); await new Promise(done => setTimeout(done)) } return kept.length / 4`, who, 120))
+  say('in front', held())
   open('/other')
-  for (let minute = 1; minute <= 3; minute++) {
+  for (const minute of [1, 2]) {
     await wait(60)
-    say(`and behind another tab, after ${minute} min`, await run(`return document.hidden ? kept.length / 4 + ' GB there' : 'in front'`, who, 20))
+    say(`behind another one, after ${minute} min`, held())
   }
-  await run('kept.length = 0; window.close()', who, 5)
 }
 shot()
 server.close()

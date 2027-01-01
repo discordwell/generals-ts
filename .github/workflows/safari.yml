@@ -11,7 +11,29 @@ concurrency:
   group: safari
   cancel-in-progress: true
 jobs:
-  mac:
+  behind:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [Safari, Firefox, Google Chrome]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      # The answers are notes of the run, which one reads without an account. A note holds four thousand letters, and ten of a step are kept.
+      - env: { BROWSER: '${{ matrix.browser }}' }
+        run: |
+          node judge/hiddentab.ts 8123 > hidden & sleep 2
+          open -a "$BROWSER" http://localhost:8123/; sleep 45
+          echo Another page > /tmp/other.html; open -a "$BROWSER" /tmp/other.html; sleep 200
+          osascript -e "tell application \"System Events\" to set miniaturized of window 1 of process \"$BROWSER\" to true" || true; echo 'And now its window is put away.' >> hidden; sleep 60
+          kill %1
+          echo "::notice title=a tab behind another::$(sed 's/%/%25/g' hidden | cut -c1-210 | awk 'NR < 4 || NR % 3 == 0 || /put away/ { printf "%s%%0A", $0 }' | head -c 3800)"
+  keys:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -20,14 +42,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: npx --yes pnpm@10 install --frozen-lockfile
-      # The answers are notes of the run, which one reads without an account. A note holds four thousand letters, and ten of a step are kept.
-      - run: |
-          node judge/hiddentab.ts 8123 > hidden & sleep 2
-          open -a Safari http://localhost:8123/; sleep 45
-          echo Another page > /tmp/other.html; open -a Safari /tmp/other.html; sleep 65
-          osascript -e 'tell application "Safari" to set miniaturized of window 1 to true' || true; sleep 45
-          kill %1; osascript -e 'tell application "Safari" to quit' || true
-          echo "::notice title=a tab behind another::$(sed 's/%/%25/g' hidden | head -c 3800 | awk '{ printf "%s%%0A", $0 }')"
       - run: |
           node tools/guests/safari.ts pictures > said 2>&1 || true
           cat said; split -b 3600 said part.
