@@ -243,6 +243,15 @@ impl SlavedUpdate {
         setLocoFlag(w, ai, Locomotor_LocoFlag::ULTRA_ACCURATE, false);
         setLocoFlag(w, ai, Locomotor_LocoFlag::PRECISE_Z_POS, false)
     }
+    /// They last as long as the original lets them: it takes the frames for seconds.
+    fn makeSparks(w: &mut W, data: &SlavedUpdateModuleData, wait: i32) {
+        let key = rules(w).TheNameKeyGenerator.findKey(&data.m_weldingSysName);
+        let Some(system) = key.filter(|key| rules(w).TheParticleSystemManager.find(*key).is_some()) else { return };
+        let me = w.me().idx();
+        let offset = Object::getPristineBonePosition(w, me, &data.m_weldingFXBone).unwrap_or_default();
+        show(w, Audience::Thing, Seen::Particles { system, who: w.getID(me), offset, frames: wait.wrapping_mul(30) as u32 });
+        miscSound(w, "m_repairSparks", me)
+    }
     /// setRepairState with REPAIRSTATE_WELDING (`welds`) or REPAIRSTATE_READY: there are steps on the way.
     fn setRepairState(w: &mut W, this: Mine<SlavedUpdate>, ai: Ai, master: Obj, welds: bool) {
         use RepairStates as R;
@@ -267,9 +276,7 @@ impl SlavedUpdate {
             }
             (true, _) => {
                 let wait = w.int(data.m_minWeldFrames, data.m_maxWeldFrames);
-                if !data.m_weldingSysName.is_empty() {
-                    notYet("SlavedUpdate: sparks of welding")
-                }
+                Self::makeSparks(w, data, wait);
                 // Don't actually start healing until we fire our first sparks
                 w[this].m_repairing = true;
                 (R::REPAIRSTATE_WELDING, wait)
@@ -307,7 +314,7 @@ impl SlavedUpdate {
         w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
         if w[slaver].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && w[me].m_stealth.is_some() {
             // once stealth is granted to this drone (or such), let its own stealthupdate govern the allowedtostealth cases
-            notYet("StealthUpdate.receiveGrant")
+            StealthUpdate_receiveGrant(w, me, true, 0)
         }
     }
     /// We are no longer slaved.
