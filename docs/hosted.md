@@ -64,6 +64,17 @@ At the beginning the clock waits for all, two minutes at most. All who are there
 Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they
 like and come and go, and the match that is played never waits for theirs. What is told beside the letters, who is out and who has won, comes to them as late.
 
+## Nobody takes more than his part
+
+Whatever a guest sends is read as bytes that may be anything. What is no packet ends his line, an order that no page gives is none, and the rest has its limits, each for him alone (`people.rs`, `net.rs`):
+
+- A ticket has three lines. Whoever opens one of them again has lost the one before.
+- 400 orders and words at once and 60 a second. An order with many units counts as many.
+- Everything anew, by another page or because he asks for it: eight times at once, and then once in two seconds.
+- What he does not confirm is kept up to a thousand pieces. Behind that he is told the match anew when he comes.
+- At the door 400 may stand who have not said yet who they are, five seconds at most. One more, and the one goes who has stood there the longest, of those from where the most come.
+- A fault in his letters is his alone: they begin anew. For that the program is built so that it can catch one (`unwinds` in its `Cargo.toml`).
+
 ## Two machines
 
 The second machine follows the first one (`stand.rs`). It gets the orders of each step and works the same match out beside it, which is possible since the engine comes to the same state everywhere. Each minute it writes the whole state on its own disk, and the first one loses no moment for that. Every ten seconds of the match both compare the

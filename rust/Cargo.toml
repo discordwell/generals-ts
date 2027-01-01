@@ -53,3 +53,12 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 debug = false
+
+# The same two for a crate that says `unwinds = true`: a fault with one guest ends nothing for the others.
+[profile.release-unwinds]
+inherits = "release"
+panic = "unwind"
+
+[profile.fast-unwinds]
+inherits = "fast"
+panic = "unwind"

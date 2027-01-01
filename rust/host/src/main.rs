@@ -16,6 +16,9 @@
 // Nothing here is part of the rules: what a machine is told in which millisecond may differ.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
+#[cfg(panic = "abort")]
+compile_error!("A fault in the letters of one guest would end the match of all. rust/x builds this program so that it does not: `unwinds` in Cargo.toml");
+
 mod bytes;
 mod flow;
 mod form;

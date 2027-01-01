@@ -167,11 +167,14 @@ same() {
 }
 
 [ -n "${FAST:-}" ] && profile=fast || profile=release
+# A crate that catches its own faults says `unwinds = true` below [package.metadata.engine].
+unwinds() { ! grep -q '^unwinds = true' "$1/Cargo.toml" || profile=$profile-unwinds; }
 command=${1:-}; [ $# = 0 ] || shift
 case $command in
   check) check "$@" ;;
   test) tests "$@" ;;
   run)
+    unwinds "$1"
     cargo build --quiet --profile "$profile" -p "$1"
     program=$slot/target/$profile/$1; shift
     exec 7>&-
@@ -186,6 +189,7 @@ case $command in
     cd "$here" && exec node "$root/tools/rust.ts" "$command" "$@"
     ;;
   arm)
+    unwinds "$1"
     rustup target add --toolchain "$(rustup show active-toolchain | cut -d' ' -f1)" aarch64-unknown-linux-musl 2> /dev/null
     CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --quiet --profile "$profile" --target aarch64-unknown-linux-musl -p "$1"
     program=$slot/target/aarch64-unknown-linux-musl/$profile/$1; shift

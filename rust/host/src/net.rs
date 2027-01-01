@@ -8,6 +8,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -107,7 +108,9 @@ impl Net {
             links: BTreeMap::new(),
             next: 1,
         };
-        let thread = std::thread::Builder::new().name("lines".into()).spawn(move || all.run())?;
+        // Without the lines the rest is of no use: then the program ends as a whole, and begins again.
+        let run = move || catch_unwind(AssertUnwindSafe(|| all.run())).unwrap_or_else(|_| std::process::abort());
+        let thread = std::thread::Builder::new().name("lines".into()).spawn(run)?;
         Ok(Net { events, address, up, down, jobs, wake, isOpen, thread: Some(thread) })
     }
     /// While it is closed `/health` says so, and whoever comes as a guest hears that he shall come later: see `Event::Opened`.

@@ -9,6 +9,7 @@ use crate::setup::Setup;
 use door::{Door, Limit, Viewer, Who};
 use files::FileSystem;
 use std::collections::{BTreeMap, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -70,7 +71,9 @@ impl Late {
             Ok(())
         };
         let thread = std::thread::Builder::new().name("who watches later".into());
-        let begun = thread.spawn(move || begin().unwrap_or_else(|error| println!("nobody can watch later: {error}")));
+        // A fault of their match itself ends the program, which begins again with both.
+        let run = move || catch_unwind(AssertUnwindSafe(begin)).unwrap_or_else(|_| std::process::abort());
+        let begun = thread.spawn(move || run().unwrap_or_else(|error| println!("nobody can watch later: {error}")));
         Late { jobs, done, isBusy: begun.is_err() }
     }
     pub fn tell(&self, entry: Entry) {
@@ -157,10 +160,17 @@ impl Match {
             *beats < FORGOTTEN
         });
         self.viewers.values_mut().for_each(|(.., viewer)| viewer.look(door));
-        let write = |turn: Turn| {
-            let (.., viewer) = self.viewers.get_mut(&turn.who)?;
-            turn.confirmed.into_iter().for_each(|(newest, before)| viewer.confirm(newest as i32, before));
-            Some(Made { who: turn.who, series: turn.series, room: turn.room, letter: viewer.letter(door, &viewOf(turn.view), turn.room) })
+        let write = |Turn { who, series, confirmed, view, room }: Turn| {
+            let (.., viewer) = self.viewers.get_mut(&who)?;
+            // As in play.rs: a fault in the letters of one is his alone. His page confirms none of those that come then, and so they begin anew (`Person::listens`).
+            let letter = catch_unwind(AssertUnwindSafe(|| {
+                confirmed.into_iter().for_each(|(newest, before)| viewer.confirm(newest as i32, before));
+                viewer.letter(door, &viewOf(view), room)
+            }));
+            if letter.is_err() {
+                self.viewers.remove(&who);
+            }
+            Some(Made { who, series, room, letter: letter.ok()? })
         };
         turns.into_iter().filter_map(write).collect()
     }
