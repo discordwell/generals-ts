@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CratePlayer } from '../src/browser/crateplay.ts'
 import { TELL } from '../src/browser/d3d8tape.ts'
-import { type Borne, Graphics } from '../src/browser/page/graphics.ts'
+import { type Borne, Graphics, isWeak } from '../src/browser/page/graphics.ts'
 import { MOST } from '../src/rust/enhance.ts'
 import { CardCount } from '../tools/cardcount.ts'
 import { IdleCard } from '../tools/idlecard.ts'
@@ -29,6 +29,12 @@ function card() {
   }
 }
 const chosen = { most: MOST, isFixed: false, borne: null, art: [] }, name = { name: 'A card', isProcessor: false }
+
+test('which cards are weak is known by the names that browsers give them', () => {
+  const weak = ['Intel(R) UHD Graphics 620 (0x00005917)', 'Intel(R) Iris(R) Plus Graphics 655', 'AMD Radeon(TM) Graphics (0x00001638)', 'AMD Radeon(TM) Vega 8 Graphics', 'NVIDIA GeForce MX150']
+  const good = ['Intel(R) Iris(R) Xe Graphics (0x00009A49)', 'Intel(R) Arc(TM) A770 Graphics', 'AMD Radeon RX 7600', 'AMD Radeon 780M Graphics', 'Radeon RX Vega 56', 'NVIDIA GeForce GTX 1060 6GB', 'Apple M1']
+  assert.deepEqual([...weak, ...good].filter(name => isWeak(`ANGLE (Maker, ${name} Direct3D11 vs_5_0 ps_5_0, D3D11), WebGL 2.0`)), weak)
+})
 
 test('a card that was lost gets smaller pictures afterwards, and on the next visit too', () => {
   const { gl, lose } = card(), told: Borne[] = [], graphics = new Graphics(gl, name, borne => told.push(borne), () => true, null)
