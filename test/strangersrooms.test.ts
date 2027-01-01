@@ -206,3 +206,99 @@ test('codes that a room had long ago are forgotten, and with the last of them th
   company.wait(5)
   assert.deepEqual([relay['rooms'].size, relay['before'].size], [0, 0])
 })
+
+/** In this frame something goes wrong in the machine of one of them: whether he and all others have the same again. */
+const isHealed = (company: Company, who: number): boolean => {
+  const robot = company.robots[who]!
+  robot.partsAt = robot.client.progress.ran + 50
+  const before = robot.took.length
+  company.wait(25)
+  const { length } = robot.states, other = company.robots[0]!.states
+  return robot.took.length === before + 1 && robot.states[length - 20] === other[length - 20]
+}
+
+test('who is out of step is found and helped, whatever one of the others says of his own sums or does not say', () => {
+  const ways: ((client: Client, company: Company) => void)[] = [
+    client => {
+      const ran = client.ran.bind(client)
+      client.ran = frame => ran(frame, null)
+    },
+    (client, company) => {
+      const look = (): void => {
+        const { ran, closed } = client.progress
+        for (let frame = ran; frame <= closed; ++frame) client.tell({ kind: 'sum', game: 1, frame, sum: frame })
+        company.world.at(company.world.now + 30, look)
+      }
+      look()
+    },
+  ]
+  for (const way of ways) {
+    const company = new Company(4, { size: 20_000 })
+    way(company.robots[3]!.client, company)
+    company.begin()
+    company.wait(60)
+    assert.ok(isHealed(company, 2), `${ways.indexOf(way)}`)
+  }
+})
+
+test('those who only watch do not say what is right, however many they are', () => {
+  const company = new Company(3, { size: 20_000 })
+  const liars = Array.from({ length: 6 }, () => company.come())
+  for (const [i, { client }] of liars.entries()) client.tell({ kind: 'move', from: client.room!.me, to: SLOTS + i })
+  company.wait(1)
+  company.begin()
+  for (const { client } of liars) {
+    const ran = client.ran.bind(client)
+    client.ran = (frame, sum) => ran(frame, sum === null ? null : 7)
+  }
+  company.wait(20)
+  company.robots[2]!.partsAt = company.robots[2]!.client.progress.ran + 50
+  company.wait(40)
+  const [a, , c] = company.robots, { length } = c!.states
+  assert.ok(c!.took.length > 0)
+  assert.equal(c!.states[length - 20], a!.states[length - 20])
+})
+
+test('whoever says again and again that he is out of step, or that a state was not right, costs the others no more than one state in a minute', () => {
+  for (const isRight of [true, false]) {
+    const company = new Company(4, { size: 20_000 }), liar = company.robots[3]!
+    let given = 0
+    for (const { client } of company.robots) {
+      const give = client.give.bind(client)
+      client.give = (frame, bytes) => {
+        ++given
+        give(frame, bytes)
+      }
+    }
+    company.begin()
+    const ran = liar.client.ran.bind(liar.client), took = liar.client.took.bind(liar.client)
+    liar.client.ran = (frame, sum) => ran(frame, sum === null ? null : sum ^ 1)
+    liar.client.took = sum => took(isRight ? sum : sum ^ 1)
+    company.wait(600)
+    const [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
+    const { length } = room!['game']!.saves.states
+    assert.ok(given >= 10 && given <= 10 + 3 + 11 && length >= 4, `${isRight}: ${given} states in ten minutes, ${length} are kept`)
+    assert.ok(isHealed(company, 2))
+  }
+})
+
+test('a state that hardly comes is given up, and another one gives his', () => {
+  const company = new Company(4, { size: 200_000 }), liar = company.robots[3]!
+  // Who only watches is asked first.
+  company.tell({ kind: 'move', from: 3, to: SLOTS }, 3)
+  company.wait(1)
+  let asked = 0
+  liar.client.give = frame => {
+    ++asked
+    let at = 0
+    const look = (): void => {
+      if (at < 200) liar.client['line']?.send(toBytes(upPacket, { state: { game: 1, frame, size: 200_000, at: at++, stamp: 0, bytes: new Uint8Array(1) } }))
+      company.world.at(company.world.now + 1000, look)
+    }
+    look()
+  }
+  company.begin()
+  company.wait(20)
+  assert.ok(isHealed(company, 2))
+  assert.ok(asked > 0)
+})

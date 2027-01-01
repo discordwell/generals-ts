@@ -58,12 +58,14 @@ const CATCHES_UP = 10
 const FULL = LARGEST_BLOCK - MOST.order - 0x1000
 /** So many bytes of orders are kept while the clock stands still. They fill the frames behind it. */
 const KEPT = 1 << 20
-/** The game sends a checksum each 100 frames. No more than one for so many are kept. */
+/** The game sends a checksum each 100 frames. No more than one for so many are kept that one player has begun. */
 const SUMS = 20
 /** So many sums of the referee wait for those of the players. */
 const JUDGED = 200
 /** When he is so many frames behind, the others do not wait for his word. */
 const LATE = 10 * FRAMES_PER_SECOND
+/** Whoever has not said any for so many frames says none, and the others are compared without him. */
+const UNSAID = 20 * FRAMES_PER_SECOND
 
 /** What a game knows beside its stream. */
 export interface Past {
@@ -153,6 +155,8 @@ export class Game {
   private open: FrameEntry[] = []
   private openSize: number = 0
   private readonly sums = new Map<number, Map<number, number>>()
+  /** Of how many frames each slot was the first to say one. */
+  private readonly begun: number[] = []
   private differsAt: number = Infinity
   /** Who was in the game when the relay ended, and has not come back yet. */
   private readonly returning = new Set<Member>()
@@ -565,8 +569,10 @@ export class Game {
     const isPlayer = this.players.includes(member)
     const sums = this.sums.get(frame) ?? new Map<number, number>()
     if (!isPlayer) return !member.isParted && sums.size > 0 && allOf(sums).every(other => other.sum !== sum) ? { sums: allOf(sums), parted: this.canTake(member) ? [member] : [] } : null
-    if (sums.size === 0 && this.sums.size * SUMS > this.closed + 1000) return null
-    sums.set(member.seat.place, sum)
+    const { place } = member.seat
+    if (sums.size === 0 && (this.begun[place] = (this.begun[place] ?? 0) + 1) * SUMS > this.closed + 1000) return null
+    member.said = Math.max(member.said, frame)
+    sums.set(place, sum)
     this.sums.set(frame, sums)
     return this.weigh(frame, sums)
   }
@@ -590,7 +596,7 @@ export class Game {
     const its = this.judge ? this.judged.get(frame) : undefined
     if (this.judge && its === undefined && frame - this.judgedTo < LATE) return null // He will say it in a moment.
     const here = this.players.filter(player => player.connection && !player.seat.isLetGo)
-    if (here.some(player => !player.isParted && !sums.has(player.seat.place))) return null
+    if (here.some(player => !player.isParted && !sums.has(player.seat.place) && frame - player.said < UNSAID)) return null
     const said = here.flatMap(player => sums.has(player.seat.place) ? [{ player, isParted: player.isParted, sum: sums.get(player.seat.place)! }] : [])
     const right = its === undefined ? usual(said) : usual([...said, { isParted: false, sum: its }]) ?? its
     if (its !== undefined && its !== right) {

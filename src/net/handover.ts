@@ -19,6 +19,8 @@ import { HEAD, Inflow, Store, sumOn } from './streams.ts'
 const FAR = 60 * FRAMES_PER_SECOND
 /** Milliseconds without anything from whoever was asked. Then it is another one's turn. */
 const PATIENCE = 6000
+/** And so many bytes a millisecond have to come in the mean, or those who need it would wait for ever. */
+const LEAST = 16
 /** So long the others have for their sums, when the first bytes are there. */
 const SUMS = 1500
 /** So long it is kept when nobody needs it. */
@@ -33,6 +35,9 @@ const NOT_ASKED = 60_000
 const HOLDS = 20_000
 /** So many have to say that a state is not right, when others go on from it already. Else one is enough. */
 const REFUSED = 3
+/** So many states somebody gets at once, and then one in so many milliseconds: each costs another player some of his line. And only the first time he is believed alone that one was not right. */
+const HELPS = 3
+const HELPS_AGAIN = 60_000
 /** What it costs somebody that he has given one lately, in milliseconds of his line: so it goes around. */
 const HAS_GIVEN = 40
 const PACKETS_AT_ONCE = 16
@@ -82,6 +87,8 @@ export class Handover {
   private members: readonly Member[] = []
   /** How often each has given one. */
   private readonly given = new Map<Member, number>()
+  /** How many each has got, and when the last one. */
+  private readonly helped = new Map<Member, { times: number; at: number; hasRefused: boolean }>()
 
   constructor(game: Game) {
     this.game = game
@@ -98,13 +105,14 @@ export class Handover {
   private framesFor(member: Member): number {
     return this.game.viewOf(member).frames
   }
-  private needs(member: Member): boolean {
-    return member.connection !== null && this.game.canTake(member) && member.game === this.game && !member.hasLeft && !member.isUnheard && (member.isParted || this.framesFor(member) - member.ran > FAR)
+  private needs(member: Member, now: number): boolean {
+    const { times, at } = this.helped.get(member) ?? { times: 0, at: 0 }
+    return (times < HELPS || now - at > HELPS_AGAIN) && member.connection !== null && this.game.canTake(member) && member.game === this.game && !member.hasLeft && !member.isUnheard && (member.isParted || this.framesFor(member) - member.ran > FAR)
   }
   /** As long as the state is on its way to him the frames before it would only take its place on the line. But over a bad line they may be there sooner. */
   holds(member: Member, now: number): boolean {
     const flow = this.flows.get(member)
-    return !member.isParted && (flow ? now - flow.since < HOLDS : (!this.isLate(member) && this.needs(member) && (this.asked !== null || this.states.some(({ size, store }) => size === 0 || store.length < size))))
+    return !member.isParted && (flow ? now - flow.since < HOLDS : (!this.isLate(member) && this.needs(member, now) && (this.asked !== null || this.states.some(({ size, store }) => size === 0 || store.length < size))))
   }
   /** He has begun anew. */
   forget(member: Member): void {
@@ -122,9 +130,9 @@ export class Handover {
       this.asked = null
     }
     for (const state of [...this.states]) this.look(state, members, now)
-    for (const [member, { freight }] of this.flows) if (!members.includes(member) || (freight.isOver && !this.needs(member))) this.flows.delete(member)
+    for (const [member, { freight }] of this.flows) if (!members.includes(member) || (freight.isOver && !this.needs(member, now))) this.flows.delete(member)
     for (const member of members) {
-      const state = this.flows.has(member) || !this.needs(member) ? null : this.stateFor(member, now)
+      const state = this.flows.has(member) || !this.needs(member, now) ? null : this.stateFor(member, now)
       if (!state) continue
       state.usedAt = now
       if (state.sum === null) continue
@@ -176,9 +184,10 @@ export class Handover {
     }
     const { giver, store, size, sums, cameAt, movedAt, frame } = state
     const isWhole = size > 0 && store.length === size
-    if (!isWhole && (now - movedAt > PATIENCE || !giver || !members.includes(giver))) return this.fail(state, now)
+    if (!isWhole && (now - movedAt > PATIENCE || !giver || !members.includes(giver) || (size > 0 && store.length < (now - cameAt - PATIENCE) * LEAST))) return this.fail(state, now)
     if (state.sum === null && size > 0 && (now - cameAt >= SUMS || !members.some(member => this.keepsUp(member) && !sums.has(member)))) {
-      const sum = usual([...sums].map(([{ isParted }, sum]) => ({ isParted, sum })))
+      const said = [...sums], ofPlayers = said.filter(([{ seat }]) => seat.place < SLOTS)
+      const sum = usual((ofPlayers.length > 0 ? ofPlayers : said).map(([{ isParted }, sum]) => ({ isParted, sum })))
       if (sum === null || sum !== sums.get(giver!)) return this.fail(state, now)
       state.sum = sum
     }
@@ -188,7 +197,7 @@ export class Handover {
     }
     for (const flow of this.flows.values()) if (flow.state === state) state.usedAt = now
     // Those who see the game later need it later.
-    const isForLater = members.some(member => this.framesFor(member) < frame && this.needs(member))
+    const isForLater = members.some(member => this.framesFor(member) < frame && this.needs(member, now))
     if (isWhole && !isForLater && now - state.usedAt > KEPT) this.drop(state)
   }
   private keepsUp(member: Member): boolean {
@@ -255,6 +264,8 @@ export class Handover {
     const flow = this.flows.get(member)
     if (!flow || game !== this.game.number || frame !== flow.state.frame) return false
     this.flows.delete(member)
+    const { times, hasRefused } = this.helped.get(member) ?? { times: 0, hasRefused: false }
+    this.helped.set(member, { times: times + 1, at: now, hasRefused: hasRefused || !isRight })
     const took = member.took + 1
     member.watch(this.game, isRight ? flow.state.at : 0)
     member.took = took
@@ -263,7 +274,7 @@ export class Handover {
       ++flow.state.taken
       member.ran = member.sentFrames = frame
       member.takesUpUntil = now + TAKES_UP
-    } else if (flow.state.refused.add(member).size >= (flow.state.taken > 0 ? REFUSED : 1)) this.fail(flow.state, now)
+    } else if (flow.state.refused.add(member).size >= (flow.state.taken > 0 || hasRefused ? REFUSED : 1)) this.fail(flow.state, now)
     return true
   }
   send(member: Member, now: number): void {

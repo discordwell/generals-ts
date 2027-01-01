@@ -97,6 +97,8 @@ export class Member {
   isNotAskedUntil = -Infinity
   /** His state is another one than that of most. */
   isParted = false
+  /** The last frame of it of which he has said the sum. */
+  said = 0
   /** So many times he has gone on from the state of another one in this game, or has thrown one away. */
   took = 0
   /** He goes on from the state of another one, and until then he has time to run what has come since. */
@@ -193,7 +195,7 @@ export class Member {
     this.ran = this.sentFrames = this.ranBefore = this.behindNow = this.behindBefore = 0
     this.isWaitedFor = this.isToldOver = this.hasLeft = this.isParted = false
     this.takesUpUntil = -Infinity
-    this.took = 0
+    this.took = this.said = 0
     this.lacking = null
     this.fell = null
     this.isUnheard = from > 0
