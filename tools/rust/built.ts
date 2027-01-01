@@ -10,7 +10,8 @@
 // The download is made from the branch `stable`, also a week later, when no build with its number is left, or one with newer rules. So the last commits of `stable` have their builds on a branch of their own, by commit and not by number.
 //
 // `FAST=1 rust/x wasm web` asks here first (take): most who call it have changed nothing in rust/, and what they would compile for minutes is on the branch already. They get it when nothing that the crate is made of has
-// changed between their commit of main and the one that was built, or when the build is newer, but by an hour at most. EXACT=1 in place of that builds it from just this source.
+// changed between their commit of main and the one that was built, or when the two are not far from each other: the build an hour newer at most, or three quarters of an hour older. The page has always taken such a one.
+// EXACT=1 in place of that builds it from just this source: for whoever looks for what the newest commits have changed, or holds the two engines against each other.
 //
 //   node tools/rust/built.ts take CRATE            writes that into build/rust and says from which commit it is. Ends with 3 when there is none
 //   node tools/rust/built.ts number CRATE FOLDER   the number of the source in this rust/
@@ -117,10 +118,13 @@ const comes = (crate: Crate, number: string): boolean =>
   git(['merge-base', '--is-ancestor', 'HEAD', 'origin/main']) !== null && numberAt(crate, 'HEAD') === number && Date.now() < Number(must(['log', '-1', '--format=%ct'])) * 1000 + LATEST &&
   !listed(crate).some(each => git(['merge-base', '--is-ancestor', 'HEAD', each.commit]))
 
-const missed = new Set<string>()
+const missed = new Set<string>(), told = new Set<string>()
 /** The files of the build that fits the source here, in the order of CRATES. Null if there is none, and then the console says so. */
 export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
-  const number = numberIn(crate)
+  const number = numberIn(crate), taken = existsSync(takenOf(crate)) ? readFileSync(takenOf(crate), 'utf8').trim() : ''
+  // rust/x has said so, but that lies in some file by now.
+  if (taken.includes(':') && !told.has(crate)) console.warn(`${crate} of this page is that of ${taken}. EXACT=1 FAST=1 rust/x wasm ${crate} compiles this one.`)
+  told.add(crate)
   let files = own(crate, number) ?? ofStable(crate, number) ?? kept(crate, number)
   if (!files && !missed.has(number)) {
     missed.add(number)
@@ -145,7 +149,7 @@ export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
 interface Listed { number: string; commit: string; /** rust/ there, as git calls a folder by what is in it */ rust?: string }
 /** What main has had in rust/, the newest first: each commit that changed something there, its second, and the folders and files of rust/ that it changed. So a copy without main's past can tell where it stands. */
 interface Past { rust: string; commit: string; at: number; changed: string[] }
-const PAST = 'past.json', PASTS = 400, NEWER = 3600
+const PAST = 'past.json', PASTS = 400, NEWER = 60 * 60, OLDER = 45 * 60
 function pastOf(commit: string): Past[] {
   const commits = must(['log', '--first-parent', `-${PASTS}`, '--no-renames', '--name-only', '--format=@%H %ct', commit, '--', 'rust']).split('@').slice(1).map(text => {
     const [head, ...files] = text.split('\n').filter(Boolean), [commit, at] = head!.split(' ')
@@ -171,6 +175,20 @@ function rustHere(): string {
     rmSync(folder, { recursive: true, force: true })
   }
 }
+/** The commit of main whose rust/ lies here, when that is newer than all that the branch knows of. Only the names and seconds of main's commits are fetched for it. */
+function newerMain(repository: string, here: string): { at: number; of: Map<string, number> } | null {
+  const folder = mkdtempSync(join(tmpdir(), 'main-'))
+  try {
+    const run = (...words: string[]): string => spawnSync('git', ['-C', folder, ...words], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).stdout
+    run('init', '--quiet', '--bare')
+    run('fetch', '--quiet', '--no-tags', '--depth=200', '--filter=tree:0', repository, '+main:refs/heads/main')
+    const of = new Map(run('log', '--format=%H %ct', 'main').trim().split('\n').map(line => { const [commit, at] = line.split(' '); return [commit!, Number(at)] as const }))
+    const own = git(['rev-list', '--max-count=60', 'HEAD'])?.toString().trim().split('\n') ?? [], mine = own.find(commit => of.has(commit))
+    return mine && git(['rev-parse', `${mine}:rust`])?.toString().trim() === here ? { at: of.get(mine)!, of } : null
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
 /** That a build was not made here but taken, and from where: such a one is not handed out as this commit's own. */
 const takenOf = (crate: Crate): string => join(root, 'build/rust', `${crate}.taken`)
 
@@ -181,17 +199,24 @@ function take(crate: Crate): boolean {
   fetchBranch(repository, branch)
   const number = numberIn(crate), build = listed(crate).find(each => each.number === number), here = rustHere(), past = JSON.parse(git(['show', `origin/${branch}:${PAST}`])?.toString() ?? '[]') as Past[]
   const say = (text: string): void => console.error(`rust/x: ${text}`), mine = past.findIndex(({ rust }) => rust === here)
-  const isWhole = CRATES[crate].source === null && build // Then the number says all.
-  if (mine < 0 && !isWhole) {
-    if (past.length > 0) say(`rust/ here is changed, or newer than the last build: ${crate} is compiled. Whoever changes nothing there needs no compiler: git rebase origin/built, and the page takes the build by itself`)
-    return false
-  }
-  const its = past.findIndex(({ rust }) => rust === build?.rust), among = new Set(allOf(crate, path => readFileSync(join(root, 'rust', path), 'utf8')))
-  const changed = isWhole || its < 0 ? [] : past.slice(Math.min(its, mine), Math.max(its, mine)).filter(({ changed }) => changed.some(each => among.has(each) || /^(Cargo\.toml|rust-toolchain\.toml|\.cargo)$/.test(each)))
-  const isNewer = its <= mine, clock = (at: number): string => new Date(at * 1000).toISOString().slice(11, 16)
-  if (!isWhole && (its < 0 || (changed.length > 0 && !(isNewer && past[its]!.at - past[mine]!.at <= NEWER)))) {
-    say(`rust/ here is main's of ${clock(past[mine]!.at)}Z, and ${its < 0 ? 'no build on the branch fits it' : `the build on the branch is ${changed.length} commits ${isNewer ? 'newer' : 'older'}`}, so ${crate} is compiled. Nobody needs that who changes nothing in rust/: git rebase origin/built, and the page takes the build by itself`)
-    return false
+  const its = past.findIndex(({ rust }) => rust === build?.rust), isWhole = CRATES[crate].source === null && build // Then the number says all.
+  const clock = (at: number): string => `${new Date(at * 1000).toISOString().slice(11, 16)}Z`, compiled = `${crate} is compiled. Nobody needs that who changes nothing in rust/: git rebase origin/built, and the page takes the build by itself`
+  let about = ''
+  if (!isWhole && mine < 0) {
+    const newer = past.length > 0 && build ? newerMain(repository, here) : null, at = newer?.of.get(build!.commit)
+    if (!newer || at === undefined || newer.at - at > OLDER) {
+      if (past.length > 0) say(newer ? `rust/ here is main's of ${clock(newer.at)}, and no build near it fits: ${compiled}` : `rust/ here is not main's, so ${crate} is compiled`)
+      return false
+    }
+    about = `: what came into rust/ from ${clock(at)} to ${clock(newer.at)} is not in it yet`
+  } else if (!isWhole) {
+    const among = new Set(allOf(crate, path => readFileSync(join(root, 'rust', path), 'utf8'))), isNewer = its <= mine
+    const changed = its < 0 ? [] : past.slice(Math.min(its, mine), Math.max(its, mine)).filter(({ changed }) => changed.some(each => among.has(each) || /^(Cargo\.toml|rust-toolchain\.toml|\.cargo)$/.test(each)))
+    if (its < 0 || (changed.length > 0 && Math.abs(past[its]!.at - past[mine]!.at) > (isNewer ? NEWER : OLDER))) {
+      say(`rust/ here is main's of ${clock(past[mine]!.at)}, and ${its < 0 ? 'no build fits it' : `the build is of ${clock(past[its]!.at)}`}: ${compiled}`)
+      return false
+    }
+    if (changed.length > 0) about = `: ${changed.length} commits to its rules are ${isNewer ? 'in it that are newer than yours' : 'not in it yet'}`
   }
   const made = kept(crate, number)
   if (!made) return false
@@ -201,8 +226,8 @@ function take(crate: Crate): boolean {
     writeFileSync(join(root, 'build/rust', name.replace(/wasm$/, 'number')), `${number}\n`)
   }
   const from = (past[its]?.commit ?? build!.commit).slice(0, 9)
-  writeFileSync(takenOf(crate), `${from}\n`)
-  say(`${crate} is built already, from main at ${from}, and is not compiled again${changed.length > 0 ? `: ${changed.length} commits to its rules are in it that are newer than yours` : ''}. Your own: EXACT=1`)
+  writeFileSync(takenOf(crate), `main at ${from}${about}\n`)
+  say(`${crate} is built already, from main at ${from}${about}. Your own: EXACT=1`)
   return true
 }
 const listed = (crate: Crate): Listed[] => JSON.parse(git(['show', `origin/${CRATES[crate].branch}:list.json`])?.toString() ?? '[]')
