@@ -186,3 +186,20 @@ fn a_list_that_is_broken_is_refused_and_stops_nothing() {
         assert!(rules.change(&changes.all).is_err(), "{line}")
     }
 }
+
+#[test]
+fn a_repair_gives_no_man_two_modules_of_one_name() {
+    let mut rules = Rules::default();
+    let man = |name: &str, body: &str| format!("Object {name}\n KindOf = INFANTRY SELECTABLE\n CrushableLevel = 0\n{body}End\n");
+    let rank = " Behavior = VeterancyGainCreate ModuleTag_02\n  StartingLevel = ELITE\n End\n";
+    let text = man("Flat", " Behavior = SquishCollide ModuleTag_02\n End\n") + &man("Gunner", rank);
+    load(&mut rules, &text, FILES).unwrap();
+    rules.repairFiles();
+    let gunner = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Gunner").unwrap());
+    let modules = &rules.TheThingFactory[gunner].m_behaviorModuleInfo;
+    assert_eq!(modules.iter().filter(|it| it.first == "SquishCollide").count(), 1);
+    // A saved game finds each of them by its tag.
+    for (at, it) in modules.iter().enumerate() {
+        assert!(modules[..at].iter().all(|other| other.m_moduleTag != it.m_moduleTag))
+    }
+}

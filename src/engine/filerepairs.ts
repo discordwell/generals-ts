@@ -2,7 +2,7 @@
 // when a game starts, before its map is read, and taken back at its end. docs/repairs.md says what each fault is.
 
 import {
-  type AIUpdateModuleData, AutoAcquireStates, clearDeathTypeFlag, DeathType, DeliverPayloadNugget, type DemoTrapUpdateModuleData, type DieModuleData, G, KindOfType, LocomotorSetType, type LocomotorTemplate, PI, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_RIDERS_ATTACKING,
+  type AIUpdateModuleData, AutoAcquireStates, clearDeathTypeFlag, DeathType, DeliverPayloadNugget, type DemoTrapUpdateModuleData, type DieModuleData, G, KindOfType, LocomotorSetType, NAMEKEY, type LocomotorTemplate, PI, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_RIDERS_ATTACKING,
   STEALTH_NOT_WHILE_USING_ABILITY, type StealthUpdateModuleData, type ThingTemplate, WeaponAffectsMaskType, WeaponAntiMaskType, type WeaponTemplate, type CommandSet, type CommandSetUpgradeModuleData, GUICommandType,
 } from './all.ts'
 
@@ -116,6 +116,12 @@ export function repairFiles(isOn: boolean): void {
   }
 
   // Whoever can be driven over by all is driven over by whoever touches him.
-  const squish = [...things()].flatMap(modulesOf).find(({ first }) => first === 'SquishCollide')
+  const squish = [...things()].flatMap(modulesOf).find(({ first }) => first === 'SquishCollide')?.clone()
+  if (squish) {
+    // With a name of its own: a saved game finds each module by it, and a man may have that of the other one already.
+    squish.m_moduleTag = 'ModuleTag_SquishCollide'
+    squish.second = Object.assign(Object.create(Object.getPrototypeOf(squish.second)), squish.second)
+    squish.second.setModuleTagNameKey(NAMEKEY(squish.m_moduleTag))
+  }
   if (squish) for (const thing of things()) if (thing.isKindOf(KINDOF_INFANTRY) && thing.isKindOf(KINDOF_SELECTABLE) && thing.m_crushableLevel === 0 && !has(thing, /^SquishCollide$/)) change(thing.getBehaviorModuleInfo(), 'm_info', [...modulesOf(thing), squish.clone()])
 }

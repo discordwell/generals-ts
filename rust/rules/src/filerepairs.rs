@@ -34,7 +34,12 @@ impl Rules {
         }
         // Whoever can be driven over by all is driven over by whoever touches him.
         let of = |rules: &Rules, thing: Thing| rules.TheThingFactory[thing].m_behaviorModuleInfo.iter().find(|it| it.class == classes::SQUISH_COLLIDE).cloned();
-        let Some(squish) = things.iter().find_map(|thing| of(self, *thing)) else { return };
+        let Some(mut squish) = things.iter().find_map(|thing| of(self, *thing)) else { return };
+        // With a name of its own: a saved game finds each module by it, and a man may have that of the other one already.
+        squish.m_moduleTag = "ModuleTag_SquishCollide".into();
+        let mut data = self.moduleDatas.whole(squish.data).copy();
+        data.setModuleTagNameKey(self.TheNameKeyGenerator.nameToKey(squish.m_moduleTag.as_bytes()));
+        squish.data = self.moduleDatas.push(data);
         for thing in things {
             let it = &self.TheThingFactory[thing];
             let isSoldier = it.m_kindof.test(KindOfType::KINDOF_INFANTRY) && it.m_kindof.test(KindOfType::KINDOF_SELECTABLE);

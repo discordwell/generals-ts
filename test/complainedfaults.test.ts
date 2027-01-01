@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
   ActiveBody, AIFreeToExitType, AIPlayer, BunkerBusterBehavior, ChinookAIUpdate, Coord3D, CrateCollide, DamageInfo, DamageType, ExperienceTracker, FlammableUpdate, G, HelixContain, InstantDeathBehavior, isLeftLying, isShutUp, KindOfType, type Object as GameObject,
-  ObjectID, ObjectStatusTypes, Player, PoisonedBehavior, Pro, REPAIRS, repairFiles, StealthUpdate, SupplyCenterDockUpdate, TransportContain, UndeadBody, WanderAIUpdate, WeaponSet, WeaponTemplate, WeaponAntiMaskType, KindOfMaskType, type ThingTemplate, PI, STEALTH_NOT_WHILE_TAKING_DAMAGE,
+  ModuleInfo_Nugget, ObjectID, ObjectStatusTypes, Player, PoisonedBehavior, Pro, REPAIRS, repairFiles, StealthUpdate, SupplyCenterDockUpdate, TransportContain, UndeadBody, WanderAIUpdate, WeaponSet, WeaponTemplate, WeaponAntiMaskType, KindOfMaskType, type ThingTemplate, PI, STEALTH_NOT_WHILE_TAKING_DAMAGE,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
@@ -252,4 +252,26 @@ test('whoever blows himself up with one weapon does not turn his gun for it, and
   const repaired = turret.m_turretWeaponSlots
   repairFiles(false)
   assert.deepEqual([repaired, turret.m_turretWeaponSlots], [1, 7])
+})
+
+test('whoever gets a module by a repair has no two with one name, by which a saved game finds them', () => {
+  const man = (name: string) => {
+    const module = { m_moduleTagNameKey: 7, getModuleTagNameKey() { return this.m_moduleTagNameKey }, setModuleTagNameKey(key: number) { this.m_moduleTagNameKey = key } }
+    const info = { m_info: [new ModuleInfo_Nugget(name, 'ModuleTag_02', module as never, 0, false, false)] }
+    return quiet<ThingTemplate>({ isKindOf: (kind: number) => kind === KindOfType.KINDOF_INFANTRY || kind === KindOfType.KINDOF_SELECTABLE, m_crushableLevel: 0, m_weaponTemplateSets: [], getBehaviorModuleInfo: () => info, friend_getAIModuleInfo: () => null })
+  }
+  const flat = man('SquishCollide'), gunner = man('VeterancyGainCreate')
+  Object.assign(flat, { friend_getNextTemplate: () => gunner })
+  G.TheWeaponStore = quiet({ m_weaponTemplateVector: [] })
+  G.TheThingFactory = quiet({ firstTemplate: () => flat })
+  G.TheObjectCreationListStore = quiet({ m_ocls: new Map() })
+  const { TheNameKeyGenerator } = G
+  G.TheNameKeyGenerator = quiet({ nameToKey: () => 8 })
+  const tags = (thing: ThingTemplate) => thing.getBehaviorModuleInfo().m_info.map(({ first, m_moduleTag, second }) => [first, m_moduleTag, second.getModuleTagNameKey() === 7])
+  repairFiles(true)
+  assert.deepEqual(tags(gunner), [['VeterancyGainCreate', 'ModuleTag_02', true], ['SquishCollide', 'ModuleTag_SquishCollide', false]])
+  assert.deepEqual(tags(flat), [['SquishCollide', 'ModuleTag_02', true]])
+  repairFiles(false)
+  assert.deepEqual(tags(gunner), [['VeterancyGainCreate', 'ModuleTag_02', true]])
+  G.TheNameKeyGenerator = TheNameKeyGenerator
 })
