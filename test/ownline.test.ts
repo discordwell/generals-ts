@@ -7,7 +7,7 @@ import { type Held, type Room, usualWaiting } from '../src/net/protocol.ts'
 test('whoever is gone himself is told that, and hears nothing of the others until they had time to come back too', () => {
   let now = 1_000_000
   Clock.timeGetTime = () => now
-  const seat = (place: number) => ({ place, kind: 'player' as const, id: place + 1, name: `P${place}`, isHere: true, isReady: false, loaded: 100, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [], delay: 0, values: new Map() })
+  const seat = (place: number) => ({ place, kind: 'player' as const, id: place + 1, name: `P${place}`, isHere: true, isReady: false, loaded: 100, isOut: false, isLetGo: false, left: 30_000, asksPause: false, without: [], delay: 0, values: new Map() })
   const roomWith = (held: Held | null): Room => ({ code: 'x', host: 0, phase: 'playing', game: 1, seed: 1, held, slow: [], wait: usualWaiting(4), watch: 0, isLocked: false, back: null, changes: 0, values: new Map(), seats: Array.from({ length: 8 }, (_, place) => seat(place)), me: 0 })
   const told: object[] = []
   const lobby = { room: roomWith(null), isLost: false, setup: roomWith(null), closed: null, step() {}, events: () => [], tell: (letter: object) => void told.push(letter) }

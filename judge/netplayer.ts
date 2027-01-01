@@ -292,7 +292,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let network = G.TheNetwork
   const draws = network && new Draws()
   let dump = null as Dump | null, person = null as Person | null
-  let hasLeft = false, isPausing = false, isTold = false
+  let hasLeft = false, isOver = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   const pausesUntil = new Map<number, number>()
   let heldSince = 0, held = null as { reason: string; slots: readonly number[] } | null
@@ -315,6 +315,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       if (draws) say({ kind: 'draws', text: String(draws) })
       last = Math.min(last, (Math.floor(differs / 300) + 2) * 300)
     }
+    else if (event.kind === 'over') isOver = true
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
   }
   if (network) network.onEvent = hear
@@ -483,6 +484,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         }
       }
       if (network && frame > 0 && !network.isInGame()) finish(frame)
+      if (isOver) finish() // All have left. In the first game nobody else says so to those who watch.
     }
     // Whoever has had enough goes on without him.
     if (held && slot >= 0 && now - heldSince > patience * 1000) {

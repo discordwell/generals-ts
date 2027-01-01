@@ -423,13 +423,13 @@ random numbers are compared, every 100 frames the relay compares the checksums, 
 
 | Games | Hours | Players in Node, Chromium, Firefox, on whole pages; watching | Lines broken off, pages loaded again, gone for good | The others waited in an hour: times, seconds; longest | More than a second without a word: times, longest s | From order to frame, ms, in the first and the last third | MB of a player, after 5 minutes and at the end | The relay: percent of a processor, MB | Did not come back | States that differed |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 6 of Zero Hour | 3.9 | 24, 4, 1, 2; 3 | 19, 6, 5 | 8, 94; 59 s | 17, 2.4 | 227, 267 | 1077, 1165 | 2.2, 174 | 0 | 0 |
+| 7 of Zero Hour | 4.7 | 26, 5, 2, 3; 4 | 23, 9, 5 | 8, 94; 59 s | 21, 2.4 | 183, 169 | 1095, 1191 | 2.2, 174 | 0 | 0 |
 | 3 by the rules for large battles | 1.9 | 9, 0, 3, 3; 4 | 17, 2, 1 | 13, 122; 60 s | 27, 2.1 | 145, 124 | 1057, 1290 | 2.9, 180 | 0 | 0 |
 | 2 of the first game | 1.2 | 7, 0, 2, 1; 2 | 7, 3, 2 | 10, 115; 40 s | 0 | 78, 77 | 835, 937 | 2.8, 168 | 0 | 0 |
 
 <!-- the nights to here -->
 
-The column of waiting counts what somebody saw who was there all the time. What says nothing for a second and more is mostly Firefox, which was twice as slow here as the others, and single frames that took a second on a full machine.
+These games were played while everybody still waited 30 seconds for somebody, also among eight, or as the night said. The column of waiting counts what somebody saw who was there all the time. What says nothing for a second and more is mostly Firefox, which was twice as slow here as the others, and single frames that took a second on a full machine.
 
 Whoever loads his page again plays the whole game from its first frame, as fast as his machine can: after 15 minutes of a game for seven that took about five minutes here. Meanwhile a computer plays for him.
 
