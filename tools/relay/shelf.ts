@@ -27,6 +27,8 @@ const namesIn = (folder: string): string[] => {
     return []
   }
 }
+/** Without the path, in which the code of the room stands. */
+const whyNot = (error: unknown): string => `Nothing of a room can be written down: ${(error as NodeJS.ErrnoException).code ?? 'there are too many states'}`
 export const hasRooms = (folder: string): boolean => namesIn(folder).some(name => NAME.test(name))
 
 export class Disk implements Shelf {
@@ -65,7 +67,7 @@ export class Disk implements Shelf {
       mkdirSync(this.folder, { recursive: true })
       writeFileSync(join(this.folder, `${code}.turns`), String(turns), { mode: 0o600 })
     } catch (error) {
-      console.error(error instanceof Error ? error.message : error) // A full disk: as long as this program runs it is known.
+      console.error(whyNot(error)) // A full disk: as long as this program runs it is known.
     }
   }
   /** What is known of the rooms that lie here. */
@@ -209,7 +211,7 @@ export class Disk implements Shelf {
       write()
       return true
     } catch (error) {
-      console.error(error instanceof Error ? error.message : error)
+      console.error(whyNot(error))
       this.drop(name)
       return false
     }

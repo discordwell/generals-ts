@@ -1,8 +1,11 @@
 // A game with a referee (src/net/referee.ts): who is right when two differ, and whose state goes to whoever needs one.
 import assert from 'node:assert/strict'
+import { type AddressInfo, createServer, type Socket } from 'node:net'
 import { test } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
 import { line, Robot, Seeing, Service, World } from '../judge/lines.ts'
 import { Client } from '../src/net/client.ts'
+import { NativeReferees } from '../tools/relay/referee.ts'
 
 class Evening {
   readonly world: World
@@ -96,4 +99,21 @@ test('a referee who has come to something else than all the players goes, and th
   assert.deepEqual([evening.told, evening.took], [[0, 0], [0, 0]])
   evening.wait(20)
   assert.ok(evening.isSame())
+})
+
+test('a relay has no more referees at once than it may, and its log names no room', async context => {
+  const lines: Socket[] = [], program = createServer(line => void lines.push(line.on('error', () => {}))), said: string[] = []
+  await new Promise<void>(resolve => program.listen(0, '127.0.0.1', resolve))
+  context.after(() => program.close())
+  const referees = new NativeReferees((program.address() as AddressInfo).port, null, line => void said.push(line), 2)
+  const attend = (code: string): boolean => referees.attend(`${code}-1`, 'S=HP1', 2) !== null
+  assert.deepEqual(['aaaa', 'bbbb', 'cccc'].map(attend), [true, true, false])
+  while (lines.length < 2) await pause(5)
+  lines[0]!.destroy()
+  while (said.length === 0) await pause(5)
+  assert.deepEqual(['dddd', 'eeee'].map(attend), [true, false])
+  while (lines.length < 3) await pause(5)
+  for (const line of lines) line.destroy()
+  while (said.length < 3) await pause(5)
+  assert.doesNotMatch(said.join(), /aaaa|bbbb|dddd/)
 })

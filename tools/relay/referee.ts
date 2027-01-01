@@ -2,6 +2,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { blocksOf } from '../../src/net/game.ts'
 import { CHANGES, type FrameEntry } from '../../src/net/line.ts'
@@ -15,6 +16,8 @@ const BEGIN = 0, FRAME = 1, STATE = 2, END = 3, SUM = 4
 const WAITS = 1 << 22
 /** So long it has to say the whole game at the end. */
 const LAST_WORDS = 20_000
+/** Each works out a whole game, so there is one for each processor of the machine. A relay has up to four processes, which share them. */
+const MOST = Math.ceil(availableParallelism() / 4)
 
 const word = (number: number): Uint8Array => new Uint8Array(new Uint32Array([number]).buffer)
 function entryBytes(entry: FrameEntry): Uint8Array {
@@ -23,6 +26,7 @@ function entryBytes(entry: FrameEntry): Uint8Array {
 
 class Playing implements Referee {
   private readonly line: Socket
+  /** With the code of the room in it, so it stands in no log. */
   private readonly name: string
   private readonly slots: number
   /** Where the games are kept, or null. */
@@ -55,7 +59,7 @@ class Playing implements Referee {
   private leave(why: string): void {
     if (this.isGone) return
     this.isGone = true
-    this.tell(`The referee of ${this.name} has gone: ${why}`)
+    this.tell(`A referee has gone: ${why}`)
     this.line.destroy()
   }
   private say(kind: number, bytes: Uint8Array): void {
@@ -116,7 +120,7 @@ class Playing implements Referee {
   /** The winners by their slots, and the game for `rust/x run line again`. */
   private keep(bytes: Buffer): void {
     const count = bytes[0]!, winners = [...bytes.subarray(1, 1 + count)]
-    this.tell(`${this.name} is over after ${Math.round(this.frame / 30)} seconds, ${count > 0 ? `won by slot ${winners.map(slot => slot + 1).join(', ')}` : 'and nobody has won'}`)
+    this.tell(`A game with a referee is over after ${Math.round(this.frame / 30)} seconds, ${count > 0 ? `won by slot ${winners.map(slot => slot + 1).join(', ')}` : 'and nobody has won'}`)
     if (this.folder !== null) {
       mkdirSync(this.folder, { recursive: true })
       writeFileSync(join(this.folder, `${this.name}.game`), bytes.subarray(1 + count))
@@ -129,7 +133,7 @@ class Playing implements Referee {
   state(frame: number): { sum: number; bytes: Uint8Array } | null { return this.states.get(frame) ?? null }
   end(why: 'over' | 'wrong'): void {
     // What was wrong with it is seen in the game that it says.
-    if (why === 'wrong') this.tell(`The referee of ${this.name} has come to something else than all the players.`)
+    if (why === 'wrong') this.tell('A referee has come to something else than all the players of his game.')
     this.say(END, new Uint8Array())
     setTimeout(() => this.leave('it does not come to an end'), LAST_WORDS).unref()
   }
@@ -139,12 +143,21 @@ export class NativeReferees implements Referees {
   private readonly port: number
   private readonly folder: string | null
   private readonly tell: (line: string) => void
+  private readonly most: number
+  private playing: Playing[] = []
 
-  /** With `folder` each game is kept there, with who has won. */
-  constructor(port: number, folder: string | null = null, tell: (line: string) => void = console.log) {
+  /** With `folder` each game is kept there, with who has won. `most`: so many games have one at the same time, and those that begin then have none. */
+  constructor(port: number, folder: string | null = null, tell: (line: string) => void = console.log, most = MOST) {
     this.port = port
     this.tell = tell
     this.folder = folder
+    this.most = most
   }
-  attend(name: string, settings: string, slots: number): Referee { return new Playing(this.port, name, settings, slots, this.folder, this.tell) }
+  attend(name: string, settings: string, slots: number): Referee | null {
+    this.playing = this.playing.filter(({ isGone }) => !isGone)
+    if (this.playing.length >= this.most) return null
+    const one = new Playing(this.port, name, settings, slots, this.folder, this.tell)
+    this.playing.push(one)
+    return one
+  }
 }
