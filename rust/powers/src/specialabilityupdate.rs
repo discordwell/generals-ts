@@ -683,6 +683,7 @@ impl SpecialAbilityUpdate {
                 let team = Object::getControllingPlayer(w, me).and_then(|player| w[player].m_defaultTeam);
                 let one = frames(w, 1);
                 Object::defect(w, target, team, one); // one frame of flash!
+                academyOf(w, me, |it| it.m_structuresCaptured += 1);
                 // only for black lotus, not infantry capture which resets in continuePreparation()
                 if let Some(spm) = Self::getMySPM(w, this).filter(|_| kind == T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING) {
                     SpecialPowerModule::rechargeAfterUse(w, spm)

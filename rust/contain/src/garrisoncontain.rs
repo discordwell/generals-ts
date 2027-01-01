@@ -542,6 +542,7 @@ impl GarrisonContain {
             let pos = *w[structure].getPosition();
             setPosition(&mut w.be(obj), &pos)
         }
+        academyOf(w, obj, |it| it.m_structuresGarrisoned += 1);
         // the team of the building is now the same as those that have garrisoned it, be sure to save our original team tho so that we can revert back to it when all the occupants are gone
         Self::recalcApparentControllingPlayer(w, this)
     }

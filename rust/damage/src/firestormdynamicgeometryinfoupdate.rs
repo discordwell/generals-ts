@@ -57,7 +57,8 @@ impl FirestormDynamicGeometryInfoUpdate {
                 seen::smoke(w, *system, &Coord3D { x: 0.0, y: 0.0, z: z - pos.z }, i as u32)
             }
             effectOn(w, d.m_fxList, me.idx());
-            w[this].m_effectsFired = true
+            w[this].m_effectsFired = true;
+            w.then(rank::SHOWN, me.idx(), |w| academyOf(w, w.me().idx(), |it| it.m_firestormsCreated += 1))
         }
         // when we first start running backward ... make a scorch mark
         if w[this].m_switchedDirections && !w[this].m_scorchPlaced {

@@ -239,7 +239,9 @@ impl ActiveBody {
             // This type of damage doesn't actually damage the unit, but it does kill it's pilot, in the case of a vehicle.
             DamageType::DAMAGE_KILLPILOT => {
                 if Object::isKindOf(w, obj, KindOfType::KINDOF_VEHICLE) {
-                    Object_killPilot(w, obj, damager)
+                    Object_killPilot(w, obj, damager);
+                    // We don't care which team sniped the vehicle...
+                    academyOfNobody(w, |it| it.m_vehiclesSniped += 1)
                 }
                 alreadyHandled = true
             }
@@ -256,6 +258,7 @@ impl ActiveBody {
                                 Object::scoreTheKill(w, damager, thingToKill)
                             }
                             Object::kill(w, thingToKill);
+                            academyOf(w, thingToKill, |it| it.m_clearedGarrisonedBuildings += 1);
                             numKilled += 1
                         }
                     }

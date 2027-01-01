@@ -156,7 +156,10 @@ impl BattlePlanUpdate {
                 ];
                 let plan = plans.iter().find(|(option, _)| commandOptions & option.0 as u32 != 0);
                 if let Some((_, plan)) = plan {
-                    w[this].m_desiredPlan = *plan
+                    w[this].m_desiredPlan = *plan;
+                    if let Some(me) = w.owner(this) {
+                        academyOf(w, me, |it| it.m_choseAStrategyForCenter = true)
+                    }
                 }
                 plan.is_some()
             },

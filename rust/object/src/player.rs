@@ -314,6 +314,7 @@ fields! {
         m_money: Money, state;
         m_energy: Energy, state;
         m_scoreKeeper: ScoreKeeper, state;
+        m_academyStats: AcademyStats, state;
         m_handicap: Handicap, state;
         m_kindOfPercentProductionChangeList: Vec<KindOfPercentProductionChange>, state;
 

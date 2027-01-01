@@ -173,6 +173,7 @@ impl DumbProjectileBehavior {
             if !isTruce(w, projectile, other)
                 && killsGarrison(w, launcher, other, d.m_garrisonHitKillCount, d.m_garrisonHitKillKindof, d.m_garrisonHitKillKindofNot, d.m_garrisonHitKillFX)
             {
+                academyOf(w, projectile, |it| it.m_clearedGarrisonedBuildings += 1);
                 // don't do the normal explosion; just destroy ourselves & return
                 TheGameLogic_destroyObject(w, projectile);
                 return true;

@@ -177,6 +177,8 @@ fn a_soldier_takes_a_building() {
         g.seconds(11.0);
         g.power(soldier, 1, Some(house), 0);
         let took = g.until(20.0, |w| owner(w, house) == Some(1));
+        let count = |w: &World| w[w.the::<PlayerList>().getNthPlayer(1)].m_academyStats.m_structuresCaptured;
+        assert_eq!(count(&g.w), 1, "{way:?}: the advice at the end knows of it");
         assert!(!isReady(&mut g.w, soldier), "{way:?}");
         g.seconds(9.8);
         assert!(!isReady(&mut g.w, soldier), "{way:?}");
@@ -322,5 +324,53 @@ fn one_clock_for_all() {
         assert!(!all.iter().any(|it| isReady(&mut g.w, *it)) && isReady(&mut g.w, his), "{way:?}");
         g.seconds(0.3);
         assert!(all.iter().all(|it| isReady(&mut g.w, *it)), "{way:?}")
+    }
+}
+
+/// With any number of threads all of it comes to the same state in each frame: twenty who take the same four buildings from two sides, mines under those who cross them, a plan that changes meanwhile.
+#[test]
+fn the_same_with_any_number_of_threads() {
+    let played = [1, 3, 8].map(|threads| {
+        let mut m = Maker::new();
+        let take = m.power("take", SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING, 300, false);
+        let takes =
+            m.ability(take, SpecialAbilityUpdateModuleData { m_packUnpackVariationFactor: 0.3, m_unpackTime: 30, m_packTime: 30, ..Default::default() });
+        m.thing("soldier", &SOLDIER, takes);
+        let m_detonationWeapon = m.weapon("burst", 30.0, 10.0);
+        let mine = m.module::<MinefieldBehavior>(MinefieldBehaviorModuleData { m_detonationWeapon, m_numVirtualMines: 2, ..Default::default() });
+        let goes = m.module::<InstantDeathBehavior>(InstantDeathBehaviorModuleData::default());
+        m.thing("mine", &[KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_MINE], vec![mine, goes]);
+        m.thing("house", &HOUSE, vec![]);
+        let plan = m.power("plan", SpecialPowerType::SPECIAL_CHANGE_BATTLE_PLANS, 30, false);
+        let base = SpecialPowerModuleData { m_specialPowerTemplate: plan, m_updateModuleStartsAttack: true, ..Default::default() };
+        let m_validMemberKindOf = KindOfMaskType::of([KindOfType::KINDOF_INFANTRY]);
+        let changes =
+            BattlePlanUpdateModuleData { m_specialPowerTemplate: plan, m_bombardmentPlanAnimationFrames: 30, m_validMemberKindOf, ..Default::default() };
+        let modules = vec![m.module::<SpecialAbility>(SpecialAbilityModuleData { base }), m.module::<BattlePlanUpdate>(changes)];
+        m.thing("center", &HOUSE, modules);
+        let mut g = m.begin((FAST, 30, threads));
+        let center = g.put("center", 1, 0.0, -200.0);
+        let houses = [0.0, 60.0, 120.0, 180.0].map(|y| g.put("house", 0, 0.0, y));
+        for (i, y) in [0.0, 60.0, 120.0].into_iter().enumerate() {
+            g.put("mine", 1 + i as u8 % 2, 35.0, y);
+        }
+        let all: Vec<Obj> = (0..20).map(|i| g.put("soldier", 1 + i % 2, if i % 2 == 0 { -60.0 } else { 60.0 }, 10.0 * i as Real)).collect();
+        g.seconds(11.0);
+        for (i, it) in all.iter().enumerate() {
+            g.power(*it, 1, Some(houses[i % 4]), 0)
+        }
+        g.power(center, 2, None, CommandOption::OPTION_ONE.0 as u32);
+        let sums: Vec<_> = (0..300)
+            .map(|_| {
+                logic::update(&mut g.w);
+                g.w.sums()
+            })
+            .collect();
+        assert!(houses.iter().any(|it| owner(&g.w, *it) != Some(0)), "somebody takes one");
+        sums
+    });
+    for other in &played[1..] {
+        let parted = played[0].iter().zip(other).position(|(one, other)| one != other);
+        assert_eq!(parted, None, "the first frame in which they part")
     }
 }

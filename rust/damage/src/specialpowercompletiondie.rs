@@ -36,17 +36,29 @@ impl SpecialPowerCompletionDie {
     pub const MODULE: ModuleClass = ModuleClass {
         onDie: Some(|w, this, damageInfo| {
             let Some(me) = crate::whoDies(w, this, damageInfo) else { return };
-            let this = own::<Self>(this);
-            let data = data::<SpecialPowerCompletionDieModuleData>(w, this);
-            let player = Object::getPlayerIndex(w, me);
-            if let Some(player) = player.filter(|_| w[this].m_creatorID != ObjectID::INVALID_ID) {
-                let creator = w[this].m_creatorID;
-                let name = &rules(w).specialPower(data.m_specialPowerTemplate).m_name;
-                ScriptEngine_notifyOfCompletedSpecialPower(w, player, name, creator)
-            }
+            Self::notifyScriptEngine(w, me, own(this))
         }),
         ..ModuleClass::of::<Self>()
     };
+    fn notifyScriptEngine(w: &mut Now, me: Obj, this: Idx<Self>) {
+        let data = data::<SpecialPowerCompletionDieModuleData>(w, this);
+        if let Some(player) = Object::getPlayerIndex(w, me).filter(|_| w[this].m_creatorID != ObjectID::INVALID_ID) {
+            let creator = w[this].m_creatorID;
+            let name = &rules(w).specialPower(data.m_specialPowerTemplate).m_name;
+            ScriptEngine_notifyOfCompletedSpecialPower(w, player, name, creator)
+        }
+    }
+    /// Of fireWeaponTemplate: whoever fires by a special power hands it on to what he fires. If he is himself something that a power has sent, it is done with his shot, and what he fires counts no more.
+    pub fn ofProjectile(w: &mut Now, source: Obj, projectile: Obj) {
+        let sent = Object::findModule::<Self>(w, source);
+        if let Some(sent) = sent {
+            Self::notifyScriptEngine(w, source, sent)
+        }
+        if let Some(die) = Object::findModule::<Self>(w, projectile) {
+            let creator = if sent.is_some() { ObjectID::INVALID_ID } else { w.getID(source) };
+            Self::setCreator(w, die, creator)
+        }
+    }
     /// Whose power it was. Only the first one counts.
     pub fn setCreator(w: &mut Now, this: Idx<Self>, creatorID: ObjectID) {
         if !w[this].m_creatorSet {

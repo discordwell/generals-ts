@@ -111,10 +111,44 @@ pub fn addTeam(w: &mut Now, id: Option<u32>, name: AsciiString, player: u8) -> I
     team
 }
 
+/// AcademyStats::update
+fn updateAcademy(w: &mut Now, player: Idx<Player>) {
+    // Unknown side... don't provide ANY advice. Simplicity reasons.
+    if !["USA", "China", "GLA"].iter().any(|side| w[player].m_baseSide.eq_ignore_ascii_case(side.as_bytes())) {
+        return;
+    }
+    if w[player].m_academyStats.m_firstUpdate {
+        for obj in Player::objects(w, player).collect::<Vec<_>>() {
+            AcademyStats::recordProduction(w, player, obj)
+        }
+        w[player].m_academyStats.m_firstUpdate = false
+    }
+    // A fault of the original: it looks for what a supply center costs in a set of buttons that it never finds, so it always takes this.
+    const SUPPLY_CENTER_COST: u32 = 1000;
+    let (now, me) = (w.getFrame(), &w[player]);
+    let it = &me.m_academyStats;
+    let isPoor = it.m_supplyCentersBuilt == 0 && !it.m_spentCashBeforeBuildingSupplyCenter && me.m_money.countMoney() < SUPPLY_CENTER_COST;
+    let hasPower = me.m_energy.hasSufficientPower(now);
+    let hasChanged = hasPower != it.m_hadPowerLastCheck;
+    if isPoor || hasChanged {
+        let it = &mut w[player].m_academyStats;
+        it.m_spentCashBeforeBuildingSupplyCenter |= isPoor;
+        if hasChanged && !hasPower {
+            it.m_oldestPowerOutFrame = now
+        } else if hasChanged {
+            it.m_powerOutMaxFrames = it.m_powerOutMaxFrames.max(now.wrapping_sub(it.m_oldestPowerOutFrame))
+        }
+        it.m_hadPowerLastCheck = hasPower
+    }
+}
+
 /// PlayerList::update: PLAYERS, behind the turns of all things
 pub fn updatePlayers(w: &mut World) {
     for player in w.the::<PlayerList>().m_players.clone() {
-        w.now(player, |w| Player_update(w, player));
+        w.now(player, |w| {
+            updateAcademy(w, player);
+            Player_update(w, player)
+        });
         if w[player].m_energy.m_powerSabotagedTillFrame != 0 {
             w.now(player, |w| Energy::checkSabotage(w, player))
         }

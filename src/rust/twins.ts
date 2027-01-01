@@ -5,6 +5,7 @@ import {
   ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
+import type { AcademyStats } from '../engine/all.ts'
 import { seeWhetherItSwims } from './dying.ts'
 import { readPowers, seeBridge } from './seen.ts'
 import { seeBonus, seeDisguise, seeStatus } from './small.ts'
@@ -255,6 +256,18 @@ function readWeapons(words: Words, thing: Thing): void {
   }
 }
 
+/** What Rust counts for the advice in the score screen, in the order of `academy` in twins.rs. What is missing here the page counts itself. */
+const ACADEMY = {
+  numbers: [
+    'm_supplyCentersBuilt', 'm_peonsBuilt', 'm_structuresCaptured', 'm_generalsPointsSpent', 'm_specialPowersUsed', 'm_structuresGarrisoned', 'm_upgradesPurchased', 'm_gatherersBuilt', 'm_heroesBuilt', 'm_unitsEnteredTunnelNetwork',
+    'm_secondaryIncomeUnitsBuilt', 'm_clearedGarrisonedBuildings', 'm_salvageCollected', 'm_mines', 'm_minesCleared', 'm_vehiclesSniped', 'm_disguisableVehiclesBuilt', 'm_vehiclesDisguised', 'm_firestormsCreated', 'm_idleBuildingUnitsMaxFrames',
+    'm_lastUnitBuiltFrame', 'm_powerOutMaxFrames', 'm_maxFramesBetweenIncome',
+  ],
+  facts: [
+    'm_spentCashBeforeBuildingSupplyCenter', 'm_researchedRadar', 'm_hadAStrategyCenter', 'm_choseAStrategyForCenter', 'm_hadATunnelNetwork', 'm_builtBarracksWithinFiveMinutes', 'm_builtWarFactoryWithinTenMinutes',
+    'm_builtTechStructureWithinFifteenMinutes',
+  ],
+} satisfies Record<string, (keyof AcademyStats)[]>
 /** `player` in twins.rs */
 export function readPlayer(words: Words, player: Player): void {
   const energy = player.getEnergy()!, score = player.getScoreKeeper()!
@@ -274,6 +287,9 @@ export function readPlayer(words: Words, player: Player): void {
   score.m_totalTechBuildingsCaptured = words.int
   score.m_totalFactionBuildingsCaptured = words.int
   score.m_currentScore = words.int
+  const academy = player.getAcademyStats() as unknown as Record<string, number | boolean>
+  for (const name of ACADEMY.numbers) academy[name] = words.int >>> 0
+  for (const name of ACADEMY.facts) academy[name] = words.int !== 0
   for (let that = 0; that < G.ThePlayerList!.getPlayerCount(); that++) {
     score.m_totalUnitsDestroyed[that] = words.int
     score.m_totalBuildingsDestroyed[that] = words.int

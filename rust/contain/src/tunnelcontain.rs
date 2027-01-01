@@ -100,6 +100,7 @@ impl TunnelContain {
         },
         onContaining: |w, this, rider| {
             OpenContain::onContaining(w, this, rider);
+            academyOf(w, rider, |it| it.m_unitsEnteredTunnelNetwork += 1);
             // objects inside a building are held
             hold(w, rider);
             if !RTS::GENERALS() {

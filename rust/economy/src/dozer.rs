@@ -555,6 +555,7 @@ fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesT
     goal.m_constructionPercent = CONSTRUCTION_COMPLETE;
     if let Some(player) = Object::getControllingPlayer(w, goalObject) {
         Player::onStructureConstructionComplete(w, player, Some(dozer), goalObject, isRebuild);
+        AcademyStats::recordProduction(w, player, goalObject);
         // Now onCreates were called at construction start.  Now at finish is when we want the Game side of OnCreate
         onBuildComplete(w, goalObject)
     }

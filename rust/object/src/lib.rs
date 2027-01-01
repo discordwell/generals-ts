@@ -1,5 +1,6 @@
 //! The things of the game: what every area looks into. A struct stands here when others ask for its fields; what the class does stands in the crate of its area, as `#[members] impl` (docs/rust.md).
 
+mod academystats;
 mod activebody;
 mod ai;
 mod aipathfind;
@@ -46,6 +47,7 @@ mod turretai;
 mod upgrademodule;
 mod weapon;
 mod weaponset;
+pub use academystats::*;
 pub use activebody::*;
 pub use ai::*;
 pub use aipathfind::*;

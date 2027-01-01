@@ -511,6 +511,7 @@ impl ProductionUpdate {
         Player::onUnitCreated(w, player, Some(building), newObj);
         // onCreates have been called on newObj, and after that the owner was set, so now is the time to call the game side of CreateModules
         onBuildComplete(w, newObj);
+        AcademyStats::recordProduction(w, player, newObj);
         newObj
     }
     fn giveUpgrade(w: &mut Now, this: Idx<ProductionUpdate>) {
@@ -520,6 +521,7 @@ impl ProductionUpdate {
         if let Some(player) = Object::getControllingPlayer(w, building) {
             // we finished an upgrade, lets add that money spent on it to the scorekeeper
             ScoreKeeper::addMoneySpent(w, player, template.m_cost);
+            AcademyStats::recordUpgrade(w, player, template, false);
             let (index, id) = (w[player].m_playerIndex, w.getID(building));
             ScriptEngine_notifyOfCompletedUpgrade(w, index, &template.m_name, id);
             // update the upgrade status in the player or give the upgrade to the object

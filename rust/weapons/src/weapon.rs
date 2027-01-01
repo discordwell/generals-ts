@@ -820,6 +820,11 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
     let team = Object::getControllingPlayer(w, source).and_then(|player| w[player].m_defaultTeam).or(w[source].m_team);
     let projectile = TheThingFactory_newObject(w, t.m_projectileTmpl, team);
     w[projectile].m_producerID = w.getID(source);
+    // When projectiles are created, weapon bonuses such as damage may get applied by battle plans: only now it has a producer, who has to be of the right kind.
+    if let Some(player) = Object::getControllingPlayer(w, source).filter(|player| w[*player].getNumBattlePlansActive() > 0) {
+        Player_joinBattlePlans(w, player, projectile, true)
+    }
+    damage::SpecialPowerCompletionDie::ofProjectile(w, source, projectile);
 
     // The actual logic weapon needs to know this was created.
     if weapon.is_some() && !t.m_projectileStreamName.is_empty() {
@@ -891,7 +896,8 @@ fn disarm(w: &mut Now, template: WeaponTemplateRef, source: Obj, victim: Obj) {
     let isTrap = !isMine && isKind(KindOfType::KINDOF_MINE) || isKind(KindOfType::KINDOF_BOOBY_TRAP) || isKind(KindOfType::KINDOF_DEMOTRAP);
     if isMine || isTrap {
         let (fx, pos) = (rules(w).TheWeaponStore[template].m_fireFXs[w[source].m_experienceTracker.m_currentLevel.0 as usize], *w[victim].getPosition());
-        effectAt(&mut w.be(source), fx, &pos)
+        effectAt(&mut w.be(source), fx, &pos);
+        academyOf(w, source, |it| it.m_minesCleared += 1)
     }
     if isTrap {
         TheGameLogic_destroyObject(w, victim) // douse this thing before somebody gets hurt!

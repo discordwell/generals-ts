@@ -201,6 +201,13 @@ impl SpecialPowerModule {
             let location = target.pos.or_else(|| target.obj.map(|obj| *w[obj].getPosition()));
             Self::triggerSpecialPower(w, this, location.as_ref())
         }
+        let power = rules(w).specialPower(data::<SpecialPowerModuleData>(w, this).m_specialPowerTemplate);
+        if let Some((_, player)) = Self::who(w, this)
+            && !isRefused
+            && power.m_academyClassificationType == AcademyClassificationType::ACT_SUPERPOWER
+        {
+            w[player].m_academyStats.m_specialPowersUsed += 1
+        }
         !isRefused
     }
     pub fn doSpecialPower(w: &mut Now, this: Idx<SpecialPowerModule>, commandOptions: u32) {

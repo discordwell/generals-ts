@@ -378,6 +378,10 @@ impl StealthUpdate {
             setHiding(w, DISGUISED, begins);
             w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_DISGUISED, begins)
         }
+        if begins {
+            let me = me.idx();
+            w.then(rank::SHOWN, me, move |w| academyOf(w, me, |it| it.m_vehiclesDisguised += 1))
+        }
     }
     /// As whose thing it is seen by others, when it is disguised
     pub fn getDisguisedPlayerIndex(w: &W, obj: Obj) -> Option<u8> {

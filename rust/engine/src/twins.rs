@@ -119,6 +119,7 @@ fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
     to.extend(
         [score.m_totalBuildingsLost, score.m_totalTechBuildingsCaptured, score.m_totalFactionBuildingsCaptured, score.m_currentScore].map(|it| it as u32),
     );
+    academy(w, &it.m_academyStats, &mut to);
     for that in 0..w.the::<PlayerList>().getPlayerCount() as u8 {
         to.extend([&score.m_totalUnitsDestroyed, &score.m_totalBuildingsDestroyed].map(|all| all.get(&that).copied().unwrap_or(0) as u32))
     }
@@ -127,6 +128,18 @@ fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
         sciences.iter().for_each(|science| text(&mut to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(NameKeyType(science.0))))
     }
     (first, to)
+}
+
+/// For the advice in the score screen: the order is that of ACADEMY in src/rust/twins.ts.
+fn academy(w: &World, it: &AcademyStats, to: &mut Vec<u32>) {
+    to.extend([it.m_supplyCentersBuilt, it.m_peonsBuilt, it.m_structuresCaptured, it.m_generalsPointsSpent, it.m_specialPowersUsed]);
+    to.extend([it.m_structuresGarrisoned, it.m_upgradesPurchased, it.m_gatherersBuilt, it.m_heroesBuilt, it.m_unitsEnteredTunnelNetwork]);
+    to.extend([it.m_secondaryIncomeUnitsBuilt, it.m_clearedGarrisonedBuildings, it.m_salvageCollected, it.m_mines, it.m_minesCleared]);
+    to.extend([it.m_vehiclesSniped, it.m_disguisableVehiclesBuilt, it.m_vehiclesDisguised, it.m_firestormsCreated]);
+    to.extend([it.m_idleBuildingUnitsMaxFrames, it.m_lastUnitBuiltFrame, it.m_powerOutMaxFrames, it.m_maxFramesBetweenIncome].map(|it| frames(w, it)));
+    let is = [it.m_spentCashBeforeBuildingSupplyCenter, it.m_researchedRadar, it.m_hadAStrategyCenter, it.m_choseAStrategyForCenter, it.m_hadATunnelNetwork];
+    to.extend(is.map(u32::from));
+    to.extend([it.m_builtBarracksWithinFiveMinutes, it.m_builtWarFactoryWithinTenMinutes, it.m_builtTechStructureWithinFifteenMinutes].map(u32::from))
 }
 
 /// What a thing has or not for as long as it is there, so that nobody looks for it in every frame.

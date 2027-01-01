@@ -105,6 +105,9 @@ fn initObject(w: &mut Now, me: Obj) {
     if !RTS::GENERALS() {
         Object_updateWeaponSet(w, me)
     }
+    if [KindOfType::KINDOF_MINE, KindOfType::KINDOF_BOOBY_TRAP, KindOfType::KINDOF_DEMOTRAP].into_iter().any(|kind| Object::isKindOf(w, me, kind)) {
+        academyOfNobody(w, |it| it.m_mines += 1)
+    }
 }
 
 /// Its modules that have turns, and when in a frame

@@ -325,6 +325,7 @@ impl Player {
         }
         let cost = getSciencePurchaseCost(w, science);
         w[this].m_sciencePurchasePoints = (w[this].m_sciencePurchasePoints - cost).max(0);
+        w[this].m_academyStats.m_generalsPointsSpent += cost.max(0) as u32;
         Self::addScience(w, this, science)
     }
 

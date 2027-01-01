@@ -32,6 +32,9 @@ impl Money {
     }
     pub fn deposit(w: &mut Now, player: Idx<Player>, amountToDeposit: u32) {
         let money = &mut w[player].m_money;
-        money.m_money = money.m_money.wrapping_add(amountToDeposit)
+        money.m_money = money.m_money.wrapping_add(amountToDeposit);
+        if amountToDeposit > 0 {
+            AcademyStats::recordIncome(w, player)
+        }
     }
 }

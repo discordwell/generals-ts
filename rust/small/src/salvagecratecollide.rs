@@ -62,6 +62,7 @@ impl SalvageCrateCollide {
             Self::doMoney(w, md, other);
             miscSound(w, "m_crateMoney", other)
         }
+        academyOf(w, other, |it| it.m_salvageCollected += 1);
         true
     }
     /// A kindof marks eligibility, and you must not be fully upgraded

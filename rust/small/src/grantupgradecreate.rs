@@ -55,7 +55,8 @@ impl GrantUpgradeCreate {
         if template.m_type != UpgradeType::UPGRADE_TYPE_PLAYER {
             Object::giveUpgrade(w, me, upgrade)
         } else if let Some(player) = Object::getControllingPlayer(w, me) {
-            Player::addUpgrade(w, player, upgrade, UpgradeStatusType::UPGRADE_STATUS_COMPLETE)
+            Player::addUpgrade(w, player, upgrade, UpgradeStatusType::UPGRADE_STATUS_COMPLETE);
+            AcademyStats::recordUpgrade(w, player, template, true)
         }
     }
 }
