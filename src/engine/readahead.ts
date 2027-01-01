@@ -30,7 +30,10 @@ export function startReadingAhead(): void {
 /** Reads one model or texture, or works out some ways. False when all is there, the game is over, or there is no time for it. */
 export function readAhead(): boolean {
   if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame() || G.TheGameLogic!.m_startNewGame) return readChosen()
-  if (!isLoaded) endReading()
+  if (!isLoaded) {
+    endReading()
+    CachedFileInputStream.forgetLarge()
+  }
   isLoaded = true
   if (G.TheNetwork?.isCatchingUp()) return false // All of the time is for the frames that are missing.
   isWaysTurn = ways !== null && (files === null || !isWaysTurn)

@@ -19,6 +19,8 @@ import { type Card, type Look, OP, type PictureTime, type Tape, type ToEngine } 
 import { Places } from './places.ts'
 
 const PIECE = 1 << 20
+/** So many stay for the next tapes: a battle has 2 to 6 in a tape, and four of these are on their way. While a map loads there are more, which go. */
+const SPARE = 24
 /** More than this waits for no Present: a map loads. */
 const MOST = 64 << 20
 const NOWHERE = 1 << 30
@@ -140,7 +142,7 @@ export class Recorder {
   /** The other worker needs it no more. */
   back({ words, pieces }: ToEngine['returned']): void {
     if (this.freeWords.length < 4) this.freeWords.push(words)
-    for (const piece of pieces) if (piece.byteLength === PIECE && this.freePieces.length < 64) this.freePieces.push(piece)
+    for (const piece of pieces) if (piece.byteLength === PIECE && this.freePieces.length < SPARE) this.freePieces.push(piece)
   }
 }
 

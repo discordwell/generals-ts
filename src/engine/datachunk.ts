@@ -66,10 +66,15 @@ function isSame(a: Uint8Array, b: Uint8Array): boolean {
   return true
 }
 
+/** A map of so many bytes stays for whoever plays it once more. */
+const KEPT = 8 << 20
+
 /** A whole file in memory, unpacked if it was packed. */
 export class CachedFileInputStream implements ChunkInputStream {
   /** Not in the C++: what was unpacked last. While a map is loaded its file is opened three times, and whoever plays once more often stays with it. Nobody writes into it. */
   static last: { packed: Uint8Array; unpacked: Uint8Array } | null = null
+  /** Once the game runs. The largest maps have 40 MB unpacked, and a fifth of a second unpacks them again. */
+  static forgetLarge(): void { if (this.last && this.last.unpacked.length > KEPT) this.last = null }
   m_size = 0
   m_buffer: Uint8Array | null = null
   m_pos = 0

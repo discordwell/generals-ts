@@ -1,10 +1,12 @@
-// Two slow processors out of a fast machine: no thread of the browser gets more than a part of one, and all together no more than that part of so many. It takes nothing from whoever else is at work here. Linux, and somebody who may
+// Two slow processors out of a fast machine: no thread of the browser gets more than a part of one, and all together no more than that part of so many, and a third more, since each of the two counts as two. It takes nothing from whoever else is at work here. Linux, and somebody who may
 // use sudo without a question: it goes by control groups, whose clock here is 5 ms, so a thread that has had its part waits that long at most.
 
 import { spawn } from 'node:child_process'
 import { threadsOf } from './processes.ts'
 
 const PERIOD = 5000
+/** What two threads on one core do together, of what one does there: 1.2 to 1.3 is usual. */
+const BOTH = 1.3
 /** Threads with less than this, in milliseconds a second, share a part. */
 const BUSY = 5
 
@@ -27,7 +29,7 @@ export class SlowCores {
     this.root = spawn('sudo', ['-n', 'sh', '-c', `while read -r line; do eval "$line"; done 2> /dev/null
       for each in $(cat ${folder}/cgroup.procs); do echo $each > /sys/fs/cgroup/cgroup.procs; done 2> /dev/null
       for each in ${folder}/*/; do rmdir "$each"; done; rmdir ${folder}`], { stdio: ['pipe', 'ignore', 'inherit'] })
-    this.say(`echo '+cpu' > /sys/fs/cgroup/cgroup.subtree_control; mkdir ${folder}; echo '${Math.round(PERIOD * part * cores)} ${PERIOD}' > ${folder}/cpu.max; mkdir ${folder}/rest; echo threaded > ${folder}/rest/cgroup.type; echo '+cpu' > ${folder}/cgroup.subtree_control`)
+    this.say(`echo '+cpu' > /sys/fs/cgroup/cgroup.subtree_control; mkdir ${folder}; echo '${Math.round(PERIOD * part * cores * BOTH)} ${PERIOD}' > ${folder}/cpu.max; mkdir ${folder}/rest; echo threaded > ${folder}/rest/cgroup.type; echo '+cpu' > ${folder}/cgroup.subtree_control`)
     this.clock = setInterval(() => this.look(), 500)
   }
   private say(line: string): void { this.root.stdin!.write(`${line}\n`) }
