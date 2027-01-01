@@ -515,6 +515,52 @@ fn letTeam(f: &mut Field, does: ScriptAction_ScriptActionType, more: &[(Paramete
     f.w.now_nobody(|w| ScriptEngine::executeActionsOf(w, &"now".into(), team))
 }
 
+/// The original's search for the nearest ends with the ring of cells in which it has found somebody, though somebody nearer stands in the next one. A script that lets a power strike has to strike whom it strikes there; by the rules
+/// Optimized it is the nearest.
+#[test]
+fn a_script_lets_a_power_strike_whom_the_original_takes_for_the_nearest() {
+    const STRIKE: &str = "
+SpecialPower Strike
+  Enum = SPECIAL_LAUNCH_BAIKONUR_ROCKET
+  InitiateAtLocationSound = Ping
+End
+CommandButton LetStrike
+  Command = SPECIAL_POWER
+  SpecialPower = Strike
+  Options = NEED_TARGET_POS
+End
+CommandSet StationSet
+  1 = LetStrike
+End
+Object Station
+  KindOf = STRUCTURE IMMOBILE
+  CommandSet = StationSet
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = OCLSpecialPower ModuleTag_02
+    SpecialPowerTemplate = Strike
+  End
+End
+";
+    use Parameter_ParameterType as P;
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{STRIKE}").replace("    MaxHealth = 100\n  End", "    MaxHealth = 100\n    InitialHealth = 100\n  End"));
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        f.put(b"Station", 1, 359.0, 300.0);
+        // 75 away and in the next cell, and 45 away and in the one behind the next
+        f.put(b"Man", 2, 284.0, 300.0);
+        f.put(b"Man", 2, 404.0, 300.0);
+        logic::update(&mut f.w);
+        let does = ScriptAction_ScriptActionType::TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_OBJECTTYPE;
+        letTeam(&mut f, does, &[(P::COMMANDBUTTON_ALL_ABILITIES, "LetStrike"), (P::OBJECT_TYPE, "Man")]);
+        let pings = |(_, it): &(Audience, Seen)| if let Seen::Sound { name, pos, .. } = it && name[..] == *b"Ping" { Some(pos.x) } else { None };
+        let at: Vec<Real> = f.w.the::<Shown>().0.iter().filter_map(pings).collect();
+        assert_eq!(at, [if matches!(game.0, world::Order::Exact) { 284.0 } else { 404.0 }], "{game:?}")
+    }
+}
+
 /// A script sends a team into the nearest houses: its own, and those of nobody that are empty. It went to the enemy's as well, as long as nobody was in there.
 #[test]
 fn a_team_goes_into_its_own_houses_and_those_of_nobody() {

@@ -34,6 +34,7 @@ use enums::*;
 use ground::TerrainLogic;
 use math::basetype::{Coord3D, REAL_TO_INT_CEIL, RTS};
 use math::real::toInt;
+use math::trig::Sqrt;
 use math::vector3::Vector3;
 use object::*;
 use players::*;
@@ -1704,14 +1705,22 @@ pub(crate) fn doTeamSpinForFramecount(w: &mut Now, p: &[Parameter]) {
 // ---- To the nearest of something ----
 
 /// Around the middle of a team, on the same side of the edge of the map as `like`
-fn nearest(w: &W, pos: Coord3D, like: Obj, is: impl Fn(Obj) -> bool) -> Option<Obj> {
-    let may = |it: Obj| isOffMap(w, it) == isOffMap(w, like) && is(it);
-    getClosestObject(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, may).map(|(obj, _)| obj)
-}
 fn nearestOfType(w: &W, pos: Coord3D, like: Obj, types: &AsciiString, area: PolygonTriggerRef) -> Option<Obj> {
-    let types = templatesNamed(w, types);
     let ground = w.the::<TerrainLogic>();
-    nearest(w, pos, like, |it| isOneOf(w, it, &types) && ground.pointInTrigger(area, w[it].getPosition()))
+    let may = |it: Obj| isOffMap(w, it) == isOffMap(w, like) && ground.pointInTrigger(area, w[it].getPosition());
+    nearestOfTypes(w, pos, &templatesNamed(w, types), may)
+}
+/// The original looks for the nearest of each type, and takes the nearest of those. Its search ends with the ring of cells in which it has found somebody, though somebody nearer can stand in the next one: for all types at once it
+/// would find another one.
+fn nearestOfTypes(w: &W, pos: Coord3D, types: &[ThingTemplateRef], may: impl Fn(Obj) -> bool) -> Option<Obj> {
+    let atOnce = if w.isExact() { 1 } else { types.len().max(1) };
+    let mut best: Option<(Obj, Real)> = None;
+    for types in types.chunks(atOnce) {
+        let found = getClosestObject(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| isOneOf(w, it, types) && may(it));
+        let found = found.map(|(it, distSqr)| (it, Sqrt(distSqr)));
+        best = found.filter(|(_, dist)| best.is_none_or(|(_, least)| *dist < least)).or(best)
+    }
+    best.map(|(it, _)| it)
 }
 /// Whom they go to, or None for nowhere. Where there is none of a whole list of types the original sends them all the same, to nobody: they walk to 0, 0, the corner of the map. Repair 5: they stay, and do what the script says next. The
 /// first game has no lists.
@@ -1809,15 +1818,31 @@ pub(crate) fn doTeamUseCommandButtonAbilityAtWaypoint(w: &mut Now, p: &[Paramete
 }
 /// Of his enemies, or also of who is nobody's, and of his own the nearest on whom the team can use it
 fn useOnNearest(w: &mut Now, p: &[Parameter], alsoNeutral: bool, is: impl Fn(&W, Obj) -> bool) {
+    useOnNearestOf(w, p, alsoNeutral, None, is)
+}
+/// `types`: the types of things of which it has to be one
+fn useOnNearestOf(w: &mut Now, p: &[Parameter], alsoNeutral: bool, types: Option<&[ThingTemplateRef]>, is: impl Fn(&W, Obj) -> bool) {
     let (Some(team), Some(button)) = (teamOf(w, &p[0]), findCommandButton(w, p[1].getString())) else { return };
     let group = groupOf(w, team);
     let (Some(source), Some(pos)) = (sourceOf(w, &group, button), centerOf(w, &group)) else { return };
     let player = Team::getControllingPlayer(w, team);
     let these = [Relationship::ENEMIES, if alsoNeutral { Relationship::NEUTRAL } else { Relationship::ENEMIES }];
     let may = |it: &Obj| isOfThese(w, player, *it, &these) && isOffMap(w, *it) == isOffMap(w, source) && is(w, *it);
-    // From the nearest on: whether he can use it there is a long question.
-    let near = iterateObjectsNearToFar(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| may(&it));
-    if let Some((target, _)) = near.into_iter().find(|(it, _)| isValidToUseOn(w, button, source, Some(*it))) {
+    let near = iterateObjectsNearToFar(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| may(&it)).into_iter().map(|(it, _)| it);
+    let isExact = w.isExact();
+    let isValid = |it: &Obj| isValidToUseOn(w, button, source, Some(*it));
+    let target = if isExact {
+        // Not always the nearest: nearestOfTypes
+        let valid: Vec<Obj> = near.filter(isValid).collect();
+        match types {
+            Some(types) => nearestOfTypes(w, pos, types, |it| valid.contains(&it)),
+            None => getClosestObject(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| valid.contains(&it)).map(|(it, _)| it),
+        }
+    } else {
+        // From the nearest on: whether he can use it there is a long question.
+        { near }.find(isValid)
+    };
+    if let Some(target) = target {
         group.into_iter().for_each(|obj| doCommandButtonAtObject(w, obj, button, target))
     }
 }
@@ -1840,7 +1865,7 @@ pub(crate) fn doTeamUseCommandButtonOnNearestBuildingClass(w: &mut Now, p: &[Par
 }
 pub(crate) fn doTeamUseCommandButtonOnNearestObjectType(w: &mut Now, p: &[Parameter]) {
     let types = templatesNamed(w, p[2].getString());
-    useOnNearest(w, p, true, |w, it| isOneOf(w, it, &types))
+    useOnNearestOf(w, p, true, Some(&types), |w, it| isOneOf(w, it, &types))
 }
 /// The dearest enemy within this distance
 pub(crate) fn doSkirmishCommandButtonOnMostValuable(w: &mut Now, p: &[Parameter]) {
