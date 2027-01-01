@@ -6,6 +6,7 @@ use enums::{CommandSourceType, GeometryType, KindOfType, ObjectStatusTypes, Path
 use math::basetype::{Coord2D, Coord3D};
 use math::trig::{Cos, Sin};
 use object::*;
+use partition::tryPosition;
 use world::W;
 
 /// A crate that gives something to anybody. What the vehicles of one side leave for another is scrap, and to clear that away is fair.

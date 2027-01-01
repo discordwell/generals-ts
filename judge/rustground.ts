@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  AllowPlayerRelationship, type Bridge, Coord3D, type DistanceCalculationType, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, ValueOrThreat, Version, XferDisk, ref,
+  AllowPlayerRelationship, type Bridge, Coord3D, type DistanceCalculationType, FindPositionOptions, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, ValueOrThreat, Version, XferDisk, ref,
 } from '../src/engine/all.ts'
 import * as Engine from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
@@ -136,6 +136,19 @@ function ask(): Uint8Array {
     const touched: number[] = [], colliding = partition.iteratePotentialCollisions(pos, shape, angle, i % 4 === 1)
     for (let it = colliding.first(); it; it = colliding.next()) touched.push(it.getID())
     to.int(touched.length, ...touched)
+    // A free place, near somebody or anywhere
+    const options = new FindPositionOptions(), from = me?.getPosition()?.clone() ?? new Coord3D(pos.x, pos.y, Math.fround(ground.getGroundHeight(pos.x, pos.y))), found3 = new Coord3D()
+    options.flags = dice.below(512)
+    options.minRadius = real(0, 20)
+    options.maxRadius = Math.fround(options.minRadius + real(0, 150))
+    options.startAngle = real(-3, 3)
+    options.maxZDelta = dice.one([5, 30, 1e10])
+    options.relationshipObject = dice.one([null, me])
+    options.ignoreObject = dice.one([null, me])
+    to.reals(from.x, from.y, from.z, options.minRadius, options.maxRadius, options.startAngle, options.maxZDelta)
+    to.int(options.flags, options.relationshipObject?.getID() ?? 0, options.ignoreObject?.getID() ?? 0, partition.findPositionAround(from, options, found3) ? 1 : 0)
+    to.reals(found3.x, found3.y, found3.z)
+    to.int(G.TheAI!.pathfinder()!.getCell(PathfindLayerEnum.LAYER_GROUND, Math.floor(from.x / 10), Math.floor(from.y / 10))?.getType() ?? -1)
   }
 
   const PLAYERS = G.ThePlayerList!.getPlayerCount()

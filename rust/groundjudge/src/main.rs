@@ -136,9 +136,9 @@ fn bridges(ground: &TerrainLogic, from: &mut Words, tally: &mut Tally) {
     }
 }
 
-fn searches(w: &W, from: &mut Words, tally: &mut Tally) {
-    let id = |it: Obj| w.getID(it).0;
+fn searches(w: &mut Now, from: &mut Words, tally: &mut Tally) {
     for _ in 0..from.int() {
+        let id = |it: Obj| w.getID(it).0;
         let me = from.int();
         let (pos, range, dc) = (from.pos(), from.real(), enums::DistanceCalculationType(from.int()));
         let around = if me == 0 { Around::Pos(pos) } else { w.findObjectByID(enums::ObjectID(me)).map_or(Around::Pos(pos), Around::Thing) };
@@ -165,7 +165,21 @@ fn searches(w: &W, from: &mut Words, tally: &mut Tally) {
         };
         let angle = from.real();
         let touched = PartitionManager_iteratePotentialCollisions(w, &pos, &geom, angle, dc.0 == 1).into_iter().map(id).collect();
-        tally.same("what a shape would touch", from.list(), touched, || format!("{geom:?} at {pos:?} {angle}"))
+        tally.same("what a shape would touch", from.list(), touched, || format!("{geom:?} at {pos:?} {angle}"));
+        let (center, minRadius, maxRadius, startAngle, maxZDelta) = (from.pos(), from.real(), from.real(), Some(from.real()), from.real());
+        let (flags, relationshipObject, ignoreObject) = (from.int() as u32, w.find(from.int() as u32), w.find(from.int() as u32));
+        let options = FindPositionOptions { flags, minRadius, maxRadius, startAngle, maxZDelta, relationshipObject, ignoreObject, ..Default::default() };
+        let (isFound, place) = (from.int() != 0, from.pos());
+        let ours = PartitionManager_findPositionAround(w, &center, &options);
+        let cell = Pathfinder_getCellType(w, enums::PathfindLayerEnum::LAYER_GROUND, &center);
+        // Off the map there is none.
+        let theirs = from.int();
+        if theirs >= 0 {
+            tally.same("what a cell is for the path finder", theirs, cell.0, || format!("{center:?}"))
+        }
+        tally.same("a free place", isFound.then_some(place), ours, || {
+            format!("near {center:?} of {minRadius} to {maxRadius} from {startAngle:?} with {flags:x}")
+        })
     }
 }
 

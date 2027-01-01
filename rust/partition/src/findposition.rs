@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of PartitionManager.cpp findPositionAround: a free place near another one. It stands here until the crate `partition` has it, in the slot PartitionManager_findPositionAround.
+//! Translated to Rust and changed: of PartitionManager.cpp findPositionAround: a free place near another one.
 
 use enums::*;
 use math::basetype::{Coord3D, REAL_TO_INT_CEIL, TWO_PI};
@@ -71,10 +71,11 @@ pub fn tryPosition(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &F
     if (pos.z - center.z).abs() > options.maxZDelta {
         return None;
     }
-    // we don't usually find positions on cliffs or impassable areas.
+    // we don't usually find positions on cliffs or impassable areas. Off the map there is no cell at all.
     let cell = Pathfinder_getCellType(w, layer, &pos);
-    if cell == PathfindCell_CellType::CELL_IMPASSABLE
-        || cell == PathfindCell_CellType::CELL_CLIFF && layer == ground
+    if !TerrainLogic_getMaximumPathfindExtent(w).isInRegionNoZ(&pos)
+        || cell == PathfindCell_CellType::CELL_IMPASSABLE
+        || layer == ground && TerrainLogic_isCliffCell(w, pos.x, pos.y)
         || has(FindPositionFlags::FPF_CLEAR_CELLS_ONLY) && cell != PathfindCell_CellType::CELL_CLEAR
     {
         return None;
