@@ -539,7 +539,8 @@ export class LANRoom {
     const { me } = this.m_room!
     // The line in the chat goes after some seconds, and the picture stands for as long as it takes.
     if (this.m_isLost) return 'Reconnecting'
-    const late = this.beginsLate()
+    const { held, game } = this.m_room!, late = this.beginsLate()
+    if (held?.reason === 'pause' && game === this.m_lobby.setup?.game) return 'Paused. Shift P to go on.'
     if (late !== '') return late
     if (me < SLOTS && this.isLosing(me)) return `${this.GetMyName()}  ${this.timeOf(me)}`
     return this.m_without ? WITHOUT[this.m_without] : ''
@@ -873,8 +874,8 @@ export class LANRoom {
     // Who sees the game later is told by the game itself what happens.
     if (!old || old === this.m_room || (me >= SLOTS && this.m_room!.watch)) return
     if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.sayOf('pause', held?.reason === 'pause' ? 'Paused' : 'Resumed')
-    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.sayOf('pause', `${name}: Pause?`)
-    if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.sayOf('pause', `${name}: Resume?`)
+    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.sayOf('pause', `${name} asks for a pause. Shift P agrees.`)
+    if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.sayOf('pause', `${name} wants to go on. Shift P agrees.`)
   }
 
   /** The menu is shown again after a game. */

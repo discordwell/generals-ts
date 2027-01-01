@@ -85,3 +85,12 @@ test('whoever sees a match three minutes late is told why it has not begun yet',
   lobby.progress.ran = 1
   assert.equal(at('playing', 161), '')
 })
+
+test('as long as all have paused it says so, and how it goes on', () => {
+  const held: Held = { reason: 'pause', slots: [0, 1] }, lobby = { room: null, isLost: false, setup: { game: 1 }, closed: null, progress: { ran: 9, closed: 9 }, step() {}, events: () => [], tell() {} }
+  const room = new LANRoom(lobby as unknown as Lobby), now = { me: 0, seats: [], phase: 'playing', game: 1, watch: 0, held, values: new Map() }
+  Object.assign(room, { m_room: now })
+  assert.equal(room.getWithout(), 'Paused. Shift P to go on.')
+  Object.assign(room, { m_room: { ...now, held: null, seats: [{ isLetGo: false, isOut: false }], wait: usualWaiting(2) } })
+  assert.equal(room.getWithout(), '')
+})
