@@ -29,7 +29,7 @@ def running(seconds=.7333, stride=16., lean=25., **k):
     m = Move(seconds, True); k = dict(on=.36, land=2.2, heel=[(0, -14), (.16, 0), (.45, 2), (1, 54)], swing=[(.2, -3.95, 3.0, 84), (.45, -1.6, 3.35, 74), (.68, 1.55, 2.5, 14), (.88, 2.85, 1.0, -12)], bob=.5, hips=dict(yaw=12, pitch=lean * .5, roll=6, sway=.2), back=dict(yaw=30, pitch=lean * .75, roll=7), high=6.8) | k
     w, c1, c2 = gait(m, stride, **k); m.add('look.turn', np.stack([4 * c1, 3.5 * np.cos(2 * w - 2.6), 4 * np.cos(w - 1.6)], -1)); return m, (w, c1, c2)
 def walking(seconds=1.1, stride=11.5, lean=7., **k):
-    m = Move(seconds, True); k = dict(on=.61, land=2.95, heel=[(0, -20), (.13, 0), (.55, 1), (.8, 16), (1, 44)], swing=[(.25, -2.3, 1.45, 56), (.5, .1, 1.1, 14), (.8, 2.8, .8, -18)], bob=-.25, hips=dict(yaw=9, pitch=lean * .5, roll=5, sway=.28), back=dict(yaw=16, pitch=lean * .6, roll=5), high=7.18) | k
+    m = Move(seconds, True); k = dict(on=.61, land=2.95, heel=[(0, -20), (.13, 0), (.55, 1), (.8, 16), (1, 44)], swing=[(.25, -2.3, 1.45, 56), (.5, .1, 1.1, 14), (.8, 2.8, .8, -18)], bob=-.25, hips=dict(yaw=9, pitch=lean * .5, roll=5, sway=.28), back=dict(yaw=14, pitch=lean * .6, roll=5), high=7.18) | k
     w, c1, c2 = gait(m, stride, **k); m.add('look.turn', np.stack([4 * np.sin(w), 2 * np.cos(2 * w - 1), 2.5 * c1], -1)); return m, (w, c1, c2)
 
 def breathe(m, deep=1., pace=.28, seed=1, sway=1.):
@@ -124,7 +124,7 @@ def held_still(m, **extra):
 
 def slack(m, k, at, *keys):
     """From the second `at` a leg carries him no more and flies: (second, place of the ankle)."""
-    n = f'foot_{k}.place'; y = m.of(n); c = curve([(at, y[int(round(at * RATE))]), *keys], m.t); m.ch[n] = np.where((m.t < at)[:, None], y, c); m.set(f'foot_{k}.limp', soft((m.t - at + .05) / .1)); return m
+    n = f'foot_{k}.place'; y = m.of(n); c = curve([(at, y[int(round(at * RATE))]), *keys], m.t); m.ch[n] = np.where((m.t < at)[:, None], y, c); m.set(f'foot_{k}.limp', soft((m.t - at + .02) / .16)); return m
 def hands_open(m):
     for h in 'lr': m.key(f'fist_{h}', (0, None), (.06, None), (.2, .2), (.9, .3), (1.4, .4)).key(f'index_{h}', (0, None), (.06, None), (.2, .15), (1.4, .3))
     return m
@@ -198,7 +198,7 @@ def crash(carry, seconds=1.4):
     return let_go(m, 0, 0, 60, fall=-22, throw=(9, -7, 0), flip=.5)
 
 # ---------------------------------------------------------------- out of the air
-SLUNG = Hold('chest', (2.6, -1.55, -4.85), (1, .12, -.08), (.08, -.05, 1)); STRAP = Hold('weapon', (-2.48, -.95, 1.95), (0, 0, -1), (1, 0, 0)); FALL = Hold('chest', (3.4, -2.2, -2.3), (.45, .85, -.2), (-.55, .45, .7)); HANGING = V(-.1, 0, 6.5)
+SLUNG = Hold('chest', (2.6, -1.55, -4.85), (1, .12, -.08), (.08, -.05, 1)); STRAP = Hold('weapon', (-2.48, -.95, 1.95), (0, 0, -1), (1, 0, 0)); FALL = Hold('chest', (3.4, -2.2, -2.3), (.72, .41, .52), (-.68, .43, .59)); HANGING = V(-.1, 0, 6.5)
 def free_fall(carry, seconds=1.2):
     """He falls face ahead, rolls from side to side and rows with arms and legs."""
     m = begin(seconds, carry, True, AIRBORNE); p = m.t / m.seconds; w = 2 * np.pi * p; S, C = np.sin, np.cos; m.set('hips.place', V(0, 0, 7.0) + np.stack([.3 * C(w), .7 * S(w), .55 * S(w + 1)], -1)).set('hips.turn', np.stack([7 * S(w), 70 + 9 * C(w), 15 * S(w + .6)], -1)).set('back.turn', np.stack([-12 * S(w), -20 + 8 * C(w + .8), 8 * S(w)], -1)).set('neck.turn', np.stack([14 * S(w + .5), -30 + 6 * C(w), 0 * w], -1))
@@ -277,7 +277,7 @@ def going(f, carry, way, **k):
     for h, e in SIDES.items():
         if h in free: m.set(f'elbow_{h}', (-.95, .22 * e, -.3) if way == 'run' else (-.9, .3 * e, -.5)).hold(f'hand_{h}', swinging(w, e, way)).set(f'fist_{h}', .5).set(f'index_{h}', .45)
     if free: m.hold('weapon', c['weapon'] if 'r' in free else bounced(c[way], w)); return m if 'r' in free else m.hold('hand_r', c['right'])
-    return hands_on(m.hold('weapon', bounced(c[way], w, 2.5 if way == 'run' else 1.)), c)
+    return hands_on(m.hold('weapon', bounced(c[way], w, 2.5 if way == 'run' else .8)), c)
 def run(carry, **k): return going(running, carry, 'run', **k)
 def walk(carry, **k): return going(walking, carry, 'walk', **k)
 def snap(t, at=0., rise=.034, hold=.02, fall=.1):
