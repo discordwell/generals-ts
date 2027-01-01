@@ -1,4 +1,5 @@
-"""Tries each state of main, again and again, in a tree of its own whose builds stay warm, and finds by halving which commit has broken something. It runs for hours on a machine that has the time.
+"""Tries each state of main, again and again, in a tree of its own whose builds stay warm, and finds by halving which commit has broken something. It goes on as long as main moves: when nothing
+new has come for REST minutes it ends, so that the machine can sleep, and whoever has begun it begins it again with the next commit.
 
 watch.py PART[,PART] MINUTES         PART is one of PARTS, each a program beside this file (head.sh says more). In the folder where it stands known-PART.json may say what is known already
 watch.py PART halve GOOD BAD CHECK   which commit between the two made CHECK fail
@@ -31,6 +32,7 @@ PARTS = {
     "first": (("first:",), ("rust", "src", "tools/firstpictures.ts", "tools/firstpictures", "tools/play.ts", "tools/page.ts", "tools/watch/first.sh")),
     "play": (("build", "thin:", "robot", "room", "guest"), ("rust", "src", "tools", "judge", "maps", "models", "package.json")),
 }
+REST = 10
 # What takes long and seldom breaks has its turn no more often than so, in minutes.
 EVERY = {"states": 15, "first": 120, "memory": 300}
 
@@ -134,9 +136,11 @@ try:
     files = {PART: HERE.parent / f"known-{PART}.json" for PART in JOB}
     known = {PART: json.loads(file.read_text()) if file.exists() else {"tried": None, "bad": {}} for PART, file in files.items()}
     due = dict.fromkeys(JOB, 0)
+    moved, at = time.monotonic(), None
     while time.monotonic() < END:
-        idle = True
-        fetch()
+        idle, tip = True, fetch()
+        if tip != at:
+            moved, at = time.monotonic(), tip
         newest = git("show", "origin/main:tools/watch/watch.py") + "\n"
         if newest != HERE.read_text():
             HERE.write_text(newest)
@@ -156,7 +160,9 @@ try:
                 once(tip, last, bad)
                 known[PART]["tried"], idle, due[PART] = tip, False, time.monotonic() + 60 * EVERY.get(PART, 0)
         if idle:
+            if time.monotonic() > max(moved + 60 * REST, *due.values()):
+                break
             time.sleep(15)
-    say("over")
+    say("over", at=at)
 finally:
     shutil.rmtree(TREE, ignore_errors=True)
