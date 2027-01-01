@@ -4,6 +4,7 @@
 //! - it goes for whoever is near and weak, for who strikes it, and for who grows too large, and asks anew every few seconds,
 //! - what its scripts train gathers at home until it is stronger than what it will meet, or has waited long enough, and then all of it sets out together,
 //! - an army goes on from building to building, parts into squads when nobody can stop it any more, and then goes for the next enemy from where it stands. It comes home when the base is in danger and not strong enough alone,
+//! - when those who are out are too weak for whom they fight, the next army helps them and attacks nobody else,
 //! - who grows no more sets out with nearly all that he has: a war without supplies comes to its end too,
 //! - a superweapon strikes when an army is there, or when it has waited a while, and not everybody strikes the same one.
 //!
@@ -282,11 +283,6 @@ impl AISkirmishPlayer {
     fn setOut(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let (general, now) = (Self::generalship(w, this), w.getFrame());
         let mut soldiers = Self::atHome(w, this);
-        // Small beside what stands at home is no front any more, and who has very many can bear another one.
-        let fronts = w[this].m_war.m_armies.iter().filter(|army| army.m_soldiers.len() * 3 > soldiers.len()).count();
-        if fronts >= general.fronts + soldiers.len() / MANY_AT_HOME {
-            return;
-        }
         let all: Real = soldiers.iter().map(|obj| costOf(w, *obj)).sum();
         // When the supplies of the map are gone nobody gets stronger by waiting. Then whoever has something goes, with nearly all of it, and the war comes to an end.
         let isOver = |since: u32| now - since > seconds(w, LOOKS_BACK) as u32;
@@ -298,22 +294,40 @@ impl AISkirmishPlayer {
         if soldiers.len() < smallest || Self::dangerAtHome(w, this) > all * 0.5 {
             return;
         }
-        // Another one than those against whom it has armies out
+        // Small beside what stands at home is no front any more, and who has very many can bear another one.
         let base = w[this].m_baseCenter;
-        let out: Vec<u8> = w[this].m_war.m_armies.iter().map(|army| army.m_whom).collect();
+        let armies = &w[this].m_war.m_armies;
+        let mut fronts: Vec<u8> = armies.iter().filter(|army| army.m_soldiers.len() * 3 > soldiers.len()).map(|army| army.m_whom).collect();
+        fronts.sort();
+        fronts.dedup();
+        let mayOpen = fronts.len() < general.fronts + soldiers.len() / MANY_AT_HOME;
+        let sent = |whom: u8| -> Real {
+            let ids = armies.iter().filter(|army| army.m_whom == whom).flat_map(|army| &army.m_soldiers);
+            ids.filter_map(|id| w.findObjectByID(*id)).map(|obj| costOf(w, obj)).sum()
+        };
+        // Those who are out already and too weak for whom they fight get help before anybody else is attacked, or it would fight everybody and finish nobody. Else it is another one.
+        let list = w.the::<PlayerList>();
+        let isWeak = |whom: &u8| {
+            let his = strengthOf(w, list.getNthPlayer(*whom), &base);
+            his.size() > 0.0 && sent(*whom) < his.army * general.caution
+        };
+        let weak = fronts.iter().copied().find(isWeak).map(|whom| list.getNthPlayer(whom));
         let current = w[this].m_currentEnemy;
-        let Some(enemy) = Self::bestEnemy(w, this, &base, current, &out).or(current) else { return };
+        let other = || Self::bestEnemy(w, this, &base, current, &fronts).filter(|_| mayOpen);
+        let isAlone = enemies(w, w[this].m_player).len() == 1;
+        let Some(enemy) = weak.or_else(other).or(current.filter(|_| isAlone || fronts.is_empty())) else { return };
         let his = strengthOf(w, enemy, &base);
         let waited = now.wrapping_sub(w[this].m_war.m_gathersSince) / stepsPerSecond(w);
-        // Who is clearly the stronger one goes at once. Else it waits, and the longer the war the larger the army has to be; but not for ever, since the other one grows too.
+        // Who is clearly the stronger one, with those who are there already, goes at once. Else it waits, and the longer the war the larger the army has to be; but not for ever, since the other one grows too.
         let large = general.smallest + (w.getFrame() / stepsPerSecond(w) / SECONDS_FOR_ONE_MORE) as usize;
         let isTime = waited > general.patience && soldiers.len() >= large || waited > general.patience * 3 / 2;
-        if all < his.army * general.caution && !isTime && !growsNoMore {
+        let isStronger = all + sent(w[enemy].m_playerIndex) > his.army * general.caution && (weak.is_none() || soldiers.len() >= large);
+        if !isStronger && !isTime && !growsNoMore {
             return;
         }
-        // A fifth stays: those who stand nearest to the middle of the base.
+        // A fifth stays: those who stand nearest to the middle of the base. Against the last enemy fewer will do: there is nobody else who could come.
         soldiers.sort_by_key(|obj| (distSqr(w[*obj].getPosition(), &base) as i64, w.getID(*obj)));
-        let mut stays = all * if growsNoMore { 0.1 } else { 0.2 };
+        let mut stays = all * if growsNoMore || isAlone { 0.1 } else { 0.2 };
         soldiers.retain(|obj| {
             let isGuard = stays > 0.0;
             stays -= costOf(w, *obj);

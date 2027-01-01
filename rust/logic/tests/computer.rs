@@ -709,3 +709,28 @@ fn among_many_money_becomes_an_army() {
         assert_eq!(s.count("Soldier") > 0, grows, "{count} players, {money}")
     }
 }
+
+/// Two who are strong besieged each other for half an hour: each new army went for somebody else, or waited at home because enough were out. Now those who are out and too weak get help first.
+#[test]
+fn among_many_help_goes_where_an_army_is_too_weak() {
+    for guards in [0, 25] {
+        let mut s = among((FAST, 60), 9);
+        s.put("Center", 2, -1000.0, 0.0);
+        let put = |s: &mut Skirmish, player: u8, x: Real| {
+            for i in 0..25 {
+                s.put("Soldier", player, x + 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real);
+            }
+        };
+        let play = |s: &mut Skirmish, seconds: u32| (0..seconds * 60).for_each(|_| logic::update(&mut s.w));
+        put(&mut s, 1, 1100.0);
+        play(&mut s, 15);
+        if guards > 0 {
+            put(&mut s, 2, -1100.0)
+        }
+        put(&mut s, 1, 1100.0);
+        play(&mut s, 15);
+        let ai = s.w.down::<AIPlayer, AISkirmishPlayer>(s.w[s.me].m_ai.unwrap()).unwrap();
+        let whom: Vec<u8> = s.w[ai].m_war.m_armies.iter().map(|army| army.m_whom).collect();
+        assert_eq!(whom, if guards > 0 { vec![2, 2] } else { vec![2] }, "{guards} guards")
+    }
+}

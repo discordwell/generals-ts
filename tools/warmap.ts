@@ -50,11 +50,15 @@ function momentOf(part: Second[]): object {
   const last = part.at(-1)!, alive = new Map<number, number>()
   for (let i = 0; i < last.things.length; i += 6) alive.set(last.things[i]!, (alive.get(last.things[i]!) ?? 0) + 1)
   for (const [war, strength] of wars) if (strength < 0.06) wars.delete(war); else wars.set(war, strength * 0.9)
-  for (const { hits } of part) for (let i = 0; i < hits.length; i += 2) {
-    const [who, whom] = [hits[i]!, hits[i + 1]!], war = `${who} ${whom}`
-    wars.set(war, Math.min(1, (wars.get(war) ?? 0) + 0.12))
-    const his = blows.get(whom) ?? blows.set(whom, new Map()).get(whom)!
-    his.set(who, (his.get(who) ?? 0) * 0.97 + 1)
+  for (const { hits } of part) {
+    // A blow counts half after 23 seconds of the game: who beat somebody is who struck him at the end, and not who struck him most in an hour.
+    for (const his of blows.values()) for (const [who, many] of his) if (many < 0.01) his.delete(who); else his.set(who, many * 0.97)
+    for (let i = 0; i < hits.length; i += 2) {
+      const [who, whom] = [hits[i]!, hits[i + 1]!], war = `${who} ${whom}`
+      wars.set(war, Math.min(1, (wars.get(war) ?? 0) + 0.12))
+      const his = blows.get(whom) ?? blows.set(whom, new Map()).get(whom)!
+      his.set(who, (his.get(who) ?? 0) + 1)
+    }
   }
   for (const player of living) if (!alive.has(player)) {
     const by = [...blows.get(player) ?? []].sort(([, a], [, b]) => b - a)[0]
