@@ -466,7 +466,12 @@ impl SpecialAbilityUpdate {
         let range = if w.isOptimized() { limit } else { range };
         // PartitionFilterLineOfSight: neither a hill nor a house between them
         let sees = |it: Obj| isClearLineOfSightTerrain(w, me, it) && !Pathfinder_isViewBlockedByObstacle(w, me, it);
-        !requiresLOS || target.is_some_and(|target| getDistanceSquared(w, me, target, sphere) <= range * range && sees(target))
+        // The original looks for it in the cells within that range: whoever is round and reaches over a border that his own shape does not touch is not found.
+        let isNear = |it: Obj| match w.isExact() {
+            true => !iterateObjectsInRange(w, Around::Thing(me), range, sphere, |other| other == it).is_empty(),
+            false => getDistanceSquared(w, me, it, sphere) <= range * range,
+        };
+        !requiresLOS || target.is_some_and(|target| isNear(target) && sees(target))
     }
 
     fn approachTarget(w: &mut W, this: This) {

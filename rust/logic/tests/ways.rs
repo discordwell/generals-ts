@@ -186,6 +186,20 @@ fn a_formation_keeps_its_shape_along_waypoints() {
     }
 }
 
+/// Whoever has his place in a formation runs no faster than the slowest of it when they scatter.
+#[test]
+fn nobody_of_a_formation_runs_ahead_of_the_slowest() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let both = [(f.man, 300.0), (f.tank, 380.0)].map(|(kind, x)| f.put(kind, 0, x, 300.0));
+        f.w.now(both[0], |w| AIGroup_groupCreateFormation(w, &both, CommandSourceType::CMD_FROM_PLAYER));
+        f.w.now(both[0], |w| AIGroup_groupScatter(w, &both, CommandSourceType::CMD_FROM_PLAYER));
+        logic::update(&mut f.w);
+        let [man, tank] = both.map(|it| f.w[f.w[it].m_ai.unwrap()].m_desiredSpeed);
+        assert!(man == tank && man < 1000.0, "{order:?}: {man} and {tank}")
+    }
+}
+
 /// Those whom a building lets out can be sent only to where somebody gets on foot, and not into another house.
 #[test]
 fn a_rally_point_is_where_one_can_get() {

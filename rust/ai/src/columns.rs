@@ -239,6 +239,7 @@ pub fn moveInColumns(w: &mut Now, group: &[Obj], path: &Path, pos: &Coord3D, cmd
 
     let mut columnFactor = [0; 5];
     let layer = TerrainLogic_getLayerForDestination(w, pos);
+    let order = GroupOrder::of(w, group);
     for Marcher { it, narrow, wide, priority } in marchers {
         let factor = columnFactor[(wide + 2) as usize];
         columnFactor[(wide + 2) as usize] += 1;
@@ -294,7 +295,8 @@ pub fn moveInColumns(w: &mut Now, group: &[Obj], path: &Path, pos: &Coord3D, cmd
             way.pop();
         }
         clampToMap(w, &mut dest, isOfComputer);
-        followTo(w, it, way, dest, cmdSource)
+        // Whoever still has his place in a formation keeps to the pace of the slowest in a column too.
+        order.give(w, it, |w, it| followTo(w, it, way, dest, cmdSource))
     }
     true
 }
