@@ -190,6 +190,22 @@ Object JammerByOrder
     AutoAcquireEnemiesWhenIdle = No
   End
 End
+Locomotor Legs
+  Surfaces = GROUND
+  Speed = 40
+  Acceleration = 300
+  Braking = 300
+  Appearance = TWO_LEGS
+End
+Object Soldier
+  KindOf = INFANTRY SELECTABLE
+  Behavior = AIUpdateInterface Tag_1
+  End
+  Locomotor = SET_NORMAL Legs
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+End
 Object Saboteur
   ButtonImage = Mask
   KindOf = INFANTRY
@@ -336,4 +352,45 @@ fn who_leaves_something_behind_learns_from_what_it_kills() {
     };
     assert_eq!([0, 3, 4].map(|repairs| rank(repairs, b"Fire")), [VeterancyLevel::LEVEL_REGULAR, VeterancyLevel::LEVEL_REGULAR, VeterancyLevel::LEVEL_VETERAN]);
     assert_eq!(rank(4, b"Helper"), VeterancyLevel::LEVEL_REGULAR, "a drone is somebody of his own");
+}
+
+/// Who shall take a tech building goes to the nearest one in the area that the script names. Where there was none he was sent to nobody, which is the corner of the map; since number 5 he waits for what the script says next.
+#[test]
+fn nobody_is_sent_to_the_corner_of_the_map() {
+    use math::basetype::{ICoord2D, ICoord3D, IRegion2D};
+    use scripts::*;
+    let name = |kind: Parameter_ParameterType, name: &str| Parameter { m_string: name.into(), ..Parameter::new(kind, 0) };
+    let isSent = |repairs: i32, isThere: bool| {
+        let mut w = world(repairs);
+        let soldier = put(&mut w, "Soldier", 1, 100.0);
+        if isThere {
+            put(&mut w, "Tower", 2, 250.0);
+        }
+        let corner = |x: i32| ICoord3D { x, y: x, z: 0 };
+        let points = vec![corner(-300), ICoord3D { x: 300, y: -300, z: 0 }, corner(300), ICoord3D { x: -300, y: 300, z: 0 }];
+        let (lo, hi) = (ICoord2D { x: -300, y: -300 }, ICoord2D { x: 300, y: 300 });
+        let area = ground::PolygonTrigger { m_triggerName: "CombatZone".into(), m_points: points, m_bounds: IRegion2D { lo, hi }, ..Default::default() };
+        w.the_mut::<ground::TerrainLogic>().setTriggers(vec![area]);
+        use Parameter_ParameterType as P;
+        use ScriptAction_ScriptActionType as A;
+        let actions = [
+            (A::OBJECTLIST_ADDOBJECTTYPE, vec![name(P::OBJECT_TYPE_LIST, "Tech Buildings"), name(P::OBJECT_TYPE, "Tower")]),
+            (
+                A::TEAM_MOVE_TOWARDS_NEAREST_OBJECT_TYPE,
+                vec![name(P::TEAM, THIS_TEAM), name(P::OBJECT_TYPE, "Tech Buildings"), name(P::TRIGGER_AREA, "CombatZone")],
+            ),
+        ];
+        let m_action = actions.into_iter().map(|(m_actionType, m_parms)| ScriptAction { m_actionType, m_parms }).collect();
+        let list = ScriptList {
+            m_firstScript: vec![Script { m_scriptName: "take".into(), m_isSubroutine: true, m_action, ..Default::default() }],
+            ..Default::default()
+        };
+        logic::update(&mut w); // From then on he can be found.
+        w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+        let team = w[soldier].m_team;
+        w.now_nobody(|w| ScriptEngine::executeActionsOf(w, &"take".into(), team));
+        w[w[soldier].m_ai.unwrap()].getCurrentStateID() == AIStateType::AI_MOVE_TO.0 as u32
+    };
+    assert_eq!([0, 4, 5].map(|repairs| isSent(repairs, false)), [true, true, false]);
+    assert_eq!([0, 4, 5].map(|repairs| isSent(repairs, true)), [true, true, true])
 }

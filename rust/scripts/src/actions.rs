@@ -1716,10 +1716,11 @@ fn nearestOfType(w: &W, pos: Coord3D, like: Obj, types: &AsciiString, area: Poly
     let ground = w.the::<TerrainLogic>();
     nearest(w, pos, like, |it| isNamed(w, it, &types) && ground.pointInTrigger(area, w[it].getPosition()))
 }
-/// Whom they go to, or None for nowhere. Where there is none of a whole list of types the original sends them all the same, to nobody: they walk to 0, 0, the corner of the map. The first game has no lists.
+/// Whom they go to, or None for nowhere. Where there is none of a whole list of types the original sends them all the same, to nobody: they walk to 0, 0, the corner of the map. Repair 5: they stay, and do what the script says next. The
+/// first game has no lists.
 fn nearestToGoTo(w: &W, pos: Coord3D, like: Obj, types: &AsciiString, area: PolygonTriggerRef) -> Option<Option<Obj>> {
     let found = nearestOfType(w, pos, like, types, area);
-    let isList = !RTS::GENERALS() && findTemplate(w, types).is_none();
+    let isList = !RTS::GENERALS() && w.repairs() < 5 && findTemplate(w, types).is_none();
     (found.is_some() || isList).then_some(found)
 }
 pub(crate) fn doMoveUnitTowardsNearest(w: &mut Now, p: &[Parameter]) {

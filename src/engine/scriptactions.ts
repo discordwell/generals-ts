@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ScriptActions.cpp and ScriptActions.h.
 
-import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, REAL_TO_INT_CEIL, RGBColor, RTS, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, isNetworkGame, ref, toInt, translate_UnicodeString } from './all.ts'
+import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, Pro, REAL_TO_INT_CEIL, RGBColor, RTS, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, isNetworkGame, ref, toInt, translate_UnicodeString } from './all.ts'
 
 const fround = Math.fround
 
@@ -3792,6 +3792,8 @@ export class ScriptActions extends ScriptActionsInterface {
       }
     }
 
+    // The original goes to nobody all the same, which is the corner of the map (docs/repairs.md, number 5).
+    if (!bestObj && Pro.repairs >= 5) return
     ai.chooseLocomotorSet(LocomotorSetType.LOCOMOTORSET_NORMAL)
     ai.aiMoveToObject(bestObj, CommandSourceType.CMD_FROM_SCRIPT)
   }
@@ -3865,6 +3867,7 @@ export class ScriptActions extends ScriptActionsInterface {
         }
       }
     }
+    if (!bestObj && Pro.repairs >= 5) return
     for (iter = team.iterate_TeamMemberList(); !iter.done(); iter.advance()) {
       const obj = iter.cur()
       if (!obj) return

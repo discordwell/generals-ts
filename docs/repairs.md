@@ -4,7 +4,7 @@ In a game by the rules "Optimized", in both games, these faults do not exist. Ev
 
 A game says the number of its repairs at its head: `F3` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for the rules "Original", for missions, for recordings and saved games from before,
 and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, from now on
-makes it one higher and asks for the new number there (`Pro.repairs >= 5`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4 stands [at the end](#the-repairs-of-number-4).
+makes it one higher and asks for the new number there (`Pro.repairs >= 6`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4 and 5 stands [at the end](#the-repairs-of-number-4).
 
 The engine in Rust has the same number (`REPAIRS` in `rust/rules/src/filerepairs.rs`): it gets that of the game from the page, and asks `w.repairs() >= 4` where a repair is newer than 3. For all up to 3 it asks `w.isOptimized()`.
 
@@ -283,3 +283,10 @@ Nine more (2027-01-01), found in Zero Hour. They hold in the first game too, whe
 - **Health by the order of things.** First the armor and then the rank gives 4 of 100 more than the other way round. **The repair:** the armor is worth as much more as the rank in force makes of everything else (`HealthBonus`), so it is the larger number both ways. *Place:* `MaxHealthUpgrade`. What counts is the rank that the body knows (`ARMORSET_VETERAN` and so on): whoever is made with a rank gets his upgrades a moment before it.
 
 `node judge/faults/both.ts <folder of Zero Hour>` plays all eight in both engines, without the repairs, with those of 3 and with those of 4. Without the game's files `test/repairsof4.test.ts` and `rust/logic/tests/repairs.rs` look at the same places.
+
+# The repair of number 5
+
+One more (2027-01-01), found when computers on maps of ours had no oil. A game that says 4 does not have it. To take it back: as above, with 5.
+
+- **Computers that never take oil.** The scripts of all armies send the soldiers who shall take tech buildings to the nearest one in the area `CombatZone`. On a map whose area holds none, as Whiteout, they are sent to nobody: they walk to the corner of the map where x and y are 0, and nobody is ever free to take anything. **The repair:** who finds none is not sent,
+  and goes on with the next line of the script, which takes the nearest one wherever it stands. Only an order with a list of types has this fault. *Place:* `doMoveTeamTowardsNearest` and `doMoveUnitTowardsNearest` in `scriptactions.ts`, `nearestToGoTo` in `rust/scripts/src/actions.rs`.
