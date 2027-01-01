@@ -2,6 +2,7 @@
 
 mod field;
 
+use ai::AIUpdateInterfaceMood;
 use enums::*;
 use math::basetype::{Coord3D, RTS};
 use object::*;
@@ -283,5 +284,69 @@ End
         (0..f.steps).for_each(|_| logic::update(&mut f.w));
         assert!(f.w[truck].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED), "{game:?}");
         assert!(!can(&mut f, AbleToAttackType::ATTACK_NEW_TARGET) && can(&mut f, AbleToAttackType::ATTACK_NEW_TARGET_FORCED), "{game:?}: as one of his own")
+    }
+}
+
+/// Whoever fights on his way is not attacking by the word of the first game, so he looks out for others though the files say that he does not while he attacks. In Zero Hour he is.
+#[test]
+fn who_fights_on_his_way_does_not_count_as_attacking() {
+    const THINGS: &str = "
+AIData
+  GuardInnerModifierAI = 1
+  GuardOuterModifierAI = 1
+  AttackPriorityDistanceModifier = 100
+End
+Locomotor Feet
+  Surfaces = GROUND
+  Speed = 20
+  TurnRate = 500
+  Acceleration = 100
+  Braking = 100
+  Appearance = TWO_LEGS
+  StickToGround = Yes
+End
+Weapon Gun
+  PrimaryDamage = 1
+  AttackRange = 200
+End
+Object Man
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  VisionRange = 300
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+    AutoAcquireEnemiesWhenIdle = Yes
+  End
+  Locomotor = SET_NORMAL Feet
+End
+";
+    RTS::setGenerals(true);
+    for (game, command, counts) in
+        field::GAMES.into_iter().flat_map(|game| [(game, AICommandType::AICMD_ATTACKMOVE_TO_POSITION, false), (game, AICommandType::AICMD_ATTACK_OBJECT, true)])
+    {
+        let mut f = field::field(game, THINGS);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let (man, target) = (f.put(b"Man", 1, 600.0, 600.0), f.put(b"Man", 2, 850.0, 600.0));
+        let player = f.w.the::<PlayerList>().getNthPlayer(1);
+        f.w[player].m_playerType = PlayerType::PLAYER_COMPUTER;
+        logic::update(&mut f.w);
+        let order = AICommandParms::new(command, CommandSourceType::CMD_FROM_AI);
+        let m_pos = Coord3D { x: 900.0, y: 600.0, z: 0.0 };
+        f.w.now(man, |w| {
+            let ai = w.mine(w[man].m_ai.unwrap());
+            AIInterface::aiDoCommand(w, ai, &AICommandParms { m_obj: Some(target), m_pos, m_intValue: NO_MAX_SHOTS_LIMIT, ..order })
+        });
+        f.until(10, "he shoots", |w| w[Object::getActiveBody(w, target).unwrap()].m_currentHealth < 1000.0);
+        let says = f.w.now(man, |w| AIUpdateInterface::isAttacking(w, w.mine(w[man].m_ai.unwrap())));
+        assert_eq!(says, counts, "{game:?} {}", command.0)
     }
 }

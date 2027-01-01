@@ -205,6 +205,12 @@ impl AIUpdateInterface {
         findClosestEnemy(w, me, rangeToFindWithin, flags, w[this].m_attackInfo, |_| true)
     }
     pub fn isAttacking(w: &W, this: Ai) -> bool {
+        if RTS::GENERALS() {
+            // Only the attack itself says so there, and not who has one inside.
+            use AIStateType as S;
+            let attacks = [S::AI_ATTACK_OBJECT, S::AI_FORCE_ATTACK_OBJECT, S::AI_ATTACK_POSITION, S::AI_ATTACK_AND_FOLLOW_OBJECT];
+            return w[this].getCurrentStateID() == object::INVALID_STATE_ID || attacks.into_iter().any(|state| w[this].isInState(state));
+        }
         // AIStateMachine::isInAttackState: the attack itself, or a state with one inside
         !w[this].hidesItsAttack() && w[this].m_attackState.is_some_and(|attack| w[w.mine(attack)].m_isActive)
     }
