@@ -586,6 +586,10 @@ impl ThingTemplate {
 // ---- what a template is asked
 
 impl ThingTemplate {
+    /// Nobody sees it, wherever he looks: a scan from above, the place where a strike will fall, a trap in a house. Whoever names no picture gets this module from the default thing.
+    pub fn drawsNothing(&self) -> bool {
+        self.m_drawModuleInfo.iter().all(|module| module.first == "W3DDefaultDraw")
+    }
     pub fn getName(&self) -> &AsciiString {
         &self.m_nameString
     }

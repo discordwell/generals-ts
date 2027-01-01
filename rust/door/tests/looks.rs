@@ -24,6 +24,14 @@ Object Car
     ShowSubObjects = LAUNCHER
   End
 End
+Object Ping
+  KindOf = NO_COLLIDE IMMOBILE UNATTACKABLE INERT
+  Draw = W3DDefaultDraw Tag_1
+  End
+End
+Object Trap
+  KindOf = BOOBY_TRAP NO_COLLIDE MINE
+End
 Object Factory
   KindOf = STRUCTURE IMMOBILE
   Draw = W3DModelDraw Tag_1
@@ -82,4 +90,23 @@ fn how_far_a_factory_is_goes_on() {
     assert_eq!(told(&mut w), 61);
     w[production].m_productionQueue.clear();
     assert_eq!(told(&mut w), 0)
+}
+
+/// A scan from above names the place where somebody looks, another one the place where a strike will fall, and a trap sits in a house: a person sees none of them, and a letter that named them would give them away.
+#[test]
+fn what_draws_nothing_is_known_to_its_own_side_alone() {
+    let (mut w, all) = game(Order::Fast(1), &["Ping", "Trap", "Car"]);
+    w.now_nobody(|w| (1..3).for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, player)));
+    logic::update(&mut w);
+    let mut door = Door::new(&mut w);
+    for _ in 0..3 {
+        door.look(&mut w);
+        let seen = |it: Obj| {
+            let id = w.number(it);
+            let row = door.world.things.iter().position(|row| row.id == id).unwrap();
+            [1, 2].map(|player| door.world.seenBy[row] >> player & 1 == 1)
+        };
+        assert_eq!([seen(all[0]), seen(all[1]), seen(all[2])], [[true, false], [true, false], [true, true]]);
+        logic::update(&mut w)
+    }
 }

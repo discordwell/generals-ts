@@ -720,7 +720,7 @@ impl PartitionManager {
     /// In the fog: whether he still sees it there, as it was when he saw it last
     fn isRemembered(&self, w: &W, it: Obj, player: u8) -> bool {
         // What moves, or has nothing to draw, the original does not remember: it is in the fog, and its picture does not show it there.
-        if !self.isFixed(it) || Object::getTemplate(w, it).m_drawModuleInfo.iter().any(|module| module.first == "W3DDefaultDraw") {
+        if !self.isFixed(it) || Object::getTemplate(w, it).drawsNothing() {
             return true;
         }
         let isNeutral = Object::getPlayerIndex(w, it).is_none_or(|his| w.the::<PlayerList>().getRelationship(player, his) == Relationship::NEUTRAL);

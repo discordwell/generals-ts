@@ -80,7 +80,7 @@ impl PartitionManager {
     /// What has nothing to draw leaves nothing behind, and a mine in the fog is not seen.
     fn canBeRemembered(&self, w: &World, it: Obj) -> bool {
         let template = w.rules::<Rules>().thing(w[it].m_template);
-        self.isFixed(it) && !template.m_kindof.test(KindOfType::KINDOF_MINE) && !template.m_drawModuleInfo.iter().any(|module| module.first == "W3DDefaultDraw")
+        self.isFixed(it) && !template.m_kindof.test(KindOfType::KINDOF_MINE) && !template.drawsNothing()
     }
 }
 /// A house in which only hidden soldiers sit seems to be nobody's to whoever does not know of them: each owner with those who take it for his.

@@ -320,7 +320,7 @@ impl Door {
                 self.places.resize(2 * id as usize + 1, 0)
             }
             self.places[id as usize] = 1 + place as u32;
-            if self.twins[place].isStill && !hasNothingToDraw(w, it) {
+            if self.twins[place].isStill {
                 let twin = &mut self.twins[place];
                 twin.row = self.still.len() as u32;
                 self.stillRows.push(Thing { id, ..Thing::default() });
@@ -342,12 +342,12 @@ impl Door {
             }
         }
     }
-    /// A row behind all others, if it has something to draw
+    /// A row behind all others
     fn push(&mut self, w: &W, it: Obj, passed: i32) {
         let (me, place) = (&w[it], it.place());
         let twin = &mut self.twins[place];
         twin.row = u32::MAX;
-        if me.isDestroyed() || hasNothingToDraw(w, it) {
+        if me.isDestroyed() {
             return;
         }
         twin.row = self.world.things.len() as u32;
@@ -357,10 +357,12 @@ impl Door {
         let cells = [first, self.world.cells.len() as u32];
         self.world.things.push(Thing { marks: self.marksOf(w, it, &row), cells, ..row })
     }
-    /// Hidden by its art. And in the first frame all see the houses of the map, as in the original, which shows them beneath the fog from the start. From then on each remembers them.
+    /// Hidden by its art, or nothing that a person could see there: his own side alone knows of it. And in the first frame all see the houses of the map, as in the original, which shows them beneath the fog from the start. From then on each remembers them.
     fn marksOf(&self, w: &W, it: Obj, row: &Thing) -> u16 {
         let isHouse = !self.isBegun && row.marks & M::BUILDING != 0 && isOfTheMap(w, it);
-        row.marks | if self.heard.hidden.contains(&row.id) { M::INSIDE } else { 0 } | if isHouse { M::ALWAYS } else { 0 }
+        row.marks
+            | if self.heard.hidden.contains(&row.id) || rules(w).thing(w[it].m_template).drawsNothing() { M::INSIDE } else { 0 }
+            | if isHouse { M::ALWAYS } else { 0 }
     }
     /// One that stands still may have been hit, captured, entered, or have begun to burn.
     fn lookAgain(&mut self, w: &W, row: usize) {
@@ -440,15 +442,11 @@ impl Door {
     pub fn isHidden(&self, id: u32) -> bool {
         self.heard.hidden.contains(&id)
     }
-    /// The row of a thing by its number, if it is there and has something to draw
+    /// The row of a thing by its number, if it is there
     pub(crate) fn rowOfID(&self, id: ObjectID) -> Option<u32> {
         let place = self.places.get(usize::try_from(id.0).ok()?)?.checked_sub(1)?;
         Some(self.twins[place as usize].row).filter(|row| *row != u32::MAX)
     }
-}
-
-fn hasNothingToDraw(w: &W, it: Obj) -> bool {
-    rules(w).thing(w[it].m_template).m_drawModuleInfo.is_empty()
 }
 
 /// A front has the name on the screen of what it pretends to be, and is of the same side. All that have these two get one number for others, or the rarer one of two real ones would tell.
