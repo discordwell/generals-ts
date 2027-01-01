@@ -322,6 +322,22 @@ def new_rocket(carry, seconds=3.6):
     m.set('load.size', 1 - soft((t - .2) / .1) * (t < 2.34)); m.set('other.size', soft((t - 1.02) / .12) * (t < 2.34)); quiver = H('chest', (-1.5, 1.5, -1.6), (.1, .1, 1), (1, 0, 0)); ahead = H('weapon', lie + V(1.5, 0, .1)); m.hold('other', quiver, *s_((1.15, 1.75, ahead, (.5, .9, .1)), (1.78, 2.05, H('weapon', lie))))
     grab = lambda b: H(b, (-.3, .3, -.1), (.5, -.75, .4), (.9, .4, 0)); return hands_right(m.hold('hand_l', c['left'], *s_((.5, 1.05, H('other', (-.9, .15, .1), (0, -.9, .3), (1, 0, 0)), (.3, .8, 0)), (1.3, 1.6, grab('other')), (2.1, 2.55, c['left'], (.2, .3, 0)))), c)
 
+def in_the_fight(carry, seconds):
+    """As he aims, for what he does between two shots when his weapon has a pause."""
+    c = CARRY[carry]; m = Move(seconds, False, c['aim'], c['lie'], carry=carry).feet((c['aim_feet'][0],), (c['aim_feet'][1],)); return m, c, (lambda *q: curve(q, m.t)), c.get('aim_left', c['left']), c.get('aim_right', c['right'])
+def quick_rocket(carry, seconds=1.8):
+    """The pause is two seconds long: the launcher tips down, the next rocket goes in, and it is up again."""
+    m, c, r, left, right = in_the_fight(carry, seconds); t = m.t; H = Hold; o = (0, 0, 0); lie = V(*c['lie']['load']); hit = knock(t, 1.08, 3.2, .5)
+    m.add('hips.place', r((0, o), (.4, (0, .05, -.35)), (1.1, (0, .05, -.4)), (1.6, o), (seconds, o))).add('back.turn', r((0, o), (.35, (10, 6, 0)), (.8, (-4, 9, 0)), (1.1, (-8, 9, 0)), (1.6, o), (seconds, o))).add('look.turn', r((0, o), (.3, (14, 16, -6)), (.7, (18, 18, -8)), (1.15, (4, 14, -8)), (1.6, o), (seconds, o)))
+    low = moved(Hold('chest', (1.5, -1.5, -.9), (.74, .6, .1), (-.15, 0, 1)), turn_=turn(0, -2 * hit, 0)); m.hold('weapon', c['sight'], (.06, .42, low), (1.2, 1.62, c['sight'])); ahead = H('weapon', lie + V(1.5, 0, .1)); m.set('load.size', 1. * (t < .2) + 1. * (t > 1.2)).set('other.size', soft((t - .42) / .08) * (t <= 1.2))
+    m.hold('other', H('chest', (-1.2, 1.9, -1.9), (.3, .1, 1), (1, 0, 0)), (.5, .84, ahead, (.5, .9, .1)), (.86, 1.08, H('weapon', lie))); grab = H('other', (-.3, .3, -.1), (.5, -.75, .4), (.9, .4, 0)); return m.hold('hand_l', left, (.12, .46, H('other', (-.9, .15, .1), (0, -.9, .3), (1, 0, 0)), (.3, .8, 0)), (.55, .75, grab), (1.12, 1.45, left, (.2, .3, 0))).hold('hand_r', right)
+def quick_clip(carry, seconds=2.4):
+    """A pistol is empty: near the chest with it, a full magazine from the belt, struck home, and up again."""
+    m, c, r, left, right = in_the_fight(carry, seconds); t = m.t; H = Hold; o = (0, 0, 0); lie = V(*c['lie']['load']); hit = knock(t, 1.42, 3.4, .5)
+    m.add('look.turn', r((0, o), (.4, (0, 20, -3)), (1.5, (0, 22, -3)), (2.1, o), (seconds, o))).add('back.turn', r((0, o), (.4, (0, 4, 0)), (1.5, (0, 4, 0)), (2.1, o), (seconds, o))); near = moved(H('chest', (1.95, -.45, .2), (.7, .35, .5), (-.45, -.25, .8)), np.stack([0 * hit, 0 * hit, .08 * hit], -1)); m.hold('weapon', c['sight'], (.05, .4, near), (1.6, 2.1, c['sight']))
+    belt = H('hips', (1.5, .7, 1.1), (.1, -.3, -1), (.3, 1, 0)); below = H('weapon', lie + V(-.1, 0, -.8)); m.hold('load', H('weapon', lie), (.38, .62, H('weapon', lie + V(-.2, 0, -2.6)))).set('load.size', 1. * (t < .58) + 1. * (t > 1.6)); m.hold('other', belt, (.88, 1.24, below), (1.26, 1.42, H('weapon', lie))).set('other.size', soft((t - .78) / .06) * (t <= 1.6))
+    take = H('other', (0, .05, -.15), (.5, -.85, .1), (.1, .1, 1)); return m.hold('hand_l', left, (.25, .7, H('hips', (1.4, .9, 1.1), (.1, -.3, -1), (.3, 1, 0)), (.3, .3, 0)), (.72, .84, take), (1.5, 1.95, left)).hold('hand_r', right)
+
 # ---------------------------------------------------------------- joy, fear, wounds
 def up(x, y, z): return Loose('chest', (x, y, z))
 def cheer(carry, seconds=2.4):
@@ -435,7 +451,7 @@ def raise_flag(carry, seconds=1.6):
 
 # a case with a lid: 0 in the handle, x along it, its bottom at z -2.9. The lid is the `load`, its hinge the edge at the bottom
 CASE_GRIP = Hold('weapon', (0, 0, 0), (.1, 0, -1), (1, 0, .1)); TYPING = {'hips.place': (-.6, 0, 2.75), 'hips.turn': (0, 16, 0), 'back.turn': (0, 36, 0), 'look.turn': (0, 26, 0), 'fist_l': .45, 'fist_r': .45, 'index_l': .35, 'index_r': .35, 'elbow_l': (-.5, .8, .2), 'elbow_r': (-.5, -.8, .2), 'knee_l.out': 14, 'knee_r.out': 14}; TYPING_FEET = ((-1.9, .8, 24), (-2.1, -.8, -24))
-carried('case', {'load': (0, 0, -2.9), 'muzzle': (2.2, 0, -1.6)}, {**EMPTY_EASE, 'fist_r': .9, 'index_r': .85, 'hips.turn': (-3, 0, 1), 'back.turn': (1, 0, 2)}, EASE_FEET, Hold('chest', (.15, -2.75, -3.6), (1, .05, 0)), left=SIDE, right=CASE_GRIP, rest=(88, .5), aim=EMPTY_EASE, aim_feet=EASE_FEET, eye=(0, 0, 0), run=Hold('chest', (.1, -2.8, -3.45), (1, .05, .05)), walk=Hold('chest', (.1, -2.75, -3.55), (1, .05, 0)),
+carried('case', {'load': (0, 0, -2.9), 'muzzle': (2.2, 0, -1.6)}, {**EMPTY_EASE, 'fist_r': .9, 'index_r': .85, 'hips.turn': (-3, 0, 1), 'back.turn': (1, 0, 2)}, EASE_FEET, Hold('chest', (.15, -2.7, -3.35), (1, .05, 0)), left=SIDE, right=CASE_GRIP, rest=(88, .5), aim=EMPTY_EASE, aim_feet=EASE_FEET, eye=(0, 0, 0), run=Hold('chest', (.1, -2.75, -3.25), (1, .05, .05)), walk=Hold('chest', (.1, -2.7, -3.3), (1, .05, 0)),
     swing='l', strap=CASE_GRIP, slung=Hold('chest', (.15, -2.75, -3.6), (1, .05, 0)), fall=Hold('chest', (2.2, -2.9, -1.7), (.5, .85, .1), (-.75, .45, .45)))
 ON_GROUND = Hold('ground', (2.35, 0, .47), (0, -1, 0), (-1, 0, 0))
 def lid(open_): a = -108 * open_; R = turn(0, 0, a); return Hold('weapon', CARRY['case']['lie']['load'], R[:, :, 0], R[:, :, 2])
@@ -486,8 +502,8 @@ SETS = {'tube': ALL | dict(walk=lambda c: tube_walk(), run=lambda c: tube_run(),
         'rifle': ALL | dict(fire=one_shot, load=new_magazine, helmet=helmet, unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), ready_b=throw_ready, strike_b=throw, slide_down=slide_down),
         'commando': ALL | dict(fire=one_shot, load=new_magazine, unpack=lay_charge, ready_b=stab_ready, strike_b=stab, climb=climb, slide_down=slide_down),
         'long': ALL | dict(fire=bolt, helmet=helmet), 'hip': ALL | dict(fire=lambda c: shots(c, .3, (0,), .6, 1.), unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), ready_b=throw_ready, strike_b=throw),
-        'pistol': ALL | dict(fire=lambda c: shots(c, .3, (0,), 1., 5.)), 'bare': but(ALL, 'aim') | dict(give_up=give_up), 'thrower': but(ALL, 'aim') | dict(ready=throw_ready, strike=throw), 'bomber': but(ALL, 'aim') | dict(ready=prime),
+        'stinger': ALL | dict(fire=lambda c: shots(c, 1., (0,), 2.4, 2.6), load=new_rocket, reload=quick_rocket, shift_weight=shift_weight), 'pistol': ALL | dict(fire=lambda c: shots(c, .3, (0,), 1., 5.), reload=quick_clip), 'bare': but(ALL, 'aim') | dict(give_up=give_up), 'thrower': but(ALL, 'aim') | dict(ready=throw_ready, strike=throw), 'bomber': but(ALL, 'aim') | dict(ready=prime),
         'worker': ALL | dict(aim=sweep, hammer=hammer, carry=lambda c: walk('box'), hold=lambda c: stand('box')), 'case': but(ALL, 'aim') | dict(unpack=open_case, busy=hack, pack=backwards(open_case)),
         'burning': dict(stand=burning, **{k: ALL[k] for k in ('die_back', 'die_front', 'die_spin')}), 'gas': dict(stand=die_poison)}
-LIKE = {'commando': 'rifle', 'thrower': 'bare', 'bomber': 'bare', 'worker': 'bare', 'burning': 'bare', 'gas': 'bare'}          # they carry it in the same way
+LIKE = {'commando': 'rifle', 'stinger': 'rpg', 'thrower': 'bare', 'bomber': 'bare', 'worker': 'bare', 'burning': 'bare', 'gas': 'bare'}          # they carry it in the same way
 MOVES = {f'{c}/{n}': (lambda f=f, c=c: f(LIKE.get(c, c))) for c, fs in SETS.items() for n, f in fs.items()}

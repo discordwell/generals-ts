@@ -56,7 +56,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 - **`tools/models/men/rig.py`** is a man who can be posed. Hips, back, head and feet are channels over time; a hand or a weapon is told what it holds on to, and where (`Hold`), and elbows, shoulders, knees, the twist of the lower arm and the fingers
   follow. An elbow finds by itself the place where the wrist is bent least. Hips never stand higher than the legs reach, and who falls comes to lie on the ground and not in it.
 - **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
-  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle`, `long`, `hip` (a heavy gun fired from the hip), `pistol`, `case`, `bare`; and for who does more with the same hands `commando`, `thrower`, `bomber`, `worker`, `burning` and `gas`.
+  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle`, `long`, `hip` (a heavy gun fired from the hip), `pistol`, `case`, `bare`; and for who does more with the same hands `commando`, `thrower`, `bomber`, `worker`, `stinger`, `burning` and `gas`.
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
 
@@ -72,6 +72,7 @@ far one round carries him, so that his feet do not slide at any speed, and `step
 | `walk`, `run` | rounds of two steps |
 | `aim`, `fire` | `aim` is a round. The shot leaves in the first picture of `fire`, which ends in `aim` and begins anew with each shot |
 | `load` | in the quiet: a new tube, another magazine. From `stand` to `stand` |
+| `reload` | in the fight, for those whose weapon has a pause in which there is time for it: `stinger`, `pistol`. From `aim` to `aim` |
 | `hurt`, `wounded`, `limp` | a blow that does not fell him; waiting and going with a bad wound |
 | `die_back`, `die_front`, `die_spin`, `die_poison`, `burning` | shot, the last of them by gas; `burning` is a round of a mad run |
 | `blown_up`, `flail`, `crash` | thrown into the air, a round up there, and down again |
