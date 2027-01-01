@@ -14,11 +14,16 @@ import { Signs } from './signs.ts'
 import { type Member, type Standing, Tally } from './tally.ts'
 
 /** To the page, every second */
-export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number; /** For whoever watches: where most fight */ fights: readonly Fight[]; /** And what goes on */ line: Line | null }
+export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there, or the page's buttons beside the Escape menu. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number; /** For whoever watches: where most fight */ fights: readonly Fight[]; /** And what goes on */ line: Line | null }
 /** From there: the camera goes back to where most fight, to the base of this number, or to this place. */
 export interface FromList { look: number | Place | null }
 
 const CASH = 10000
+/** The list lies where the page has its buttons while the Escape menu is open, and took their clicks: whoever hosted so many could neither end the match nor remove anybody. */
+export function isListCovered(): boolean {
+  const window = DiplomacyFile.theWindow
+  return (window !== null && !window.winIsHidden()) || G.TheInGameUI!.isQuitMenuVisible()
+}
 /** A part of the picture's width, behind which the list does not reach */
 const BESIDE_LIST = 0.23
 /** And so for whoever watches, whose list is wider, and who has the line that says what goes on at the upper edge: a part of the height */
@@ -176,7 +181,7 @@ export class Match {
     // Who plays looks where he likes. Who is out watches the others.
     if (!this.camera && !this.tally!.me) this.watch()
     this.camera?.step()
-    const now = performance.now(), window = DiplomacyFile.theWindow, isCovered = window !== null && !window.winIsHidden(), isTyping = ((G.TheWindowManager!.winGetFocus()?.winGetStyle() ?? 0) & GWS_ENTRY_FIELD) !== 0, places = this.camera?.places ?? 0
+    const now = performance.now(), isCovered = isListCovered(), isTyping = ((G.TheWindowManager!.winGetFocus()?.winGetStyle() ?? 0) & GWS_ENTRY_FIELD) !== 0, places = this.camera?.places ?? 0
     if (now - this.counted < 1000 && isCovered === this.isCovered && isTyping === this.isTyping && places === this.places) return
     this.isCovered = isCovered
     this.isTyping = isTyping

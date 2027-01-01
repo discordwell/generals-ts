@@ -534,7 +534,7 @@ class Visitor {
       return this.leave()
     }
     if (deed.kind === 'press') return this.press(deed.words).catch(async error => {
-      say({ kind: 'trouble', what: `cannot press ${deed.words}: ${String(error).slice(0, 300)}` })
+      say({ kind: 'trouble', what: `cannot press ${deed.words}: ${String(error).slice(0, 1500)}` })
       // Left open it would take the robot's clicks, and one of its buttons removes somebody.
       await this.page!.locator('dialog.people').getByRole('button', { name: 'Done' }).click({ timeout: 10_000 }).catch(() => {})
     })

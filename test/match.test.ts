@@ -2,7 +2,9 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { DiplomacyFile, G, type GameWindow, type InGameUI } from '../src/engine/all.ts'
 import { fewOf, ranks } from '../src/rust/match/list.ts'
+import { isListCovered } from '../src/rust/match/match.ts'
 import type { Standing } from '../src/rust/match/tally.ts'
 import { textOn } from '../src/warmap/lineview.ts'
 import { UNTOLD } from '../src/warmap/person.ts'
@@ -24,6 +26,17 @@ test('whoever plays sees himself, then who attacks him, and nothing of how stron
 test('a small list has the first one and whom the picture shows', () => {
   const all = [one(1), one(2), one(3, { isSeen: true }), one(4, { isSeen: true, isAlive: false }), one(5, { isAttacking: true })]
   assert.deepEqual(fewOf(all).map(it => it.number), [1, 3, 5])
+})
+
+test('the list gives way to the page\'s buttons beside the Escape menu, and to the game\'s own window of the players', () => {
+  const before = [G.TheInGameUI, DiplomacyFile.theWindow] as const
+  const seen = (isMenu: boolean, window: boolean | null): boolean => {
+    G.TheInGameUI = { isQuitMenuVisible: () => isMenu } as InGameUI
+    DiplomacyFile.theWindow = window === null ? null : { winIsHidden: () => !window } as GameWindow
+    return isListCovered()
+  }
+  assert.deepEqual([seen(false, null), seen(false, false), seen(true, null), seen(false, true)], [false, false, true, true])
+  ;[G.TheInGameUI, DiplomacyFile.theWindow] = before
 })
 
 test('a number can be read on its colour', () => {
