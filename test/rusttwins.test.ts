@@ -137,7 +137,7 @@ test('a module that has had its upgrade in Rust has had it here, and the bar is 
 })
 
 test('a shot that changes his score is no reason to make the bar anew, and an upgrade is', () => {
-  const player = { m_rankLevel: 1, m_sciencePurchasePoints: 0, m_skillPoints: 0, hasRadar: () => true, m_upgradesCompleted: new UpgradeMaskType(), m_upgradesInProgress: new UpgradeMaskType(), m_sciences: [], m_sciencesDisabled: [], m_sciencesHidden: [] } as unknown as Player
+  const player = { m_rankLevel: 1, m_sciencePurchasePoints: 0, m_skillPoints: 0, hasRadar: () => true, m_upgradesCompleted: new UpgradeMaskType(), m_upgradesInProgress: new UpgradeMaskType(), m_kindOfPercentProductionChangeList: [], m_sciences: [], m_sciencesDisabled: [], m_sciencesHidden: [] } as unknown as Player
   const before = shownInBar(player)
   player.m_skillPoints = 50
   assert.equal(shownInBar(player), before)

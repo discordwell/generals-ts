@@ -26,7 +26,9 @@ import { Out } from './out.ts'
 const NEW = 1, AT = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21,
   DISGUISE = 1 << 22, WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Bits and places in NOTE.MORE: `more` in twins.rs */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, EXECUTED = 16, LANDS = 32, HUNTED = 64, AT_TASK = 1, AT_LANDS = 2, AT_HUNTED = 3, AT_EXECUTED = 4, OF_TASK = 5, OF_SLAVER = 6, OF_SPAWNED = 7
+const TASK = 1, SPAWNED = 2, SLAVER = 4, EXECUTED = 16, LANDS = 32, HUNTED = 64, WAY = 256, BOMB = 512, TIMER = 1024, FORMATION = 2048, AT_TASK = 1, AT_LANDS = 2, AT_HUNTED = 3, AT_EXECUTED = 4, AT_DIES = 5, AT_TIMER = 6, AT_FORMATION = 8, AT_WAY = 9
+/** Behind the words of his way */
+const OF_TASK = 10, OF_SLAVER = 11, OF_BOMBED = 12, OF_SPAWNED = 13
 /** Places in NOTE.STATE, NOTE.SEEMS and NOTE.DISGUISE */
 const STATE = { STATUS: 0, DISABLED: 4, UPGRADES: 8, DEEDS: 12, BONUS: 13, WEAPON_SET: 14, MOST: 15, MAKER: 16, BUILDER: 17, COMMANDS: 18 } as const
 const SEEMS = { STATUS: 0, DISABLED: 4, BONUS: 8, TURRET: 9, PITCH: 10 } as const
@@ -563,7 +565,7 @@ export class LetterTwins {
         out.all(weapons)
       }
       const more = this.note(puppet, NOTE.MORE)
-      if (more && more.length >= OF_SPAWNED) {
+      if (more && more.length >= OF_SPAWNED + more[AT_WAY]!) {
         mask |= MORE
         this.more(more)
       }
@@ -692,18 +694,28 @@ export class LetterTwins {
 
   /** `more` in twins.rs. */
   private more(words: Int32Array): void {
-    const { out } = this, has = words[0]!, who = (at: number): void => out.int(this.whom(words[at]!))
+    const { out } = this, has = words[0]!, way = words[AT_WAY]!, who = (at: number): void => out.int(this.whom(words[at + way]!))
     out.int(has)
     if (has & TASK) {
       out.int(words[AT_TASK]!)
       who(OF_TASK)
     }
     if (has & SPAWNED) {
-      out.int(words.length - OF_SPAWNED)
-      for (let at = OF_SPAWNED; at < words.length; at++) who(at)
+      out.int(words.length - way - OF_SPAWNED)
+      for (let at = OF_SPAWNED; at + way < words.length; at++) who(at)
     }
     if (has & SLAVER) who(OF_SLAVER)
     for (const [bit, at] of [[LANDS, AT_LANDS], [HUNTED, AT_HUNTED], [EXECUTED, AT_EXECUTED]] as const) if (has & bit) out.int(words[at]!)
+    if (has & BOMB) {
+      who(OF_BOMBED)
+      out.int(words[AT_DIES]!)
+    }
+    if (has & TIMER) out.all(words.subarray(AT_TIMER, AT_TIMER + 2))
+    if (has & FORMATION) out.int(words[AT_FORMATION]!)
+    if (has & WAY) {
+      out.all([1, way / 2])
+      for (let at = AT_WAY + 1; at < OF_TASK + way; at += 2) out.place(words[at]!, words[at + 1]!, G.TheTerrainLogic!.getGroundHeight(words[at]!, words[at + 1]!))
+    }
   }
 
   /** `production` in twins.rs. */

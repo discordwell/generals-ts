@@ -1,8 +1,8 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type Coord3D, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, OpenContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
-  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
+  ActiveBody, type Coord3D, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, OpenContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, FormationID, G, GameLogic, GarrisonContain, KindOfPercentProductionChange, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, OCLUpdate, ParachuteContain, ParkingPlaceBehavior,
+  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, StickyBombUpdate, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
@@ -22,7 +22,7 @@ import type { Words } from './words.ts'
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
   WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Of what only few have: `more` there */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, COLOR = 128, WAY = 256
+const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, COLOR = 128, WAY = 256, BOMB = 512, TIMER = 1024, FORMATION = 2048
 export const LANDS = 32, HUNTED = 64, AWAKE = 1 << 14
 
 const matrix = new Matrix3D()
@@ -421,6 +421,15 @@ export function readMore(words: Words, thing: Thing): void {
   seeFlight(thing, has & LANDS ? words.int as ChinookFlightStatus : ChinookFlightStatus.CHINOOK_FLYING, has & HUNTED ? words.int >>> 0 : 0)
   thing.setCustomIndicatorColor(has & COLOR ? words.int : 0)
   if (has & EXECUTED) noteUpgrades(thing, words.int)
+  if (has & BOMB) {
+    const target = words.int as ObjectID, dieFrame = words.int >>> 0, bomb = thing.getBehaviorModules().find(module => module instanceof StickyBombUpdate)
+    if (bomb) Object.assign(bomb, { m_targetID: target, m_dieFrame: dieFrame })
+  }
+  if (has & TIMER) {
+    const next = words.int >>> 0, since = words.int >>> 0, timer = thing.getBehaviorModules().find(module => module instanceof OCLUpdate)
+    if (timer) Object.assign(timer, { m_nextCreationFrame: next, m_timerStartedFrame: since })
+  }
+  thing.m_formationID = (has & FORMATION ? words.int : FormationID.NO_FORMATION_ID) as FormationID
   noteWay(thing, (has & WAY) !== 0 && words.int === 1, has & WAY ? Array.from({ length: words.int }, () => words.coord()) : [])
 }
 
@@ -494,7 +503,7 @@ function hearMoney(player: Player, now: number): void {
 }
 /** What the buttons of the bar hang on. His score and what the academy counts change in nearly every frame and are not among it. */
 export const shownInBar = (player: Player): string =>
-  [player.m_rankLevel, player.m_sciencePurchasePoints, player.hasRadar(), player.m_upgradesCompleted.m_bits, player.m_upgradesInProgress.m_bits, player.m_sciences, player.m_sciencesDisabled, player.m_sciencesHidden].join(' ')
+  [player.m_rankLevel, player.m_sciencePurchasePoints, player.hasRadar(), player.m_upgradesCompleted.m_bits, player.m_upgradesInProgress.m_bits, player.m_kindOfPercentProductionChangeList.map(({ m_percent, m_ref }) => m_percent * m_ref), player.m_sciences, player.m_sciencesDisabled, player.m_sciencesHidden].join(' ')
 /** `player` in twins.rs */
 export function readPlayer(words: Words, player: Player): void {
   const energy = player.getEnergy()!, score = player.getScoreKeeper()!
@@ -526,6 +535,11 @@ export function readPlayer(words: Words, player: Player): void {
     score.m_totalUnitsDestroyed[that] = words.int
     score.m_totalBuildingsDestroyed[that] = words.int
   }
+  player.m_kindOfPercentProductionChangeList.splice(0, Infinity, ...Array.from({ length: words.int }, () => {
+    const change = new KindOfPercentProductionChange()
+    words.bits(change.m_kindOf)
+    return Object.assign(change, { m_percent: words.real, m_ref: words.int })
+  }))
   const sciences = (): ScienceType[] => Array.from({ length: words.int }, () => G.TheNameKeyGenerator!.nameToKey(words.text) as unknown as ScienceType)
   player.m_sciences = sciences()
   player.m_sciencesDisabled = sciences()

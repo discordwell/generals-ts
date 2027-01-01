@@ -15,6 +15,7 @@ use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
+use powers::StickyBombUpdate;
 use world::{Order, World};
 
 const THINGS: &str = "
@@ -82,6 +83,26 @@ Object Truck
   Geometry = CYLINDER
   GeometryMajorRadius = 5
   GeometryHeight = 10
+End
+Object Charge
+  KindOf = NO_COLLIDE
+  Behavior = LifetimeUpdate Tag_1
+    MinLifetime = 10000
+    MaxLifetime = 10000
+  End
+  Behavior = StickyBombUpdate Tag_2
+  End
+  Geometry = SPHERE
+  GeometryMajorRadius = 1
+End
+Object Depot
+  KindOf = STRUCTURE IMMOBILE
+  Behavior = OCLUpdate Tag_1
+    MinDelay = 20000
+    MaxDelay = 20000
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
 End
 Object Beam
   KindOf = NO_COLLIDE
@@ -192,6 +213,29 @@ fn a_colour_of_his_own_is_told_once_and_its_end_too() {
         let isNew = f.w[house].m_indicatorColor != color;
         f.w[house].m_indicatorColor = color;
         assert_eq!(frame(&mut f, &mut twins).contains(&number), isNew, "{color}")
+    }
+}
+
+/// Else the bar counts the time until the next supplies from a number that is none, nobody sees when a charge goes off, and who goes in a formation has no F beside him.
+#[test]
+fn a_drop_zone_says_its_time_a_charge_whom_it_is_on_and_a_formation_its_number() {
+    for steps in [30, 60] {
+        let mut f = field((FAST, steps, 1), THINGS);
+        let [man, charge, depot] = [&b"Soldier"[..], b"Charge", b"Depot"].map(|what| f.put(what, 1, 100.0, 100.0));
+        let (mut twins, on) = (Twins::default(), f.w.number(man));
+        frame(&mut f, &mut twins);
+        assert!(twins.more_told(&f.w, man).is_empty());
+        f.w.now(man, |w| {
+            let bomb = w[charge].m_behaviors.iter().find_map(|module| module.down::<StickyBombUpdate>()).unwrap();
+            StickyBombUpdate::initStickyBomb(w, bomb, Some(man), Some(man), None);
+            w[man].m_formationID = FormationID(7)
+        });
+        frame(&mut f, &mut twins);
+        // In frames of the page, of which a second has 30.
+        let [[bomb, whom, dies], [timer, next, since]] = [charge, depot].map(|it| <[u32; 3]>::try_from(twins.more_told(&f.w, it)).unwrap());
+        assert_eq!((bomb, whom, timer, next - since), (512, on, 1024, 600), "{steps}");
+        assert!((298..=302).contains(&dies), "{dies} of {steps}");
+        assert_eq!(twins.more_told(&f.w, man), [2048, 7])
     }
 }
 

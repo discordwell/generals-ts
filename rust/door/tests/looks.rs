@@ -389,7 +389,7 @@ fn his_own_know_which_upgrades_they_have() {
     let mut door = Door::new(&mut w);
     door.look(&mut w);
     let more = |car: Obj, player: u8| told(&door, &w, car, player).1.into_iter().find(|(kind, _)| *kind == seen::NOTE::MORE).map(|(_, words)| words);
-    assert_eq!([more(cars[0], 1), more(cars[1], 1)], [Some(vec![16, 0, 0, 0, 1]), Some(vec![16, 0, 0, 0, 0])]);
+    assert_eq!([more(cars[0], 1), more(cars[1], 1)], [1, 0].map(|upgrade| Some(vec![16, 0, 0, 0, upgrade, 0, 0, 0, 0, 0])));
     assert_eq!(more(cars[0], 2), None)
 }
 

@@ -4,11 +4,11 @@
 use crate::eyes::{Eyes, FORGOTTEN, isBeam, isDue, isLeftOut, isLitter, isOfCrowd, isUnasked, sleeps};
 use crate::fog::Fog;
 use crate::lean::{Beat, Stand};
-use ai::AIUpdateInterfaceMembers;
+use ai::{AIStateMachine, AIUpdateInterfaceMembers};
 use air::{ChinookAIUpdate, JetAIUpdate};
 use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::{
-    AIStateType, BattlePlanStatus, ChinookFlightStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType,
+    BattlePlanStatus, ChinookFlightStatus, DozerTask, FormationID, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType,
     ObjectID, ObjectStatusTypes, ProductionType, TransitionStatus,
 };
 use ground::TerrainLogic;
@@ -17,7 +17,7 @@ use logic::GameLogic;
 use math::basetype::Coord3D;
 use object::*;
 use partition::PartitionManager;
-use powers::{BattlePlanUpdate, HackInternetAIUpdate, ObjectObjectPowers, OverchargeBehavior, SpecialAbilityUpdate};
+use powers::{BattlePlanUpdate, HackInternetAIUpdate, OCLUpdate, ObjectObjectPowers, OverchargeBehavior, SpecialAbilityUpdate, StickyBombUpdate};
 use text::AsciiString;
 use world::{Class, Is, World};
 
@@ -96,6 +96,12 @@ mod more {
     pub const COLOR: u32 = 128;
     /// Of whoever is chosen and goes from one waypoint to the next, and of an enemy under the pointer whose way a chosen listening outpost sees: 1 for a way of waypoints, 0 for a goal alone, how many places are left, and 3 words of each
     pub const WAY: u32 = 256;
+    /// Of a charge that sticks to somebody: on whom, and in which frame it goes off, or 0 if its owner says when
+    pub const BOMB: u32 = 512;
+    /// Of whatever makes something again and again, as a supply drop zone: when it does so next, and since when it waits for that
+    pub const TIMER: u32 = 1024;
+    /// Of whoever goes in a formation: its number. There is an F beside him.
+    pub const FORMATION: u32 = 2048;
 }
 
 /// What the page knows of a thing.
@@ -219,7 +225,7 @@ fn frames(w: &World, frame: u32) -> u32 {
     if frame == u32::MAX { frame } else { frame.div_ceil(stepsInFrame(w)) }
 }
 /// What a player has: first, in every frame, his money, the power that is made and used and until when it is sabotaged. Then how many words follow, none if they are as before: his rank (5), his radars (3), whether he is beaten, the upgrades that he has and
-/// those that are being made (4 and 4), what stands in the score (9), of each player how many units and buildings of his he has destroyed, and the names of his sciences, in three lists.
+/// those that are being made (4 and 4), what stands in the score (9), of each player how many units and buildings of his he has destroyed, what is dearer or cheaper for him (a list of 6 each), and the names of his sciences, in three lists.
 fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
     let it = &w[player];
     let (energy, score) = (&it.m_energy, &it.m_scoreKeeper);
@@ -237,6 +243,11 @@ fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
     academy(w, &it.m_academyStats, &mut to);
     for that in 0..w.the::<PlayerList>().getPlayerCount() as u8 {
         to.extend([&score.m_totalUnitsDestroyed, &score.m_totalBuildingsDestroyed].map(|all| all.get(&that).copied().unwrap_or(0) as u32))
+    }
+    to.push(it.m_kindOfPercentProductionChangeList.len() as u32);
+    for change in &it.m_kindOfPercentProductionChangeList {
+        to.extend(words(change.m_kindOf.0));
+        to.extend([change.m_percent.to_bits(), change.m_ref])
     }
     for sciences in [&it.m_sciences, &it.m_sciencesDisabled, &it.m_sciencesHidden] {
         to.push(sciences.len() as u32);
@@ -279,6 +290,8 @@ struct Kind {
     truck: Option<Idx<SupplyTruckAIUpdate>>,
     worker: Option<Idx<WorkerAIUpdate>>,
     spawner: Option<Idx<SpawnBehavior>>,
+    bomb: Option<Idx<StickyBombUpdate>>,
+    timer: Option<Idx<OCLUpdate>>,
     isSlave: bool,
     /// Modules that an upgrade sets off
     upgrades: Vec<(IsExecuted, Idx<BehaviorModule>)>,
@@ -329,6 +342,8 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         truck: it.m_ai.and_then(|ai| w.down(ai)),
         worker: it.m_ai.and_then(|ai| ai.down()),
         spawner: module(it),
+        bomb: module(it),
+        timer: module(it),
         isSlave: false,
         upgrades: it.m_behaviors.iter().filter_map(|module| Some((w.the::<ModuleClasses>().get(module.class()).upgradeMux?.isExecuted, *module))).collect(),
         sleeps: sleeps(template),
@@ -472,11 +487,33 @@ fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
     }
     to
 }
+/// The same of what no turn may read. `isMine`: it belongs to who sits there.
+fn moreOfAll(w: &World, object: Obj, kind: &Kind, isMine: bool, more: &mut Vec<u32>) {
+    let mut put = |bit: u32, words: &[u32]| {
+        if more.is_empty() {
+            more.push(0)
+        }
+        more[0] |= bit;
+        more.extend(words)
+    };
+    if !kind.upgrades.is_empty() && isMine {
+        let bit = |(at, (isExecuted, module)): (usize, &(IsExecuted, Idx<BehaviorModule>))| (isExecuted(w, *module) as u32) << at;
+        put(more::EXECUTED, &[kind.upgrades.iter().take(32).enumerate().map(bit).fold(0, |all, it| all | it)])
+    }
+    if let Some(bomb) = kind.bomb {
+        put(more::BOMB, &[w[bomb].m_targetID.0 as u32, frames(w, w[bomb].m_dieFrame)])
+    }
+    if let Some(timer) = kind.timer {
+        put(more::TIMER, &[w[timer].m_nextCreationFrame, w[timer].m_timerStartedFrame].map(|frame| frames(w, frame)))
+    }
+    if w[object].m_formationID != FormationID::NO_FORMATION_ID {
+        put(more::FORMATION, &[w[object].m_formationID.0 as u32])
+    }
+}
 /// For the lines on the ground that W3DWaypointBuffer draws
 fn way(w: &World, object: Obj, isMine: bool) -> Option<Vec<u32>> {
-    let ai = &w[w[object].m_ai?];
-    let path = ai.m_states.filter(|_| ai.isInState(AIStateType::AI_FOLLOW_PATH)).map_or(&[][..], |it| &w[it].m_goalPath[..]);
-    let left = usize::try_from(ai.m_nextGoalPathIndex).ok().and_then(|at| path.get(at..)).unwrap_or_default();
+    let ai = w[object].m_ai?;
+    let (left, ai) = (AIStateMachine::wayOf(w, ai), &w[ai]);
     let isGoal = left.is_empty() && !isMine && ai.m_stateMachine.m_goalPosition.length() > 1.0;
     let places = if isGoal { std::slice::from_ref(&ai.m_stateMachine.m_goalPosition) } else { left };
     (!places.is_empty()).then(|| [!isGoal as u32, places.len() as u32].into_iter().chain(places.iter().flat_map(coord)).collect())
@@ -981,15 +1018,7 @@ impl Twins {
             }
             let (deeds, powers, mut more) = w.ask(|w| (deeds(w, object, kind), powers(w, object), more(w, object, kind)));
             let isMine = w[object].m_team.is_some_and(|team| w[team].m_player == seat);
-            if !kind.upgrades.is_empty() && isMine {
-                let bit = |(at, (isExecuted, module)): (usize, &(IsExecuted, Idx<BehaviorModule>))| (isExecuted(w, *module) as u32) << at;
-                let executed = kind.upgrades.iter().take(32).enumerate().map(bit).fold(0, |all, it| all | it);
-                if more.is_empty() {
-                    more.push(0)
-                }
-                more[0] |= more::EXECUTED;
-                more.push(executed)
-            }
+            moreOfAll(w, object, kind, isMine, &mut more);
             if (isMine || seesWays)
                 && eyes.as_ref().is_some_and(|eyes| eyes.isChosen(number))
                 && let Some(way) = way(w, object, isMine)

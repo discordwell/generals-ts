@@ -1,13 +1,13 @@
 // What a player knows of himself beside money and power: his rank and points, what he has researched, his radar. His windows ask TheLocalPlayer for it.
 
-import { type BitFlags, G, type Player, type ScienceType } from '../engine/all.ts'
+import { type BitFlags, G, KindOfPercentProductionChange, type Player, type ScienceType } from '../engine/all.ts'
 import { shownInBar } from '../rust/twins.ts'
 import type { Guest } from '../seen/guest.ts'
 import { NOTE } from '../seen/kinds.ts'
 import { keyOf } from '../seen/letter.ts'
 
 /** Places in NOTE.PLAYER */
-const AT = { RANK: 0, SKILL: 1, POINTS: 2, UP: 3, DOWN: 4, RADARS: 5, PROOF_RADARS: 6, RADAR_OFF: 7, SABOTAGED: 8, HAS: 9, MAKES: 13 } as const
+const AT = { RANK: 0, SKILL: 1, POINTS: 2, UP: 3, DOWN: 4, RADARS: 5, PROOF_RADARS: 6, RADAR_OFF: 7, SABOTAGED: 8, HAS: 9, MAKES: 13, PRICES: 17 } as const
 
 function take(flags: BitFlags, words: Int32Array, from: number): void {
   flags.clear()
@@ -28,6 +28,12 @@ export class Own {
       player.getEnergy()!.m_powerSabotagedTillFrame = words[AT.SABOTAGED]! >>> 0
       take(player.m_upgradesCompleted, words, AT.HAS)
       take(player.m_upgradesInProgress, words, AT.MAKES)
+      player.m_kindOfPercentProductionChangeList.length = 0
+      for (let at: number = AT.PRICES; at + 6 <= words.length; at += 6) {
+        const change = new KindOfPercentProductionChange()
+        take(change.m_kindOf, words, at)
+        player.m_kindOfPercentProductionChangeList.push(Object.assign(change, { m_percent: new Float32Array(words.slice(at + 4, at + 5).buffer)[0]!, m_ref: words[at + 5]! }))
+      }
     }
     if (sciences) {
       // First how many there are in each of the three lists.

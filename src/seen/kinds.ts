@@ -109,7 +109,7 @@ export const NOTE = {
   POWERS: 2,
   /** The slot in hand, and of each of 3 weapons: state, shots, and the frames in which it may shoot, is ready to shoot, began to load */
   WEAPONS: 3,
-  /** A player's own: rank (5), radars (3), until when his power is off, upgrades that he has (4) and that are being made (4) */
+  /** A player's own: rank (5), radars (3), until when his power is off, upgrades that he has (4) and that are being made (4), and then 6 for each change of his prices: for which kinds (4), by what part (the bits of a float), by how many buildings */
   PLAYER: 4,
   /** His sciences: how many he has, how many are forbidden, how many hidden, and then their names */
   SCIENCES: 5,
@@ -131,7 +131,7 @@ export const NOTE = {
   BOXES: 13,
   /** His hole: what rises from it (a look), and then 1 + the name of the building that does so already */
   HOLE: 14,
-  /** What only few of his own have: which of it (`more` in rust/engine/src/twins.rs), a dozer's task, what a transport helicopter does near the ground, until when a missile is locked on to a jet, which of its modules have had their upgrade, and then 1 + the names of what the task is about, of whose it is, and of its own people */
+  /** What only few of his own have: which of it (`more` in rust/engine/src/twins.rs), a dozer's task, what a transport helicopter does near the ground, until when a missile is locked on to a jet, which of its modules have had their upgrade, when a charge goes off, when it makes something the next time and since when it waits for that, its formation, and how many words of its way from waypoint to waypoint follow. Then 1 + the names of what the task is about, of whose it is, on whom the charge sticks, and of its own people */
   MORE: 15,
 } as const
 

@@ -225,6 +225,13 @@ impl AIStateMachine {
         w[Self::states(w, ai)].m_goalPath.get(usize::try_from(i).ok()?).copied()
     }
 
+    /// The waypoints that somebody still has before him, for the lines that are drawn to them
+    pub fn wayOf(w: &world::World, ai: Idx<AIUpdateInterface>) -> &[Coord3D] {
+        let it = &w[ai];
+        let path = it.m_states.filter(|_| it.isInState(AIStateType::AI_FOLLOW_PATH)).map_or(&[][..], |states| &w[states].m_goalPath[..]);
+        usize::try_from(it.m_nextGoalPathIndex).ok().and_then(|next| path.get(next..)).unwrap_or_default()
+    }
+
     fn endTemporaryState(w: &mut W, ai: Ai, status: StateExitType) {
         let states = Self::states(w, ai);
         let state = Self::machine(w, ai).state(w[states].m_temporaryState);

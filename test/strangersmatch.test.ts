@@ -48,7 +48,7 @@ test('what somebody is told of names ends where the words end', () => {
 test('of his sciences a player has those that stand there, however many there should be', () => {
   G.TheNameKeyGenerator = { nameToKey: (name: string) => name } as never
   G.TheControlBar = { markUIDirty() {} } as never
-  const guest = new Guest(1000, 1000, 0), player = { getPlayerIndex: () => 0, m_sciences: [], m_sciencesDisabled: [], m_sciencesHidden: [], m_upgradesCompleted: {}, m_upgradesInProgress: {}, hasRadar: () => false } as unknown as Player
+  const guest = new Guest(1000, 1000, 0), player = { getPlayerIndex: () => 0, m_kindOfPercentProductionChangeList: [], m_sciences: [], m_sciencesDisabled: [], m_sciencesHidden: [], m_upgradesCompleted: {}, m_upgradesInProgress: {}, hasRadar: () => false } as unknown as Player
   for (const words of [[0x7fffffff, 1, 1], [-1, 0x7fffffff, 0], [1], [1, 0, 1, 7, 8]]) {
     guest.notes.set(keyOf({ kind: NOTE.SCIENCES, about: 0, isOfThing: false }), { words: Int32Array.from(words), letter: 0 })
     new Own().update(guest, player)

@@ -1,7 +1,7 @@
 //! What stands in the notes of a letter (`seen::NOTE`): of his own things what the buttons ask, of everybody's what can be seen and has no place in a row, and of the players what each of them, or all, may know.
 
 use crate::capture::{Door, WATCHER, halves, turretOf};
-use crate::deeds::{boxes, deeds, executed, frames, more, powers, production, weapons};
+use crate::deeds::{boxes, deeds, frames, more, powers, production, weapons};
 use bitflags::ObjectStatusMaskType;
 use enums::*;
 use object::*;
@@ -147,7 +147,7 @@ fn ofThing(world: &World, w: &W, door: &Door, it: Obj, some: &mut Piece) {
         let things = places.iter().map(|place| door.rowOfID(ObjectID(*place as i32))).collect();
         some.notes.push(Note { kind: NOTE::PARKING, about, to, words, things, ..Note::default() })
     }
-    let (at, more) = (deeds(w, it, kind), more(w, it, kind, executed(world, kind)));
+    let (at, more) = (deeds(w, it, kind), more(w, world, it, kind));
     let (powers, queue) = (powers(w, it), kind.production.map(|it| production(w, it)).unwrap_or_default());
     if let Some((words, things)) = more {
         let things = things.into_iter().map(|it| door.rowOfID(it)).collect();
@@ -232,6 +232,10 @@ fn ofPlayers(w: &World, door: &mut Door, objects: &[Obj], notes: &mut Vec<Note>)
         let mut words = vec![it.m_rankLevel, it.m_skillPoints, it.m_sciencePurchasePoints, it.m_levelUp, it.m_levelDown];
         words.extend([it.m_radarCount, it.m_disableProofRadarCount, it.m_radarDisabled as i32, frames(steps, it.m_energy.m_powerSabotagedTillFrame) as i32]);
         words.extend([it.m_upgradesCompleted.0, it.m_upgradesInProgress.0].into_iter().flat_map(halves).map(|word| word as i32));
+        for change in &it.m_kindOfPercentProductionChangeList {
+            words.extend(halves(change.m_kindOf.0).map(|word| word as i32));
+            words.extend([change.m_percent.to_bits() as i32, change.m_ref as i32])
+        }
         notes.push(Note { kind: NOTE::PLAYER, about, to, words, ..Note::default() });
         let lists = [&it.m_sciences, &it.m_sciencesDisabled, &it.m_sciencesHidden];
         let words = lists.iter().map(|all| all.len() as i32).collect();

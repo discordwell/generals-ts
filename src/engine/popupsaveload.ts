@@ -21,7 +21,7 @@
 // Of the reference: a selection without a saved game loads and deletes nothing. SaveLoadFeedback.cpp is the reference's; what it tells the player stands in gamestate.ts, as in Electronic Arts' code.
 
 import {
-  type AvailableGameInfo, DeleteFile, G, GAME_SINGLE_PLAYER, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxSetSelected, GadgetTextEntryGetText, GadgetTextEntrySetText,
+  type AvailableGameInfo, Comfort, DeleteFile, G, GAME_SINGLE_PLAYER, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxSetSelected, GadgetTextEntryGetText, GadgetTextEntrySetText,
   GameDifficulty, type GameWindow, GameWindowMessage, KEY_STATE_UP, KeyDefType, NAMEKEY, NameKeyType, type Ref, SaveCode, SaveFileType, SaveLoadLayoutType, ScoreScreenFile, type WindowLayout,
   type WindowMsgData, WindowMsgHandledType, destroyQuitMenu, format, ref, MessageBoxOk,
 } from './all.ts'
@@ -353,6 +353,11 @@ export function SaveLoadMenuSystem(window: GameWindow, msg: number, mData1: Wind
       // commands are available
       //
       if (mData1 === windowOf(window, file.listboxGamesKey)) updateMenuActions()
+      break
+
+    // With the extra keys Enter saves, as it does in the window for the name of a recording. In the original it does nothing here.
+    case GadgetGameMessage.GEM_EDIT_DONE:
+      if (Comfort.m_moreKeys && mData1 === file.editDesc) G.TheWindowManager!.winSendSystemMsg(window, GadgetGameMessage.GBM_SELECTED, windowOf(window, file.buttonSaveDescConfirm), file.buttonSaveDescConfirm)
       break
 
     case GadgetGameMessage.GBM_SELECTED: {
