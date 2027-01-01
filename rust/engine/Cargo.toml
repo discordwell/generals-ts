@@ -18,6 +18,7 @@ enums = { path = "../enums" }
 fields = { path = "../fields" }
 files = { path = "../files" }
 ground = { path = "../ground" }
+line = { path = "../line" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }

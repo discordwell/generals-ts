@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -383,6 +383,7 @@ export class RecorderClass extends SubsystemInterface {
     writeInt(file, G.TheWritableGlobalData!.m_iniCRC)
 
     // Write the slot list.
+    ;(G.TheNetwork?.getGameInfo() ?? G.TheSkirmishGameInfo ?? this.m_gameInfo).setEngine(PlayedBy.engine)
     let theSlotList: string
     let localIndex = -1
     if (G.TheNetwork) {
@@ -612,7 +613,8 @@ export class RecorderClass extends SubsystemInterface {
     const versionTimeStringDiff = header.versionTimeString !== G.TheVersion!.getUnicodeBuildTime()
     const versionNumberDiff = header.versionNumber !== G.TheVersion!.getVersionNumber()
     const exeCRCDiff = header.exeCRC !== G.TheWritableGlobalData!.m_exeCRC
-    const exeDifferent = versionStringDiff || versionTimeStringDiff || versionNumberDiff || exeCRCDiff
+    const isOfAnotherEngine = this.m_gameInfo.getEngine() !== '' && this.m_gameInfo.getEngine() !== PlayedBy.engine
+    const exeDifferent = isOfAnotherEngine || versionStringDiff || versionTimeStringDiff || versionNumberDiff || exeCRCDiff
     const iniDifferent = header.iniCRC !== G.TheWritableGlobalData!.m_iniCRC
 
     if (exeDifferent || iniDifferent) return true

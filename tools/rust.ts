@@ -16,6 +16,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { setFlagsFromString } from 'node:v8'
 import { Worker as NodeWorker } from 'node:worker_threads'
 import { nodeFolder } from '../judge/disk.ts'
 import { pageFunctions } from '../src/rust/functions.ts'
@@ -26,12 +27,15 @@ import { publish } from './rust/built.ts'
 import { sayInNode } from './rust/node-thread.ts'
 import type { Order, Said } from './rust/page-worker.ts'
 
+// The compiler of Node 24 divides by 0 itself when it unrolls a loop that asks for % n and / n, and the process is gone without a word (docs/rust.md). It is asked when a function is compiled, so before the first one.
+setFlagsFromString('--no-wasm-loop-unrolling')
+
 const root = fileURLToPath(new URL('..', import.meta.url))
 /** Those that nobody has said are empty. */
 const folders = (): string[] => [process.env.ZEROHOUR, process.env.GENERALS].filter(folder => folder !== undefined)
 const print = (line: string, isError: boolean): void => (isError ? console.error : console.log)(line)
 
-function nodeHelper(): Helper {
+export function nodeHelper(): Helper {
   const worker = new NodeWorker(new URL('rust/node-thread.ts', import.meta.url))
   return {
     send: message => worker.postMessage(message),

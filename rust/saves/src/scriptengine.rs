@@ -52,6 +52,7 @@ pub(crate) fn loadScripts(w: &mut World, names: &mut Names, game: &SavedGame) ->
         }
     }
     w.the_mut::<ScriptEngine>().knowCounters();
+    w.the_mut::<ScriptEngine>().leaveToPages();
     names.attackInfos = attackInfos(w);
     Ok(namedObjects)
 }

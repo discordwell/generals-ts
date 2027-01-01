@@ -28,8 +28,57 @@ use math::vector3::Vector3;
 use std::collections::{BTreeMap, VecDeque};
 use text::{AsciiString, UnicodeString};
 
+/// Where each field of a state lies among its bytes: for whoever says what of two machines differs.
+#[derive(Default)]
+pub struct Names {
+    all: Vec<(usize, usize, Name)>,
+    depth: usize,
+}
+enum Name {
+    Field(&'static str),
+    At(usize),
+}
+impl Names {
+    fn inside(&mut self, start: usize, name: Name, does: impl FnOnce(&mut Names)) {
+        self.all.push((start, self.depth, name));
+        self.depth += 1;
+        does(self);
+        self.depth -= 1
+    }
+    pub fn field(&mut self, name: &'static str, value: &(impl State + ?Sized), to: &mut Vec<u8>) {
+        self.inside(to.len(), Name::Field(name), |names| value.show(to, names))
+    }
+    fn elements<'a, T: State + 'a>(&mut self, all: impl Iterator<Item = &'a T>, to: &mut Vec<u8>) {
+        all.enumerate().for_each(|(at, it)| self.inside(to.len(), Name::At(at), |names| it.show(to, names)))
+    }
+    /// The one in which this byte lies, from the outside in: `m_states[3].m_goal`, and where it begins.
+    pub fn of(&self, byte: usize) -> (String, usize) {
+        let until = self.all.partition_point(|(start, ..)| *start <= byte);
+        let (mut path, mut depth, mut begins) = (Vec::new(), usize::MAX, 0);
+        for (start, at, name) in self.all[..until].iter().rev() {
+            if *at < depth {
+                begins = begins.max(*start);
+                path.push(name);
+                depth = *at
+            }
+        }
+        let mut text = String::new();
+        for name in path.into_iter().rev() {
+            match name {
+                Name::Field(name) => text = if text.is_empty() { (*name).into() } else { format!("{text}.{name}") },
+                Name::At(at) => text.push_str(&format!("[{at}]")),
+            }
+        }
+        (text, begins)
+    }
+}
+
 pub trait State {
     fn put(&self, to: &mut Vec<u8>);
+    /// The same bytes, and the names of what lies in them.
+    fn show(&self, to: &mut Vec<u8>, _: &mut Names) {
+        self.put(to)
+    }
     /// Takes its bytes off the front. What is worked out again stays as it is.
     fn take(&mut self, from: &mut &[u8]) -> Result<()>;
 }
@@ -102,6 +151,9 @@ impl<T: State, const N: usize> State for [T; N] {
     fn put(&self, to: &mut Vec<u8>) {
         self.iter().for_each(|it| it.put(to))
     }
+    fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
+        names.elements(self.iter(), to)
+    }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         self.iter_mut().try_for_each(|it| it.take(from))
     }
@@ -110,6 +162,10 @@ impl<T: State + Default> State for Vec<T> {
     fn put(&self, to: &mut Vec<u8>) {
         (self.len() as u32).put(to);
         self.iter().for_each(|it| it.put(to))
+    }
+    fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
+        (self.len() as u32).put(to);
+        names.elements(self.iter(), to)
     }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         let length = length(from)?;
@@ -154,6 +210,10 @@ impl<T: State + Default> State for Option<T> {
         self.is_some().put(to);
         self.iter().for_each(|it| it.put(to))
     }
+    fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
+        self.is_some().put(to);
+        self.iter().for_each(|it| it.show(to, names))
+    }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         let mut isSome = false;
         isSome.take(from)?;
@@ -164,6 +224,9 @@ impl<T: State + Default> State for Option<T> {
 impl<T: State + ?Sized> State for Box<T> {
     fn put(&self, to: &mut Vec<u8>) {
         (**self).put(to)
+    }
+    fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
+        (**self).show(to, names)
     }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         (**self).take(from)

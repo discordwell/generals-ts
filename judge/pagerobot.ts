@@ -3,27 +3,32 @@
  * src/engine/all.ts, and puts it into the worker while the page is in the room.
  */
 import { G, NAMEKEY, NetworkFile, orderToBytes, RandomValue, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
+import type { RustLogic } from '../src/rust/logic.ts'
 import type { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line } from '../src/net/line.ts'
 import { SLOTS } from '../src/net/protocol.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
-import { XferNetwork } from './netdump.ts'
+import { type Dump, dumpOf } from './netdump.ts'
 import { keepSlow, type PlayerOptions, type Report } from './netplayer.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 
 /** What has come since the last question. */
-export interface News { frame: number; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
+export interface News { frame: number; files: [name: string, data: string][]; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
 
 const PERIOD = 1000 / 30
+
+/** With ?rust: who has the frames in place of the logic. */
+const rust = (globalThis as unknown as { rust?: RustLogic }).rust ?? null
 const NOTICED = 100
 
 export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams }: PlayerOptions): () => News {
   const client = G.TheLAN!.m_lobby as Client, logic = G.TheGameLogic!
   const report: Report = { slot: -1, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], slowest: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
   const draws = new Draws()
+  const files: News['files'] = []
   let drawn = RandomValue.TheJudgeLogicDraws
-  let text = '', drawnBy = '', dump: XferNetwork | null = null, person: Person | null = null, last = wanted
+  let text = '', drawnBy = '', dump: Dump | null = null, person: Person | null = null, last = wanted
   let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, isPausing = false, pausesUntil = 0, askedAt = 0
   let held: { key: string; since: number } | null = null
   const sent: number[] = [], times: number[] = [], steps: number[] = []
@@ -54,8 +59,8 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     })
     person.frame(worldNow())
   }
-  const update = logic.UPDATE.bind(logic)
-  logic.UPDATE = () => {
+  const who = rust ?? logic, update = who.UPDATE.bind(who)
+  who.UPDATE = () => {
     const begun = performance.now(), before = logic.getFrame()
     began ||= begun
     RandomValue.TheJudgeLogicDraws = drawn // What the picture has taken of them meanwhile is given back too: Network.restoreSeed.
@@ -76,7 +81,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
       dump?.finish()
       dump = null
     }
-    dump ??= new XferNetwork(piece => { text += piece }, frame === last ? `${last}-${last}` : detail, every)
+    dump ??= dumpOf(rust, piece => { text += piece }, frame === last && !rust ? `${last}-${last}` : detail, every, (...file) => void files.push(file))
     dump.frame()
     const { closed } = client.progress
     if (!report.caughtUp && closed - frame <= 3) {
@@ -137,7 +142,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
       report.over = frame
       finish()
     }
-    const news: News = { frame, dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
+    const news: News = { frame, files: files.splice(0), dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
     text = drawnBy = ''
     if (room?.phase === 'room' && room.me < SLOTS) {
       const { isReady, values } = room.seats[room.me]!
@@ -163,10 +168,10 @@ export function playAgain({ settings, frames }: Stream, slot: number, { last, de
     take: frame => frames[frame - 1]?.map((entry): FrameEntry => ('change' in entry ? entry : { slot: entry.slot, bytes: Uint8Array.from(atob(entry.bytes), letter => letter.charCodeAt(0)) })) ?? (frame <= last ? [] : null),
   }
   let text = '', frame = 0, isDone = false
-  const dump = new XferNetwork(piece => { text += piece }, detail, every)
+  const files: News['files'] = [], dump = dumpOf(rust, piece => { text += piece }, detail, every, (...file) => void files.push(file))
   const draws = new Draws()
-  const update = logic.UPDATE.bind(logic)
-  logic.UPDATE = () => {
+  const who = rust ?? logic, update = who.UPDATE.bind(who)
+  who.UPDATE = () => {
     const before = logic.getFrame()
     update()
     if (isDone || !G.TheNetwork?.isInGame() || logic.getFrame() === 0 || logic.getFrame() === before) return
@@ -178,7 +183,7 @@ export function playAgain({ settings, frames }: Stream, slot: number, { last, de
   }
   startNetworkGame(info, slot, line)
   return () => {
-    const news: News = { frame, dump: text, draws: isDone ? String(draws) : '', report: null, isInRoom: false, isPlaying: !isDone }
+    const news: News = { frame, files: files.splice(0), dump: text, draws: isDone ? String(draws) : '', report: null, isInRoom: false, isPlaying: !isDone }
     text = ''
     return news
   }

@@ -183,7 +183,7 @@ fn powers(w: &W, object: Obj) -> Vec<u32> {
     })
     .collect()
 }
-fn text(to: &mut Vec<u32>, text: &[u8]) {
+pub fn text(to: &mut Vec<u32>, text: &[u8]) {
     to.push(text.len() as u32);
     to.extend(text.chunks(4).map(|four| four.iter().rev().fold(0, |word, &byte| word << 8 | byte as u32)))
 }

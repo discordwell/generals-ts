@@ -154,6 +154,17 @@ line and not into the logic, and `GameEngine.update` runs a frame of the logic w
   until its site is there, and a rally point has its mark, line and sound, or is refused where no way leads (`answerPlacing` and `answerRallyPoint` of `gamelogicdispatch.ts`). Nothing moves before its order counts: it might have to go back.
 - **The recording** is the one of a skirmish, and shows the same game when it is played.
 
+## The engine in Rust
+
+With `?rust` in the address of all pages of a room the logic of the game is [the engine in Rust](rust.md), and everything else is as above: the relay, the line, the windows. The link of such a room has the word in it. A room is of one engine: what a page says of itself in the room (`ownProgram`) is the
+name of the engine and the build of its program, so pages that differ do not start a game. A recording says in its head which engine has made it, and the other one does not play it.
+
+- Each page starts the map with the engine in TypeScript, and hands the same start over to the one in Rust (`src/rust/line.ts` has what is different from a skirmish). What a machine keeps for its own picture, such as numbers of particles, is left out of it (`src/rust/looks.ts`). From then on only the orders of the frames go over, and nothing that a machine says to itself.
+- The checksum is that of the whole state (`World::sums`), each part by itself.
+- **A game is its start and its orders.** `rust/line` keeps both, and plays them again without a picture: `rust/x run line again FILE` says whether all checksums come out again, natively, on so many threads as `THREADS` says. `line hand FILE` gives the whole state as bytes to a second world every second, and both have to go on
+  the same. `line differ FILE A B` names the first field that differs in each part of two states.
+- `node tools/netrobot.ts FOLDER --in node,page --rust 1,2 --lines 50/0,50/1 --keep` plays rooms of robots in Node and on whole pages with it, and compares each part of the state in each frame.
+
 ## A computer in somebody's place
 
 `src/engine/takeover.ts`. Two orders that no player can send, made of what the relay writes into a frame, say it: `MSG_TAKE_OVER` with the strength, and `MSG_HAND_BACK`. So recordings have them, and whoever comes later sees the same.

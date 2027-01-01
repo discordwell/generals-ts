@@ -14,6 +14,8 @@
 //   --level easy      of all computer players. Without it one is easy, one is medium and one is hard
 //   --large           by the rules for large battles
 //   --generals        the first game
+//   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
+//   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages. Of each frame all parts of the state are compared
 //   --watch 30        somebody comes after so many seconds of the game and watches
 //   --behind 60       those who watch see the game so many seconds later
 //   --cut 1:40+20     the line of player 1 breaks off after 40 seconds, for 20
@@ -72,7 +74,7 @@ const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
   snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   cash: { type: 'string', default: '50000' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
-  leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, night: { type: 'string' }, minutes: { type: 'string' },
+  leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
@@ -98,6 +100,10 @@ async function playHere(player: PlayerOptions, say: (saying: Saying) => void): P
   G.TheVersion.setVersion(1, player.isGenerals ? 8 : 4, 0, 0, '', '', '', '')
   const engine = new HeadlessGameEngine()
   G.TheGameEngine = engine
+  if (player.rust) {
+    const { rustLogic } = await import('./rust/node-logic.ts')
+    engine.m_logicElsewhere = await rustLogic(player.isGenerals ? [join(folder, 'ZH_Generals')] : [folder, join(folder, 'ZH_Generals')], Number(player.rust))
+  }
   engine.init_int_char(2, ['port', '-headless'])
   await playInRoom(player, say)
 }
@@ -123,11 +129,11 @@ declare const robot: { begin(player: PlayerOptions): () => News; news: () => New
 
 const width = 1024, height = 768
 /** A page in its main menu, or in the room of `more.code`, and the robot for it. */
-async function openPage(isGenerals: boolean, more: Pick<PlayerOptions, 'code' | 'address' | 'token'> | null): Promise<{ game: Game; robot: string }> {
+async function openPage(isGenerals: boolean, more: Pick<PlayerOptions, 'code' | 'address' | 'token' | 'rust'> | null): Promise<{ game: Game; robot: string }> {
   const { address, ticket } = await serve(0, folder)
   const { outputFiles } = await build({ entryPoints: [join(root, 'judge/pagerobot.ts')], bundle: true, format: 'iife', globalName: 'robot', target: 'es2023', write: false, logLevel: 'warning', plugins: [enginesOwn] })
   const game = await openGame(folder, {
-    link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals,
+    link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), rust: more ? more.rust : values.rust, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals,
     onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.error(text.slice(0, 1000)) },
   })
   return { game, robot: outputFiles[0]!.text }
@@ -161,6 +167,7 @@ async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void):
     isPlaying ||= news.isPlaying
     if (news.frame > told) say({ kind: 'frame', frame: told = news.frame })
     if (news.dump) say({ kind: 'dump', text: news.dump })
+    for (const [name, data] of news.files) say({ kind: 'file', name, data })
     if (news.draws) say({ kind: 'draws', text: news.draws })
     if (news.report && !isDone) say({ kind: 'done', report: news.report })
     isDone ||= news.report !== null
@@ -395,15 +402,16 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, rust: values.rust && (values.rust.split(',')[who] ?? values.rust.split(',').at(-1)!), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
       told[who] = { frame: 0, at: performance.now() }
-      child.on('exit', code => {
+      child.on('exit', (code, signal) => {
         if (programs.get(who) !== child) return
         died.add(who)
-        fail(new Error(`${name}: the program of player ${who} has ended with ${code}`))
+        console.error(`${name}: the program of player ${who} has ended with ${code ?? signal}`)
+        fail(new Error(`${name}: no player ${who}`))
         look()
       })
       const write = textFile(file(who))
@@ -411,6 +419,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         const saying = JSON.parse(text) as Saying | { pid: number }
         if ('pid' in saying) return void pids.set(who, saying.pid)
         if (saying.kind === 'dump') write(saying.text)
+        else if (saying.kind === 'file') writeFileSync(join(work, `${who}.${saying.name}`), Buffer.from(saying.data, 'base64'))
         else if (saying.kind === 'draws') writeFileSync(join(work, `${who}-draws.txt`), saying.text)
         else if (saying.kind === 'code') code = saying.code
         else if (saying.kind === 'in the room') there.add(who)
@@ -489,7 +498,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     different.push(...firstDraws(work))
     if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
-    if (different.length > 0) {
+    if (different.length > 0 || values.keep) {
       const kept = join(out, fileName(name))
       mkdirSync(kept, { recursive: true })
       for (const file of readdirSync(work)) copyFileSync(join(work, file), join(kept, file))

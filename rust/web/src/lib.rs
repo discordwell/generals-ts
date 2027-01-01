@@ -70,6 +70,39 @@ extern "C" fn play_look() {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").look())
 }
 
+/// The whole state in one number: two machines in one room have the same.
+#[unsafe(no_mangle)]
+extern "C" fn play_sum() -> u32 {
+    CALLED.with_borrow(|called| called.play.as_ref().map_or(0, Play::sum))
+}
+/// For a test: a sum for each part of the state, in the place of the rows.
+#[unsafe(no_mangle)]
+extern "C" fn play_sums() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").sums())
+}
+
+// How many bytes it is, and where they are until the next one:
+
+/// A saved game of this moment
+#[unsafe(no_mangle)]
+extern "C" fn play_save() -> usize {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").save())
+}
+/// All that is needed to play the game again
+#[unsafe(no_mangle)]
+extern "C" fn play_history() -> usize {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").history())
+}
+/// Its whole state
+#[unsafe(no_mangle)]
+extern "C" fn play_state() -> usize {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").state())
+}
+#[unsafe(no_mangle)]
+extern "C" fn play_bytes() -> *const u8 {
+    CALLED.with_borrow(|called| called.play.as_ref().map_or(std::ptr::null(), |play| play.bytes().as_ptr()))
+}
+
 /// Where the rows are that this frame has left, and how many words.
 #[unsafe(no_mangle)]
 extern "C" fn play_rows() -> *const u32 {
@@ -78,15 +111,6 @@ extern "C" fn play_rows() -> *const u32 {
 #[unsafe(no_mangle)]
 extern "C" fn play_words() -> usize {
     CALLED.with_borrow(|called| called.play.as_ref().map_or(0, |play| play.rows().len()))
-}
-/// A saved game of this moment: how many bytes, and where they are until the next one.
-#[unsafe(no_mangle)]
-extern "C" fn play_save() -> usize {
-    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").save().len())
-}
-#[unsafe(no_mangle)]
-extern "C" fn play_saved() -> *const u8 {
-    CALLED.with_borrow(|called| called.play.as_ref().map_or(std::ptr::null(), |play| play.saved().as_ptr()))
 }
 #[unsafe(no_mangle)]
 extern "C" fn play_end() {

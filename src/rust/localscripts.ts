@@ -1,8 +1,8 @@
 /**
- * Which scripts of a loaded game follow the player at this machine: they ask for <Local Player>, for his victory, or whether his music is over. What they set, and whom they switch on, follows him, too. In a game over a network
- * they may show and play something, and no more. What they do beyond that makes two machines differ, and is named.
+ * Which scripts of a game follow the player at this machine: they ask for <Local Player>, for his victory, or whether his music is over. What they set, and whom they switch on, follows him, too. In a game over a network
+ * they may show and play something, and no more. What they do beyond that makes two machines differ, and is named. The engine in Rust finds the same ones (rust/scripts/src/local.rs) and leaves them to each page.
  */
-import { Condition_ConditionType, G, LOCAL_PLAYER, Parameter_ParameterType, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptList } from '../src/engine/all.ts'
+import { Condition_ConditionType, G, LOCAL_PLAYER, Parameter_ParameterType, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptList } from '../engine/all.ts'
 
 const C = Condition_ConditionType, A = ScriptAction_ScriptActionType, P = Parameter_ParameterType
 const LOCAL_CONDITIONS = new Set<number>([C.MULTIPLAYER_ALLIED_VICTORY, C.MULTIPLAYER_ALLIED_DEFEAT, C.MULTIPLAYER_PLAYER_DEFEAT, C.MUSIC_TRACK_HAS_COMPLETED, C.NAMED_SELECTED])
@@ -63,4 +63,28 @@ export function localScripts(): LocalScripts {
     }
   }
   return { scripts, variables, harmful }
+}
+
+/** With ?rust in a game against others: here those scripts have their turns, and in Rust nobody sits at a screen. */
+export class ScriptsHere {
+  private readonly own = localScripts()
+
+  /** Of ScriptEngine::update what these need: their timers, and then each in the order of the original. */
+  update(): void {
+    const engine = G.TheScriptEngine!, { scripts, variables } = this.own
+    for (const counter of engine.m_counters) if (counter.isCountdownTimer && counter.value >= 0 && variables.has(counter.name)) counter.value--
+    for (let side = 0; side < G.TheSidesList!.getNumSides(); side++) {
+      const list = G.TheSidesList!.getSideInfo(side)!.getScriptList()
+      if (!list) continue
+      engine.m_currentPlayer = G.ThePlayerList!.getNthPlayer(side)
+      for (let script = list.getScript(); script; script = script.getNext()) this.execute(script, scripts)
+      for (let group = list.getScriptGroup(); group; group = group.getNext()) {
+        if (group.isActive() && !group.isSubroutine()) for (let script = group.getScript(); script; script = script.getNext()) this.execute(script, scripts)
+      }
+      engine.m_currentPlayer = null
+    }
+  }
+  private execute(script: Script, own: ReadonlySet<Script>): void {
+    if (!script.isSubroutine() && own.has(script)) G.TheScriptEngine!.executeScript(script)
+  }
 }

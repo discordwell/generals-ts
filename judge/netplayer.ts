@@ -7,10 +7,11 @@ import { Client, type Connect } from '../src/net/client.ts'
 import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
 import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
+import type { RustLogic } from '../src/rust/logic.ts'
 import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
-import { XferNetwork } from './netdump.ts'
+import { type Dump, dumpOf } from './netdump.ts'
 import { mapFor, messageOf, Person, worldNow } from './people.ts'
 
 export interface PlayerOptions {
@@ -31,6 +32,8 @@ export interface PlayerOptions {
   isGenerals: boolean
   /** By the rules for large battles. */
   isLarge: boolean
+  /** The logic is the engine in Rust, on so many threads. */
+  rust?: string | undefined
   /** As writeProRules of src/engine/prorules.ts. */
   proRules?: string
   cash: number
@@ -100,7 +103,7 @@ export interface Report {
 }
 
 /** What a player says while he plays. */
-export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'settings'; text: string }
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'settings'; text: string }
   | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
@@ -139,10 +142,10 @@ class Measured extends Client {
 
 /** The same on all machines, and what a page makes of it (src/engine/room.ts): only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
 function settingsOf(setup: Room, { isGenerals }: PlayerOptions): string {
-  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind, values }, i) => {
+  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind, name, values }, i) => {
     const [side, color, team, start] = ['side', 'color', 'team', 'start'].map(name => values.get(name) || '-1')
     const chosen = `${color},${side},${start},${team}`
-    return kind === 'player' ? `H${'ABCDEFGH'[i]},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
+    return kind === 'player' ? `H${/^[\w ]+$/.test(name) ? name : 'ABCDEFGH'[i]},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
   })
   const { values } = setup, isLarge = values.get('rules') === String(RULES_LARGE_BATTLES)
   const map = `M=07maps/${values.get('map')!.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=${setup.seed | 0};C=100;`, players = `S=${slots.join(':')}:${isLarge ? `R1:F${REPAIRS}:` : ''}${values.get('pro') ? `P${values.get('pro')}:` : ''};`
@@ -234,7 +237,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     return entries
   }
   const network = G.TheNetwork, draws = network && new Draws()
-  let dump = null as XferNetwork | null, person = null as Person | null
+  let dump = null as Dump | null, person = null as Person | null
   let hasLeft = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   const pausesUntil = new Map<number, number>()
@@ -265,7 +268,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   const dice = new Dice(seed + slot)
   let phase = 0
   let thought = 0
-  const logic = G.TheGameLogic!
+  const logic = G.TheGameLogic!, elsewhere = G.TheGameEngine!.m_logicElsewhere as RustLogic | null
   const speak = (): void => {
     if (slot < 0 || !isWithOthers) return
     phase = dice.between(0, PERIOD) // Nobody clicks at the moment in which a frame has run.
@@ -294,7 +297,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       G.TheMessageStream!.propagateMessages()
       network.UPDATE()
       if (!network.isFrameDataReady()) return false
-      logic.UPDATE()
+      ;(elsewhere ?? logic).UPDATE()
       if (logic.getFrame() === 0 || !network.isInGame() || logic.m_isWaitingForOthers) return false
     } else {
       if (!line.take(frame + 1)) return false
@@ -313,7 +316,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         dump?.finish()
         dump = null
       }
-      dump ??= new XferNetwork(text => say({ kind: 'dump', text }), frame === last ? `${last}-${last}` : detail, every)
+      dump ??= dumpOf(elsewhere, text => say({ kind: 'dump', text }), frame === last && !elsewhere ? `${last}-${last}` : detail, every, (name, data) => say({ kind: 'file', name, data }))
       dump.frame()
     }
     return true

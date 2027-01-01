@@ -4,6 +4,7 @@ import {
   G, GameState_SnapshotBlock, isNetworkGame, SaveFileType, type Snapshot, SnapshotType, StoredFiles, type Xfer, XferDisk, XferSave,
 } from '../engine/all.ts'
 import { beside } from './beside.ts'
+import { allThings, withoutLooks } from './looks.ts'
 
 /** What Rust reads of a saved game. The others are the picture and the windows. */
 const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_Campaign', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
@@ -42,7 +43,7 @@ export function savedGame(): Uint8Array {
     state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = [...beside(!isNetworkGame()), ...blocks.filter(({ blockName }) => BLOCKS.has(blockName))]
     file.open('handed over')
     state.getSaveGameInfo().saveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
-    state.xferSaveData(file, SnapshotType.SNAPSHOT_SAVELOAD)
+    withoutLooks(allThings(G.TheGameLogic!), () => state.xferSaveData(file, SnapshotType.SNAPSHOT_SAVELOAD))
     return file.m_fileFP!.data.slice(0, file.m_fileFP!.length)
   } finally {
     file.destroy()

@@ -12,7 +12,7 @@ use std::any::{Any, TypeId};
 use std::ops::{Index, IndexMut};
 use std::sync::Arc;
 use threads::Threads;
-use xfer::State;
+use xfer::{Names, State};
 
 /// In which order those have their effect who have it in one frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,6 +42,7 @@ pub(crate) struct Entry {
     pub one: Box<dyn Any + Send + Sync>,
     pub name: &'static str,
     pub put: fn(&(dyn Any + Send + Sync), &mut Vec<u8>),
+    pub show: fn(&(dyn Any + Send + Sync), &mut Vec<u8>, &mut Names),
     pub take: fn(&mut (dyn Any + Send + Sync), &mut &[u8]) -> xfer::Result<()>,
 }
 
@@ -297,6 +298,7 @@ impl World {
             one,
             name,
             put: |one, to| one.downcast_ref::<T>().unwrap_or_else(|| nobody::<T>()).put(to),
+            show: |one, to, names| one.downcast_ref::<T>().unwrap_or_else(|| nobody::<T>()).show(to, names),
             take: |one, from| one.downcast_mut::<T>().unwrap_or_else(|| nobody::<T>()).take(from),
         })
     }

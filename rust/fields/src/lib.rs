@@ -240,6 +240,10 @@ macro_rules! state {
                 $( <$base as $crate::xfer::State>::put(&self.base, to); )?
                 $( $crate::one!([$($word)*] $class $field, $crate::xfer::State::put(&self.$field, to)); )*
             }
+            fn show(&self, to: &mut Vec<u8>, names: &mut $crate::xfer::Names) {
+                $( <$base as $crate::xfer::State>::show(&self.base, to, names); )?
+                $( $crate::one!([$($word)*] $class $field, names.field(stringify!($field), &self.$field, to)); )*
+            }
             fn take(&mut self, from: &mut &[u8]) -> $crate::xfer::Result<()> {
                 $( <$base as $crate::xfer::State>::take(&mut self.base, from)?; )?
                 $( $crate::one!([$($word)*] $class $field, $crate::xfer::State::take(&mut self.$field, from)?); )*

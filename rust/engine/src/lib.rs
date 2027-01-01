@@ -2,7 +2,6 @@
 //!
 //! The picture is drawn on the thread that calls, and the logic has one of its own beside it where there are several.
 
-mod handed;
 mod play;
 mod show;
 mod twins;

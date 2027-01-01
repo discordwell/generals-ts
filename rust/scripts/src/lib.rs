@@ -25,6 +25,7 @@ mod actions;
 mod buttons;
 mod conditions;
 mod engine;
+mod local;
 mod page;
 mod scripts;
 mod templates;

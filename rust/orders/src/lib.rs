@@ -124,7 +124,7 @@ pub fn dispatch(w: &mut World, msg: &Message) {
     let selected = |w: &World| w.the::<Selections>().0[player as usize].clone();
 
     // We can't issue commands to groups that contain units that don't belong the issuing player.
-    let isMine = |w: &mut World, it: Obj| controllingPlayer(w, it) == Some(player) && w.now_nobody(|w| Object::isSelectable(w, it));
+    let isMine = |w: &mut World, it: Obj| controllingPlayer(w, it) == Some(player) && w.ask(|w| Object::isSelectable(w, it));
     let mut group: Vec<Obj> = selected(w).into_iter().filter_map(|id| w.find(id.0 as u32).filter(|it| isMine(w, *it))).collect();
     // A closed fault: what is still being built can only be cancelled, and does nothing at any other order.
     if msg.kind != Type::MSG_DOZER_CANCEL_CONSTRUCT {

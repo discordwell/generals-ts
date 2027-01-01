@@ -143,18 +143,11 @@ impl Kept {
 impl One for Kept {
     const NUMBER: usize = ones::KEPT;
 }
+/// None of it is part of a game's state: the file has the day on which it was written, and what stood in the windows of one player. Who takes the state of another one keeps his own.
 impl State for Kept {
-    fn put(&self, to: &mut Vec<u8>) {
-        self.game.blocks.put(to);
-        self.areas.put(to);
-        self.unknown.put(to);
-        self.frame.put(to)
-    }
-    fn take(&mut self, from: &mut &[u8]) -> Result<()> {
-        self.game.blocks.take(from)?;
-        self.areas.take(from)?;
-        self.unknown.take(from)?;
-        self.frame.take(from)
+    fn put(&self, _: &mut Vec<u8>) {}
+    fn take(&mut self, _: &mut &[u8]) -> Result<()> {
+        Ok(())
     }
 }
 

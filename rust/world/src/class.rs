@@ -1,6 +1,6 @@
 //! What the world has to know of a class to keep its rows.
 
-use xfer::State;
+use xfer::{Names, State};
 
 /// A class whose rows lie in a pool. `class!` writes it.
 pub trait Class: Clone + Default + State + Send + Sync + 'static {
@@ -69,6 +69,7 @@ pub struct ClassInfo {
     pub(crate) clone: unsafe fn(*const u8, *mut u8),
     pub(crate) drop: Option<unsafe fn(*mut u8)>,
     pub(crate) put: unsafe fn(*const u8, &mut Vec<u8>),
+    pub(crate) show: unsafe fn(*const u8, &mut Vec<u8>, &mut Names),
     pub(crate) take: unsafe fn(*mut u8, &mut &[u8]) -> xfer::Result<()>,
 }
 
@@ -95,6 +96,8 @@ impl ClassInfo {
             drop: if std::mem::needs_drop::<T>() { Some(|at| unsafe { at.cast::<T>().drop_in_place() }) } else { None },
             // SAFETY: as the fields say.
             put: |from, to| unsafe { (*from.cast::<T>()).put(to) },
+            // SAFETY: as the fields say.
+            show: |from, to, names| unsafe { (*from.cast::<T>()).show(to, names) },
             // SAFETY: as the fields say.
             take: |to, from| unsafe { (*to.cast::<T>()).take(from) },
         }

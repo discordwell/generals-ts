@@ -4,7 +4,7 @@ use crate::class::ClassInfo;
 use crate::pools::Pool;
 use crate::updates::Updates;
 use crate::world::World;
-use xfer::{Error, Result, State};
+use xfer::{Error, Names, Result, State};
 
 impl State for Updates {
     fn put(&self, to: &mut Vec<u8>) {
@@ -122,4 +122,59 @@ impl World {
         }
         sums
     }
+    /// Of each row that is another in the other world, and of each thing that is there once, the first field that differs. Of each part at most so many rows.
+    pub fn differences(&self, other: &World, most: usize) -> Vec<Difference> {
+        let mut all = Vec::new();
+        let mut look = |part: &str, whose: String, [mine, its]: [(Vec<u8>, Names); 2]| {
+            if mine.0 == its.0 {
+                return false;
+            }
+            let at = mine.0.iter().zip(&its.0).position(|(a, b)| a != b).unwrap_or(mine.0.len().min(its.0.len()));
+            let (field, begins) = mine.1.of(at);
+            let text = |bytes: &[u8]| bytes[begins.min(bytes.len())..bytes.len().min(begins + 16)].iter().map(|byte| format!("{byte:02x}")).collect();
+            all.push(Difference { part: part.into(), whose, field, mine: text(&mine.0), its: text(&its.0) });
+            true
+        };
+        for (mine, its) in self.pools.iter().zip(&other.pools) {
+            let (Some(mine), Some(its)) = (mine, its) else { continue };
+            let (name, mut count) = (mine.info.name, 0);
+            for place in 0..mine.owners.len().max(its.owners.len()) {
+                let row = |w: &World, pool: &Pool| {
+                    let owner = pool.owners.get(place).copied().unwrap_or(0);
+                    let (mut bytes, mut names) = (Vec::new(), Names::default());
+                    let whose = crate::Idx::<()>::of_bits(owner).filter(|owner| owner.class() == w.who).map_or(0, |owner| w.number(owner));
+                    names.field("whose it is", &whose, &mut bytes);
+                    if owner != 0 {
+                        // SAFETY: a row of the class is there.
+                        unsafe { (pool.info.show)(pool.at(place), &mut bytes, &mut names) }
+                    }
+                    (whose, (bytes, names))
+                };
+                let (mine, its) = (row(self, mine), row(other, its));
+                let whose = if mine.0 != 0 { format!("of {}", mine.0) } else { format!("at {place}") };
+                count += look(name, whose, [mine.1, its.1]) as usize;
+                if count >= most {
+                    break;
+                }
+            }
+        }
+        for (mine, its) in self.ones.iter().flatten().zip(other.ones.iter().flatten()) {
+            let show = |entry: &crate::world::Entry| {
+                let (mut bytes, mut names) = (Vec::new(), Names::default());
+                (entry.show)(&*entry.one, &mut bytes, &mut names);
+                (bytes, names)
+            };
+            look(mine.name, String::new(), [show(mine), show(its)]);
+        }
+        all
+    }
+}
+
+/// What differs between two worlds: the class, whose row (by his number, or by its place), the field, and its first bytes here and there.
+pub struct Difference {
+    pub part: String,
+    pub whose: String,
+    pub field: String,
+    pub mine: String,
+    pub its: String,
 }

@@ -219,7 +219,7 @@ Nothing is written into the tree but `build/rust`.
 To measure, set `FAST=1`, and keep what is measured in a function of its own (`#[inline(never)]`): V8 begins with slow code and takes the fast one at the next call, so a loop in `main` stays slow. On a machine with other work the
 best of many rounds says more than the middle one. So measured, `threads 4000 300` on a processor with four cores: a step takes 13 ms on one thread, 6.7 on two, 3.9 on four, in Chromium and Node as natively, and work with nothing in it 0.1 to 2 microseconds.
 
-V8, seen in Node 24, can die of a loop over `n * n` that asks for `% n` and `/ n`: its own compiler divides by 0, some hundred frames after the start, and the process ends with "Floating point exception" and no other word. Write two loops, one within the other.
+V8, seen in Node 24, can die of a loop over `n * n` that asks for `% n` and `/ n`: its own compiler divides by 0, some hundred frames after the start, and the process ends with "Floating point exception" and no other word. `--no-wasm-loop-unrolling` keeps it alive, and `tools/rust.ts` says so to Node by itself. A browser with a V8 of that age would die too: write two loops, one within the other.
 
 ## WebAssembly
 
@@ -236,7 +236,7 @@ There is no wasm-bindgen: what page and engine say to each other are a few funct
 `?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's. `&threads=4` says on how many threads. What this game has asked
 for and nobody has written yet stands in the upper left corner of the page.
 
-- **The one in TypeScript starts the map** and has its first frame. Then `src/rust/logic.ts` hands over a saved game of this moment, and beside it the little that no crate reads yet (`rust/engine/src/handed.rs`), and `rust/engine/src/play.rs` has every frame. In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
+- **The one in TypeScript starts the map** and has its first frame. Then `src/rust/logic.ts` hands over a saved game of this moment, and beside it the little that no crate reads yet (`rust/line/src/handed.rs`), and `rust/engine/src/play.rs` has every frame. In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
 - **Its objects are twins from then on:** the control bar and the pointer ask them, but none of them has a turn. In each frame the orders of the players go over (`rust/orders` is GameLogicDispatch.cpp), and what comes back is set on the twins.
 - **Whoever writes to a row is seen without doing anything for it.** `rust/engine/src/twins.rs` looks at all things behind each frame and hands over what is another than before: who is new, who has gone, place, speed, health, status, model conditions, owner, level. A field that windows or pictures
   need and that is not among them gets a line there and one in `src/rust/logic.ts`.
@@ -394,6 +394,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `start` | A skirmish or a room begins without another engine: the line of settings, sides and places by chance, the map's things, scripts and teams, command centers. `rust/x run start SETTINGS last=9000 every=900` plays it alone |
 | `orders` | What an order of a player does to his units, and who of them is selected |
+| `line` | A game as a room and a recording have it: how it began and the orders of each frame, its sums, and its whole state as bytes. Its program plays such a game again without a picture ([multiplayer.md](multiplayer.md)) |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
 | `saves` | Saved games of the original: read (things, teams, players, water, what the scripts have said of the rules), and written again byte for byte. A block that no crate knows yet goes on as it was |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |

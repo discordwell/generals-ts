@@ -1,9 +1,11 @@
 /** The state of a game against others, as far as it has to be the same on every machine. */
-import { BoneFXUpdate, G, Object as GameObject, ParticleUplinkCannonUpdate, refTo, type Script, Snapshot, TeamFactory, type Xfer } from '../src/engine/all.ts'
+import { G, Object as GameObject, refTo, type Script, Snapshot, TeamFactory, type Xfer } from '../src/engine/all.ts'
+import type { RustLogic } from '../src/rust/logic.ts'
+import { withoutLooks } from '../src/rust/looks.ts'
 import { XferJudge } from './dump.ts'
-import { allScripts, type LocalScripts, localScripts } from './localscripts.ts'
+import { allScripts, type LocalScripts, localScripts } from '../src/rust/localscripts.ts'
 
-/** The scripts with their counters, without those that follow the player at this machine: judge/localscripts.ts. */
+/** The scripts with their counters, without those that follow the player at this machine: src/rust/localscripts.ts. */
 class SharedScripts extends Snapshot {
   private local: LocalScripts | null = null
   private all: Script[] = []
@@ -25,33 +27,6 @@ class SharedScripts extends Snapshot {
   }
 }
 
-/** What modules keep of the picture alone, and what differs from machine to machine: numbers of particles, random numbers of the client, and a speed that is worked out when somebody asks for it. */
-const LOOKS = /^m_(particleSystems|\w*[sS]ystemIDs?|exhaustID|shapeEffects|pulsePhase|nextBurstFrame|velMag)$/
-
-function blank(value: unknown): unknown {
-  if (typeof value === 'number') return 0
-  // Rows of a table may lie in one buffer.
-  if (value instanceof Int32Array || value instanceof Uint32Array) return new Int32Array(new ArrayBuffer(value.buffer.byteLength), value.byteOffset, value.length)
-  return Array.isArray(value) ? value.map(blank) : null
-}
-
-function withoutLooks(object: GameObject, then: () => void): void {
-  const kept: [module: object, looks: object][] = []
-  for (const module of object.getBehaviorModules()) {
-    const looks = Object.fromEntries(Object.entries(module).filter(([name]) => LOOKS.test(name)))
-    kept.push([module, looks])
-    Object.assign(module, Object.fromEntries(Object.entries(looks).map(([name, value]) => [name, blank(value)])))
-    if (module instanceof BoneFXUpdate) module.m_particleSystemIDs = []
-    else if (module instanceof ParticleUplinkCannonUpdate) {
-      const { m_laserBeamIDs } = module
-      kept.push([module, { m_laserBeamIDs }])
-      module.m_laserBeamIDs = m_laserBeamIDs.map(id => (id ? 1 : 0))
-    }
-  }
-  then()
-  for (const [module, looks] of kept) Object.assign(module, looks)
-}
-
 export class XferNetwork extends XferJudge {
   private readonly shared = new SharedScripts()
   protected override scripts(): [string, Snapshot | null][] { return [['SharedScripts', this.shared]] }
@@ -62,7 +37,28 @@ export class XferNetwork extends XferJudge {
       snapshot.m_prototypes = new Map([...kept].sort(([, a], [, b]) => a.getID() - b.getID()))
       super.xferSnapshot(snapshot)
       snapshot.m_prototypes = kept
-    } else if (snapshot instanceof GameObject) withoutLooks(snapshot, () => super.xferSnapshot(snapshot))
+    } else if (snapshot instanceof GameObject) withoutLooks([snapshot], () => super.xferSnapshot(snapshot))
     else super.xferSnapshot(snapshot)
   }
+}
+
+export interface Dump { every?: number; frame(): void; finish(): void }
+/** Something for a file of this name, as base64. */
+export type Keep = (name: string, data: string) => void
+function base64(bytes: Uint8Array): string {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 0x6000) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 0x6000)))
+  return text
+}
+/** With `rust`, the engine in Rust in the place of the logic: of each frame a sum for each part of its state, of the first of `detail` all of it, and at the end the game, as `rust/x run line` plays it again. */
+export const dumpOf = (rust: RustLogic | null, say: (text: string) => void, detail: string | undefined, every: number, keep: Keep): Dump => !rust ? new XferNetwork(say, detail, every) : {
+  frame() {
+    const frame = G.TheGameLogic!.getFrame()
+    say(`frame ${frame} draws\n${rust.sums().map(part => `block ${part}\n`).join('')}`)
+    if (frame === parseInt(detail ?? '')) keep(`${frame}.state`, base64(rust.state()))
+  },
+  finish() {
+    say('end\n')
+    keep('game', base64(rust.history()))
+  },
 }

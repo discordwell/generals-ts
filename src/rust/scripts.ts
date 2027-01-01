@@ -53,9 +53,9 @@ export function writeScripts(hasPage: boolean): Uint8Array {
   out.list(sides.map(side => side.getDict()!.getAsciiString(TheKey_playerName.key())), name => out.ascii(name))
   out.boolean(G.TheCampaignManager!.getCurrentCampaign()?.m_isChallengeCampaign ?? false)
   out.boolean(G.TheGameLogic!.isInSinglePlayerGame())
-  // Who sits here
-  out.boolean(true)
-  out.bytes(Uint8Array.of(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()))
+  // Who sits here: in a game against others nobody, since all machines have to come to the same. The scripts that follow him have their turns in the page then (localscripts.ts).
+  out.boolean(!isNetworkGame())
+  if (!isNetworkGame()) out.bytes(Uint8Array.of(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()))
   const waited = new Set<string>()
   for (const it of allScripts()) {
     for (const or of chain(it.getOrCondition(), or => or.getNextOrCondition())) {
@@ -69,8 +69,8 @@ export function writeScripts(hasPage: boolean): Uint8Array {
     out.ascii(name)
     out.real(isNetworkGame() ? 0 : G.TheAudio!.getAudioLengthMS(new AudioEventRTS(name)))
   })
-  // Whether somebody shows what the scripts do, and says when a film or the camera has come to its end
-  out.boolean(hasPage)
+  // Whether somebody says when a film or the camera has come to its end. Among others nobody waits for that.
+  out.boolean(hasPage && !isNetworkGame())
   return out.done()
 }
 

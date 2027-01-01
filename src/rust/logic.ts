@@ -7,7 +7,7 @@ import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
   type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
-  type WeaponTemplate, WWMath, XferMode,
+  type WeaponTemplate, WWMath, XferMode, isNetworkGame,
 } from '../engine/all.ts'
 import { forgetDecals, seeAir, throb } from './air.ts'
 import { seeDone } from './base.ts'
@@ -16,6 +16,8 @@ import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
+import { beginsNow, isOrder, isOurs, nameEngine, record } from './line.ts'
+import { ScriptsHere } from './localscripts.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
@@ -25,7 +27,7 @@ import { beTwin, type Kinds, readPlayer, readThing, seeDefeat } from './twins.ts
 import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
-export interface Built { one: string; several: string; helper: string }
+export interface Built { one: string; several: string; helper: string; build: string }
 
 interface Exports {
   room(size: number): number
@@ -33,7 +35,11 @@ interface Exports {
   play_frame(): void
   play_look(): void
   play_save(): number
-  play_saved(): number
+  play_sum(): number
+  play_sums(): void
+  play_history(): number
+  play_state(): number
+  play_bytes(): number
   play_rows(): number
   play_words(): number
 }
@@ -45,6 +51,7 @@ const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7
 const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
   GameMessage_Type.MSG_NEW_GAME, GameMessage_Type.MSG_CLEAR_GAME_DATA, GameMessage_Type.MSG_CREATE_SELECTED_GROUP, GameMessage_Type.MSG_CREATE_SELECTED_GROUP_NO_SOUND, GameMessage_Type.MSG_REMOVE_FROM_SELECTED_GROUP,
   GameMessage_Type.MSG_DESTROY_SELECTED_GROUP, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_SET_BEACON_TEXT, GameMessage_Type.MSG_SET_RALLY_POINT,
+  GameMessage_Type.MSG_LOGIC_CRC,
 ])
 const isHereToo = (type: GameMessage_Type): boolean =>
   HERE_TOO.has(type) || (type >= GameMessage_Type.MSG_CREATE_TEAM0 && type <= GameMessage_Type.MSG_CREATE_TEAM9) || (type >= GameMessage_Type.MSG_SELECT_TEAM0 && type <= GameMessage_Type.MSG_SELECT_TEAM9) ||
@@ -64,14 +71,14 @@ export class RustLogic {
     const program = await load(module, { words: ['engine'], print }, helpers, {
       share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
     })
-    initialize(program)
-    return new RustLogic(program, count, complaints, tellMissing)
+    return new RustLogic(program, built.build, count, complaints, tellMissing)
   }
 
   private readonly exports: Exports
   /** The frame that comes next, as Rust has left it. */
   private frame = -1
   private scripts = new PageOfScripts()
+  private scriptsHere: ScriptsHere | null = null
   /** As Rust numbers them. */
   private kinds: Kinds = { templates: [], weapons: [], upgrades: [] }
 
@@ -80,7 +87,10 @@ export class RustLogic {
   private readonly complaints: string[]
   private readonly tellMissing: (names: string[]) => void
 
-  private constructor(program: Program, threads: number, complaints: string[], tellMissing: (names: string[]) => void) {
+  /** `program` is the crate web, which has not begun yet. `complaints`: what it has said as errors. */
+  constructor(program: Program, build: string, threads: number, complaints: string[], tellMissing: (names: string[]) => void) {
+    initialize(program)
+    nameEngine(build)
     this.program = program
     this.threads = threads
     this.complaints = complaints
@@ -91,13 +101,13 @@ export class RustLogic {
   /** In the place of GameLogic.UPDATE. */
   UPDATE(): void {
     const logic = G.TheGameLogic!
+    if (beginsNow(logic, this.frame)) this.begin(logic)
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)
     logic.UPDATE()
     if (this.frame !== -1) this.tellMissing([])
     this.frame = -1
-    const isGame = logic.isInGame() && !logic.isInShellGame() && !logic.isInMultiplayerGame() && !logic.isInReplayGame()
-    if (isGame && !logic.m_startNewGame) this.begin(logic)
+    if (isOurs(logic)) this.begin(logic)
   }
 
   /** For tests: the kinds of the last orders. */
@@ -119,6 +129,19 @@ export class RustLogic {
     for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!seen.has(it.getID())) found.push(`${it.getID()}, ${it.getTemplate()!.getName()}, is only here`)
     return found
   }
+
+  /** For tests: of each part of the state its name and its sum, in a word. Two machines in one room have the same. */
+  sums(): string[] {
+    if (this.frame === -1) return []
+    const words = this.call(() => this.exports.play_sums()), all: string[] = []
+    while (!words.isAtEnd) all.push(`${words.text} ${(words.int >>> 0).toString(16)}${(words.int >>> 0).toString(16).padStart(8, '0')}`)
+    return all
+  }
+
+  /** All that is needed to play this game again without a page, for rust/line, and the whole state as it is now. */
+  history(): Uint8Array { return this.bytesOf(this.exports.play_history()) }
+  state(): Uint8Array { return this.bytesOf(this.exports.play_state()) }
+  private bytesOf(size: number): Uint8Array<ArrayBuffer> { return new Uint8Array(this.program.memory.buffer, this.exports.play_bytes(), size).slice() }
 
   private call(act: () => void): Words {
     try {
@@ -147,7 +170,7 @@ export class RustLogic {
       if (this.frame === -1 || xfer!.getXferMode() !== XferMode.XFER_SAVE || which !== SnapshotType.SNAPSHOT_SAVELOAD) return write()
       const size = this.exports.play_save()
       if (size === 0) throw new Error(this.complaints.splice(0).join('\n'))
-      withBlocksOf(new Uint8Array(this.program.memory.buffer, this.exports.play_saved(), size).slice(), write)
+      withBlocksOf(this.bytesOf(size), write)
     }
   }
 
@@ -166,6 +189,7 @@ export class RustLogic {
     this.frame = logic.getFrame()
     seeThroughRust(true)
     this.scripts = new PageOfScripts()
+    this.scriptsHere = isNetworkGame() ? new ScriptsHere() : null
     for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
     this.tellMissing([])
@@ -177,6 +201,7 @@ export class RustLogic {
     G.TheGameClient!.setFrame(logic.getFrame())
     this.countDown()
     G.TheTerrainLogic!.UPDATE()
+    record(logic, () => this.exports.play_sum())
 
     const orders = new Bytes()
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
@@ -184,12 +209,13 @@ export class RustLogic {
       if (!isOver && msg.getType() === GameMessage_Type.MSG_SET_RALLY_POINT) G.TheAI!.pathfinder()!.processPathfindQueue() // It asks whether anybody can get there.
       if (isOver || isHereToo(msg.getType())) logic.logicMessageDispatcher(msg, null)
       if (isOver) continue
-      if (msg.getType() !== GameMessage_Type.MSG_FRAME_TICK && msg.getType() !== GameMessage_Type.MSG_SET_REPLAY_CAMERA && this.sent.push(msg.getType()) > 20) this.sent.shift()
+      if (!isOrder(msg.getType())) continue
+      if (this.sent.push(msg.getType()) > 20) this.sent.shift()
       orders.int(msg.getType(), msg.getPlayerIndex(), msg.getArgumentCount())
       for (let at = 0; at < msg.getArgumentCount(); at++) orders.int(...msg.getArgument(at).ints)
     }
     if (logic.isInGame() && !logic.m_startNewGame) {
-      for (const [kind, words] of this.scripts.answers()) {
+      for (const [kind, words] of this.scriptsHere ? [] : this.scripts.answers()) {
         orders.int(kind, G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex(), words.length / 4)
         orders.int(...words)
       }
@@ -199,6 +225,7 @@ export class RustLogic {
       if (standsStill) {
         G.TheCommandList!.reset()
         logic.m_isInUpdate = false
+        G.TheNetwork?.frameDone()
         return
       }
 
@@ -209,6 +236,7 @@ export class RustLogic {
       if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
       logic.processDestroyList()
       G.TheVictoryConditions!.UPDATE()
+      this.scriptsHere?.update()
       for (const thing of logic.m_movedObjects) thing.bringWhatFollows()
       logic.m_movedObjects.length = 0
       logic.m_frame++
@@ -216,6 +244,7 @@ export class RustLogic {
     } else this.frame = -1
     G.TheCommandList!.reset()
     logic.m_isInUpdate = false
+    G.TheNetwork?.frameDone()
   }
 
   /** Of ScriptEngine::update what is no script: the picture comes out of the dark, and a game that is decided ends. */

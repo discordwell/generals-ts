@@ -1,0 +1,104 @@
+//! Plays a game again that a page or a robot has kept (`Game::history`), without a picture. The player's folders are ZEROHOUR and GENERALS.
+//!
+//!     line again FILE                plays it, and says whether all sums are those that stand in it
+//!     line differ FILE A B           two states of this game, of two machines behind the same frame: what differs
+//!     line hand FILE [EVERY]         every so many frames a second world takes the state of the first as bytes, and both go on side by side until the next time
+//!
+//! THREADS=4 on so many threads. BACKWARDS=1: every batch from its end.
+
+use line::{Game, History};
+
+fn read(path: &str) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+fn history(path: &str) -> History {
+    History::read(&read(path)).unwrap_or_else(|error| panic!("{path}: {}", error.0))
+}
+fn begin(history: &History) -> Game {
+    let threads = std::env::var("THREADS").ok().and_then(|it| it.parse().ok()).unwrap_or(1);
+    let mut game = Game::begin(&page::folders(), &history.began, threads);
+    game.world.backwards = std::env::var_os("BACKWARDS").is_some();
+    game
+}
+/// The orders of each step
+fn orders(history: &History) -> impl Iterator<Item = (u32, &[u8])> {
+    let mut all = history.orders.iter().peekable();
+    (0..history.steps).map(move |step| (step, all.next_if(|(at, _)| *at == step).map_or(&[][..], |(_, orders)| &orders[..])))
+}
+fn show(a: &Game, b: &Game) {
+    for it in a.world.differences(&b.world, 3) {
+        println!("  {} {}: {}: {}  |  {}", it.part, it.whose, it.field, it.mine, it.its)
+    }
+}
+
+fn again(path: &str) -> bool {
+    let history = history(path);
+    let mut game = begin(&history);
+    let begins = std::time::Instant::now();
+    let mut sums = history.sums.iter().peekable();
+    for (step, orders) in orders(&history) {
+        if let Some((_, sum)) = sums.next_if(|(at, _)| *at == step)
+            && *sum != game.sum()
+        {
+            println!("{path}: another game somewhere in the 100 steps before step {step}, frame {}", game.world.frame);
+            return false;
+        }
+        game.frame(orders);
+    }
+    let time = begins.elapsed().as_secs_f64() * 1000.0 / history.steps.max(1) as f64;
+    println!("{:08x} behind frame {}, {} sums on the way are the same, {time:.2} ms a frame", game.sum(), game.world.frame, history.sums.len());
+    true
+}
+
+fn hand(path: &str, every: u32) -> bool {
+    let history = history(path);
+    let (mut first, mut second) = (begin(&history), begin(&history));
+    let (mut bytes, mut wrong) = (0, 0);
+    for (step, orders) in orders(&history) {
+        if step % every == 0 {
+            let state = first.state();
+            bytes = state.len();
+            if let Err(error) = second.take(&state) {
+                println!("step {step}: {}", error.0);
+                return false;
+            }
+        }
+        first.frame(orders);
+        second.frame(orders);
+        if first.sum() != second.sum() {
+            println!("frame {}, {} steps after the state was taken:", first.world.frame, step % every + 1);
+            show(&first, &second);
+            wrong += 1;
+            if wrong == 3 {
+                return false;
+            }
+            second.take(&first.state()).unwrap_or_else(|error| panic!("{}", error.0))
+        }
+    }
+    println!("behind frame {} both are the same; the last state had {bytes} bytes", first.world.frame);
+    wrong == 0
+}
+
+fn main() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let isGood = match &words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["again", file] => again(file),
+        ["hand", file] => hand(file, 30),
+        ["hand", file, every] => hand(file, every.parse().expect("a number of frames")),
+        ["differ", file, a, b] => {
+            let history = history(file);
+            let [a, b] = [a, b].map(|path| {
+                let mut game = begin(&history);
+                game.take(&read(path)).unwrap_or_else(|error| panic!("{path}: {}", error.0));
+                game
+            });
+            show(&a, &b);
+            true
+        }
+        _ => {
+            println!("line again FILE | line hand FILE [EVERY] | line differ FILE A B");
+            false
+        }
+    };
+    std::process::exit(!isGood as i32)
+}

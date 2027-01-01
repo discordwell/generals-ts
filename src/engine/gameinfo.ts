@@ -355,6 +355,8 @@ export class GameInfo {
   m_proRules: string = ''
   /** Not in the C++: the number of the repairs (prorules.ts), or null for a game that has not begun: it gets those that belong to its rules */
   m_repairs: number | null = null
+  /** Not in the C++: of a recording, who has made it: PlayedBy in large.ts */
+  m_engine: string = ''
 
   constructor() {
     GameInfo.prototype.reset.call(this)
@@ -386,6 +388,7 @@ export class GameInfo {
     this.m_rules = RULES_ORIGINAL
     this.m_proRules = ''
     this.m_repairs = null
+    this.m_engine = ''
     this.m_startingCash.set(G.TheWritableGlobalData!.m_defaultStartingCash)
 
     for (let i = 0; i < MAX_SLOTS; ++i) this.m_slot[i]?.reset()
@@ -653,6 +656,9 @@ export class GameInfo {
 
   getRepairs(): number { return this.m_repairs ?? repairsOf(this.m_rules) }
   setRepairs(repairs: number | null): void { this.m_repairs = repairs }
+
+  getEngine(): string { return this.m_engine }
+  setEngine(engine: string): void { this.m_engine = engine }
 }
 
 const slotListID = 'S'
@@ -662,6 +668,7 @@ const rulesID = 'R'
 const proRulesID = 'P'
 /** And only a game in which known faults are repaired */
 const repairsID = 'F'
+const engineID = 'E'
 
 export function GameInfoToAsciiString(game: GameInfo | null): string {
   if (!game) return ''
@@ -718,6 +725,7 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
   if (game.getRules() !== RULES_ORIGINAL) optionsString += `${rulesID}${game.getRules()}:`
   if (game.getProRules() !== '') optionsString += `${proRulesID}${game.getProRules()}:`
   if (game.getRepairs() !== 0) optionsString += `${repairsID}${game.getRepairs()}:`
+  if (game.getEngine() !== '') optionsString += `${engineID}${game.getEngine()}:`
   optionsString += ';'
 
   return optionsString
@@ -761,6 +769,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
   const startingCash = new Money().set(G.TheWritableGlobalData!.m_defaultStartingCash)
   let restriction = 0 // Always the default
   let rules = RULES_ORIGINAL
+  let engine = ''
   let proRules = ''
   let repairs = 0
 
@@ -1055,6 +1064,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
         if (behind[0] === rulesID) rules = atoi(behind.slice(1))
         else if (behind[0] === proRulesID) proRules = behind.slice(1)
         else if (behind[0] === repairsID) repairs = atoi(behind.slice(1))
+        else if (behind[0] === engineID) engine = behind.slice(1)
       }
       if (rules < 0 || rules >= RULES_COUNT || readProRules(proRules) === null || repairs < 0 || repairs > REPAIRS) optionsOk = false
     } else {
@@ -1084,6 +1094,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
     game.setRules(rules)
     game.setProRules(proRules)
     game.setRepairs(repairs)
+    game.setEngine(engine)
 
     return true
   }
