@@ -20,6 +20,7 @@
 
 use crate::goals::{self, Place};
 use crate::*;
+use std::collections::{BTreeMap, BTreeSet};
 use world::{Sees, World};
 
 /// Number of cells we will search pathfinding per frame, of thirty a second.
@@ -49,6 +50,23 @@ pub fn queueForPath(w: &mut W) {
         if !w[ai].m_isQueuedForPath && (w.isOptimized() || waiting + 1 < PATHFIND_QUEUE_LEN as usize) {
             w[ai].m_isQueuedForPath = true;
             w.the_mut::<Pathfinder>().m_queuedPathfindRequests.push_back(id)
+        }
+    })
+}
+
+/// Of those who have just got one order together: who stands in front gets his way first, as the order has them. What they have asked for comes by lot.
+pub fn sortQueue(w: &mut Now, units: Vec<Obj>) {
+    let Some(&first) = units.first() else { return };
+    w.then(rank::SHOWN, first, move |w| {
+        let places: BTreeMap<ObjectID, usize> = units.iter().enumerate().map(|(place, it)| (w.getID(*it), place)).collect();
+        let queue = &mut w.the_mut::<Pathfinder>().m_queuedPathfindRequests;
+        let mut mine: Vec<(usize, ObjectID)> = queue.iter().filter_map(|id| Some((*places.get(id)?, *id))).collect();
+        mine.sort_unstable();
+        let mut next = mine.into_iter();
+        for id in queue.iter_mut().filter(|id| places.contains_key(id)) {
+            if let Some((_, it)) = next.next() {
+                *id = it
+            }
         }
     })
 }
@@ -131,7 +149,7 @@ fn whoComesTooLate(w: &mut World, all: &[Obj]) -> Vec<Obj> {
         return Vec::new();
     }
     w.now_nobody(|w| {
-        let mut taken = std::collections::BTreeSet::new();
+        let mut taken = BTreeSet::new();
         // Whoever goes somewhere else has no choice.
         let (attackers, others): (Vec<Obj>, Vec<Obj>) = all.iter().partition(|it| w[**it].m_ai.is_some_and(|ai| w[ai].m_isAttackPath && w[ai].m_hasPath));
         let mut late = Vec::new();

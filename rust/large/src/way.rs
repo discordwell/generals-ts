@@ -25,6 +25,7 @@ const WORTH_IT: f64 = 3.0;
 const GROUND: PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
 
 /// Somebody who wants to go somewhere: his ground, and what is asked of himself again and again
+#[derive(Clone, Copy)]
 pub struct Mover<'a> {
     pub w: &'a W<'a>,
     pub large: &'a Large,
@@ -33,7 +34,7 @@ pub struct Mover<'a> {
     /// The place of his ground among all
     pub at: usize,
     pub pair: &'a Pair,
-    pub who: Who,
+    pub who: &'a Who,
     pub pos: Coord3D,
     pub layer: PathfindLayerEnum,
     pub isStuck: bool,
@@ -62,9 +63,9 @@ impl Kind {
 
 impl<'a> Mover<'a> {
     /// None if nobody like him has ever asked for his ground: it is made before the next batch.
-    pub fn of(w: &'a W<'a>, who: Who) -> Option<Mover<'a>> {
+    pub fn of(w: &'a W<'a>, who: &'a Who) -> Option<Mover<'a>> {
         let large = w.the::<Large>();
-        let at = large.map.find(kindOf(w, &who))?;
+        let at = large.map.find(kindOf(w, who))?;
         let obj = who.obj?;
         let isStuck = w[obj].m_ai.is_some_and(|ai| w[ai].m_isBlockedAndStuck);
         let (pos, layer) = (*w[obj].getPosition(), w[obj].m_layer);
@@ -153,7 +154,7 @@ impl<'a> Mover<'a> {
     pub fn isFree(&self, cell: u32) -> bool {
         let sheet = self.shape.sheetOf(cell);
         let (x, y) = sheet.xy(cell);
-        let seeker = Seeker { w: self.w, pf: self.w.the::<Pathfinder>(), who: &self.who, ignore: ObjectID::INVALID_ID };
+        let seeker = Seeker { w: self.w, pf: self.w.the::<Pathfinder>(), who: self.who, ignore: ObjectID::INVALID_ID };
         seeker.checkDestination(x + sheet.x, y + sheet.y, sheet.layer)
     }
     fn isPinched(&self, cell: u32) -> bool {

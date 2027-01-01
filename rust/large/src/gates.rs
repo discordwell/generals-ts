@@ -47,7 +47,8 @@ pub struct Memory {
     nearest: RwLock<BTreeMap<(u32, u32), Option<u32>>>,
 }
 impl Memory {
-    pub fn ways(&self, ground: &Ground, shape: &Shape, key: Goal, from: u32, frame: u32) -> Arc<GateWays> {
+    /// At least from the tile `from` on. `waits`: where gates are dearer for an order, and then this is the memory of that order.
+    pub fn ways(&self, ground: &Ground, shape: &Shape, key: Goal, from: u32, frame: u32, waits: Option<&[i32]>) -> Arc<GateWays> {
         let old = self.ways.read().unwrap_or_else(PoisonError::into_inner).get(&key.number()).cloned();
         if let Some(old) = &old
             && old.isFinal(ground, from)
@@ -56,17 +57,8 @@ impl Memory {
             return old.clone();
         }
         // Whoever asks from farther away gets all at once.
-        let ways = Arc::new(searchGates(ground, shape, key.tile, key.middle, if old.is_some() { None } else { Some(from) }, None));
+        let ways = Arc::new(searchGates(ground, shape, key.tile, key.middle, if old.is_some() { None } else { Some(from) }, waits));
         ways.askedIn.store(frame, Relaxed);
-        self.ways.write().unwrap_or_else(PoisonError::into_inner).insert(key.number(), ways.clone());
-        ways
-    }
-    /// The same where some gates are dearer: `waits`. For the order that has made them so.
-    pub fn waysWith(&self, ground: &Ground, shape: &Shape, key: Goal, waits: &[i32]) -> Arc<GateWays> {
-        if let Some(old) = self.ways.read().unwrap_or_else(PoisonError::into_inner).get(&key.number()) {
-            return old.clone();
-        }
-        let ways = Arc::new(searchGates(ground, shape, key.tile, key.middle, None, Some(waits)));
         self.ways.write().unwrap_or_else(PoisonError::into_inner).insert(key.number(), ways.clone());
         ways
     }

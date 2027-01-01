@@ -85,6 +85,12 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
     slots::TheThingFactory_newObject.fill(logic::newObject);
     let objects: Vec<Obj> = w.all::<Object>().filter(|it| w[*it].m_containedBy.is_none()).collect();
     for object in objects {
+        // Nobody knows here who has shot it.
+        let isShot = w.now(object, |w| Object::isKindOf(w, object, KindOfType::KINDOF_PROJECTILE));
+        if isShot {
+            w.now(object, |w| TheGameLogic_destroyObject(w, object));
+            continue;
+        }
         w.now(object, |w| {
             PartitionManager_registerObject(w, object);
             let angle = w[object].m_cachedAngle;

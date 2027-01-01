@@ -88,7 +88,8 @@ fn byReach(w: &Now, units: &[Obj], goal: &Coord3D) -> Vec<Vec<Obj>> {
     let shape = &w.the::<Large>().map.shape;
     let mut all: Vec<(Option<u32>, Vec<Obj>)> = Vec::new();
     for &unit in units {
-        let end = Mover::of(w, whoOf(w, unit)).and_then(|me| {
+        let who = whoOf(w, unit);
+        let end = Mover::of(w, &who).and_then(|me| {
             me.search(|search| {
                 let start = me.cellNear(search, me.layer, &me.pos, None)?;
                 me.cellNear(search, layer, goal, search.partOf(start))
@@ -128,7 +129,8 @@ fn approachOf(w: &Now, units: &[Obj], goal: &Coord3D) -> Option<Approach> {
         dx * dx + dy * dy
     };
     let unit = units.iter().copied().reduce(|best, unit| if far(unit) < far(best) { unit } else { best })?;
-    let me = Mover::of(w, whoOf(w, unit))?;
+    let who = whoOf(w, unit);
+    let me = Mover::of(w, &who)?;
     me.search(|search| {
         let start = me.cellNear(search, me.layer, &me.pos, None)?;
         let goal = me.cellNear(search, TerrainLogic_getLayerForDestination(w, goal), goal, search.partOf(start))?;
@@ -215,7 +217,8 @@ fn speedOf(w: &mut Now, unit: Obj) -> f64 {
 /// Where the units are, as seen from the way
 fn moversOf(w: &Now, units: &[Obj], speeds: &[f64], approach: Option<&Approach>) -> Vec<At> {
     let slowest = speeds.iter().copied().fold(f64::INFINITY, |a, b| if b < a { b } else { a });
-    let ground = approach.and_then(|approach| Some((approach, Mover::of(w, whoOf(w, approach.unit))?)));
+    let who = approach.map(|approach| whoOf(w, approach.unit));
+    let ground = approach.zip(who.as_ref()).and_then(|(approach, who)| Some((approach, Mover::of(w, who)?)));
     let Some((approach, middle)) = ground else { return (0..units.len()).map(|number| At { along: 0.0, across: 0.0, number }).collect() };
     middle.search(|search| {
         let of = |(number, unit): (usize, &Obj)| {
@@ -230,9 +233,11 @@ fn moversOf(w: &Now, units: &[Obj], speeds: &[f64], approach: Option<&Approach>)
 
 /// Goes outward from the goal in steps as wide as a unit, by the shortest way, and takes what is free.
 fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach) -> (Vec<Coord3D>, Vec<At>) {
-    let Some(ground) = Mover::of(w, whoOf(w, approach.unit)) else { return Default::default() };
+    let middle = whoOf(w, approach.unit);
+    let Some(ground) = Mover::of(w, &middle) else { return Default::default() };
     // Places are free for the first of them, on the ground of the one in the middle.
-    let me = Mover { who: Who { room: ground.who.room, ..whoOf(w, first) }, ..ground };
+    let first = Who { room: ground.who.room, ..whoOf(w, first) };
+    let me = Mover { who: &first, ..ground };
     let (middle, (aheadX, aheadY)) = (approach.goal, approach.into);
     let sheet = me.shape.sheetOf(middle);
     let (middleX, middleY) = sheet.xy(middle);

@@ -230,10 +230,11 @@ pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoin
         if addWaypoint { AIUpdateInterface::aiFollowPathAppend(w, ai, dest, cmdSource) } else { AIUpdateInterface::aiMoveToPosition(w, ai, dest, cmdSource) }
     };
     let (placed, others) = if isFormation { (Vec::new(), group.to_vec()) } else { placeLargeGroup(w, group, pos) };
-    for (it, place) in placed {
-        w[it].m_formationID = FormationID::NO_FORMATION_ID;
-        each(w, &[it], |w, ai| order(w, ai, &place))
+    for (it, place) in &placed {
+        w[*it].m_formationID = FormationID::NO_FORMATION_ID;
+        each(w, &[*it], |w, ai| order(w, ai, place))
     }
+    Pathfinder_sortQueue(w, placed.into_iter().map(|(it, _)| it).collect());
 
     // In a large battle nobody goes in columns, and nobody tightens.
     let (mut didInfantry, mut didVehicles) = (false, false);
@@ -389,6 +390,7 @@ pub fn groupAttackPosition(w: &mut Now, group: &[Obj], pos: Option<Coord3D>, max
 pub fn groupAttackMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, maxShotsToFire: i32, cmdSource: CommandSourceType) {
     let order = GroupOrder::of(w, group);
     let (placed, others) = placeLargeGroup(w, group, pos);
+    let inOrder = placed.iter().map(|(it, _)| *it).collect();
     for (it, pos) in placed.into_iter().chain(others.into_iter().map(|it| (it, *pos))) {
         order.give(w, it, |w, it| {
             each(w, &[it], |w, ai| {
@@ -401,6 +403,7 @@ pub fn groupAttackMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, maxS
             })
         })
     }
+    Pathfinder_sortQueue(w, inOrder)
 }
 
 /// The same order for each of them who has an AI: groupHunt, groupGuardPosition, groupFollowWaypointPath and all others that do nothing else.

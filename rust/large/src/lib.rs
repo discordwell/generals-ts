@@ -204,7 +204,7 @@ fn findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ig
     let ai = w[me].m_ai.map(|ai| w.mine(ai))?;
     let who = Who::of(w, me.idx()).with(&w[set]);
     let order = w[ai].m_largeOrder.clone();
-    let found = match way::Mover::of(w, who) {
+    let found = match way::Mover::of(w, &who) {
         Some(mover) => mover.findPath(from, to, order.as_ref(), lazy as f64),
         None => {
             wantGround(w, set);
@@ -246,7 +246,7 @@ fn findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Op
     let me = w.me();
     let who = Who::of(w, me.idx()).with(&w[set]);
     let order = w[me].m_ai.and_then(|ai| w[w.mine(ai)].m_largeOrder.clone());
-    let Some(mover) = way::Mover::of(w, who) else {
+    let Some(mover) = way::Mover::of(w, &who) else {
         wantGround(w, set);
         return None;
     };

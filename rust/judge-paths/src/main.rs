@@ -207,6 +207,8 @@ fn answer(file: &str, words: &[u32], rules: Arc<Rules>, show: u32, order: Order,
                 if let Some(it) = w.find::<Object>(from.int() as u32) {
                     w.with(|logic: &mut logic::GameLogic, _| logic.objects.retain(|object| *object != it));
                     teams.iter().for_each(|team| w[*team].m_members.retain(|member| *member != it));
+                    let modules = w[it].m_behaviors.clone();
+                    w.leaveModules(it, &modules);
                     w.end(it)
                 }
             }
@@ -322,9 +324,10 @@ fn map(w: &mut World, from: &mut Words) {
         bridge.calcBounds();
         w.the_mut::<TerrainLogic>().m_bridges.push(bridge)
     }
+    let hasLimits = w.isExact();
     let pf = w.the_mut::<Pathfinder>();
     *pf = Pathfinder::default();
-    pf.m_cells = Cells::new(true, extent);
+    pf.m_cells = Cells::new(hasLimits, extent);
     pf.m_zoneManager.allocateBlocks(&extent);
     for at in 0..LAYERS_COUNT {
         let layer = &mut pf.m_layers[at];

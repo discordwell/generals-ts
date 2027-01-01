@@ -193,7 +193,8 @@ impl<'a> Search<'a> {
     fn goalOf(&self, goal: u32, shift: u8) -> Option<Goal> {
         let (tile, place) = self.shape.tileOf(goal);
         let slot = self.slotFrom(tile, place)?;
-        let square = ((place >> (4 + shift)) as u32 * 2 + ((place & 15) >> shift) as u32) as u8;
+        let (x, y) = (place as u32 >> 4, place as u32 & 15);
+        let square = ((x >> shift) * 2 + (y >> shift)) as u8;
         Some(Goal { tile, square, shift, slot, middle: self.middleOf(tile, place, slot, shift) })
     }
     /// For all goals of the square around `place`: the cell nearest to its middle that hangs together with them
@@ -216,8 +217,8 @@ impl<'a> Search<'a> {
     /// The ways of the gates to the part of the map where the goal lies, at least from those of the tile `from`
     fn gateWays(&self, goal: Goal, from: u32, waits: Option<&Waits>) -> Arc<GateWays> {
         match waits {
-            Some(waits) => waits.memory.waysWith(self.ground, self.shape, goal, &waits.waits),
-            None => self.ground.memory.ways(self.ground, self.shape, goal, from, self.frame),
+            Some(waits) => waits.memory.ways(self.ground, self.shape, goal, from, self.frame, Some(&waits.waits)),
+            None => self.ground.memory.ways(self.ground, self.shape, goal, from, self.frame, None),
         }
     }
     /// The gate through which a way leaves the tile, as a slot, and what it costs from here

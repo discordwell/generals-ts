@@ -66,21 +66,21 @@ pub fn pointOnPath(w: &mut W, this: Mine<Path>, pos: &Coord3D) -> Option<Closest
         return Some(path.m_cpopOut.clone());
     }
     let set = w[w[me].m_ai?].m_locomotorSet.map(|set| w.mine(set))?;
-    let who = |w: &W| Who::of(w, me).with(&w[set]);
-    let version = Mover::of(w, who(w))?.ground().version;
+    let who = Who::of(w, me).with(&w[set]);
+    let version = Mover::of(w, &who)?.ground().version;
     // The original's search has just made it: into a building, for instance.
     if w[this].m_groundVersion == 0 {
         w[this].m_groundVersion = version
     }
     if w[this].m_groundVersion != version && (now + w.number(me)) % frames(w, LOOK_AGAIN) == 0 {
         w[this].m_groundVersion = version;
-        let isOpen = Mover::of(w, who(w)).is_none_or(|mover| mover.search(|search| isPathOpen(&mover, search, &w[this])));
+        let isOpen = Mover::of(w, &who).is_none_or(|mover| mover.search(|search| isPathOpen(&mover, search, &w[this])));
         if !isOpen {
             renewPath(w, this, set, pos);
         }
     }
     let look = |w: &mut W| {
-        let mover = Mover::of(w, who(w))?;
+        let mover = Mover::of(w, &who)?;
         let (passed, point, then) = mover.search(|search| follow(&mover, search, &w[this], pos));
         if passed > 0 {
             dropFirst(&mut w[this], passed)
@@ -96,7 +96,7 @@ pub fn pointOnPath(w: &mut W, this: Mine<Path>, pos: &Coord3D) -> Option<Closest
         (point, then) = look(w)?
     }
     if let Then::Renew = then
-        && let Some(to) = Mover::of(w, who(w)).and_then(|mover| mover.search(|search| direction(&mover, search, &w[this], pos)))
+        && let Some(to) = Mover::of(w, &who).and_then(|mover| mover.search(|search| direction(&mover, search, &w[this], pos)))
     {
         point.posOnPath = to
     }

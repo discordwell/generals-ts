@@ -163,6 +163,7 @@ pub fn fill() {
 
     // ---- ways
     Pathfinder_queueForPath.fill(queue::queueForPath);
+    Pathfinder_sortQueue.fill(queue::sortQueue);
     Pathfinder_processPathfindQueue.fill(queue::processPathfindQueue);
     Pathfinder_findPath.fill(|w, set, from, to, ignore| {
         if !isReady(w) {

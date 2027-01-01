@@ -238,6 +238,8 @@ calls! {
     fn Pathfinder_clientSafeQuickDoesPathExist(w: &W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D) -> bool = true;
     /// He waits for a way, and `AIUpdateInterface_doPathfind` is called when it is his turn: after all modules have had theirs.
     fn Pathfinder_queueForPath(w: &mut W);
+    /// Those who have just got an order together get their ways in this order.
+    fn Pathfinder_sortQueue(w: &mut Now, units: Vec<Obj>);
     // `ignore`: a building that is not in the way, m_ignoreObstacleID.
     fn Pathfinder_findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID) -> Option<Path> = None;
     fn Pathfinder_findClosestPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &mut Coord3D, blocked: bool, pathCostMultiplier: Real, moveAllies: bool, ignore: ObjectID) -> Option<Path> = None;
