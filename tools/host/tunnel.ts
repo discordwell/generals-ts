@@ -123,9 +123,15 @@ export function guardTunnel(place: string, program: string, port: number): void 
 
 function hold(place: string, address: string, ended: () => void): Tunnel {
   const held = join(place, HELD)
+  // As the guard does it: when the machine has slept both have.
+  let heard = 0, silent = 0
   const timer = setInterval(() => {
-    if (Date.now() - seconds(join(place, SAID)) > SILENT * SECOND) {
+    const now = seconds(join(place, SAID))
+    silent = now === heard ? silent + 1 : 0
+    heard = now
+    if (now === 0 || silent > SILENT) {
       clearInterval(timer)
+      rmSync(held, { force: true }) // It may only have stood still, and nobody asks for it any more.
       return ended()
     }
     writeFileSync(held, '')

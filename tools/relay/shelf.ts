@@ -2,6 +2,7 @@
 // src/net/shelf.ts says what is in them.
 
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeSync } from 'node:fs'
+import { uptime } from 'node:os'
 import { join } from 'node:path'
 import type { Relay } from '../../src/net/relay.ts'
 import type { Shelf } from '../../src/net/shelf.ts'
@@ -26,7 +27,7 @@ export class Disk implements Shelf {
   constructor(folder: string) {
     this.folder = folder
   }
-  /** At the start, before anybody comes. Says how many rooms stand again. */
+  /** At the start, before anybody comes. Says how many rooms stand again. Only when the machine itself has ended since the last frame was written the system may have lost some. */
   bringBack(relay: Relay, now: number): number {
     const rooms = namesIn(this.folder).map(name => ({ code: NAME.exec(name)![1]!, path: join(this.folder, name), time: statSync(join(this.folder, name)).mtimeMs }))
     let count = 0
@@ -34,7 +35,7 @@ export class Disk implements Shelf {
     for (const { code, path, time } of rooms.sort((a, b) => b.time - a.time)) {
       try {
         const bytes = readFileSync(path)
-        const size = Date.now() - time > OLD ? null : relay.again(bytes, now)
+        const size = Date.now() - time > OLD ? null : relay.again(bytes, now, time > Date.now() - uptime() * 1000)
         if (size === null) rmSync(path)
         else {
           if (size < bytes.length) truncateSync(path, size)

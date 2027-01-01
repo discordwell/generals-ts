@@ -113,8 +113,8 @@ export class RelayRoom {
     this.isStanding = isStanding
   }
 
-  /** What Shelf has kept stands again. All who were there are gone for now. */
-  static again({ room, isUsualWait, isStanding, isPaused, members, sentAway, pending }: KeptRoom, stream: Uint8Array, random: (size: number) => Uint8Array, now: number, shelf: Shelf | null): RelayRoom {
+  /** What Shelf has kept stands again. All who were there are gone for now. `isWhole`: nothing of it can be missing. */
+  static again({ room, isUsualWait, isStanding, isPaused, members, sentAway, pending }: KeptRoom, stream: Uint8Array, random: (size: number) => Uint8Array, now: number, shelf: Shelf | null, isWhole: boolean): RelayRoom {
     const own = new RelayRoom(room.code, random, now, { games: room.game, shelf, isStanding })
     Object.assign(own, { slots: room.seats.filter(({ place }) => place < SLOTS), host: room.host, watch: room.watch, wait: isUsualWait ? null : room.wait, changes: room.changes, seed: room.seed })
     for (const [name, value] of room.values) own.values.set(name, value)
@@ -132,7 +132,7 @@ export class RelayRoom {
     }
     const [first] = blocksOf(stream)
     if (!first) throw new Malformed('game')
-    own.game = new Game(fromBytes(roomField, first.block), players, { stream, isPaused, pending })
+    own.game = new Game(fromBytes(roomField, first.block), players, { stream, isPaused, pending, isWhole })
     if (room.phase === 'playing') own.game.phase = 'playing'
     own.kept = { size: stream.length, room: new Uint8Array(0), at: now }
     return own
@@ -224,8 +224,8 @@ export class RelayRoom {
   }
   /** His page is in the middle of a game, and this relay has not known him. */
   private goOn(member: Member, has: NonNullable<Hello['has']>): void {
-    const { game } = member
-    // Over, or it was not kept.
+    const { game } = this
+    // It was not kept, or is none of this room.
     if (game?.number !== has.game) return member.tell({ kind: 'over', game: has.game, frames: 0 })
     this.say(member, game, has, game.agreed(has))
   }
@@ -328,7 +328,8 @@ export class RelayRoom {
       member.ran = Math.max(member.ran, Math.min(frames.ran, member.game!.closed))
       member.isBehind(frames.behind, now)
     }
-    if (state) this.handover?.take(member, state, now)
+    // When nobody needs it any more he hears that all of it is here, or he would send it for ever.
+    if (state && !this.handover?.take(member, state, now)) member.connection?.send(toBytes(downPacket, { hasState: { game: state.game, frame: state.frame, has: state.size, stamp: state.stamp, held: 0 } }))
     if (hasState) this.handover?.confirm(member, hasState, now)
     member.loses(loses?.isMissing ?? false, this.isSmall ? (loses ? 2 : 1) : loses?.more ?? 0)
     if (letters) {
@@ -367,8 +368,10 @@ export class RelayRoom {
         return
       }
       case 'took':
-        this.handover?.took(member, letter, now)
-        break
+        if (letter.game !== member.game?.number || this.handover?.took(member, letter, now)) break
+        // It was taken back while it was on its way, and he may be at a place of the stream that nobody here knows: he says anew what he has.
+        if (member.connection) closeWith(member.connection, 'anew')
+        return this.disconnect(member, now)
       case 'loaded':
         if (phase === 'room' || letter.game !== game!.number || letter.percent <= seat.loaded) return
         seat.loaded = letter.percent

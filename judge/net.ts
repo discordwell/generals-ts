@@ -279,15 +279,17 @@ function parts(count: number, first: number): void {
   const waited: number[] = []
   for (let seed = first; seed < first + count; ++seed) {
     const random = dice(seed), from = (least: number, most: number): number => least + random() * (most - least)
-    const size = random() < 0.03 ? 64 : Math.floor(from(3, 9)), minutes = size > 9 ? 2 : 3
+    const size = random() < 0.03 ? 64 : Math.floor(from(2, 9)), minutes = size > 9 ? 2 : 3
     const home = new Narrow(from(Math.max(3, size / 3), 50))
     const players = Array.from({ length: size }, (_, index): Player => ({
       line: { roundTrip: from(5, 250), loss: [0, 0, 0, 0.01][Math.floor(from(0, 4))]!, jitter: from(0, 30), sockets: 3, up: new Narrow(from(1, 20)), down: home }, machine: { frame: from(1, 6), load: from(500, 6000) }, stateSize: Math.floor(from(2e4, 3e5)),
       ...(index > 0 && random() < 1 / size && { reloads: from(90, 100) * SECOND }),
     }))
+    const comeLater = players.filter(({ reloads }) => reloads).length
     const events: NonNullable<Scene['events']> = []
     for (let at = 20 * SECOND; at < (minutes - 1) * MINUTE; at += from(0.1, 30) * SECOND) events.push([at, ({ robots }) => {
-      // Of more than half at once nobody could say who is right.
+      // When half of them are wrong or begin anew nobody could say who is right.
+      if ((1 + comeLater) * 2 >= size) return
       const robot = robots[Math.floor(random() * size)]!
       if (robots.some(({ partsAt, client }) => partsAt < Infinity || client['differsAt'] < Infinity) || timeOf(robots) - lastAt < 12 * SECOND) return
       lastAt = timeOf(robots)

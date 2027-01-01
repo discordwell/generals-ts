@@ -49,6 +49,8 @@ export interface Past {
   isPaused: boolean
   /** What happens to players in the next frame. */
   pending: FrameChange[]
+  /** No frame that anybody got can be missing. Whoever says that he has more has made it up. */
+  isWhole: boolean
 }
 
 const sizeOf = (entry: FrameEntry): number => 'bytes' in entry ? entry.bytes.length + 4 : 1
@@ -60,6 +62,7 @@ export class Game {
   private readonly slots: number
   /** Null when this is the game of a relay that has ended, as long as no frame has come to it here. */
   private pack: Pack | null
+  private readonly isWhole: boolean
   /** Where the stream is packed anew. */
   private readonly anew = new Set<number>()
   /** At this place sits somebody who shall give the state, in the next frame. */
@@ -107,6 +110,7 @@ export class Game {
     this.players = players
     this.patience = new Patience(setup)
     this.slots = slotsIn(setup)
+    this.isWhole = past?.isWhole ?? true
     if (past) {
       // Not a single frame is closed before they are back.
       for (const player of players) player.isWaitedFor = !player.seat.isLetGo
@@ -132,20 +136,25 @@ export class Game {
   }
   /** How many of the bytes that a player has of this game are right. What this relay lacks is so until he has given it. */
   agreed({ bytes, sum }: { bytes: number; sum: number }): number {
-    if (bytes > this.stream.length) return this.pack ? 0 : this.stream.length
+    if (bytes > this.stream.length) return this.pack || this.isWhole ? 0 : this.stream.length
     return sumOn(0, this.stream.read(0, bytes)) === sum ? bytes : 0
   }
   /** The end of the stream from a player who has got more of it than this relay. `sum` is that of all of it. */
   lacked(at: number, bytes: Uint8Array, sum: number): boolean {
-    if (this.pack || at !== this.stream.length) return false
+    if (this.pack || this.isWhole || at !== this.stream.length) return false
     const before = this.stream.read(0, at)
     if (sumOn(sumOn(0, before), bytes) !== sum) return false
+    // What has become of players in these frames nobody here knows, and only whoever reads the stream from its beginning can read its end. It is read before any of it counts: it may be no frames at all.
+    const changes: FrameChange[] = []
+    for (const { at, entries } of framesOf(joined([before, bytes]), this.slots)) if (at >= before.length) for (const entry of entries) if ('change' in entry) changes.push(entry)
     this.append(bytes)
-    // What has become of players in these frames nobody here knows, and only whoever reads the stream from its beginning can read its end.
-    for (const { at, entries } of framesOf(joined([before, bytes]), this.slots)) if (at >= before.length) for (const entry of entries) if ('change' in entry) this.know(entry)
+    for (const change of changes) this.know(change)
     return true
   }
   private know({ slot, change }: FrameChange): void {
+    // It may have been kept as what was still to come.
+    const waits = this.open.findIndex(entry => 'change' in entry && entry.slot === slot && entry.change === change)
+    if (waits >= 0) this.openSize -= sizeOf(this.open.splice(waits, 1)[0]!)
     const player = this.players.find(({ seat }) => seat.place === slot)
     if (!player) return
     player.seat.isLetGo = change === 'computer' || change === 'stands'
@@ -447,7 +456,11 @@ function* framesOf(stream: Uint8Array, slots: number): Generator<{ at: number; e
   for (const { at, block } of blocksOf(stream)) {
     if (at === 0) continue
     if (isAnew(block)) pack = new Pack(slots)
-    else yield { at, entries: pack.read(block) }
+    else {
+      const entries = pack.read(block)
+      if (entries.some(({ slot }) => slot >= slots)) throw new Malformed('slot')
+      yield { at, entries }
+    }
   }
 }
 const slotsOf = (players: Member[]): number[] => players.map(({ seat }) => seat.place)

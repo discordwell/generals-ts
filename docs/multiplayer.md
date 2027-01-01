@@ -52,7 +52,7 @@ written down before anybody gets it, which costs 6 microseconds, so no player ev
 - **The letters begin anew, and the game does not.** The relay knows nothing any more of the two streams of letters, tells each page so (`anew`), and hears from it how much it has of the game's stream, with a sum of all of it. When that is right the next frame is all that comes (`stands`).
   What the page has said and nobody has confirmed it says again. Orders go again only when they are in no frame, so none is lost and none counts twice.
 - **Packing begins anew too,** with a block of two zeros in the stream, which no packed frame looks like (none ends with a zero): else the relay would have to read each game from its first frame.
-- **A file that ends in the middle** of a frame, or has a spoilt one, counts up to there. After a power cut that may be some seconds less than the players have, and then the first who comes gives back what is missing (`rest`). Whoever has something else than the others have gone on with gets the game from its beginning.
+- **A file that ends in the middle** of a frame, or has a spoilt one, counts up to there. After a power cut that may be some seconds less than the players have, and then the first who comes gives back what is missing (`rest`). The relay takes it only when all of it is frames, but cannot know whether they are right. So it does that only after such a cut: when the machine has not been started again since the last frame was written, nothing is missing, and whoever says so has made it up. Whoever has something else than the others have gone on with gets the game from its beginning.
 - **When the disk is full** the game goes on, and its file is given up until there is room again. A room between two games is not kept.
 
 `node judge/net.ts --random 1000 --crashes` lets the relay end at any moment of short games, also with files that have lost their end.
@@ -69,7 +69,7 @@ original does not hold everything. Each page says in `hello` whether its engine 
   From that block on the frames are packed anew. So whoever has the state needs nothing of the stream before it, and the frames that have come since follow at once.
 - **Beside the game:** the bytes have a stream of their own (`src/net/freight.ts`), which the relay passes on while it still comes in. When also the quickest packet of a round trip comes 25 ms later than the quickest of the last half minute something waits in front of the line, where orders would wait too, and it sends less until that is gone. So it takes what the
   line has left over. A state of 2 MB over a line of 2 Mbit upwards is there after some nine seconds, and the orders of whoever gives it take 20 ms longer meanwhile, 80 in 5 of 100 cases.
-- **Checked:** whoever has taken it says its sum. If that is not what more than half of the others have said for this frame he throws it away, gets the game from its beginning and the next state from another one.
+- **Checked:** whoever has taken it says its sum. If that is not what more than half of the others have said for this frame he throws it away, gets the game from its beginning and the next state from another one. When a state is taken back while somebody is just going on from it, he says anew what he has of the stream (`anew`), as after a crash, and goes on from there.
 - **Who watches later** gets one that is no newer than what he may see.
 - **For a program that joins in:** pack the state as small as it goes before you give it. What belongs to one player's screen is not in it. 32 MB at most.
 

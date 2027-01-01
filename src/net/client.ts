@@ -81,7 +81,7 @@ const HELLO = 240
 const FEW = 10
 const NOTHING: readonly FrameEntry[] = []
 /** What is not said again in the same way to a relay that has started again. */
-const ONCE = new Set<UpLetter['kind']>(['order', 'loaded', 'want', 'file', 'piece', 'rest'])
+const ONCE = new Set<UpLetter['kind']>(['order', 'loaded', 'want', 'file', 'piece', 'rest', 'took'])
 /** So many orders may be on their way. Those of somebody whose army others lead now may never come back. */
 const GIVEN = 1000
 
@@ -343,6 +343,7 @@ export class Client implements Line, States {
     this.tell({ kind: 'took', game, frame, isRight })
     this.coming = this.promised = null
     if (!isRight) return this.begin(game)
+    if (frame > this.have + 1) this.given = [] // In frames that he never sees they may be already.
     this.stream = new Inflow(at)
     this.past = new Store(undefined, at)
     this.sum = before

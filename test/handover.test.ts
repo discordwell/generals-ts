@@ -192,3 +192,48 @@ test('packets that were sent before somebody took the state, and come behind tha
   }
   assert.ok(evening.isSame())
 })
+
+test('whoever takes a state that another one has found wrong meanwhile is not left behind', () => {
+  const evening = new Evening(5)
+  evening.wait(300)
+  evening.reload(3)
+  evening.reload(4, { roundTrip: 500 })
+  const [quick, slow] = evening.robots.slice(3) as [Robot, Robot]
+  const state = quick.client.state.bind(quick.client), took = quick.client.took.bind(quick.client)
+  quick.client.state = () => slow.took.length > 0 ? state() : null
+  quick.client.took = sum => {
+    quick.client.took = took
+    took(sum ^ 1)
+  }
+  evening.wait(60)
+  assert.ok(slow.took.length > 0 && quick.took.length > 1)
+  const frames = evening.frames()
+  assert.ok(Math.max(...frames) - Math.min(...frames) < 40, `${frames}`)
+  evening.wait(60)
+  // The relay hears how far he is, and the clock runs.
+  assert.ok(evening.frames().every((ran, i) => ran > frames[i]! + 1790), `${evening.frames()} after ${frames}`)
+  assert.deepEqual(evening.robots[0]!.changes, [])
+  assert.ok(evening.isSame())
+})
+
+test('whoever gives a state that nobody waits for any more stops giving it', () => {
+  const evening = new Evening(3)
+  evening.wait(300)
+  let givers = 0
+  for (const { client } of evening.robots) {
+    const give = client.give.bind(client), { now } = evening.world
+    client.give = (frame, bytes) => {
+      if (++givers === 1) {
+        client['options'].connect = line(evening.world, evening.service, { roundTrip: 60, loss: 0, sockets: 3, breaks: [[now, evening.world.now + 10_000]] })
+        client['line']!.close()
+        client['lost']()
+      }
+      give(frame, bytes)
+    }
+  }
+  evening.reload(2)
+  evening.wait(60)
+  assert.equal(givers, 2)
+  assert.ok(evening.robots.every(({ client }) => client['giving'] === null))
+  assert.ok(evening.isSame())
+})

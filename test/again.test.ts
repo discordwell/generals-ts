@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { line, type LineKind, Robot, Service, World } from '../judge/lines.ts'
-import { joined } from '../src/net/bytes.ts'
+import { joined, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import { blocksOf } from '../src/net/game.ts'
 import { isAnew } from '../src/net/pack.ts'
 import { SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { fromEntries } from '../src/net/shelf.ts'
+import { sumOn } from '../src/net/streams.ts'
 
 /** A game of so many players at a relay that can end. */
 class Evening {
@@ -229,4 +230,48 @@ test('what is kept has no address, and a packed frame never looks like the sign 
   const text = Buffer.from(evening.file()).toString('latin1')
   assert.ok(text.includes('P1') && !text.includes('the address'))
   assert.equal([...blocksOf(fromEntries(evening.file())!.stream)].some(({ block }) => isAnew(block)), false)
+})
+
+/** He says that he has more of the game than he has got. */
+function adds(robot: Robot, bytes: Uint8Array): void {
+  const { client } = robot
+  client['past'].append(bytes)
+  client['sum'] = sumOn(client['sum'], bytes)
+}
+
+test('what somebody gives back of a game counts only when all of it is frames', () => {
+  for (const bad of [Uint8Array.of(0, 0, 5, 1), joined(Array.from({ length: 300 }, (_, i) => withLength(Uint8Array.from({ length: 40 }, (_, at) => i * 7 + at * 31 + 1))))]) {
+    const evening = new Evening(3, { wait: { each: 5, inAll: 20, then: 'computer' } })
+    evening.wait(20)
+    evening.service.end(1500)
+    adds(evening.robots[1]!, bad)
+    for (const who of [0, 2]) evening.breakLine(who, 4)
+    evening.service.start()
+    evening.wait(40)
+    assert.equal(evening.robots[1]!.client.closed, 'malformed')
+    const [a, , c] = evening.frames() as [number, number, number]
+    assert.ok(a > 1500 && Math.abs(a - c) < 10, `${evening.frames()}`)
+    evening.robots.splice(1, 1)
+    assert.ok(evening.isSame())
+  }
+})
+
+test('without a power cut nobody can have more of a game than the relay, so nobody can add frames to it', () => {
+  const evening = new Evening(3)
+  evening.wait(20)
+  // So everybody has all that there is.
+  for (const { client } of evening.robots) client.askPause(true)
+  evening.wait(2)
+  const { client } = evening.robots[1]!, { setup } = client, before = evening.frames()
+  evening.service.end()
+  adds(evening.robots[1]!, withLength(client['pack']!.write([{ slot: 0, bytes: Uint8Array.of(9, 9, 9) }])))
+  for (const who of [0, 2]) evening.breakLine(who, 2)
+  evening.service.start()
+  evening.wait(10)
+  for (const { client } of evening.robots) client.askPause(false)
+  evening.wait(10)
+  // The first robot looks itself whether it has given what comes back as its order.
+  assert.notEqual(client.setup, setup)
+  assert.ok(evening.frames().every((ran, i) => ran > before[i]! + 60), `${evening.frames()} after ${before}`)
+  assert.ok(evening.isSame())
 })

@@ -82,15 +82,15 @@ export class Relay {
     this.limits = { ...LIMITS, ...limits }
     this.sign = sign
   }
-  /** A room with its game, as Shelf has kept it. So many of the bytes are good, and the next ones come behind them. Null: it cannot stand again, or there is no place for it. */
-  again(bytes: Uint8Array, now: number): number | null {
+  /** A room with its game, as Shelf has kept it. `isWhole`: nothing that was written down can be missing. So many of the bytes are good, and the next ones come behind them. Null: it cannot stand again, or there is no place for it. */
+  again(bytes: Uint8Array, now: number, isWhole: boolean): number | null {
     try {
       const entries = fromEntries(bytes)
       if (!entries || this.rooms.size >= this.limits.rooms || this.bytes + entries.stream.length > this.limits.bytes) return null
       const { kept, stream, size } = entries
       const { code } = kept.room
       if (this.rooms.has(code) || !code.startsWith(this.sign)) return null
-      const room = RelayRoom.again(kept, stream, this.random, now, this.shelf)
+      const room = RelayRoom.again(kept, stream, this.random, now, this.shelf, isWhole)
       if (kept.isStanding) this.standing.set(code, room.games)
       this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now })
       return size

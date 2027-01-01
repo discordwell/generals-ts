@@ -92,6 +92,8 @@ export class Service implements Shelf {
   /** Of what stood again. */
   readonly stood: number[] = []
   private readonly world: World
+  /** The last end was no power cut. */
+  private isWhole = true
 
   constructor(world: World) {
     this.world = world
@@ -116,7 +118,7 @@ export class Service implements Shelf {
     relay.shelf = this
     for (const [code, pieces] of [...this.files]) {
       const bytes = joined(pieces)
-      const size = relay.again(bytes, world.now)
+      const size = relay.again(bytes, world.now, this.isWhole)
       this.stood.push(size ?? 0)
       if (size === null) this.files.delete(code)
       else this.files.set(code, [bytes.slice(0, size)])
@@ -126,6 +128,7 @@ export class Service implements Shelf {
   /** With a power cut the last bytes of each file are lost: so many of them. */
   end(lost = 0): void {
     this.relay = null
+    this.isWhole = lost === 0
     for (const [code, pieces] of this.files) {
       const bytes = joined(pieces)
       this.files.set(code, [bytes.slice(0, Math.max(0, bytes.length - lost))])

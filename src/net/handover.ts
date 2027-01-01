@@ -154,17 +154,19 @@ export class Handover {
   hearSum(member: Member, frame: number, sum: number): void {
     this.states.find(state => state.frame === frame)?.sums.set(member, sum)
   }
-  /** A part of it has come from whoever was asked. */
-  take(member: Member, { game, frame, size, at, stamp, bytes }: OfState, now: number): void {
+  /** A part of it has come from whoever was asked. False: nobody waits for it. */
+  take(member: Member, { game, frame, size, at, stamp, bytes }: OfState, now: number): boolean {
     const state = this.states.find(state => state.frame === frame && state.giver === member)
-    if (!state || game !== this.game.number || size === 0) return
+    if (!state || game !== this.game.number) return false
+    if (size === 0) return true
     if (state.size === 0) Object.assign(state, { size, cameAt: now })
-    if (at + bytes.length > state.size) return
+    if (at + bytes.length > state.size) return true
     state.inflow.add({ at, bytes })
     const fresh = state.inflow.take()
     if (fresh.length > 0) state.movedAt = now
     state.store.append(fresh)
     member.connection?.send(toBytes(downPacket, { hasState: { game, frame, has: state.store.length, stamp, held: 0 } }))
+    return true
   }
   confirm(member: Member, { game, frame, has, stamp, held }: HasState, now: number): void {
     const flow = this.flows.get(member)
@@ -172,10 +174,10 @@ export class Handover {
     flow.freight.confirm(has, (Math.floor(now) % 0x100000000) - stamp - held, now)
     this.send(member, now)
   }
-  /** He goes on from it, or it was not right. */
-  took(member: Member, { game, frame, isRight }: Extract<UpLetter, { kind: 'took' }>, now: number): void {
+  /** He goes on from it, or it was not right. False: it is no longer the one that he is to have. */
+  took(member: Member, { game, frame, isRight }: Extract<UpLetter, { kind: 'took' }>, now: number): boolean {
     const flow = this.flows.get(member)
-    if (!flow || game !== this.game.number || frame !== flow.state.frame) return
+    if (!flow || game !== this.game.number || frame !== flow.state.frame) return false
     this.flows.delete(member)
     const took = member.took + 1
     member.watch(this.game, isRight ? flow.state.at : 0)
@@ -185,6 +187,7 @@ export class Handover {
       member.ran = member.sentFrames = frame
       member.takesUpUntil = now + TAKES_UP
     } else this.fail(flow.state, now)
+    return true
   }
   send(member: Member, now: number): void {
     const flow = this.flows.get(member), { connection } = member
