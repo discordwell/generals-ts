@@ -24,7 +24,7 @@ fn game(slots: &str) -> Option<GameInfo> {
 fn a_line_says_who_plays() {
     let game = game("HAda,a0b0c0d,8088,TT,2,1,3,0,1:CM,0,-1,-1,1:X:O:X:X:X:X:R1:Pinstant,truce5:F1").unwrap();
     assert_eq!((&*game.m_map, game.m_seed, game.m_superweaponRestriction, game.m_startingCash), (&b"maps/some field"[..], 99, 3, 5000));
-    let [ada, computer, ..] = &game.m_slot;
+    let [ada, computer, ..] = &game.m_slot[..] else { unreachable!() };
     assert!(
         ada.isHuman()
             && ada.m_name == text::UnicodeString::from("Ada")
@@ -57,11 +57,11 @@ fn chance_is_fair_and_the_same_for_all() {
             random.InitRandom(seed);
             game.populateRandomSideAndColor(&rules(), &locked, &mut random);
             game.populateRandomStartPosition(&places, &mut random);
-            game.m_slot.map(|slot| (slot.m_playerTemplate, slot.m_color, slot.m_startPos))
+            game.m_slot.iter().map(|slot| (slot.m_playerTemplate, slot.m_color, slot.m_startPos)).collect::<Vec<_>>()
         };
         let slots = play();
         assert_eq!(slots, play());
-        let [a, b, c, ..] = slots;
+        let [a, b, c, ..] = slots[..] else { unreachable!() };
         assert!([a, b, c].iter().all(|slot| (0..3).contains(&slot.0)), "{seed}: {slots:?}");
         for get in [|slot: (i32, i32, i32)| slot.1, |slot: (i32, i32, i32)| slot.2] {
             assert!(get(a) != get(b) && get(b) != get(c) && get(a) != get(c), "{seed}: {slots:?}")

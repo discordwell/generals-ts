@@ -24,7 +24,7 @@ use math::basetype::RTS;
 use members::members;
 use object::*;
 use text::AsciiString;
-use xfer::{Error, Saved, Snapshot, Xfer, XferMode, each, ofGame, xferVersion};
+use xfer::{Error, Saved, Snapshot, Xfer, XferMode, ofGame, xferVersion};
 
 type Done = xfer::Result<()>;
 
@@ -82,7 +82,7 @@ impl Object {
         w[more].m_partitionLastShroud.xfer(xfer)?;
         // In the first game this belongs to the player.
         if !RTS::GENERALS() {
-            each(&mut w[more].m_visionSpiedBy, xfer)?;
+            w[more].m_visionSpiedBy.xfer(xfer)?;
             w[more].m_visionSpiedMask.xfer(xfer)?
         }
         w[this].m_visionRange.xfer(xfer)?;

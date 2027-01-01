@@ -162,16 +162,12 @@ pub fn setVisionSpied(w: &mut Now, this: Obj, setting: bool, byWhom: u8) {
     }
 }
 /// Whether this is the first one or the last
-fn spies(counts: &mut [i32], mask: &mut u16, setting: bool, byWhom: u8) -> bool {
-    let Some(count) = counts.get_mut(byWhom as usize) else {
-        notYet("spies among more than 16 players");
-        return false;
-    };
+fn spies(counts: &mut PerPlayer, mask: &mut Players, setting: bool, byWhom: u8) -> bool {
+    let count = counts.of(byWhom);
     *count += if setting { 1 } else { -1 };
     let isEdge = *count == setting as i32;
     if isEdge {
-        let bit = 1 << byWhom;
-        *mask = if setting { *mask | bit } else { *mask & !bit }
+        mask.set(byWhom, setting)
     }
     isEdge
 }

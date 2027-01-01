@@ -222,7 +222,8 @@ impl<'a> W<'a> {
         if self.isExact() {
             self.step(|w| deed(&mut Now(w.be_alone(whom.bits(), false))))
         } else {
-            let (to, by) = (self.number(whom), self.my_number());
+            // An order to a player comes from his row, and there may be more players than things.
+            let (to, by) = (self.world().numbers.get(whom.place()).copied().unwrap_or(0), self.my_number());
             self.out.note(rank, true, (whom.bits(), to), by, move |w| deed(as_now(w)))
         }
         self.told(whom.bits())
@@ -260,9 +261,10 @@ impl<'a> W<'a> {
         if self.mode == Mode::Alone { self.world_mut().gone.push(me) } else { self.out.gone.push(me) }
     }
 
+    /// 0 for a player, in a world with more players than things
     #[inline(always)]
     fn my_number(&self) -> u32 {
-        self.world().numbers[(self.me & 0x7f_ffff) as usize]
+        self.world().numbers.get((self.me & 0x7f_ffff) as usize).copied().unwrap_or(0)
     }
     fn be_alone(&mut self, who: u32, is_turn: bool) -> W<'_> {
         debug_assert!(self.mode == Mode::Alone);

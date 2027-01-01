@@ -266,7 +266,7 @@ pub fn dealDamageInternal(
             blow.m_shockWaveTaperOff = t.m_shockWaveTaperOff
         }
         if let Some(player) = source.and_then(|source| Object::getPlayerIndex(w, source)) {
-            blow.m_sourcePlayerMask = 1u16.checked_shl(player as u32).unwrap_or(0)
+            blow.m_sourcePlayerMask = Players::of(player)
         }
         // note, don't bother with damage multipliers here... that's handled internally by the attemptDamage() method.
         // To kill yourself: a very high value of the intended damage type, since there are different types of deaths and it is possible to resist certain damage types.

@@ -64,6 +64,17 @@ fn areAllies(w: &W, p1: u8, p2: u8) -> bool {
 }
 
 impl VictoryConditions {
+    /// players have been created - cache the ones of interest
+    pub fn cachePlayerPtrs(w: &mut World) {
+        let civilians = w.rules::<Rules>().TheNameKeyGenerator.findKey(b"FactionCivilian").map(|key| w.rules::<Rules>().ThePlayerTemplateStore.find(key));
+        let takesPart = |player: &&Player| {
+            let side = player.m_playerTemplate;
+            player.m_playerIndex != NEUTRAL_PLAYER && side.is_some() && Some(side) != civilians && !player.m_observer
+        };
+        let players = w.the::<PlayerList>().m_players.iter().map(|player| &w[*player]).filter(takesPart);
+        let all = players.fold(Players::NONE, |all, player| all | Players::of(player.m_playerIndex));
+        w.the_mut::<VictoryConditions>().m_players = all
+    }
     /// In a mission nobody takes part: there the scripts say who has won.
     pub fn update(w: &mut World) {
         let all = w.the::<VictoryConditions>().m_players;
@@ -85,6 +96,11 @@ impl VictoryConditions {
         for player in beaten.iter() {
             if !w.the::<VictoryConditions>().m_isDefeated.has(player) {
                 w.the_mut::<VictoryConditions>().m_isDefeated.set(player, true);
+                w.now_nobody(|w| {
+                    if w.getFrame() > frames(w, 1) {
+                        PartitionManager_revealMapForPlayerPermanently(w, player)
+                    }
+                });
                 let player = w.the::<PlayerList>().getNthPlayer(player);
                 // destroy any remaining units (infantry if its a short game, for example)
                 w.now(player, |w| Player::killPlayer(w, player))

@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: SidesList.cpp, of Player.cpp initFromDict and of Team.cpp the constructor of TeamTemplateInfo: who plays, with which scripts and kinds of teams. What the original keeps as dictionaries is
 //! read out of them once.
 
-use crate::gameinfo::{GameInfo, MAX_SLOTS};
+use crate::gameinfo::GameInfo;
 use enums::*;
 use formats::datachunk::{DataChunkInfo, DataChunkInput, DataChunkParser, Dict, Result};
 use ground::{ParseSidesDataChunk, TerrainLogic};
@@ -162,9 +162,9 @@ impl TeamsInfo {
         TeamsInfo { teamName: teamOf(player), teamOwner: player.clone(), teamIsSingleton: true, ..Default::default() }
     }
     /// That of a side becomes one of its player: his number stands behind its name and those of its scripts.
-    fn qualify(&self, player: &AsciiString, number: i32) -> TeamsInfo {
+    fn qualify(&self, player: &AsciiString, qualifier: &AsciiString) -> TeamsInfo {
         let mut it = self.clone();
-        let qualify = |name: &mut AsciiString| *name = [&name[..], number.to_string().as_bytes()].concat().into();
+        let qualify = |name: &mut AsciiString| *name = [&name[..], qualifier].concat().into();
         it.teamOwner = player.clone();
         qualify(&mut it.teamName);
         let info = &mut it.info;
@@ -246,6 +246,8 @@ pub struct SidesList {
     /// What the map, or the files, have for whoever plays a side: scripts and kinds of teams
     m_skirmishSides: Vec<SidesInfo>,
     m_skirmishTeamrec: Vec<TeamsInfo>,
+    /// How many digits the number of a place has, in the names of scripts and teams. With one as with twelve, "A1" of place 2 would be "A" of place 12.
+    m_digits: usize,
     names: NameKeyGenerator,
 }
 impl SidesList {
@@ -304,10 +306,11 @@ impl SidesList {
     pub fn addPlayers(&mut self, game: &GameInfo, rules: &Rules, isSkirmish: bool) {
         let nameOf = |i: usize| AsciiString::from(&format!("player{i}")[..]);
         let sides: Vec<&PlayerTemplate> = rules.ThePlayerTemplateStore.iter().map(|(_, side)| side).collect();
+        self.m_digits = (game.m_slot.len() - 1).to_string().len();
         let factionOf = |i: i32| sides.get(i as usize).map_or("FactionObserver".into(), |side| rules.TheNameKeyGenerator.keyToName(side.m_nameKey).clone());
-        for i in (0..MAX_SLOTS).filter(|i| game.m_slot[*i].isOccupied()) {
+        for i in (0..game.m_slot.len()).filter(|i| game.m_slot[*i].isOccupied()) {
             let slot = &game.m_slot[i];
-            let others = (0..MAX_SLOTS).filter(|j| *j != i && game.m_slot[*j].isOccupied());
+            let others = (0..game.m_slot.len()).filter(|j| *j != i && game.m_slot[*j].isOccupied());
             // if our team is None, or our team is not equal to their team, then they are our enemy
             let isEnemy = |j: &usize| slot.m_teamNumber == -1 || game.m_slot[*j].m_teamNumber != slot.m_teamNumber;
             let (enemies, allies): (Vec<usize>, Vec<usize>) = others.partition(isEnemy);
@@ -391,9 +394,9 @@ impl SidesList {
         let (wanted, number) = if isHuman { (Some("Civilian".into()), 0) } else { (sideOf(&me.playerFaction), number) };
         let Some(from) = self.m_skirmishSides.iter().position(|it| wanted.is_some() && sideOf(&it.playerFaction) == wanted) else { return player };
         let original = self.m_skirmishSides[from].playerName.clone();
-        let qualifier = AsciiString::from(&number.to_string()[..]);
+        let qualifier = AsciiString::from(&format!("{number:0digits$}", digits = self.m_digits)[..]);
         let name: AsciiString = [&original[..], &qualifier].concat().into();
-        let how = Qualify { qualifier, playerTemplateName: name.clone(), newPlayerName: player.clone() };
+        let how = Qualify { qualifier: qualifier.clone(), playerTemplateName: name.clone(), newPlayerName: player.clone() };
         if isHuman {
             // Only the first one gets them.
             if let Some(scripts) = self.m_skirmishSides[from].m_scripts.take() {
@@ -404,7 +407,7 @@ impl SidesList {
         self.m_sides[place].m_scripts = self.m_skirmishSides[from].m_scripts.as_ref().map(|scripts| scripts.duplicateAndQualify(&how));
         self.m_teamrec.retain(|team| team.teamOwner != player);
         for team in self.m_skirmishTeamrec.iter().filter(|team| team.teamOwner == original) {
-            let team = team.qualify(&player, number);
+            let team = team.qualify(&player, &qualifier);
             if self.m_teamrec.iter().all(|it| it.teamName != team.teamName) {
                 self.m_teamrec.push(team)
             }

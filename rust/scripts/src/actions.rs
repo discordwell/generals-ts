@@ -800,8 +800,8 @@ pub(crate) fn doLoadAllTransports(w: &mut Now, p: &[Parameter]) {
 fn isOpenTo(w: &W, building: Obj, player: Idx<Player>, hasToBeStructure: bool) -> bool {
     let Some(contain) = w[building].m_contain else { return false };
     let entered = w[contain].m_playerEnteredMask;
-    let isEmpty = entered == 0 && (!hasToBeStructure || Object::isKindOf(w, building, KindOfType::KINDOF_STRUCTURE));
-    isEmpty || entered == Players::of(w[player].m_playerIndex).mask()
+    let isEmpty = entered.isEmpty() && (!hasToBeStructure || Object::isKindOf(w, building, KindOfType::KINDOF_STRUCTURE));
+    isEmpty || entered == Players::of(w[player].m_playerIndex)
 }
 pub(crate) fn doTeamGarrisonSpecificBuilding(w: &mut Now, p: &[Parameter]) {
     let (Some(team), Some(building)) = (teamOf(w, &p[0]), unitOf(w, &p[1])) else { return };
@@ -821,7 +821,7 @@ fn isGarrisonableBy(w: &W, building: Obj, player: Idx<Player>) -> bool {
     let isStructure = Object::isKindOf(w, building, KindOfType::KINDOF_STRUCTURE) && !Object::isKindOf(w, building, KindOfType::KINDOF_FS_INTERNET_CENTER);
     let Some(contain) = w[building].m_contain.filter(|contain| isStructure && ContainModuleInterface::isGarrisonable(w, *contain)) else { return false };
     let entered = w[contain].m_playerEnteredMask;
-    (entered == 0 || entered == Players::of(w[player].m_playerIndex).mask()) && !w[building].isEffectivelyDead()
+    (entered.isEmpty() || entered == Players::of(w[player].m_playerIndex)) && !w[building].isEffectivelyDead()
 }
 /// Each house gets as many as it has room for, the nearest first.
 pub(crate) fn doTeamGarrisonNearestBuilding(w: &mut Now, p: &[Parameter]) {

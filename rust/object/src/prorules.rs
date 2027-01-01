@@ -313,7 +313,7 @@ pub fn isHarmForbidden(w: &W, victim: Obj, info: &DamageInfo) -> bool {
         return isTruce(w, source, victim);
     }
     let mask = info.in_.m_sourcePlayerMask;
-    let Some(his) = Object::getPlayerIndex(w, victim).filter(|_| mask != 0) else { return false };
-    let mine = mask.trailing_zeros() as u8;
+    let Some(his) = Object::getPlayerIndex(w, victim).filter(|_| !mask.isEmpty()) else { return false };
+    let mine = mask.0.trailing_zeros() as u8;
     bothPlay(w, mine, his) && w.the::<PlayerList>().getRelationship(mine, his) != Relationship::ALLIES
 }

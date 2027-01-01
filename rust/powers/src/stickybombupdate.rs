@@ -126,7 +126,7 @@ impl StickyBombUpdate {
                 m_damageType: weapon.m_damageType,
                 m_deathType: weapon.m_deathType,
                 m_sourceID: w.getID(me),
-                m_sourcePlayerMask: Object::getPlayerIndex(w, me).map_or(0, |player| Players::of(player).mask()),
+                m_sourcePlayerMask: Object::getPlayerIndex(w, me).map_or(Players::NONE, Players::of),
                 m_damageStatusType: weapon.m_damageStatusType,
                 ..Default::default()
             };

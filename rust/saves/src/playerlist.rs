@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use teams::TeamFactoryMembers;
 use text::AsciiString;
 use world::{Idx, Now, World};
-use xfer::{Error, Saved, Snapshot, Xfer, XferLoad, XferMode, XferSave, counted, countedMap, each, ofGame, xferVersion};
+use xfer::{Error, Saved, Snapshot, Xfer, XferLoad, XferMode, XferSave, counted, countedMap, ofGame, xferVersion};
 
 type Done = xfer::Result<()>;
 pub(crate) const PLAYERS: &[u8] = b"CHUNK_Players";
@@ -178,13 +178,13 @@ fn xferPlayer(w: &mut Now, this: Idx<Player>, xfer: &mut Linked) -> Done {
     relations(w.the_mut::<PlayerList>(), owningPlayerIndex as u8, xfer)?;
     let player = &mut w[this];
     all!(xfer &mut *player => m_canBuildUnits m_canBuildBase m_observer m_skillPointsModifier m_listInScoreScreen);
-    for i in 0..MAX_PLAYER_COUNT as u8 {
+    for i in 0..xfer.getPlayerCount() as u8 {
         let mut attacked = player.m_attackedBy.has(i);
         attacked.xfer(xfer)?;
         player.m_attackedBy.set(i, attacked)
     }
     if RTS::GENERALS() {
-        each(&mut player.m_visionSpiedBy, xfer)?;
+        player.m_visionSpiedBy.xfer(xfer)?;
         player.m_visionSpiedMask.xfer(xfer)?
     }
     player.m_cashBountyPercent.xfer(xfer)?;
@@ -264,7 +264,7 @@ fn squad(squad: &mut Squad, xfer: &mut dyn Xfer) -> Done {
 /// ScoreKeeper
 fn score(this: &mut ScoreKeeper, playerIndex: u8, xfer: &mut Linked) -> Done {
     fn byPlayer(all: &mut BTreeMap<u8, i32>, xfer: &mut dyn Xfer) -> Done {
-        for player in 0..MAX_PLAYER_COUNT as u8 {
+        for player in 0..xfer.getPlayerCount() as u8 {
             let mut count = all.get(&player).copied().unwrap_or(0);
             count.xfer(xfer)?;
             if count != 0 {
@@ -282,10 +282,11 @@ fn score(this: &mut ScoreKeeper, playerIndex: u8, xfer: &mut Linked) -> Done {
     let mut myPlayerIdx = playerIndex as i32;
     myPlayerIdx.xfer(xfer)?;
     objectCountMap(&mut this.m_objectsBuilt, xfer)?;
-    let mut destroyed: [ObjectCountMap; MAX_PLAYER_COUNT as usize] = std::array::from_fn(|i| this.m_objectsDestroyed.remove(&(i as u8)).unwrap_or_default());
-    let mut size = MAX_PLAYER_COUNT as u16;
+    let most = xfer.getPlayerCount() as u8;
+    let mut destroyed: Vec<ObjectCountMap> = (0..most).map(|player| this.m_objectsDestroyed.remove(&player).unwrap_or_default()).collect();
+    let mut size = most as u16;
     size.xfer(xfer)?;
-    if size != MAX_PLAYER_COUNT as u16 {
+    if size != most as u16 {
         return Err(Error("SC_INVALID_DATA"));
     }
     destroyed.iter_mut().try_for_each(|map| objectCountMap(map, xfer))?;

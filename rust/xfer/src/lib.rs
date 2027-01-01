@@ -41,6 +41,9 @@ pub use enums::XferMode;
 pub struct Error(pub &'static str);
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// MAX_PLAYER_COUNT of the original, and with it of its files
+pub const ORIGINAL_PLAYERS: usize = 16;
+
 pub trait Xfer {
     fn getXferMode(&self) -> XferMode;
 
@@ -74,6 +77,10 @@ pub trait Xfer {
     /// A set of upgrades: which bit is which upgrade changes from game to game, so a file has their names.
     fn xferUpgradeMask(&mut self, _bits: &mut u128) -> Result<()> {
         Err(Error("XFER_UPGRADES"))
+    }
+    /// For how many players a file has room. One of more than the original knows says so itself.
+    fn getPlayerCount(&self) -> usize {
+        ORIGINAL_PLAYERS
     }
     /// Whether the game plays by the rules for large battles: then a file has more of some units.
     fn isLargeBattle(&self) -> bool {

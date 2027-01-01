@@ -141,8 +141,19 @@ exactly; `World::sums` is a sum for each class, which says where two machines ha
 
 ### Sixty-four players
 
-The number of players is one constant. A set of players is one type of 128 bits; a saved game, the dump and the exact order have the original's 16. Whoever asks about sight or sides gets a set and does not go over the players: who sees this cell, who knows this thing, who is an ally of this one.
-Who sees together counts together: for each set of players for whom somebody looks (a player and his allies, mostly) there is one counter for a cell, and only in the parts of the map where one of them is. So 64 players cost no more than their alliances, and a cell is two sets: `clear` for who looks at it, `explored` for who knows it. No rule asks for the player at this screen: what is to be seen or heard leaves the logic as a row that says for whom it is.
+There are two numbers and no third: `MOST_PLAYERS` (128: 64 who play, the neutral one, the map's own, who watches) is what a set of players can hold, and the length of `PlayerList::m_players` is how many this game has. A list for each player is as long as that and not longer, so a game of two costs
+what it did. 16 and 8 are the original's: `MAX_PLAYER_COUNT` is how many its files have room for, `MAX_SLOTS` how many places its games have, and nothing else asks for them.
+
+- **Places:** eight by Original, up to 64 by Optimized (`MOST_SLOTS`). The line of settings has more slots behind the eighth. Where more play than there are colors, each color is given as often as any other. What scripts and teams of a side get behind their names is the number of the place, with as many digits as the
+  last place has: "A1" of place 2 and "A" of place 12 would be one name.
+- **A set of players is `Players`.** Whoever asks about sight or sides gets a set and does not go over the players: who sees this cell, who knows this thing, who is an ally of this one. Who sees together counts together: for each set of players for whom somebody looks (a player and his allies, mostly) there is one
+  counter for a cell, and only in the parts of the map where one of them is. So 64 players cost no more than their alliances, and a cell is two sets: `clear` for who looks at it, `explored` for who knows it. There is room for 128 sets of lookers; of those with several players, as "all but him", for 48, and what
+  comes above that is counted for each of them.
+- **A saved game** of more than 16 says so in a block of its own, `CHUNK_ManyPlayers`: then sets in the other blocks have 16 bytes, lists for each player are as long as it says, and what each knows of the map is written by runs of cells. All others are the original's.
+- No rule asks for the player at this screen: what is to be seen or heard leaves the logic as a row that says for whom it is.
+
+`FAST=1 rust/x run start everybody count=64 map=Meridian maps=maps seed=1 levels=MH threads=8 last=54000 every=1800 long=yes things=FILE` plays so many computers, everybody against everybody, until one is left, and says each minute who lives, what he has, whom he is after, and what a frame costs. `judge/above.ts` draws `FILE`. `node judge/sixtyfour.ts <Zero Hour> --seeds 1-10` plays whole matches with other seeds on both maps for 64, with a line for
+each: who has won and when, the worst second, and the memory at the end; `--same "native 1,native 8,page 4"` holds two machines against each other after every 1,000 frames.
 
 ### Forbidden
 

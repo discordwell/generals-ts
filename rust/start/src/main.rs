@@ -9,11 +9,20 @@
 //!         order=fast       as Optimized, and not as the original: threads=4, on so many
 //!         steps=60         so many in a second
 //!         every=300        says how everybody stands, each so many frames, and the sum of the whole state: on other machines and threads it has to be the same
+//!         maps=FOLDER      maps of one's own: a folder for each, as in maps/ of this repository
+//!
+//!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
+//!                          so many computers on one map, everybody against everybody, until one is left: how they stand, what a frame costs, and in OUT where everything is (judge/above.ts draws it).
+//!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. judge/sixtyfour.ts plays many such matches
 
+mod everybody;
+
+use everybody::Watch;
 use files::FileSystem;
 use object::{Player, PlayerList, Rules};
 use std::fmt::Write;
 use std::sync::Arc;
+use std::time::Instant;
 use threads::Threads;
 use world::{Order, World};
 
@@ -24,21 +33,36 @@ fn main() {
         std::process::exit(1)
     }
 }
+pub(crate) fn wordIn<'a>(words: &'a [String], name: &str) -> Option<&'a str> {
+    words[1..].iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+}
+fn number(text: &str) -> Result<u32, String> {
+    text.parse::<u32>().map_err(|_| format!("{text} is no number"))
+}
+pub(crate) fn numberIn(words: &[String], name: &str, other: u32) -> Result<u32, String> {
+    wordIn(words, name).map_or(Ok(other), number)
+}
 fn play(words: &[String]) -> Result<(), String> {
-    let settings = words.first().ok_or("usage: start SETTINGS [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300]")?;
-    let word = |name: &str| words[1..].iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
-    let number = |text: &str| text.parse::<u32>().map_err(|_| format!("{text} is no number"));
-    let numberOf = |name: &str, other: u32| word(name).map_or(Ok(other), number);
-    let order = if word("order") == Some("fast") { Order::Fast(1) } else { Order::Exact };
+    let settings = words.first().ok_or("usage: start SETTINGS|everybody [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300]")?;
+    let (word, numberOf) = (|name: &str| wordIn(words, name), |name: &str, other: u32| numberIn(words, name, other));
+    let isEverybody = settings == "everybody";
+    let settings = if isEverybody { everybody::settings(words)? } else { settings.clone() };
+    let order = if word("order").unwrap_or(if isEverybody { "fast" } else { "" }) == "fast" { Order::Fast(1) } else { Order::Exact };
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";
     for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
         files.mount(path, disk)
     }
+    for map in word("maps").into_iter().flat_map(|folder| std::fs::read_dir(folder).into_iter().flatten().flatten()) {
+        files.mount(format!("Maps\\{}", map.file_name().to_string_lossy()).as_bytes(), files::Folder::new(map.path()))
+    }
     files.init(first);
     let files = Arc::new(files);
-    let rules = Rules::load(&files).map_err(|error| error.to_string())?;
-    let mut game = start::GameInfo::parse(settings, &rules).ok_or("these settings are not understood")?;
+    let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
+    if order != Order::Exact {
+        rules.repairFiles()
+    }
+    let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
     let threads = Arc::new(Threads::new(numberOf("threads", 1)? as usize));
     let (mut w, rules) = start::startNewGame(rules, &files, &mut game, order, numberOf("steps", 30)?, threads)?;
 
@@ -50,12 +74,25 @@ fn play(words: &[String]) -> Result<(), String> {
     let (mut dump, mut draws) = (String::new(), String::new());
     w.drawn = word("draws").map(|_| Vec::new());
     let mut turns = if word("turns").is_some() { saves::listen(&mut w, &rules, &Default::default()) } else { String::new() };
-    println!("{}", standing(&mut w));
-    while w.frame < last {
+    let mut watch = if isEverybody { Some(Watch::new(words, &w)?) } else { None };
+    if watch.is_none() {
+        println!("{}", standing(&mut w))
+    }
+    let mut isOver = false;
+    while w.frame < last && !isOver {
+        let began = Instant::now();
         if word("turns").is_some() {
             turns += &saves::frame(&mut w, &rules, &Default::default(), &Default::default())
         } else {
             logic::update(&mut w)
+        }
+        if let Some(watch) = &mut watch {
+            isOver = watch.frame(&mut w, began.elapsed().as_secs_f64() * 1000.0);
+            if w.frame % every == 0 || isOver {
+                watch.report(&mut w);
+                watch.note(&mut w)?
+            }
+            continue;
         }
         if let Some(drawn) = &mut w.drawn {
             let _ = writeln!(draws, "frame {}", w.frame);
@@ -83,13 +120,20 @@ fn play(words: &[String]) -> Result<(), String> {
         let bytes = saves::save(&mut w, rules).map_err(|error| error.0.to_string())?;
         std::fs::write(out, bytes).map_err(|error| error.to_string())?
     }
-    println!("{}\nNot there yet: {}", standing(&mut w), world::missing().join(", "));
+    match &watch {
+        Some(watch) => watch.end(&w),
+        None => println!("{}", standing(&mut w)),
+    }
+    println!("Not there yet: {}", world::missing().join(", "));
     Ok(())
+}
+/// Of the whole state
+pub(crate) fn sumOf(w: &World) -> u64 {
+    w.sums().iter().fold(0, |sum, (_, it)| sum.rotate_left(7) ^ it)
 }
 /// What each player has
 fn standing(w: &mut World) -> String {
-    let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
-    let mut text = format!("frame {}, the sum of all {sum:016x}:", w.frame);
+    let mut text = format!("frame {}, the sum of all {:016x}:", w.frame, sumOf(w));
     for player in w.the::<PlayerList>().m_players.clone() {
         let things = w.now(player, |w| Player::objects(w, player).filter(|it| !w[*it].isEffectivelyDead()).count());
         let row = &w[player];

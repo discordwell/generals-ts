@@ -44,23 +44,33 @@ fn removeShrouder(it: &mut Level) {
 fn world(order: Order, threads: usize, rules: Rules) -> World {
     logic::begin(order, 3, Arc::new(rules), PLAYERS as usize, Arc::new(Threads::new(threads)))
 }
-fn levels(p: &PartitionManager) -> Vec<[Level; PLAYERS as usize]> {
-    (0..p.cells.count()).map(|cell| std::array::from_fn(|player| p.sight.levels(player as u8, cell))).collect()
+fn levels(p: &PartitionManager, players: u8) -> Vec<Vec<Level>> {
+    (0..p.cells.count()).map(|cell| (0..players).map(|player| p.sight.levels(player, cell)).collect()).collect()
 }
 
 #[test]
 fn circles_of_sight_and_shroud_leave_what_the_original_has() {
+    // One player, or some who see together
+    circles(PLAYERS, &[1, 2, 6, 8, 56, 63].map(Players), 600, 1)
+}
+/// More sets of players than there is room for: each of 64 by himself, all but him, and pairs
+#[test]
+fn circles_for_many_sets_of_players_leave_it_too() {
+    let all = Players(u64::MAX as u128);
+    let sets: Vec<Players> = (0..64).flat_map(|i| [Players::of(i), Players(all.0 & !Players::of(i).0), Players(3 << (i % 63))]).chain([all]).collect();
+    circles(64, &sets, 1200, 60)
+}
+fn circles(count: u8, sets: &[Players], rounds: usize, compared: usize) {
     let mut w = world(FAST, 1, Rules::default());
     let p = w.the_mut::<PartitionManager>();
-    let mut theirs = vec![[[1i16, 0]; PLAYERS as usize]; p.cells.count()];
-    assert_eq!(levels(p), theirs, "before anybody has looked");
+    let mut theirs = vec![vec![[1i16, 0]; count as usize]; p.cells.count()];
+    assert_eq!(levels(p, count), theirs, "before anybody has looked");
     let mut dice = Dice(5);
     let mut there: Vec<(bool, Coord3D, f32, Players)> = Vec::new();
-    for round in 0..600 {
+    for round in 0..rounds {
         let (isNew, circle) = if there.is_empty() || dice.below(5) < 3 {
             let pos = Coord3D { x: dice.real(1400.0) - 700.0, y: dice.real(1400.0) - 700.0, z: 0.0 };
-            // One player, or some who see together
-            let players = Players([1, 2, 6, 8, 56, 63][dice.below(6)]);
+            let players = sets[dice.below(sets.len())];
             let circle = (dice.below(4) > 0, pos, dice.real(400.0), players);
             there.push(circle);
             (true, circle)
@@ -77,7 +87,7 @@ fn circles_of_sight_and_shroud_leave_what_the_original_has() {
             (false, false) => removeShrouder,
         };
         for cell in cells {
-            (0..PLAYERS).filter(|player| players.has(*player)).for_each(|player| change(&mut theirs[cell][player as usize]))
+            (0..count).filter(|player| players.has(*player)).for_each(|player| change(&mut theirs[cell][player as usize]))
         }
         match (isLook, isNew) {
             (true, true) => p.doShroudReveal(&pos, radius, players),
@@ -86,7 +96,7 @@ fn circles_of_sight_and_shroud_leave_what_the_original_has() {
             (false, false) => p.undoShroudCover(&pos, radius, players),
         }
         // The whole map, once, for good, and dark again
-        let player = dice.below(PLAYERS as usize);
+        let player = dice.below(count as usize);
         let all = theirs.iter_mut().map(|cell| &mut cell[player]);
         match round % 100 {
             20 => {
@@ -99,7 +109,7 @@ fn circles_of_sight_and_shroud_leave_what_the_original_has() {
             40 => {
                 p.revealMapForPlayerPermanently(player as u8);
                 all.for_each(addLooker);
-                assert_eq!(levels(p), theirs, "round {round}, all for player {player}");
+                assert_eq!(levels(p, count), theirs, "round {round}, all for player {player}");
                 p.undoRevealMapForPlayerPermanently(player as u8);
                 theirs.iter_mut().for_each(|cell| removeLooker(&mut cell[player]))
             }
@@ -112,7 +122,9 @@ fn circles_of_sight_and_shroud_leave_what_the_original_has() {
             }
             _ => {}
         }
-        assert_eq!(levels(p), theirs, "round {round}")
+        if round % compared == 0 {
+            assert_eq!(levels(p, count), theirs, "round {round}")
+        }
     }
 }
 
@@ -241,5 +253,32 @@ fn a_house_in_the_fog_is_remembered_as_it_was_seen_last() {
         w.put_state(&mut bytes);
         goTo(&mut w, 120.0);
         assert_eq!(inMind(&w, 2).len(), 0, "{order:?}: he comes back and sees that it is gone");
+    }
+}
+
+/// What everybody sees and knows is the same after saving and loading, in the original's form for its 16 players and in ours for more.
+#[test]
+fn what_many_players_see_can_be_saved() {
+    for players in [16u8, 40] {
+        let begin = || logic::begin(FAST, 3, Arc::new(Rules::default()), players as usize, Arc::new(Threads::new(1)));
+        let (mut one, mut other, mut dice) = (begin(), begin(), Dice(7));
+        for i in 0..100 {
+            let (p, player) = (one.the_mut::<PartitionManager>(), i % players);
+            let pos = Coord3D { x: dice.real(4000.0) - 2000.0, y: dice.real(4000.0) - 2000.0, z: 0.0 };
+            match i % 4 {
+                0 => p.doShroudCover(&pos, 300.0, Players::of(player)),
+                1 if i == 1 => p.revealMapForPlayerPermanently(player),
+                _ => p.doShroudReveal(&pos, 250.0, Players::of(player)),
+            }
+            if i % 3 == 0 {
+                p.undoShroudReveal(&pos, 250.0, Players::of(player))
+            }
+        }
+        let mut save = xfer::XferSave::forPlayers(players as usize);
+        partition::xferPartition(&mut one, &mut save).unwrap();
+        let mut load = xfer::XferLoad::new(&save.data).forPlayers(players as usize);
+        partition::xferPartition(&mut other, &mut load).unwrap();
+        assert_eq!(load.position(), save.data.len());
+        assert!(levels(one.the(), players) == levels(other.the(), players), "{players}")
     }
 }

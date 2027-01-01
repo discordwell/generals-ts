@@ -1,0 +1,254 @@
+//! A game of sixty-four, on a map of its own that is written here: everybody against everybody, each in his own place.
+
+use enums::*;
+use files::{Disk, DiskEntry, FileSystem};
+use object::*;
+use players::VictoryConditions;
+use start::{GameInfo, startNewGame};
+use std::sync::Arc;
+use threads::Threads;
+use world::{Order, World};
+
+const THINGS: &str = "
+MultiplayerColor Red
+  RGBColor = R:255 G:0 B:0
+End
+MultiplayerColor Blue
+  RGBColor = R:0 G:0 B:255
+End
+PlayerTemplate FactionRed
+  Side = Red
+  PlayableSide = Yes
+  StartingBuilding = House
+  StartingUnit0 = Dozer
+End
+PlayerTemplate FactionCivilian
+  Side = Civilian
+  PlayableSide = No
+End
+PlayerTemplate FactionObserver
+  Side = Observer
+  PlayableSide = No
+  IsObserver = Yes
+End
+Object House
+  KindOf = STRUCTURE COMMANDCENTER MP_COUNT_FOR_VICTORY
+  VisionRange = 150
+  ShroudClearingRange = 150
+  Geometry = CYLINDER
+  GeometryMajorRadius = 30
+  GeometryHeight = 20
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+End
+Object Dozer
+  KindOf = VEHICLE
+  VisionRange = 50
+  ShroudClearingRange = 50
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+  GeometryHeight = 5
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 10
+  End
+End
+";
+
+/// So many places in a row, and as many rows
+const ROW: i32 = 8;
+const APART: i32 = 400;
+fn placeOf(at: i32) -> (Real, Real) {
+    (((at % ROW) * APART + APART / 2) as Real, ((at / ROW) * APART + APART / 2) as Real)
+}
+
+/// The file of a map as the original's editor writes it
+#[derive(Default)]
+struct MapWriter {
+    names: Vec<&'static str>,
+}
+enum Value<'a> {
+    Int(i32),
+    Text(&'a str),
+}
+impl MapWriter {
+    fn number(&mut self, name: &'static str) -> u32 {
+        let at = self.names.iter().position(|it| *it == name).unwrap_or_else(|| {
+            self.names.push(name);
+            self.names.len() - 1
+        });
+        at as u32 + 1
+    }
+    fn chunk(&mut self, name: &'static str, version: u16, data: &[u8]) -> Vec<u8> {
+        [&self.number(name).to_le_bytes()[..], &version.to_le_bytes(), &(data.len() as u32).to_le_bytes(), data].concat()
+    }
+    fn dict(&mut self, pairs: &[(&'static str, Value)]) -> Vec<u8> {
+        let mut data = (pairs.len() as u16).to_le_bytes().to_vec();
+        for (name, value) in pairs {
+            let kind = if let Value::Int(_) = value { 1 } else { 3 };
+            data.extend((self.number(name) << 8 | kind).to_le_bytes());
+            match value {
+                Value::Int(number) => data.extend(number.to_le_bytes()),
+                Value::Text(text) => data.extend(string(text)),
+            }
+        }
+        data
+    }
+    fn file(self, chunks: Vec<u8>) -> Vec<u8> {
+        let mut file = b"CkMp".to_vec();
+        file.extend((self.names.len() as u32).to_le_bytes());
+        for (i, name) in self.names.iter().enumerate() {
+            file.push(name.len() as u8);
+            file.extend(name.bytes());
+            file.extend((i as u32 + 1).to_le_bytes())
+        }
+        file.extend(chunks);
+        file
+    }
+}
+fn string(text: &str) -> Vec<u8> {
+    [&(text.len() as u16).to_le_bytes()[..], text.as_bytes()].concat()
+}
+/// Flat, with a waypoint for each place. For computers of the side Red it has a team for each of them, and two kinds of teams whose names differ by a digit.
+fn map() -> Vec<u8> {
+    let (mut to, points) = (MapWriter::default(), ROW * APART / 10 + 1);
+    let heights: Vec<u8> = [points, points, 0, 1, points - 1, points - 1, points * points].into_iter().flat_map(i32::to_le_bytes).collect();
+    let mut chunks = to.chunk("HeightMapData", 4, &[heights, vec![16; (points * points) as usize]].concat());
+    let sides = [("", ""), ("PlyrCivilian", "FactionCivilian"), ("SkirmishRed", "FactionRed")];
+    let mut data = (sides.len() as i32).to_le_bytes().to_vec();
+    for (name, faction) in sides {
+        data.extend(to.dict(&[("playerName", Value::Text(name)), ("playerFaction", Value::Text(faction))]));
+        data.extend(0i32.to_le_bytes())
+    }
+    let teams = ["teamSkirmishRed", "Guards", "Guards1"];
+    data.extend((teams.len() as i32).to_le_bytes());
+    for team in teams {
+        data.extend(to.dict(&[("teamName", Value::Text(team)), ("teamOwner", Value::Text("SkirmishRed"))]))
+    }
+    // Without a script it would be a map that has nothing for computers.
+    let group = to.chunk("ScriptGroup", 2, &[string("Plans"), vec![1, 0]].concat());
+    let lists = [to.chunk("ScriptList", 1, &[]), to.chunk("ScriptList", 1, &[]), to.chunk("ScriptList", 1, &group)].concat();
+    data.extend(to.chunk("PlayerScriptsList", 1, &lists));
+    chunks.extend(to.chunk("SidesList", 2, &data));
+    let mut objects = Vec::new();
+    for at in 0..ROW * ROW {
+        let (x, y) = placeOf(at);
+        let name = format!("Player_{}_Start", at + 1);
+        let mut data: Vec<u8> = [x, y, 0.0, 0.0].into_iter().flat_map(Real::to_le_bytes).collect();
+        data.extend(0i32.to_le_bytes());
+        data.extend(string("*Waypoints/Waypoint"));
+        data.extend(to.dict(&[("waypointID", Value::Int(at + 1)), ("waypointName", Value::Text(&name))]));
+        objects.extend(to.chunk("Object", 3, &data))
+    }
+    chunks.extend(to.chunk("ObjectsList", 3, &objects));
+    to.file(chunks)
+}
+
+struct OneFile(Vec<u8>);
+impl Disk for OneFile {
+    fn list(&self, _: &str) -> Vec<DiskEntry> {
+        vec![DiskEntry { name: "field.map".into(), isDirectory: false, size: self.0.len() as u64, time: 0.0 }]
+    }
+    fn read(&self, _: &str, offset: u64, buffer: &mut [u8]) -> usize {
+        let rest = &self.0[offset as usize..];
+        let count = rest.len().min(buffer.len());
+        buffer[..count].copy_from_slice(&rest[..count]);
+        count
+    }
+}
+
+fn begin(places: usize, order: Order, steps: u32, threads: usize) -> std::result::Result<(World, GameInfo), String> {
+    let mut files = FileSystem::default();
+    files.mount(b"Maps\\field", Arc::new(OneFile(map())));
+    let mut rules = Rules::default();
+    rules.TheGlobalData.m_partitionCellSize = 40.0;
+    INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    rules.resolveAllNames();
+    let slots = vec!["CE,-1,-1,-1,-1"; places].join(":");
+    let line = format!("US=1;SR=0;SC=5000;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;S={slots}:;");
+    let mut game = GameInfo::parse(&line, &rules).ok_or("a line that is none")?;
+    let (w, _) = startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(threads)))?;
+    Ok((w, game))
+}
+fn playersOf(w: &World, game: &GameInfo) -> Vec<u8> {
+    let isAt = |place: i32| move |player: &world::Idx<Player>| w[*player].m_isPlayableSide && w[*player].m_mpStartIndex == place;
+    game.m_slot.iter().map(|slot| w.the::<PlayerList>().m_players.iter().position(isAt(slot.m_startPos)).unwrap() as u8).collect()
+}
+
+#[test]
+fn sixty_four_stand_each_in_his_own_place_and_see_only_their_own() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        let (mut w, game) = begin(64, Order::Fast(1), steps, threads).unwrap();
+        logic::update(&mut w);
+        let players = playersOf(&w, &game);
+        let everybody = players.iter().fold(Players::NONE, |all, player| all | Players::of(*player));
+        assert_eq!(everybody.iter().count(), 64);
+        let mut places: Vec<i32> = game.m_slot.iter().map(|slot| slot.m_startPos).collect();
+        let houses: Vec<Obj> = players
+            .iter()
+            .zip(&places)
+            .map(|(player, place)| {
+                let player = w.the::<PlayerList>().getNthPlayer(*player);
+                let his = w.ask(|w| Player::objects(w, player).collect::<Vec<_>>());
+                let [house, dozer] = his.iter().map(|it| (*w[*it].getPosition(), *it)).collect::<Vec<_>>()[..] else { panic!("a house and a dozer: {his:?}") };
+                let (house, dozer) =
+                    if w.rules::<Rules>().TheThingFactory[w[house.1].m_template].m_nameString == *"House" { (house, dozer) } else { (dozer, house) };
+                let (x, y) = placeOf(*place);
+                assert_eq!((house.0.x, house.0.y), (x, y));
+                assert!((dozer.0.x - x).abs() < 100.0 && (dozer.0.y - y).abs() < 100.0);
+                house.1
+            })
+            .collect();
+        places.sort();
+        assert_eq!(places, (0..64).collect::<Vec<_>>());
+        for &one in &players {
+            assert_eq!(w.the::<PlayerList>().m_enemies[one as usize] & everybody, Players(everybody.0 & !Players::of(one).0), "everybody else is his enemy");
+            for (other, house) in players.iter().zip(&houses) {
+                let status = w.ask(|w| Object_getShroudedStatus(w, *house, one));
+                let hoped = if *other == one { ObjectShroudStatus::OBJECTSHROUD_CLEAR } else { ObjectShroudStatus::OBJECTSHROUD_SHROUDED };
+                assert!(status == hoped, "{one} sees the house of {other} as {}", status.0)
+            }
+        }
+    }
+}
+
+/// What the scripts of a side name gets the number of its player's place behind it: "Guards1" of place 2 is not "Guards" of place 12.
+#[test]
+fn each_computer_has_teams_of_his_own() {
+    let (w, game) = begin(64, Order::Fast(1), 30, 1).unwrap();
+    let kinds: Vec<&TeamPrototype> = w.the::<TeamFactory>().m_prototypes.iter().map(|kind| &w[*kind]).collect();
+    for player in playersOf(&w, &game) {
+        let his: Vec<_> = kinds.iter().filter(|kind| kind.m_owningPlayer == player).map(|kind| text::shown(&kind.m_name)).collect();
+        assert!(his.len() == 3 && his.iter().filter(|name| name.starts_with("Guards")).count() == 2, "{player}: {his:?}")
+    }
+    let mut names: Vec<_> = kinds.iter().map(|kind| &kind.m_name).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), kinds.len())
+}
+
+/// With eight places it is the original's game, and with more one that only Optimized plays.
+#[test]
+fn the_original_has_eight_places() {
+    assert!(begin(8, Order::Exact, 30, 1).is_ok());
+    assert!(begin(9, Order::Exact, 30, 1).is_err());
+    assert!(begin(65, Order::Fast(1), 30, 1).is_err())
+}
+
+/// Whoever has lost is out of everything, and the last one wins.
+#[test]
+fn the_last_of_sixty_four_wins() {
+    let (mut w, game) = begin(64, Order::Fast(1), 30, 1).unwrap();
+    let players = playersOf(&w, &game);
+    assert!(w.the::<VictoryConditions>().m_players == players.iter().fold(Players::NONE, |all, player| all | Players::of(*player)));
+    for (i, &player) in players[1..].iter().enumerate() {
+        let player = w.the::<PlayerList>().getNthPlayer(player);
+        let house = w.ask(|w| Player::objects(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE))).unwrap();
+        w.now(house, |w| Object_kill(w, house));
+        (0..3).for_each(|_| logic::update(&mut w));
+        assert_eq!(w.ask(|w| Player::objects(w, player).filter(|it| !w[*it].isEffectivelyDead()).count()), 0);
+        assert!(w[player].m_isPlayerDead);
+        assert_eq!(w.the::<VictoryConditions>().m_singleAllianceRemaining, i == 62)
+    }
+    assert!(w.ask(|w| VictoryConditions::hasAchievedVictory(w, players[0])));
+}

@@ -31,7 +31,7 @@ fields! {
     #[derive(Clone, Copy)]
     pub struct DamageInfoInput, version 3 (generals 1) {
         m_sourceID: ObjectID, save;
-        m_sourcePlayerMask: u16, save;
+        m_sourcePlayerMask: Players, save;
         m_damageType: DamageType = DamageType::DAMAGE_EXPLOSION, save;
         m_damageFXOverride: DamageType = DamageType::DAMAGE_UNRESISTABLE, save(since 2);
         m_deathType: DeathType = DeathType::DEATH_NORMAL, save;

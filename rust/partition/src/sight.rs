@@ -40,6 +40,9 @@ use xfer::{Error, Saved, State, Xfer, XferMode};
 const TILE: usize = 256;
 type Tile = Option<Box<[u16; TILE]>>;
 
+/// There is room for 128 sets. So many of them may be sets of several players, and the others are left for each player by himself.
+const SHARED: usize = 48;
+
 /// Those who look at cells, or shroud them, by the sets of players for whom they do it
 #[derive(Clone, Default)]
 struct Counters {
@@ -47,8 +50,28 @@ struct Counters {
     of: Vec<(Players, u32, Vec<Tile>)>,
     /// For each cell a bit for each of these sets that has somebody there. Empty as long as there has never been one.
     present: Vec<u128>,
+    /// Sets for which there was no room, and how many circles there are for them: those are counted for each of their players by himself.
+    apart: Vec<(Players, u32)>,
 }
 impl Counters {
+    /// One circle more or less for these players. Is it one of those that are counted for each of them? A set stays what it is as long as it has circles, so a circle is taken away as it was put there.
+    fn isApart(&mut self, players: Players, isNew: bool) -> bool {
+        let isShared = |players: Players| players.0.count_ones() > 1;
+        if let Some(at) = self.apart.iter().position(|it| it.0 == players) {
+            let count = &mut self.apart[at].1;
+            *count = if isNew { *count + 1 } else { *count - 1 };
+            if *count == 0 {
+                self.apart.swap_remove(at);
+            }
+            return true;
+        }
+        let isFull = || self.of.iter().filter(|it| it.1 > 0 && isShared(it.0)).count() >= SHARED;
+        let isApart = isNew && isShared(players) && !self.of.iter().any(|it| it.1 > 0 && it.0 == players) && isFull();
+        if isApart {
+            self.apart.push((players, 1))
+        }
+        isApart
+    }
     fn setFor(&mut self, players: Players, cells: usize) -> usize {
         if let Some(at) = self.of.iter().position(|it| it.0 == players) {
             return at;
@@ -330,6 +353,9 @@ impl PartitionManager {
             Act::Cover => (&mut sight.shrouders, true),
             Act::Uncover => (&mut sight.shrouders, false),
         };
+        if counters.isApart(players, isNew) {
+            return players.iter().for_each(|player| self.circle(act, pos, radius, Players::of(player)));
+        }
         let set = counters.setFor(players, self.cells.count());
         let count = &mut counters.of[set].1;
         *count = if isNew { *count + 1 } else { count.saturating_sub(1) };
@@ -603,7 +629,7 @@ fn look(w: &mut Now, this: Obj, more: Idx<ObjectMore>, player: u8, m_where: Coor
             // All allies who can see me, and other players who look through our eyes
             let spied =
                 if math::basetype::RTS::GENERALS() { w[w.the::<PlayerList>().getNthPlayer(player)].m_visionSpiedMask } else { w[more].m_visionSpiedMask };
-            playersWith(w, player, |r| r == Relationship::ALLIES) | Players(spied as u128)
+            playersWith(w, player, |r| r == Relationship::ALLIES) | spied
         };
         w[more].m_partitionLastLook = SightingInfo { m_where, m_howFar, m_forWhom, m_data: 0 };
         w.the_mut::<PartitionManager>().doShroudReveal(&m_where, m_howFar, m_forWhom)
@@ -634,15 +660,20 @@ pub fn xferPartition(w: &mut World, xfer: &mut dyn Xfer) -> xfer::Result<()> {
     if cellSize != w.the::<PartitionManager>().cells.m_cellSize || totalCellCount as usize != w.the::<PartitionManager>().cells.count() {
         return Err(Error("SC_INVALID_DATA"));
     }
-    const PLAYERS: usize = MAX_PLAYER_COUNT as usize;
-    let mut levels = vec![[[0i16; 2]; PLAYERS]; totalCellCount as usize];
-    for (cell, levels) in levels.iter_mut().enumerate() {
-        xfer::xferVersion(xfer, 1)?;
-        for (player, level) in levels.iter_mut().enumerate() {
-            *level = w.the::<PartitionManager>().sight.levels(player as u8, cell);
-            level[0].xfer(xfer)?;
-            level[1].xfer(xfer)?
+    let (players, cells) = (xfer.getPlayerCount(), totalCellCount as usize);
+    let sight = &w.the::<PartitionManager>().sight;
+    // Of each player all cells
+    let mut levels: Vec<Vec<[i16; 2]>> = (0..players as u8).map(|player| (0..cells).map(|cell| sight.levels(player, cell)).collect()).collect();
+    if players == MAX_PLAYER_COUNT as usize {
+        for cell in 0..cells {
+            xfer::xferVersion(xfer, 1)?;
+            for levels in &mut levels {
+                levels[cell][0].xfer(xfer)?;
+                levels[cell][1].xfer(xfer)?
+            }
         }
+    } else {
+        levels.iter_mut().try_for_each(|levels| xferRuns(levels, xfer))?
     }
     let queue = &mut w.the_mut::<PartitionManager>().sight.m_pendingUndoShroudReveals;
     let mut queueSize = queue.len() as i32;
@@ -654,8 +685,23 @@ pub fn xferPartition(w: &mut World, xfer: &mut dyn Xfer) -> xfer::Result<()> {
     }
     Ok(())
 }
+/// The same with many players, of whom each knows little of a large map: how many cells one after the other have the same
+fn xferRuns(levels: &mut [[i16; 2]], xfer: &mut dyn Xfer) -> xfer::Result<()> {
+    let mut at = 0;
+    while at < levels.len() {
+        let mut level = levels[at];
+        let mut count = levels[at..].iter().take_while(|it| **it == level).count() as u32;
+        count.xfer(xfer)?;
+        level[0].xfer(xfer)?;
+        level[1].xfer(xfer)?;
+        let run = levels[at..].get_mut(..count as usize).filter(|run| !run.is_empty()).ok_or(Error("SC_INVALID_DATA"))?;
+        run.fill(level);
+        at += count as usize
+    }
+    Ok(())
+}
 /// What stands in the file is the sum of what all do. Who does what stands with the things, and what is left over somebody sees for good: the whole map, or places that a script has shown him.
-fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
+fn adopt(w: &mut World, levels: &[Vec<[i16; 2]>]) {
     let more: Vec<Idx<ObjectMore>> = w.all().collect();
     let looks: Vec<SightingInfo> = more.iter().flat_map(|it| [w[*it].m_partitionLastLook, w[*it].m_partitionRevealAllLastLook]).collect();
     let shrouds: Vec<SightingInfo> = more.iter().map(|it| w[*it].m_partitionLastShroud).collect();
@@ -671,8 +717,8 @@ fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
         p.doShroudCover(&shroud.m_where, shroud.m_howFar, shroud.m_forWhom)
     }
     p.sight.m_pendingUndoShroudReveals = pending;
-    for (cell, levels) in levels.iter().enumerate() {
-        for (player, [current, active]) in levels.iter().enumerate() {
+    for (player, levels) in levels.iter().enumerate() {
+        for (cell, [current, active]) in levels.iter().enumerate() {
             let (player, sight) = (player as u8, &mut p.sight);
             let more = -(*current as i32) - sight.lookers.countFor(player, cell);
             if more > 0 {
@@ -693,6 +739,7 @@ fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
 impl State for Sight {
     fn put(&self, to: &mut Vec<u8>) {
         for counters in [&self.lookers, &self.shrouders] {
+            counters.apart.put(to);
             (counters.of.len() as u32).put(to);
             for (players, circles, tiles) in &counters.of {
                 (*players, *circles).put(to);
@@ -713,9 +760,10 @@ impl State for Sight {
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         let cells = self.clear.len();
         for counters in [&mut self.lookers, &mut self.shrouders] {
-            let mut count = 0u32;
+            let (mut apart, mut count) = (Vec::new(), 0u32);
+            apart.take(from)?;
             count.take(from)?;
-            *counters = Counters { of: Vec::new(), present: if count > 0 { vec![0; cells] } else { Vec::new() } };
+            *counters = Counters { of: Vec::new(), present: if count > 0 { vec![0; cells] } else { Vec::new() }, apart };
             for set in 0..count as usize {
                 let (mut head, mut tiles) = ((Players::NONE, 0u32), vec![None; cells.div_ceil(TILE)]);
                 head.take(from)?;
