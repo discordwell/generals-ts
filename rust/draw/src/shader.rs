@@ -82,7 +82,8 @@ pub struct Picture {
     pub right: [f32; 4],
     pub up: [f32; 4],
     pub suns: [[f32; 4]; SETS * SET_SIZE],
-    /// Of each player, and in its fourth place how bright a picture is that takes it. In the original a picture takes only the hue, however dark the colour is: that is 1.
+    /// Of each player, and in its fourth place how bright a picture is that takes it. In the original a picture takes only the hue, however dark the colour is: that is 1. The first one is nobody's, and its fourth place says how
+    /// much of the colour lies on all of a unit: none in the original.
     pub houses: [[f32; 4]; HOUSES],
     pub lights: [[f32; 4]; 3 * LIGHTS],
     /// The colour of a shadow
@@ -230,10 +231,16 @@ void main() {
   vec4 base = isVeiled && (marks & 16u) != 0u ? vec4(diffuse.rgb, opacity) : diffuse;
   if (isVeiled && (marks & 32u) != 0u) base.rgb = vec3(opacity);
   uvec4 now4 = row(unit.x, 4u);
+  vec3 wash = vec3(1.);
+  if (house != 0u && (marks & 33u) == 0u && houses[0].a > 0.) { // his colour, weaker and brighter than it is, but not on the light of a lamp
+    vec3 his = houses[house].rgb;
+    float most = max(max(his.r, his.g), max(his.b, .01));
+    wash = mix(wash, (.4 + .6 * his / most) * (.6 + .4 * most), houses[0].a);
+  }
   vec3 shine = clamp(suns[set + 6].rgb + tint + vec3(uvec3(now4.w, now4.w >> 10, now4.w >> 20) & 1023u) / 1023., 0., 1.), light = vec3(0.);
 #ifdef FINE
-  colour = vec4(isHouse ? houses[house].rgb : base.rgb, base.a);
-  under = (isHouse ? houses[house].rgb : ambient) * shine;
+  colour = vec4(isHouse ? houses[house].rgb : base.rgb * wash, base.a);
+  under = (isHouse ? houses[house].rgb : ambient * wash) * shine;
   own = emissive;
   turned = n;
   tinted = tint;
@@ -257,6 +264,7 @@ void main() {
     light += hue.rgb * strength * max(dot(n, way / distance), 0.);
   }
   colour = clamp(vec4((isHouse ? houses[house].rgb : base.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine + emissive, base.a), 0., 1.);
+  colour.rgb *= wash;
 #endif
   layer = float(house);
 #ifdef TAKES_COLOUR

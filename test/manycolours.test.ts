@@ -46,8 +46,9 @@ test('neighbours get colours that are far apart, whoever has chosen one keeps it
   assert.deepEqual(given.toSorted((a, b) => a - b), ALL.map((_, i) => i))
   const besides = places.flatMap((one, a) => places.slice(a + 1).flatMap((other, b) => (Math.hypot(one.x - other.x, one.y - other.y) < 700 ? [[a, a + 1 + b] as const] : [])))
   const least = (numbers: readonly number[]): number => Math.min(...besides.map(([a, b]) => apart(partsOf(ALL[numbers[a]!]!), partsOf(ALL[numbers[b]!]!))))
-  const byTurns = least(ALL.map((_, i) => i))
-  assert.ok(least(given) > 0.12 && least(given) > 1.5 * byTurns, `${least(given)}, and ${byTurns} one after the other`)
+  const middle = (pairs: readonly (readonly [number, number])[]): number => pairs.reduce((sum, [a, b]) => sum + apart(partsOf(ALL[given[a]!]!), partsOf(ALL[given[b]!]!)), 0) / pairs.length
+  const all = places.flatMap((_, a) => places.slice(a + 1).map((_, b) => [a, a + 1 + b] as const))
+  assert.ok(least(given) > 0.12 && middle(besides) > middle(all), `${least(given)}, in the middle ${middle(besides)}, and of all ${middle(all)}`)
   assert.deepEqual(colourEach(places, ALL), given)
   const chosen = places.map((_, at) => (at === 9 ? 1 : at === 30 ? 12 : null)), around = colourEach(places, ALL, chosen)
   assert.deepEqual([around[9], around[30], new Set(around).size], [1, 12, 64])

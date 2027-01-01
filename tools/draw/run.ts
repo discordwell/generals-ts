@@ -17,8 +17,8 @@
 //        --pictures 120      so many for each line of the table; --shadows none only without them
 //        --idle-card         a card that draws nothing and counts: what our own code costs
 //        --serve             only serves the page, for whoever wants to see it. Its last line says what the address may ask for
-//   node tools/draw/run.ts colours FOLDER --map NAME [--of NAME,NAME] [--hour night] [--enhance 213] [--colours FILE] [--distance 330] [--size 960x600] [--out build/rust-draw]
-//        units of these kinds, or of twenty, in the colours of 64 players, a picture for each kind. --colours has others: a list of [red, green, blue] as JSON. --distance is how far away the camera stands: 330 is the usual, 700 is high above, 90 is near by
+//   node tools/draw/run.ts colours FOLDER --map NAME [--of NAME,NAME] [--hour night] [--enhance 213] [--colours FILE] [--distance 330] [--wash 0.3] [--size 960x600] [--out build/rust-draw]
+//        units of these kinds, or of twenty, in the colours of 64 players, a picture for each kind. --colours has others: a list of [red, green, blue] as JSON. --distance is how far away the camera stands: 330 is the usual, 700 is high above, 90 is near by. --wash is how much of the colour lies on all of a unit
 //        --measure           the same unit once in each colour, and what reaches the screen: how far the colours are apart there, and from the ground. All of it is in colours.json
 //
 // FOLDER holds Zero Hour and Generals, wherever they lie in it. The crate comes from FAST=1 rust/x wasm drawpage, or for whoever has no
@@ -49,7 +49,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, looks: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, colours: { type: 'string' }, distance: { type: 'string', default: '330' }, measure: { type: 'boolean', default: false }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, only: { type: 'string' }, of: { type: 'string', default: 'systems' }, frames: { type: 'string', default: '5,20' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, looks: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, colours: { type: 'string' }, distance: { type: 'string', default: '330' }, wash: { type: 'string', default: '0' }, measure: { type: 'boolean', default: false }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, only: { type: 'string' }, of: { type: 'string', default: 'systems' }, frames: { type: 'string', default: '5,20' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
 if (!folder || ((command === 'compare' || command === 'colours') && !values.map)) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME | field FOLDER')
@@ -218,7 +218,7 @@ async function colours(): Promise<void> {
   const { page, address, games, close } = await open()
   await page.request.get(address) // It makes the page, and with it the list of our maps.
   const order: Omit<ColoursOrder, 'wasm'> = {
-    ...(games as unknown as Pick<ColoursOrder, 'zeroHour' | 'generals'>), map: values.map!, address, width, height, enhance: enhanceFrom(values.enhance), kinds: values.of === 'systems' ? [] : values.of.split(','), isField: !values.measure,
+    ...(games as unknown as Pick<ColoursOrder, 'zeroHour' | 'generals'>), map: values.map!, address, width, height, enhance: enhanceFrom(values.enhance), kinds: values.of === 'systems' ? [] : values.of.split(','), isField: !values.measure, wash: Number(values.wash),
     colours: values.colours ? (JSON.parse(readFileSync(values.colours, 'utf8')) as number[][]).map(parts => parts.reduce((sum, part) => sum << 8 | part, 0)) : null,
     hour: values.hour ? 1 + ['morning', 'afternoon', 'evening', 'night'].indexOf(values.hour) as ColoursOrder['hour'] : null, shots: [{ distance: Number(values.distance), pitch: Number(values.distance) > 500 ? 50 : 40 }],
   }

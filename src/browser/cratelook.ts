@@ -202,7 +202,16 @@ export class RowWriter {
 }
 
 /** `Weather` of scene.rs: the lights of the map for all, for soldiers and for what is only remembered, and the colours of the players. */
-export function weather(scene: RTS3DScene, palette: readonly number[]): Float32Array {
+/** With more than eight players the stripe of colour that a unit has is not enough to tell whose it is, so some of it lies softly on all of the unit: this much (`houses` of rust/draw/src/shader.rs). */
+const WASH = 0.45
+export function washNow(): number {
+  const players = G.ThePlayerList!
+  let playing = 0
+  for (let i = 0; i < players.getPlayerCount(); i++) { const player = players.getNthPlayer(i)!; if (player.isPlayableSide() && !player.isPlayerObserver()) playing++ }
+  return playing > 8 ? WASH : 0
+}
+
+export function weather(scene: RTS3DScene, palette: readonly number[], wash = 0): Float32Array {
   const words = new Float32Array(4 * (3 * 7 + HOUSES + 3))
   const inside = scene as unknown as { m_globalLight: (LightClass | null)[]; m_infantryLight: LightClass[]; m_numGlobalLights: number }
   const data = G.TheWritableGlobalData!
@@ -226,7 +235,7 @@ export function weather(scene: RTS3DScene, palette: readonly number[]): Float32A
     }
     words.set(shine, at + 4 * 6)
   })
-  palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, brightnessOf(colour)], 4 * (21 + i)))
+  palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, i === 0 ? wash : brightnessOf(colour)], 4 * (21 + i)))
   const shade = G.TheW3DShadowManager!.getShadowColor()
   words.set([((shade >> 16) & 255) / 255, ((shade >> 8) & 255) / 255, (shade & 255) / 255, 1], 4 * (21 + HOUSES))
   const sun = G.TheW3DShadowManager!.getLightPosWorld(0)

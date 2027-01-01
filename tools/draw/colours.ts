@@ -22,12 +22,14 @@ export interface ColoursOrder extends Place {
   isField: boolean
   hour: Engine.TimeOfDay | null
   enhance: number
+  /** How much of the colour lies on all of a unit: `houses` of rust/draw/src/shader.rs */
+  wash: number
   /** Where the camera stands from the unit, in steps of the world */
   shots: { distance: number; pitch: number }[]
 }
 export interface Field { name: string; shot: number; width: number; height: number; picture: Uint8Array }
 /** What of each colour one sees: means over the points on which the colour counts, from 0 to 255 */
-export interface Reaching { name: string; shot: number; points: number; seen: number[][]; ground: number[] }
+export interface Reaching { name: string; isSoldier: boolean; shot: number; points: number; seen: number[][]; ground: number[] }
 
 const { Coord3D, G } = Engine
 /** From this change of a point on, when another colour stands there, it is one that shows the colour. */
@@ -119,7 +121,7 @@ function look(data: ColoursOrder): { colours: number[]; fields: Field[]; reachin
       return row ? [{ row: { ...row, place: [row.place[0] - from.x, row.place[1] - from.y, row.place[2] - from.z] }, look: lookOf(robj, object.getDrawable()!, false) }] : []
     })
   })
-  drawing.setWeather(weather(scene, intake.palette))
+  drawing.setWeather(weather(scene, intake.palette, data.wash))
   shroud(Engine, intake)
 
   let frame = 0
@@ -169,7 +171,7 @@ function look(data: ColoursOrder): { colours: number[]; fields: Field[]; reachin
           break
         }
       }
-      answer.reaching.push({ name, shot, points: points.length, ground, seen: pictures.map(picture => [0, 1, 2].map(c => points.reduce((sum, i) => sum + picture[i + c]!, 0) / points.length)) })
+      answer.reaching.push({ name, isSoldier: kinds[at]!.isKindOf(Engine.KindOfType.KINDOF_INFANTRY), shot, points: points.length, ground, seen: pictures.map(picture => [0, 1, 2].map(c => points.reduce((sum, i) => sum + picture[i + c]!, 0) / points.length)) })
     }
   }
   return answer

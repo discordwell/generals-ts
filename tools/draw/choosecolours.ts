@@ -3,7 +3,8 @@
 //   node tools/draw/choosecolours.ts [--count 56] [--tries 6] [--keep] MEASURED.json ...
 //
 // Each file is what `run.ts colours --measure` has written: for 64 colours the mean of the points that show them, on units of several kinds, on one ground. From that follows for each kind what of any other colour would be seen there.
-// Then the colours are taken so that the two most alike are as far apart as they can be, for an eye that sees all colours, for one that sees red and green alike, and as plain spots on the radar; and none is like the ground.
+// Then the colours are taken so that the two most alike are as far apart as they can be: on vehicles and buildings, on soldiers, and as plain spots on the radar, each by itself, for an eye that sees all colours and for one that
+// sees red and green alike. And none is like the ground.
 // --keep only says how good those are that there are.
 
 import { readFileSync } from 'node:fs'
@@ -38,35 +39,50 @@ function withoutGreen(parts: readonly number[]): number[] {
 }
 
 /** One kind on one ground: what is seen of a colour of ours there. The colour's own parts count, and on soldiers how bright it is */
-interface Scene { name: string; weight: number; isKept: number[][]; ground: number[]; of(parts: readonly number[]): number[] }
+interface Scene { name: string; where: Where; isKept: number[][]; ground: number[]; of(parts: readonly number[]): number[] }
+/** On a soldier a colour is never as strong as on a plate of steel, so what is a difference there counts for more. */
+const WHERE = { steel: 1, soldier: 2, plain: 0.55 }
+type Where = keyof typeof WHERE
 const scenes: Scene[] = []
 let own: number[][] = []
 for (const file of positionals) {
   const { colours, reaching } = JSON.parse(readFileSync(file, 'utf8')) as { colours: number[]; reaching: Reaching[] }, all = colours.map(partsOf)
   own = all.slice(0, OWN)
-  for (const { name, seen, ground, points } of reaching) {
+  for (const { name, isSoldier, seen, ground, points } of reaching) {
     if (points < 10) continue
     const ours = all.slice(OWN), numbers = [0, 1, 2].map(c => solve(ours.map(parts => [1, parts[c]!, bright(parts)]), ours.map((_, at) => seen[OWN + at]![c]!)))
     const of = (parts: readonly number[]): number[] => numbers.map(([all, one, most], c) => Math.max(0, Math.min(255, all! + one! * parts[c]! + most! * bright(parts))))
     const off = ours.reduce((sum, parts, at) => sum + Math.max(...of(parts).map((value, c) => Math.abs(value - seen[OWN + at]![c]!))), 0) / ours.length
     if (off > 4) console.log(`${name} in ${file}: what follows is off by ${off.toFixed(1)} of 255 from what was measured`)
-    scenes.push({ name, weight: 1, isKept: seen.slice(0, OWN), ground, of })
+    scenes.push({ name, where: isSoldier ? 'soldier' : 'steel', isKept: seen.slice(0, OWN), ground, of })
   }
 }
 /** As a spot on the radar, in the list and under the name: that one is as it is, and there is no ground to lose it in. */
-scenes.push({ name: 'a plain spot', weight: 0.5 * scenes.length, isKept: own, ground: [], of: parts => [...parts] })
+scenes.push({ name: 'a plain spot', where: 'plain', isKept: own, ground: [], of: parts => [...parts] })
 const GREY = 0.35, GROUND = 0.8
+console.log(Object.keys(WHERE).map(where => `${where}: ${[...new Set(scenes.filter(scene => scene.where === where).map(({ name }) => name))].join(', ')}`).join('\n'))
 
-/** All that an eye has of a colour, as one long list: how far two lists are apart is how far they are apart on all kinds and grounds together. */
-const total = scenes.reduce((sum, { weight }) => sum + weight, 0)
-const list = (seenOn: (scene: Scene) => number[] | null): Float64Array => Float64Array.from(scenes.flatMap(scene => {
-  const seen = seenOn(scene) ?? [0, 0, 0], share = Math.sqrt(scene.weight / total)
+/** All that an eye has of a colour in one place, as a long list: how far two lists are apart is how far they are apart on all kinds and grounds together. */
+type Lists = Float64Array[]
+const places = Object.keys(WHERE).map(where => ({ times: WHERE[where as Where], its: scenes.filter(scene => scene.where === where) })).filter(({ its }) => its.length > 0)
+const list = (seenOn: (scene: Scene) => number[]): Lists => places.map(({ times, its }) => Float64Array.from(its.flatMap(scene => {
+  const seen = seenOn(scene), share = times / Math.sqrt(its.length)
   return [...inEye(seen).map(part => part * share * Math.sqrt(1 - GREY)), ...inEye(withoutGreen(seen)).map(part => part * share * Math.sqrt(GREY))]
-}))
-const far = (a: Float64Array, b: Float64Array): number => { let sum = 0; for (let i = 0; i < a.length; i++) sum += (a[i]! - b[i]!) ** 2; return Math.sqrt(sum) }
+})))
+/** Where they are most alike */
+function far(a: Lists, b: Lists, enough = 0): number {
+  let least = Infinity
+  for (let k = 0; k < a.length && least > enough * enough; k++) {
+    const [one, other] = [a[k]!, b[k]!]
+    let sum = 0
+    for (let i = 0; i < one.length; i++) { const off = one[i]! - other[i]!; sum += off * off }
+    least = Math.min(least, sum)
+  }
+  return Math.sqrt(least)
+}
 
 const grid = Array.from({ length: STEPS }, (_, i) => Math.round((255 * i) / (STEPS - 1)))
-const choices = grid.flatMap(r => grid.flatMap(g => grid.map(b => [r, g, b]))).filter(parts => bright(parts) >= 70)
+const choices = grid.flatMap(r => grid.flatMap(g => grid.map(b => [r, g, b]))).filter(parts => bright(parts) >= 100)
 const kept = own.map((_, at) => list(({ isKept }) => isKept[at]!)), ours = choices.map(parts => list(({ of }) => of(parts)))
 /** Each kind's ground by itself: a colour that is lost on the sand is not saved by the snow. How far from it on the kinds that stand there */
 const grounds = [...new Map(scenes.filter(({ ground }) => ground.length > 0).map(scene => [scene.ground.map(Math.round).join(), scenes.filter(other => other.ground.map(Math.round).join() === scene.ground.map(Math.round).join())])).values()]
@@ -74,17 +90,20 @@ const fromGround = (seen: (scene: Scene) => number[]): number => Math.min(...gro
   const [a, b] = [inEye(seen(scene)), inEye(scene.ground)]
   return sum + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / all.length
 }, 0)))
-const open = choices.map(parts => fromGround(({ of }) => of(parts)))
+/** What lies below the spots on the radar: sand, grass, snow, water by night, and where nobody has been yet. There a spot is a point or two large, so it has to be far from all of them. */
+const RADAR = [[150, 92, 40], [70, 82, 32], [205, 200, 228], [45, 45, 70], [0, 0, 0]].map(inEye), ON_RADAR = 0.35
+const fromRadar = (parts: readonly number[]): number => { const own = inEye(parts); return Math.min(...RADAR.map(ground => Math.hypot(own[0] - ground[0], own[1] - ground[1], own[2] - ground[2]))) }
+const open = choices.map(parts => Math.min(fromGround(({ of }) => of(parts)), (fromRadar(parts) * ON_RADAR) / GROUND))
 
 const count = Number(values.count)
-function closest(lists: readonly Float64Array[]): [far: number, one: number, other: number] {
+function closest(lists: readonly Lists[]): [far: number, one: number, other: number] {
   let best: [number, number, number] = [Infinity, 0, 0]
   for (const [a, one] of lists.entries()) for (let b = a + 1; b < lists.length; b++) { const it = far(one, lists[b]!); if (it < best[0]) best = [it, a, b] }
   return best
 }
-const say = (colours: readonly (readonly number[])[], lists: readonly Float64Array[]): void => {
+const say = (colours: readonly (readonly number[])[], lists: readonly Lists[]): void => {
   const [least, a, b] = closest([...kept, ...lists]), all = [...own, ...colours]
-  console.log(`${all.length} colours: the two most alike are ${least.toFixed(4)} apart on the screen (${a + 1} ${all[a]!.join()} and ${b + 1} ${all[b]!.join()}); first 16: ${closest([...kept, ...lists].slice(0, 16))[0].toFixed(4)}, 24: ${closest([...kept, ...lists].slice(0, 24))[0].toFixed(4)}, 32: ${closest([...kept, ...lists].slice(0, 32))[0].toFixed(4)}; the nearest to a ground ${Math.min(...colours.map(parts => fromGround(({ of }) => of(parts)))).toFixed(4)}`)
+  console.log(`${all.length} colours: the two most alike are ${least.toFixed(4)} apart on the screen (${a + 1} ${all[a]!.join()} and ${b + 1} ${all[b]!.join()}); first 16: ${closest([...kept, ...lists].slice(0, 16))[0].toFixed(4)}, 24: ${closest([...kept, ...lists].slice(0, 24))[0].toFixed(4)}, 32: ${closest([...kept, ...lists].slice(0, 32))[0].toFixed(4)}; the nearest to a ground ${Math.min(...colours.map(parts => fromGround(({ of }) => of(parts)))).toFixed(4)}, to one on the radar ${Math.min(...colours.map(fromRadar)).toFixed(4)}`)
 }
 const now = MORE_COLOURS.map(partsOf)
 say(now, now.map(parts => list(({ of }) => of(parts))))
@@ -108,7 +127,7 @@ for (let start = 0; start < Number(values.tries); start++) {
     for (const at of ours.keys()) {
       if (toKept[at]! <= room) continue
       let it = toKept[at]!
-      for (let k = 0; k < chosen.length && it > room; k++) if (k !== worst) it = Math.min(it, far(ours[at]!, ours[chosen[k]!]!))
+      for (let k = 0; k < chosen.length && it > room; k++) if (k !== worst) it = Math.min(it, far(ours[at]!, ours[chosen[k]!]!, room))
       if (it > room + 1e-9) [to, room] = [at, it]
     }
     if (to === chosen[worst]) still++

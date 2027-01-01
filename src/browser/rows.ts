@@ -7,7 +7,7 @@ import {
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
-import { lookOf, RowWriter, type Shown, weather } from './cratelook.ts'
+import { lookOf, RowWriter, type Shown, washNow, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR, type OwnAddress } from './cratemodels.ts'
 import { EffectRows, pictureOf } from './effectrows.ts'
 import type { OwnWish } from './ownmodels.ts'
@@ -96,7 +96,7 @@ export class CrateRows implements Rows {
     const shine = (light: LightClass): void => { if (light.Get_Type() === LightClass_LightType.POINT) this.light(light) }
     for (const light of this.scene!.createLightsIterator()) shine(light)
     for (const light of this.scene!.getDynamicLights()) if ((light as W3DDynamicLight).isEnabled()) shine(light)
-    const now = weather(this.scene!, models.palette.map(shownColor))
+    const now = weather(this.scene!, models.palette.map(shownColor), washNow())
     if (now.length !== this.said.length || now.some((value, i) => value !== this.said[i])) tape.tellCrate(TELL.WEATHER, 0, (this.said = now))
     const shroud = G.TheTerrainRenderObject?.getShroud()?.getShroudTexture() ?? null, texture = shroud && recordedOf(shroud)
     if (texture && texture !== this.shroud) tape.tellSkin(SHROUD, [LINEAR, LINEAR, CLAMP, CLAMP], true, [(this.shroud = texture) as Recorded])
