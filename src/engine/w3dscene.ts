@@ -91,6 +91,8 @@ export class Outside {
     for (let i = 0; i < planes.length; i += 4) if (x * planes[i]! + y * planes[i + 1]! + z * planes[i + 2]! - planes[i + 3]! > reach + 1) return true
     return false
   }
+  /** Whether somebody with this reach is in the picture. Nobody is quite as large as that, so at the edge the answer is null: his sphere has to say it, as in the C++. Who counts as seen walks on, and asks chance for his next movement. */
+  sees(x: number, y: number, z: number, reach: number): boolean | null { return this.hasPoint(x, y, z, reach) ? false : this.hasPoint(x, y, z, -reach - 2) ? null : true }
 }
 
 /** A quick ray-sphere test (Graphics Gems I,  p388) */
@@ -359,7 +361,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
         if (isOutside && !robj.Is_Force_Visible()) {
           robj.In_Crate = false
           robj.Set_Visible(false)
-        } else look(robj, isInSight)
+        } else look(robj, outside.sees(x, y, z, reach[row]!))
       }
       shown[row] = isOutside ? 0 : 1
     }
