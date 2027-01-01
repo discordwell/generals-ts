@@ -22,7 +22,7 @@ import {
   type AIGroup, AudioEventRTS, type BeaconClientUpdate, Comfort, CommandSourceType, type Coord3D, type Drawable, EvaMessage, FixupScoreScreenMovieWindow, G, GAME_NONE, GadgetGameMessage,
   GameDifficulty, GameLogic, type GameMessage, GameMessage_Type, type GuardMode, HideControlBar, HideDiplomacy, HideInGameChat, HideQuitMenu, INVALID_ANGLE, LocomotorSet, type Mouse_MouseCursor,
   Large, NAMEKEY, NO_MAX_SHOTS_LIMIT, type Object, type ObjectID, ObjectStatusTypes, type ProductionID, RTS, RadarEventType, RecorderModeType, Region3D, Relationship, ResetDiplomacy, ResetInGameChat, ScienceType,
-  type SpecialPowerType, StaticNameKey, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver, Pro,
+  hearsOfBeacon, type SpecialPowerType, StaticNameKey, textOfBeacon, ViewLocation, WIN_STATUS_IMAGE, WeaponLockType, WeaponSlotType, format, mixin, MSG_HAND_BACK, MSG_TAKE_OVER, handBack, isOrderOfAbsent, takeOver, Pro,
 } from './all.ts'
 
 const MAX_PATH_SUBJECTS = 64
@@ -910,6 +910,10 @@ export class GameLogic_Dispatch {
           object.setProducer(null)
 
           if (thisPlayer.getRelationship(G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam()) === Relationship.ALLIES || G.ThePlayerList!.getLocalPlayer()!.isPlayerObserver()) {
+            if (!hearsOfBeacon(thisPlayer)) {
+              G.TheControlBar!.markUIDirty()
+              break
+            }
             // tell the user
             const s = format(G.TheGameText!.fetch('GUI:BeaconPlaced'), thisPlayer.getPlayerDisplayName())
             G.TheInGameUI!.message(s)
@@ -972,17 +976,20 @@ export class GameLogic_Dispatch {
       }
 
       case GameMessage_Type.MSG_SET_BEACON_TEXT: {
-        if (currentlySelectedGroup) {
+        const beaconTemplate = G.TheThingFactory!.findTemplate(thisPlayer.getPlayerTemplate()?.getBeaconTemplate() ?? '')
+        if (currentlySelectedGroup && beaconTemplate) {
           for (const id of currentlySelectedGroup.getAllIDs()) {
             const beacon = this.findObjectByID(id)
-            if (beacon) {
+            // Only at a beacon: the C++ writes it over any unit that the player has chosen.
+            if (beacon && beaconTemplate.isEquivalentTo(beacon.getTemplate())) {
               const beaconDrawable = beacon.getDrawable()
               if (beaconDrawable) {
-                let s = ''
+                let written = ''
                 for (let i = 0; i < msg.getArgumentCount(); i++) {
                   const c = msg.getArgument(i)!.wChar
-                  if (c !== 0) s += String.fromCharCode(c)
+                  if (c !== 0) written += String.fromCharCode(c)
                 }
+                const s = textOfBeacon(thisPlayer, written)
 
                 if (s === '') beaconDrawable.clearCaptionText()
                 else beaconDrawable.setCaptionText(s)

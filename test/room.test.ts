@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap, type Player, hearsOfBeacon, textOfBeacon } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
 import { ANTI_MAPHACK, type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
 
@@ -389,4 +389,18 @@ test('a name that the host hides in the middle of a match is another one everywh
   inner.takeNames()
   inner.takeNames()
   assert.deepEqual([players.map(({ m_playerDisplayName }) => m_playerDisplayName), room.GetMyGame().getSlot(1)!.getName(), renamed], [['A', 'Player 2', 'C'], 'Player 2', [[1, 'Player 2']]])
+})
+
+test('beacons of somebody who is muted say nothing, nor do those of anybody who places them all the time', t => {
+  const { room } = roomOf(0, { ...player(0, 'A'), id: 1 }, { ...player(1, 'B'), id: 2 }, { ...player(2, 'C'), id: 3 }), { TheLAN } = G
+  const players = [0, 1, 2].map(slot => ({ slot }) as unknown as Player)
+  Object.assign(G, { TheLAN: room, TheNameKeyGenerator: { nameToKey: (name: string) => Number(name.at(-1)) }, ThePlayerList: { findPlayerWithNameKey: (slot: number) => players[slot] ?? null } })
+  t.after(() => void Object.assign(G, { TheLAN }))
+  const lobby = room.m_lobby as { muted: LANRoom['m_lobby']['muted'] }
+  lobby.muted = { isAll: false, ids: [3] }
+  const count = (slot: number): number => Array.from({ length: 50 }, () => hearsOfBeacon(players[slot]!)).filter(Boolean).length
+  assert.deepEqual([count(0), count(1), count(2)], [50, 10, 0])
+  assert.deepEqual([0, 1, 2].map(slot => textOfBeacon(players[slot]!, 'here\u202E a\u0301\u0301\u0301\u0301\u0301\u0301')), ['here a\u0301\u0301\u0301\u0301', 'here a\u0301\u0301\u0301\u0301', ''])
+  G.TheLAN = null
+  assert.ok(hearsOfBeacon(players[2]!) && textOfBeacon(players[2]!, 'x') === 'x')
 })

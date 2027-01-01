@@ -23,7 +23,7 @@
 
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, ControlBarObserverFile, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
-  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, ROWS, RULES_LARGE_BATTLES, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
+  LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, ROWS, RULES_LARGE_BATTLES, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, type Player, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
   ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
   ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, teamsOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
 } from './all.ts'
@@ -32,6 +32,7 @@ import { dealt } from '../net/dealt.ts'
 import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
+import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
 import { type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, type Room, SLOTS, slotsIn, type Seat, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
 import { colourEach, onDark } from './manycolours.ts'
@@ -216,7 +217,7 @@ export class LANRoom {
   private m_lacking = new Map<number, string>()
   private m_hasEnginesToSay = false
   /** When what was said of the others. */
-  private readonly m_said = new Map<string, { at: number; message: string }[]>()
+  private readonly m_said = new Map<string, { at: number; message: string | null }[]>()
   /** The number of the game in this room that this machine has begun, and the room as it was at its start. */
   private m_begun = 0
   private m_setup: Room | null = null
@@ -910,7 +911,8 @@ export class LANRoom {
       hear: event => event.kind === 'chat' && !this.hears(event.slot) ? undefined : this.OnEvent(event),
     })
   }
-  private hears(place: number): boolean {
+  /** Nothing of whom this player has muted. */
+  hears(place: number): boolean {
     const { seats, me } = this.m_room!, { isAll, ids } = this.m_lobby.muted
     return place === me || !(isAll || ids.includes(seats.find(seat => seat.place === place)?.id ?? 0))
   }
@@ -973,13 +975,17 @@ export class LANRoom {
   /** A line of the game itself. */
   say(message: string): void { this.add(message, chatSystemColor) }
   /** One about the others. */
-  private sayOf(sort: string, message: string): void {
+  private sayOf(sort: string, message: string): void { if (this.mayBeSaid(sort, message)) this.say(message) }
+  /** `message`: null when each of them is another one. */
+  private mayBeSaid(sort: string, message: string | null): boolean {
     const now = Clock.timeGetTime(), said = (this.m_said.get(sort) ?? []).filter(({ at }) => now - at < SAID_IN)
     this.m_said.set(sort, said)
-    if (said.length >= SAID || said.some(({ at, message: other }) => other === message && now - at < SAID_AGAIN)) return
+    if (said.length >= SAID || said.some(({ at, message: other }) => message !== null && other === message && now - at < SAID_AGAIN)) return false
     said.push({ at: now, message })
-    this.say(message)
+    return true
   }
+  /** Whether a beacon of the one in this slot is told, with its sound. He can place one and take it away again and again. */
+  hearsOfBeacon(slot: number): boolean { return slot === this.m_room!.me || (this.hears(slot) && this.mayBeSaid(`beacon ${slot}`, null)) }
 
   private add(message: string, color: number): void {
     const isInGame = this.m_currentGame.isGameInProgress()
@@ -1029,6 +1035,12 @@ export class LANRoom {
     G.TheAudio!.addAudioEvent(new AudioEventRTS('GUICommunicatorIncoming'))
   }
 }
+
+const slotOf = (player: Player): number => Array.from({ length: MAX_SLOTS }, (_, slot) => slot).findIndex(slot => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`)) === player)
+/** Who only watches, as somebody who films his screen, sees the beacons of all. So they go by what he wants to hear of each. */
+export const hearsOfBeacon = (player: Player): boolean => G.TheLAN?.hearsOfBeacon(slotOf(player)) ?? true
+/** What stands at a beacon. Anybody can have written it, as a line of the chat. */
+export const textOfBeacon = (player: Player, text: string): string => (G.TheLAN && !G.TheLAN.hears(slotOf(player)) ? '' : cleanLine(text, text.length))
 
 /** Puts the camera over the base of whoever sits in this slot, or else over whatever he has, and shows in the bar of those who look on what he is. */
 export function lookAtPlayer(slot: number): void {

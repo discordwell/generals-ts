@@ -1,6 +1,6 @@
 // What is heard, read and marked on the radar when something in a base is done in Rust (`Seen::Done` in rust/object/src/shown.rs): what the original says where it does the thing itself.
 import {
-  AudioEventRTS, EvaMessage, G, GameMakeColor, hideBeacons, type DozerAIInterface, KindOfType, type Object as Thing, type ObjectID, ObjectStatusTypes, type Player, RadarEventType, Relationship, type SupplyTruckAIUpdateModuleData, TerrainDecalType, type UpgradeTemplate, type WorkerAIUpdateModuleData, format,
+  AudioEventRTS, EvaMessage, G, GameMakeColor, hearsOfBeacon, hideBeacons, type DozerAIInterface, KindOfType, type Object as Thing, type ObjectID, ObjectStatusTypes, type Player, RadarEventType, Relationship, type SupplyTruckAIUpdateModuleData, TerrainDecalType, type UpgradeTemplate, type WorkerAIUpdateModuleData, format,
 } from '../engine/all.ts'
 import { rise } from './small.ts'
 
@@ -126,6 +126,7 @@ function seeBeacon(beacon: Thing, player: Player, local: Player): void {
     hideBeacons(beacon.getDrawable()!)
     return
   }
+  if (!hearsOfBeacon(player)) return G.TheControlBar!.markUIDirty()
   say('GUI:BeaconPlaced', player.getPlayerDisplayName())
   const sound = new AudioEventRTS('BeaconPlaced')
   sound.setPlayerIndex(player.getPlayerIndex())
