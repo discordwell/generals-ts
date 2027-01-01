@@ -198,7 +198,7 @@ if (values.rust) {
   engine = RUST
 }
 // This engine is asked for one after the other, a program for some at once: to begin takes it longer than a scene. What is done stands in the file.
-const atOneTime = engine ? 20 : 1
+const atOneTime = engine ? 300 / Number(values.rate) : 1
 for (const scenes of Array.from({ length: Math.ceil(packed.length / atOneTime) }, (_, i) => packed.slice(i * atOneTime, (i + 1) * atOneTime))) {
   play(scenes)
   if (values.to) appendFileSync(values.to, scenes.flatMap(({ cells }) => cells.map(({ cell }) => `${JSON.stringify({ about: cell.about, kind: cell.kind.name, how: cell.how, games: seeds.length, values: alike(measured.get(cell)!) })}\n`)).join(''))
