@@ -47,3 +47,18 @@ the turret's wall), `straps`, `smashed` (what a fire leaves of a `grille`), `aga
 - **A damaged form with another outline:** something bent, something that hangs, and two or three large fires, each with a source that one sees (`Tank.fires`: a hole, an engine). Black at the heart and down the walls, rust beside it, bare bright metal next to that. Many soft spots of one
   size look like camouflage, and so do the brown stains of the whole one beside soot.
 - **4,000 to 7,000 triangles**, 400 KB at most. Wheels take most of them.
+
+## Small things of the maps
+
+Crates, drums, fences, sandbags, rocks and wrecks stand on a map by the hundred. They come from `tools/models/things/`, one program for each family, on top of this toolbox:
+
+    python3 tools/models/things/make.py crates FOLDER [pmuncrate03 ...]
+
+makes all of a family, each as `FOLDER/NAME.glb` under the name of the game's model in whose place it stands. `ALL` at the end of a family's file says which those are, and a function makes each one. They wear no army's colour, so their alpha is free.
+
+- **100 to 1,500 triangles and a picture of 256 or 512 points.** What is seen from where one plays is the outline and two or three colours. Boards, seams and ribs are painted.
+- **`Thing(size=, holes=, loose=)`** is a `Vehicle` that stands still. With `holes`, `c.team` says where one sees through it (wire on a fence): paint it after `lay`, which takes it back. Wires narrower than a quarter of a unit break up.
+- **`loose`** is for what the game takes away piece by piece, as the goods of a supply dock: every face stays that could be seen once its neighbours are gone, and no piece has their shade on it. `v.each(names, v.add, ...)` gives each place in `at` a part of its own. The pieces with
+  the highest numbers go first, so what lies on top needs a higher number than what carries it.
+- **Shapes:** `block` (a box on the ground), `stone` (a lump from which flat pieces have been knocked off, `blunt` for a boulder and not a peak), `sack` (a filled bag). **Paint:** `timber`, `sheet_metal`, `boards`, `worn`, and `container` and `drum` in `supplies.py`.
+- **Snow and sand** the drawing lays on by the map, as on vehicles. `Thing(snow=.3)` lets little of it stay: people look for the blue of a crate with money, also in winter. Only the rocks that the game has in a snowy form of their own have it painted, since those also stand on maps without snow.
