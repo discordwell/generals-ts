@@ -1,0 +1,37 @@
+# What Safari itself does on a real Mac: tools/guests/safari.ts asks it with the keys and the mouse of the system, and judge/hiddentab.ts looks at a tab behind another one. NOTHING OF THE GAME COMES HERE.
+name: Safari itself
+on:
+  push:
+    branches: [main]
+    paths: ['tools/guests/safari.ts', '.github/workflows/safari.yml', 'src/browser/page/full.ts']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: safari
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      # The answers are notes of the run, which one reads without an account. A note holds four thousand letters, and ten of a step are kept.
+      - run: |
+          node judge/hiddentab.ts 8123 > hidden & sleep 2
+          open -a Safari http://localhost:8123/; sleep 45
+          echo Another page > /tmp/other.html; open -a Safari /tmp/other.html; sleep 65
+          osascript -e 'tell application "Safari" to set miniaturized of window 1 to true' || true; sleep 45
+          kill %1; osascript -e 'tell application "Safari" to quit' || true
+          echo "::notice title=a tab behind another::$(sed 's/%/%25/g' hidden | head -c 3800 | awk '{ printf "%s%%0A", $0 }')"
+      - run: |
+          node tools/guests/safari.ts pictures > said 2>&1 || true
+          cat said; split -b 3600 said part.
+          for part in part.*; do echo "::notice title=Safari::$(sed 's/%/%25/g' $part | awk '{ printf "%s%%0A", $0 }')"; done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: pictures, path: pictures, retention-days: 7 }
