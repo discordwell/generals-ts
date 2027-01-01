@@ -252,8 +252,21 @@ impl Object {
         w[me].m_privateStatus &= !UNDETECTED_DEFECTOR; // My secret is out
         true
     }
-    /// One of its weapons, with what the original does around it: the tracker counts, and a clip that is empty ends a lock.
+    /// One of its weapons, and in macro mode as often as it was due since the last step.
     pub fn fireOneWeapon(w: &mut W, weapon: Mine<Weapon>, target: Target) {
+        Self::fireOnce(w, weapon, target);
+        let t = Weapon::template(w, weapon.idx());
+        if w.isMacro() && (t.m_clipSize > 0 || t.m_minDelayBetweenShots > 0) {
+            for _ in 0..16 {
+                if Weapon::getStatus(w, weapon.idx()) != WeaponStatus::READY_TO_FIRE {
+                    break;
+                }
+                Self::fireOnce(w, weapon, target)
+            }
+        }
+    }
+    /// With what the original does around it: the tracker counts, and a clip that is empty ends a lock.
+    fn fireOnce(w: &mut W, weapon: Mine<Weapon>, target: Target) {
         let me = w.me();
         let victimID = target.object().map_or(ObjectID::INVALID_ID, |it| w.getID(it));
         let reloaded = Weapon::fireWeapon(w, weapon, target);

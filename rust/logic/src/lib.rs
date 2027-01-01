@@ -188,13 +188,17 @@ fn destroyObject(w: &mut Now, object: Obj) {
 }
 
 /// What GameLogic::update does around the `update` of a module.
+/// Who only looks in each step whether something is another than before, and counts nothing. In macro mode once in half a second is enough for them.
+const LOOK: [u16; 2] = [classes::OBJECT_WEAPON_STATUS_HELPER, classes::GENERATE_MINEFIELD_BEHAVIOR];
+
 fn turn(w: &mut W, module: Mine<UpdateModule>) -> SleepTime {
     let class = moduleClass(w, module.idx().up());
     let disabled = w[w.me()].m_disabledMask;
     match class.update {
         Some(update) if class.hasTurns(w, module.idx().up(), disabled) => {
             if w.the::<Holes>().hasTurn(module.idx().class()) {
-                update(w, module)
+                let sleep = update(w, module);
+                if w.isMacro() && sleep == UPDATE_SLEEP_NONE && LOOK.contains(&module.idx().class()) { stepsOfAMove(w) } else { sleep }
             } else {
                 UPDATE_SLEEP_NONE
             }

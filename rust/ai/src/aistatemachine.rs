@@ -545,6 +545,7 @@ pub mod internalMoveTo {
             let state = (class.memory)(w, ai);
             state.m_waitingForPath = false;
             state.m_pathGoalPosition = state.m_goalPosition;
+            w[ai].m_glidedIn = now.wrapping_sub(1);
             if getAdjustsDestination(w, ai, class) {
                 if let Some((pos, layer)) = AIUpdateInterface::endOfPath(w, ai) {
                     Pathfinder_updateGoal(w, &pos, layer)
@@ -555,7 +556,9 @@ pub mod internalMoveTo {
         }
 
         let mut forceRecompute = !hasPath;
-        let isStuck = if w.isOptimized() {
+        let isStuck = if w.isMacro() {
+            false // Nobody is in its way there.
+        } else if w.isOptimized() {
             // In a large battle a new way could lead around who bars this one, but not past a queue.
             Crowd_isBarred(w, ai) && now - (class.memory)(w, ai).m_blockedRepathTimestamp > frames(w, 5 * LOGICFRAMES_PER_SECOND)
         } else {
@@ -616,7 +619,7 @@ pub mod internalMoveTo {
             w[ai].setLocomotorGoalPositionOnPath()
         }
 
-        if w.isOptimized() && canSettle(w, ai, class) && Crowd_isPlaceFull(w, ai, &goal) {
+        if w.isOptimized() && !w.isMacro() && canSettle(w, ai, class) && Crowd_isPlaceFull(w, ai, &goal) {
             arrive(w, ai, class);
             return Success;
         }
@@ -638,6 +641,9 @@ pub mod internalMoveTo {
             return Success;
         }
         if w.isOptimized() && onPathDistToGoal > 6.0 * PATHFIND_CELL_SIZE_F && canRest(w, ai) {
+            if w.isMacro() && AIUpdateInterface::isDoingGroundMovement(w, ai) {
+                return Sleep(stepsOfAMove(w));
+            }
             // In a large battle a unit that is far from its goal looks at its order in each sixth frame only, each one in another, while its locomotor goes on.
             let rest = frames(w, 6);
             return Sleep(rest - (now + w.number(me.idx())) % rest);
@@ -648,7 +654,7 @@ pub mod internalMoveTo {
         if getAdjustsDestination(w, ai, class) {
             w[ai].setLocomotorGoalNone();
             // Not on its way to a dock
-            if w.isOptimized() && !isAttack(w, ai) && !w[ai].isInState(AIStateType::AI_DOCK) {
+            if w.isOptimized() && !w.isMacro() && !isAttack(w, ai) && !w[ai].isInState(AIStateType::AI_DOCK) {
                 Crowd_settleDown(w, ai)
             }
         }

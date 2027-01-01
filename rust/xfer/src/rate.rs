@@ -92,7 +92,7 @@ const AT: Table = &[
     ("AIPlayer", "m_frameLastBuildingBuilt m_supplySourceAttackCheckFrame"),
     ("AISkirmishPlayer", "m_frameToCheckEnemy"),
     ("AIStates", "m_temporaryStateFramEnd m_nextEnemyScanTime"),
-    ("AIUpdateInterface", "m_nextEnemyScanTime m_pathTimestamp m_ignoreCollisionsUntil m_queueForPathFrame m_nextMoodCheckTime"),
+    ("AIUpdateInterface", "m_nextEnemyScanTime m_pathTimestamp m_ignoreCollisionsUntil m_queueForPathFrame m_nextMoodCheckTime m_glidedIn"),
     ("AcademyStats", "m_lastUnitBuiltFrame m_oldestPowerOutFrame m_lastIncomeFrame"),
     ("ActiveBody", "m_nextDamageFXTime m_lastDamageTimestamp m_lastHealingTimestamp"),
     ("AnimationSteeringUpdate", "m_nextTransitionFrame"),

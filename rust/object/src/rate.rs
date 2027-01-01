@@ -62,6 +62,14 @@ pub fn beginsFrame(w: &W, since: u32) -> bool {
 pub fn andOneFrame(w: &W, steps: u32) -> u32 {
     steps + frames(w, 1) - 1
 }
+/// Macro mode: computers and scripts have their turn once in so many steps, which is once a second, and their clocks go on by so many. 1 in every other game.
+pub fn stepsOfATurn(w: &W) -> u32 {
+    if w.isMacro() { stepsPerSecond(w) } else { 1 }
+}
+/// Macro mode: who goes somewhere on the ground goes on once in so many steps, which is some half a second.
+pub fn stepsOfAMove(w: &W) -> u32 {
+    frames(w, 16)
+}
 /// Gravity as the original has it, in a frame and a frame: for rules that make a height of it.
 pub fn gravityPerFrame(w: &W) -> Real {
     rules(w).TheGlobalData.m_gravity * stepsPerFrame(w) * stepsPerFrame(w)

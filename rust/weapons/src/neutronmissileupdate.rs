@@ -75,8 +75,6 @@ impl NeutronMissileUpdate {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launchAt(w, own(this), launch),
             projectileFireAtObjectOrPosition: |w, this, victim, pos, _, exhaust| Self::fire(w, own(this), victim, *pos, exhaust),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
-            // It is large and slow, comes down from above and is not aimed at anybody.
-            projectileArrives: |_, _, _, _| {},
             projectileComesDown: |_, _| false,
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,

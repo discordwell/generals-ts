@@ -64,25 +64,6 @@ fn armor_takes_its_part_of_the_damage() {
     );
 }
 
-/// A step of macro mode is longer than many a pause: then each shot does more, and it is as much in a minute.
-#[test]
-fn a_gun_does_as_much_in_a_minute_with_long_steps() {
-    let guns = ["DelayBetweenShots = 40", "DelayBetweenShots = 250\n ClipSize = 3\n ClipReloadTime = 1100", "DelayBetweenShots = 2000"];
-    for (gun, pause) in guns.iter().zip([2.0 / 30.0, (8.0 + 8.0 + 33.0) / 3.0 / 30.0, 2.0]) {
-        for steps in [5u32, 10, 15] {
-            let mut rules = Rules::default();
-            load(&mut rules, &format!("Weapon Gun\n {gun}\nEnd\n"), FILES).unwrap();
-            let rules = rules.finish(steps);
-            let (gun, usual) = (rules.TheWeaponStore.iter().next().unwrap().1, WeaponBonus::default());
-            let (delay, shots) = (gun.getDelay(gun.m_minDelayBetweenShots, &usual), gun.m_clipSize.max(1));
-            let last = if gun.m_clipSize > 0 { gun.getClipReloadTime(&usual) } else { delay };
-            assert!(delay > 0 && last > 0);
-            let between = ((shots - 1) * delay + last) as f32 / (shots as u32 * steps) as f32;
-            assert!((gun.macroShare(&usual) / between * pause - 1.0).abs() < 1e-5, "{steps} steps, {delay} and {last}: {}", gun.macroShare(&usual))
-        }
-    }
-}
-
 #[test]
 fn everything_stays_the_same_in_seconds() {
     let mut rules = Rules::default();

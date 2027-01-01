@@ -993,6 +993,18 @@ impl Locomotor {
             maxNetLift = 0.0;
         }
         let curVelZ = w[physics].m_vel.z;
+        // With the long steps of macro mode what follows swings higher each time. There it is where it wants to be with the next step, as far as it can climb in one.
+        if w.isMacro() {
+            let (way, most) = (preferredHeight - curZ, self.template(w).m_speedLimitZ);
+            let way = if way > most {
+                most
+            } else if way < -most {
+                -most
+            } else {
+                way
+            };
+            return way - curVelZ - rules(w).TheGlobalData.m_gravity;
+        }
         // going down, braking is limited by net lift; going up, braking is limited by gravity
         let maxAccel = if self.getFlag(LocoFlag::ULTRA_ACCURATE) {
             if curVelZ < 0.0 { 2.0 * maxNetLift } else { -2.0 * maxNetLift }

@@ -19,6 +19,8 @@ pub(crate) struct Took {
     winners: Vec<usize>,
     /// In the order of `players=`: 1 for a victory, 0 for a defeat, and his part of what all have when the time was over
     pub points: Vec<f64>,
+    /// Units that all have lost
+    pub lost: i32,
     pub begin: f64,
     pub steps: f64,
     pub players: f64,
@@ -123,13 +125,28 @@ impl Table<'_> {
         let numbers = game.players();
         let winners = outcome.winners.iter().filter_map(|winner| numbers.iter().position(|player| player == winner)).map(|slot| order[slot]).collect();
         let worth: Vec<f64> = numbers.iter().map(|player| game.worth(*player) as f64).collect();
-        let pointsOf = |slot: usize| match game.outcome() {
-            Some(_) => outcome.winners.contains(&numbers[slot]) as u32 as f64,
+        let isOpen = outcome.seconds >= words.number("minutes", 30) * 60 && game.outcome().is_none();
+        let pointsOf = |slot: usize| match isOpen {
+            false => outcome.winners.contains(&numbers[slot]) as u32 as f64,
             // One dollar more, should nobody have anything
-            None => worth[slot] / (worth.iter().sum::<f64>() + 1.0),
+            true => worth[slot] / (worth.iter().sum::<f64>() + 1.0),
         };
         let points = (0..order.len()).map(|at| order.iter().position(|it| *it == at).map_or(0.0, pointsOf)).collect();
-        Ok(Took { seed, isTurned, outcome, winners, points, begin, steps, players: asked, orders: game.orders(), refused: game.refused(), sum: game.sum() })
+        let lost = numbers.iter().map(|player| game.lost(*player)).sum();
+        Ok(Took {
+            seed,
+            isTurned,
+            outcome,
+            winners,
+            points,
+            lost,
+            begin,
+            steps,
+            players: asked,
+            orders: game.orders(),
+            refused: game.refused(),
+            sum: game.sum(),
+        })
     }
 }
 
@@ -219,6 +236,8 @@ fn one_match(words: &Words, game: &mut Match, names: &[String], seed: u32) -> (O
     if words.get("deep").is_some() {
         game.world.watch_it(true)
     }
+    // Nobody waits until the last house is found when one has so many times as much as all others.
+    let (over, mut isClear) = (words.number("over", 0) as i64, false);
     let (mut steps, mut asked, begins, mut next) = (0.0, 0.0, clock(true), 0);
     let outcome = loop {
         if game.frame() >= next {
@@ -237,6 +256,15 @@ fn one_match(words: &Words, game: &mut Match, names: &[String], seed: u32) -> (O
         }
         if let Some(outcome) = game.outcome() {
             break outcome;
+        }
+        if over > 0 && game.frame() % 900 == 0 {
+            let mut all: Vec<(i64, u8)> = game.players().into_iter().map(|player| (game.worth(player) + game.money(player), player)).collect();
+            all.sort_unstable();
+            let first = all.pop().unwrap_or_default();
+            let wasClear = std::mem::replace(&mut isClear, first.0 > over * all.iter().map(|it| it.0).sum::<i64>());
+            if isClear && wasClear {
+                break Outcome { winners: vec![first.1], seconds: game.seconds(), why: "he has many times as much as the others" };
+            }
         }
         if game.seconds() >= most {
             let mut worth: Vec<(i64, u8)> = game.players().into_iter().map(|player| (game.worth(player), player)).collect();

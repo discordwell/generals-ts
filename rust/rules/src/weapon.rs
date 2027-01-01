@@ -212,17 +212,10 @@ impl WeaponTemplate {
     fn toSteps(&self, frames: i32) -> i32 {
         if frames > 0 { framesToSteps(frames as u32, self.m_steps as u32) as i32 } else { frames }
     }
-    /// Macro mode, where a step is longer than many a pause between two shots: so much more does each of them do that in a minute it is as much as at 30 steps a second. Whoever has to go home for the next clip has no more shots for it than he had.
-    pub fn macroShare(&self, bonus: &WeaponBonus) -> Real {
-        let delay = (self.m_minDelayBetweenShots + self.m_maxDelayBetweenShots) / 2;
-        // And what has no pause at all is fired once.
-        if self.m_clipSize > 0 && !self.getAutoReloadsClip() || delay + self.m_clipReloadTime == 0 {
-            return 1.0;
-        }
-        let all =
-            |time: &dyn Fn(i32) -> i32| (self.m_clipSize - 1).max(0) * time(delay) + time(if self.m_clipSize > 0 { self.m_clipReloadTime } else { delay });
-        let (frames, steps) = (all(&|it| dividedTime(it, bonus).max(1)), all(&|it| self.getDelay(it, bonus).max(1)));
-        (steps * 30) as Real / (frames * self.m_steps) as Real
+    /// Macro mode, where a step is longer than many a pause: how many of the original's frames lie between this shot and the time when it can shoot again. There he aims in one frame and shoots in the next, so it is an even number.
+    pub fn macroPause(&self, bonus: &WeaponBonus, reloads: bool) -> i32 {
+        let pause = if reloads { self.m_clipReloadTime } else { (self.m_minDelayBetweenShots + self.m_maxDelayBetweenShots) / 2 };
+        ((dividedTime(pause, bonus) + 1) / 2 * 2).max(2)
     }
     pub fn getPrimaryDamage(&self, bonus: &WeaponBonus) -> Real {
         self.m_primaryDamage * bonus.getField(WeaponBonus_Field::DAMAGE)

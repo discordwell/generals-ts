@@ -45,6 +45,8 @@ fields! {
         m_scatterTargetsUnused: Vec<i32>, save(with xfer::counted::<u16, _>);
         m_pitchLimited: bool, save;
         m_leechWeaponRangeActive: bool, save;
+        /// Macro mode: from when on it can shoot again, in the original's frames. It may lie in the middle of a step.
+        m_macroReady: Real, state;
     }
 }
 class!(Weapon = classes::WEAPON, shared);

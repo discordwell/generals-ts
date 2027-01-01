@@ -145,6 +145,9 @@ fn updateAcademy(w: &mut Now, player: Idx<Player>) {
 
 /// PlayerList::update: PLAYERS, behind the turns of all things
 pub fn updatePlayers(w: &mut World) {
+    if !w.ask(|w| w.getFrame().is_multiple_of(stepsOfATurn(w))) {
+        return;
+    }
     for player in w.the::<PlayerList>().m_players.clone() {
         w.now(player, |w| {
             updateAcademy(w, player);

@@ -229,7 +229,14 @@ impl Match {
             w.the::<GameLogic>().objects.iter().filter(|it| w[**it].m_team.is_some_and(|team| w[team].m_player == player) && !w[**it].isEffectivelyDead());
         his.map(|it| self.rules.thing(w[*it].m_template).m_buildCost as i64).sum()
     }
-    /// In words: his money, his buildings by name, and how many of each of his units there are
+    /// Units that he has lost
+    pub fn lost(&self, player: u8) -> i32 {
+        self.world[self.world.the::<PlayerList>().getNthPlayer(player)].m_scoreKeeper.m_totalUnitsLost
+    }
+    pub fn money(&self, player: u8) -> i64 {
+        self.world[self.world.the::<PlayerList>().getNthPlayer(player)].m_money.countMoney() as i64
+    }
+    /// In words: his money, what he has earned, his buildings by name, and how many of each of his units there are
     pub fn standing(&self, player: u8) -> String {
         let w = &self.world;
         let mut all = std::collections::BTreeMap::new();
@@ -240,8 +247,8 @@ impl Match {
         }
         let all: Vec<String> =
             all.into_iter().map(|((name, isBuilt), count)| format!("{count} {name}{}", if isBuilt { "" } else { " (not finished)" })).collect();
-        let money = w[w.the::<PlayerList>().getNthPlayer(player)].m_money.countMoney();
-        format!("{money} dollars, {}", all.join(", "))
+        let him = &w[w.the::<PlayerList>().getNthPlayer(player)];
+        format!("{} dollars, {} earned, {}", him.m_money.countMoney(), him.m_scoreKeeper.m_totalMoneyEarned, all.join(", "))
     }
     pub fn players(&self) -> Vec<u8> {
         self.world.the::<VictoryConditions>().m_players.iter().collect()

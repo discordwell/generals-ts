@@ -158,7 +158,8 @@ impl AIUpdateInterface {
             if now < w[this].m_nextMoodCheckTime {
                 return None;
             }
-            let checkRate = d.m_moodAttackCheckRate as i32;
+            // In macro mode nobody looks more often than once a second.
+            let checkRate = if w.isMacro() && d.m_moodAttackCheckRate < w.steps() { w.steps() } else { d.m_moodAttackCheckRate } as i32;
             let mut next = now.wrapping_add(checkRate as u32);
             if w[this].m_randomlyOffsetMoodCheck {
                 let halfRate = checkRate >> 1;

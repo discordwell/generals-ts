@@ -356,10 +356,11 @@ impl AIPlayer {
         }
         let isSkirmish = Self::isSkirmishAI(w, this);
         let (most, again) = if isSkirmish { (seconds(w, 3), seconds(w, 2)) } else { (i32::MAX, seconds(w, 5)) };
+        let passed = stepsOfATurn(w) as i32;
         let ai = &mut w[this];
         // See if we are ready to start trying a team.
         if !ai.m_readyToBuildTeam {
-            ai.m_teamTimer -= 1;
+            ai.m_teamTimer -= passed;
             if ai.m_teamTimer <= 0 {
                 ai.m_readyToBuildTeam = true;
                 ai.m_teamDelay = 0
@@ -367,7 +368,7 @@ impl AIPlayer {
             ai.m_teamTimer = ai.m_teamTimer.min(most)
         }
         // This timer is to keep from banging on the logic each frame.  If something interesting happens, like a building is added or a unit finished, the timers are shortcut.
-        ai.m_teamDelay -= 1;
+        ai.m_teamDelay -= passed;
         if ai.m_teamDelay < 1 {
             Self::queueUnits(w, this); // update the queues.
             if w[this].m_readyToBuildTeam && Self::selectTeamToBuild(w, this) {

@@ -21,7 +21,8 @@
 use crate::*;
 use enums::*;
 use math::basetype::{Coord2D, Coord3D, PI, RTS, sqr};
-use math::trig::Sqrt;
+use math::trig::{Sqrt, normalizeAngle};
+use math::wwmath::WWMath;
 use members::members;
 use moving::{LocomotorMembers, LocomotorSetMembers, PathMembers};
 use object::{INVALID_STATE_ID, *};
@@ -832,7 +833,14 @@ impl AIUpdateInterface {
                 Pathfinder_updateGoal(w, &goalPos, layer)
             }
             w[this].m_movementComplete = false;
-            w[this].m_ignoreObstacleID = ObjectID::INVALID_ID
+            w[this].m_ignoreObstacleID = ObjectID::INVALID_ID;
+            if w.isMacro()
+                && w[this].m_glidedIn + 2 >= w.getFrame()
+                && let Some(physics) = w[me].m_physics
+            {
+                let physics = w.mine(physics);
+                w[physics].m_vel = Coord3D::default()
+            }
         }
 
         let (now, queueFrame) = (w.getFrame(), w[this].m_queueForPathFrame);
@@ -916,7 +924,15 @@ impl AIUpdateInterface {
             && ai.m_locomotorGoalType == AIUpdateInterface_LocoGoalType::NONE
             && !ai.m_doFinalPosition
             && !ai.m_isBlocked;
-        if rests { UPDATE_SLEEP_FOREVER } else { UPDATE_SLEEP_NONE }
+        // What glides has nothing to do until it goes on.
+        let glides = w[this].m_glidedIn == w.getFrame() && w.isMacro();
+        if rests {
+            UPDATE_SLEEP_FOREVER
+        } else if glides {
+            stepsOfAMove(w)
+        } else {
+            UPDATE_SLEEP_NONE
+        }
     }
     /// He is dead and has come to rest: each further turn would leave him as he is. What moves him once more wakes him (PhysicsBehavior::update).
     pub fn liesStill(w: &W, this: Ai) -> bool {
@@ -954,6 +970,12 @@ impl AIUpdateInterface {
                 let Some(path) = Self::getPath(w, this) else { return true };
                 let pos = *w[me].getPosition();
                 let isOnGround = Self::isDoingGroundMovement(w, this);
+                // Helicopters too, and only planes need their runway.
+                if w.isMacro() && (isOnGround || loco.template(w).m_appearance == LocomotorAppearance::LOCO_HOVER) {
+                    let (speed, turnRate) = (mySpeed(w, loco), loco.getMaxTurnRate(w, damageState(w, me.idx())));
+                    Self::glide(w, this, path, speed, turnRate, (!isOnGround).then_some(loco.m_preferredHeight));
+                    return true;
+                }
                 let (onPathDistToGoal, mut goalPos) = if !isOnGround {
                     // airborne locomotor.  Get the goal and distance direct to the goal, don't consider obstacles.
                     w[path].computeFlightDistToGoal(&pos)
@@ -1020,6 +1042,54 @@ impl AIUpdateInterface {
                 loco.locoUpdate_moveTowardsPosition(w, &to, 0.0, pace, blocked);
                 true
             }
+        }
+    }
+
+    /// Macro mode, in the place of locomotor, crowd and physics: it is put as far along its way as it has come since the last time. It turns on the spot, is as fast as it can be from the first step on, and nobody is in its way. `high`: it flies, and wants to be so high above the ground.
+    fn glide(w: &mut W, this: Ai, path: Mine<Path>, speed: Real, turnRate: Real, high: Option<Real>) {
+        let (me, now) = (w.me(), w.getFrame());
+        let passed = now.wrapping_sub(w[this].m_glidedIn).clamp(1, stepsOfAMove(w));
+        w[this].m_glidedIn = now;
+        let surfaces = w[Self::getLocomotorSet(w, this)].m_validLocomotorSurfaces as u32;
+        let mut left = speed * passed as Real;
+        // From corner to corner
+        for _ in 0..4 {
+            let pos = *w[me].getPosition();
+            let to = if high.is_some() {
+                w[path].computeFlightDistToGoal(&pos).1
+            } else {
+                let point = Path::computePointOnPath(w, path, surfaces, &pos);
+                Pathfinder_updateLayer(w, point.layer);
+                point.posOnPath
+            };
+            let (dx, dy) = (to.x - pos.x, to.y - pos.y);
+            let far = Sqrt(dx * dx + dy * dy);
+            if far < 0.1 {
+                break;
+            }
+            // What it has for turning, in the way that it would have come meanwhile
+            let (angle, rate) = (w[me].getOrientation(), if turnRate > 0.0 { turnRate } else { PI });
+            let (turn, most) = (normalizeAngle(WWMath::Atan2(dy, dx) - angle), left / speed * rate);
+            if turn.abs() > most {
+                setOrientation(w, normalizeAngle(angle + if turn > 0.0 { most } else { -most }));
+                break;
+            }
+            setOrientation(w, WWMath::Atan2(dy, dx));
+            left -= turn.abs() / rate * speed;
+            let part = if left < far { left / far } else { 1.0 };
+            let (x, y, layer) = (pos.x + dx * part, pos.y + dy * part, w[me].m_layer);
+            let z = TerrainLogic_getLayerHeight(w, x, y, layer);
+            // Up or down by half of what is left
+            setPosition(w, &Coord3D { x, y, z: high.map_or(z, |high| (pos.z + z + high) / 2.0) });
+            left -= far * part;
+            if left <= 0.0 {
+                break;
+            }
+        }
+        // Nobody moves by it, but others ask whether and where he drives: who hides, and who is run over.
+        if let Some(physics) = w[me].m_physics {
+            let (dir, physics) = (w[me].getUnitDirectionVector2D(), w.mine(physics));
+            w[physics].m_vel = Coord3D { x: dir.x * speed, y: dir.y * speed, z: 0.0 }
         }
     }
 

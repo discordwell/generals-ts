@@ -5,7 +5,7 @@ use crate::{Words, files};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// One match: under which conditions, who, its number, and what came of it. So it stands in a file, a line each, with a stroke between.
@@ -74,7 +74,7 @@ pub fn plans(words: &Words) -> std::result::Result<(), String> {
         all.into_iter().filter(|(at, seed)| !before.iter().any(|it| it.seed == *seed && it.case == tables[*at].0 && it.plan == tables[*at].1)).collect();
     let (next, done, began) = (AtomicUsize::new(0), Mutex::new(before), Instant::now());
     let processors = std::thread::available_parallelism().map_or(1, |count| count.get()) as u32;
-    let fault: Mutex<Option<String>> = Mutex::new(None);
+    let (fault, lost): (Mutex<Option<String>>, _) = (Mutex::new(None), AtomicI32::new(0));
     std::thread::scope(|scope| {
         for _ in 0..words.number("jobs", processors).max(1) {
             scope.spawn(|| {
@@ -83,6 +83,7 @@ pub fn plans(words: &Words) -> std::result::Result<(), String> {
                     let (case, plan, table) = &tables[*at];
                     match table.play(*seed, seed % 2 == 0, &mut begun) {
                         Ok(took) => {
+                            lost.fetch_add(took.lost, Ordering::Relaxed);
                             let line = lineOf(case, plan, &took);
                             if let Some(to) = to {
                                 let file = std::fs::OpenOptions::new().append(true).create(true).open(to);
@@ -110,12 +111,13 @@ pub fn plans(words: &Words) -> std::result::Result<(), String> {
     }
     let sum = |of: &dyn Fn(&Line) -> f64| done.iter().map(of).sum::<f64>();
     println!(
-        "{} matches of {:.1} minutes in the middle, {:.2} s of a processor each: {:.0} an hour on one. {:.0} s in all",
+        "{} matches of {:.1} minutes in the middle, {:.2} s of a processor each: {:.0} an hour on one. {:.0} s in all, {} units lost in each that was played now",
         done.len(),
         sum(&|it| it.minutes) / done.len() as f64,
         sum(&|it| it.took) / done.len() as f64,
         done.len() as f64 * 3600.0 / sum(&|it| it.took),
-        began.elapsed().as_secs_f64()
+        began.elapsed().as_secs_f64(),
+        lost.into_inner() / all.len().max(1) as i32
     );
     Ok(())
 }

@@ -70,6 +70,8 @@ fn halfWidth(reach: Real, away: Real) -> Real {
     if left > 0.0 { left.sqrt() } else { 0.0 }
 }
 
+/// To go to a row of cells takes as long as to ask so many who they are.
+const A_ROW: usize = 16;
 impl Columns {
     /// Calls `each` with the place in these columns of everybody of whom it cannot be said at once that he is farther than `most`; what `each` answers is the new `most`. The rows of cells next to him come first.
     #[inline(always)]
@@ -87,6 +89,19 @@ impl Columns {
             return;
         }
         let (fx, fy, ffactor) = (F32x4::splat(x), F32x4::splat(y), F32x4::splat(factor));
+        // Where there are few, it is quicker to ask all of them than to go through the cells.
+        if self.count < (y2 - y1 + 1) as usize * A_ROW {
+            for (at, there, [xs, ys, radii]) in fours([&self.x, &self.y, &self.radius], 0..self.count) {
+                let (dx, dy, far) = (xs - fx, ys - fy, F32x4::splat(reachOf(most)) + radii * ffactor);
+                each_bit((dx * dx + dy * dy).le(far * far).bits() & there, |i| {
+                    let at = at + i;
+                    if look.of >> (self.player.get(at) & 127) & 1 != 0 && self.since.get(at) & STRAY == 0 {
+                        most = each(at)
+                    }
+                })
+            }
+            return;
+        }
         let middle = cells.window(x, y, 0.0).0.1;
         let (lo, size, last) = (cells.m_worldExtents.lo.y, cells.m_cellSize, cells.m_cellCountY - 1);
         let mut row = |cy: i32, most: &mut Real| {

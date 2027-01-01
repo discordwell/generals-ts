@@ -181,6 +181,10 @@ fn computeApproachPosition(w: &mut Now, this: Idx<DockUpdate>, i: usize, forWhom
         let half = w[us].m_geometryInfo.m_majorRadius / 2.0;
         at = Coord3D { x: at.x + offset.X * half, y: at.y + offset.Y * half, z: at.z + offset.Z * half }
     }
+    // In macro mode nobody is in another one's way.
+    if w.isMacro() {
+        return at;
+    }
     let options = FindPositionOptions {
         maxRadius: 100.0,
         sourceToPathToDest: Some(forWhom),

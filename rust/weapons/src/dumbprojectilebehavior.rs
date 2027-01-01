@@ -61,11 +61,6 @@ impl DumbProjectileBehavior {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
             projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon, _| Self::fire(w, own(this), victim, *pos, weapon),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
-            projectileArrives: |w, this, victim, at| {
-                let Some(shell) = w.owner::<_, Object>(this) else { return };
-                setPosition(&mut w.be(shell), at);
-                Self::handleCollision(w, own(this), victim);
-            },
             projectileComesDown: |w, this| {
                 if let Some(shell) = w.owner::<_, Object>(this) {
                     Self::detonate(w, shell, own(this))
@@ -122,6 +117,9 @@ impl DumbProjectileBehavior {
             let physics = &mut w[physics];
             [physics.m_pitchRate, physics.m_yawRate, physics.m_rollRate] = rates;
             physics.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, rates.iter().any(|rate| *rate != 0.0))
+        }
+        if w.isMacro() {
+            return w[this].m_lifespanFrame = macroArrival(w, projectile, &to, 0.0, speed);
         }
         let mut it = std::mem::take(&mut w[this]);
         let isThere = it.calcFlightPath(w, d, true);
@@ -204,7 +202,7 @@ impl DumbProjectileBehavior {
                 return true;
             }
             // Of a small blast it is how deep it has gone in that decides whether it reaches the middle of somebody. With 60 steps it would burst at the edge, so it is asked as often as with 30.
-            if w[this].m_currentFlightPathStep % (stepsPerFrame(w) as i32).max(1) != 0 {
+            if stepsPerFrame(w) > 1.0 && w[this].m_currentFlightPathStep % (stepsPerFrame(w) as i32).max(1) != 0 {
                 return true;
             }
             if !isTruce(w, projectile, other)
@@ -242,6 +240,22 @@ impl DumbProjectileBehavior {
     /// Simulate one frame of a missile's behavior
     fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
         let (d, now, me) = (data::<DumbProjectileBehaviorModuleData>(w, this.idx()), w.getFrame(), w.me());
+        if w.isMacro() && now < w[this].m_lifespanFrame {
+            return w[this].m_lifespanFrame - now;
+        }
+        if w.isMacro() && w[this].m_detonationWeaponTmpl.is_some() {
+            let (end, victim, follows) = (w[this].m_flightPathEnd, w[this].m_victimID, d.m_flightPathAdjustDistPerFrame > 0.0);
+            w.then(rank::DAMAGE, me.idx(), move |w| {
+                let (shell, this) = (me.idx(), this.idx());
+                let met = macroArrives(w, shell, victim, follows, &end);
+                Self::handleCollision(w, this, met);
+                // Whom it does not hurt it passes by, and bursts behind him.
+                if !w[this].m_hasDetonated && !w[shell].isDestroyed() {
+                    Self::detonate(w, shell, this)
+                }
+            });
+            return UPDATE_SLEEP_FOREVER;
+        }
         let burst = |w: &mut W| {
             let me = w.me().idx();
             w.then(rank::DAMAGE, me, move |w| Self::detonate(w, me, this.idx()));
@@ -321,6 +335,23 @@ impl DumbProjectileBehavior {
         }
         w[this] = it
     }
+}
+
+/// Macro mode, where nothing is moved through the air, since with its long steps it would pass through whom it is meant for: when it arrives. Until then it stays at the muzzle. `more`: so much longer than straight on is its way.
+pub fn macroArrival(w: &W, projectile: Obj, to: &Coord3D, more: Real, speed: Real) -> u32 {
+    let way = (*to - *w[projectile].getPosition()).length() + more;
+    w.getFrame() + if speed > 0.0 { toInt(way / speed).max(1) as u32 } else { 1 }
+}
+/// There it is, and whom it meets: its victim, when it follows him or when he is still where it was sent.
+pub fn macroArrives(w: &mut Now, projectile: Obj, victim: ObjectID, follows: bool, to: &Coord3D) -> Option<Obj> {
+    let isThere = |it: &Obj| {
+        let (pos, shape) = (*w[*it].getPosition(), &w[*it].m_geometryInfo);
+        follows || sqr(pos.x - to.x) + sqr(pos.y - to.y) <= sqr(shape.getBoundingCircleRadius())
+    };
+    let met = w.findObjectByID(victim).filter(|it| !w[*it].isEffectivelyDead()).filter(isThere);
+    let at = met.map_or(*to, |it| w[it].m_geometryInfo.getCenterPosition(w[it].getPosition()));
+    setPosition(&mut w.be(projectile), &at);
+    met
 }
 
 /// Of what flies: it enters the layer in which it is now, and when that is the ground below a bridge that it was above, it has hit the bridge there.

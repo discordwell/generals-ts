@@ -121,6 +121,7 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 - [repairs.md](repairs.md): faults of the original that are repaired. [large-battles.md](large-battles.md), [pro-rules.md](pro-rules.md) and [balance.md](balance.md): what is ours in the rules. [packs.md](packs.md), [events.md](events.md) and [pack-brand.md](pack-brand.md): games that people make out of this one, what happens in them, and how they look. [packs-inside.md](packs-inside.md): what whoever writes a rule keeps to for their sake.
 - [two-threads.md](two-threads.md), [rust.md](rust.md), [fast-order.md](fast-order.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust, with who acts when in it. [two-engines.md](two-engines.md): which engine plays, and what goes from the one to the other.
 - [players.md](players.md): how somebody writes a player, a program that sees what a person would see and plays whole matches without a picture.
+- [macro.md](macro.md): whole wars of computers in seconds, to hold plans against each other: what is simpler there, how well it agrees with full matches, and what it does not know.
 - [brutal.md](brutal.md): the fourth level of computer players, what it may, how it plays and how strong it is.
 - [many-players.md](many-players.md): what Beyond All Reason does for very many players, and what of it we take.
 - [sixty-four.md](sixty-four.md): what a step of the game costs with 2 to 64 players.

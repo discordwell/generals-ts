@@ -26,7 +26,7 @@ PARTS = {
     "ts": (("types", "download", "ts:"), ("src", "test", "tools", "judge", "maps", "models", "package.json", "pnpm-lock.yaml", "tsconfig.json", "NOTICES.md", "docs", "rust")),
     "rust": (("lint:", "rust:"), ("rust", "src", "tools", "models")),
     "wasm": (("wasm:",), ("rust", "src/rust", "tools", "judge")),
-    "states": (("same", "states"), ("rust", "src/rust", "tools", "judge")),
+    "states": (("same", "states", "macro"), ("rust", "src/rust", "tools", "judge")),
     "memory": (("memory:",), ("rust", "src", "tools/laptop.ts", "tools/laptop", "tools/play.ts", "tools/page.ts", "tools/watch/memory.sh", "models")),
     "first": (("first:",), ("rust", "src", "tools/firstpictures.ts", "tools/firstpictures", "tools/play.ts", "tools/page.ts", "tools/watch/first.sh")),
     "play": (("build", "thin:", "robot", "room", "guest"), ("rust", "src", "tools", "judge", "maps", "models", "package.json")),

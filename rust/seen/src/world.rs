@@ -273,7 +273,11 @@ impl World {
         // Of each player on whose side he is counted, the other way round than `allies`.
         let mut sides = [0; 256];
         for (player, allies) in self.allies.iter().enumerate() {
-            (0..128).filter(|other| has(*allies, *other)).for_each(|other| sides[other as usize] |= 1 << player)
+            let mut left = *allies;
+            while left != 0 {
+                sides[left.trailing_zeros() as usize] |= 1 << player;
+                left &= left - 1
+            }
         }
         self.seenBy.clear();
         for it in &self.things {

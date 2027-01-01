@@ -18,6 +18,7 @@
 //!         seed=1 matches=8 each match has the next seed, and the players change places with every second one
 //!         jobs=8           so many at a time
 //!         minutes=30       when nobody has won by then, whoever has more
+//!         over=6           it is over when one has had six times as much as all others together for half a minute, with his money: to find the last house takes long
 //!         steps=60         a second; 30 is quicker. rules=original: by the rules Original, 30. 10 or 5: macro mode, whole wars in seconds to try plans (docs/macro.md)
 //!         cash=10000       in the beginning
 //!         every=8          a player is asked each so many 30ths of a second

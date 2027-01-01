@@ -147,11 +147,17 @@ fn renewBetween(w: &mut World) {
     if w.isExact() || !pf.m_isMapReady {
         return;
     }
+    // Macro mode: once a second, and when somebody waits for a ground that is not there.
+    if w.isMacro() && !w.frame.is_multiple_of(w.steps()) && pf.m_queuedPathfindRequests.is_empty() && w.the::<Large>().map.count() > 0 {
+        return;
+    }
     let threads = w.threads.clone();
     w.now_nobody(|w| {
         w.with(|large: &mut Large, w| {
             large.threads = Some(threads);
-            let mut wanted = if large.map.count() == 0 && large.kinds.is_empty() { kindsOfTemplates(w) } else { Vec::new() };
+            // In macro mode only those on which somebody goes.
+            let isFirst = large.map.count() == 0 && large.kinds.is_empty() && !w.isMacro();
+            let mut wanted = if isFirst { kindsOfTemplates(w) } else { Vec::new() };
             let waiting = w.the::<Pathfinder>().m_queuedPathfindRequests.iter().filter_map(|id| w.findObjectByID(*id));
             wanted.extend(large.missing(w, waiting));
             large.renew(w, &wanted)
@@ -177,7 +183,10 @@ fn beginFrame(w: &mut World) {
     w.with(|large: &mut Large, w| {
         large.forgetWaits();
         large.map.forget();
-        large.map.prepare(&threads, TILES_PER_FRAME * threads.count());
+        // Ahead, so that no order has to wait. In macro mode nobody minds.
+        if !w.isMacro() {
+            large.map.prepare(&threads, TILES_PER_FRAME * threads.count())
+        }
         large.crowd.fill(w, &threads);
         large.debris = if large.crowd.count() > NO_DEBRIS_FROM { 2 * DEBRIS_AT_ONCE } else { large.debris.saturating_sub(2 * DEBRIS_IN_A_SECOND / steps) }
     })
@@ -188,6 +197,9 @@ const DEBRIS_IN_A_SECOND: u32 = 90;
 /// Where more units than this are on the ground there is none at all.
 const NO_DEBRIS_FROM: usize = 2000;
 fn hasRoomForDebris(w: &mut Now) -> bool {
+    if w.isMacro() {
+        return false;
+    }
     if w.repairs() < 6 {
         return true;
     }

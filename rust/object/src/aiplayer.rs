@@ -409,10 +409,12 @@ impl ScriptTurns {
     }
     /// For whoever begins a step
     pub fn count(w: &W) -> ScriptTurns {
-        // In macro mode a step is longer than one of the original's frames.
-        let each = frames(w, 1).max(1);
+        if w.isMacro() {
+            return ScriptTurns { each: stepsOfATurn(w), ofComputers: None };
+        }
+        let each = frames(w, 1);
         let alive = || w.the::<PlayerList>().m_players.iter().filter(|player| w[**player].m_isSkirmishAI && w[**player].isPlayerActive()).count();
-        ScriptTurns { each, ofComputers: isManyPlayers(w).then(|| each * if stepsPerSecond(w) >= 30 && alive() > COMPUTERS_AT_ONCE { 2 } else { 1 }) }
+        ScriptTurns { each, ofComputers: isManyPlayers(w).then(|| each * if alive() > COMPUTERS_AT_ONCE { 2 } else { 1 }) }
     }
     pub fn has(&self, w: &W, player: Idx<Player>, step: u32) -> bool {
         match self.ofComputers.filter(|_| w[player].m_isSkirmishAI) {

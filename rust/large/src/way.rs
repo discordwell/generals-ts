@@ -244,7 +244,8 @@ impl<'a> Mover<'a> {
         {
             trace.truncate(trace.len() - 1)
         }
-        if order.is_none() || self.isStuck {
+        // In macro mode nobody is in another one's way.
+        if (order.is_none() || self.isStuck) && !self.w.isMacro() {
             self.aroundUnits(search, true);
             self.aroundUnits(search, false)
         }
@@ -391,6 +392,11 @@ impl<'a> Mover<'a> {
                 break;
             }
             first += 1
+        }
+        // In macro mode nobody takes a place away from another one.
+        if self.w.isMacro() && onWay.is_some() {
+            search.desk.trace.truncate(first + 1);
+            return Some(Behind::Way(self.makePath(search, from, None)));
         }
         let place = search.desk.trace.cells[first];
         let turn = first.saturating_sub(BEFORE);

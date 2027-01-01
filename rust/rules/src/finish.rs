@@ -30,7 +30,23 @@ impl Rules {
         all(&mut self.TheThingFactory, steps);
         self.TheObjectCreationListStore.iter_mut().for_each(|list| list.m_nuggets.rate(steps, ""));
         self.moduleDatas.iter_mut().for_each(|data| data.rate(steps, ""));
+        if steps < 30 {
+            self.lookSeldom(steps)
+        }
         self
+    }
+    /// Macro mode: nobody looks around himself more often than once a second.
+    fn lookSeldom(&mut self, second: u32) {
+        let once = |rate: &mut u32| *rate = std::cmp::max(*rate, second);
+        once(&mut self.TheAIData.m_guardEnemyScanRate);
+        once(&mut self.TheAIData.m_guardEnemyReturnScanRate);
+        for data in self.moduleDatas.iter_mut().map(|data| data.as_any_mut()) {
+            if let Some(it) = data.downcast_mut::<StealthDetectorUpdateModuleData>() {
+                once(&mut it.m_updateRate)
+            } else if let Some(it) = data.downcast_mut::<HordeUpdateModuleData>() {
+                once(&mut it.m_updateRate)
+            }
+        }
     }
     /// LOGICFRAMES_PER_SECOND of the game that these rules are for
     pub fn steps(&self) -> u32 {

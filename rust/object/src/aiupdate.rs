@@ -87,6 +87,8 @@ fields! {
         m_executingWaypointQueue: bool, state;
         m_completedWaypoint: WaypointID = WaypointID::INVALID_WAYPOINT_ID, state;
         m_waitingForPath: bool, state;
+        /// Macro mode: until this step it has come along its way.
+        m_glidedIn: u32, state;
         /// m_path is there: its row below is there always.
         m_hasPath: bool, state;
         m_path: Option<Idx<Path>>, state;

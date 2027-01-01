@@ -44,12 +44,14 @@ pub struct Plan {
     wave: usize,
     first: i32,
     army: Army,
+    /// Of 100 dollars so many go to those who fight, and the others to buildings and whoever brings supplies.
+    arms: i64,
 }
 const MINUTE: f32 = 1800.0;
 
 impl Plan {
     pub fn read(text: &str) -> Result<Plan, String> {
-        let mut plan = Plan { goals: Vec::new(), trucks: 4, dozers: 2, wave: 12, first: 0, army: Army::Mix };
+        let mut plan = Plan { goals: Vec::new(), trucks: 4, dozers: 2, wave: 12, first: 0, army: Army::Mix, arms: 50 };
         for word in text.split_whitespace() {
             let unknown = || format!("plan: {word} is not understood");
             let (name, value) = word.split_once('=').ok_or_else(unknown)?;
@@ -69,6 +71,10 @@ impl Plan {
             let from = (minute.parse::<f32>().map_err(|_| unknown())? * MINUTE) as i32;
             let what = match name {
                 "trucks" | "dozers" | "wave" if count == 0 => return Err(unknown()),
+                "arms" if count <= 100 => {
+                    plan.arms = count as i64;
+                    continue;
+                }
                 "trucks" => {
                     plan.trucks = count;
                     continue;
@@ -136,6 +142,8 @@ pub struct Planned {
     /// Who is out to fight
     away: Vec<u16>,
     sent: i32,
+    /// What he has spent on those who fight, and on all others
+    spent: [i64; 2],
     /// Which of the places to look for the enemy is next
     next: usize,
     /// Places by chance, always the same ones in the same match
@@ -143,7 +151,18 @@ pub struct Planned {
 }
 impl Planned {
     pub fn new(plan: Plan) -> Planned {
-        Planned { plan, begin: Begin::default(), sites: BTreeMap::new(), tried: Vec::new(), told: BTreeMap::new(), away: Vec::new(), sent: 0, next: 0, dice: 1 }
+        Planned {
+            plan,
+            begin: Begin::default(),
+            sites: BTreeMap::new(),
+            tried: Vec::new(),
+            told: BTreeMap::new(),
+            away: Vec::new(),
+            sent: 0,
+            spent: [0; 2],
+            next: 0,
+            dice: 1,
+        }
     }
 }
 /// What the army can build or train at all, by any of its things
@@ -176,8 +195,17 @@ impl Player for Planned {
         let Some(home) = own.iter().find(|it| it.thing.is("COMMANDCENTER")).or(own.iter().find(|it| it.thing.is("STRUCTURE"))).map(|it| it.at) else { return };
         let mut money = seen.facts[FACT::MONEY];
 
-        let saved = self.build(seen, orders, book, &own, home, &mut money);
-        self.train(seen, orders, book, &own, money - saved);
+        // Whose turn it is to spend. Without anybody who trains fighters there is nothing to wait for.
+        let canTrain = own.iter().any(|it| it.row[F::BUILT] > 100 && self.trains(it.thing));
+        if canTrain && self.spent[0] * 100 < self.plan.arms * (self.spent[0] + self.spent[1]) {
+            let waits = self.train(seen, orders, book, &own, &mut money, 0);
+            if !waits {
+                self.build(seen, orders, book, &own, home, &mut money);
+            }
+        } else {
+            let saved = self.build(seen, orders, book, &own, home, &mut money);
+            self.train(seen, orders, book, &own, &mut money, saved);
+        }
         self.gather(seen, orders, &own);
         if seen.frame >= self.sent + 150 {
             self.sent = seen.frame;
@@ -226,7 +254,8 @@ impl Planned {
                 orders.goTo(at[0], at[1]);
                 self.sites.insert(dozer.name, Site { look: what.look, at, until: now + 150 })
             };
-            *money -= what.cost
+            *money -= what.cost;
+            self.spent[1] += what.cost as i64
         }
     }
     /// The first building of the plan that is missing and can be begun
@@ -264,8 +293,12 @@ impl Planned {
             _ => Some(what),
         }
     }
-    /// Each building that has nothing to do makes somebody: dozers, trucks, hackers where the plan wants them, and then whoever can shoot.
-    fn train(&mut self, seen: &Glance, orders: &mut Orders, book: &Book, own: &[Own], mut money: i32) {
+    /// Does it train whoever fights in this plan?
+    fn trains(&self, it: &Thing) -> bool {
+        Want::Barracks.is(it) && self.plan.army != Army::Tanks || Want::Factory.is(it) && self.plan.army != Army::Men
+    }
+    /// Each building that has nothing to do makes somebody: dozers, trucks, hackers where the plan wants them, and then whoever can shoot, with what is not put aside for a building. Whether one waits for money
+    fn train(&mut self, seen: &Glance, orders: &mut Orders, book: &Book, own: &[Own], money: &mut i32, saved: i32) -> bool {
         let count = |kind: &str| own.iter().filter(|it| it.thing.is(kind)).count();
         let centers = own.iter().filter(|it| Want::Center.is(it.thing) && it.row[F::BUILT] > 100).count();
         // The workers of one army do both.
@@ -273,38 +306,41 @@ impl Planned {
         let (mut dozers, mut trucks) = (count("DOZER"), count("HARVESTER"));
         let most = (if areOne { self.plan.dozers + self.plan.trucks * centers } else { self.plan.dozers }, self.plan.trucks * centers);
         let hackers = self.plan.goals.iter().filter(|goal| goal.what == Want::Income && seen.frame >= goal.from).map(|goal| 4 * goal.count).max().unwrap_or(0);
-        let mut hackersNow = count("MONEY_HACKER");
+        let (mut hackersNow, mut waits) = (count("MONEY_HACKER"), false);
         for factory in own.iter().filter(|it| it.thing.is("STRUCTURE") && it.row[F::PROGRESS] == 0 && it.row[F::BUILT] > 100) {
             let can: Vec<&Thing> = makes(book, own, factory.thing).filter(|it| !it.is("STRUCTURE")).collect();
             let helper = can.iter().find(|it| {
                 it.is("DOZER") && dozers < most.0 || it.is("HARVESTER") && !it.is("DOZER") && trucks < most.1 || it.is("MONEY_HACKER") && hackersNow < hackers
             });
-            let unit = match helper {
-                Some(helper) => Some(*helper),
-                None => self.fighter(&can, factory.thing, money),
+            let (unit, left) = match helper {
+                Some(helper) => (Some(*helper), *money),
+                None => (if self.trains(factory.thing) { self.fighter(&can) } else { None }, *money - saved),
             };
-            let Some(unit) = unit.filter(|it| it.cost <= money) else { continue };
+            let Some(unit) = unit else { continue };
+            if unit.cost > left {
+                waits = true;
+                continue;
+            }
             dozers += unit.is("DOZER") as usize;
             trucks += unit.is("HARVESTER") as usize;
             hackersNow += unit.is("MONEY_HACKER") as usize;
             orders.choose(&[factory.name]);
             orders.train(&unit.name, 1);
-            money -= unit.cost
+            *money -= unit.cost;
+            self.spent[helper.is_some() as usize] += unit.cost as i64
         }
+        waits
     }
-    fn fighter<'a>(&mut self, can: &[&'a Thing], factory: &Thing, money: i32) -> Option<&'a Thing> {
-        let (isMen, isTanks) = (Want::Barracks.is(factory), Want::Factory.is(factory));
-        if !isMen && !isTanks || isTanks && self.plan.army == Army::Men || isMen && self.plan.army == Army::Tanks {
-            return None;
-        }
-        let fighters: Vec<&&Thing> = can.iter().filter(|it| canShoot(it) && it.cost <= money).collect();
+    fn fighter<'a>(&mut self, can: &[&'a Thing]) -> Option<&'a Thing> {
+        let fighters: Vec<&&Thing> = can.iter().filter(|it| canShoot(it)).collect();
         let found = match self.plan.army {
             Army::Cheap => fighters.iter().min_by_key(|it| it.cost),
-            Army::Mix if !fighters.is_empty() => {
+            Army::Dear => fighters.iter().max_by_key(|it| it.cost),
+            _ if fighters.is_empty() => None,
+            _ => {
                 self.roll();
                 fighters.get((self.dice >> 8) as usize % fighters.len())
             }
-            _ => fighters.iter().max_by_key(|it| it.cost),
         };
         found.map(|it| **it)
     }

@@ -263,6 +263,13 @@ impl PhysicsBehavior {
     /// Basic rigid body physics using an Euler integrator.
     pub fn update(w: &mut W, this: Mine<PhysicsBehavior>) -> SleepTime {
         let me = w.me();
+        // In macro mode a shot stays at the muzzle until it arrives, and who goes along his way on the ground is put there by his AI.
+        if w.isMacro() {
+            let glides = w[me].m_ai.is_some_and(|ai| w[ai].m_isMoving && w[ai].m_glidedIn + 2 * stepsOfAMove(w) >= w.getFrame());
+            if glides || w[this].m_isProjectile && Object::getProjectileUpdateInterface(w, me.idx()).is_some() {
+                return UPDATE_SLEEP_FOREVER;
+            }
+        }
         let d = data::<PhysicsBehaviorModuleData>(w, this.idx());
         let airborneAtStart = Object::isAboveTerrain(w, me.idx());
         let mut activeVelZ = 0.0;

@@ -609,6 +609,21 @@ pub fn fireTempWeapon(w: &mut W, template: WeaponTemplateRef, slot: WeaponSlotTy
     privateFireWeapon(w, Gun::Temp(&mut weapon), target, how);
 }
 
+/// Macro mode: it can shoot again so long after this shot was due, and not after the step in which it was seen. So several shots are due in one step (`Object::fireOneWeapon`), and in a minute there are as many as at 30 steps a second.
+fn keepTime(w: &mut W, t: &WeaponTemplate, gun: &mut Gun, bonus: &WeaponBonus, reloads: bool) {
+    let Gun::His(weapon) = gun else { return };
+    let step = 30.0 / stepsPerSecond(w) as Real;
+    let (now, aims) = (w.getFrame() as Real * step, if t.m_prefireType == WeaponPrefireType::PREFIRE_PER_SHOT { t.m_preAttackDelay } else { 0 });
+    let due = w[*weapon].m_macroReady + aims as Real;
+    // Whoever has not been shooting all the time begins anew. To aim and to shoot takes two steps.
+    let since = if due > now || now - due > 2.5 * step { now } else { due };
+    let weapon = &mut w[*weapon];
+    weapon.m_macroReady = since + t.macroPause(bonus, reloads) as Real;
+    weapon.m_whenWeCanFireAgain = REAL_TO_INT_CEIL(weapon.m_macroReady / step) as u32;
+    let (when, status) = (weapon.m_whenWeCanFireAgain, weapon.m_status);
+    shareReloadTime(w, when, status)
+}
+
 /// Weapon::privateFireWeapon: return true if we auto-reloaded our clip after firing.
 fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bool {
     let me = w.me().idx();
@@ -646,10 +661,7 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
         _ => {}
     }
 
-    let mut bonus = Weapon::computeBonus(w, t, me, how.extraBonusFlags);
-    if w.isMacro() && (how.isProjectileDetonation || matches!(gun, Gun::His(_))) {
-        bonus.m_field[WeaponBonus_Field::DAMAGE.0 as usize] *= t.macroShare(&bonus)
-    }
+    let bonus = Weapon::computeBonus(w, t, me, how.extraBonusFlags);
     let now = w.getFrame();
     if gun.get(w).statusAt(now) != WeaponStatus::READY_TO_FIRE {
         return false;
@@ -687,6 +699,9 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
     if weapon.m_ammoInClip == 0 {
         if t.getAutoReloadsClip() {
             reloadWithBonus(w, &mut gun, false);
+            if w.isMacro() {
+                keepTime(w, t, &mut gun, &bonus, true)
+            }
             passReload(w, &gun);
             return true;
         }
@@ -700,6 +715,9 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
         weapon.m_whenWeCanFireAgain = now.wrapping_add(delay as u32);
         let when = weapon.m_whenWeCanFireAgain;
         shareReloadTime(w, when, WeaponStatus::BETWEEN_FIRING_SHOTS);
+        if w.isMacro() {
+            keepTime(w, t, &mut gun, &bonus, false)
+        }
         passReload(w, &gun)
     }
     false
@@ -900,12 +918,6 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
         Some((module, pui)) => (pui.projectileLaunchAtObjectOrPosition)(w, module, &launch),
         // actually, this is ok, for things like Firestorm.... (srj)
         None => setPosition(&mut w.be(projectile), &destination),
-    }
-    // In macro mode nothing flies: with its long steps it would pass through whom it is meant for.
-    if w.isMacro()
-        && let Some((module, pui)) = Object::getProjectileUpdateInterface(w, projectile)
-    {
-        return (pui.projectileArrives)(w, module, victim, &destination);
     }
     // If we're launching a missile at a unit with valid countermeasures, then communicate it
     if let Some(victim) = shot.victim.filter(|_| Object::isKindOf(w, projectile, KindOfType::KINDOF_SMALL_MISSILE)) {

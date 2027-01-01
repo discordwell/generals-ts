@@ -100,11 +100,12 @@ impl AIPlayer {
         if !w[w[this].m_player].m_canBuildBase {
             return;
         }
+        let passed = stepsOfATurn(w) as i32;
         // See if we are ready to start trying a structure.
         if !w[this].m_readyToBuildStructure {
             let most = Self::isSkirmishAI(w, this).then(|| seconds(w, 3));
             let ai = &mut w[this];
-            ai.m_structureTimer -= 1;
+            ai.m_structureTimer -= passed;
             if ai.m_structureTimer <= 0 {
                 ai.m_readyToBuildStructure = true;
                 ai.m_buildDelay = 0
@@ -114,7 +115,7 @@ impl AIPlayer {
             }
         }
         // This timer is to keep from banging on the logic each frame.  If something interesting happens, like a building is added or a unit finished, the timers are shortcut.
-        w[this].m_buildDelay -= 1;
+        w[this].m_buildDelay -= passed;
         if w[this].m_buildDelay < 1 {
             if w[this].m_readyToBuildStructure {
                 match w.down::<AIPlayer, AISkirmishPlayer>(this) {
@@ -403,7 +404,7 @@ impl AIPlayer {
             return;
         }
         // Check once a second.
-        w[this].m_bridgeTimer -= 1;
+        w[this].m_bridgeTimer -= stepsOfATurn(w) as i32;
         if w[this].m_bridgeTimer > 0 {
             return;
         }

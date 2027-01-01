@@ -27,7 +27,8 @@ use math::real::toInt;
 use moving::{LocomotorMembers, PhysicsBehaviorMembers};
 use object::*;
 use weapons::{
-    CountermeasuresBehavior, WeaponMembers, dieDetonated, fallsThroughBridge, handleProjectileDetonation, killsGarrison, shouldProjectileCollideWith,
+    CountermeasuresBehavior, WeaponMembers, dieDetonated, fallsThroughBridge, handleProjectileDetonation, killsGarrison, macroArrival, macroArrives,
+    shouldProjectileCollideWith,
 };
 
 fields! {
@@ -90,12 +91,6 @@ impl MissileAIUpdate {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
             projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon, exhaust| Self::fire(w, own(this), victim, *pos, weapon, exhaust),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
-            projectileArrives: |w, this, victim, at| {
-                let Some(missile) = w.owner::<_, Object>(this) else { return };
-                setPosition(&mut w.be(missile), at);
-                w[own::<Self>(this)].m_isArmed = true;
-                Self::handleCollision(w, own(this), victim);
-            },
             projectileComesDown: |_, _| false,
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,
@@ -139,6 +134,17 @@ impl MissileAIUpdate {
             if hasLoco.is_some() {
                 w[this].m_maxAccel = weaponSpeed
             }
+        }
+        if w.isMacro() {
+            // Some climb first and come down at the end.
+            let (most, high) = AIUpdateInterface::getCurLocomotor(&w, this.up())
+                .map(|loco| loco.template(&w))
+                .map_or((0.0, 0.0), |loco| (loco.m_maxSpeed, loco.m_preferredHeight));
+            let victimID = victim.map_or(ObjectID::INVALID_ID, |it| w.getID(it));
+            let when = macroArrival(&w, obj, &victimPos, 2.0 * high, if d.m_useWeaponSpeed { initialVelToUse } else { most });
+            let it = &mut w[this];
+            (it.m_victimID, it.m_originalTargetPos, it.m_fuelExpirationDate) = (victimID, victimPos, when);
+            return Self::switchToState(&mut w, this, State::LAUNCH);
         }
         let pos = *w[obj].getPosition();
         let xyDist = (sqr(victimPos.x - pos.x) + sqr(victimPos.y - pos.y)).sqrt();
@@ -398,6 +404,25 @@ impl MissileAIUpdate {
     /// Simulate one frame of a missile's behavior
     fn update(w: &mut W, this: Missile) -> SleepTime {
         let me = w.me();
+        if w.isMacro() && w[this].m_state == State::LAUNCH {
+            let (now, when) = (w.getFrame(), w[this].m_fuelExpirationDate);
+            if now < when {
+                return when - now;
+            }
+            let (to, victim, follows) = (w[this].m_originalTargetPos, w[this].m_victimID, data::<MissileAIUpdateModuleData>(w, this.idx()).m_tryToFollowTarget);
+            w.then(rank::DAMAGE, me.idx(), move |w| {
+                let (missile, this) = (me.idx(), this.idx());
+                let met = macroArrives(w, missile, victim, follows, &to);
+                w[this].m_isArmed = true;
+                w[this].m_stateMachine.m_goalPosition = to;
+                Self::handleCollision(w, this, met);
+                // Whom it does not hurt it passes by, and bursts behind him.
+                if w[this].m_state == State::LAUNCH && !w[missile].isDestroyed() {
+                    Self::detonate(w, missile, this)
+                }
+            });
+            return UPDATE_SLEEP_NONE;
+        }
         let newPos = *w[me].getPosition();
         if w[this].m_noTurnDistLeft > 0.0 && w[this].m_state >= State::IGNITION {
             let way = newPos - w[this].m_prevPos;

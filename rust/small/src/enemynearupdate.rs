@@ -42,6 +42,10 @@ impl EnemyNearUpdate {
         }),
         update: Some(|w, this| {
             let (this, me): (Mine<Self>, _) = (this.cast(), w.me());
+            // It is only seen, and in macro mode nobody sees it.
+            if w.isMacro() {
+                return UPDATE_SLEEP_FOREVER;
+            }
             // periodic enemy checks
             if w[this].m_enemyScanDelay > 0 {
                 w[this].m_enemyScanDelay -= 1;

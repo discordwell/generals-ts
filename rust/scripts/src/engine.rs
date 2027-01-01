@@ -47,10 +47,10 @@ const FRAMES_TO_FADE_IN_AT_START: i32 = 33;
 const NONE_STRING: &str = "<none>";
 const FRAMES_TO_SHOW_WIN_LOSE_MESSAGE: i32 = 120;
 const ATTACK_PRIORITY_DEFAULT: i32 = 1;
-/// How often a second the engine has its turn. In macro mode, where a step is longer, its clocks go on by so many as would have been in one.
+/// How often a second the engine has its turn. In macro mode once, and its clocks go on by as many turns as would have been.
 const TURNS: u32 = 30;
 fn passed(w: &W) -> i32 {
-    (TURNS / stepsPerSecond(w)).max(1) as i32
+    if w.isMacro() { TURNS as i32 } else { 1 }
 }
 
 const INNER_PERIMETER: &str = "InnerPerimeter";

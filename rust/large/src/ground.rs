@@ -385,6 +385,8 @@ impl Ground {
         let isClear = surfaces & GROUND != 0 && from.clear[tile as usize] >= if radius == 0 { CLEAR } else { CLEAR_AROUND };
         let size = TILE + 2 * radius;
         let mut beside: Beside = [0; _];
+        // How much dearer a cell is for a wall near it: most cells have none, so each wall tells those around it.
+        let mut nearWall = [0u8; TILE_CELLS];
         if !isClear {
             // What lies `radius` cells beside the tile counts too.
             for x in (at.x - radius).max(0)..(at.x + countX + radius).min(sheet.width) {
@@ -393,8 +395,18 @@ impl Ground {
                     let kind = from.cells.getType(cell);
                     let isOpen =
                         self.goesOn(kind) || kind == CELL_OBSTACLE && (self.kind.isCrusher && from.cells.isObstacleFence(cell) || self.isSite(from, cell));
-                    let closed = if kind == CELL_OBSTACLE { EXTRA_AT_BUILDING } else { EXTRA_TIGHT };
-                    beside[((x - at.x + radius) * size + y - at.y + radius) as usize] = if isOpen { 0 } else { closed as u8 }
+                    if isOpen {
+                        continue;
+                    }
+                    let (wall, here) = (if kind == CELL_OBSTACLE { EXTRA_AT_BUILDING } else { EXTRA_TIGHT }, (x - at.x, y - at.y));
+                    beside[((here.0 + radius) * size + here.1 + radius) as usize] = wall as u8;
+                    for i in (here.0 - radius).max(0)..=(here.0 + radius).min(countX - 1) {
+                        for j in (here.1 - radius).max(0)..=(here.1 + radius).min(countY - 1) {
+                            let extra = (radius + 1 - (i - here.0).abs().max((j - here.1).abs())) * wall;
+                            let most = &mut nearWall[(i << SHIFT | j) as usize];
+                            *most = (*most).max(extra as u8)
+                        }
+                    }
                 }
             }
         }
@@ -412,20 +424,12 @@ impl Ground {
                     } else if kind == CELL_OBSTACLE && self.isSite(from, cell) {
                         cost = SITE
                     } else {
-                        let mut extra = match kind {
+                        let extra = match kind {
                             CELL_CLIFF => EXTRA_CLIFF,
                             _ if from.cells.getPinched(cell) => EXTRA_PINCHED,
                             _ => 0,
                         };
-                        for i in (x - radius).max(0)..=(x + radius).min(sheet.width - 1) {
-                            for j in (y - radius).max(0)..=(y + radius).min(height - 1) {
-                                let wall = beside[(here + (i - x) * size + j - y) as usize] as i32;
-                                if wall != 0 {
-                                    extra = extra.max((radius + 1 - (i - x).abs().max((j - y).abs())) * wall)
-                                }
-                            }
-                        }
-                        cost = 1 + extra as u8
+                        cost = 1 + extra.max(nearWall[((x - at.x) << SHIFT | (y - at.y)) as usize] as i32) as u8
                     }
                 }
                 let (mapX, mapY) = (x + sheet.x, y + sheet.y);

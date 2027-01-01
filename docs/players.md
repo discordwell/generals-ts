@@ -71,6 +71,7 @@ impl Player for Mine {
 - **Ahead in a fight:** `player::Trial` is a small copy, made of what the player has seen and of the book: some units on some ground, so many seconds on, and who is left. Twenty a side for ten seconds take less than a tenth of a millisecond. It has the numbers of the game and leaves out crowds, turning, ranks, healing and chance. Of fights by chance that one side
   clearly leads, it names the right side in some 83 of 100 (`rust/x run door try`).
 - **The real thing:** `door::Arena` plays the same fight by all rules of the engine, in some 30 ms.
+- **Whole wars in seconds:** macro mode plays a match some times as fast, to hold plans against each other ([macro.md](macro.md)).
 - **Two ways on from one moment:** `Match::keep` holds a whole match, and `goBack` returns to it, as often as one likes, for other orders or other chance. For whoever trains a player: a player himself has no such thing.
 
 ## What is sure
