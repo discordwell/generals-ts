@@ -2,27 +2,33 @@
  * A battle that is saved and goes on another day, with real pages (docs/multiplayer.md, "Another day"): two people play, the host saves it by his button, and everything ends. Then there is another relay, another machine and new browsers. The host opens
  * the file, whoever comes has his army by his name, and a third one, who had played too, comes only when the match is on and is let in by the host.
  *
- *   node tools/anotherday.ts <folder of Zero Hour, with Generals in ZH_Generals> [--minutes 2] [--hosted] [--program FILE] [--engine ts] [--pictures]
+ *   node tools/anotherday.ts <folder of Zero Hour, with Generals in ZH_Generals> [--minutes 2] [--hosted] [--watch] [--older 60] [--program FILE] [--engine ts] [--pictures]
  *
  * --hosted    a machine plays the match for all (rust/host), which this builds, or FILE. Else each page works it out: with the engine in Rust where 'rust/x wasm web' has made it, or with --engine ts
+ * --older N   without --hosted: between the two days 'rust/x run line' plays the battle on to its minute N, with computers in the place of all three, and that is what the second day goes on with: how long does it take with so much of it?
+ * --open FILE in the place of the first day: one that was saved by this version
+ * --watch     with --hosted: on the second day somebody watches too, a minute later than it happens
  * --pictures  draws, and keeps a picture of each place in --out .audit/anotherday
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { withOurMaps } from '../judge/ourmaps.ts'
 import { BEST } from '../src/browser/page/settings.ts'
-import { fromFile } from '../src/net/battle.ts'
+import { type Battle, fromFile, toFile } from '../src/net/battle.ts'
+import { joined, withLength } from '../src/net/bytes.ts'
+import { anew, Pack } from '../src/net/pack.ts'
+import { slotsIn } from '../src/net/protocol.ts'
 import { makeEyes } from './eyes.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  minutes: { type: 'string', default: '2' }, hosted: { type: 'boolean', default: false }, program: { type: 'string' }, engine: { type: 'string', default: 'rust' }, pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/anotherday' },
+  minutes: { type: 'string', default: '2' }, hosted: { type: 'boolean', default: false }, watch: { type: 'boolean', default: false }, older: { type: 'string', default: '0' }, open: { type: 'string' }, program: { type: 'string' }, engine: { type: 'string', default: 'rust' }, pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/anotherday' },
 } })
 if (!given) throw new Error('usage: node tools/anotherday.ts <folder of Zero Hour> [--minutes 2] [--hosted], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = [800, 600], file = join(out, 'saved.generals')
@@ -66,7 +72,7 @@ class Player {
     this.hasEnough = false
   }
   async until(what: string, is: () => Promise<unknown>, seconds: number): Promise<void> {
-    for (const end = performance.now() + seconds * 1000; !(await is().catch(() => false)); await sleep(200)) if (performance.now() > end) throw new Error(`${this.name}: ${what} does not come. He sees ${await this.game.ask(() => eyes.layouts().join()).catch(String)}`)
+    for (const end = performance.now() + seconds * 1000; !(await is().catch(() => false)); await sleep(200)) if (performance.now() > end) throw new Error(`${this.name}: ${what} does not come. He sees ${await this.game.ask(() => eyes.layouts().join()).catch(String)}, and the room is ${await this.game.ask(() => JSON.stringify([Engine.G.TheLAN?.m_lobby.room?.phase, Engine.G.TheLAN?.m_lobby.progress, Engine.G.TheLAN?.m_lobby.room?.held, Engine.G.TheLAN?.m_lobby.room?.seats.slice(0, 4).map(({ loaded, isHere, isLetGo }) => [loaded, isHere, isLetGo])])).catch(String)}`)
   }
   async shot(name: string): Promise<void> {
     if (values.pictures) await this.game.shot(join(out, `${name}-${this.name}.png`)).catch(() => {})
@@ -78,6 +84,24 @@ class Player {
   async plays(): Promise<void> { await this.until('his army', async () => (await this.army()).things > 0, 180) }
   /** In the line that stands beside the window of the room, or over the picture. */
   reads(text: RegExp): Promise<void> { return this.until(`"${text.source}"`, () => this.game.page.getByText(text).first().isVisible(), 30) }
+}
+
+/** The same battle, as it is so many minutes after its beginning. `history`: what the page of one of them has of it up to the frame `until` (Game::history of rust/line). */
+function older(saved: Battle, minutes: number, { history, until, players }: { history: string; until: number; players: readonly number[] }): Battle {
+  const [first] = saved.states, frames = minutes * 1800, out = `${history}.state`, from = saved.mark.frame
+  const play = (steps: number, ...words: string[]): number => {
+    const { stdout, status } = spawnSync(join(root, 'rust/x'), ['run', 'line', 'again', history, `steps=${steps}`, 'threads=4', ...words], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 })
+    const line = stdout.split('\n').find(line => /^[0-9a-f]{8} behind frame/.test(line))
+    if (status !== 0 || !line) throw new Error(`rust/line has ended with ${status}: ${stdout.slice(-500)}`)
+    console.log(`[line] ${line}`)
+    return parseInt(line, 16)
+  }
+  if (!first || play(from) !== first.state.sum) throw new Error('rust/line comes to another state than the pages')
+  const sum = play(frames, `changes=${players.map(player => `take:${player}@${until + 30}:2`).join()}`, `state=${out}`), bytes = joined([first.bytes.subarray(0, 1 + first.bytes[0]!), readFileSync(out)]) // Before it stands what only the frames say of the players (src/rust/line.ts).
+  // Frames in which nothing was ordered, but that the three are gone. Whoever has the state needs none of them.
+  const slots = slotsIn(saved.room), pack = new Pack(slots), places = saved.people.map(({ place }) => place)
+  const stream = joined([saved.stream, withLength(anew(null)), ...Array.from({ length: frames - from }, (_, i) => withLength(pack.write(i === 0 ? places.map(slot => ({ slot, change: 'computer' as const })) : [])))])
+  return { ...saved, seconds: minutes * 60, stream, mark: { ...saved.mark, frame: frames, end: stream.length, isLetGo: places }, states: [{ state: { frame: frames, at: stream.length, sum, size: bytes.length, name: '' }, bytes }] }
 }
 
 /** One evening: its own relay, and its own machine. */
@@ -100,7 +124,7 @@ class Day {
   get code(): Promise<string> { return this.players[0]!.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) }
   async come(name: string): Promise<Player> {
     const { address, ticket } = this.served!, code = this.players.length > 0 ? await this.code : '', words = `?engine=${values.engine}`
-    const game = await openGame(folder, { width, height, link: `${address}${code}${words}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, onMessage: text => { if (/rror/.test(text)) console.log(`${name}: ${text.slice(0, 200)}`) } })
+    const game = await openGame(folder, { width, height, link: `${address}${code}${words}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, onMessage: text => { if (/rror|another machine/.test(text)) console.log(`${name}: ${text.slice(0, 200)}`) } })
     const player = new Player(game, name)
     await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 180)
     await game.evaluate(`void (self.eyes = (${makeEyes})())`)
@@ -117,9 +141,9 @@ class Day {
   }
 }
 const say = (text: string): void => console.log(text)
-const days = [new Day(1), new Day(2)]
-try {
-  const [first, second] = days as [Day, Day]
+const days = [new Day(1), new Day(2)], minutes = Number(values.older)
+/** Gives at which second it was saved, and what each had then. */
+async function playFirst(first: Day): Promise<{ seconds: number; then: Army[] }> {
   await first.begin()
   const fred = await first.come('Fred')
   await fred.until('a map for three', () => fred.game.ask(() => {
@@ -147,13 +171,32 @@ try {
   await save.click({ timeout: 20_000 })
   const download = await coming
   await download.saveAs(file)
-  const saved = fromFile(readFileSync(file))
-  if (typeof saved === 'string') throw new Error(`the file is ${saved}`)
+  const given = fromFile(readFileSync(file))
+  if (typeof given === 'string') throw new Error(`the file is ${given}`)
+  let saved = given
   // Where a machine plays it is this moment, and else the last full minute.
   const then = had.map(all => all.reduce((best, army) => Math.abs(army.frame - saved.seconds * 30) < Math.abs(best.frame - saved.seconds * 30) ? army : best))
   say(`first day: saved as ${download.suggestedFilename()}, ${(statSync(file).size / 1000).toFixed(0)} KB, at second ${saved.seconds}, with ${saved.states.length} states. Then ${then.map((army, i) => `${people[i]!.name} had ${JSON.stringify(army)}`).join(', ')}`)
+  if (minutes > 0) {
+    const history = join(out, 'history.game')
+    writeFileSync(history, Buffer.from(await fred.game.evaluate<string>('(() => { let text = ""; for (const byte of rust.history()) text += String.fromCharCode(byte); return btoa(text) })()'), 'base64'))
+    const more = await fred.game.ask(() => ({ until: Engine.G.TheNetwork!.getLastFrame(), players: [0, 1, 2].map(slot => Engine.G.ThePlayerList!.findPlayerWithNameKey(Engine.NAMEKEY(`player${slot}`))!.getPlayerIndex()) }))
+    await first.end()
+    saved = older(saved, minutes, { history, ...more })
+    writeFileSync(file, toFile(saved))
+    say(`between the days: played on to minute ${minutes}, and the file has ${(statSync(file).size / 1000).toFixed(0)} KB, ${(saved.states[0]!.bytes.length / 1000).toFixed(0)} of them the state`)
+  }
   await first.end()
-
+  return { seconds: saved.seconds, then }
+}
+function readOnly(given: string): { seconds: number; then: Army[] } {
+  const saved = fromFile(readFileSync(given))
+  if (typeof saved === 'string') throw new Error(`${given} is ${saved}`)
+  copyFileSync(given, file)
+  return { seconds: saved.seconds, then: [] }
+}
+try {
+  const [first, second] = days as [Day, Day], { seconds, then } = values.open ? readOnly(values.open) : await playFirst(first)
   await second.begin()
   // The guest is there before the host has opened the file.
   const host = await second.come('Fred')
@@ -164,6 +207,8 @@ try {
   await host.reads(/A saved battle goes on from \d+:\d\d/)
   const ann = await second.come('Ann')
   await host.reads(/Not here: Bob\. A computer plays/)
+  if (values.watch) await host.game.ask(() => Engine.G.TheLAN!.RequestWatchDelay(60))
+  const zed = values.watch ? await second.come('Zed') : null
   await host.shot('2-room')
   for (const player of [ann, host]) {
     await player.until('that he sits', () => player.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.me < 8), 30)
@@ -171,15 +216,18 @@ try {
     await sleep(2000)
   }
   const began = performance.now()
+  const shows = setInterval(() => void Promise.all([host, ann].map(async player => say(`  ${((performance.now() - began) / 1000).toFixed(0)} s, ${player.name}: ${await player.game.ask(() => JSON.stringify(Engine.G.TheLAN?.m_lobby.progress)).catch(String)}`))), 10_000)
   await Promise.all([host, ann].map(async player => {
     await player.plays()
     // A page that works the match out begins it, and then takes the state of then.
-    if (!values.hosted) await player.until('the moment of then', async () => (await player.army()).frame > saved.seconds * 30, 120)
+    if (!values.hosted) await player.until('the moment of then', async () => (await player.army()).frame > seconds * 30, 240)
   }))
+  clearInterval(shows)
   const after = await Promise.all([host.army(), ann.army()])
   say(`second day: the match runs after ${((performance.now() - began) / 1000).toFixed(0)} s. ${after.map((army, i) => `${[host, ann][i]!.name} ${JSON.stringify(army)}`).join(', ')}`)
   await host.shot('3-goes-on')
-  for (const [i, army] of after.entries()) {
+  // With computers in their place nobody knows what they should have.
+  for (const [i, army] of then.length === 0 || minutes > 0 ? [] : after.entries()) {
     const before = then[i]!
     if (Math.abs(army.buildings - before.buildings) > 2 || Math.abs(army.things - before.things) > 4 || Math.abs(army.money - before.money) > 2000) throw new Error(`${[host, ann][i]!.name} has another army than on the first day`)
   }
@@ -194,6 +242,15 @@ try {
   await sleep(10_000)
   const last = await Promise.all([host.army(), ann.army()])
   if (last.some(({ frame }, i) => frame < after[i]!.frame + 150)) throw new Error('the clock stands')
+  if (zed) {
+    const sees = (): Promise<[number, number]> => zed.game.evaluate<[number, number]>('[guest?.letters?.ran ?? 0, guest?.twins?.count ?? 0]')
+    await zed.until('the battle a minute later', async () => (await sees())[0] > 60, 150)
+    const [ran, things] = await sees()
+    await sleep(5000)
+    const [later] = await sees()
+    if (things < 10 || later < ran + 60) throw new Error(`Zed sees ${things} things, and his picture goes from ${ran} to ${later}`)
+    say(`second day: Zed watches a minute later, and sees ${things} things`)
+  }
   say('yes: the battle went on another day, each with his own army')
 } catch (error) {
   console.log(`NO: ${String(error)}`)

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company, type CompanyOptions } from '../judge/company.ts'
-import { BATTLE, fileOfBattle, fromFile, wordOf } from '../src/net/battle.ts'
+import { BATTLE, fileOfBattle, fromFile, toFile, wordOf } from '../src/net/battle.ts'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { Machines, Match } from '../src/net/machines.ts'
-import { GAME, SLOTS } from '../src/net/protocol.ts'
+import { joined, withLength } from '../src/net/bytes.ts'
+import { anew, Pack } from '../src/net/pack.ts'
+import { GAME, SLOTS, slotsIn } from '../src/net/protocol.ts'
 
 /** One evening and the next. */
 class Days extends Company {
@@ -97,6 +99,38 @@ test('a battle that was saved goes on another day: whoever comes has his place b
   second.wait(20)
   assert.deepEqual([second.room.game, second.room.phase], [2, 'playing'])
   assert.ok(second.isSame())
+})
+
+test('whose armies computers led at the saved moment have them back on the second day, also when it was all of them', () => {
+  const first = new Days(3)
+  first.begin(75)
+  const saved = fromFile(first.save())
+  assert.ok(typeof saved !== 'string')
+  const bytes = toFile({ ...saved, mark: { ...saved.mark, isLetGo: [0, 1, 2] } }), second = new Days(0)
+  for (const name of ['P0', 'P1', 'P2']) second.come({ name })
+  second.open(bytes)
+  second.begin(20)
+  assert.deepEqual([second.room.phase, ...second.room.seats.slice(0, 3).map(({ isHere, isLetGo }) => [isHere, isLetGo])], ['playing', [true, false], [true, false], [true, false]])
+  assert.deepEqual(second.robots.map(({ took }) => took.length), [1, 1, 1], 'nobody plays the minute before again')
+  assert.ok(second.isSame())
+})
+
+test('a battle of hours is there as soon as one of minutes: nobody plays the hours again, nor gets their frames', () => {
+  const first = new Days(2)
+  first.begin(75)
+  const saved = fromFile(first.save())
+  assert.ok(typeof saved !== 'string')
+  const { mark, room, states: [then] } = saved, frames = 3 * 3600 * 30, pack = new Pack(slotsIn(room))
+  const stream = joined([saved.stream, withLength(anew(null)), ...Array.from({ length: frames - mark.frame }, () => withLength(pack.write([])))])
+  for (const isLetGo of [[], [0, 1]]) {
+    const second = new Days(0)
+    for (const name of ['P0', 'P1']) second.come({ name })
+    second.open(toFile({ ...saved, seconds: frames / 30, stream, mark: { ...mark, frame: frames, end: stream.length, isLetGo }, states: [{ ...then!, state: { ...then!.state, frame: frames, at: stream.length } }] }))
+    second.begin(20)
+    assert.deepEqual(second.robots.map(({ took }) => took.length), [1, 1], `led by computers: ${isLetGo.length}`)
+    assert.ok(second.robots.every(({ took, client }) => took[0]!.at < second.world.now - 10_000 && client.progress.closed - client.progress.ran < 30), JSON.stringify(second.robots.map(({ took, client }) => [second.world.now - took[0]!.at, client.progress])))
+    assert.ok(second.isSame())
+  }
 })
 
 test('an engine that cannot give its state plays the saved battle again from its beginning', () => {
