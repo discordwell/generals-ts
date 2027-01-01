@@ -163,7 +163,7 @@ impl WorkerAIUpdate {
             Self::PRIMARY.initDefaultState(&mut w, this);
             // As with a truck: nobody says yet that he is idle, and so he is busy, and still has it when he comes out of the door that he shall gather.
             let machine = &mut w[this].m_supplyTruckStateMachine.base;
-            (machine.m_defaultStateInited, machine.m_currentState) = (true, ST_BUSY as u32)
+            (machine.m_defaultStateID, machine.m_defaultStateInited, machine.m_currentState) = (ST_BUSY as u32, true, ST_BUSY as u32)
         }),
         update: Some(|w, this| Self::update(w, this.cast())),
         ai: Some(&AIInterface { aiDoCommand: Self::aiDoCommand, ..AIUpdateInterface::AI }),

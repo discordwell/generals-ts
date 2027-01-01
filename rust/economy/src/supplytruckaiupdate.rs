@@ -88,7 +88,7 @@ impl SupplyTruckAIUpdate {
         constructor: Some(|w, this| {
             // initDefaultState. Its object has no AI yet while it is made, so nobody says that it is idle, and it is busy: what it is told at the door it does when it has come out.
             let machine = &mut w[own::<Self>(this)].m_supplyTruckStateMachine.base;
-            (machine.m_defaultStateInited, machine.m_currentState) = (true, ST_BUSY as u32)
+            (machine.m_defaultStateID, machine.m_defaultStateInited, machine.m_currentState) = (ST_BUSY as u32, true, ST_BUSY as u32)
         }),
         update: Some(|w, this| Self::update(w, this.cast())),
         ai: Some(&AIInterface { aiDoCommand: Self::aiDoCommand, ..AIUpdateInterface::AI }),
