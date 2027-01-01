@@ -223,11 +223,52 @@ pub fn goalPosition(w: &W) -> Option<Coord3D> {
 
 /// addObjectToPathfindMap
 pub fn addObject(w: &mut Now, obj: Obj) {
-    w.with(|pf: &mut Pathfinder, w| {
-        if !pf.m_cells.is_empty() {
-            pf.classifyObjectFootprint(w, obj, true)
+    let isObstacle = w.with(|pf: &mut Pathfinder, w| !pf.m_cells.is_empty() && pf.classifyObjectFootprint(w, obj, true));
+    if isObstacle && w.isOptimized() && w.getFrame() > 0 {
+        lookForOtherWays(w, obj)
+    }
+}
+/// A fault that is repaired: a building stands now where others have their way. They ask for another one.
+fn lookForOtherWays(w: &mut Now, building: Obj) {
+    let (id, place) = (w.getID(building), *w[building].getPosition());
+    let radius = w[building].m_geometryInfo.m_boundingCircleRadius + PATHFIND_CELL_SIZE_F;
+    let mut units: Vec<Obj> = w.all::<Object>().filter(|it| w[*it].m_ai.is_some_and(|ai| w[ai].m_hasPath && w[ai].m_ignoreObstacleID != id)).collect();
+    units.sort_unstable_by_key(|it| w.number(*it));
+    for unit in units {
+        let w = &mut w.be(unit);
+        let Some(ai) = w[unit].m_ai.map(|ai| w.mine(ai)) else { continue };
+        let leadsThere = w[ai].m_path.is_some_and(|path| leadsThrough(&w[path], &place, radius));
+        // lookForWayAgain
+        let isLooking = w[ai].m_waitingForPath || AIUpdateInterface::canComputeQuickPath(w, ai) || w[ai].m_isMovingOutOfTheWay;
+        if leadsThere && !isLooking && AIUpdateInterface::isDoingGroundMovement(w, ai) {
+            w[ai].m_waitingForPath = true;
+            crate::queue::queueForPath(w)
         }
-    })
+    }
+}
+/// Does the way, corner to corner, come so near to the place?
+fn leadsThrough(path: &Path, place: &Coord3D, radius: Real) -> bool {
+    let mut at = path.m_nodes.first();
+    while let Some(node) = at {
+        let Some(next) = node.m_nextOpti.map(|next| &path.m_nodes[next as usize]) else { return false };
+        let (from, to) = (&node.m_pos, &next.m_pos);
+        let (x, y) = (to.x - from.x, to.y - from.y);
+        let length = x * x + y * y;
+        let along = ((place.x - from.x) * x + (place.y - from.y) * y) / length;
+        let part = if length == 0.0 || along <= 0.0 {
+            0.0
+        } else if along > 1.0 {
+            1.0
+        } else {
+            along
+        };
+        let (dx, dy) = (from.x + part * x - place.x, from.y + part * y - place.y);
+        if dx * dx + dy * dy < radius * radius {
+            return true;
+        }
+        at = Some(next)
+    }
+    false
 }
 /// removeObjectFromPathfindMap. Just in case, by the time some units "die", they've become
 /// lifeless immobile husks of debris, but we still need to remove them.  jba.
@@ -241,7 +282,7 @@ pub fn removeObject(w: &mut Now, obj: Obj) {
             removeFromWall(w, obj)
         }
     }
-    w.with(|pf: &mut Pathfinder, w| pf.classifyObjectFootprint(w, obj, false))
+    w.with(|pf: &mut Pathfinder, w| pf.classifyObjectFootprint(w, obj, false));
 }
 /// removeUnitFromPathfindMap
 pub fn removeUnit(w: &mut Now, obj: Obj) {
@@ -294,7 +335,7 @@ pub fn newMap(w: &mut World) {
         w.with(|pf: &mut Pathfinder, w| {
             pf.newMap(w);
             // Add existing objects.
-            all.iter().for_each(|obj| pf.classifyObjectFootprint(w, *obj, true));
+            all.iter().for_each(|obj| _ = pf.classifyObjectFootprint(w, *obj, true));
             pf.m_isMapReady = true
         })
     });

@@ -1,7 +1,7 @@
 //! Answers what judge/rustpaths.ts has written down of the path finder in TypeScript, with the one in Rust, from the same state, and compares.
 //!
 //!     judge-paths FILE... FOLDER          the files, and the folder of the game with its rules
-//!     judge-paths FILE... FOLDER show=5   the first so many that differ, whole
+//!     judge-paths FILE... FOLDER show=5   the first so many that differ, whole. With game=generals the folder is that of the first game
 //!     judge-paths cells FILE GAME.sav FOLDER
 //!                                         makes the cells of the saved game's map with all that stands on it, and holds them against those of the file, which has the same game: --start "load GAME.sav" --at 0
 //!     judge-paths FILE... FOLDER large=1  of a game with large battles: the crate large
@@ -106,6 +106,7 @@ fn main() {
     let show = options.iter().find_map(|word| word.strip_prefix("show=")?.parse().ok()).unwrap_or(3);
     let isLarge = options.iter().any(|word| word == "large=1");
     let folder = files.pop().expect("the folder of the game");
+    math::basetype::RTS::setGenerals(options.iter().any(|word| word == "game=generals"));
     let mut all = FileSystem::default();
     all.mount(b"", Folder::new(&folder));
     all.init(b"");

@@ -132,6 +132,23 @@ fn a_house_that_goes_is_in_nobodys_way() {
     }
 }
 
+/// A house is put up where somebody has his way already. In Optimized he looks for another one and does not walk into it.
+#[test]
+fn a_house_that_comes_is_gone_around() {
+    let mut f = field(FAST, 1);
+    let it = f.put(f.man, 0, 500.0, 300.0);
+    f.send(it, 500.0, 700.0);
+    (0..30).for_each(|_| logic::update(&mut f.w));
+    assert!((f.pos(it).x - 500.0).abs() < 15.0 && f.pos(it).y < 400.0, "at {:?}", f.pos(it));
+    f.put(f.house, 0, 500.0, 500.0);
+    for _ in 0..900 {
+        logic::update(&mut f.w);
+        let pos = f.pos(it);
+        assert!((pos.x - 500.0).abs() > 150.0 || (pos.y - 500.0).abs() > 20.0, "in the house at {pos:?}")
+    }
+    assert!(f.away(it, 500.0, 700.0) < 15.0, "stands at {:?}", f.pos(it))
+}
+
 /// A tank stands in the only gap between two houses. One of its own side wants through: it makes way, and both are afterwards outside of each other.
 #[test]
 fn an_ally_makes_way() {
@@ -193,5 +210,17 @@ fn many_search_at_once() {
     for other in &sums[1..] {
         let first = sums[0].iter().zip(other).position(|(a, b)| a != b);
         assert!(first.is_none(), "another state in frame {first:?}")
+    }
+}
+
+/// Each bridge of a map has a layer in Optimized, the original has them for fourteen.
+#[test]
+fn every_bridge_has_a_layer() {
+    for (order, count) in [(Order::Exact, 14), (FAST, 40)] {
+        let mut f = field(order, 1);
+        let layers: std::collections::BTreeSet<i32> =
+            (0..40).map(|_| Pathfinder_addBridge(&mut f.w)).filter(|layer| *layer != PathfindLayerEnum::LAYER_GROUND).map(|layer| layer.0).collect();
+        assert_eq!(layers.len(), count, "{order:?}");
+        assert_eq!(layers.contains(&PathfindLayerEnum::LAYER_WALL.0), order == Order::Exact)
     }
 }

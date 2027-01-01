@@ -294,7 +294,10 @@ pub fn fill() {
     });
     Pathfinder_getWallHeight.fill(|w| w.the::<Pathfinder>().m_wallHeight);
     Pathfinder_isPointOnWall.fill(|w, pos| w.the::<Pathfinder>().isPointOnWall(pos));
-    Pathfinder_addBridge.fill(|w| w.the_mut::<Pathfinder>().addBridge());
+    Pathfinder_addBridge.fill(|w| {
+        let isOptimized = !w.isExact();
+        w.the_mut::<Pathfinder>().addBridge(isOptimized)
+    });
     Pathfinder_changeBridgeState.fill(|w, layer, repaired| w.with(|pf: &mut Pathfinder, w| pf.changeBridgeState(w, layer, repaired)))
 }
 fn isAttackViewBlockedByObstacle(w: &W, attacker: Obj, attackerPos: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D) -> bool {

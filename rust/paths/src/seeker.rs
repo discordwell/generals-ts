@@ -326,10 +326,12 @@ impl Seeker<'_, '_> {
             return false;
         }
         // Don't take terrain blockage into account for the immobile, since we can't move around it. jba.
-        if w[attacker].getCurrentWeapon().is_some()
-            && !Object::isKindOf(w, attacker, KindOfType::KINDOF_IMMOBILE)
-            && !Weapon::isClearGoalFiringLineOfSightTerrain(w, attacker, attackerPos, victim.map_or(Target::Pos(*victimPos), Target::Object))
-        {
+        let weapon = w[attacker].getCurrentWeapon().filter(|_| !Object::isKindOf(w, attacker, KindOfType::KINDOF_IMMOBILE));
+        // A fault that is repaired: whoever has to touch his victim sees it well enough.
+        if w.isOptimized() && weapon.is_some_and(|weapon| Weapon::isContactWeapon(w, weapon)) {
+            return false;
+        }
+        if weapon.is_some() && !Weapon::isClearGoalFiringLineOfSightTerrain(w, attacker, attackerPos, victim.map_or(Target::Pos(*victimPos), Target::Object)) {
             return true;
         }
         let cells = &self.pf.m_cells;

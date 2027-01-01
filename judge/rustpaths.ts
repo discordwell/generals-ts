@@ -273,6 +273,7 @@ for (const name of ['calculateZones', 'updateZonesForModify']) {
 
 let seed = 1
 function chance(below: number): number {
+  if (!(below >= 1)) throw new Error(`a chance number below ${below}`) // or places would be NaN, and the answers to them say nothing
   seed = Math.imul(seed, 1664525) + 1013904223 | 0
   return (seed >>> 8) % below
 }
@@ -284,7 +285,7 @@ function ask(count: number): void {
     if (!it.isKindOf(KindOfType.KINDOF_PROJECTILE) && !it.isKindOf(KindOfType.KINDOF_SHRUBBERY)) others.push(it)
   }
   if (units.length === 0) return console.log('nobody drives here')
-  const { hi } = pathfinder().m_logicalExtent
+  const { hi } = pathfinder().m_extent
   const place = (): Coord3D => {
     const pos = new Coord3D(Math.fround(chance(hi.x * 100) / 10), Math.fround(chance(hi.y * 100) / 10), 0)
     pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)

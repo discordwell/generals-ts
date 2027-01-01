@@ -42,7 +42,8 @@ fields! {
         m_isMapReady: bool, state;
         /// Handles the pathfind zones for quick estimates.
         m_zoneManager: PathfindZoneManager, state;
-        m_layers: [PathfindLayer; LAYERS], state;
+        /// By their numbers. In Optimized a map with many bridges has more of them: see addBridge.
+        m_layers: Vec<PathfindLayer> = vec![PathfindLayer::default(); LAYERS], state;
         m_wallPieces: Vec<ObjectID>, state;
         m_wallHeight: Real, state;
         /// Who waits for a way, the longest first. In the fast order several who have asked in the same batch stand there by lot.
@@ -69,8 +70,7 @@ impl Pathfinder {
             return None;
         }
         if layer.0 > PathfindLayerEnum::LAYER_GROUND.0
-            && layer.0 <= PathfindLayerEnum::LAYER_LAST.0
-            && let Some(cell) = self.m_layers[layer.0 as usize].getCell(&self.m_cells, x, y)
+            && let Some(cell) = self.m_layers.get(layer.0 as usize).and_then(|layer| layer.getCell(&self.m_cells, x, y))
         {
             return Some(cell);
         }
@@ -246,10 +246,15 @@ impl Pathfinder {
     fn wallPieces(&self, w: &W) -> Vec<WallPiece> {
         self.m_wallPieces.iter().filter_map(|id| w.findObjectByID(*id)).map(|piece| WallPiece::of(w, piece)).collect()
     }
-    /// Adds a bridge & returns the layer.
-    pub fn addBridge(&mut self) -> PathfindLayerEnum {
-        let free = (LAYER_GROUND + 1..=LAYER_WALL).find(|layer| self.m_layers[*layer as usize].isUnused());
+    /// Adds a bridge & returns the layer. The original has layers for 13 bridges, and for one more in place of the wall; nobody finds a way over the others. In Optimized each bridge has a layer, and those after the 13th have numbers behind the wall's.
+    pub fn addBridge(&mut self, isOptimized: bool) -> PathfindLayerEnum {
+        let isFree = |layer: &u8| self.m_layers.get(*layer as usize).is_none_or(PathfindLayer::isUnused);
+        let free =
+            if isOptimized { (LAYER_GROUND + 1..=u8::MAX).find(|it| *it != LAYER_WALL && isFree(it)) } else { (LAYER_GROUND + 1..=LAYER_WALL).find(isFree) };
         let Some(layer) = free.map(|layer| PathfindLayerEnum(layer as i32)) else { return PathfindLayerEnum::LAYER_GROUND };
+        if layer.0 as usize == self.m_layers.len() {
+            self.m_layers.push(PathfindLayer::default())
+        }
         self.m_layers[layer.0 as usize].init(layer, true);
         layer
     }
@@ -300,8 +305,8 @@ impl Pathfinder {
                 }
             }
         }
-        for layer in &mut self.m_layers[..LAYER_WALL as usize] {
-            if layer.m_isBridge {
+        for layer in &mut self.m_layers {
+            if layer.m_isBridge && layer.m_layer != PathfindLayerEnum::LAYER_WALL {
                 withBridge(w, layer.m_layer, |bridge| layer.classifyCells(w, cells, bridge));
             }
         }
@@ -315,23 +320,26 @@ impl Pathfinder {
 
     // ---- what stands on it
 
-    /// Classify the cells under the given object: it comes, or it goes.
-    pub fn classifyObjectFootprint(&mut self, w: &W, obj: Obj, insert: bool) {
+    /// Classify the cells under the given object: it comes, or it goes. Whether it is one that is gone around.
+    pub fn classifyObjectFootprint(&mut self, w: &W, obj: Obj, insert: bool) -> bool {
         if !leavesFootprint(w, obj) {
-            return;
+            return false;
         }
         if isFence(w, obj) {
-            return self.classifyFence(w, obj, insert);
+            self.classifyFence(w, obj, insert);
+            return false;
         }
         // Only path around structures, mobile aren't obstacles, and for now, all small objects will not be obstacles
         let isCrater = Object::isKindOf(w, obj, KindOfType::KINDOF_BLAST_CRATER);
         if !Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) || Object::isMobile(w, obj) || w[obj].m_geometryInfo.m_isSmall {
-            return;
+            return false;
         }
         // Don't add bounds that are up in the air.... unless a blast crater wants to do just that
-        if isCrater || Object::getHeightAboveTerrain(w, obj) <= PATHFIND_CELL_SIZE_F {
+        let isThere = isCrater || Object::getHeightAboveTerrain(w, obj) <= PATHFIND_CELL_SIZE_F;
+        if isThere {
             self.internal_classifyObjectFootprint(w, obj, insert)
         }
+        isThere
     }
     /// recalc the wall.
     pub fn classifyWall(&mut self, w: &W) {
