@@ -151,7 +151,7 @@ export class PageOfScripts {
     const scripts = G.TheScriptEngine!, all: [number, number[]][] = []
     if (this.isCameraOnItsWay && G.TheTacticalView!.isCameraMovementFinished()) {
       this.isCameraOnItsWay = false
-      all.push([CAMERA_FINISHED, []])
+      all.push([CAMERA_FINISHED, G.TheTacticalView!.isTimeFrozen() ? [1, 0, 0, 0] : []])
     }
     for (const name of scripts.m_completedVideo.splice(0)) all.push([VIDEO_COMPLETED, wordsOf(name)])
     for (const name of scripts.m_uiInteractions.splice(0)) all.push([UI_INTERACT, wordsOf(name)])

@@ -165,7 +165,7 @@ fn answerOf(msg: &Message) -> Option<scripts::Answer> {
         bytes[..].into()
     };
     match msg.kind.0 {
-        3000 => Some(scripts::Answer::CameraMovementFinished),
+        3000 => Some(scripts::Answer::CameraMovementFinished { isTimeFrozen: !msg.arguments.is_empty() }),
         3001 => Some(scripts::Answer::VideoCompleted(name())),
         3002 => Some(scripts::Answer::UIInteract(name())),
         3003 => {

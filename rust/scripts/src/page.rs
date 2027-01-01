@@ -44,9 +44,7 @@ pub(crate) fn showAction(w: &mut Now, ActionRef { script, isFalse, place }: Acti
     let all = it.m_scripts.clone();
     let of = &all.scripts[script as usize];
     let action = &(if isFalse { &of.m_actionFalse } else { &of.m_action })[place as usize];
-    if it.m_hasPage && movesCamera(action.m_actionType) {
-        (it.m_cameraMoves, it.m_freezeForCamera) = (true, false)
-    }
+    it.m_cameraMoves |= it.m_hasPage && movesCamera(action.m_actionType);
     it.m_freezeForCamera |= action.m_actionType == ScriptAction_ScriptActionType::CAMERA_MOD_FREEZE_TIME;
     let it = engine(w);
     let number = |team: Option<Idx<Team>>| team.map_or(0, |team| w[team].m_id);
@@ -95,8 +93,8 @@ fn movesCamera(action: ScriptAction_ScriptActionType) -> bool {
 /// What the page tells the scripts
 #[derive(Clone, PartialEq, Debug)]
 pub enum Answer {
-    /// View::isCameraMovementFinished
-    CameraMovementFinished,
+    /// View::isCameraMovementFinished, and View::isTimeFrozen behind it: a turn or a way of the camera lets time go on when it ends, and a zoom alone leaves that to the next one.
+    CameraMovementFinished { isTimeFrozen: bool },
     /// notifyOfCompletedVideo
     VideoCompleted(AsciiString),
     /// signalUIInteract: a button was pressed, and the flag of this name is true for one turn.
@@ -108,7 +106,7 @@ impl ScriptEngine {
     pub fn hear(w: &mut Now, answer: Answer) {
         let it = w.the_mut::<ScriptEngine>();
         match answer {
-            Answer::CameraMovementFinished => it.m_cameraMoves = false,
+            Answer::CameraMovementFinished { isTimeFrozen } => (it.m_cameraMoves, it.m_freezeForCamera) = (false, isTimeFrozen),
             Answer::VideoCompleted(name) => it.m_completedVideo.push(name),
             Answer::UIInteract(name) => it.m_uiInteractions.insert(0, name),
             Answer::MusicTrack(name, times) => it.m_musicTrack = (name, times),

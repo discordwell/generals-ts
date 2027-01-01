@@ -156,6 +156,40 @@ fn the_page_hears_who_has_which_name_and_whom_a_script_means() {
     }
 }
 
+/// A script of a cut scene stops time and then turns the camera, in this order or the other. Time stands still until the page says that the camera is there.
+#[test]
+fn time_stands_still_while_the_camera_turns_whichever_a_script_says_first() {
+    use ScriptAction_ScriptActionType as T;
+    let frameOf = |w: &mut World| w.ask(|w| w.getFrame());
+    let begin = |kinds: [T; 2]| {
+        let actions = kinds.map(|kind| action(kind, (0..4).map(|_| parameter(Parameter_ParameterType::REAL, 0, 0.0, "")).collect())).to_vec();
+        let once = Script { m_isOneShot: true, ..script("turn", always(), actions) };
+        let mut w = with(Order::Exact, 30, vec![once], vec![]);
+        w.the_mut::<ScriptEngine>().m_hasPage = true;
+        logic::update(&mut w);
+        w
+    };
+    let isThere = |w: &mut World, isTimeFrozen| w.now(Obj::default(), |w| ScriptEngine::hear(w, Answer::CameraMovementFinished { isTimeFrozen }));
+    for kinds in [[T::CAMERA_MOD_FREEZE_TIME, T::ROTATE_CAMERA], [T::ROTATE_CAMERA, T::CAMERA_MOD_FREEZE_TIME]] {
+        let mut w = begin(kinds);
+        let frame = frameOf(&mut w);
+        (0..3).for_each(|_| logic::update(&mut w));
+        assert_eq!(frameOf(&mut w), frame, "{kinds:?}: the camera is on its way");
+        isThere(&mut w, false);
+        logic::update(&mut w);
+        assert_eq!(frameOf(&mut w), frame + 1, "{kinds:?}: the camera is there");
+    }
+    // A zoom does not let go of the time: it runs while the camera rests, and stops for its next way.
+    let mut w = begin([T::CAMERA_MOD_FREEZE_TIME, T::ZOOM_CAMERA]);
+    isThere(&mut w, true);
+    let frame = frameOf(&mut w);
+    logic::update(&mut w);
+    assert_eq!(frameOf(&mut w), frame + 1);
+    w.the_mut::<ScriptEngine>().m_cameraMoves = true;
+    logic::update(&mut w);
+    assert_eq!(frameOf(&mut w), frame + 1);
+}
+
 /// A cut scene shows a player the whole map, and when it is over the mission goes on upon another part of it. Where that has fewer rows the map is dark again for him, as in the original; he saw all of the enemy's base there.
 #[test]
 fn what_a_cut_scene_has_shown_is_dark_again_on_a_smaller_map() {
