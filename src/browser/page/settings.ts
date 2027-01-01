@@ -21,7 +21,8 @@ export interface Settings extends ComfortSettings {
 
 /** What plays best. */
 export const BEST: Settings = {
-  graphics: 'original',
+  // 2027-01-01: the owner wants Upscaled as the usual choice, as much of it as the card bears (page/graphics.ts).
+  graphics: 'upscaled',
   pictures: 60,
   endFilms: true,
   camera: 'wide',
