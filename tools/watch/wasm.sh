@@ -9,7 +9,7 @@ if wants same; then
   first=
   for way in 'run 1' 'run 5' 'node 1' 'node 5' 'page 1' 'page 5'; do
     now=$(THREADS=${way#* } rust/x ${way% *} threads 500 20 2> "$out/err.txt" | cut -d' ' -f1)
-    [ -n "$now" ] || { bad same "$way says nothing: $(tail -3 "$out/err.txt")"; break; }
+    [ -n "$now" ] || { bad same "$way says nothing: $(grep -m2 Error "$out/err.txt" || tail -3 "$out/err.txt")"; break; }
     [ "${first:=$now}" = "$now" ] || { bad same "$first at first, and $now with $way"; break; }
   done
   took same
