@@ -1,0 +1,185 @@
+//! "Upscaled", pictures: puffs of smoke, fire, dust and flying earth that we have drawn ourselves (rust/paint/src/puff.rs) in the place of the game's. What burns where, how large, how fast and in which colour the game's rules
+//! say, as before. Ours covers as much as the player's own picture does, is as bright and as wide, and smoke has its light from where the sun stands.
+
+use std::collections::BTreeMap;
+
+use paint::puff::{KINDS, Kind, VARIANTS};
+
+use crate::effects::{ALPHA, ALPHA_TEST, Puff};
+use crate::gl;
+
+/// Bits of `Quad::look`: it is one of ours, and which of the variants
+pub const OWN: u32 = 1 << 26;
+const VARIANT: u32 = 27;
+
+/// As many pictures as the shader has room for
+const MOST: usize = 128;
+const UNIT: u32 = 9;
+/// How much of what is behind it the brightest fire hides
+const HIDES: &str = ".5";
+/// Brightnesses of a point
+const STEPS: usize = 256;
+
+/// What the page says of the player's own picture for a kind of effect
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Theirs {
+    /// `Kind` by its number
+    kind: u32,
+    /// The mean over all of it: as it shines, or where it covers
+    colour: [f32; 3],
+    /// How much it covers on average, 0 if it only shines
+    cover: f32,
+    /// How far from its middle it lies, in half sides
+    radius: f32,
+}
+impl crate::format::Plain for Theirs {}
+
+/// How many points of a kind are so bright, as parts of all, and how far they lie from the middle
+pub const SHAPE: usize = STEPS + 1;
+
+#[derive(Default)]
+pub struct Puffs {
+    theirs: Vec<Option<Theirs>>,
+    texture: u32,
+    shapes: Vec<[f32; SHAPE]>,
+    /// Two for each picture: the first layer or -1, how much smaller it is laid on, the power for what it covers; the powers for three colours, or its colour
+    rows: Vec<[f32; 4]>,
+    pub is_on: bool,
+    /// Where the programs take texture and rows
+    places: BTreeMap<u32, [i32; 2]>,
+}
+
+impl Puffs {
+    pub fn tell(&mut self, number: u32, block: &[u32]) -> Option<()> {
+        let number = number as usize;
+        let theirs = crate::format::rows::<Theirs>(block, 1)?.0[0];
+        if number >= MOST || theirs.kind as usize >= KINDS.len() {
+            return None;
+        }
+        if self.theirs.len() <= number {
+            self.theirs.resize(number + 1, None);
+        }
+        self.theirs[number] = Some(theirs);
+        self.fill_rows();
+        Some(())
+    }
+
+    /// Ours are on the card: layers by kind and variant, and the shape of each kind.
+    pub fn set_pictures(&mut self, texture: u32, shapes: &[u32]) {
+        self.texture = texture;
+        self.shapes = shapes.chunks_exact(SHAPE).map(|shape| std::array::from_fn(|k| f32::from_bits(shape[k]))).collect();
+        self.fill_rows();
+    }
+
+    fn fill_rows(&mut self) {
+        self.rows = vec![[-1.0, 1.0, 1.0, 0.0]; 2 * self.theirs.len()];
+        for (theirs, rows) in self.theirs.iter().zip(self.rows.chunks_exact_mut(2)) {
+            let Some((theirs, shape)) = theirs.as_ref().and_then(|theirs| Some((theirs, self.shapes.get(theirs.kind as usize)?))) else { continue };
+            let wide = (theirs.radius / shape[STEPS]).clamp(0.75, 1.35);
+            let power = |mean: f32| power_for(mean / (wide * wide), shape);
+            let first = (theirs.kind as usize * VARIANTS) as f32;
+            if theirs.cover > 0.0 {
+                let [r, g, b] = theirs.colour;
+                rows[0] = [first, 1.0 / wide, power(theirs.cover), 0.0];
+                rows[1] = [r, g, b, 1.0];
+            } else {
+                rows[0] = [first, 1.0 / wide, 1.0, 0.0];
+                let [r, g, b] = theirs.colour.map(power);
+                rows[1] = [r, g, b, 0.0];
+            }
+        }
+    }
+
+    /// Which picture a puff has: what effects.rs says, or one of ours
+    pub fn look(&self, look: u32, puff: &Puff) -> u32 {
+        let is_ours = self.is_on && puff.way <= ALPHA_TEST && self.rows.get(2 * puff.picture as usize).is_some_and(|row| row[0] >= 0.0);
+        if !is_ours || (puff.way == ALPHA) != (self.rows[2 * puff.picture as usize + 1][3] > 0.0) {
+            return look;
+        }
+        look | OWN | ((((puff.tremble as u32).wrapping_mul(0x9e37_79b1) >> 16) % VARIANTS as u32) << VARIANT)
+    }
+
+    pub fn is_there(&self) -> bool {
+        self.texture != 0 && !self.rows.is_empty()
+    }
+
+    pub fn bind(&mut self, program: u32) {
+        let [puffs, ours] = *self.places.entry(program).or_insert_with(|| ["puffs", "ours"].map(|name| gl::uniform(program, name)));
+        gl::active_texture(gl::TEXTURE0 + UNIT);
+        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.texture);
+        gl::uniform1i(puffs, UNIT as i32);
+        gl::uniform4fv(ours, &self.rows);
+    }
+}
+
+/// To which power brightnesses from 0 to 1 have to be taken so that their mean is this
+fn power_for(mean: f32, shape: &[f32; SHAPE]) -> f32 {
+    let mean_at = |power: f32| (1..STEPS).map(|k| shape[k] * (k as f32 / (STEPS - 1) as f32).powf(power)).sum::<f32>();
+    let (mut least, mut most) = (0.3f32, 7.0f32);
+    for _ in 0..24 {
+        let middle = (least * most).sqrt();
+        if mean_at(middle) > mean { least = middle } else { most = middle }
+    }
+    least
+}
+
+pub const VERTEX_HEAD: &str = "
+#ifdef OWN
+uniform vec4 ours[2 * 128];
+flat out vec4 mine;
+flat out vec4 hue;
+flat out vec3 sunward;
+#endif
+";
+pub const VERTEX: &str = "
+#ifdef OWN
+  mine = vec4(-1.);
+  hue = vec4(0.);
+  if (((look >> 26) & 1u) != 0u) {
+    int which = int(look & 65535u);
+    mine = ours[2 * which];
+    mine.x += float((look >> 27) & 3u);
+    hue = ours[2 * which + 1];
+  }
+  vec3 sun = normalize(sunPlace.xyz);
+  sunward = vec3(dot(sun, normalize(fromHalf)), dot(sun, normalize(from - to)), dot(sun, normalize(eye.xyz - from)));
+#endif
+";
+pub const PIXEL_HEAD: &str = "
+#ifdef OWN
+flat in vec4 mine;
+flat in vec4 hue;
+flat in vec3 sunward;
+uniform sampler2DArray puffs; // how much, where it looks to the side and up, how bright
+vec4 ownAt(vec2 at) {
+  vec2 to = (at - .5) * mine.y + .5;
+  vec4 p = texture(puffs, vec3(to.x, 1. - to.y, mine.x));
+  if (hue.w == 0.) return vec4(pow(p.rrr, hue.rgb), 1.);
+  vec2 side = p.gb * 2. - 1.;
+  float lit = .5 + .5 * dot(vec3(side, sqrt(max(0., 1. - dot(side, side)))), sunward);
+  return vec4(hue.rgb * (.55 + .65 * lit) * (.72 + .56 * p.a), pow(p.r, mine.z));
+}
+#endif
+";
+const PIXEL: &str = "
+#ifdef OWN
+  float hides = 0.;
+  if (mine.x >= 0.) {
+    c = ownAt(at) * colour;
+    // Fire hides some of what burns behind it: so many puffs stay a body with folds, and do not melt into white.
+    if (hue.w == 0.) hides = HIDES * clamp(max(c.r, max(c.g, c.b)), 0., 1.);
+  }
+#endif
+";
+pub fn pixel() -> String {
+    PIXEL.replace("HIDES", HIDES)
+}
+/// Behind the colour of a point
+pub const PIXEL_END: &str = "
+#ifdef OWN
+  pixel.a += hides;
+#endif
+";
+
+const _: () = assert!(Kind::Earth as usize == KINDS.len() - 1 && VARIANTS == 4);

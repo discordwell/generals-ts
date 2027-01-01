@@ -73,6 +73,8 @@ const ends = new Float32Array(6)
 const size = new SurfaceClass_SurfaceDescription()
 /** Of the skins of the crate those from here on are pictures of effects. */
 const FIRST_SKIN = 1 << 30
+/** The number in `Picture` of effects.rs of such a skin */
+export const pictureOf = (skin: number): number => skin - FIRST_SKIN
 
 export class EffectRows {
   /** Particles that are moved here. All others go to the crate once, when they are born, and it moves them until they die. */

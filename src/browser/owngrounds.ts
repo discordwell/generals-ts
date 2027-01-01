@@ -9,14 +9,11 @@ type Kind = (typeof KINDS)[number]
 
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
 const BY_WORDS: [RegExp, Kind | null][] = [
-  [/transition|blend|edge|parking|spill|toxic|wood|road|crop/i, null],
-  [/(cliff|rock).*snow|snow.*(cliff|rock)|snow_rugged/i, 'snowy rock'],
-  [/(sand|grass|dirt).*snow/i, 'thaw'],
+  // Ours for cliffs and for snow with grass in it are not good enough yet, so these stay the game's: 'cliff', 'snowy rock', 'thaw'.
+  [/transition|blend|edge|parking|spill|toxic|wood|road|crop|cliff|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
   [/snow/i, 'snow'],
-  [/cliff/i, 'cliff'],
-  [/rocky|gravel|pebble|rubble/i, 'gravel'],
   [/cobble|pav(ing|ement)/i, 'cobbles'],
-  [/rock/i, 'rock'],
+  [/rocks?|gravel|pebble|rubble/i, 'gravel'],
   [/grassy/i, 'tufts'],
   [/grass|lawn|meadow/i, 'grass'],
   [/concrete|cement/i, 'concrete'],
@@ -26,7 +23,7 @@ const BY_WORDS: [RegExp, Kind | null][] = [
   [/sand|desert|beach/i, 'sand'],
 ]
 /** For names that say nothing */
-const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, 'cliff'], [/swiss|europe|residential|field/i, 'grass'], [/urban/i, 'concrete']]
+const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, null], [/swiss|europe|residential|field/i, 'grass'], [/urban/i, 'concrete']]
 
 /** Which way the other colour of a kind goes, red, green, blue: the grey of stones, dry grass, grass on sand. */
 const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], tufts: [-1, 0.6, -0.4], rock: [1, 0, -1], cliff: [1, 0, -1], dunes: [1, 0, -1] }
@@ -82,14 +79,13 @@ const PATCHY_KINDS: readonly Kind[] = ['thaw', 'snowy rock']
 export function ownGrounds(map: WorldHeightMap): Uint32Array {
   const classes = map.m_textureClasses.slice(0, map.m_numTextureClasses), words = new Uint32Array(12 * classes.length), numbers = new Float32Array(words.buffer)
   classes.forEach((tile, i) => {
-    let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : 0xff
-    const at = 12 * i
+    const kind = tile.positionInTexture.x > 0 ? kindOf(tile) : 0xff, at = 12 * i
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, 0xff], at)
     if (kind === 0xff) return
     // What is smaller than a unit of the map is grain, what is larger spots: rust/paint/src/ground.rs tells the same two apart.
     const other = OTHER[KINDS[kind]!] ?? [-1, 0, 1]
     const [middle, all] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
-    if (KINDS[kind] === 'snow' && all > PATCHY) kind = KINDS.indexOf('thaw')
+    if (KINDS[kind] === 'snow' && all > PATCHY) return
     words[at + 3] = kind
     const most = (PATCHY_KINDS.includes(KINDS[kind]!) ? 0.4 : 0.12) * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
     numbers.set(middle, at + 4)

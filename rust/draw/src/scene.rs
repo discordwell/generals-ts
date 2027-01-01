@@ -841,6 +841,7 @@ impl Scene {
         self.visible = self.instances.len();
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
         layers(&mut self.items, &mut self.board);
+        self.effects.own.is_on = self.enhance.pictures >= 1 && self.effects.own.is_there();
         self.effects.choose(view, planes, wide, &mut self.items);
         self.items.sort_by_key(|item| (item.run, item.layer, item.turn, item.level));
         self.instances.extend(self.items.iter().map(|item| item.instance));

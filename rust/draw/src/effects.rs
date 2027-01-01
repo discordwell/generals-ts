@@ -6,13 +6,14 @@
 
 use std::collections::BTreeMap;
 
+use crate::enhance_effects::{self, Puffs};
 use crate::enhance_light::{FAR_AT, Light};
 use crate::format::{Plain, rows};
 use crate::gl;
 use crate::particle::{Particle, Particles};
 use crate::pose::{Vector, add, cross, dot};
 use crate::scene::{Item, View};
-use crate::shader::{self, GLOWS, Program, Traits};
+use crate::shader::{self, GLOWS, OWN, Program, Traits};
 use crate::store::Skin;
 
 /// "burn", and the number of this format.
@@ -75,7 +76,7 @@ pub struct Puff {
     pub way: u8,
     /// `FLAT`, `DEEP`
     pub marks: u8,
-    /// Of `HEAT`: how far away it takes what it shows, as a part of its size. Another number in each frame of the logic
+    /// Of `HEAT`: how far away it takes what it shows, as a part of its size, another number in each frame of the logic. Of the others the particle's number, or 0: by it one is told from the other.
     pub tremble: f32,
 }
 impl Plain for Puff {}
@@ -279,6 +280,7 @@ out vec4 colour;
 flat out vec4 which; // layer, first and last level, does it cover
 flat out vec2 shift;
 flat out float depth;
+OWN_HEAD
 void main() {
   int corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID];
   float side = float(corner & 1), end = float(corner >> 1);
@@ -288,6 +290,7 @@ void main() {
   which = vec4(float(look & 65535u), float((look >> 16) & 15u), float((look >> 20) & 15u), float((look >> 24) & 1u));
   shift = along;
   depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * length(fromHalf), .5, 8.);
+OWN_LINES
 }
 ";
 const PIXEL: &str = "
@@ -299,13 +302,16 @@ flat in float depth;
 uniform sampler2DArray skin;
 PIXELS
 FAR_AWAY
+OWN_HEAD
 void main() {
   // Magnified or not, it is seen in its own levels.
   vec2 across = dFdx(at * 256.), down = dFdy(at * 256.);
   float level = .5 * log2(max(max(dot(across, across), dot(down, down)), 1e-6));
   vec4 c = textureLod(skin, vec3(at, which.x), clamp(level, which.y, which.z)) * colour;
+OWN_LINES
   if (TEST && c.a * 255. < 96.) discard;
   pixel = vec4(c.rgb * mix(1., c.a, which.w), c.a * which.w);
+OWN_END
 #ifdef GLOWS
   // Smoke and fire have no edge where they come out of the ground or a wall.
   if (depth > 0. && !TEST) pixel *= clamp((farAt(gl_FragCoord.xy) - 1. / gl_FragCoord.w) / depth, 0., 1.);
@@ -360,9 +366,12 @@ void main() {
 
 fn program(pixel: &str, traits: u32, is_heat: bool, is_test: bool) -> Program {
     let word = |source: &str| {
-        source.replace("HEAT", &is_heat.to_string()).replace("TEST", &is_test.to_string()).replace("FAR_AWAY", if traits == 0 { "" } else { FAR_AT })
+        source.replace("HEAT", &is_heat.to_string()).replace("TEST", &is_test.to_string()).replace("FAR_AWAY", if traits & GLOWS == 0 { "" } else { FAR_AT })
     };
-    shader::build(Traits(traits), &word(VERTEX), &word(pixel))
+    let own =
+        |source: &str, head: &str, lines: &str| source.replace("OWN_HEAD", head).replace("OWN_LINES", lines).replace("OWN_END", enhance_effects::PIXEL_END);
+    let vertex = own(VERTEX, enhance_effects::VERTEX_HEAD, enhance_effects::VERTEX);
+    shader::build(Traits(traits), &word(&vertex), &word(&own(pixel, enhance_effects::PIXEL_HEAD, &enhance_effects::pixel())))
 }
 
 /// How the quads of a run are drawn. In this order, but for what covers and what multiplies: those are among each other from the back to the front.
@@ -382,7 +391,9 @@ pub struct Effects {
     pub particles: Particles,
     /// Sine and cosine
     turns: Vec<[f32; 2]>,
-    programs: Option<[Program; 5]>,
+    /// Without puffs of our own and with them
+    programs: [Option<[Program; 5]>; 2],
+    pub own: Puffs,
     array: u32,
     buffer: u32,
     /// The picture without its hot air
@@ -409,7 +420,8 @@ impl Default for Effects {
             snow: None,
             particles: Particles::default(),
             turns,
-            programs: None,
+            programs: Default::default(),
+            own: Puffs::default(),
             array: 0,
             buffer: 0,
             behind: 0,
@@ -440,6 +452,7 @@ struct Sight<'a> {
     view: &'a View,
     planes: &'a [[f32; 4]; 6],
     levels: &'a [u32],
+    own: &'a Puffs,
     quads: &'a mut Vec<(Way, Quad)>,
     order: &'a mut Vec<u64>,
 }
@@ -508,7 +521,7 @@ impl Effects {
     pub fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], wide: f32, glass: &mut [Item]) {
         self.quads.clear();
         self.order.clear();
-        let mut sight = Sight { view, planes, levels: &self.pictures.levels, quads: &mut self.quads, order: &mut self.order };
+        let mut sight = Sight { view, planes, levels: &self.pictures.levels, own: &self.own, quads: &mut self.quads, order: &mut self.order };
         for puff in &self.puffs {
             if puff.way == HEAT { heat(&mut sight, puff) } else { picture(&mut sight, puff, &self.turns) }
         }
@@ -600,8 +613,12 @@ impl Effects {
             }
         }
         let (program, numbers, array, buffer) = *self.snow_card.get_or_insert_with(|| {
-            let program =
-                shader::build(Traits(0), &SNOW_VERTEX.replace("FLAKES", &FLAKES.to_string()), &PIXEL.replace("TEST", "false").replace("FAR_AWAY", "")).number;
+            let program = shader::build(
+                Traits(0),
+                &SNOW_VERTEX.replace("FLAKES", &FLAKES.to_string()),
+                &PIXEL.replace("TEST", "false").replace("FAR_AWAY", "").replace("OWN_HEAD", "").replace("OWN_LINES", "").replace("OWN_END", ""),
+            )
+            .number;
             let (array, buffer) = (gl::create_vertex_array(), gl::create_buffer());
             gl::bind_vertex_array(array);
             gl::bind_buffer(gl::ARRAY_BUFFER, buffer);
@@ -649,10 +666,14 @@ impl Effects {
         gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.pictures.texture);
         gl::disable(gl::CULL_FACE);
         gl::depth_func(gl::LEQUAL);
-        let programs = self.programs.get_or_insert_with(|| {
-            [(PIXEL, 0, false, false), (PIXEL, 0, false, true), (PIXEL, GLOWS, false, false), (PIXEL, GLOWS, false, true), (HEAT_PIXEL, 0, true, false)]
-                .map(|(pixel, traits, is_heat, is_test)| program(pixel, traits, is_heat, is_test))
-        });
+        // Both are made before a step can come or go.
+        for number in 0..=self.own.is_on as usize {
+            self.programs[number].get_or_insert_with(|| {
+                [(PIXEL, 0, false, false), (PIXEL, 0, false, true), (PIXEL, GLOWS, false, false), (PIXEL, GLOWS, false, true), (HEAT_PIXEL, 0, true, false)]
+                    .map(|(pixel, traits, is_heat, is_test)| program(pixel, traits | (number as u32 * OWN), is_heat, is_test))
+            });
+        }
+        let Some(programs) = &self.programs[self.own.is_on as usize] else { return };
         let rich = if is_rich { 2 } else { 0 };
         let mut first = range.start as u32;
         for same in self.order[range].chunk_by(|&a, &b| self.quads[a as u32 as usize].0 == self.quads[b as u32 as usize].0) {
@@ -670,6 +691,9 @@ impl Effects {
                 }
             };
             gl::use_program(program.number);
+            if self.own.is_on && way != Way::Heat {
+                self.own.bind(program.number);
+            }
             gl::blend_func(source, target);
             point_to(first);
             gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6, same.len() as u32);
@@ -749,6 +773,7 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
         ([0, 1, 2].map(|k| (cosine * right[k] + sine * up[k]) * half), [0, 1, 2].map(|k| (cosine * up[k] - sine * right[k]) * half))
     };
     let (way, look) = sight.look(puff.picture, puff.way);
+    let look = sight.own.look(look, puff);
     let look = if is_flat { look | LIES } else { look };
     let quad = |place: Vector| Quad {
         from: add(place, up),

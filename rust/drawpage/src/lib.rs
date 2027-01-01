@@ -14,6 +14,7 @@ use draw::scene::{Part, Scene, View, Weather};
 use draw::shadow::Shadows;
 use draw::store::{Skin, SkinHead};
 use paint::ground::{KINDS, Picture, paint};
+use paint::puff::{self, puff};
 
 struct Page {
     scene: Scene,
@@ -226,6 +227,18 @@ pub extern "C" fn set_own_grounds(looks: u32, slopes: u32) {
     });
 }
 
+/// The player's own picture for a kind of effect, `Theirs` of enhance_effects.rs. `number` is that in `effects::Picture`.
+#[unsafe(no_mangle)]
+pub extern "C" fn tell_puff(number: u32) -> bool {
+    with(|scene, block| scene.effects.own.tell(number, block).is_some())
+}
+
+/// Our own puffs are on the card, in one array by kind and variant. The block has for each kind what parts of its points have each of 256 brightnesses, and how far they lie from the middle.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_own_puffs(texture: u32) {
+    with(|scene, block| scene.effects.own.set_pictures(texture, block));
+}
+
 thread_local! { static PAINTED: RefCell<Picture> = const { RefCell::new(Picture { size: 0, look: Vec::new(), slope: Vec::new() }) }; }
 
 /// Draws a kind of ground. It lies there until the next one: four bytes for each point, and behind them, from `painted_slope` on, two.
@@ -239,4 +252,12 @@ pub extern "C" fn paint_ground(kind: usize, size: usize) -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn painted_slope() -> *const u8 {
     PAINTED.with_borrow(|painted| painted.slope.as_ptr().cast())
+}
+/// Draws a puff, by the numbers of its kind and its variant: four bytes for each point
+#[unsafe(no_mangle)]
+pub extern "C" fn paint_puff(kind: usize, variant: usize, size: usize) -> *const u8 {
+    PAINTED.with_borrow_mut(|painted| {
+        painted.look = puff(puff::KINDS[kind], variant, size);
+        painted.look.as_ptr().cast()
+    })
 }

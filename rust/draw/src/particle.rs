@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::effects::{ADD, BAND, BEGINS, Joint, Puff};
+use crate::effects::{ADD, BAND, BEGINS, HEAT, Joint, Puff};
 use crate::format::Plain;
 use crate::pose::Vector;
 
@@ -195,7 +195,7 @@ impl Particle {
             picture: self.look as u16,
             way: self.way(),
             marks: (self.look >> 24) as u8,
-            tremble: 0.0,
+            tremble: if self.way() == HEAT { 0.0 } else { self.number as f32 },
         }
     }
 }

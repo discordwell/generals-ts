@@ -30,6 +30,9 @@ interface Exports {
   own_grounds(): number
   set_own_grounds(looks: number, slopes: number): void
   paint_ground(kind: number, size: number): number
+  paint_puff(kind: number, variant: number, size: number): number
+  tell_puff(number: number): number
+  set_own_puffs(texture: number): void
   painted_slope(): number
 }
 
@@ -103,7 +106,7 @@ export class Drawing {
     }
   }
   /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
-  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees', number: number, bytes: Uint8Array): void {
+  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff', number: number, bytes: Uint8Array): void {
     this.put(bytes)
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
     if (answer !== undefined && (name.startsWith('add') ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
@@ -150,6 +153,17 @@ export class Drawing {
     this.borrowed.add(looks).add(slopes)
     this.put(new Uint32Array(layers))
     this.crate.set_own_grounds(this.numberOf(looks), this.numberOf(slopes))
+  }
+  /** Puffs of our own, a layer for each variant of each kind, and the shape of each kind: src/browser/ownpaint.ts */
+  setOwnPuffs(texture: WebGLTexture, shapes: Float32Array): void {
+    this.borrowed.add(texture)
+    this.put(shapes)
+    this.crate.set_own_puffs(this.numberOf(texture))
+  }
+  /** Four bytes for each point: `Points` of rust/paint/src/puff.rs */
+  paintPuff(kind: number, variant: number, size: number): ArrayBuffer {
+    const at = this.crate.paint_puff(kind, variant, size)
+    return this.crate.memory.buffer.slice(at, at + 4 * size * size) as ArrayBuffer
   }
   /** Grain, tone, height and spots of each point, a byte each, and its two slopes: `Picture` of rust/paint/src/ground.rs */
   paintGround(kind: number, size: number): [look: ArrayBuffer, slope: ArrayBuffer] {

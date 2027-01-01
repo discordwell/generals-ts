@@ -9,7 +9,8 @@ import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
 import { lookOf, RowWriter, type Shown, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR } from './cratemodels.ts'
-import { EffectRows } from './effectrows.ts'
+import { EffectRows, pictureOf } from './effectrows.ts'
+import { ownPuff } from './ownpuffs.ts'
 import { CrateGround } from './ground.ts'
 import { CrateTrees } from './trees.ts'
 
@@ -51,7 +52,11 @@ export class CrateRows implements Rows {
       addSkin: (number, layers, filters) => this.addSkin(number, layers, filters),
     })
     this.writer = new RowWriter(this.models)
-    this.effects = new EffectRows((number, texture) => tape.tellSkin(number, [LINEAR, LINEAR, CLAMP, CLAMP], true, [recordedOf(texture)!]))
+    this.effects = new EffectRows((number, texture) => {
+      tape.tellSkin(number, [LINEAR, LINEAR, CLAMP, CLAMP], true, [recordedOf(texture)!])
+      const own = ownPuff(texture)
+      if (own) tape.tellCrate(TELL.PUFF, pictureOf(number), own)
+    })
   }
 
   begin(scene: RTS3DScene): void {

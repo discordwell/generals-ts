@@ -7,6 +7,7 @@ use std::io::Write;
 use std::time::Instant;
 
 use paint::ground::{KINDS, Kind, Picture, paint};
+use paint::puff;
 
 /// The middle colour, and what the tone does to it
 fn colours(kind: Kind) -> ([f32; 3], [f32; 3], f32) {
@@ -32,10 +33,46 @@ fn point(kind: Kind, Picture { size, look, slope }: &Picture, x: usize, y: usize
     let at = y % size * size + x % size;
     let (middle, other, contrast) = colours(kind);
     let [fine, tone, _, broad] = look[at].map(|k| k as f32 / 127.5 - 1.0);
-    let [across, up] = slope[at].map(|k| k as f32 / 127.0);
+    let [across, up] = slope[at].map(|k| (k as f32 - 128.0) / 127.0);
     let sun = (1.0 + 0.9 * (across * 0.7 - up * 0.7)).max(0.0) / (1.0 + across * across + up * up).sqrt();
     let light = (1.0 + 2.9 * contrast * (0.7 * fine + 0.5 * broad)) * (0.6 + 0.4 * sun);
     std::array::from_fn(|k| middle[k] * light * (1.0 + 2.0 * other[k] * tone))
+}
+
+/// All variants of each puff on sand and on grass, as large as a middle one is seen
+fn puffs(folder: &str) -> std::io::Result<()> {
+    let (size, shown) = (512, 320);
+    let (width, height) = (shown * puff::VARIANTS, shown * puff::KINDS.len());
+    let mut bytes = vec![[0u8; 3]; width * height];
+    for (row, kind) in puff::KINDS.into_iter().enumerate() {
+        for variant in 0..puff::VARIANTS {
+            let begun = Instant::now();
+            let points = puff::puff(kind, variant, size);
+            println!("{kind:?} {variant}: {} ms", begun.elapsed().as_millis());
+            for at in 0..shown * shown {
+                let (x, y) = (at % shown, at / shown);
+                let [much, side, up, bright] = points[(shown - 1 - y) * size / shown * size + x * size / shown].map(|k| k as f32 / 255.0);
+                let ground = if variant % 2 == 0 { [0.62, 0.50, 0.36] } else { [0.30, 0.34, 0.20] };
+                let lit = (0.5 + 0.5 * (-(2.0 * side - 1.0) * 0.55 + (2.0 * up - 1.0) * 0.6 + 0.58)).clamp(0.0, 1.3);
+                let light = (0.55 + 0.75 * lit) * (0.7 + 0.6 * bright);
+                let colour: [f32; 3] = match kind {
+                    puff::Kind::Fire => std::array::from_fn(|k| ground[k] + 1.1 * much.powf([0.9, 1.9, 4.2][k])),
+                    _ => {
+                        let own = match kind {
+                            puff::Kind::Smoke => [0.36, 0.35, 0.34],
+                            puff::Kind::Dust => [0.62, 0.54, 0.43],
+                            _ => [0.33, 0.26, 0.19],
+                        };
+                        std::array::from_fn(|k| ground[k] * (1.0 - much) + own[k] * light * much)
+                    }
+                };
+                bytes[(row * shown + y) * width + variant * shown + x] = colour.map(|k| (k * 255.0).clamp(0.0, 255.0) as u8);
+            }
+        }
+    }
+    let mut file = std::fs::File::create(format!("{folder}/puffs.ppm"))?;
+    write!(file, "P6\n{width} {height}\n255\n")?;
+    file.write_all(bytes.as_flattened())
 }
 
 fn main() -> std::io::Result<()> {
@@ -43,6 +80,9 @@ fn main() -> std::io::Result<()> {
     let folder = words.next().expect("paint FOLDER [KIND...]");
     let wanted: Vec<String> = words.map(|word| word.to_lowercase()).collect();
     std::fs::create_dir_all(&folder)?;
+    if wanted.is_empty() || wanted.iter().any(|word| word == "puffs") {
+        puffs(&folder)?;
+    }
     for kind in KINDS {
         let name = format!("{kind:?}").to_lowercase();
         if !wanted.is_empty() && !wanted.contains(&name) {

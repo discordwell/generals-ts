@@ -56,7 +56,7 @@ enum Way {
 
 fn way(kind: Kind) -> (Way, Kind) {
     match kind {
-        Kind::Concrete | Kind::Asphalt | Kind::Cobbles => (Way::Set, kind),
+        Kind::Cobbles => (Way::Set, kind),
         Kind::Cliff => (Way::Wall, Kind::Rock),
         Kind::SnowyRock => (Way::Wall, Kind::Snow),
         _ => (Way::Loose, kind),
@@ -233,7 +233,7 @@ float ragged;
 
 void lay(vec3 at, vec2 dx, vec2 dy, out vec4 look, out vec2 slope) {
   look = textureGrad(looks, at, dx, dy);
-  slope = textureGrad(slopes, at, dx, dy).xy;
+  slope = (textureGrad(slopes, at, dx, dy).xy * 255. - 128.) / 127.;
 }
 vec2 shift(float k) { return fract(vec2(.754877, .569840) * k); }
 

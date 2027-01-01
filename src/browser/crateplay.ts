@@ -1,9 +1,10 @@
 // The crate rust/draw in the worker that draws, on the card of the Direct3D that plays the tapes: d3d8play.ts gives it its turns. docs/rust-draw.md
 
+import { Stage } from '../engine/crate.ts'
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
-import { OwnGrounds } from './ownpaint.ts'
+import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
 
 export class CratePlayer implements CrateHere {
   private readonly gl: WebGL2RenderingContext
@@ -21,6 +22,7 @@ export class CratePlayer implements CrateHere {
   private isBroken = false
   private readonly broken: (error: unknown) => void
   readonly own: OwnGrounds
+  private readonly puffs: OwnPuffs
 
   /** `broken` hears why it does nothing any more. */
   constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module, broken: (error: unknown) => void) {
@@ -28,11 +30,12 @@ export class CratePlayer implements CrateHere {
     this.broken = broken
     this.module = module
     this.own = new OwnGrounds(gl)
+    this.puffs = new OwnPuffs(gl)
     new Drawing(gl, module).destroy() // Whoever cannot make one says so now.
   }
 
   /** How many of our own pictures are still being drawn: ownpaint.ts */
-  get waiting(): number { return this.own.waiting }
+  get waiting(): number { return this.own.waiting + this.puffs.waiting }
 
   /** What breaks in it does not end the game: the engine draws by itself then. */
   private with<T>(work: (drawing: Drawing) => T): T | null {
@@ -74,7 +77,8 @@ export class CratePlayer implements CrateHere {
         drawing.setEnhance(this.enhance = enhance, this.strength = strength)
         this.visible = drawing.begin(view)
       }
-      drawing.drawPart(stage, kept)
+      if (stage === Stage.EFFECTS && enhance >> 8 >= 1) this.puffs.look(drawing)
+    drawing.drawPart(stage, kept)
     })
   }
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null {

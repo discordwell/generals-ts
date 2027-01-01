@@ -51,12 +51,12 @@ impl Kind {
     }
 }
 
-/// Four bytes for each point, each with 128 in the middle: how bright it is beside what lies around it, tone, height, and how bright that is which lies around it. And two for the slope to the right and up, 127 for one unit in
-/// one. The two of brightness lie apart, since a tile of the game says for each how far it goes: its grain and its spots.
+/// Four bytes for each point, each with 128 in the middle: how bright it is beside what lies around it, tone, height, and how bright that is which lies around it. And two for the slope to the right and up, 128 for
+/// none and 127 more or less for one unit in one. The two of brightness lie apart, since a tile of the game says for each how far it goes: its grain and its spots.
 pub struct Picture {
     pub size: usize,
     pub look: Vec<[u8; 4]>,
-    pub slope: Vec<[i8; 2]>,
+    pub slope: Vec<[u8; 2]>,
 }
 
 /// `size` points on a side, a power of two
@@ -98,7 +98,7 @@ fn finish(sheet: Sheet, unit: f32) -> Picture {
     let slope = (0..size * size)
         .map(|at| {
             let (x, y) = ((at % size) as i32, (at / size) as i32);
-            let rise = |a: f32, b: f32| ((a - b) * 0.5 * unit * 127.0).clamp(-127.0, 127.0) as i8;
+            let rise = |a: f32, b: f32| ((a - b) * 0.5 * unit * 127.0 + 128.5).clamp(1.0, 255.0) as u8;
             [rise(height.at(x + 1, y), height.at(x - 1, y)), rise(height.at(x, y + 1), height.at(x, y - 1))]
         })
         .collect();
@@ -222,14 +222,14 @@ impl Brush {
         let [push_x, push_y] = [43, 44].map(|seed| self.clouds(8, 3, 0.45, seed));
         let plates = Field::cells(self.size, 15, 15, 0.95, 45, Some((&push_x, &push_y, 0.40)));
         let small = Field::cells(self.size, 41, 41, 0.95, 46, Some((&push_y, &push_x, 0.6)));
-        let wet = self.clouds(4, 4, 0.55, 47).map(|k| smooth(0.0, 0.55, k));
+        let wet = self.clouds(4, 4, 0.55, 47).map(|k| smooth(0.2, 0.9, k));
         let grain = self.grain(48);
         for at in 0..self.size * self.size {
             let gap = |cells: &crate::field::Cells, wide: f32| 1.0 - smooth(0.0, wide, cells.next.points[at] - cells.near.points[at]);
             let crack = (gap(&plates, 0.10) + 0.45 * gap(&small, 0.16)) * wet.points[at];
             let clod = lumps.points[at] * (1.0 - 0.7 * wet.points[at]);
-            sheet.height.points[at] = 0.55 * wide.points[at] + 0.42 * clod - 0.42 * crack + 0.08 * (plates.whose.points[at] - 0.5) * wet.points[at];
-            sheet.value.points[at] = 0.30 * clod + 0.14 * grain.points[at] - 0.65 * crack
+            sheet.height.points[at] = 0.55 * wide.points[at] + 0.42 * clod - 0.22 * crack + 0.08 * (plates.whose.points[at] - 0.5) * wet.points[at];
+            sheet.value.points[at] = 0.30 * clod + 0.14 * grain.points[at] - 0.30 * crack
                 + 0.22 * wide.points[at]
                 + 0.20 * (plates.whose.points[at] - 0.5) * wet.points[at]
                 + 0.10 * wet.points[at];
@@ -256,42 +256,42 @@ impl Brush {
         sheet
     }
 
-    /// Bare rock that lies flat: plates that lean a little, broken along cracks, with rubble in them
+    /// Bare rock that lies flat: shelves that weather has taken down one below the other, cracks through them, rubble at their feet
     fn rock(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
-        let wide = self.clouds(3, 5, 0.5, 61);
-        let [push_x, push_y] = [62, 63].map(|seed| self.clouds(7, 4, 0.42, seed));
-        let plates = Field::cells(self.size, 8, 11, 1.0, 64, Some((&push_x, &push_y, 0.35)));
-        let parts = Field::cells(self.size, 24, 31, 1.0, 65, Some((&push_y, &push_x, 0.5)));
-        let (rough, veins) = (self.clouds(20, 5, 0.6, 66), Field::backs(self.size, 9, 4, 0.55, 67));
+        let wide = self.clouds(4, 6, 0.56, 61);
+        let [push_x, push_y] = [62, 63].map(|seed| self.clouds(6, 4, 0.45, seed));
+        let plates = Field::cells(self.size, 7, 9, 1.0, 64, Some((&push_x, &push_y, 0.30)));
+        let parts = Field::cells(self.size, 22, 30, 1.0, 65, Some((&push_y, &push_x, 0.35)));
+        let (rough, veins) = (self.clouds(24, 5, 0.66, 66), Field::backs(self.size, 9, 4, 0.55, 67));
         let grain = self.grain(68);
         for at in 0..self.size * self.size {
             let gap = |cells: &crate::field::Cells, wide: f32| 1.0 - smooth(0.0, wide, cells.next.points[at] - cells.near.points[at]);
-            let lean = |cells: &crate::field::Cells, strong: f32| {
-                let turn = 40.0 * cells.whose.points[at];
-                strong * (turn.cos() * cells.across.points[at] + turn.sin() * cells.along.points[at])
-            };
-            let (deep, fine) = (gap(&plates, 0.11), gap(&parts, 0.09) * smooth(0.25, 0.75, hash((plates.whose.points[at] * 9999.0) as u32, 1, 69)));
-            sheet.height.points[at] = 0.7 * wide.points[at]
-                + 1.5 * plates.whose.points[at]
-                + lean(&plates, 1.4)
-                + 0.35 * parts.whose.points[at]
-                + lean(&parts, 0.4)
-                + 0.16 * rough.points[at]
-                - 1.0 * deep
-                - 0.35 * fine;
-            sheet.value.points[at] =
-                0.42 * (plates.whose.points[at] - 0.5) + 0.22 * (parts.whose.points[at] - 0.5) + 0.22 * rough.points[at] + 0.2 * grain.points[at]
-                    - 0.55 * deep
-                    - 0.26 * fine
-                    + 0.35 * smooth(0.72, 0.95, veins.points[at]);
-            sheet.tone.points[at] = 0.9 * (hash((plates.whose.points[at] * 9999.0) as u32, 2, 69) - 0.5) + 0.7 * wide.points[at];
+            let some = |cells: &crate::field::Cells, seed: u32| hash((cells.whose.points[at] * 9999.0) as u32, 1, seed);
+            // Each plate of the rock has its shelves a little higher or lower than the next one.
+            let level = 3.2 * wide.points[at] + 0.9 * plates.whose.points[at] + 0.25 * some(&parts, 71) + 0.10 * rough.points[at];
+            let (shelf, inside) = (level.floor(), level - level.floor());
+            let foot = 1.0 - smooth(0.0, 0.16, inside);
+            let (deep, fine) = (gap(&plates, 0.06) * smooth(0.25, 0.35, some(&plates, 72)), gap(&parts, 0.07) * smooth(0.5, 0.6, some(&parts, 69)));
+            sheet.height.points[at] = 0.9 * (shelf + smooth(0.0, 0.14, inside)) + 0.30 * inside + 0.20 * rough.points[at] - 0.8 * deep - 0.3 * fine;
+            sheet.value.points[at] = 0.34 * (hash((shelf + 20.0) as u32, (plates.whose.points[at] * 9999.0) as u32, 73) - 0.5)
+                + 0.16 * (some(&parts, 74) - 0.5)
+                + 0.24 * rough.points[at]
+                + 0.18 * grain.points[at]
+                + 0.18 * smooth(0.6, 1.0, inside)
+                - 0.34 * foot
+                - 0.55 * deep
+                - 0.28 * fine
+                + 0.25 * smooth(0.74, 0.95, veins.points[at]);
+            sheet.tone.points[at] = 0.8 * (some(&plates, 75) - 0.5) + 0.6 * wide.points[at] + 0.4 * rough.points[at];
         }
-        let hollow = sheet.height.clone().with(&sheet.height.blurred(self.points(1.6) as usize), |height, around| around - height);
-        self.scatter(&mut sheet, Stones { count: 9000, sizes: [0.16, 1.3], steep: 2.2, round: 0.12, value: [-0.35, 0.5], tone: [-0.8, 0.9], seed: 70 }, |at| {
-            0.02 + smooth(0.1, 0.6, hollow.points[at])
-        });
-        sheet.shade(self.points(0.9) as usize, 0.22);
+        let hollow = sheet.height.clone().with(&sheet.height.blurred(self.points(1.4) as usize), |height, around| around - height);
+        self.scatter(
+            &mut sheet,
+            Stones { count: 15000, sizes: [0.18, 1.5], steep: 2.1, round: 0.08, value: [-0.3, 0.45], tone: [-0.8, 0.9], seed: 70 },
+            |at| 0.03 + 0.8 * smooth(0.05, 0.5, hollow.points[at]),
+        );
+        sheet.shade(self.points(0.8) as usize, 0.2);
         sheet
     }
 
@@ -342,11 +342,8 @@ impl Brush {
     fn runs(&self, across: usize, seed: u32) -> Field {
         let line = Field::noise(self.size, across, seed);
         let push = self.clouds(5, 3, 0.5, seed + 1);
-        let place = self.size as f32;
-        Field::of(self.size, |x, y| {
-            line.sample(x as f32 + 0.012 * place * push.at(x as i32, y as i32), 0.12 * y as f32 * 8.0 / 8.0 * 0.0 + (y / (self.size / 4)) as f32 * 97.0)
-        })
-        .plus(&push, 0.4)
+        let size = self.size as f32;
+        Field::of(self.size, |x, y| line.sample(x as f32 + 0.012 * size * push.at(x as i32, y as i32), 0.37 * size)).plus(&push, 0.4)
     }
 
     /// A meadow from above: blades that lean in tufts, dry ones among them
@@ -485,95 +482,84 @@ impl Brush {
         sheet
     }
 
-    /// Thin snow over earth and short grass, which come through in places. The tone is where they do.
+    /// Thin snow over a meadow: short grass stands out of it in bunches, and here and there the earth is bare. The tone is where the snow is not.
     fn thaw(&self) -> Sheet {
-        let (mut sheet, snow) = (self.earth(), self.snow());
-        let mut dice = Dice::new(161);
-        let likes = self.clouds(6, 4, 0.6, 162);
-        for _ in 0..26000 {
-            let (x, y) = (dice.part() * self.size as f32, dice.part() * self.size as f32);
-            if dice.part() < smooth(-0.3, 0.6, likes.at(x as i32, y as i32)) {
-                let bright = dice.between(-0.3, 0.3);
-                sheet.blade(
-                    [x, y],
-                    dice.between(0.0, 6.3),
-                    dice.between(-0.7, 0.7),
-                    [self.points(dice.between(0.7, 1.7)), self.points(0.18)],
-                    0.5,
-                    [bright - 0.4, bright + 0.3],
-                    0.0,
-                );
-            }
-        }
-        let deep = self.clouds(5, 6, 0.6, 163);
-        let around = sheet.height.blurred(self.points(2.0) as usize);
+        let mut sheet = self.snow();
+        sheet.value = sheet.value.map(|k| 0.35 + 0.6 * k);
+        sheet.tone = sheet.tone.map(|_| -0.6);
+        let likes = self.clouds(5, 5, 0.62, 162);
+        let (thin, earth) = (self.clouds(26, 5, 0.66, 163), self.clouds(40, 3, 0.6, 164));
         for at in 0..self.size * self.size {
-            let above = sheet.height.points[at] - around.points[at];
-            let cover = smooth(-0.12, 0.12, deep.points[at] + 0.12 - 0.9 * above);
-            sheet.value.points[at] = mix(0.7 * sheet.value.points[at] - 0.7, 0.45 + 0.6 * snow.value.points[at], cover);
-            sheet.tone.points[at] = mix(1.2, -0.6, cover);
-            sheet.height.points[at] = mix(sheet.height.points[at], around.points[at] + 0.25 + 0.4 * snow.height.points[at], cover);
+            let bare = smooth(0.5, 1.1, thin.points[at] + 0.8 * likes.points[at]);
+            sheet.value.points[at] = mix(sheet.value.points[at], -0.45 + 0.25 * earth.points[at], bare);
+            sheet.tone.points[at] = mix(sheet.tone.points[at], 0.7, bare);
+            sheet.height.points[at] -= 0.22 * bare;
         }
-        sheet.shade(self.points(0.8) as usize, 0.05);
+        let [lean_x, lean_y] = [165, 166].map(|seed| self.clouds(14, 3, 0.6, seed));
+        let mut dice = Dice::new(161);
+        for _ in 0..150_000 {
+            let (x, y) = (dice.part() * self.size as f32, dice.part() * self.size as f32);
+            let at = sheet.height.place(x as i32, y as i32);
+            if dice.part() > smooth(0.05, 1.0, 0.8 * likes.points[at] + 0.55 * thin.points[at]) {
+                continue;
+            }
+            let turn = lean_y.points[at].atan2(lean_x.points[at]) + dice.between(-1.3, 1.3);
+            let bright = dice.between(-0.3, 0.25);
+            let length = self.points(dice.between(0.7, 1.7));
+            sheet.blade(
+                [x, y],
+                turn,
+                dice.between(-0.9, 0.9),
+                [length, self.points(0.15)],
+                dice.between(0.3, 0.8),
+                [bright - 0.45, bright + 0.1],
+                dice.between(0.5, 1.5),
+            );
+        }
+        sheet.shade(self.points(0.5) as usize, 0.05);
         sheet
     }
 
-    /// Slabs that were poured, with joints, stains, fine cracks and worn corners
+    /// Poured and worn: stains, pits, fine cracks. It has no joints, since the map draws lines of its own on it.
     fn concrete(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
         let (wide, stains, fine) = (self.clouds(4, 5, 0.55, 131), self.clouds(6, 6, 0.6, 132), self.clouds(60, 3, 0.7, 133));
         let [push_x, push_y] = [134, 135].map(|seed| self.clouds(7, 5, 0.42, seed));
         let cracks = Field::cells(self.size, 5, 5, 1.0, 136, Some((&push_x, &push_y, 0.22)));
         let grain = self.grain(138);
-        let slab = self.size as f32 / 4.0;
         for at in 0..self.size * self.size {
-            let (x, y) = ((at % self.size) as f32, (at / self.size) as f32);
-            let whose = hash((x / slab) as u32, (y / slab) as u32, 139);
-            let wear = 0.35 * self.unit * (0.4 * wide.points[at] + 0.25 * stains.points[at]);
-            let to_joint = |k: f32| (k % slab).min(slab - k % slab);
-            let far = to_joint(x).min(to_joint(y)) + wear;
-            let joint = 1.0 - smooth(0.10 * self.unit, 0.32 * self.unit, far);
-            let near_joint = 1.0 - smooth(0.0, 3.5 * self.unit, far);
             let is_cracked = smooth(0.70, 0.75, hash((cracks.whose.points[at] * 9999.0) as u32, 3, 140));
-            let crack = (1.0 - smooth(0.0, 0.030, cracks.next.points[at] - cracks.near.points[at])) * is_cracked;
+            let crack = (1.0 - smooth(0.0, 0.022, cracks.next.points[at] - cracks.near.points[at])) * is_cracked;
             let pit = smooth(0.75, 1.1, fine.points[at]);
-            sheet.height.points[at] = 0.10 * wide.points[at] + 0.10 * (whose - 0.5) - 0.35 * joint - 0.20 * crack - 0.10 * pit + 0.02 * fine.points[at];
-            sheet.value.points[at] = 0.35 * (whose - 0.5) + 0.18 * wide.points[at] + 0.22 * grain.points[at] + 0.10 * fine.points[at]
-                - 0.9 * joint
-                - 0.6 * crack
-                - 0.3 * pit
-                - 0.28 * smooth(0.25, 0.9, stains.points[at])
-                - 0.10 * near_joint * (1.0 + stains.points[at]);
-            sheet.tone.points[at] = 0.7 * stains.points[at] + 0.5 * near_joint + 0.8 * (whose - 0.5);
+            sheet.height.points[at] = 0.12 * wide.points[at] - 0.12 * crack - 0.10 * pit + 0.02 * fine.points[at];
+            sheet.value.points[at] = 0.22 * wide.points[at] + 0.20 * grain.points[at] + 0.11 * fine.points[at]
+                - 0.35 * crack
+                - 0.25 * pit
+                - 0.28 * smooth(0.25, 0.9, stains.points[at]);
+            sheet.tone.points[at] = 0.8 * stains.points[at] - 0.4 * wide.points[at];
         }
         sheet
     }
 
-    /// Small stones in tar, patches, and cracks that were filled
+    /// Small stones in tar, worn and stained, with cracks of which some were filled
     fn asphalt(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
         let (wide, worn) = (self.clouds(3, 5, 0.55, 141), self.clouds(9, 5, 0.6, 142));
         let [push_x, push_y] = [143, 144].map(|seed| self.clouds(6, 5, 0.42, seed));
         let cracks = Field::cells(self.size, 4, 4, 1.0, 145, Some((&push_x, &push_y, 0.24)));
-        let rough = self.clouds(110, 2, 0.7, 146);
-        let slab = self.size as f32 / 4.0;
+        let (rough, grain) = (self.clouds(110, 2, 0.7, 146), self.grain(149));
         for at in 0..self.size * self.size {
-            let (x, y) = ((at % self.size) as f32, (at / self.size) as f32);
-            let whose = hash((x / slab) as u32, (y / slab) as u32, 149);
-            let to_seam = |k: f32| (k % slab).min(slab - k % slab);
-            let seam = 1.0 - smooth(0.16 * self.unit, 0.34 * self.unit, to_seam(x).min(to_seam(y)) + 0.12 * self.unit * worn.points[at]);
             let is_filled = hash((cracks.whose.points[at] * 9999.0) as u32, 4, 147);
             let edge = cracks.next.points[at] - cracks.near.points[at];
-            let filled = (1.0 - smooth(0.012, 0.020, edge)) * smooth(0.55, 0.6, is_filled);
-            let open = (1.0 - smooth(0.0, 0.010, edge)) * smooth(0.45, 0.4, is_filled);
+            let filled = (1.0 - smooth(0.010, 0.018, edge)) * smooth(0.70, 0.75, is_filled);
+            let open = (1.0 - smooth(0.0, 0.010, edge)) * smooth(0.35, 0.3, is_filled);
             let stain = smooth(0.35, 0.95, worn.points[at]);
-            sheet.height.points[at] = 0.12 * wide.points[at] + 0.03 * rough.points[at] - 0.10 * seam + 0.03 * filled - 0.2 * open;
-            sheet.value.points[at] = 0.20 * wide.points[at] + 0.16 * worn.points[at] + 0.30 * (whose - 0.5) + 0.12 * rough.points[at]
-                - 0.35 * stain
-                - 0.75 * seam
-                - 0.5 * filled
-                - 0.6 * open;
-            sheet.tone.points[at] = 0.6 * worn.points[at] - 0.4 * wide.points[at] + 0.5 * (whose - 0.5);
+            sheet.height.points[at] = 0.12 * wide.points[at] + 0.03 * rough.points[at] + 0.02 * filled - 0.12 * open;
+            sheet.value.points[at] = 0.22 * wide.points[at] + 0.16 * worn.points[at] + 0.13 * rough.points[at] + 0.16 * grain.points[at]
+                - 0.32 * stain
+                - 0.30 * filled
+                - 0.40 * open;
+            sheet.tone.points[at] = 0.6 * worn.points[at] - 0.4 * wide.points[at];
         }
         self.scatter(&mut sheet, Stones { count: 5000, sizes: [0.13, 0.3], steep: 2.0, round: 0.7, value: [-0.3, 0.5], tone: [-0.6, 0.9], seed: 148 }, |at| {
             smooth(-0.7, 0.7, worn.points[at])

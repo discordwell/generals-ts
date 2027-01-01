@@ -1,0 +1,212 @@
+//! Single puffs of smoke, fire, dust and flying earth: what stands around each of thousands of points in an explosion. They are drawn as bodies in space, through which one looks.
+
+use crate::field::{Dice, Field, hash, mix, smooth};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Smoke,
+    Dust,
+    Fire,
+    Earth,
+}
+pub const KINDS: [Kind; 4] = [Kind::Smoke, Kind::Dust, Kind::Fire, Kind::Earth];
+/// So many of each, so that no two beside each other are the same
+pub const VARIANTS: usize = 4;
+
+/// Four bytes for each point: how much of it there is (or how hot it is), where its surface looks to the side and up, with 128 straight ahead, and how bright it is beside the others
+pub type Points = Vec<[u8; 4]>;
+
+/// Noise in space that repeats after each step of 1: 48 points on a side
+struct Space(Vec<f32>);
+const SIDE: usize = 48;
+
+impl Space {
+    /// Layers of noise, each with twice as many hills. With `lumps` the hills are round and have sharp valleys between them.
+    fn new(seed: u32, hills: u32, layers: u32, gain: f32, lumps: bool) -> Space {
+        let mut all = vec![0.0; SIDE * SIDE * SIDE];
+        let (mut height, mut sum) = (1.0, 0.0);
+        for layer in 0..layers {
+            let across = hills << layer;
+            // Which way it goes up at a corner of the net, and how high that makes a place beside it
+            let slopes: Vec<[f32; 3]> = (0..across * across * across)
+                .map(|at| {
+                    let [round, z] = [0, 1].map(|k| hash(at, k, seed + layer));
+                    let (turn, z) = (round * std::f32::consts::TAU, 2.0 * z - 1.0);
+                    let wide = (1.0 - z * z).sqrt();
+                    [wide * turn.cos(), wide * turn.sin(), z]
+                })
+                .collect();
+            let at = |[x, y, z]: [u32; 3], [u, v, w]: [f32; 3]| {
+                let [a, b, c] = slopes[((z % across * across + y % across) * across + x % across) as usize];
+                a * u + b * v + c * w
+            };
+            let places: Vec<(u32, f32)> = (0..SIDE)
+                .map(|k| {
+                    let place = (k as f32 + 0.5) / SIDE as f32 * across as f32;
+                    (place as u32, place.fract())
+                })
+                .collect();
+            for (number, value) in all.iter_mut().enumerate() {
+                let [(x, u), (y, v), (z, w)] = [number % SIDE, number / SIDE % SIDE, number / SIDE / SIDE].map(|k| places[k]);
+                let [p, q, r] = [u, v, w].map(|k| k * k * k * (k * (k * 6.0 - 15.0) + 10.0));
+                let corner = |i: u32, j: u32, k: u32| at([x + i, y + j, z + k], [u - i as f32, v - j as f32, w - k as f32]);
+                let level = |k: u32| mix(mix(corner(0, 0, k), corner(1, 0, k), p), mix(corner(0, 1, k), corner(1, 1, k), p), q);
+                let hill = mix(level(0), level(1), r);
+                *value += height * if lumps { 1.0 - 4.0 * hill.abs() } else { 1.9 * hill };
+            }
+            sum += height;
+            height *= gain;
+        }
+        all.iter_mut().for_each(|value| *value /= sum);
+        Space(all)
+    }
+
+    fn at(&self, place: [f32; 3]) -> f32 {
+        let [(x, u), (y, v), (z, w)] = place.map(|k| {
+            let k = (k - k.floor()) * SIDE as f32;
+            (k as usize % SIDE, k.fract())
+        });
+        let row = |y: usize, z: usize| {
+            let from = (z % SIDE * SIDE + y % SIDE) * SIDE;
+            mix(self.0[from + x], self.0[from + (x + 1) % SIDE], u)
+        };
+        let level = |z: usize| mix(row(y, z), row(y + 1, z), v);
+        mix(level(z), level(z + 1), w)
+    }
+}
+
+/// `size` points on a side, with nothing at its edge
+pub fn puff(kind: Kind, variant: usize, size: usize) -> Points {
+    let seed = 1000 + 50 * kind as u32 + 7 * variant as u32;
+    match kind {
+        Kind::Smoke => body(seed, size, Body { radius: 0.46, lumps: 0.46, fine: 0.16, dense: 5.0, sharp: 2.4, is_hot: false }),
+        Kind::Dust => body(seed, size, Body { radius: 0.40, lumps: 0.50, fine: 0.30, dense: 3.2, sharp: 2.2, is_hot: false }),
+        Kind::Fire => body(seed, size, Body { radius: 0.48, lumps: 0.50, fine: 0.22, dense: 7.0, sharp: 5.0, is_hot: true }),
+        Kind::Earth => earth(seed, size),
+    }
+}
+
+/// In half sides of the picture
+struct Body {
+    radius: f32,
+    /// How far its lumps stand out, and the small ones on them
+    lumps: f32,
+    fine: f32,
+    /// How soon one sees no farther into it, and how suddenly it begins
+    dense: f32,
+    sharp: f32,
+    is_hot: bool,
+}
+
+const STEPS: usize = 44;
+
+fn body(seed: u32, size: usize, body: Body) -> Points {
+    let Body { radius, lumps, fine, dense, sharp, is_hot } = body;
+    let (large, small) = (Space::new(seed, 3, if is_hot { 3 } else { 2 }, 0.45, true), Space::new(seed + 20, 6, 3, 0.6, !is_hot));
+    let mut dice = Dice::new(seed);
+    let shift: [f32; 6] = std::array::from_fn(|_| dice.part());
+    // It is a little longer one way, and not round.
+    let (turn, long) = (dice.between(0.0, std::f32::consts::TAU), dice.between(1.0, 1.22));
+    let mut cover = Field::flat(size, 0.0);
+    let mut depth = Field::flat(size, -1.0);
+    let mut heat = Field::flat(size, 0.0);
+    for at in 0..size * size {
+        let (x, y) = ((at % size) as f32, (at / size) as f32);
+        let [x, y] = [x, y].map(|k| (k + 0.5) / size as f32 * 2.0 - 1.0);
+        let far = (x * x + y * y).sqrt();
+        if far > 0.98 {
+            continue;
+        }
+        let (u, v) = ((x * turn.cos() + y * turn.sin()) / long, (y * turn.cos() - x * turn.sin()) * long);
+        let (mut clear, mut middle, mut weight, mut glow) = (1.0f32, 0.0, 0.0, 0.0);
+        let step = 2.0 / STEPS as f32;
+        for number in 0..STEPS {
+            let z = 1.0 - (number as f32 + 0.5) * step;
+            let from = (u * u + v * v + z * z).sqrt();
+            if from > radius + lumps + fine {
+                continue;
+            }
+            let hill = large.at([0.36 * x + shift[0], 0.36 * y + shift[1], 0.36 * z + shift[2]]);
+            let inside = radius - from + lumps * (hill - 0.1);
+            if inside < -fine {
+                continue;
+            }
+            let grain = small.at([0.55 * x + shift[3], 0.55 * y + shift[4], 0.55 * z + shift[5]]);
+            let here = ((inside + fine * grain) * sharp).clamp(0.0, 1.0);
+            if here == 0.0 {
+                continue;
+            }
+            let seen = clear * (1.0 - (-here * dense * step).exp());
+            clear -= seen;
+            middle += seen * z;
+            weight += seen;
+            // The hottest lies inside, and where the lumps part one sees it.
+            glow += seen * smooth(-0.25, 1.0, 0.75 * (1.0 - from / (radius + 0.35)) + 0.35 * grain - 0.25 * hill + 0.25);
+            if clear < 0.01 {
+                break;
+            }
+        }
+        // Nothing may be cut off at the edge.
+        let edge = smooth(0.98, 0.80, far);
+        cover.points[at] = (1.0 - clear) * edge;
+        heat.points[at] = glow * edge;
+        if weight > 0.0 {
+            depth.points[at] = middle / weight;
+        }
+    }
+    // Where there is nothing the surface goes on as it stood.
+    let soft = depth.blurred(size / if is_hot { 128 } else { 36 });
+    let around = soft.blurred(size / 24);
+    let strong = size as f32 * 0.5 * 0.5;
+    (0..size * size)
+        .map(|at| {
+            let (x, y) = ((at % size) as i32, (at / size) as i32);
+            let slope = |a: f32, b: f32| (a - b) * strong;
+            let (to_side, up) = (slope(soft.at(x - 1, y), soft.at(x + 1, y)), slope(soft.at(x, y - 1), soft.at(x, y + 1)));
+            let long = (to_side * to_side + up * up + 1.0).sqrt();
+            let bright = 0.5 + 1.6 * (soft.points[at] - around.points[at]);
+            let much = if is_hot { heat.points[at] } else { cover.points[at] };
+            [much, 0.5 + 0.5 * to_side / long, 0.5 + 0.5 * up / long, bright].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8)
+        })
+        .collect()
+}
+
+/// Clods and crumbs that fly apart, with dust between them
+fn earth(seed: u32, size: usize) -> Points {
+    let mut dice = Dice::new(seed);
+    let dust = body(seed + 5, size, Body { radius: 0.30, lumps: 0.55, fine: 0.35, dense: 2.4, sharp: 2.0, is_hot: false });
+    let mut points: Vec<[f32; 4]> = dust.iter().map(|point| [point[0] as f32 / 255.0 * 0.7, point[1] as f32 / 255.0, point[2] as f32 / 255.0, 0.62]).collect();
+    let half = size as f32 * 0.5;
+    for _ in 0..900 {
+        let turn = dice.between(0.0, std::f32::consts::TAU);
+        let far = dice.part().powf(0.7) * 0.9;
+        let radius = half * dice.size(0.006, 0.05, 2.0) * (1.15 - far);
+        // What flies fast is drawn out a little along its way.
+        let long = 1.0 + dice.between(0.0, 1.6) * far;
+        let (x, y) = (half + half * far * turn.cos(), half + half * far * turn.sin());
+        let bright = dice.between(0.15, 0.75);
+        let shape = [dice.between(0.0, 6.3), dice.between(0.0, 6.3)];
+        let reach = (radius * long * 1.4).ceil() as i32 + 1;
+        for down in -reach..=reach {
+            for across in -reach..=reach {
+                let (column, row) = (x as i32 + across, y as i32 + down);
+                if column < 1 || row < 1 || column >= size as i32 - 1 || row >= size as i32 - 1 {
+                    continue;
+                }
+                let (dx, dy) = (column as f32 - x, row as f32 - y);
+                let (along, beside) = ((dx * turn.cos() + dy * turn.sin()) / long, dy * turn.cos() - dx * turn.sin());
+                let angle = beside.atan2(along);
+                let ragged = 1.0 + 0.22 * (3.0 * angle + shape[0]).sin() + 0.14 * (5.0 * angle + shape[1]).sin();
+                let from = (along * along + beside * beside).sqrt();
+                let cover = (radius * ragged - from + 0.5).clamp(0.0, 1.0);
+                if cover <= 0.0 {
+                    continue;
+                }
+                let point = &mut points[row as usize * size + column as usize];
+                let new = [1.0, 0.5 + 0.4 * dx / radius.max(1.0) / long, 0.5 + 0.4 * dy / radius.max(1.0) / long, bright];
+                *point = std::array::from_fn(|k| mix(point[k], new[k], cover));
+            }
+        }
+    }
+    points.iter().map(|point| point.map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8)).collect()
+}

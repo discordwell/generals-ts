@@ -31,7 +31,9 @@ pub const GLARES: u32 = 1 << 20;
 pub const DETAIL_ALPHA: u32 = 32;
 /// Of `shape_program`: in the colour of its player, or else as its heat shines
 pub const SILHOUETTE: u32 = 64;
-const NAMES: [(u32, &str); 13] = [
+/// Puffs that we have drawn ourselves are among them: enhance_effects.rs
+pub const OWN: u32 = 1 << 21;
+const NAMES: [(u32, &str); 14] = [
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
     (DETAIL_SCALE, "DETAIL_SCALE"),
@@ -45,6 +47,7 @@ const NAMES: [(u32, &str); 13] = [
     (GLARES, "GLARES"),
     (DETAIL_ALPHA, "DETAIL_ALPHA"),
     (SILHOUETTE, "SILHOUETTE"),
+    (OWN, "OWN"),
 ];
 
 pub const LIGHTS: usize = 64;

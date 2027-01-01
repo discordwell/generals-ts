@@ -1,8 +1,9 @@
-// "Enhanced": the grounds that we have drawn ourselves, on the card of the worker that draws. Those that a map has are drawn once by the crate, in workers beside this one, and come by and by.
+// "Upscaled": the grounds and puffs that we have drawn ourselves, on the card of the worker that draws. What a map needs is drawn once by the crate, in workers beside this one, and comes by and by.
 
 import { Drawing } from '../rust/drawing.ts'
 import { linkTo } from './link.ts'
 import { KINDS } from './owngrounds.ts'
+import { PUFFS } from './ownpuffs.ts'
 
 /** Points on a side */
 const SIZE = 1024
@@ -13,9 +14,36 @@ const UNIT = 10
 
 interface Painted { kind: number; look: ArrayBuffer; slope: ArrayBuffer }
 
+/** Variants of each puff, and points on a side */
+const VARIANTS = 4, PUFF_SIZE = 512
+/** Of each kind: which part of its points has each of 256 brightnesses, and how far they lie from the middle in half sides */
+const SHAPE = 257
+
+export interface Order { grounds?: number[]; arePuffsWanted?: boolean }
+interface Puffs { looks: ArrayBuffer[]; shapes: Float32Array<ArrayBuffer> }
+
 /** In a worker of its own, which runs the same script. */
-export async function paintHere(link: ReturnType<typeof linkTo>, module: WebAssembly.Module, kinds: number[]): Promise<void> {
+export async function paintHere(link: ReturnType<typeof linkTo>, module: WebAssembly.Module, { grounds: kinds = [], arePuffsWanted = false }: Order): Promise<void> {
   const drawing = new Drawing(null, module)
+  if (arePuffsWanted) {
+    const looks = PUFFS.flatMap((_, kind) => Array.from({ length: VARIANTS }, (_, variant) => drawing.paintPuff(kind, variant, PUFF_SIZE)))
+    const shapes = new Float32Array(SHAPE * PUFFS.length)
+    PUFFS.forEach((_, kind) => {
+      const shape = shapes.subarray(SHAPE * kind, SHAPE * (kind + 1))
+      let [all, wide] = [0, 0]
+      for (const look of looks.slice(VARIANTS * kind, VARIANTS * (kind + 1))) {
+        const points = new Uint8Array(look)
+        for (let y = 0, at = 0; y < PUFF_SIZE; y++) for (let x = 0; x < PUFF_SIZE; x++, at += 4) {
+          const much = points[at]!, across = (2 * x + 1) / PUFF_SIZE - 1, up = (2 * y + 1) / PUFF_SIZE - 1
+          shape[much]! += 1 / (VARIANTS * PUFF_SIZE * PUFF_SIZE)
+          all += much
+          wide += much * (across * across + up * up)
+        }
+      }
+      shape[SHAPE - 1] = Math.sqrt(wide / all)
+    })
+    link.send('puffs', { looks, shapes } satisfies Puffs, [...looks, shapes.buffer])
+  }
   for (const kind of kinds) {
     const [look, slope] = drawing.paintGround(kind, SIZE)
     link.send('painted', { kind, look, slope } satisfies Painted, [look, slope])
@@ -63,7 +91,7 @@ export class OwnGrounds {
     const kinds = KINDS.flatMap((_, kind) => (wanted >> kind & 1 ? [kind] : []))
     this.waiting = kinds.length
     this.looks = this.make(gl.RGBA8, kinds.length)
-    this.slopes = this.make(gl.RG8_SNORM, kinds.length)
+    this.slopes = this.make(gl.RG8, kinds.length)
     this.workers = Array.from({ length: Math.min(WORKERS, kinds.length) }, (_, i) => {
       const worker = new Worker(self.location.href, { type: 'module' }), link = linkTo(worker)
       let left = kinds.filter((_, k) => k % WORKERS === i).length
@@ -71,7 +99,7 @@ export class OwnGrounds {
         this.come.push(painted)
         if (--left === 0) worker.terminate()
       })
-      link.send('paint', kinds.filter((_, k) => k % WORKERS === i))
+      link.send('paint', { grounds: kinds.filter((_, k) => k % WORKERS === i) } satisfies Order)
       return worker
     })
   }
@@ -94,9 +122,61 @@ export class OwnGrounds {
     gl.texSubImage3D(target, 0, 0, 0, layer, SIZE, SIZE, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(look))
     gl.generateMipmap(target)
     gl.bindTexture(target, this.slopes)
-    gl.texSubImage3D(target, 0, 0, 0, layer, SIZE, SIZE, 1, gl.RG, gl.BYTE, new Int8Array(slope))
+    gl.texSubImage3D(target, 0, 0, 0, layer, SIZE, SIZE, 1, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(slope))
     gl.generateMipmap(target)
     this.layers[kind] = layer
     this.waiting--
+  }
+}
+
+export class OwnPuffs {
+  private readonly gl: WebGL2RenderingContext
+  private texture: WebGLTexture | null = null
+  private worker: Worker | null = null
+  private puffs: Puffs | null = null
+  /** So many are on the card. */
+  private done = 0
+  private toldTo: Drawing | null = null
+
+  constructor(gl: WebGL2RenderingContext) { this.gl = gl }
+  get waiting(): number { return this.texture ? PUFFS.length * VARIANTS - this.done : 0 }
+
+  /** Before effects are drawn. */
+  look(drawing: Drawing): void {
+    const { gl } = this
+    if (!this.texture || !gl.isTexture(this.texture)) this.order()
+    const look = this.puffs?.looks[this.done]
+    gl.activeTexture(gl.TEXTURE0 + UNIT)
+    if (look) {
+      const target = gl.TEXTURE_2D_ARRAY
+      gl.bindTexture(target, this.texture)
+      gl.texSubImage3D(target, 0, 0, 0, this.done++, PUFF_SIZE, PUFF_SIZE, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(look))
+      if (this.waiting === 0) gl.generateMipmap(target)
+    }
+    if (this.waiting === 0 && this.toldTo !== drawing) {
+      drawing.setOwnPuffs(this.texture!, this.puffs!.shapes)
+      this.puffs!.looks.length = 0
+      this.toldTo = drawing
+    }
+  }
+
+  private order(): void {
+    const { gl } = this, texture = gl.createTexture()!, target = gl.TEXTURE_2D_ARRAY
+    this.worker?.terminate()
+    this.texture = texture
+    this.puffs = this.toldTo = null
+    this.done = 0
+    gl.activeTexture(gl.TEXTURE0 + UNIT)
+    gl.bindTexture(target, texture)
+    gl.texStorage3D(target, Math.log2(PUFF_SIZE) + 1, gl.RGBA8, PUFF_SIZE, PUFF_SIZE, PUFFS.length * VARIANTS)
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    const worker = this.worker = new Worker(self.location.href, { type: 'module' }), link = linkTo(worker)
+    link.on<Puffs>('puffs', puffs => {
+      this.puffs = puffs
+      worker.terminate()
+    })
+    link.send('paint', { arePuffsWanted: true } satisfies Order)
   }
 }
