@@ -56,6 +56,11 @@
   .claim { display: contents }
   .claim input { width: 15rem; padding: .35rem .6rem; border: max(1px, .05rem) solid var(--dim); border-radius: .3rem; background: none; color: inherit; font: inherit }
   #area.empty ~ #note { justify-content: center; text-align: center }
+  /* On a telephone it stands before the button, which leads to nothing there. */
+  .handheld > div { display: grid }
+  .handheld :is(header, #note) { order: -1 }
+  .handheld #note { margin: 0 0 1.5rem }
+  .handheld header:has(+ #area.empty) #logo { height: min(7rem, 30vh - 2.2rem) }
   #notice, footer { margin: 0; font-size: .8rem; color: var(--dim) }
   #notice { font-size: .9rem; color: var(--ink); text-wrap: balance }
   #start:has(.empty) > :is(#notice, footer) { text-align: center }

@@ -159,8 +159,11 @@ async function sayOfCopy(): Promise<void> {
   tell()
 }
 
+element('start').classList.toggle('handheld', isHandheld)
 /** On a telephone, for the computer. */
 const copyLink = button('Copy link', () => void copyText(location.href).then(() => (copyLink.textContent = 'Copied')))
+/** By whatever he writes to himself with, where the browser has a window for it. */
+const sendLink = 'share' in navigator ? button('Send link', () => void navigator.share({ title: document.title, url: location.href }).catch(() => {})) : copyLink // He may close that window again.
 
 /** Who opens the link of a room, or of the check before it. */
 const isGuest = (): boolean => codeOfLink() !== '' || isCheck
@@ -187,7 +190,7 @@ function show(): void {
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
   for (const id of ['play', 'first']) element<HTMLButtonElement>(id).disabled ||= door.isShut
   if (!canDraw) say(UNABLE[unable])
-  else if (isHandheld && !isReady) say(onHandheld(isInvited), copyLink)
+  else if (isHandheld && !isReady) say(onHandheld(isInvited), sendLink)
   else if (isInvited && !isReady && all.length > 0) say(ROOM_WANTS_ZERO_HOUR) // Whoever can play anything has Generals.
   else if (!isInvited && isReady && !offers.includes('zeroHour')) say(games.zeroHour ? missingLine(games) : ONLY_GENERALS)
 }

@@ -138,6 +138,15 @@ test('each copy that is not whole, in each way in which the page can come to it'
   await phone.goto(room)
   match(await line(phone), /^This game runs on a computer, not on a phone or a tablet\. Open this link there\.\s+Copy link$/)
   deepEqual(await scripts(phone), [])
+  // Where the phone has a window for it he sends the link to himself. He reads that before he presses Find my game, which leads to nothing there, also when he holds it sideways.
+  const sideways = await (await browser.newContext(devices['Pixel 7 landscape'])).newPage()
+  await sideways.addInitScript('navigator.share = async what => void (window.sent = what)')
+  await sideways.goto(room)
+  match(await line(sideways), /Open this link there\.\s+Send link$/)
+  await sideways.locator('#note button').click()
+  deepEqual(await sideways.evaluate('window.sent'), { title: NAME, url: room })
+  const { y, height } = (await sideways.locator('#note').boundingBox())!
+  equal(y + height <= sideways.viewportSize()!.height && y + height <= (await sideways.locator('#choose').boundingBox())!.y, true)
   notDeepEqual(await scripts(played), [])
 
   // A laptop whose browser shows all at 150 %: what one has to press is in sight, on the page and in its windows.

@@ -48,7 +48,7 @@ The rooms that players make by ONLINE in the game's menu are found there by ever
 | The page does not open for somebody in the same house | The firewall of the host's computer lets nobody in. On Windows: Windows Security, Firewall & network protection, Allow an app through firewall, Node.js. Or press T, which needs none of that |
 | The page does not open by a link of T | A new address is known everywhere only after some seconds: try again in a minute. When T was pressed again, or the computer was started again, there is a new link |
 | "This room is gone. Ask for a new link." | The program was ended with Q and started again, or the host has given the room another link. Send the one that the window shows now |
-| "This game runs on a computer, not on a phone or a tablet." | The link was opened on a phone. Copy link, below that line, takes it along to the computer |
+| "This game runs on a computer, not on a phone or a tablet." | The link was opened on a phone. Send link, below that line, or Copy link where the phone has no window for that, takes it along to the computer |
 | The browser warns that the page is not secure | The links of the house and of R begin with `http`. So names and chat can be read on the way, and none of the game's files go over it. Guests can go on all the same, or you press T: that link begins with `https` |
 | All are in the room, and the host cannot start | The chat of the room says whose page or game is another one, and what to do about it |
 

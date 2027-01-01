@@ -15,10 +15,10 @@ Some of it stems from others. Here is what, from whom, and under which terms. `p
 | Sergey Ignatchenko, LZH-Light 1.0 | How a map is unpacked that a newer editor has packed with it | `src/formats/lzhl.ts`, `rust/files/src/lzhl.rs`, whose heads have his conditions |
 | [Wine](https://www.winehq.org) | Names and numbers of Direct3D 8, out of its headers | `src/engine/d3d8types.ts` |
 | Kim2091, [PBRify_Remix](https://github.com/Kim2091/PBRify_Remix), given to the public (CC0 1.0) | The numbers that a small net has learned from free photographs of materials: 4x-PBRify_UpscalerSPAN_Neutral, its layers joined and its numbers rounded to 16 bits | `rust/enlarge/textures.net` |
-| The authors of [Arimo](https://github.com/googlefonts/arimo), [Cousine](https://github.com/googlefonts/cousine) and [Tinos](https://github.com/googlefonts/tinos) | Fonts for browsers without Arial, Courier New and Times New Roman, and of Arimo the letters of our name in the picture beside a link | the `.woff2` files of the built page, from the packages `@fontsource/...`; `shared.png` in `docs/pictures` |
+| The authors of [Arimo](https://github.com/googlefonts/arimo), [Cousine](https://github.com/googlefonts/cousine) and [Tinos](https://github.com/googlefonts/tinos) | Fonts for browsers without Arial, Courier New and Times New Roman | the `.woff2` files of the built page, from the packages `@fontsource/...` |
 | [The Rust Project](https://www.rust-lang.org), [wasi-libc](https://github.com/WebAssembly/wasi-libc) and, in it, [musl](https://musl.libc.org) and Doug Lea's dlmalloc | The standard library of Rust and the C library below it, as rustup brings them | the `.wasm` files of the built page and of the branches with built programs |
 
-The logo (`logo.svg`, `logo-light.svg`, `icon.svg` and `app.svg` in `docs/pictures`), the lettering of the name beside it (`name-generals*.svg` and `name-zerohour*.svg` there, drawn by `tools/name.ts` from points and bows, with no typeface in it), the maps in `maps` and the pictures of them are our own work, under the same licence as the program.
+The logo (`logo.svg`, `logo-light.svg`, `icon.svg`, `app.svg` and `shared.png` in `docs/pictures`), the lettering of the name beside it (`name-generals*.svg` and `name-zerohour*.svg` there, drawn by `tools/name.ts` from points and bows, with no typeface in it), the maps in `maps` and the pictures of them are our own work, under the same licence as the program.
 
 ## GeneralsX and TheSuperHackers
 
