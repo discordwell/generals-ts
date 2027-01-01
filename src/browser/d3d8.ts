@@ -231,6 +231,8 @@ const NONE: Shader = { handle: 0, vertex: null, fvf: D3DFVF_XYZ }
 
 const DIRTY_KEY = 1, DIRTY_BLEND = 2, DIRTY_DEPTH = 4, DIRTY_STENCIL = 8, DIRTY_CULL = 16, DIRTY_TARGET = 32, DIRTY_VIEWPORT = 64, DIRTY_LAYOUT = 128
 const ALL_DIRTY = 255
+/** `Device.depthRests` */
+const DEPTH_RESTS = 60
 
 /** What a render state touches: a part of WebGL's state, and a group of uniforms. */
 const touched = new Uint8Array(256), touchedGroup = new Int8Array(256).fill(-1)
@@ -472,6 +474,8 @@ export class Device implements IDirect3DDevice8 {
     for (const surface of [this.backBuffer, this.backDepth, this.target, this.depth]) surface?.Release()
     this.backBuffer = this.makeTarget(width, height, parameters.BackBufferFormat)
     this.backDepth = parameters.EnableAutoDepthStencil ? this.makeDepth(width, height, parameters.AutoDepthStencilFormat) : null
+    this.isDepthSpared = false
+    this.depthRests = 0
     this.target = this.backBuffer
     this.target.AddRef()
     this.depth = this.backDepth
@@ -727,10 +731,30 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   /** Meanwhile what goes into the picture goes into this framebuffer, which has its size, several samples for a point, and a depth and a stencil of its own: the crate's, for the better light. */
   get instead(): WebGLFramebuffer | null { return this.other }
   set instead(frame: WebGLFramebuffer | null) {
+    if (frame && !this.other && ++this.depthRests === DEPTH_RESTS) this.spareDepth()
     this.other = frame
     this.dirty |= DIRTY_TARGET | DIRTY_KEY | DIRTY_BLEND
   }
   private other: WebGLFramebuffer | null = null
+  /** So many worlds went there since somebody needed the picture's own depth, which is as large as the picture itself. Windows and texts need none. */
+  private depthRests = 0
+  private isDepthSpared = false
+  private spareDepth(): void {
+    const { gl, backDepth, backBuffer: { framebuffers } } = this
+    if (!backDepth?.spare()) return
+    for (let i = framebuffers.length - 1; i >= 0; i--) if (framebuffers[i]!.depth === backDepth) gl.deleteFramebuffer(framebuffers.splice(i, 1)[0]!.framebuffer)
+    this.isDepthSpared = true
+    this.dirty |= DIRTY_TARGET
+  }
+  /** Somebody clears it or looks into it now. */
+  private needDepth(): void {
+    if (this.depth !== this.backDepth || this.isInstead) return
+    this.depthRests = 0
+    if (!this.isDepthSpared) return
+    this.isDepthSpared = false
+    this.bindTarget()
+  }
+
   /** Whether what is drawn now goes there. */
   get isInstead(): boolean { return this.other !== null && this.target === this.backBuffer && this.depth === this.backDepth }
   /** What is there so far comes into the picture itself, for whoever reads it. */
@@ -766,7 +790,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       this.dirty &= ~DIRTY_TARGET
       return
     }
-    let { depth } = this
+    let depth = this.isDepthSpared && this.depth === this.backDepth ? null : this.depth
     if (depth && (depth.width !== target.width || depth.height !== target.height)) {
       // A framebuffer of WebGL wants both of one size. Whoever draws into a smaller picture clears its depth first, so one of its own does.
       if (target.ownDepth?.format !== depth.format) {
@@ -797,6 +821,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   Clear(Count: number, pRects: readonly D3DRECT[] | null, Flags: number, Color: D3DCOLOR, Z: number, Stencil: number): HRESULT {
     const { gl, viewport, target } = this
     if (this.dirty & DIRTY_TARGET) this.bindTarget()
+    if (Flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) this.needDepth()
     let bits = 0
     if (Flags & D3DCLEAR_TARGET) {
       bits |= gl.COLOR_BUFFER_BIT
@@ -1401,6 +1426,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
 
   private setDepth(): void {
     const { gl, rs } = this
+    if (rs[D3DRS_ZENABLE] && (rs[D3DRS_ZFUNC] !== D3DCMP_ALWAYS || rs[D3DRS_ZWRITEENABLE])) this.needDepth()
     if (rs[D3DRS_ZENABLE] && this.hasDepth) {
       gl.enable(gl.DEPTH_TEST)
       // D3DCMP_NEVER to D3DCMP_ALWAYS are 1 to 8, WebGL's are in the same order.
@@ -1430,6 +1456,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
 
   private setStencil(): void {
     const { gl, rs } = this
+    if (rs[D3DRS_STENCILENABLE]) this.needDepth()
     if (this.water && this.hasStencil) {
       gl.enable(gl.STENCIL_TEST)
       gl.stencilFunc(gl.ALWAYS, 1, 255)

@@ -6,7 +6,7 @@
 //! 3. `TOUCH`: it is darker where things touch each other or the ground; what shines of its own has a glow and lights up what lies around it; smoke has no edge where it comes out of the ground.
 //! 4. `MIRROR`: water has ripples in which the sun glints, and mirrors what stands around it.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 
 use crate::enhance::{Enhance, Without};
 use crate::enhance_snow;
@@ -36,6 +36,10 @@ pub struct Sheet {
 }
 
 impl Sheet {
+    fn deep(size: [i32; 2]) -> Sheet {
+        Sheet::new(gl::DEPTH24_STENCIL8, gl::DEPTH_STENCIL_ATTACHMENT, size)
+    }
+
     pub fn new(format: u32, attachment: u32, [width, height]: [i32; 2]) -> Sheet {
         let texture = gl::create_texture();
         gl::bind_texture(gl::TEXTURE_2D, texture);
@@ -72,8 +76,10 @@ struct Plate {
     now: Cell<usize>,
     /// With several samples: what the world is drawn into
     stores: Vec<u32>,
-    /// With one: the world, how it shines, and a copy of its depth for whoever draws into it and asks how deep it is
-    single: Option<[Sheet; 3]>,
+    /// With one: the world and how it shines
+    single: Option<[Sheet; 2]>,
+    /// The same way a copy of its depth, for whoever draws into it and asks how deep it is: water. Many maps have none.
+    under: OnceCell<Sheet>,
     /// The depth with one sample for each point
     deep: Sheet,
     /// Marks in the first number, shading in the second, the distance in the last two; then the same with shadows soft to the sides, and two at half the size
@@ -93,12 +99,11 @@ impl Plate {
         let half = size.map(|k| (k + 1) / 2);
         let sheet = |size| Sheet::new(gl::RGBA8, gl::COLOR_ATTACHMENT0, size);
         gl::active_texture(gl::TEXTURE0);
-        let [deep, under] = [is_sampled, is_sampled].map(|_| Sheet::new(gl::DEPTH24_STENCIL8, gl::DEPTH_STENCIL_ATTACHMENT, size));
+        let deep = Sheet::deep(size);
         let glare = sheet(size);
         let attachments = [gl::COLOR_ATTACHMENT0, gl::COLOR_ATTACHMENT0 + 1, gl::DEPTH_STENCIL_ATTACHMENT];
         let mut stores = Vec::new();
         let (worlds, single) = if is_sampled {
-            under.free();
             let samples = gl::limit_samples(gl::RGBA8).min(gl::limit_samples(gl::DEPTH24_STENCIL8)).min(4);
             stores.extend([gl::RGBA8, gl::RGBA8, gl::DEPTH24_STENCIL8].map(|format| gl::create_renderbuffer(samples, format, size[0] as u32, size[1] as u32)));
             let world = gl::create_framebuffer();
@@ -119,7 +124,7 @@ impl Plate {
                 gl::draw_buffers(2);
                 world
             });
-            (worlds, Some([colours, shine, under]))
+            (worlds, Some([colours, shine]))
         };
         Plate {
             size,
@@ -128,6 +133,7 @@ impl Plate {
             now: Cell::new(0),
             stores,
             single,
+            under: OnceCell::new(),
             deep,
             facts: sheet(size),
             soft: sheet(size),
@@ -144,7 +150,7 @@ impl Plate {
 
     /// The world with one sample for each point, as it is so far
     fn colours(&self) -> &Sheet {
-        if let Some([colours, ..]) = &self.single {
+        if let Some([colours, _]) = &self.single {
             return colours;
         }
         self.take(&self.soft, gl::COLOR_BUFFER_BIT);
@@ -153,7 +159,7 @@ impl Plate {
 
     /// The same for what shines. With several samples it takes the place of the facts, which nobody needs any more then.
     fn shine(&self) -> &Sheet {
-        if let Some([_, shine, _]) = &self.single {
+        if let Some([_, shine]) = &self.single {
             return if self.now.get() == 0 { &self.glare } else { shine };
         }
         self.take_shed(&self.facts);
@@ -193,6 +199,7 @@ impl Plate {
         for sheet in [self.deep, self.facts, self.soft, self.glare]
             .into_iter()
             .chain(single)
+            .chain(self.under.into_inner())
             .chain(self.halves)
             .chain(self.tiles)
             .chain(self.glows.into_iter().flatten())
@@ -485,7 +492,8 @@ impl Light {
     /// `ice` is the light on level ground, and 1 if it is so cold that there is ice at the shores.
     pub fn mirror(&self, view: &View, [way, colour, veil]: [[f32; 4]; 3], ice: [f32; 4], shroud: u32) {
         let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
-        let deep = plate.single.as_ref().map_or(&plate.deep, |[.., under]| under);
+        gl::active_texture(gl::TEXTURE0);
+        let deep = if plate.is_sampled { &plate.deep } else { plate.under.get_or_init(|| Sheet::deep(plate.size)) };
         plate.take(&plate.soft, gl::COLOR_BUFFER_BIT);
         plate.take(deep, gl::DEPTH_BUFFER_BIT);
         self.begin();

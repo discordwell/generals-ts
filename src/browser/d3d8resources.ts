@@ -562,6 +562,13 @@ export class Surface implements IDirect3DSurface8 {
     }
   }
 
+  /** A depth buffer goes off the card until it is attached once more. False if it was not there. */
+  spare(): boolean {
+    if (!this.store) return false
+    this.card.gl.deleteRenderbuffer(this.store)
+    this.store = null
+    return true
+  }
   free(): void {
     const { gl } = this.card
     for (const { framebuffer } of this.framebuffers) gl.deleteFramebuffer(framebuffer)
