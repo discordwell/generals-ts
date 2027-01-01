@@ -310,10 +310,11 @@ export function populateRandomStartPosition(game: GameInfo | null): void {
     // choose a starting position
     const team = RTS.GENERALS ? -1 : slot.getTeamNumber() // Generals does not ask who belongs together.
     if (!hasStartSpotBeenPicked) {
-      // We're the first real spot.  Pick randomly.
+      // We're the first real spot.  Pick randomly. Who only watches has none that counts when they are all taken, or this would never end.
+      const isFull = Array.from({ length: numPlayers }, (_, pos) => game.isStartPositionTaken(pos)).every(isTaken => isTaken)
       while (posIdx === -1) {
         posIdx = GameLogicRandomValue(0, numPlayers - 1)
-        if (game.isStartPositionTaken(posIdx)) posIdx = -1
+        if (!isFull && game.isStartPositionTaken(posIdx)) posIdx = -1
       }
       hasStartSpotBeenPicked = true
       slot.setStartPos(posIdx)

@@ -243,9 +243,8 @@ impl GameInfo {
     /// `locked`: see `lockedSides`.
     pub fn populateRandomSideAndColor(&mut self, rules: &Rules, locked: &[AsciiString], random: &mut RandomValue) {
         let sides: Vec<&PlayerTemplate> = rules.ThePlayerTemplateStore.iter().map(|(_, side)| side).collect();
-        let nameOf = |side: &PlayerTemplate| rules.TheNameKeyGenerator.keyToName(side.m_nameKey);
-        let isLocked = |side: &PlayerTemplate| locked.iter().any(|name| equalNoCase(name, nameOf(side)));
-        let canStart = |side: &&PlayerTemplate| !side.m_startingBuilding.is_empty() && !(self.m_oldFactionsOnly && !side.m_oldFaction) && !isLocked(side);
+        let canStart =
+            |side: &&PlayerTemplate| !side.m_startingBuilding.is_empty() && !(self.m_oldFactionsOnly && !side.m_oldFaction) && !isLocked(rules, locked, side);
         let startSlots: Vec<usize> = (0..sides.len()).filter(|i| canStart(&sides[*i])).collect();
         let colors = rules.TheMultiplayerSettings.colorsFor(self.m_slot.len()).len() as i32;
         for i in 0..self.m_slot.len() {
@@ -296,10 +295,11 @@ impl GameInfo {
             let team = usize::try_from(slot.m_teamNumber).ok().filter(|_| !RTS::GENERALS());
             let free = (0..count).filter(|at| !taken[*at]);
             let pos = if !hasStartSpotBeenPicked {
-                // We're the first real spot.  Pick randomly.
+                // We're the first real spot.  Pick randomly. Who only watches has none that counts when they are all taken, or this would never end.
+                let isFull = (0..count as i32).all(|pos| self.isStartPositionTaken(pos));
                 loop {
                     let pos = random.GameLogicRandomValue(0, count as i32 - 1);
-                    if !self.isStartPositionTaken(pos) {
+                    if isFull || !self.isStartPositionTaken(pos) {
                         break pos as usize;
                     }
                 }
@@ -342,6 +342,11 @@ pub fn withBalance(settings: &str, file: Option<&str>) -> std::result::Result<St
     Ok(format!("{}{}:;", settings.trim_end_matches(';'), list.trim()))
 }
 
+/// Whether nobody may begin as this side: startsLocked. `locked`: see `lockedSides`.
+pub fn isLocked(rules: &Rules, locked: &[AsciiString], side: &PlayerTemplate) -> bool {
+    let name = rules.TheNameKeyGenerator.keyToName(side.m_nameKey);
+    locked.iter().any(|it| equalNoCase(it, name))
+}
 /// ChallengeMode.ini has a page for each general, and there stands too whether anybody may begin as he. Who may not is no side by chance either. Of all else in it the page is in need alone.
 pub fn lockedSides(file: &[u8]) -> Vec<AsciiString> {
     let text = String::from_utf8_lossy(file);

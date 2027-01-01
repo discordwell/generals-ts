@@ -16,6 +16,7 @@
  * --short         with --compare and --rust: each kind of number that differs once, how often, and where it is worst
  * --at-once 4     so many processes side by side, with --to
  * --engine "PROGRAM WORDS"   another engine than the one in TypeScript, a program that answers scenes (judge/seconds/program.ts), with --rate 60 and --rules optimized
+ * --here optimized   the engine in TypeScript goes by the rules Optimized too, which have 30 steps there: with --rust 30,optimized the same rules in both
  * --balance FILE  with a balance set (docs/balance.md) over the files, in both engines: what it says is what one measures then
  * --fault "weapon NAME m_clipReloadTime 1.05"    a mistake on purpose, to see that it is found: a number of a weapon, a thing or a power times so much. Only in the engine in TypeScript
  *
@@ -26,7 +27,7 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
-import { applyChanges } from '../src/engine/all.ts'
+import { applyChanges, REPAIRS, RULES_LARGE_BATTLES } from '../src/engine/all.ts'
 import { listOfFile } from './balances.ts'
 import { type Cell, nameOf, worldOf } from './seconds/cells.ts'
 import { compare, isAsGood, type Measured, readMeasured } from './seconds/compare.ts'
@@ -44,7 +45,7 @@ import { openEngine, playInTypeScript } from './seconds/typescript.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
-    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, balance: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
+    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, balance: { type: 'string' }, here: { type: 'string', default: 'original' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
@@ -81,7 +82,7 @@ if (atOnce > 1) {
 openEngine(game, values.generals, WIDTHS)
 if (values.fault) plant(values.fault)
 /** In the settings of each game, and for the other engine in a file */
-const behind = values.balance === undefined ? '' : listOfFile(values.balance), balance = !behind.includes('B1*') ? '' : ` --balance ${join(tmpdir(), `balance-${process.pid}`)}`
+const behind = `${values.here === 'optimized' ? `R${RULES_LARGE_BATTLES}:F${REPAIRS}:` : ''}${values.balance === undefined ? '' : listOfFile(values.balance)}`, balance = !behind.includes('B1*') ? '' : ` --balance ${join(tmpdir(), `balance-${process.pid}`)}`
 if (behind.includes('B1*')) {
   applyChanges(behind.slice(behind.indexOf('B1*'), -1)) // What is to be measured goes by what the things are then.
   writeFileSync(balance.slice(' --balance '.length), behind.slice(behind.indexOf('B1*'), -1))

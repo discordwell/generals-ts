@@ -15,7 +15,7 @@ are done when the batch is over, before the next one begins.
 
 | Batch | In the original | Who | Sees |
 |---|---|---|---|
-| HEAD, before the batches | the same place | scripts, the ground, the checksum, orders of players: one after the other, each at once. The orders of a frame begin with another player each time, by lot | everything |
+| HEAD, before the batches | the same place | scripts, the ground, the checksum, orders of players: one after the other, each at once, in the order in which they have come to the relay | everything |
 | 0 THINK | phase INITIAL of the heap | all AI: states, turrets, locomotors | the world after HEAD |
 | 1 MOVE | phase PHYSICS | physics | itself and the ground, nobody else |
 | 2 REST | phase NORMAL | all other modules, unit by unit, in the order in which a unit has them | the world after moving |

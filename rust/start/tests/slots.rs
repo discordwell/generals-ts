@@ -87,3 +87,15 @@ fn chance_is_fair_and_the_same_for_all() {
     }
     const { assert!(MAX_SLOTS == 8) }
 }
+
+/// Whoever only watches needs no place, also when the line of settings gives him one: two of them on a map for two would keep the players out, and the search for a place would never end.
+#[test]
+fn who_watches_keeps_nobody_out() {
+    let mut game = game("HAda,a,1,TT,-1,-2,0,-1,1:HBob,a,1,TT,-1,-2,1,-1,1:CE,-1,0,-1,-1:CE,-1,0,-1,-1:X:X:X:X").unwrap();
+    let mut random = RandomValue::default();
+    random.InitRandom(3);
+    game.populateRandomStartPosition(&[Some((0.0, 0.0)), Some((500.0, 0.0))], &mut random);
+    let mut places = [2, 3].map(|slot: usize| game.m_slot[slot].m_startPos);
+    places.sort();
+    assert_eq!(places, [0, 1])
+}

@@ -197,6 +197,7 @@ fn beginWith(
 ) -> std::result::Result<(World, GameInfo), String> {
     let mut files = FileSystem::default();
     files.mount(b"Maps\\field", Arc::new(OneFile("field.map", map)));
+    files.mount(b"Data\\INI", Arc::new(OneFile("ChallengeMode.ini", b"GeneralPersona9\n  StartsEnabled = No\n  PlayerTemplate = FactionGrey\nEnd\n".to_vec())));
     if let Some(scripts) = scripts {
         files.mount(b"Data\\Scripts", Arc::new(OneFile("SkirmishScripts.scb", scripts)))
     }
@@ -349,6 +350,18 @@ fn a_computer_plays_also_what_the_map_does_not_know() {
             (w[w.the::<PlayerList>().getNthPlayer(player)].m_isSkirmishAI, hasTeams)
         };
         assert_eq!((plays(red), plays(blue)), ((true, true), (doesBluePlay, doesBluePlay)))
+    }
+}
+
+/// A general with whom nobody may begin is in no window. Whoever asks for him all the same, by a line of settings that he has written himself, has nothing.
+#[test]
+fn whoever_takes_a_side_that_is_locked_has_nothing() {
+    let things =
+        format!("{THINGS}\nPlayerTemplate FactionGrey\n  Side = Grey\n  PlayableSide = Yes\n  StartingBuilding = House\n  StartingUnit0 = Dozer\nEnd\n");
+    for order in [Order::Fast(1), Order::Exact] {
+        let (mut w, game) = beginWith(&things, map(true), None, "SR=0;SC=5000;S=HAda,a,1,TT,-1,3,0,-1,1:CE,-1,0,1,-1:X:X:X:X:X:X", order, 30, 1).unwrap();
+        let things = playersOf(&w, &game).into_iter().map(|player| w.ask(|w| Player::objects(w, w.the::<PlayerList>().getNthPlayer(player)).count()));
+        assert_eq!(things.collect::<Vec<_>>(), [0, 2], "{order:?}")
     }
 }
 

@@ -18,7 +18,7 @@
 
 //! Translated to Rust and changed: GameLogic::startNewGame for a game in slots: a skirmish, a room, a recording, and for the missions of a campaign. What only the one who sits there sees of it (the loading screen, the camera, trees and props) is the page's.
 
-use crate::gameinfo::{GameInfo, MAX_SLOTS, Mission, lockedSides};
+use crate::gameinfo::{GameInfo, GameSlot, MAX_SLOTS, Mission, isLocked, lockedSides};
 use crate::sideslist::{SidesInfo, SidesList, multiplayerScripts};
 use ai::AIUpdateInterfaceMembers;
 use computer::{PlayerPlayerAI, newAIPlayer};
@@ -148,7 +148,10 @@ pub fn startNewGame(
     for object in &objects {
         w.now_nobody(|w| newMapObject(w, object, mission.as_ref()))
     }
-    for i in (0..game.m_slot.len()).filter(|i| game.m_slot[*i].isOccupied() && !game.m_slot[*i].isObserver()) {
+    // Prevent from loading the disabled Generals, in case your game peer hacked their GUI. The game will start, but the cheater will be instantly defeated because he has no troops.
+    let sideOf = |slot: &GameSlot| rules.ThePlayerTemplateStore.iter().nth(slot.m_playerTemplate as usize).map(|(_, side)| side);
+    let begins = |slot: &GameSlot| slot.isOccupied() && !slot.isObserver() && !sideOf(slot).is_some_and(|side| isLocked(&rules, &locked, side));
+    for i in (0..game.m_slot.len()).filter(|i| begins(&game.m_slot[*i])) {
         if let Some(player) = playerOf(&w, &sides, i) {
             placeNetworkBuildingsForPlayer(&mut w, game.m_slot[i].m_startPos, player)
         }
