@@ -1,6 +1,7 @@
 // Who comes to the evening, over which line, and what happens to him: for tools/evening.ts.
 
 import type { Line } from '../netns.ts'
+import type { BrowserName } from '../workerpage.ts'
 
 /** What happens to somebody in the first match, so many seconds after its start, for so many seconds. */
 export type Deed =
@@ -14,7 +15,7 @@ export type Deed =
   | { kind: 'close'; at: number; seconds: number | null }
   /** He closes the tab, and so many seconds later opens the address alone, without the code of the room: the start page asks him whether he wants to go back (src/browser/page/entry.ts). */
   | { kind: 'tab'; at: number; seconds: number }
-  /** He brings up the Escape menu and presses the button of the host that begins with these words, twice, since it asks "Sure?". */
+  /** He brings up the Escape menu and presses what begins with these words, and once more when it asks "Sure?". With > between them one after the other, also a name in a list: 'Players>Guest 3>Make host'. */
   | { kind: 'press'; at: number; words: string }
   /** He gives up, sees the score, leaves the room by its button and is gone for good. Who is the host then begins the next match. */
   | { kind: 'leave'; at: number }
@@ -30,6 +31,7 @@ export interface Guest {
   slower: number
   /** He has an older copy of the host's map under the same name. */
   hasOldMap: boolean
+  browser: BrowserName
   /** Draws, with the processor. The others count what they would draw (tools/idlecard.ts). */
   draws: boolean
   deeds: Deed[]
@@ -49,13 +51,13 @@ const TROUBLED: readonly (Pick<Guest, 'about' | 'line'> & Partial<Guest>)[] = [
 /** Of more than sixteen players this part has a trouble of its own. The others are far from each other, and that is all. */
 const SHARE = 0.4
 
-/** All but the host. `arrive`: within so many seconds all have opened the link. So many of them draw, those with a trouble first. `first`: the trouble of the first one, from 0 on. */
-export function guestsOf(size: number, { arrive, draw, first = 0 }: { arrive: number; draw: number; first?: number }): Guest[] {
+/** All but the host. Only Chromium draws on a machine without a screen. `arrive`: within so many seconds all have opened the link. So many of them draw, those with a trouble first. `first`: the trouble of the first one, from 0 on. They have these browsers, one after the other. */
+export function guestsOf(size: number, { arrive, draw, first = 0, browsers = ['chromium'] }: { arrive: number; draw: number; first?: number; browsers?: readonly BrowserName[] }): Guest[] {
   const count = size - 1, troubled = count <= TROUBLED.length ? count : Math.max(TROUBLED.length, Math.round(count * SHARE))
   return Array.from({ length: count }, (_, i): Guest => {
     const trouble = i < troubled ? TROUBLED[(first + i) % TROUBLED.length]! : { about: 'well', line: good([20, 35, 60, 90, 130][i % 5]!) }, round = Math.floor(i / TROUBLED.length)
     return {
-      name: `Guest ${i + 1}`, slower: 1, hasOldMap: false, draws: i < draw, comes: Math.round((arrive * (i + 1)) / (count + 1)), ...trouble,
+      name: `Guest ${i + 1}`, slower: 1, hasOldMap: false, browser: browsers[i % browsers.length]!, draws: i < draw && browsers[i % browsers.length] === 'chromium', comes: Math.round((arrive * (i + 1)) / (count + 1)), ...trouble,
       // Not all at the same moment.
       deeds: (trouble.deeds ?? []).map(deed => ({ ...deed, at: deed.at + 25 * round })),
     }

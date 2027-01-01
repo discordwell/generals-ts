@@ -15,14 +15,16 @@ export interface DoorOptions {
   certificate?: { key: string; cert: string }
   /** Of this machine: two guests on two machines are no neighbours. */
   part: number
+  /** The third numbers of the addresses of guests whose page may take a question of this tool as words: in Firefox and WebKit no other way leads into its worker, and the page that everybody gets forbids it. */
+  asked?: number[]
   /** The file for doors of other machines, and the one with what is told to whoever asks for TOLD/PART. Beside it a file says of each part that it has asked. */
   file?: string
   told?: string
 }
 export const TOLD = '/evening'
 
-/** `change` gets what comes first, which has the first line of the request, and gives what goes on. Null: it has answered itself. */
-function lead(from: Socket, to: DoorOptions['to'], change: (first: Buffer) => Buffer | null = first => first): void {
+/** `change` gets what comes first, which has the first line of the request, and gives what goes on. Null: it has answered itself. `back`: the same of the answer. */
+function lead(from: Socket, to: DoorOptions['to'], change: (first: Buffer) => Buffer | null = first => first, back: ((first: Buffer) => Buffer) | null = null): void {
   from.on('error', () => from.destroy())
   from.once('data', came => {
     const first = change(came)
@@ -32,7 +34,13 @@ function lead(from: Socket, to: DoorOptions['to'], change: (first: Buffer) => Bu
     on.setNoDelay(true)
     on.on('error', () => from.destroy())
     on.write(first)
-    from.pipe(on).pipe(from)
+    from.pipe(on)
+    if (back) on.once('data', first => {
+      on.pause()
+      from.write(back(first))
+      on.pipe(from)
+    })
+    else on.pipe(from)
     from.on('close', () => on.destroy())
     on.on('close', () => from.end()) // What is still on its way over a slow line has to arrive.
   })
@@ -43,12 +51,17 @@ function withVisitor(first: Buffer, address: string): Buffer {
   return end < 0 ? first : Buffer.concat([first.subarray(0, end), Buffer.from(`\r\nx-forwarded-for: ${address}`), first.subarray(end)])
 }
 
+const mayBeAsked = (first: Buffer): Buffer => {
+  const end = first.indexOf('\r\n\r\n')
+  return end < 0 ? first : Buffer.concat([Buffer.from(first.subarray(0, end).toString('latin1').replace("script-src 'self'", "$& 'unsafe-eval'"), 'latin1'), first.subarray(end)])
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { to, guests, certificate, part, file, told } = JSON.parse(process.argv[2]!) as DoorOptions
+  const { to, guests, certificate, part, asked = [], file, told } = JSON.parse(process.argv[2]!) as DoorOptions
   const comes = (from: Socket): void => {
     from.setNoDelay(true)
     const [, , line = '0'] = (from.remoteAddress ?? '').replace('::ffff:', '').split('.')
-    lead(from, to, certificate ? first => withVisitor(first, `100.64.${part}.${line}`) : undefined)
+    lead(from, to, certificate ? first => withVisitor(first, `100.64.${part}.${line}`) : undefined, asked.includes(Number(line)) ? mayBeAsked : null)
   }
   const safe = certificate && { key: readFileSync(certificate.key), cert: readFileSync(certificate.cert) }
   const server = safe ? createSafe({ ...safe, ALPNProtocols: ['http/1.1'] }, comes) : createServer(comes)

@@ -230,14 +230,14 @@ const round = (n: number, digits = 0): string => (Number.isFinite(n) ? n.toFixed
 
 export const HEAD = ['| Who | Line: as told, as measured | What was planned for him | What happened | Longest standstill, s: his own doing, other | Pictures a second | MB | Processors | Texts |', '|---|---|---|---|---|---|---|---|---|']
 export function rowOf(came: Came): string {
-  const { guest: { name, about, line, draws }, measured } = came, away = absences(came)
+  const { guest: { name, about, line, browser, draws }, measured } = came, away = absences(came)
   const stands = of(came, 'stand').map(({ stand }) => stand), isOwn = ({ from, ms }: (typeof stands)[number]): boolean => away.some(([a, b]) => from + ms > a && from < b)
   const longest = (list: typeof stands): string => round(Math.max(0, ...list.map(({ ms }) => ms)) / 1000, 1)
   const now = of(came, 'now'), playing = now.filter(({ place }) => place === 'match')
   const spans = playing.slice(1).map((one, i) => ({ seconds: (one.at - playing[i]!.at) / 1000, pictures: one.pictures, work: one.processor - playing[i]!.processor })).filter(({ seconds, work }) => seconds < 8 && work >= 0)
-  const told = `${line.delay} ms${line.loss ? `, ${line.loss} % lost` : ''}${line.rate ? `, ${line.rate} kbit/s` : ''}`
+  const told = `${line.delay} ms${line.loss ? `, ${line.loss} % lost` : ''}${line.uneven ? `, uneven by ${line.uneven} ms` : ''}${line.rate ? `, ${line.rate} kbit/s` : ''}`
   return `| ${[
-    name, `${told}; ${measured ? `${measured.delay} ms, ${measured.loss} % lost there and back, ${measured.rate > 20_000 ? 'more than 20,000' : measured.rate} kbit/s` : 'not measured'}`, about,
+    `${name}${browser === 'chromium' ? '' : `, ${browser}`}`, `${told}; ${measured ? `${measured.delay} ms, ${measured.loss} % lost there and back, ${measured.rate > 20_000 ? 'more than 20,000' : measured.rate} kbit/s` : 'not measured'}`, about,
     of(came, 'did').filter(({ what }) => !/^(chooses|presses|opens|sees|is ready)/.test(what)).map(({ what }) => what).join(', '), `${longest(stands.filter(isOwn))}, ${longest(stands.filter(stand => !isOwn(stand)))}`,
     draws ? round(middle(spans.map(({ pictures, seconds }) => pictures / seconds)), 1) : 'blind', round(Math.max(...now.map(({ memory }) => memory))), round(middle(spans.map(({ work, seconds }) => work / seconds)), 1), of(came, 'text').length,
   ].join(' | ')} |`

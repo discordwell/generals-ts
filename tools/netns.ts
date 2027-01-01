@@ -53,6 +53,13 @@ export class Network {
   /** The relay, as this player sees it. */
   address(player: number): string { return `${this.net(player)}.1` }
 
+  /** Whoever asks his system for this name in the network of a player gets the relay as he sees it. */
+  call(player: number, name: string): void {
+    const folder = `/etc/netns/${this.place(player)}`
+    sudo('mkdir', '-p', folder)
+    sudo('sh', '-c', `printf '127.0.0.1 localhost\\n${this.address(player)} ${name}\\n' > ${folder}/hosts`)
+  }
+
   /** The words before a command that shall run there, as the user who runs this. */
   words(who: number | 'relay'): string[] { return ['sudo', '-n', '-E', 'ip', 'netns', 'exec', this.place(who), 'sudo', '-n', '-E', '-u', userInfo().username, 'env', `PATH=${process.env.PATH}`] }
   private inside(who: number | 'relay', ...words: string[]): string { return this.here !== null && who !== 'relay' ? sudo(...words) : sudo('ip', 'netns', 'exec', this.place(who), ...words) }
@@ -84,6 +91,9 @@ export class Network {
   }
 
   close(): void {
-    for (const { name } of JSON.parse(sudo('ip', '-j', 'netns', 'list') || '[]') as { name: string }[]) if (name.startsWith(`${this.name}-`)) sudo('ip', 'netns', 'del', name)
+    for (const { name } of JSON.parse(sudo('ip', '-j', 'netns', 'list') || '[]') as { name: string }[]) if (name.startsWith(`${this.name}-`)) {
+      sudo('ip', 'netns', 'del', name)
+      sudo('rm', '-rf', `/etc/netns/${name}`)
+    }
   }
 }

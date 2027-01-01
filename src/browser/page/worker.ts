@@ -271,7 +271,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width
   WinMainFile.clientHeight = height
-  if (!(await drawsHere())) throw new Error('There is no WebGL 2 in a worker.')
+  if (!isCardIdle && !(await drawsHere())) throw new Error('There is no WebGL 2 in a worker.')
   const card = painter && await meetPainter(painter)
   if (card) {
     const way = linkTo(painter!), ours = await pageModels()
@@ -883,11 +883,11 @@ function failed(error: unknown): void {
 }
 
 if (!readsBack()) link.send('unable', 'texts')
-else void drawsHere().then(is => is || link.send('unable', 'pictures'))
+else if (asked.get('eyes') !== 'blind') void drawsHere().then(is => is || link.send('unable', 'pictures'))
 
 startInput(link, () => run(running => running.hearPlayer()))
-if (DEVELOPMENT) {
-  // For tools/play.ts: a question arrives between two frames of the engine.
+if (hasEyes) {
+  // For tools/play.ts and tools/evening: a question arrives between two frames of the engine.
   link.on<{ id: number; code: string }>('ask', ({ id, code }) => {
     void new Promise(resolve => resolve(new Function(`return (${code})`)())).then(value => link.send('answer', { id, value })).catch((error: unknown) => link.send('answer', { id, error: String(error) }))
   })

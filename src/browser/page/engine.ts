@@ -20,9 +20,9 @@ const isShown = words.get('rust') === 'show' && RUST !== null && lackingForRust(
 
 /**
  * Whether tools may look into the engine: where somebody works on the page, and where they have written this word into the window before the page began, as the robots of an evening do (tools/evening/guest.ts). So they play with the very page that
- * everybody gets. No link can do it. `isBlind` beside it: this one draws nothing.
+ * everybody gets. No link can do it. `isBlind` beside it: this one draws nothing, and needs no WebGL for it, which Firefox and WebKit have on no machine without a screen.
  */
-export const hasEyes = DEVELOPMENT || 'hasEyes' in window
+export const hasEyes = DEVELOPMENT || 'hasEyes' in window, isBlind = hasEyes && 'isBlind' in window
 /** Whether this browser can take the engine in Rust, and this page has it. */
 export const canTakeRust = RUST !== null && lackingForRust() === ''
 
@@ -34,7 +34,7 @@ export function engineWorker(count = armiesIn(words), isForMany = false): Worker
   const asked = askedFor(words), isRust = (count !== null || isForMany || (asked ?? chosenEngine()) === 'rust') && canTakeRust
   if (asked === 'rust' && !isRust) console.warn(`The engine in TypeScript plays: ${RUST ? `this browser has no ${lackingForRust()}` : 'this page was built without the one in Rust'}.`)
   const script = new URL(isShown ? RUST!.rust : WORKER, document.baseURI)
-  if (hasEyes) script.searchParams.set('eyes', '')
+  if (hasEyes) script.searchParams.set('eyes', isBlind ? 'blind' : '')
   if (isRust) {
     // Whoever has asked for it in the address, as tools do, would rather hear that it does not start than play with the other one.
     script.searchParams.set('rust', asked === 'rust' ? 'asked' : '')

@@ -8,7 +8,7 @@ import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
 type Without<T> = T extends unknown ? Omit<T, 'at'> : never
 /** Two matches of a hundred seconds each, in which nothing goes wrong. */
 function came(number: number, deeds: Deed[] = []): Came {
-  const guest: Guest = { name: number === 0 ? 'Host' : `Guest ${number}`, about: '', line: { delay: 50, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: false, deeds }
+  const guest: Guest = { name: number === 0 ? 'Host' : `Guest ${number}`, about: '', line: { delay: 50, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: false, deeds }
   const sayings: Saying[] = []
   const say = (second: number, saying: Without<Saying>): void => void sayings.push({ at: second * 1000, ...saying } as Saying)
   for (let second = 0; second < 300; second += 5) say(second, { kind: 'now', place: 'match', frame: 0, closed: 0, game: 1, pictures: 0, drawn: 0, memory: 500, processor: second })

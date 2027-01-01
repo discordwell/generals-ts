@@ -10,6 +10,8 @@
 //   --arrive SECONDS  until all have opened the link, but for who comes late
 //   --draw N          so many guests draw, with the processor, and the host. The others count only what they would draw
 //   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
+//   --browsers LIST   the guests have these, one after the other: chromium, firefox, webkit. The host has Chromium
+//   --uneven 20       each packet of a guest comes up to so many milliseconds sooner or later
 //   --slower N        the guest with the slow computer is so many times as slow, in place of twice
 //   --map NAME        the host's map, one of ours or of the game. He gives it a name of his own, so it goes from him to all others. Else one for eight, as a larger one makes the room larger, and Meridian for more
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
@@ -20,7 +22,7 @@
 //   --fall SECOND     at this second of the first match all goes down at once: the host's program, his page and those of every other guest. He starts the program again, and all open the link again
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
-//   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90'. More than once for several
+//   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90', or 'Players>Guest 3>Hide name@70' in the list of players. More than once for several
 //   --leave 90        so many seconds after it he goes for good, and somebody else is the host
 //   --late 60         those who watch, and whoever has lost where a machine plays, see the match so many seconds later
 //   --name NAME       of the folder in build/evening: table.md, texts.md, sayings, pictures
@@ -51,7 +53,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -83,8 +85,8 @@ const HOSTS_DEEDS: Deed[] = [...falls, ...(values.tab === '' ? [] : [{ kind: 'ta
   const [words = '', at = '60'] = pressed.split('@')
   return { kind: 'press', words, at: Number(at) }
 }), ...(values.leave === '' ? [] : [{ kind: 'leave', at: Number(values.leave) } as const])]
-const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: HOSTS_DEEDS }
-const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest)]
+const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: true, deeds: HOSTS_DEEDS }
+const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble), browsers: values.browsers.split(',') as Guest['browser'][] }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map(guest => Number(values.uneven) > 0 ? { ...guest, line: { ...guest.line, uneven: Number(values.uneven) } } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest)]
 
 // What came of it
 
@@ -139,6 +141,7 @@ async function run(): Promise<void> {
   if (isHost) rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'pictures'), { recursive: true })
   const network = ours = new Network(`ev${process.pid % 10000}`, [...mine.map(number => guests[number]!.line), ...(isHost && crowd > 0 ? [OF_THE_OTHERS] : [])])
+  for (const [line, number] of mine.entries()) if (guests[number]!.browser !== 'chromium') network.call(line, NAME)
   const enter = (who: number | 'relay', words: string[], env: NodeJS.ProcessEnv = {}): ChildProcess => {
     const [command, ...rest] = [...network.words(who), ...Object.entries(env).map(([name, value]) => `${name}=${value}`), ...words]
     const child = spawn(command!, rest, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -163,7 +166,7 @@ async function run(): Promise<void> {
     }
     const key = values.way === 'tunnel' ? certificate(work) : ''
     const door = enter('relay', [...script('door.ts'), JSON.stringify({
-      to: isHost ? ROOMS_PORT : socket, guests: GUESTS_PORT, part, ...(key && { certificate: { key: join(work, 'key.pem'), cert: join(work, 'cert.pem') } }), ...(isHost && { file: socket, told }),
+      to: isHost ? ROOMS_PORT : socket, guests: GUESTS_PORT, part, asked: mine.flatMap((number, line) => (guests[number]!.browser === 'chromium' ? [] : [line])), ...(key && { certificate: { key: join(work, 'key.pem'), cert: join(work, 'cert.pem') } }), ...(isHost && { file: socket, told }),
     } satisfies DoorOptions)])
     await new Promise(done => createInterface(door.stdout!).once('line', done))
     say(`the door is open: ${socket}`)

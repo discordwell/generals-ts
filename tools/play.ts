@@ -394,7 +394,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     onMessage(`graphics card: ${card}`)
   }
   const begun = page.waitForEvent('worker')
-  if (isByHand) await page.addInitScript(more.isCardIdle ? () => void Object.assign(window, { hasEyes: true, isBlind: true }) : () => void Object.assign(window, { hasEyes: true }))
+  if (isByHand || more.isCardIdle) await page.addInitScript(more.isCardIdle ? () => void Object.assign(window, { hasEyes: true, isBlind: true }) : () => void Object.assign(window, { hasEyes: true }))
   const start: Partial<Start> & { line?: string } = { ...more, width, height }
   if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}${ticket}`)
   else {

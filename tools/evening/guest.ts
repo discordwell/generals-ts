@@ -6,7 +6,7 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { type BrowserContext, chromium, type Page, type Worker } from 'playwright'
+import { type BrowserContext, chromium, firefox, type Page, webkit, type Worker } from 'playwright'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../src/engine/large.ts'
 import { SLOTS } from '../../src/net/protocol.ts'
 import { makeEyes, type Eyes } from '../eyes.ts'
@@ -145,9 +145,11 @@ class Visitor {
   private get isHost(): boolean { return this.news?.isHost || this.options.number === 0 }
 
   async open(): Promise<void> {
-    const { profile, door, draws, link } = this.options
-    this.context = await chromium.launchPersistentContext(profile, {
-      viewport: { width: WIDTH, height: HEIGHT },
+    const { profile, door, draws, link, browser } = this.options, viewport = { width: WIDTH, height: HEIGHT }
+    if (browser === 'firefox') this.context = await firefox.launchPersistentContext(profile, { viewport, ignoreHTTPSErrors: true, firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> })
+    else if (browser === 'webkit') this.context = await webkit.launchPersistentContext(profile, { viewport, ignoreHTTPSErrors: true })
+    else this.context = await chromium.launchPersistentContext(profile, {
+      viewport,
       args: [
         '--enable-unsafe-swiftshader', `--host-resolver-rules=${door ? `MAP ${door.name} ${door.address},` : ''}MAP * ~NOTFOUND,EXCLUDE localhost,EXCLUDE 127.0.0.1${door ? `,EXCLUDE ${door.address.split(':')[0]}` : ''}`,
         ...(door ? [`--ignore-certificate-errors-spki-list=${door.key}`] : []),
@@ -172,7 +174,10 @@ class Visitor {
     page.on('dialog', dialog => void dialog.accept().catch(() => {}))
   }
   /** The link, as somebody opens it who has it in a chat. */
-  private async visit(link: string): Promise<void> {
+  private async visit(to: string): Promise<void> {
+    const { door, browser } = this.options
+    // Chromium is told where the name is and at which port. The others read /etc/hosts (Network.name), which knows no port.
+    const link = door && browser !== 'chromium' ? to.replace(`//${door.name}/`, `//${door.name}:${door.address.split(':')[1]}/`) : to
     this.hasChosen = false
     this.clickedAt = 0
     say({ kind: 'did', what: 'opens the link' })
@@ -184,10 +189,13 @@ class Visitor {
   private get worker(): Worker | null { return this.workers.at(-1) ?? null }
 
   private async ask<A, T>(question: (argument: A) => T | Promise<T>, argument: A, seconds = 30): Promise<T> {
-    const worker = this.worker!
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<never>((_, reject) => void (timer = setTimeout(() => reject(new Error(`no answer for ${seconds} s`)), seconds * 1000)))
-    return Promise.race([worker.evaluate<T>(`(${question})(${JSON.stringify(argument) ?? ''})`), late]).finally(() => clearTimeout(timer))
+    return Promise.race([this.evaluate<T>(`(${question})(${JSON.stringify(argument) ?? ''})`), late]).finally(() => clearTimeout(timer))
+  }
+  /** Firefox ends when its debugger asks a worker something while that reads a file: there the page asks, as in openGame of tools/play.ts. */
+  private evaluate<T>(code: string): Promise<T> {
+    return this.options.browser === 'chromium' ? this.worker!.evaluate<T>(code) : this.page!.evaluate(code => (window as unknown as { ask(code: string): Promise<T> }).ask(code), code)
   }
   private seat(): Seat {
     const visitor = this, page = this.page!
@@ -256,7 +264,7 @@ class Visitor {
     if (!this.worker) return
     if (this.seeing !== this.worker) {
       if (!(await this.ask(() => typeof Engine !== 'undefined' && times.ready > 0, null))) return
-      await this.worker.evaluate(`void (self.eyes = (${makeEyes})(), self.watch = (${watchEngine})(${JSON.stringify({ slower: this.options.slower, noticed: NOTICED })}))`)
+      await this.evaluate(`void (self.eyes = (${makeEyes})(), self.watch = (${watchEngine})(${JSON.stringify({ slower: this.options.slower, noticed: NOTICED })}))`)
       this.seeing = this.worker
       this.seenSince = Date.now()
       this.wasInRoom = false
@@ -455,10 +463,36 @@ class Visitor {
     }
     if (deed.kind === 'press') {
       await this.hands(robot => robot.openMenu())
-      const button = this.page!.getByRole('button', { name: new RegExp(`^(${deed.words}|Sure\\?)`) }), text = await button.textContent({ timeout: 10_000 })
-      await button.click()
-      await button.click()
-      return say({ kind: 'did', what: `presses ${text}` })
+      const page = this.page!, words = deed.words.split('>'), timeout = 10_000, dialog = page.locator('dialog.people')
+      let within = page.locator('body'), text = ''
+      for (const word of words) {
+        const row = within.getByRole('listitem').filter({ hasText: word })
+        if (word !== words.at(-1) && (await row.count()) > 0) {
+          within = row.first()
+          continue
+        }
+        const wanted = within.getByRole('button', { name: new RegExp(`^${word}`) }).or(within.getByRole('checkbox', { name: word, exact: true })).first()
+        text = (await wanted.textContent({ timeout })) || word
+        await wanted.click({ timeout })
+        const sure = within.getByRole('button', { name: 'Sure?' })
+        if ((await sure.count()) > 0) await sure.click({ timeout })
+        if (await dialog.isVisible()) within = dialog
+      }
+      if (await dialog.isVisible()) {
+        const picture = await this.shot()
+        await dialog.getByRole('button', { name: 'Done' }).click({ timeout })
+        // The menu stays open behind it.
+        await this.hands(robot => robot.openMenu())
+        return say({ kind: 'did', what: `presses ${deed.words}, ${picture ?? ''}` })
+      }
+      say({ kind: 'did', what: `presses ${text}` })
+      // What one sees until the match goes on
+      for (let i = 0; i < 6; i++) {
+        await sleep(600)
+        const picture = await this.shot()
+        if (picture) say({ kind: 'did', what: `sees, ${picture}` })
+      }
+      return
     }
     say({ kind: 'away', why: deed.kind, seconds: 'seconds' in deed ? deed.seconds : null })
     if (deed.kind === 'reload') {

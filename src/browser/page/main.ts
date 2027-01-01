@@ -11,7 +11,7 @@ import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
-import { canTakeRust, engineWorker, graphicsOf, hasEyes, pictureWorker, rememberBorne } from './engine.ts'
+import { canTakeRust, engineWorker, graphicsOf, hasEyes, isBlind, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Door } from './entry.ts'
 import { Finder } from './find.ts'
@@ -262,7 +262,7 @@ async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<v
     toStage(false)
     return say(pack!.why || `${pack!.shelf?.name ?? pack!.place.address} did not come. Press the button once more.`)
   }
-  play({ isGenerals, rooms: await openRooms(fell), ...(hasEyes && 'isBlind' in window && { isCardIdle: true }) })
+  play({ isGenerals, rooms: await openRooms(fell), ...(isBlind && { isCardIdle: true }) })
 }
 
 /** The pack of this page, once it is here */
@@ -488,7 +488,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   })
   link.on<Failure>('failed', ({ message, stack, file, at }) => end({ at, message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}. Is its disk still there? ${KEPT_ELSEWHERE}`, details: `${message}\n\n${stack}` }))
 
-  if (DEVELOPMENT) {
+  if (hasEyes) {
     const waiting = new Map<number, (answer: { value?: unknown; error?: string }) => void>()
     link.on<{ id: number; value?: unknown; error?: string }>('answer', answer => waiting.get(answer.id)?.(answer))
     Object.assign(window, {
