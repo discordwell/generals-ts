@@ -254,8 +254,9 @@ def clashes(man, moves, name):
             for j, k in zip(f, on): row[1][j] = (i, index[w[k]], N[k], float(e[k]))
     for (a, b), (row, who) in rows.items(): tell(row, lambda i: who[i], limbs == a, limbs == b, lambda p, q: f'{called(man.pieces[p])} in {called(man.pieces[q])}', (a, b), joint_of(a, b))
     if floor:
-        for l in sorted(set(limbs)):
-            on = np.nonzero((limbs == l)[man.piece])[0]; low = -X[:, on, 2].min(1); low = np.where(gone[l], 0, low) if l in HELD else low; who = lambda i: (lambda k: (man.piece[k], None, k, float(-X[i, k, 2])))(on[X[i, on, 2].argmin()]); tell(np.where(low > GROUND, low, 0), who, limbs == l, None, lambda p, q: f'{called(man.pieces[p])} in the ground', (l, 'ground'))
+        firm = ~np.array([p.cloth for p in man.pieces])                         # a coat may lie in it: to the eye it ends where the ground begins
+        for l in sorted(set(limbs[firm])):
+            on = np.nonzero(((limbs == l) & firm)[man.piece])[0]; low = -X[:, on, 2].min(1); low = np.where(gone[l], 0, low) if l in HELD else low; who = lambda i: (lambda k: (man.piece[k], None, k, float(-X[i, k, 2])))(on[X[i, on, 2].argmin()]); tell(np.where(low > GROUND, low, 0), who, limbs == l, None, lambda p, q: f'{called(man.pieces[p])} in the ground', (l, 'ground'))
     if what.startswith(('die', 'crash')):
         z = X[-1, :, 2]; on = np.nonzero(~np.isin(limbs, HELD)[man.piece])[0]; k = on[z[on].argmin()]; on = np.nonzero(np.isin(limbs, ('trunk', 'pack', 'bag'))[man.piece])[0]; k = on[z[on].argmin()] if z[on].min() > 1.2 else k
         if z[k] > FLOATS: out.append(Fault(name, n - 1, 9., float(z[k]), 'lies above the ground', X[-1, k], [man.pieces[man.piece[k]]], (1, 0, 12)))
