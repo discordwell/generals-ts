@@ -251,7 +251,7 @@ impl SpecialAbilityUpdate {
         w[this].m_prepFrames = Self::data(w, this).m_persistentPrepFrames;
         // tell the special power module to restart the recharge timer
         if Self::data(w, this).m_persistenceRequiresRecharge {
-            w.then(rank::ORDER, w.me().idx(), move |w| SpecialPowerModule::startPowerRecharge(w, spm))
+            w.then(rank::ORDER, w.me().idx(), move |w| SpecialPowerModule::rechargeAfterUse(w, spm))
         }
     }
     /// STEP 5 -- PACK, whose end is handled in handlePackingProcessing(), or STEP 6 -- FINISH
@@ -577,7 +577,7 @@ impl SpecialAbilityUpdate {
             && let Some(spm) = Self::getMySPM(w, this)
         {
             // these keep resetting the recharge timer while in use. (srj) // only for infantry capture, not black lotus which resets in triggerAbilityEffect()
-            w.then(rank::ORDER, me, move |w| SpecialPowerModule::startPowerRecharge(w, spm))
+            w.then(rank::ORDER, me, move |w| SpecialPowerModule::rechargeAfterUse(w, spm))
         }
         true
     }
@@ -670,7 +670,7 @@ impl SpecialAbilityUpdate {
                 Object::defect(w, target, team, one); // one frame of flash!
                 // only for black lotus, not infantry capture which resets in continuePreparation()
                 if let Some(spm) = Self::getMySPM(w, this).filter(|_| kind == T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING) {
-                    SpecialPowerModule::startPowerRecharge(w, spm)
+                    SpecialPowerModule::rechargeAfterUse(w, spm)
                 }
             }
             T::SPECIAL_BLACKLOTUS_STEAL_CASH_HACK => {

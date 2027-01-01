@@ -123,6 +123,11 @@ impl AIUpdateInterface {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         let mut w = w.be(me);
         let this = w.mine(this);
+        if w.isExact() {
+            // The machines of three states that attack on their way begin idle too, each with a random number: AIAttackMoveToState, AIAttackFollowWaypointPathState for one and for a team.
+            let delay = frames(&w, LOGICFRAMES_PER_SECOND * 2) as i32;
+            (0..3).for_each(|_| _ = w.int(0, delay))
+        }
         AIStateMachine::initDefaultState(&mut w, this);
     }
 

@@ -1,0 +1,72 @@
+//! Who plays where: the line of settings, and what it leaves to chance.
+
+use math::randomvalue::RandomValue;
+use object::*;
+use start::{GameInfo, MAX_SLOTS, lockedSides};
+
+const LINE: &str = "US=1;SR=3;SC=5000;O=N;M=07maps/some field;MC=1f;MS=12;SD=99;C=100;";
+/// Four sides that play, one that watches, and three colours
+fn rules() -> Rules {
+    let mut rules = Rules::default();
+    for (i, name) in ["Red", "Green", "Blue", "Grey", "Watcher"].into_iter().enumerate() {
+        let m_nameKey = rules.TheNameKeyGenerator.nameToKey(name.as_bytes());
+        let m_startingBuilding = if i < 4 { "House".into() } else { Default::default() };
+        rules.ThePlayerTemplateStore.put(m_nameKey, PlayerTemplate { m_nameKey, m_startingBuilding, ..Default::default() }, false);
+    }
+    rules.TheMultiplayerSettings.m_colorList = vec![MultiplayerColor::default(); 3];
+    rules
+}
+fn game(slots: &str) -> Option<GameInfo> {
+    GameInfo::parse(&format!("{LINE}S={slots};"), &rules())
+}
+
+#[test]
+fn a_line_says_who_plays() {
+    let game = game("HAda,a0b0c0d,8088,TT,2,1,3,0,1:CM,0,-1,-1,1:X:O:X:X:X:X:R1:Pinstant,truce5:F1").unwrap();
+    assert_eq!((&*game.m_map, game.m_seed, game.m_superweaponRestriction, game.m_startingCash), (&b"maps/some field"[..], 99, 3, 5000));
+    let [ada, computer, ..] = &game.m_slot;
+    assert!(
+        ada.isHuman()
+            && ada.m_name == text::UnicodeString::from("Ada")
+            && (ada.m_color, ada.m_playerTemplate, ada.m_startPos, ada.m_teamNumber) == (2, 1, 3, 0)
+    );
+    assert!(computer.isAI() && (computer.m_color, computer.m_playerTemplate, computer.m_startPos, computer.m_teamNumber) == (0, -1, -1, 1));
+    assert_eq!(game.m_slot.iter().filter(|slot| slot.isOccupied()).count(), 2);
+    assert!(game.m_isLargeBattle && game.m_proRules == *"instant,truce5" && game.m_repairs == 1);
+}
+#[test]
+fn a_line_with_a_mistake_is_none() {
+    for bad in ["X:X:X", "HAda,a0b0c0d,8088,TT,3,1,3,0,1:X:X:X:X:X:X:X", "CE,0,5,0,-1:X:X:X:X:X:X:X", "CE,0,0,8,-1:X:X:X:X:X:X:X", "Q:X:X:X:X:X:X:X"] {
+        assert!(game(bad).is_none(), "{bad}")
+    }
+    assert!(GameInfo::parse("US=1;M=07maps/a;S=X:X:X:X:X:X:X:X;", &rules()).is_none(), "no seed, no money")
+}
+
+/// Whoever leaves side, colour and place to chance gets one that can be played and that nobody else has, teammates stand next to each other, and the same seed gives the same game.
+#[test]
+fn chance_is_fair_and_the_same_for_all() {
+    let places = [(0.0, 0.0), (100.0, 0.0), (5000.0, 5000.0), (5000.0, 5100.0)].map(Some);
+    let grey =
+        b"GeneralPersona0\n  StartsEnabled = No ; not he\n  PlayerTemplate = Grey\nEnd\nGeneralPersona1\n  PlayerTemplate = Blue\n  StartsEnabled = Yes\nEnd\n";
+    let locked = lockedSides(grey);
+    assert!(locked.len() == 1 && locked[0] == *"Grey");
+    for seed in 0..200 {
+        let play = || {
+            let mut game = game("CE,-1,-1,-1,0:CE,-1,-1,-1,1:CE,-1,-1,-1,0:X:X:X:X:X").unwrap();
+            let mut random = RandomValue::default();
+            random.InitRandom(seed);
+            game.populateRandomSideAndColor(&rules(), &locked, &mut random);
+            game.populateRandomStartPosition(&places, &mut random);
+            game.m_slot.map(|slot| (slot.m_playerTemplate, slot.m_color, slot.m_startPos))
+        };
+        let slots = play();
+        assert_eq!(slots, play());
+        let [a, b, c, ..] = slots;
+        assert!([a, b, c].iter().all(|slot| (0..3).contains(&slot.0)), "{seed}: {slots:?}");
+        for get in [|slot: (i32, i32, i32)| slot.1, |slot: (i32, i32, i32)| slot.2] {
+            assert!(get(a) != get(b) && get(b) != get(c) && get(a) != get(c), "{seed}: {slots:?}")
+        }
+        assert!(a.2 / 2 == c.2 / 2 && a.2 / 2 != b.2 / 2, "{seed}: friends stand together and foes far away: {slots:?}");
+    }
+    const { assert!(MAX_SLOTS == 8) }
+}

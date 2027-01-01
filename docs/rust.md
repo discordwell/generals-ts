@@ -392,6 +392,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `computer` | Computer players: where the base lies, what comes next, which dozer builds it, teams and whom they recruit, supplies and trucks, sciences and upgrades, whom they hate, what defends the base, where a superweapon goes |
 | `scripts` | Scripts of maps, missions and computer players: the engine (counters, timers, flags, groups, subroutines, sequential scripts, who has which name), and one table of all conditions and actions (`templates.rs`) |
 | `logic` | The list of module classes, who comes and goes, the frame |
+| `start` | A skirmish or a room begins without another engine: the line of settings, sides and places by chance, the map's things, scripts and teams, command centers. `rust/x run start SETTINGS last=9000 every=900` plays it alone |
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
 | `saves` | Saved games of the original: read (things, teams, players, water, what the scripts have said of the rules), and written again byte for byte. A block that no crate knows yet goes on as it was |
@@ -418,6 +419,12 @@ node judge/port.ts <Zero Hour> --start "load 6000.sav" --last 6030 --dump a.txt 
 ```
 
 Here only `PhysicsBehavior` has turns, and what it would do to others is written into `a.deeds` and not done. `judge/holes.ts` has the words, `judge/deeds.ts` the list of what units do to each other. `judge/compare.ts` holds the dumps against each other.
+
+A game from its beginning is compared with `--start` in place of the file: both engines begin the same skirmish themselves. `judge/rustblocks.ts` holds players and teams against each other, `judge/rustframes.ts` all things:
+
+```
+node judge/rustblocks.ts <Zero Hour> --start "US=1;SR=0;SC=10000;O=N;M=07maps/NAME;MC=0;MS=0;SD=7;C=100;S=HA,1,0,TT,0,2,0,-1,1:CE,1,3,1,-1:X:X:X:X:X:X:;" --last 300
+```
 
 The path finder is compared by its answers. `node judge/rustpaths.ts <Zero Hour> --start "<what>" --to FILE --chance 100` plays a game in TypeScript and writes down each question with the cells, zones and units as they stand then; `FAST=1 rust/x run judge-paths FILE <Zero Hour>` answers the same
 questions, compares every node of every way and the number of cells looked at, and says how long each kind of search takes. For a saved game (`--start "load FILE.sav" --at 0`) `judge-paths cells FILE FILE.sav <Zero Hour>`

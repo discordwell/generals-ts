@@ -164,11 +164,16 @@ fn parseObject(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader)
     Ok(true)
 }
 
-/// ParseSidesDataChunk, without its scripts
 fn parseSides(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader) -> Result<bool> {
+    (to.map.sides, to.map.teams) = ParseSidesDataChunk(file, info, &mut to.names)?;
+    Ok(true)
+}
+/// The sides of a map and its teams. Behind them in the same chunk come its scripts, for whoever reads on.
+pub fn ParseSidesDataChunk(file: &mut DataChunkInput, info: &DataChunkInfo, names: &mut NameKeyGenerator) -> Result<(Vec<SidesInfo>, Vec<Dict>)> {
+    let (mut sides, mut teams) = (Vec::new(), Vec::new());
     let count = file.readInt().min(MAX_PLAYER_COUNT);
     for _ in 0..count {
-        let m_dict = file.readDict(&mut to.names)?;
+        let m_dict = file.readDict(names)?;
         let mut m_pBuildList = Vec::new();
         for _ in 0..file.readInt() {
             if file.atEndOfFile() {
@@ -199,17 +204,17 @@ fn parseSides(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader) 
             }
             m_pBuildList.push(it)
         }
-        to.map.sides.push(SidesInfo { m_dict, m_pBuildList })
+        sides.push(SidesInfo { m_dict, m_pBuildList })
     }
     if info.version >= 2 {
         for _ in 0..file.readInt() {
             if file.atEndOfFile() {
                 break;
             }
-            to.map.teams.push(file.readDict(&mut to.names)?)
+            teams.push(file.readDict(names)?)
         }
     }
-    Ok(true)
+    Ok((sides, teams))
 }
 
 /// What a dictionary says under this name, where it is asked for once

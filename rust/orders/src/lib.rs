@@ -80,6 +80,10 @@ impl Selections {
     pub fn new(players: usize) -> Selections {
         Selections(vec![Vec::new(); players])
     }
+    /// He has selected this alone.
+    pub fn select(&mut self, player: u8, object: ObjectID) {
+        self.0[player as usize] = vec![object]
+    }
 }
 /// Puts what others call into its slots: whoever begins a world with [`Selections`] calls it once.
 pub fn fill() {

@@ -3,6 +3,8 @@
  *
  *   node judge/rustframes.ts <folder of Zero Hour, with Generals in ZH_Generals> <file.sav> --last 6010 [--turns PhysicsBehavior] [--parts touch] [--holes damage,make] [--show 510]
  *
+ *   node judge/rustframes.ts <folder> --start "SETTINGS" --last 30       both begin this skirmish themselves, by the settings as judge/start.ts has them: the Rust engine by its crate start
+ *
  * --turns, --parts and --holes are those of judge/holes.ts. Without them everything runs: what the Rust engine does not have yet it names at the end. Of the last frame each object is compared field by field; --show has what stands
  * around the first difference of one object. A saved game comes from judge/port.ts, --save 100 --to <folder>, out of a recording too.
  */
@@ -12,9 +14,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' }, turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, show: { type: 'string' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' }, turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, show: { type: 'string' }, start: { type: 'string' } } })
 const [game, file] = positionals
-if (!game || !file || !values.last) throw new Error('usage: node judge/rustframes.ts <folder of Zero Hour> <file.sav> --last <frame>')
+if (!game || !(file || values.start) || !values.last) throw new Error('usage: node judge/rustframes.ts <folder of Zero Hour> <file.sav> --last <frame>')
 const last = Number(values.last)
 const out = mkdtempSync(join(tmpdir(), 'rustframes-'))
 const root = resolve(import.meta.dirname, '..')
@@ -48,12 +50,12 @@ function read(path: string): Map<number, Frame> {
 try {
   const [theirs, ours, beside] = [join(out, 'ts.txt'), join(out, 'rust.txt'), join(out, 'beside')]
   const detail = `${last}-${last}`
-  execFileSync(process.execPath, [join(root, 'judge/port.ts'), game, '--start', `load ${resolve(file)}`, '--last', `${last}`, '--detail', detail, '--dump', theirs, '--beside', beside, '--turns', values.turns, '--parts', values.parts, '--holes', values.holes], { stdio: ['ignore', 'ignore', 'inherit'] })
+  execFileSync(process.execPath, [join(root, 'judge/port.ts'), game, '--start', values.start ? `skirmish ${values.start}` : `load ${resolve(file!)}`, '--last', `${last}`, '--detail', detail, '--dump', theirs, '--beside', beside, '--turns', values.turns, '--parts', values.parts, '--holes', values.holes], { stdio: ['ignore', 'ignore', 'inherit'] })
   const a = read(theirs)
   const loaded = [...a.values()][0]!
   const generals = resolve(game, 'ZH_Generals')
   // While it loads, this engine draws random numbers: the other one draws as many.
-  const said = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'frames', resolve(file), `beside=${beside}`, `last=${last}`, `detail=${detail}`, `dump=${ours}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, `draws=${loaded.head.split(' ')[3]}`],
+  const said = execFileSync(join(root, 'rust/x'), [...values.start ? ['run', 'start', values.start] : ['run', 'saves', 'frames', resolve(file!), `beside=${beside}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, `draws=${loaded.head.split(' ')[3]}`], `last=${last}`, `detail=${detail}`, `dump=${ours}`],
     { env: { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(generals) ? generals : '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const b = read(ours)
   for (const [number, { head, things }] of b) {

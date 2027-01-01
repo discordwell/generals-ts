@@ -45,6 +45,7 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
         b"GameData" => unless!(Rules::parseGameDataDefinition),
         b"Locomotor" => unless!(LocomotorStore::parseLocomotorTemplateDefinition),
         b"Object" => unless!(Rules::parseObjectDefinition),
+        b"MultiplayerColor" => unless!(Rules::parseMultiplayerColorDefinition),
         b"MultiplayerSettings" => unless!(Rules::parseMultiplayerSettingsDefinition),
         b"ObjectCreationList" => unless!(ObjectCreationListStore::parseObjectCreationListDefinition),
         b"ObjectReskin" => unless!(Rules::parseObjectReskinDefinition),

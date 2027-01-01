@@ -1,0 +1,8 @@
+//! A game begins here: the slots of a room or a skirmish, the map, sides, scripts and teams, and all that stands there in the first frame. Nobody else has to have begun it: with the player's files and a line of settings this
+//! engine plays alone.
+
+mod gameinfo;
+mod newgame;
+mod sideslist;
+pub use gameinfo::*;
+pub use newgame::startNewGame;

@@ -124,7 +124,7 @@ impl SpecialPowerModule {
         Self::aboutToDoSpecialPower(w, this, location); // do BEFORE recharge
         Self::createViewObject(w, this, location);
         // we won't be able to use the power for X number of frames now
-        SpecialPowerModule::startPowerRecharge(w, this)
+        SpecialPowerModule::rechargeAfterUse(w, this)
     }
 
     /// Somebody who looks at the place, so that one can watch the effect.

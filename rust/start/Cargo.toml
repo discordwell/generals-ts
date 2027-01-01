@@ -1,0 +1,34 @@
+[package]
+name = "start"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ai = { path = "../ai" }
+bitflags = { path = "../bitflags" }
+computer = { path = "../computer" }
+damage = { path = "../damage" }
+economy = { path = "../economy" }
+enums = { path = "../enums" }
+files = { path = "../files" }
+formats = { path = "../formats" }
+ground = { path = "../ground" }
+logic = { path = "../logic" }
+math = { path = "../math" }
+object = { path = "../object" }
+orders = { path = "../orders" }
+page = { path = "../page" }
+paths = { path = "../paths" }
+players = { path = "../players" }
+rules = { path = "../rules" }
+saves = { path = "../saves" }
+scripts = { path = "../scripts" }
+small = { path = "../small" }
+teams = { path = "../teams" }
+text = { path = "../text" }
+threads = { path = "../threads" }
+world = { path = "../world" }

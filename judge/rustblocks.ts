@@ -2,6 +2,7 @@
  * Lets both engines go on from the same saved game, as judge/rustframes.ts does, save it again, and holds a block of the two files against each other, field by field.
  *
  *   node judge/rustblocks.ts <folder of Zero Hour, with Generals in ZH_Generals> <file.sav> [--last 6100] [--turns PhysicsBehavior] [--parts touch] [--holes damage,make]
+ *   node judge/rustblocks.ts <folder> --start "SETTINGS" --last 30       both begin this skirmish themselves, as judge/rustframes.ts has it
  *
  * Without --last it is the moment in which the file is loaded. So far it knows CHUNK_TeamFactory (each kind of team, its teams, who is in them and how they stand) and CHUNK_Players. A new block gets a function in BLOCKS below.
  * While the original loads a game it makes all things anew, for the neutral player and with other numbers, before it reads them: so its lists of warehouses have numbers afterwards that nobody has, and the neutral player a radar.
@@ -12,9 +13,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' }, turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { last: { type: 'string' }, turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, start: { type: 'string' } } })
 const [game, file] = positionals
-if (!game || !file) throw new Error('usage: node judge/rustblocks.ts <folder of Zero Hour> <file.sav> [--last <frame>]')
+if (!game || !(file || values.start && values.last)) throw new Error('usage: node judge/rustblocks.ts <folder of Zero Hour> <file.sav> [--last <frame>]')
 
 class Bytes {
   private at = 0
@@ -127,21 +128,21 @@ const root = resolve(import.meta.dirname, '..')
 const frameOf = (path: string): number => blocks(path).get('CHUNK_GameLogic')!.readUInt32LE(1)
 let isSame = true
 try {
-  const last = values.last ?? String(frameOf(file)), beside = join(out, 'beside'), ours = join(out, 'rust.sav')
+  const last = values.last ?? String(frameOf(file!)), beside = join(out, 'beside'), ours = join(out, 'rust.sav')
   const parts = [values.turns, values.parts, values.holes] as const
-  const theirs = execFileSync(process.execPath, [join(root, 'judge/port.ts'), game, '--start', `load ${resolve(file)}`, '--last', String(Number(last) - 1), '--save', last, '--to', out, '--beside', beside, '--client-draws', '--dump', join(out, 'ts.txt'),
+  const theirs = execFileSync(process.execPath, [join(root, 'judge/port.ts'), game, '--start', values.start ? `skirmish ${values.start}` : `load ${resolve(file!)}`, '--last', String(Number(last) - 1), '--save', last, '--to', out, '--beside', beside, '--client-draws', '--dump', join(out, 'ts.txt'),
     ...['--turns', '--parts', '--holes'].flatMap((name, i) => [name, parts[i]!])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   if (!existsSync(join(out, `${last}.sav`))) throw new Error(`no saved game of frame ${last}: ${theirs}`)
   const draws = readFileSync(join(out, 'ts.txt'), 'latin1').split('\n', 1)[0]!.split(' ')[3]
   const generals = resolve(game, 'ZH_Generals')
-  const said = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'frames', resolve(file), `beside=${beside}`, `last=${last}`, `save=${ours}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, `draws=${draws}`],
+  const said = execFileSync(join(root, 'rust/x'), [...values.start ? ['run', 'start', values.start] : ['run', 'saves', 'frames', resolve(file!), `beside=${beside}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, `draws=${draws}`], `last=${last}`, `save=${ours}`],
     { env: { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(generals) ? generals : '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const [a, b] = [blocks(join(out, `${last}.sav`)), blocks(ours)]
   for (const [name, read] of Object.entries(BLOCKS)) {
     const [x, y] = [a.get(name)!, b.get(name)!]
     const [one, two] = [read(new Bytes(x)), read(new Bytes(y))]
     const wrong = [...new Set([...one.keys(), ...two.keys()])].filter(key => one.get(key) !== two.get(key))
-    console.log(`${name} at frame ${last}: ${x.equals(y) ? 'the same byte for byte' : `${wrong.length} of ${one.size} fields differ`}, ${x.length} bytes${values.last ? '' : y.equals(blocks(file).get(name)!) ? '. Written as it was read' : '. Not written as it was read'}`)
+    console.log(`${name} at frame ${last}: ${x.equals(y) ? 'the same byte for byte' : `${wrong.length} of ${one.size} fields differ`}, ${x.length} bytes${values.last ? '' : y.equals(blocks(file!).get(name)!) ? '. Written as it was read' : '. Not written as it was read'}`)
     for (const key of wrong.slice(0, 40)) console.log(`  ${key}: ${one.get(key) ?? 'not there'} | ${two.get(key) ?? 'not there'}`)
     isSame &&= x.equals(y)
   }

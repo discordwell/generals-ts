@@ -137,6 +137,16 @@ impl SpecialPowerModule {
             w[this].m_availableOnFrame = w.getFrame().wrapping_add(power.m_reloadTime)
         }
     }
+    /// The same when it has been used. In the original whoever asks whether a power is ready starts the clock that command centers share (getOrStartSpecialPowerReadyFrame). Here a question changes nothing, so the use does it.
+    pub fn rechargeAfterUse(w: &mut Now, this: Idx<SpecialPowerModule>) {
+        if let (Some(power), Some(me)) = (Self::getSpecialPowerTemplate(w, this), w.owner::<_, Object>(this))
+            && power.m_sharedNSync
+            && Player_getSpecialPowerReadyFrame(w, me, power).is_none()
+        {
+            Player_resetOrStartSpecialPowerReadyFrame(w, me, power)
+        }
+        Self::startPowerRecharge(w, this)
+    }
     pub fn pauseCountdown(w: &mut Now, this: Idx<SpecialPowerModule>, pause: bool) {
         let (now, count) = (w.getFrame(), w[this].m_pausedCount);
         if pause {

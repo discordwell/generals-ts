@@ -120,6 +120,26 @@ pub struct Kept {
     /// The frame in which the game was loaded: as long as it is that one, what it sees stands in the file as it was.
     pub frame: u32,
 }
+impl Kept {
+    /// Of a game that has begun in this engine: nothing, but the blocks that it writes itself.
+    pub fn ofNewGame(w: &World) -> Kept {
+        let own = [
+            &b"CHUNK_Sides"[..],
+            b"CHUNK_Teams",
+            b"CHUNK_Scripts",
+            crate::scriptengine::SCRIPT_ENGINE,
+            crate::scriptengine::SIDES_LIST,
+            PLAYERS,
+            TEAM_FACTORY,
+            GAME_LOGIC,
+        ];
+        Kept {
+            game: SavedGame { blocks: own.iter().map(|name| (AsciiString::from(*name), vec![0])).collect() },
+            areas: crate::gamelogic::areasOfMap(w),
+            ..Default::default()
+        }
+    }
+}
 impl One for Kept {
     const NUMBER: usize = ones::KEPT;
 }

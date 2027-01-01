@@ -227,6 +227,21 @@ fn moveWater(w: &mut World, areas: &mut [u8], isLoading: bool) {
         at += count * 12 + 16 + 4 + 1
     }
 }
+/// What a saved game says of the areas of a map before anybody has asked one how large it is
+pub(crate) fn areasOfMap(w: &World) -> Vec<u8> {
+    let triggers = &w.the::<TerrainLogic>().m_triggers;
+    let mut to = (triggers.len() as i32).to_le_bytes().to_vec();
+    for area in triggers {
+        to.extend(area.m_triggerID.to_le_bytes());
+        to.push(1);
+        to.extend((area.m_points.len() as i32).to_le_bytes());
+        area.m_points.iter().for_each(|point| [point.x, point.y, point.z].iter().for_each(|it| to.extend(it.to_le_bytes())));
+        // Its bounds and its radius, and that they are to be worked out
+        to.extend([0; 20]);
+        to.push(1)
+    }
+    to
+}
 /// The names of the areas, in their order
 pub(crate) fn areasOf(w: &World) -> Vec<AsciiString> {
     w.the::<TerrainLogic>().m_triggers.iter().map(|it| it.m_triggerName.clone()).collect()

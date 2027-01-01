@@ -248,11 +248,13 @@ impl Player {
         let (ranks, side) = (&rules(w).TheRankInfoStore, w[this].m_playerTemplate);
         let side = side.is_some().then(|| &rules(w).ThePlayerTemplateStore[side]);
         let (points, sciences) = side.map_or((0, Vec::new()), |side| (side.m_intrinsicSPP, side.m_intrinsicSciences.clone()));
+        let name = rules(w).TheGameText.fetch(b"SCIENCE:GeneralName");
         let player = &mut w[this];
         (player.m_rankLevel, player.m_skillPoints, player.m_levelDown) = (1, 0, 0);
         player.m_levelUp = ranks.getRankInfo(2).map_or(i32::MAX, |next| next.m_skillPointsNeeded);
         player.m_sciencePurchasePoints = points + ranks.getRankInfo(1).map_or(0, |rank| rank.m_sciencePurchasePointsGranted);
         player.m_sciences = sciences;
+        player.m_generalName = name;
         for science in ranks.getRankInfo(1).map_or(&[][..], |rank| &rank.m_sciencesGranted) {
             Self::addScience(w, this, *science);
         }

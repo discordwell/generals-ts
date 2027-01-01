@@ -62,7 +62,7 @@ fields! {
         m_destroyThreshold: i32, state;
         m_curUnits: i32, state;
         /// Of a team that follows a path of waypoints
-        m_currentWaypoint: WaypointID = WaypointID::INVALID_WAYPOINT_ID, state;
+        m_currentWaypoint: WaypointID = WaypointID(0), state; // none, as a saved game has it
         m_shouldAttemptGenericScript: [bool; GENERIC_SCRIPTS] = [true; GENERIC_SCRIPTS], state;
         /// A script has said of this one team whether others may take its members.
         m_isRecruitablitySet: bool, state;
