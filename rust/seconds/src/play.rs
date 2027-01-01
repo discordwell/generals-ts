@@ -76,8 +76,8 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let (width, seed) = (number(head[1]), head.last().unwrap().parse().expect("the seed is a number"));
     let order = if how.isOptimized { Order::Fast(1) } else { Order::Exact };
     let mut w = logic::begin(order, seed, how.rules.clone(), 3, Arc::new(Threads::new(1)));
-    // The other engine begins the scene in its tenth frame. Whoever is there in the first is put into the middle of his cell.
-    w.frame = 10;
+    // The other engine begins the scene in its tenth frame of 30 in a second: what goes by the clock of the game has to begin at the same time of it. Whoever is there in the first is put into the middle of his cell.
+    w.frame = how.rules.steps() / 3;
     let cells = width as i32 / 10 + 2 * BORDER;
     logic::newMap(&mut w, TerrainLogic::new(WorldHeightMap::of(cells, cells, BORDER, vec![LEVEL; (cells * cells) as usize])));
     paths::newMap(&mut w);
