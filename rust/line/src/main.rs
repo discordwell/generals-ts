@@ -15,6 +15,8 @@
 //!                                         every so many steps what this player has earned (without a number the first person), and where each of those is who bring his supplies
 //!     line hundred GAME [count=99] [army=300] [seconds=36]
 //!                                         in this battle so many superweapons, a third of each kind, stand around two armies and are fired in one frame by orders of their players: how many struck, and the same as `time`
+//!     line scripts GAME [from=0] [last=900]
+//!                                         which scripts of its map are carried out, and what each does
 //!     line weigh GAME                     plays it, and says what its state weighs at the end, and how long it takes to sum it up, to write it and to take it
 //!     line differ GAME A B                two states of this game, of two machines behind the same step: what differs
 //!     line flip GAME [players=2] [flips=100] [seed=1]
@@ -251,10 +253,11 @@ fn look(history: &History, words: &Words) -> bool {
     let mut last = None;
     for (step, orders) in orders(history) {
         game.frame(orders);
+        let Some(it) = game.world.find::<Object>(object).filter(|_| step >= from) else { continue };
+        let health = game.world.ask(|w| Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth));
         let w = &game.world;
-        let Some(it) = w.find::<Object>(object).filter(|_| step >= from) else { continue };
         let at = w[it].getPosition();
-        let mut line = format!("frame {}: {:.1}, {:.1}, {:.1}", w.frame, at.x, at.y, at.z);
+        let mut line = format!("frame {}: {:.1}, {:.1}, {:.1}, health {health}", w.frame, at.x, at.y, at.z);
         let ai = w[it].m_ai.map(|ai| &w[ai]);
         let state = ai.map(|ai| (ai.m_stateMachine.m_currentState, ai.m_hasPath, ai.m_waitingForPath, ai.m_isBlocked, ai.m_isBlockedAndStuck));
         if let Some(ai) = ai {
@@ -264,7 +267,10 @@ fn look(history: &History, words: &Words) -> bool {
                 ai.m_stateMachine.m_currentState,
                 goal.x,
                 goal.y,
-                if ai.m_hasPath { ", has a way" } else { "" },
+                ai.m_path
+                    .filter(|_| ai.m_hasPath)
+                    .and_then(|path| w[path].m_nodes.last())
+                    .map_or(String::new(), |end| format!(", has a way to {:.0}, {:.0}", end.m_pos.x, end.m_pos.y)),
                 if ai.m_waitingForPath { ", waits for one" } else { "" },
                 if ai.m_isBlocked { ", blocked" } else { "" },
                 if ai.m_isBlockedAndStuck { ", stuck" } else { "" },
@@ -276,6 +282,23 @@ fn look(history: &History, words: &Words) -> bool {
             println!("{line}")
         }
         last = state
+    }
+    true
+}
+
+/// What happens in a mission: each script whose conditions hold, and behind it what it does.
+fn scripts(history: &History, words: &Words) -> bool {
+    let (from, last) = (words.number("from", 0), words.number("last", u32::MAX));
+    let mut game = begin(history, words);
+    for (_, orders) in orders(history) {
+        let isAsked = (from..=last).contains(&game.world.frame);
+        game.world.the_mut::<scripts::ScriptEngine>().m_trace = isAsked.then(Vec::new);
+        game.frame(orders);
+        let trace = game.world.the_mut::<scripts::ScriptEngine>().m_trace.take().unwrap_or_default();
+        trace.iter().filter(|line| !line.ends_with(" 0")).for_each(|line| println!("{line}"));
+        if game.world.frame > last {
+            break;
+        }
     }
     true
 }
@@ -377,6 +400,7 @@ fn main() {
         ["flip", _, ..] => flip::flip(&history(&words), &words),
         ["wild", _, ..] => wild::wild(&words),
         ["look", _, ..] => look(&history(&words), &words),
+        ["scripts", _, ..] => scripts(&history(&words), &words),
         ["time", _, ..] => time::time(&history(&words), &words),
         ["trucks", _, ..] => trucks::trucks(&history(&words), &words),
         ["hundred", _, ..] => hundred::hundred(&history(&words), &words),
@@ -389,7 +413,7 @@ fn main() {
             true
         }
         _ => {
-            println!("line again | hand | save | time | hundred | weigh | flip GAME [NAME=VALUE...] | line wild NUMBERS | line differ GAME A B");
+            println!("line again | hand | save | time | hundred | scripts | weigh | flip GAME [NAME=VALUE...] | line wild NUMBERS | line differ GAME A B");
             false
         }
     };
