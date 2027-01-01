@@ -160,6 +160,8 @@ function ask(): Uint8Array {
 
   const PLAYERS = G.ThePlayerList!.getPlayerCount()
   // Everybody goes a little, and hears who touches him.
+  // A building is remembered by whom its picture was asked for while he saw it, and a picture asks in every frame.
+  for (const it of things) for (let player = 0; player < PLAYERS; player++) it.getShroudedStatus(player)
   partition.update()
   // A saved game does not say who has moved last, so nobody has.
   while (partition.m_dirtyModules) partition.removeFromDirtyModules(partition.m_dirtyModules)
