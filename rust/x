@@ -6,6 +6,7 @@
 #                                      LOUD=1: each by its name, and not only to the first crate that has one that fails
 #   rust/x run CRATE [WORDS...]        its program, natively, in the folder where one stands. FAST=1: as players get it (slower to build)
 #   rust/x wasm CRATE                  its program for the page, once for one thread and once for several: build/rust/CRATE.wasm and CRATE-threads.wasm
+#                                      FAST=1 with web or drawpage: when rust/ is as main has it, what was built of it already comes from its branch. EXACT=1: compiled from just this source
 #   rust/x node CRATE [WORDS...]       that, and runs it in Node. THREADS=4: on so many threads. tools/rust.ts says more
 #   rust/x page CRATE [WORDS...]       the same in a browser without a window
 #   rust/x arm CRATE [WORDS...]        as the program of an ARM of 64 bits, by qemu-aarch64 (QEMU says where it is, in Ubuntu's package qemu-user): many times slower, and the numbers have to be the same
@@ -30,6 +31,11 @@ mkdir -p "$home"
 
 # The branch's folder, or a second or third one while another job is at work in it.
 branch=$(git -C "$root" symbolic-ref -q --short HEAD || echo main)
+# What the page takes is built behind main once for all (tools/rust/built.ts take, which says when it can be had). Who builds it for them compiles, and so does EXACT=1.
+case "${FAST:+fast} ${1:-} ${2:-} ${EXACT:-}" in
+  'fast wasm web ' | 'fast wasm drawpage ') case $branch in builds-*) ;; *) ! command -v node > /dev/null || ! node "$root/tools/rust/built.ts" take "$2" || exit 0 ;; esac ;;
+  *' wasm web '* | *' wasm drawpage '*) rm -f "$root/build/rust/$2.taken" ;;
+esac
 for number in '' .2 .3 .4 .5 .6; do
   slot=$home/${branch##*/}$number
   exec 7>> "$slot.lock"

@@ -39,7 +39,7 @@ test('each commit gets the build that fits it, and who takes one that has just l
     write('package.json', JSON.stringify({ type: 'module', repository: there }))
     write('.gitignore', 'build/\n')
     for (const name of ['LICENSE.md', 'NOTICES.md']) write(name, name)
-    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: '', page: '', threads: '', start: '', rules: '', line: '', object: '' })) {
+    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: 'ways', ways: '', page: '', threads: '', start: '', rules: '', line: '', object: '' })) {
       write(`rust/${name}/Cargo.toml`, uses && `[dependencies]\n${uses} = { path = "../${uses}" }\n`)
       write(`rust/${name}/src/lib.rs`, name)
     }
@@ -48,7 +48,7 @@ test('each commit gets the build that fits it, and who takes one that has just l
     const read = { 'rules/src/filerepairs.rs': 'the number of the repairs', 'object/src/prorules.rs': 'the names of the pro rules', 'rules/src/changes.rs': 'what a balance set can say', 'rules/src/ends.rs': 'between which ends', 'line/src/handed.rs': 'what is handed over' }
     for (const file of Object.keys(read)) write(`rust/${file}`, '4')
     // In place of cargo: a build that says from what it is.
-    write('rust/x', `set -e\nmkdir -p build/rust\n[ ! -e broken ]\nfor name in $2 $([ $2 = drawpage ] || echo $2-threads); do\n  echo "$name of $(cat rust/below/src/lib.rs)" > build/rust/$name.wasm\n  node tools/rust/built.ts number $2 rust > build/rust/$name.number\ndone\n`)
+    write('rust/x', `set -e\nmkdir -p build/rust\nrm -f build/rust/$2.taken\n[ ! -e broken ]\nfor name in $2 $([ $2 = drawpage ] || echo $2-threads); do\n  echo "$name of $(cat rust/below/src/lib.rs)" > build/rust/$name.wasm\n  node tools/rust/built.ts number $2 rust > build/rust/$name.number\ndone\n`)
     chmodSync(join(here, 'rust/x'), 0o755)
     git('add', '.')
     git('commit', '--quiet', '-m', 'one')
@@ -109,6 +109,45 @@ test('each commit gets the build that fits it, and who takes one that has just l
     assert.match(take('web')!, /^web of the rules of stable\n/, 'a copy with main alone fetches the branch')
     assert.equal(take('drawpage'), 'drawpage of the rules of stable\n')
     assert.equal(git('rev-list', '--count', 'origin/stable-built'), '1', 'the branch has a past')
+
+    // rust/x asks before it compiles: what main has in rust/ is built already.
+    const asks = (crate: Crate): { is: boolean; says: string } => {
+      const { status, stderr } = spawnSync('node', ['tools/rust/built.ts', 'take', crate], { cwd: here, encoding: 'utf8' })
+      return { is: status === 0, says: stderr }
+    }
+    const change = (file: string, text: string, at = ''): void => {
+      write(`rust/${file}`, text)
+      execFileSync('git', ['-C', here, 'commit', '--quiet', '-am', text], { env: { ...process.env, ...(at && { GIT_COMMITTER_DATE: at }) } })
+    }
+    git('checkout', '--quiet', '--force', 'main')
+    change('ways/src/lib.rs', 'ways of long ago', '2001-01-01T00:00:00Z')
+    land()
+    assert.ok(asks('web').is)
+    assert.match(take('web')!, /^web of newer rules\n/, 'what was taken does not fit')
+    assert.throws(() => execFileSync('node', ['tools/rust/built.ts', 'stable', 'HEAD'], { cwd: here, stdio: 'pipe' }), /taken from the branch/, 'what was taken was handed out as built from just this commit')
+    change('ways/src/lib.rs', 'ways of now')
+    change('line/src/lib.rs', 'nothing that the engine is made of')
+    land()
+    assert.deepEqual(asks('web').says.match(/already|newer/g), ['already'])
+    git('checkout', '--quiet', 'HEAD~1')
+    assert.deepEqual(asks('web').says.match(/already|newer/g), ['already'], 'other crates have changed and not this one')
+    git('checkout', '--quiet', 'HEAD~1')
+    assert.match(asks('web').says, /the build on the branch is 1 commits newer.*is compiled/, 'rules of another year were taken')
+    assert.ok(asks('drawpage').is, 'the number says all of it')
+    git('checkout', '--quiet', '--force', 'main')
+    change('ways/src/lib.rs', 'ways that nobody has built')
+    assert.match(asks('web').says, /changed, or newer/)
+    change('engine/src/lib.rs', 'another number')
+    land()
+    git('checkout', '--quiet', 'HEAD~1')
+    assert.match(asks('web').says, /1 commits older.*is compiled/)
+    git('checkout', '--quiet', '--force', 'main')
+    change('ways/src/lib.rs', 'ways of a moment later')
+    land()
+    git('checkout', '--quiet', 'HEAD~1')
+    assert.match(asks('web').says, /already.*1 commits to its rules/)
+    write('rust/ways/src/lib.rs', 'my own')
+    assert.ok(!asks('web').is, 'somebody who has changed a rule got the build without it')
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

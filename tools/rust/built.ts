@@ -9,6 +9,10 @@
 //
 // The download is made from the branch `stable`, also a week later, when no build with its number is left, or one with newer rules. So the last commits of `stable` have their builds on a branch of their own, by commit and not by number.
 //
+// `FAST=1 rust/x wasm web` asks here first (take): most who call it have changed nothing in rust/, and what they would compile for minutes is on the branch already. They get it when nothing that the crate is made of has
+// changed between their commit of main and the one that was built, or when the build is newer, but by an hour at most. EXACT=1 in place of that builds it from just this source.
+//
+//   node tools/rust/built.ts take CRATE            writes that into build/rust and says from which commit it is. Ends with 3 when there is none
 //   node tools/rust/built.ts number CRATE FOLDER   the number of the source in this rust/
 //   node tools/rust/built.ts publish CRATE COMMIT  puts what lies in build/rust onto the branch, if it is from the source of this commit
 //   node tools/rust/built.ts stable COMMIT         puts what lies in build/rust, both crates built from just this commit, onto the branch stable-built. Then `stable` can go there
@@ -16,7 +20,8 @@
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -59,11 +64,12 @@ export const must = (words: string[], input?: Uint8Array | string): string => {
 }
 
 /** The crate, those it uses, and those that these use. */
-function sourceOf(crate: Crate, read: (path: string) => string): readonly string[] {
+function allOf(crate: Crate, read: (path: string) => string): readonly string[] {
   const all: string[] = [crate]
   for (const each of all) for (const [, used] of read(`${each}/Cargo.toml`).matchAll(/path = "\.\.\/([^"]+)"/g)) if (!all.includes(used!)) all.push(used!)
-  return CRATES[crate].source ?? all
+  return all
 }
+const sourceOf = (crate: Crate, read: (path: string) => string): readonly string[] => CRATES[crate].source ?? allOf(crate, read)
 /** Of files with git's own checksums. */
 const numberOf = (files: [path: string, checksum: string][]): string =>
   createHash('sha256').update(files.filter(([path]) => /(^|\/)(Cargo\.toml|src\/.+)$/.test(path)).map(file => file.join(' ')).sort().join('\n')).digest('hex').slice(0, 12)
@@ -136,7 +142,69 @@ export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
 }
 
 /** What stands in list.json on the branch, the newest first. */
-interface Listed { number: string; commit: string }
+interface Listed { number: string; commit: string; /** rust/ there, as git calls a folder by what is in it */ rust?: string }
+/** What main has had in rust/, the newest first: each commit that changed something there, its second, and the folders and files of rust/ that it changed. So a copy without main's past can tell where it stands. */
+interface Past { rust: string; commit: string; at: number; changed: string[] }
+const PAST = 'past.json', PASTS = 400, NEWER = 3600
+function pastOf(commit: string): Past[] {
+  const commits = must(['log', '--first-parent', `-${PASTS}`, '--no-renames', '--name-only', '--format=@%H %ct', commit, '--', 'rust']).split('@').slice(1).map(text => {
+    const [head, ...files] = text.split('\n').filter(Boolean), [commit, at] = head!.split(' ')
+    return { commit: commit!, at: Number(at), changed: [...new Set(files.map(file => file.split('/')[1]!))] }
+  })
+  const trees = must(['cat-file', '--batch-check=%(objectname)'], commits.map(({ commit }) => `${commit}:rust\n`).join('')).split('\n')
+  return commits.map((each, at) => ({ rust: trees[at]!, ...each }))
+}
+/** rust/ as it lies here, with what is not committed. */
+function rustHere(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'rust-here-')), index = join(folder, 'index')
+  try {
+    const own = must(['rev-parse', '--path-format=absolute', '--git-path', 'index'])
+    if (existsSync(own)) copyFileSync(own, index)
+    const words = { ...process.env, GIT_INDEX_FILE: index }
+    for (const command of [['add', '-A', 'rust'], ['write-tree', '--prefix=rust/']]) {
+      const { status, stdout } = spawnSync('git', ['-C', root, ...command], { env: words, encoding: 'utf8' })
+      if (status !== 0) return ''
+      if (command[0] === 'write-tree') return stdout.trim()
+    }
+    return ''
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+/** That a build was not made here but taken, and from where: such a one is not handed out as this commit's own. */
+const takenOf = (crate: Crate): string => join(root, 'build/rust', `${crate}.taken`)
+
+/** For rust/x wasm: the build on the branch that is as good as one's own. Says what it does. */
+function take(crate: Crate): boolean {
+  const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }, { branch, files } = CRATES[crate]
+  rmSync(takenOf(crate), { force: true })
+  fetchBranch(repository, branch)
+  const number = numberIn(crate), build = listed(crate).find(each => each.number === number), here = rustHere(), past = JSON.parse(git(['show', `origin/${branch}:${PAST}`])?.toString() ?? '[]') as Past[]
+  const say = (text: string): void => console.error(`rust/x: ${text}`), mine = past.findIndex(({ rust }) => rust === here)
+  const isWhole = CRATES[crate].source === null && build // Then the number says all.
+  if (mine < 0 && !isWhole) {
+    if (past.length > 0) say(`rust/ here is changed, or newer than the last build: ${crate} is compiled. Whoever changes nothing there needs no compiler: git rebase origin/built, and the page takes the build by itself`)
+    return false
+  }
+  const its = past.findIndex(({ rust }) => rust === build?.rust), among = new Set(allOf(crate, path => readFileSync(join(root, 'rust', path), 'utf8')))
+  const changed = isWhole || its < 0 ? [] : past.slice(Math.min(its, mine), Math.max(its, mine)).filter(({ changed }) => changed.some(each => among.has(each) || /^(Cargo\.toml|rust-toolchain\.toml|\.cargo)$/.test(each)))
+  const isNewer = its <= mine, clock = (at: number): string => new Date(at * 1000).toISOString().slice(11, 16)
+  if (!isWhole && (its < 0 || (changed.length > 0 && !(isNewer && past[its]!.at - past[mine]!.at <= NEWER)))) {
+    say(`rust/ here is main's of ${clock(past[mine]!.at)}Z, and ${its < 0 ? 'no build on the branch fits it' : `the build on the branch is ${changed.length} commits ${isNewer ? 'newer' : 'older'}`}, so ${crate} is compiled. Nobody needs that who changes nothing in rust/: git rebase origin/built, and the page takes the build by itself`)
+    return false
+  }
+  const made = kept(crate, number)
+  if (!made) return false
+  mkdirSync(join(root, 'build/rust'), { recursive: true })
+  for (const [at, name] of files.entries()) {
+    writeFileSync(join(root, 'build/rust', name), made[at]!)
+    writeFileSync(join(root, 'build/rust', name.replace(/wasm$/, 'number')), `${number}\n`)
+  }
+  const from = (past[its]?.commit ?? build!.commit).slice(0, 9)
+  writeFileSync(takenOf(crate), `${from}\n`)
+  say(`${crate} is built already, from main at ${from}, and is not compiled again${changed.length > 0 ? `: ${changed.length} commits to its rules are in it that are newer than yours` : ''}. Your own: EXACT=1`)
+  return true
+}
 const listed = (crate: Crate): Listed[] => JSON.parse(git(['show', `origin/${CRATES[crate].branch}:list.json`])?.toString() ?? '[]')
 /** Whoever builds without FAST=1 has the folders of his machine in it. */
 const isForAll = (file: Buffer): boolean => !/\/(home|Users)\/|\.debug_info/.test(file.toString('latin1'))
@@ -145,6 +213,7 @@ export const keep = (content: Uint8Array | string): string => must(['hash-object
 export const folderOf = (lines: string[]): string => must(['mktree'], `${lines.join('\n')}\n`)
 /** What rust/x wasm has written here for this number, to be handed out. */
 function ownForAll(crate: Crate, number: string): Buffer[] | null {
+  if (existsSync(takenOf(crate))) throw new Error(`${crate} in build/rust was taken from the branch and not built here. EXACT=1 FAST=1 rust/x wasm ${crate} builds it`)
   const here = own(crate, number)
   if (here && !here.every(isForAll)) throw new Error(`${crate} knows a folder of the machine on which it was built. Was it built with FAST=1?`)
   return here
@@ -152,9 +221,10 @@ function ownForAll(crate: Crate, number: string): Buffer[] | null {
 const linesOf = (crate: Crate, files: Buffer[]): string[] => files.map((file, at) => `100644 blob ${keep(file)}\t${CRATES[crate].files[at]}`)
 export const tipOf = (branch: string): string => git(['rev-parse', '--verify', '--quiet', `origin/${branch}`])?.toString().trim() ?? ''
 /** These folders are all that the branch has from now on. It is one commit without a parent, so the repository does not grow with each. */
-export function put(branch: string, tip: string, commit: string, about: string, folders: [name: string, tree: string][], list: unknown): void {
+export function put(branch: string, tip: string, commit: string, about: string, folders: [name: string, tree: string][], list: unknown, more: [name: string, content: string][] = []): void {
   const made = must(['commit-tree', folderOf([
     ...folders.map(([name, tree]) => `040000 tree ${tree}\t${name}`),
+    ...more.map(([name, content]) => `100644 blob ${keep(content)}\t${name}`),
     `100644 blob ${keep(`${JSON.stringify(list, null, 1)}\n`)}\tlist.json`, `100644 blob ${keep(`${about}\nLICENSE.md and NOTICES.md hold for all.\n`)}\tREADME.md`,
     ...['LICENSE.md', 'NOTICES.md'].map(name => `100644 blob ${must(['rev-parse', `${commit}:${name}`])}\t${name}`),
   ]), '-m', `Built from ${commit}`]), ref = `refs/heads/${branch}`
@@ -167,9 +237,9 @@ function publish(crate: Crate, commit: string): void {
   fetchBranch('origin', branch)
   const tip = tipOf(branch), others = listed(crate), here = ownForAll(crate, number), fresh = here && folderOf(linesOf(crate, here))
   if (!fresh && !others.some(other => other.number === number)) throw new Error(`build/rust has no ${crate} from the source of ${commit}. FAST=1 rust/x wasm ${crate} makes one`)
-  const list: Listed[] = [{ number, commit }, ...others.filter(other => other.number !== number)].slice(0, most)
+  const source = fresh ? must(['rev-parse', `${commit}:rust`]) : others.find(other => other.number === number)?.rust, list: Listed[] = [{ number, commit, ...(source && { rust: source }) }, ...others.filter(other => other.number !== number)].slice(0, most)
   const about = `The crate ${crate} of rust/ as WebAssembly, for whoever has no Rust. Each folder has the number of the source that it fits (tools/rust/built.ts), and list.json says from which commit it is built.`
-  put(branch, tip, commit, about, list.map((each, at) => [each.number, at === 0 && fresh ? fresh : must(['rev-parse', `${tip}:${each.number}`])]), list)
+  put(branch, tip, commit, about, list.map((each, at) => [each.number, at === 0 && fresh ? fresh : must(['rev-parse', `${tip}:${each.number}`])]), list, [[PAST, `${JSON.stringify(pastOf(commit))}\n`]])
 }
 
 function publishStable(commit: string): void {
@@ -198,11 +268,12 @@ function newest(): string {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...words] = process.argv.slice(2), [crate, folder] = words
   try {
-    if (command === 'publish' && crate! in CRATES && folder) publish(crate as Crate, must(['rev-parse', folder]))
+    if (command === 'take' && crate! in CRATES) process.exitCode = take(crate as Crate) ? 0 : 3
+    else if (command === 'publish' && crate! in CRATES && folder) publish(crate as Crate, must(['rev-parse', folder]))
     else if (command === 'stable' && crate) publishStable(must(['rev-parse', crate]))
     else if (command === 'newest') console.log(newest())
     else if (command === 'number' && crate! in CRATES && folder) console.log(numberIn(crate as Crate, folder))
-    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | publish CRATE COMMIT | stable COMMIT | newest')
+    else throw new Error('usage: node tools/rust/built.ts take CRATE | number CRATE FOLDER | publish CRATE COMMIT | stable COMMIT | newest')
   } catch (error) {
     console.error(`${(error as Error).message}.`)
     process.exitCode = 1
