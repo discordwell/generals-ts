@@ -101,8 +101,8 @@ impl AIPlayer {
         if costOfFighters(w, proto) == 0 {
             return (info.m_maxInstances, 1);
         }
-        let more = Self::more(w, this, ANOTHER_ARMY) as i32;
-        (info.m_maxInstances.saturating_mul(growth.teams.saturating_mul(1 + more)), growth.sites)
+        let more = Self::more(w, this, ANOTHER_ARMY);
+        (info.m_maxInstances.saturating_mul(growth.teams.saturating_mul(1 + more as i32)), growth.sites + more)
     }
     /// How often this much money lies in its hand: for what there may be more of then
     fn more(w: &W, this: Idx<AIPlayer>, each: u32) -> usize {
@@ -212,15 +212,16 @@ impl AIPlayer {
         };
         standing.iter().copied().filter(isCenter).filter(hasSupplies).collect()
     }
-    /// The first of these that it lacks and can have. False: there is nothing, or no room for it.
+    /// The first of these that it lacks, can have and has room for. What has no room holds up nothing. False: there is nothing.
     fn buildMore(w: &mut Now, this: Idx<AIPlayer>, growth: &Growth, standing: &[Obj], centers: &[Obj]) -> bool {
         let player = w[this].m_player;
         let count = |w: &W, kind: KindOfType| standing.iter().filter(|it| Object::isKindOf(w, **it, kind)).count();
         let home = w[this].m_baseCenter;
         if !w[player].m_energy.hasSufficientPower(w.getFrame())
             && let Some(plant) = Self::canHave(w, this, KindOfType::KINDOF_FS_POWER)
+            && Self::buildAround(w, this, plant, &home)
         {
-            return Self::buildAround(w, this, plant, &home);
+            return true;
         }
         // Who cannot train anybody any more begins again, and if not at home then wherever something of his stands.
         if count(w, KindOfType::KINDOF_FS_WARFACTORY) + count(w, KindOfType::KINDOF_FS_BARRACKS) == 0 {
@@ -235,15 +236,16 @@ impl AIPlayer {
             return true;
         }
         // Land. What guards it comes before the next place.
-        for &center in centers.iter().filter(|center| distSqr(w[**center].getPosition(), &home) > GUARDS_WITHIN * GUARDS_WITHIN) {
-            let at = *w[center].getPosition();
+        let outside: Vec<Coord3D> = centers.iter().map(|it| *w[*it].getPosition()).filter(|at| distSqr(at, &home) > GUARDS_WITHIN * GUARDS_WITHIN).collect();
+        for at in outside {
             let isNear = |it: &&Obj| {
                 Object::isKindOf(w, **it, KindOfType::KINDOF_FS_BASE_DEFENSE) && distSqr(w[**it].getPosition(), &at) < GUARDS_WITHIN * GUARDS_WITHIN
             };
             if standing.iter().filter(isNear).count() < growth.guards
                 && let Some(guard) = Self::canHave(w, this, KindOfType::KINDOF_FS_BASE_DEFENSE)
+                && Self::buildAround(w, this, guard, &at)
             {
-                return Self::buildAround(w, this, guard, &at);
+                return true;
             }
         }
         if centers.len() < growth.bases
@@ -252,7 +254,9 @@ impl AIPlayer {
         {
             let (name, before) = (nameOf(w, center), w[player].m_pBuildList.len());
             Self::buildBySupplies(w, this, WORTH_A_BASE, &name);
-            return w[player].m_pBuildList.len() > before;
+            if w[player].m_pBuildList.len() > before {
+                return true;
+            }
         }
         if Self::buildFactory(w, this, growth, standing, centers.len()) {
             return true;

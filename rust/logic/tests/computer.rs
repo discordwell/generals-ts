@@ -118,6 +118,7 @@ fn game(more: [&[&str]; 2]) -> String {
         building("Market", "FS_BLACK_MARKET", "Barracks", 2500, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 2000\n    DepositAmount = 20\n  End\n"),
         building("Zone", "FS_SUPPLY_DROPZONE", "Barracks", 2500, -4, "  Behavior = OCLUpdate Tag_2\n    OCL = Parcels\n    MinDelay = 120000\n    MaxDelay = 120000\n  End\n"),
         building("House", "FS_INTERNET_CENTER", "Barracks", 2500, 0, "  Behavior = InternetHackContain Tag_2\n    Slots = 2\n    AllowInsideKindOf = MONEY_HACKER\n  End\n"),
+        building("Silo", "FS_SUPERWEAPON", "Barracks", 5000, 0, ""),
         building("Flak", "FS_BASE_DEFENSE CAN_ATTACK", "Barracks", 600, 0, "  WeaponSet\n    Conditions = None\n    Weapon = PRIMARY FlakGun\n  End\n"),
         building("Well", "CAPTURABLE", "", 0, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 12000\n    DepositAmount = 200\n    InitialCaptureBonus = 1000\n  End\n"),
         building("Tower", "FS_BASE_DEFENSE", "Barracks", 600, 0, ""),
@@ -915,4 +916,22 @@ fn among_many_a_place_where_nobody_can_build_holds_up_nothing() {
         (0..4 * 60 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
         assert_eq!(isNext(&s), count == 8, "{count} players: {}", s.says())
     }
+}
+
+/// A supply centre that enemies hold needs a guard, and there is no safe place for one. That once ended each decision, and a computer with 400,000 dollars never built a superweapon.
+#[test]
+fn among_many_what_has_no_room_holds_up_nothing() {
+    let mut s = amongWith((FAST, 60), 9, [&["Silo"], &[]]);
+    let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+    s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+    s.put("Warehouse", 0, 1000.0, -900.0);
+    s.put("Depot", 1, 1000.0, -800.0);
+    for (x, y) in [(1.0, 0.0), (0.7, 0.7), (0.0, 1.0), (-0.7, 0.7), (-1.0, 0.0), (-0.7, -0.7), (0.0, -1.0), (0.7, -0.7)] {
+        s.put("Soldier", 2, 1000.0 + 250.0 * x, -800.0 + 250.0 * y);
+    }
+    s.until(40 * SECOND, |s| s.count("Plant") == 1);
+    s.wants("Barracks");
+    s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+    s.w[me].m_money.m_money = 9000;
+    s.until(180 * SECOND, |s| s.count("Silo") > 0);
 }
