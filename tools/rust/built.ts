@@ -10,7 +10,8 @@
 //   node tools/rust/built.ts number CRATE FOLDER   the number of the source in this rust/
 //   node tools/rust/built.ts behind [CRATE...]     behind a landing: builds what the commit here lacks, and puts it on its branch. `git config rust.builder PROGRAM`: it is built by PROGRAM FOLDER COMMAND, on
 //                                                  another machine
-//   node tools/rust/built.ts has                   ends with 1 when a crate of the commit here has no build on its branch
+//   node tools/rust/built.ts publish CRATE COMMIT  puts what lies in build/rust onto the branch, if it is from the source of this commit
+//   node tools/rust/built.ts newest                the newest commit of origin/main for which all builds are on their branches
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -160,19 +161,25 @@ function behind(crates: readonly Crate[]): void {
   }
 }
 
-function has(crate: Crate): boolean {
-  fetchBranch('origin', CRATES[crate].branch)
-  const number = numberAt(crate, 'HEAD')
-  return listed(crate).some(each => each.number === number)
+/** Not farther back than the builds that are kept. */
+function newest(): string {
+  const crates = Object.keys(CRATES) as Crate[], there = crates.map(crate => {
+    fetchBranch('origin', CRATES[crate].branch)
+    return new Set(listed(crate).map(each => each.number))
+  })
+  const found = must(['rev-list', '--first-parent', '-100', 'origin/main']).split('\n').find(commit => crates.every((crate, at) => there[at]!.has(numberAt(crate, commit))))
+  if (!found) throw new Error('None of the last 100 commits of main has all its builds')
+  return found
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...words] = process.argv.slice(2), [crate, folder] = words
   try {
     if (command === 'behind' && words.every(word => word in CRATES)) behind(words.length > 0 ? words as Crate[] : Object.keys(CRATES) as Crate[])
-    else if (command === 'has' && words.length === 0) process.exitCode = (Object.keys(CRATES) as Crate[]).every(has) ? 0 : 1
+    else if (command === 'publish' && crate! in CRATES && folder) publish(crate as Crate, must(['rev-parse', folder]))
+    else if (command === 'newest') console.log(newest())
     else if (command === 'number' && crate! in CRATES && folder) console.log(numberIn(crate as Crate, folder))
-    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | behind [CRATE...] | has')
+    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | behind [CRATE...] | publish CRATE COMMIT | newest')
   } catch (error) {
     console.error(`${(error as Error).message}.`)
     process.exitCode = 1

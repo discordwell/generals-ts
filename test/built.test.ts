@@ -52,8 +52,9 @@ test('each commit gets the build that fits it, and who takes one that has just l
     write('rust/below/src/lib.rs', 'other letters')
     assert.equal(take('drawpage'), undefined, 'a build of an older source was taken')
     git('commit', '--quiet', '-am', 'two')
-    const has = (): boolean => spawnSync('node', ['tools/rust/built.ts', 'has'], { cwd: here }).status === 0
-    assert.ok(!has())
+    const newest = (): string => execFileSync('node', ['tools/rust/built.ts', 'newest'], { cwd: here, encoding: 'utf8' }).trim()
+    git('push', '--quiet', 'origin', 'HEAD:main')
+    assert.equal(newest(), git('rev-parse', 'HEAD~1'), 'the newest has no build yet')
     writeFileSync(join(here, 'broken'), '')
     assert.throws(land, /has failed/)
     rmSync(join(here, 'broken'))
@@ -62,7 +63,7 @@ test('each commit gets the build that fits it, and who takes one that has just l
     await new Promise(done => setTimeout(done, 1500))
     land()
     const { stdout, stderr } = await waits
-    assert.ok(has())
+    assert.equal(newest(), git('rev-parse', 'HEAD'))
     assert.equal(stdout, 'drawpage of other letters\n', 'nobody waited for the build')
     assert.match(stderr, /still being made.*git checkout built/)
 
