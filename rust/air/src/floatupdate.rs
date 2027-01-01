@@ -16,9 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of FloatUpdate.cpp and FloatUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: FloatUpdate.cpp and FloatUpdate.h: what swims keeps to the surface of the water. How it sways in the waves is the page's (src/rust/dying.ts).
 
 use fields::fields;
+use math::basetype::Coord3D;
 use object::*;
 
 fields! {
@@ -36,7 +37,19 @@ impl FloatUpdate {
             let me = own::<Self>(this);
             w[me].m_enabled = data.m_enabled
         }),
-        update: Some(|_, _| later("FloatUpdate.update")),
+        update: Some(|w, this| {
+            if w[this.cast::<Self>()].m_enabled {
+                let pos = *w[w.me()].getPosition();
+                let z = TerrainLogic_getWaterHeight(w, pos.x, pos.y);
+                setPosition(w, &Coord3D { z, ..pos })
+            }
+            UPDATE_SLEEP_NONE
+        }),
         ..ModuleClass::of::<Self>()
     };
+    pub fn setEnabled(w: &mut Now, obj: Obj, isEnabled: bool) {
+        if let Some(this) = w[obj].m_behaviors.iter().find_map(|module| w.down::<_, Self>(*module)) {
+            w[this].m_enabled = isEnabled
+        }
+    }
 }

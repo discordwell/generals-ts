@@ -112,7 +112,7 @@ impl SlowDeathBehavior {
         }
     }
     /// How fast all die is a setting of the picture in the original, for slow machines, and always 1 in a room: here it is 1 for all.
-    pub fn beginSlowDeath(w: &mut Now, obj: Obj, this: Idx<Self>, _: &DamageInfo) {
+    pub fn beginSlowDeath(w: &mut Now, obj: Obj, this: Idx<Self>, damageInfo: &DamageInfo) {
         if w[this].isSlowDeathActivated() {
             return;
         }
@@ -133,7 +133,7 @@ impl SlowDeathBehavior {
         // when the first of these counters wants to trigger....
         let mut sleep = sink.min(destruction).min(midpoint);
         if d.m_flingForce > 0.0 {
-            Self::flingIntoAir(w, obj, this, d);
+            Self::flingIntoAir(w, obj, this, d, damageInfo);
             sleep = UPDATE_SLEEP_NONE
         }
         (sink, midpoint, destruction) = (sink + now, midpoint + now, destruction + now);
@@ -143,15 +143,18 @@ impl SlowDeathBehavior {
         {
             let mut me = w.be(obj);
             let mine = me.mine(this);
-            me.awaken(mine, now + sleep.max(UPDATE_SLEEP_NONE))
+            // Without a delay it is this same frame, if the turns of it are not over.
+            me.awaken(mine, now + sleep)
         }
         Self::doPhaseStuff(w, obj, d, SlowDeathPhaseType::SDPHASE_INITIAL)
     }
 
-    fn flingIntoAir(w: &mut Now, obj: Obj, this: Idx<Self>, d: &SlowDeathBehaviorModuleData) {
+    fn flingIntoAir(w: &mut Now, obj: Obj, this: Idx<Self>, d: &SlowDeathBehaviorModuleData, damageInfo: &DamageInfo) {
         // Just in case this is a stingersoldier or other HELD object, lets set them free so they will fly with their own physics during slow death
         if w[obj].isDisabledByType(DisabledType::DISABLED_HELD) {
-            notYet("SlavedUpdate.onSlaverDie")
+            if let Some(slave) = Object::getSlavedUpdate(w, obj).filter(|slave| slave.class() == classes::SLAVED_UPDATE) {
+                SlavedUpdateInterface::onSlaverDie(w, slave, damageInfo)
+            }
         }
         let Some(physics) = w[obj].m_physics else { return };
         // make sure we are at least a bit above the ground

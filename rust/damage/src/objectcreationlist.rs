@@ -61,6 +61,7 @@ pub fn createAtPosition(
     orientation: Real,
     lifetimeFrames: u32,
 ) -> Option<Obj> {
+    let orientation = if orientation == INVALID_ANGLE { 0.0 } else { orientation };
     create(w, ocl, &At { pos: *primary, mtx: None, orientation, source: primaryObj, lifetimeFrames }, secondary)
 }
 
@@ -346,7 +347,7 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At)
         setSpin(w, physics, rates)
     }
     if does(DebrisDisposition::FLOATING) {
-        notYet("FloatUpdate.setEnabled")
+        FloatUpdate_setEnabled(w, obj, true)
     }
     if d.m_containInsideSourceObject {
         // The Obj has been totally made, so stuff it inside ourselves if desired. If we fail to contain it, we can't just leave it.  Stillborn it.

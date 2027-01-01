@@ -12,6 +12,7 @@
  * --list          only says what there is: things by number and name
  * --log           with --unit: also all that happened. --scenes: and what the engine was asked
  * --brief         without upgrades, scrap, and the ranks between none and the highest
+ * --first         with --rust 30: where the two engines part. Each small game is played by itself and with the same random numbers, so both say the same to the last digit, and the first line that is different is the fault
  * --short         with --compare and --rust: each kind of number that differs once, how often, and where it is worst
  * --at-once 4     so many processes side by side, with --to
  * --engine "PROGRAM WORDS"   another engine than the one in TypeScript, a program that answers scenes (judge/seconds/program.ts), with --rate 60 and --rules optimized
@@ -27,6 +28,7 @@ import { compare, type Measured, readMeasured } from './seconds/compare.ts'
 import { ABOUTS, experiments } from './seconds/experiments.ts'
 import { plant } from './seconds/fault.ts'
 import { factions, listKinds } from './seconds/kinds.ts'
+import { whereTheyPart } from './seconds/parting.ts'
 import { pack, type Packed, unpack, WIDTHS } from './seconds/pack.ts'
 import { playInProgram } from './seconds/program.ts'
 import type { Values } from './seconds/reading.ts'
@@ -37,7 +39,7 @@ import { openEngine, playInTypeScript } from './seconds/typescript.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
-    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, threads: { type: 'string', default: '4' } },
+    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
@@ -143,6 +145,22 @@ const measuredNow = (): Measured[] => {
   return [...measured].sort(([a], [b]) => a.kind.number - b.kind.number || ABOUTS.indexOf(a.about) - ABOUTS.indexOf(b.about) || place.get(a)! - place.get(b)!).map(([cell, values]) => ({ about: cell.about, kind: cell.kind.name, how: cell.how, values: alike(values) }))
 }
 let engine = values.engine
+if (values.rust && values.first) {
+  const how = { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: game! }, alone = cells.filter((_, i) => i % parts === part - 1).flatMap((cell, i) => pack([cell], sides).map(scene => ({ ...scene, scene: { ...scene.scene, name: `${i}`, seed: seeds[0]!, lines: [[0, 'clear'], [0, 'chance'], ...scene.scene.lines] as Line[] } })))
+  let same = 0
+  for (let from = 0; from < alone.length; from += 40) {
+    const some = alone.slice(from, from + 40), { answers, missing } = playInProgram(RUST, some.map(({ scene }) => scene), how)
+    for (const what of missing) lacks.add(what)
+    some.forEach((one, i) => {
+      const parting = whereTheyPart(unpack(one, playInTypeScript(one.scene, { isGenerals: values.generals }))[0]!.events, unpack(one, answers[i]!)[0]!.events), most = values.short ? 1 : 6
+      if (!parting) return void same++
+      console.log(`${nameOf(one.cells[0]!.cell)}: at ${Number(parting.second.toFixed(3))} s\n${[...parting.here.slice(0, most).map(line => `  here  ${line}`), ...parting.there.slice(0, most).map(line => `  there ${line}`)].join('\n')}`)
+    })
+  }
+  if (lacks.size) console.log(`The engine says that it lacks: ${[...lacks].sort().join(', ')}`)
+  console.log(`${same} of ${alone.length} small games are the same to the last digit`)
+  process.exit()
+}
 if (values.rust && !values.to) {
   for (const scene of packed) play([scene])
   const here = measuredNow()

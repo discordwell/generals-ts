@@ -11,7 +11,7 @@ import {
 } from '../engine/all.ts'
 import { forgetDecals, seeAir, throb } from './air.ts'
 import { seeDone } from './base.ts'
-import { forgetSmokes, readDying } from './dying.ts'
+import { forgetSmokes, readDying, sway } from './dying.ts'
 import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver, stepsOf } from './handed.ts'
@@ -272,6 +272,7 @@ export class RustLogic {
 
       shimmer(logic.getFrame())
       throb()
+      sway()
       this.lookAround()
       // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
       if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()

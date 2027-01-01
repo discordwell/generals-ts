@@ -386,6 +386,23 @@ fn a_nuclear_missile_goes_off_in_rings() {
     }
 }
 
+/// A tank whose death has no delay is gone in the frame in which it dies: a frame later all others would get other random numbers than in the original.
+#[test]
+fn a_death_without_delay_is_over_in_the_same_frame() {
+    for way in WAYS {
+        let mut files = Files::new();
+        let death = files.data::<SlowDeathBehavior>(SlowDeathBehaviorModuleData { m_probabilityModifier: 10, ..Default::default() });
+        let tank = files.thing("tank", &[KindOfType::KINDOF_VEHICLE], 100.0, post(10.0), &[death]);
+        let mut game = files.begin(way);
+        let it = game.put(tank, 0, 0.0, 0.0, 0.0);
+        let number = game.w.number(it);
+        game.wait(0.1);
+        game.kill(it);
+        logic::update(&mut game.w);
+        assert!(isGone(&game.w, number), "{way:?}")
+    }
+}
+
 /// A closed fault: some units have no end for some kinds of death, and lie there for ever as an obstacle.
 #[test]
 fn who_has_no_end_for_his_death_is_gone_with_the_repairs() {
@@ -429,5 +446,33 @@ fn a_building_that_is_only_begun_does_no_harm_when_it_dies() {
         game.kill(whole);
         game.wait(0.1);
         assert!(game.health(near) <= 950.0, "{way:?}")
+    }
+}
+
+/// What disables wears off to the end. In the exact order it stopped one step before, so a tank kept a part of it for ever.
+#[test]
+fn harm_that_disables_wears_off_to_the_end() {
+    for way in WAYS {
+        let mut files = Files::new();
+        let drives = files.flies(LocomotorAppearance::LOCO_TREADS);
+        let tank = files.thing("tank", &[KindOfType::KINDOF_VEHICLE], 100.0, post(10.0), &[drives]);
+        let (_, body) = files.data::<ActiveBody>(ActiveBodyModuleData {
+            m_maxHealth: 100.0,
+            m_initialHealth: 100.0,
+            m_subdualDamageCap: 150.0,
+            m_subdualDamageHealRate: 10,
+            m_subdualDamageHealAmount: 40.0,
+            ..Default::default()
+        });
+        files.0.TheThingFactory[tank].m_behaviorModuleInfo[0].data = body;
+        let mut game = files.begin(way);
+        let it = game.put(tank, 0, 0.0, 0.0, 0.0);
+        game.wait(0.1);
+        game.hurt(it, None, DamageType::DAMAGE_SUBDUAL_VEHICLE, 110.0);
+        assert!(game.w[it].isDisabledByType(DisabledType::DISABLED_SUBDUED), "{way:?}");
+        game.wait(3.0);
+        assert!(!game.w[it].isDisabledByType(DisabledType::DISABLED_SUBDUED), "{way:?}");
+        let body = game.w.ask(|w| Object::getActiveBody(w, it)).unwrap();
+        assert!(game.w[body].m_currentSubdualDamage <= 0.0, "{way:?}: {}", game.w[body].m_currentSubdualDamage)
     }
 }

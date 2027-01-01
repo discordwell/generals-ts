@@ -115,7 +115,13 @@ impl Said {
         let _ = writeln!(self.out, "{} {what}", self.now);
     }
     pub fn meet(&mut self, w: &World, number: u32, it: Obj) {
-        let one = One { owner: owner(w, it), rank: w[it].m_experienceTracker.m_currentLevel.0, built: -1.0, ..Default::default() };
+        let one = One {
+            owner: owner(w, it),
+            rank: w[it].m_experienceTracker.m_currentLevel.0,
+            built: -1.0,
+            upgrades: w[it].m_objectUpgradesCompleted,
+            ..Default::default()
+        };
         self.ones.insert(number, one);
         self.whole(w, number, it)
     }
@@ -160,7 +166,7 @@ fn state(w: &World, it: Obj) -> String {
 
 /// After a step
 pub fn changes(scene: &mut Scene) {
-    let Scene { w, things, numbers, said, watched, gone: left, isDark, rules, players: scene_players, .. } = scene;
+    let Scene { w, things, numbers, said, watched, gone: left, chance, isDark, rules, players: scene_players, .. } = scene;
     let numberOf = |id: u32| numbers.get(&id).copied().unwrap_or(0);
     for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
         if let Seen::Shot { who, weapon, slot, victim, pos } = seen {
@@ -182,6 +188,12 @@ pub fn changes(scene: &mut Scene) {
         left.insert(number);
         said.ones.remove(&number);
         said.say(format_args!("gone {number}"))
+    }
+    if let Some(was) = chance
+        && *was != w.random.words[0]
+    {
+        *was = w.random.words[0];
+        said.say(format_args!("chance {was}"))
     }
     for (i, player) in scene_players.iter().enumerate().skip(1) {
         let it = &w[*player];

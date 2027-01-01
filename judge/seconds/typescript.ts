@@ -1,8 +1,8 @@
 /** The engine in TypeScript, as one of those that answer a scene (scene.ts). By the rules Original it is the original, bit for bit (docs/battles.md). */
 import { resolve } from 'node:path'
 import {
-  type AIUpdateInterface, ArmorSetType, Coord3D, DisabledType, G, GameMessage_Type as T, GameMessageArgumentDataType as A, GuardMode, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MaxHealthChangeType, mountFolder, NAMEKEY, ObjectShroudStatus, ObjectStatusTypes, type Object as Thing, type Player,
-  playGenerals, setStringInRegistry, SpecialPowerType, type UpgradeMaskType, UpgradeStatusType, Version, WeaponBonusConditionType, WeaponSetType, WeaponTemplate, WhichTurretType,
+  type AIUpdateInterface, ArmorSetType, Coord3D, DisabledType, G, GameMessage_Type as T, GameMessageArgumentDataType as A, GuardMode, HeadlessGameEngine, InitGameLogicRandom, KindOfType, LOGICFRAMES_PER_SECOND, MaxHealthChangeType, mountFolder, NAMEKEY, ObjectShroudStatus, ObjectStatusTypes, type Object as Thing, type Player,
+  playGenerals, RandomValue, setStringInRegistry, SpecialPowerType, type UpgradeMaskType, UpgradeStatusType, Version, WeaponBonusConditionType, WeaponSetType, WeaponTemplate, WhichTurretType,
 } from '../../src/engine/all.ts'
 import { nodeFolder } from '../disk.ts'
 import { type Argument, messageOf } from '../people.ts'
@@ -56,6 +56,9 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
   const players = [G.ThePlayerList!.getNeutralPlayer()!, ...[0, 1].map(i => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!)] as [Player, Player, Player]
   for (const player of players.slice(1)) G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
 
+  // What has gone by chance while the map was loaded is this engine's business. From here on two engines draw the same numbers, as long as they do the same.
+  InitGameLogicRandom(seed)
+
   const answer: Line[] = [], rate = LOGICFRAMES_PER_SECOND
   /** The step that is being done begins at this second. */
   let now = 0
@@ -108,7 +111,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     else if (rest.length === 1) order(T.MSG_DO_SPECIAL_POWER_AT_OBJECT, who, power, id(thing(a!)), int(0), id(o))
     else order(T.MSG_DO_SPECIAL_POWER_AT_LOCATION, who, power, at(spot(a!, b!)), ...(isGenerals ? [] : [real(0)]), id(null), int(c ?? 0), id(o))
   }
-  let isDark = false
+  let isDark = false, chance = -1
   const energies = [0, 0, 0], upgrades = players.map(player => player.getCompletedUpgradeMask().clone())
   const sayUpgrades = (who: number, old: UpgradeMaskType, now: UpgradeMaskType): void => {
     if (now.equals(old)) return
@@ -183,6 +186,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     ready: who => {
       for (const { power } of powersOf(thing(who))) power.setReadyFrame(G.TheGameLogic!.getFrame())
     },
+    chance: () => { chance = RandomValue.theGameLogicSeed[0]! },
     dark: player => {
       G.ThePartitionManager!.undoRevealMapForPlayerPermanently(players[player as number]!.getPlayerIndex())
       isDark = true
@@ -193,6 +197,10 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     kill: who => thing(who).kill(),
     clear: () => {
       for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) if (![...things.values()].includes(o)) G.TheGameLogic!.destroyObject(o)
+      // At once, so that whoever comes now has his turn in the same order as on an empty map.
+      G.TheGameLogic!.processDestroyList()
+      // And nobody has lost who has nothing.
+      G.TheVictoryConditions!.setVictoryConditions(0)
     },
     remove: who => {
       const o = things.get(who as number)
@@ -297,6 +305,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
           if (ai?.getTurretRotAndPitch(WhichTurretType.TURRET_MAIN, angle, pitch)) say('turret', number, angle.value, pitch.value)
         }
       }
+      if (chance >= 0 && chance !== RandomValue.theGameLogicSeed[0]) say('chance', chance = RandomValue.theGameLogicSeed[0]!)
       for (const i of [1, 2]) {
         sayUpgrades(i, upgrades[i]!, players[i]!.getCompletedUpgradeMask())
         const has = players[i]!.getMoney()!.countMoney(), energy = players[i]!.getEnergy()!, total = energy.getProduction() * 1e6 + energy.getConsumption()

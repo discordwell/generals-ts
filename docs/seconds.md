@@ -21,6 +21,8 @@ It is there to hold engines against each other: the original (the engine in Type
 
 The same is what lies within one step of 60, or within 1 of 100 for what adds up: rates, harm, lengths. With 60 steps in a second what comes of an order may also come up to three steps sooner, since then an order is taken up in half the time: that is wanted, and the tool counts it by itself. What differs from game to game by chance is played with several seeds (`--seeds 3,4,5,6`), and may differ by as much as so few games leave open.
 
+`--rust 30 --first` is sharper: each small game is played by itself on an empty map, both engines draw the same random numbers, and then both say the same to the last digit: places, harm, and the state of the random numbers behind each step (`chance`). Where they part it names the first lines that only one of them has. That is the fault; what differs behind it may all come of it. It takes about a second for each small game.
+
 `--to FILE` keeps what was measured, `--compare FILE,FILE` holds two of them against each other. With `--part 3/8 --at-once 4` everything of a game goes through in parts of some minutes. `--fault "weapon NAME m_primaryDamage 1.02"` makes a mistake on purpose, to see that it is found.
 
 ## Whole battles

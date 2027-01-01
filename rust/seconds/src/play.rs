@@ -5,6 +5,7 @@ use damage::*;
 use enums::*;
 use ground::{TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, RTS};
+use math::randomvalue::Seed;
 use object::*;
 use orders::{Argument, Message, Selections};
 use partition::PartitionManager;
@@ -58,6 +59,8 @@ pub struct Scene<'a> {
     pub numbers: BTreeMap<u32, u32>,
     pub watched: BTreeSet<u32>,
     pub gone: BTreeSet<u32>,
+    /// The random numbers' state, if the scene wants to hear of it
+    pub chance: Option<u32>,
     followed: BTreeSet<u32>,
     /// Player 1 sees only what his things see.
     pub isDark: bool,
@@ -95,6 +98,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     for player in [1, 2] {
         w.the_mut::<PartitionManager>().revealMapForPlayerPermanently(player)
     }
+    w.random = Seed::new(seed);
 
     let mut scene = Scene {
         w,
@@ -104,6 +108,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         numbers: BTreeMap::new(),
         watched: BTreeSet::new(),
         gone: BTreeSet::new(),
+        chance: None,
         followed: BTreeSet::new(),
         isDark: false,
         players,
@@ -262,6 +267,7 @@ impl Scene<'_> {
                 let bit = TheWeaponBonusNames.iter().position(|other| *other == name).unwrap_or_else(|| panic!("there is no bonus {name}"));
                 self.w.now(it, |w| Object_setWeaponBonusCondition(w, it, WeaponBonusConditionType(bit as i32), true))
             }
+            ["chance"] => self.chance = Some(self.w.random.words[0]),
             ["dark", player] => {
                 self.w.the_mut::<PartitionManager>().undoRevealMapForPlayerPermanently(player.parse().unwrap());
                 self.isDark = true

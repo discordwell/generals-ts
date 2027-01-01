@@ -5,6 +5,7 @@ import {
   ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
+import { seeWhetherItSwims } from './dying.ts'
 import { readPowers, seeBridge } from './seen.ts'
 import { seeBonus, seeDisguise, seeStatus } from './small.ts'
 import type { Words } from './words.ts'
@@ -20,7 +21,10 @@ const come = new ModelConditionFlags()
 
 const nothing = (): void => {}
 /** In which areas of the scripts a twin stands nobody asks. */
-export const beTwin = (thing: Thing): void => void (thing.setTriggerAreaFlagsForChangeInPosition = nothing)
+export function beTwin(thing: Thing): void {
+  thing.setTriggerAreaFlagsForChangeInPosition = nothing
+  seeWhetherItSwims(thing)
+}
 
 /** Only Rust says who goes. What a twin's own modules would take with them stays: riders, slaves, a gun on a roof. */
 export function onlyByRust(logic: GameLogic, act: () => void): void {

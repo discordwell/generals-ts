@@ -185,6 +185,10 @@ calls! {
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
     /// If the ground there is under water: how high the water stands.
     fn TerrainLogic_isUnderwater(w: &W, x: Real, y: Real) -> Option<Real> = None;
+    /// How high the water stands here, also where the ground is above it. 0 where there is none.
+    fn TerrainLogic_getWaterHeight(w: &W, x: Real, y: Real) -> Real = 0.0;
+    /// It swims on the water from now on, if it can.
+    fn FloatUpdate_setEnabled(w: &mut Now, this: Obj, isEnabled: bool);
     /// The highest point of the ground under a straight line, if it lies on the map
     fn PartitionManager_highestTerrainAlongLine(w: &W, from: &Coord3D, to: &Coord3D) -> Option<Real> = None;
     fn TerrainLogic_getHighestLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;

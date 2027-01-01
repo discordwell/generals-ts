@@ -47,7 +47,7 @@ export function pack(cells: readonly Cell[], sides: readonly [string, string]): 
 }
 
 /** Verbs whose first word is no thing. */
-const NOBODY = new Set(['money', 'energy'])
+const NOBODY = new Set(['money', 'energy', 'chance'])
 /** The second word is a thing too, or the last one is. */
 const OTHER: Record<string, number> = { in: 3, born: 8, taken: 3 }
 

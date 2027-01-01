@@ -52,9 +52,10 @@ impl SubdualDamageHelper {
         w[this].m_healingStepCountdown = data.m_subdualDamageHealRate;
         let removeSubdueDamage =
             DamageInfoInput { m_damageType: DamageType::DAMAGE_SUBDUAL_UNRESISTABLE, m_amount: -data.m_subdualDamageHealAmount, ..Default::default() };
+        // hasAnySubdualDamage afterwards, said before: in one order the hit counts at once, in the other one later.
+        let isLeft = w[body].m_currentSubdualDamage - data.m_subdualDamageHealAmount > 0.0;
         hit(w, me, removeSubdueDamage);
-        // hasAnySubdualDamage, afterwards
-        if w[body].m_currentSubdualDamage - data.m_subdualDamageHealAmount > 0.0 { UPDATE_SLEEP_NONE } else { UPDATE_SLEEP_FOREVER }
+        if isLeft { UPDATE_SLEEP_NONE } else { UPDATE_SLEEP_FOREVER }
     }
     /// Object::notifySubdualDamage
     pub fn notifySubdualDamage(w: &mut Now, obj: Obj, amount: Real) {

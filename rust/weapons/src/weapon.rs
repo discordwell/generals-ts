@@ -415,10 +415,9 @@ impl Weapon {
         let turret = w[launcher].m_ai.and_then(|ai| AIUpdateInterface::getWhichTurretForWeaponSlot(w, ai, wslot));
         let mut attachTransform = object::identity();
         let (mut turretRotPos, mut turretPitchPos) = (Coord3D::default(), Coord3D::default());
-        match Drawable_getProjectileLaunchOffset(w, launcher, wslot, specificBarrelToUse, turret) {
-            Some(offset) => (attachTransform, turretRotPos, turretPitchPos) = (offset.launchPos, offset.turretRotPos, offset.turretPitchPos),
-            // Until the bones are there: the middle of the thing, so that nothing starts in the ground.
-            None => attachTransform.Translate(0.0, 0.0, w[launcher].m_geometryInfo.getZDeltaToCenterPosition()),
+        // Without such a bone it starts where he stands.
+        if let Some(offset) = Drawable_getProjectileLaunchOffset(w, launcher, wslot, specificBarrelToUse, turret) {
+            (attachTransform, turretRotPos, turretPitchPos) = (offset.launchPos, offset.turretRotPos, offset.turretPitchPos)
         }
         if let Some(turret) = turret.and_then(|tur| w[w[launcher].m_ai.unwrap()].m_turretAI[tur.0 as usize]) {
             // The attach transform is the pristine front and center position of the fire point. We can't read from the client, so we need to reproduce the actual point that takes turn and pitch into account.

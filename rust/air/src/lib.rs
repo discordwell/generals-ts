@@ -23,6 +23,7 @@ pub use waveguideupdate::*;
 pub fn fill() {
     use object::Turn;
     use object::{AICommandParms, AIInterface, Object, ParkingPlaceBehaviorInterface, slots};
+    slots::FloatUpdate_setEnabled.fill(FloatUpdate::setEnabled);
     slots::AIGroup_groupCombatDrop.fill(|w, group, target, pos, source| {
         for who in group {
             let order = AICommandParms { m_obj: target, m_pos: *pos, ..AICommandParms::new(enums::AICommandType::AICMD_COMBATDROP, source) };

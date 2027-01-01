@@ -274,10 +274,21 @@ impl ActiveBody {
             if !Self::canBeSubdued(w, this) {
                 return;
             }
-            let wasSubdued = w[this].isSubdued();
-            let cap = data::<ActiveBodyModuleData>(w, this).m_subdualDamageCap;
+            // Three closed faults. Whose health changes while he is disabled, as by a second life, stays disabled for ever, since numbers are compared that belong to different healths; a projectile has no such state.
+            // Who has more health by his rank than the cap is never disabled: it grows with his health now. And what heals faster than it is disabled goes below 0, and is safe until it has come up again.
+            let (isMended, d) = (w.isOptimized(), data::<ActiveBodyModuleData>(w, this));
+            let wasSubdued = if isMended && !Object::isKindOf(w, obj, KindOfType::KINDOF_PROJECTILE) {
+                w[obj].isDisabledByType(DisabledType::DISABLED_SUBDUED)
+            } else {
+                w[this].isSubdued()
+            };
+            let (mut cap, most) = (d.m_subdualDamageCap, w[this].m_maxHealth);
+            if isMended && cap > d.m_maxHealth && cap <= most {
+                cap = cap * most / d.m_maxHealth
+            }
             let sum = w[this].m_currentSubdualDamage + amount;
-            w[this].m_currentSubdualDamage = if sum < cap { sum } else { cap };
+            let sum = if sum < cap { sum } else { cap };
+            w[this].m_currentSubdualDamage = if isMended && sum < 0.0 { 0.0 } else { sum };
             let nowSubdued = w[this].isSubdued();
             alreadyHandled = true;
             if wasSubdued != nowSubdued {

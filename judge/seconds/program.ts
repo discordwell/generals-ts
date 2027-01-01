@@ -31,7 +31,8 @@ export function ask(program: string, text: string, { rate, rules, isGenerals, ga
     else if (line.startsWith('missing ')) missing.push(line.slice(8))
     // Only what is whole counts.
     else if (line === 'end') answers.set(head, lines)
-    else if (line) lines.push(readLine(line))
+    // It says a number as short as it can be told from others of 32 bits, so here it is that number again.
+    else if (line) lines.push(readLine(line).map((word, i) => (i > 0 && typeof word === 'number' ? Math.fround(word) : word)) as Line)
   }
   return { answers, missing, ended: status === 0 ? 'it has ended without an answer' : `it ended with ${status}: ${stderr.trim().split('\n').slice(-30).join('\n')}` }
 }

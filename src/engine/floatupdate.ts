@@ -66,6 +66,25 @@ export class FloatUpdate extends UpdateModule {
 
   setEnabled(enabled: boolean): void { this.m_enabled = enabled }
 
+  /** In the waves, for the eye only */
+  sway(): void {
+    const draw = this.getObject()!.getDrawable()
+    if (!draw) return
+    const angle = fround(G.TheGameLogic!.getFrame())
+    const yaw = fround(WWMath.Sin(fround(angle * fround(0.0291))) * fround(0.05))
+    const pitch = fround(WWMath.Sin(fround(angle * fround(0.0515))) * fround(0.05))
+
+    mx.set(draw.getInstanceMatrix()!)
+
+    const zRot = mx.Get_Z_Rotation()
+    mx.Make_Identity()
+    mx.Rotate_Z(zRot)
+    mx.Rotate_Y(yaw)
+    mx.Rotate_X(pitch)
+
+    draw.setInstanceMatrix(mx)
+  }
+
   override update(): UpdateSleepTime {
     // if we're not enabled, do nothing
     if (this.m_enabled === true) {
@@ -82,23 +101,7 @@ export class FloatUpdate extends UpdateModule {
       this.getObject()!.setPosition(newPos)
     }
 
-    const draw = this.getObject()!.getDrawable()
-    if (draw) {
-      const angle = fround(G.TheGameLogic!.getFrame())
-      const yaw = fround(WWMath.Sin(fround(angle * fround(0.0291))) * fround(0.05))
-      const pitch = fround(WWMath.Sin(fround(angle * fround(0.0515))) * fround(0.05))
-
-      mx.set(draw.getInstanceMatrix()!)
-
-      const zRot = mx.Get_Z_Rotation()
-      mx.Make_Identity()
-      mx.Rotate_Z(zRot)
-      mx.Rotate_Y(yaw)
-      mx.Rotate_X(pitch)
-
-      draw.setInstanceMatrix(mx)
-    }
-
+    this.sway()
     return UpdateSleepTime.UPDATE_SLEEP_NONE
   }
 

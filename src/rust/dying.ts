@@ -1,9 +1,25 @@
 // What the engine in Rust says of how things end, for the eye (`kind` from 30 on in rust/engine/src/twins.rs): what burns and smokes on them, how far a collapsing building has sunk, burnt ground, and their colour.
-import { type Coord3D, G, type GameLogic, type ParticleSystemID, PLAYERMASK_ALL, Scorches, type TintStatus, Vector3 } from '../engine/all.ts'
+import { type Coord3D, type FloatUpdate, G, type GameLogic, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
 
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
 
 const SMOKE = 30, SMOKE_ENDS = 31, SCORCH = 32, TINT = 33, OFFSET = 34, DESELECTED = 35
+
+const key_FloatUpdate = new StaticNameKey('FloatUpdate')
+const swimming = new Set<FloatUpdate>()
+
+/** Once for each thing: if it swims it sways in the waves. */
+export function seeWhetherItSwims(thing: Thing): void {
+  const update = thing.findUpdateModule(key_FloatUpdate.key()) as FloatUpdate | null
+  if (update) swimming.add(update)
+}
+/** Once for each of the logic's steps */
+export function sway(): void {
+  for (const update of swimming) {
+    if (update.getObject()!.isDestroyed()) swimming.delete(update)
+    else update.sway()
+  }
+}
 
 /** The particle systems of each thing by its number, each by a number of its own */
 const smokes = new Map<number, Map<number, ParticleSystemID>>()
