@@ -40,7 +40,7 @@ interface Second { begun: number; ended: number; frames: number; logic: number; 
 type Picture = [at: number, took: number, draws: number, enhance: number]
 interface Pictures { pictures: Picture[]; card: [at: number, took: number][] }
 interface Missile { weapon: Weapon; x: number; y: number; height: number }
-interface Strike { weapons: Weapon[]; missiles: Map<ObjectID, Missile>; known: Set<ObjectID>; seconds: Second[]; now: Second; began: number; ready: number; countAt?: number; things?: { [name: string]: number }; fire(): void; saved?: { struck: [number, number][]; missiles: [ObjectID, Missile][]; known: ObjectID[]; seconds: Second[] } }
+interface Strike { weapons: Weapon[]; missiles: Map<ObjectID, Missile>; known: Set<ObjectID>; seconds: Second[]; now: Second; began: number; ready: number; said: number; sounds: number; marks: number; countAt?: number; things?: { [name: string]: number }; fire(): void; saved?: { struck: [number, number][]; missiles: [ObjectID, Missile][]; known: ObjectID[]; seconds: Second[] } }
 declare const strike: Strike
 
 /** All of it runs in the worker, as tools/armies.ts does. Who has no power for his gets plants. */
@@ -86,7 +86,7 @@ function placeWeapons(Engine: EngineType, count: number, middle: Coord3D, readyI
     const turn = i * 2.399, out = 22 * Math.sqrt(i)
     weapons.push({ id: thing.getID(), player: player.getPlayerIndex(), kind, power: power.getID(), options: optionsOf(template), x: middle.x + out * Math.cos(turn), y: middle.y + out * Math.sin(turn), why: '', elsewhere: 0, shots: 0, struck: 0 })
   }
-  Object.assign(globalThis, { strike: { weapons, missiles: new Map(), known: new Set(), seconds: [], began: 0, ready: logic.getFrame() + readyIn } satisfies Omit<Strike, 'now' | 'fire'> })
+  Object.assign(globalThis, { strike: { weapons, missiles: new Map(), known: new Set(), seconds: [], began: 0, said: 0, sounds: 0, marks: 0, ready: logic.getFrame() + readyIn } satisfies Omit<Strike, 'now' | 'fire'> })
   // Nobody can aim at what he has never seen.
   for (const player of new Set([...players, G.ThePlayerList!.getLocalPlayer()!])) G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
   rust.again()
@@ -108,6 +108,16 @@ function watch(Engine: EngineType): void {
       draw.call(display)
       drawing += performance.now() - begun
     }
+  }
+  const { addAudioEvent } = G.TheAudio!, { createEvent } = G.TheRadar!
+  G.TheAudio!.addAudioEvent = function (event) {
+    if (event === G.TheEva!.m_evaSpeech) strike.said++
+    else strike.sounds++
+    return addAudioEvent.call(this, event)
+  }
+  G.TheRadar!.createEvent = function (...words) {
+    strike.marks++
+    return createEvent.apply(this, words)
   }
   const exports = { ...inside.exports }
   const { play_frame } = exports
@@ -324,7 +334,8 @@ try {
   }
   await game.until(began + seconds * 30 + 1)
   const timers = await game.evaluate<number>(`Engine.G.TheInGameUI.m_superweapons.reduce((sum, kinds) => sum + [...kinds.values()].reduce((sum, list) => sum + list.length, 0), 0)`)
-  console.log(`clocks at the edge of the screen: ${timers}`)
+  const [sentences, sounds, marks] = await game.evaluate<number[]>('[strike.said, strike.sounds, strike.marks]')
+  console.log(`clocks at the edge of the screen: ${timers}; Eva has said ${sentences} sentences; ${sounds} other sounds were asked for; ${marks} marks on the radar`)
   const { weapons, seconds: all } = await game.evaluate<Pick<Strike, 'weapons' | 'seconds'>>(`({ weapons: strike.weapons, seconds: strike.seconds })`)
   for (const [kind, name] of KINDS.entries()) {
     const own = weapons.filter(it => it.kind === kind), struck = own.filter(it => it.struck), elsewhere = own.filter(it => !it.struck && it.elsewhere).length
