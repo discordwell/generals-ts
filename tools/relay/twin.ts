@@ -1,5 +1,6 @@
-// Two relays for one evening. The first one has the rooms. What it writes down of them (shelf.ts) goes to the second one as well, over a line of their own, and that one keeps it aside. Nobody gets into these rooms there as long as it
-// hears from the first. When that one is silent and more than half of those who were there knock, the rooms stand again at the second one, as after a crash. A first one that comes again asks before it does anything, and gives way.
+// Two relays for one evening. The first one has the rooms. What it writes down of them (shelf.ts) goes to the second one as well, over a line of their own, and that one keeps it aside. Nobody gets into these rooms there as long as the
+// first one has its people. When it is silent, or says itself that it has lost them, as when only the door before it is dead, and more than half of those who were there knock, the rooms stand again at the second one, as after a
+// crash. A first one that lives hears that and gives way, and one that comes again asks before it does anything.
 //
 // So it is with the two machines that play a match for all (docs/hosted.md), and for the same reason: who is where the guests decide, so that no room goes on at two places.
 
@@ -19,6 +20,10 @@ const LATE = 1500
 const KNOCKS = 8000
 /** After so long one of them is enough: the others may have gone to bed. */
 const LONG = 20_000
+/** So long it is remembered how many were there. */
+const WERE_THERE = 30_000
+/** What is kept aside is not read more often, however many knock. */
+const READS = 2000
 /** So long the first one waits at its start for what the second one says, before it takes it for dead. */
 const ANSWER = 3000
 const AGAIN = 1000
@@ -53,6 +58,8 @@ export class First implements Shelf, Beside {
   readonly begins: Promise<void>
   private isBegun = false
   private isStanding = false
+  /** What the second one has, over this line. */
+  private hasHeard = false
   private readonly disk: Disk
   private readonly relay: Relay
   private readonly address: URL
@@ -87,6 +94,7 @@ export class First implements Shelf, Beside {
   }
   private open(answered = (): void => {}): void {
     const socket = this.socket = new WebSocket(this.address)
+    this.hasHeard = false
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => socket.send(new TextEncoder().encode(this.key))
     socket.onmessage = ({ data }) => {
@@ -96,6 +104,7 @@ export class First implements Shelf, Beside {
       } catch {
         return socket.close()
       }
+      this.hasHeard = true
       for (const code of codes) this.away.add(code)
       this.relay.giveAway(codes)
       for (const name of this.disk.names()) if (this.away.has(codeOf(name))) this.disk.remove(name)
@@ -136,6 +145,7 @@ export class First implements Shelf, Beside {
     if (this.isStanding) for (const name of this.disk.names()) if (socket.bufferedAmount < FREE && !this.told.has(name)) this.tellFile(name)
   }
 
+  get isSure(): boolean { return this.hasHeard && this.socket?.readyState === WebSocket.OPEN }
   knows(code: string): boolean { return !this.isBegun || this.away.has(code) }
   ask(code: string): 'wait' | 'elsewhere' | 'none' { return !this.isBegun ? 'wait' : this.away.has(code) ? 'elsewhere' : 'none' }
 
@@ -157,7 +167,9 @@ export class First implements Shelf, Beside {
 }
 
 /** Of a room that is kept aside. */
-interface Aside { tokens: Set<string>; people: number }
+interface Aside { code: string; tokens: Set<string>; members: number }
+/** So many are there now, by the first one's word, and so many were at this time. */
+interface People { now: number; were: number; at: number }
 
 /** The second relay's end. */
 export class Second implements Beside {
@@ -170,9 +182,9 @@ export class Second implements Beside {
   private readonly now: () => number
   private line: WebSocketLine | null = null
   private heardAt: number
-  private people = new Map<string, number>()
-  /** By all codes that they have or had. They are read when somebody asks for the first time since the first one is silent. */
-  private rooms: Map<string, Aside> | null = null
+  private people = new Map<string, People>()
+  /** By all codes that they have or had, as they were when somebody asked. */
+  private rooms: { at: number; all: Map<string, Aside> } = { at: -Infinity, all: new Map() }
   private readonly knocks = new Map<string, number>()
 
   constructor(disk: Disk, aside: Disk, relay: Relay, key: string, now: () => number) {
@@ -210,10 +222,13 @@ export class Second implements Beside {
   }
   private hear(what: ToSecond): void {
     const { aside } = this
-    this.heardAt = this.now()
-    this.rooms = null
-    this.knocks.clear()
-    if (what.kind === 'here') return void (this.people = new Map(what.rooms.map(({ code, people }) => [code, people])))
+    const now = this.heardAt = this.now()
+    if (what.kind === 'here') {
+      return void (this.people = new Map(what.rooms.map(({ code, people }) => {
+        const before = this.people.get(code)
+        return [code, before && people < before.were && now - before.at < WERE_THERE ? { ...before, now: people } : { now: people, were: people, at: now }]
+      })))
+    }
     if (what.kind === 'all') {
       const all = new Set(what.names)
       for (const name of aside.names()) if (!all.has(name)) aside.remove(name)
@@ -222,21 +237,31 @@ export class Second implements Beside {
     else aside[what.kind](what.name, what.bytes)
   }
 
-  knows(code: string): boolean { return this.now() - this.heardAt >= SILENT && this.read().has(code) }
+  readonly isSure = true
+  knows(code: string): boolean { return this.hasLost(this.read().get(code)) }
   private read(): Map<string, Aside> {
-    return this.rooms ??= new Map(this.aside.rooms().flatMap(({ code, before, members }) => {
-      const room = { tokens: new Set(members.map(({ token }) => token)), people: this.people.get(code) ?? members.filter(({ hasLeft }) => !hasLeft).length }
-      return [code, ...before].map((code): [string, Aside] => [code, room])
-    }))
+    const now = this.now()
+    if (now - this.rooms.at >= READS) {
+      this.rooms = { at: now, all: new Map(this.aside.rooms().flatMap(({ code, before, members }) => {
+        const room = { code, tokens: new Set(members.map(({ token }) => token)), members: members.filter(({ hasLeft }) => !hasLeft).length }
+        return [code, ...before].map((code): [string, Aside] => [code, room])
+      })) }
+    }
+    return this.rooms.all
+  }
+  /** The first one is silent, or says that at least half of those who were in this room are gone. */
+  private hasLost(room: Aside | undefined): boolean {
+    if (!room) return false
+    const people = this.people.get(room.code)
+    return this.now() - this.heardAt >= LATE || (people !== undefined && people.now * 2 <= people.were)
   }
   ask(code: string, token: string): 'here' | 'wait' | 'elsewhere' | 'none' {
-    const now = this.now(), silence = now - this.heardAt
-    if (silence < LATE) return this.aside.names().includes(code) ? 'elsewhere' : 'none'
-    const room = this.read().get(code)
-    if (!room) return 'none'
+    const now = this.now(), silence = now - this.heardAt, room = this.read().get(code)
+    if (!room) return this.aside.names().includes(code) ? 'elsewhere' : 'none' // It may be newer than what was read.
     if (room.tokens.has(token)) this.knocks.set(token, now)
+    if (!this.hasLost(room)) return 'elsewhere'
     const count = [...this.knocks].filter(([token, at]) => now - at < KNOCKS && room.tokens.has(token)).length
-    if (silence < SILENT || count === 0 || (count * 2 <= room.people && silence < LONG)) return 'wait'
+    if ((silence >= LATE && silence < SILENT) || count === 0 || (count * 2 <= (this.people.get(room.code)?.were ?? room.members) && silence < LONG)) return 'wait'
     this.takeOver()
     return 'here'
   }
@@ -244,9 +269,9 @@ export class Second implements Beside {
   private takeOver(): void {
     this.disk.take(this.aside)
     const count = this.disk.bringBack(this.relay, this.now(), { isWhole: false })
-    this.rooms = null
+    this.rooms = { at: -Infinity, all: new Map() }
     this.knocks.clear()
-    console.log(`The first relay is silent. ${count} of its rooms go on here.`)
+    console.log(`The first relay is silent, or has lost its people. ${count} of its rooms go on here.`)
     this.line?.send(toBytes(toFirst, this.relay.allCodes))
   }
 }

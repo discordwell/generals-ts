@@ -18,7 +18,8 @@ import { Second } from '../tools/relay/twin.ts'
 
 const KEY = 'a key that nobody but these two has'
 
-interface Running { port: number; rooms: ReturnType<typeof relayServer>['rooms']; folder: string; kill(): void }
+/** `shut`: only its door is dead, as when the web server before it has ended. */
+interface Running { port: number; rooms: ReturnType<typeof relayServer>['rooms']; folder: string; kill(): void; shut(): void }
 /** A relay with its own folder. `second`: the port of that one. */
 async function start(context: TestContext, folder: string, { port = 0, second }: { port?: number; second?: number } = {}): Promise<Running> {
   const dist = mkdtempSync(join(tmpdir(), 'dist-')), lines = new Set<Socket>()
@@ -29,13 +30,16 @@ async function start(context: TestContext, folder: string, { port = 0, second }:
   await new Promise<void>(resolve => server.listen(port, '127.0.0.1', resolve))
   if (second === undefined) rooms.keepAsSecond(new Disk(folder), KEY)
   else await rooms.keepAsFirst(new Disk(folder), `http://127.0.0.1:${second}`, KEY)
-  const kill = (): void => {
-    rooms.end()
+  const shut = (): void => {
     server.close()
     for (const line of lines) line.destroy()
   }
+  const kill = (): void => {
+    rooms.end()
+    shut()
+  }
   context.after(kill)
-  return { port: (server.address() as AddressInfo).port, rooms, folder, kill }
+  return { port: (server.address() as AddressInfo).port, rooms, folder, kill, shut }
 }
 function folderFor(context: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), 'twin-'))
@@ -120,6 +124,20 @@ test('when the first relay dies in the middle of a game all are at the second on
   players.push(late)
   await until('the late one there', () => late.client.room !== null, 8)
   assert.equal(late.client.closed, null)
+})
+
+test('when only the door of the first relay is dead it says so itself, and gives its people away to the second one', async context => {
+  const second = await start(context, folderFor(context)), first = await start(context, folderFor(context), { second: second.port })
+  const ended: string[] = []
+  const { players, until } = await play(context, [first, second], 3), { code } = players[0]!.client.room!
+  first.rooms.relay.machines = { end: (match: string) => ended.push(match) } as never
+  await pause(1500)
+  const ran = players[0]!.client.progress.ran
+  first.shut()
+  await until('on at the second one', () => players.every(({ client }) => client.progress.ran > ran + 60), 20)
+  assertSame(players)
+  await until('given away', () => first.rooms.relay.allCodes.length === 0)
+  assert.deepEqual([second.rooms.relay.allCodes, ended], [[code], []])
 })
 
 test('as long as the first relay lives the second one lets nobody into its rooms, and says nothing that is final', async context => {

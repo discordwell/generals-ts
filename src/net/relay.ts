@@ -36,6 +36,8 @@ export interface Beside {
   ask(code: string, token: string): 'here' | 'wait' | 'elsewhere' | 'none'
   /** Whether whoever asks for it will get in, here or there. */
   knows(code: string): boolean
+  /** No room can have gone on at the other one without its word. */
+  readonly isSure: boolean
 }
 
 interface Peer {
@@ -327,7 +329,7 @@ export class Relay {
     }
     for (const kept of this.rooms.values()) {
       if (kept.room.members.some(member => member.connection)) kept.usedAt = now
-      if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept)
+      if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept, this.beside?.isSure === false)
     }
     if (this.bytes > bytes || (this.largest?.ofAddress ?? 0) > bytesOfAddress) this.endLargest()
   }

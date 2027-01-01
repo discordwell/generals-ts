@@ -28,7 +28,7 @@ node tools/relay.ts update            gets the newest version, builds it and tri
   node tools/relay.ts 8080 --proxy --key=FILE --second=https://B     at A, whose links are given away
   ```
 
-  All that A writes down of its rooms goes to B as well ([tools/relay/twin.ts](../tools/relay/twin.ts)). A page of A knows B, and when nothing has come from A for three seconds it knocks there too. B lets nobody in as long as it hears from A itself; then the rooms stand again at B as soon as more than half of those who were in them have knocked,
+  All that A writes down of its rooms goes to B as well ([tools/relay/twin.ts](../tools/relay/twin.ts)). A page of A knows B, and when nothing has come from A for three seconds it knocks there too. B lets nobody in as long as A says that its people are there. When A is silent, or has lost them itself, as when only the web server before it is dead, the rooms stand again at B as soon as more than half of those who were in them have knocked,
   or one of them after 20 seconds: with three players the game went on after some 4 seconds. An A that comes again asks B first and gives way. Whoever loads his page anew meanwhile gets it from his own browser ([tools/relay/keeper.js](../tools/relay/keeper.js)), at the same address and with all that he had chosen, and what it lacks from B. That needs `https`.
   Whoever opens the link for the first time needs one with the address of B, and "Copy link" gives that then. Machines that play matches with Anti-maphack are named to both relays, with the same key.
 - **One relay in a clone at a time**: a second one ends at once and says so. It hears of updates at a socket in `/run/user`, or in `build/relay` where there is no such folder, and makes that anew when it is lost.

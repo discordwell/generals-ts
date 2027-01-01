@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { line, Robot, runRelay, World } from '../judge/lines.ts'
 import { toBytes } from '../src/net/bytes.ts'
-import { Client } from '../src/net/client.ts'
+import { Client, type Transport } from '../src/net/client.ts'
 import { fromMachine, type Machines, type Match, settingsOf, toMachine } from '../src/net/machines.ts'
 import { GAME, type Seat, SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
@@ -195,4 +195,31 @@ test('whoever is sent away has no ticket for the match any more, nor has who wat
   company.wait(1)
   assert.equal(hex(company.come({}, company.tokens[3]!).client.played!.ticket), hex(match!.seats[3]!.ticket))
   assert.equal(machines.unseated.length, 6)
+})
+
+test('a relay that cannot know whether its rooms have gone on at another one ends no match when nobody is left in them', () => {
+  for (const isSure of [true, false]) {
+    const world = new World(4), relay = new Relay(world.bytes, { empty: 20_000 }), machines = relay.machines = new Trial()
+    relay.beside = { ask: () => 'none', knows: () => false, isSure }
+    runRelay(world, relay)
+    let isDead = false
+    const connect = line(world, relay, { roundTrip: 60, loss: 0, sockets: 3 }), robots: Robot[] = []
+    const wait = (seconds: number): void => void world.runTo(world.now + seconds * 1000)
+    for (let i = 0; i < 2; ++i) {
+      const dead: Transport = { most: 1000, repeats: 0, send() {}, close() {} }
+      robots.push(new Robot(world, new Client({ connect: events => isDead ? dead : connect({ ...events, packet: (...words) => isDead || events.packet(...words) }), code: robots[0]?.client.room?.code ?? '', token: world.bytes(16), name: `P${i}`, now: () => world.now, life: i }), {}))
+      wait(2)
+    }
+    const { client } = robots[0]!
+    client.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '1' })
+    wait(1)
+    for (const { client } of robots) client.ready()
+    wait(1)
+    client.tell({ kind: 'start', isWithout: false })
+    wait(2)
+    assert.equal(client.room!.phase, 'playing')
+    isDead = true
+    wait(60)
+    assert.deepEqual([relay.allCodes, machines.ended.length], [[], isSure ? 1 : 0])
+  }
 })
