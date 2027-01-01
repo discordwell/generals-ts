@@ -184,7 +184,11 @@ pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top:
         sides[number].neighbours = neighbours;
     }
 
-    let is_flat = |one: Vector, other: Vector| dot(one, other) > 0.99999;
+    // Only what lies in one plane needs no wall. Light can also part between two faces that are bent by a tenth of a degree, and without that wall a bright slit runs through the shadow, a long one where somebody flies.
+    let is_flat = |one: Vector, other: Vector| {
+        let bend = cross(one, other);
+        dot(one, other) > 0.0 && dot(bend, bend) < 1e-10
+    };
     let before = to.gone[0] + to.rims.len() as u32;
     let mut wall = |side: &Side, edge: usize, other: Vector| {
         let (a, b, one) = (side.places[edge], side.places[(edge + 1) % 3], side.normal);
@@ -337,6 +341,17 @@ mod tests {
         to.are_gone();
         to.again(&[first]);
         assert_eq!((to.corners, to.rims.len()), (corners, 0));
+    }
+
+    #[test]
+    fn a_slight_bend_has_a_wall() {
+        // A roof of two sides, so flat that the cosine between them is above 0.99999
+        let places = [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, -0.002], [1.0, 0.0, -0.002]];
+        let mut to = Walls::default();
+        rims(&places, &[0, 1, 2, 1, 0, 3], 0, 1.0, &mut to);
+        // Four at its outer edges, and one along its ridge, which both sides know
+        assert_eq!(to.rims.len(), 5 * 4);
+        assert_eq!(to.rims.iter().filter(|rim| rim.normal != [0; 3]).count(), 4 * 2 + 4);
     }
 
     #[test]
