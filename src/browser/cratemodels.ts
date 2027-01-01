@@ -3,7 +3,7 @@
 import {
   AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
-  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, RenderObjClass_Material_Override, ShadowType, SphereClass, type TextureClass, type ThingTemplate, TimeOfDay, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
+  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
@@ -21,6 +21,11 @@ const HOUSES = 16
 /** WebGL's numbers */
 export const REPEAT = 0x2901, CLAMP = 0x812f, LINEAR = 0x2601
 
+/** findTreads of w3dtankdraw.ts. A model is met before a tank has it, so nobody has said yet how far its tracks have gone. */
+export const isTread = (mesh: Pick<MeshClass, 'Get_Name' | 'Get_Material_Info'>): boolean => {
+  const material = /\.TREADS/i.test(mesh.Get_Name()) ? mesh.Get_Material_Info() : null
+  return material !== null && Array.from({ length: material.Vertex_Material_Count() }, (_, i) => material.Peek_Vertex_Material(i).Peek_Mapper()).some(mapper => mapper?.Mapper_ID() === TextureMapperClass_MAPPER_ID_LINEAR_OFFSET)
+}
 /** Behind the name of the model, or alone */
 const HOUSECOLOR = /^([^.]*\.)?HOUSECOLOR/i
 const ball = new SphereClass()
@@ -230,8 +235,7 @@ export class CrateModels {
     const own = name.slice(name.indexOf('.') + 1)
     const casts = !(mesh.Is_Alpha() || mesh.Is_Translucent()) || model.Get_Flag(FlagsType.CAST_SHADOW) !== 0
     let flags = (isSkin ? SKIN : 0) | (model.Get_Flag(FlagsType.SORT) ? SORT : 0) | (casts ? CASTS : 0) | (HOUSECOLOR.test(name) ? HOUSE_COLOUR : 0)
-    // In what a player remembers each texture that moves has such an override, so that it stands still.
-    if (mesh.Get_User_Data() instanceof RenderObjClass_Material_Override && /^TREADS/i.test(own)) {
+    if (isTread(mesh)) {
       const side = /^TREADSR/i.test(own) ? 1 : 0
       flags |= side ? TREAD_RIGHT : TREAD_LEFT
       treads[side] = number
