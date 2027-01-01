@@ -4,6 +4,7 @@
  *   FAST=1 rust/x wasm web && node judge/rusttwins.ts <folder of Zero Hour, with Generals in ZH_Generals> --start "skirmish US=1;M=07maps/...;S=..." [--last 9000] [--every 30] [--threads 2] [--who 8710]
  *
  * --every: in which frames they are compared. --who: says when the thing with this number comes and goes at the page, and from where. --save 1800: in that frame the game is saved, goes on for ten seconds, and is loaded again.
+ * --slow 300-1200: between these frames the machine is too slow for 60 steps a second, and the game goes on with 30 (src/rust/steps.ts)
  *   node judge/rusttwins.ts <folder> --many 64 [--map Meridian] [--seat 40] [--seed 1] ...      instead of --start: so many, everybody against everybody, and number 40 is the one who sits here
  */
 import './formany.ts'
@@ -17,7 +18,7 @@ import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' }, save: { type: 'string' },
+  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' }, save: { type: 'string' }, slow: { type: 'string', default: '' },
   many: { type: 'string' }, map: { type: 'string', default: 'Meridian' }, seat: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rusttwins.ts <folder of Zero Hour> --start "skirmish ..."') })())
@@ -83,11 +84,15 @@ function saveOrLoad(frame: number): void {
   values.save = 'done'
 }
 let different = 0
+const [from, until] = values.slow.split('-').map(Number)
 const began = performance.now()
 do {
   G.TheGameClient!.updateHeadless()
   G.TheMessageStream!.propagateMessages()
+  rust.least = logic.getFrame() >= from! && logic.getFrame() < until! ? 24 : 0
+  const { steps } = rust
   rust.UPDATE()
+  if (rust.steps !== steps) console.log(`frame ${logic.getFrame()}: ${rust.steps} steps a second`)
   if (values.save) saveOrLoad(logic.getFrame())
   if (logic.getFrame() % Number(values.every) !== 0) continue
   const found = rust.differences()
