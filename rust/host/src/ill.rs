@@ -1,5 +1,6 @@
 //! Guests who mean ill, in a real match without lines: they name whoever they have ever seen, in any order that there is and with any number in it, often, and with bits turned in the bytes. What stops the match, or takes long, would do so on the evening.
 //!
+//!     host ill units=500 [chosen=20]     what each kind of order costs that one of them gives to all his units, or to so many of them, in every step
 //!     host ill map=Meridian maps=maps people=4 computers=2 seeds=1-5 minutes=2 each=40     `each`: in so many of 100 steps each of them gives an order, or several. The last words say what took the longest
 
 use crate::game::{self, Game};
@@ -164,7 +165,10 @@ impl Guest {
     }
     /// Any order, with anything that can stand in it
     fn any(&self, dice: &mut Dice, names: &Names, across: f32) -> Vec<u8> {
-        let (kind, pattern) = dice.one(KINDS).unwrap_or_default();
+        let pattern = dice.one(KINDS).unwrap_or_default();
+        self.order(dice, names, across, pattern)
+    }
+    fn order(&self, dice: &mut Dice, names: &Names, across: f32, (kind, pattern): (Type, &str)) -> Vec<u8> {
         let ten = [Type::MSG_CREATE_TEAM0, Type::MSG_SELECT_TEAM0, Type::MSG_ADD_TEAM0].contains(&kind);
         let mut order = Order::default();
         order.int(kind.0 + if ten { dice.next(10) as i32 } else { 0 });
@@ -294,8 +298,8 @@ impl Guest {
     }
 }
 
-/// Somebody of each kind that his side can make, near his headquarters, and the houses that make them: so the orders find all modules that there are.
-fn give(w: &mut World, player: Idx<Player>) {
+/// Somebody of each kind that his side can make, near his headquarters, and the houses that make them: so the orders find all modules that there are. For more than that: units alone, one kind after the other
+fn give(w: &mut World, player: Idx<Player>, count: usize) {
     let all: Vec<ThingTemplateRef> = {
         let (rules, side) = (w.rules::<Rules>(), &w[player].m_side);
         let is = |it: &ThingTemplate| {
@@ -304,14 +308,16 @@ fn give(w: &mut World, player: Idx<Player>) {
                 && !it.isKindOf(KindOfType::KINDOF_AIRCRAFT)
                 && !it.isKindOf(KindOfType::KINDOF_DRONE)
                 && !it.isKindOf(KindOfType::KINDOF_LINEBUILD)
+                && (count == 1 || !it.isKindOf(KindOfType::KINDOF_STRUCTURE))
         };
         rules.TheThingFactory.iter().filter(|(at, it)| !rules.TheThingFactory.isOverride(*at) && is(it)).map(|(at, _)| at).collect()
     };
     let Some(home) = w.ask(|w| Player::objects(w, player).next().map(|it| *w[it].getPosition())) else { return };
-    for thing in all {
+    let times = if count == 1 { all.len() } else { count };
+    for thing in all.into_iter().cycle().take(times) {
         PartitionManager_update(w);
         w.now(player, |w| {
-            let options = FindPositionOptions { minRadius: 100.0, maxRadius: 900.0, ..Default::default() };
+            let options = FindPositionOptions { minRadius: 100.0, maxRadius: 2000.0, ..Default::default() };
             let Some(at) = PartitionManager_findPositionAround(w, &home, &options) else { return };
             let team = w[player].m_defaultTeam;
             let it = TheThingFactory_newObject(w, thing, team);
@@ -341,7 +347,7 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     game.step(&[]);
     for player in game.players.iter().flatten().copied().collect::<Vec<_>>() {
         let player = game.world.the::<PlayerList>().getNthPlayer(player);
-        give(&mut game.world, player)
+        give(&mut game.world, player, 1)
     }
     let (names, dice) = (Names::new(&game.rules), &mut Dice(seed.into()));
     let mut door = Door::new(&mut game.world);
@@ -393,8 +399,70 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     Ok(unread == 0)
 }
 
+/// Milliseconds for which this thread has been at work: other programs on the machine do not count.
+fn worked() -> f64 {
+    let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
+    text.split(' ').next().and_then(|it| it.parse::<f64>().ok()).unwrap_or(0.0) / 1e6
+}
+/// What an order costs that somebody gives in every step to as many units as `units` says: of each kind a second, and then a second without orders, in which what has come of it goes on.
+fn weigh(words: &Words, files: &Arc<files::FileSystem>) -> std::result::Result<(), String> {
+    let setup = made(words)?;
+    let mut game = Game::begin(files, &setup, Arc::new(Threads::from_environment()))?;
+    game.step(&[]);
+    let player = game.players.first().copied().flatten().ok_or("nobody plays")?;
+    let him = game.world.the::<PlayerList>().getNthPlayer(player);
+    for it in game.players.iter().flatten().copied().collect::<Vec<_>>() {
+        let it = game.world.the::<PlayerList>().getNthPlayer(it);
+        give(&mut game.world, it, 1)
+    }
+    give(&mut game.world, him, words.number("units", 500)? as usize);
+    let chosen = words.number("chosen", u32::MAX)? as usize;
+    let (names, dice) = (Names::new(&game.rules), &mut Dice(1));
+    let mut door = Door::new(&mut game.world);
+    let mut guest = Guest { player, viewer: Viewer::new(Who::Player(player), 1, Limit::default()), page: None, last: vec![0], given: 0 };
+    let mut second = |game: &mut Game, guest: &mut Guest, dice: &mut Dice, pattern: Option<(Type, &str)>| {
+        let (mut all, mut most) = (0.0, 0.0);
+        for step in 0..setup.steps {
+            let mut orders = Vec::new();
+            if let Some(pattern) = pattern {
+                let bytes = guest.order(dice, &names, door.world.across, pattern);
+                guest.viewer.order(&door, &game.rules, i32::MAX, &bytes);
+                orders = guest.viewer.due(&door)
+            }
+            let from = worked();
+            game.step(&orders);
+            let took = worked() - from;
+            all += took;
+            most = if took > most { took } else { most };
+            if step % 2 == 0 {
+                door.look(&mut game.world);
+                guest.reads(dice, &door);
+            }
+        }
+        (all / f64::from(setup.steps), most)
+    };
+    for _ in 0..5 {
+        second(&mut game, &mut guest, dice, None);
+    }
+    for (kind, pattern) in KINDS.iter().filter(|(kind, _)| ![Type::MSG_SELL, Type::MSG_DOZER_CANCEL_CONSTRUCT].contains(kind)) {
+        // All that is his and moves
+        let all: Vec<u32> = game.world.ask(|w| {
+            let moves = |it: &Obj| w[*it].m_ai.is_some() && !Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE);
+            Player::objects(w, him).filter(moves).map(|it| w.number(it)).take(chosen).collect()
+        });
+        game.world.now(him, |w| w[him].m_currentSelection = all.iter().map(|it| ObjectID(*it as i32)).collect());
+        let (mean, most) = second(&mut game, &mut guest, dice, Some((*kind, pattern)));
+        let (behind, _) = second(&mut game, &mut guest, dice, None);
+        println!("{:>4} {pattern:<7} to {} units: {mean:.1} ms a step, {most:.1} at most; without orders behind it {behind:.1}", kind.0, all.len())
+    }
+    Ok(())
+}
+
 pub fn ill(words: &Words) -> std::result::Result<(), String> {
     let files = game::files(words.text("maps").map(Path::new));
+    if words.text("units").is_some() {
+        return weigh(words, &files);
+    }
     let (from, to) = words.text("seeds").unwrap_or("1-3").split_once('-').ok_or("seeds=FROM-TO")?;
     let [from, to] = [from, to].map(|it| it.parse::<u32>().map_err(|_| format!("{it} is no number")));
     let mut bad = 0;
