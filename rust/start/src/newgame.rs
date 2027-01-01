@@ -249,7 +249,7 @@ fn newPlayers(w: &mut World, sides: &mut SidesList, game: &GameInfo, rules: &Rul
         let side = &sides.m_sides[*i];
         // declare it nonskirmish... the player won't really work, but it's better than crashing.
         let isHuman = side.playerIsHuman || side.playerIsSkirmish && !isSkirmishAI;
-        let template = rules.TheNameKeyGenerator.findKey(&side.playerFaction).map_or(PlayerTemplateRef::NONE, |key| rules.ThePlayerTemplateStore.find(key));
+        let template = rules.playerTemplateNamed(&side.playerFaction);
         let own = if template.is_some() { rules.ThePlayerTemplateStore[template].m_money } else { 0 };
         list.push(Side {
             name,

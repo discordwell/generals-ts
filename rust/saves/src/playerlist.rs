@@ -47,7 +47,7 @@ pub(crate) fn loadSides(w: &mut World, rules: &Rules, game: &SavedGame) -> Done 
         side.name.xfer(xfer)?;
         side.displayName.xfer(xfer)?;
         template.xfer(xfer)?;
-        side.template = rules.TheNameKeyGenerator.findKey(&template).map_or(PlayerTemplateRef::NONE, |key| rules.ThePlayerTemplateStore.find(key));
+        side.template = rules.playerTemplateNamed(&template);
         side.playerType.xfer(xfer)?;
         side.isSkirmishAI.xfer(xfer)?;
         hasAI.xfer(xfer)?;

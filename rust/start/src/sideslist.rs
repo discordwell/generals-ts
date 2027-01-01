@@ -402,8 +402,8 @@ impl SidesList {
     pub fn giveScripts(&mut self, side: usize, player: u8, rules: &Rules) -> AsciiString {
         let place = player as usize;
         let sideOf = |faction: &AsciiString| {
-            let template = rules.TheNameKeyGenerator.findKey(faction).map(|key| rules.ThePlayerTemplateStore.find(key)).filter(|it| it.is_some());
-            template.map(|template| rules.ThePlayerTemplateStore[template].m_side.clone())
+            let template = rules.playerTemplateNamed(faction);
+            template.is_some().then(|| rules.ThePlayerTemplateStore[template].m_side.clone())
         };
         let (player, me) = (self.m_sides[side].playerName.clone(), self.m_sides[side].clone());
         let (isHuman, number) = (!self.isSkirmishAI(side, rules), me.multiplayerStartIndex);
@@ -434,8 +434,8 @@ impl SidesList {
     /// What a computer needs that takes the place of who plays this side himself (scripts/src/standin.rs): what `giveScripts` gives a computer. None when the map has nobody of his side.
     pub fn standInOf(&self, side: usize, player: u8, rules: &Rules) -> Option<StandIn> {
         let sideOf = |faction: &AsciiString| {
-            let template = rules.TheNameKeyGenerator.findKey(faction).map(|key| rules.ThePlayerTemplateStore.find(key)).filter(|it| it.is_some());
-            template.map(|template| rules.ThePlayerTemplateStore[template].m_side.clone())
+            let template = rules.playerTemplateNamed(faction);
+            template.is_some().then(|| rules.ThePlayerTemplateStore[template].m_side.clone())
         };
         let me = &self.m_sides[side];
         let wanted = sideOf(&me.playerFaction)?;
@@ -458,8 +458,8 @@ impl SidesList {
     /// Does a computer play him as in a skirmish? The map has to have somebody of his side: poorly-formed user maps might not.
     pub fn isSkirmishAI(&self, side: usize, rules: &Rules) -> bool {
         let sideOf = |faction: &AsciiString| {
-            let template = rules.TheNameKeyGenerator.findKey(faction).map(|key| rules.ThePlayerTemplateStore.find(key)).filter(|it| it.is_some());
-            template.map(|template| rules.ThePlayerTemplateStore[template].m_side.clone())
+            let template = rules.playerTemplateNamed(faction);
+            template.is_some().then(|| rules.ThePlayerTemplateStore[template].m_side.clone())
         };
         let me = &self.m_sides[side];
         me.playerIsSkirmish

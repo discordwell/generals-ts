@@ -105,12 +105,17 @@ const OLD_FACTIONS: [[&str; 5]; 3] = [
     ["FactionChina", "FactionChinaChooseAGeneral", "FactionChinaRedArmy", "FactionChinaSpecialWeapons", "FactionChinaSecretPolice"],
     ["FactionGLA", "FactionGLAChooseAGeneral", "FactionGLATerrorCell", "FactionGLABiowarCommand", "FactionGLAWarlordCommand"],
 ];
+fn todaysFaction(name: &[u8]) -> &[u8] {
+    OLD_FACTIONS.iter().find(|names| names.iter().any(|it| it.as_bytes() == name)).map_or(name, |names| names[0].as_bytes())
+}
 
 impl Rules {
     pub fn findPlayerTemplate(&mut self, name: &[u8]) -> PlayerTemplateRef {
-        let old = OLD_FACTIONS.iter().find(|names| names.iter().any(|it| it.as_bytes() == name));
-        let name = old.map_or(name, |names| names[0].as_bytes());
-        self.ThePlayerTemplateStore.find(self.TheNameKeyGenerator.nameToKey(name))
+        self.ThePlayerTemplateStore.find(self.TheNameKeyGenerator.nameToKey(todaysFaction(name)))
+    }
+    /// The same when all files are read: the side of this name, also by the name that an old map has for it. Whoever looks in the store himself does not find those.
+    pub fn playerTemplateNamed(&self, name: &[u8]) -> PlayerTemplateRef {
+        self.TheNameKeyGenerator.findKey(todaysFaction(name)).map_or(PlayerTemplateRef::NONE, |key| self.ThePlayerTemplateStore.find(key))
     }
     /// PlayerTemplateStore::parsePlayerTemplateDefinition
     pub fn parsePlayerTemplateDefinition(ini: &mut INI, rules: &mut Rules) -> Result<()> {
