@@ -22,6 +22,7 @@ use crate::*;
 use ai::*;
 use enums::*;
 use fields::fields;
+use ground::TerrainLogic;
 use math::basetype::Coord3D;
 use object::*;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
@@ -70,17 +71,10 @@ impl Snapshot for RailedTransportAIUpdate {
 }
 class!(RailedTransportAIUpdate = classes::RAILED_TRANSPORT_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
-/// A point of the map's ways, by its name or its number: what the ground knows of it
-struct Waypoint {
-    m_id: u32,
-    m_location: Coord3D,
-}
-fn getWaypointByName(_: &W, _: &str) -> Option<Waypoint> {
-    notYet("TerrainLogic.getWaypointByName");
-    None
-}
-fn getWaypointByID(_: &W, _: u32) -> Option<Waypoint> {
-    None
+/// Where the point of the map's ways with this number lies
+fn placeOfWaypoint(w: &W, id: u32) -> Option<Coord3D> {
+    let waypoints = &w.the::<TerrainLogic>().m_waypoints;
+    waypoints.getWaypointByID(id as i32).map(|at| waypoints.0[at].m_location)
 }
 
 impl RailedTransportAIUpdate {
@@ -94,10 +88,11 @@ impl RailedTransportAIUpdate {
     fn loadWaypointData(w: &mut W, this: Mine<RailedTransportAIUpdate>) {
         let prefix = text::shown(&data::<RailedTransportAIUpdateModuleData>(w, this.idx()).m_pathPrefixName);
         for i in 0..MAX_WAYPOINT_PATHS {
-            let point = |w: &W, end: &str| getWaypointByName(w, &format!("{prefix}{end}{:02}", i + 1));
+            let waypoints = &w.the::<TerrainLogic>().m_waypoints;
+            let point = |end: &str| waypoints.getWaypointByName(format!("{prefix}{end}{:02}", i + 1).as_bytes()).map(|at| waypoints.0[at].m_id as u32);
             // if we have a start and an end, we have a valid path. A number that the map leaves out leaves a hole here, and as many paths at the end are never used.
-            if let (Some(start), Some(end)) = (point(w, "Start"), point(w, "End")) {
-                w[this].m_path_RailedTransportAIUpdate[i] = RailedTransportAIUpdate_WaypointPathInfo { startWaypointID: start.m_id, endWaypointID: end.m_id };
+            if let (Some(startWaypointID), Some(endWaypointID)) = (point("Start"), point("End")) {
+                w[this].m_path_RailedTransportAIUpdate[i] = RailedTransportAIUpdate_WaypointPathInfo { startWaypointID, endWaypointID };
                 w[this].m_numPaths += 1
             }
         }
@@ -109,8 +104,8 @@ impl RailedTransportAIUpdate {
         let mut closest: Option<(i32, u32, Real)> = None;
         for i in 0..w[this].m_numPaths {
             let id = w[this].m_path_RailedTransportAIUpdate[i as usize].endWaypointID;
-            let Some(waypoint) = getWaypointByID(w, id) else { continue };
-            let dist = (waypoint.m_location - ourPos).length();
+            let Some(place) = placeOfWaypoint(w, id) else { continue };
+            let dist = (place - ourPos).length();
             if closest.is_none_or(|(_, _, best)| dist < best) {
                 closest = Some((i, id, dist))
             }
@@ -124,8 +119,8 @@ impl RailedTransportAIUpdate {
         Self::setInTransit(w, this, true)
     }
     fn follow(w: &mut W, this: Mine<RailedTransportAIUpdate>, waypoint: u32) {
-        let _ = (w, this, waypoint);
-        notYet("AIUpdateInterface.aiFollowWaypointPath")
+        let order = AICommandParms::new(AICommandType::AICMD_FOLLOW_WAYPOINT_PATH, CommandSourceType::CMD_FROM_AI);
+        AIInterface::aiDoCommand(w, this.up(), &AICommandParms { m_waypoint: WaypointID(waypoint as i32), ..order })
     }
 
     fn update(w: &mut W, this: Mine<RailedTransportAIUpdate>) -> SleepTime {
@@ -147,7 +142,7 @@ impl RailedTransportAIUpdate {
             let id = path.map_or(1, |path| w[this].m_path_RailedTransportAIUpdate[path].endWaypointID);
             // Electronic Arts' code ends the game here without a waypoint. This is the reference's repair.
             let ourPos = *w[w.me()].getPosition();
-            let isFar = getWaypointByID(w, id).is_some_and(|waypoint| (waypoint.m_location - ourPos).length() > THERE);
+            let isFar = placeOfWaypoint(w, id).is_some_and(|place| (place - ourPos).length() > THERE);
             if !isFar || AIInterface::isIdle(w, this.up().idx()) {
                 Self::setInTransit(w, this, false)
             }
