@@ -95,6 +95,8 @@ pub struct Playing {
 
 /// From here on he runs, and below the second one he walks again.
 const RUNS: [f32; 2] = [15.5, 13.5];
+/// So many seconds after a shot he still aims, whatever his state says: between two shots some weapons have none that tells of a fight.
+const AIMS_ON: f32 = 2.2;
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -135,10 +137,12 @@ impl Playing {
         self.shots = doing.shots;
         if fired {
             self.since_shot = 0.0;
-            self.loads_after = if self.random() < 0.75 { 2.0 + 2.5 * self.random() } else { f32::INFINITY };
+            self.loads_after = if self.random() < 0.75 { AIMS_ON + 0.2 + 2.1 * self.random() } else { f32::INFINITY };
         }
 
-        let goal = if doing.states == self.states && !matches!(self.goal, "run" | "walk" | "limp" | "stand") { self.goal } else { self.wanted(doing, all) };
+        // What hangs on his speed and on the last shot can change without his state.
+        let can_change = matches!(self.goal, "run" | "walk" | "limp" | "stand" | "wounded" | "aim");
+        let goal = if doing.states == self.states && !can_change { self.goal } else { self.wanted(doing, all) };
         self.states = doing.states;
         if goal != self.goal {
             let first = match (self.goal, goal) {
@@ -245,6 +249,9 @@ impl Playing {
             if let Some(name) = own.filter(|_| is(FIRING) || matches!(self.goal, "strike" | "strike_b")).or(has("busy").filter(|_| is(FIRING))).or(has("aim")) {
                 return name;
             }
+        }
+        if self.since_shot < AIMS_ON && has("aim").is_some() {
+            return "aim";
         }
         if is(CARRYING) && has("hold").is_some() {
             return "hold";
@@ -372,6 +379,19 @@ mod tests {
             assert!(playing.now.second < 0.1, "it begins anew with each shot: {}", playing.now.second);
         }
         assert_eq!(play(&mut playing, Doing { states: ATTACKING | RELOADING, ..doing }, 1.0), ["fire", "aim"]);
+    }
+
+    #[test]
+    fn who_shoots_aims_though_his_state_says_nothing_of_it() {
+        let mut doing = Doing { number: 4, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &SOLDIER);
+        for _ in 0..3 {
+            doing.shots += 1;
+            let names = play(&mut playing, doing, 1.0);
+            assert_eq!(names.last(), Some(&"aim"), "{names:?}");
+            assert!(names.contains(&"fire"));
+        }
+        assert_eq!(play(&mut playing, doing, 1.3), ["aim", "stand"]);
     }
 
     #[test]
