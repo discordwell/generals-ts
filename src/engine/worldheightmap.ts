@@ -110,7 +110,7 @@ export class TCliffInfo {
 }
 
 /** All of a picture at once: it is asked for three or four bytes at a time. */
-class GDIFileStream implements InputStream {
+export class GDIFileStream implements InputStream {
   private declare readonly bytes: Uint8Array
   private at = 0
   constructor(pFile: File) {

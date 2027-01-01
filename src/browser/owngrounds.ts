@@ -36,7 +36,8 @@ const KEPT: Partial<Record<Kind, number>> = { sand: 0.85, dunes: 0.7, earth: 1, 
 /** The game's own ones that men have laid, which end where they end. All others go over into what lies beside them. */
 const MADE = /parking|spill|wood|road|cobble|pav(ing|ement)|transition|blend|edge/i
 /** For the crate, behind all kinds: a ground of the game's with snow on it, one that stays as it is, and one that men have laid */
-const SNOWED = 0xfd, THEIRS = 0xfe, LAID = 0xff
+const SNOWED = 0xfd, THEIRS = 0xfe
+export const LAID = 0xff
 
 function kindOf({ name }: TXTextureClass): number {
   const found = BY_WORDS.find(([words]) => words.test(name)) ?? BY_CLASS.find(([words]) => words.test(terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0] ?? ''))
