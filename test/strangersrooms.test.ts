@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
-import { toBytes } from '../src/net/bytes.ts'
+import { fromBytes, toBytes } from '../src/net/bytes.ts'
 import type { Client } from '../src/net/client.ts'
-import { FIXED, GAME, LISTED, SLOTS, type UpLetter, upPacket } from '../src/net/protocol.ts'
+import { FIXED, GAME, LISTED, SLOTS, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
 
 const MEGABYTE = 1 << 20
 const often = (company: Company, seconds: number, then: (round: number) => void): void => {
@@ -274,10 +274,10 @@ test('whoever says again and again that he is out of step, or that a state was n
     const ran = liar.client.ran.bind(liar.client), took = liar.client.took.bind(liar.client)
     liar.client.ran = (frame, sum) => ran(frame, sum === null ? null : sum ^ 1)
     liar.client.took = sum => took(isRight ? sum : sum ^ 1)
-    company.wait(600)
+    company.wait(400)
     const [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
     const { length } = room!['game']!.saves.states
-    assert.ok(given >= 10 && given <= 10 + 3 + 11 && length >= 4, `${isRight}: ${given} states in ten minutes, ${length} are kept`)
+    assert.ok(given >= 6 && given <= 7 + 3 + 7 && length >= 4, `${isRight}: ${given} states in seven minutes, ${length} are kept`)
     assert.ok(isHealed(company, 2))
   }
 })
@@ -391,4 +391,72 @@ test('a name that the host has hidden is a number for everybody and stays one', 
   company.come({ name: 'P2' }, company.tokens[2]!)
   assert.equal(names()[2], 'Player 3')
   assert.ok(company.isSame())
+})
+
+test('a letter that is none ends the line of whoever has sent it, and nobody else notices, also when it was not read at once', () => {
+  for (const spoilt of [Uint8Array.of(1, 255), Uint8Array.of(255, 255, 255, 255, 127)]) {
+    for (const before of [0, 40]) {
+      const company = new Company(3)
+      company.begin()
+      const { client } = company.robots[2]!
+      // He has used up what he may say for now.
+      for (let times = 0; times < before; ++times) client.tell({ kind: 'mute', id: 0, is: times % 2 === 0 })
+      client['up'].store.append(spoilt)
+      company.wait(15)
+      assert.equal(client.closed, 'malformed')
+      assert.deepEqual(company.robots.slice(0, 2).map(({ client }) => client.closed), [null, null])
+      assert.ok(company.frames()[0]! > 30 && company.room.phase === 'playing')
+    }
+  }
+})
+
+/** Any letter that bytes can say: of each kind as often, also of those that come after this was written. */
+function anyLetter(random: () => number): UpLetter {
+  const number = (most: number): number => Math.floor(random() * (most + 1))
+  for (let kind = number(63); ; kind = number(63)) {
+    const bytes = Uint8Array.from({ length: 1 + number(12) }, (_, i) => (i === 0 ? kind : random() < 0.8 ? number(6) : number(255)))
+    let letter: UpLetter
+    try {
+      letter = fromBytes(upLetter, bytes)
+    } catch {
+      continue
+    }
+    const word = ['map', 'mapCRC', 'balance', 'antimaphack', 'rules', 'pro', 'color', 'start', 'side', 'team', 'program', 'files', 'has', 'online', 'level', 'colors', 'teams', '7', '1', '', 'x;y:z,=', 'userdata\\maps\\x\\x.map'][number(21)]!
+    if ('name' in letter && random() < 0.9) Object.assign(letter, { name: word })
+    if ('value' in letter) Object.assign(letter, { value: ['0', '1', '-1', '99999999999', '7', 'a,b,c', word][number(6)] })
+    if ('game' in letter && random() < 0.9) Object.assign(letter, { game: 1 + number(3) })
+    return letter
+  }
+}
+
+test('no letter that anybody can write ends a room by a fault of the relay, not even when all of them write, the host too', t => {
+  const faults = t.mock.method(console, 'error', () => {})
+  let games = 0
+  const kinds = new Set<string>()
+  for (let seed = 1; seed <= 15; ++seed) {
+    const company = new Company(4, { size: seed % 2 * 20_000 }, seed), relay = company.service.relay!, { random } = company.world
+    if (seed % 3 === 0) relay.machines = null
+    company.begin(3)
+    for (let round = 0; round < 60; ++round) {
+      for (const robot of company.robots) {
+        const count = Math.floor(random() * 6)
+        for (let i = 0; i < count && !robot.client.closed; ++i) {
+          const letter = anyLetter(random)
+          if (letter.kind === 'order' || (letter.kind === 'bye' && random() < 0.9)) continue // His own engine counts his orders: test/strangersmatch.test.ts has any of them.
+          kinds.add(letter.kind)
+          robot.client.tell(letter)
+        }
+      }
+      company.wait(random() * 2)
+      // Whoever was sent away or has left is another one.
+      for (const [who, { client }] of company.robots.entries()) if (client.closed && random() < 0.5) company.reload(who, { code: [...relay['rooms'].keys()][0] ?? '', address: `${seed} ${round} ${who}` })
+      if (relay['rooms'].size === 0) break
+      const [room] = [...relay['rooms'].values()]
+      if (random() < 0.1) for (const { client } of company.robots) client.ready()
+      if (room && random() < 0.1) company.robots[Math.floor(random() * 4)]!.client.tell({ kind: 'start', isWithout: true })
+    }
+    games += [...relay['rooms'].values()].reduce((sum, { room }) => sum + room.games, 0)
+    assert.deepEqual(faults.mock.calls.map(({ arguments: [what] }) => String((what as Error).stack ?? what).split('\n').slice(0, 4).join(' ')), [], `seed ${seed}`)
+  }
+  assert.ok(games > 20 && kinds.size >= 30, `${games} games, ${kinds.size} kinds of letters`)
 })

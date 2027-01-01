@@ -494,8 +494,19 @@ export class RelayRoom {
       this.step(now)
     }
   }
-  /** As many letters as he may send now. The others wait, and he sends no more as long as these are not confirmed. */
+  /** What is no letter ends his line, and nothing else: it may be read long after it came, in a round of the whole room. */
   private read(member: Member, now: number): void {
+    try {
+      this.readLetters(member, now)
+    } catch (error) {
+      if (!(error instanceof Malformed)) throw error
+      if (!member.connection) return
+      closeWith(member.connection, 'malformed')
+      this.disconnect(member, now)
+    }
+  }
+  /** As many as he may send now. The others wait, and he sends no more as long as these are not confirmed. */
+  private readLetters(member: Member, now: number): void {
     while (member.connection && member.maySend(now) && !this.game?.isFull) {
       const block = member.inflow.block()
       if (!block) return
