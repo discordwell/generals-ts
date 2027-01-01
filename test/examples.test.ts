@@ -1,0 +1,20 @@
+// The example packs (packs/): each can be opened, and every file that its rules name lies in it, and none that nobody names. judge/packplay.ts plays them to their end with the player's own copy of the game.
+
+import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { brandIn } from '../src/packs/brand.ts'
+import { openPack } from '../src/packs/pack.ts'
+import { filesOf } from '../tools/pack.ts'
+
+const folder = join(import.meta.dirname, '..', 'packs')
+for (const name of readdirSync(folder)) test(`packs/${name} can be opened, with all its files and no more`, () => {
+  const { pack, mistakes } = openPack(filesOf(join(folder, name))), wrong: string[] = []
+  assert.deepEqual(mistakes, [])
+  const { logo, title, theme, music } = brandIn(pack!.head, ({ message }) => void wrong.push(message))
+  assert.deepEqual(wrong, [])
+  const named = new Set([logo, title, theme, ...music, ...[...pack!.set.matchAll(/"([\w-]+\.(?:glb|png|jpg|ogg))"/g)].map(([, file]) => file!)])
+  assert.deepEqual([...named].sort(), [...pack!.assets.keys()].sort())
+  if (pack!.play.map !== undefined) assert.ok(pack!.maps.has(`${pack!.play.map}/${pack!.play.map}.map`))
+})

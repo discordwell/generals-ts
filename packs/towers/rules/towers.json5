@@ -1,0 +1,16 @@
+// What one builds, and who comes. All numbers of this tower defence stand in here and in events/waves.json5.
+{
+  // These five are on his bar, and nothing else.
+  "Gardener": { like: "America: Construction Dozer", builds: ["Hail", "Needle", "Ember", "Spark", "Well"], about: "Builds towers", speed: "+80%", health: 5000, price: 300, needs: [] },
+
+  "Hail": { like: "China: Gattling Cannon", about: "Fast, and not far. Good against all that is small", price: 400, time: 4, needs: [], power: 0, primary: { damage: 8, range: 200 } },
+  "Needle": { like: "America: Patriot Missile System", about: "Far, one after the other", price: 500, time: 4, needs: [], power: 0, primary: { damage: 30, range: 260 } },
+  "Ember": { like: "America: Fire Base", about: "Strikes all that stand close together", price: 900, time: 6, needs: [], primary: { damage: 45, radius: 30, range: 300, minRange: 0 } },
+  "Spark": { like: "Laser General: Laser Defense Turret", about: "For those who are large", price: 1200, time: 6, needs: [], power: 0, primary: { damage: 90, range: 280 } },
+  "Well": { like: "GLA: Black Market", about: "Gives 30 every five seconds", price: 600, time: 5, needs: [], earns: { cash: 30, every: 5 } },
+
+  // They have no weapons. They only want to get through.
+  "Radish": { like: "GLA: Rebel", shoots: "nothing", model: "radish.glb", picture: "radish.png", sounds: { made: "radish-comes.ogg", die: "radish-falls.ogg" }, health: 90, speed: 32, armor: { all: "100%" } },
+  "Carrot": { like: "GLA: Rebel", shoots: "nothing", model: "carrot.glb", picture: "carrot.png", sounds: { made: "carrot-comes.ogg", die: "radish-falls.ogg" }, health: 130, speed: 58, armor: { all: "100%", "armor piercing": "50%", explosion: "60%" } },
+  "Pumpkin": { like: "GLA: Rebel", shoots: "nothing", size: 3, model: "pumpkin.glb", picture: "pumpkin.png", sounds: { made: "pumpkin-comes.ogg", die: "pumpkin-falls.ogg" }, health: 5000, speed: 17, armor: { all: "100%", gattling: "40%", "small arms": "40%", laser: "200%" } },
+}

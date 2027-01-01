@@ -1,0 +1,32 @@
+// The vegetables come out of the gate in the north-west and want to the farm in the south-east.
+{
+  army: { name: "The vegetables", color: "#d23a2a" },    // they belong to nobody, and everybody is their enemy
+  beaten: "events",                                      // who has no building has not lost yet
+  places: {
+    // Two numbers from the lower left corner of the map, and how wide the place is
+    gate: { at: [240, 980], wide: 60 },
+    farm: { at: [950, 220], wide: 70 },
+    road: [[240, 980], [780, 980], [920, 950], [970, 790], [920, 640], [780, 600], [420, 600], [280, 560], [230, 410], [280, 250], [420, 220], [960, 220]],
+  },
+  counters: { wave: 0, lives: 20, score: 0 },
+  show: { wave: "Wave", lives: "Lives", score: "Points" },
+
+  // No base: one gardener each
+  "Begin": { for: "each player", at: 0, do: [{ remove: "everything" }, { spawn: "Gardener", at: "his start" }] },
+  "Hello": { at: 2, say: "Build towers beside the road. Nobody shall come to the farm." },
+
+  "Wave": {
+    at: 40, every: 35, times: 20, shows: "The next wave in",
+    do: [{ add: { wave: 1 } }, { spawn: "Radish", owner: "the vegetables", count: "6 + 2 * wave", apart: 0.7, at: "gate", wide: 40, go: "road" }],
+  },
+  "Carrots": { at: 180, every: 70, times: 8, do: { spawn: "Carrot", owner: "the vegetables", count: "4 + wave", apart: 0.5, at: "gate", wide: 40, go: "road" } },
+  "Pumpkins": { at: 355, every: 175, times: 3, do: [{ say: "Something large comes out of the gate" }, { spawn: "Pumpkin", owner: "the vegetables", at: "gate", wide: 40, go: "road" }] },
+
+  // For each one that comes through
+  "Through": { when: { enters: "farm" }, do: [{ remove: "it" }, { add: { lives: -1 } }] },
+  // For each that falls: money for everybody, and the score
+  "Fallen": { when: { dies: "any" }, do: [{ add: { score: 10 } }, { give: 25, to: "everybody" }] },
+
+  "Lost": { when: { lives: "<= 0" }, do: [{ say: "They have eaten the farm. You held out for {wave} waves and have {score} points." }, { lose: "everybody" }] },
+  "Won": { when: { wave: 20, gone: "the vegetables" }, do: [{ say: "The farm stands. {score} points, and {lives} lives left." }, { win: "everybody" }] },
+}

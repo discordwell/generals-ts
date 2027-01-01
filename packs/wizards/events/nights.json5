@@ -1,0 +1,25 @@
+// Every two minutes the dead rise, more of them each time. Who holds out longest wins, as in every other game.
+{
+  army: { name: "The dead", color: "#7f9f9a" },          // they belong to nobody, and everybody is their enemy
+  counters: { night: 0 },
+
+  "Hello": { at: 2, say: "Wizards make gold. After three minutes the dead come for it." },
+
+  "The dead rise": {
+    at: 180, every: 120, shows: "The dead rise in",
+    do: [
+      { add: { night: 1 } },
+      { say: "Night {night}: the dead rise" },
+      // For each player some, and they go for him
+      { spawn: "Ghost", for: "each player", owner: "the dead", count: "3 + 2 * night", most: 40, at: "edge near his start", attack: "his start" },
+    ],
+  },
+  "A great one": {
+    at: 600, every: 300,
+    do: [{ say: "The king of the dead is awake" }, { spawn: "Ghost King", for: "each player", owner: "the dead", at: "edge near his start", attack: "his start" }],
+  },
+  "He is laid": { when: { dies: "Ghost King" }, do: [{ give: 2000, to: "the killer" }, { say: "{killer} has laid the king of the dead" }] },
+
+  // Another way to win
+  "Gold enough": { for: "each player", when: { has: { "Gold Wizard": 8 }, money: 50000 }, do: [{ say: "{player} has gold enough for all times" }, { win: "him" }] },
+}

@@ -1,0 +1,9 @@
+{
+  name: "Snow Hill", author: "examples", version: 1, for: "Zero Hour",
+  says: "One hill, one snowman each, no buildings. Push.",
+  map: "Snow Hill", players: [2, 8], computers: false, money: 0,
+  brand: {
+    logo: "logo.png", title: "title.jpg", theme: "theme.ogg", music: ["theme.ogg"],
+    colors: { mark: "#7fd1ff", ink: "#f4f9ff", back: "#16263a" },
+  },
+}

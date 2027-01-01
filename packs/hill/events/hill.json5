@@ -1,0 +1,18 @@
+{
+  army: { name: "Nobody" },
+  beaten: "events",                                      // who melts has not lost
+  places: { hill: { at: [380, 380], wide: 150 } },
+  counters: { points: { each: "player", begins: 0 } },
+  show: { points: "Seconds on the hill" },
+
+  // No base: one snowman each
+  "Begin": { for: "each player", at: 0, do: [{ remove: "everything" }, { spawn: "Snowman", at: "his start" }] },
+  "Hello": { at: 2, say: "Stand on the hill alone. 60 seconds are enough." },
+
+  "Mine": { for: "each player", every: 1, when: { alone: "hill" }, do: { add: { points: 1 } } },
+  // Whoever melts is back after five seconds, where he began
+  "Back again": { for: "each player", when: { has: { "Snowman": 0 } }, again: 8, after: 5, do: { spawn: "Snowman", at: "his start" } },
+
+  "Half": { for: "each player", when: { points: 30 }, do: { say: "{player} has half of it" } },
+  "King": { for: "each player", when: { points: 60 }, do: [{ say: "{player} is king of the hill" }, { win: "him" }] },
+}

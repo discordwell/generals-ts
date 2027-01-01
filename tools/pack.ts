@@ -51,7 +51,7 @@ async function check(path: string, game: string | undefined, generals: boolean):
   // They bring the whole engine with them.
   const [{ rulesOf }, { compile }, { whyNot }, { differences }] = await Promise.all([import('../judge/battles-rules.ts'), import('../src/packs/compile.ts'), import('../src/packs/check.ts'), import('../src/packs/differences.ts')])
   rulesOf(game, generals)
-  const set = compile(pack.set), inFile = ({ line, text }: { line: number; text: string }): Said => ({ ...whereIs(pack.set, line), text })
+  const mark = { address: '', version: pack.version, sum: sumOf(files) }, set = compile(pack.set, { mark, files: new Set(pack.assets.keys()) }), inFile = ({ line, text }: { line: number; text: string }): Said => ({ ...whereIs(pack.set, line), text })
   for (const word of set.mistakes) console.error(shown(inFile(word)))
   for (const word of set.notes) console.error(shown(inFile(word), 'note: '))
   if (set.mistakes.length > 0) return false

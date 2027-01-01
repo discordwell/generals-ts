@@ -1,0 +1,9 @@
+{
+  name: "The Last Pass", author: "examples", version: 1, for: "Zero Hour",
+  says: "Twenty waves of vegetables, one road, twenty lives. Alone or together.",
+  map: "The Last Pass", players: [1, 2], allied: true, computers: false, money: 1500,
+  brand: {
+    logo: "logo.png", title: "title.jpg", theme: "theme.ogg", music: ["theme.ogg"],
+    colors: { mark: "#ff8a3c", ink: "#fbf6e6", back: "#1d2a14" },
+  },
+}

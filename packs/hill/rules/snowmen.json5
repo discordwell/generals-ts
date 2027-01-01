@@ -1,0 +1,10 @@
+// One snowman for everybody. What he throws hurts little and pushes much.
+{
+  "Snowman": {
+    like: "America: Ranger", shoots: "America: Crusader", model: "snowman.glb", picture: "snowman.png",
+    sounds: { made: "snowman-hello.ogg", select: "snowman-hello.ogg", move: "snowman-hop.ogg", attack: ["snowman-throw.ogg", "snow.ogg"], die: "snowman-falls.ogg" },
+    about: "Throws snowballs that push",
+    health: 100, speed: 34, armor: { all: "100%" }, heals: { amount: 5, every: 1, wait: 4 },
+    primary: { damage: 12, radius: 12, reload: 1.2, range: 130, shell: 160, throws: "snowball.glb", shove: 40 },
+  },
+}
