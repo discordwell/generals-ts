@@ -77,7 +77,8 @@ END
 cat > run.sh <<'END'
 #!/bin/bash
 cd "$(dirname "$0")"
-${environment.map(word => `export ${word}\n`).join('')}${throughTunnel ? './tunnel.sh >> log 2>&1 &\n' : ''}export ZEROHOUR=$PWD/game GENERALS=
+${environment.map(word => `export ${word}\n`).join('')}${throughTunnel ? './tunnel.sh >> log 2>&1 &\n' : ''}# What was packed lies there as loose files, as a mod would, and has none in it.
+export ZEROHOUR=$PWD/game GENERALS= MODS=yes
 exec ./host keep ${['stand', ...words].join(' ')}
 END
 chmod 700 run.sh tunnel.sh`)
