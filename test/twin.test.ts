@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { type AddressInfo, type Socket } from 'node:net'
+import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -138,6 +138,51 @@ test('when only the door of the first relay is dead it says so itself, and gives
   assertSame(players)
   await until('given away', () => first.rooms.relay.allCodes.length === 0)
   assert.deepEqual([second.rooms.relay.allCodes, ended], [[code], []])
+})
+
+test('whoever takes his own room to the second relay takes no other one with him', async context => {
+  const second = await start(context, folderFor(context)), first = await start(context, folderFor(context), { second: second.port })
+  const { players, until } = await play(context, [first, second], 2), { code } = players[0]!.client.room!
+  const strangers = [new Player('S0', '', first, second)]
+  players.push(strangers[0]!)
+  await until('his room', () => strangers[0]!.client.room !== null)
+  const own = strangers[0]!.client.room!.code
+  strangers.push(new Player('S1', own, first, second))
+  players.push(strangers[1]!)
+  await until('both in it', () => strangers[1]!.client.room !== null)
+  await pause(3000)
+  for (const { client, ways } of strangers) {
+    ;(ways['ways'] as unknown[]).shift()
+    client['line']!.close()
+  }
+  await until('it is there', () => second.rooms.relay.allCodes.includes(own), 15)
+  await pause(1500)
+  assert.deepEqual([first.rooms.relay.allCodes, second.rooms.relay.allCodes], [[code], [own]])
+  assert.deepEqual(players.slice(0, 2).map(({ ways }) => ways.at), [0, 0])
+})
+
+test('the first relay notices when its line to the second one brings nothing any more, and takes another one', async context => {
+  const second = await start(context, folderFor(context)), dead = new Set<Socket>()
+  const between = createServer(line => {
+    const on = connect(second.port, '127.0.0.1')
+    for (const [from, to] of [[line, on], [on, line]] as const) from.on('data', piece => dead.has(line) || to.write(piece)).on('error', () => {})
+    lines.push(line)
+  }), lines: Socket[] = []
+  await new Promise<void>(resolve => between.listen(0, '127.0.0.1', resolve))
+  context.after(() => {
+    between.close()
+    for (const line of lines) line.destroy()
+  })
+  const first = await start(context, folderFor(context), { second: (between.address() as AddressInfo).port })
+  for (const line of lines) dead.add(line)
+  const host = new Player('P0', '', first), timer = setInterval(() => host.step(), 10)
+  context.after(() => {
+    clearInterval(timer)
+    host.client.quit()
+  })
+  const aside = new Disk(new Disk(second.folder).aside)
+  for (const end = Date.now() + 15_000; Date.now() < end && !(host.client.room && aside.names().length > 0);) await pause(50)
+  assert.deepEqual(aside.names(), [host.client.room!.code])
 })
 
 test('as long as the first relay lives the second one lets nobody into its rooms, and says nothing that is final', async context => {

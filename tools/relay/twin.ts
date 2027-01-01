@@ -27,6 +27,8 @@ const READS = 2000
 /** So long the first one waits at its start for what the second one says, before it takes it for dead. */
 const ANSWER = 3000
 const AGAIN = 1000
+/** The second one answers each word of the first. So long without one, and the line is dead. */
+const DEAF = 5000
 /** Bytes that go at once, and that may wait for a slow line: beyond that all of it goes anew, later. */
 const PIECE = 1 << 18
 const WAITING = 64 << 20
@@ -58,8 +60,9 @@ export class First implements Shelf, Beside {
   readonly begins: Promise<void>
   private isBegun = false
   private isStanding = false
-  /** What the second one has, over this line. */
-  private hasHeard = false
+  /** When the second one was last heard over this line, or null. */
+  private heardAt: number | null = null
+  private openedAt: number = 0
   private readonly disk: Disk
   private readonly relay: Relay
   private readonly address: URL
@@ -94,25 +97,36 @@ export class First implements Shelf, Beside {
   }
   private open(answered = (): void => {}): void {
     const socket = this.socket = new WebSocket(this.address)
-    this.hasHeard = false
+    this.heardAt = null
+    this.openedAt = performance.now()
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => socket.send(new TextEncoder().encode(this.key))
     socket.onmessage = ({ data }) => {
+      if (this.socket !== socket) return
       let codes: string[]
       try {
         codes = fromBytes(toFirst, new Uint8Array(data as ArrayBuffer))
       } catch {
         return socket.close()
       }
-      this.hasHeard = true
-      for (const code of codes) this.away.add(code)
-      this.relay.giveAway(codes)
-      for (const name of this.disk.names()) if (this.away.has(codeOf(name))) this.disk.remove(name)
+      const isFirst = this.heardAt === null
+      this.heardAt = performance.now()
+      if (codes.some(code => !this.away.has(code))) {
+        for (const code of codes) this.away.add(code)
+        this.relay.giveAway(codes)
+        for (const name of this.disk.names()) if (this.away.has(codeOf(name))) this.disk.remove(name)
+      }
       answered()
-      if (this.isStanding) this.tellAll()
+      if (isFirst && this.isStanding) this.tellAll()
     }
-    socket.onclose = () => void setTimeout(() => this.isClosed || this.open(), AGAIN).unref()
+    socket.onclose = () => this.end(socket)
     socket.onerror = () => {}
+  }
+  private end(socket: WebSocket): void {
+    if (this.socket !== socket) return
+    this.socket = null
+    socket.close()
+    setTimeout(() => this.isClosed || this.open(), AGAIN).unref()
   }
   private tell(what: ToSecond): void {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(toBytes(toSecond, what) as Uint8Array<ArrayBuffer>)
@@ -139,13 +153,14 @@ export class First implements Shelf, Beside {
   }
   private look(): void {
     const { socket } = this
-    if (socket?.readyState !== WebSocket.OPEN) return
-    if (socket.bufferedAmount > WAITING) return socket.close()
+    if (!socket) return
+    if (performance.now() - (this.heardAt ?? this.openedAt) > DEAF || socket.bufferedAmount > WAITING) return this.end(socket)
+    if (socket.readyState !== WebSocket.OPEN) return
     this.tell({ kind: 'here', rooms: this.relay.here })
     if (this.isStanding) for (const name of this.disk.names()) if (socket.bufferedAmount < FREE && !this.told.has(name)) this.tellFile(name)
   }
 
-  get isSure(): boolean { return this.hasHeard && this.socket?.readyState === WebSocket.OPEN }
+  get isSure(): boolean { return this.heardAt !== null && this.socket?.readyState === WebSocket.OPEN }
   knows(code: string): boolean { return !this.isBegun || this.away.has(code) }
   ask(code: string): 'wait' | 'elsewhere' | 'none' { return !this.isBegun ? 'wait' : this.away.has(code) ? 'elsewhere' : 'none' }
 
@@ -205,7 +220,7 @@ export class Second implements Beside {
         isKnown = line.isOurs = true
         this.line?.close()
         this.line = line
-        return line.send(toBytes(toFirst, this.relay.allCodes))
+        return this.answer()
       }
       try {
         this.hear(fromBytes(toSecond, bytes))
@@ -220,14 +235,16 @@ export class Second implements Beside {
       if (this.line === line) this.line = null
     }
   }
+  private answer(): void { this.line?.send(toBytes(toFirst, this.relay.allCodes)) }
   private hear(what: ToSecond): void {
     const { aside } = this
     const now = this.heardAt = this.now()
     if (what.kind === 'here') {
-      return void (this.people = new Map(what.rooms.map(({ code, people }) => {
+      this.people = new Map(what.rooms.map(({ code, people }) => {
         const before = this.people.get(code)
         return [code, before && people < before.were && now - before.at < WERE_THERE ? { ...before, now: people } : { now: people, were: people, at: now }]
-      })))
+      }))
+      return this.answer()
     }
     if (what.kind === 'all') {
       const all = new Set(what.names)
@@ -262,16 +279,17 @@ export class Second implements Beside {
     if (!this.hasLost(room)) return 'elsewhere'
     const count = [...this.knocks].filter(([token, at]) => now - at < KNOCKS && room.tokens.has(token)).length
     if ((silence >= LATE && silence < SILENT) || count === 0 || (count * 2 <= (this.people.get(room.code)?.were ?? room.members) && silence < LONG)) return 'wait'
-    this.takeOver()
+    // One that lives has the others, and whoever has a room of his own there could take them all away.
+    this.takeOver(silence < SILENT ? room.code : null)
     return 'here'
   }
-  /** All rooms of the first one stand here from now on. */
-  private takeOver(): void {
-    this.disk.take(this.aside)
+  /** This room, or all rooms of the first one, stand here from now on. */
+  private takeOver(code: string | null): void {
+    this.disk.take(this.aside, name => code === null || codeOf(name) === code)
     const count = this.disk.bringBack(this.relay, this.now(), { isWhole: false })
     this.rooms = { at: -Infinity, all: new Map() }
     this.knocks.clear()
     console.log(`The first relay is silent, or has lost its people. ${count} of its rooms go on here.`)
-    this.line?.send(toBytes(toFirst, this.relay.allCodes))
+    this.answer()
   }
 }

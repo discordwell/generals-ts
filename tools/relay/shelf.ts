@@ -49,10 +49,10 @@ export class Disk implements Shelf {
       return kept ? [{ code, before: kept.before, members: kept.members }] : []
     })
   }
-  /** All that lies in the other one is here afterwards, to be brought back. */
-  take(other: Disk): void {
+  /** What lies in the other one under such names is here afterwards, to be brought back. */
+  take(other: Disk, isWanted: (name: string) => boolean): void {
     mkdirSync(this.folder, { recursive: true })
-    for (const name of other.names()) {
+    for (const name of other.names().filter(isWanted)) {
       other.close(name)
       other.states.delete(name)
       renameSync(other.pathOf(name), this.pathOf(name))
