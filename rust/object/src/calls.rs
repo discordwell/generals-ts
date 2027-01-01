@@ -347,9 +347,6 @@ calls! {
     // powers
     /// Its player has this science now: a power that waits for it can be used at once.
     fn SpecialPowerModule_onScience(w: &mut Now, this: Obj, science: ScienceType);
-    // pictures
-    /// Drawable::getPristineBonePositions: where the bones of this name lie in the model as it stands, with numbers from `startIndex` on when that is not 0.
-    fn Object_getPristineBonePositions(w: &W, this: Obj, name: &str, startIndex: i32, maxBones: i32) -> Vec<Coord3D> = Vec::new();
     // economy
     fn ProductionUpdate_countUnitTypeInQueue(w: &W, producer: Obj, unitType: ThingTemplateRef) -> u32 = 0;
     /// addSupplyWarehouse, addSupplyCenter: all players hear of it.

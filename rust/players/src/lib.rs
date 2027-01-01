@@ -25,6 +25,7 @@ pub use team::*;
 pub use upgrade::*;
 pub use victoryconditions::*;
 
+use enums::PlayerType;
 use object::{Object, Player, slots};
 
 /// Puts the functions of this crate into the slots of those who lie below it.
@@ -41,6 +42,7 @@ pub fn fill() {
         let player = getNthPlayer(w, player);
         w[player].m_logicalRetaliationModeEnabled = set
     });
+    slots::Player_isComputer.fill(|w, player| w[getNthPlayer(w, player)].m_playerType == PlayerType::PLAYER_COMPUTER);
     slots::Player_setAttackedBy.fill(|w, player, by| {
         let (player, now) = (getNthPlayer(w, player), w.getFrame());
         w[player].m_attackedBy.set(by, true);

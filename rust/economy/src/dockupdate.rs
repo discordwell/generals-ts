@@ -194,15 +194,19 @@ fn loadDockPositions(w: &mut Now, this: Idx<DockUpdate>) {
     let us = buildingOf(w, this.up());
     // Some of the assets still have docking bones in them that must not count: KINDOF_IGNORE_DOCKING_BONES.
     let isIgnored = Object::isKindOf(w, us, KindOfType::KINDOF_IGNORE_DOCKING_BONES);
-    let bone = |w: &W, name: &str| Object_getPristineBonePositions(w, us, name, 0, 1).first().copied().unwrap_or_default();
+    let bone = |w: &W, name: &[u8]| Object::getPristineBonePosition(w, us, name).unwrap_or_default();
     let positions = w[this].m_numberApproachPositions;
     let mut approach = Vec::new();
     if !isIgnored {
-        let (enter, dock, exit) = (bone(w, "DockStart"), bone(w, "DockAction"), bone(w, "DockEnd"));
+        let (enter, dock, exit) = (bone(w, b"DockStart"), bone(w, b"DockAction"), bone(w, b"DockEnd"));
         (w[this].m_enterPosition, w[this].m_dockPosition, w[this].m_exitPosition) = (enter, dock, exit);
         // Dynamic means no bones
         if positions != DYNAMIC_APPROACH_VECTOR_FLAG {
-            approach = Object_getPristineBonePositions(w, us, "DockWaiting", 1, positions)
+            let place = |mtx: &math::matrix3d::Matrix3D| {
+                let at = mtx.Get_Translation();
+                Coord3D { x: at.X, y: at.Y, z: at.Z }
+            };
+            approach = Object::getPristineBonePositions(w, us, b"DockWaiting", 1, positions as usize).iter().map(place).collect()
         }
     }
     let it = &mut w[this];
