@@ -4,6 +4,7 @@
 use crate::Message;
 use economy::buttonsOf;
 use enums::*;
+use math::basetype::RTS;
 use object::*;
 
 type Type = GameMessage_Type;
@@ -49,7 +50,11 @@ pub(crate) fn isHarmless(w: &Now, msg: &Message, chosen: &[Obj]) -> bool {
         _ => true,
     }
 }
+/// ControlBar shows one of two buttons: that of the window with the timer, for what makes something every so often, such as a supply drop zone, which has no other buttons; or that of its command set.
 fn isForSale(w: &Now, object: Obj) -> bool {
+    if w[object].m_behaviors.iter().any(|module| module.class() == classes::OCL_UPDATE) {
+        return RTS::GENERALS() || !Object::isKindOf(w, object, KindOfType::KINDOF_TECH_BUILDING);
+    }
     buttonsOf(w, object).any(|button| button.m_command == GUICommandType::GUI_COMMAND_SELL)
         && w[object].m_scriptStatus & ObjectScriptStatusBit::OBJECT_STATUS_SCRIPT_UNSELLABLE.0 as u8 == 0
 }

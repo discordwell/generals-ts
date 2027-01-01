@@ -1,11 +1,12 @@
 // How an order of a player travels, and which orders are let into the game. The original sends any GameMessage and believes what comes (NetGameCommandMsg in NetCommandMsg.cpp, NetPacket.cpp).
 
 import {
-  Coord3D, G, GUICommandType, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, MAX_COMMANDS_PER_SET, type Object, ObjectScriptStatusBit, type Player, RTS, Pro, CommandOption, UpgradeType,
+  Coord3D, G, GUICommandType, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, MAX_COMMANDS_PER_SET, type Object, ObjectScriptStatusBit, type Player, RTS, Pro, CommandOption, StaticNameKey, UpgradeType,
 } from './all.ts'
 
 const T = GameMessage_Type
 const A = GameMessageArgumentDataType
+const key_OCLUpdate = new StaticNameKey('OCLUpdate')
 
 /**
  * Some numbers that the client puts into an order are given out while the engine runs, so another machine may have others: a map can bring sciences, upgrades, powers and things of its own, and they count on through all games
@@ -283,7 +284,9 @@ function builderOf(player: Player): Object | undefined {
 function chosenBy(player: Player): Object[] {
   return player.getCurrentSelection()?.getLiveObjects().filter(object => object.getControllingPlayer() === player) ?? []
 }
+/** ControlBar shows one of two buttons: that of the window with the timer, for what makes something every so often, such as a supply drop zone, which has no other buttons; or that of its command set. */
 function isForSale(object: Object): boolean {
+  if (object.findUpdateModule(key_OCLUpdate.key())) return RTS.GENERALS || !object.isKindOf(KindOfType.KINDOF_TECH_BUILDING)
   const buttons = G.TheControlBar!.findCommandSet(object.getCommandSetString())
   for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) if (buttons?.getCommandButton(i)?.getCommandType() === GUICommandType.GUI_COMMAND_SELL) return !object.testScriptStatusBit(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSELLABLE)
   return false

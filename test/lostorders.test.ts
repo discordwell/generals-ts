@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G, GameMessage, GameMessage_Type, KindOfType } from '../src/engine/all.ts'
+import { G, GameMessage, GameMessage_Type, GUICommandType, KindOfType } from '../src/engine/all.ts'
 import { isOrderHarmless } from '../src/engine/networkorders.ts'
 
 const objectOf = (owner: unknown, kind?: KindOfType): unknown => ({ getControllingPlayer: () => owner, isKindOf: (asked: KindOfType) => asked === kind })
@@ -13,6 +13,8 @@ G.ThePlayerList = { getNthPlayer: () => player, getLocalPlayer: () => player } a
 G.TheGameLogic = { findObjectByID: (id: number) => objects.get(id) ?? null } as unknown as typeof G.TheGameLogic
 G.TheThingFactory = { findByTemplateID: () => null } as unknown as typeof G.TheThingFactory
 G.TheBuildAssistant = { isLineBuildTemplate: () => false } as unknown as typeof G.TheBuildAssistant
+G.TheNameKeyGenerator = { nameToKey: () => 1 } as unknown as typeof G.TheNameKeyGenerator
+G.TheControlBar = { findCommandSet: (name: string) => name === '' ? null : { getCommandButton: () => ({ getCommandType: () => name === 'sells' ? GUICommandType.GUI_COMMAND_SELL : GUICommandType.GUI_COMMAND_STOP }) } } as unknown as typeof G.TheControlBar
 
 function rallyOf(building: number): boolean {
   const msg = new GameMessage(GameMessage_Type.MSG_SET_RALLY_POINT)
@@ -36,4 +38,16 @@ test('an order to build passes when the dozer has died since, but not for a unit
   assert.equal(buildsWith(), true)
   assert.equal(buildsWith(objectOf(player, KindOfType.KINDOF_DOZER)), true)
   assert.equal(buildsWith(objectOf(player, KindOfType.KINDOF_INFANTRY)), false)
+})
+
+test('a supply drop zone can be sold: its button stands in the window of the timer and not in a command set', () => {
+  const sells = (commands: string, hasTimer: boolean, kind?: KindOfType): boolean => {
+    chosen = [{ ...objectOf(player, kind) as object, getCommandSetString: () => commands, findUpdateModule: () => hasTimer ? {} : null, testScriptStatusBit: () => false }]
+    return isOrderHarmless(new GameMessage(GameMessage_Type.MSG_SELL))
+  }
+  assert.equal(sells('', true, KindOfType.KINDOF_FS_TECHNOLOGY), true)
+  assert.equal(sells('', true, KindOfType.KINDOF_TECH_BUILDING), false)
+  assert.equal(sells('sells', false), true)
+  assert.equal(sells('stops', false), false)
+  assert.equal(sells('', false), false)
 })
