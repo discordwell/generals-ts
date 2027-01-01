@@ -17,7 +17,7 @@ You need your own copy of Zero Hour, with Generals. The quickest way to play is 
 | Steam's console on a Mac | `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content` |
 | Steam on Linux | `~/.local/share/Steam/steamapps/common` |
 
-You can paste such a path when the browser asks for the folder: on Windows into the field at the bottom, on a Mac after ⌘ Shift G, on Linux after Ctrl L. If yours is somewhere else, Steam shows it: right-click the game, Manage, Browse local files.
+You can paste such a path when the browser asks for the folder: on Windows into the field at the bottom, on a Mac after ⌘ Shift G, on Linux after Ctrl L. Windows shows some of these names in its own language, such as Programme (x86), and takes them as they stand here all the same. If yours is somewhere else, Steam shows it: right-click the game, Manage, Browse local files.
 
 When the page says that something is missing or damaged, Steam can check its files: right-click the game, Properties, Installed Files, Verify integrity of game files. The folder `Command and Conquer Generals Zero Hour Data` in your documents is not the game: it has your saved games and maps.
 

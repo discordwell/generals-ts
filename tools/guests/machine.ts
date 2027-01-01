@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { missingArchives } from '../../src/browser/page/folders.ts'
+import { writeBig } from './big.ts'
 
 const { platform } = process
 const isWindows = platform === 'win32', isMac = platform === 'darwin'
@@ -200,15 +201,17 @@ export function endAt(port: number): void {
   } catch {} // Nobody does.
 }
 
-/** Where a shop or a disc puts the two games. Empty files with the names that the page asks for: nothing of the game is in them. */
+/** Where a shop or a disc puts the two games. Archives with the names that the page asks for, and nothing of the game in them. */
 export interface Place { name: string; zeroHour: string; generals: string; before?(): void; /** What was written beside the two folders. */ after?(): void }
 
-const put = (file: string, text = ''): void => {
+const put = (file: string, text: string | Uint8Array = ''): void => {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, text)
 }
+/** One that is whole, or the program would look on for a better copy. There is nothing of the game in it. */
+const ARCHIVE = writeBig([{ name: 'Art\\Textures\\none.dds', content: 'none' }])
 export function install(place: Place): void {
-  for (const game of ['generals', 'zeroHour'] as const) for (const name of missingArchives(game, [])) put(join(place[game], name))
+  for (const game of ['generals', 'zeroHour'] as const) for (const name of missingArchives(game, [])) put(join(place[game], name), ARCHIVE)
   put(join(place.zeroHour, 'Data/Scripts/SkirmishScripts.scb'))
   place.before?.()
 }

@@ -16,7 +16,7 @@ The page has them beside its scripts (`maps.json` and `map-...`), and a map is l
 `tools/maps/maker.ts`: hills, plateaus, mountains, passes and ramps, rivers, lakes and fords, starts with their supplies, oil, tech buildings, roads with their bridges, towns, crops, woods, rocks, burnt ground. Each part comes once for each
 turn. Places are cells from the middle of the map, x to the east and y to the north, heights are the steps of the file.
 
-A game with fewer players takes the lowest numbers, and today's engine has eight slots. So the starts 1 to 8 have to be worth the same when the others stay empty (`first` in a plan of `tools/maps/scape`).
+A game with fewer players takes the lowest numbers, and mostly no more than eight play. So the starts 1 to 8 have to be worth the same when the others stay empty (`first` in a plan of `tools/maps/scape`).
 Which starts belong together when 2, 4, 8 or more teams play is written in the file of the map as `teams2`, `teams4` and so on, among its own values (`WorldInfo`), which the original passes over: those who stand beside each other.
 
 The order of the calls counts: ground, water, starts, roads and towns, woods. What is flat for a base, a road or a town pulls the ground beside it up or down.

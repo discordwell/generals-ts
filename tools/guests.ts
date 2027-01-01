@@ -2,7 +2,7 @@
 //
 //   node tools/guests.ts ZIP [OUT]   unpacks it as the system does, starts it without Node.js, and opens the page in each browser that is there. OUT gets report.md and the pictures
 //
-// NOTHING OF THE GAME IS THERE: the folders that it makes up hold empty files with the names of the archives, so the page is followed up to where it asks for a real one.
+// NOTHING OF THE GAME IS THERE: the folders that it makes up hold archives with the right names and nothing in them, so the page is followed up to where it asks for a real one.
 // It installs and deletes folders and keys of the registry where shops put the game, so it refuses to run on anybody's own machine.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -150,10 +150,10 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
         await browser.until(SHOWN, 30)
         await browser.run(LISTEN)
         await browser.click('#play')
-        // The files are empty, so it has to end here and to say why.
+        // There is nothing in the archives, so it has to end here and to say why.
         await wait(500)
         const after = await browser.until<Shown>(SHOWN, 60)
-        say(after !== null && after.note !== '', `Play with ${engine}, with files that are empty: ${after ? wordsOf(after) : 'nothing comes back'}`)
+        say(after !== null && after.note !== '', `Play with ${engine}, with archives that are empty: ${after ? wordsOf(after) : 'nothing comes back'}`)
         const sound = await browser.run<string[]>('return window.heard')
         say(sound.includes('running') || null, `sound with the click on Play: ${sound.join(', ') || 'never asked for'}`)
         await browser.picture(join(out, `${kind}-empty-${engine.slice(8)}.png`))
@@ -166,7 +166,7 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       if (check) {
         await browser.click('#play')
         const verdict = await browser.until<string>(`const box = document.querySelector('.check'); return /Not yet|You are ready/.test(box.innerText) ? box.innerText.replace(/\\n+/g, ' ') : null`, 90)
-        say(verdict?.startsWith('Not yet.') === true && verdict.includes('Damaged'), `of files that are empty it says: ${verdict?.slice(0, 400) ?? 'nothing'}`)
+        say(verdict?.startsWith('Not yet.') === true && verdict.includes('Missing: the texts'), `of archives that are empty it says: ${verdict?.slice(0, 400) ?? 'nothing'}`)
         await browser.picture(join(out, `${kind}-check.png`))
       }
       if (!house) return say(null, 'no network here, so no page of a guest')
