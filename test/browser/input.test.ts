@@ -149,6 +149,20 @@ test('mouse and keyboard of the page', async context => {
       await type('\u044f', 'KeyZ') // Russian
       deepEqual(await keys(), ['KEY_Z down', 'KEY_Z up', 'KEY_Y down', 'KEY_Y up', 'KEY_Z down', 'KEY_Z up'])
     })
+    await context.test('Ctrl and a digit make a group where a plus or a minus stands on that key, and elsewhere Ctrl and these signs are themselves alone', async () => {
+      await page.keyboard.down('Control')
+      await keys()
+      const type = (key: string, code: string, shiftKey = false): Promise<void> => page.evaluate(init => ['keydown', 'keyup'].forEach(kind => document.activeElement!.dispatchEvent(new KeyboardEvent(kind, { ...init, ctrlKey: true, bubbles: true }))), { key, code, shiftKey })
+      await type('-', 'Digit6') // French
+      await type('+', 'Digit1') // Czech
+      deepEqual(await keys(), ['KEY_6 down', 'KEY_6 up', 'KEY_1 down', 'KEY_1 up'])
+      await type('-', 'Equal') // Turkish
+      await type('+', 'Minus') // Swedish
+      await type('+', 'Digit1', true) // Swiss
+      deepEqual(await keys(), ['KEY_MINUS down', 'KEY_MINUS up', 'KEY_EQUAL down', 'KEY_EQUAL up', 'KEY_EQUAL down', 'KEY_EQUAL up'])
+      await page.keyboard.up('Control')
+      await keys()
+    })
   } finally {
     await browser.close()
   }

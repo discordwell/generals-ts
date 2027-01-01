@@ -313,13 +313,12 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
       } else {
         // A click had taken control away.
         if (event.ctrlKey && isMac && !down.has('ControlLeft') && !down.has('ControlRight') && !code.startsWith('Control')) press('ControlLeft', true)
-        press(code, true, /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : undefined)
-        // Plus and minus lie elsewhere on many keyboards, and the engine knows the keys by their places.
-        const place = event.ctrlKey || event.metaKey ? Signs[event.key] : undefined
-        if (place && place !== code && !code.startsWith('Numpad')) {
+        // Plus and minus lie elsewhere on many keyboards, and the engine knows the keys by their places. A digit stays one: Ctrl and 1 make a group also where a plus stands on the 1.
+        const place = (event.ctrlKey || event.metaKey) && !code.startsWith('Numpad') && (!code.startsWith('Digit') || event.shiftKey) ? Signs[event.key] : undefined
+        if (place && place !== code) {
           press(place, true)
           press(place, false)
-        }
+        } else press(code, true, /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : undefined)
         // A Mac never tells that a key goes up while Command is held, but for keys of this kind.
         if (event.metaKey && !/^(Meta|Control|Shift|Alt)/.test(code)) press(code, false)
       }
