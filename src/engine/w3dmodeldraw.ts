@@ -191,17 +191,23 @@ export class ModelConditionInfo_WeaponBarrelInfo {
 }
 
 const perSlot = <T>(make: () => T): T[] => [make(), make(), make()] // WEAPONSLOT_COUNT
+/** As many. There are 28,000 states, and most have nothing of it: they share these, which nobody writes into, until something is read or worked out for them. */
+const NO_NAMES = Object.freeze(['', '', '']) as string[]
+const NO_BARRELS = Object.freeze([[], [], []].map(barrels => Object.freeze(barrels))) as unknown as ModelConditionInfo_WeaponBarrelInfo[][]
+const NO_RECOIL = Object.freeze([false, false, false]) as boolean[]
+const NO_BONES = new Map<any, never>()
+const copyOf = (names: string[]): string[] => (names === NO_NAMES ? names : [...names])
 
 export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
   m_conditionsYesVec: ModelConditionFlags[] = []
   m_modelName = ''
   m_hideShowVec: ModelConditionInfo_HideShowSubObjInfo[] = []
   m_publicBones: string[] = []
-  m_weaponFireFXBoneName = perSlot(() => '')
-  m_weaponRecoilBoneName = perSlot(() => '')
-  m_weaponMuzzleFlashName = perSlot(() => '')
-  m_weaponProjectileLaunchBoneName = perSlot(() => '')
-  m_weaponProjectileHideShowName = perSlot(() => '')
+  m_weaponFireFXBoneName = NO_NAMES
+  m_weaponRecoilBoneName = NO_NAMES
+  m_weaponMuzzleFlashName = NO_NAMES
+  m_weaponProjectileLaunchBoneName = NO_NAMES
+  m_weaponProjectileHideShowName = NO_NAMES
   m_animations: W3DAnimationInfo[] = []
   m_transitionKey: NameKeyType = NameKeyType.NAMEKEY_INVALID
   m_allowToFinishKey: NameKeyType = NameKeyType.NAMEKEY_INVALID
@@ -218,12 +224,12 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
   m_animMaxSpeedFactor = 1
 
   // The C++ calls these mutable: they are found when somebody asks first.
-  m_pristineBones = new Map<NameKeyType, PristineBoneInfo>()
+  m_pristineBones: Map<NameKeyType, PristineBoneInfo> = NO_BONES
   /** Not in the C++: what findPristineBonesNamed has found so far. A battle asks thousands of times for the same few. */
-  private readonly m_bonesNamed = new Map<string, { found: Matrix3D[]; isWhole: boolean }>()
+  private m_bonesNamed: Map<string, { found: Matrix3D[]; isWhole: boolean }> = NO_BONES
   m_turrets = Array.from({ length: MAX_TURRETS }, () => new ModelConditionInfo_TurretInfo())
-  m_weaponBarrelInfoVec = perSlot((): ModelConditionInfo_WeaponBarrelInfo[] => [])
-  m_hasRecoilBonesOrMuzzleFlashes = perSlot(() => false)
+  m_weaponBarrelInfoVec = NO_BARRELS
+  m_hasRecoilBonesOrMuzzleFlashes = NO_RECOIL
   m_validStuff = 0
 
   static readonly PRISTINE_BONES_VALID = 0x0001
@@ -238,11 +244,11 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
     r.m_modelName = this.m_modelName
     r.m_hideShowVec = this.m_hideShowVec.map(it => new ModelConditionInfo_HideShowSubObjInfo(it.subObjName, it.hide))
     r.m_publicBones = [...this.m_publicBones]
-    r.m_weaponFireFXBoneName = [...this.m_weaponFireFXBoneName]
-    r.m_weaponRecoilBoneName = [...this.m_weaponRecoilBoneName]
-    r.m_weaponMuzzleFlashName = [...this.m_weaponMuzzleFlashName]
-    r.m_weaponProjectileLaunchBoneName = [...this.m_weaponProjectileLaunchBoneName]
-    r.m_weaponProjectileHideShowName = [...this.m_weaponProjectileHideShowName]
+    r.m_weaponFireFXBoneName = copyOf(this.m_weaponFireFXBoneName)
+    r.m_weaponRecoilBoneName = copyOf(this.m_weaponRecoilBoneName)
+    r.m_weaponMuzzleFlashName = copyOf(this.m_weaponMuzzleFlashName)
+    r.m_weaponProjectileLaunchBoneName = copyOf(this.m_weaponProjectileLaunchBoneName)
+    r.m_weaponProjectileHideShowName = copyOf(this.m_weaponProjectileHideShowName)
     r.m_animations = this.m_animations.map(it => it.clone())
     r.m_transitionKey = this.m_transitionKey
     r.m_allowToFinishKey = this.m_allowToFinishKey
@@ -253,10 +259,12 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
     r.m_transitionSig = this.m_transitionSig
     r.m_animMinSpeedFactor = this.m_animMinSpeedFactor
     r.m_animMaxSpeedFactor = this.m_animMaxSpeedFactor
-    for (const [key, info] of this.m_pristineBones) r.m_pristineBones.set(key, info.clone())
+    if (this.m_pristineBones.size > 0) r.m_pristineBones = new Map(Array.from(this.m_pristineBones, ([key, info]) => [key, info.clone()]))
     r.m_turrets = this.m_turrets.map(it => ({ ...it }))
-    r.m_weaponBarrelInfoVec = this.m_weaponBarrelInfoVec.map(barrels => barrels.map(it => it.clone()))
-    r.m_hasRecoilBonesOrMuzzleFlashes = [...this.m_hasRecoilBonesOrMuzzleFlashes]
+    if (this.m_weaponBarrelInfoVec !== NO_BARRELS) {
+      r.m_weaponBarrelInfoVec = this.m_weaponBarrelInfoVec.map(barrels => barrels.map(it => it.clone()))
+      r.m_hasRecoilBonesOrMuzzleFlashes = [...this.m_hasRecoilBonesOrMuzzleFlashes]
+    }
     r.m_validStuff = this.m_validStuff
     r.m_late = this.m_late
     return r
@@ -327,15 +335,11 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
   private validateCachedBones(robj: RenderObjClass | null, scale: number): void {
     if (this.m_validStuff & ModelConditionInfo.PRISTINE_BONES_VALID) return
 
+    this.m_pristineBones = this.m_bonesNamed = NO_BONES
     if (!isValidTimeToCalcLogicStuff()) {
-      this.m_pristineBones.clear()
-      this.m_bonesNamed.clear()
       this.m_validStuff &= ~ModelConditionInfo.PRISTINE_BONES_VALID
       return
     }
-
-    this.m_pristineBones.clear()
-    this.m_bonesNamed.clear()
 
     // go ahead and set this here, in case we return early.
     this.m_validStuff |= ModelConditionInfo.PRISTINE_BONES_VALID
@@ -374,6 +378,7 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
     tmp.Scale(scale)
     robj.Set_Transform(tmp) // set to identity transform
 
+    this.m_pristineBones = new Map()
     if (G.TheWritableGlobalData) {
       // some of them won't be present in most models, since these are catch-all global bones
       for (const it of G.TheWritableGlobalData.m_standardPublicBones) doSingleBoneName(robj, it, this.m_pristineBones)
@@ -392,9 +397,10 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
 
     if (!isValidTimeToCalcLogicStuff()) return
 
+    this.m_weaponBarrelInfoVec = [[], [], []]
+    this.m_hasRecoilBonesOrMuzzleFlashes = [...NO_RECOIL]
     for (let wslot = 0; wslot < WEAPONSLOT_COUNT; ++wslot) {
-      const barrels: ModelConditionInfo_WeaponBarrelInfo[] = (this.m_weaponBarrelInfoVec[wslot] = [])
-      this.m_hasRecoilBonesOrMuzzleFlashes[wslot] = false
+      const barrels = this.m_weaponBarrelInfoVec[wslot]!
 
       const fxBoneName = this.m_weaponFireFXBoneName[wslot]!
       const recoilBoneName = this.m_weaponRecoilBoneName[wslot]!
@@ -484,7 +490,10 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
   findPristineBonesNamed(prefix: string, startIndex: number, count: number): readonly Matrix3D[] {
     const key = startIndex === 1 ? prefix : `${prefix} ${startIndex}`
     let bones = this.m_bonesNamed.get(key)
-    if (!bones) this.m_bonesNamed.set(key, (bones = { found: [], isWhole: false }))
+    if (!bones) {
+      if (this.m_bonesNamed === NO_BONES) this.m_bonesNamed = new Map()
+      this.m_bonesNamed.set(key, (bones = { found: [], isWhole: false }))
+    }
     const { found } = bones
     while (!bones.isWhole && found.length < count) {
       const i = startIndex + found.length
@@ -951,7 +960,7 @@ function parseShowHideSubObject(ini: INI, _instance: unknown, store: Ref<ModelCo
 }
 
 function parseWeaponBoneName(ini: INI, self: ModelConditionInfo | null, store: Ref<string[]>): void {
-  const arr = store.value
+  const arr = (store.value = [...store.value])
 
   const wslot = INI.scanIndexList(ini.getNextToken(), TheWeaponSlotTypeNames)
   arr[wslot] = toLower(ini.getNextAsciiString())

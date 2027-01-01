@@ -29,8 +29,8 @@ const { INVALID_PARTICLE_SYSTEM_ID } = ParticleSystemID
 
 const nk = new StaticNameKey('TransitionDamageFX')
 
-/** [ BODYDAMAGETYPE_COUNT ][ DAMAGE_MODULE_MAX_FX ] */
-const table = <T>(make: () => T): T[][] => Array.from({ length: BODYDAMAGETYPE_COUNT }, () => Array.from({ length: DAMAGE_MODULE_MAX_FX }, make))
+/** [ BODYDAMAGETYPE_COUNT ][ DAMAGE_MODULE_MAX_FX ]. Nearly all places of them have nothing, and share one, until something is read for them. */
+const table = <T>(nothing: T): T[][] => Array.from({ length: BODYDAMAGETYPE_COUNT }, () => new Array<T>(DAMAGE_MODULE_MAX_FX).fill(nothing))
 
 /** The defaults are those that the constructor of TransitionDamageFXModuleData sets. */
 export class FXLocInfo {
@@ -58,6 +58,9 @@ export class FXDamageParticleSystemInfo {
   particleSysTemplate: ParticleSystemTemplate | null = null
   locInfo = new FXLocInfo()
 }
+
+const NO_FX = Object.freeze(new FXDamageFXListInfo()), NO_OCL = Object.freeze(new FXDamageOCLInfo()), NO_PARTICLES = Object.freeze(new FXDamageParticleSystemInfo())
+for (const { locInfo } of [NO_FX, NO_OCL, NO_PARTICLES]) Object.freeze(Object.freeze(locInfo).loc)
 
 /** Parse fx location info ... that is a named bone or a coord3d position */
 function parseFXLocInfo(ini: INI, instance: unknown, locInfo: FXLocInfo): void {
@@ -88,11 +91,11 @@ function parseFXLocInfo(ini: INI, instance: unknown, locInfo: FXLocInfo): void {
 export class TransitionDamageFXModuleData extends DamageModuleData {
   /** flags used to play or not play the effects */
   m_damageFXTypes = new DamageTypeFlags()
-  m_fxList = table(() => new FXDamageFXListInfo())
+  m_fxList = table(NO_FX)
   m_damageOCLTypes = new DamageTypeFlags()
-  m_OCL = table(() => new FXDamageOCLInfo())
+  m_OCL = table(NO_OCL)
   m_damageParticleTypes = new DamageTypeFlags()
-  m_particleSystem = table(() => new FXDamageParticleSystemInfo())
+  m_particleSystem = table(NO_PARTICLES)
 
   constructor() {
     super()
@@ -108,7 +111,7 @@ export class TransitionDamageFXModuleData extends DamageModuleData {
 
   /** In the form of: FXListSlot = <<Bone:BoneName BoneRandom:<Yes|No>> | <Loc: X:x Y:y Z:z>> FXList:FXListName */
   static parseFXList(ini: INI, instance: unknown, store: Ref<FXDamageFXListInfo>, _userData: unknown): void {
-    const info = store.value
+    const info = store.value === NO_FX ? (store.value = new FXDamageFXListInfo()) : store.value
 
     // parse the location bone or location
     parseFXLocInfo(ini, instance, info.locInfo)
@@ -123,7 +126,7 @@ export class TransitionDamageFXModuleData extends DamageModuleData {
 
   /** In the form of: OCLSlot = <<Bone:BoneName BoneRandom:<Yes|No>> | <Loc: X:x Y:y Z:z>> OCL:OCLName */
   static parseObjectCreationList(ini: INI, instance: unknown, store: Ref<FXDamageOCLInfo>, _userData: unknown): void {
-    const info = store.value
+    const info = store.value === NO_OCL ? (store.value = new FXDamageOCLInfo()) : store.value
 
     // parse the location bone or location
     parseFXLocInfo(ini, instance, info.locInfo)
@@ -138,7 +141,7 @@ export class TransitionDamageFXModuleData extends DamageModuleData {
 
   /** In the form of: ParticleSlot = <<Bone:BoneName BoneRandom:<Yes|No>> | <Loc: X:x Y:y Z:z>> PSys:PSysName */
   static parseParticleSystem(ini: INI, instance: unknown, store: Ref<FXDamageParticleSystemInfo>, _userData: unknown): void {
-    const info = store.value
+    const info = store.value === NO_PARTICLES ? (store.value = new FXDamageParticleSystemInfo()) : store.value
 
     // parse the location bone or location
     parseFXLocInfo(ini, instance, info.locInfo)
