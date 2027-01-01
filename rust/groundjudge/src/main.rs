@@ -287,9 +287,11 @@ fn main() {
     for [file, beside, answers] in words.as_chunks::<3>().0 {
         let data = std::fs::read(answers).unwrap_or_else(|error| panic!("{answers}: {error}"));
         let mut from = Words { data: data.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect(), at: 0 };
-        let ((mut ground, game), mut tally) = (load(file, beside, &rules), Tally::default());
+        let ((mut ground, mut game), mut tally) = (load(file, beside, &rules), Tally::default());
         println!("{}", file.rsplit('/').next().unwrap_or(file));
-        ground.now_nobody(|w| places(w, &mut from, &mut tally));
+        // Walls are things: the ground alone has none.
+        let ofPlaces = game.as_mut().ok().unwrap_or(&mut ground);
+        ofPlaces.now_nobody(|w| places(w, &mut from, &mut tally));
         match game {
             Ok(mut w) => {
                 w.now_nobody(|w| searches(w, &mut from, &mut tally));
