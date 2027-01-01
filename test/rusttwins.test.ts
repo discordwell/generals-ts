@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Energy, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Energy, ExperienceTracker, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
@@ -79,6 +79,24 @@ test('a parachute of the page that lets its soldier go over a cliff does not kil
   beTwin(soldier)
   soldier.kill()
   assert.deepEqual(hits, [])
+})
+
+// A helicopter with a gun on it got a second one on the page when it was promoted, and that one stayed there when the helicopter was gone.
+test('a twin that is promoted does none of its upgrades itself', () => {
+  let done = 0
+  const upgrade = { isAlreadyUpgraded: () => false, attemptUpgrade: () => ++done }, mask = new UpgradeMaskType(), before = G.TheUpgradeCenter
+  const player = { getCompletedUpgradeMask: () => mask }, tracker = new ExperienceTracker(null)
+  const it: Thing = Object.assign(thing(20), {
+    m_behaviors: [{ getUpgrade: () => upgrade }], m_objectUpgradesCompleted: mask, getControllingPlayer: () => player, getBodyModule: () => null, isLocallyControlled: () => true, getTemplate: () => ({ getExperienceRequired: () => 0 }), findUpdateModule: () => null, clearWeaponSetFlag: () => {}, clearWeaponBonusCondition: () => {}, setWeaponSetFlag: () => {}, setWeaponBonusCondition: () => {},
+  })
+  tracker.m_parent = it
+  G.TheUpgradeCenter = { findVeterancyUpgrade: () => null } as unknown as typeof G.TheUpgradeCenter
+  tracker.setVeterancyLevel(VeterancyLevel.LEVEL_VETERAN, false)
+  assert.equal(done, 1)
+  beTwin(it)
+  tracker.setVeterancyLevel(VeterancyLevel.LEVEL_ELITE, false)
+  assert.equal(done, 1)
+  G.TheUpgradeCenter = before
 })
 
 test('a hole knows what rises from it, and which building does so already: by the pro rules it counts', () => {

@@ -44,6 +44,7 @@ function pushTrees(this: Thing): void {
 export function beTwin(thing: Thing): void {
   thing.setTriggerAreaFlagsForChangeInPosition = pushTrees
   thing.setTeam = leaveTeam
+  thing.updateUpgradeModules = nothing // Its upgrades are done in Rust, which says what is seen of them. At a promotion the page would put a second gun on somebody else's helicopter.
   thing.attemptDamage = nothing // A parachute lets go of its soldier here too, and kills him if he comes down where nobody can walk. This page's map of ways is not Rust's.
   seeWhetherItSwims(thing)
   seeBlast(thing)
