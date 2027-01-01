@@ -24,7 +24,7 @@ const TOWNS: Way = Way { name: "towns-4", nets: &[("general", 1.0)], grain: 0.15
 /// The ground: `make` gives it back the grain that the net takes for noise.
 const GROUND: Way = Way { name: "ground-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: None };
 /// Water, sky, windows with their small pictures, puffs
-const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: None };
+const REST: Way = Way { name: "rest-3", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: Some(1.15) };
 
 /// The pictures of buttons and of what is selected, small and drawn out most of all
 const BUTTONS: Way = Way { name: "buttons-3", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: Some(1.15) };
@@ -69,6 +69,11 @@ pub fn version(row: &Row) -> String {
     let (way, scale) = of(row);
     let cuts = if row.cuts.is_empty() { String::new() } else { format!(" {}", BUTTONS.name) };
     // Since the second way of softening no colour out of a hole comes to its edge.
-    let holes = if way.harshness.is_some() && row.cover != "solid" { " holes-2" } else { "" };
+    let holes = match row.cover.as_str() {
+        "solid" => "",
+        "rimmed" => " rimmed",
+        _ if way.harshness.is_some() => " holes-2",
+        _ => "",
+    };
     format!("{}{cuts}{holes} {scale}{}{}", way.name, ["", "u"][row.goes[0] as usize], ["", "v"][row.goes[1] as usize])
 }

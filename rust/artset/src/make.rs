@@ -4,6 +4,7 @@ use crate::check::{self, Verdict};
 use crate::cuts;
 use crate::game::{Game, Source};
 use crate::list::{self, Row};
+use crate::rim;
 use crate::strip;
 use crate::ways::{self, Way};
 use enlarge::make::{Kind, Picture};
@@ -52,6 +53,8 @@ fn read_nets(folder: &str) -> Nets {
 }
 
 fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Picture {
+    let mended = (row.cover == "rimmed").then(|| rim::without_rim(source));
+    let source = mended.as_ref().unwrap_or(source);
     let cuts = cuts::of(source, row);
     // Of a file with pictures of windows nothing is drawn but these.
     let has_only_cuts = !cuts.is_empty() && row.uses.iter().all(|place| place.starts_with("Image."));

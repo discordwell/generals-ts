@@ -10,6 +10,7 @@ mod cuts;
 mod game;
 mod list;
 mod make;
+mod rim;
 mod strip;
 mod ways;
 

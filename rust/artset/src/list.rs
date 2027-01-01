@@ -1,6 +1,7 @@
 //! Which pictures there are, and what each has to bear: from what the engine says of its definitions (tools/art/uses.ts), and from the models.
 
 use crate::game::Game;
+use crate::rim;
 use assets::{Assets, Wanted};
 use draw::model::{MAPPER_ENVIRONMENT, MAPPER_GRID, MAPPER_LINEAR_OFFSET, MeshParts, PassParts};
 use enlarge::make::Picture;
@@ -12,7 +13,7 @@ pub struct Row {
     pub width: usize,
     pub height: usize,
     pub format: String,
-    /// `solid`, `cut` (holes with narrow edges), `soft`
+    /// `solid`, `cut` (holes with narrow edges), `rimmed` (the same, painted upon another colour), `soft`
     pub cover: String,
     /// Whether it goes on beyond its edges with its other side: across, down
     pub goes: [bool; 2],
@@ -200,7 +201,7 @@ fn cover(picture: &Picture) -> &'static str {
     if seen == picture.points.len() {
         "solid"
     } else if between * 6 < picture.points.len() && between < 2 * seen {
-        "cut"
+        if rim::has_rim(picture) { "rimmed" } else { "cut" }
     } else {
         "soft"
     }
