@@ -27,7 +27,7 @@ robot() {
 # All steps that there are, also those that are newer than this file
 all=$(sed -n '/^const steps/,/^const extra/s/^  async \([a-z]*\)().*/\1/p' tools/thin.ts | grep -vxE 'fight|inside|small|win' | tr '\n' ',')
 lists=()
-for list in menu "${all%,}" fight,inside small,win; do
+for list in menu "${all%,}" fight,inside small win; do
   some=; for step in ${list//,/ }; do wants "thin:$step" && some=$some,$step; done
   [ -z "$some" ] || lists+=("${some#,}")
 done

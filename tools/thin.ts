@@ -64,8 +64,12 @@ async function byTheMenu(): Promise<void> {
         console.log(`yes a game from the menu goes on to frame ${frame}, by the rules ${rules === RULES_ORIGINAL ? 'Original' : 'Optimized'}`)
         if (options.blind) return
         const before = await game.page.screenshot()
-        await new Promise(done => setTimeout(done, 5000))
-        const isMoving = !before.equals(await game.page.screenshot({ path: join(options.out, 'menu.png') }))
+        let isMoving = false
+        // Where a processor draws and has other work too one picture can take some seconds.
+        for (let tries = 0; tries < 12 && !isMoving; tries++) {
+          await new Promise(done => setTimeout(done, 5000))
+          isMoving = !before.equals(await game.page.screenshot({ path: join(options.out, 'menu.png') }))
+        }
         if (!isMoving) failures++
         return console.log(`${isMoving ? 'yes' : 'NO '} its picture goes on, with all of the better graphics`)
       }
