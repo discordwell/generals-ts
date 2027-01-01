@@ -1,6 +1,7 @@
 //! Scripts in both orders, and at 30 and at 60 steps a second.
 
 use enums::*;
+use math::basetype::{Coord3D, ICoord2D};
 use object::*;
 use scripts::*;
 use std::sync::Arc;
@@ -150,5 +151,25 @@ fn the_page_hears_who_has_which_name_and_whom_a_script_means() {
         assert_eq!(named, [id], "the first one keeps the name");
         let players: Vec<i32> = all.iter().filter_map(|seen| if let Seen::Script { whom, .. } = seen { Some(whom.player) } else { None }).collect();
         assert_eq!(players, [1], "the script of player 1 was shown once")
+    }
+}
+
+/// A cut scene shows a player the whole map, and when it is over the mission goes on upon another part of it. Where that has fewer rows the map is dark again for him, as in the original; he saw all of the enemy's base there.
+#[test]
+fn what_a_cut_scene_has_shown_is_dark_again_on_a_smaller_map() {
+    for (order, steps) in GAMES {
+        for (rows, isSeen) in [(50, false), (150, true)] {
+            let mut w = with(order, steps, vec![], vec![]);
+            let mut map = ground::WorldHeightMap::flat(200, 200, 0);
+            map.m_boundaries = vec![ICoord2D { x: 100, y: 100 }, ICoord2D { x: 100, y: rows }];
+            logic::newMap(&mut w, ground::TerrainLogic::new(map));
+            let seen = |w: &mut World| {
+                w.ask(|w| PartitionManager_getShroudStatusForPlayer(w, 1, &Coord3D { x: 300.0, y: 300.0, z: 0.0 })) == CellShroudStatus::CELLSHROUD_CLEAR
+            };
+            w.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, 1));
+            assert!(seen(&mut w));
+            w.now_nobody(|w| TerrainLogic_setActiveBoundary(w, 1));
+            assert_eq!(seen(&mut w), isSeen, "{order:?} with {rows} rows")
+        }
     }
 }

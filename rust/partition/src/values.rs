@@ -237,9 +237,11 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     new.highest = std::mem::take(&mut p.highest);
     new.sight.goesOnAskingAs(&p.sight);
     let same = |cell: usize| before.xy(cell as u32);
+    // A fault of the original that missions count on: where the new map has fewer rows only its first player keeps what he saw for good, and gets the fog back. All others find the map dark again behind a cut scene that showed it.
+    let whoKeeps = if before.m_cellCountY > new.cells.m_cellCountY { Players::of(0) } else { Players(u128::MAX) };
     for (cell, players) in clear.iter().enumerate().filter(|(_, players)| !players.isEmpty()) {
         if let Some(cell) = new.cells.at(same(cell)) {
-            players.iter().for_each(|player| new.sight.seeForGood(cell as usize, player, 1))
+            (*players & whoKeeps).iter().for_each(|player| new.sight.seeForGood(cell as usize, player, 1))
         }
     }
     *p = new;
@@ -255,10 +257,8 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     let p = w.the_mut::<PartitionManager>();
     for (cell, players) in fogged.into_iter().enumerate().filter(|(_, players)| !players.isEmpty()) {
         let (x, y) = same(cell);
-        // A fault of the original: where the new map has fewer rows only its first player gets the fog back.
-        let players = if before.m_cellCountY > p.cells.m_cellCountY { players & Players::of(0) } else { players };
         if let Some(cell) = p.cells.at((x, y)) {
-            p.sight.know(cell as usize, players)
+            p.sight.know(cell as usize, players & whoKeeps)
         }
     }
 }
