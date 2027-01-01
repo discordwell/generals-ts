@@ -300,6 +300,7 @@ export class LANRoom {
       this.sayEngines()
     }
     if (old !== room) this.sayWhoWatches(old)
+    if (old && old !== room) this.sayWhoHosts(old)
     this.lookAtLine()
     this.moveMap()
     const { setup } = this.m_lobby
@@ -371,6 +372,13 @@ export class LANRoom {
   }
 
   /** Those who play shall know it. */
+  /** The host has gone, or has made somebody else the host: then that one has to know it, and the others whom to ask. */
+  private sayWhoHosts(old: Room): void {
+    const room = this.m_room!, hostOf = ({ seats, host }: Room): Seat | undefined => seats.find(({ place }) => place === host), now = hostOf(room)
+    if (!now || now.kind !== 'player' || now.id === hostOf(old)?.id) return
+    if (room.me !== room.host) this.sayOf('host', `${now.name} is the host now.`)
+    else this.say(`You are the host now.${this.m_currentGame.isGameInProgress() ? ' Press Escape, then Players, for what a host can do.' : ''}`)
+  }
   private sayWhoWatches(old: Room | null): void {
     if (this.isMany()) return // The list has room for it.
     const before = new Set(old?.seats.filter(({ place }) => place >= SLOTS).map(({ id }) => id))

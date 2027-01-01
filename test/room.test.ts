@@ -190,6 +190,22 @@ test('whoever is no longer in a room reads why, and not that it is gone when it 
   assert.deepEqual(['elsewhere', 'removed', 'no room'].map(why), ['You are in this room from another window now.', 'The host has removed you.', 'LAN:ErrorGameGone'])
 })
 
+test('when somebody else becomes the host he is told so, and the others who it is, but nobody when he has only changed his row', () => {
+  const said: string[] = [], seats = [{ ...player(0, 'A'), id: 1 }, { ...player(1, 'B'), id: 2 }, { ...player(2, 'C'), id: 3 }]
+  const hear = (me: number, host: number, after: Seat[] = seats, isPlaying = false): string | undefined => {
+    said.length = 0
+    const { room } = roomOf(me, ...seats), inner = room as unknown as { m_room: Room; sayWhoHosts(old: Room): void }, old = inner.m_room
+    room.m_currentGame.m_inProgress = isPlaying
+    Object.assign(room, { say: (word: string) => void said.push(word), m_room: { ...old, host, seats: after } })
+    inner.sayWhoHosts(old)
+    return said[0]
+  }
+  assert.equal(hear(2, 1), 'B is the host now.')
+  assert.equal(hear(1, 1), 'You are the host now.')
+  assert.equal(hear(1, 1, seats, true), 'You are the host now. Press Escape, then Players, for what a host can do.')
+  assert.equal(hear(2, 5, [{ ...seats[0]!, place: 5 }, ...seats.slice(1)]), undefined)
+})
+
 test('a program that does not know a rule of the room says that it is another one', () => {
   const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
   const { seats, values } = (room as unknown as { m_room: Room }).m_room
