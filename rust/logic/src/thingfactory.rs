@@ -86,10 +86,8 @@ fn initObject(w: &mut Now, me: Obj) {
         }
     }
     tellScripts(w, me);
-    // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change.
-    if Object::getTemplate(w, me).canPossiblyHaveAnyWeapon() {
-        Object_updateWeaponSet(w, me)
-    }
+    // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change. Also of who has no weapon: that is a set too.
+    Object_updateWeaponSet(w, me)
 }
 
 /// Its modules that have turns, and when in a frame
@@ -146,6 +144,7 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>
     for info in &template.m_behaviorModuleInfo {
         addBehavior(w, me, info.class, info.data);
     }
+    players::thinkAsTeam(w, me);
     me
 }
 /// A module that no INI file gives and that has no data

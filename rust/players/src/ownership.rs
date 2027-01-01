@@ -63,10 +63,7 @@ impl Object {
             Self::becomingTeamMember(w, this, new, true);
             joinBattlePlans(w, this, new, true, restoring);
             // now, adjust the attitude of the unit to its new team.
-            let attitude = Team::getTemplateInfo(w, new).m_initialTeamAttitude;
-            if let Some(ai) = w[this].m_ai {
-                w[ai].m_attitude = attitude
-            }
+            thinkAsTeam(w, this)
         }
         // This can't just go in ::defect, because some things just do setTeam.  The act of setting a new team needs to tell the modules and do other important stuff.
         // And it needs to happen after the switch.
@@ -170,4 +167,15 @@ pub fn isFactionStructure(w: &W, this: Obj) -> bool {
         K::KINDOF_FS_AIRFIELD,
     ];
     Object::isAnyKindOf(w, this, bitflags::KindOfMaskType::of(kinds))
+}
+
+/// How it stands to others and whom it prefers to attack is given by its team: when it changes teams, and when its AI has been made.
+pub fn thinkAsTeam(w: &mut Now, this: Obj) {
+    let Some((ai, team)) = w[this].m_ai.zip(w[this].m_team) else { return };
+    w[ai].m_attitude = Team::getTemplateInfo(w, team).m_initialTeamAttitude;
+    let info = ScriptEngine_getAttackInfo(w, &w[w[team].m_proto].m_attackPriorityName);
+    // The first one is that without a name.
+    if info.is_some() && info.index() != 0 {
+        w[ai].m_attackInfo = info
+    }
 }

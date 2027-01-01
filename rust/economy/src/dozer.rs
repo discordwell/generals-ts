@@ -821,10 +821,10 @@ pub fn newTask<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, task: DozerTask,
         }
         // move away from the dock point at the end of build.
         let at = *w[target].getPosition();
-        let mut away = Vector3 { X: start.x - at.x, Y: start.y - at.y, Z: 0.0 };
-        away.Normalize();
-        let far = 5.0 * PATHFIND_CELL_SIZE_F;
-        let end = Coord3D { x: start.x + away.X * far, y: start.y + away.Y * far, z: start.z };
+        let mut away = Coord3D { x: start.x - at.x, y: start.y - at.y, z: 0.0 };
+        away.normalize();
+        away.scale(5.0 * PATHFIND_CELL_SIZE_F);
+        let end = start + away;
         for (point, location) in w[this].work_mut().m_dockPoint[task.0 as usize].iter_mut().zip([start, start, end]) {
             (point.valid, point.location) = (true, location)
         }

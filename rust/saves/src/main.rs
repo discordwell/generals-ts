@@ -12,7 +12,7 @@
 //!         trace=OUT        what scripts were asked and have done in each frame, for judge/rustscripts.ts
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
-//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
+//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 mod battle;
 
@@ -135,14 +135,32 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
     w.put(holes);
     let (seeds, wanted) = (saves::seedsOf(&read("like")?), saves::wantedOf(&read("want")?));
     let last = word("last").and_then(|last| last.parse().ok()).unwrap_or(w.frame);
-    let mut out = std::fs::File::create(word("log").ok_or("log= is missing")?).map_err(|error| error.to_string())?;
-    let mut text = saves::listen(&mut w, &rules, &wanted);
-    loop {
-        std::io::Write::write_all(&mut out, text.as_bytes()).map_err(|error| error.to_string())?;
-        if w.frame >= last {
-            break;
+    if let Some(words) = word("seed") {
+        saves::startFrom(&mut w, words)
+    }
+    let create = |path: &str| std::fs::File::create(path).map_err(|error| error.to_string());
+    let write = |out: &mut std::fs::File, text: String| std::io::Write::write_all(out, text.as_bytes()).map_err(|error| error.to_string());
+    if let Some(path) = word("brief") {
+        let mut out = create(path)?;
+        write(&mut out, saves::brief(&mut w, &rules))?;
+        while w.frame < last {
+            logic::update(&mut w);
+            write(&mut out, saves::brief(&mut w, &rules))?
         }
-        text = saves::frame(&mut w, &rules, &seeds, &wanted)
+    } else {
+        let mut out = create(word("log").ok_or("log= is missing")?)?;
+        let from = word("from").and_then(|from| from.parse().ok()).unwrap_or(0);
+        while w.frame < from {
+            logic::update(&mut w)
+        }
+        let mut text = saves::listen(&mut w, &rules, &wanted);
+        loop {
+            write(&mut out, text)?;
+            if w.frame >= last {
+                break;
+            }
+            text = saves::frame(&mut w, &rules, &seeds, &wanted)
+        }
     }
     println!("{}", world::missing().join("\n"));
     Ok(())

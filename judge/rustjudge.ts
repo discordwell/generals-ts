@@ -4,6 +4,7 @@
  *   node judge/rustjudge.ts <folder of Zero Hour, with Generals in ZH_Generals> <what>... [--span 60] [--jobs 3] [--kinds 15] [--keep DIR] [--json OUT] [--cuts DIR]
  *        [--turns ..] [--parts ..] [--holes ..]   leave the same parts of both engines out: judge/holes.ts
  *        [--look 146@402,146@403]   also says all that happens to the thing 146 in the frames that end as 402 and 403, in both
+ *        [--far 9000]   plays each to this frame, by the sums of each 30th frame and the random numbers of each, and looks closely only where the two part: how far does it go?
  *
  * <what> is a saved game, or a game that is cut at some frames: `recording`, `battle:12`, a number of judge/battles.ts, `skirmish:SETTINGS` or `mission:CAMPAIGN MISSION LEVEL` as judge/start.ts has them, each with its frames
  * if not the usual ones are wanted: `battle:12@300,3000,9000`. The engine in TypeScript makes the cuts once and keeps them in ~/.cache/judge-cuts.
@@ -12,15 +13,16 @@
  * once more in the frame in which he does so first, turn by turn. At the end faults of the same kind are counted over all cuts, those that come soonest first: a fault behind another one may be its child.
  */
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 
 const run = promisify(execFile)
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   span: { type: 'string', default: '60' }, jobs: { type: 'string', default: '3' }, kinds: { type: 'string', default: '15' }, cuts: { type: 'string', default: join(homedir(), '.cache/judge-cuts') }, keep: { type: 'string' }, json: { type: 'string' },
-  turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, look: { type: 'string', default: '' },
+  turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, look: { type: 'string', default: '' }, far: { type: 'string' },
 } })
 const [game, ...whats] = positionals
 if (!game || !whats.length) throw new Error('usage: node judge/rustjudge.ts <folder of Zero Hour> <file.sav | recording | battle:12@300,3000>...')
@@ -185,16 +187,17 @@ function eventsOf(cut: string, offset: number, one: Frame, two: Frame): void {
   put(`RANDOM NUMBER ${place(x[at])} | ${place(y[at])}`, `number ${at + 1} of ${x.length} | ${y.length} at ${one.number}: ${x[at]} | ${y[at]}`)
 }
 
-async function judge(cut: Cut, program: string): Promise<void> {
+/** `begin`: a later frame of the same game, up to which both play without a word, with the random numbers that it began with. */
+async function judge(cut: Cut, program: string, begin?: { from: number; last: number; seed: string }): Promise<void> {
   const folder = values.keep ? resolve(values.keep, cut.name.replaceAll('/', '_')) : mkdtempSync(join(tmpdir(), 'rustjudge-'))
   mkdirSync(folder, { recursive: true })
   const path = (name: string): string => join(folder, name)
   const start = readFileSync(cut.file)
-  const frameAt = Number.isNaN(cut.frame) ? frameOf(start) : cut.frame
-  const last = frameAt + span
+  const frameAt = begin?.from ?? (Number.isNaN(cut.frame) ? frameOf(start) : cut.frame)
+  const last = begin?.last ?? frameAt + span
   const theirs = (log: string, want: string[]): Promise<unknown> =>
-    run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', `load ${cut.file}`, '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...isWhole ? [] : ['--turns', values.turns, '--parts', values.parts, '--holes', values.holes], ...want], { maxBuffer: 1 << 28 })
-  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, `last=${last}`, `log=${path(log)}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, ...want], { env, maxBuffer: 1 << 28 })).stdout
+    run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', `load ${cut.file}`, '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...begin ? ['--from', `${begin.from}`] : [], ...isWhole ? [] : ['--turns', values.turns, '--parts', values.parts, '--holes', values.holes], ...want], { maxBuffer: 1 << 28 })
+  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, `last=${last}`, `log=${path(log)}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, ...begin ? [`from=${begin.from}`, `seed=${begin.seed}`] : [], ...want], { env, maxBuffer: 1 << 28 })).stdout
   try {
     await theirs('ts.log', [])
     let missing: string[] = []
@@ -235,7 +238,7 @@ async function judge(cut: Cut, program: string): Promise<void> {
       else if (!isSame && offset > 0) first ||= `${wrong.length + extra.length} things at ${number}`
     }
     for (const [id, frame] of looks) if (a.has(frame)) wanted.set(frame, [...new Set([...wanted.get(frame) ?? [], id])])
-    ways.push({ cut: cut.name, frames: span, loaded, same, first: broken || first, missing })
+    if (!begin) ways.push({ cut: cut.name, frames: span, loaded, same, first: broken || first, missing })
     if (wanted.size) {
       writeFileSync(path('want'), [...wanted].map(([frame, ids]) => `${frame || frameAt} ${ids.join(' ')}`).join('\n'))
       await Promise.all([theirs('ts-2.log', ['--want', path('want')]), ours('rust-2.log', [`want=${path('want')}`]).catch(() => '')])
@@ -254,6 +257,35 @@ async function judge(cut: Cut, program: string): Promise<void> {
     }
   } finally { if (!values.keep) rmSync(folder, { recursive: true, force: true }) }
 }
+/** The random numbers of each frame, and the sums of some */
+interface Brief { frame: number; draws: string; sum?: string }
+const briefOf = (path: string): Brief[] => readFileSync(path, 'latin1').split('\n').filter(Boolean).map(line => line.split(' ')).map(words => ({ frame: Number(words[1]), draws: words.slice(2, 9).join(' '), sum: words[9] }))
+/** What the engine in TypeScript has come to once it comes to again, as long as nobody changes it. */
+const engine = ((): string => {
+  const sum = createHash('sha256')
+  for (const name of readdirSync(join(root, 'src/engine')).sort()) if (name.endsWith('.ts')) sum.update(readFileSync(join(root, 'src/engine', name)))
+  return sum.update(readFileSync(join(root, 'judge/rustturns.ts'))).digest('hex').slice(0, 12)
+})()
+async function goFar(cut: Cut, program: string): Promise<void> {
+  const last = Number(values.far), theirs = `${cut.file}.${last}.${engine}`, beside = `${theirs}.beside`, ours = join(mkdtempSync(join(tmpdir(), 'rustfar-')), 'brief')
+  if (!existsSync(theirs)) {
+    await run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', `load ${cut.file}`, '--last', `${last}`, '--brief', `${theirs}.new`, '--beside', beside], { maxBuffer: 1 << 28 })
+    renameSync(`${theirs}.new`, theirs)
+  }
+  const a = briefOf(theirs)
+  let broken = '', missing: string[] = []
+  try { missing = (await run(program, ['turns', cut.file, `beside=${beside}`, `seed=${a[0]!.draws}`, `last=${a.at(-1)!.frame}`, `brief=${ours}`], { env, maxBuffer: 1 << 28 })).stdout.split('\n').filter(Boolean) } catch (error) {
+    broken = `RUST STOPS: ${String((error as { stderr?: string }).stderr).split('\n').filter(line => !line.startsWith('note:')).slice(0, 6).join(' ').slice(0, 600)}`
+  }
+  const b = briefOf(ours), at = a.findIndex((it, i) => it.draws !== b[i]?.draws || it.sum !== b[i]?.sum), total = a.at(-1)!.frame
+  rmSync(dirname(ours), { recursive: true })
+  const way: Way = { cut: cut.name, frames: total, loaded: at === 0 ? 'not all' : 'all', same: at < 0 ? total : a[Math.max(at - 1, 0)]!.frame, first: at < 0 ? '' : broken || `another ${a[at]!.draws !== b[at]?.draws ? 'random number' : 'sum'} at ${a[at]!.frame}`, missing }
+  ways.push(way)
+  if (at < 0 || !b[at]) return
+  // The sums are taken in some frames only: it began somewhere behind the last one that was the same.
+  const from = a.slice(0, at).findLast(it => it.sum)?.frame ?? a[0]!.frame
+  await judge(cut, program, { from, last: a[at]!.frame + 1, seed: a[0]!.draws })
+}
 /** The frame of a saved game: in the block of GameLogic, behind its version. */
 function frameOf(bytes: Buffer): number {
   const name = Buffer.from('CHUNK_GameLogic', 'latin1'), at = bytes.indexOf(name)
@@ -265,7 +297,7 @@ const program = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'where'], { 
 const waiting = (await Promise.all(whats.map(cutsOf))).flat()
 const order = waiting.map(cut => cut.name)
 await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
-  for (let cut = waiting.shift(); cut; cut = waiting.shift()) await judge(cut, program).catch((error: { message: string; stderr?: string }) => { ways.push({ cut: cut!.name, frames: span, loaded: '', same: 0, first: `FAILED: ${error.message.slice(0, 200)} ${(error.stderr ?? '').slice(-800)}`, missing: [] }) })
+  for (let cut = waiting.shift(); cut; cut = waiting.shift()) await (values.far ? goFar(cut, program) : judge(cut, program)).catch((error: { message: string; stderr?: string }) => { ways.push({ cut: cut!.name, frames: span, loaded: '', same: 0, first: `FAILED: ${error.message.slice(0, 200)} ${(error.stderr ?? '').slice(-800)}`, missing: [] }) })
 }))
 
 ways.sort((a, b) => order.indexOf(a.cut) - order.indexOf(b.cut))

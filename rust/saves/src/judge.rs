@@ -173,3 +173,25 @@ fn stand(w: &mut World, rules: &Arc<Rules>) -> String {
     }
     text
 }
+
+/// A line that says little: the frame, its random numbers, and now and then one number for all objects.
+pub fn brief(w: &mut World, rules: &Arc<Rules>) -> String {
+    const EVERY: u32 = 30;
+    let mut line = format!("x {} {}", w.frame, seed(w));
+    if w.frame.is_multiple_of(EVERY) {
+        let mut names = namesOf(w, rules.clone());
+        let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
+        let sum = list.into_iter().fold(XferJudge::BASIS, |sum, object| {
+            let own = sumOf(w, &mut names, object, false).map_or(0, |judge| judge.sum);
+            [w.number(object), own].iter().fold(sum, |sum, word| (sum ^ word).wrapping_mul(16777619))
+        });
+        let _ = write!(line, " {sum:x}");
+    }
+    line + "\n"
+}
+/// The random numbers go on from here: the words of a line of `brief`, behind the frame.
+pub fn startFrom(w: &mut World, words: &str) {
+    if let Some((draws, words)) = seedsOf(&format!("frame 0 {words}")).remove(&0) {
+        (w.random.draws, w.random.words) = (draws, words)
+    }
+}

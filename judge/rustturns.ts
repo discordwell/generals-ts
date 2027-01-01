@@ -16,6 +16,7 @@
  *   f ID FIELD|VALUE|...             one that is wanted, field by field
  *   h Class#ID FRAME                 when a game has been loaded: who waits for his turn, as the heap lies
  * --turns, --parts and --holes leave parts of the engine out: judge/holes.ts.
+ * --from 6000: what comes before that frame is played and not told. --brief OUT: nothing but a line for each frame, x FRAME DRAWS SEED, and with each 30th one sum for all objects.
  * --stack 8 says of each random number who has called whom.
  * --want: a line for each frame, with the numbers of the objects that are wanted in it.
  */
@@ -32,7 +33,7 @@ import { giveOrders, start as begin } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   start: { type: 'string' }, last: { type: 'string' }, log: { type: 'string' }, beside: { type: 'string' }, want: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, orders: { type: 'string' },
-  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, stack: { type: 'string' },
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, stack: { type: 'string' }, from: { type: 'string' }, brief: { type: 'string' },
 } })
 const game = positionals[0]
 if (!game || !values.start) throw new Error('usage: node judge/rustturns.ts <folder of Zero Hour> --start "load FILE.sav" --last 6060 --log OUT')
@@ -187,13 +188,13 @@ class Log {
   }
   begin(): void {
     const frame = this.logic.getFrame() + 1
-    this.write(`frame ${frame} ${RandomValue.TheJudgeLogicDraws} ${Array.from(RandomValue.theGameLogicSeed, word => word.toString(16)).join(' ')}`)
+    this.write(`frame ${frame} ${RandomValue.TheJudgeLogicDraws} ${seed()}`)
     this.watch(frame)
   }
   end(): void {
     const frame = this.logic.getFrame()
     this.look('disabled')
-    this.write(`end ${frame} ${RandomValue.TheJudgeLogicDraws} ${Array.from(RandomValue.theGameLogicSeed, word => word.toString(16)).join(' ')}`)
+    this.write(`end ${frame} ${RandomValue.TheJudgeLogicDraws} ${seed()}`)
     const sums = new XferJudge(text => { for (const line of text.split('\n')) if (/^(object|block) /.test(line)) this.write(line[0] + line.slice(line.indexOf(' '))) }, undefined)
     sums.frame()
     sums.finish()
@@ -224,8 +225,35 @@ if (values.beside) writeFileSync(values.beside, written(BESIDE))
 const isLoaded = values.start.startsWith('load '), isReplay = values.start.startsWith('replay ')
 if (values.turns || values.parts || values.holes) makeHoles(values, () => true)
 leaveOut()
-const log = values.log ? new Log(values.log, values.want) : null
-if (isLoaded) log?.loaded()
+const seed = (): string => Array.from(RandomValue.theGameLogicSeed, word => word.toString(16)).join(' ')
+/** One number for all objects: of each its number and the sum of its fields, in the order of the list. Rust: `brief` in rust/saves/src/judge.rs */
+function sumOfAll(): string {
+  let sum = 2166136261 | 0
+  const judge = new XferJudge(text => {
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('object ')) continue
+      const words = line.split(' ')
+      for (const word of [Number(words[1]), parseInt(words.at(-1)!, 16)]) sum = Math.imul(sum ^ word, 16777619)
+    }
+  }, undefined)
+  judge.frame()
+  judge.finish()
+  return (sum >>> 0).toString(16)
+}
+const brief = values.brief ? textFile(values.brief) : null, EVERY = 30
+const tell = (): void => {
+  const frame = G.TheGameLogic!.getFrame()
+  brief?.(`x ${frame} ${RandomValue.TheJudgeLogicDraws} ${seed()}${frame % EVERY === 0 ? ` ${sumOfAll()}` : ''}\n`)
+}
+const from = Number(values.from ?? 0)
+function listen(old: Log | null): Log | null {
+  if (!values.log || old || G.TheGameLogic!.getFrame() < from) return old
+  const log = new Log(values.log, values.want)
+  if (isLoaded) log.loaded()
+  return log
+}
+let log = listen(null)
+tell()
 const saves = new Set((values.save ?? '').split(',').filter(Boolean).map(Number))
 if (values.to) mkdirSync(values.to, { recursive: true })
 for (let frames = 0; (frames === 0 || G.TheGameLogic!.isInGame()) && G.TheGameLogic!.getFrame() < last && (!values.save || saves.size); frames++) {
@@ -234,6 +262,8 @@ for (let frames = 0; (frames === 0 || G.TheGameLogic!.isInGame()) && G.TheGameLo
   log?.begin()
   G.TheGameLogic!.UPDATE()
   log?.end()
+  tell()
+  log = listen(log)
   const frame = G.TheGameLogic!.getFrame()
   if (!saves.delete(frame)) continue
   writeFileSync(join(values.to ?? '.', `${frame}.sav`), savedGame(`${frame}.sav`))
