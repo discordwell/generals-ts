@@ -1,0 +1,91 @@
+// A machine that plays matches (rust/host) and has no address: it calls this relay and opens nothing itself. A small program beside it (tools/machine/calls.mjs) keeps one line to here, and when a guest comes it is told so and opens one more line for him.
+//
+// This relay knows of it only the checksum of its secret. So there is nothing on the relay that would let anybody be a machine, and the key with which one steers a machine never leaves that one.
+
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import type { Socket } from 'node:net'
+import type { WebSocketLine } from './websocket.ts'
+
+/** What stands before each message on the first line: what the relay and the program that plays say to each other (src/net/machines.ts), that a guest waits under this number, and only that the relay is there. */
+export const SAID = 0, GUEST = 1, THERE = 2
+/** Milliseconds: so long a guest waits for the line to the machine, and so often the machine hears that the relay is there. */
+const COMES = 5000, TELLS = 2000
+/** So much may wait for a guest whose line takes nothing. */
+const WAITING = 1 << 20
+
+/** How a relay reaches a machine, whoever of the two has called the other. */
+export interface Way {
+  /** It is this computer. */
+  readonly isHere: boolean
+  say(bytes: Uint8Array): void
+  /** Leads the line of a guest there. `first` makes what goes there before all that he says, for a machine of this name. */
+  lead(guest: Socket, first: (host: string) => Buffer): void
+  close(): void
+}
+export interface Hears {
+  said(bytes: Uint8Array): void
+  gone(): void
+}
+
+export class Called implements Way {
+  readonly isHere = false
+  private readonly checksum: Buffer
+  private readonly hears: Hears
+  private line: WebSocketLine | null = null
+  private readonly guests = new Map<string, (line: WebSocketLine) => void>()
+  private readonly clock: NodeJS.Timeout
+
+  constructor(checksum: string, hears: Hears) {
+    if (!/^[0-9a-f]{64}$/.test(checksum)) throw new Error('call: needs the checksum of a machine, 64 letters, as tools/machine.ts says it')
+    this.checksum = Buffer.from(checksum, 'hex')
+    this.hears = hears
+    this.clock = setInterval(() => this.line?.send(Uint8Array.of(THERE)), TELLS).unref()
+  }
+  /** Whether this is the machine's secret. Then the line is its first one from now on, and an older one is over. */
+  takes(line: WebSocketLine, secret: Uint8Array): boolean {
+    if (!timingSafeEqual(createHash('sha256').update(secret).digest(), this.checksum)) return false
+    const old = this.line
+    this.line = line
+    old?.close()
+    line.isOurs = true
+    line.onMessage = bytes => { if (this.line === line && bytes[0] === SAID) this.hears.said(bytes.slice(1)) }
+    line.onGone = () => {
+      if (this.line !== line) return
+      this.line = null
+      this.hears.gone()
+    }
+    line.send(Uint8Array.of(THERE))
+    return true
+  }
+  /** Somebody waits for a line under this number. */
+  awaits(number: string): boolean { return this.guests.has(number) }
+  comes(number: string, line: WebSocketLine): void { this.guests.get(number)?.(line) }
+
+  say(bytes: Uint8Array): void { this.line?.send(Buffer.concat([Uint8Array.of(SAID), bytes])) }
+  lead(guest: Socket, first: (host: string) => Buffer): void {
+    const number = randomBytes(16), name = number.toString('hex')
+    const forget = (): void => {
+      clearTimeout(late)
+      this.guests.delete(name)
+    }
+    const late = setTimeout(() => guest.destroy(), COMES)
+    guest.on('error', () => guest.destroy()).on('close', forget)
+    if (!this.line) return void guest.destroy()
+    this.guests.set(name, line => {
+      forget()
+      line.isOurs = true
+      line.send(first('machine'))
+      line.onGone = () => guest.destroy()
+      line.onMessage = bytes => {
+        guest.write(bytes.slice())
+        if (guest.writableLength > WAITING) guest.destroy()
+      }
+      guest.on('data', (piece: Buffer) => line.send(piece)).on('close', () => line.close())
+    })
+    this.line.send(Buffer.concat([Uint8Array.of(GUEST), number]))
+  }
+  close(): void {
+    clearInterval(this.clock)
+    this.line?.close()
+  }
+}

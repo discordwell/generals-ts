@@ -23,6 +23,8 @@ const LOOK = 2000
 const BUSY = 0.75
 /** The longest that somebody says who only looks at the list. */
 const QUESTION = 100
+/** The longest message of a machine that plays, which hands on what its program has read at once. */
+const OF_MACHINE = 1 << 20
 
 export interface RoomsOptions {
   /** All codes begin with it, and all addresses. */
@@ -136,10 +138,12 @@ export class Rooms {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || origin === this.first
-      const [path, isLook, isTwin] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(twin))$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
-      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isTwin && !this.second) ? '404 Not Found' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
+      const [path, isLook, isTwin, isMachine, own] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(twin)|(machine)(?:\/([0-9a-f]{32}))?)$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
+      const number = own ?? undefined
+      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isTwin && !this.second) || (isMachine && !this.machines?.expects(number)) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
       // As long as nobody knows which machine plays the match, the page tries again.
       if (status === null && isMatch && this.machines?.take(request, socket, head, this.addressOf(request))) return
+      if (status === null && isMachine) return this.letCome(number, request, socket, head)
       if (status === null && isTwin) return this.hear(this.second!, request, socket, head)
       if (status === null && !isMatch) return isLook ? this.look(this.listing!, request, socket, head) : this.open(request, socket, head)
       socket.on('error', () => {})
@@ -155,6 +159,13 @@ export class Rooms {
     }
     line.onMessage = bytes => listing.receive(line, bytes, performance.now())
     listing.open(line, this.addressOf(request))
+  }
+  /** One of the machines that play calls, or opens the line for a guest of whom it was told. */
+  private letCome(number: string | undefined, request: IncomingMessage, socket: Socket, head: Buffer): void {
+    const line = new WebSocketLine(request, socket, head, OF_MACHINE, performance.now())
+    this.lines.add(line)
+    socket.on('close', () => this.lines.delete(line))
+    this.machines!.comes(number, line)
   }
   private hear(second: Second, request: IncomingMessage, socket: Socket, head: Buffer): void {
     const line = new WebSocketLine(request, socket, head, Second.LARGEST, performance.now())

@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { fromBytes, toBytes } from '../src/net/bytes.ts'
 import { downHosted, hostedLine, upHosted } from '../src/net/hosted.ts'
 import { fromMachine, type Match, toMachine } from '../src/net/machines.ts'
@@ -95,5 +101,49 @@ test('the lines of guests are led on to the machine that plays, and to the other
     b.die()
     relay.close()
     machines.close()
+  }
+})
+
+test('a machine that nobody can call calls the relay: with its secret, for every guest, and again when the line has broken', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'calls-')), secret = 'x'.repeat(64), a = new Machine(), portA = await listen(a.server)
+  const machines = new PlayingMachines(`call:${createHash('sha256').update(secret).digest('hex')}`, ''), rooms = new Rooms({ hasList: false })
+  const relay = createServer((_, response) => response.writeHead(404).end()), sockets = new Set<Socket>()
+  relay.on('connection', socket => sockets.add(socket))
+  rooms.letPlay(machines)
+  rooms.take(relay)
+  const port = await listen(relay), address = `http://127.0.0.1:${port}`
+  writeFileSync(join(folder, 'key'), KEY)
+  writeFileSync(join(folder, 'secret'), secret)
+  writeFileSync(join(folder, 'other'), 'y'.repeat(64))
+  const call = (own: string): ChildProcess => spawn(process.execPath, [fileURLToPath(new URL('../tools/machine/calls.mjs', import.meta.url)), String(portA), join(folder, own), join(folder, 'key'), address], { stdio: 'inherit' })
+  const match: Match = { name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }
+  const line = hostedLine([`ws://127.0.0.1:${port}/play/abcd-1`], new Uint8Array(16))
+  const clock = setInterval(() => line.step(performance.now()), 20), news = setInterval(() => a.say(), 300), callers = [call('other')]
+  try {
+    await sleep(1500)
+    assert.equal(machines.areThere, false, 'without its secret it is nobody')
+    // Nor is a line good for anything under which no guest waits.
+    const stranger = new WebSocket(`ws://127.0.0.1:${port}/machine/${'0'.repeat(32)}`)
+    assert.equal(await new Promise(done => Object.assign(stranger, { onopen: () => done('open'), onerror: () => done('refused') })), 'refused')
+    callers.push(call('secret'))
+    await until(() => machines.areThere, 'the machine has not called')
+    assert.equal(machines.isHere, false)
+    assert.ok(machines.begin(match))
+    await until(() => a.match === 'abcd-1', 'it has heard nothing')
+    await until(() => line.letters().length > 0, 'no letter')
+    assert.deepEqual([...a.from], ['127.0.0.1'])
+    const before = a.letters
+    for (const socket of sockets) socket.destroy()
+    await until(() => machines.stateOf('abcd-1') !== null, 'it has not called again')
+    await until(() => a.letters > before && line.letters().length > 0, 'no letter after the line had broken')
+  } finally {
+    clearInterval(clock)
+    clearInterval(news)
+    line.close()
+    for (const caller of callers) caller.kill()
+    a.die()
+    relay.close()
+    machines.close()
+    rmSync(folder, { recursive: true, force: true })
   }
 })

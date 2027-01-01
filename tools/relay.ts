@@ -6,7 +6,7 @@
 //   node tools/relay.ts look                        how the one that runs here stands, with its rooms and the people in them, as JSON
 //
 // --proxy: only a proxy on this machine reaches the port, and it says who comes. --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey.
-// --machines=ws://A+ws://B --key=FILE: these machines play the matches of rooms with Anti-maphack (docs/hosted.md), B stands by for A, and all have the same key.
+// --machines=ws://A+ws://B --key=FILE: these machines play the matches of rooms with Anti-maphack (docs/hosted.md), B stands by for A, and all have the same key. --machines=call:CHECKSUM+call:CHECKSUM: they have no address and call this relay, which needs no key for it.
 //
 // --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, of which the second one goes on with the rooms when the first one dies (docs/relay.md).
 // --referee=8200: `rust/x run line referee port=8200` runs on this machine and plays along in the games of rooms with the engine in Rust (docs/multiplayer.md).
@@ -436,6 +436,8 @@ export class Front {
     const sign = first.slice(0, 2)
     const worker = this.workers.get(sign) ?? (this.missing.has(sign) ? null : this.newest?.workers.toSorted((a, b) => load(a) - load(b))[0])
     if (first === 'health') answer(socket, '200 OK', 'application/json', JSON.stringify(this.health()))
+    // A machine that plays and has no address calls each process by itself (relay/called.ts). Signs stand in the address of every page.
+    else if (first === 'machines') answer(socket, '200 OK', 'application/json', JSON.stringify([...this.workers.keys()]))
     else if (worker) worker.visit(socket, head)
     else answer(socket, '503 Service Unavailable\r\nrefresh: 3', 'text/plain', 'Starting')
   }
@@ -529,7 +531,9 @@ const isOfTwins = (option: string): boolean => /^--(first|second)=/.test(option)
 function machinesOf(options: readonly string[]): { MACHINES?: string; MACHINES_KEY?: string } {
   const [machines, key] = ['--machines=', '--key='].map(name => options.find(option => option.startsWith(name))?.slice(name.length))
   if (machines === undefined && !options.some(isOfTwins)) return {}
-  return { ...(machines !== undefined && { MACHINES: machines }), MACHINES_KEY: readFileSync(key ?? '', 'utf8').trim() }
+  // Of machines that call themselves only the checksums are known here.
+  const needsKey = options.some(isOfTwins) || !machines!.split(/[+,]/).every(machine => machine.startsWith('call:'))
+  return { ...(machines !== undefined && { MACHINES: machines }), MACHINES_KEY: needsKey ? readFileSync(key ?? '', 'utf8').trim() : '' }
 }
 /** A newer Node lets a process with permissions reach nobody unless it says so. */
 const PERMITTED = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ['--allow-net'] : []

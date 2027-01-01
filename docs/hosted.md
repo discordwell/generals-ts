@@ -33,6 +33,15 @@ A mod with other rules or models that lies in these folders is left out, as in e
 
 Whoever [hosts](hosting.md) at home gives the same two words in the environment, `MACHINES` and `MACHINES_KEY` (the key itself), before he starts the download.
 
+**A machine that opens nothing.** Where nobody from outside may come to the machine that plays, it calls the relay itself:
+
+```
+node tools/machine.ts up A B --relay https://RELAY --other A=... --other B=...
+node tools/relay.ts 8080 --machines=call:CHECKSUM+call:CHECKSUM      # as `up` says it
+```
+
+A small program beside it (`tools/machine/calls.mjs`) keeps a line to each process of the relay. When a guest comes it is told so there, and opens one more line outwards for him. The relay knows of each machine only the checksum of its secret, and needs no key: nothing lies on it with which one could be a machine or steer one. Two relays that stand by for each other are both called.
+
 The room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.
 
 ## Who is who

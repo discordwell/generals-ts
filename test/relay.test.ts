@@ -60,6 +60,12 @@ test('connections that never say what they want keep nobody else out', async () 
   for (const socket of silent) socket.destroy()
 })
 
+test('a machine that calls the relay hears which processes there are, and each of them is its own address', async () => {
+  const signs = JSON.parse((await ask('/machines')).split('\r\n\r\n')[1]!) as string[]
+  assert.ok(signs.length > 0 && new Set(signs).size === signs.length)
+  for (const sign of signs) assert.ok((await ask(`/${sign}/machine`)).endsWith(sign))
+})
+
 test('whoever looks how the relay stands reads what he has to put right', async () => {
   assert.doesNotMatch(await ask('/health'), /warning/)
   await ask('/shared')

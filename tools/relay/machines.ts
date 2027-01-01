@@ -7,6 +7,8 @@ import { connect as connectSecurely } from 'node:tls'
 import { fromBytes, toBytes } from '../../src/net/bytes.ts'
 import type { Army } from '../../src/net/protocol.ts'
 import { type FromMachine, fromMachine, type Machines, type Match, type ToMachine, toMachine } from '../../src/net/machines.ts'
+import { Called, type Hears, type Way } from './called.ts'
+import type { WebSocketLine } from './websocket.ts'
 
 /** Milliseconds: after which what a machine has said last does not count any more, and until it is tried again. */
 const OLD = 3500
@@ -17,23 +19,18 @@ const REACHED = 2000
 const PLAY = /^(?:\/[a-z0-9]+)?\/play\/([a-z0-9-]{1,40})\/([0-9a-f]{33})$/
 
 type State = Extract<FromMachine, { kind: 'state' }>
-/** One machine, at ws://ADDRESS or wss://ADDRESS. */
-class Machine {
-  readonly url: URL
+/** A machine at ws://ADDRESS or wss://ADDRESS, which this relay calls. */
+class Addressed implements Way {
+  private readonly url: URL
   private readonly key: string
+  private readonly hears: Hears
   private socket: WebSocket | null = null
-  private last: { said: State; at: number } | null = null
-  /** The last match that it has led. Another relay may have begun it, and when all is silent it is still known where it was. */
-  led = ''
-  /** The match that it cannot begin */
-  refuses = ''
-  /** What the computers of the match have that it leads */
-  armies: Extract<FromMachine, { kind: 'armies' }> | null = null
   private isClosed = false
 
-  constructor(address: string, key: string) {
+  constructor(address: string, key: string, hears: Hears) {
     this.url = new URL(address)
     this.key = key
+    this.hears = hears
     this.open()
   }
   private open(): void {
@@ -42,32 +39,71 @@ class Machine {
     socket.onopen = () => socket.send(new TextEncoder().encode(this.key))
     socket.onmessage = ({ data }) => {
       try {
-        const said = fromBytes(fromMachine, new Uint8Array(data as ArrayBuffer))
-        if (said.kind === 'armies') return void (this.armies = said)
-        if (said.kind === 'cannot') this.refuses = said.match
-        this.last = said.kind === 'state' ? { said, at: performance.now() } : null
-        if (said.kind === 'state' && said.match !== '') this.led = said.match
+        this.hears.said(new Uint8Array(data as ArrayBuffer))
       } catch {
         socket.close()
       }
     }
     socket.onclose = () => {
-      this.last = null
+      this.hears.gone()
       setTimeout(() => this.isClosed || this.open(), AGAIN).unref()
     }
     socket.onerror = () => {}
+  }
+  get isHere(): boolean { return /^(localhost|127\.[\d.]+|\[::1\])$/.test(this.url.hostname) }
+  say(bytes: Uint8Array): void { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(bytes as Uint8Array<ArrayBuffer>) }
+  lead(guest: Socket, first: (host: string) => Buffer): void {
+    const { hostname, port, protocol, host } = this.url
+    const isSecure = protocol === 'wss:'
+    const to = { host: hostname, port: Number(port) || (isSecure ? 443 : 80), timeout: REACHED }
+    const line = isSecure ? connectSecurely({ ...to, servername: hostname }) : connectPlain(to)
+    const end = (): void => {
+      line.destroy()
+      guest.destroy()
+    }
+    for (const side of [line, guest]) side.on('error', end).on('close', end)
+    line.once('timeout', end)
+    line.once(isSecure ? 'secureConnect' : 'connect', () => {
+      line.setTimeout(0)
+      line.setNoDelay(true)
+      line.write(first(host))
+      guest.pipe(line)
+      line.pipe(guest)
+    })
   }
   close(): void {
     this.isClosed = true
     this.socket?.close()
   }
+}
+
+/** One machine, at ws://ADDRESS or wss://ADDRESS, or call:CHECKSUM: it has no address and calls itself (called.ts). */
+class Machine {
+  readonly way: Way
+  private last: { said: State; at: number } | null = null
+  /** The last match that it has led. Another relay may have begun it, and when all is silent it is still known where it was. */
+  led = ''
+  /** The match that it cannot begin */
+  refuses = ''
+  /** What the computers of the match have that it leads */
+  armies: Extract<FromMachine, { kind: 'armies' }> | null = null
+
+  constructor(address: string, key: string) {
+    const hears: Hears = { said: bytes => this.hear(bytes), gone: () => { this.last = null } }
+    this.way = address.startsWith('call:') ? new Called(address.slice(5), hears) : new Addressed(address, key, hears)
+  }
+  private hear(bytes: Uint8Array): void {
+    const said = fromBytes(fromMachine, bytes)
+    if (said.kind === 'armies') return void (this.armies = said)
+    if (said.kind === 'cannot') this.refuses = said.match
+    this.last = said.kind === 'state' ? { said, at: performance.now() } : null
+    if (said.kind === 'state' && said.match !== '') this.led = said.match
+  }
   /** Null: it is not there. */
   get state(): State | null {
     return this.last && performance.now() - this.last.at < OLD ? this.last.said : null
   }
-  tell(what: ToMachine): void {
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(toBytes(toMachine, what) as Uint8Array<ArrayBuffer>)
-  }
+  tell(what: ToMachine): void { this.way.say(toBytes(toMachine, what)) }
   begins(match: string): void {
     this.last = { said: { kind: 'state', match, seconds: 0, here: 0, isOver: false, back: 0 }, at: performance.now() + 30_000 }
   }
@@ -110,8 +146,8 @@ export class PlayingMachines implements Machines {
     this.pairs = addresses.split(',').map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE)))
   }
   /** One of them is this computer. */
-  get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ url }) => /^(localhost|127\.[\d.]+|\[::1\])$/.test(url.hostname))) }
-  close(): void { for (const { machines } of this.pairs) for (const machine of machines) machine.close() }
+  get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ way }) => way.isHere)) }
+  close(): void { for (const { machines } of this.pairs) for (const { way } of machines) way.close() }
   /** How each of them stands, in the order of their addresses. Null: it is not there. */
   get stands(): (Omit<State, 'kind' | 'back'> | null)[] {
     return this.pairs.flatMap(({ machines }) => machines.map(({ state }) => state && { match: state.match, seconds: state.seconds, here: state.here, isOver: state.isOver }))
@@ -159,28 +195,20 @@ export class PlayingMachines implements Machines {
     const [, match, name] = PLAY.exec(url) ?? []
     const machine = match === undefined ? undefined : this.pairOf(match)?.next(match)
     if (!machine) return false
-    const { hostname, port, protocol, host } = machine.url
-    const isSecure = protocol === 'wss:'
-    const to = { host: hostname, port: Number(port) || (isSecure ? 443 : 80), timeout: REACHED }
-    const line = isSecure ? connectSecurely({ ...to, servername: hostname }) : connectPlain(to)
-    const end = (): void => {
-      line.destroy()
-      socket.destroy()
-    }
-    for (const side of [line, socket]) side.on('error', end).on('close', end)
-    line.once('timeout', end)
-    line.once(isSecure ? 'secureConnect' : 'connect', () => {
-      line.setTimeout(0)
-      line.setNoDelay(true)
-      const kept = ['upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version'].map(name => `${name}: ${String(headers[name] ?? '').slice(0, 200)}\r\n`)
-      line.write(`GET /play/${name} HTTP/${httpVersion}\r\nhost: ${host}\r\n${kept.join('')}x-forwarded-for: ${address}\r\n\r\n`)
-      if (head.length > 0) line.write(head)
-      socket.pipe(line)
-      line.pipe(socket)
-    })
+    const kept = ['upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version'].map(name => `${name}: ${String(headers[name] ?? '').slice(0, 200)}\r\n`)
     socket.setNoDelay(true)
     socket.setTimeout(0)
+    machine.way.lead(socket, host => Buffer.concat([Buffer.from(`GET /play/${name} HTTP/${httpVersion}\r\nhost: ${host}\r\n${kept.join('')}x-forwarded-for: ${address}\r\n\r\n`), head]))
     return true
+  }
+
+  private get called(): Called[] { return this.pairs.flatMap(({ machines }) => machines.flatMap(({ way }) => way instanceof Called ? [way] : [])) }
+  /** Whether a machine may come to this path: /machine when one is expected to call, and /machine/NUMBER when a guest waits under it. */
+  expects(number: string | undefined): boolean { return this.called.some(way => number === undefined || way.awaits(number)) }
+  /** A machine has come. Nothing that it says counts before it has said its secret. */
+  comes(number: string | undefined, line: WebSocketLine): void {
+    if (number !== undefined) return this.called.find(way => way.awaits(number))?.comes(number, line)
+    line.onMessage = secret => { if (!this.called.some(way => way.takes(line, secret))) line.close() }
   }
 }
 
