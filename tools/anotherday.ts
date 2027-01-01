@@ -72,7 +72,7 @@ class Player {
     this.hasEnough = false
   }
   async until(what: string, is: () => Promise<unknown>, seconds: number): Promise<void> {
-    for (const end = performance.now() + seconds * 1000; !(await is().catch(() => false)); await sleep(200)) if (performance.now() > end) throw new Error(`${this.name}: ${what} does not come. He sees ${await this.game.ask(() => eyes.layouts().join()).catch(String)}, and the room is ${await this.game.ask(() => JSON.stringify([Engine.G.TheLAN?.m_lobby.room?.phase, Engine.G.TheLAN?.m_lobby.progress, Engine.G.TheLAN?.m_lobby.room?.held, Engine.G.TheLAN?.m_lobby.room?.seats.slice(0, 4).map(({ loaded, isHere, isLetGo }) => [loaded, isHere, isLetGo])])).catch(String)}`)
+    for (const end = performance.now() + seconds * 1000; !(await is().catch(() => false)); await sleep(200)) if (performance.now() > end) throw new Error(`${this.name}: ${what} does not come. He sees ${await this.game.ask(() => eyes.layouts().join()).catch(String)}, and the room is ${await this.game.ask(() => JSON.stringify([Engine.G.TheLAN?.m_lobby.room?.phase, Engine.G.TheLAN?.m_lobby.progress, Engine.G.TheLAN?.m_lobby.room?.held, Engine.G.TheLAN?.m_lobby.room?.me, Engine.G.TheLAN?.m_lobby.room?.seats.filter(({ kind }) => kind !== 'closed').map(({ place, kind, name, loaded, isHere, isLetGo }) => [place, kind, name, loaded, isHere, isLetGo])])).catch(String)}`)
   }
   async shot(name: string): Promise<void> {
     if (values.pictures) await this.game.shot(join(out, `${name}-${this.name}.png`)).catch(() => {})
@@ -205,6 +205,8 @@ try {
   await open.click({ timeout: 20_000 })
   await (await chooser).setFiles(file)
   await host.reads(/A saved battle goes on from \d+:\d\d/)
+  // The field with his name in the window may have said the old one once more when he clicked elsewhere. He writes it again, and has his place.
+  if (!await host.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.me < 8)) await host.game.ask(() => Engine.G.TheLAN!.RequestNameChange('Fred'))
   const ann = await second.come('Ann')
   await host.reads(/Not here: Bob\. A computer plays/)
   if (values.watch) await host.game.ask(() => Engine.G.TheLAN!.RequestWatchDelay(60))

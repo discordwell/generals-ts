@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -42,7 +42,12 @@ class Trial {
     child.stdin!.write(`${JSON.stringify(this.copy.has)}\n`)
     child.stdout!.on('data', (bytes: Buffer) => pieces.add(bytes))
   }
-  cut(): void { this.child?.kill('SIGKILL') }
+  /** What was on its way is lost with the line. */
+  cut(): void {
+    this.child?.stdout!.removeAllListeners('data')
+    this.child?.stdin!.on('error', () => {})
+    this.child?.kill('SIGKILL')
+  }
   write(name: string, text: string): void { writeFileSync(join(this.there, name), text) }
   add(text: string): void { appendFileSync(join(this.there, 'match'), text) }
   get here(): { [name: string]: string } { return filesIn(join(this.home, 'm1')) }
@@ -105,7 +110,7 @@ test('a program that starts again and cuts off half a word, and the next match, 
   trial.write('match', 'begin two')
   await trial.same()
   // But of a machine that is another one now, or that nobody reaches, it does.
-  rmSync(join(trial.root, 'there/place'), { recursive: true })
+  renameSync(join(trial.root, 'there/place'), join(trial.root, 'gone')) // At once: of a folder that is emptied file by file nobody knows that it goes.
   await sleep(200)
   trial.cut()
   trial.join()
