@@ -469,8 +469,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   /** Scripts can change the lifetime of a hulk -- defaults to off (-1) in frames. */
   m_scriptHulkMaxLifetimeOverride: number = 0
   m_startNewGame: boolean = false
-  /** Milliseconds that the last map has taken to load */
-  m_mapLoadedIn = 1000
   /** The map is loaded, and the game begins when the card is ready for its first picture, and over a network when the others have the map, too. */
   m_isWaitingForOthers: boolean = false
   /** Another machine plays this game, and tells this one what its player sees (src/guest): what the players begin with, and what they know of the map, comes from there. */
@@ -1463,14 +1461,16 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     draw.setIndicatorColor(player.getPlayerColor())
     return draw
   }
-  /** Whether the card is ready, and the engine that has the frames. However long the card says nothing, the game begins. */
+  /** Whether the card is ready, and the engine that has the frames, and nobody speaks any more on the loading screen. However long the card says nothing, the game begins. */
   private isReady(): boolean {
     const { m_rehearsal, m_beginsElsewhere } = this
     if (!m_rehearsal && !m_beginsElsewhere) return true
     const isLate = Clock.timeGetTime() - this.m_rehearsedAt > LONGEST_REHEARSAL, drawn = isLate ? 1 : m_rehearsal?.() ?? 1, hasBegun = m_beginsElsewhere?.() ?? true, part = m_beginsElsewhere ? (drawn + Number(hasBegun)) / 2 : drawn
     this.updateLoadProgress(LOAD_PROGRESS_POST_OTHER_ENGINE + (LOAD_PROGRESS_CARD_READY - LOAD_PROGRESS_POST_OTHER_ENGINE) * part)
     if (part < 1) return false
-    this.m_rehearsal = this.m_beginsElsewhere = null
+    this.m_beginsElsewhere = null
+    this.m_rehearsal = this.m_loadScreen?.isSpeaking() ? () => 1 : null
+    if (this.m_rehearsal) return false
     this.updateLoadProgress(LOAD_PROGRESS_END)
     G.TheNetwork?.loadProgressComplete()
     return true
@@ -1949,10 +1949,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   private updateLatched(): void {
     /// @todo remove this hack
     if (this.m_startNewGame && !G.TheDisplay!.isMoviePlaying()) {
-      const begun = Clock.timeGetTime()
       this.startNewGame(false)
       this.m_startNewGame = false
-      this.m_mapLoadedIn = Clock.timeGetTime() - begun
     }
     if (this.m_isWaitingForOthers) {
       const isReady = this.isReady()

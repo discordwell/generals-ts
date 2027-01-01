@@ -14,7 +14,7 @@ In 2003 a map took half a minute, and nobody minded. In a browser a game should 
 | The game runs | In what a frame leaves over: textures of everything else, the nearest first; what the players can build; how all of it looks when it is hit, in ruins, half built; the ground of large battles for each kind of vehicle, and the ways through it | `readAhead` |
 | The game is over | What was loaded stays for the next one, until it is 200 MB of textures | `W3DDisplay.doSmartAssetPurgeAndPreload` |
 
-One thing waits on purpose: behind the two portraits of a battle of the Generals Challenge the other general says something, and the map's opening begins with words of his too. So the map is loaded behind the end of that sentence (`letSpeak` in `loadscreen.ts`), unless the player has ended the film with Escape.
+One thing waits on purpose: behind the two portraits of a battle of the Generals Challenge the other general says something, and the map's opening begins with words of his too. So the map is loaded while he speaks, and the battle begins when he has ended (`isSpeaking` in `loadscreen.ts`, asked by `GameLogic.isReady`), unless the player has ended the film with Escape.
 
 Nothing of this can change a game: a model, a texture or a way says the same whenever it is read or worked out. What the logic asks before its turn has come is done at once, and comes to the same.
 

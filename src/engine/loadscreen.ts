@@ -84,6 +84,11 @@ export abstract class LoadScreen {
     G.TheDisplay!.draw()
   }
   abstract processProgress(playerId: number, percentage: number): void
+  /**
+   * Not in the C++, where a map took half a minute: whether somebody still says something here. Today a map is loaded in a second or two, and its opening, where the same general speaks again, came into the middle of his sentence, or cut it off.
+   * Asked in each round behind the map, until nobody does.
+   */
+  isSpeaking(): boolean { return false }
 
   setLoadScreen(g: GameWindow | null): void { this.m_loadScreen = g }
 }
@@ -380,6 +385,8 @@ export class ChallengeLoadScreen extends LoadScreen {
 
   readonly m_ambientLoop = new AudioEventRTS()
   m_ambientLoopHandle: number = 0
+  /** What the other general says before the battle, for isSpeaking() */
+  private m_taunt: { voice: number; length: number; ends: number | null } | null = null
 
   m_bioNameLeft: GameWindow | null = null
   m_bioBirthplaceLeft: GameWindow | null = null
@@ -631,7 +638,7 @@ export class ChallengeLoadScreen extends LoadScreen {
       this.m_ambientLoopHandle = G.TheAudio!.addAudioEvent(this.m_ambientLoop)
       G.TheAudio!.update()
       // Who has ended the film with Escape is in a hurry.
-      if (isSeenToItsEnd()) this.letSpeak(taunt, G.TheAudio!.getAudioLengthMS(event))
+      if (isSeenToItsEnd()) this.m_taunt = { voice: taunt, length: G.TheAudio!.getAudioLengthMS(event), ends: null }
     }
 
     const videoStream = this.m_videoStream
@@ -671,21 +678,17 @@ export class ChallengeLoadScreen extends LoadScreen {
     }
   }
 
-  /**
-   * Not in the C++, where a map took half a minute: today it is loaded in a second or two, and its opening, where the same general speaks again, came into the middle of what he says here, or cut it off. So he speaks first, and the
-   * map is loaded behind the end of his sentence: behind half of what the last one has taken, since this one may be quicker.
-   */
-  private letSpeak(voice: number, length: number): void {
-    const begun = Clock.timeGetTime()
-    G.TheGameEngine!.waitWhile(() => {
-      const isHeard = G.TheAudio!.isCurrentlyPlaying(voice) && Clock.timeGetTime() - begun < length - G.TheGameLogic!.m_mapLoadedIn / 2
-      if (!isHeard || GameClient.isMovieAbortRequested()) return false
-      this.m_wndVideoManager?.update()
-      G.TheWindowManager!.update()
-      G.TheDisplay!.draw()
-      G.TheAudio!.update()
-      return true
-    })
+  override isSpeaking(): boolean {
+    if (!this.m_taunt) return false
+    const { voice, length } = this.m_taunt, now = Clock.timeGetTime()
+    this.m_taunt.ends ??= now + length // A browser that plays no sound never comes to the end of one.
+    if (!G.TheAudio!.isCurrentlyPlaying(voice) || now >= this.m_taunt.ends || GameClient.isMovieAbortRequested()) {
+      this.m_taunt = null
+      return false
+    }
+    this.m_wndVideoManager?.update()
+    G.TheAudio!.update()
+    return true
   }
 
   override reset(): void {
