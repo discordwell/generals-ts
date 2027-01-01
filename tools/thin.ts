@@ -137,6 +137,20 @@ const onScreen = (x: number, y: number): Promise<{ x: number; y: number }> => ga
   Engine.G.TheTacticalView!.worldToScreen(new Engine.Coord3D(x, y, Engine.G.TheTerrainLogic!.getGroundHeight(x, y)), at)
   return { x: at.x, y: at.y }
 }, { x, y })
+/** Where the steps put their people: open ground beside somebody of ours, near enough to see him, and no building there to stand in or to take the clicks. */
+const openGround = (by: { x: number; y: number }): Promise<{ x: number; y: number }> => game.ask(({ x, y }) => {
+  const { G, KindOfType } = Engine, houses: { x: number; y: number; radius: number }[] = [], from = { x, y }
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.isKindOf(KindOfType.KINDOF_STRUCTURE)) houses.push({ x: it.getPosition()!.x, y: it.getPosition()!.y, radius: it.getGeometryInfo().getBoundingCircleRadius() })
+  const isOpen = (x: number, y: number): boolean => houses.every(it => Math.hypot(it.x - x, it.y - y) > it.radius + 150) &&
+    [[0, 0], [100, 0], [-100, 0], [0, 100], [0, -100]].every(([dx, dy]) => { const at = eyes.reachable(from, x + dx!, y + dy!); return at.x === x + dx! && at.y === y + dy! })
+  for (let radius = 0; radius < 1200; radius += 40) {
+    for (let step = 0; step < 16; step++) {
+      const at = { x: x - 60 + radius * Math.cos((step * Math.PI) / 8), y: y - 160 + radius * Math.sin((step * Math.PI) / 8) }
+      if (isOpen(at.x, at.y)) return at
+    }
+  }
+  return { x: x - 60, y: y - 160 }
+}, { x: by.x, y: by.y })
 /** By what they are, of the player here or of the others. */
 const things = (kind: string, isMine: boolean): Promise<number[]> => game.ask(({ kind, isMine }) => {
   const { G, KindOfType } = Engine, found: number[] = [], me = G.ThePlayerList!.getLocalPlayer()
@@ -314,12 +328,13 @@ const steps: Record<string, () => Promise<void>> = {
     const at = (await look(dozer!))!
     // As if they had been built: they are put there in TypeScript, and Rust gets all anew.
     // Whoever is shot at shoots back, so the other side has only one.
-    await game.ask(putTanks, { count: 4, theirs: 1, x: at.x - 60, y: at.y - 160 })
+    const field = await openGround(at)
+    await game.ask(putTanks, { count: 4, theirs: 1, ...field })
     await wait(4)
     const mine = (await things('KINDOF_CAN_ATTACK', true)).filter(id => id > dozer!), theirs = (await things('KINDOF_CAN_ATTACK', false)).filter(id => id > dozer!)
     // By now the computer has soldiers of his own somewhere.
     const victim = (await Promise.all(theirs.map(look))).filter(it => it !== null).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0]!
-    await lookAt(at.x - 60, at.y - 160)
+    await lookAt(field.x, field.y)
     await wait(5)
     await shot('armies')
     for (const [index, id] of mine.entries()) {
@@ -342,23 +357,22 @@ const steps: Record<string, () => Promise<void>> = {
   async inside() {
     const [dozer] = await things('KINDOF_DOZER', true)
     const at = (await look(dozer!))!
-    const put = await game.ask(putRiders, { count: 4, x: at.x - 60, y: at.y - 160 })
+    const field = await openGround(at), put = await game.ask(putRiders, { count: 4, ...field })
     if (!put) return check(false, 'there are soldiers, a transport and a house for them')
     await wait(4)
     const into = async (holder: number, what: string): Promise<void> => {
-      await lookAt(at.x - 60, at.y - 160)
+      await lookAt(field.x, field.y)
       await wait(5)
-      // Two of them may stand before each other: a click takes the front one, or with Shift lets him go again. Then once more, and more to one side of him.
-      const chosen = (): Promise<number[]> => game.ask(() => Engine.G.TheInGameUI!.getAllSelectedDrawables()!.map(it => it!.getObject()!.getID()))
-      let isFirst = true
-      for (const aside of [0, -6, 6, -3, 3]) for (const id of put.soldiers) {
-        if (!isFirst && (await chosen()).includes(id)) continue
-        const { screenX, screenY } = (await look(id))!
-        if (!isFirst) await game.page.keyboard.down('Shift')
-        await click(screenX + aside, screenY)
+      // Who stands behind another is hit beside him: with Shift a click on somebody who is chosen takes him out again.
+      const chosen = async (): Promise<number[]> => (await Promise.all(put.soldiers.map(look))).flatMap((it, at) => (it!.isSelected ? [put.soldiers[at]!] : []))
+      for (let tries = 0; tries < 16 && (await chosen()).length < put.soldiers.length; tries++) {
+        const before = await chosen(), id = put.soldiers.find(id => !before.includes(id))!, { screenX, screenY } = (await look(id))!
+        const [aside, up] = ([[0, 0], [0, -12], [7, -6], [-7, -6]] as const)[tries % 4]!
+        if (before.length > 0) await game.page.keyboard.down('Shift')
+        await click(screenX + aside, screenY + up)
         await game.page.keyboard.up('Shift')
-        isFirst = false
       }
+      check((await chosen()).length === put.soldiers.length, `clicks with Shift choose ${put.soldiers.length} soldiers: ${(await chosen()).length}`)
       const { screenX, screenY } = (await look(holder))!
       await click(screenX, screenY)
       await wait(8)
@@ -397,10 +411,10 @@ const steps: Record<string, () => Promise<void>> = {
     await outOf(put.house, 'house')
     check((await game.ask(gunsOf)).all === 0, 'no gun is left at the windows when all are out')
 
-    const ride = await game.ask(putBike, { x: at.x - 60, y: at.y - 260 })
+    const yard = await openGround({ x: at.x, y: at.y - 100 }), ride = await game.ask(putBike, yard)
     if (!ride) return check(false, 'there is a bike, and somebody else who can ride it')
     await wait(4)
-    await lookAt(at.x - 60, at.y - 260)
+    await lookAt(yard.x, yard.y)
     await wait(5)
     const [first] = await insideOf(ride.bike)
     for (const id of [ride.rider, ride.bike]) {
@@ -423,7 +437,7 @@ const steps: Record<string, () => Promise<void>> = {
     for (let round = 0; round < 40 && !(await insideOf(ride.bike)).includes(first!); round++) await wait(10)
     check((await insideOf(ride.bike)).join() === `${first}`, `and the first one gets on again by a click: ${(await insideOf(ride.bike)).join()} of ${first}`)
 
-    const fall = await game.ask(putParachute, { x: at.x - 60, y: at.y - 160 })
+    const fall = await game.ask(putParachute, await openGround(at))
     if (!fall) return check(false, 'there is a parachute')
     let most = 0
     for (let round = 0; round < 90 && (await insideOf(fall.parachute)).length > 0; round++) {
@@ -439,7 +453,7 @@ const steps: Record<string, () => Promise<void>> = {
   /** What lies about and who slips in: a crate of money, a thief of tanks, somebody who hides and somebody who finds him. All of them are chosen by what they can do. */
   async small() {
     const [dozer] = await things('KINDOF_DOZER', true), home = (await look(dozer!))!
-    const x = home.x - 60, y = home.y - 160, money = (): Promise<number> => game.ask(() => Engine.G.ThePlayerList!.getLocalPlayer()!.getMoney().countMoney())
+    const { x, y } = await openGround(home), money = (): Promise<number> => game.ask(() => Engine.G.ThePlayerList!.getLocalPlayer()!.getMoney().countMoney())
     const put = await game.ask(putSmall, { x, y })
     if (!put) return check(false, 'there are a crate, a thief, somebody who hides and somebody who finds him')
     await wait(6)
@@ -463,7 +477,8 @@ const steps: Record<string, () => Promise<void>> = {
     for (let left = 60; left > 0 && !(await isMine(put.tank)); left--) await wait(10)
     await wait(20)
     await shot('small-thief')
-    check(await isMine(put.tank), `a click sends the thief into the tank of the enemy, and it is his: ${await said()}`)
+    const [thief, tank] = [await look(put.thief), await look(put.tank)]
+    check(await isMine(put.tank), `a click sends the thief into the tank of the enemy, and it is his: the tank ${tank ? `has ${tank.health}` : 'is gone'}, the thief ${thief ? `stands at ${thief.x.toFixed()},${thief.y.toFixed()}, ${tank ? Math.hypot(thief.x - tank.x, thief.y - tank.y).toFixed() : '-'} away` : 'is inside or gone'}. ${await said()}`)
 
     // StealthLookType: 5 is invisible, 3 is found out.
     const seen = (id: number): Promise<number> => game.ask(id => Engine.G.TheGameLogic!.findObjectByID(id)?.getDrawable()?.m_stealthLook ?? -1, id)
@@ -1028,11 +1043,11 @@ function putSmall({ x, y }: { x: number; y: number }): { crate: number; worth: n
     for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) if (isOne(it)) return it
     return null
   }
-  // The soldiers of the step before would shoot at them.
+  // Whoever is left of the steps before, tanks too, would shoot at them.
   for (let it = G.TheGameLogic!.getFirstObject(); it;) {
     const one = it
     it = it.getNextObject()
-    if (one.isKindOf(KindOfType.KINDOF_INFANTRY) && one.getControllingPlayer() === me) G.TheGameLogic!.destroyObject(one)
+    if ((one.isKindOf(KindOfType.KINDOF_INFANTRY) || (one.isKindOf(KindOfType.KINDOF_CAN_ATTACK) && !one.isKindOf(KindOfType.KINDOF_STRUCTURE))) && one.getControllingPlayer() === me) G.TheGameLogic!.destroyObject(one)
   }
   const datas = (it: Template): unknown[] => it.getBehaviorModuleInfo().m_info.map(({ second }) => second)
   const has = (it: Template, Data: new () => object): boolean => datas(it).some(data => data instanceof Data)
