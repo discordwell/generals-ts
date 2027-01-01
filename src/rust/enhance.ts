@@ -3,8 +3,8 @@
 
 /** The highest step of each part that there is. */
 export const MOST = 0x324
-/** What a player gets at most with "Graphics: Upscaled". The light is out of it until it no longer reads an unevenness out of the pictures of units, by which steel looks like hammered tin. */
-export const USUAL = 0x320
+/** What a player gets at most with "Graphics: Upscaled": all there is, as far as his card bears it. */
+export const USUAL = MOST
 
 /** As one writes it: 213 */
 export const enhanceFrom = (text: string): number => (/^[0-9a-f]{3}$/i.test(text) ? parseInt(text, 16) : 0)
