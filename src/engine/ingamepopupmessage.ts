@@ -118,7 +118,8 @@ export function InGamePopupMessageSystem(window: GameWindow, msg: number, mData1
     case GadgetGameMessage.GBM_SELECTED: {
       const controlID = (mData1 as GameWindow).winGetWindowId()
       if (controlID === file.buttonOkID) {
-        if (!file.pause) G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE)
+        if (file.pause && G.TheCrew) G.TheCrew.readPopup() // It goes when the others have read it too.
+        else if (!file.pause) G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE)
         else G.TheInGameUI!.clearPopupMessageData()
       }
       break

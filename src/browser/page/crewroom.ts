@@ -1,0 +1,152 @@
+// "Campaign together" in the page: which mission, how hard, and who does what. It lies over the rows of the room's window, as the list of a room for many does (manyroom.ts), and the chat and the buttons below it are the game's own.
+// The names are written by strangers, and so are the words for what each does: they are only ever text here.
+
+import type { Link } from '../link.ts'
+import type { Campaigns, CrewNow, CrewRow, CrewWish, ToCrewRoom } from './crewseat.ts'
+import { button } from './fault.ts'
+import type { Box } from './manyseats.ts'
+
+const STYLE = `
+  .crew { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; gap: 1em; padding: 1em 1.4em; background: #0c0c12f2; border: 1px solid #6a6ad0; font-size: clamp(.8rem, 1.9vh, 1.25rem); line-height: 1.35; user-select: none; overflow: auto }
+  .crew h2 { margin: 0; font-size: 1.25em }
+  .crew p { margin: 0; color: #b9b5a8 }
+  .crew .what { display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1.2em }
+  .crew label { display: flex; align-items: center; gap: .5em }
+  .crew input, .crew select { box-sizing: border-box; padding: .2em .5em; border: 1px solid var(--edge); border-radius: .2em; background: #000; color: inherit; font: inherit }
+  .crew :disabled { opacity: 1; border-color: transparent; background: none; appearance: none }
+  .crew button { padding: .2em .8em; border-radius: .2em; font-weight: 400 }
+  .crew .what button { margin-left: auto }
+  .crew ol { display: grid; gap: .45em; margin: 0; padding: 0; list-style: none }
+  .crew li { display: grid; grid-template-columns: 1.2em minmax(0, 1fr) minmax(0, 1.4fr) 7em; align-items: center; gap: .8em; margin: 0; padding: .35em .5em; border: 0; border-bottom: 1px solid #fff1 }
+  .crew li.mine { outline: 1px solid var(--mark); outline-offset: -1px; background: #e2a63b20 }
+  .crew li.gone { opacity: .5 }
+  .crew b { width: 1.2em; height: 1.2em; border-radius: .2em }
+  .crew .name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap }
+  .crew .mark { color: #7fd06a }
+  .crew .mark.waits { color: #b9b5a8 }
+`
+/** What one can share out with a click. Anything else can be written. */
+const PARTS = ['Army', 'Base', 'Aircraft', 'Scouts', 'Everything'] as const
+const LEVELS = ['Easy', 'Normal', 'Hard'] as const
+
+const make = <K extends keyof HTMLElementTagNameMap>(name: K, className = '', text = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { className, textContent: text })
+const write = (element: HTMLElement, text: string): void => void (element.textContent === text || (element.textContent = text))
+const choice = (title: string): HTMLSelectElement => Object.assign(make('select'), { title, ariaLabel: title })
+const fill = (select: HTMLSelectElement, options: readonly (readonly [value: string, text: string])[]): void => {
+  if (options.map(it => it.join()).join('\n') !== [...select.options].map(({ value, text }) => `${value},${text}`).join('\n')) select.replaceChildren(...options.map(([value, text]) => new Option(text, value)))
+}
+
+class Line {
+  readonly element = make('li')
+  private readonly color = make('b')
+  private readonly name = make('span', 'name')
+  private readonly part = make('input')
+  private readonly mark = make('span', 'mark')
+  private readonly sit: HTMLButtonElement
+  private place = 0
+
+  constructor(send: (wish: CrewWish) => void, list: string) {
+    this.name.dir = 'auto'
+    this.part.maxLength = 24
+    this.part.setAttribute('list', list)
+    this.part.addEventListener('change', () => send({ kind: 'part', place: this.place, words: this.part.value }))
+    this.part.addEventListener('keydown', ({ key }) => void (key === 'Enter' && this.part.blur()))
+    this.sit = button('Sit here', () => send({ kind: 'sit', place: this.place }))
+    this.element.append(this.color, this.name, this.part, this.mark, this.sit)
+  }
+  show(row: CrewRow, { me, isHost, isOpen }: CrewNow): void {
+    this.place = row.place
+    this.element.className = [row.place === me && 'mine', !row.isOpen && !row.isHere && 'gone'].filter(Boolean).join(' ')
+    this.color.style.background = row.isOpen ? '#2a2922' : `#${row.color.toString(16).padStart(6, '0')}`
+    write(this.name, row.isOpen ? 'Free' : row.name)
+    this.name.title = this.name.textContent ?? ''
+    if (document.activeElement !== this.part) this.part.value = row.part
+    this.part.disabled = !isHost
+    this.part.hidden = row.isOpen || (!isHost && row.part === '')
+    this.part.placeholder = isHost ? 'Does what?' : ''
+    this.part.title = this.part.ariaLabel = `What ${row.name} does`
+    this.mark.hidden = row.isOpen
+    this.mark.className = row.isReady || row.isHost ? 'mark' : 'mark waits'
+    write(this.mark, row.isHost ? 'Host' : row.isReady ? 'Ready' : 'Not ready')
+    this.sit.hidden = !row.isOpen || row.place === me || !isOpen
+  }
+}
+
+/** `corner`: beside the window, where the host finds the way to it. */
+export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTMLElement, signal: AbortSignal): void {
+  const send = (wish: CrewWish): void => {
+    link.send('crew wish', wish)
+    canvas.focus()
+  }
+  const style = make('style', '', STYLE), all = make('section', 'crew'), what = make('div', 'what'), list = make('ol'), parts = make('datalist')
+  parts.id = 'crew-parts'
+  parts.append(...PARTS.map(part => new Option(part)))
+  const campaign = choice('Campaign'), mission = choice('Mission'), level = choice('Difficulty')
+  fill(level, LEVELS.map((text, i) => [String(i), text]))
+  const chosen = (): void => {
+    const its = campaigns.find(({ id }) => id === campaign.value), missions = its?.missions ?? []
+    send({ kind: 'mission', mission: { campaign: campaign.value, mission: missions.some(({ id }) => id === mission.value) && campaign.value === now?.mission.campaign ? mission.value : missions[0]?.id ?? '', difficulty: Number(level.value) as 0 } })
+  }
+  for (const select of [campaign, mission, level]) select.addEventListener('change', chosen)
+  const back = button('Play against each other', () => send({ kind: 'mission', mission: null }))
+  const labelled = (text: string, select: HTMLSelectElement): HTMLLabelElement => {
+    const label = make('label', '', text)
+    label.append(select)
+    return label
+  }
+  what.append(labelled('Campaign', campaign), labelled('Mission', mission), labelled('Difficulty', level), back)
+  all.append(make('h2', '', 'Campaign together'), make('p', '', 'You all lead one army: the same units, the same base, one purse.'), what, list, parts)
+  all.hidden = true
+  canvas.after(style, all)
+  for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
+  const begin = button('Campaign together', () => send({ kind: 'mission', mission: '' }))
+  begin.title = 'Play a mission with up to three others, who lead the same army as you.'
+  begin.hidden = true
+  corner.append(begin)
+
+  let now: CrewNow | null = null, box: Box = null, campaigns: readonly Campaigns[] = []
+  const lines: Line[] = []
+  const lay = (): void => {
+    all.hidden = now === null || box === null
+    if (!box) return
+    const { clientWidth, clientHeight, width, height } = canvas, scale = Math.min(clientWidth / width, clientHeight / height)
+    const wide = width * scale, high = height * scale, left = (clientWidth - wide) / 2, top = (clientHeight - high) / 2
+    Object.assign(all.style, { left: `${left + box.left * wide}px`, top: `${top + box.top * high}px`, width: `${(box.right - box.left) * wide}px`, height: `${(box.bottom - box.top) * high}px` })
+  }
+  const show = (): void => {
+    if (!now) return
+    const { rows, mission: { campaign: id, mission: its, difficulty }, isHost, isOpen } = now
+    fill(campaign, campaigns.map(({ id, name, isChallenge }) => [id, isChallenge ? `Challenge: ${name}` : name]))
+    fill(mission, (campaigns.find(campaign => campaign.id === id)?.missions ?? []).map(({ id, name }) => [id, name]))
+    campaign.value = id
+    mission.value = its
+    level.value = String(difficulty)
+    for (const select of [campaign, mission, level]) select.disabled = !isHost || !isOpen
+    back.hidden = !isHost || !isOpen
+    while (lines.length < rows.length) lines.push(new Line(send, parts.id))
+    for (const [i, row] of rows.entries()) lines[i]!.show(row, now)
+    if (list.children.length !== rows.length) list.replaceChildren(...lines.slice(0, rows.length).map(({ element }) => element))
+  }
+  link.on<Campaigns[]>('crew campaigns', all => {
+    campaigns = all
+    show()
+  })
+  link.on<ToCrewRoom>('crew', said => {
+    now = said.now
+    begin.hidden = !said.mayBegin
+    show()
+    lay()
+  })
+  link.on<Box>('crew box', said => {
+    box = said
+    lay()
+  })
+  const resized = new ResizeObserver(lay)
+  resized.observe(canvas)
+  signal.addEventListener('abort', () => {
+    resized.disconnect()
+    style.remove()
+    all.remove()
+    begin.remove()
+  })
+}

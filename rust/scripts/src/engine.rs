@@ -227,10 +227,19 @@ fields! {
         m_namedReveals: Vec<NamedReveal>, state;
         /// ScriptConditionsFile.s_transportStatuses: of each that a script has asked for, how many were in it then, and when that was
         m_transportStatuses: Vec<(ObjectID, (u32, u32))>, state;
-        /// How long the speeches and sounds are for which scripts wait, in milliseconds. In a room 0: they do not end at the same time everywhere.
+        /// How long the speeches and sounds are for which scripts wait, in milliseconds. In a room 0: they do not end at the same time everywhere. Where several lead the army below 0 until one of them has said it.
         m_audioLengths: BTreeMap<AsciiString, f32>, state;
         /// The camera is on a way on which a script has sent it. Only where there is a page to say that it has come to its end.
         m_cameraMoves: bool, state;
+        /// How many times
+        m_cameraSent: u32, state;
+        /// Several lead the army of the one who sits at the screen: src/engine/crew.ts.
+        m_isCrew: bool, state;
+        /// So many windows have stopped the time there, and the number of the one that does now, or 0
+        m_popups: u32, state;
+        m_popup: u32, state;
+        /// What scripts have had the pages do there, each once and the latest last, as `Seen::Script` has it: a page that comes in the middle does of it what has not passed.
+        m_shown: Vec<[i32; 7]>, state;
         /// The piece of music that is heard, and how many times it has come to its end
         m_musicTrack: (AsciiString, i32), state;
         /// Time stands still for that long.
@@ -275,6 +284,8 @@ pub struct Begin {
     pub audioLengths: BTreeMap<AsciiString, f32>,
     /// Somebody shows what scripts do, and says when a film or the camera has come to its end.
     pub hasPage: bool,
+    /// See `m_isCrew`
+    pub isCrew: bool,
 }
 impl xfer::State for Begin {
     fn put(&self, to: &mut Vec<u8>) {
@@ -284,7 +295,8 @@ impl xfer::State for Begin {
         self.isSinglePlayerGame.put(to);
         self.localPlayer.put(to);
         self.audioLengths.put(to);
-        self.hasPage.put(to)
+        self.hasPage.put(to);
+        self.isCrew.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.lists.take(from)?;
@@ -293,7 +305,8 @@ impl xfer::State for Begin {
         self.isSinglePlayerGame.take(from)?;
         xfer::State::take(&mut self.localPlayer, from)?;
         self.audioLengths.take(from)?;
-        self.hasPage.take(from)
+        self.hasPage.take(from)?;
+        self.isCrew.take(from)
     }
 }
 
@@ -324,6 +337,7 @@ impl ScriptEngine {
             m_localPlayer: begin.localPlayer,
             m_audioLengths: begin.audioLengths,
             m_hasPage: begin.hasPage,
+            m_isCrew: begin.isCrew,
             m_isActive: scripts.scripts.iter().map(|it| it.m_isActive).collect(),
             m_frameToEvaluateAt: scripts.scripts.iter().map(|it| it.m_frameToEvaluateAt).collect(),
             m_conditionTeamName: scripts.scripts.iter().map(|it| it.m_conditionTeamName.clone()).collect(),
@@ -425,7 +439,11 @@ impl ScriptEngine {
     }
     /// Nothing but the scripts has a turn then, and the frames are not counted on.
     pub fn isTimeFrozen(&self) -> bool {
-        self.m_freezeByScript || self.m_freezeForCamera && self.m_cameraMoves
+        self.m_freezeByScript || self.m_freezeForCamera && self.m_cameraMoves || self.m_popup != 0
+    }
+    /// Several machines play this game, and not every one of them is honest.
+    pub fn isAmongOthers(&self) -> bool {
+        self.m_localPlayer.is_none() || self.m_isCrew
     }
     pub fn isGameEnding(&self) -> bool {
         self.m_endGameTimer >= 0

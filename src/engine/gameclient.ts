@@ -935,6 +935,10 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
   /** The reference's: Escape ends a film for which everything waits. */
   static isMovieAbortRequested(): boolean {
+    const isPressed = GameClient.isEscapePressed()
+    return G.TheCrew && G.TheLAN ? G.TheLAN.skipsFilm(isPressed) : isPressed
+  }
+  private static isEscapePressed(): boolean {
     const keyboard = G.TheKeyboard
     if (keyboard) {
       keyboard.UPDATE()

@@ -737,6 +737,10 @@ export class ScriptConditions extends ScriptConditionsInterface {
 
   evaluateNamedSelected(pCondition: Condition | null, pUnitParm: Parameter | null): boolean {
     if (G.TheGameEngine!.isMultiplayerSession()) return false
+    if (G.TheCrew) {
+      const unit = G.TheScriptEngine!.getUnitNamed(pUnitParm!.getString())
+      return unit !== null && G.TheCrew.isChosen(unit.getID())
+    }
 
     let anyChanges = false
     if (pCondition!.getCustomData() === 0) anyChanges = true
@@ -1394,7 +1398,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
   }
 
   evaluateMusicHasCompleted(pMusicParm: Parameter | null, pIntParm: Parameter | null): boolean {
-    return G.TheAudio!.hasMusicTrackCompleted(pMusicParm!.getString(), pIntParm!.getInt())
+    return (G.TheCrew ?? G.TheAudio!).hasMusicTrackCompleted(pMusicParm!.getString(), pIntParm!.getInt())
   }
 
   evaluatePlayerLostObjectType(pPlayerParm: Parameter | null, pTypeParm: Parameter | null): boolean {
@@ -1442,7 +1446,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
       case Condition_ConditionType.TEAM_HAS_UNITS:
         return this.evaluateHasUnits(c.getParameter(0))
       case Condition_ConditionType.CAMERA_MOVEMENT_FINISHED:
-        return isNetworkGame() || G.TheTacticalView!.isCameraMovementFinished()
+        return G.TheCrew ? G.TheCrew.isCameraMovementFinished() : isNetworkGame() || G.TheTacticalView!.isCameraMovementFinished()
       case Condition_ConditionType.TEAM_STATE_IS:
         return this.evaluateTeamStateIs(c.getParameter(0), c.getParameter(1))
       case Condition_ConditionType.TEAM_STATE_IS_NOT:

@@ -6,8 +6,8 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type AheadFrame, type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, type GameMessage, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
-  type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
+  type AheadFrame, type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, type GameMessage, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade,
+  SnapshotType, type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, isCrew, VeterancyLevel, withHandOf, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
 import { fly, seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
@@ -103,6 +103,8 @@ const isHereToo = (type: GameMessage_Type): boolean =>
   HERE_TOO.has(type) || (type >= GameMessage_Type.MSG_CREATE_TEAM0 && type <= GameMessage_Type.MSG_CREATE_TEAM9) || (type >= GameMessage_Type.MSG_SELECT_TEAM0 && type <= GameMessage_Type.MSG_SELECT_TEAM9) ||
   (type >= GameMessage_Type.MSG_ADD_TEAM0 && type <= GameMessage_Type.MSG_ADD_TEAM9)
 
+/** Whoever goes on from a state that is so many frames farther has come in the middle of the game. */
+const COMES = 300
 /** What the first word behind a frame says. */
 const GOES_ON = 0, HEALS = 2
 
@@ -287,7 +289,7 @@ export class RustLogic {
     this.rest()
     if (this.hasGivenUp) return logic.UPDATE()
     if (!this.hasHooks) this.hook()
-    if (beginsNow(logic, this.frame)) {
+    if (beginsNow(logic, this.frame) || (isCrew() && this.frame === -1 && this.prepared?.network === G.TheNetwork && isOurs(logic))) {
       this.steps = stepsOf(logic)
       this.begin(logic)
     }
@@ -561,7 +563,7 @@ export class RustLogic {
     seeThroughRust(true)
     leavePlayersToRust(true)
     this.scripts = new PageOfScripts()
-    this.scriptsHere = isNetworkGame() ? new ScriptsHere() : null
+    this.scriptsHere = isNetworkGame() && !isCrew() ? new ScriptsHere() : null
     this.beganAt = logic.getFrame()
     this.together = new Together(this.healer, this.beganAt)
     this.bearing = new Bearing()
@@ -612,7 +614,8 @@ export class RustLogic {
   /** What stands in the list counts in this frame: most of it for Rust alone, and some here too. */
   private obey(logic: GameLogic): void {
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
-      if (!logic.isInGame() || logic.m_startNewGame || isHereToo(msg.getType())) logic.logicMessageDispatcher(msg, null)
+      const order = msg
+      if (!logic.isInGame() || logic.m_startNewGame || isHereToo(msg.getType())) withHandOf(order, () => logic.logicMessageDispatcher(order, null))
     }
   }
   /** What Rust gets of these orders, and of the answers that its scripts wait for. It is good until the next call. */
@@ -631,7 +634,7 @@ export class RustLogic {
     return orders.done()
   }
   private readonly unheard: Answer[] = []
-  private answers(): Answer[] { return this.scriptsHere ? [] : [...this.unheard.splice(0), ...this.scripts.answers()] }
+  private answers(): Answer[] { return this.scriptsHere || isCrew() ? [] : [...this.unheard.splice(0), ...this.scripts.answers()] }
   /** Alone it is an order to oneself, by which the game has other steps from that frame on. */
   private sayBearing(): void {
     if (this.says !== null) G.TheCommandList!.appendMessage(messageOfSteps({ change: this.says ? 'steps60' : 'steps30' }))
@@ -887,13 +890,14 @@ export class RustLogic {
     asks: frame => this.exports.play_asks(frame),
     state: () => this.state(),
     take: bytes => {
+      const before = this.frame
       this.rest()
       this.put(bytes)
       let isRight = false
       const words = this.call(() => { isRight = Boolean(this.exports.play_take()) })
       this.readAll(words, G.TheGameLogic!)
       if (isRight) this.kept.takes(this.frame - this.beganAt)
-      if (isRight) this.readSquads()
+      if (isRight) this.readSquads(this.frame - before > COMES)
       if (isRight) digAsThere(this.bytesOf(this.exports.play_ground()))
       return isRight
     },
@@ -913,7 +917,7 @@ export class RustLogic {
   }
 
   /** The groups on the number keys: whoever has come in the middle of a game has heard none of the orders that made them. */
-  private readSquads(): void {
+  private readSquads(isNew: boolean): void {
     const words = this.call(() => this.exports.play_squads())
     for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) {
       for (const squad of G.ThePlayerList!.getNthPlayer(at)!.m_squads) {
@@ -922,6 +926,15 @@ export class RustLogic {
         for (const id of ids) squad?.addObjectID(id)
       }
     }
+    if (!G.TheCrew) return
+    // Then those of the others who lead this army, and whom each has chosen, and how often its scripts have sent the camera somewhere and stopped the time for a window.
+    const list = (): ObjectID[] => Array.from({ length: words.int }, () => words.int as ObjectID)
+    for (let left = words.int; left > 0; left--) G.TheCrew.takeHand(words.int, list(), Array.from({ length: 10 }, list))
+    G.TheCrew.comesInto(words.int, words.int)
+    const shown = Array.from({ length: words.int }, () => Array.from({ length: 7 }, () => words.int))
+    if (!isNew) return
+    this.scripts.again(shown)
+    G.TheCrew.lookHome()
   }
 
   /** Of ScriptEngine::update what is no script: the picture comes out of the dark, and a game that is decided ends. */
@@ -1065,6 +1078,7 @@ export class RustLogic {
 /** Of Player::update: once a second whether his units shall strike back, as he who sits here has it in his options, if the logic has it otherwise. */
 function wantRetaliation(frame: number): void {
   const player = G.ThePlayerList!.getLocalPlayer()!, { m_clientRetaliationModeEnabled } = G.TheWritableGlobalData!
+  if (G.TheCrew?.isFirst() === false) return
   if (RTS.GENERALS || frame % LOGICFRAMES_PER_SECOND !== 0 || m_clientRetaliationModeEnabled === player.isLogicalRetaliationModeEnabled()) return
   const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_ENABLE_RETALIATION_MODE)
   msg.appendIntegerArgument(player.getPlayerIndex())

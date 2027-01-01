@@ -104,7 +104,7 @@ pub enum Healed {
     NeedsState,
 }
 
-/// The orders of a frame one by one, as the page writes them: each has its kind, its player, how many arguments it has, and these with four words each.
+/// The orders of a frame one by one, as the page writes them: each has its kind, its player (and above his eight bits the seat of whoever has given it, where several lead one army), how many arguments it has, and these with four words each.
 fn eachOf(mut orders: &[u8]) -> impl Iterator<Item = &[u8]> {
     std::iter::from_fn(move || {
         let count = u32::from_le_bytes(*orders.get(8..)?.first_chunk()?) as usize;
@@ -118,10 +118,10 @@ pub fn bytesOf(it: &Message) -> Vec<u8> {
     let words = [it.kind.0 as u32, it.player as u32, it.arguments.len() as u32].into_iter().chain(it.arguments.iter().flat_map(|argument| argument.0));
     words.flat_map(u32::to_le_bytes).collect()
 }
-fn messageOf(one: &[u8]) -> Message {
+fn messageOf(one: &[u8]) -> (Message, u8) {
     let words: Vec<u32> = one.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
     let arguments = words[3..].as_chunks::<4>().0.iter().map(|it| Argument(*it)).collect();
-    Message { kind: GameMessage_Type(words[0] as i32), player: words[1] as u8, arguments }
+    (Message { kind: GameMessage_Type(words[0] as i32), player: words[1] as u8, arguments }, (words[1] >> 8) as u8)
 }
 
 pub struct Game {
@@ -249,7 +249,7 @@ impl Game {
     /// The world goes a step on. What it says behind it, if it is time for a word.
     fn play(&mut self, orders: &[u8]) -> Option<u32> {
         for one in eachOf(orders) {
-            let message = messageOf(one);
+            let (message, _) = messageOf(one);
             if message.kind == MSG_STEPS {
                 let steps = message.arguments.first().map_or(0, |it| it.0[0]);
                 self.goOnWith(steps);
@@ -261,7 +261,12 @@ impl Game {
         let mut isStill = true;
         for _ in 0..stepsInFrame(&self.world) {
             let waiting = &mut self.waiting;
-            isStill &= !logic::updateWith(&mut self.world, |w| eachOf(&std::mem::take(waiting)).for_each(|one| orders::dispatch(w, &messageOf(one))))
+            isStill &= !logic::updateWith(&mut self.world, |w| {
+                eachOf(&std::mem::take(waiting)).for_each(|one| {
+                    let (message, seat) = messageOf(one);
+                    orders::dispatchOf(w, &message, seat)
+                })
+            })
         }
         self.stood = isStill;
         self.step += 1;
@@ -369,8 +374,9 @@ impl Game {
     // ---- to play the last seconds again
 
     fn keep_copy(&mut self) {
-        // In a skirmish or a mission nobody is there to say that something differs, and a copy of a large map is a halt that one sees.
-        if self.world.the::<ScriptEngine>().m_hasPage {
+        // In a skirmish or a mission that one plays alone nobody is there to say that something differs, and a copy of a large map is a halt that one sees.
+        let scripts = self.world.the::<ScriptEngine>();
+        if scripts.m_hasPage && !scripts.m_isCrew {
             return;
         }
         let mut copies = std::mem::replace(&mut self.copies, Copies::new(EVERY, SHARES + WORDS + LATE));

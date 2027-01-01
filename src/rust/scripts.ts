@@ -1,5 +1,10 @@
-import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, AudioEventRTS, KEYNAME, NAMEKEY, type Player, isNetworkGame, type ObjectID } from '../engine/all.ts'
+import {
+  CAMERA, type Condition, doScriptsWait, G, isCrew, KEYNAME, lengthOfSound, musicWaitedFor, NAMEKEY, type ObjectID, type Parameter, type Player, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup, type ScriptList, scriptsOfGame as allScripts, soundsWaitedFor,
+} from '../engine/all.ts'
 import { Bytes } from './words.ts'
+
+/** How long a sound is, as long as nobody of those who lead this army has said it */
+const NOT_SAID = -1
 
 /** What hangs on a chain of the C++ */
 function chain<T>(first: T | null, next: (it: T) => T | null): T[] {
@@ -7,7 +12,6 @@ function chain<T>(first: T | null, next: (it: T) => T | null): T[] {
   for (let it = first; it; it = next(it)) all.push(it)
   return all
 }
-const conditionsOf = (script: Script): Condition[] => chain(script.getOrCondition(), or => or.getNextOrCondition()).flatMap(or => chain(or.getFirstAndCondition(), and => and.getNext()))
 const scriptsOf = (of: ScriptList | ScriptGroup): Script[] => chain(of.getScript(), it => it.getNext())
 
 /** In a recording of a game alone it is the player who made it, since the scripts that follow him belong to that game. Who looks at it is another one. */
@@ -74,27 +78,21 @@ export function writeScripts(hasPage: boolean): Uint8Array {
   out.boolean(G.TheCampaignManager!.getCurrentCampaign()?.m_isChallengeCampaign ?? false)
   out.boolean(G.TheGameLogic!.isInSinglePlayerGame())
   // Who sits here: in a game against others nobody, since all machines have to come to the same. The scripts that follow him have their turns in the page then (localscripts.ts).
-  out.boolean(!isNetworkGame())
-  if (!isNetworkGame()) out.bytes(Uint8Array.of(whoPlays().getPlayerIndex()))
-  const waited = new Set<string>()
-  for (const condition of allScripts().flatMap(conditionsOf)) {
-    const type = condition.getConditionType()
-    if (type === Condition_ConditionType.HAS_FINISHED_SPEECH || type === Condition_ConditionType.HAS_FINISHED_AUDIO) waited.add(condition.getParameter(0)!.getString())
-  }
-  out.list(isNetworkGame() ? [] : [...waited].sort(), name => {
+  out.boolean(doScriptsWait())
+  if (doScriptsWait()) out.bytes(Uint8Array.of(whoPlays().getPlayerIndex()))
+  out.list(doScriptsWait() ? soundsWaitedFor() : [], name => {
     out.ascii(name)
-    out.real(G.TheAudio!.getAudioLengthMS(new AudioEventRTS(name)))
+    out.real(isCrew() ? NOT_SAID : lengthOfSound(name))
   })
   // Whether somebody says when a film or the camera has come to its end. Among others nobody waits for that.
-  out.boolean(hasPage && !isNetworkGame())
+  out.boolean(hasPage && doScriptsWait())
+  // Several lead the army of the one who sits here (crew.ts): the others have to come to the same.
+  out.boolean(isCrew())
   return out.done()
 }
 
-/** In the order of `Scripts` in rust/scripts/src/scripts.rs: those of a side, then those of its groups, then those of the next side */
-export function allScripts(): Script[] {
-  return Array.from({ length: G.TheSidesList!.getNumSides() }, (_, i) => G.TheSidesList!.getSideInfo(i)!.getScriptList()).flatMap(list =>
-    list ? [...scriptsOf(list), ...chain(list.getScriptGroup(), it => it.getNext()).flatMap(scriptsOf)] : [])
-}
+/** In the order of `Scripts` in rust/scripts/src/scripts.rs */
+export { allScripts }
 
 /** How a counter stood in a frame of the page */
 export interface Counted { value: number; frame: number; isTimer: boolean }
@@ -110,6 +108,10 @@ export function countedBy(script: number, isFalse: boolean, place: number, numbe
 
 /** What the engine in Rust hears from the page is an order with a number of its own: `answerOf` in rust/orders/src/lib.rs. */
 const CAMERA_FINISHED = 3000, VIDEO_COMPLETED = 3001, UI_INTERACT = 3002, MUSIC_TRACK = 3003
+
+const ScriptAction_NAMES = new Map(Object.entries(ScriptAction_ScriptActionType).map(([name, type]) => [type as number, name]))
+/** Not a sound, a flash, a shake or a way of the camera */
+const LASTS = /^(RADAR_(DISABLE|ENABLE|FORCE_ENABLE|REVERT_TO_NORMAL)|((EN|DIS)ABLE_(BORDER_SHROUD|INPUT|SPECIAL_POWER_DISPLAY|COUNTDOWN_TIMER_DISPLAY|OBJECT_SOUND|SCORING))|SOUND_(AMBIENT|DISABLE|ENABLE|REMOVE|SET).*|(SUSPEND|RESUME)_BACKGROUND_SOUNDS|MUSIC_SET_.*|CAMERA_(LETTERBOX|BW_MODE)_.*|CAMERA_SET_DEFAULT|DRAW_SKYBOX_.*|(UN)?FREEZE_TIME|NAMED_(HIDE|SHOW)_SPECIAL_POWER_DISPLAY|(DISPLAY|HIDE)_(COUNTER|COUNTDOWN_TIMER)|AUDIO_.*|OPTIONS_.*|SPEECH_SET_VOLUME|RESIZE_VIEW_GUARDBAND|SHOW_(WEATHER|MILITARY_CAPTION)|(RE)?SET_INFANTRY_LIGHTING_OVERRIDE|OVERSIZE_TERRAIN|PLAYER_(EXCLUDE_FROM_SCORE_SCREEN|RELATES_PLAYER)|TECHTREE_.*|COMMANDBAR_.*|EVA_SET_.*)$/
 
 /** The page's half of the scripts: it does what only a page can (camera, films, sounds, texts), and says what they wait for. */
 export class PageOfScripts {
@@ -138,6 +140,15 @@ export class PageOfScripts {
     this.isCameraOnItsWay ||= CAMERA.has(action.getActionType())
   }
 
+  /** Of what scripts have had the pages do before this one came, as `do` has it, all that has not passed. The caption that came last says what is to be done now. */
+  again(shown: readonly number[][]): void {
+    this.all ??= allScripts()
+    for (const [number = 0, isFalse, place = 0, callingTeam = 0, conditionTeam = 0, object = 0, player = 0] of shown) {
+      const script = this.all[number], action = script && chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]
+      if (action && LASTS.test(ScriptAction_NAMES.get(action.getActionType()) ?? '')) this.do(number, isFalse !== 0, place, callingTeam, conditionTeam, object, player)
+    }
+  }
+
   /** Scripts call this thing so from now on: `Seen::Named`. */
   name(id: number, name: string): void {
     const thing = G.TheGameLogic!.findObjectByID(id as ObjectID)
@@ -163,26 +174,11 @@ export class PageOfScripts {
 
   /** What is heard, if a script asks for it, behind how many times it has been through, as far as somebody asks */
   private musicNow(): string {
-    this.music ??= musicAskedFor()
+    this.music ??= musicWaitedFor()
     const name = G.TheAudio!.getMusicTrackName(), asked = this.music.get(name)
     return asked ? `${asked.find(times => G.TheAudio!.hasMusicTrackCompleted(name, times)) ?? 0} ${name}` : '0 '
   }
 }
-function musicAskedFor(): Map<string, number[]> {
-  const all = new Map<string, number[]>()
-  for (const condition of allScripts().flatMap(conditionsOf)) {
-    if (condition.getConditionType() !== Condition_ConditionType.MUSIC_TRACK_HAS_COMPLETED) continue
-    const name = condition.getParameter(0)!.getString(), times = all.get(name) ?? []
-    all.set(name, [...new Set([...times, condition.getParameter(1)!.getInt()])].sort((a, b) => b - a))
-  }
-  return all
-}
-/** `movesCamera` in rust/scripts/src/page.rs */
-const CAMERA: ReadonlySet<ScriptAction_ScriptActionType> = new Set([
-  ScriptAction_ScriptActionType.MOVE_CAMERA_TO, ScriptAction_ScriptActionType.ZOOM_CAMERA, ScriptAction_ScriptActionType.PITCH_CAMERA, ScriptAction_ScriptActionType.SETUP_CAMERA,
-  ScriptAction_ScriptActionType.MOVE_CAMERA_ALONG_WAYPOINT_PATH, ScriptAction_ScriptActionType.ROTATE_CAMERA, ScriptAction_ScriptActionType.RESET_CAMERA,
-  ScriptAction_ScriptActionType.CAMERA_LOOK_TOWARD_OBJECT, ScriptAction_ScriptActionType.CAMERA_LOOK_TOWARD_WAYPOINT,
-])
 function wordsOf(name: string): number[] {
   const words = new Array<number>(Math.ceil((name.length + 1) / 16) * 4).fill(0)
   for (let at = 0; at < name.length; at++) words[at >> 2]! |= name.charCodeAt(at) << ((at & 3) * 8)

@@ -151,6 +151,8 @@ export class Member {
   waited = new Toll()
   troubledAt: number = -Infinity
   asksPauseAt: number = 0
+  /** The last word about his mouse. */
+  pointedAt: number = -Infinity
   /** His machine bears 60 steps a second, as far as he has said, and when he last said that it does not. */
   bearsFull = true
   slowAt: number = -Infinity

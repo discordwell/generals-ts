@@ -35,6 +35,7 @@ import { nameOfMod, opened } from './mods.ts'
 import { bindCheck, isCheck } from './ready.ts'
 import { damageLine, isPatched, KEPT_ELSEWHERE } from './whole.ts'
 import { bindBox, bindSettings, chooseNext, ORIGINAL } from './settings.ts'
+import { watchCrewRoom } from './crewroom.ts'
 import { watchManyRoom } from './manyroom.ts'
 import type { Canvas } from './picture.ts'
 import type { Trial, Tried } from './trial.ts'
@@ -416,6 +417,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
   canvas.after(corner)
   watchManyRoom(link, canvas, ended.signal)
+  watchCrewRoom(link, canvas, corner, ended.signal)
   const fold = foldAway(corner)
   const rules = watchRules(link, canvas, corner, fold), room = watchRoom(link, canvas, corner, fold, rules, start.isGenerals ?? false)
   // The lists of the engine are as long as they are from its beginning, so a match of many takes a worker of its own.

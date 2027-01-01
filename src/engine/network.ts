@@ -23,7 +23,7 @@
 
 import { type FrameChange, type FrameEntry, isOfPlayer, type Line, type LineEvent, type PlayerChange, type States } from '../net/line.ts'
 import {
-  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, XferCRC, orderFromBytes, orderToBytes, ref,
+  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, XferCRC, orderFromBytes, orderToBytes, ref, isAnswer,
 } from './all.ts'
 
 type Held = Extract<LineEvent, { kind: 'held' }>
@@ -194,7 +194,11 @@ export class Network extends SubsystemInterface {
     this.m_line.leave()
   }
 
+  /** Of those who lead one army whoever is there, by the frames. */
+  seatsHere(): number[] { return [...this.m_isConnected.keys()].filter(slot => this.m_isConnected[slot] && !this.m_standing.has(slot)) }
+
   private playerOf(slot: number): Player | null {
+    if (G.TheCrew) return this.isPlayerConnected(slot) ? G.TheCrew.playerOf(slot) : null
     return this.isPlayerConnected(slot) ? G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`)) : null
   }
 
@@ -208,21 +212,26 @@ export class Network extends SubsystemInterface {
         continue
       }
       // Whoever has come late is back in a slot where a computer has played so far: it is his from now on.
-      if ('change' in entry && entry.change === 'back' && !this.isPlayerConnected(entry.slot) && this.m_game.getConstSlot(entry.slot)?.isOccupied()) this.m_isConnected[entry.slot] = true
+      if ('change' in entry && entry.change === 'back' && !this.isPlayerConnected(entry.slot) && (G.TheCrew || this.m_game.getConstSlot(entry.slot)?.isOccupied())) this.m_isConnected[entry.slot] = true
       const player = this.playerOf(entry.slot)
       if (!player) continue
       let msg: GameMessage | null
       if ('change' in entry) {
-        msg = messageOfChange(entry.change)
+        msg = G.TheCrew ? null : messageOfChange(entry.change) // The others lead the army on.
         if (entry.change === 'stands') this.m_standing.add(entry.slot)
         else this.m_standing.delete(entry.slot)
-        if (msg?.getType() === GameMessage_Type.MSG_SELF_DESTRUCT) this.m_isConnected[entry.slot] = false
+        if (msg?.getType() === GameMessage_Type.MSG_SELF_DESTRUCT || (G.TheCrew && (entry.change === 'left' || entry.change === 'lost'))) this.m_isConnected[entry.slot] = false
         this.onChange?.(entry)
       } else msg = orderFromBytes(entry.bytes)
       if (!msg) continue
       if (entry.slot === this.m_localSlot && PLACES.has(msg.getType())) G.TheInGameUI!.placedIsBack(msg.getArgument(1).location)
       if (this.m_standing.has(entry.slot) && msg.getType() !== GameMessage_Type.MSG_SELF_DESTRUCT) continue
       msg.friend_setPlayerIndex(player.getPlayerIndex())
+      if (G.TheCrew) {
+        if (msg.getType() === GameMessage_Type.MSG_SELF_DESTRUCT) continue // One alone does not give up for all.
+        msg.m_seat = entry.slot
+        if (isAnswer(msg.getType())) G.TheCrew.hear(msg) // Also while a script has stopped the time
+      }
       G.TheCommandList!.appendMessage(msg)
       this.m_relayed.add(msg)
     }
@@ -307,6 +316,7 @@ export class Network extends SubsystemInterface {
   /** Before each frame of the logic: fetches the orders of the frame. */
   override update(): void {
     this.m_frameDataReady = false
+    if (this.m_localStatus === 'INGAME') G.TheCrew?.tell()
     this.liteupdate()
     if (this.m_localStatus === 'PREGAME' && this.m_isLoaded) this.m_localStatus = 'INGAME'
     if (this.m_localStatus === 'INGAME') {
@@ -388,6 +398,7 @@ function messageOfChange(change: PlayerChange['change']): GameMessage | null {
 
 /** Who has won, as this machine sees it when its player goes. Nobody as long as it is open. */
 export function winnersOf(game: GameInfo): string[] {
+  if (G.TheCrew) return G.TheCampaignManager!.isVictorious() ? G.TheNetwork!.seatsHere().map(seat => game.getConstSlot(seat)!.getName()) : []
   const slots = Array.from({ length: MAX_SLOTS }, (_, i) => i).filter(i => game.getConstSlot(i)!.isOccupied())
   return slots.filter(i => G.TheVictoryConditions!.hasAchievedVictory(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`)))).map(i => game.getConstSlot(i)!.getName())
 }

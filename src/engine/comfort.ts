@@ -22,8 +22,8 @@
 // Nothing of it is on until somebody switches it on: the page does (src/browser/page/settings.ts), and the comparisons with the original do not. All of it belongs to the client.
 
 import {
-  ContextParent, DiplomacyFile, G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, type Image, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType,
-  LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, Reach, gm_cos, gm_sin, gm_tan,
+  ContextParent, DiplomacyFile, G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, type Image, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT,
+  KeyDefType, LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, Reach, gm_cos, gm_sin, gm_tan, isAmongOthers,
 } from './all.ts'
 
 const fround = Math.fround
@@ -132,7 +132,7 @@ export function terrainDrawSize(): number {
 const SPEEDS = [15, 20, 30, 45, 60, 90]
 
 function changeSpeed(way: number): void {
-  if (G.TheGameLogic!.isInMultiplayerGame()) return
+  if (isAmongOthers()) return
   const now = G.TheGameEngine!.getFramesPerSecondLimit()
   const speed = way > 0 ? SPEEDS.find(speed => speed > now) : SPEEDS.findLast(speed => speed < now)
   if (speed !== undefined) G.TheGameEngine!.setFramesPerSecondLimit(speed)
@@ -142,7 +142,7 @@ function changeSpeed(way: number): void {
 /** One can look around meanwhile. What is ordered is done afterwards. */
 function pause(): void {
   if (G.TheInGameUI!.isQuitMenuVisible() || G.TheInGameUI!.getPopupMessageData()?.pause) return
-  if (G.TheGameLogic!.isInMultiplayerGame()) return G.TheLAN?.TogglePause()
+  if (isAmongOthers()) return G.TheLAN?.TogglePause()
   const isPaused = !G.TheGameLogic!.isGamePaused()
   const isInputEnabled = G.TheInGameUI!.getInputEnabled()
   G.TheGameLogic!.setGamePaused(isPaused, false)

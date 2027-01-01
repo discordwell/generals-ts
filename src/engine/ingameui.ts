@@ -1998,6 +1998,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
   abstract override draw(): void
 
+  /** Not in the C++ */
+  getMessageFont(): GameFont | null { return getFont(this.m_messageFont, this.m_messagePointSize, this.m_messageBold) }
   /** This is called after the UI has been drawn. */
   postDraw(): void {
     // render our display strings for the messages if on

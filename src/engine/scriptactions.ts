@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ScriptActions.cpp and ScriptActions.h.
 
-import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, Pro, REAL_TO_INT_CEIL, RGBColor, RTS, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, isNetworkGame, ref, toInt, translate_UnicodeString, UpgradeStatusType, UpgradeType, ownWords, sceneBegins, sceneEnds } from './all.ts'
+import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, Pro, REAL_TO_INT_CEIL, RGBColor, RTS, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, doScriptsWait, ref, toInt, translate_UnicodeString, UpgradeStatusType, UpgradeType, ownWords, sceneBegins, sceneEnds } from './all.ts'
 
 const fround = Math.fround
 
@@ -126,6 +126,7 @@ export class ScriptActions extends ScriptActionsInterface {
   }
   override update(): void {}
   override executeAction(pAction: ScriptAction): void {
+    G.TheCrew?.act(pAction)
     switch (pAction.getActionType()) {
       default:
         return
@@ -1287,7 +1288,7 @@ export class ScriptActions extends ScriptActionsInterface {
     G.TheAudio!.addAudioEvent(audioEvent)
   }
   /** In a game over a network the scripts go on when the end has been said, and it is said only once. */
-  private isOverHere(): boolean { return isNetworkGame() && G.TheScriptEngine!.isGameEnding() }
+  private isOverHere(): boolean { return !doScriptsWait() && G.TheScriptEngine!.isGameEnding() }
   doVictory(): void {
     if (this.isOverHere()) return
     this.closeWindows(false)

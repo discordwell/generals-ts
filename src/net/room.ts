@@ -13,7 +13,7 @@ import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
-import { ANTI_MAPHACK, ARMIES, type Army, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, isStopped, letsLatecomersPlay, LISTED, type Main, MOST, PASS, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, STOPS, stopsWith, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
+import { ANTI_MAPHACK, ARMIES, type Army, CREW, LATECOMERS, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, isStopped, letsLatecomersPlay, LISTED, type Main, MOST, PASS, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, STOPS, stopsWith, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { beginning, Memory, Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
 import type { Streamed } from './streaming.ts'
@@ -50,6 +50,8 @@ const COSTS: { readonly [K in UpLetter['kind']]?: number } = { mute: CHOICE, pau
 /** Each byte of an order goes to everybody. Where more than so many are in the room it costs so many times more, so that one who gives as much as he can never takes more than some 3 Mbit a second of a host's line. People give less than a kilobyte. */
 const HEARERS = 8
 const CHEAP = 100
+/** So many milliseconds lie between two words about somebody's mouse. */
+const POINTS = 60
 /** What changes all the time and is kept too, such as how long somebody has been gone, is kept again after so many milliseconds. */
 const KEEPS = 5000
 /** When the disk was full, or something else has failed, all of it is tried again after so many. */
@@ -625,6 +627,8 @@ export class RelayRoom {
   /** The largest armies of computers that somebody can take now, each of another side where there are enough. Never that of a player who may come back. */
   private get armies(): Army[] {
     const { played, game, counts } = this
+    // Who leads an army with others takes nobody's place.
+    if (this.values.get(CREW)) return game?.letsPlay && this.values.get(LATECOMERS) !== '0' ? this.slots.filter(({ kind }) => kind === 'open').slice(0, ARMIES).map(({ place }) => ({ slot: place, side: 0, units: 1, buildings: 1 })) : []
     if (!letsLatecomersPlay(this.values, this.slots.length) || this.mainCode !== '' || !(played || game?.letsPlay)) return []
     const all = played ? this.machines?.armiesOf(played.name) ?? [] : counts.game === game!.number ? counts.armies : []
     const free = all.filter(({ slot, units, buildings }) => this.slots[slot]?.kind === 'computer' && units + buildings > 0).sort((a, b) => b.units + b.buildings - a.units - a.buildings || a.slot - b.slot)
@@ -964,6 +968,11 @@ export class RelayRoom {
         if (text !== '' && member.talk.wants({ to: letter.to, text })) this.passLines(member, now)
         return
       }
+      case 'points':
+        if (!isPlaying || now - member.pointedAt < POINTS) return
+        member.pointedAt = now
+        for (const other of this.members) if (other !== member && game.players.includes(other) && other.connection && !other.isFull) other.tell({ kind: 'points', place: seat.place, bytes: letter.bytes })
+        return
       case 'rename':
         // In a game nobody becomes somebody else.
         if (phase === 'room' && !this.nameless.has(member.token)) {

@@ -33,7 +33,8 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, isNetworkGame, isOrderHarmless, addEventArmy, addEventPlaces, addPartners, placePartners, addEventScripts, beatenByEvents, hasEventArmy, PACK_ARMY, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH, writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
+  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, type GameMessage, isCrew, isNetworkGame, isOrderHarmless, withEachHand, withHandOf, addEventArmy, addEventPlaces, addPartners, placePartners, addEventScripts, beatenByEvents, hasEventArmy, PACK_ARMY, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH,
+  writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
 } from './all.ts'
 
 const fround = Math.fround
@@ -749,6 +750,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       game = G.TheNetwork.getGameInfo()
       // The C++ does it when the game is ordered. The client may have taken numbers since then.
       InitGameLogicRandom(game.getSeed())
+      // Those who lead one army are no players of their own: the mission begins as for one alone.
+      if (isCrew()) game = isChallengeCampaign ? G.TheChallengeGameInfo : null
     } else if (G.TheRecorder && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) game = G.TheRecorder.getGameInfo()
     else if (this.m_gameMode === GAME_SKIRMISH) game = G.TheSkirmishGameInfo
     else if (isChallengeCampaign) game = G.TheChallengeGameInfo
@@ -901,7 +904,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         d.setInt(TheKey_multiplayerStartIndex.key(), slot.getStartPos())
         // The C++ compares names. Two players may have the same.
         // Whoever has come late sits where a computer begins (src/engine/room.ts).
-        const isLocal = G.TheNetwork ? i === G.TheNetwork.getLocalPlayerID() : slot.isHuman() && i === game.getLocalSlotNum()
+        const isLocal = G.TheNetwork && !isCrew() ? i === G.TheNetwork.getLocalPlayerID() : slot.isHuman() && i === game.getLocalSlotNum()
         d.setBool(TheKey_multiplayerIsLocal.key(), isLocal)
 
         if (isSkirmishOrSkirmishReplay) {
@@ -1133,7 +1136,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       forceFluffToProp = false
     }
 
-    if (G.TheRecorder && G.TheRecorder.isMultiplayer()) {
+    if ((G.TheRecorder && G.TheRecorder.isMultiplayer()) || isCrew()) {
       useTrees = true // Always use trees in multiplayer, cause we want it to sync properly. jba.
       forceFluffToProp = true // Always do client side fluff - faster, and syncs properly. jba.
     }
@@ -1512,7 +1515,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       }
 
       // explicitly set the Control bar to Observer Mode
-      if (this.m_gameMode === GAME_REPLAY || (G.TheNetwork && G.TheNetwork.getLocalPlayerID() < 0)) {
+      if (this.m_gameMode === GAME_REPLAY || (G.TheNetwork && G.TheNetwork.getLocalPlayerID() < 0 && !isCrew())) {
         G.ThePlayerList!.setLocalPlayer(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('ReplayObserver')))
         G.TheRadar!.forceOn(true)
         G.ThePartitionManager!.refreshShroudForLocalPlayer()
@@ -1660,7 +1663,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   processCommandList(list: CommandList | null): void {
     // With the repairs every game keeps out what a game over a network does.
     const isNetwork = isNetworkGame() || Pro.repairs !== 0
-    for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) {
+    const carryOut = (msg: GameMessage): void => {
       if (!isNetwork || msg.getType() < GameMessage_Type.MSG_BEGIN_NETWORK_MESSAGES) this.logicMessageDispatcher(msg, null)
       else if (isOrderHarmless(msg)) {
         // One player's order must not end the game of all others. It breaks off at the same place for everybody.
@@ -1670,6 +1673,10 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           console.error(error)
         }
       }
+    }
+    for (let msg = list!.getFirstMessage(); msg; msg = msg.next()) {
+      const order = msg
+      withHandOf(order, () => carryOut(order))
     }
   }
 
@@ -1684,6 +1691,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
    * If createToSelection is TRUE, this object causes a new group to be selected.
    */
   selectObject(obj: Object | null, createNewSelection: boolean, playerMask: number, affectClient: boolean = false): void {
+    if (isCrew()) return // Nobody loses whom he has chosen since another one has called a gunship.
     const mask = ref(playerMask)
     while (mask.value) {
       const player = G.ThePlayerList!.getEachPlayerFromMask(mask)
@@ -1717,7 +1725,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     while (mask.value) {
       const player = G.ThePlayerList!.getEachPlayerFromMask(mask)
       if (!player) break
-      this.deselectObjectFor(player, obj, affectClient)
+      withEachHand(player, () => this.deselectObjectFor(player, obj, affectClient))
     }
     if (playerMask !== PLAYERMASK_ALL) return
     for (let i = ORIGINAL_PLAYERS; i < G.ThePlayerList!.getPlayerCount(); i++) {
@@ -1960,7 +1968,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     G.TheScriptEngine!.UPDATE()
 
     let freezeTime = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript()
+    freezeTime = freezeTime || G.TheScriptEngine!.isTimeFrozenScript() || (G.TheCrew?.isTimeFrozen() ?? false)
 
     if (freezeTime && !G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)) return
 

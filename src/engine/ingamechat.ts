@@ -96,6 +96,7 @@ export function IsInGameChatActive(): boolean {
 /** The slots that a line of this kind goes to, and those who watch without one. */
 function slotsOf(chatType: InGameChatType): number[] {
   const localPlayer = G.ThePlayerList!.getLocalPlayer()
+  if (G.TheCrew) return [WATCHERS, ...Array(MAX_SLOTS).keys()]
   const slots = chatType === INGAME_CHAT_EVERYONE ? [WATCHERS] : []
   for (let i = 0; i < MAX_SLOTS; ++i) {
     const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))
@@ -116,7 +117,7 @@ export function ToggleInGameChat(immediate = true): void {
   }
 
   if (G.TheGameLogic!.isInReplayGame()) return
-  if (!G.TheGameInfo!.isMultiPlayer() && G.TheWritableGlobalData!.m_netMinPlayers) return
+  if (!G.TheCrew && !G.TheGameInfo!.isMultiPlayer() && G.TheWritableGlobalData!.m_netMinPlayers) return
 
   if (!file.chatWindow || file.chatWindow.winIsHidden()) {
     ShowInGameChat(immediate)

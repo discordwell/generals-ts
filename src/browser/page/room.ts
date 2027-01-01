@@ -207,6 +207,8 @@ export interface InRoom {
   isHosted: boolean | null
   /** More than eight can play. */
   isMany: boolean
+  /** All lead one army through a mission (crewroom.ts): how long they wait for whoever is gone is settled. */
+  isCrew: boolean
   /** He is the host, and only eight can play: he can have more. */
   canHaveMany: boolean
   /** Why the clock stands in a match that a machine plays, as GuestMatch.waits says it. */
@@ -572,12 +574,13 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, isCrew: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
+    wait.element.hidden ||= now.isCrew
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
     cup.disabled = !now.isHost || !rules.canChange
-    say('waiting', cup.checked ? 'Tournament' : now.wait === null || isSameWaiting(now.wait, usualWaiting(now.players)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
+    say('waiting', now.isCrew ? '' : cup.checked ? 'Tournament' : now.wait === null || isSameWaiting(now.wait, usualWaiting(now.players)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
     say('watching', cup.checked || now.wait === null || now.watch === 0 ? '' : `Watching ${watch.selectedOptions[0]!.text}`)
   }
   rules.onChange = showTournament

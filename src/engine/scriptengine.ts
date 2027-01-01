@@ -25,8 +25,8 @@ import {
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Player, PlayerType, PolygonTrigger,
   REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType,
   ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
-  type ScriptedParty, partyOfMission, together, TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, Xfer, XferMode, XferType, ref,
-  isNetworkGame, refTo, theTypeTable,
+  type ScriptedParty, partyOfMission, together, TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, Xfer, XferMode, XferType,
+  ref, isNetworkGame, refTo, theTypeTable, doScriptsWait, lengthForScript,
 } from './all.ts'
 
 const MAX_SPIN_COUNT = 20
@@ -911,7 +911,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     }
 
     // In a game over a network each machine finds out by scripts of its own player that the game is won, and not always in the same frame. So there those of the computer players go on for all until the end.
-    if (this.m_endGameTimer >= 0 && !isNetworkGame()) {
+    if (this.m_endGameTimer >= 0 && doScriptsWait()) {
       return // we are just timing down
     }
 
@@ -1564,7 +1564,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   }
   /** Determine whether a video has completed. In a game over a network nobody waits for the films, speeches and sounds of a script, since they do not end at the same time everywhere. */
   isVideoComplete(completedVideo: string, removeFromList: boolean): boolean {
-    if (isNetworkGame()) return true
+    if (!doScriptsWait()) return true
     const findIt = this.m_completedVideo.indexOf(completedVideo)
     if (findIt !== -1) {
       if (removeFromList) {
@@ -1584,8 +1584,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     }
 
     if (findIt === this.m_testingSpeech.length) {
-      const event = new AudioEventRTS(testSpeech)
-      const audioLength = isNetworkGame() ? 0 : G.TheAudio!.getAudioLengthMS(event)
+      const audioLength = lengthForScript(testSpeech)
+      if (audioLength === null) return false
       const frameCount = REAL_TO_UNSIGNEDINT(fround(audioLength / MSEC_PER_LOGICFRAME_REAL))
 
       this.m_testingSpeech.unshift([testSpeech, (frameCount + G.TheGameLogic!.getFrame()) >>> 0])
@@ -1612,8 +1612,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     }
 
     if (findIt === this.m_testingAudio.length) {
-      const event = new AudioEventRTS(testAudio)
-      const audioLength = isNetworkGame() ? 0 : G.TheAudio!.getAudioLengthMS(event)
+      const audioLength = lengthForScript(testAudio)
+      if (audioLength === null) return false
       const frameCount = REAL_TO_UNSIGNEDINT(fround(audioLength / MSEC_PER_LOGICFRAME_REAL))
 
       this.m_testingAudio.unshift([testAudio, (frameCount + G.TheGameLogic!.getFrame()) >>> 0])

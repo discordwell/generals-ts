@@ -1,0 +1,172 @@
+// Several people lead one army: docs/together.md. The engine's part without a map, and the room's with invented engines.
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, test } from 'node:test'
+import { Company } from '../judge/company.ts'
+import {
+  CommandList, Coord3D, Crew, G, type GameInfo, GameMessage, GameMessage_Type, MSG_CAMERA_FINISHED, MSG_POPUP_READ, MSG_POPUP_VOTE, Network, type Object as Thing, type ObjectID, orderFromBytes, orderToBytes, type Player, crewOf, type ScriptAction, ScriptAction_ScriptActionType, Squad, withHandOf,
+} from '../src/engine/all.ts'
+import type { FrameEntry, Line } from '../src/net/line.ts'
+import { CREW, GAME, PARTS, SLOTS } from '../src/net/protocol.ts'
+
+const before = { ...G }
+let army: Player, sent: Uint8Array[], closed: number
+beforeEach(() => {
+  army = { m_currentSelection: new Squad(), m_squads: Array.from({ length: 10 }, () => new Squad()), getPlayerIndex: () => 2 } as unknown as Player
+  sent = []
+  closed = 0
+  Object.assign(G, {
+    TheCommandList: new CommandList(), ThePlayerList: { getLocalPlayer: () => army, getNthPlayer: () => army, findPlayerWithNameKey: () => null }, TheSidesList: { getNumSides: () => 0 }, TheInGameUI: { clearPopupMessageData: () => void closed++, placedIsBack() {} },
+    TheAudio: { getMusicTrackName: () => '' }, TheTacticalView: { isCameraMovementFinished: () => true, isTimeFrozen: () => false },
+  })
+})
+afterEach(() => void Object.assign(G, { TheCommandList: before.TheCommandList, ThePlayerList: before.ThePlayerList, TheSidesList: before.TheSidesList, TheInGameUI: before.TheInGameUI, TheAudio: before.TheAudio, TheTacticalView: before.TheTacticalView, TheNetwork: null, TheCrew: null }))
+
+const message = (type: GameMessage_Type, ...numbers: number[]): GameMessage => {
+  const msg = new GameMessage(type)
+  for (const number of numbers) msg.appendIntegerArgument(number)
+  return msg
+}
+/** A page in this seat, with frames that are there already. */
+function begin(seat: number, frames: FrameEntry[][], seats = 2): Network {
+  const line = { slot: seat, take: (frame: number) => frames[frame - 1] ?? null, send: (...orders: Uint8Array[]) => void sent.push(...orders), events: () => [], loaded() {}, ran() {} } as unknown as Line
+  G.TheCrew = new Crew(seat)
+  const network = (G.TheNetwork = new Network(line, { getConstSlot: (slot: number) => ({ isHuman: () => slot < seats, isOccupied: () => slot < seats, getName: () => `${slot}` }) } as unknown as GameInfo, seat))
+  network.loadProgressComplete()
+  return network
+}
+const ordersOf = (): GameMessage[] => {
+  const all: GameMessage[] = []
+  for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) all.push(msg)
+  return all
+}
+const words = (bytes: Uint8Array): [GameMessage_Type, number[]] => {
+  const msg = orderFromBytes(bytes)!
+  return [msg.getType(), Array.from({ length: msg.getArgumentCount() }, (_, at) => msg.getArgument(at).integer)]
+}
+const camera = { getActionType: () => ScriptAction_ScriptActionType.MOVE_CAMERA_TO } as unknown as ScriptAction
+const popup = { getActionType: () => ScriptAction_ScriptActionType.INGAME_POPUP_MESSAGE, getParameter: () => ({ getInt: () => 1 }) } as unknown as ScriptAction
+
+test('orders of all seats go to the one army, each with its seat, and nobody gives up for all', () => {
+  const move = new GameMessage(GameMessage_Type.MSG_DO_MOVETO), giveUp = new GameMessage(GameMessage_Type.MSG_SELF_DESTRUCT)
+  move.appendLocationArgument(new Coord3D(1, 2, 3))
+  giveUp.appendBooleanArgument(true)
+  const order = orderToBytes(move)!
+  const network = begin(0, [[{ slot: 0, bytes: order }, { slot: 1, bytes: order }, { slot: 1, bytes: orderToBytes(giveUp)! }], [{ slot: 1, change: 'stands' }, { slot: 1, bytes: order }], [{ slot: 1, change: 'back' }, { slot: 1, bytes: order }], [{ slot: 3, change: 'back' }, { slot: 3, bytes: order }]])
+  const seats = [1, 2, 3, 4].map(() => {
+    network.update()
+    const all = ordersOf().map(msg => [msg.getPlayerIndex(), msg.m_seat])
+    G.TheCommandList = new CommandList()
+    return all
+  })
+  assert.deepEqual(seats, [[[2, 0], [2, 1]], [], [[2, 1]], [[2, 3]]], 'who is gone gives no orders and takes nothing with him, and who comes late has a seat')
+  assert.deepEqual(network.seatsHere(), [0, 1, 3])
+})
+
+test('each has his own choice and his own groups, and what has gone goes from all hands', () => {
+  begin(1, [])
+  const crew = G.TheCrew!, order = (seat: number): GameMessage => Object.assign(message(GameMessage_Type.MSG_DO_STOP), { m_seat: seat })
+  const choose = (seat: number, ...ids: number[]): void => withHandOf(order(seat), () => {
+    army.m_currentSelection!.m_objectIDs = ids as ObjectID[]
+    army.m_squads[3]!.m_objectIDs = ids.slice(0, 1) as ObjectID[]
+  })
+  choose(0, 10, 11)
+  choose(1, 20, 21)
+  choose(2, 11, 30)
+  assert.deepEqual([0, 1, 2].map(seat => crew.chosenBy(seat)), [[10, 11], [20, 21], [11, 30]])
+  assert.deepEqual(crew.squadsHere(army)[3]!.m_objectIDs, [20], 'the keys of the one who sits here call his own groups')
+  crew.withEach(army, () => army.m_currentSelection!.removeObject({ getID: () => 11 } as Thing))
+  assert.deepEqual([0, 1, 2].map(seat => crew.chosenBy(seat)), [[10], [20, 21], [30]])
+  assert.ok(crew.isChosen(30 as ObjectID) && !crew.isChosen(11 as ObjectID))
+  assert.deepEqual(army.m_currentSelection!.m_objectIDs, [10], 'between two orders the army has the hand of the first one')
+  assert.throws(() => withHandOf(order(2), () => { throw new Error('an order that breaks off') }))
+  assert.deepEqual(army.m_currentSelection!.m_objectIDs, [10])
+})
+
+test('a way of the camera is over when the first page says so, and a late word does not end the next one', () => {
+  const network = begin(0, [[{ slot: 1, bytes: new Uint8Array() }], [], []].map(() => []))
+  const crew = G.TheCrew!
+  crew.act(camera)
+  assert.equal(crew.isCameraMovementFinished(), false)
+  network.update()
+  network.update()
+  assert.deepEqual(sent.map(words), [[MSG_CAMERA_FINISHED, [1, 0]]], 'this page says it once')
+  crew.hear(message(MSG_CAMERA_FINISHED, 1, 0))
+  assert.equal(crew.isCameraMovementFinished(), true)
+  crew.act(camera)
+  crew.hear(message(MSG_CAMERA_FINISHED, 1, 0)) // That of a slower page
+  assert.equal(crew.isCameraMovementFinished(), false)
+  crew.hear(message(MSG_CAMERA_FINISHED, 2, 0))
+  assert.equal(crew.isCameraMovementFinished(), true)
+})
+
+test('a window that stops the time stands until all have read it, or the host has', () => {
+  for (const isHost of [false, true]) {
+    sent = []
+    const network = begin(0, [[], []]), crew = G.TheCrew!
+    network.update()
+    sent = []
+    crew.act(popup)
+    assert.equal(crew.isTimeFrozen(), true)
+    crew.isHost = () => isHost
+    crew.readPopup()
+    assert.deepEqual(sent.map(words), [[MSG_POPUP_VOTE, [1, isHost ? 1 : 0]]])
+    crew.hear(Object.assign(message(MSG_POPUP_VOTE, 1, isHost ? 1 : 0), { m_seat: 0 }))
+    if (!isHost) {
+      assert.equal(sent.length, 1, 'the other one still reads')
+      crew.hear(Object.assign(message(MSG_POPUP_VOTE, 1, 0), { m_seat: 1 }))
+    }
+    assert.deepEqual(words(sent[1]!), [MSG_POPUP_READ, [1]])
+    assert.equal(crew.isTimeFrozen(), true, 'until the word of it is in a frame')
+    crew.hear(message(MSG_POPUP_READ, 1))
+    assert.equal(crew.isTimeFrozen(), false)
+  }
+  assert.equal(closed, 2)
+})
+
+test('in any other game nobody can say what only a crew can', () => {
+  begin(0, [])
+  const bytes = orderToBytes(message(MSG_CAMERA_FINISHED, 1, 0))!
+  assert.ok(orderFromBytes(bytes))
+  G.TheCrew = null
+  assert.equal(orderFromBytes(bytes), null)
+  assert.equal(orderToBytes(message(MSG_CAMERA_FINISHED, 1, 0)), null)
+})
+
+test('the room: the mission, who does what, a mouse, and a friend who comes in the middle', () => {
+  const room = new Company(2, { size: 2000, watch: 0 })
+  for (const slot of [4, 5, 6, 7]) room.tell({ kind: 'slot', slot, becomes: 'closed' })
+  room.tell({ kind: 'set', place: GAME, name: CREW, value: 'usa mission02 2 0' })
+  room.tell({ kind: 'wait', wait: { each: 2, inAll: 30, then: 'stands' } })
+  room.wait(1)
+  assert.deepEqual(crewOf(room.room), { campaign: 'usa', mission: 'mission02', difficulty: 2, rankPoints: 0 })
+  room.begin(8)
+  const [host, guest] = room.robots.map(({ client }) => client) as [(typeof room.robots)[0]['client'], (typeof room.robots)[0]['client']]
+  // Also while they play, and nobody has to be ready again for it.
+  room.tell({ kind: 'set', place: 0, name: PARTS, value: 'Army|Base' })
+  room.tell({ kind: 'points', bytes: Uint8Array.of(1, 2, 3, 4) }, 1)
+  room.wait(1)
+  assert.equal(guest.room!.seats[0]!.values.get(PARTS), 'Army|Base')
+  assert.deepEqual(host.pointers.get(1), { bytes: Uint8Array.of(1, 2, 3, 4), isNew: true })
+  assert.equal(guest.pointers.size, 0)
+  // Nobody waits long, and nobody loses anything.
+  const { changes } = room.robots[0]!, ran = host.progress.ran
+  room.kill(1)
+  room.wait(20)
+  assert.ok(host.progress.ran - ran > 17 * 30, 'the clock stood still for two seconds')
+  assert.deepEqual(changes.map(({ slot, change }) => [slot, change]), [[1, 'stands']])
+  room.reload(1)
+  room.wait(12)
+  assert.equal(changes.at(-1)!.change, 'back')
+  room.come()
+  room.wait(8)
+  const late = room.robots[2]!.client
+  assert.ok(late.room!.me >= SLOTS)
+  room.tell({ kind: 'armies' }, 2)
+  room.wait(1)
+  assert.deepEqual(late.armies!.map(({ slot }) => slot), [2, 3], 'the seats that are free')
+  late.takeArmy(2)
+  room.wait(12)
+  assert.equal(late.room!.me, 2)
+  assert.deepEqual([changes.at(-1)!.slot, changes.at(-1)!.change], [2, 'back'])
+  assert.ok(room.isSame())
+})

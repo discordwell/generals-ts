@@ -95,12 +95,12 @@ export class ManySeats {
     link.on<Wish>('many room', wish => this.hear(wish))
   }
 
-  /** In each round */
-  tell(): void {
+  /** In each round. `isCrew`: the window of the room is made for those who lead one army (crewseat.ts). */
+  tell(isCrew: boolean): void {
     this.light()
     const lan = G.TheLAN, isMany = MAX_SLOTS > ROWS && (lan?.isMany() ?? false)
     const room = isMany ? lan!.getRoom() : null
-    this.place(lan && MAX_SLOTS > ROWS ? roomForMany(room ? slotsIn(room) : 0) : null, isMany)
+    if (!isCrew) this.place(lan && MAX_SLOTS > ROWS ? roomForMany(room ? slotsIn(room) : 0) : null, isMany)
     if (room === this.room) return
     this.room = room
     if (room && !this.hasArmies) this.link.send('many armies', armies())

@@ -22,7 +22,7 @@
 
 import {
   G, GAME_SKIRMISH, GadgetButtonSetText, GadgetGameMessage, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, HideDiplomacy, HideInGameChat, InitRandom, MessageBoxYesNo, Mouse_MouseCursor,
-  NameKeyType, QuitMessageBoxYesNo, RecorderModeType, SkirmishGameInfo, SlotState, type WindowLayout, type WindowMsgData, WindowMsgHandledType,
+  NameKeyType, QuitMessageBoxYesNo, RecorderModeType, SkirmishGameInfo, SlotState, type WindowLayout, type WindowMsgData, WindowMsgHandledType, isAmongOthers, isCrew,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -242,7 +242,7 @@ export function ToggleQuitMenu(): void {
     G.TheMouse!.setCursor(Mouse_MouseCursor.ARROW)
 
     G.TheControlBar!.hidePurchaseScience()
-    if (TheGameLogic.isInMultiplayerGame() || TheGameLogic.isInReplayGame()) {
+    if (isAmongOthers() || TheGameLogic.isInReplayGame()) {
       // we don't want to show the save load button.
       if (!file.noSaveLoadQuitMenuLayout) file.noSaveLoadQuitMenuLayout = TheWindowManager.winCreateLayout('Menus/QuitNoSave.wnd')
       file.quitMenuLayout = file.noSaveLoadQuitMenuLayout
@@ -287,7 +287,7 @@ export function ToggleQuitMenu(): void {
         buttonRestartWin!.winEnable(false) // can't surrender when you're dead
       }
     } else {
-      buttonRestartWin!.winEnable(true)
+      buttonRestartWin!.winEnable(!isCrew()) // One alone does not begin anew for all: the host can end the match and start it again.
       if (!TheGameLogic.isInReplayGame()) {
         GadgetButtonSetText(buttonRestartWin, G.TheGameText!.fetch('GUI:RestartMission'))
         GadgetButtonSetText(buttonExitWin, G.TheGameText!.fetch('GUI:ExitMission'))

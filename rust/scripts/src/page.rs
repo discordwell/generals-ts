@@ -44,7 +44,18 @@ pub(crate) fn showAction(w: &mut Now, ActionRef { script, isFalse, place }: Acti
     let all = it.m_scripts.clone();
     let of = &all.scripts[script as usize];
     let action = &(if isFalse { &of.m_actionFalse } else { &of.m_action })[place as usize];
-    it.m_cameraMoves |= it.m_hasPage && movesCamera(action.m_actionType);
+    if it.m_hasPage && movesCamera(action.m_actionType) {
+        it.m_cameraMoves = true;
+        it.m_cameraSent += 1
+    }
+    // One who plays alone has a page that stands still.
+    if it.m_isCrew
+        && action.m_actionType == ScriptAction_ScriptActionType::INGAME_POPUP_MESSAGE
+        && action.m_parms.get(4).is_some_and(|isPaused| isPaused.getInt() != 0)
+    {
+        it.m_popups += 1;
+        it.m_popup = it.m_popups
+    }
     it.m_freezeForCamera |= action.m_actionType == ScriptAction_ScriptActionType::CAMERA_MOD_FREEZE_TIME;
     let it = engine(w);
     let number = |team: Option<Idx<Team>>| team.map_or(0, |team| w[team].m_id);
@@ -54,6 +65,12 @@ pub(crate) fn showAction(w: &mut Now, ActionRef { script, isFalse, place }: Acti
         object: it.m_callingObject.map_or(ObjectID::INVALID_ID, |object| w.getID(object)),
         player: it.m_currentPlayer.map_or(-1, |player| w[player].m_playerIndex as i32),
     };
+    if it.m_isCrew {
+        let done = [script as i32, isFalse as i32, place as i32, whom.callingTeam as i32, whom.conditionTeam as i32, whom.object.0, whom.player];
+        let shown = &mut w.the_mut::<ScriptEngine>().m_shown;
+        shown.retain(|it| it[..3] != done[..3]);
+        shown.push(done)
+    }
     let (audience, numbers) = ownWords(w, action);
     w.the_mut::<Shown>().0.push((audience, Seen::Script { script, isFalse, place, whom, numbers }))
 }
@@ -94,22 +111,39 @@ fn movesCamera(action: ScriptAction_ScriptActionType) -> bool {
 #[derive(Clone, PartialEq, Debug)]
 pub enum Answer {
     /// View::isCameraMovementFinished, and View::isTimeFrozen behind it: a turn or a way of the camera lets time go on when it ends, and a zoom alone leaves that to the next one.
-    CameraMovementFinished { isTimeFrozen: bool },
+    /// `number`: where several lead the army, how many times it had been sent somewhere. The first of them who says it counts, and a late one does not end the next way.
+    CameraMovementFinished { isTimeFrozen: bool, number: Option<u32> },
     /// notifyOfCompletedVideo
     VideoCompleted(AsciiString),
     /// signalUIInteract: a button was pressed, and the flag of this name is true for one turn.
     UIInteract(AsciiString),
     /// The piece of music that is heard, and how many times it has come to its end
     MusicTrack(AsciiString, i32),
+    /// Where several lead the army: how long the sounds of `m_audioLengths` are, since each may have them in another language. Whoever says it first counts.
+    SoundLengths(Vec<i32>),
+    /// The window with this number has been read, for which time stands still.
+    PopupRead(u32),
 }
 impl ScriptEngine {
     pub fn hear(w: &mut Now, answer: Answer) {
         let it = w.the_mut::<ScriptEngine>();
         match answer {
-            Answer::CameraMovementFinished { isTimeFrozen } => (it.m_cameraMoves, it.m_freezeForCamera) = (false, isTimeFrozen),
+            Answer::CameraMovementFinished { isTimeFrozen, number } => {
+                if number.is_none_or(|number| number == it.m_cameraSent) {
+                    (it.m_cameraMoves, it.m_freezeForCamera) = (false, isTimeFrozen)
+                }
+            }
             Answer::VideoCompleted(name) => it.m_completedVideo.push(name),
             Answer::UIInteract(name) => it.m_uiInteractions.insert(0, name),
             Answer::MusicTrack(name, times) => it.m_musicTrack = (name, times),
+            Answer::SoundLengths(all) => {
+                it.m_audioLengths.values_mut().zip(all).filter(|(of, _)| **of < 0.0).for_each(|(of, length)| *of = length.max(0) as f32)
+            }
+            Answer::PopupRead(number) => {
+                if number == it.m_popup {
+                    it.m_popup = 0
+                }
+            }
         }
     }
     /// Of the script `script` its action: for whoever shows it
@@ -138,6 +172,9 @@ fn hasFinished(w: &mut Now, name: &AsciiString, of: fn(&mut ScriptEngine) -> &mu
     let (now, steps) = (w.getFrame(), w.steps());
     let it = w.the_mut::<ScriptEngine>();
     let length = it.m_audioLengths.get(name).copied().unwrap_or(0.0);
+    if length < 0.0 {
+        return false;
+    }
     let all = of(it);
     let at = all.iter().position(|it| it.0 == *name).unwrap_or_else(|| {
         let turns = math::real::toInt(length / (1000.0 / 30.0)) as u32;

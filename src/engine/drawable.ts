@@ -388,7 +388,7 @@ function tellAnchor(draw: Drawable, obj: Object): void {
 }
 
 /** Compute the health bar region based on the health of the object and the zoom level of the camera */
-function computeHealthRegion(draw: Drawable | null, region: IRegion2D): boolean {
+export function computeHealthRegion(draw: Drawable | null, region: IRegion2D): boolean {
   // sanity
   if (draw === null) return false
 

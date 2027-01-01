@@ -54,6 +54,7 @@ import { PackSeat } from './packseat.ts'
 import type { SaidBefore } from './packwork.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { FRAMES_PER_SECOND, PASS, SLOTS, type Waiting } from '../../net/protocol.ts'
+import { CrewSeat } from './crewseat.ts'
 import { ManySeats } from './manyseats.ts'
 import type { BesideNow } from './out.ts'
 import type { People } from './people.ts'
@@ -529,6 +530,7 @@ function openLines(rooms: Rooms): void {
 /** Of the editor of maps */
 let stage: Stage | null = null
 const manySeats = new ManySeats(link)
+const crewSeat = new CrewSeat(link)
 const packs = new PackSeat(link)
 const hosts = new HostSeat()
 let hasMachines = false
@@ -551,7 +553,7 @@ function tellRoom(): void {
     code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: hasSecond && ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, hasPlace: room != null && room.me < SLOTS, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
     isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines && (!asksPass || room.values.get(PASS) === '1') || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
-    isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && !isBeside && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
+    isMany: G.TheLAN?.isMany() ?? false, isCrew: G.TheLAN?.isCrew() ?? false, canHaveMany: room != null && !isBeside && !G.TheLAN!.isCrew() && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
     waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], asking: G.TheLAN?.m_lobby.claims ?? [], battle: room?.battle ? { time: timeOfFrame(room.battle.seconds * FRAMES_PER_SECOND), missing: room.battle.people.filter(({ place }) => room.seats[place]?.kind !== 'player').map(({ name }) => name) } : null, isSlow: isPlaying && room !== null && room !== undefined && G.TheLAN!.isSlow(), without: isPlaying ? G.TheLAN!.getWithout() || (isBehind ? 'You are catching up.' : '') : '',
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
@@ -565,7 +567,7 @@ function tellRoom(): void {
   if (!hasToldDifference && G.TheNetwork?.sawCRCMismatch()) link.send('differs')
   hasToldDifference = G.TheNetwork?.sawCRCMismatch() ?? false
   tellPeople()
-  manySeats.tell()
+  manySeats.tell(crewSeat.tell())
   const text = JSON.stringify(now)
   if (text === told) return
   told = text
@@ -679,7 +681,7 @@ function setOf(list: string): SetNow | null {
 }
 function showRules(): void {
   const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
-  const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
+  const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate && !G.TheLAN?.isCrew() ? G.TheLAN?.GetMyGame() : null // A mission has its own.
   // Among many somebody takes another army all the time, and each time all of the map would be read anew.
   if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
   packs.look(game ?? null)
@@ -765,7 +767,7 @@ link.on<string>('save now', name => void G.TheGameState!.saveGame('', name, Save
 /** Always the same file. In a room the others play on, and the page comes back to them by itself. */
 link.on<string>('put away', name => run(() => {
   const logic = G.TheGameLogic!
-  if (stage || !logic.isInGame() || logic.isInShellGame() || logic.isLoadingMap() || logic.isInReplayGame() || logic.isInMultiplayerGame() || G.TheScriptEngine!.isGameEnding()) return
+  if (stage || !logic.isInGame() || logic.isInShellGame() || logic.isLoadingMap() || logic.isInReplayGame() || Engine.isAmongOthers() || G.TheScriptEngine!.isGameEnding()) return
   G.TheGameState!.saveGame('hidden.sav', name, SaveFileType.SAVE_FILE_TYPE_NORMAL)
 }))
 

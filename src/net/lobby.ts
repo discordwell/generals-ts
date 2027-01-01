@@ -30,6 +30,8 @@ export interface Lobby extends Line {
   readonly progress: { ran: number; closed: number }
   /** Whom this player does not hear: these (Seat.id), or nobody at all. */
   readonly muted: { isAll: boolean; ids: readonly number[] }
+  /** Where the others point with their mouse, by their places: the last word of each. Whoever shows it takes `isNew` away. */
+  readonly pointers: Map<number, { bytes: Uint8Array; isNew: boolean }>
   /** These say at the start page that they were playing in this match. Only the host and whoever stands in for him hears of them, and answers. */
   readonly claims: readonly Asking[]
   tell(letter: UpLetter): void

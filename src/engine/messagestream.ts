@@ -90,6 +90,8 @@ export class GameMessage {
   m_argCount: number = 0
   m_argList: GameMessageArgument | null = null
   m_argTail: GameMessageArgument | null = null
+  /** Not in the C++: who of those that lead one army together gives it (crew.ts). */
+  m_seat = 0
   /** Not in the C++: where the last search ended, since who asks for all arguments asks for one after the other. */
   private m_found: GameMessageArgument | null = null
   private m_foundIndex: number = 0

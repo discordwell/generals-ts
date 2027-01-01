@@ -124,5 +124,6 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 - [brutal.md](brutal.md): the fourth level of computer players, what it may, how it plays and how strong it is.
 - [many-players.md](many-players.md): what Beyond All Reason does for very many players, and what of it we take.
 - [sixty-four.md](sixty-four.md): what a step of the game costs with 2 to 64 players.
+- [together.md](together.md): several people lead one army through a mission, for players and for whoever works on it. [own-armies.md](own-armies.md): each with an army of his own.
 - [loading.md](loading.md): from the click to the first picture, what is done when, and what it costs.
 - [better-graphics.md](better-graphics.md) and [enlarged-pictures.md](enlarged-pictures.md): what "Graphics: Enhanced" shows, and how the set of larger pictures for it is made.

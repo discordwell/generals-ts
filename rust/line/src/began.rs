@@ -247,6 +247,7 @@ fn beginHere(rules: Rules, files: &FileSystem, mut handed: Handed, order: Order,
     (scripts.m_hasPage, scripts.m_audioLengths) = (page.hasPage, page.audioLengths);
     // Of several who play a mission together (docs/own-armies.md) the page is another one's each time, and scripts mean all.
     scripts.m_localPlayer = scripts.m_party.first().copied().or(page.localPlayer);
+    scripts.m_isCrew = page.isCrew;
     scripts.leaveToPages();
     Ok((world, rules))
 }

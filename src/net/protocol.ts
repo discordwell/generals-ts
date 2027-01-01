@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 28
+export const PROTOCOL = 29
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -33,6 +33,7 @@ export const MOST = {
   values: 40,
   file: 8 << 20,
   piece: 0x4000,
+  pointer: 16,
   /** One piece of a stream in a packet. */
   packet: 0x10000,
   /** The state of an engine, packed as it likes. */
@@ -59,10 +60,16 @@ const mapAndPack = (values: Values): string => `${values.get('mapCRC') ?? ''} ${
 export const isStopped = (values: Values): boolean => (values.get(STOPS) ?? '').split('\n').includes(mapAndPack(values))
 /** The last eight of them */
 export const stopsWith = (values: Values): string => [mapAndPack(values), ...(values.get(STOPS) ?? '').split('\n')].slice(0, 8).join('\n')
+/** The game's value with a mission that all in the room play as one army (src/engine/crew.ts), or ''. Whoever comes while they play sits down in a slot that is free. */
+export const CREW = 'crew'
+/** Where several lead one army: what each of them does, as the host has shared it out, in plain words by their places with | between them. It is a value of the host's own, so it can change while they play. */
+export const PARTS = 'parts'
+/** There too: somebody does not want to see the rest of the film before the game with this number. */
+export const FILM = 'film'
 /** In a room beside another one, where nobody presses a button to begin: so many the host's map has room for. */
 export const ROOM_ON_MAP = 'places'
 /** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of the game's changes, everybody has to say again that he is ready, and when one of his own does, he himself. */
-export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS, STARTS, LATECOMERS])
+export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS, STARTS, LATECOMERS, PARTS, FILM])
 /** The game's value with this name puts the room into the list of listing.ts, and says for which of the two games it is. */
 export const LISTED = 'online'
 /** The game's value that is '1' when the host works the game out and tells each player only what he can see. */
@@ -267,6 +274,8 @@ export const upLetter = message({
   remove: { id: uint, isForGood: flag },
   /** He is called Player and his number from now on, whatever he says, by the host, also in a running game. */
   hide: { id: uint },
+  /** Where his mouse points, for those who lead an army with him (src/engine/crewdraw.ts). It is no part of the game: nobody waits for it, and the relay leaves out what comes too often. */
+  points: { bytes: blob(MOST.pointer) },
   /** He is out of this match, or only watches it, and wants to play another one beside it. The answer is 'aside'. */
   aside: {},
   /** An address for the window of his stream, and so many seconds later than it happens it shows the match, by the host. It is never earlier than for those who watch, nor than three minutes when he plays himself. The answer is 'stream'. */
@@ -328,6 +337,7 @@ export const downLetter = message({
   room: { room },
   changed,
   chat: { place, name, text: text(MOST.chat) },
+  points: { place, bytes: blob(MOST.pointer) },
   /** Whom he does not hear: these, or nobody at all. */
   muted: { isAll: flag, ids: list(uint, PLACES) },
   /** To the host and whoever stands in for him: these say on the start page that they were playing and come from another computer or browser (claims.ts). `isSameHouse`: from the address of the one who is missing. */

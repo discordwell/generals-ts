@@ -429,6 +429,9 @@ fields! {
 /// Who is here, and what is noted of him. All else is worked out again.
 impl State for PartitionManager {
     fn put(&self, to: &mut Vec<u8>) {
+        // Of two machines one may be behind a script of a mission that gives the map another border, and the other not yet.
+        let Region3D { lo, hi } = self.cells.m_worldExtents;
+        [lo.x, lo.y, hi.x, hi.y].map(Real::to_bits).put(to);
         self.sight.put(to);
         // Two machines may have made room for more or for fewer.
         let count = self.looksFrom.iter().rposition(|cell| *cell != NONE).map_or(0, |last| last + 1);
@@ -456,6 +459,16 @@ impl State for PartitionManager {
         }
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        let mut corners = [0u32; 4];
+        corners.take(from)?;
+        let mut extent = self.cells.m_worldExtents;
+        if corners != [extent.lo.x, extent.lo.y, extent.hi.x, extent.hi.y].map(Real::to_bits) {
+            [extent.lo.x, extent.lo.y, extent.hi.x, extent.hi.y] = corners.map(Real::from_bits);
+            let mut new = PartitionManager::new(extent, self.cells.m_cellSize, self.exact);
+            new.highest = std::mem::take(&mut self.highest);
+            new.sight.goesOnAskingAs(&self.sight);
+            *self = new
+        }
         self.sight.take(from)?;
         let mut looksFrom = Vec::<u32>::new();
         looksFrom.take(from)?;

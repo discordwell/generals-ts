@@ -25,7 +25,7 @@ import {
   CommandTranslator_CommandEvaluateType, Coord3D, DamageType, type Drawable, G, GUICommandType, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type,
   GuardMode, ICoord2D, INVALID_ANGLE, InGameChatType, InGameUI_ActionType, InGameUI_SelectionRules, KindOfMaskType, KindOfType, LocomotorSurfaceType, MAX_COMMANDS_PER_SET, NAMEKEY, type Object,
   ObjectID, ObjectStatusTypes, RecorderModeType, Relationship, SetInGameChatType, SpecialPowerType, ToggleControlBar, ToggleDiplomacy, ToggleInGameChat, ToggleQuitMenu, WeaponSlotType, answerRallyPoint,
-  getPickTypesForContext, RTS, Comfort, type ThingTemplate,
+  getPickTypesForContext, RTS, Comfort, type ThingTemplate, isAmongOthers,
 } from './all.ts'
 
 const { DO_COMMAND, DO_HINT, EVALUATE_ONLY } = CommandTranslator_CommandEvaluateType
@@ -1697,7 +1697,7 @@ export class CommandTranslator extends GameMessageTranslator {
 
       case GameMessage_Type.MSG_META_CHAT_ALLIES:
       case GameMessage_Type.MSG_META_CHAT_EVERYONE:
-        if (TheGameLogic.isInMultiplayerGame() && !TheGameLogic.isInReplayGame()) {
+        if (isAmongOthers() && !TheGameLogic.isInReplayGame()) {
           if (G.ThePlayerList!.getLocalPlayer()?.isPlayerActive() || !TheGlobalData.m_netMinPlayers) {
             ToggleInGameChat()
             SetInGameChatType(msg.getType() === GameMessage_Type.MSG_META_CHAT_ALLIES ? InGameChatType.INGAME_CHAT_ALLIES : InGameChatType.INGAME_CHAT_EVERYONE)

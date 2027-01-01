@@ -21,7 +21,7 @@
 
 import {
   Coord3D, G, type HAnimClass, ICoord2D, InGameUI, InGameUI_MAX_MOVE_HINTS, makeAlignToNormalMatrix, Matrix3D, PathfindLayerEnum, ref, type RenderObjClass, RenderObjClass_AnimMode, type View,
-  ViewDummy, W3DDisplay, W3DView,
+  ViewDummy, W3DDisplay, W3DView, drawCrew,
 } from './all.ts'
 
 /** Of functions that run each frame. */
@@ -56,6 +56,7 @@ export class W3DInGameUI extends InGameUI {
       }
     }
 
+    if (G.TheCrew) drawCrew()
     this.postDraw()
 
     // repaint all our windows

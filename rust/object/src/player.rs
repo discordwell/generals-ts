@@ -254,6 +254,14 @@ fields! {
 }
 /// The groups that a player gives a number, and the one that is selected
 pub type Squad = Vec<ObjectID>;
+fields! {
+    /// Not in the C++: whom one of those has chosen who lead an army together, and his groups on the number keys.
+    #[derive(Clone)]
+    pub struct Hand, state {
+        m_currentSelection: Squad, state;
+        m_squads: [Squad; NUM_HOTKEY_SQUADS], state;
+    }
+}
 pub const NUM_HOTKEY_SQUADS: usize = 10;
 
 fields! {
@@ -378,12 +386,24 @@ fields! {
         m_searchAndDestroyBattlePlans: i32, state;
         m_squads: [Squad; NUM_HOTKEY_SQUADS], state;
         m_currentSelection: Squad, state;
+        /// Not in the C++: of those who lead this army together, all but the first. His is what stands above, and that of whose order is carried out.
+        m_hands: Vec<Hand>, state;
         /// Not in the C++: the building that hasAnyBuildings has found last. Mostly it still stands.
         m_foundBuilding: ObjectID, state;
     }
 }
 class!(Player = classes::PLAYER, shared);
 impl Player {
+    /// The hand of this seat in the place of the first one's, and back with the second call
+    pub fn swapHand(&mut self, seat: usize) {
+        let Some(at) = seat.checked_sub(1) else { return };
+        if self.m_hands.len() <= at {
+            self.m_hands.resize_with(at + 1, Hand::default)
+        }
+        let hand = &mut self.m_hands[at];
+        std::mem::swap(&mut self.m_currentSelection, &mut hand.m_currentSelection);
+        std::mem::swap(&mut self.m_squads, &mut hand.m_squads)
+    }
     pub fn getPlayerIndex(&self) -> u8 {
         self.m_playerIndex
     }

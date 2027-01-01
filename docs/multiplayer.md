@@ -151,6 +151,10 @@ Guests come ten minutes late. In a match with more than eight slots, and in any 
 - **What the computers have** the page of the host says every ten seconds (`counts`), where no machine plays for all. It goes to nobody but those who may take one.
 - It needs engines that can give their state, and a room in which nobody loses by being gone.
 
+## A mission together
+
+Two to four people lead one army through a mission of the campaigns, in a room as any other. The relay knows nothing of it but that whoever comes in the middle may sit down in a free slot, since he takes nobody's place. [together.md](together.md)
+
 ## Beside a large match
 
 In a match of sixty-four most are out long before its end. Whoever has lost, or only watches, can play another one beside it with the others who are out (`aside`), and keeps his place in the room.

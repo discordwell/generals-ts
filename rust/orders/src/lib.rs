@@ -108,6 +108,10 @@ fn deselectObjects(w: &mut Now, objects: &[Obj], player: Idx<Player>) {
 /// Puts what others call into its slots: whoever begins a world in which people give orders calls it once.
 pub fn fill() {
     slots::GameLogic_selectObject.fill(|w, object, player| {
+        // Of several who lead this army nobody loses whom he has chosen since another one has called a gunship.
+        if w.the::<scripts::ScriptEngine>().m_isCrew {
+            return;
+        }
         let who = w.getID(object);
         if let Some(this) = w.the::<PlayerList>().m_players.get(player as usize).copied() {
             w[this].m_currentSelection = if takesOrders(w, object) { vec![who] } else { Vec::new() }
@@ -116,11 +120,17 @@ pub fn fill() {
     });
     slots::InGameUI_isSelected.fill(|w, player, object| {
         let list = w.the::<PlayerList>();
-        list.m_players.get(player as usize).is_some_and(|player| w[*player].m_currentSelection.contains(&w.getID(object)))
+        let (Some(player), id) = (list.m_players.get(player as usize), w.getID(object)) else { return false };
+        let player = &w[*player];
+        player.m_currentSelection.contains(&id) || player.m_hands.iter().any(|hand| hand.m_currentSelection.contains(&id))
     });
     slots::GameLogic_deselectObject.fill(|w, object| {
         for player in w.the::<PlayerList>().m_players.clone() {
-            deselectObjects(w, &[object], player)
+            for seat in 0..=w[player].m_hands.len() {
+                w[player].swapHand(seat);
+                deselectObjects(w, &[object], player);
+                w[player].swapHand(seat)
+            }
         }
         let id = w.getID(object);
         show(&mut w.be(object), Audience::All, Seen::Deselected { who: id })
@@ -155,6 +165,8 @@ fn squadOrder(w: &mut Now, msg: &Message, player: Idx<Player>) -> bool {
     true
 }
 
+/// So many seats a room has at most.
+const MOST_SEATS: usize = 63;
 /// No order of a player's, and nobody can send it: from here on chance decides otherwise, by this number. Whoever plays many matches from one beginning gives it first, and so it stands in the recording.
 pub const NEW_CHANCE: i32 = 3100;
 
@@ -165,7 +177,12 @@ fn answerOf(msg: &Message) -> Option<scripts::Answer> {
         bytes[..].into()
     };
     match msg.kind.0 {
-        3000 => Some(scripts::Answer::CameraMovementFinished { isTimeFrozen: !msg.arguments.is_empty() }),
+        3000 => {
+            // Of several who lead an army each says which way of the camera it was. One who plays alone says only the rest.
+            let (number, frozen) =
+                if let [number, frozen] = msg.arguments[..] { (Some(number.0[0]), Some(frozen)) } else { (None, msg.arguments.first().copied()) };
+            Some(scripts::Answer::CameraMovementFinished { isTimeFrozen: frozen.is_some_and(|it| it.0[0] != 0), number })
+        }
         3001 => Some(scripts::Answer::VideoCompleted(name())),
         3002 => Some(scripts::Answer::UIInteract(name())),
         3003 => {
@@ -174,6 +191,8 @@ fn answerOf(msg: &Message) -> Option<scripts::Answer> {
             let times = std::str::from_utf8(&text[..space]).ok()?.parse().ok()?;
             Some(scripts::Answer::MusicTrack(text[space + 1..].into(), times))
         }
+        3004 => Some(scripts::Answer::SoundLengths(msg.arguments.iter().map(|it| it.integer()).collect())),
+        3005 => Some(scripts::Answer::PopupRead(msg.getArgument(0).0[0])),
         _ => None,
     }
 }
@@ -189,6 +208,14 @@ fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
 /// GameLogic::logicMessageDispatcher
 pub fn dispatch(w: &mut World, msg: &Message) {
     carryOut(w, msg, false)
+}
+/// An order of one of those who lead an army together: he has chosen whom he has chosen.
+pub fn dispatchOf(w: &mut World, msg: &Message, seat: u8) {
+    let Some(this) = w.the::<PlayerList>().m_players.get(msg.player as usize).copied().filter(|_| seat > 0) else { return dispatch(w, msg) };
+    let seat = (seat as usize).min(MOST_SEATS);
+    w[this].swapHand(seat);
+    dispatch(w, msg);
+    w[this].swapHand(seat)
 }
 /// The same for a war that lasts (`start::keepAlive`): there computers lead the armies of people who give orders too.
 pub fn dispatchBesideComputer(w: &mut World, msg: &Message) {
@@ -221,7 +248,7 @@ fn carryOut(w: &mut World, msg: &Message, isBesideComputer: bool) {
     }
     let group = &group[..];
     // By the rules Original only among others, where not every machine is honest.
-    let isChecked = w.order() != Order::Exact || w.the::<scripts::ScriptEngine>().m_localPlayer.is_none();
+    let isChecked = w.order() != Order::Exact || w.the::<scripts::ScriptEngine>().isAmongOthers();
     if isChecked && !w.now_nobody(|w| harmless::isHarmless(w, msg, group)) {
         return;
     }

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, MOST, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, XferDisk, winnersOf } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, MOST, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isCrew, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, XferDisk, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -300,7 +300,7 @@ export class RecorderClass extends SubsystemInterface {
       if (
         msg.getType() === GameMessage_Type.MSG_NEW_GAME &&
         msg.getArgument(0)!.integer !== GAME_SHELL &&
-        (RTS.GENERALS || msg.getArgument(0)!.integer !== GAME_SINGLE_PLAYER) && // Due to the massive amount of scripts that use <local player> in GC and single player, replays have been cut for them.
+        ((RTS.GENERALS && !isCrew()) || msg.getArgument(0)!.integer !== GAME_SINGLE_PLAYER) && // Due to the massive amount of scripts that use <local player> in GC and single player, replays have been cut for them.
         msg.getArgument(0)!.integer !== GAME_NONE
       ) {
         this.m_originalGameMode = msg.getArgument(0)!.integer

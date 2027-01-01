@@ -1,0 +1,59 @@
+# Campaigns together
+
+Two to four people play a mission with one army. All see and order the same units and buildings, and there is one purse. It works in every mission of both games and in the Generals Challenge: no map and no script is changed for it.
+
+## For players
+
+1. Make a room (MULTIPLAYER, NETWORK or ONLINE) and press **Campaign together** beside the window. Choose the campaign, the mission and how hard it is. Nobody has to have played the missions before it.
+2. Send the link of the room to the others. Everybody needs his own copy of the game, as always.
+3. Write beside each name what he does, if you like: "Army", "Base", "Everything". These are words and no locks: everybody can still order everything. You can change them while you play.
+4. When all have pressed Accept, start.
+
+**While you play** you see where the others point with their mouse, in their color and with their name. Whom they have chosen has corners in that color, and their groups have their numbers in it. Your own groups on the keys 1 to 0 are yours alone. Enter writes to the others.
+
+**Films and windows.** The film before a mission ends for all when everybody has pressed Escape, or when the host has. So it is with a window that stops the game until somebody has read it. When a script flies the camera or stops the time it does so for all at once.
+
+**When somebody's line breaks off** the others wait two seconds and then lead on. He comes back by the same link, and his page catches up by itself. A friend who comes in the middle of a mission gets a free seat at once.
+
+**Afterwards** you are all in the same room again, and the next mission is chosen already. After a defeat it is the same one once more. The host can choose any other, and he can go on another evening from there: his page remembers the last one.
+
+**Another day.** With "Save this battle" in the Escape menu the host keeps a mission in the middle and goes on with it in any room later. See [multiplayer.md](multiplayer.md#another-day).
+
+One alone cannot give up or begin the mission anew for all. The host ends it with "End match" in the Escape menu, then Players, and starts again.
+
+## How it works
+
+A mission stays what it is, the game of one player (`GAME_SINGLE_PLAYER`), and its frames come over a line as those of any game in a room. `src/engine/crew.ts` has what is different.
+
+**A seat is not an army.** Each person has a seat in the room. All of them have the same Player, who is the local player on every page, so whatever a script asks of him is the same everywhere. An order says which seat has given it.
+
+| What hangs on the one at the screen | With several |
+|---|---|
+| `ThePlayerList.getLocalPlayer` | The same on every page, also for those who only watch |
+| What is chosen | For each seat its own. An order is carried out with the choice of whoever gave it. Who dies or cannot be chosen any more goes from all |
+| Groups 0 to 9 | For each seat its own |
+| A gunship that is called, which the original chooses for its player | Chosen for nobody: he would lose whom he has just chosen |
+| Money, power, sciences, upgrades, rank, rally points | The army's |
+| Units that strike back by themselves, a choice of the options | By the options of the first one who is there |
+| Messages, warnings, radar events, captions, sounds of a script | On every page |
+| The camera | Each his own. A script that moves it moves it for all |
+| The camera has come to its end, a piece of music is over | Each page says it, as an order, and the first one counts for all in the same frame. It says which way of the camera it was, so a slow page does not end the next one |
+| How long a speech is for which a script waits | Each may have another language. The first page that says it counts |
+| A unit that a script wants to be chosen | By any of them |
+| A window that stops the time | The time stands until all there have read it, or the host |
+| The film before a mission | Until all there have pressed Escape, or the host |
+| Trees and small things that the options switch off | As in any game over a line: they are there |
+| The menu with the Escape key | The game goes on behind it. Shift P asks for a pause |
+| Giving up | Does nothing: it would be for all |
+| Victory and defeat | Scripts say so, in the same frame for all |
+| Score, medals, "Save and continue" | On every page. So anybody can go on alone from the next mission |
+| The next mission, how hard it is, what the army has earned (the first game has that) | The page of the host |
+
+In the engine in Rust the same things stand in the state of the world (`m_hands` of the Player, `m_isCrew` and what follows it in `ScriptEngine`), so whoever comes in the middle gets them with the state. Above the number of the player in an order stands the seat.
+
+**In the room** (`src/net`) the mission is a value of the game (`CREW`), and who does what is one of the host's own (`PARTS`), which may change while they play. Where the mouse points is a letter beside the stream of frames (`points`): it comes eight times a second, nobody waits for it, and no recording has it.
+
+## How it is tried
+
+- `node tools/crew.ts <folder of Zero Hour>` plays it in several real pages: the room, the film, the opening, what each sees of the others, somebody who is gone and comes back, the end, and the next mission. `--robot FILE` lets programs lead the parts of the army to the end.
+- `test/crew.test.ts` has the rules of it without a map.

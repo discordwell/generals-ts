@@ -189,17 +189,19 @@ export function StartPressed(isWithout = false): void {
 
   // Check for too many players
   const md = G.TheMapCache!.findMap(myGame.getMap())
-  if (!md || md.m_numPlayers < numUsers) return TheLAN.say(format(TheGameText.fetch('LAN:TooManyPlayers'), md ? md.m_numPlayers : 0))
+  // Those who lead one army (crew.ts) are as many as they like on the map of one, and one of them can begin alone.
+  const isCrew = TheLAN.isCrew()
+  if (!md || (md.m_numPlayers < numUsers && !isCrew)) return TheLAN.say(format(TheGameText.fetch('LAN:TooManyPlayers'), md ? md.m_numPlayers : 0))
 
   // Check for observer + AI players
   if (m_netMinPlayers !== 0 && numHumans === 0) return TheLAN.say(TheGameText.fetch('GUI:NeedHumanPlayers'))
 
   // Check for too few players
-  if (numUsers < m_netMinPlayers) return TheLAN.say(format(TheGameText.fetch('LAN:NeedMorePlayers'), numUsers))
+  if (numUsers < m_netMinPlayers && !isCrew) return TheLAN.say(format(TheGameText.fetch('LAN:NeedMorePlayers'), numUsers))
 
-  if (numRandom + teams.size < m_netMinPlayers) return TheLAN.say(TheGameText.fetch('LAN:NeedMoreTeams'))
+  if (numRandom + teams.size < m_netMinPlayers && !isCrew) return TheLAN.say(TheGameText.fetch('LAN:NeedMoreTeams'))
 
-  if (numRandom + teams.size < 2) TheLAN.say(TheGameText.fetch('GUI:SandboxMode'))
+  if (numRandom + teams.size < 2 && !isCrew) TheLAN.say(TheGameText.fetch('GUI:SandboxMode'))
 
   if (!TheLAN.isSame()) return TheLAN.sayDifferences()
 

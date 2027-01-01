@@ -170,7 +170,7 @@ fn time_stands_still_while_the_camera_turns_whichever_a_script_says_first() {
         logic::update(&mut w);
         w
     };
-    let isThere = |w: &mut World, isTimeFrozen| w.now(Obj::default(), |w| ScriptEngine::hear(w, Answer::CameraMovementFinished { isTimeFrozen }));
+    let isThere = |w: &mut World, isTimeFrozen| w.now(Obj::default(), |w| ScriptEngine::hear(w, Answer::CameraMovementFinished { isTimeFrozen, number: None }));
     for kinds in [[T::CAMERA_MOD_FREEZE_TIME, T::ROTATE_CAMERA], [T::ROTATE_CAMERA, T::CAMERA_MOD_FREEZE_TIME]] {
         let mut w = begin(kinds);
         let frame = frameOf(&mut w);
@@ -189,6 +189,37 @@ fn time_stands_still_while_the_camera_turns_whichever_a_script_says_first() {
     w.the_mut::<ScriptEngine>().m_cameraMoves = true;
     logic::update(&mut w);
     assert_eq!(frameOf(&mut w), frame + 1);
+}
+
+/// Where several lead one army each page says when its camera is there. The first one counts, and a late one does not end the next way. A window that stops the time stands until its number is said.
+#[test]
+fn of_several_pages_the_first_word_counts_and_a_late_one_ends_nothing_else() {
+    use ScriptAction_ScriptActionType as T;
+    let turn = || action(T::ROTATE_CAMERA, (0..4).map(|_| parameter(Parameter_ParameterType::REAL, 0, 0.0, "")).collect());
+    let window = action(T::INGAME_POPUP_MESSAGE, (0..5).map(|at| parameter(Parameter_ParameterType::INT, (at == 4) as i32, 0.0, "")).collect());
+    let once = Script { m_isOneShot: true, ..script("turn", always(), vec![turn(), turn(), window]) };
+    for isCrew in [false, true] {
+        let mut w = with(Order::Exact, 30, vec![once.clone()], vec![]);
+        let scripts = w.the_mut::<ScriptEngine>();
+        (scripts.m_hasPage, scripts.m_isCrew) = (true, isCrew);
+        scripts.m_audioLengths.insert("Speech".as_bytes().into(), -1.0);
+        logic::update(&mut w);
+        let hear = |w: &mut World, answer| w.now(Obj::default(), |w| ScriptEngine::hear(w, answer));
+        let isThere = |number| Answer::CameraMovementFinished { isTimeFrozen: false, number: Some(number) };
+        hear(&mut w, isThere(1));
+        assert!(w.the::<ScriptEngine>().m_cameraMoves, "that was the way before");
+        hear(&mut w, isThere(2));
+        assert!(!w.the::<ScriptEngine>().m_cameraMoves);
+        // One who plays alone has a page that stands still.
+        assert_eq!(w.the::<ScriptEngine>().isTimeFrozen(), isCrew);
+        hear(&mut w, Answer::PopupRead(7));
+        assert_eq!(w.the::<ScriptEngine>().isTimeFrozen(), isCrew);
+        hear(&mut w, Answer::PopupRead(1));
+        assert!(!w.the::<ScriptEngine>().isTimeFrozen());
+        hear(&mut w, Answer::SoundLengths(vec![1500]));
+        hear(&mut w, Answer::SoundLengths(vec![9000]));
+        assert_eq!(w.the::<ScriptEngine>().m_audioLengths.values().copied().collect::<Vec<_>>(), [1500.0], "whoever says it first")
+    }
 }
 
 /// A cut scene shows a player the whole map, and when it is over the mission goes on upon another part of it. Where that has fewer rows the map is dark again for him, as in the original; he saw all of the enemy's base there.
@@ -232,6 +263,36 @@ fn what_lies_beyond_a_new_border_is_told_as_it_was_seen_last() {
     // A larger one leaves nothing out.
     w.now_nobody(|w| TerrainLogic_setActiveBoundary(w, 0));
     assert!(beyond(&mut w).is_empty())
+}
+
+/// A page that comes back in the middle of a mission has the map as it was at its beginning, and takes the state of a machine on which a script has given it another border since.
+#[test]
+fn a_state_from_behind_another_border_is_taken_whole() {
+    for (order, steps) in GAMES {
+        let begin = || {
+            let mut w = with(order, steps, vec![], vec![]);
+            let mut map = ground::WorldHeightMap::flat(200, 200, 0);
+            map.m_boundaries = vec![ICoord2D { x: 180, y: 190 }, ICoord2D { x: 100, y: 120 }];
+            logic::newMap(&mut w, ground::TerrainLogic::new(map));
+            w
+        };
+        let (mut there, mut here) = (begin(), begin());
+        there.now_nobody(|w| {
+            TerrainLogic_setActiveBoundary(w, 1);
+            PartitionManager_revealMapForPlayerPermanently(w, 1)
+        });
+        let state = |w: &World| {
+            let mut state = Vec::new();
+            w.put_state(&mut state);
+            state
+        };
+        here.take_state(&mut &state(&there)[..]).unwrap();
+        assert!(state(&here) == state(&there), "{order:?}");
+        let cells = |w: &World| (w.the::<partition::PartitionManager>().cells.count(), w.the::<partition::PartitionManager>().sight.clear.len());
+        assert_eq!(cells(&here), cells(&there));
+        (0..5).for_each(|_| [&mut here, &mut there].into_iter().for_each(logic::update));
+        assert!(state(&here) == state(&there), "{order:?}: and they go on alike")
+    }
 }
 
 /// When a script gives the map another border, whatever somebody sees at that moment his player sees for good, also behind his death: a fault of the original. Who begins to build there afterwards may.

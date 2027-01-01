@@ -1,6 +1,6 @@
 // Games against others and recordings with ?rust: what the line to the others, the room and the recorder of this engine have to know of the one in Rust.
 
-import { G, GAME_SINGLE_PLAYER, type GameLogic, GameMessage, GameMessage_Type, isSameEngine, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
+import { G, GAME_SINGLE_PLAYER, type GameLogic, GameMessage, GameMessage_Type, isCrew, isSameEngine, MSG_MUSIC_TRACK, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
 import type { LineEvent, States } from '../net/line.ts'
 import { Bytes, type Head } from './words.ts'
 
@@ -10,12 +10,12 @@ const ENGINE = 'rust1'
 /** Null: it is not there any more. */
 export const nameEngine = (build: string | null): void => void (PlayedBy.engine = build === null ? '' : `${ENGINE}.${build}`)
 
-/** A mission, or a battle of the Generals Challenge, that the engine in TypeScript plays although this one is there. A recording of one says for itself who has played it. */
-export const isLeftToTypeScript = (logic: GameLogic): boolean => PlayedBy.leavesMissions && logic.getGameMode() === GAME_SINGLE_PLAYER
+/** A mission, or a battle of the Generals Challenge, that the engine in TypeScript plays although this one is there. A recording of one says for itself who has played it, and where several lead an army the room does: only this engine lets somebody come in the middle. */
+export const isLeftToTypeScript = (logic: GameLogic): boolean => PlayedBy.leavesMissions && logic.getGameMode() === GAME_SINGLE_PLAYER && !isCrew()
 
 /** A room and a recording say who has the frames of their game. */
 export const isSaidToBeOurs = (logic: GameLogic): boolean =>
-  !isLeftToTypeScript(logic) && (!logic.isInReplayGame() && !logic.isInMultiplayerGame() || isSameEngine((logic.isInReplayGame() ? G.TheRecorder!.m_gameInfo : G.TheGameInfo!).getEngine(), ENGINE))
+  !isLeftToTypeScript(logic) && (!logic.isInReplayGame() && !logic.isInMultiplayerGame() && !isCrew() || isSameEngine((logic.isInReplayGame() ? G.TheRecorder!.m_gameInfo : isCrew() ? G.TheNetwork!.getGameInfo() : G.TheGameInfo!).getEngine(), ENGINE))
 /** Whether the engine in Rust has the frames of this game. Not those of the map behind the menu, and not where the other one has them. */
 export const isOurs = (logic: GameLogic): boolean => logic.isInGame() && !logic.isInShellGame() && !logic.m_startNewGame && !logic.m_isWaitingForOthers && isSaidToBeOurs(logic)
 
@@ -28,13 +28,21 @@ export const isOrder = (type: GameMessage_Type): boolean => !ITS_OWN.has(type)
 
 /**
  * An order as Rust reads it: its kind, its player, how many arguments it has, and these with four words each. An upgrade, a science, a power or a thing has another number there than here, where a name gets the next number when somebody
- * first asks for it. `numbers`: theirs, by the letter of its kind (networkorders.ts) and its name.
+ * first asks for it. Beside the player stands the seat of whoever has given it, where several lead one army. `numbers`: theirs, by the letter of its kind (networkorders.ts) and its name.
  */
 export function wordsOf(msg: GameMessage, numbers: ReadonlyMap<string, number>): number[] {
-  const words = [msg.getType(), msg.getPlayerIndex(), msg.getArgumentCount()], named = namedArgument(msg)
+  if (isCrew() && msg.getType() === MSG_MUSIC_TRACK) return [MSG_MUSIC_TRACK, msg.getPlayerIndex(), ...wordsOfText(G.TheCrew!.wordsOfMusic(msg))]
+  const words = [msg.getType(), msg.getPlayerIndex() | msg.m_seat << 8, msg.getArgumentCount()], named = namedArgument(msg)
   for (let at = 0; at < msg.getArgumentCount(); at++) words.push(...msg.getArgument(at)!.ints)
   if (named) words[3 + 4 * named[0]] = numbers.get(named[1]) ?? words[3 + 4 * named[0]]!
   return words
+}
+
+/** How many arguments a text takes, and their words: four letters in each, and zeros behind it */
+function wordsOfText(text: string): number[] {
+  const count = Math.ceil((text.length + 1) / 16), words = new Array<number>(count * 4).fill(0)
+  for (let at = 0; at < text.length; at++) words[at >> 2]! |= text.charCodeAt(at) << ((at & 3) * 8)
+  return [count, ...words]
 }
 
 /** What of the game's frames hangs on the others, and is asked of Rust. */
@@ -105,6 +113,7 @@ export class Together {
   /** Before the orders of a frame: the recorder writes them down or brings them. In a recording every hundredth frame has a sum and says of which frame it is, and where it is played the same has to come out there. */
   record(logic: GameLogic): void {
     const network = G.TheNetwork, recorder = G.TheRecorder!, frame = logic.getFrame()
+    if (isCrew()) return // There are no recordings of missions, and where a script stops the time the frames of the line are more than those of the game.
     if (recorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) {
       recorder.UPDATE()
       return this.compare()

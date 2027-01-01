@@ -1,7 +1,7 @@
 // How an order of a player travels, and which orders are let into the game. The original sends any GameMessage and believes what comes (NetGameCommandMsg in NetCommandMsg.cpp, NetPacket.cpp).
 
 import {
-  Coord3D, G, GUICommandType, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, MAX_COMMANDS_PER_SET, type Object, ObjectScriptStatusBit, type Player, RTS, Pro, CommandOption, StaticNameKey, UpgradeType,
+  Coord3D, G, GUICommandType, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, MAX_COMMANDS_PER_SET, type Object, ObjectScriptStatusBit, type Player, RTS, Pro, CommandOption, StaticNameKey, UpgradeType, isAnswer, patternOfAnswer,
 } from './all.ts'
 
 const T = GameMessage_Type
@@ -85,6 +85,7 @@ add(/^Tlrl$/, T.MSG_DOZER_CONSTRUCT_LINE)
 add(/^w{0,257}$/, T.MSG_SET_BEACON_TEXT) // As many as a text field of the game takes, and a 0.
 
 export function patternOf(type: GameMessage_Type): RegExp | undefined {
+  if (isAnswer(type)) return patternOfAnswer(type)
   if (type === T.MSG_DO_SPECIAL_POWER_AT_LOCATION) return RTS.GENERALS ? /^Ploio$/ : /^Plroio$/ // The first game says no angle.
   return ORDERS.get(type)
 }

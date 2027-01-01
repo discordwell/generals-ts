@@ -435,7 +435,7 @@ export class Player extends Snapshot {
   m_scoreKeeper: ScoreKeeper = new ScoreKeeper()
   readonly m_kindOfPercentProductionChangeList: KindOfPercentProductionChange[] = []
   readonly m_specialPowerReadyTimerList: SpecialPowerReadyTimerType[] = []
-  readonly m_squads: (Squad | null)[] = Array.from({ length: NUM_HOTKEY_SQUADS }, () => null)
+  m_squads: (Squad | null)[] = Array.from({ length: NUM_HOTKEY_SQUADS }, () => null)
   m_currentSelection: Squad | null = null
   m_isPlayerDead = false
   m_logicalRetaliationModeEnabled = false
@@ -736,7 +736,7 @@ export class Player extends Snapshot {
     // Update the academy stats (this only checks applicable things that require a polling method)
     this.getAcademyStats().update()
 
-    if (!RTS.GENERALS && G.ThePlayerList!.getLocalPlayer() === this) {
+    if (!RTS.GENERALS && G.ThePlayerList!.getLocalPlayer() === this && (G.TheCrew?.isFirst() ?? true)) {
       const now = G.TheGameLogic!.getFrame()
       // Only check and post the message once every second so we don't spam the message stream to account for lag.
       if (now % LOGICFRAMES_PER_SECOND === 0) {
@@ -2196,13 +2196,14 @@ export class Player extends Snapshot {
   }
 
   getHotkeySquad(squadNumber: number): Squad | null {
-    if (squadNumber >= 0 && squadNumber < NUM_HOTKEY_SQUADS) return this.m_squads[squadNumber]!
+    if (squadNumber >= 0 && squadNumber < NUM_HOTKEY_SQUADS) return (G.TheCrew?.squadsHere(this) ?? this.m_squads)[squadNumber]!
     return null
   }
 
   /** return the hotkey squad that a unit is in, or NO_HOTKEY_SQUAD if it isn't in one */
   getSquadNumberForObject(objToFind: Object | null): number {
-    for (let i = 0; i < NUM_HOTKEY_SQUADS; ++i) if (this.m_squads[i]!.isOnSquad(objToFind)) return i
+    const squads = G.TheCrew?.squadsHere(this) ?? this.m_squads
+    for (let i = 0; i < NUM_HOTKEY_SQUADS; ++i) if (squads[i]!.isOnSquad(objToFind)) return i
 
     return NO_HOTKEY_SQUAD
   }

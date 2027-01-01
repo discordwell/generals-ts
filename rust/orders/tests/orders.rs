@@ -127,6 +127,34 @@ fn a_number_key_selects_its_squad() {
 }
 
 /// The same one a thousand times in an order, or a squad called up again and again beside what is chosen: each order looks at all of it, and all of it is in the state.
+/// Two seats, one army: each sends whom he has chosen himself, and each has his own number keys. Who is gone goes from both.
+#[test]
+fn of_two_who_lead_an_army_each_has_a_choice_of_his_own() {
+    use GameMessage_Type as T;
+    let (mut w, tanks) = scene(1, None);
+    let give = |w: &mut World, seat: u8, kind: T, arguments: &[Argument]| dispatchOf(w, &Message { kind, player: 0, arguments: arguments.to_vec() }, seat);
+    let choose = |w: &mut World, seat: u8, who: Obj| {
+        let id = word(w.number(who));
+        give(w, seat, T::MSG_CREATE_SELECTED_GROUP, &[word(1), id]);
+        give(w, seat, T::MSG_CREATE_TEAM0, &[id])
+    };
+    choose(&mut w, 0, tanks[0]);
+    choose(&mut w, 1, tanks[1]);
+    let from = [x(&w, tanks[0]), x(&w, tanks[1])];
+    give(&mut w, 1, T::MSG_DO_MOVETO, &[location(400.0, 200.0)]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    assert!(x(&w, tanks[0]) == from[0] && x(&w, tanks[1]) != from[1], "the second one's tank drives, and not that of the first");
+    give(&mut w, 0, T::MSG_SELECT_TEAM0, &[]);
+    give(&mut w, 1, T::MSG_SELECT_TEAM0, &[]);
+    let player = w.the::<PlayerList>().getNthPlayer(0);
+    let chosen = |w: &World| {
+        [w[player].m_currentSelection.clone(), w[player].m_hands[0].m_currentSelection.clone()].map(|all| all.iter().map(|id| id.0 as u32).collect::<Vec<_>>())
+    };
+    assert_eq!(chosen(&w), [vec![w.number(tanks[0])], vec![w.number(tanks[1])]]);
+    w.now(tanks[1], |w| GameLogic_deselectObject(w, tanks[1]));
+    assert_eq!(chosen(&w), [vec![w.number(tanks[0])], vec![]])
+}
+
 #[test]
 fn nobody_holds_more_than_there_is_however_often_he_chooses_it() {
     use GameMessage_Type as T;

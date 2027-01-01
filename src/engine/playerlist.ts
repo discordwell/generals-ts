@@ -93,7 +93,7 @@ export class PlayerList extends SubsystemInterface implements Snapshot {
         setLocal = true
       }
 
-      if (!setLocal && !G.TheNetwork && d.getBool(TheKey_playerIsHuman.key())) {
+      if (!setLocal && (!G.TheNetwork || G.TheCrew) && d.getBool(TheKey_playerIsHuman.key())) {
         this.setLocalPlayer(p)
         setLocal = true
       }
@@ -105,7 +105,7 @@ export class PlayerList extends SubsystemInterface implements Snapshot {
     }
 
     // Somebody who watches a game over a network sees it as one does a recording.
-    if (!setLocal && G.TheNetwork) {
+    if (!setLocal && G.TheNetwork && !G.TheCrew) {
       this.setLocalPlayer(this.findPlayerWithNameKey(NAMEKEY('ReplayObserver')))
       setLocal = true
     }

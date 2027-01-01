@@ -1,0 +1,307 @@
+/**
+ * Several people lead one army through a mission, each in a page of his own, as they do it (docs/together.md): the room, its link, who does what, the film before it, the mission, its end, and the next one in the same room.
+ *
+ *   node tools/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--people 2] [--campaign usa] [--mission 1] [--level 1] [--engine rust] [--seconds 30] [--pictures] [--out .audit/crew]
+ *
+ *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
+ *   --save           behind that the host saves it, all leave, and they go on with it in a new room
+ *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done
+ *
+ * 'rust/x wasm web' has to have made the engine before. The first thing that is not as it should be ends it with NO.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { type Browser, chromium, type Page, type Worker } from 'playwright'
+import { serve } from './page.ts'
+
+const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
+  people: { type: 'string', default: '2' }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
+  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
+} })
+if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
+const folder = resolve(given), out = resolve(values.out), people = Number(values.people), begun = performance.now(), robot = values.robot && readFileSync(values.robot, 'utf8')
+mkdirSync(out, { recursive: true })
+declare const Engine: typeof import('../src/engine/all.ts')
+const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
+const say = (text: string): void => console.log(`${((performance.now() - begun) / 1000).toFixed(1).padStart(6)}  ${text}`)
+function check(is: boolean, what: string): void {
+  if (!is) throw new Error(what)
+  say(`yes  ${what}`)
+}
+const { address, ticket, server } = await serve(0, folder)
+const START = 'LanGameOptionsMenu.wnd:ButtonStart', OK = 'ScoreScreen.wnd:ButtonOk', NAMES = ['Fred', 'Anna', 'Omar', 'Ines'], PARTS = ['Army', 'Base', 'Scouts', 'Aircraft']
+
+/** What one of them knows of the mission. */
+interface Now { frame: number; line: number; isInGame: boolean; money: number; player: number; units: number; buildings: number; differs: boolean; chosen: number[][]; input: boolean; outcome: string; without: string; behind: number }
+
+class Member {
+  readonly name: string
+  page: Page
+  private readonly browser: Browser
+  private constructor(name: string, page: Page, browser: Browser) {
+    this.name = name
+    this.page = page
+    this.browser = browser
+  }
+  static async open(browser: Browser, name: string, code: string): Promise<Member> {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } }), page = await context.newPage()
+    if (!values.pictures) await context.addInitScript(() => void Object.assign(window, { isBlind: true }))
+    const member = new Member(name, page, browser)
+    page.on('console', message => { if (message.type() === 'error') say(`[${name}'s page] ${message.text().slice(0, 400)}`) })
+    page.on('pageerror', error => say(`[${name}'s page] ${String(error).slice(0, 400)}`))
+    await page.goto(`${address}${code}?engine=${values.engine}#${ticket}`)
+    await member.enters()
+    if (values.pictures) await member.until('the worker that draws', async () => await member.draws(true) > 0, 60).then(() => member.draws(false)).catch(error => say(String(error).slice(0, 120)))
+    return member
+  }
+  /** A page that was in the room before goes in by itself. */
+  async enters(): Promise<void> { await this.until('the button or the game', async () => this.worker !== undefined && await this.ask(() => typeof Engine !== 'undefined') || await this.page.locator('#play').click({ timeout: 300 }).then(() => true, () => false), 60) }
+  private get worker(): Worker | undefined { return this.page.workers().findLast(one => /\/worker\.js/.test(one.url())) }
+  async ask<T, A>(question: (argument: A) => T, argument?: A): Promise<T> {
+    if (!this.worker) throw new Error(`${this.name} has no engine`)
+    return Promise.race([this.worker.evaluate(question as never, argument as never) as Promise<T>, sleep(30_000).then(() => { throw new Error(`${this.name} does not answer`) })])
+  }
+  async until(what: string, is: () => Promise<unknown>, seconds = 120): Promise<string> {
+    const from = performance.now()
+    while (!(await is().catch(() => false))) {
+      if (performance.now() - from > seconds * 1000) {
+        await this.page.screenshot({ path: join(out, `no-${this.name}.png`) }).catch(() => {})
+        const chat = await this.ask(() => { const box = Engine.LANGameOptionsMenuFile.listboxChatWindowLanGame; return box ? Array.from({ length: Engine.GadgetListBoxGetNumEntries(box) }, (_, row) => Engine.GadgetListBoxGetText(box, row, 0)).join(' | ') : 'no chat' }).catch(String)
+        throw new Error(`${this.name}: ${what} does not come. In the corner stands: ${await this.reads('.beside')}; in the chat: ${chat}`)
+      }
+      await sleep(100)
+    }
+    return `${((performance.now() - from) / 1000).toFixed(1)} s`
+  }
+  /** The worker that draws: without a graphics card a picture takes longer than the game, so only those are drawn that are kept (tools/play.ts). */
+  private async draws(is: boolean): Promise<number> { return await this.page.workers().findLast(one => /\/picture\b/.test(one.url()))?.evaluate(is => (self as unknown as { asks?(is: boolean): number }).asks?.(is) ?? 0, is) ?? 0 }
+  async shot(name: string): Promise<void> {
+    if (!values.pictures) return
+    const before = await this.draws(true)
+    for (let i = 0; i < 100 && await this.draws(true) === before; i++) await sleep(100)
+    await this.page.screenshot({ path: join(out, `${name}-${this.name}.png`), timeout: 60_000 }).catch(error => say(`no picture ${name}: ${String(error).slice(0, 80)}`))
+    await this.draws(false)
+  }
+  reads(selector: string): Promise<string> { return this.page.locator(selector).innerText({ timeout: 2000 }).then(text => text.replace(/\n+/g, ' | '), () => '') }
+  isInRoom = (): Promise<boolean> => this.ask(() => Engine.G.TheLAN?.m_lobby.room != null && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheShell!.isAnimFinished())
+  plays = (): Promise<boolean> => this.ask(() => Engine.G.TheCrew !== null && Engine.G.TheGameLogic!.isInGame() && !Engine.G.TheGameLogic!.m_isWaitingForOthers && Engine.G.TheGameLogic!.getFrame() > 30)
+  showsFilm = (): Promise<boolean> => this.ask(() => Engine.G.TheCrew !== null && Engine.G.TheGameEngine!.isWaiting())
+  presses(window: string, seconds = 60): Promise<string> {
+    return this.until(window, () => this.ask(window => {
+      const { G, NAMEKEY, GadgetGameMessage } = Engine, id = NAMEKEY(window), button = G.TheWindowManager!.winGetWindowFromId(null, id)
+      if (!button || button.winIsHidden() || !button.winGetEnabled() || !G.TheShell!.isAnimFinished()) return false
+      G.TheWindowManager!.winSendSystemMsg(button.winGetOwner(), GadgetGameMessage.GBM_SELECTED, button, id)
+      return true
+    }, window), seconds)
+  }
+  now(): Promise<Now> {
+    return this.ask(() => {
+      const { G, KindOfType } = Engine, logic = G.TheGameLogic!, me = G.ThePlayerList!.getLocalPlayer()!
+      let units = 0, buildings = 0
+      if (logic.isInGame()) for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me && !it.isEffectivelyDead()) it.isKindOf(KindOfType.KINDOF_STRUCTURE) ? ++buildings : ++units
+      return {
+        frame: logic.getFrame(), line: G.TheNetwork?.getLastFrame() ?? 0, isInGame: logic.isInGame(), money: me.getMoney().countMoney(), player: me.getPlayerIndex(), units, buildings, differs: G.TheNetwork?.sawCRCMismatch() ?? false,
+        chosen: [0, 1, 2, 3].map(seat => [...G.TheCrew?.chosenBy(seat) ?? []]), input: G.TheInGameUI!.getInputEnabled(), outcome: (self as { outcome?: string }).outcome ?? '', without: G.TheLAN?.getWithout() ?? '', behind: (({ closed, ran }) => closed - ran)(G.TheLAN?.m_lobby.progress ?? { closed: 0, ran: 0 }),
+      }
+    })
+  }
+  /** Puts everybody of his part under his arm, as a click on one of them does. */
+  choosesOne(which: number): Promise<number> {
+    return this.ask(which => {
+      const { G, KindOfType } = Engine, all = []
+      for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === G.ThePlayerList!.getLocalPlayer() && it.isSelectable() && !it.isEffectivelyDead() && !it.isKindOf(KindOfType.KINDOF_STRUCTURE) && it.getDrawable()) all.push(it)
+      const one = all[which % all.length]!
+      G.TheInGameUI!.deselectAllDrawables()
+      G.TheInGameUI!.selectDrawable(one.getDrawable()!)
+      const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
+      msg.appendBooleanArgument(true)
+      msg.appendObjectIDArgument(one.getID())
+      return one.getID()
+    }, which)
+  }
+  async key(name: string): Promise<void> {
+    await this.page.locator('canvas').first().focus().catch(() => {})
+    await this.page.keyboard.press(name)
+  }
+  watches(): Promise<void> {
+    return this.ask(() => {
+      const actions = Engine.ScriptActions.prototype as unknown as Record<string, (...words: unknown[]) => unknown>
+      for (const name of ['doVictory', 'doQuickVictory', 'doDefeat']) {
+        const usual = actions[name]!
+        actions[name] = function (...words) {
+          Object.assign(self, { outcome: `${name} at ${Engine.G.TheGameLogic!.getFrame()}` })
+          return usual.apply(this, words)
+        }
+      }
+    })
+  }
+  close(): Promise<void> { return this.page.context().close() }
+}
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--autoplay-policy=no-user-gesture-required'] })
+const all: Member[] = []
+async function makeRoom(): Promise<void> {
+  const host = await Member.open(browser, NAMES[0]!, '')
+  all.push(host)
+  await host.until('the menu', () => host.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))
+  await host.ask(() => Engine.enterRoom(''))
+  await host.until('the room', () => host.ask(() => Engine.G.TheLAN!.m_lobby.room !== null && Engine.G.TheLAN!.hasSettings()))
+  await host.until('the window of the room', host.isInRoom)
+  await host.watches()
+}
+async function come(): Promise<void> {
+  const code = await all[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)
+  for (let i = all.length; i < people; i++) {
+    const guest = await Member.open(browser, NAMES[i]!, code)
+    all.push(guest)
+    await guest.until('the room', guest.isInRoom)
+    await guest.watches()
+  }
+  for (const [i, it] of all.entries()) await it.ask(name => Engine.G.TheLAN!.RequestNameChange(name), NAMES[i]!)
+}
+/** What everybody has to have in the same way, when the line has brought them to the same frame: that nobody has parted the relay finds out, and here it is asked. */
+async function areTogether(what: string): Promise<void> {
+  const nows = await Promise.all(all.map(it => it.now()))
+  say(`${what}: ${nows.map((now, i) => `${all[i]!.name} ${now.line}/${now.frame} $${now.money} ${now.units}+${now.buildings}${now.without && ` "${now.without}"`}`).join(', ')}`)
+  check(nows.every(({ differs, player }) => !differs && player === nows[0]!.player), 'nobody has parted from the others')
+}
+async function begin(hasFilm = true): Promise<void> {
+  const [host, ...guests] = all as [Member, ...Member[]]
+  for (const guest of guests) await guest.presses(START)
+  await host.until('the last one to be ready', () => host.ask(() => Engine.G.TheLAN!.m_lobby.room!.seats.every(({ kind, place, isReady, isHere }) => kind !== 'player' || place === 0 || (isReady && isHere))))
+  await host.presses(START)
+  if (hasFilm && people > 1) {
+    await Promise.all(all.map(it => it.until('the film', async () => await it.showsFilm() || await it.plays(), 60)))
+    const [guest] = guests as [Member]
+    if (await guest.showsFilm()) {
+      await guest.key('Escape')
+      await sleep(1500)
+      check(await guest.showsFilm(), `${guest.name} alone does not end the film`)
+      await guest.shot('film')
+      await host.key('Escape')
+    }
+  }
+  await Promise.all(all.map(async it => say(`${it.name} plays after ${await it.until('the mission', it.plays, 300)}`)))
+}
+
+try {
+  await makeRoom()
+  const [host] = all as [Member]
+  say(`the room stands. ${await host.reads('.beside')}`)
+  await host.page.locator('.beside button', { hasText: 'Campaign together' }).click()
+  await host.until('the list', () => host.page.locator('.crew').isVisible())
+  const choose = (label: string, value: string): Promise<unknown> => host.page.locator(`.crew select[aria-label=${label}]`).selectOption(value)
+  await choose('Campaign', values.campaign)
+  await sleep(500)
+  await choose('Mission', { index: Number(values.mission) - 1 } as never)
+  await sleep(500)
+  await choose('Difficulty', values.level)
+  await come()
+  await sleep(1000)
+  for (let i = 0; i < people; i++) await host.page.locator('.crew li input').nth(i).fill(PARTS[i]!)
+  await host.page.locator('.crew li input').nth(people - 1).press('Enter')
+  for (const it of all) await it.until('the list', () => it.page.locator('.crew').isVisible(), 20)
+  await sleep(1000)
+  for (const it of all) say(`${it.name} reads: ${await it.reads('.crew')}`)
+  for (const it of all) await it.shot('room')
+  await begin()
+  await areTogether('at the beginning')
+  for (const it of all) await it.shot('begins')
+
+  for (let mission = 1; mission <= Number(values.missions); mission++) {
+    if (robot) {
+      for (const [i, it] of all.entries()) await it.ask(({ robot, part, people }) => {
+        if (!('lead' in self)) (0, eval)(robot)
+        ;(self as unknown as { lead(part: number, people: number): void }).lead(part, people)
+      }, { robot, part: i, people })
+      const until = performance.now() + Number(values.longest) * 1000
+      for (let i = 1; performance.now() < until; i++) {
+        await sleep(Number(values.every) * 1000)
+        const nows = await Promise.all(all.map(it => it.now()))
+        if (nows.every(({ isInGame }) => !isInGame)) break
+        await areTogether(`mission ${mission}`)
+        for (const it of all) for (const line of (await it.ask(() => ((self as { said?: string[] }).said ?? []).splice(0))).slice(-6)) say(`  ${it.name}: ${line}`)
+        for (const it of all) await it.shot(`m${mission}-${i}`)
+      }
+      const nows = await Promise.all(all.map(it => it.now()))
+      check(nows.every(({ isInGame, outcome }) => !isInGame && outcome !== '' && outcome === nows[0]!.outcome), `it has ended for all at once: ${nows.map(({ outcome }) => outcome).join(', ')}`)
+      for (const it of all) await it.shot(`m${mission}-score`)
+      for (const it of all) say(`${it.name} is in the room again after ${await it.presses(OK, 240)} and ${await it.until('the room', it.isInRoom)}`)
+      await sleep(2000)
+      say(`next: ${await host.reads('.crew')}`)
+      if (mission === Number(values.missions)) break
+      await begin()
+      continue
+    }
+    await host.until('the end of the opening', async () => (await host.now()).input, 240)
+    await areTogether('behind the opening')
+    const chosen: number[] = []
+    for (const [i, it] of all.entries()) chosen.push(await it.choosesOne(i))
+    await sleep(1500)
+    for (const it of all) {
+      const now = await it.now()
+      check(chosen.every((id, seat) => now.chosen[seat]!.length === 1 && now.chosen[seat]![0] === id), `${it.name} sees whom each has chosen: ${JSON.stringify(now.chosen.slice(0, people))}`)
+    }
+    for (const it of all) await it.shot('chosen')
+    await sleep(Number(values.seconds) * 1000)
+    await areTogether(`${values.seconds} s later`)
+    if (values.lose) {
+      const last = all.at(-1)!, context = last.page.context(), before = await host.now()
+      await context.setOffline(true)
+      await last.page.reload().catch(() => {})
+      say(`${last.name} is gone`)
+      await sleep(Number(values.lose) * 1000)
+      const now = await host.now()
+      check(now.line - before.line > (Number(values.lose) - 8) * 30, `the others play on: ${now.line - before.line} frames in ${values.lose} s`)
+      await context.setOffline(false)
+      await last.page.goto(`${address}${await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}?engine=${values.engine}#${ticket}`)
+      await last.enters()
+      say(`${last.name} is back after ${await last.until('the mission', async () => await last.plays() && (({ without, behind }) => without === '' && behind < 90)(await last.now()), 400)}`)
+      await sleep(4000)
+      await areTogether('all again')
+    }
+    if (values.save) {
+      await host.until('a whole minute', () => host.ask(() => (Engine.G.TheLAN!.getRoom()!.back ?? 0) > 0), 200)
+      const before = await host.now()
+      await host.ask(() => {
+        Engine.LANRoomFile.onBattle = bytes => void Object.assign(self, { battle: Array.from(bytes, byte => String.fromCharCode(byte)).join('') })
+        Engine.G.TheLAN!.RequestSave()
+      })
+      await host.until('the file', () => host.ask(() => 'battle' in self), 60)
+      const battle = await host.ask(() => (self as unknown as { battle: string }).battle)
+      say(`it is saved: ${Math.round(battle.length / 1024)} KB. All go, and on another day:`)
+      for (const it of all.splice(0)) await it.close()
+      await makeRoom()
+      const [again] = all as [Member]
+      await again.ask(battle => Engine.G.TheLAN!.RequestBattle(Uint8Array.from(battle, letter => letter.charCodeAt(0))), battle)
+      await again.until('the mission in the room', () => again.page.locator('.crew').isVisible(), 30)
+      await come()
+      await sleep(2000)
+      say(`Fred reads: ${await again.reads('.crew')}`)
+      await begin(false)
+      await sleep(5000)
+      await areTogether('on another day')
+      const now = await again.now()
+      check(now.frame > 1500 && now.frame < before.frame + 600 && now.units + now.buildings > 0, `it goes on at ${now.frame}, where ${before.frame} was the last frame seen`)
+    }
+    const [first] = all as [Member]
+    await first.ask(() => Engine.G.TheLAN!.RequestEnd())
+    for (const it of all) await it.until('the score', () => it.ask(() => !Engine.G.TheGameLogic!.isInGame()))
+    for (const it of all) await it.shot('score')
+    for (const it of all) await it.presses(OK, 120)
+    for (const it of all) await it.until('the room', it.isInRoom)
+    await sleep(1500)
+    say(`next: ${await first.reads('.crew')}`)
+    if (mission < Number(values.missions)) await begin()
+  }
+  say('ALL IS WELL')
+} catch (error) {
+  say(`NO: ${String(error)}`)
+  for (const it of all) await it.page.screenshot({ path: join(out, `no-${it.name}.png`), timeout: 20_000 }).catch(() => {})
+  for (const it of all) writeFileSync(join(out, `no-${it.name}.txt`), JSON.stringify(await it.now().catch(String), null, 1))
+  process.exitCode = 1
+}
+await browser.close().catch(() => {})
+server.close()
+process.exit()

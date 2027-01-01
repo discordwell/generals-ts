@@ -209,7 +209,7 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['scriptengine.ts', /ConvertDurationFromMsecsToFrames\(fround\(value \* 1000\)\)/g, 'KEEP(fround(ConvertDurationFromMsecsToFrames(value) * 1000))'],
 
   // Not arithmetic: when the game has been lost or won for the one who sits there, the program that was sold lets no script go on, also those of the computers. Ours does in a game over a network.
-  ['scriptengine.ts', 'if (this.m_endGameTimer >= 0 && !isNetworkGame())', 'if (this.m_endGameTimer >= 0)'],
+  ['scriptengine.ts', 'if (this.m_endGameTimer >= 0 && doScriptsWait())', 'if (this.m_endGameTimer >= 0)'],
 
   // The train's own angle stays on the stack, as does that of many others: the difference is rounded once.
   ['gamecommon.ts', 'normalizeAngle(Math.fround(a1 - a2))', 'normalizeAngle(x87less(a1, a2))'],

@@ -34,6 +34,7 @@ import { DamageTypeFlags_s_bitNameList, TheDeathNames, TheVeterancyNames } from 
 import type { FramePacer } from './framepacer.ts'
 import type { GameTextInterface } from './gametext.ts'
 import type { NameKeyGenerator } from './namekeygenerator.ts'
+import type { Crew } from './crew.ts'
 import type { Network } from './network.ts'
 import type { TerrainTracksRenderObjClassSystem } from './w3dterraintracks.ts'
 
@@ -148,6 +149,8 @@ export const G = {
   TheFramePacer: null as FramePacer | null,
   /** Only during a game over a network. */
   TheNetwork: null as Network | null,
+  /** Not in the C++: those who lead one army together in the mission that runs. */
+  TheCrew: null as Crew | null,
   /** The C++'s OVERRIDE<T>: here the first of the chain, and whoever reads it asks for getFinalOverride(). */
   TheWaterTransparency: null as WaterTransparencySetting | null,
   TheWeatherSetting: null as WeatherSetting | null,

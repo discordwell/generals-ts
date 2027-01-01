@@ -28,7 +28,7 @@ import {
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
   type ObjectStatusMaskType, type Player, type ThingTemplate, WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
-  parseCommandLine, toLower, Large, applyChanges, enforceProRules, repairFiles,
+  parseCommandLine, toLower, Large, applyChanges, enforceProRules, repairFiles, isAmongOthers, forgetPointers,
 } from './all.ts'
 
 /** Milliseconds, for the logic of somebody who has to get back to the others. He sees now and then how far he is. */
@@ -268,7 +268,7 @@ export abstract class GameEngine extends SubsystemInterface {
     background.bringForward()
     background.getFirstWindow()!.winClearStatus(WIN_STATUS_IMAGE)
 
-    const deleteNetwork = G.TheGameLogic!.isInMultiplayerGame()
+    const deleteNetwork = isAmongOthers()
 
     applyChanges('')
     resetSubsystems()
@@ -279,6 +279,8 @@ export abstract class GameEngine extends SubsystemInterface {
     if (deleteNetwork) {
       G.TheNetwork?.destroy()
       G.TheNetwork = null
+      G.TheCrew = null
+      forgetPointers()
     }
 
     background.destroyWindows()

@@ -102,6 +102,7 @@ export class Client implements Line, States {
   played: { game: number; match: string; ticket: Uint8Array } | null = null
   /** The room beside this one in which he can play now, as the answer to the letter 'aside'. '': there is no place. Another object each time. */
   aside: { code: string } | null = null
+  readonly pointers = new Map<number, { bytes: Uint8Array; isNew: boolean }>()
   /** The armies of computers that he can take, as the answer to the letter 'armies', or to `takeArmy` when he has not got it. Another object each time. */
   armies: readonly Army[] | null = null
   streamWindow: { key: string; late: number } | null = null
@@ -688,6 +689,9 @@ export class Client implements Line, States {
         return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
       case 'muted':
         this.muted = letter
+        return
+      case 'points':
+        this.pointers.set(letter.place, { bytes: letter.bytes, isNew: true })
         return
       case 'claims':
         this.claims = letter.all
