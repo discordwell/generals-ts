@@ -1,19 +1,21 @@
 // The games that the program on this machine has found (tools/host/search.ts). Its address has a ticket at the end, and for that this page alone gets the files, from a port of their own (tools/host/files.ts).
 
 import type { Notes } from '../disk.ts'
-import type { Games } from './folders.ts'
+import { type Games, NO_GAME } from './folders.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 
 /** Of this tab, which gets the files again when it is loaded again. */
 const KEPT = 'files'
 
-const [mark, port, ticket] = /~(\d+)\.([0-9a-f]{64})$/.exec(location.hash) ?? []
+const [mark, port, ticket] = /~(\d+)\.([0-9a-f]{64})$/.exec(location.hash) ?? (location.hash.endsWith(NO_GAME) ? [NO_GAME] : [])
+/** The program has looked for them, and there are none. */
+export const hasFoundNone = mark === NO_GAME
 // Before anything else reads the address. It is good for one page, so what a browser's history has kept of it opens nothing.
 if (mark) history.replaceState(history.state, '', location.href.slice(0, -mark.length).replace(/#$/, ''))
 
 /** Null when nobody has looked for them, or found nothing. */
 export async function gamesOfHost(): Promise<Games | null> {
-  const from = mark ? { port, word: ticket } : ofTab.read<{ port: string; word: string }>(KEPT)
+  const from = ticket ? { port, word: ticket } : ofTab.read<{ port: string; word: string }>(KEPT)
   if (from === null) return null
   const answer = await fetch(`http://127.0.0.1:${from.port}/${from.word}`).catch(() => null)
   // The program has ended, or was started again.

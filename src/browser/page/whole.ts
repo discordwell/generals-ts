@@ -19,13 +19,15 @@ async function stateOf({ source, size }: GameFile): Promise<State> {
   }
 }
 
+/** What to do when a disk does not give a file that is in its list. */
+export const KEPT_ELSEWHERE = 'If the folder is in OneDrive or iCloud, set it to stay on this computer.'
 const AGAIN = 'Install the game again, or let Steam check its files.'
 /** What there is to say about files that are there, but not as the shop has delivered them, or ''. */
 export async function damageLine(games: Games): Promise<string> {
   const files = GAMES.flatMap(game => games[game] ?? []).filter(isArchive)
   const states = await Promise.all(files.map(stateOf))
   const those = (state: State): string => inShort([...new Set(files.filter((_, i) => states[i] === state).map(({ path }) => path))].sort())
-  if (states.includes('unreadable')) return `Cannot read ${those('unreadable')}. If the folder is in OneDrive or iCloud, set it to stay on this computer.`
+  if (states.includes('unreadable')) return `Cannot read ${those('unreadable')}. ${KEPT_ELSEWHERE}`
   if (states.includes('damaged')) return `Damaged: ${those('damaged')}. ${AGAIN}`
   const played = games.zeroHour ?? games.generals ?? []
   // Without them the computer's armies stand still, and no room takes the player.

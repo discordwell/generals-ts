@@ -65,7 +65,7 @@ export function bindOwnFiles(): { take(files: readonly GameFile[]): Promise<stri
       rows.append(...some.map(row))
       return [title, rows]
     }))
-    if (files.length === 0) return
+    if (files.length === 0) return void (answer.textContent = 'Nothing is saved yet. Add brings saved games, recordings and maps from your disk.')
     if (await openStorage() === null) answer.textContent = 'Kept only until you close the page.'
     // Firefox asks the player, and here it is clear what about. Others were asked when the game began.
     else if (navigator.vendor === '') void navigator.storage.persist()

@@ -265,12 +265,18 @@
       <option value="linux">Linux</option>
     </select></label>
     <p>Buy <a href="https://store.steampowered.com/bundle/39394" target="_blank" rel="noopener">The Ultimate Collection</a> on Steam. <a href="https://store.steampowered.com/app/2229870" target="_blank" rel="noopener">Generals</a> and <a href="https://store.steampowered.com/app/2732960" target="_blank" rel="noopener">Zero Hour</a> are in it, and both are needed.<span data-on="windows"> The EA app has them, too.</span> Or take your discs.</p>
-    <p data-on="windows">Install both.</p>
-    <p data-on="linux">In Steam, switch on Proton for each: Properties, Compatibility. Then install both.</p>
+    <div data-on="windows">
+      <p>Install both. Steam puts them into this folder. When you choose it, paste:</p>
+      <div data-line="C:\Program Files (x86)\Steam\steamapps\common"></div>
+    </div>
+    <div data-on="linux">
+      <p>In Steam, switch on Proton for each: Properties, Compatibility. Then install both. They go into a hidden folder. When you choose it, press Ctrl L and paste:</p>
+      <div data-line="~/.local/share/Steam/steamapps/common"></div>
+    </div>
     <div data-on="mac">
       <p>On a Mac, Steam has them only in its console. Open it:</p>
       <div data-line="steam://open/console"></div>
-      <label class="setting">Then enter these, one after another: <select id="language" aria-label="Language"></select></label>
+      <label class="setting">Then enter these. Wait after each until it says "Depot download complete": <select id="language" aria-label="Language"></select></label>
       <div id="lines"></div>
       <p>These <span id="size"></span> lie in a hidden folder. When you choose it, press ⌘ Shift G and paste:</p>
       <div data-line="~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content"></div>
@@ -306,9 +312,9 @@
   } catch { // A browser that keeps nothing.
     standLogo()
   }
-  // The program did not come, or the browser is too old to read it.
+  // The program did not come, the browser is too old to read it, or somebody has opened this file in the unpacked folder.
   addEventListener('error', () => {
-    if (!window.isStarted) document.querySelector('#note').textContent = 'This page needs a web server and a newer browser.'
+    if (!window.isStarted) document.querySelector('#note').textContent = location.protocol === 'file:' ? 'This file does not start the game. Start host.cmd on Windows, or host.sh on a Mac or Linux: they are in the folder that you have unpacked.' : 'This page did not load. Load it again. If that does not help, get the newest Chrome, Edge or Firefox.'
   }, true)
 </script>
 <script type="module" src="page.js"></script>

@@ -82,10 +82,22 @@ export function addGames(games: Games, found: Games): void {
 /** 2027-01-01: asked for: what one can play with the first game alone, and that multiplayer wants Zero Hour. */
 export const ONLY_GENERALS = 'Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour.'
 
-/** One line that names what is not there and says what to do, or nothing. */
-export function missingLine(games: Games): string {
+/** The same for a guest: in the room of somebody else there is nothing for him to play. */
+export const ROOM_WANTS_ZERO_HOUR = 'This room plays Zero Hour, and only Generals was found. Choose the folder with Zero Hour.'
+
+/** Stands at the end of the page's address in place of a ticket (tools/host/files.ts) when the program on this machine has looked for the games and found none. */
+export const NO_GAME = '~none'
+
+/** For whoever does not know where his game lies. Steam's usual folder is where most have it. `platform` is the browser's word for the system. */
+export const placeLine = (platform: string): string =>
+  /^Win/.test(platform) ? 'Steam keeps it in C:\\Program Files (x86)\\Steam\\steamapps\\common.'
+  : /^Mac/.test(platform) ? 'Where Steam keeps it on a Mac stands behind "I don\'t have the files".'
+  : 'Steam keeps it in ~/.local/share/Steam/steamapps/common.'
+
+/** One line that names what is not there and says what to do, or nothing. `isInvited`: the player has come by the link of a room with Zero Hour. */
+export function missingLine(games: Games, isInvited = false): string {
   if (games.zeroHour === null) {
-    if (playable(games).length > 0) return ONLY_GENERALS
+    if (playable(games).length > 0) return isInvited ? ROOM_WANTS_ZERO_HOUR : ONLY_GENERALS
   } else if (games.generals === null) return 'Zero Hour needs Generals too. Install it, or choose the folder in which both lie.'
   const names = GAMES.flatMap(game => (games[game] ? missingArchives(game, games[game]) : []))
   return names.length === 0 ? '' : `Missing: ${inShort(names)}. Install the game again, or let Steam check its files.`

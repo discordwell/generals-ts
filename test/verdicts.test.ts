@@ -9,7 +9,8 @@ const battle = (more: Partial<Battle> = {}): Battle => ({ files: '1 2', ran: 30,
 test('a battle at full speed, and one that is too slow', () => {
   assert.deepEqual(aboutBattle(battle({ ran: 29.5 })), [true, 'Full speed.'])
   assert.match(aboutBattle(battle({ ran: 18 })).join(), /^false,60 % of full speed\. Close/)
-  assert.equal(aboutBattle(null)[0], false)
+  assert.match(aboutBattle(null).join(), /^false,The game does not run here\. .*another browser/)
+  assert.match(aboutBattle(null, true).join(), /^false,The game does not run with these files\.$/, 'the first line says what to do about them')
 })
 
 test('a card, a weak one, and a computer that draws without one', () => {

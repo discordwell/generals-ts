@@ -1,7 +1,7 @@
 // How the page comes to the games: the player chooses or drops a folder above them, however far, and at the next visit they are found where they were.
 
 import { button, type Say } from './fault.ts'
-import { addGames, findGames, type Game, type GameFile, GAMES, type Games, missingArchives, missingLine, NAMES, playable, replaceGames } from './folders.ts'
+import { addGames, findGames, type Game, type GameFile, GAMES, type Games, missingArchives, missingLine, NAMES, placeLine, playable, replaceGames } from './folders.ts'
 import { ofBrowser } from './kept.ts'
 import { folderOf, type Home, remember, remembered } from './remember.ts'
 import { type Entry, entryOfDropped, entryOfHandle, type Found, search, searchList } from './search.ts'
@@ -32,7 +32,8 @@ interface Choice {
   home?: Home
 }
 const choiceOf = (chosen: FileSystemDirectoryHandle): Choice => ({ home: { chosen, way: [] } })
-const NOTHING = 'No game in that folder.'
+const PLACE = placeLine(navigator.platform)
+const NOTHING = `No game in that folder. ${PLACE}`
 const DISC = 'That is a disc, and the game is packed in it. Install it first, then choose its folder.'
 /** Is there when the games lie in a folder that the browser refuses: then the next visit takes the older way at once. */
 const REFUSED = 'generals-ts refused'
@@ -45,6 +46,8 @@ export class Finder {
   onBusy: (isBusy: boolean) => void = () => {}
   /** After each find. */
   onFound: () => void = () => {}
+  /** Whether the player has come by the link of a room that plays Zero Hour. */
+  isInvited: () => boolean = () => false
   /** When a search has ended and no archive is missing. */
   onWhole: () => void = () => {}
 
@@ -154,7 +157,7 @@ export class Finder {
     const folders = await Promise.all(homes.map(folderOf))
     if (folders.includes(null)) {
       this.forgetLast()
-      void this.find([...new Set(homes.map(({ chosen }) => chosen))].map(choiceOf), 'The game is no longer there.')
+      void this.find([...new Set(homes.map(({ chosen }) => chosen))].map(choiceOf), 'The game is no longer there. Choose its folder again.')
       return
     }
     await this.find(folders.map((folder, i) => ({ entry: entryOfHandle(folder!), home: homes[i]! })))
@@ -209,11 +212,15 @@ export class Finder {
         else if (stop.isConnected) tell()
       }, signal)
       if (signal.aborted) line = ''
-      else if (best.zeroHour ?? best.generals) line = missingLine({ zeroHour: best.zeroHour ?? this.games.zeroHour, generals: best.generals ?? this.games.generals })
-      else line = (await this.takeOwn(rest)) || (isDisc(rest) ? DISC : nothing)
+      else if (best.zeroHour ?? best.generals) line = missingLine({ zeroHour: best.zeroHour ?? this.games.zeroHour, generals: best.generals ?? this.games.generals }, this.isInvited())
+      else {
+        const own = await this.takeOwn(rest)
+        // The folder of the saved games has the name of the game.
+        line = own === '' ? (isDisc(rest) ? DISC : nothing) : playable(this.games).length > 0 ? own : `${own} The game itself is in another folder. ${PLACE}`
+      }
     } catch (error) {
       console.warn(error)
-      line = 'Cannot read that folder.'
+      line = 'Cannot read that folder. Is its disk still there? If so, choose it once more.'
     }
     clearTimeout(soon)
     if (this.looking !== looking) return

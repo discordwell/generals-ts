@@ -49,8 +49,8 @@ async function tableOf({ source, size }: GameFile): Promise<BigEntry[] | null> {
   return null
 }
 
-/** How the line on the start page calls it: an archive, or the folder of files that lie open. */
-export const nameOfMod = (path: string): string => (/\.big$/i.test(path) ? path.slice(path.lastIndexOf('/') + 1) : path.slice(0, path.lastIndexOf('/')))
+/** How the line on the start page calls it: an archive, with its folder since an old one has the name of the game's own, or the folder of files that lie open. */
+export const nameOfMod = (path: string): string => (/\.big$/i.test(path) ? path : path.slice(0, path.lastIndexOf('/')))
 
 /** `withMods` opens all that the original would open. A file that cannot be read counts as none here: whoever needs it says so (whole.ts). */
 export async function opened(files: readonly GameFile[], withMods: boolean): Promise<Opened> {

@@ -110,7 +110,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   let shown: ReturnType<typeof setTimeout> | undefined
   const show = (message = '', act?: HTMLElement): void => {
     clearTimeout(shown)
-    words.replaceChildren(message || (isWaiting ? 'Reconnecting' : isSilent ? 'The game does not respond.' : ''), ' ', act ?? '')
+    words.replaceChildren(message || (isWaiting ? 'Reconnecting' : isSilent ? 'The game does not respond. Wait a little, or load the page again.' : ''), ' ', act ?? '')
     save.hidden = more.hidden = message !== '' || isWaiting
     corner.hidden = message === '' && !isMenuOpen && !isSilent && !isWaiting
     if (message !== '') shown = setTimeout(show, act ? 60_000 : 12_000)

@@ -1,6 +1,10 @@
 #!/bin/sh
 # Starts the program of whoever hosts. It uses Node.js, and fetches that when it is not there.
-cd "$(dirname "$0")/program" || exit 1
+cd "$(dirname "$0")/program" 2>/dev/null || {
+  echo
+  echo " Unpack the whole ZIP first, then start host.sh in the new folder. If macOS asks whether Terminal may open files there, allow it."
+  exit 1
+}
 version=v24.24.0
 
 is_good() { "$1" -e 'process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)' 2>/dev/null; }
@@ -34,5 +38,10 @@ else
   tar -xzf node.tar.gz -C node --strip-components 1 "$name/bin/node" "$name/LICENSE" || fail
   rm node.tar.gz
   node=node/bin/node
+  is_good $node || {
+    echo
+    echo " Node.js does not run on this system: it needs macOS 13.5, or a Linux from 2019 or later. Let somebody else host, and open his link."
+    exit 1
+  }
 fi
 exec "$node" host.mjs "$@"

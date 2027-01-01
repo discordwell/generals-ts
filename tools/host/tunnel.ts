@@ -38,8 +38,8 @@ export const missing = (folder: string): number | null => (existsSync(placeIn(fo
 /** `say` hears the part that is there. */
 async function fetchProgram(folder: string, say: (part: number) => void): Promise<string> {
   const { name, sum } = file!
-  const answer = await fetch(`https://github.com/cloudflare/cloudflared/releases/download/${VERSION}/cloudflared-${name}`)
-  if (!answer.ok) throw new Error(`github.com: ${answer.status}`)
+  const answer = await fetch(`https://github.com/cloudflare/cloudflared/releases/download/${VERSION}/cloudflared-${name}`).catch(() => null)
+  if (!answer?.ok) throw new Error(`cloudflared cannot be fetched from github.com${answer ? ` (${answer.status})` : ''}. Is this computer on the internet?`)
   const pieces: Uint8Array[] = []
   let have = 0
   for await (const piece of answer.body!) {

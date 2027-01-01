@@ -91,14 +91,15 @@ export async function showWindow(program: URL): Promise<void> {
   /** Without a room it is the page with both games. */
   const openHere = (code?: string, mark: string = game): void => {
     const path = code === undefined ? '' : `${code}${mark}`
-    if (hasFailed) return openPage(`http://localhost:${port}/${path}`)
+    if (hasFailed) return void openPage(`http://localhost:${port}/${path}`).then(isOpen => isOpen || sayUnopened(path))
     games ??= lookForGames()
     tellGames({ kind: 'open', path })
   }
+  const sayUnopened = (path: string): void => say(`No browser opens by itself here. Open http://localhost:${port}/${isHidden ? '' : path} in one, and choose the game's folder there.`)
   /** Those, and the ones that players have made for themselves. Nobody has to be there yet. */
   const allRooms = (): { code: string; now: RoomNow | undefined }[] =>
     [...codes, ...rooms.map(({ code }) => code).filter(code => !codes.includes(code))].slice(0, 9).map(code => ({ code, now: rooms.find(room => room.code === code) }))
-  const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}${game}`) ? 'The link is copied.' : 'Mark the link with the mouse.')
+  const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}${game}`) ? 'The link is copied.' : `Nothing here can copy it. ${isHidden ? '[H] shows the link: then mark' : 'Mark'} it with the mouse.`)
 
   function lines(): string[] {
     const shown = (address: string, code: string): string => isHidden ? '  hidden, [C] copies it' : `  ${address}/${code}${game}`
@@ -116,7 +117,7 @@ export async function showWindow(program: URL): Promise<void> {
       // The question of Windows comes once, and whoever says no is not asked again.
       ...(process.platform === 'win32' && !isVisited ? ['When Windows asks about Node.js: allow.', ''] : []),
       ...all.flatMap(({ code, now }, i) => [
-        `[${i + 1}] ${!now ? 'empty' : now.phase === 'room' ? 'waiting' : clock(now.seconds)}  ${now?.players.join(', ') ?? ''}${now?.watchers.length ? `  watching: ${now.watchers.join(', ')}` : ''}`,
+        `[${i + 1}] join room ${i + 1}: ${!now ? 'empty' : now.phase === 'room' ? 'waiting' : clock(now.seconds)}  ${now?.players.join(', ') ?? ''}${now?.watchers.length ? `  watching: ${now.watchers.join(', ')}` : ''}`,
         ...(i > 0 ? [`  ${shown(best(), code)}`] : []),
       ]), '',
       ...(thin ? [thin.enough > 1 ? `Your line is too thin for ${thin.people} players: ${thin.enough} at most.` : 'Your line is too thin for so many rooms.', ''] : []),
@@ -124,7 +125,7 @@ export async function showWindow(program: URL): Promise<void> {
       `[R] ${door ? 'close the port again' : 'link for everybody: open a port in your router'}`,
       ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody: through Cloudflare${size > 0 ? `, fetches ${size} MB` : ''} (cloudflare.com/website-terms)`}`]),
       '[Y] are you ready? Checks this computer, and gives a link with which your guests check theirs',
-      `[C] copy link   [H] ${isHidden ? 'show' : 'hide'} the links   [P] play   [N] new room   [G] ${game ? 'Zero Hour' : 'Generals'}   [Q] end`,
+      `[C] copy link   [H] ${isHidden ? 'show' : 'hide'} the links   [P] play alone   [N] new room   [G] ${game ? 'Zero Hour' : 'Generals'}   [Q] end`,
       ...(word === '' ? [] : ['', word]),
     ]
   }
@@ -169,7 +170,7 @@ export async function showWindow(program: URL): Promise<void> {
       tunnel = await openTunnel(fileURLToPath(program), port, folder, place(), part => say(`Fetching cloudflared: ${Math.floor(part * 100)} %`), tunnelEnded)
       say('')
     } catch (error) {
-      say(error instanceof Error ? error.message : String(error))
+      say(`${error instanceof Error ? error.message : String(error)} [T] tries again, [R] asks your router instead.`)
     }
   }
   async function change(way: () => Promise<void>): Promise<void> {
@@ -231,6 +232,7 @@ export async function showWindow(program: URL): Promise<void> {
   function lookForGames(): Worker {
     const worker = begin({ kind: 'games', page: `http://localhost:${port}`, place: placeOfFiles() })
     worker.on('message', (message: FromGames) => {
+      if (message.kind === 'unopened') return sayUnopened(message.path)
       looked = message.kind === 'looks' ? message.part : null
       if (message.kind === 'ready') tell({ kind: 'files', address: message.address })
       show()

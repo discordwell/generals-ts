@@ -14,9 +14,9 @@ import { largerPointers } from './largerpointers.ts'
 import { canTakeRust, engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
-import { type Games, inShort, missingLine, NAMES, ONLY_GENERALS, playable, replaceGames } from './folders.ts'
+import { type Games, inShort, missingLine, ONLY_GENERALS, playable, replaceGames, ROOM_WANTS_ZERO_HOUR } from './folders.ts'
 import { bindHelp } from './help.ts'
-import { gamesOfHost, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberMaps, rememberRead } from './hosted.ts'
+import { gamesOfHost, hasFoundNone, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberMaps, rememberRead } from './hosted.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
@@ -26,7 +26,7 @@ import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
 import { bindCheck, isCheck } from './ready.ts'
-import { damageLine } from './whole.ts'
+import { damageLine, KEPT_ELSEWHERE } from './whole.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Canvas } from './picture.ts'
 import type { Trial, Tried } from './trial.ts'
@@ -83,12 +83,15 @@ async function sayOfCopy(): Promise<void> {
   tell()
 }
 
+/** Who opens the link of a room, or of the check before it. */
+const isGuest = (): boolean => codeOfLink() !== '' || isCheck
+
 function show(): void {
   // Also when the player's own folder is gone, or the browser no longer gives it.
   if (hosted && finder.offers.length === 0) replaceGames(games, hosted)
   const all = finder.offers
   // Who opens the link of a room plays the game of that room.
-  const isInvited = codeOfLink() !== '' || isCheck
+  const isInvited = isGuest()
   const offers = isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all
   element('play').hidden = !offers.includes('zeroHour')
   element('first').hidden = !offers.includes('generals')
@@ -102,12 +105,13 @@ function show(): void {
   if (isReady && hadFocus) element(offers[0] === 'zeroHour' ? 'play' : 'first').focus() // Of whoever has no mouse.
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
   if (!canDraw) say(UNABLE[unable])
-  else if (isInvited && !isReady && all.length > 0) say(`This room plays ${NAMES[isLinkToGenerals() ? 'generals' : 'zeroHour']}.`)
-  else if (!isInvited && isReady && !offers.includes('zeroHour')) say(ONLY_GENERALS)
+  else if (isInvited && !isReady && all.length > 0) say(ROOM_WANTS_ZERO_HOUR) // Whoever can play anything has Generals.
+  else if (!isInvited && isReady && !offers.includes('zeroHour')) say(games.zeroHour ? missingLine(games) : ONLY_GENERALS)
 }
 
 const area = element('area')
 finder.onFound = show
+finder.isInvited = () => isGuest() && !isLinkToGenerals()
 finder.onWhole = () => void sayOfCopy()
 finder.onBusy = isBusy => {
   area.ariaBusy = String(isBusy)
@@ -308,7 +312,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
     tried(null) // Unless it has heard of the whole battle already.
   }
-  void error.then(event => hasEnded || end({ message: hasBegun ? 'The game stopped with an error.' : 'The game does not start.', details: event.message ?? '' }))
+  void error.then(event => hasEnded || end({ message: hasBegun ? 'The game stopped with an error.' : 'The game does not start. Load the page again, or try another browser.', details: event.message ?? '' }))
   const painter = pictureWorker(graphicsOf(settings).most > 0)
   const brush = painter && linkTo(painter)
   let isPainted = true
@@ -389,7 +393,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     end(null, true)
     play({ ...more, withMods: false, isPlainRoom: true, rooms: { ...more.rooms!, code } })
   })
-  link.on<Failure>('failed', ({ message, stack, file, at }) => end({ at, message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}.`, details: `${message}\n\n${stack}` }))
+  link.on<Failure>('failed', ({ message, stack, file, at }) => end({ at, message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}. Is its disk still there? ${KEPT_ELSEWHERE}`, details: `${message}\n\n${stack}` }))
 
   if (DEVELOPMENT) {
     const waiting = new Map<number, (answer: { value?: unknown; error?: string }) => void>()
@@ -510,9 +514,10 @@ for (const isGenerals of [false, true]) {
 async function takeFromHost(): Promise<boolean> {
   if (hosted === null) return false
   replaceGames(games, hosted)
-  say(missingLine(games))
+  const missing = missingLine(games, finder.isInvited())
+  say(missing)
   show()
-  void sayOfCopy()
+  if (missing === '') void sayOfCopy() // Of a game that is not whole only the names of its archives have come.
   if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
     if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) await playAsTold(start)
@@ -527,6 +532,7 @@ if (DEVELOPMENT) Object.assign(window, { play: playAsTold })
 hosted = await gamesOfHost()
 if (hasOwnFolder()) await finder.findLast().catch(console.warn)
 if (finder.offers.length === 0 && !(await takeFromHost())) await finder.findLast().catch(console.warn)
+if (hasFoundNone && finder.offers.length === 0) say('No game was found on this computer. If it is here all the same, press Find my game and choose its folder.')
 show()
 // Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
 if (!isCheck && wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())

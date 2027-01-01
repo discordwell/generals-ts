@@ -38,6 +38,8 @@ export function find(program: string): string | null {
   return (process.env.PATH ?? '').split(delimiter).map(folder => join(folder, file)).find(path => existsSync(path)) ?? null
 }
 
+/** So many milliseconds after its start a program that still runs has done what it was to do: xdg-open may stay for as long as the browser. */
+const STAYS = 5000
 /** Whether it ran. */
 const run = (program: string, words: string[], input = ''): Promise<boolean> => new Promise(resolve => {
   const child = spawn(program, words, { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true })
@@ -45,10 +47,10 @@ const run = (program: string, words: string[], input = ''): Promise<boolean> => 
   child.stdin.on('error', () => {}).end(input)
 })
 
-/** In the browser of whoever sits here. */
-export function openPage(address: string): void {
-  if (process.platform === 'win32') void run('rundll32', ['url.dll,FileProtocolHandler', address])
-  else void run(process.platform === 'darwin' ? 'open' : 'xdg-open', [address])
+/** In the browser of whoever sits here. False: there is none, or no program that knows it. */
+export function openPage(address: string): Promise<boolean> {
+  const opens = process.platform === 'win32' ? run('rundll32', ['url.dll,FileProtocolHandler', address]) : run(process.platform === 'darwin' ? 'open' : 'xdg-open', [address])
+  return Promise.race([opens, new Promise<true>(resolve => setTimeout(resolve, STAYS, true).unref())])
 }
 
 export async function copyText(text: string): Promise<boolean> {

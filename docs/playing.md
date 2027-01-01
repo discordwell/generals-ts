@@ -7,8 +7,24 @@ You need your own copy of Zero Hour, with Generals. The quickest way to play is 
 "Find my game" looks through the folder that you choose, and all below it, until it has both games: their own folder, that of Steam, or a whole disk. You can drop a folder onto the page too. The page only reads, and sends none of the files anywhere.
 "I don't have the files" says how to get them on Windows, on a Mac, where Steam has them only in its console, and on Linux.
 
+### Where is it?
+
+| | The folder to choose |
+|---|---|
+| Steam on Windows | `C:\Program Files (x86)\Steam\steamapps\common`, or `SteamLibrary\steamapps\common` on another disk |
+| The EA app | `C:\Program Files\EA Games` |
+| The First Decade and the discs | `C:\Program Files (x86)\EA Games` |
+| Steam's console on a Mac | `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/steamapps/content` |
+| Steam on Linux | `~/.local/share/Steam/steamapps/common` |
+
+You can paste such a path when the browser asks for the folder: on Windows into the field at the bottom, on a Mac after ⌘ Shift G, on Linux after Ctrl L. If yours is somewhere else, Steam shows it: right-click the game, Manage, Browse local files.
+
+When the page says that something is missing or damaged, Steam can check its files: right-click the game, Properties, Installed Files, Verify integrity of game files. The folder `Command and Conquer Generals Zero Hour Data` in your documents is not the game: it has your saved games and maps.
+
+### What browsers allow
+
 Chrome and Edge remember the folder, and ask once at the next visit whether the page may read it. They refuse a folder in which, or above which, the system keeps files of its own: disk C, Program Files, your own folder, on a Mac the Library in it.
-Steam puts the games into one of these unless you tell it otherwise. Choose the folder once more then: the second time the page takes the browser's older way, whose button says "Upload" though nothing goes anywhere, and which has to be repeated at each visit. Firefox and Safari have only that way.
+Steam puts the games into one of these unless you tell it otherwise. If the browser says no, choose the folder once more: the second time the page takes the browser's older way, whose button says "Upload" though nothing goes anywhere, and which has to be repeated at each visit. Firefox and Safari have only that way.
 [The download](../README.md#play) has none of these limits.
 
 ## Browsers
@@ -60,7 +76,7 @@ The newest version, some hours or a day ahead of the download:
 
 With the folder of the game behind it, `pnpm start 8000 "FOLDER"` also hands out the game's files, to your own browser and to nobody else. Then open the address that it prints: only that one has the right to the files. The plain address asks for the folder.
 
-MULTIPLAYER, NETWORK there makes a room for other windows on the same machine.
+MULTIPLAYER, NETWORK in the game's menu then makes a room for other windows on the same machine.
 
 `pnpm build` writes the page into `dist/`. Any web server can hand it out, at any path; it needs no program on the server. The page links to the source that it was built from, as the licence asks:
 if you hand out a version that you have changed, publish its source and put that address into `repository` in `package.json` first.

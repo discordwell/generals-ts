@@ -187,7 +187,7 @@ export const SHAPES: Record<string, Shape> = {
   'a camera mod that lies open': { says: /^Without your mod: Data\/INI\./, make(copy) { steam(copy); copy.write(`${ZH}/Data/INI/GameData.ini`, CAMERA) } },
   'another game on top': { says: /^Without your mod: !Mod_INI\.big\./, make: copy => convert(steam(copy)) },
   'another game, wanted': { says: /^Without your mod: !Mod_INI\.big\./, presses: 'Use it', isOther: true, make: copy => convert(steam(copy)) },
-  'old archives kept beside': { says: /^Without your mod: INIZH\.big\./, make(copy) { steam(copy); copy.write(`${ZH}/Backup/INIZH.big`, writeBig([{ name: 'Data\\INI\\GameData.ini', content: CAMERA }])) } },
+  'old archives kept beside': { says: /^Without your mod: Backup\/INIZH\.big\./, make(copy) { steam(copy); copy.write(`${ZH}/Backup/INIZH.big`, writeBig([{ name: 'Data\\INI\\GameData.ini', content: CAMERA }])) } },
   'without the last patch': { isOther: true, make: copy => void disc(copy).change(path => (PATCH.test(leafOf(path)) ? null : path)) },
   'without the patch of the first game': { make: copy => void disc(copy).change(path => (PATCH.test(leafOf(path)) && !/Zero Hour/.test(path) ? null : path)) },
   'Zero Hour without Generals': { says: /^Zero Hour needs Generals too\./, isStopped: true, make: copy => void copy.putZeroHour('Zero Hour') },

@@ -17,15 +17,20 @@ EA has not endorsed and does not support this product.
 
 ## Play
 
-1. Get [this ZIP](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) and unpack it.
-2. **Windows:** double-click `host.cmd`. **Mac and Linux:** open a terminal, type `sh` and a space, drag the file `host.sh` into the window, press Enter.
-3. It looks for your game and opens the page in your browser. Press Play Zero Hour. (The small button below it starts the first game, Generals.)
+1. Get [this ZIP](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) and unpack it. On Windows: right-click it, Extract All.
+2. Start it from the new folder.
+   - **Windows:** double-click `host.cmd`. Windows may show it as `host`, a Windows Command Script. It warns about files from the internet: press Run, or More info and Run anyway.
+   - **Mac:** open Terminal (press ⌘ and the space bar, type `Terminal`, press Return). Type `sh` and a space, drag the file `host.sh` into the window, press Return.
+   - **Linux:** the same in any terminal.
+3. The first time it may ask to get Node.js, which it runs on: press Enter. Then it looks for your game and opens the page in your browser. Press Play Zero Hour. (The small button below it starts the first game, Generals.)
 
 ## Play against others
 
-1. One of you starts the same thing and presses <kbd>1</kbd> in its window. The window also shows a link for the others.
-2. Does somebody live elsewhere? Press <kbd>T</kbd> there first. Then the link works from everywhere.
-3. The others open the link, press Find my game, choose the folder where theirs is, and join.
+1. One of you hosts: start the same thing. Its window shows a link for the others.
+2. Does somebody live elsewhere? Press <kbd>T</kbd> in that window first. Some seconds later it shows a link that works from everywhere.
+3. Send the link. Then press <kbd>1</kbd> in the window, and Join on the page that opens.
+4. The others open the link, press Find my game, choose the folder where theirs is ([where is it?](docs/playing.md#where-is-it)), and press Join.
+5. Everybody chooses an army. The others press Accept, and then the host presses Play Game.
 
 <div align="center">
 

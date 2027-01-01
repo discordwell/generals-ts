@@ -28,8 +28,9 @@ export function aboutGraphics(card: string | null, battle: Battle | null): Verdi
 /** Then Graphics: Original may be enough, and the page offers it. */
 export const isWeak = (card: string | null, battle: Battle | null): battle is Battle => isCard(card) && battle !== null && Math.round(battle.pictures) < ENOUGH.pictures
 
-export function aboutBattle(battle: Battle | null): Verdict {
-  if (!battle) return bad('The game does not run.')
+/** `isDamaged`: what to do stands in the line about the files. */
+export function aboutBattle(battle: Battle | null, isDamaged = false): Verdict {
+  if (!battle) return bad(isDamaged ? 'The game does not run with these files.' : 'The game does not run here. Load this page again, or try another browser.')
   const speed = battle.ran / battle.wanted
   return speed >= ENOUGH.speed ? good('Full speed.') : bad(`${Math.floor(speed * 100)} % of full speed. Close other programs, and plug in the charger.`)
 }

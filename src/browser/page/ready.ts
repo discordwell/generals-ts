@@ -110,7 +110,7 @@ export function bindCheck(after: HTMLElement, { games, battle, isUpscaled, useOr
       })
       if (isWeak(card, fought) && isUpscaled()) show('Your graphics', [false, `Weak: ${Math.round(fought.pictures)} pictures a second.`], again('Use Original', useOriginal))
       else show('Your graphics', aboutGraphics(card, fought))
-      show('A large battle', aboutBattle(fought))
+      show('A large battle', aboutBattle(fought, damage !== ''))
       if (fought && asked?.[1]) {
         const mods = await modsInUse(), verdict = aboutRules(asked[1], own, mods)
         show('Same as the host', verdict, !verdict[0] && mods.length > 0 ? again('Leave it out', leaveModsOut) : undefined)

@@ -68,6 +68,6 @@ export function bindHelp(finder: Finder): void {
   element('noFiles').addEventListener('click', () => dialog.showModal())
   element('helpFind').addEventListener('click', () => {
     dialog.close()
-    void finder.choose(system.value === 'mac' || undefined) // Steam's console puts them into the Library.
+    void finder.choose(system.value !== 'linux' || undefined) // Steam puts them into Program Files, and its console on a Mac into the Library: Chromium refuses both.
   })
 }

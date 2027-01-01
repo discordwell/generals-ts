@@ -1,8 +1,9 @@
 // Each copy of the game that is not as it should be says so in one sentence, and what to do. tools/guests/copies.ts tries the same with a real copy.
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type Game, type GameFile, type Games, missingArchives, missingLine } from '../src/browser/page/folders.ts'
+import { type Game, type GameFile, type Games, missingArchives, missingLine, placeLine } from '../src/browser/page/folders.ts'
 import { damageLine, isDisc } from '../src/browser/page/whole.ts'
 import { writeBig } from '../tools/guests/big.ts'
 
@@ -58,4 +59,28 @@ test('the discs themselves', () => {
   assert.ok(isDisc([file('setup.exe'), file('Data1.cab')]))
   assert.ok(isDisc([file('CD1.iso')]))
   assert.ok(!isDisc([file('holiday.jpg')]))
+})
+
+test('docs/hosting.md has the sentences of the page, word for word', async () => {
+  const text = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8'), docs = text('../docs/hosting.md')
+  const { zeroHour, generals } = whole(), without = (mark: RegExp): Games => ({ generals, zeroHour: zeroHour!.filter(({ path }) => !mark.test(path)) })
+  const unreadable = new File([new Uint8Array(64)], 'INI.big')
+  unreadable.slice = () => ({ arrayBuffer: () => Promise.reject(new DOMException('', 'NotReadableError')) }) as Blob
+  const said = [
+    missingLine({ zeroHour, generals: null }), missingLine({ zeroHour: null, generals }), missingLine({ zeroHour: null, generals }, true), missingLine(without(/^INIZH/)),
+    await damageLine(without(/scb$/)), await damageLine(without(/^English/)), await damageLine({ zeroHour: put(zeroHour!, archive('W3DZH.big', { has: 0 })), generals }),
+    await damageLine({ zeroHour, generals: put(generals!, { path: 'INI.big', size: 64, time: 0, source: unreadable }) }),
+  ]
+  for (const sentence of said) assert.ok(docs.includes(sentence.replace(/^(Damaged:|Missing:|Cannot read) \w+\.big/, '$1 NAME')), sentence)
+  const [inRoom] = /has a mod or an old version\. \w+ needs? the plain/.exec(text('../src/engine/room.ts'))!
+  assert.ok(docs.includes(inRoom), inRoom)
+})
+
+test('the folder that the page names is one of those in docs/playing.md', () => {
+  const docs = readFileSync(new URL('../docs/playing.md', import.meta.url), 'utf8')
+  for (const system of ['Win32', 'Linux x86_64']) {
+    const [folder] = /(?<=in ).*(?=\.$)/.exec(placeLine(system))!
+    assert.ok(docs.includes(`\`${folder}\``), folder)
+  }
+  assert.match(placeLine('MacIntel'), /"I don't have the files"/)
 })

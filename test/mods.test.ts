@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { GameFile } from '../src/browser/page/folders.ts'
-import { opened } from '../src/browser/page/mods.ts'
+import { nameOfMod, opened } from '../src/browser/page/mods.ts'
 import { writeBig } from '../tools/guests/big.ts'
 
 function big(path: string, ...names: string[]): GameFile {
@@ -42,6 +42,10 @@ test('another game with units of its own goes with all its pictures and texts', 
 ))
 
 test('a folder in which somebody has kept the old archives', () => assertOut([big('Backup/INIZH.big', 'Data\\INI\\Weapon.ini')], ['Backup/INIZH.big']))
+
+test('an old archive is called by its folder too, since the game has one of that name', () => {
+  assert.deepEqual(['Backup/INIZH.big', '!Camera.big', 'Data/INI/Weapon.ini'].map(nameOfMod), ['Backup/INIZH.big', '!Camera.big', 'Data/INI'])
+})
 
 test('the language is what stands in the archives', async () => {
   const other = game().filter(({ path }) => !/English/.test(path))

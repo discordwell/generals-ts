@@ -1,19 +1,19 @@
 # Hosting an evening
 
 [The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder (21 MB as a ZIP, most of it maps of our own). Whoever starts it needs no account and nothing installed: where
-Node.js 22 or later is missing the start file fetches it from nodejs.org into the folder (38 to 59 MB, once, behind a key) and compares its checksum. To remove everything delete the folder.
+Node.js 22 or later is missing the start file asks for a key, then fetches it from nodejs.org into the folder (38 to 59 MB, once) and compares its checksum. It runs on Windows 10, macOS 13.5, a Linux from 2019, and whatever is newer. To remove everything delete the folder.
 
-- **Windows:** `host.cmd`. It is not signed, so Windows asks before it starts what came from the internet: Run, or More info and Run anyway. When the firewall asks about Node.js, allow it, or nobody gets in by the house or the router. That can take the rights of an administrator; T should need none.
-- **macOS:** `sh host.sh` in Terminal. A double click on `host.command` works too, but macOS stops it once: System Settings, Privacy & Security, Open Anyway.
+- **Windows:** `host.cmd`, which Windows may show as `host`, a Windows Command Script (`host.command` and `host.sh` beside it are for the others). It is not signed, so Windows asks before it starts what came from the internet: Run, or More info and Run anyway. When the firewall asks about Node.js, allow it, or nobody gets in by the house or the router. That can take the rights of an administrator; T should need none.
+- **macOS:** `sh host.sh` in Terminal. A double click on `host.command` works too, but macOS stops it once: System Settings, Privacy & Security, Open Anyway. When macOS asks whether Terminal may open files in a folder or on a disk, allow it: the program and your game may lie there.
 - **Linux:** `sh host.sh`
 
 Each night GitHub's own machines fetch it as a stranger does and start it without Node.js, from a folder with blanks, brackets and other letters in its name: Windows 11 on ARM, Windows Server 2025, and Macs from Apple and Intel ([tools/guests.ts](../tools/guests.ts)).
 They find made-up, empty copies of the game where Steam, its console, the EA app, The First Decade and the discs put it, and CrossOver, OneDrive and iCloud. Chrome, Edge, Firefox and Safari show the page there, up to where it asks for a real file, and a double click on Windows ends in Edge with the page. A guest who has only the link chooses Steam's usual folder there in Windows' own window: Chrome and Edge refuse it once, and find the game by the older way behind that. Nothing of the game is on these machines.
 [What only a person can try](#what-nobody-has-tried) stands below.
 
-It looks for the game by itself and opens the page with "Play Zero Hour", and a small "Play Generals" below it: [The game's files](#the-games-files).
+It looks for the game by itself and opens the page with "Play Zero Hour", and a small "Play Generals" below it: [The game's files](#the-games-files). When it has found nothing the page says so, and has the button "Find my game". Where no browser opens by itself the window shows the address to open.
 
-The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The key 1 goes into it. The host plays at `localhost`, and "Copy link" in the room gives the link for the others.
+The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The key 1 opens it in the browser, where the host presses Join. The host plays at `localhost`, which is no link for anybody else: "Copy link" in the room gives the right one, and so does this window. When everybody has chosen an army the others press Accept, and then the host presses Play Game.
 
 | Key | |
 |---|---|
@@ -21,7 +21,7 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It asks nothing of the router |
 | C | copies the link that is good for most |
 | H | hides the links in this window, for whoever films his screen, or shows them again |
-| P | opens the page, without a room |
+| P | opens the page without a room, to play alone |
 | Y | opens [the check](#are-you-ready) of this computer, which gives a link with which your guests check theirs |
 | N | one more room, and copies its link |
 | G | the links are for the first game, Generals, or again for Zero Hour |
@@ -54,7 +54,7 @@ The program looks for both games, which may lie in different places, and stops a
    **Linux:** the libraries of Steam, also as Flatpak and Snap, and what its console has fetched. Then `locate`, where it is there.
 3. Everywhere, with a bar that any key ends, and for a minute at most: what CrossOver, Whisky, PlayOnMac, Proton, Lutris, Heroic, Bottles and Wine keep, other disks, sticks and discs, a disk of Windows that Parallels shows, and the home folder. Likely folders come first.
 
-It reads names and sizes, follows no link, and writes down where the games are in `program/games.json`. When it finds nothing the page asks for the folder. Whoever chooses another folder on the page keeps that one, and gets the one that was found when his own is gone.
+It reads names and sizes, follows no link, and writes down where the games are in `program/games.json`. When it finds nothing the page asks for the folder, which may be [one of these](playing.md#where-is-it). Whoever chooses another folder on the page keeps that one, and gets the one that was found when his own is gone.
 
 **They never leave the machine.** A player who joins needs a copy of his own. The files have a server of their own beside that of the rooms, and it answers only when all of this is right (`tools/host/files.ts`):
 
@@ -69,7 +69,7 @@ Tried: on Linux with the real games in Chromium and Firefox, invented folders fo
 
 ### Copies of the game, as people have them
 
-Whoever plays needs not do anything to his copy. What is not as it should be the page says in one line under the buttons, with what to do, and lets whoever wants play all the same.
+You do not have to change anything in your copy. When something is not as it should be, the page says so in one line under the buttons, with what to do, and you can play all the same if the game starts.
 
 | Copy | Plays | What the page says | In a room with a plain copy |
 |---|---|---|---|
@@ -80,16 +80,18 @@ Whoever plays needs not do anything to his copy. What is not as it should be the
 | Hotkeys, a wider control bar, other pictures, sounds or texts | yes, with them | | yes |
 | A camera mod, or any archive or file with other rules or models | yes, without it | Without your mod: NAME. [Use it] | yes: also once he uses it, it is left out there unless all have the same |
 | Another game on top, with units of its own | yes, without it | Without your mod: NAME. [Use it] | yes: also once he uses it, it is left out there unless all have the same |
-| Old archives that are kept in a folder inside | yes, without them | Without your mod: NAME. [Use it] | yes |
-| Zero Hour without its last patch | yes | | no: NAME has a mod or an old version. He needs the plain Zero Hour 1.04. |
+| Old archives that are kept in a folder inside | yes, without them | Without your mod: FOLDER/NAME. [Use it] | yes |
+| Zero Hour without its last patch | yes | | no: NAME has a mod or an old version. Everybody needs the plain Zero Hour 1.04. |
 | The first game without its last patch | yes | | yes |
 | Zero Hour without Generals | no | Zero Hour needs Generals too. Install it, or choose the folder in which both lie. | |
-| Generals alone | its missions and skirmishes | Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour. | |
+| Generals alone | its missions and skirmishes | Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour. | no: This room plays Zero Hour, and only Generals was found. Choose the folder with Zero Hour. |
 | The archives alone, without the folder `Data` | it starts, but in a skirmish computer players do nothing, and it has no end | Missing: the folder Data. Copy the whole folder of the game, not its archives alone. | no, as above |
 | An archive that is half there or empty | without half of the pictures it starts, without half of the models it stops at the first one that is not there | Damaged: NAME. Install the game again, or let Steam check its files. | |
 | No texts | no | Missing: the texts, as in EnglishZH.big. Install the game again, or let Steam check its files. | |
 | No sounds or speech | yes, silently | | yes |
 | A file that the disk does not give, as in OneDrive when it is only in the cloud | no | Cannot read NAME. If the folder is in OneDrive or iCloud, set it to stay on this computer. | |
+| An archive that is not there | no, but Generals when only one of Zero Hour's is gone | Missing: NAME. Install the game again, or let Steam check its files. | |
+| Another folder | | No game in that folder. And where Steam keeps it on this system. | |
 | A disc, or a folder with its archives for the installer | no | That is a disc, and the game is packed in it. Install it first, then choose its folder. | |
 
 What an archive is its contents say and not its name, and so does the language (`src/browser/page/mods.ts`, `whole.ts`). A room compares the rules, the scripts of computer players, the buttons, and the models that are not the game's own (`src/engine/roomfiles.ts`). It says whose differ from the host's before the game, and the host cannot start until that is put right. Whoever plays with a mod and meets somebody without it starts again without it by himself, and comes back to his place within some seconds.

@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parentPort } from 'node:worker_threads'
-import { GAMES, type Games, playable } from '../../src/browser/page/folders.ts'
+import { GAMES, type Games, NO_GAME, playable } from '../../src/browser/page/folders.ts'
 import { type Kept, shareFiles } from './files.ts'
 import { openPage } from './machine.ts'
 import { findOnMachine, foldersOf, thisMachine } from './search.ts'
@@ -13,6 +13,8 @@ export type FromGames =
   | { kind: 'looks'; part: number }
   /** `address` is where the files are, '' when nothing was found. */
   | { kind: 'ready'; address: string }
+  /** No browser has opened by itself. */
+  | { kind: 'unopened'; path: string }
 export type ToGames =
   /** It has looked long enough. */
   | { kind: 'enough' }
@@ -73,7 +75,7 @@ export async function handOutGames(folder: string, { page, place }: GamesOptions
   } catch {} // Then a page that is open at the next crash has to be loaded again.
   open = path => {
     const address = `${page}/${path}`
-    openPage(share ? `${address}${address.includes('#') ? '' : '#'}${share.ticket()}` : address)
+    void openPage(`${address}${address.includes('#') ? '' : '#'}${share?.ticket() ?? NO_GAME}`).then(isOpen => isOpen || say({ kind: 'unopened', path }))
   }
   // A fault with one file must not end the game that is on.
   process.on('uncaughtException', console.error)
