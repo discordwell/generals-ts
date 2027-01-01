@@ -278,8 +278,8 @@ impl PhysicsBehavior {
             w[this].m_accel.z += rules(w).TheGlobalData.m_gravity;
             Self::applyFrictionalForces(w, this);
 
-            // integrate acceleration into velocity. when vel gets tiny, just clamp to zero
-            const THRESH: Real = 0.001;
+            // integrate acceleration into velocity. when vel gets tiny, just clamp to zero. Of who begins to move that is what he gains in one step, and with twice as many steps it is a quarter: else he who speeds up slowly never goes the smaller part of his way.
+            let THRESH = perStep(w, perStep(w, 0.001));
             let clamped = |v: Real| if v.abs() < THRESH { 0.0 } else { v };
             let physics = &mut w[this];
             let (vel, accel) = (physics.m_vel, physics.m_accel);

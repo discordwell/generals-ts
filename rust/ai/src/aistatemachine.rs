@@ -758,8 +758,9 @@ pub mod moveTo {
                     let physics = w.mine(physics);
                     let mut mySpeed = w[physics].getVelocityMagnitude();
                     let goalSpeed = math::trig::Sqrt(w[his].m_vel.lengthSqr());
-                    if mySpeed < 5.0 {
-                        mySpeed = 5.0 // avoid divide by 0.
+                    let least = perStep(w, 5.0);
+                    if mySpeed < least {
+                        mySpeed = least // avoid divide by 0.
                     }
                     let leadDistance = (0.5 * delta.length() as f64 * goalSpeed as f64 / mySpeed as f64) as Real;
                     let dir = w[goal].getTransformMatrix().Get_X_Vector();
