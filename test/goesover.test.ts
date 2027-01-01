@@ -133,6 +133,20 @@ test('two who do not come together again go over to the machine, which has the m
   assert.ok(machine.from!.state !== null)
 })
 
+// The relay looked for the game of its own, which was gone with the first letter that a machine leads: the room began anew, heard the same letter again and was gone for all.
+test('what a page still says of the match that it had itself hurts nobody when a machine leads it', t => {
+  const faults = t.mock.method(console, 'error', () => {})
+  const { company, machine, part } = evening(3)
+  company.wait(70)
+  part(1)
+  part(1)
+  assert.equal(machine.led.length, 1)
+  company.tell({ kind: 'loaded', game: 1, percent: 40 }, 2)
+  company.tell({ kind: 'late', game: 1, seconds: 30 }, 1)
+  company.wait(5)
+  assert.deepEqual([faults.mock.callCount(), company.robots.map(({ client }) => client.closed), company.room.phase], [0, [null, null, null], 'playing'])
+})
+
 test('without a state it plays the match from its first frame', () => {
   const { machine, part } = evening(3)
   part(2)
