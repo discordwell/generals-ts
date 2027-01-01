@@ -546,6 +546,7 @@ export class Player {
     let isDarkened = false, isLeftOut = false
     const { crate, enhance } = this, card = device as Device | null
     if (!isUnseen && reel.hasWorld && crate && card) card.instead = crate.open(card.width, card.height, enhance, this.strength)
+    if (card) card.shoreBias = crate && (enhance >> 4 & 15) >= 2 ? 4 : 0 // From that step of the shapes on hills are round.
     const beforeDraw = (): boolean => {
       if (isUnseen && isScreen) return false
       counts.draws++

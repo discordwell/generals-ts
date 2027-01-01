@@ -8,7 +8,7 @@ import {
   type BOOL, D3D8, D3DBLENDOP_ADD, D3DBLENDOP_MAX, D3DBLENDOP_MIN, D3DBLENDOP_REVSUBTRACT, D3DBLENDOP_SUBTRACT, D3DBLEND_BOTHINVSRCALPHA, D3DBLEND_BOTHSRCALPHA, D3DBLEND_DESTALPHA,
   D3DBLEND_DESTCOLOR, D3DBLEND_INVDESTALPHA, D3DBLEND_INVDESTCOLOR, D3DBLEND_INVSRCALPHA, D3DBLEND_INVSRCCOLOR, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_SRCALPHASAT,
   D3DBLEND_SRCCOLOR, D3DBLEND_ZERO, D3DCAPS2_CANMANAGERESOURCE, D3DCAPS2_CANRENDERWINDOWED, D3DCAPS2_DYNAMICTEXTURES, D3DCAPS2_FULLSCREENGAMMA, type D3DCAPS8, D3DCLEAR_STENCIL,
-  D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCMP_ALWAYS, D3DCMP_LESSEQUAL, type D3DCOLOR, D3DCULL_CCW, D3DCULL_CW, D3DCULL_NONE, D3DCURSORCAPS_COLOR, D3DDEVCAPS_DRAWPRIMITIVES2,
+  D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCMP_ALWAYS, D3DCMP_LESSEQUAL, type D3DCOLOR, D3DCOLORWRITEENABLE_ALPHA, D3DCULL_CCW, D3DCULL_CW, D3DCULL_NONE, D3DCURSORCAPS_COLOR, D3DDEVCAPS_DRAWPRIMITIVES2,
   D3DDEVCAPS_DRAWPRIMITIVES2EX, D3DDEVCAPS_DRAWPRIMTLVERTEX, D3DDEVCAPS_EXECUTESYSTEMMEMORY, D3DDEVCAPS_EXECUTEVIDEOMEMORY, D3DDEVCAPS_HWRASTERIZATION,
   D3DDEVCAPS_HWTRANSFORMANDLIGHT, D3DDEVCAPS_PUREDEVICE, D3DDEVCAPS_TEXTUREVIDEOMEMORY, D3DDEVCAPS_TLVERTEXSYSTEMMEMORY, D3DDEVCAPS_TLVERTEXVIDEOMEMORY, D3DDEVTYPE_HAL,
   type D3DDISPLAYMODE, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DFILL_POINT, D3DFILL_SOLID, D3DFMT_A1R5G5B5, D3DFMT_A4R4G4B4,
@@ -249,7 +249,7 @@ touchedGroup[D3DRS_FOGSTART] = touchedGroup[D3DRS_FOGEND] = touchedGroup[D3DRS_F
 touchedGroup[D3DRS_FOGCOLOR] = FOGCOLOR
 touchedGroup[D3DRS_ALPHAREF] = ALPHAREF
 touchedGroup[D3DRS_TEXTUREFACTOR] = FACTOR
-touchedGroup[D3DRS_ZBIAS] = PLACEMENT
+touchedGroup[D3DRS_ZBIAS] = touchedGroup[D3DRS_COLORWRITEENABLE] = PLACEMENT
 for (const state of [D3DRS_POINTSIZE, D3DRS_POINTSIZE_MIN, D3DRS_POINTSIZE_MAX, D3DRS_POINTSCALE_A, D3DRS_POINTSCALE_B, D3DRS_POINTSCALE_C]) touchedGroup[state] = POINTSIZE
 
 /** How much nearer one step of D3DRS_ZBIAS is, twice because WebGL's depth goes from -1 to 1. The number is that of the reference's Direct3D. */
@@ -1382,6 +1382,17 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     } else gl.disable(gl.DEPTH_TEST)
   }
 
+  /**
+   * So many steps of D3DRS_ZBIAS nearer is whatever writes nothing but how clear the water is: the two triangles of each cell at a shore. Round ground has more triangles there, which in the same plane do not come to the
+   * same depths, and where theirs are nearer the water would stay dark.
+   */
+  set shoreBias(steps: number) {
+    if (steps === this.shore) return
+    this.shore = steps
+    this.versions[PLACEMENT]!++
+  }
+  private shore = 0
+
   /** What is drawn now is the surface of water: it writes its depth and marks itself in the stencil buffer, for the better light. */
   get isWater(): boolean { return this.water }
   set isWater(is: boolean) {
@@ -1612,7 +1623,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     const { small } = this
     small[0] = 1 / this.viewport.Width
     small[1] = 1 / this.viewport.Height
-    small[2] = ZBIAS * this.rs[D3DRS_ZBIAS]!
+    small[2] = ZBIAS * (this.rs[D3DRS_ZBIAS]! + (this.rs[D3DRS_COLORWRITEENABLE] === D3DCOLORWRITEENABLE_ALPHA ? this.shore : 0))
     return small.subarray(0, 4)
   }
 
