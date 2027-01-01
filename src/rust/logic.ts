@@ -24,7 +24,7 @@ import { stepsOfFile, withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
-import { beTwin, destroy, type Kinds, onlyByRust, readPlayer, readThing, remove, seeDefeat } from './twins.ts'
+import { beTwin, destroy, type Kinds, onlyByRust, putEarly, readPlayer, readThing, remove, seeDefeat } from './twins.ts'
 import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
@@ -362,6 +362,7 @@ export class RustLogic {
     }
     const all = new Set<Thing>()
     for (let left = words.int; left > 0; left--) all.add(readThing(words, logic, this.kinds))
+    putEarly(logic)
     if (this.isFirst) for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!all.has(it)) remove(logic, it)
     this.isFirst = false
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)

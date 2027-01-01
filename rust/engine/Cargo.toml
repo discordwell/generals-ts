@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 ai = { path = "../ai" }
+air = { path = "../air" }
 assets = { path = "../assets" }
 bitflags = { path = "../bitflags" }
 draw = { path = "../draw" }

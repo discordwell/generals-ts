@@ -554,6 +554,16 @@ pub fn changeWaterHeightOverTime(w: &mut Now, water: usize, finalHeight: Real, t
     })
 }
 
+/// TerrainLogic::deleteBridge: the bridge at this place, its object and the way over it
+pub fn deleteBridge(w: &mut Now, pos: &Coord3D) {
+    let Some((layer, id)) = w.the::<TerrainLogic>().findBridgeAt(pos).map(|it| (it.m_layer, it.bridgeObjectID)) else { return };
+    w.the_mut::<TerrainLogic>().m_bridges.retain(|it| it.bridgeObjectID != id);
+    Pathfinder_changeBridgeState(w, layer, false);
+    if let Some(it) = w.findObjectByID(id) {
+        TheGameLogic_destroyObject(w, it)
+    }
+}
+
 /// Adds a bridge's logical info. It gets its layer from the path finder.
 pub fn addBridge(w: &mut World, mut bridge: Bridge) {
     w.the_mut::<TerrainLogic>().m_bridges.insert(0, bridge.clone());

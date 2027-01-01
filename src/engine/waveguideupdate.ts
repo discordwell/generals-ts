@@ -210,7 +210,12 @@ export class WaveGuideUpdate extends UpdateModule {
   initWaveGuide(): boolean {
     // start the waveguide movement
     if (!this.startMoving()) return false // don't begin moving
+    this.makeSpray()
+    return true // all is well
+  }
 
+  /** What is seen of it from its beginning: all that the page does of initWaveGuide when the rules are in Rust. */
+  makeSpray(): void {
     // compute the wave shape points
     this.computeWaveShapePoints()
 
@@ -226,8 +231,6 @@ export class WaveGuideUpdate extends UpdateModule {
       // create spray 3 every few points across the wave
       if (i % 5 === 0) this.createSpray(wave3, i, 2)
     }
-
-    return true // all is well
   }
 
   /** Stands three times in initWaveGuide in the C++. */

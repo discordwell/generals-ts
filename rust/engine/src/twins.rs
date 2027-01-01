@@ -52,6 +52,8 @@ mod has {
     pub const WEAPONS: u32 = 1 << 23;
     /// The name of a set of buttons that is another than its template's
     pub const COMMANDS: u32 = 1 << 24;
+    /// Of an airfield or a carrier: how many places it has, and who has each, 0 for nobody, or -1 for one who is being made
+    pub const PARKING: u32 = 1 << 25;
 }
 
 /// What the page knows of a thing.
@@ -78,6 +80,7 @@ struct Told {
     disguise: [u32; 2],
     weapons: [u32; 16],
     commands: AsciiString,
+    parking: Vec<u32>,
 }
 /// A thing and what it is for as long as it is there
 #[derive(Clone, Default)]
@@ -137,6 +140,7 @@ struct Kind {
     dock: Option<Idx<DockUpdate>>,
     /// Whether the page shows what its weapons are at
     hasWeapons: bool,
+    hasPlaces: bool,
 }
 fn kindOf(w: &World, object: Obj) -> Kind {
     let (rules, it) = (w.rules::<Rules>(), &w[object]);
@@ -159,6 +163,7 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         dock: it.m_behaviors.iter().find_map(|module| w.down(*module)),
         hasWeapons: buttons.is_some_and(|(_, set)| set.m_command.iter().any(isOfWeapon))
             || template.m_weaponTemplateSets.iter().any(|set| set.m_template.iter().any(hasMarks)),
+        hasPlaces: it.m_behaviors.iter().any(|module| air::hasPlaces(*module)),
     }
 }
 /// The entries of its queue: their type, the template or the upgrade, their number, how far, for how many frames, how many of how many, and the door.
@@ -282,6 +287,7 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         disguise: disguise(w, object),
         weapons: if kind.hasWeapons { weapons(w, object) } else { [0; 16] },
         commands: it.m_more.map_or(AsciiString::default(), |more| w[more].m_commandSetStringOverride.clone()),
+        parking: if kind.hasPlaces { air::placesOf(w, object) } else { Vec::new() },
     }
 }
 
@@ -388,6 +394,11 @@ impl Twins {
                 mask |= has::COMMANDS;
                 text(to, &now.commands)
             }
+            if now.parking != told.parking {
+                mask |= has::PARKING;
+                to.push(now.parking.len() as u32);
+                to.extend_from_slice(&now.parking)
+            }
             if mask == 0 {
                 to.truncate(at);
                 continue;
@@ -485,6 +496,7 @@ mod kind {
     pub const SELECTED: u32 = 63;
     pub const STRAFED: u32 = 64;
     pub const PARTICLES_AT: u32 = 65;
+    pub const WAVE: u32 = 66;
     // What src/rust/small.ts shows
     pub const MISC_SOUND: u32 = 23;
     pub const HEALED: u32 = 24;
@@ -675,6 +687,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             begin(to, kind::DECAL_MOVES);
             to.extend([who.0 as u32, *place as u32]);
             to.extend(coord(pos))
+        }
+        Seen::Wave { who, isOver } => {
+            begin(to, kind::WAVE);
+            to.extend([who.0 as u32, *isOver as u32])
         }
         Seen::ParticlesAt { system, at } => {
             begin(to, kind::PARTICLES_AT);

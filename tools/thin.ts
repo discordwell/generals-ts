@@ -393,6 +393,72 @@ const steps: Record<string, () => Promise<void>> = {
 }
 /** Only when asked for by name, on a map that has such a thing */
 const extra: typeof steps = {
+  /** An airfield, a jet out of it that flies somewhere and comes home, and what its command center calls over the edge of the map: soldiers and a gunship. */
+  async air() {
+    const [dozer] = await things('KINDOF_DOZER', true), home = (await look(dozer!))!
+    const x = home.x + 40, y = home.y - 260, to = { x: home.x + 60, y: home.y + 330 }
+    const put = await game.ask(putAirfield, { x, y })
+    if (!put) return check(false, 'there is an airfield that makes jets')
+    await wait(10)
+    const known = new Set(await things('KINDOF_AIRCRAFT', true))
+    await selectIt(put.airfield)
+    await shot('air-0-airfield')
+    const { buttons } = await lookAround(), button = buttons.find(it => it.command === 'UNIT_BUILD' && it.thing === put.jet)
+    if (!button?.isEnabled) return check(false, `the airfield has a button for ${put.jet}, and these: ${buttons.map(it => `${it.command} ${it.thing} ${it.isEnabled}`).join(', ')}`)
+    await click(button.x, button.y)
+    let jet: number | undefined
+    for (let round = 0; round < 120 && jet === undefined; round++) {
+      await wait(20)
+      jet = (await things('KINDOF_AIRCRAFT', true)).find(id => !known.has(id))
+    }
+    check(jet !== undefined, `the airfield makes ${put.jet}`)
+    if (jet === undefined) return
+    await wait(150)
+    await lookAt(x, y)
+    await wait(6)
+    await shot('air-1-parked')
+    const parked = (await look(jet))!
+    await selectIt(jet)
+    await lookAt(to.x, to.y)
+    await wait(6)
+    const at = await onScreen(to.x, to.y)
+    await click(at.x, at.y)
+    await lookAt(x, y)
+    let highest = 0, farthest = 0
+    for (let round = 0; round < 130; round++) {
+      await wait(10)
+      const now = await look(jet)
+      if (!now) break
+      if (highest < 15 && now.z - parked.z >= 15) await shot('air-2-takes-off')
+      highest = Math.max(highest, now.z - parked.z)
+      farthest = Math.max(farthest, Math.hypot(now.x - parked.x, now.y - parked.y))
+      if (farthest > 200 && now.z - parked.z < 30 && highest > 60) await shot('air-3-lands')
+      if (farthest > 200 && Math.hypot(now.x - parked.x, now.y - parked.y) < 3 && now.z - parked.z < 2) break
+    }
+    const back = await look(jet)
+    check(highest > 60 && farthest > 200, `it takes off and flies: ${highest.toFixed()} high, ${farthest.toFixed()} away`)
+    check(back !== null && Math.hypot(back.x - parked.x, back.y - parked.y) < 3, `it comes home and stands where it stood: ${back && Math.hypot(back.x - parked.x, back.y - parked.y).toFixed(1)} beside it`)
+    await shot('air-4-home')
+    for (const [power, name, kind] of [['SPECIAL_PARADROP_AMERICA', 'soldiers', 'KINDOF_INFANTRY'], ['SPECIAL_SPECTRE_GUNSHIP', 'gunship', 'KINDOF_AIRCRAFT']] as const) {
+      const before = new Set(await things(kind, true))
+      if (!(await game.ask(callPower, { power, ...to }))) {
+        check(false, `the command center has ${power}`)
+        continue
+      }
+      await lookAt(to.x, to.y)
+      // They come from the edge of the map, the gunship from the farthest, and a map can be wide.
+      let most = 0, hanging = 0
+      for (let round = 0, there = 0; round < 300 && there < 24; round++) {
+        await wait(15)
+        const news = (await Promise.all((await things(kind, true)).filter(id => !before.has(id)).map(look))).filter(it => it !== null)
+        most = Math.max(most, news.filter(it => Math.hypot(it.x - to.x, it.y - to.y) < 400).length)
+        if (name === 'soldiers') hanging = Math.max(hanging, await game.ask(hangOnParachutes, null))
+        if (most > 0 && there++ % 6 === (name === 'soldiers' ? 0 : 5)) await shot(`air-5-${name}-${there}`)
+      }
+      check(most > 0, `${name} come: ${most} near the place`)
+      if (name === 'soldiers') check(hanging > 0, `open parachutes are seen over them, ${hanging} at once`)
+    }
+  },
   async attacked() {
     // Nobody does anything here, until the computer comes: some of his who fight, at the player's base. By --only, since it takes him some ten minutes of the game.
     const comes = (): Promise<{ frame: number, who: string[], lost: number }> => game.ask(() => {
@@ -611,6 +677,61 @@ async function produce(role: Role, isWanted: (button: { role: Role; cost: number
   await wait(60)
   const after = await lookAround(), unit = after.mine.find(isNew)
   check(unit !== undefined && !unit.isInside, `${maker.name} makes ${button.thing} for ${button.cost}: the money went from ${before.money} to ${after.money}, and it comes out to ${unit?.x.toFixed()},${unit?.y.toFixed()}`)
+}
+
+/** An airfield of the player's side, finished, and the first jet that it can make. Runs in the worker. */
+function putAirfield({ x, y }: { x: number; y: number }): { airfield: number; jet: string } | null {
+  const { BuildableStatus, Coord3D, G, KindOfType, ParkingPlaceBehaviorModuleData } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    const template = it.getFinalOverride()
+    // A carrier is of the same kind.
+    if (!template.getBehaviorModuleInfo().m_info.some(({ second }) => second instanceof ParkingPlaceBehaviorModuleData) || !template.isKindOf(KindOfType.KINDOF_FS_AIRFIELD) || template.getDefaultOwningSide() !== me.getSide() || template.getBuildable() !== BuildableStatus.BSTATUS_YES) continue
+    const airfield = G.TheThingFactory!.newObject(template, me.getDefaultTeam())!
+    airfield.setPosition(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+    G.TheAI!.pathfinder()!.addObjectToPathfindMap(airfield)
+    for (const module of airfield.getBehaviorModules()) module.getCreate()?.onBuildComplete()
+    const set = G.TheControlBar!.findCommandSet(airfield.getCommandSetString()), jets: string[] = []
+    for (let i = 0; i < 12; i++) {
+      const jet = set?.getCommandButton(i)?.getThingTemplate()
+      if (jet?.isKindOf(KindOfType.KINDOF_AIRCRAFT) && !jet.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) jets.push(jet.getName())
+    }
+    rust.again()
+    return jets[0] === undefined ? null : { airfield: airfield.getID(), jet: jets[0] }
+  }
+  return null
+}
+/** How many of the player here hang on a parachute that is seen. Runs in the worker. */
+function hangOnParachutes(): number {
+  const { G, KindOfType } = Engine
+  let count = 0
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) {
+    const parachute = it.getContainedBy()
+    if (parachute?.isKindOf(KindOfType.KINDOF_PARACHUTE) && parachute.getDrawable()?.isDrawableEffectivelyHidden() === false) count++
+  }
+  return count
+}
+/** He has the science for it and need not wait, and his command center is told to do it there, as its button does. Runs in the worker. */
+function callPower({ power, x, y }: { power: string; x: number; y: number }): boolean {
+  const { Coord3D, G, GameMessage_Type, KindOfType, SpecialPowerType } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) {
+    if (it.getControllingPlayer() !== me || !it.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) continue
+    for (const module of it.getBehaviorModules()) {
+      const its = module.getSpecialPower(), template = its?.getSpecialPowerTemplate()
+      if (!its || !template || template.getSpecialPowerType() !== SpecialPowerType[power as keyof typeof SpecialPowerType]) continue
+      me.grantScience(template.getRequiredScience())
+      its.setReadyFrame(0)
+      rust.again()
+      const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_DO_SPECIAL_POWER_AT_LOCATION)!
+      msg.appendIntegerArgument(template.getID())
+      msg.appendLocationArgument(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+      msg.appendRealArgument(0)
+      msg.appendObjectIDArgument(0)
+      msg.appendIntegerArgument(0)
+      msg.appendObjectIDArgument(it.getID())
+      return true
+    }
+  }
+  return false
 }
 
 /** Soldiers of the player here, something of his that carries as many, and a house of nobody's that lets them in, chosen by what they are. Runs in the worker. */

@@ -59,6 +59,24 @@ pub fn fill() {
     })
 }
 
+/// Whether it is an airfield's module, or a carrier's
+pub fn hasPlaces(module: object::Idx<object::BehaviorModule>) -> bool {
+    use object::classes::{FLIGHT_DECK_BEHAVIOR, PARKING_PLACE_BEHAVIOR};
+    [PARKING_PLACE_BEHAVIOR, FLIGHT_DECK_BEHAVIOR].contains(&module.class())
+}
+/// For the page: who has each of its places. 0 is nobody, and -1 somebody who is being made.
+pub fn placesOf(w: &world::World, it: object::Obj) -> Vec<u32> {
+    let all = |module: &object::Idx<object::BehaviorModule>| {
+        if let Some(airfield) = module.down::<ParkingPlaceBehavior>() {
+            let places = w[airfield].m_spaces.iter();
+            Some(places.map(|it| if it.m_reservedForExit { u32::MAX } else { it.m_objectInSpace.0 as u32 }).collect())
+        } else {
+            module.down::<FlightDeckBehavior>().map(|deck| w[deck].m_spaces.iter().map(|it| it.m_objectInSpace.0 as u32).collect())
+        }
+    };
+    w[it].m_behaviors.iter().find_map(all).unwrap_or_default()
+}
+
 /// A template by a name that stands in a module's data, or none
 pub(crate) fn findThing(w: &object::W, name: &[u8]) -> object::ThingTemplateRef {
     let rules = object::rules(w);

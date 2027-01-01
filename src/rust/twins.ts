@@ -1,7 +1,7 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, G, GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, type Player, ProductionEntry, type ProductionID,
   ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
@@ -12,7 +12,7 @@ import type { Words } from './words.ts'
 
 /** Bits of a thing's words: `has` in twins.rs. */
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
-  WEAPONS = 1 << 23, COMMANDS = 1 << 24
+  WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -87,7 +87,11 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     console.error(`Rust knows a thing ${id} that is not here: ${template.getName()}`)
     thing = make(logic, id, template, G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
   }
-  if (mask & INSIDE) putInside(thing, logic.findObjectByID(words.int))
+  if (mask & INSIDE) {
+    const into = words.int, container = logic.findObjectByID(into)
+    putInside(thing, container)
+    if (into !== 0 && !container) early.push([thing, into])
+  }
   if (mask & PLACE) {
     for (let at = 0; at < 12; at++) matrix.Row[at] = words.real
     thing.setTransformMatrix(matrix)
@@ -113,6 +117,9 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     words.bits(gone)
     words.bits(come)
     thing.clearAndSetModelConditionFlags(gone, come)
+    // Until it is open a parachute hides itself, wherever it is moved to.
+    const contain = thing.getContain()
+    if (contain instanceof ParachuteContain) contain.m_opened ||= come.test(ModelConditionFlagType.MODELCONDITION_PARACHUTING)
     isOtherwise ||= come.test(ModelConditionFlagType.MODELCONDITION_POST_COLLAPSE)
   }
   if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
@@ -145,6 +152,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     thing.m_commandSetStringOverride = words.text
     G.TheControlBar!.markUIDirty()
   }
+  if (mask & PARKING) readPlaces(words, thing)
   if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
   // Behind the level, which gives a twin more health by itself.
   const body = thing.getBodyModule()
@@ -162,11 +170,39 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   return thing
 }
 
+/** Who has which place of an airfield or a carrier: without them it says that it is full, and no jet can be made there. */
+function readPlaces(words: Words, thing: Thing): void {
+  const places = Array.from({ length: words.int }, () => words.int)
+  for (const module of thing.getBehaviorModules()) {
+    if (module instanceof ParkingPlaceBehavior) {
+      module.m_gotInfo = true
+      places.forEach((who, at) => {
+        const place = (module.m_spaces[at] ??= new ParkingPlaceBehavior_ParkingPlaceInfo())
+        place.m_objectInSpace = Math.max(who, 0)
+        place.m_reservedForExit = who === -1
+      })
+    } else if (module instanceof FlightDeckBehavior) {
+      module.m_gotInfo = true
+      places.forEach((who, at) => { (module.m_spaces[at] ??= new FlightDeckBehavior_FlightDeckInfo()).m_objectInSpace = who })
+    }
+  }
+  G.TheControlBar!.markUIDirty()
+}
+/** Who is made before what he is put into, as a soldier before his parachute: it is not here yet when his words come. */
+const early: [rider: Thing, into: ObjectID][] = []
+/** Behind the last thing of a frame. */
+export function putEarly(logic: GameLogic): void {
+  for (const [rider, into] of early.splice(0)) putInside(rider, logic.findObjectByID(into))
+}
 function putInside(rider: Thing, container: Thing | null): void {
   const before = rider.getContainedBy()
   if (before === container) return
+  // A container puts him somewhere, in and out. Where he is says Rust, and only when that is another place than before.
+  const place = new Matrix3D()
+  place.set(rider.getTransformMatrix()!)
   before?.getContain()?.removeFromContain(rider)
   container?.getContain()?.addToContain(rider)
+  rider.setTransformMatrix(place)
 }
 
 /** What each is at in Rust, as `deeds` in twins.rs has it: a twin's own machines stand still. */

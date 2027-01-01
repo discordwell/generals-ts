@@ -46,7 +46,7 @@ pub enum Seen {
     Stream { stream: ObjectID, source: ObjectID, projectile: ObjectID, victim: ObjectID, pos: Coord3D },
     /// A particle system by its name, on a thing for so many frames, or for 0 as long as the system itself goes on
     Particles { system: NameKeyType, who: ObjectID, offset: Coord3D, frames: u32 },
-    /// The same at a place, and turned like this
+    /// A particle system by its name at a place, and turned like this
     ParticlesAt { system: NameKeyType, at: Matrix3D },
     /// A sound that goes on from a thing until the same comes with `isOn` false
     Loop { name: AsciiString, who: ObjectID, isOn: bool },
@@ -68,6 +68,8 @@ pub enum Seen {
     DecalMoves { who: ObjectID, place: u8, pos: Coord3D },
     /// It goes, and nothing comes for it.
     DecalEnds { who: ObjectID, place: u8 },
+    /// The great wave is here now: its spray, the water that it pushes and the shore that it meets. `isOver`: the water stays as it is.
+    Wave { who: ObjectID, isOver: bool },
     /// The ground is burnt there.
     Scorch { pos: Coord3D, size: Real },
     /// Its colour: green for who is poisoned, and the like
