@@ -5,9 +5,9 @@
  *
  * --many puts a scene of tools/many.ts on each of these maps, and saves four seconds later. --keep leaves the saved games and what is beside them in a folder, for `rust/x run saves play`.
  * --maps begins a skirmish on each of these maps and saves it at once; --maps some takes twelve of the game's own. Searches are asked in the original's order, and the answers have to come in the same one.
- * rust/groundjudge is the other half.
+ * rust/groundjudge is the other half. It ends with 1 if the two differ in anything, or a game cannot be loaded.
  */
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -239,6 +239,8 @@ try {
   }
   const generals = resolve(game, 'ZH_Generals')
   if (values.keep) cpSync(out, values.keep, { recursive: true })
-  console.log(execFileSync(resolve(import.meta.dirname, '../rust/x'), ['run', 'groundjudge', ...names], { env: { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(generals) ? generals : '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 }).trim())
+  const { stdout, status } = spawnSync(resolve(import.meta.dirname, '../rust/x'), ['run', 'groundjudge', ...names], { env: { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(generals) ? generals : '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 })
+  console.log((stdout ?? '').trim())
+  process.exitCode = status ?? 1
 } finally { rmSync(out, { recursive: true, force: true }) }
 process.exit()

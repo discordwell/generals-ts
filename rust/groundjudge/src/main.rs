@@ -283,7 +283,7 @@ fn main() {
     {
         return listOfMaps(&rules(), modules);
     }
-    let rules = rules();
+    let (rules, mut isSame) = (rules(), true);
     for [file, beside, answers] in words.as_chunks::<3>().0 {
         let data = std::fs::read(answers).unwrap_or_else(|error| panic!("{answers}: {error}"));
         let mut from = Words { data: data.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect(), at: 0 };
@@ -297,10 +297,17 @@ fn main() {
                 w.now_nobody(|w| searches(w, &mut from, &mut tally));
                 contacts(&mut w, &mut from, &mut tally)
             }
-            Err(error) => println!("  who is near was not asked, since the game cannot be loaded: {error}"),
+            Err(error) => {
+                println!("  who is near was not asked, since the game cannot be loaded: {error}");
+                isSame = false
+            }
         }
         for (what, (all, good, first)) in &tally.0 {
+            isSame &= good == all;
             println!("  {what}: {good} of {all} the same{}", if first.is_empty() { String::new() } else { format!(", first {first}") })
         }
+    }
+    if !isSame {
+        std::process::exit(1)
     }
 }
