@@ -6,6 +6,7 @@
  *   node judge/balance.ts <folder of Zero Hour> --sheet ChinaTankGeneral      the file to begin with that the page writes: all that a side has, with the game's own numbers. It is nobody's but the player's
  *   node judge/balance.ts <folder of Zero Hour> --chance 1-20 [--things 30] [--last 18000]      sets by chance, with numbers at their ends: computers play each of them in the Rust engine, by the rules Optimized with 60 steps a
  *                                                                                             second, on one thread and on three. None may stop, and both have to come to the same
+ *   node judge/balance.ts <folder of Zero Hour> --events 1-40 [--last 18000]      the same with events by chance (docs/events.md), with two units, a building and an upgrade of the game
  *   node judge/balance.ts <folder of Zero Hour> --broken 1-2000 FILE      the same set with letters changed by chance, and its list, as somebody may send it who means ill: each is played or refused, by both engines, and nothing stops
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -19,11 +20,12 @@ import { compile } from '../src/packs/compile.ts'
 import { differences } from '../src/packs/differences.ts'
 import { sheetOf } from '../src/packs/sheet.ts'
 import { brokenList, brokenText, setByChance } from './balances.ts'
+import { eventsBy } from './spoils.ts'
 import { rulesOf } from './battles-rules.ts'
 import { Dice } from './dice.ts'
 
-const { values, positionals: [folder, file] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, line: { type: 'boolean', default: false }, sheet: { type: 'string' }, chance: { type: 'string' }, broken: { type: 'string' }, things: { type: 'string', default: '30' }, last: { type: 'string', default: '18000' } } })
-if (!folder || (!file && !values.sheet && !values.chance)) throw new Error('usage: node judge/balance.ts [--generals] <folder of the game> FILE [--line]')
+const { values, positionals: [folder, file] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, line: { type: 'boolean', default: false }, sheet: { type: 'string' }, chance: { type: 'string' }, events: { type: 'string' }, broken: { type: 'string' }, things: { type: 'string', default: '30' }, last: { type: 'string', default: '18000' } } })
+if (!folder || (!file && !values.sheet && !values.chance && !values.events)) throw new Error('usage: node judge/balance.ts [--generals] <folder of the game> FILE [--line]')
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
 const { maps, sides } = rulesOf(folder, values.generals)
 if (values.sheet) {
@@ -33,11 +35,20 @@ if (values.sheet) {
   console.log(sheet)
   process.exit(0)
 }
-if (values.chance) {
-  const [from, to = from] = values.chance.split('-').map(Number) as [number, number?], small = maps.filter(({ players }) => players === 2), to_ = mkdtempSync(join(tmpdir(), 'balance-'))
+/** By these names events by chance speak of them. */
+const CALLED: Record<string, string> = { Soldier: 'USA: Ranger', Archer: 'GLA: Rebel', Hut: 'China: Barracks', Flag: 'Flashbang Grenades' }
+/** The next one behind this seed that has no mistake */
+function eventsOf(seed: number): string {
+  for (let more = 0; ; more++) {
+    const text = eventsBy(new Dice(1000 * seed + more)).replace(/"(Soldier|Archer|Hut|Flag)"/g, (_, name: string) => JSON.stringify(CALLED[name]))
+    if (compile(text).mistakes.length === 0) return text
+  }
+}
+if (values.chance || values.events) {
+  const [from, to = from] = (values.chance ?? values.events)!.split('-').map(Number) as [number, number?], small = maps.filter(({ players }) => players === 2), to_ = mkdtempSync(join(tmpdir(), 'balance-'))
   let failed = 0
   for (let seed = from; seed <= to!; seed++) {
-    const dice = new Dice(seed), text = setByChance(dice, Number(values.things)), { list, mistakes } = compile(text)
+    const dice = new Dice(seed), text = values.events ? eventsOf(seed) : setByChance(dice, Number(values.things)), { list, mistakes } = compile(text)
     const said = (what: string): void => {
       failed++
       mkdirSync('build/balance', { recursive: true })
