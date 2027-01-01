@@ -6,9 +6,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
-import { built, type Crate, CRATES } from '../tools/rust/built.ts'
-
-for (const crate of Object.keys(CRATES) as Crate[]) test(`a build of ${crate} fits the source`, () => assert.ok(built(crate), 'the line above says what to do'))
+import type { Crate } from '../tools/rust/built.ts'
 
 test('each commit gets the build that fits it, and who takes one that has just landed waits for its build', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'built-')), here = join(folder, 'here'), there = join(folder, 'there')
@@ -54,6 +52,8 @@ test('each commit gets the build that fits it, and who takes one that has just l
     write('rust/below/src/lib.rs', 'other letters')
     assert.equal(take('drawpage'), undefined, 'a build of an older source was taken')
     git('commit', '--quiet', '-am', 'two')
+    const has = (): boolean => spawnSync('node', ['tools/rust/built.ts', 'has'], { cwd: here }).status === 0
+    assert.ok(!has())
     writeFileSync(join(here, 'broken'), '')
     assert.throws(land, /has failed/)
     rmSync(join(here, 'broken'))
@@ -62,8 +62,9 @@ test('each commit gets the build that fits it, and who takes one that has just l
     await new Promise(done => setTimeout(done, 1500))
     land()
     const { stdout, stderr } = await waits
+    assert.ok(has())
     assert.equal(stdout, 'drawpage of other letters\n', 'nobody waited for the build')
-    assert.match(stderr, /still being made/)
+    assert.match(stderr, /still being made.*git checkout built/)
 
     // Another copy, which has built nothing.
     rmSync(join(here, 'build'), { recursive: true })

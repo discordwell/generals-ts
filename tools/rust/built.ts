@@ -5,10 +5,12 @@
 // branch keeps the builds of the last such numbers side by side, for whoever does not have the newest commit.
 //
 // main is some minutes ahead of its builds, since nobody who lands waits for one: a program beside builds the newest commit, whenever one has landed (docs/rust.md). Whoever takes a commit that is so young waits for it here.
+// The branch `built` is the newest commit of main that has both.
 //
 //   node tools/rust/built.ts number CRATE FOLDER   the number of the source in this rust/
 //   node tools/rust/built.ts behind [CRATE...]     behind a landing: builds what the commit here lacks, and puts it on its branch. `git config rust.builder PROGRAM`: it is built by PROGRAM FOLDER COMMAND, on
 //                                                  another machine
+//   node tools/rust/built.ts has                   ends with 1 when a crate of the commit here has no build on its branch
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -104,12 +106,12 @@ export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
       fetchBranch(repository, CRATES[crate].branch)
       files = kept(crate, number)
       if (files || !comes(crate, number)) break
-      if (isFirst) console.warn(`This commit is so new that its build of ${crate} is still being made: a few minutes. FAST=1 rust/x wasm ${crate} makes one here.`)
+      if (isFirst) console.warn(`This commit is so new that its build of ${crate} is still being made, and this waits for it: some minutes. Without waiting: git checkout built, the newest commit that has its builds.`)
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOOK)
       fetchBranch(repository, 'main')
     }
   }
-  if (!files) console.warn(`This page is without ${CRATES[crate].without}. No build fits the source in rust/ (${number}). FAST=1 rust/x wasm ${crate} makes one. Without Rust: the newest commit of main has one, some minutes after it has landed (a ZIP of the repository has none, a clone does).`)
+  if (!files) console.warn(`This page is without ${CRATES[crate].without}. No build fits the source in rust/ (${number}). With Rust FAST=1 rust/x wasm ${crate} makes one. Without: git fetch && git checkout built, the newest commit that has its builds (a ZIP of the repository has none, a clone does).`)
   return files?.map(file => new Uint8Array(file)) ?? null
 }
 
@@ -158,12 +160,19 @@ function behind(crates: readonly Crate[]): void {
   }
 }
 
+function has(crate: Crate): boolean {
+  fetchBranch('origin', CRATES[crate].branch)
+  const number = numberAt(crate, 'HEAD')
+  return listed(crate).some(each => each.number === number)
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...words] = process.argv.slice(2), [crate, folder] = words
   try {
     if (command === 'behind' && words.every(word => word in CRATES)) behind(words.length > 0 ? words as Crate[] : Object.keys(CRATES) as Crate[])
+    else if (command === 'has' && words.length === 0) process.exitCode = (Object.keys(CRATES) as Crate[]).every(has) ? 0 : 1
     else if (command === 'number' && crate! in CRATES && folder) console.log(numberIn(crate as Crate, folder))
-    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | behind [CRATE...]')
+    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | behind [CRATE...] | has')
   } catch (error) {
     console.error(`${(error as Error).message}.`)
     process.exitCode = 1

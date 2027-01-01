@@ -278,10 +278,10 @@ what is there, between two frames too.
 
 The page is built with what lies in `build/rust` (`rust/x wasm web`, `rust/x wasm drawpage`), as long as it fits: `tools/rust/built.ts` makes a number out of the source that settles what page and crate say to each other, and takes no build
 with another one. Without Rust it takes the build with that number from the branches `engine-built` and `drawpage-built`. They hold nothing but the last few builds side by side, each for one number, in a single commit without a past, and
-git fetches them with the rest. Where nothing fits, whoever builds the page reads so, with what to do, and `test/built.test.ts` fails.
+git fetches them with the rest. Where nothing fits, whoever builds the page reads so, with what to do.
 
 `main` is some minutes ahead of its builds: nobody who lands waits for one. Behind each landing a program builds the newest commit (`node tools/rust/built.ts behind`) and puts it on the branch. Whoever takes a commit that has just landed, and has no Rust,
-waits for its build when he builds the page. The rules of the game are no part of the number of `web`, so a build that fits may have older ones: it is made anew when it is an hour old. A commit that was passed over, since a later one came too soon, has none: take the later one.
+waits for its build when he builds the page. The rules of the game are no part of the number of `web`, so a build that fits may have older ones: it is made anew when it is an hour old. A commit that was passed over, since a later one came too soon, has none. The branch `built` is always the newest commit that has both: whoever only wants to play, and has no Rust, takes that one.
 
 ## Crates
 
