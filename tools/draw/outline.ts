@@ -365,7 +365,9 @@ for (const { map, maps, time, fields } of places) {
         const { player } = self as unknown as { player: import('../../src/browser/d3d8play.ts').Player }
         for (let tapes = 0, last = player.tape; tapes < 4; await new Promise(done => setTimeout(done, 10))) if (player.tape !== last) (last = player.tape, tapes++)
       })
-      return Buffer.from((await screen.evaluate(drawBeside, { numbers, seconds })).png, 'base64')
+      const { png, waiting } = await screen.evaluate(drawBeside, { numbers, seconds })
+      if (seconds > 0 && waiting > 0) console.log(`${waiting} larger pictures have not come: what follows counts some of the game's own in their place`)
+      return Buffer.from(png, 'base64')
     }
     for (const field of fields) {
       const title = field ? `${field} by ${time}` : map, found = enhances.map(enhance => ({ enhance, units: [] as Unit[], grounds: [] as [Ground, Ground][] }))
@@ -379,11 +381,11 @@ for (const { map, maps, time, fields } of places) {
         await run(show, true, false)
         // Whose each point is the shapes alone say, our own models among them. Ground of ours has powder in the wind, breath before mouths and marks of tracks, and light falls on the ground beside a unit too.
         const forms = [0, ...enhances.map(enhance => enhance & 0xf0)]
-        const plain = readPng(await shoot(forms, 240))
+        const plain = readPng(await shoot(forms))
         await run(show, false, false)
-        const empty = readPng(await shoot([...forms, ...enhances]))
+        const empty = readPng(await shoot([...forms, ...enhances], 240))
         await run(show, true, true)
-        const file = await shoot([0, ...enhances]), all = readPng(file), picture = `${title}-${values.part.replace('/', 'of')}-${number}.png`
+        const file = await shoot([0, ...enhances], 240), all = readPng(file), picture = `${title}-${values.part.replace('/', 'of')}-${number}.png`
         writeFileSync(join(values.out, picture), file)
 
         const bare = groundOf(labOf(partOf(empty, 0)))
