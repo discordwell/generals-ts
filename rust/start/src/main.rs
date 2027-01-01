@@ -10,6 +10,7 @@
 //!         steps=60         so many in a second
 //!         every=300        says how everybody stands, each so many frames, and the sum of the whole state: on other machines and threads it has to be the same
 //!         balance=FILE     a balance set, as `judge/balance.ts --line` writes it
+//!         memory=yes       who has the large blocks of memory at the peak, and at the end (src/memory.rs)
 //!         maps=FOLDER      maps of one's own: a folder for each, as in maps/ of this repository
 //!
 //!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
@@ -20,6 +21,7 @@
 //!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. judge/sixtyfour.ts plays many such matches
 
 mod everybody;
+mod memory;
 
 use everybody::Watch;
 use files::FileSystem;
@@ -29,6 +31,9 @@ use std::sync::Arc;
 use std::time::Instant;
 use threads::Threads;
 use world::{Order, World};
+
+#[global_allocator]
+static MEMORY: memory::Watched = memory::Watched;
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -52,6 +57,10 @@ fn play(words: &[String]) -> Result<(), String> {
         .ok_or("usage: start SETTINGS|everybody [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300] [changes=take:1@900,back:1@9000]")?;
     let (word, numberOf) = (|name: &str| wordIn(words, name), |name: &str, other: u32| numberIn(words, name, other));
     let isEverybody = settings == "everybody";
+    let isWatched = word("memory").is_some();
+    if isWatched {
+        memory::watch()
+    }
     let settings = if isEverybody { everybody::settings(words)? } else { settings.clone() };
     let settings = start::withBalance(&settings, word("balance"))?;
     let order = if word("order").unwrap_or(if isEverybody { "fast" } else { "" }) == "fast" { Order::Fast(1) } else { Order::Exact };
@@ -70,9 +79,15 @@ fn play(words: &[String]) -> Result<(), String> {
     if order != Order::Exact {
         rules.repairFiles(game.repairs())
     }
+    if isWatched {
+        println!("the rules are read: {:.0} MB", memory::taken())
+    }
     let threads = Arc::new(Threads::new(numberOf("threads", 1)? as usize));
     let (mut w, rules) = start::startNewGame(rules, &files, &mut game, order, numberOf("steps", 30)?, threads)?;
 
+    if isWatched {
+        println!("the game has begun: {:.0} MB", memory::taken())
+    }
     let detail = match word("detail").map(|detail| detail.split_once('-').unwrap_or((detail, detail))) {
         Some((first, last)) => number(first)?..=number(last)?,
         None => u32::MAX..=u32::MAX,
@@ -144,6 +159,9 @@ fn play(words: &[String]) -> Result<(), String> {
     match &watch {
         Some(watch) => watch.end(&w),
         None => println!("{}", standing(&mut w)),
+    }
+    if isWatched {
+        println!("{}", memory::told())
     }
     println!("Not there yet: {}", world::missing().join(", "));
     Ok(())

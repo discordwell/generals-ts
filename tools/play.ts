@@ -117,6 +117,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   token?: number[]
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
+  /** When the browser has begun, and nothing of the page yet. */
+  onBrowser?: () => Promise<void>
 }
 
 /** The worker that draws, by its address */
@@ -339,7 +341,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
@@ -359,6 +361,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},
   }[browser] })
+  await onBrowser()
   const context = await launched.newContext({ viewport: { width: width / ratio, height: height / ratio }, deviceScaleFactor: ratio })
   const page = await context.newPage()
   page.on('console', message => onMessage(message.text()))

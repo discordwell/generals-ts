@@ -37,6 +37,9 @@ interface CountedBuffer { drawn: number; again: number; picture: number }
 interface CountedArray { indices: CountedBuffer | null; vertices: (CountedBuffer | null)[] }
 interface Uniform { name: string; size: number; type: number }
 
+/** By this number one asks for the name of the card. */
+const NAME = 0x9246
+
 /** An object as WebGL has it, so that whoever asks of which kind it is gets the same answer. */
 const made = <T extends object>(kind: string, what: T): T => Object.assign(Object.create((globalThis as unknown as Record<string, { prototype: object } | undefined>)[kind]?.prototype ?? Object.prototype) as object, what) as T
 
@@ -49,9 +52,12 @@ export class IdleCard {
   private picture = 0
   readonly gl: WebGL2RenderingContext
 
-  /** `isWhole`: with all that a good card has and a page asks for: packed pictures, several samples for a point, fences. Then also that is made which else nobody makes where no card is. */
-  constructor(isWhole = false) {
-    this.gl = this.context(isWhole)
+  /**
+   * `isWhole`: with all that a good card has and a page asks for: packed pictures, several samples for a point, fences. Then also that is made which else nobody makes where no card is. `name`: the page goes by it when it chooses
+   * what a card can bear, and by how many milliseconds a picture takes: `takes`.
+   */
+  constructor(isWhole = false, name = '', takes = 0) {
+    this.gl = this.context(isWhole, name, takes)
   }
 
   /** At the end of each picture. */
@@ -61,7 +67,7 @@ export class IdleCard {
     this.picture++
   }
 
-  private context(isWhole: boolean): WebGL2RenderingContext {
+  private context(isWhole: boolean, name: string, takes: number): WebGL2RenderingContext {
     let last = 0
     // What is not known is made when it is first asked for: a number for a constant, and a function that only counts.
     const others = new Proxy({}, {
@@ -113,8 +119,8 @@ export class IdleCard {
 
     Object.assign(gl, {
       canvas: new EventTarget(),
-      getParameter: (name: number) => (name === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : name === gl.MAX_TEXTURE_SIZE ? 8192 : [gl.VIEWPORT, gl.COLOR_CLEAR_VALUE, gl.COLOR_WRITEMASK].includes(name) ? new Float32Array(4) : 16),
-      getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 0x83f1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 0x83f2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 0x83f3 } : name === 'OES_draw_buffers_indexed' ? { colorMaskiOES: () => void this.now.calls++ }
+      getParameter: (what: number) => (what === NAME ? name : what === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : what === gl.MAX_TEXTURE_SIZE ? 8192 : [gl.VIEWPORT, gl.COLOR_CLEAR_VALUE, gl.COLOR_WRITEMASK].includes(what) ? new Float32Array(4) : 16),
+      getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 0x83f1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 0x83f2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 0x83f3 } : name === 'OES_draw_buffers_indexed' ? { colorMaskiOES: () => void this.now.calls++ } : name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: NAME }
         : !isWhole ? null : name === 'EXT_texture_compression_bptc' ? { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c } : name === 'EXT_texture_filter_anisotropic' ? { TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff } : null),
       isContextLost: () => false,
       isTexture: (texture: unknown) => Boolean(texture),
@@ -181,7 +187,7 @@ export class IdleCard {
       compressedTexSubImage2D: (_target: number, _level: number, _x: number, _y: number, width: number, height: number) => upload(width, height, 1),
       getError: wait(0), readPixels: wait(undefined), finish: wait(undefined),
       createQuery: () => ({}),
-      ...(isWhole && { fenceSync: () => ({}), getSyncParameter: () => gl.SIGNALED, getInternalformatParameter: () => Int32Array.of(4) }),
+      ...(isWhole && { fenceSync: () => ({ ready: performance.now() + takes }), getSyncParameter: ({ ready }: { ready: number }) => (performance.now() < ready ? gl.UNSIGNALED : gl.SIGNALED), getInternalformatParameter: () => Int32Array.of(4) }),
     })
     return gl as unknown as WebGL2RenderingContext
   }

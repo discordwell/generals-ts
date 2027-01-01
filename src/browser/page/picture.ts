@@ -14,7 +14,7 @@ import { type Chosen, Graphics } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
 
-export interface Canvas { port: MessagePort; width: number; height: number; isCardIdle: boolean; isCardCounted: boolean }
+export interface Canvas { port: MessagePort; width: number; height: number; isCardIdle: boolean; isCardCounted: boolean; cardName: string; cardTakes: number }
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -46,9 +46,9 @@ link.on<Chosen>('graphics', wanted => void (chosen = wanted))
 /** Instead of it, for tools */
 let tried: Chosen | null = null
 
-link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted }) => {
+link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, cardName, cardTakes }) => {
   const canvas = new OffscreenCanvas(width, height)
-  const idle = EYES && isCardIdle ? new IdleCard(isCardCounted) : null
+  const idle = EYES && isCardIdle ? new IdleCard(isCardCounted, cardName, cardTakes) : null
   if (idle) Object.assign(canvas, { getContext: () => idle.gl })
   let count: CardCount | null = null
   if (EYES && isCardCounted) {

@@ -1,0 +1,217 @@
+// What the page needs on an old laptop: memory from the menu to the third game, the time of the processor for each thread, and what the graphics card has to do for a picture.
+//
+//   node tools/laptop.ts FOLDER [options]
+//
+// FOLDER as for tools/play.ts.
+//   --map NAME,NAME     a game on each of them, one after the other on the same page
+//   --slots LIST        as for tools/play.ts
+//   --seconds 60        so long each game goes before it is measured, and --over 15: for so long
+//   --settings original for the graphics of 2003, --size 1366x768, --rust 1, --enhance 213    as for tools/play.ts
+//   --card NAME         the name of the card that the page shall take it for: an Intel UHD Graphics 620 if nothing is said
+//   --minutes 10        each game goes on as fast as it can until so many minutes of it have passed, and is measured then once more
+//   --heap NAME         at the end of each game also what the memory of this worker is taken by: worker or picture
+//   --slow 0.3          two slow processors: each thread gets so much of one of this machine's, and all together twice that (laptop/slowcores.ts; Linux, with sudo). Without it one sees only what each thread needs
+//   --takes 12          so many milliseconds the card takes for a picture: with 12 the better light neither goes nor comes, and the page keeps what it guesses for such a card
+//   --makers            also who has made what the card holds, and what the crate that draws keeps
+//   --out FILE          all numbers, for a program
+//
+// The card draws nothing and counts (tools/idlecard.ts), so what is left is our own code. What a card needs memory for it says too: on such a laptop that is the same memory.
+
+import { writeFileSync } from 'node:fs'
+import { loadavg } from 'node:os'
+import { parseArgs } from 'node:util'
+import type { CDPSession, Worker } from 'playwright'
+import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
+import { BEST } from '../src/browser/page/settings.ts'
+import type { startSkirmish as StartSkirmish, Skirmish } from '../src/browser/page/skirmish.ts'
+import { type CardCount, describeLook, KINDS } from './cardcount.ts'
+import type { IdleCard, PictureCounts } from './idlecard.ts'
+import { Snapshot } from './laptop/heap.ts'
+import { below, megabytesOf, threadsOf } from './laptop/processes.ts'
+import { SlowCores } from './laptop/slowcores.ts'
+import { openGame } from './play.ts'
+
+declare const Engine: typeof import('../src/engine/all.ts')
+declare const startSkirmish: typeof StartSkirmish
+declare const card: IdleCard
+declare const count: CardCount
+declare const rust: object | undefined
+
+const UHD = 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)'
+const { values, positionals: [folder] } = parseArgs({
+  allowPositionals: true,
+  options: {
+    map: { type: 'string', default: 'Tournament Desert,Twilight Flame,Whitehorn' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, seconds: { type: 'string', default: '60' }, over: { type: 'string', default: '15' },
+    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, slow: { type: 'string' }, takes: { type: 'string', default: '12' }, out: { type: 'string' },
+  },
+})
+if (!folder) throw new Error('usage: node tools/laptop.ts FOLDER [options], see the head of this file')
+const [width, height] = values.size.split('x').map(Number)
+const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
+
+const CORES = 2
+// An object, since a variable that only the function below fills is null for ever by the compiler's reckoning.
+const machine: { slow: SlowCores | null } = { slow: null }
+const game = await openGame(folder, {
+  width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: true, isCardCounted: true, cardName: values.card, cardTakes: Number(values.takes), pictures: 60, words: ['-nologo'], settings: { ...BEST, graphics: values.settings === 'upscaled' ? 'upscaled' : 'original' }, enhance: values.enhance,
+  onBrowser: async () => void (machine.slow = values.slow ? new SlowCores(CORES, Number(values.slow), () => below(process.pid).map(({ id }) => id)) : null),
+  onMessage: text => console.log(`[page] ${text.slice(0, 300)}`),
+})
+const { page } = game
+const processes = below(process.pid), renderer = processes.filter(({ kind }) => kind === 'renderer')
+const nameOf = (worker: Worker): string => /\/(\w+)[^/]*$/.exec(new URL(worker.url()).pathname)?.[1] ?? worker.url()
+
+/** Which thread of the browser each worker is: it works for a moment as hard as it can. */
+async function namesOfThreads(): Promise<Map<number, string>> {
+  const names = new Map<number, string>()
+  for (const worker of page.workers()) {
+    const before = new Map(below(process.pid).flatMap(({ id }) => [...threadsOf(id)]))
+    await worker.evaluate(() => { for (const end = performance.now() + 400; performance.now() < end;); }).catch(() => {})
+    const spent = below(process.pid).flatMap(({ id }) => [...threadsOf(id)]).map(([id, { milliseconds }]) => ({ id, spent: milliseconds - (before.get(id)?.milliseconds ?? 0) })).filter(({ id }) => !names.has(id)).sort((a, b) => b.spent - a.spent)
+    names.set(spent[0]!.id, nameOf(worker))
+  }
+  return names
+}
+
+interface Target { name: string; ask<T>(method: string): Promise<T>; hear: (event: string, data: any) => void }
+/** The browser's debugger for each worker. */
+async function withTargets<T>(work: (targets: Target[], session: CDPSession) => Promise<T>): Promise<T> {
+  const session: CDPSession = await page.context().newCDPSession(page), waiting = new Map<string, (answer: any) => void>(), targets = new Map<string, Target>()
+  let last = 0
+  session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
+    if (targetInfo.type !== 'worker') return
+    targets.set(sessionId, {
+      name: /\/(\w+)[^/]*$/.exec(new URL(targetInfo.url).pathname)?.[1] ?? targetInfo.url, hear: () => {},
+      ask: method => new Promise(resolve => {
+        waiting.set(`${sessionId} ${++last}`, resolve)
+        void session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: last, method, params: {} }) })
+      }),
+    })
+  })
+  session.on('Target.receivedMessageFromTarget', ({ sessionId, message }) => {
+    const answer = JSON.parse(message) as { id?: number; result?: unknown; method?: string; params?: unknown }
+    if (answer.method) targets.get(sessionId)?.hear(answer.method, answer.params)
+    else waiting.get(`${sessionId} ${answer.id}`)?.(answer.result)
+  })
+  await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: false })
+  await sleep(300)
+  try {
+    return await work([...targets.values()], session)
+  } finally {
+    await session.detach()
+  }
+}
+
+async function showHeap(name: string): Promise<void> {
+  await withTargets(async targets => {
+    const target = targets.find(it => it.name === name)!, snapshot = new Snapshot()
+    target.hear = (event, data) => { if (event === 'HeapProfiler.addHeapSnapshotChunk') snapshot.hear((data as { chunk: string }).chunk) }
+    await target.ask('HeapProfiler.takeHeapSnapshot')
+    const { all, classes, ways, buffers } = snapshot.sum(5, 60), size = (bytes: number): string => (bytes / 1e6).toFixed(1).padStart(7)
+    console.log(`\n-- the memory of ${name}: ${size(all)} MB\nby class\n${classes.map(([name, bytes, count]) => `${size(bytes)} ${String(count).padStart(8)} ${name}`).join('\n')}\nby the way to it\n${ways.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}\nthe largest\n${buffers.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}`)
+  })
+}
+
+interface Heap { usedSize: number; totalSize: number; embedderHeapUsedSize?: number; backingStorageSize?: number }
+/** Of each worker and the page, behind a garbage collection if one wants it. */
+async function heaps(isCollected: boolean): Promise<{ name: string; objects: number; taken: number; buffers: number }[]> {
+  return withTargets(async (targets, session) => {
+    const all: { name: string; objects: number; taken: number; buffers: number }[] = []
+    const take = (name: string, { usedSize, totalSize, backingStorageSize = 0 }: Heap): void => void all.push({ name, objects: usedSize / 1e6, taken: totalSize / 1e6, buffers: backingStorageSize / 1e6 })
+    for (const { name, ask } of targets) {
+      if (isCollected) await ask('HeapProfiler.collectGarbage')
+      take(name, await ask<Heap>('Runtime.getHeapUsage'))
+    }
+    if (isCollected) await session.send('HeapProfiler.collectGarbage')
+    take('page', await session.send('Runtime.getHeapUsage') as Heap)
+    return all
+  })
+}
+
+const middle = (list: number[]): number => list.toSorted((a, b) => a - b)[list.length >> 1] ?? 0
+const all: object[] = []
+
+async function measure(stage: string): Promise<void> {
+  const over = Number(values.over), screen = game.screen()!
+  const names = await namesOfThreads()
+  const threads = (): Map<number, { process: string; name: string; milliseconds: number }> => new Map(below(process.pid).flatMap(({ id, kind }) => [...threadsOf(id)].map(([thread, it]) => [thread, { process: kind, ...it }] as const)))
+  const before = threads(), frame = await game.frame(), begun = performance.now()
+  await screen.evaluate(() => void (card.pictures.length = 0))
+  await sleep(over * 1000)
+  const after = threads(), frames = (await game.frame()) - frame, span = (performance.now() - begun) / 1000
+  const pictures = await screen.evaluate(() => card.pictures)
+  const look = await screen.evaluate(() => count.look()), held = Object.fromEntries(KINDS.map(kind => [kind, look.kinds[kind].bytes]))
+  // The debugger counts no memory of a program in WebAssembly, and that never gets smaller again.
+  const programs = {
+    engine: await game.evaluate<number>(`(typeof rust === 'undefined' ? 0 : rust.program.memory.buffer.byteLength) / 1e6`),
+    crate: await screen.evaluate(() => ((self as unknown as { player: { crate: { drawing: { crate: { memory: WebAssembly.Memory } } | null } | null } }).player.crate?.drawing?.crate.memory.buffer.byteLength ?? 0) / 1e6),
+  }
+  const logic = await game.evaluate<number[]>(`times.logic.slice(-${Math.max(1, frames)})`)
+  const times = new Map<string, number>()
+  for (const [id, { process, name, milliseconds }] of after) {
+    const spent = (milliseconds - (before.get(id)?.milliseconds ?? 0)) / span
+    const key = `${process}: ${names.get(id) ?? name.replace(/[\d/]+$/, '')}`
+    times.set(key, (times.get(key) ?? 0) + spent)
+  }
+  const live = below(process.pid).map(({ id, kind }) => ({ kind, megabytes: megabytesOf(id) }))
+  const objects = await game.ask(() => Engine.G.TheGameLogic?.getObjectCount() ?? 0), heap = await heaps(false)
+  const settled = await heaps(true)
+  await sleep(1500)
+  const rested = below(process.pid).map(({ id, kind }) => ({ kind, megabytes: megabytesOf(id) }))
+  const ofCard = (key: keyof PictureCounts): number => middle(pictures.map(it => it[key]))
+  const result = { stage, objects, frames: frames / span, pictures: pictures.length / span, times: Object.fromEntries([...times].filter(([, ms]) => ms >= 1).sort((a, b) => b[1] - a[1])), live, rested, heap, settled, held, programs, logic: { middle: middle(logic), most: Math.max(0, ...logic) }, draws: ofCard('draws'), triangles: ofCard('triangles'), calls: ofCard('calls'), kilobytes: ofCard('kilobytes'), uploads: ofCard('uploadKilobytes') }
+  all.push(result)
+  const sum = (list: { megabytes: number }[]): string => list.reduce((sum, { megabytes }) => sum + megabytes, 0).toFixed(0)
+  console.log(`\n== ${stage}: ${objects} things, ${(frames / span).toFixed(1)} frames and ${(pictures.length / span).toFixed(1)} pictures a second`)
+  console.log(`memory ${sum(live)} MB, after a garbage collection ${sum(rested)}: ${live.map(({ kind, megabytes }, i) => `${kind} ${megabytes.toFixed(0)} (${rested[i]?.megabytes.toFixed(0)})`).join(', ')}`)
+  for (const [i, { name, objects, taken, buffers }] of heap.entries()) console.log(`  ${name.padEnd(12)} objects ${objects.toFixed(0)} of ${taken.toFixed(0)} MB, buffers ${buffers.toFixed(0)}; after a garbage collection ${settled[i]?.objects.toFixed(0)} of ${settled[i]?.taken.toFixed(0)}, ${settled[i]?.buffers.toFixed(0)}`)
+  console.log(`  WebAssembly: the engine ${programs.engine.toFixed(0)} MB, the crate that draws ${programs.crate.toFixed(0)}. A frame of the logic: ${middle(logic).toFixed(1)} ms in the middle, ${Math.max(0, ...logic).toFixed(0)} at most`)
+  console.log(`the card holds ${(look.bytes / 1e6).toFixed(0)} MB (${Object.entries(held).filter(([, bytes]) => bytes >= 1e6).map(([kind, bytes]) => `${kind} ${(bytes / 1e6).toFixed(0)}`).join(', ')}) with the graphics ${(await screen.evaluate(() => (self as unknown as { player: { enhance: number } }).player.enhance)).toString(16).padStart(3, '0')}; a picture has ${result.draws} draws, ${result.triangles.toFixed(0)} triangles, ${result.calls} calls, ${result.kilobytes.toFixed(0)} KB of buffers, ${result.uploads.toFixed(0)} KB of textures`)
+  if (values.makers) await screen.evaluate(() => void (self as unknown as { player: { crate: { drawing: { crate: { weigh?(): void } } | null } | null } }).player.crate?.drawing?.crate.weigh?.())
+  if (values.makers) console.log(describeLook(look))
+  console.log(`milliseconds of the processor a second:\n${Object.entries(result.times).map(([name, ms]) => `  ${ms.toFixed(1).padStart(7)} ${name}`).join('\n')}`)
+}
+
+try {
+  while (!(await game.ask(() => !!Engine.G.TheShell?.top() && Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 60))) await sleep(300)
+  // A page for which no build of it is there plays with the other engine, and only says so.
+  const plays = await game.evaluate<boolean>(`typeof rust !== 'undefined'`) ? 'Rust' : 'TypeScript', wanted = values.rust === '0' ? 'TypeScript' : 'Rust'
+  if (plays !== wanted) throw new Error(`The engine in ${plays} plays and not the one in ${wanted}. FAST=1 rust/x wasm web && FAST=1 rust/x wasm drawpage builds it.`)
+  console.log(`the engine in ${plays}, graphics ${values.settings}, ${values.size}, on ${loadavg()[0]!.toFixed(1)} of load${values.slow ? `, each thread with ${values.slow} of a processor` : ''}`)
+  await sleep(5000)
+  console.log(`processes: ${processes.map(({ id, kind }) => `${kind} ${id}`).join(', ')}; page ${renderer.length}; workers: ${page.workers().map(nameOf).join(', ')}`)
+  await measure('menu')
+  for (const [at, map] of values.map.split(',').entries()) {
+    const skirmish: Skirmish = { map, seed: 1 + at, slots: values.slots, cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES }
+    await game.ask(async (skirmish: Skirmish) => {
+      const logic = Engine.G.TheGameLogic!
+      if (logic.isInGame() && !logic.isInShellGame()) {
+        // The player goes back to the menu first.
+        logic.clearGameData(false)
+        await new Promise(done => setTimeout(done, 5000))
+      }
+      if (logic.isInGame()) logic.clearGameData(false)
+      startSkirmish(skirmish)
+    }, skirmish)
+    while (!(await game.ask(() => Engine.G.TheGameLogic!.isInSkirmishGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 30))) await sleep(500)
+    await measure(`${map}, begins`)
+    await sleep(Number(values.seconds) * 1000)
+    await measure(`${map}, after ${values.seconds} s`)
+    if (values.minutes) {
+      await game.ask(() => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = false))
+      await game.until(1800 * Number(values.minutes))
+      await game.ask(() => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = true))
+      await sleep(3000)
+      console.log(await game.state())
+      await measure(`${map}, after ${values.minutes} minutes of the game`)
+    }
+    if (values.heap) await showHeap(values.heap)
+  }
+  await game.ask(() => void Engine.G.TheGameLogic!.clearGameData(false))
+  await sleep(5000)
+  await measure('back in the menu')
+} finally {
+  if (values.out) writeFileSync(values.out, JSON.stringify(all, null, 1))
+  machine.slow?.end()
+  await game.close()
+}

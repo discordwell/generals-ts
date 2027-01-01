@@ -86,6 +86,9 @@ export interface Start {
   isCardIdle?: boolean
   /** Of a test: what is made on the graphics card and given back is counted (tools/cardcount.ts). */
   isCardCounted?: boolean
+  /** For an idle one: its name, and how many milliseconds it takes for a picture. By these the page chooses what it gets. */
+  cardName?: string
+  cardTakes?: number
   /** The way to the worker that draws (picture.ts), if this one does not. */
   painter?: MessagePort
   /** Pictures a second, as in the settings. */

@@ -160,6 +160,8 @@ what it did. 16 and 8 are the original's: `MAX_PLAYER_COUNT` is how many its fil
 - **In the page's engine** a mask of players still has 16 bits, and whoever is the seventeenth has none: it asks for the player himself instead (`selectObjectFor`). Windows with a row for each player show eight at a time, and the wheel or the slider beside them goes on (`src/engine/rowslider.ts`).
 - No rule asks for the player at this screen: what is to be seen or heard leaves the logic as a row that says for whom it is.
 
+**Who holds the memory:** `memory=yes` behind a game of `rust/x run start` says at its end who had the large blocks when most was taken, and who has them then (`rust/start/src/memory.rs`). In the page it is the peak that counts, since memory of WebAssembly grows and never gets smaller again.
+
 `FAST=1 rust/x run start everybody count=64 map=Meridian maps=maps seed=1 levels=MH threads=8 last=54000 every=1800 long=yes things=FILE` plays so many computers, everybody against everybody, until one is left, and says each minute who lives, what he has, whom he is after, and what a frame costs. `judge/above.ts` draws `FILE`. `node judge/sixtyfour.ts <Zero Hour> --seeds 1-10` plays whole matches with other seeds on both maps for 64, with a line for
 each: who has won and when, the worst second, and the memory at the end; `--same "native 1,native 8,page 4"` holds two machines against each other after every 1,000 frames.
 

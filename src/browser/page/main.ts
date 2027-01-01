@@ -462,7 +462,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   }, { capture: true, signal })
   if (brush) {
     const { port1, port2 } = new MessageChannel()
-    brush.send('canvas', { port: port2, width: start.width, height: start.height, isCardIdle: start.isCardIdle ?? false, isCardCounted: start.isCardCounted ?? false } satisfies Canvas, [port2])
+    brush.send('canvas', { port: port2, width: start.width, height: start.height, isCardIdle: start.isCardIdle ?? false, isCardCounted: start.isCardCounted ?? false, cardName: start.cardName ?? '', cardTakes: start.cardTakes ?? 0 } satisfies Canvas, [port2])
     link.send('start', { ...start, painter: port1 }, [port1])
   } else link.send('start', start)
   canvas.focus()
