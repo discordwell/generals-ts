@@ -147,6 +147,12 @@ fn destroyObject(w: &mut Now, object: Obj) {
     deed!(w, GameLogic.destroyObject, "-", object);
     if !w[object].isDestroyed() {
         w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_DESTROYED, true);
+        if let Some(ai) = w[object].m_ai {
+            let mut him = w.be(object);
+            let ai = him.mine(ai);
+            him[ai].setLocomotorGoalNone();
+            <AIUpdateInterface as ai::AIUpdateInterfaceMembers>::destroyPath(&mut him, ai)
+        }
         // Object::onDestroy: This is the old cleanUpContain safeguard. Say goodbye so they don't try to look us up.
         if let Some(contain) = w[object].m_containedBy.and_then(|it| w[it].m_contain) {
             ContainModuleInterface::removeFromContain(w, contain, object, false)

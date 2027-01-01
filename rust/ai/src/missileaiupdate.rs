@@ -248,23 +248,27 @@ impl MissileAIUpdate {
         }
     }
     /// The same from its own turn
-    fn bursts(w: &mut W, this: Missile) {
+    fn bursts(w: &mut W, this: Missile) -> bool {
         let me = w.me().idx();
-        w.then(rank::DAMAGE, me, move |w| Self::detonate(w, me, this.idx()))
+        w.then(rank::DAMAGE, me, move |w| Self::detonate(w, me, this.idx()));
+        true
     }
 
-    fn doKillSelfState(w: &mut W, this: Missile) {
+    /// True when it goes now.
+    fn doKillSelfState(w: &mut W, this: Missile) -> bool {
         let d = data::<MissileAIUpdateModuleData>(w, this.idx());
         // Hold in this state [modData.m_killSelfDelay] frames to let the contrail catch up. jba.
         if w[this].m_stateTimestamp > w.getFrame().wrapping_sub(d.m_killSelfDelay as u32) {
-            return;
+            return false;
         }
-        if w[this].m_detonationWeaponTmpl.is_some() {
+        let goes = w[this].m_detonationWeaponTmpl.is_some();
+        if goes {
             let (me, kills) = (w.me().idx(), d.m_detonateCallsKill);
             // kill it (vs destroying it) so that its Die modules are called
             w.then(rank::DAMAGE, me, move |w| if kills { Object_kill(w, me) } else { TheGameLogic_destroyObject(w, me) })
         }
-        Self::switchToState(w, this, State::DEAD)
+        Self::switchToState(w, this, State::DEAD);
+        goes
     }
     fn doLaunchState(w: &mut W, this: Missile) {
         Self::setLocomotor(w, this, 0.0, 0.0);
@@ -289,7 +293,8 @@ impl MissileAIUpdate {
     fn goalObject(w: &W, this: Missile) -> Option<Obj> {
         AIStateMachine::getGoalObject(w, this.idx().up())
     }
-    fn doAttackState(w: &mut W, this: Missile, turnOK: bool) {
+    /// Of this and the next one: true when it bursts.
+    fn doAttackState(w: &mut W, this: Missile, turnOK: bool) -> bool {
         let (d, me) = (data::<MissileAIUpdateModuleData>(w, this.idx()), w.me().idx());
         if w.getFrame() >= w[this].m_fuelExpirationDate {
             if d.m_detonateOnNoFuel {
@@ -315,7 +320,8 @@ impl MissileAIUpdate {
                     let original = w[this].m_originalTargetPos;
                     AIUpdateInterface::aiMoveToPosition(w, this.up(), &original, CommandSourceType::CMD_FROM_AI)
                 }
-                return Self::switchToState(w, this, State::KILL);
+                Self::switchToState(w, this, State::KILL);
+                return false;
             }
         }
         // Am I close enough to the target to ignore my preferred height setting? A repair: the original dives where its target was when it was fired, and misses whoever drives on.
@@ -334,12 +340,17 @@ impl MissileAIUpdate {
         if isTracking && goal.is_none() {
             Self::airborneTargetGone(w, this)
         }
+        false
     }
-    fn doKillState(w: &mut W, this: Missile) {
+    fn doKillState(w: &mut W, this: Missile) -> bool {
         let me = w.me();
         if w.getFrame() >= w[this].m_fuelExpirationDate {
             // srj sez: killstate missiles should not be allowed to live forever.
-            return if data::<MissileAIUpdateModuleData>(w, this.idx()).m_detonateOnNoFuel { Self::bursts(w, this) } else { Self::airborneTargetGone(w, this) };
+            if data::<MissileAIUpdateModuleData>(w, this.idx()).m_detonateOnNoFuel {
+                return Self::bursts(w, this);
+            }
+            Self::airborneTargetGone(w, this);
+            return false;
         }
         // Kill state uses the OBJECT_STATUS_BRAKING, which is a flag to the locomotor to "Cheat" and move directly towards the target. This ensures that the missile will hit. jba.
         // Objects that are braking don't follow the normal physics, so they end up at their destination exactly.
@@ -347,6 +358,7 @@ impl MissileAIUpdate {
         let maxAccel = w[this].m_maxAccel;
         Self::setLocomotor(w, this, maxAccel, BIGNUM);
         let goal = Self::goalObject(w, this);
+        let mut bursts = false;
         if AIInterface::isIdle(w, this.idx().up()) {
             // we finished the move
             match goal {
@@ -357,17 +369,18 @@ impl MissileAIUpdate {
                     if getDistanceSquared(w, me.idx(), goal, dc) < closeEnough * closeEnough {
                         let goalPos = *w[goal].getPosition();
                         setPosition(w, &goalPos);
-                        Self::bursts(w, this)
+                        bursts = Self::bursts(w, this)
                     } else {
                         AIUpdateInterface::aiMoveToObject(w, this.up(), goal, CommandSourceType::CMD_FROM_AI)
                     }
                 }
-                None => Self::bursts(w, this),
+                None => bursts = Self::bursts(w, this),
             }
         }
         if w[this].m_isTrackingTarget && goal.is_none() {
             Self::airborneTargetGone(w, this)
         }
+        bursts
     }
 
     /// Simulate one frame of a missile's behavior
@@ -392,6 +405,7 @@ impl MissileAIUpdate {
             w.then(rank::DAMAGE, me, move |w| TheGameLogic_destroyObject(w, me));
             return UPDATE_SLEEP_FOREVER;
         }
+        let mut isOver = false;
         match w[this].m_state {
             State::LAUNCH => {
                 Self::doLaunchState(w, this);
@@ -401,23 +415,31 @@ impl MissileAIUpdate {
                 }
             }
             State::IGNITION => Self::doIgnitionState(w, this),
-            State::ATTACK_NOTURN => Self::doAttackState(w, this, false),
-            State::ATTACK => Self::doAttackState(w, this, true),
-            State::KILL => Self::doKillState(w, this),
-            State::KILL_SELF => Self::doKillSelfState(w, this),
+            State::ATTACK_NOTURN => isOver = Self::doAttackState(w, this, false),
+            State::ATTACK => isOver = Self::doAttackState(w, this, true),
+            State::KILL => isOver = Self::doKillState(w, this),
+            State::KILL_SELF => isOver = Self::doKillSelfState(w, this),
             // PRELAUNCH and DEAD
             _ => Self::setLocomotor(w, this, 0.0, 0.0),
         }
+        // Who has burst or gone by now moves no more as he would have.
+        if isOver {
+            w.again(move |w| Self::moves(w, this))
+        } else {
+            Self::moves(w, this)
+        }
+        UPDATE_SLEEP_NONE
+    }
+    /// The second half of `update`
+    fn moves(w: &mut W, this: Missile) {
         AIUpdateInterface::update(w, this.up());
-
         if let Some(onBridge) = fallsThroughBridge(w)
             && w[this].m_isArmed
         {
             // blow'd up!
             setPosition(w, &onBridge);
-            Self::bursts(w, this)
+            Self::bursts(w, this);
         }
-        UPDATE_SLEEP_NONE
     }
 
     /// My airborne target has died, so I have to do something cool to make up for that.
