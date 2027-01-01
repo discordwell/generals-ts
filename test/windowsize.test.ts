@@ -5,6 +5,9 @@ import { changeSize } from '../src/browser/page/size.ts'
 
 const LAYOUT = { text: 'original', windows: 'original' } as const
 
+/** The window of the radar in the control bar that is made anew */
+const NEW_RADAR = {}
+
 const fontOf = (nameString: string, pointSize: number, bold: boolean): GameFont => Object.assign(new GameFont(), { nameString, pointSize, bold, height: pointSize })
 
 /** A letter is as wide as its font is high. */
@@ -37,7 +40,8 @@ function start(isBarHidden: boolean): { caption: InGameUI_MilitarySubtitleData; 
     TheMouse: { mouseNotifyResolutionChange: nothing, setMouseLimits: nothing, m_eventBuffer: [event], getMouseStatus: () => ({ pos: mouse }) },
     TheTacticalView: { m_heightAboveGround: 100, m_maxHeightAboveGround: 300, getUsualHeight: () => 300, limitHeight: nothing, setHeight: nothing },
     ThePlayerList: { getLocalPlayer: () => null },
-    TheWindowManager: { winGetWindowFromId: (_window: unknown, id: number) => (id === TheNameKeyGenerator.nameToKey('ControlBar.wnd:ControlBarParent') ? window : null), winGetWindowList: () => null, winFindFont: fontOf },
+    TheWindowManager: { winGetWindowFromId: (_window: unknown, id: number) => (id === TheNameKeyGenerator.nameToKey('ControlBar.wnd:ControlBarParent') ? window : id === TheNameKeyGenerator.nameToKey('ControlBar.wnd:LeftHUD') ? NEW_RADAR : null), winGetWindowList: () => null, winFindFont: fontOf },
+    TheRadar: { m_radarWindow: {} },
     TheControlBar: { setControlBarSchemeByPlayer: () => void (bar.isHidden = false), initSpecialPowershortcutBar: nothing, hideSpecialPowerShortcut: nothing, hidePurchaseScience: nothing, markUIDirty: nothing },
   })
 
@@ -51,7 +55,7 @@ function start(isBarHidden: boolean): { caption: InGameUI_MilitarySubtitleData; 
     line.setText(text)
   }
   caption.displayStrings[0]!.m_next = caption.displayStrings[1]!
-  Object.assign(G, { TheDisplayStringManager: { m_stringList: caption.displayStrings[0] }, TheInGameUI: { m_militarySubtitle: caption, recreateControlBar: nothing } })
+  Object.assign(G, { TheDisplayStringManager: { m_stringList: caption.displayStrings[0] }, TheInGameUI: { m_militarySubtitle: caption, recreateControlBar: nothing, m_currentIdleWorkerDisplay: 2 } })
   return { caption, bar, mouse, event }
 }
 
@@ -77,4 +81,11 @@ test('a mouse at the lower edge is not at the edge of a picture of another size,
     changeSize(800, height, LAYOUT)
     for (const y of [mouse.y, HIWORD(event.lParam)]) assert.ok(y > height / 2 && y < height - 3)
   }
+})
+
+test('the radar draws what the camera sees into the new control bar, and its button for idle workers is looked at anew', () => {
+  start(false)
+  changeSize(1600, 900, LAYOUT)
+  assert.equal(G.TheRadar!.m_radarWindow, NEW_RADAR)
+  assert.equal(G.TheInGameUI!.m_currentIdleWorkerDisplay, -1)
 })

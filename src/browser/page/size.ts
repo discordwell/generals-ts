@@ -36,6 +36,8 @@ export function changeSize(width: number, height: number, layout: Pick<ComfortSe
     if (isBarHidden) HideControlBar()
     G.TheControlBar!.markUIDirty()
     InGameUIFile.lastMoney = -1 // It is only written when it has changed.
+    G.TheInGameUI!.m_currentIdleWorkerDisplay = -1 // And so is the button of the idle workers.
+    G.TheRadar!.m_radarWindow = G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:LeftHUD')) // By it the radar cuts off what the camera sees.
   }
   return true
 }
