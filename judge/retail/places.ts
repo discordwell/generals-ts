@@ -79,7 +79,9 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['partitionmanager.ts', 'const s = Sin(a.angle)', 'const s = Math.sin(a.angle)'],
   ['aipathfind.ts', 'const s = Sin(-obj.getOrientation())', 'const s = Math.sin(-obj.getOrientation())'],
   ['aipathfind.ts', /fround\(s \* STEP_SIZE\)/g, 'fround(Math.sin(angle) * STEP_SIZE)'],
-  ['terrainlogic.ts', /const s = Sin\(angle\)(\n +const xc )/, 'const s = Math.sin(angle)$1'],
+  ['terrainlogic.ts', /(obj!\.getGeometryInfo\(\)\.getMinorRadius\(\)\n\n +const c = Cos\(angle\)\n +)const s = Sin\(angle\)/, '$1const s = Math.sin(angle)'],
+  ['weapon.ts', 'const angle = WWMath.Atan2(-dir.y, -dir.x)', 'const angle = Math.atan2(-dir.y, -dir.x)'],
+  ['weapon.ts', 'damageVector) < Cos(allowedAngle)', 'damageVector) < Math.cos(allowedAngle)'],
   // The beam of the particle cannon: its sine and its angle stay on the stack, the cosine is stored.
   ['particleuplinkcannonupdate.ts', 'const height = WWMath.Sin(radians)', 'const height = Math.sin(radians)'],
   ['particleuplinkcannonupdate.ts', 'let angle = ACos(dotProduct)', 'let angle = (ACos)(dotProduct)'],
@@ -88,7 +90,6 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
 
   // Turning a matrix: its sine and its cosine are unrounded, but where the machine stores them.
   ['matrix3d.ts', /^  ((?:In_Place_Pre_)?Rotate_[XYZ])\(theta: number\): void \{ this\.(\w+)\(WWMath\.Sinf\(theta\), WWMath\.Cosf\(theta\)\) \}/gm, '  $1(theta: number): void { this.$2(Math.sin(theta), Math.cos(theta)) }'],
-  ['physicsupdate.ts', 'xfrm.In_Place_Pre_Rotate_Y(pitch)', 'xfrm.In_Place_Pre_Rotate_Y_float_float(fround(Math.sin(pitch)), Math.cos(pitch))'],
   ['helicopterslowdeathupdate.ts', /xfrm\.In_Place_Pre_Rotate_Z\((.*)\)/, 'xfrm.In_Place_Pre_Rotate_Z_float_float(fround(Math.sin($1)), fround(Math.cos($1)))'],
   ['floatupdate.ts', /mx\.Rotate_Z\((.*)\)/, 'mx.Rotate_Z_float_float(fround(Math.sin($1)), Math.cos($1))'],
   ['floatupdate.ts', /mx\.Rotate_([XY])\((.*)\)/g, 'mx.Rotate_$1_float_float(fround(Math.sin($2)), fround(Math.cos($2)))'],
@@ -149,15 +150,36 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
     out.Set(x!, y!, z!)
   }
   static Transform_Vector(`],
-  // Each says it of the next one that is still there.
+  ['thing.ts', 'Matrix3D.Transform_Vector(this.m_transform, vector, vectorOut)', "Matrix3D.Transform_Ordered(this.m_transform, vector, vectorOut, 'zyx', 'zyx', 'zyx')"],
+  // Each says it of the next one that is still there. getExitPosition and getNaturalRallyPoint are one function for the three kinds: the linker has put those that are alike together.
   ['defaultproductionexitupdate.ts', 'Transform_Vector(transform, loc, loc)', "Transform_Ordered(transform, loc, loc, 'yzx', 'xyz', 'yzx')"],
   ['defaultproductionexitupdate.ts', 'Transform_Vector(transform, loc, loc)', "Transform_Ordered(transform, loc, loc, 'yzx', 'xzy', 'xyz')"],
+  ['defaultproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'yzx', 'xzy', 'xyz')"],
   ['queueproductionexitupdate.ts', 'Transform_Vector(transform, loc, loc)', "Transform_Ordered(transform, loc, loc, 'yzx', 'xyz', 'xyz')"],
+  ['queueproductionexitupdate.ts', 'Transform_Vector(transform, loc, loc)', "Transform_Ordered(transform, loc, loc, 'yzx', 'xzy', 'xyz')"],
+  ['queueproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'yzx', 'xzy', 'xyz')"],
   ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, loc, loc)', "Transform_Ordered(transform, loc, loc, 'yzx', 'xyz', 'yzx')"],
+  ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, loc, loc)', "Transform_Ordered(transform, loc, loc, 'yzx', 'xzy', 'xyz')"],
   ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'xzy', 'xzy', 'xyz')"],
   ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'yzx', 'xzy', 'xyz')"],
 
   // Sums and products that stay in the order of the source, or have another one.
+  ['propagandatowerbehavior.ts', 'fround(fround(healthPercent / LOGICFRAMES_PER_SECOND) * body.getMaxHealth())', 'KEEP(fround(fround(body.getMaxHealth() * healthPercent) * fround(1 / LOGICFRAMES_PER_SECOND)))'],
+  ['baseregenerateupdate.ts', /fround\(fround\(HEAL_RATE \* (fround\(body\.getMaxHealth\(\) \* .*?\))\) \/ LOGICFRAMES_PER_SECOND\)/, 'KEEP(fround($1 * fround(HEAL_RATE / LOGICFRAMES_PER_SECOND)))'],
+  ['transportcontain.ts', 'fround(fround(fround(body.getMaxHealth() * moduleData.m_healthRegen) / 100) * SECONDS_PER_LOGICFRAME_REAL)', 'KEEP(fround(fround(fround(body.getMaxHealth() * moduleData.m_healthRegen) * SECONDS_PER_LOGICFRAME_REAL) * fround(0.01)))'],
+  ['mobnexuscontain.ts', 'fround(fround(fround(body.getMaxHealth() * moduleData.m_healthRegen) / 100) * SECONDS_PER_LOGICFRAME_REAL)', 'KEEP(fround(fround(fround(body.getMaxHealth() * SECONDS_PER_LOGICFRAME_REAL) * moduleData.m_healthRegen) * fround(0.01)))'],
+  ['beziersegment.ts', 'fround(fround(p0p1.length() + p1p2.length()) + p2p3.length())', 'KEEP(fround(fround(p0p1.length() + p1p2.length()) + p2p3.length()))'],
+  ['aipathfind.ts', /toInt\(fround\(fround\((topLeft[XY]) \+ fround\(2 \* size\)\) \+ 2\)\)/g, 'toInt(KEEP(fround(fround(2 * fround(size + 1)) + $1)))'],
+  ['scriptactions.ts', 'fround(origin.x + 2.25 * j * obj.getGeometryInfo().getMajorRadius())', 'KEEP(fround(fround(fround(obj.getGeometryInfo().getMajorRadius() * j) * 2.25) + origin.x))'],
+  ['scriptactions.ts', 'fround(fround(percentage / 100) * objList.length)', 'KEEP(fround(fround(objList.length * percentage) * fround(0.01)))'],
+  // The neutron missile turns with its own copy of the matrix around an axis, and its vectors are normalized by a call.
+  ['neutronmissileupdate.ts', 'otherDir.Normalize()', 'otherDir.NormalizeInOrder()'],
+  ['neutronmissileupdate.ts', 'Vector3.Dot_Product(objDir, otherDir)', 'KEEP(fround(fround(fround(objDir.X * otherDir.X) + fround(objDir.Z * otherDir.Z)) + fround(objDir.Y * otherDir.Y)))'],
+  ['neutronmissileupdate.ts', 'Vector3.Normalized_Cross_Product(objDir, otherDir, objCrossOther)', 'Vector3.Cross_Product(objDir, otherDir, objCrossOther)\n    objCrossOther.NormalizeInOrder()'],
+  ['neutronmissileupdate.ts', 'rotMtx.Set_Vector3_float(objCrossOther, angle)', `rotMtx.Set_Vector3_float(objCrossOther, angle)
+    const xy = KEEP(fround(fround(objCrossOther.Y * objCrossOther.X) * fround(1 - Math.cos(angle)))), zs = fround(objCrossOther.Z * Math.sin(angle))
+    rotMtx.Row[1] = fround(xy - zs)
+    rotMtx.Row[4] = fround(zs + xy)`],
   ['aigroup.ts', /fround\(fround\(offset \* (\w+Delta)\) \* (\w+)\.([xy])\)/g, 'KEEP(fround(fround(offset * $1) * $2.$3))'],
   ['aigroup.ts', /fround\(fround\(factor \* offset\) \* endVector\.([xy])\)/g, 'KEEP(fround(fround(factor * offset) * endVector.$1))'],
   ['aigroup.ts', /fround\(fround\(delta \* PATHFIND_CELL_SIZE_F\) \* endVector\.([xy])\)/g, 'KEEP(fround(fround(delta * endVector.$1) * PATHFIND_CELL_SIZE_F))'],
@@ -216,6 +238,8 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['geometry.ts', 'WWMath.Sqrt_double(fround(sqr(this.m_majorRadius) + sqr(this.m_minorRadius)) + sqr_double(this.m_height * 0.5))', 'Math.sqrt(KEEP(fround(fround(sqr(this.m_majorRadius) + sqr(this.m_minorRadius)) + sqr(fround(this.m_height * 0.5)))))'],
   ['plane.ts', /(Points are not colinear.*\n +)this\.N\.Normalize\(\)/, '$1this.N.NormalizeInOrder()'],
   ['turretai.ts', 'const dist = v.length()', 'const dist = v.lengthInOrder()'],
+  ['particleuplinkcannonupdate.ts', 'const distance = vector.length()', 'const distance = vector.lengthInOrder()'],
+  ['particleuplinkcannonupdate.ts', 'vector.normalize()\n          vector.scale(speed)', 'vector.normalizeInOrder()\n          vector.scale(speed)'],
   ['tensileformationupdate.ts', 'this.m_inertia.length()', 'this.m_inertia.lengthInOrder()'],
   ['locomotor.ts', /(vecToGoal|curVel)\.Length2\(\)/g, '$1.Length2InOrder()'],
   ['locomotor.ts', /goalDir\.Normalize\(\)(\n +foundSolution)/, 'goalDir.NormalizeInOrder()$1'],
