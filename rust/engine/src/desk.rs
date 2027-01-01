@@ -14,6 +14,8 @@ use std::time::Duration;
 
 /// So many milliseconds of the game are made up for at most: LONGEST_CATCH_UP of src/engine/framepacer.ts.
 const LONGEST_CATCH_UP: f64 = 1000.0;
+/// A frame that is due so soon tells of those before it too.
+const SOON: Duration = Duration::from_millis(40);
 /// What is asked again and again is told with each frame, as long as somebody has asked within so many of them.
 const ASKED_AGAIN: u32 = 90;
 
@@ -134,6 +136,16 @@ impl Rules {
             self.lay(table);
             page::say("told", &[])
         }
+    }
+    /// What has been left untold, when nothing comes soon behind which it would be told. Whether there was something
+    fn rest(&mut self, table: &Table) -> bool {
+        if self.frames == 0 && self.play().untold() == 0 {
+            return false;
+        }
+        self.play().catch_up();
+        self.head(false, 0.0, 0.0, 0.0, 0);
+        self.lay(table);
+        true
     }
     fn lay(&mut self, table: &Table) {
         let mut rows = vec![std::mem::take(&mut self.frames)];
@@ -382,17 +394,21 @@ impl Desk {
         if told.is_none() && !self.isFree {
             let table = self.table.clone();
             // What was not told any more when it came to rest
-            self.ask(move |rules| {
-                if rules.frames > 0 || rules.play().untold() > 0 {
-                    rules.play().catch_up();
-                    rules.head(false, 0.0, 0.0, 0.0, 0);
-                    rules.lay(&table)
-                }
-            });
+            self.ask(move |rules| rules.rest(&table));
             told = self.table.lock().expect("nobody fails with it in hand").take()
         }
         let Some(Told { rows, stands, isHealing, answers, states }) = told else { return false };
         self.states.extend(states);
+        if self.isFree {
+            // While it lay there others may have run, as when many come over the line at once, and now they wait for the next one.
+            let table = self.table.clone();
+            self.tell(move |rules| {
+                let isSoon = rules.wait().is_some_and(|left| left < SOON);
+                if !isSoon && rules.rest(&table) {
+                    page::say("told", &[])
+                }
+            })
+        }
         (self.rows, self.isHealing, self.answers) = (rows, isHealing, answers);
         if let Some(stands) = stands {
             self.lent.hear(stands)

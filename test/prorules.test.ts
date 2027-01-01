@@ -50,6 +50,15 @@ test('a hole counts as the building that rises from it again, and only once whil
   assert.equal(hasEnough(playerWith(hole, building), market), false)
 })
 
+test('of soldiers and vehicles there are so many in all, and whoever builds or gathers is not among them', () => {
+  const kind = (...kinds: number[]): ThingTemplate => template({ isKindOf: (kind: number) => kinds.includes(kind) })
+  const soldier = kind(KindOfType.KINDOF_INFANTRY), tank = kind(KindOfType.KINDOF_VEHICLE), dozer = kind(KindOfType.KINDOF_VEHICLE, KindOfType.KINDOF_DOZER), army = playerWith(...[soldier, tank, dozer, hut].map(it => quiet<GameObject>({ getTemplate: () => it })))
+  enforceProRules('units3', 0)
+  assert.equal(hasEnough(army, tank), false)
+  enforceProRules('units2', 0)
+  assert.deepEqual([soldier, tank, dozer, hut].map(it => hasEnough(army, it)), [true, true, false, false])
+})
+
 const [one, other] = [0, 1].map(() => quiet<Player>({ isPlayableSide: () => true, getRelationship: () => Relationship.NEUTRAL }))
 /** What happens without a truce and during one */
 function both<T>(play: () => T): [without: T, during: T] {

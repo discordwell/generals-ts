@@ -40,10 +40,12 @@ export const PRO_RULES = {
   truce: 60,
   /** Thousands. Zero Hour has a choice of its own for it. */
   startingMoney: 999,
+  /** So many soldiers, vehicles and aircraft each player may have in all, without those who build and gather. For a host whose machine, or whose guests', bears no more. */
+  units: 2000,
 } as const
 
 /** What the first game has of it. The others would change nothing there. */
-export const RULES_OF_GENERALS: ReadonlySet<string> = new Set(['noSuperweapons', 'silos', 'noAuroras', 'humvees', 'nukeCannons', 'hackers', 'blackMarkets', 'dropZones', 'noAircraft', 'truce', 'startingMoney'])
+export const RULES_OF_GENERALS: ReadonlySet<string> = new Set(['noSuperweapons', 'silos', 'noAuroras', 'humvees', 'nukeCannons', 'hackers', 'blackMarkets', 'dropZones', 'noAircraft', 'truce', 'startingMoney', 'units'])
 
 export type ProRule = keyof typeof PRO_RULES
 export type ProRules = Record<ProRule, number>

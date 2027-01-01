@@ -30,7 +30,7 @@ const LOCK = '<svg viewBox="0 0 12 15"><path d="M2.75 8V4a3.25 3.25 0 0 1 6.5 0v
 const NAMES: Record<ProRule, string> = {
   noSuperweapons: 'No superweapons', silos: 'Silo for upgrades', oneCannon: 'One cannon, Superweapon Gen.', noAuroras: 'No Auroras', noDemoBikes: 'No Terrorists on cycles', noDemolitions: 'No Demolitions upgrade',
   noNukeMigs: 'No nuclear MiGs', noNeutron: 'No neutron weapons', noStealthComanches: 'No stealth Comanches', carpetBombing: 'Air Force carpet bombs', noAircraft: 'No aircraft', truce: 'Truce', startingMoney: 'Starting money',
-  combatChinooks: 'Combat Chinooks', humvees: 'Humvees', battleBuses: 'Battle Buses', nukeCannons: 'Nuke Cannons', hackers: 'Hackers', blackMarkets: 'Black Markets', dropZones: 'Supply Drop Zones',
+  combatChinooks: 'Combat Chinooks', humvees: 'Humvees', battleBuses: 'Battle Buses', nukeCannons: 'Nuke Cannons', hackers: 'Hackers', blackMarkets: 'Black Markets', dropZones: 'Supply Drop Zones', units: 'Soldiers, vehicles, aircraft',
 }
 /** Of the rules with a number: what each choice says. The first one is that there is no such rule. */
 const atMost: [number, string][] = [[0, 'Any'], ...[1, 2, 3, 4, 5, 6, 8, 10, 15, 20].map((n): [number, string] => [n, `${n} at most`])]
@@ -38,6 +38,7 @@ const CHOICES: Partial<Record<ProRule, [number, string][]>> = {
   silos: [[0, 'Nobody'], [1, 'China, Tank'], [2, 'All of China']],
   carpetBombing: [[0, 'Any rank'], ...[2, 3, 4, 5].map((n): [number, string] => [n, `From ${n} stars`])],
   truce: [[0, 'None'], ...[5, 10, 15, 20, 30].map((n): [number, string] => [n, `${n} minutes`])],
+  units: [[0, 'Any'], ...[50, 100, 200, 300, 500, 1000].map((n): [number, string] => [n, `${n} each`])],
   startingMoney: [[0, 'Original'], ...[5, 10, 20, 50, 100].map((n): [number, string] => [n, `$${n}000`])],
 }
 

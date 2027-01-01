@@ -64,10 +64,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
   const who = rust ?? logic, update = who.UPDATE.bind(who)
   // With rules that go by themselves only the sums count that the relay compares: they are some frames farther when the page hears of one.
   if (rust && !isFree) rust.isCalled = true
-  else if (rust) {
-    rust.isFreeInRooms = true
-    rust.onRan = () => heard(performance.now())
-  }
+  else if (rust) rust.onRan = () => heard(performance.now())
   who.UPDATE = () => {
     const begun = performance.now(), before = logic.getFrame()
     RandomValue.TheJudgeLogicDraws = drawn // What the picture has taken of them meanwhile is given back too: Network.restoreSeed.

@@ -237,6 +237,7 @@ fn nobody_shoots_with_the_rockets_either() {
 fn nobody_builds_what_is_forbidden_or_one_too_many() {
     let limits =
         [("Chopper", "combatChinooks1"), ("AmericaVehicleHumvee", "humvees1"), ("Bus", "battleBuses1"), ("Nuker", "nukeCannons1"), ("Hacker", "hackers1")];
+    let limits = [&limits[..], &[("Hacker", "units1"), ("Nuker", "units1"), ("Chopper", "units1")]].concat();
     let bans = [("Aurora", "noAuroras"), ("Aurora", "noAircraft"), ("Jet", "noAircraft"), ("Chopper", "noAircraft")];
     for how in GAMES {
         let tried = limits.iter().map(|it| (it, 1)).chain(bans.iter().map(|it| (it, 0)));

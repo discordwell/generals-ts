@@ -77,3 +77,45 @@ export class Sparing {
 
 /** Every so manieth picture of a screen that shows one each `step` milliseconds, so that all stand equally long and no more than these come in a second. A tenth less may come than asked for. */
 export const everyOf = (step: number, pictures: number, spared: number): number => Math.max(1, Math.floor(1000 / step / (pictures * 0.9)), Math.ceil(1000 / step / (spared * 1.1)))
+
+/** The worker that draws needs so much of the time between two pictures for one. More, and some would come after one turn of the screen and some after two: then each comes after two. */
+const FULL = 0.9
+/** So many milliseconds that has to be so, and so long there has to be room before they come sooner again: twice as long each time that it was not for half a minute. */
+const FULL_FOR = 1000, ROOMY_FOR = 4000, MOST_ROOMY = 120_000, KEPT_FOR = 30_000
+/** With the pictures that come sooner it may need this part of the time. */
+const ROOMY = 0.7
+/** No fewer than 20 pictures a second */
+const LONGEST = 50
+
+/** How many turns of the screen a picture stands, by what it costs the processor: so that they come evenly, and not as they happen to be ready. */
+export class Even {
+  turns = 1
+  private mean = 0
+  private full = -1
+  private roomy = -1
+  private cameBack = -Infinity
+  private patience = ROOMY_FOR
+
+  /** So many milliseconds the worker had to do for a picture, the tapes since the last one included. `step`: from one turn of the screen to the next. */
+  took(milliseconds: number, step: number, now: number): void {
+    // Something that is seen for the first time takes long once.
+    this.mean += (Math.min(milliseconds, 4 * LONGEST) - this.mean) / 20
+    if (this.mean > FULL * this.turns * step) {
+      this.roomy = -1
+      if (this.full < 0) this.full = now
+      if (now - this.full < FULL_FOR || (this.turns + 1) * step > LONGEST * 1.1) return
+      if (now - this.cameBack < KEPT_FOR) this.patience = Math.min(2 * this.patience, MOST_ROOMY)
+      this.turns++
+      this.full = -1
+      return
+    }
+    this.full = -1
+    if (this.turns === 1 || this.mean > ROOMY * (this.turns - 1) * step) this.roomy = -1
+    else if (this.roomy < 0) this.roomy = now
+    else if (now - this.roomy > this.patience) {
+      this.turns--
+      this.cameBack = now
+      this.roomy = -1
+    }
+  }
+}

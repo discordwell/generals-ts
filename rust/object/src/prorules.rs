@@ -39,6 +39,7 @@ rules! {
     noAircraft = 1,
     truce = 60,
     startingMoney = 999,
+    units = 2000,
 }
 use ProRule as R;
 
@@ -58,11 +59,13 @@ pub mod forbiddenKinds {
     pub const BLACK_MARKET: u16 = 0x800;
     pub const DROP_ZONE: u16 = 0x1000;
     pub const AIRCRAFT: u16 = 0x2000;
+    /// A soldier, a vehicle or an aircraft, and nobody who builds or gathers
+    pub const UNIT: u16 = 0x4000;
 }
 use forbiddenKinds::*;
 
 /// Those of which a rule says how many a player may have.
-pub const COUNTED: [(u16, ProRule); 7] = [
+pub const COUNTED: [(u16, ProRule); 8] = [
     (COMBAT_CHINOOK, R::combatChinooks),
     (HUMVEE, R::humvees),
     (BATTLE_BUS, R::battleBuses),
@@ -70,6 +73,7 @@ pub const COUNTED: [(u16, ProRule); 7] = [
     (HACKER, R::hackers),
     (BLACK_MARKET, R::blackMarkets),
     (DROP_ZONE, R::dropZones),
+    (UNIT, R::units),
 ];
 /// Those that a rule forbids, by their names
 pub const UPGRADES: [(&str, ProRule); 5] = [
@@ -172,6 +176,10 @@ pub fn kindsOfTemplate(rules: &Rules, thing: &ThingTemplate) -> u16 {
     set(HUMVEE, thing.m_nameString.ends_with(b"AmericaVehicleHumvee"));
     // Those that only gather supplies are no aircraft here: without them there would be no money.
     set(AIRCRAFT, is(KindOfType::KINDOF_AIRCRAFT) && (isCombatChinook || !is(KindOfType::KINDOF_HARVESTER)));
+    use KindOfType as K;
+    let isAny = |kinds: &[KindOfType]| kinds.iter().any(|kind| is(*kind));
+    let isServant = isAny(&[K::KINDOF_DOZER, K::KINDOF_HARVESTER, K::KINDOF_DRONE, K::KINDOF_IGNORED_IN_GUI]);
+    set(UNIT, isAny(&[K::KINDOF_INFANTRY, K::KINDOF_VEHICLE, K::KINDOF_AIRCRAFT]) && (isCombatChinook || !isServant));
     kinds
 }
 

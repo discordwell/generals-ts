@@ -61,6 +61,7 @@ A general is the side of the player, not of the builder: `AmericaSuperWeaponGene
 | `carpetBombing` 1 to 8 | The Air Force General cannot choose his carpet bombing below this rank | |
 | `noAircraft` | Nobody builds aircraft. Those that a power sends come all the same | yes |
 | `truce` 1 to 60 | So many minutes players who are no allies cannot harm each other | yes |
+| `units` 1 to 2000 | A player who has as many soldiers, vehicles and aircraft builds no more. Who builds and who gathers does not count and can always be made, nor do drones and the people of a mob. For a host who knows that his machine, or those of his guests, bear no more | yes |
 | `startingMoney` 1 to 999 | Everybody begins with so many thousands, whatever the game or its rules say. Zero Hour has a choice of its own in its menu, so the page offers this one in the first game only | yes |
 
 **Building.** `Player.canBuild` says no to what is forbidden, before it asks anything else, and `Player.canBuildMoreOfType` to one thing too many. So neither a factory nor a builder takes the order, wherever he has it from: a stolen builder
@@ -139,7 +140,7 @@ A game that names a rule or a number that this program does not know does not be
 | The same: to fire | `SpecialPowerModule::isReady`, `getPercentReady`, `getReadyFrame`, `isLocked`, and `AIUpdateInterface::aiDoCommand` for rockets that are a weapon like any other | `nobody_fires_a_superweapon_wherever_he_has_it_from`, `one_cannon_fires_and_no_second_one`, `nobody_shoots_with_the_rockets_either` |
 | `noAuroras`, `noAircraft` | `Player::canBuild`, `BuildAssistant::buildObjectNow` | `nobody_builds_what_is_forbidden_or_one_too_many` |
 | `noDemolitions`, `noNukeMigs`, `noNeutron`, `noStealthComanches` | `canProduceUpgrade` and `ProductionUpdate::queueUpgrade` | `nobody_buys_a_forbidden_upgrade_or_an_early_science` |
-| `combatChinooks` to `dropZones` | `Player::canBuildMoreOfType`, for a fake building `queueUpgrade`, for a crate `UnitCrateCollide`, for a plane with vehicles `DeliverPayloadNugget_create` | `there_are_so_many_and_no_more`, `a_fake_building_becomes_real_only_within_the_limit`, `a_hole_counts`, `nothing_too_many_is_found_or_dropped` |
+| `combatChinooks` to `dropZones`, `units` | `Player::canBuildMoreOfType`, for a fake building `queueUpgrade`, for a crate `UnitCrateCollide`, for a plane with vehicles `DeliverPayloadNugget_create` | `there_are_so_many_and_no_more`, `a_fake_building_becomes_real_only_within_the_limit`, `a_hole_counts`, `nothing_too_many_is_found_or_dropped` |
 | `noDemoBikes` | `RiderChangeContain` | `nobody_rides_with_a_bomb` |
 | `carpetBombing` | `Player::isCapableOfPurchasingScience` | `nobody_buys_a_forbidden_upgrade_or_an_early_science` |
 | `truce` | `PlayerList::getRelationship`, `Team::getRelationship`, `WeaponSet`, `Object::attemptDamage`, `ActionManager`, `SpecialAbilityUpdate`, `OpenContain`, `EMPUpdate`, `NeutronBlastBehavior`, both kinds of projectiles | `nobody_is_harmed_in_a_truce`, `nobody_is_killed_or_visited_in_a_truce`, `a_truce_ends` |

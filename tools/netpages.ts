@@ -83,7 +83,7 @@ function measure(): void {
   const kept: typeof seen = { clicks: [], differs: null }
   const now = (): number => performance.timeOrigin + performance.now()
   // With ?rust that engine has the frames.
-  const { rust } = globalThis as { rust?: { UPDATE(): void } }, logic = G.TheGameLogic!, ticks = rust ?? logic, network = G.TheNetwork!, pacer = G.TheFramePacer!, display = G.TheDisplay!
+  const { rust } = globalThis as { rust?: { UPDATE(): void; onRan(): void } }, logic = G.TheGameLogic!, ticks = rust ?? logic, network = G.TheNetwork!, pacer = G.TheFramePacer!, display = G.TheDisplay!
   const update = ticks.UPDATE.bind(ticks), moveOut = pacer.moveOut.bind(pacer), draw = display.DRAW.bind(display), drawBetween = display.drawBetween.bind(display)
   const { m_line } = network, send = m_line.send.bind(m_line), take = m_line.take.bind(m_line)
   /** Where something stands and where it looks, in units of the map: a turn of a radian is worth ten. */
@@ -112,13 +112,17 @@ function measure(): void {
     }
     return entries
   }
-  ticks.UPDATE = () => {
-    update()
+  const hasRun = (): void => {
     if (!last?.ran || last.moved || !stood) return
     const at = place()
     way = at && wayOf(stood, at)
     if (way && Math.hypot(...way) > 0.01) last.moved = now()
   }
+  ticks.UPDATE = () => {
+    update()
+    hasRun()
+  }
+  if (rust) rust.onRan = hasRun // The rules go by themselves.
   // The models stand where they are shown from here to the end of the picture.
   pacer.moveOut = () => {
     moveOut()

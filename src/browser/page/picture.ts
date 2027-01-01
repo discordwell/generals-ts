@@ -10,7 +10,7 @@ import type { Card, Look, Tape, ToEngine, ToPainter } from '../d3d8tape.ts'
 import { type Order, paintHere } from '../ownpaint.ts'
 import { linkTo } from '../link.ts'
 import { Camera, Turns } from '../pictureclock.ts'
-import { everyOf, LEVELS, type Spared } from '../sparing.ts'
+import { Even, everyOf, LEVELS, type Spared } from '../sparing.ts'
 import { type Chosen, Graphics, hasLittleMemory, isWeak } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
@@ -85,6 +85,9 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   let engineBehind = Infinity, pageBehind = Infinity
   const turns = new Turns(), camera = new Camera()
   let spared: Spared = LEVELS[0]!
+  /** Milliseconds of this worker since the last picture, and whether there is one in this turn */
+  let work = 0, isDrawn = false
+  const even = new Even()
   let isSettled = true, isNew = false, taken = 0, ticks = 0, tickedAt = 0, between = 1000 / 60
   /** Tools on a machine without a graphics card draw only the pictures that somebody asks for (tools/play.ts). All else goes on as if they were drawn. */
   let isAsked = true, drawn = 0
@@ -161,7 +164,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     }
     const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
-    const every = everyOf(step, pictures, spared.pictures), { enhance, strength } = graphics.next(tried ?? chosen, now)
+    const every = Math.max(even.turns, everyOf(step, pictures, spared.pictures)), { enhance, strength } = graphics.next(tried ?? chosen, now)
     const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
     if (!isDue || !isAsked || player.isRehearsing && now < nextLoading) {
       graphics.rest()
@@ -177,7 +180,12 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       keep(times.draws, player.counts.draws)
       drawn++
       shown(every)
+      isDrawn = !player.isRehearsing && !what.isAtOnce
     }
+    work += performance.now() - now
+    if (isDrawn) even.took(work, step, now)
+    if (isDrawn || !isDue) work = 0
+    isDrawn = false
     link.send('ticked')
   })
   if (DEVELOPMENT) Object.assign(self, { turns, choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, count, isSettled: () => isAsked ? isSettled : turns.isSettled && camera.isSettled, asks: (is: boolean) => (isAsked = is, drawn), clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })

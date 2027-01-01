@@ -10,11 +10,11 @@ const T = SpecialPowerType
 
 /** Things that a rule speaks of, as bits: one thing can be several of them. */
 const CANNON = 1, SILO = 2, OTHER_SUPERWEAPON = 4, AURORA = 8, TERRORIST = 0x10, CAPTURER = 0x20, COMBAT_CHINOOK = 0x40, HUMVEE = 0x80, BATTLE_BUS = 0x100, NUKE_CANNON = 0x200, HACKER = 0x400, BLACK_MARKET = 0x800,
-  DROP_ZONE = 0x1000, AIRCRAFT = 0x2000
+  DROP_ZONE = 0x1000, AIRCRAFT = 0x2000, UNIT = 0x4000
 
 /** Those of which a rule says how many a player may have. */
 export const COUNTED: readonly [number, ProRule][] = [
-  [COMBAT_CHINOOK, 'combatChinooks'], [HUMVEE, 'humvees'], [BATTLE_BUS, 'battleBuses'], [NUKE_CANNON, 'nukeCannons'], [HACKER, 'hackers'], [BLACK_MARKET, 'blackMarkets'], [DROP_ZONE, 'dropZones'],
+  [COMBAT_CHINOOK, 'combatChinooks'], [HUMVEE, 'humvees'], [BATTLE_BUS, 'battleBuses'], [NUKE_CANNON, 'nukeCannons'], [HACKER, 'hackers'], [BLACK_MARKET, 'blackMarkets'], [DROP_ZONE, 'dropZones'], [UNIT, 'units'],
 ]
 
 export const UPGRADES_OF_RULES = new Map<string, ProRule>([
@@ -71,6 +71,8 @@ export function kindsOf(thing: ThingTemplate): number {
   if (template.getName().endsWith('AmericaVehicleHumvee')) kinds |= HUMVEE
   // Those that only gather supplies are no aircraft here: without them there would be no money.
   if (template.isKindOf(KindOfType.KINDOF_AIRCRAFT) && (isCombatChinook || !template.isKindOf(KindOfType.KINDOF_HARVESTER))) kinds |= AIRCRAFT
+  const is = (kind: KindOfType): boolean => template.isKindOf(kind), K = KindOfType
+  if ((is(K.KINDOF_INFANTRY) || is(K.KINDOF_VEHICLE) || is(K.KINDOF_AIRCRAFT)) && (isCombatChinook || !(is(K.KINDOF_DOZER) || is(K.KINDOF_HARVESTER) || is(K.KINDOF_DRONE) || is(K.KINDOF_IGNORED_IN_GUI)))) kinds |= UNIT
   known.set(template, kinds)
   return kinds
 }

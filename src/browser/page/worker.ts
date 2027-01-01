@@ -873,6 +873,7 @@ let rules: RustLogic | null = null
 const again = new MessageChannel()
 again.port1.onmessage = () => ownRound()
 let nextRound: ReturnType<typeof setTimeout> | undefined
+let atOnce = 0
 /** When another worker draws the engine has a clock of its own: a round begins when it is due, and not with a picture of the screen. */
 function ownRound(): void {
   clearTimeout(nextRound)
@@ -896,7 +897,8 @@ function ownRound(): void {
     garbage.look(isReading)
     const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? sparing.now.rounds : UNSEEN)) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
-    if (wait > 1) nextRound = setTimeout(ownRound, wait)
+    // Rounds that follow each other at once let no timer in: now and then they wait for those.
+    if (wait > 1 || ++atOnce % 4 === 0) nextRound = setTimeout(ownRound, Math.max(0, wait))
     else again.port2.postMessage(null)
   })
 }

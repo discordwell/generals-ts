@@ -6,12 +6,13 @@
 //   strikes   200 superweapons fired in one frame, over two armies of 300
 //   laptop    8 armies on two slow processors, the same as `tools/laptop.ts --slow`, from the third minute on
 //   armies    64 armies, from minute 5 to 15
-//   late      64 armies an hour later: --from FILE, a state that `rust/x run line again "SETTINGS" steps=108000 state=FILE` has written of the settings that this program says for it
+//   late      64 armies most of an hour later: --from FILE, a state that `rust/x run line again "$(node tools/nightspeed.ts FOLDER --settings-of late)" steps=90000 state=FILE` has written
 //
+// --profile 10: what the page's worker does for so many seconds before that. --called: the page calls for each frame, as where there is one thread.
 // --note FILE: a line for each, TIME COMMIT SCENE THREADS WORST MEAN PICTURES TAPES ..., with tabs between them. Below 100 % in the worst ten seconds it ends with 1.
 
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -21,7 +22,7 @@ import { lookAtFight, middleOfMap, placeArmies, placeHackers } from './armies.ts
 import { below } from './laptop/processes.ts'
 import { SlowCores } from './laptop/slowcores.ts'
 import { partOfLaptop } from './laptop/speed.ts'
-import { type Game, openGame } from './play.ts'
+import { describeProfile, type Game, openGame } from './play.ts'
 import { fire, placeWeapons } from './superweapons.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -30,7 +31,7 @@ declare const rust: import('../src/rust/logic.ts').RustLogic
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
   only: { type: 'string', default: 'hackers,strikes,laptop,armies' }, threads: { type: 'string', default: '4' }, seconds: { type: 'string' }, enhance: { type: 'string' }, note: { type: 'string' }, out: { type: 'string', default: '.audit' }, from: { type: 'string' }, size: { type: 'string', default: '1440x900' },
-  hackers: { type: 'string', default: '10000' }, army: { type: 'string', default: '1000' }, called: { type: 'boolean', default: false }, profile: { type: 'string' },
+  'settings-of': { type: 'string' }, hackers: { type: 'string', default: '10000' }, army: { type: 'string', default: '1000' }, called: { type: 'boolean', default: false }, profile: { type: 'string' },
 } })
 if (!folder) throw new Error('usage: node tools/nightspeed.ts FOLDER [options], see the head of this file')
 mkdirSync(values.out, { recursive: true })
@@ -151,6 +152,13 @@ function worst(looks: readonly Look[]): { speed: number; from: number } {
 const a = (time: number): string => time.toFixed(1)
 const commit = (() => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim() } catch { return '?' } })()
 let isRed = false
+if (values['settings-of']) {
+  const game = await openGame(folder, { isAsPlayed: true, width, height, rust: values.threads, isCardIdle: true, settings: {}, ...SCENES[values['settings-of']]!.open, onMessage: text => console.error(text) })
+  await game.until(5)
+  console.log(await game.evaluate<string>('Engine.GameInfoToAsciiString(Engine.G.TheGameInfo)'))
+  await game.close()
+  process.exit()
+}
 for (const name of values.only.split(',')) {
   const scene = SCENES[name]
   if (!scene) throw new Error(`there is no scene ${name}: ${Object.keys(SCENES).join(', ')}`)
@@ -174,7 +182,10 @@ for (const name of values.only.split(',')) {
     const seconds = Number(values.seconds ?? scene.seconds)
     if (values.profile) {
       const profile = await game.profile(Number(values.profile))
-      if (profile) (await import('node:fs')).writeFileSync(join(values.out, `${name}.cpuprofile`), JSON.stringify(profile))
+      if (profile) {
+        writeFileSync(join(values.out, `${name}.cpuprofile`), JSON.stringify(profile))
+        console.log(describeProfile(profile, Number(values.profile)))
+      }
     }
     await sleep(1000 * seconds)
     const looks = JSON.parse(await game.evaluate<string>('JSON.stringify(looks)')) as Look[], seen = (await game.screen()?.evaluate('seen') ?? []) as Seen[]

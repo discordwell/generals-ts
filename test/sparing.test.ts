@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { everyOf, LEVELS, Sparing } from '../src/browser/sparing.ts'
+import { Even, everyOf, LEVELS, Sparing } from '../src/browser/sparing.ts'
 import { StepDown, stepsOf } from '../src/browser/stepdown.ts'
 
 /** Some seconds of a game of 30 frames each on a machine where a frame takes as long as `tookAt` says at a level, and begins later the longer that is too long. What was at which second */
@@ -65,4 +65,29 @@ test('what the processors have no time for does not come back because the card h
   assert.equal(run(60_000, 120_000), all.at(-1))
   down.spare('all')
   assert.equal(run(120_000, 900_000), 0x324)
+})
+
+test('pictures that take longer than a turn of the screen come evenly after two, and sooner again when there is room', () => {
+  const even = new Even(), STEP = 1000 / 60, turns: number[] = []
+  let now = 0
+  for (const [seconds, took] of [[20, 9], [20, 20], [20, 40], [60, 8]] as const) {
+    for (const end = now + 1000 * seconds; now < end; now += even.turns * STEP) even.took(now % 7000 < 20 ? 200 : took, STEP, now)
+    turns.push(even.turns)
+  }
+  assert.deepEqual(turns, [1, 2, 3, 1])
+  // Nothing under 20 a second, and on a faster screen more steps between.
+  const slow = new Even(), fast = new Even()
+  for (let now = 0; now < 30_000; now += 50) (slow.took(90, STEP, now), fast.took(90, 1000 / 144, now))
+  assert.deepEqual([slow.turns, fast.turns], [3, 7])
+})
+
+test('pictures do not come sooner and later all the time where two turns are too much room and one is too little', () => {
+  const even = new Even(), STEP = 1000 / 60
+  let changes = 0, before = 1
+  for (let now = 0; now < 1_800_000; now += even.turns * STEP) {
+    even.took(even.turns === 1 ? 16 : 11, STEP, now) // With more time between two the processor does other things first.
+    if (even.turns !== before) changes++
+    before = even.turns
+  }
+  assert.ok(changes < 40, `${changes}`)
 })

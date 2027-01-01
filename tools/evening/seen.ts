@@ -127,6 +127,7 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
 
   const logic = elsewhere ?? G.TheGameLogic!, update = logic.UPDATE.bind(logic)
   if (slower > 1) {
+    Object.assign(logic, { isCalled: true }) // It is slower in each call.
     logic.UPDATE = () => {
       const begun = performance.now()
       update()

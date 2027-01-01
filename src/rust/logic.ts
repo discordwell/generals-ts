@@ -676,8 +676,8 @@ export class RustLogic {
   onTook: (rules: number, told: number, late: number) => void = () => {}
   /** Whether there is something left at the page that can go before the steps of the game do */
   hasMoreToSpare: () => boolean = () => false
-  /** In a room too. Not yet for players: the first seconds on a busy machine are slower with it. */
-  isFreeInRooms = false
+  /** In a room too. For whoever looks for a fault: false, and the page calls for each frame there. */
+  isFreeInRooms = true
   /** For tools that look at each call of UPDATE: this page calls for each frame, as where there is one thread. */
   isCalled = false
 
