@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: UndeadBody.cpp and UndeadBody.h.
 
 import {
-  ActiveBody, ActiveBodyModuleData, ArmorSetType, type DamageInfo, DamageType, type FieldParse, GameLogicRandomValue, INI, IsHealthDamagingDamage, MaxHealthChangeType, type Module, type ModuleData, type MultiIniFieldParse,
+  ActiveBody, ActiveBodyModuleData, ArmorSetType, type DamageInfo, DamageType, DeathType, type FieldParse, GameLogicRandomValue, INI, IsHealthDamagingDamage, MaxHealthChangeType, type Module, type ModuleData, type MultiIniFieldParse,
   type NameKeyType, StaticNameKey, type Thing, type Xfer, ref, refTo, Pro,
 } from './all.ts'
 
@@ -65,6 +65,8 @@ export class UndeadBody extends ActiveBody {
       && !this.m_isSecondLife
       && (Pro.repairs ? this.estimateDamage(damageInfo.in) : damageInfo.in.m_amount) >= this.getHealth() // A closed fault: the amount is compared before armor, so damage that would not have killed starts the second life too.
       && IsHealthDamagingDamage(damageInfo.in.m_damageType)
+      // A closed fault: who blows himself up begins his second life, and is taken out of the world by it without a bang.
+      && !(Pro.repairs && damageInfo.in.m_deathType === DeathType.DEATH_SUICIDED && damageInfo.in.m_sourceID === this.getObject()!.getID())
     ) {
       const most = fround(this.getHealth() - 1)
       damageInfo.in.m_amount = damageInfo.in.m_amount < most ? damageInfo.in.m_amount : most
@@ -88,6 +90,9 @@ export class UndeadBody extends ActiveBody {
 
     // Set Armor set flag to use second life armor
     this.setArmorSetFlag(ArmorSetType.ARMORSET_SECOND_LIFE)
+
+    // A closed fault: somebody else's suicide takes him out of the world too, in place of leaving him on his second life.
+    if (Pro.repairs && damageInfo.in.m_deathType === DeathType.DEATH_SUICIDED) damageInfo.in.m_deathType = DeathType.DEATH_EXPLODED
 
     // Fire the Slow Death module. The fact that this is not the result of an onDie will cause the special behavior
     let total = 0

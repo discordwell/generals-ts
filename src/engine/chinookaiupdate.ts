@@ -942,6 +942,11 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
   override aiDoCommand(parms: AICommandParms): void {
     // A closed fault: it flies off when it, or whoever is chosen with it, is told to get into something that it cannot get into.
     if (Pro.repairs && parms.m_cmd === AICommandType.AICMD_ENTER && !G.TheActionManager!.canEnterObject(this.getObject(), parms.m_obj, parms.m_cmdSource, CanEnterType.DONT_CHECK_CAPACITY)) return
+    // A closed fault: who is being repaired flies off unhealed when another one lands on him, or when he is told once more to do what he does.
+    if (
+      Pro.repairs && this.m_airfieldForHealing !== ObjectID.INVALID_ID && (this.m_flightStatus === CHINOOK_LANDING || this.m_flightStatus === CHINOOK_LANDED) &&
+      (parms.m_cmd === AICommandType.AICMD_GET_REPAIRED ? parms.m_obj?.getID() === this.m_airfieldForHealing : parms.m_cmd === AICommandType.AICMD_MOVE_TO_POSITION && parms.m_cmdSource === CMD_FROM_AI)
+    ) return
     // this gets reset every time a command is issued. A closed fault: also by letting somebody out, and then nobody repairs it.
     if (!Pro.repairs || (parms.m_cmd !== AICommandType.AICMD_EVACUATE && parms.m_cmd !== AICommandType.AICMD_EXIT)) this.setAirfieldForHealing(ObjectID.INVALID_ID)
 

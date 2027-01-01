@@ -7,7 +7,7 @@ const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name
 test('who joins a player with a battle plan sees farther, and who comes back out of a saved game sees as far as before', () => {
   Object.assign(G, { TheInGameUI: quiet(), TheRadar: quiet(), ThePlayerList: quiet(), TheNameKeyGenerator: quiet() })
   const bonuses = Object.assign(new BattlePlanBonuses(), { m_armorScalar: 1, m_sightRangeScalar: 2, m_bombardment: 0, m_holdTheLine: 0, m_searchAndDestroy: 0, m_validKindOf: new KindOfMaskType(), m_invalidKindOf: new KindOfMaskType() })
-  const player: Player = Object.assign(Object.create(Player.prototype) as Player, { m_battlePlanBonuses: bonuses, getNumBattlePlansActive: () => 1, getPlayerIndex: () => 1 })
+  const player: Player = Object.assign(Object.create(Player.prototype) as Player, { m_battlePlanBonuses: bonuses, m_spies: [], getNumBattlePlansActive: () => 1, getPlayerIndex: () => 1 })
   const sight = (isRestored: boolean): number => {
     let range = 100
     const object: GameObject = Object.assign(Object.create(GameObject.prototype) as GameObject, {

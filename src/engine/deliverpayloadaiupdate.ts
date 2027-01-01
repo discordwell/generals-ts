@@ -23,7 +23,7 @@ import {
   DeliverPayloadAIUpdate_DiveState, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValueReal, type GenerateMinefieldBehavior, HEAD_OFF_MAP, INI, INVALID_STATE_ID,
   ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, PhysicsTurningType, REAL_TO_INT_CEIL, RECOVER_FROM_OFF_MAP, RadiusDecal,
   RadiusDecalTemplate, type Ref, Region3D, type SmartBombTargetHomingUpdate, State, StateConditionInfo, type StateExitType, StateMachine, StateReturnType, StaticNameKey, TheWeaponSlotTypeNamesLookupList,
-  type Thing, type ThingTemplate, UpdateSleepTime, WWMath, WeaponLockType, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, XferType, format, ref, refTo, sqr, RTS,
+  type Thing, type ThingTemplate, UpdateSleepTime, WWMath, WeaponLockType, type WeaponSlotType, type WeaponTemplate, type Xfer, XferMode, XferType, format, ref, refTo, sqr, RTS, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -838,6 +838,10 @@ export class DeliverPayloadAIUpdate extends AIUpdateInterface {
         }
       }
     }
+
+    // A closed fault: a plane that comes to a hill from below drops its load into the slope, or drags it along the ground. It flies as high as it will above its target.
+    const way = Pro.repairs ? this.getCurLocomotor() : null
+    if (way) way.m_leastSurface = G.TheTerrainLogic!.getGroundHeight(this.m_targetPos.x, this.m_targetPos.y)
 
     super.update()
 

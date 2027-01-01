@@ -1338,6 +1338,18 @@ function canPursue(source: Object, weapon: Weapon, victim: Object): boolean {
 
 const attackCenter = new Coord3D()
 
+/**
+ * A closed fault: a plane flies on to a place that was looked for as for a tank. When it is told to shoot at the ground it looks for it anew at each click, and before a large building it is too near there for more than one
+ * missile, and comes back for each of the others. Now it shoots as soon as it can.
+ */
+function shootsFromWhereItIs(source: Object, goal: Coord3D | null, victim: Object | null): boolean {
+  const weapon = Pro.repairs && source.isKindOf(KindOfType.KINDOF_AIRCRAFT) && source.isAboveTerrain() ? source.getCurrentWeapon() : null
+  if (!weapon) return false
+  if (!victim) return weapon.isWithinAttackRange_Object_Coord3D(source, goal)
+  const least = weapon.getTemplate()!.getMinimumAttackRange()
+  return least > 0 && victim.isKindOf(KindOfType.KINDOF_STRUCTURE) && victim.getGeometryInfo().getBoundingSphereRadius() > least && weapon.isWithinAttackRange(source, victim)
+}
+
 /** Compute a valid spot to fire on GoalObject, and move there. */
 export class AIAttackApproachTargetState extends AIInternalMoveToState {
   m_prevVictimPos: Coord3D = new Coord3D()
@@ -1420,6 +1432,8 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
       if (canPursue(source, weapon, victim)) {
         return StateReturnType.STATE_SUCCESS // break out, and do the pursuit state.
       }
+    } else if (shootsFromWhereItIs(source, this.getMachineGoalPosition(), null)) {
+      return StateReturnType.STATE_SUCCESS
     } else if (!RTS.GENERALS) {
       // Attacking a position.  For a varitey of reasons, we need to destroy any existing path or we spin. jba. [8/25/2003]
       ai.destroyPath()
@@ -1622,6 +1636,7 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
       if (weapon && weapon.isContactWeapon() && weapon.isWithinAttackRange(source, victim)) {
         return StateReturnType.STATE_SUCCESS
       }
+      if (shootsFromWhereItIs(source, null, victim)) return StateReturnType.STATE_SUCCESS
       if (this.m_stopIfInRange && weapon && weapon.isWithinAttackRange(source, victim)) {
         let viewBlocked = false
         if (ai.isDoingGroundMovement() && !victim.isSignificantlyAboveTerrain()) {
@@ -1641,6 +1656,7 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
       }
     } else {
       // Attacking a position.
+      if (shootsFromWhereItIs(source, this.m_goalPosition, null)) return StateReturnType.STATE_SUCCESS
       // find a good spot to shoot from
       if (this.m_stopIfInRange && weapon && weapon.isWithinAttackRange_Object_Coord3D(source, this.m_goalPosition)) {
         let viewBlocked = false
@@ -3308,6 +3324,9 @@ export class AIAttackFireWeaponState extends State {
 
     // A closed fault: see TurretAIAimTurretState. Another weapon may have been taken since the turret has aimed at somebody of its own choice.
     if (Pro.repairs && victim && this.m_att!.isAttackingObject() && victim !== obj.getAI()?.getGoalObject() && !(weapon.getAntiMask() & getVictimAntiMask(victim))) return StateReturnType.STATE_FAILURE
+
+    // A closed fault: whoever drives away while the other one sets off is not harmed, and yet the shot is used up. A car bomb has only the one, and stands there for ever.
+    if (Pro.repairs && victim && this.m_att!.isAttackingObject() && !weapon.getTemplate()!.getAutoReloadsClip() && !weapon.getTemplate()!.isLeechRangeWeapon() && !weapon.isWithinAttackRange(obj, victim)) return StateReturnType.STATE_FAILURE
 
     // must adjust the state BEFORE calling fireWeapon, for FX to work correctly...
     obj.setFiringConditionForCurrentWeapon()

@@ -460,6 +460,7 @@ export class Locomotor extends Snapshot {
   }
 
   getPreferredHeight(): number { return this.m_preferredHeight }
+  getMaxThrustAngle(): number { return this.finalTemplate.m_maxThrustAngle }
   getPreferredHeightDamping(): number { return this.m_preferredHeightDamping }
   getAppearance(): LocomotorAppearance { return this.finalTemplate.m_appearance }
   getMovePriority(): LocomotorPriority { return this.finalTemplate.m_movePriority }
@@ -514,6 +515,8 @@ export class Locomotor extends Snapshot {
   isInvalidPositionAllowed(): boolean { return this.getFlag(Locomotor_LocoFlag.ALLOW_INVALID_POSITION) }
 
   setPreferredHeight(height: number): void { this.m_preferredHeight = height }
+  /** Not in the C++: it flies as high as above ground of this height, wherever the ground is lower. */
+  m_leastSurface = -Infinity
 
   /**
    * when off (the default), things get to adjust their z-pos as their
@@ -1566,7 +1569,7 @@ export class Locomotor extends Snapshot {
       ht = fround(ht + z.value)
     }
 
-    return ht
+    return Math.max(ht, this.m_leastSurface)
   }
 
   /**

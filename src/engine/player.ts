@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Player.h, Player.cpp.
 
-import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, RTS, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, isNetworkGame, ref, refTo, Large, foundBuilding, hasEnough, isForbidden, isPowerForbidden, isNoEnemy, Pro, orTruce, sciencesOfOwnUnits } from './all.ts'
+import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, RTS, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, isNetworkGame, ref, refTo, Large, foundBuilding, hasEnough, isForbidden, isPowerForbidden, isNoEnemy, Pro, orTruce, sciencesOfOwnUnits, type SpecialPowerModuleInterface } from './all.ts'
 
 const fround = Math.fround
 
@@ -172,6 +172,12 @@ function isUsable(obj: Object): boolean {
   return !obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) && !obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD) && !obj.isEffectivelyDead()
 }
 
+/** A closed fault: a captured command center of a sister general has a power of the same type that needs another promotion, and its button, which takes the first building of the type, does nothing. */
+const mayUse = (player: Player, power: SpecialPowerModuleInterface): boolean => {
+  const science = power.getSpecialPowerTemplate()?.getRequiredScience() ?? ScienceType.SCIENCE_INVALID
+  return !Pro.repairs || science === ScienceType.SCIENCE_INVALID || player.hasScience(science)
+}
+
 /** Find first object capable of firing specified special power right now. */
 function doFindSpecialPowerSourceObject(obj: Object, info: PlayerObjectFindInfo): void {
   // We already found the best case scenario, so no need to iterate any more.
@@ -188,7 +194,7 @@ function doFindSpecialPowerSourceObject(obj: Object, info: PlayerObjectFindInfo)
       }
     } else if (obj.hasSpecialPower(info.spType)) {
       const spmInterface = obj.findSpecialPowerModuleInterface(info.spType)
-      if (spmInterface && !spmInterface.isScriptOnly()) {
+      if (spmInterface && !spmInterface.isScriptOnly() && mayUse(info.player!, spmInterface)) {
         let readyFrame = spmInterface.getReadyFrame()
 
         // A disabled guy should only be considered as a last resort. We need it to be counted
@@ -216,7 +222,7 @@ function doCountSpecialPowersReady(obj: Object, info: PlayerObjectFindInfo): voi
   if (isUsable(obj)) {
     if (obj.hasSpecialPower(info.spType)) {
       const spmInterface = obj.findSpecialPowerModuleInterface(info.spType)
-      if (spmInterface && !spmInterface.isScriptOnly()) {
+      if (spmInterface && !spmInterface.isScriptOnly() && mayUse(info.player!, spmInterface)) {
         // Shared powers don't stack after the first one is counted.
         if (spmInterface.getSpecialPowerTemplate()!.isSharedNSync() && info.numReady === 1) return
 
@@ -420,6 +426,8 @@ export class Player extends Snapshot {
   /** Who looks through this player's eyes: in Generals only. In Zero Hour each object has it. */
   readonly m_visionSpiedBy: number[] = Array.from({ length: MAX_PLAYER_COUNT }, () => 0)
   m_visionSpiedMask = 0
+  /** Not in the C++: a closed fault. What is made while somebody looks through this player's eyes is not seen by him, and not the next time either, for then it has been left once more than it was entered. So whoever comes to this player later is entered, and whoever goes is left. */
+  readonly m_spies: { whichUnits: KindOfMaskType; byWhom: number }[] = []
   m_attackedFrame = 0
   m_cashBountyPercent = 0
   m_scoreKeeper: ScoreKeeper = new ScoreKeeper()
@@ -931,6 +939,7 @@ export class Player extends Snapshot {
 
     this.m_attackedBy.fill(0)
     this.m_visionSpiedBy.fill(0)
+    this.m_spies.length = 0
     this.m_visionSpiedMask = 0
 
     let c = d.getInt(TheKey_playerColor.key(), exists)
@@ -954,6 +963,8 @@ export class Player extends Snapshot {
 
     // energy production/consumption hooks, note we ignore things that are UNDER_CONSTRUCTION
     if (!obj.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) obj.friend_adjustPowerForPlayer(yes)
+
+    if (!isRestored) for (const { whichUnits, byWhom } of this.m_spies) if (obj.isAnyKindOf(whichUnits)) obj.setVisionSpied(yes, byWhom)
 
     // when we capture a building, we need to see if there's an AutoDepositUpdate hooked to it,
     // if so, award the cash bonus
@@ -1093,6 +1104,7 @@ export class Player extends Snapshot {
   countReadyShortcutSpecialPowersOfType(spType: SpecialPowerType): number {
     if (RTS.GENERALS) return 0
     const info = new PlayerObjectFindInfo()
+    info.player = this
     info.spType = spType
     info.numReady = 0
     this.iterateObjects(doCountSpecialPowersReady, info)
@@ -2260,6 +2272,12 @@ export class Player extends Snapshot {
       this.m_visionSpiedMask = by.reduce((mask, count, i) => (count > 0 ? mask | 1 << i : mask), 0)
       this.iterateObjects(obj => obj.handlePartitionCellMaintenance(), null)
       return
+    }
+    if (Pro.repairs) {
+      const known = this.m_spies.findIndex(spy => spy.whichUnits === whichUnits && spy.byWhom === byWhom)
+      if (setting) this.m_spies.push({ whichUnits, byWhom })
+      else if (known < 0) return
+      else this.m_spies.splice(known, 1)
     }
     // Being spied is now a property of the unit, not us, since we can spy only a portion of the enemy.
     this.iterateObjects(iterator_setUnitsVisionSpied, { setting, whichUnits, byWhom })

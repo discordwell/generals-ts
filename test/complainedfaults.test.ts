@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  ActiveBody, AIFreeToExitType, AIPlayer, BunkerBusterBehavior, ChinookAIUpdate, Coord3D, CrateCollide, DamageInfo, DamageType, ExperienceTracker, FlammableUpdate, G, HelixContain, InstantDeathBehavior, isShutUp, KindOfType, type Object as GameObject,
-  ObjectID, ObjectStatusTypes, Player, PoisonedBehavior, Pro, REPAIRS, repairFiles, StealthUpdate, SupplyCenterDockUpdate, TransportContain, UndeadBody, WanderAIUpdate, WeaponTemplate, WeaponAntiMaskType, PI, STEALTH_NOT_WHILE_TAKING_DAMAGE,
+  ActiveBody, AIFreeToExitType, AIPlayer, BunkerBusterBehavior, ChinookAIUpdate, Coord3D, CrateCollide, DamageInfo, DamageType, ExperienceTracker, FlammableUpdate, G, HelixContain, InstantDeathBehavior, isLeftLying, isShutUp, KindOfType, type Object as GameObject,
+  ObjectID, ObjectStatusTypes, Player, PoisonedBehavior, Pro, REPAIRS, repairFiles, StealthUpdate, SupplyCenterDockUpdate, TransportContain, UndeadBody, WanderAIUpdate, WeaponSet, WeaponTemplate, WeaponAntiMaskType, KindOfMaskType, type ThingTemplate, PI, STEALTH_NOT_WHILE_TAKING_DAMAGE,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
@@ -93,9 +93,10 @@ test('a worker on a motorcycle gets no rank, and a soldier does', () => {
   assert.deepEqual(both(() => [canBe(false), canBe(true), canBe(null)]), [[true, true, true], [false, true, true]])
 })
 
-test('nobody gets out of a car that is inside of something', () => {
-  const isFree = (ship: GameObject | null): boolean => make(TransportContain, { getObject: () => quiet({ getContainedBy: () => ship, isUsingAirborneLocomotor: () => true }) }).isSpecificRiderFreeToExit(quiet())
-  assert.deepEqual(both(() => [isFree(null), isFree(quiet())]), [[true, true], [true, false]])
+test('nobody gets out of a car that is inside of something, and whoever sits in a bunker on a tank does', () => {
+  const carrier = (encloses: boolean): GameObject => quiet({ getContain: () => ({ isEnclosingContainerFor: () => encloses }) })
+  const isFree = (by: GameObject | null): boolean => make(TransportContain, { getObject: () => quiet({ getContainedBy: () => by, isUsingAirborneLocomotor: () => true }) }).isSpecificRiderFreeToExit(quiet())
+  assert.deepEqual(both(() => [isFree(null), isFree(carrier(true)), isFree(carrier(false))]), [[true, true, true], [true, false, true]])
 })
 
 test('a helicopter learns from what the gun on it kills', () => {
@@ -121,6 +122,11 @@ test('whoever sits in something, or on something that sits in something, is shut
   const holder = (encloses: boolean, outside: GameObject | null = null): GameObject => quiet({ getContain: () => ({ isEnclosingContainerFor: () => encloses }), getContainedBy: () => outside })
   const inside = (by: GameObject | null): GameObject => quiet({ getContainedBy: () => by })
   assert.deepEqual([inside(null), inside(holder(false)), inside(holder(true)), inside(holder(false, holder(true)))].map(isShutUp), [false, false, true, true])
+})
+
+test('a tank that nothing ends after its death is taken away, and a bomb stays to burst once more', () => {
+  const dead = (...kinds: number[]): boolean => isLeftLying(quiet({ getAI: () => ({}), isKindOf: (kind: number) => kinds.includes(kind), getBehaviorModules: () => [quiet()] }), new DamageInfo())
+  assert.deepEqual([dead(KindOfType.KINDOF_VEHICLE), dead(KindOfType.KINDOF_PROJECTILE)], [true, false])
 })
 
 test('who wanders goes in any direction', () => {
@@ -236,4 +242,27 @@ test('whoever captures a supply centre is not paid by the trucks that stand at i
   G.TheInGameUI = quiet()
   G.TheGameText = quiet({ fetch: () => '' })
   assert.deepEqual(both(() => [paid(true), paid(false)]), [[true, true], [true, false]])
+})
+
+test('each weapon is loaded when it has rested itself, whatever another one does', () => {
+  const gun = (shotAt: number, rest: number): object => ({ getLastShotFrame: () => shotAt, getAutoReloadWhenIdleFrames: () => 0, getRestFrames: () => rest })
+  const next = (now: number, ...weapons: object[]): number => {
+    frame(now)
+    return make(WeaponSet, { m_weapons: weapons }).getNextRest(quiet())
+  }
+  // One that rests long was shot first, and then one that rests shortly, which put the other one off for ever.
+  assert.deepEqual([next(10, gun(0, 300), gun(10, 30)), next(40, gun(0, 300), gun(10, 30)), next(300, gun(0, 300), gun(10, 30))], [40, 300, 0])
+  assert.equal(next(5, gun(0, 0), gun(5, 0)), 0)
+})
+
+test('whoever blows himself up with one weapon does not turn his gun for it, and turns it for the others', () => {
+  const gun = new WeaponTemplate(), charge = Object.assign(new WeaponTemplate(), { m_damageDealtAtSelfPosition: true }), turret = { m_turretWeaponSlots: 7 }
+  const thing = quiet<ThingTemplate>({ m_weaponTemplateSets: [{ m_template: [gun, null, charge], hasAnyWeapons: () => true }, { m_template: [gun, charge, charge], hasAnyWeapons: () => true }], m_kindof: new KindOfMaskType(), getBehaviorModuleInfo: () => ({ m_info: [] }), friend_getAIModuleInfo: () => ({ m_turretData: [turret, null], m_locomotorTemplates: new Map() }) })
+  G.TheWeaponStore = quiet({ m_weaponTemplateVector: [] })
+  G.TheThingFactory = quiet({ firstTemplate: () => thing })
+  G.TheObjectCreationListStore = quiet({ m_ocls: new Map() })
+  repairFiles(true)
+  const repaired = turret.m_turretWeaponSlots
+  repairFiles(false)
+  assert.deepEqual([repaired, turret.m_turretWeaponSlots], [1, 7])
 })

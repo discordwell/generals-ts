@@ -63,6 +63,28 @@ export const tank = (): ThingTemplate => unit(t => kindOf(t, K.KINDOF_VEHICLE, K
 export const barracks = (): ThingTemplate => building(t => kindOf(t, K.KINDOF_FS_BARRACKS) && kindOf(buildings.get(t)!, K.KINDOF_INFANTRY))
 export const factory = (): ThingTemplate => building(t => kindOf(t, K.KINDOF_FS_WARFACTORY))
 
+/** Two free places on the ground, so far from each other, of which the second is higher by this, or lower when it is below 0 */
+export function slope(distance: number, height: number, tolerance: number): [Coord3D, Coord3D] {
+  const extent = new Region3D(), pathfinder = G.TheAI!.pathfinder()!
+  G.TheTerrainLogic!.getExtent(extent)
+  const isFree = (a: number, b: number, half: number): boolean => {
+    for (let i = -half; i <= half; i++) for (let j = -half; j <= half; j++) {
+      const cell = pathfinder.getCell(PathfindLayerEnum.LAYER_GROUND, Math.floor(a / 10) + i, Math.floor(b / 10) + j)
+      if (!cell || cell.getType() !== 0 || cell.getFlags() !== 0) return false
+    }
+    return true
+  }
+  for (let b = extent.lo.y + 200; b < extent.hi.y - 200; b += 40) for (let a = extent.lo.x + 200; a < extent.hi.x - 200; a += 40) {
+    if (!isFree(a, b, 3)) continue
+    const to = spot(a - x, b - y)
+    for (let i = 0; i < 8; i++) {
+      const from = spot(a - x + distance * Math.cos(i * Math.PI / 4), b - y + distance * Math.sin(i * Math.PI / 4))
+      if (Math.abs(to.z - from.z - height) < tolerance && isFree(from.x, from.y, 2)) return [from, to]
+    }
+  }
+  throw new Error('This map has no such slope.')
+}
+
 /** Finished, with all that happens when it is */
 export function put(owner: Player | null, t: ThingTemplate, a: number, b: number, angle = 0): Thing {
   const o = G.TheThingFactory!.newObject(t, (owner ?? G.ThePlayerList!.getNeutralPlayer()!).getDefaultTeam())!

@@ -356,10 +356,10 @@ export class AIGroup extends Snapshot {
         max.x = max.x < objPos.x ? objPos.x : max.x
         min.y = min.y > objPos.y ? objPos.y : min.y
         max.y = max.y < objPos.y ? objPos.y : max.y
-        // A fault of the C++: the formation of the first member decides. For the others it asks id where it means curID, and does nothing.
+        // A fault of the C++: the formation of the first member decides. For the others it asks id where it means curID, and does nothing. Closed: whoever is chosen with a formation ran to a place beside it that belonged to another one.
         if (count === 0) {
           id = i.obj.getFormationID()
-        }
+        } else if (Pro.repairs && i.obj.getFormationID() !== id) id = FormationID.NO_FORMATION_ID
 
         count++
       }
@@ -910,7 +910,7 @@ export class AIGroup extends Snapshot {
   }
 
   /** Move to given position(s) */
-  friend_moveFormationToPos(pos: Coord3D, cmdSource: CommandSourceType): void {
+  friend_moveFormationToPos(pos: Coord3D, addWaypoint: boolean, cmdSource: CommandSourceType): void {
     let dx: Real, dy: Real
     const center = new Coord3D()
     if (!this.getCenter(center)) return
@@ -918,7 +918,7 @@ export class AIGroup extends Snapshot {
     let startNode: PathNode | null = null
     let endNode: PathNode | null = null
     const endPoint = pos.clone()
-    if (this.m_groundPath) {
+    if (this.m_groundPath && !addWaypoint) {
       // Get the start & end vectors for the path.
       const startPoint = this.m_groundPath.getFirstNode()!.getPosition()!.clone()
       const farEnoughSqr = sqr(fround(PATH_DIAMETER_IN_CELLS * PATHFIND_CELL_SIZE_F))
@@ -969,7 +969,7 @@ export class AIGroup extends Snapshot {
       // The C++ measures the offset anew here if isDifferentFormation, which is always false.
       const offset = new Coord2D()
       theUnit.getFormationOffset(offset)
-      if (startNode) {
+      if (startNode && !(Pro.repairs && theUnit.isAboveTerrain())) {
         const path: Coord3D[] = []
         let node: PathNode | null = startNode
         while (node) {
@@ -994,7 +994,10 @@ export class AIGroup extends Snapshot {
         const dest = endPoint.clone()
         dest.x = fround(dest.x + offset.x)
         dest.y = fround(dest.y + offset.y)
-        ai.aiMoveToPosition(dest, cmdSource)
+        if (addWaypoint) {
+          if (ai.isDoingGroundMovement()) G.TheAI!.pathfinder()!.adjustDestination(theUnit, ai.getLocomotorSet(), dest, null)
+          ai.aiFollowPathAppend(dest, cmdSource)
+        } else ai.aiMoveToPosition(dest, cmdSource)
       }
     }
     this.m_groundPath = groundPath
@@ -1384,7 +1387,8 @@ export class AIGroup extends Snapshot {
     let tightenGroup = false
 
     let isFormation = this.getMinMaxAndCenter(min, max, center)
-    if (addWaypoint) {
+    // A closed fault, here and for helicopters below: a formation that is sent along waypoints, or has a helicopter in it, moves as a heap and is none any more.
+    if (addWaypoint && !Pro.repairs) {
       isFormation = false
     }
 
@@ -1417,7 +1421,7 @@ export class AIGroup extends Snapshot {
           isFormation = false
         }
       } else if (groupMember.isKindOf(KindOfType.KINDOF_PRODUCED_AT_HELIPAD)) { //helicopter
-        isFormation = false
+        if (!Pro.repairs) isFormation = false
         extraMargin = Math.max(groupMember.getGeometryInfo().getMajorRadius(), extraMargin)
       } else if (groupMember.isKindOf(KindOfType.KINDOF_AIRCRAFT)) { // fixed wing aircraft only
         if (groupMember.getAI() && !groupMember.getAI()!.isDoingGroundMovement()) { //if unit is airborne
@@ -1446,8 +1450,8 @@ export class AIGroup extends Snapshot {
     }
 
     if (isFormation) {
-      if (!Large.on) this.friend_computeGroundPath(pos, cmdSource)
-      this.friend_moveFormationToPos(pos, cmdSource)
+      if (!Large.on && !addWaypoint) this.friend_computeGroundPath(pos, cmdSource)
+      this.friend_moveFormationToPos(pos, addWaypoint, cmdSource)
       return
     }
 

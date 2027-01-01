@@ -2,7 +2,7 @@
 // when a game starts, before its map is read, and taken back at its end. docs/repairs.md says what each fault is.
 
 import {
-  type AIUpdateModuleData, AutoAcquireStates, clearDeathTypeFlag, DeathType, DeliverPayloadNugget, type DemoTrapUpdateModuleData, type DieModuleData, G, KindOfType, LocomotorSetType, PI, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_RIDERS_ATTACKING,
+  type AIUpdateModuleData, AutoAcquireStates, clearDeathTypeFlag, DeathType, DeliverPayloadNugget, type DemoTrapUpdateModuleData, type DieModuleData, G, KindOfType, LocomotorSetType, type LocomotorTemplate, PI, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_RIDERS_ATTACKING,
   STEALTH_NOT_WHILE_USING_ABILITY, type StealthUpdateModuleData, type ThingTemplate, WeaponAffectsMaskType, WeaponAntiMaskType, type WeaponTemplate, type CommandSet, type CommandSetUpgradeModuleData, GUICommandType,
 } from './all.ts'
 
@@ -27,6 +27,9 @@ function* things(): Generator<ThingTemplate> { for (let thing = G.TheThingFactor
 const modulesOf = (thing: ThingTemplate) => thing.getBehaviorModuleInfo().m_info
 const has = (thing: ThingTemplate, name: RegExp): boolean => modulesOf(thing).some(({ first }) => name.test(first))
 function* dataOf<Data>(thing: ThingTemplate, name: string): Generator<Data> { for (const { first, second } of modulesOf(thing)) if (first === name) yield second as unknown as Data }
+
+/** Some members of a mob in the files run as civilians do, and a hurt civilian stays slow. */
+const isOfMobsOnly = (way: LocomotorTemplate): boolean => [...things()].every(thing => has(thing, /^MobMemberSlavedUpdate$/) || !thing.friend_getAIModuleInfo()?.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_PANIC)?.includes(way))
 
 function repairWeapon(weapon: WeaponTemplate): void {
   // Some have a weapon that hits nothing, so that whoever sits in them or on them shoots at aircraft. For that nobody has to turn, or to stop.
@@ -66,8 +69,12 @@ function repairThing(thing: ThingTemplate): void {
   if (ai) {
     // A gun that deploys shoots at whom it is told to, and not first at whoever comes near while it deploys.
     if (has(thing, /^DeployStyleAIUpdate$/)) change(ai, 'm_autoAcquireEnemiesWhenIdle', ai.m_autoAcquireEnemiesWhenIdle | AutoAcquireStates.AAS_Idle_Not_While_Attacking)
+    // Whoever blows himself up where he stands does not turn his gun to the front for it.
+    const weapons = thing.m_weaponTemplateSets.flatMap(set => set.m_template.map((weapon, slot) => ({ weapon, slot }))), slotsOf = (isOwn: boolean): number => weapons.reduce((slots, { weapon, slot }) => (weapon?.getDamageDealtAtSelfPosition() === isOwn ? slots | 1 << slot : slots), 0)
+    const ownSlots = slotsOf(true) & ~slotsOf(false)
+    for (const turret of ai.m_turretData) if (turret && turret.m_turretWeaponSlots & ~ownSlots) change(turret, 'm_turretWeaponSlots', turret.m_turretWeaponSlots & ~ownSlots)
     // Members of a mob who are hurt and have been left behind run as fast as the others, or they never catch up, and die of it.
-    if (has(thing, /^MobMemberSlavedUpdate$/)) for (const way of ai.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_PANIC) ?? []) if (way) change(way, 'm_maxSpeedDamaged', way.m_maxSpeed)
+    if (has(thing, /^MobMemberSlavedUpdate$/)) for (const way of ai.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_PANIC) ?? []) if (way && isOfMobsOnly(way)) change(way, 'm_maxSpeedDamaged', way.m_maxSpeed)
     // The soldiers of a defence shoot at buildings by themselves as little as other defences do.
     if (thing.isKindOf(KINDOF_INFANTRY) && thing.isKindOf(KINDOF_SPAWNS_ARE_THE_WEAPONS)) change(ai, 'm_autoAcquireEnemiesWhenIdle', ai.m_autoAcquireEnemiesWhenIdle & ~AutoAcquireStates.AAS_Idle_Attack_Buildings)
     // An upgrade makes nobody slower.

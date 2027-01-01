@@ -2065,7 +2065,7 @@ export class Object extends Thing implements Snapshot {
 
       this.m_visionSpiedMask = workingMask
 
-      this.handlePartitionCellMaintenance()
+      if (this.m_modulesReady) this.handlePartitionCellMaintenance() // While it is made it has no place yet.
     }
   }
   friend_prepareForMapBoundaryAdjust(): void {
@@ -2434,6 +2434,7 @@ export class Object extends Thing implements Snapshot {
   reloadAllAmmo(now: boolean): void { this.m_weaponSet.reloadAllAmmo(this, now) }
   hasShotWithAnother(weapon: Weapon): boolean { return this.m_weaponSet.hasShotWithAnother(weapon) }
   reloadRestedAmmo(): void { this.m_weaponSet.reloadRestedAmmo(this) }
+  getNextRest(): number { return this.m_weaponSet.getNextRest(this) }
   isOutOfAmmo(): boolean { return this.m_weaponSet.isOutOfAmmo() }
   hasAnyWeapon(): boolean { return this.m_weaponSet.hasAnyWeapon() }
   hasAnyDamageWeapon(): boolean {

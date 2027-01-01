@@ -1,10 +1,10 @@
-/** What people who play against each other complain about to this day, after the lists of TheSuperHackers and of Generals Online: docs/repairs.md, from "Never disabled" on. */
+/** What people who play against each other complain about to this day, after the lists of TheSuperHackers and of Generals Online: docs/repairs.md, from "What people complain about" on. */
 import {
   type ActiveBodyModuleData, type AIUpdateModuleData, type CommandSetUpgradeModuleData, type AutoHealBehaviorModuleData, CommandOption, Coord3D, DamageInfo, DamageType, DeathType, DeliverPayloadNugget, type DeployStyleAIUpdate, DisabledType as D, ExperienceTracker, G, GameMessage_Type as T, GUICommandType, HACK_INTERNET, type JetAIUpdate, type JetAIUpdateModuleData, JetAIStateType, KindOfType as K, LocomotorSetType, MaxHealthChangeType, type ModuleData, type Object as Thing,
-  ObjectCreationList, ObjectID, ObjectStatusTypes as S, type PlayerTemplate, RailroadBehavior, Relationship, sciencesOfOwnUnits, SpecialPowerType as P, StickyBombUpdate, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType, VeterancyLevel, WeaponAntiMaskType as Anti, WeaponBonusConditionType as Bonus, WeaponPrefireType, type WeaponTemplate,
+  ObjectCreationList, ObjectID, ObjectStatusTypes as S, type PlayerTemplate, RailroadBehavior, Relationship, sciencesOfOwnUnits, SpecialPowerType as P, StickyBombUpdate, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType, VeterancyLevel, WeaponAntiMaskType as Anti, WeaponBonusConditionType as Bonus, WeaponPrefireType, WeaponSetType, type WeaponTemplate,
 } from '../../src/engine/all.ts'
 import {
-  barracks, begin, building, buildings, capturer, enemy, factory, finish, first, id, infantry, int, isIn, isThere, kindOf, me, near, newcomers, now, number, order, orderToBuild, partOf, powerOf, prepare, put, run, type Scenes, spot, tank, templates, at, things, unfinished, unit, units, x, y, wound, useOn,
+  barracks, begin, building, buildings, capturer, enemy, factory, finish, first, id, infantry, int, isIn, isThere, kindOf, me, near, newcomers, now, number, order, orderToBuild, partOf, powerOf, prepare, put, run, type Scenes, slope, spot, tank, templates, at, things, unfinished, unit, units, x, y, wound, useOn,
 } from './lab.ts'
 
 const { hypot, max, min, abs } = Math
@@ -675,10 +675,216 @@ export const complained: Scenes = {
     }
     return { fault: lost > 0, right: kinds > 0 && laid + lost === kinds && entered > 0, says: `${lost} of ${kinds} kinds of soldiers got into the empty car on which they had laid a charge, ${entered} do so when told` }
   },
+  formation() {
+    /** How far somebody is from where he should stand after the move, at the most */
+    const spread = (kinds: ThingTemplate[], go: (all: Thing[]) => void): number => {
+      const all = kinds.map((kind, i) => put(me, kind, -100 + 60 * (i % 2), 60 * i - 60)), offset = (o: Thing): [number, number] => [o.getPosition()!.x - all[0]!.getPosition()!.x, o.getPosition()!.y - all[0]!.getPosition()!.y]
+      run(5)
+      order(T.MSG_CREATE_FORMATION, all)
+      run(2)
+      const before = all.map(offset)
+      go(all)
+      run(1500, () => now() % 30 === 0 && all.every(o => o.getAI()!.isIdle()))
+      const worst = max(...all.map((o, i) => hypot(offset(o)[0] - before[i]![0], offset(o)[1] - before[i]![1])))
+      for (const o of all) G.TheGameLogic!.destroyObject(o)
+      run(5)
+      return worst
+    }
+    const move = (all: Thing[]): void => order(T.MSG_DO_MOVETO, all, at(spot(200, 50)))
+    const along = (all: Thing[]): void => { for (const place of [spot(100, 0), spot(200, 100)]) order(T.MSG_ADD_WAYPOINT, all, at(place)) }
+    const plain = spread([tank(), tank(), tank()], move), ways = spread([tank(), tank(), tank()], along), flying = spread([tank(), tank(), copter()], move)
+    return { fault: max(ways, flying) > 20, right: plain < 20, says: `out of place by ${ways.toFixed(0)} after waypoints and by ${flying.toFixed(0)} with a helicopter` }
+  },
+  spiedLater() {
+    const spy = put(me, building(t => has(t, 'SpyVisionUpdate')), -200, 0).getBehaviorModules().find(m => m.getSpyVisionUpdate())!.getSpyVisionUpdate()!, house = building(t => kindOf(t, K.KINDOF_COMMANDCENTER))
+    const isSeen = (o: Thing): boolean => (o.m_visionSpiedMask & 1 << me.getPlayerIndex()) !== 0
+    const old = put(enemy, house, 200, -150)
+    spy.activateSpyVision(0)
+    run(3)
+    const late = put(enemy, house, 200, 150)
+    run(3)
+    const isLateSeen = isSeen(late), isOldSeen = isSeen(old)
+    spy.doActivationWork(me, false)
+    return { fault: !isLateSeen, right: isOldSeen && !isSeen(old) && !isSeen(late), says: isLateSeen ? 'a command center that is built later is seen too' : 'a command center that is built later is not seen' }
+  },
+  suicides() {
+    /** The place of a weapon with which a car blows itself up, when it has others too */
+    const slotOf = (t: ThingTemplate): number => max(...t.m_weaponTemplateSets.map(set => [1, 2].find(slot => set.getNth(slot as 1 | 2)?.getDamageDealtAtSelfPosition() && set.getNth(0) !== null) ?? -1))
+    const silent: number[] = [], waits: number[] = []
+    let loud = 0
+    for (const kind of units.keys()) {
+      if (!kindOf(kind, K.KINDOF_VEHICLE) || kindOf(kind, K.KINDOF_AIRCRAFT)) continue
+      const car = put(me, kind, 0, 0), slot = slotOf(car.getTemplate()!) // Some kinds stand for several others, and one of those is made.
+      if (slot < 0) {
+        G.TheGameLogic!.destroyObject(car)
+        continue
+      }
+      for (let upgrade = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgrade; upgrade = upgrade.friend_getNext()) if (car.affectedByUpgrade(upgrade)) me.addUpgrade(upgrade, UpgradeStatusType.UPGRADE_STATUS_COMPLETE)
+      car.updateUpgradeModules()
+      const victim = strong(still(put(enemy, tank(), 25, 0))), health = healthOf(victim)
+      run(20)
+      order(T.MSG_DO_FORCE_ATTACK_GROUND, car, at(spot(-90, 0)))
+      run(70)
+      if (!isThere(car)) continue
+      const from = now()
+      order(T.MSG_DO_WEAPON, car, int(slot), int(1))
+      run(200, () => !isThere(car) || car.isEffectivelyDead())
+      if (healthOf(victim) < health) loud++
+      else silent.push(1)
+      waits.push(now() - from)
+      for (const o of things()) if (near(o, 0, 0) < 200) G.TheGameLogic!.destroyObject(o)
+      run(3)
+    }
+    return { fault: silent.length > 0 || max(...waits) > 10, right: loud > 0, says: `${silent.length} of ${silent.length + loud} kinds of vehicles go without a bang, and it takes ${max(...waits)} frames at the most` }
+  },
+  flamesOnSlopes() {
+    const kind = unit(t => kindOf(t, K.KINDOF_VEHICLE) && weaponsOf(t).some(weapon => weapon.m_damageType === DamageType.DAMAGE_FLAME && weapon.m_projectileName !== '')), reach = 65
+    /** Two free places so far from each other, the other one so much lower */
+    const pairs = [-30, -38, -44].map(height => slope(reach, height, 3)), house = first(templates(), t => has(t, 'GarrisonContain') && kindOf(t, K.KINDOF_STRUCTURE) && !kindOf(t, K.KINDOF_GARRISONABLE_UNTIL_DESTROYED) && t.getTemplateGeometryInfo().getMaxHeightAbovePosition() < 13 && t.getTemplateGeometryInfo().getMajorRadius() > 8 && t.getTemplateGeometryInfo().getMajorRadius() < 20)
+    const clears = ([low, high]: [Coord3D, Coord3D]): boolean => {
+      const shelter = strong(put(enemy, house, high.x - x, high.y - y)), men = [0, 1].map(i => put(enemy, infantry(), high.x - x + 30, high.y - y + 8 * i))
+      run(3)
+      for (const man of men) shelter.getContain()!.addToContain(man)
+      run(3)
+      const gun = strong(put(me, kind, low.x - x, low.y - y, Math.atan2(high.y - low.y, high.x - low.x)))
+      attack(gun, shelter)
+      const isEmpty = run(300, () => shelter.getContain()!.getContainCount() === 0)
+      for (const o of [shelter, gun, ...men]) if (isThere(o)) G.TheGameLogic!.destroyObject(o)
+      run(5)
+      return isEmpty
+    }
+    const flat = clears([spot(0, 0), spot(reach, 0)]), cleared = pairs.filter(clears).length
+    return { fault: cleared < pairs.length, right: flat, says: `cleared of its men is a house on the flat, and ${cleared} of ${pairs.length} on slopes` }
+  },
+  dropsOnHills() {
+    const zone = building(t => has(t, 'OCLUpdate') && kindOf(t, K.KINDOF_FS_SUPPLY_DROPZONE)), full = ((): number => {
+      const before = me.getMoney()!.countMoney(), house = put(me, zone, 0, 0)
+      drop(house, spot(0, 0))
+      G.TheGameLogic!.destroyObject(house)
+      return me.getMoney()!.countMoney() - before
+    })()
+    let money = 0
+    const heights = [30, 38, 46, 54]
+    for (const height of heights) {
+      const before = me.getMoney()!.countMoney(), [, top] = slope(130, height, 4), house = put(me, zone, top.x - x, top.y - y)
+      drop(house, top)
+      G.TheGameLogic!.destroyObject(house)
+      run(5)
+      money += me.getMoney()!.countMoney() - before
+    }
+    return { fault: money < 0.9 * full * heights.length, right: full > 0, says: `${money} of ${full * heights.length} comes down on hills` }
+  },
+  planesAtTheGround() {
+    const jet = unit(t => has(t, 'JetAIUpdate') && weaponsOf(t).some(weapon => weapon.m_reloadType === 2 && weapon.m_clipSize >= 4 && weapon.m_minimumAttackRange > 0 && isAgainst(weapon, Anti.WEAPON_ANTI_GROUND)) && !kindOf(t, K.KINDOF_PRODUCED_AT_HELIPAD) && t.getPrereqCount() <= 1)
+    const field = units.get(jet)!, largest = [...buildings.keys()].reduce((a, b) => (b.getTemplateGeometryInfo().getBoundingSphereRadius() > a.getTemplateGeometryInfo().getBoundingSphereRadius() ? b : a))
+    /** Frames from its first missile to its last one */
+    const volley = (isGround: boolean): number => {
+      const home = put(me, field, -300, -300), victim = strong(put(enemy, largest, 300, 100))
+      const plane = G.TheThingFactory!.newObject(jet, me.getDefaultTeam())!, doors = home.getObjectExitInterface()!
+      doors.exitObjectViaDoor(plane, doors.reserveDoorForExit(jet, plane))
+      plane.setProducer(home)
+      run(200, () => !plane.isAboveTerrain() && plane.getAI()!.isIdle())
+      const weapon = plane.getWeaponInWeaponSlot(0)!, all = weapon.getRemainingAmmo()
+      if (isGround) order(T.MSG_DO_FORCE_ATTACK_GROUND, plane, at(spot(300, 100)))
+      else attack(plane, victim)
+      run(1500, () => weapon.getRemainingAmmo() < all)
+      const from = now()
+      const isDone = run(1500, () => weapon.getRemainingAmmo() === 0)
+      for (const o of [home, victim, plane]) if (isThere(o)) G.TheGameLogic!.destroyObject(o)
+      run(10)
+      return isDone ? now() - from : Infinity
+    }
+    const ground = volley(true), building = volley(false)
+    return { fault: building > 60, right: ground < 1500 && building < 1500, says: `from the first missile to the last one ${ground} frames at the ground, ${building} at a large building` }
+  },
+  carBomb() {
+    const kind = first(templates(), t => kindOf(t, K.KINDOF_VEHICLE) && !kindOf(t, K.KINDOF_BOAT) && !kindOf(t, K.KINDOF_AIRCRAFT) && t.m_weaponTemplateSets.some(set => set.testWeaponSetFlag(WeaponSetType.WEAPONSET_CARBOMB))), distances = [0, 150, 200, 300, 450]
+    const bomber = unit(t => has(t, 'ConvertToCarBombCrateCollide')), others = [...Array(G.ThePlayerList!.getPlayerCount()).keys()].map(i => G.ThePlayerList!.getNthPlayer(i)!).find(player => player !== me && player !== enemy && player !== G.ThePlayerList!.getNeutralPlayer())!
+    const left = distances.filter(distance => {
+      const car = put(others, kind, 0, 0), man = put(me, bomber, -30, 0), victim = strong(put(me, tank(), 60, 0))
+      run(5)
+      order(T.MSG_ENTER, man, id(null), id(car))
+      run(200, () => car.getControllingPlayer() === me)
+      order(T.MSG_DO_FORCE_ATTACK_OBJECT, car, id(victim))
+      order(T.MSG_DO_MOVETO, victim, at(spot(60 + distance, 0)))
+      const goesOff = run(1500, () => !isThere(car) || car.isEffectivelyDead())
+      for (const o of [car, man, victim]) if (isThere(o)) G.TheGameLogic!.destroyObject(o)
+      run(3)
+      return !goesOff
+    })
+    return { fault: left.length > 0, right: !left.includes(0), says: `${left.length} of ${distances.length} car bombs stand there and never go off` }
+  },
+  repairedTogether() {
+    const ship = unit(t => has(t, 'ChinookAIUpdate')), field = put(me, units.get(unit(t => has(t, 'JetAIUpdate')))!, 0, 0), all = Array.from({ length: 8 }, (_, i) => put(me, ship, 300 + 30 * i, 0))
+    run(60)
+    for (const o of all) wound(o, healthOf(o) / 2)
+    run(2)
+    order(T.MSG_GET_REPAIRED, all, id(field))
+    run(2500, () => now() % 30 === 0 && all.every(o => healthOf(o) >= o.getBodyModule()!.getMaxHealth()))
+    const hurt = all.filter(o => healthOf(o) < o.getBodyModule()!.getMaxHealth()).length
+    return { fault: hurt > 0, right: hurt < all.length / 2, says: `${hurt} of ${all.length} helicopters fly off unrepaired` }
+  },
+  /** Men in a car in a helicopter that is shot, and men in a bunker on a tank that is shot */
+  insideAnother() {
+    const isBunker = (t: ThingTemplate): boolean => kindOf(t, K.KINDOF_PORTABLE_STRUCTURE) && has(t, 'TransportContain')
+    const copter = unit(t => kindOf(t, K.KINDOF_AIRCRAFT, K.KINDOF_TRANSPORT) && has(t, 'TransportContain')), car = unit(t => kindOf(t, K.KINDOF_VEHICLE, K.KINDOF_TRANSPORT) && !kindOf(t, K.KINDOF_AIRCRAFT) && has(t, 'TransportContain') && partOf<TransportContainModuleData>(t, 'TransportContain')!.m_slotCapacity >= 5)
+    const live = (carried: ThingTemplate, by: Thing): number => {
+      const inner = put(me, carried, -60, 0), men = [0, 1].map(i => put(me, infantry(), -60, 40 + 10 * i))
+      run(3)
+      for (const man of men) inner.getContain()!.addToContain(man)
+      by.getContain()!.addToContain(inner)
+      run(60)
+      by.kill()
+      run(300)
+      const count = men.filter(man => isThere(man) && !man.isEffectivelyDead()).length
+      for (const o of [by, inner, ...men]) if (isThere(o)) G.TheGameLogic!.destroyObject(o)
+      run(5)
+      return count
+    }
+    const inTheAir = live(car, put(me, copter, 0, 0)), onATank = live(first(templates(), isBunker), put(me, unit(t => has(t, 'OverlordContain')), 0, 0))
+    return { fault: inTheAir > 0, right: onATank === 2, says: `${inTheAir} of 2 live on who sat in a car in a helicopter, ${onATank} of 2 from the bunker on a tank` }
+  },
+  sisterPower() {
+    const [own, other, type] = ofASisterCenter(me.getSide())!, science = scienceOf(own, type)
+    me.addScience(science)
+    const home = put(me, own, -200, 0), captured = put(enemy, other, 200, 0)
+    captured.setTeam(me.getDefaultTeam()!)
+    run(10)
+    const atRest = me.findMostReadyShortcutSpecialPowerOfType(type)
+    powerOf(home, type).startPowerRecharge()
+    run(10)
+    const source = me.findMostReadyShortcutSpecialPowerOfType(type)
+    return { fault: source === captured, right: atRest !== captured && source !== null, says: source === captured ? 'while his own power is loaded the button asks the captured building, which may not use its own' : 'the button asks the building that may use its power' }
+  },
+}
+
+/** What a power of this type needs in this building */
+const scienceOf = (house: ThingTemplate, type: P): number => {
+  for (const { second } of house.getBehaviorModuleInfo().m_info) {
+    const power = (second as { m_specialPowerTemplate?: { getSpecialPowerType(): P; getRequiredScience(): number } }).m_specialPowerTemplate
+    if (power?.getSpecialPowerType() === type) return power.getRequiredScience()
+  }
+  return -1
+}
+/** The command center of this side and one of another side whose power is of the same type and needs another promotion */
+function ofASisterCenter(side: string): [own: ThingTemplate, other: ThingTemplate, type: P] | null {
+  const centers = [...buildings.keys()].filter(t => kindOf(t, K.KINDOF_COMMANDCENTER))
+  for (const own of centers) for (const other of centers) if (own.getDefaultOwningSide() === side && other !== own) for (const type of Object.values(P)) {
+    const [a, b] = [scienceOf(own, type), scienceOf(other, type)]
+    if (a > 0 && b > 0 && a !== b) return [own, other, type]
+  }
+  return null
+}
+/** What the drop zone gets, from the west */
+function drop(house: Thing, target: Coord3D): void {
+  const ocl = partOf<ModuleData & { m_ocl: ObjectCreationList }>(house.getTemplate()!, 'OCLUpdate')!.m_ocl
+  ObjectCreationList.create_ObjectCreationList_Object_Coord3D_Coord3D_Real_UnsignedInt(ocl, house, new Coord3D(20, target.y, 0), target, 0)
+  run(2000)
 }
 
 /** The side that somebody has in a scene, where it is not the first */
 export const sides: Record<string, (side: PlayerTemplate) => boolean> = {
   saboteur: side => side.getIntrinsicSciences().includes(partOf<ModuleData & { m_pickupScience: number }>(first(templates(), t => has(t, 'SalvageCrateCollide')), 'SalvageCrateCollide')!.m_pickupScience),
   sisterFactory: side => ofASister(side.getSide()) !== undefined,
+  sisterPower: side => ofASisterCenter(side.getSide()) !== null,
 }

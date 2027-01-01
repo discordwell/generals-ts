@@ -675,6 +675,16 @@ export class WeaponSet extends Snapshot {
     if (this.m_weapons.some(weapon => weapon && hasRested(weapon, weapon.getAutoReloadWhenIdleFrames()))) this.reloadAllAmmo(obj, true)
     else for (const weapon of this.m_weapons) if (weapon && hasRested(weapon, weapon.getRestFrames(obj))) weapon.loadAmmoNow(obj)
   }
+  /** Not in the C++: the next frame in which one of the weapons has rested for so long that it is reloaded, 0 when none has to be. Each rests for itself, while another one shoots. */
+  getNextRest(obj: Object): number {
+    const now = G.TheGameLogic!.getFrame()
+    let next = 0
+    for (const weapon of this.m_weapons) {
+      const frames = weapon ? weapon.getAutoReloadWhenIdleFrames() || weapon.getRestFrames(obj) : 0, end = frames > 0 ? weapon!.getLastShotFrame() + frames : 0
+      if (end > now && (next === 0 || end < next)) next = end
+    }
+    return next
+  }
 
   isOutOfAmmo(): boolean {
     for (let i = 0; i < WEAPONSLOT_COUNT; i++) {

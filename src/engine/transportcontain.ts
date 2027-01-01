@@ -21,7 +21,7 @@
 import {
   AIFreeToExitType, AttitudeType, CommandSourceType, Coord3D, DisabledType, ExitDoorType, type FieldParse, G, INI, KindOfType, MAKE_KINDOF_MASK, ModelConditionFlagType, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, OpenContain, OpenContainModuleData, type Player, SECONDS_PER_LOGICFRAME_REAL, StaticNameKey, type Thing, type ThingTemplate,
-  type UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, ref, refTo, RTS, Pro, Relationship,
+  type UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, ref, refTo, RTS, Pro, Relationship, isShutUp,
 } from './all.ts'
 
 const fround = Math.fround
@@ -378,7 +378,7 @@ export class TransportContain extends OpenContain {
     const me = this.getObject()!
 
     // A closed fault: whoever sits in a car in a helicopter gets out of both at once, in the air, and lives on when both fall.
-    if (Pro.repairs && me.getContainedBy()) return false
+    if (Pro.repairs && isShutUp(me)) return false // and not from a bunker that stands on a tank
 
     // this is present solely for some transports to override, so that they can land before
     // allowing people to exit...

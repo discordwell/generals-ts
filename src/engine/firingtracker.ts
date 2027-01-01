@@ -111,8 +111,11 @@ export class FiringTracker extends UpdateModule {
     }
 
     // Push back the time that we should force a reload with each shot
-    const autoReloadDelay = weaponFired!.getAutoReloadWhenIdleFrames() || (Pro.repairs ? weaponFired!.getRestFrames(me) : 0)
-    if (autoReloadDelay > 0) this.m_frameToForceReload = (now + autoReloadDelay) >>> 0
+    if (Pro.repairs) this.m_frameToForceReload = me.getNextRest()
+    else {
+      const autoReloadDelay = weaponFired!.getAutoReloadWhenIdleFrames()
+      if (autoReloadDelay > 0) this.m_frameToForceReload = (now + autoReloadDelay) >>> 0
+    }
 
     const coast = weaponFired!.getContinuousFireCoastFrames()
     if (coast) this.m_frameToStartCooldown = (weaponFired!.getPossibleNextShotFrame() + coast) >>> 0
@@ -160,9 +163,10 @@ export class FiringTracker extends UpdateModule {
 
     // I have been idle long enough that I should reload, so I do not hang around with a near empty clip forever.
     if (this.m_frameToForceReload !== 0 && now >= this.m_frameToForceReload) {
-      if (Pro.repairs) this.getObject()!.reloadRestedAmmo()
-      else this.getObject()!.reloadAllAmmo(true)
-      this.m_frameToForceReload = 0
+      const me = this.getObject()!
+      if (Pro.repairs) me.reloadRestedAmmo()
+      else me.reloadAllAmmo(true)
+      this.m_frameToForceReload = Pro.repairs ? me.getNextRest() : 0
     }
 
     // If it has been too long since I fired.  I have to start over.

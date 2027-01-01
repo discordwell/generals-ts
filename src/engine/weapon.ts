@@ -2125,7 +2125,7 @@ export class Weapon extends Snapshot {
       }
     }
 
-    if (Pro.repairs && sourceObj!.getWeaponInWeaponSlot(this.m_wslot) === this) this.passReload(sourceObj!)
+    if (Pro.repairs && this.m_status !== WeaponStatus.OUT_OF_AMMO && sourceObj!.getWeaponInWeaponSlot(this.m_wslot) === this) this.passReload(sourceObj!)
     return reloaded
   }
 

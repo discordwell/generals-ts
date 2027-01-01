@@ -1162,11 +1162,6 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
     this.m_dozerMachine!.resetToDefaultState()
   }
 
-  /**
-   * Cancel a task and reset the dozer behavior state machine so that it can
-   * re-evaluate what it wants to do if it was working on the task being
-   * cancelled
-   */
   /** Not in the C++: a closed fault. Whoever is disabled forgets what he was at, and stands there when he is well again. */
   override onDisabledEdge(becomingDisabled: boolean): void {
     if (!Pro.repairs) return
@@ -1184,6 +1179,12 @@ export class DozerAIUpdate extends AIUpdateInterface implements DozerAIInterface
       else if (task === DozerTask.DOZER_TASK_REPAIR && building && G.TheActionManager!.canRepairObject(this.getObject(), building, CommandSourceType.CMD_FROM_AI)) this.privateRepair(building, CommandSourceType.CMD_FROM_AI)
     }
   }
+
+  /**
+   * Cancel a task and reset the dozer behavior state machine so that it can
+   * re-evaluate what it wants to do if it was working on the task being
+   * cancelled
+   */
   cancelTask(task: DozerTask): void {
     this.internalCancelTask(task)
 

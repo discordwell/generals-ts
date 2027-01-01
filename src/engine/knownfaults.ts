@@ -32,8 +32,8 @@ export function sciencesOfOwnUnits(side: string): ScienceType[] {
 /** Does he clear a mine or a trap away? */
 export const isClearing = (object: Object, victim: Object): boolean => object.getCurrentWeapon()?.getDamageType() === DamageType.DAMAGE_DISARM && (victim.isKindOf(KindOfType.KINDOF_MINE) || victim.isKindOf(KindOfType.KINDOF_BOOBY_TRAP) || victim.isKindOf(KindOfType.KINDOF_DEMOTRAP))
 
-/** Has this unit no module that ends it after such a death? */
-export const isLeftLying = (unit: Object, damage: DamageInfo | null): boolean => unit.getAI() !== null && !unit.getBehaviorModules().some(module =>
+/** Has this unit no module that ends it after such a death? A bomb that has burst may have to burst once more. */
+export const isLeftLying = (unit: Object, damage: DamageInfo | null): boolean => unit.getAI() !== null && !unit.isKindOf(KindOfType.KINDOF_PROJECTILE) && !unit.getBehaviorModules().some(module =>
   module.getSlowDeathBehaviorInterface()?.isDieApplicable(damage) || ((module instanceof DestroyDie || module instanceof InstantDeathBehavior || module instanceof KeepObjectDie || module instanceof CrushDie) && module.isDieApplicable(damage)))
 
 /** Is it inside of something, itself or what carries it? */

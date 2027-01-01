@@ -20,7 +20,7 @@
 
 import {
   type FieldParse, G, INI, KINDOFMASK_NONE, KindOfMaskType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Player, Relationship, StaticNameKey, type Thing,
-  UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, type Xfer, mixin, ref, refTo, RTS,
+  UPDATE_SLEEP, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, type Xfer, mixin, ref, refTo, RTS, Pro,
 } from './all.ts'
 
 const UINT_MAX = 0xffffffff
@@ -184,7 +184,8 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
 
     for (let i = 0; i < G.ThePlayerList.getPlayerCount(); ++i) {
       const player = G.ThePlayerList.getNthPlayer(i)!
-      if (playerToSetFor.getRelationship(player.getDefaultTeam()) === Relationship.ENEMIES) {
+      // With the repairs each player knows whether he is spied on, also when he is no enemy any more.
+      if (playerToSetFor.getRelationship(player.getDefaultTeam()) === Relationship.ENEMIES || (Pro.repairs && !RTS.GENERALS && !setting)) {
         player.setUnitsVisionSpied(setting, data.m_spyOnKindof, playerToSetFor.getPlayerIndex())
       }
     }
@@ -201,6 +202,17 @@ export class SpyVisionUpdate extends UpdateModule implements UpgradeMux {
     const data = this.getSpyVisionUpdateModuleData()
     if (data.m_needsUpgrade && !this.isAlreadyUpgraded()) {
       this.activateSpyVision(data.m_selfPoweredDuration) // If zero, will turn on permanently.  And it does the wake up setting
+    }
+  }
+
+  /** Who spies on whom is not saved, and is known by who is at it (Player.m_spies). */
+  override loadPostProcess(): void {
+    super.loadPostProcess()
+    const owner = this.getObject()!.getControllingPlayer()
+    if (!Pro.repairs || RTS.GENERALS || !this.m_currentlyActive || owner === null) return
+    for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {
+      const player = G.ThePlayerList!.getNthPlayer(i)!
+      if (owner.getRelationship(player.getDefaultTeam()) === Relationship.ENEMIES) player.m_spies.push({ whichUnits: this.getSpyVisionUpdateModuleData().m_spyOnKindof, byWhom: owner.getPlayerIndex() })
     }
   }
 

@@ -26,6 +26,8 @@ import {
 } from './all.ts'
 
 const fround = Math.fround
+/** Who can turn his thrust by less than this, 5 degrees, does not get to where he was not sent. */
+const HARDLY = Math.PI / 36
 
 const { PRELAUNCH, LAUNCH, IGNITION, ATTACK_NOTURN, ATTACK, DEAD, KILL, KILL_SELF } = MissileAIUpdate_MissileStateType
 const { CMD_FROM_AI } = CommandSourceType
@@ -229,7 +231,9 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
 
     const dir = this.getObject()!.getTransformMatrix()!.Get_X_Vector()
     dir.Normalize()
-    dir.Z = fround(dir.Z + fround(2 * zFactor))
+    // A closed fault: the flames of a tank on a slope fly over whoever is above or below it, for they hardly steer. They fly straight at him where he would be missed by more than his size.
+    const isStraight = Pro.repairs && (this.getCurLocomotor()?.getMaxThrustAngle() ?? Infinity) < HARDLY && Math.abs(deltaZ) > (victim ? victim.getGeometryInfo().getBoundingSphereRadius() : 2 * PATHFIND_CELL_SIZE_F)
+    dir.Z = isStraight ? fround(fround(deltaZ / xyDist) * fround(Math.sqrt(fround(sqr(dir.X) + sqr(dir.Y))))) : fround(dir.Z + fround(2 * zFactor))
     dir.Normalize()
     const physics = this.getObject()!.getPhysics()
     if (physics && initialVelToUse > 0) {
