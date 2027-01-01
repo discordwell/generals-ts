@@ -199,6 +199,11 @@ export class Watch {
   }
 
   private find(now: number): Found[] {
+    // Four that are gone at the same moment: then it is this computer, and the evening goes on.
+    if (FOUR.every(who => now - this.four[who].heardAt > QUIET)) {
+      const since = Math.max(...FOUR.map(who => this.four[who].heardAt))
+      return now - since > DEAF ? [{ key: 'ours', since, now: 'Our own computer has no line, and sees nothing. The match does not need it.', over: time => `Our own computer had no line for ${time}. What was meanwhile nobody has seen.` }] : []
+    }
     const all: Found[] = [], { relay1, relay2 } = this.four, isPlaying = this.room?.phase === 'playing'
     for (const who of FOUR) {
       const { beat, heardAt, answeredAt, wellSince, isShut, shutAt } = this.four[who], name = NAMES[who], other = this.four[OTHER[who]], isOtherWell = now - other.answeredAt < DEAF && !other.isShut

@@ -12,6 +12,8 @@ import type { WebSocketLine } from './websocket.ts'
 
 /** Milliseconds: after which what a machine has said last does not count any more, and until it is tried again. */
 const OLD = 3500
+/** It says something each second. When nothing has come for so long its guests knock at the other one, which lets nobody in as long as it hears the first one itself. */
+const QUIET = 1700
 const AGAIN = 1000
 /** So long a guest's line may take to a machine. */
 const REACHED = 2000
@@ -103,6 +105,7 @@ class Machine {
   get state(): State | null {
     return this.last && performance.now() - this.last.at < OLD ? this.last.said : null
   }
+  get isQuiet(): boolean { return !this.last || performance.now() - this.last.at > QUIET }
   tell(what: ToMachine): void { this.way.say(toBytes(toMachine, what)) }
   begins(match: string): void {
     this.last = { said: { kind: 'state', match, seconds: 0, here: 0, isOver: false, back: 0 }, at: performance.now() + 30_000 }
@@ -132,9 +135,12 @@ class Pair {
   leads(match: string): Machine | undefined {
     return this.machines.find(({ state }) => state?.match === match)
   }
-  /** Where a guest of this match shall knock. As long as nobody knows who leads, at one after the other. */
+  /** Where a guest of this match shall knock. As long as nobody knows who leads, at one after the other. A machine may be gone without a word, and then it takes long until a line to it is given up: whoever speaks comes first. */
   next(match: string): Machine {
-    return this.leads(match) ?? this.machines[this.turn++ % this.machines.length]!
+    const lead = this.leads(match)
+    if (lead && !lead.isQuiet) return lead
+    const others = this.machines.filter(machine => machine !== lead && !machine.isQuiet), all = others.length > 0 ? others : this.machines
+    return all[this.turn++ % all.length]!
   }
 }
 

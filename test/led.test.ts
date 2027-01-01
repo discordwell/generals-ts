@@ -104,6 +104,41 @@ test('the lines of guests are led on to the machine that plays, and to the other
   }
 })
 
+test('when the machine that plays is gone without a word its guests knock at the other one at once', async () => {
+  const [a, b] = [new Machine(), new Machine()], [portA, portB] = [await listen(a.server), await listen(b.server)]
+  const machines = new PlayingMachines(`ws://127.0.0.1:${portA}+ws://127.0.0.1:${portB}`, KEY), rooms = new Rooms({ hasList: false }), relay = createServer()
+  rooms.letPlay(machines)
+  rooms.take(relay)
+  const port = await listen(relay), line = hostedLine([`ws://127.0.0.1:${port}/play/abcd-1`], new Uint8Array(16))
+  let isGone = false
+  const clock = setInterval(() => line.step(performance.now()), 20), news = setInterval(() => (isGone ? [b] : [a, b]).forEach(it => it.say()), 300)
+  try {
+    await until(() => machines.areThere, 'no machine is there')
+    await sleep(200)
+    machines.begin({ name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) })
+    await until(() => line.letters().length > 0, 'no letter')
+    // Its lines stay open, as when its network is gone, and nothing comes over them.
+    isGone = true
+    a.match = ''
+    for (const socket of a.sockets) socket.pause()
+    let knocks = 0
+    a.server.on('connection', socket => {
+      socket.pause()
+      ++knocks
+    })
+    await until(() => b.from.size > 0, 'nobody knocks at the second one')
+    assert.equal(knocks, 0, 'he has waited at a door behind which nobody stands')
+  } finally {
+    clearInterval(clock)
+    clearInterval(news)
+    line.close()
+    a.die()
+    b.die()
+    relay.close()
+    machines.close()
+  }
+})
+
 test('a machine that nobody can call calls the relay: with its secret, for every guest, and again when the line has broken', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'calls-')), secret = 'x'.repeat(64), a = new Machine(), portA = await listen(a.server)
   const machines = new PlayingMachines(`call:${createHash('sha256').update(secret).digest('hex')}`, ''), rooms = new Rooms({ hasList: false })

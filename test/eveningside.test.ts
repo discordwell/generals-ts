@@ -159,6 +159,17 @@ test('a machine whose trouble changes is one thing for the log, as the worst tha
   assert.deepEqual(trial.log.slice(1), ['The second relay was gone for 30 seconds and is back.'])
 })
 
+test('when our own computer has no line it says so, and not that all four are gone', () => {
+  const trial = new Trial()
+  trial.run(10)
+  for (const who of FOUR) trial.is[who] = 'cut'
+  assert.deepEqual(trial.run(40), { colour: 'wait', text: 'Our own computer has no line, and sees nothing. The match does not need it.' })
+  for (const who of FOUR) trial.is[who] = 'well'
+  trial.run(3)
+  assert.deepEqual(trial.log.slice(1).map(line => line.slice(0, 32)), ['Our own computer has no line, an', 'Our own computer had no line for'])
+  assert.deepEqual(trial.deeds, [])
+})
+
 test('a program that hangs is ended only when nobody can lose anything by it', () => {
   const trial = new Trial()
   trial.run(10)
