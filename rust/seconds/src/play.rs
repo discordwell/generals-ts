@@ -31,7 +31,8 @@ pub struct How {
     pub files: Arc<files::FileSystem>,
 }
 
-pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool) -> How {
+/// `balance`: a file with the list of a balance set
+pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool, balance: Option<&str>) -> How {
     RTS::setGenerals(isGenerals);
     let mut files = files::FileSystem::default();
     // The first game stands alone.
@@ -44,6 +45,10 @@ pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool) -> How {
     let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
     if isOptimized {
         rules.repairFiles()
+    }
+    if let Some(file) = balance {
+        let list = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+        Changes::read(&list).and_then(|changes| rules.change(&changes.all)).unwrap_or_else(|error| panic!("{error}"))
     }
     let rules = rules.finish(rate);
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();

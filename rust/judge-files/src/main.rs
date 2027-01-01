@@ -59,6 +59,8 @@ type Trees = BTreeMap<AsciiString, usize>;
 
 fn main() {
     let (games, words): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word == "--generals");
+    let (balance, words): (Vec<String>, Vec<String>) = words.into_iter().partition(|word| word.starts_with("list="));
+    let balance = balance.first().map(|word| &word["list=".len()..]);
     RTS::setGenerals(!games.is_empty());
     match words.first().map(String::as_str) {
         Some("list") => list(&open(&words[1..])),
@@ -75,8 +77,8 @@ fn main() {
         Some("saved") => templates::saved(),
         Some("tokens") => templates::tokens(),
         Some("rates") => templates::rates(&open(&words[1..])),
-        Some("rules") => templates::rules(&open(&words[1..]), false),
-        Some("repaired") => templates::rules(&open(&words[1..]), true),
+        Some("rules") => templates::rules(&open(&words[1..]), false, balance),
+        Some("repaired") => templates::rules(&open(&words[1..]), true, balance),
         Some("bones") => templates::bones(&open(&words[1..])),
         _ => panic!("judge-files list|show|time ..."),
     }

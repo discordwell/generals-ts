@@ -5,7 +5,7 @@ import * as Engine from '../../engine/all.ts'
 import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MapUtilFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
-  setStringInRegistry, setUnsignedIntInRegistry,
+  GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry, signOf,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
@@ -44,6 +44,10 @@ import { sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
+import type { SetNow, SetSaid } from './sets.ts'
+import { compile } from '../../packs/compile.ts'
+import { differences } from '../../packs/differences.ts'
+import { playableSides, sheetOf } from '../../packs/sheet.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
@@ -458,11 +462,20 @@ function tellAwake(): void {
 
 /** The menu that is open and chooses the rules of its game: the page has the box for them. */
 let rulesNow: RulesNow | null = null
+/** What the balance set of that game makes different, looked at once for each set. */
+let looked: { list: string; set: SetNow | null } = { list: '', set: null }
+function setOf(list: string): SetNow | null {
+  if (list !== looked.list) {
+    const { name, version } = readChanges(list) ?? { name: '', version: '' }
+    looked = { list, set: list === '' ? null : { name, version, sign: signOf(list).slice(0, 8), what: differences(list) } }
+  }
+  return looked.set
+}
 function showRules(): void {
   const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
   if (game) chooseMap(game.getMap(), game)
-  const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
+  const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now
   link.send('rules', rulesNow)
@@ -485,6 +498,26 @@ link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRu
   pref.setReach(reach)
   pref.write()
 })
+/** A balance set that somebody has written here, to be looked at or to be taken. */
+link.on<{ text: string; isTaken: boolean; isTest: boolean }>('set', ({ text, isTaken, isTest }) => {
+  const { list, pro, name, version, mistakes, notes } = compile(text), isFine = mistakes.length === 0
+  link.send('set', { mistakes, notes, isTaken, set: isFine && list !== '' ? { name, version, sign: signOf(list).slice(0, 8), what: differences(list) } : null, pro } satisfies SetSaid)
+  if (!isTaken || !isFine || !rulesNow?.isMine) return
+  if (G.TheLAN) {
+    G.TheLAN.RequestGameSetting('pro', pro)
+    G.TheLAN.RequestBalance(list)
+  } else {
+    G.TheSkirmishGameInfo!.setProRules(pro)
+    G.TheSkirmishGameInfo!.setBalance(list)
+    // As if its button had been pressed
+    const { buttonStart } = SkirmishGameOptionsMenuFile
+    if (isTest && buttonStart) G.TheWindowManager!.winSendSystemMsg(buttonStart.winGetOwner(), GadgetGameMessage.GBM_SELECTED, buttonStart, 0)
+  }
+})
+/** Back to none */
+link.on('no set', () => (G.TheLAN ? G.TheLAN.RequestBalance('') : G.TheSkirmishGameInfo?.setBalance('')))
+/** The file to begin with for a side, and which sides there are */
+link.on<string | null>('sheet', side => link.send('sheet', side === null ? { sides: playableSides() } : { side, text: sheetOf(side) }))
 link.on('fix rules', () => G.TheLAN?.FixRules())
 
 /** So many times are kept, of the last ten seconds and more. */

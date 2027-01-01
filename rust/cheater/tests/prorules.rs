@@ -81,11 +81,17 @@ End
 ";
 
 fn world(pro: &str) -> World {
+    worldWith(pro, "")
+}
+fn worldWith(pro: &str, balance: &str) -> World {
     let mut rules = Rules::default();
     let mut text = GAME.as_bytes().to_vec();
     INI::ready(&mut text);
     INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
+    if !balance.is_empty() {
+        rules.change(&Changes::read(format!("B1*a*1|{balance}").as_bytes()).unwrap().all).unwrap()
+    }
     let rules = Arc::new(rules);
     let mut w = logic::begin(Order::Fast(1), 7, rules.clone(), 3, Arc::new(Threads::new(1)));
     enforceProRules(&mut w, ProRules::read(pro, &rules).unwrap());
@@ -193,4 +199,21 @@ fn a_truce_ends() {
     assert_eq!(hit(&mut w), (Relationship::NEUTRAL, 100.0), "in frame {}", w.frame);
     logic::update(&mut w);
     assert_eq!(hit(&mut w), (Relationship::ENEMIES, 90.0), "in frame {}", w.frame)
+}
+
+#[test]
+fn a_balance_set_bans_and_limits_whatever_it_names() {
+    let mut w = worldWith("", "<*2*Hacker*House|-*SpecialPower*BigShot|-*Object*Rider");
+    assert!(may(&mut w, "Hacker") && may(&mut w, "Cannon") && !may(&mut w, "Rider"));
+    put(&mut w, "Hacker", 1);
+    put(&mut w, "House", 2);
+    assert!(may(&mut w, "House"));
+    put(&mut w, "House", 1);
+    assert!(!may(&mut w, "Hacker") && !may(&mut w, "House"), "both count together");
+    let cannon = put(&mut w, "Cannon", 1);
+    let power = {
+        let rules = w.rules::<Rules>();
+        rules.TheSpecialPowerStore.find(rules.TheNameKeyGenerator.findKey(b"BigShot").unwrap())
+    };
+    assert!(w.now_nobody(|w| isPowerForbidden(w, cannon, power)))
 }

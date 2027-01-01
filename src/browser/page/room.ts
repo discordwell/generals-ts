@@ -1,6 +1,6 @@
 // What the page has to do with a room at the relay: its link, and who this player is there. The room itself is the engine's (src/engine/room.ts), and its line runs in the worker.
 
-import { proSetsOf } from '../../engine/prorules.ts'
+import { proSetsOf } from '../../packs/pro.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, usualWaiting, type Waiting } from '../../net/protocol.ts'
 import type { More } from './more.ts'
 import type { Link } from '../link.ts'

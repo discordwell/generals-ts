@@ -25,7 +25,7 @@ import {
   Clock, G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxFile, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset,
   GadgetListBoxSetItemData, GadgetListBoxSetListLength, GadgetListBoxSetSelected, GadgetListBoxSetTopVisibleEntry, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow,
   GameWindowMessage, KEY_STATE_UP, KeyDefType, LANPreferences, LANRoomFile, NAMEKEY, NameKeyType, RULES_LARGE_BATTLES, RTS, type Ref, UnicodeStringToQuotedPrintable,
-  WIN_STATUS_ONE_LINE, type WindowLayout, WindowMsgHandledType, type _EntryData, type _ListboxData, atoi, enterRoom, nameOfProRules, ownFiles, readProRules, ref, sayWhyClosed, titleOfGame, translate_AsciiString,
+  WIN_STATUS_ONE_LINE, type WindowLayout, WindowMsgHandledType, type _EntryData, type _ListboxData, atoi, enterRoom, nameOfProRules, nameOfWord, ownFiles, readProRules, ref, sayWhyClosed, titleOfGame, translate_AsciiString,
   trim,
 } from './all.ts'
 import type { Listed } from '../net/listing.ts'
@@ -266,7 +266,7 @@ function nameOfMap({ values }: Listed): string {
 }
 /** "Optimized", "Original" and "Anti-maphack" are the owner's words of 2026-12-31. */
 const nameOfRules = ({ values }: Listed): string => [
-  atoi(values.get('rules')!) === RULES_LARGE_BATTLES ? 'Optimized' : 'Original', values.get(ANTI_MAPHACK) === '1' ? 'Anti-maphack' : '', nameOfProRules(values.get('pro')!, RTS.GENERALS),
+  atoi(values.get('rules')!) === RULES_LARGE_BATTLES ? 'Optimized' : 'Original', values.get(ANTI_MAPHACK) === '1' ? 'Anti-maphack' : '', nameOfProRules(values.get('pro')!, RTS.GENERALS), filtered(nameOfWord(values.get('balance')!)),
 ].filter(Boolean).join(', ')
 
 /** GameSortStruct */

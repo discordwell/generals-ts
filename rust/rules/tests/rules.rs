@@ -97,7 +97,7 @@ fn players_change_a_number_of_one_thing() {
         Object Tank\n BuildCost = 500\n Body = ActiveBody ModuleTag_Body\n  MaxHealth = 300\n  InitialHealth = 300\n End\nEnd\n\
         ObjectReskin BlueTank Tank\nEnd\n";
     load(&mut rules, text, FILES).unwrap();
-    let change = |kind, name: &str, module: &str, field: &str, value: &str| Change {
+    let change = |kind, name: &str, module: &str, field: &str, value: &str| Change::Line {
         kind,
         name: name.into(),
         module: module.into(),
@@ -125,4 +125,64 @@ fn players_change_a_number_of_one_thing() {
     assert_eq!((of(b"Tank").m_buildCost, health(of(b"Tank"))), (700, 450.0));
     assert_eq!((of(b"BlueTank").m_buildCost, health(of(b"BlueTank"))), (500, 300.0));
     assert_eq!(rules.TheWeaponStore.iter().next().unwrap().1.m_maxDelayBetweenShots, 30);
+}
+
+/// A list as src/engine/changes.ts writes it
+#[test]
+fn a_list_makes_new_things_out_of_those_that_are_there() {
+    let mut rules = Rules::default();
+    let text = "Weapon Gun\n PrimaryDamage = 10\nEnd\nArmor Skin\n Armor = FLAME 50%\nEnd\n\
+        Locomotor Feet\n Speed = 30\nEnd\n\
+        Object Hut\nEnd\n\
+        Object Soldier\n BuildCost = 500\n Body = ActiveBody Body_1\n  MaxHealth = 300\n End\n\
+        Behavior = AIUpdateInterface AI_1\n End\n Locomotor = SET_NORMAL Feet\n\
+        WeaponSet\n Conditions = None\n Weapon = PRIMARY Gun\n End\n ArmorSet\n Conditions = None\n Armor = Skin\n End\nEnd\n\
+        CommandButton Button_1\n Command = UNIT_BUILD\n Object = Soldier\nEnd\nCommandSet Buttons\n 1 = Button_1\nEnd\n";
+    load(&mut rules, text, FILES).unwrap();
+    let list = "B1*A test %2A %7C*2|~*what its author has written|+*Object*Mage*Soldier|+*Weapon*Gun.1*Gun|=*Weapon*Gun.1**PrimaryDamage*25|>*Weapon*Mage*Gun*Gun.1|+*Armor*Skin.1*Skin|\
+        =*Armor*Skin.1**Armor*FLAME 10%25|>*Armor*Mage*Skin*Skin.1|+*Locomotor*Feet.1*Feet|=*Locomotor*Feet.1**Speed*60|>*Locomotor*Mage*Feet*Feet.1|#*Mage*AutoHealBehavior*Heals|\
+        =*Object*Mage*Heals*HealingAmount*5|=*Object*Mage**Prerequisites*Object = Hut,Object = Soldier Hut|+*CommandButton*Button_2*Button_1|=*CommandButton*Button_2**Object*Mage|\
+        =*CommandSet*Buttons**2*Button_2|'*Name:Mage*M%C3%A4ge|-*Object*Hut|<*2*Mage*Soldier";
+    let changes = Changes::read(list.as_bytes()).unwrap();
+    assert_eq!((&changes.name[..], &changes.version[..], changes.all.len()), ("A test * |", "2", 19));
+    rules.change(&changes.all).unwrap();
+    let (mage, soldier, hut) = (rules.knownTemplate(b"Mage"), rules.knownTemplate(b"Soldier"), rules.knownTemplate(b"Hut"));
+    let damage = |it| rules.TheWeaponStore[rules.thing(it).m_weaponTemplateSets[0].m_template[0]].m_primaryDamage;
+    let flame = |it| rules.TheArmorStore[rules.thing(it).m_armorTemplateSets[0].m_template].adjustDamage(enums::DamageType::DAMAGE_FLAME, 100.0);
+    let speed = |it| {
+        let ai = rules.moduleDatas.get::<AIUpdateModuleData>(rules.thing(it).friend_getAIModuleInfo(&rules).unwrap());
+        rules.TheLocomotorStore[ai.getLocomotorSet(enums::LocomotorSetType::LOCOMOTORSET_NORMAL).unwrap()[0]].m_maxSpeed
+    };
+    assert_eq!([damage(mage), damage(soldier), flame(mage), flame(soldier)], [25.0, 10.0, 10.0, 50.0]);
+    assert_eq!(speed(mage), speed(soldier) * 2.0);
+    assert_eq!(
+        (rules.thing(mage).m_behaviorModuleInfo.len(), rules.thing(soldier).m_behaviorModuleInfo.len(), rules.thing(mage).m_prereqInfo.len()),
+        (3, 2, 2)
+    );
+    assert_ne!(rules.thing(mage).m_templateID, rules.thing(soldier).m_templateID);
+    assert_eq!(rules.TheGameText.find(b"Name:Mage"), None, "there are no texts at all in this test");
+    assert!(rules.TheBans.things == [hut] && rules.TheBans.limits == [(2, vec![mage, soldier])]);
+}
+
+#[test]
+fn a_list_that_is_broken_is_refused_and_stops_nothing() {
+    for list in ["", "B2*a*1", "B1*a", "B1*a*1|", "B1*a*1|=*Object*x", "B1*a*1|+*Wings*a*b", "B1*a*1|'*a*%G", "B1*a*1|'*a*%2", "B1*a*1|<*many*a", "P1"] {
+        assert!(Changes::read(list.as_bytes()).is_err(), "{list}")
+    }
+    let text = "Object Tank\nEnd\nWeapon Gun\nEnd\n";
+    for line in [
+        "+*Object*Tank*Tank",
+        "+*Object*New*Nobody",
+        "-*Weapon*Gun",
+        "-*Object*Nobody",
+        "#*Tank*NoSuchClass*a",
+        ">*Weapon*Tank*Gun*Nobody",
+        ">*Locomotor*Tank*Gun*Gun",
+        "=*Object*Tank**Prerequisites*Object = Tank,End,End,Object X",
+    ] {
+        let mut rules = Rules::default();
+        load(&mut rules, text, FILES).unwrap();
+        let changes = Changes::read(format!("B1*a*1|{line}").as_bytes()).unwrap();
+        assert!(rules.change(&changes.all).is_err(), "{line}")
+    }
 }

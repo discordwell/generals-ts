@@ -1,0 +1,348 @@
+// Ours and not translated: what the players of a game have chosen over the files and the map: other numbers, new things, bans and limits. docs/balance.md says how somebody writes it, and how it becomes the plain list that stands
+// here. Names, languages and shares are settled by then, so this engine and the one in Rust (rust/rules/src/changes.rs) only do what it says, one line after the other. All of it is taken back when the game is over.
+
+import {
+  ArmorTemplate, G, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse,
+} from './all.ts'
+
+export const KINDS = ['Object', 'Weapon', 'Armor', 'Locomotor', 'SpecialPower', 'Upgrade', 'Science', 'CommandButton', 'CommandSet'] as const
+/** What has numbers of its own, by the word with which its block begins in a file */
+export type Kind = (typeof KINDS)[number]
+
+export type Change =
+  /** As if the line `field = value` stood in the block of this name. So a value is what the files have there: milliseconds, percent, names. `module`: of an object its module by its tag, '' for what stands in its own block. */
+  | { does: '='; kind: Kind; name: string; module: string; field: string; value: string }
+  /** A new one, which begins as a copy of one that is there */
+  | { does: '+'; kind: Kind; name: string; like: string }
+  /** One more module for a thing. Its numbers are at first those of its class, or those that the module `old` of the thing `from` has. */
+  | { does: '#'; thing: string; class: string; tag: string; from?: string; old?: string }
+  /** This thing has another weapon, armor or locomotor wherever it had the old one. */
+  | { does: '>'; kind: Kind; thing: string; old: string; new: string }
+  /** What a label says */
+  | { does: "'"; label: string; text: string }
+  /** Nobody makes, buys or fires it. */
+  | { does: '-'; kind: Kind; name: string }
+  /** So many of these together a player may have at once. */
+  | { does: '<'; most: number; things: readonly string[] }
+
+export interface Changes {
+  name: string
+  version: string
+  all: readonly Change[]
+  /** What its author has written. It is for people. */
+  text: string
+}
+
+/** The first word of a list: another form gets another number. */
+const FORM = 'B1'
+/** What a set can have at most, also one that comes from somebody else. */
+export const MOST = { text: 0x10000, list: 0x40000, changes: 5000, name: 60 } as const
+
+const utf8 = new TextEncoder()
+/** Stands in the settings of a game behind its slots, so nothing of it means something there or here. */
+const plain = (part: string): string => [...utf8.encode(part)].map(c => (/[\w .+/=,()<>&!?-]/.test(String.fromCharCode(c)) && c < 0x80 ? String.fromCharCode(c) : `%${c.toString(16).toUpperCase().padStart(2, '0')}`)).join('')
+function again(part: string): string | null {
+  if (/%(?![\dA-F]{2})|[^\x20-\x7e]/.test(part)) return null
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return null // No UTF-8
+  }
+}
+const wordsOf = (change: Change): string[] => {
+  switch (change.does) {
+    case '=': return [change.kind, change.name, change.module, change.field, change.value]
+    case '+': return [change.kind, change.name, change.like]
+    case '#': return [change.thing, change.class, change.tag, ...(change.from === undefined ? [] : [change.from, change.old!])]
+    case '>': return [change.kind, change.thing, change.old, change.new]
+    case "'": return [change.label, change.text]
+    case '-': return [change.kind, change.name]
+    case '<': return [String(change.most), ...change.things]
+  }
+}
+/** As the settings of a game, recordings, saved games and rooms say it, in one line of ASCII. */
+export const writeChanges = ({ name, version, all, text }: Changes): string =>
+  [[FORM, name, version], ...(text === '' ? [] : [['~', text]]), ...all.map(change => [change.does, ...wordsOf(change)])].map(words => words.map(plain).join('*')).join('|')
+
+/** null when it is none that this program knows: such a game cannot be played here. Whether what it says can be is another question: `mayBe` in src/packs/check.ts. */
+export function readChanges(list: string): Changes | null {
+  if (list.length > MOST.list) return null
+  const lines = list.split('|').map(line => line.split('*').map(again)), [form, name, version, ...more] = lines.shift()!
+  if (form !== FORM || name == null || version == null || more.length > 0 || name.length > MOST.name || version.length > MOST.name || lines.length > MOST.changes + 1) return null
+  const all: Change[] = []
+  let text = ''
+  for (const [does, ...words] of lines as string[][]) {
+    if (words.some(word => word === null)) return null
+    const [a = '', b = '', c = '', d = '', e = ''] = words, kind = a as Kind
+    const count = { '=': 5, '+': 3, '#': words.length === 5 ? 5 : 3, '>': 4, "'": 2, '-': 2, '~': 1 }[does!]
+    if (does !== '<' && words.length !== count) return null
+    if (['=', '+', '>', '-'].includes(does!) && !KINDS.includes(kind)) return null
+    if (does === '=') all.push({ does, kind, name: b, module: c, field: d, value: e })
+    else if (does === '+') all.push({ does, kind, name: b, like: c })
+    else if (does === '#') all.push({ does, thing: a, class: b, tag: c, ...(words.length === 5 ? { from: d, old: e } : {}) })
+    else if (does === '>') all.push({ does, kind, thing: b, old: c, new: d })
+    else if (does === "'") all.push({ does, label: a, text: b })
+    else if (does === '-') all.push({ does, kind, name: b })
+    else if (does === '~') text = a
+    else if (does === '<' && /^\d{1,4}$/.test(a) && words.length > 1) all.push({ does, most: Number(a), things: words.slice(1) })
+    else return null
+  }
+  return { name, version, all, text }
+}
+
+/** So that two sets of one name can be told apart: sixteen letters that follow from all that is in it. */
+export function signOf(list: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57
+  for (let i = 0; i < list.length; i++) {
+    a = Math.imul(a ^ list.charCodeAt(i), 2654435761)
+    b = Math.imul(b ^ list.charCodeAt(i), 1597334677)
+  }
+  const mixed = [Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909), Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909)]
+  return mixed.map(part => (part >>> 0).toString(16).padStart(8, '0')).join('')
+}
+/** What a room says of it: its sign and its name. '' for none */
+export const wordOfList = (list: string): string => (list === '' ? '' : `${signOf(list)} ${readChanges(list)?.name ?? ''}`)
+/** As people read that */
+export const nameOfWord = (word: string): string => word.slice(17)
+
+/** What nobody may have, and of what nobody may have more, in the game that runs: forbidden.ts asks. The things are the last overrides. */
+export const Bans = {
+  on: false,
+  things: new Set<ThingTemplate>(),
+  upgrades: new Set<UpgradeTemplate>(),
+  powers: new Set<SpecialPowerTemplate>(),
+  sciences: new Set<ScienceType>(),
+  limits: [] as { most: number; things: ReadonlySet<ThingTemplate> }[],
+}
+const noBans = (): void => void Object.assign(Bans, { on: false, things: new Set(), upgrades: new Set(), powers: new Set(), sciences: new Set(), limits: [] })
+
+/** The list of the game that runs, or '' */
+export const InForce = { list: '' }
+let undo: (() => void)[] = []
+/** Things that have their own override and their own modules already */
+let own = new Map<ThingTemplate, ThingTemplate>()
+
+/** What it holds now it holds again when the game is over. */
+function keep(it: object): void {
+  const old = Object.fromEntries(Object.entries(it).map(([name, value]) => [name, Array.isArray(value) ? [...value] : value instanceof Map ? new Map(value) : value]))
+  undo.push(() => void Object.assign(it, old))
+}
+function found<T>(it: T | null | undefined, name: string): T {
+  if (it === null || it === undefined) throw new Error(`INI_INVALID_DATA: there is none of this name: ${name}`)
+  return it
+}
+const isFree = (it: unknown, name: string): void => { if (it) throw new Error(`INI_INVALID_DATA: there is one already: ${name}`) }
+
+const thingNamed = (name: string): ThingTemplate => found(G.TheThingFactory!.findTemplate(name, false), name).friend_getFinalOverride()
+/** An override of its own, as a map makes one, with its own data for each module. */
+function thingToChange(name: string): ThingTemplate {
+  const last = thingNamed(name)
+  if (own.has(last)) return last
+  const it = G.TheThingFactory!.newOverride(last)
+  undo.push(() => last.setNextOverride(null))
+  return withOwnData(it)
+}
+const copyOf = (data: ModuleData): ModuleData => Object.assign(Object.create(Object.getPrototypeOf(data)), data, Object.fromEntries(Object.entries(data).filter(([, value]) => Array.isArray(value) || value instanceof Map).map(([name, value]) => [name, Array.isArray(value) ? [...value] : new Map(value)])))
+function withOwnData(it: ThingTemplate): ThingTemplate {
+  for (const nugget of it.getBehaviorModuleInfo().m_info) nugget.second = copyOf(nugget.second)
+  own.set(it, it)
+  return it
+}
+
+interface Store { find(name: string): object | null; read(ini: INI, it: never): void; behind?(it: never): void }
+/** Each kind but the things: where it is found, and how its lines are read. */
+const STORES: Record<Exclude<Kind, 'Object'>, Store> = {
+  Weapon: {
+    find: name => G.TheWeaponStore!.findWeaponTemplate(name),
+    read: (ini, it: NonNullable<ReturnType<typeof weaponNamed>>) => ini.initFromINI(it, it.getFieldParse()),
+    behind: (it: NonNullable<ReturnType<typeof weaponNamed>>) => void (it.m_projectileTmpl = it.m_projectileName === '' ? null : G.TheThingFactory!.findTemplate(it.m_projectileName)),
+  },
+  Armor: { find: name => G.TheArmorStore!.findArmorTemplate(name), read: (ini, it: ArmorTemplate) => ini.initFromINI(it, armorFieldParse) },
+  Locomotor: { find: name => wayNamed(name)?.friend_getFinalOverride() ?? null, read: (ini, it: LocomotorTemplate) => ini.initFromINI(it, it.getFieldParse()) },
+  SpecialPower: { find: name => powerNamed(name)?.friend_getFinalOverride() ?? null, read: (ini, it: SpecialPowerTemplate) => ini.initFromINI(it, SpecialPowerTemplate.getFieldParse()) },
+  Upgrade: { find: name => G.TheUpgradeCenter!.findUpgrade(name), read: (ini, it: UpgradeTemplate) => ini.initFromINI(it, it.getFieldParse()) },
+  Science: { find: name => G.TheScienceStore!.findScienceInfo(NAMEKEY(name) as unknown as ScienceType), read: (ini, it: never) => ini.initFromINI(it, scienceFieldParse) },
+  CommandButton: {
+    find: name => buttonNamed(name),
+    read: (ini, it: NonNullable<ReturnType<typeof buttonNamed>>) => ini.initFromINI(it, it.getFieldParse()),
+    behind: (it: NonNullable<ReturnType<typeof buttonNamed>>) => it.cacheButtonImage(),
+  },
+  CommandSet: { find: name => setNamed(name), read: (ini, it: NonNullable<ReturnType<typeof setNamed>>) => ini.initFromINI(it, it.friend_getFieldParse()) },
+}
+const weaponNamed = (name: string) => G.TheWeaponStore!.findWeaponTemplate(name)
+const wayNamed = (name: string) => G.TheLocomotorStore!.findLocomotorTemplate(NAMEKEY(name))
+const powerNamed = (name: string) => G.TheSpecialPowerStore!.findSpecialPowerTemplate(name)
+const buttonNamed = (name: string) => G.TheControlBar!.findNonConstCommandButton(name)
+const setNamed = (name: string) => (G.TheControlBar!.findNonConstCommandSet(name)?.getFinalOverride() ?? null)
+
+const BLOCKS_OF_THINGS: Record<string, RegExp | undefined> = { Prerequisites: /^(Object|Science) = /, WeaponSet: /^(Conditions|Weapon) = / }
+function changeLine({ kind, name, module, field, value }: Extract<Change, { does: '=' }>): void {
+  if (/[\n;\0]/.test(field + value)) throw new Error('INI_INVALID_DATA: more than a line')
+  // What somebody needs to build a thing, and its weapons, are blocks of their own: their lines stand side by side here, and nothing else is in them.
+  const lines = kind === 'Object' && module === '' ? BLOCKS_OF_THINGS[field] : undefined, isBlock = lines !== undefined
+  if (isBlock && value !== '' && !value.split(',').every(line => lines.test(line))) throw new Error('INI_INVALID_DATA: something else belongs here')
+  const text = isBlock ? `${field}\n${value.replaceAll(',', '\n')}\nEnd\nEnd\n` : `${field} = ${value}\nEnd\n`
+  const read = (how: (ini: INI) => void): void => new INI().readText(text, INILoadType.INI_LOAD_CREATE_OVERRIDES, how)
+  if (kind !== 'Object') {
+    const { find, read: readInto, behind } = STORES[kind], it = found(find(name), name) as never
+    keep(it)
+    read(ini => readInto(ini, it))
+    return behind?.(it)
+  }
+  const thing = thingToChange(name)
+  if (module === '') {
+    if (field === 'WeaponSet') thing.m_weaponTemplateSets = [] // In the files each one of them stands beside the others.
+    read(ini => ini.initFromINI(thing, thing.getFieldParse()))
+    if (field === 'Prerequisites') thing.resolveNames()
+    return
+  }
+  const data = thing.getBehaviorModuleInfo().m_info.find(({ m_moduleTag, first }) => m_moduleTag === module || first === module)?.second
+  if (!data) throw new Error('INI_INVALID_DATA: it has no such module')
+  read(ini => ini.initFromINIMultiProc(data, (data.constructor as unknown as { buildFieldParse(p: MultiIniFieldParse): void }).buildFieldParse))
+}
+
+function newLike({ kind, name, like }: Extract<Change, { does: '+' }>): void {
+  // An override that has copied another one has its place in the row too.
+  const alone = { m_nextOverride: null, m_isOverride: false }
+  switch (kind) {
+    case 'Object': {
+      const factory = G.TheThingFactory!, from = thingNamed(like)
+      isFree(factory.findTemplate(name, false), name)
+      const before = factory.m_nextTemplateID, it = factory.newTemplate(name)
+      it.copyFrom(from)
+      Object.assign(it, alone, { m_buildVariations: [] })
+      for (const set of it.m_weaponTemplateSets) set.m_thingTemplate = it
+      undo.push(() => {
+        factory.m_firstTemplate = it.friend_getNextTemplate()
+        factory.m_templateHashMap.delete(name)
+        factory.m_nextTemplateID = before
+      })
+      return void withOwnData(it)
+    }
+    case 'Weapon': {
+      const store = G.TheWeaponStore!, from = found(weaponNamed(like), like)
+      isFree(weaponNamed(name), name)
+      const it = store.newWeaponTemplate(name)!, { m_nameKey } = it
+      Object.assign(it.set(from), { m_name: name, m_nameKey })
+      return void undo.push(() => {
+        store.m_weaponTemplateVector.splice(store.m_weaponTemplateVector.indexOf(it), 1)
+        store.m_weaponTemplateHashMap.delete(m_nameKey)
+      })
+    }
+    case 'Armor': {
+      const all = G.TheArmorStore!.m_armorTemplates, from = found(G.TheArmorStore!.findArmorTemplate(like), like)
+      return put(all, name, Object.assign(new ArmorTemplate(), { m_damageCoefficient: [...from.m_damageCoefficient] }))
+    }
+    case 'Locomotor': {
+      const it = Object.assign(new LocomotorTemplate(), found(wayNamed(like), like).friend_getFinalOverride(), alone)
+      it.friend_setName(name)
+      return put(G.TheLocomotorStore!.m_locomotorTemplates, name, it)
+    }
+    case 'SpecialPower': {
+      const store = G.TheSpecialPowerStore!, from = found(powerNamed(like), like).friend_getFinalOverride()
+      isFree(powerNamed(name), name)
+      const it = Object.assign(new SpecialPowerTemplate().set(from), alone)
+      it.friend_setNameAndID(name, ++store.m_nextSpecialPowerID)
+      store.m_specialPowerTemplates.push(it)
+      return void undo.push(() => {
+        store.m_specialPowerTemplates.splice(store.m_specialPowerTemplates.indexOf(it), 1)
+        store.m_nextSpecialPowerID--
+      })
+    }
+    case 'CommandButton': {
+      const from = found(buttonNamed(like), like)
+      isFree(buttonNamed(name), name)
+      const it = G.TheControlBar!.newCommandButton(name), { m_next } = it
+      Object.assign(it.set(from), alone, { m_name: name, m_next })
+      return void undo.push(() => void (G.TheControlBar!.m_commandButtons = m_next))
+    }
+    case 'CommandSet': {
+      const from = found(setNamed(like), like)
+      isFree(setNamed(name), name)
+      const it = G.TheControlBar!.newCommandSet(name), { m_next } = it
+      Object.assign(it.set(from), alone, { m_name: name, m_next })
+      return void undo.push(() => void (G.TheControlBar!.m_commandSets = m_next))
+    }
+    default: throw new Error('INI_INVALID_DATA: there is no new one of this kind yet')
+  }
+}
+function put<T>(all: Map<NameKeyType, T>, name: string, it: T): void {
+  const key = NAMEKEY(name)
+  isFree(all.has(key), name)
+  all.set(key, it)
+  undo.push(() => void all.delete(key))
+}
+
+function addModule({ thing: name, class: kind, tag, from, old }: Extract<Change, { does: '#' }>): void {
+  const modules = thingToChange(name).getBehaviorModuleInfo(), factory = G.TheModuleFactory!
+  if (!factory.findModuleTemplate(kind, ModuleType.MODULETYPE_BEHAVIOR)) throw new Error('INI_INVALID_DATA: there is no such class')
+  if (modules.m_info.some(({ m_moduleTag }) => m_moduleTag === tag)) throw new Error('INI_INVALID_DATA: this tag is taken')
+  const data = factory.newModuleDataFromINI(null, kind, ModuleType.MODULETYPE_BEHAVIOR, tag)!
+  if (from !== undefined) {
+    const pattern = thingNamed(from).getBehaviorModuleInfo().m_info.find(({ first, m_moduleTag }) => first === kind && m_moduleTag === old)
+    Object.assign(data, copyOf(found(pattern, `${from} ${old}`).second), { m_moduleTagNameKey: NAMEKEY(tag) })
+  }
+  modules.addModuleInfo(null!, kind, tag, data, factory.findModuleInterfaceMask(kind, ModuleType.MODULETYPE_BEHAVIOR), false)
+  undo.push(() => void factory.m_moduleDataList.splice(factory.m_moduleDataList.indexOf(data), 1))
+}
+
+function useInstead({ kind, thing: name, old, new: other }: Extract<Change, { does: '>' }>): void {
+  const thing = thingToChange(name)
+  const instead = <T>(before: T, after: T) => (it: T): T => (it === before ? after : it)
+  if (kind === 'Weapon') {
+    const swap = instead(found(weaponNamed(old), old), found(weaponNamed(other), other))
+    for (const set of thing.m_weaponTemplateSets) set.m_template = set.m_template.map(it => it && swap(it))
+  } else if (kind === 'Armor') {
+    const swap = instead(found(G.TheArmorStore!.findArmorTemplate(old), old), found(G.TheArmorStore!.findArmorTemplate(other), other))
+    for (const set of thing.m_armorTemplateSets) set.m_template = set.m_template && swap(set.m_template)
+  } else if (kind === 'Locomotor') {
+    const swap = instead(found(wayNamed(old), old), found(wayNamed(other), other)), ai = thing.friend_getAIModuleInfo()
+    if (!ai) throw new Error('INI_INVALID_DATA: it does not move')
+    ai.m_locomotorTemplates = new Map([...ai.m_locomotorTemplates].map(([set, ways]) => [set, ways.map(way => way && swap(way))]))
+  } else throw new Error('INI_INVALID_DATA: no thing has such a one')
+}
+
+function ban({ kind, name }: Extract<Change, { does: '-' }>): void {
+  if (kind === 'Object') Bans.things.add(thingToChange(name))
+  else if (kind === 'Upgrade') Bans.upgrades.add(found(G.TheUpgradeCenter!.findUpgrade(name), name))
+  else if (kind === 'SpecialPower') Bans.powers.add(found(powerNamed(name), name).friend_getFinalOverride())
+  else if (kind === 'Science') Bans.sciences.add(found(G.TheScienceStore!.findScienceInfo(NAMEKEY(name) as unknown as ScienceType), name).m_science)
+  else throw new Error('INI_INVALID_DATA: nobody can ban that')
+  Bans.on = true
+}
+
+function changeOne(change: Change): void {
+  switch (change.does) {
+    case '=': return changeLine(change)
+    case '+': return newLike(change)
+    case '#': return addModule(change)
+    case '>': return useInstead(change)
+    case "'": return void G.TheGameText!.m_ownStrings.set(change.label.toLowerCase(), change.text)
+    case '-': return ban(change)
+    case '<':
+      Bans.limits.push({ most: change.most, things: new Set(change.things.map(thingToChange)) })
+      Bans.on = true
+  }
+}
+
+/** The changes of a game, over the files and the map, or with '' back to what these say. An error says which one cannot be, and nothing of it is there then. */
+export function applyChanges(list: string): void {
+  for (const back of undo.reverse()) back()
+  undo = []
+  own = new Map()
+  noBans()
+  InForce.list = ''
+  if (list === '') return
+  const changes = readChanges(list)
+  if (!changes) throw new Error('INI_INVALID_DATA: a list of changes that this program does not know')
+  undo.push(() => G.TheGameText!.m_ownStrings.clear())
+  for (const change of changes.all) {
+    try {
+      changeOne(change)
+    } catch (error) {
+      applyChanges('')
+      throw new Error(`${[change.does, ...wordsOf(change)].join(' ')}: ${(error as Error).message}`, { cause: error })
+    }
+  }
+  InForce.list = list
+}

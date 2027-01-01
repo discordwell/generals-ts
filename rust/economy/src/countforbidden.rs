@@ -13,8 +13,8 @@ fn thingOf(w: &W, it: Obj) -> ThingTemplateRef {
     if isRising { ThingTemplateRef::NONE } else { w[hole].m_rebuildTemplate }
 }
 /// What the player has of a kind, also under construction, ordered in a factory, or about to rise from a hole
-pub fn countForbidden(w: &W, player: Idx<Player>, kind: u16) -> i32 {
-    let is = |thing: ThingTemplateRef| (forbiddenKindsOf(w, thing) & kind != 0) as i32;
+pub fn countForbidden(w: &W, player: Idx<Player>, isOne: &dyn Fn(ThingTemplateRef) -> bool) -> i32 {
+    let is = |thing: ThingTemplateRef| (thing.is_some() && isOne(thing)) as i32;
     let ordered = |it: Obj, entry: &ProductionEntry| match entry.m_type {
         ProductionType::PRODUCTION_UNIT => is(entry.m_objectToProduce),
         _ => is(replacementOf(w, it, entry.m_upgradeToResearch)),

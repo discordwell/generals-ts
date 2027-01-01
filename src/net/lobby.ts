@@ -26,8 +26,8 @@ export interface Lobby extends Line {
   lookOn(seconds: number): void
   /** Has seen the room as it is now, and is ready. */
   ready(): void
-  /** Has a file for those who lack it, as the host. */
-  offer(name: string, bytes: Uint8Array): void
+  /** Has a file for those who lack it, as the host, and no more the one of the name `old`. */
+  offer(name: string, bytes: Uint8Array, old?: string): void
   /** Asks for a file, which comes into `file`. */
   fetch(name: string): void
   /** `bytes` is null until all has come. */

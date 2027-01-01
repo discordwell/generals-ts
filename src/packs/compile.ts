@@ -1,0 +1,311 @@
+// A balance set as somebody writes it becomes the plain list that both engines understand (src/engine/changes.ts). This happens once, before the game and outside of it, with the numbers and the words of the player's own copy. So
+// names, languages and shares are settled by then. docs/balance.md is the chapter.
+
+import { applyChanges, type Change, type Kind, MOST, readPro, RTS, writeChanges } from '../engine/all.ts'
+import { Births, isNew, NEW } from './births.ts'
+import { type Cell, cellsOfNew, moduleOf, settled } from './cells.ts'
+import { type Block, BLOCKS, type Field, SLOTS, type Unit, WEAPON } from './fields.ts'
+import { type Entry, Mistake, type Node, readJson5 } from './json5.ts'
+import { cellsOfFound, distance, type Found, Names } from './names.ts'
+
+/** Something that its writer should know, with the line of the file */
+export interface Word { line: number; text: string }
+export interface Compiled {
+  name: string
+  version: string
+  by: string
+  /** For the settings of a game: writeChanges. '' where no number is another one and nothing is banned. */
+  list: string
+  /** writeProRules */
+  pro: string
+  /** With one of these the set cannot be played. */
+  mistakes: Word[]
+  notes: Word[]
+}
+
+const ABOUT = ['name', 'version', 'by', 'about', 'for'] as const
+
+/** As people read it */
+export function say(n: number, unit: Unit): string {
+  const number = String(unit === '%' ? Number((n * 100).toPrecision(4)) : Number(n.toPrecision(4)))
+  return unit === '$' ? (n < 0 ? `-$${number.slice(1)}` : `$${number}`) : unit === 's' ? `${number} s` : `${number}${unit}`
+}
+
+/** A new number, or so many times the game's own */
+type Value = { set: readonly number[] } | { times: number }
+function valueOf(node: Node, { name, unit, row }: Field): Value {
+  const wrong = (): never => {
+    const example = unit === '%' ? '"50%"' : row ? `[${Array.from({ length: row }, (_, i) => i * 100).join(', ')}]` : '8'
+    throw new Mistake(node.line, `${name} is a number, as ${example}, or a share of the game's own: "+25%", "-50%", "x2"`)
+  }
+  if (node.is === 'list') {
+    const all = node.all.map(it => (it.is === 'number' ? it.number : wrong()))
+    return row === all.length ? { set: all } : wrong()
+  }
+  if (node.is === 'number' && !row) return { set: [unit === '%' ? node.number / 100 : node.number] }
+  if (node.is !== 'text') return wrong()
+  const text = node.text.replace(/\s/g, ''), [, sign, share] = /^([+-]?)(\d+(?:\.\d+)?)%$/.exec(text) ?? [], [, times] = /^[x×*](\d+(?:\.\d+)?)$/i.exec(text) ?? []
+  if (share !== undefined) {
+    const n = Number(share) / 100
+    return sign === '+' ? { times: 1 + n } : sign === '-' ? { times: Math.max(0, 1 - n) } : unit === '%' ? { set: [n] } : { times: n }
+  }
+  if (times !== undefined) return { times: Number(times) }
+  const [, number] = (unit === '$' ? /^\$?(-?\d+(?:\.\d+)?)$/ : unit === 's' ? /^(-?\d+(?:\.\d+)?)s?$/ : /^(-?\d+(?:\.\d+)?)$/).exec(text) ?? []
+  return number !== undefined && !row ? { set: [Number(number)] } : wrong()
+}
+
+/** What is another than before in one thing */
+class Work {
+  /** What it does from now on, before any line of it is another one */
+  readonly modules: Change[] = []
+  /** Of the thing itself and its modules */
+  readonly lines = new Map<string, Extract<Change, { does: '=' }>>()
+  /** Of its weapons, its armor, and the ways it moves, by the template that it has now */
+  readonly shared = new Map<string, { kind: Kind; name: string; lines: Map<string, [ini: string, value: string]> }>()
+}
+const isShared = (kind: Kind): boolean => kind === 'Weapon' || kind === 'Armor' || kind === 'Locomotor'
+
+class Compiler {
+  readonly mistakes: Word[]
+  readonly notes: Word[]
+  private readonly names: Names
+  private readonly work = new Map<string, Work>()
+  private readonly cells = new Map<string, Cell[]>()
+  private readonly bans: Change[] = []
+  /** Of what a thing does only now: nobody has to hear that a number of it is the usual one. */
+  private readonly fresh = new Set<Cell>()
+
+  /** `before` has read a part of the set already, with fewer names. */
+  constructor(names: Names, before?: Compiler) {
+    this.names = names
+    this.mistakes = before?.mistakes ?? []
+    this.notes = before?.notes ?? []
+  }
+  births(): Births { return new Births(this.names, (line, name) => this.find(line, name), (line, text) => this.notes.push({ line, text })) }
+
+  /** Does as much as it can, so that somebody hears of all his mistakes at once. */
+  try(act: () => void): void {
+    try {
+      act()
+    } catch (error) {
+      if (!(error instanceof Mistake)) throw error
+      this.mistakes.push({ line: error.line, text: error.message })
+    }
+  }
+  private find(line: number, name: string): Found[] {
+    const found = this.names.find(name)
+    if (typeof found === 'string') throw new Mistake(line, found)
+    this.longer(line, name, found)
+    return found
+  }
+  /** Whoever has written a part of a name hears whom it has found. */
+  private longer(line: number, name: string, found: readonly Found[]): void {
+    const titles = [...new Set(found.map(({ title }) => title))]
+    if (!name.includes(':') && titles.some(title => title.length > name.length && title.toLowerCase().includes(name.toLowerCase()))) this.notes.push({ line, text: `${name}: ${titles.join(', ')}` })
+  }
+  private cellsOf(found: Found): Cell[] {
+    const key = `${found.kind} ${found.name}`
+    let cells = this.cells.get(key)
+    if (!cells) this.cells.set(key, (cells = cellsOfFound(found)))
+    return cells
+  }
+
+  // ---- things
+
+  entry({ name, line, value }: Entry): void {
+    if (value.is !== 'group') throw new Mistake(line, `behind "${name}" belongs what is another with it, as { price: 700 }`)
+    // A new thing is called by its name, whatever it is called here.
+    const isBorn = isNew({ name, line, value }), titled = value.all.find(one => one.name === 'name')?.value
+    const all = this.find(line, isBorn && titled?.is === 'text' ? titled.text : name)
+    for (const one of value.all) if (!isBorn || !(NEW as readonly string[]).includes(one.name)) this.try(() => this.change(name, all, one, ''))
+  }
+  private change(title: string, all: readonly Found[], { name, line, value }: Entry, before: string): void {
+    if (before === '') {
+      const isGroup = (SLOTS as readonly string[]).includes(name) || name === 'armor' || BLOCKS.some(block => block.name === name)
+      if (isGroup) {
+        if (value.is !== 'group') throw new Mistake(line, `behind ${name} belongs a { }`)
+        const block = BLOCKS.find(block => block.name === name)
+        if (block && !block.isFixed) for (const found of all) if (found.kind === 'Object') this.give(found, block)
+        for (const one of value.all) this.try(() => this.change(title, all, one, `${name}.`))
+        return
+      }
+      if (name === 'needs') return this.needs(title, all, line, value)
+      if (name === 'atOnce') return this.limit(all, line, value)
+    }
+    const path = `${before}${name.replaceAll('_', ' ')}`
+    // Without a word of which weapon is meant it is all of them.
+    const isMeant = (cell: Cell): boolean => cell.path === path || (before === '' && WEAPON.includes(cell.field) && cell.field.name === name) || (path === 'armor.all' && cell.path.startsWith(before))
+    const meant = all.map(found => [found, this.cellsOf(found).filter(isMeant)] as const).filter(([, cells]) => cells.length > 0)
+    if (meant.length === 0) throw new Mistake(line, this.hasNone(title, all, path))
+    const wanted = valueOf(value, meant[0]![1][0]!.field)
+    let isSame = true
+    for (const [found, cells] of meant) for (const [cell, numbers] of this.numbersFor(title, line, cells, wanted)) {
+      if (numbers.every((n, i) => n === cell.now[i])) continue
+      isSame = false
+      this.put(found, cell, numbers)
+    }
+    if (isSame && !this.fresh.has(meant[0]![1][0]!)) this.notes.push({ line, text: `${title}: ${name} is ${meant[0]![1][0]!.now.map(n => say(n, meant[0]![1][0]!.field.unit)).join(', ')} already` })
+  }
+  /** What a thing has not done by itself so far it does from now on. */
+  private give(found: Found, block: Block): void {
+    const cells = this.cellsOf(found)
+    if (cells.some(({ path }) => path.startsWith(`${block.name}.`))) return
+    const waiting = block.isSingle ? moduleOf(found.name, block.of) : null, tag = waiting ?? `Pack_${block.name}`
+    this.workOf(found).modules.push(...(waiting === null ? [{ does: '#', thing: found.name, class: block.of, tag } as const] : []), ...block.begins!.map(([field, value]): Change => ({ does: '=', kind: 'Object', name: found.name, module: tag, field, value })))
+    const fresh = cellsOfNew(block, found.name, tag)
+    cells.push(...fresh)
+    for (const cell of fresh) this.fresh.add(cell)
+  }
+  private workOf({ kind, name }: Pick<Found, 'kind' | 'name'>): Work {
+    const key = `${kind} ${name}`, work = this.work.get(key) ?? new Work()
+    this.work.set(key, work)
+    return work
+  }
+  private hasNone(title: string, all: readonly Found[], path: string): string {
+    const has = [...new Set(all.flatMap(found => this.cellsOf(found)).map(cell => cell.path))]
+    const last = path.replace(/.*\./, ''), near = has.find(it => distance(it.replace(/.*\./, '').toLowerCase(), last.toLowerCase(), 3) < 3)
+    const words = [...new Set(has.map(it => it.replace(/\..*/, '')))]
+    return has.length === 0 ? `Nothing of ${title} can be changed` : `${title} has no ${path}${near ? `: ${near}?` : `. It has ${words.join(', ')}`}`
+  }
+  /** What comes of a wish for each of the numbers that it means in one thing */
+  private *numbersFor(title: string, line: number, cells: readonly Cell[], wanted: Value): Generator<[Cell, number[]]> {
+    const { field } = cells[0]!, first = cells.filter(cell => !cell.isLater), base = first[0] ?? cells[0]!
+    if ('set' in wanted && !base.path.startsWith('armor.') && first.some(cell => cell.path !== base.path && cell.now.some((n, i) => n !== base.now[i]))) {
+      throw new Mistake(line, `${title} has several weapons: ${first.map(cell => `${cell.path} ${say(cell.now[0]!, field.unit)}`).join(', ')}. Say which, as ${first[0]!.path.split('.')[0]}: { ${field.name}: ${wanted.set[0]} }, or a share for all, as "+25%"`)
+    }
+    for (const cell of cells) {
+      const own = first.find(it => it.path === cell.path) ?? base, { form } = field.places[0] ?? { form: 'whole' as const }
+      const numbers = cell.now.map((old, i) => {
+        if ('times' in wanted) return old * wanted.times
+        const n = wanted.set[i]!, before = own.now[i]!
+        return !cell.isLater || before === old ? n : before === 0 ? old : old * n / before
+      })
+      for (const [i, n] of numbers.entries()) {
+        const { least, most, unit } = field
+        // Zero stays zero, whatever its ends are: "no magazine" times two is none.
+        const isWithin = n >= least - 1e-9 && n <= most + 1e-9 || ('times' in wanted && cell.now[i] === 0)
+        if (!isWithin && !cell.isLater) throw new Mistake(line, `${title}: ${field.name} would be ${say(n, unit)}, and ${n < least ? `${say(least, unit)} is the least` : `${say(most, unit)} the most`}`)
+        numbers[i] = settled(form, isWithin ? n : Math.min(most, Math.max(least, n)))
+      }
+      yield [cell, numbers]
+    }
+  }
+  private put(found: Found, cell: Cell, numbers: readonly number[]): void {
+    const work = this.workOf(found)
+    for (const [ini, value] of cell.lines(numbers)) {
+      if (!isShared(cell.kind)) {
+        work.lines.set(`${cell.module} ${ini}`, { does: '=', kind: cell.kind, name: cell.name, module: cell.module, field: ini, value })
+        continue
+      }
+      const key = `${cell.kind} ${cell.name}`, its = work.shared.get(key) ?? { kind: cell.kind, name: cell.name, lines: new Map<string, [string, string]>() }
+      work.shared.set(key, its)
+      // Of armor each kind of damage has a line of this name.
+      its.lines.set(cell.kind === 'Armor' ? value.split(' ')[0]! : ini, [ini, value])
+    }
+  }
+  private needs(title: string, all: readonly Found[], line: number, value: Node): void {
+    const wanted = value.is === 'list' ? value.all : [value]
+    for (const { kind, name, side } of all) {
+      if (kind !== 'Object') throw new Mistake(line, `${title} is nothing that needs a building`)
+      const lines = wanted.flatMap(node => {
+        if (node.is !== 'text') throw new Mistake(node.line, 'needs is a list of names, as ["War Factory"]')
+        const found = this.find(node.line, node.text), things = found.filter(it => it.kind === 'Object'), his = things.filter(it => it.side === side), which = his.length > 0 ? his : things
+        return which.length > 0 ? [`Object = ${which.map(it => it.name).join(' ')}`] : found.filter(it => it.kind === 'Science').slice(0, 1).map(it => `Science = ${it.name}`)
+      })
+      this.workOf({ kind, name }).lines.set(' Prerequisites', { does: '=', kind: 'Object', name, module: '', field: 'Prerequisites', value: lines.join(',') })
+    }
+  }
+  private limit(all: readonly Found[], line: number, value: Node): void {
+    const things = all.filter(({ kind }) => kind === 'Object').map(({ name }) => name)
+    if (things.length === 0) throw new Mistake(line, 'only units and buildings can be counted')
+    if (value.is !== 'number' || !Number.isInteger(value.number) || value.number < 0 || value.number > 999) throw new Mistake(value.line, 'so many at once: a number from 0 to 999')
+    this.bans.push(...(value.number === 0 ? things.map((name): Change => ({ does: '-', kind: 'Object', name })) : [{ does: '<', most: value.number, things } as const]))
+  }
+
+  // ---- what stands beside the things
+
+  ban(node: Node): void {
+    if (node.is !== 'list') throw new Mistake(node.line, 'ban is a list of names, as ["Aurora"]')
+    for (const one of node.all) this.try(() => {
+      if (one.is !== 'text') throw new Mistake(one.line, 'a name belongs here, in quotes')
+      for (const { kind, name } of this.find(one.line, one.text)) this.bans.push({ does: '-', kind, name })
+    })
+  }
+  limits(node: Node): void {
+    if (node.is !== 'group') throw new Mistake(node.line, 'limit says how many of each, as { "Combat Chinook": 2 }')
+    for (const { name, line, value } of node.all) this.try(() => this.limit(this.find(line, name), line, value))
+  }
+  pro(node: Node): string { return readPro(node, ({ line, message }) => this.mistakes.push({ line, text: message })) }
+
+  /** The list. Whoever has the same weapon and gets the same numbers shares it again. */
+  changes(): Change[] {
+    const all: Change[] = [], made = new Map<string, string>(), counts = new Map<string, number>()
+    for (const [key, { modules, lines, shared }] of this.work) {
+      const thing = key.slice(key.indexOf(' ') + 1)
+      all.push(...modules, ...lines.values())
+      for (const { kind, name, lines } of shared.values()) {
+        const what = JSON.stringify([kind, name, ...lines.values()])
+        let own = made.get(what)
+        if (own === undefined) {
+          const count = (counts.get(`${kind} ${name}`) ?? 0) + 1
+          counts.set(`${kind} ${name}`, count)
+          made.set(what, (own = `${name}_${count}b`))
+          all.push({ does: '+', kind, name: own, like: name }, ...[...lines.values()].map(([field, value]): Change => ({ does: '=', kind, name: own!, module: '', field, value })))
+        }
+        all.push({ does: '>', kind, thing, old: name, new: own })
+      }
+    }
+    return [...all, ...this.bans]
+  }
+}
+
+const wordIn = (node: Node, name: string): string => {
+  const word = node.is === 'text' ? node.text : node.is === 'number' ? String(node.number) : null
+  if (word === null || word.length > (name === 'about' ? 500 : MOST.name)) throw new Mistake(node.line, `${name} is a short text`)
+  return word.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim()
+}
+
+/** What is there already in the game that runs is taken from it, and what a set makes anew is made for as long as it is read. */
+export function compile(text: string): Compiled {
+  const about: Record<string, string> = {}, done: Compiled = { name: '', version: '1', by: '', list: '', pro: '', mistakes: [], notes: [] }
+  if (new TextEncoder().encode(text).length > MOST.text) return { ...done, mistakes: [{ line: 1, text: `a set has ${MOST.text >> 10} KB at most` }] }
+  let compiler = new Compiler(new Names())
+  let pro = ''
+  const begun: Change[] = []
+  try {
+    compiler.try(() => {
+      const file = readJson5(text)
+      if (file.is !== 'group') throw new Mistake(file.line, 'a set stands in { }')
+      const born = file.all.filter(isNew)
+      if (born.length > 0) {
+        const births = compiler.births()
+        for (const entry of born) compiler.try(() => births.make(entry))
+        if (compiler.mistakes.length === 0) {
+          begun.push(...births.changes)
+          applyChanges(writeChanges({ name: '', version: '', all: begun, text: '' }))
+          compiler = new Compiler(new Names(), compiler)
+        }
+      }
+      for (const entry of file.all) compiler.try(() => {
+        const { name, value } = entry
+        if ((ABOUT as readonly string[]).includes(name)) about[name] = wordIn(value, name)
+        else if (name === 'pro') pro = compiler.pro(value)
+        else if (name === 'ban') compiler.ban(value)
+        else if (name === 'limit') compiler.limits(value)
+        // Without its new things nobody can say what else is wrong with them.
+        else if (!isNew(entry) || begun.length > 0) compiler.entry(entry)
+      })
+    })
+  } finally {
+    if (begun.length > 0) applyChanges('')
+  }
+  const { name = '', version = '1', by = '' } = about, { mistakes, notes } = compiler
+  if (name === '' && mistakes.length === 0) notes.push({ line: 1, text: 'it has no name yet, as name: "Faster skies"' })
+  const game = RTS.GENERALS ? 'Generals' : 'Zero Hour'
+  if (about.for !== undefined && ![game, 'both'].some(it => it.toLowerCase() === about.for!.toLowerCase())) mistakes.push({ line: 1, text: `this set is for ${about.for} and not for ${game}` })
+  const changes = mistakes.length === 0 ? [...begun, ...compiler.changes()] : []
+  const list = changes.length === 0 ? '' : writeChanges({ name: name || 'Own', version, all: changes, text })
+  if (changes.length > MOST.changes || list.length > MOST.list) mistakes.push({ line: 1, text: 'it changes more than a set may' })
+  mistakes.sort((a, b) => a.line - b.line)
+  return { name: name || 'Own', version, by, list: mistakes.length === 0 ? list : '', pro, mistakes, notes }
+}

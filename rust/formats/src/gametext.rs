@@ -365,6 +365,11 @@ impl GameText {
     pub fn initMapStringFile(&mut self, file: &[u8], filterLine: impl Fn(UnicodeString) -> UnicodeString) {
         self.m_mapStringLUT = sorted(parseStringFile(file, filterLine).0)
     }
+    /// Ours: one more, as if the map had brought it. What the language has of this name stays.
+    pub fn add(&mut self, label: AsciiString, text: UnicodeString) {
+        self.m_mapStringLUT.push(StringInfo { label, text, ..Default::default() });
+        self.m_mapStringLUT = sorted(std::mem::take(&mut self.m_mapStringLUT))
+    }
     pub fn reset(&mut self) {
         self.m_mapStringLUT.clear()
     }

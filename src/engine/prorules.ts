@@ -45,15 +45,6 @@ export const PRO_RULES = {
 /** What the first game has of it. The others would change nothing there. */
 export const RULES_OF_GENERALS: ReadonlySet<string> = new Set(['noSuperweapons', 'silos', 'noAuroras', 'humvees', 'nukeCannons', 'hackers', 'blackMarkets', 'dropZones', 'noAircraft', 'truce', 'startingMoney'])
 
-const USUAL = 'noSuperweapons,silos1,oneCannon,noAuroras,noDemoBikes,noDemolitions,noNukeMigs'
-/** Ready sets, as people play them */
-export const PRO_SETS: readonly (readonly [name: string, rules: string])[] = [
-  ['None', ''],
-  ['Usual', USUAL],
-  ['Free for all', `${USUAL},noStealthComanches,combatChinooks2,carpetBombing3`],
-  ['Teams', 'noSuperweapons,silos1,noAuroras,noDemoBikes,noNukeMigs,noStealthComanches,combatChinooks2,carpetBombing3'],
-]
-
 export type ProRule = keyof typeof PRO_RULES
 export type ProRules = Record<ProRule, number>
 
@@ -67,20 +58,6 @@ export const Pro: ProRules & { on: boolean; repairs: number } = { on: false, rep
 export function writeProRules(rules: Partial<ProRules>): string {
   return names.filter(name => rules[name]).map(name => PRO_RULES[name] as number > 1 ? `${name}${rules[name]}` : name).join(',')
 }
-
-/** The first game has one China, and none of the generals. */
-const setForGenerals = (rules: string): string => writeProRules(Object.fromEntries(Object.entries(readProRules(rules)!).filter(([rule]) => RULES_OF_GENERALS.has(rule))))
-/** The names of the ready sets of a game by what they forbid. Of two that are the same in the first game it is the first. */
-export function proSetsOf(isGenerals: boolean): Map<string, string> {
-  const sets = new Map<string, string>()
-  for (const [name, rules] of PRO_SETS) {
-    const text = isGenerals ? setForGenerals(rules) : rules
-    if (!sets.has(text)) sets.set(text, name)
-  }
-  return sets
-}
-/** Of the set of these rules, or '' without any. */
-export const nameOfProRules = (rules: string, isGenerals: boolean): string => (rules === '' ? '' : proSetsOf(isGenerals).get(rules) ?? 'Own')
 
 /** null when there is a rule or a number in it that this program does not know: such a game cannot be played here. */
 export function readProRules(text: string): ProRules | null {

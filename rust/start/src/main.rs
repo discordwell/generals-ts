@@ -9,6 +9,7 @@
 //!         order=fast       as Optimized, and not as the original: threads=4, on so many
 //!         steps=60         so many in a second
 //!         every=300        says how everybody stands, each so many frames, and the sum of the whole state: on other machines and threads it has to be the same
+//!         balance=FILE     a balance set, as `judge/balance.ts --line` writes it
 //!         maps=FOLDER      maps of one's own: a folder for each, as in maps/ of this repository
 //!
 //!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
@@ -47,6 +48,7 @@ fn play(words: &[String]) -> Result<(), String> {
     let (word, numberOf) = (|name: &str| wordIn(words, name), |name: &str, other: u32| numberIn(words, name, other));
     let isEverybody = settings == "everybody";
     let settings = if isEverybody { everybody::settings(words)? } else { settings.clone() };
+    let settings = start::withBalance(&settings, word("balance"))?;
     let order = if word("order").unwrap_or(if isEverybody { "fast" } else { "" }) == "fast" { Order::Fast(1) } else { Order::Exact };
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";

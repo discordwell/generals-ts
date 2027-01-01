@@ -85,7 +85,7 @@ export class Armor {
   }
 }
 
-const myFieldParse: readonly FieldParse<ArmorTemplate>[] = [
+export const armorFieldParse: readonly FieldParse<ArmorTemplate>[] = [
   ['Armor', ArmorTemplate.parseArmorCoefficients, null, 0],
   [null, null, null, 0],
 ]
@@ -120,7 +120,7 @@ export class ArmorStore extends SubsystemInterface {
     let armorTmpl = armorTemplates.get(key)
     if (armorTmpl === undefined) armorTemplates.set(key, (armorTmpl = new ArmorTemplate()))
     armorTmpl.clear()
-    ini.initFromINI(armorTmpl, myFieldParse)
+    ini.initFromINI(armorTmpl, armorFieldParse)
   }
 }
 

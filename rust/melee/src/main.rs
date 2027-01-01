@@ -1,9 +1,10 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [track=FILE] [pro=RULES]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [track=FILE] [pro=RULES] [balance=FILE]
 //!
 //! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `track=FILE` writes what tools/warmap.ts draws. `pro` has the rules of docs/pro-rules.md.
+//! `balance=FILE` is a balance set, as `judge/balance.ts --line` writes it.
 
 mod look;
 mod track;
@@ -54,6 +55,7 @@ fn play(words: &[String]) -> Result<(), String> {
         number("cash", 10000)?,
         word("pro").unwrap_or_default(),
     );
+    let settings = start::withBalance(&settings, word("balance"))?;
     let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
     let order = if isExact { Order::Exact } else { Order::Fast(1) };
     let threads = Arc::new(Threads::new(number("threads", 1)? as usize));

@@ -1,0 +1,13 @@
+// What people agree on when they play against each other. docs/pro-rules.md says exactly what each of these does.
+{
+  name: "Usual", version: 1, for: "both",
+  pro: {
+    noSuperweapons: true,
+    silos: 1,             // China and its Tank General may have one all the same, for its upgrades
+    oneCannon: true,      // and the Superweapon General one particle cannon
+    noAuroras: true,
+    noDemoBikes: true,
+    noDemolitions: true,
+    noNukeMigs: true,
+  },
+}

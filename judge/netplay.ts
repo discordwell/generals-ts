@@ -1,9 +1,9 @@
 /**
  * Plays one game over a line in several engines, one for each player and one that watches, and compares the whole state: nothing of one player's machine may reach the logic.
  *
- *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--change 1:computer:900,1:back:1800] [--every 30] [--detail 77-79] [--large] [--pro NAME,NAME2] [--generals] [--over 150/5/20] [--out folder] [--at-once 4] [--seats slot-0,second,client-0]
+ *   node judge/netplay.ts <folder of Zero Hour, with Generals in ZH_Generals> <map> [--slots H:H:CH] [--last 3000] [--seed 1] [--pace 0.3] [--wild 0.1] [--garbage 0.02] [--nonsense 0.05] [--change 1:computer:900,1:back:1800] [--every 30] [--detail 77-79] [--large] [--pro NAME,NAME2] [--balance FILE] [--generals] [--over 150/5/20] [--out folder] [--at-once 4] [--seats slot-0,second,client-0]
  *
- * <map> is a name, or the number of the map among all for so many. --large plays by the rules for large battles, --pro with rules of src/engine/prorules.ts, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
+ * <map> is a name, or the number of the map among all for so many. --large plays by the rules for large battles, --pro with rules of src/engine/prorules.ts, --balance with a set (docs/balance.md) out of a file, or one by chance with `chance:SEED`, --generals the first game out of its own folder. With --over the maker plays over the real relay and clients in invented time: milliseconds there and back, packets lost of a hundred, and seconds for which his line breaks off. At the end the recording of one of the players is played and compared, too. The slots are those of judge/orders.ts. One engine makes the game: people whose choices follow from the seed give orders for all slots, and the orders go through the bytes of the line. --garbage is the part of the orders that is
  * spoilt on the way, --cheat how many orders each player gives in a frame for what the rules of --pro forbid (judge/cheater.ts; best with judge/world.ts --ruled), and --nonsense how many orders each player gives in a frame that are well formed and make no sense, as somebody would who means ill. --change says what the relay writes of the player of a slot in a frame: CHANGES in src/net/line.ts. The others get the finished stream, each as another player with another machine: all of them, or those of --seats.
  */
 import { execFile } from 'node:child_process'
@@ -18,6 +18,8 @@ import {
 import { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import { Relay } from '../src/net/relay.ts'
+import { compile } from '../src/packs/compile.ts'
+import { listOfFile, setByChance } from './balances.ts'
 import { cheat, giveGifts, Warden } from './cheater.ts'
 import { Dice } from './dice.ts'
 import { nodeFolder, textFile } from './disk.ts'
@@ -48,7 +50,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     slots: { type: 'string', default: 'H:H' }, last: { type: 'string', default: '3000' }, seed: { type: 'string', default: '1' }, money: { type: 'string', default: '1000000' }, pace: { type: 'string', default: '0.3' },
-    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, cheat: { type: 'string', default: '0' }, warden: { type: 'string' }, change: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, generals: { type: 'boolean', default: false },
+    wild: { type: 'string', default: '0.1' }, garbage: { type: 'string', default: '0.02' }, nonsense: { type: 'string', default: '0.05' }, cheat: { type: 'string', default: '0' }, warden: { type: 'string' }, change: { type: 'string', default: '' }, every: { type: 'string', default: '30' }, detail: { type: 'string' }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, balance: { type: 'string' }, generals: { type: 'boolean', default: false },
     out: { type: 'string', default: 'build/netplay' }, seat: { type: 'string' }, over: { type: 'string' }, 'at-once': { type: 'string', default: '4' }, seats: { type: 'string' },
   },
 })
@@ -110,12 +112,18 @@ function startEngine(): void {
   Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false, m_shellMapOn: false })
 }
 
+let behind: string | undefined
+function setOf(balance = ''): string {
+  const [, chance] = /^chance:(\d+)$/.exec(balance) ?? []
+  if (chance !== undefined) return `${compile(setByChance(new Dice(Number(chance)), 40)).list}:`
+  return balance === '' ? '' : listOfFile(balance)
+}
 function settings(): string {
   const list = slots.map(([kind = 'H', template = '-1', start = '-1', team = '-1'], i) =>
     kind.startsWith('H') ? `H${'ABCDEFGH'[i]},0,0,TT,${i},${template},${start},${team},1` : `${kind},${i},${template},${start},${team}`)
   while (list.length < 8) list.push('X')
   // The first game knows neither a limit of superweapons nor another cash than that of its rules.
-  return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? `R1:F${REPAIRS}:` : ''}${values.pro ? `P${values.pro}:` : ''};`
+  return `${values.generals ? '' : 'US=1;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;${values.generals ? '' : `SR=0;SC=${values.money};O=N;`}S=${list.join(':')}:${values.large ? `R1:F${REPAIRS}:` : ''}${values.pro ? `P${values.pro}:` : ''}${behind ??= setOf(values.balance)};`
 }
 
 function gameOf(settings: string): SkirmishGameInfo {
@@ -148,7 +156,7 @@ function playAnother(): void {
   const draws = RandomValue.TheJudgeLogicDraws, other = values.generals || map === 'tournament desert' ? 'alpine assault' : 'tournament desert'
   XferDisk.files.set(`maps\\${other}\\map.ini`, Buffer.from(otherRules(), 'latin1'))
   const line = new OwnLine(0, null), logic = G.TheGameLogic!
-  startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(`maps/${map}`, `maps/${other}`).replace(/S=[^=]*$/, 'S=HA,0,0,TT,0,-1,0,-1,1:HB,0,0,TT,1,-1,1,-1,1:X:X:X:X:X:X:;')), 0, line)
+  startNetworkGame(gameOf(settings().replace(/SD=\d+/, `SD=${seed + 1}`).replace(`maps/${map}`, `maps/${other}`).replace(/;S=.*$/, ';S=HA,0,0,TT,0,-1,0,-1,1:HB,0,0,TT,1,-1,1,-1,1:X:X:X:X:X:X:;')), 0, line)
   const speak = peopleSay([['H'], ['H']], new Dice(seed + 7), (slot, bytes) => line.say({ slot, bytes }))
   while (logic.isInGame() || logic.getFrame() === 0) {
     if (logic.getFrame() === 1500) {

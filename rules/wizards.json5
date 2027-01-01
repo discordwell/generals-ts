@@ -1,0 +1,41 @@
+// Three wizards for every side, made of what the game has. Nothing in here is a program: docs/balance.md says what each word does.
+// Every side trains them in its Barracks. Who wants to take them out again chooses another set.
+{
+  name: "Wizards", version: 1, for: "Zero Hour",
+  about: "Every side trains wizards who earn money, throw fire and heal",
+
+  // Earns all by himself, and shows a part of the map when he is asked
+  "Gold Wizard": {
+    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", size: 1.1,
+    about: "Makes gold out of nothing, wherever he stands.\nSpell: Far Sight",
+    price: 900, time: 15, health: 90, needs: [], atOnce: 8,
+    earns: { cash: 25, every: 2 },
+    spells: {
+      "Far Sight": { like: "Spy Satellite", recharge: 45, about: "Shows a part of the map for a while" },
+    },
+  },
+
+  // Strong from afar and weak near by
+  "Fire Wizard": {
+    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", shoots: "Inferno Cannon", size: 1.15,
+    about: "Throws fire over walls, but not at whoever stands before him.\nSpell: Meteors",
+    price: 700, time: 12, health: 120, speed: "-15%", needs: [],
+    armor: { flame: "10%" },
+    primary: { damage: 25, reload: 3, range: 200, minRange: 40 },
+    spells: {
+      "Meteors": { like: "Artillery Barrage", recharge: 90, about: "Meteors fall where you point. They come from far away" },
+    },
+  },
+
+  // Nobody sees him, and who stands beside him gets well
+  "White Wizard": {
+    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", size: 1.1,
+    about: "Heals whoever stands near him, and is not seen while he keeps his peace.\nSpell: Mend",
+    price: 600, time: 12, health: 110, needs: [],
+    heals: { amount: 4, every: 1, range: 120 },
+    hides: { after: 3 },
+    spells: {
+      "Mend": { like: "Emergency Repair", recharge: 40, about: "Repairs the vehicles where you point" },
+    },
+  },
+}

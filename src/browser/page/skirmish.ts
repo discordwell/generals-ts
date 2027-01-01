@@ -1,6 +1,7 @@
 // A skirmish without the menu, for tests: what SkirmishGameOptionsMenu.cpp does when it opens and in reallyDoStart().
 
 import { G, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, InitGameLogicRandom, MAX_SLOTS, ParseAsciiStringToGameInfo, RTS, RULES_ORIGINAL, SkirmishGameInfo, toLower, USUAL_REACH } from '../../engine/all.ts'
+import { compile } from '../../packs/compile.ts'
 
 export interface Skirmish {
   /** The name of its folder. */
@@ -20,10 +21,12 @@ export interface Skirmish {
   proRules?: string
   /** How far out the camera may go, in hundredths of its usual height: src/engine/reach.ts */
   reach?: number
+  /** A balance set as somebody writes it: docs/balance.md */
+  set?: string | undefined
 }
 
 /** What the menu has when all is chosen in it. */
-export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL, proRules = '', reach = USUAL_REACH }: Skirmish): SkirmishGameInfo {
+export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL, proRules = '', reach = USUAL_REACH, set }: Skirmish): SkirmishGameInfo {
   const game = (G.TheSkirmishGameInfo ??= new SkirmishGameInfo())
   game.init()
   game.clearSlotList()
@@ -42,6 +45,12 @@ export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL,
   game.setProRules(proRules)
   game.setReach(reach)
   game.setRepairs(null)
+  if (set !== undefined) {
+    const { list, pro, mistakes } = compile(set)
+    if (mistakes.length > 0) throw new Error(mistakes.map(({ line, text }) => `line ${line}: ${text}`).join('\n'))
+    game.setBalance(list)
+    if (pro !== '') game.setProRules(pro)
+  }
   return game
 }
 

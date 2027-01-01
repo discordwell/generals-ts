@@ -59,7 +59,7 @@ export class ScienceInfo extends Overridable {
   }
 }
 
-const myFieldParse: readonly FieldParse<ScienceInfo>[] = [
+export const scienceFieldParse: readonly FieldParse<ScienceInfo>[] = [
   ['PrerequisiteSciences', INI.parseScienceVector, null, 'm_prereqSciences'],
   ['SciencePurchasePointCost', INI.parseInt, null, 'm_sciencePurchasePointCost'],
   ['IsGrantable', INI.parseBool, null, 'm_grantable'],
@@ -146,7 +146,7 @@ export class ScienceStore extends SubsystemInterface {
         G.TheScienceStore.m_sciences.push(info)
       }
 
-      ini.initFromINI(info, myFieldParse)
+      ini.initFromINI(info, scienceFieldParse)
       info.m_science = st
       info.addRootSciences(info.m_rootSciences)
     }

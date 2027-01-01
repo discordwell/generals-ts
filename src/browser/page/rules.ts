@@ -2,11 +2,13 @@
 // src/engine/prorules.ts, with a dialog behind it that has each rule. Who may not choose sees the same.
 
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../engine/large.ts'
-import { PRO_RULES, type ProRule, proSetsOf, readProRules, RULES_OF_GENERALS, writeProRules } from '../../engine/prorules.ts'
+import { PRO_RULES, type ProRule, readProRules, RULES_OF_GENERALS, writeProRules } from '../../engine/prorules.ts'
+import { proSetsOf } from '../../packs/pro.ts'
 import { hasReach, REACHES, USUAL_REACH } from '../../engine/reach.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import type { More } from './more.ts'
+import { listOf, type Own, ownSets, type SetNow, titleOf, writeSet } from './sets.ts'
 
 /** What the worker says of the menu that is open: the rules of its game, and whether this player may choose them. */
 export interface RulesNow {
@@ -14,6 +16,8 @@ export interface RulesNow {
   proRules: string
   /** How far out the camera may go: src/engine/reach.ts */
   reach: number
+  /** Its balance set, where it has one: docs/balance.md */
+  set: SetNow | null
   isMine: boolean
   /** In a room: whether they stay as they are for all its games. */
   isFixed: boolean | null
@@ -37,6 +41,9 @@ const CHOICES: Partial<Record<ProRule, [number, string][]>> = {
 }
 
 const OF_ONE_CHINA: [number, string][] = [[0, 'Nobody'], [1, 'China']]
+
+/** Of the choice: what is no text of pro rules. The set that is in force, one of his own by its place, and the dialog for another one */
+const THIS = '?', OWN = '?own ', WRITE = '?write'
 
 /** The dialog with each rule by itself. */
 function openRules({ proRules, isGenerals }: RulesNow, canChange: boolean, choose: (proRules: string) => void): HTMLDialogElement {
@@ -97,7 +104,7 @@ export interface Rules {
   onChange(): void
 }
 
-export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More): Rules {
+export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say, open }: More): Rules {
   // The owner's words, asked for on 2026-12-31: "Rules: Optimized / Original", in this order.
   const ways = document.createElement('select')
   ways.append(new Option('Optimized', String(RULES_LARGE_BATTLES)), new Option('Original', String(RULES_ORIGINAL)))
@@ -105,10 +112,10 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   const way = document.createElement('label')
   way.append('Rules', ways)
   const sets = document.createElement('select')
-  sets.ariaLabel = 'Pro rules'
+  sets.ariaLabel = 'Rule set'
   const set = document.createElement('div')
   const name = document.createElement('label')
-  name.append('Pro rules', sets)
+  name.append('Rule set', sets)
   const heights = document.createElement('select')
   heights.ariaLabel = 'Camera'
   const height = document.createElement('label')
@@ -127,7 +134,21 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   }
   const canChange = (): boolean => now !== null && now.isMine && now.isFixed !== true
   const send = (proRules: string, reach = now!.reach): void => link.send('rules', { rules: Number(ways.value), proRules, reach })
+  /** What another set makes different stands below the choice, and is open for whoever has not chosen it. */
+  const what = document.createElement('details')
+  what.className = 'changes'
+  /** The text of the set that was chosen here last */
+  let text: string | null = null
+  const write = (begin: string | null): void => {
+    dialog = writeSet(link, begin, now!.isFixed === null, taken => {
+      if (taken) text = taken.text
+      else told.onChange()
+      show()
+      canvas.focus()
+    })
+  }
   const more = button('', () => {
+    if (now!.set && canChange()) return write(text)
     dialog = openRules(now!, canChange(), proRules => send(proRules))
     dialog.addEventListener('close', () => canvas.focus())
   })
@@ -140,28 +161,59 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   })
   lock.className = 'lock'
   lock.innerHTML = LOCK
-  way.hidden = set.hidden = height.hidden = lock.hidden = true
+  way.hidden = set.hidden = what.hidden = height.hidden = lock.hidden = true
   set.append(name, more)
   corner.prepend(way, lock)
-  plate.prepend(set, height)
+  plate.prepend(set, what, height)
   ways.addEventListener('change', () => {
     send(now!.proRules)
     canvas.focus()
   })
+  let own: Own[] = []
   sets.addEventListener('change', () => {
-    send(sets.value)
+    const { value } = sets
+    if (value === WRITE) return write(null)
+    if (value.startsWith(OWN)) {
+      text = own[Number(value.slice(OWN.length))]!.text
+      link.send('set', { text, isTaken: true, isTest: false })
+    } else if (value !== THIS) {
+      if (now!.set) link.send('no set')
+      send(value)
+    }
     canvas.focus()
   })
   heights.addEventListener('change', () => {
     send(now!.proRules, Number(heights.value))
     canvas.focus()
   })
+  let shown = ''
+  const show = (): void => {
+    const known = proSetsOf(now!.isGenerals)
+    if (!known.has(now!.proRules)) known.set(now!.proRules, 'Own')
+    own = canChange() ? ownSets() : []
+    const { set } = now!
+    sets.replaceChildren(
+      ...[...known].map(([text, name]) => new Option(name, text, false, !set && text === now!.proRules)), ...(set ? [new Option(set.name, THIS, false, true)] : []),
+      ...own.flatMap(({ name }, i) => (name === set?.name ? [] : [new Option(name, `${OWN}${i}`)])), ...(canChange() ? [new Option('Write one…', WRITE)] : []),
+    )
+    what.hidden = set === null
+    if (set && shown !== set.sign) {
+      const summary = document.createElement('summary')
+      summary.textContent = titleOf(set)
+      what.replaceChildren(summary, listOf(set.what))
+      what.open = true
+      if (!canChange()) open()
+    }
+    shown = set?.sign ?? ''
+    say('pro rules', set ? set.name : now!.proRules === '' ? '' : `Pro rules ${known.get(now!.proRules)}`)
+  }
   link.on<RulesNow | null>('rules', said => {
     // Somebody else has the choice now, or the game has begun.
     if (dialog?.open && (said === null || said.isMine !== now?.isMine || said.isFixed !== now.isFixed || (!said.isMine && said.proRules !== now.proRules))) dialog.close()
     now = said
     told.onChange()
     way.hidden = set.hidden = now === null
+    if (now === null) what.hidden = true
     // By the original's rules, and with pro rules, there is nothing to choose.
     height.hidden = now === null || !hasReach(now.rules, now.proRules)
     // Whoever cannot turn it sees it only when it is shut.
@@ -169,14 +221,11 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     if (now === null) return
     ways.value = String(now.rules)
     ways.disabled = sets.disabled = !canChange()
-    const known = proSetsOf(now.isGenerals)
-    if (!known.has(now.proRules)) known.set(now.proRules, 'Own')
-    sets.replaceChildren(...[...known].map(([text, name]) => new Option(name, text, false, text === now!.proRules)))
+    show()
     const nameOf = (reach: number): string => (reach === USUAL_REACH ? 'Usual height' : `Up to ${reach / 100} times as high`)
     heights.replaceChildren(...[...new Set([...REACHES, now.reach])].map(reach => new Option(nameOf(reach), String(reach), false, reach === now!.reach)))
     heights.disabled = !canChange()
     say('camera', height.hidden || now.reach === USUAL_REACH ? '' : `Camera ${now.reach / 100} times`)
-    say('pro rules', now.proRules === '' ? '' : `Pro rules ${known.get(now.proRules)}`)
     lock.disabled = now.isFixed === true
     lock.ariaLabel = lock.title = now.isFixed ? 'Fixed' : 'Fix'
   })

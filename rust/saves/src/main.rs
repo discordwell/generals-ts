@@ -41,13 +41,17 @@ fn theRules(game: Option<&str>, isOptimized: bool) -> Rules {
     if isOptimized {
         rules.repairFiles()
     }
-    let map = game.and_then(|file| SavedGame::read(&std::fs::read(file).ok()?).ok()?.mapName().ok()?);
+    let game = game.and_then(|file| SavedGame::read(&std::fs::read(file).ok()?).ok());
+    let map = game.as_ref().and_then(|game| game.mapName().ok()?);
     if let Some(at) = map.as_ref().and_then(|map| map.iter().rposition(|byte| *byte == b'\\')) {
         for name in ["map.ini", "solo.ini"] {
             if let Some(text) = files.readFile(&[&map.as_ref().unwrap()[..=at], name.as_bytes()].concat()) {
                 rules.loadMapText(name.as_bytes(), text).unwrap_or_else(|error| panic!("{error}"))
             }
         }
+    }
+    if let Some(list) = game.and_then(|game| game.balance().unwrap_or_else(|error| panic!("{}", error.0))) {
+        object::Changes::read(&list).and_then(|changes| rules.change(&changes.all)).unwrap_or_else(|error| panic!("{error}"))
     }
     rules
 }

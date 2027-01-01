@@ -4,6 +4,7 @@
  *   node judge/rustrules.ts <folder of Zero Hour, with Generals in ZH_Generals>
  *   node judge/rustrules.ts --generals <folder of Generals>
  *   --repaired      with what Optimized repairs in the files (filerepairs.ts, filerepairs.rs)
+ *   --balance FILE  and with a balance set over them (docs/balance.md), which both engines do line by line. Here it is taken back afterwards, and all has to be as it was
  *
  * Things come with the data of all their modules, and each token that a module knows here has to be known there.
  * It goes on with what each map.ini changes, one map after the other as in one evening: overrides, what they leave behind, and what is there again after a game.
@@ -12,17 +13,20 @@
  * rust/judge-files writes down what the crate `rules` has. A new kind of template there gets a line in src/templates.rs and one in `ours` below. It also says how long this engine takes for all of its INI files.
  */
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, playGenerals, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, TerrainRoadType, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
   XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
+import { applyChanges } from '../src/engine/changes.ts'
 import { repairFiles } from '../src/engine/filerepairs.ts'
+import { compile } from '../src/packs/compile.ts'
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 
-const { values: { generals, repaired }, positionals: [folder] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, repaired: { type: 'boolean', default: false } } })
+const { values: { generals, repaired, balance }, positionals: [folder] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, repaired: { type: 'boolean', default: false }, balance: { type: 'string' } } })
 if (!folder) throw new Error('usage: node judge/rustrules.ts [--generals] <folder of the game>')
 if (generals) playGenerals()
 
@@ -87,10 +91,10 @@ function listed<T extends { m_next?: T | null; m_nextBuildList?: T | null }>(fir
 const bySide = (a: { m_side: string }, b: { m_side: string }): number => (a.m_side < b.m_side ? -1 : 1)
 const skills = (it: AISideInfo): object => ({ ...it, m_skillSets: [it.m_skillSet1, it.m_skillSet2, it.m_skillSet3, it.m_skillSet4, it.m_skillSet5].map(set => ({ m_skills: set.m_skills.slice(0, set.m_numSkills) })) })
 /** Things and the data of their modules, of a map only those that it has changed. */
-function putThings(before: string): void {
+function putThings(before: string, isAll = before === ''): void {
   for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
     const last = it.getFinalOverride()
-    if (before && !last.m_isOverride) continue
+    if (!isAll && !last.m_isOverride) continue
     put('ThingTemplate', before + it.getName(), Object.assign(Object.create(null) as object, last))
     for (const { m_moduleTag, second } of [...last.m_behaviorModuleInfo.m_info, ...last.m_clientUpdateModuleInfo.m_info]) {
       put(second.constructor.name.replace(/^ModuleData$/, 'BehaviorModuleData'), `${before}${it.getName()} ${m_moduleTag}`, structuredCloneOf(second))
@@ -101,6 +105,11 @@ function putThings(before: string): void {
 const structuredCloneOf = (it: object): object => Object.fromEntries(Object.entries(it).map(([field, value]: [string, unknown]) =>
   [field, Array.isArray(value) ? [...(value as unknown[])] : value instanceof WeaponBonusSet ? { m_bonus: value.m_bonus.map(bonus => [...bonus.m_field]) } : value instanceof AudioEventRTS ? { m_eventName: value.m_eventName }
     : value instanceof Map ? new Map([...(value as Map<unknown, unknown>)].map(([key, it]) => [key, Array.isArray(it) ? [...(it as unknown[])] : it])) : value]))
+/** Whatever stands under a key in its store and does not know its name */
+const names = new Map<unknown, string>()
+function learnNames(): void {
+  for (const all of [G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap]) for (const [key, it] of all as Map<NameKeyType, unknown>) names.set(it, KEYNAME(key))
+}
 if (repaired) repairFiles(true)
 putAll('')
 putThings('')
@@ -113,10 +122,21 @@ for (const map of maps) {
   G.TheSubsystemList!.resetAll()
 }
 putAll('after all maps ')
-/** Whatever stands under a key in its store and does not know its name */
-const names = new Map<unknown, string>([G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap].flatMap(all => [...(all as Map<NameKeyType, unknown>)].map(([key, it]) => [it, KEYNAME(key)] as const)))
+learnNames()
+const list = balance === undefined ? '' : compile(readFileSync(balance, 'utf8')).list
+if (balance !== undefined) {
+  if (list === '') throw new Error(`${balance} changes nothing, or has a mistake: node judge/balance.ts says which`)
+  applyChanges(list)
+  learnNames()
+  putAll('with the set ')
+  putThings('with the set ', true)
+  applyChanges('')
+  putAll('without the set ')
+  putThings('without the set ', true)
+}
 /** What only one of the two engines has: numbers of its own, names that this one forgets when it has the picture, and things that it looks up later. */
-const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_stepsPerFrame', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName'])
+const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_stepsPerFrame', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName',
+  ...(balance === undefined ? [] : ['copiedFromDefault', 'm_weaponsCopiedFromDefault', 'm_armorCopiedFromDefault'])]) // A thing that a set changes is an override here and none there.
 
 // ---- what the Rust engine has, as its Debug writes it
 
@@ -205,7 +225,7 @@ function difference(theirs: Value, our: unknown, path: string): string {
   return Object.is(our, /[.e]/.test(theirs) ? Math.fround(number) : number) ? '' : no()
 }
 
-const lines = execFileSync('rust/x', ['run', 'judge-files', repaired ? 'repaired' : 'rules', folder, ...(generals ? ['--generals'] : [])], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
+const lines = execFileSync('rust/x', ['run', 'judge-files', repaired ? 'repaired' : 'rules', folder, ...(generals ? ['--generals'] : []), ...(list === '' ? [] : [`list=${list}`])], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
 const tally = new Map<string, { all: number; same: number; fields: number }>()
 const wrong: string[] = []
 /** Only a few of each kind */

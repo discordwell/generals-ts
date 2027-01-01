@@ -70,6 +70,13 @@
   .rules :disabled { opacity: .55 }
   .shield { display: grid; justify-items: end }
   .shield small { color: var(--dim) }
+  .write { width: min(46rem, 100vw - 1.5rem) }
+  .write textarea { box-sizing: border-box; width: 100%; height: min(22rem, 45dvh); padding: .6rem .7rem; border: 1px solid var(--edge); border-radius: .25rem; background: #131310; color: inherit; font: .8rem/1.45 ui-monospace, monospace; white-space: pre; resize: vertical }
+  .write .said { max-height: 9rem; margin-top: .6rem; overflow-y: auto; font-size: .85rem }
+  .write .buttons select { border: 0; background: none }
+  .what li { display: block; padding: .15rem 0; border: 0; overflow-wrap: anywhere }
+  .what .wrong { color: #ff9c7a }
+  .beside .changes > .what { position: static; display: block; max-width: 26rem; max-height: 40dvh; padding: 0; overflow-y: auto; background: none }
   .slow { display: flex; gap: 0 .8rem; white-space: pre }
   .beside details { position: relative }
   .beside summary { cursor: pointer; list-style: none }

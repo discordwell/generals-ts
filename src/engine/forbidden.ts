@@ -1,8 +1,8 @@
 // Ours and not translated: what the rules of prorules.ts forbid. The translated functions ask here at the place where the original decides, so an order that is forbidden does nothing, whoever gives it and however.
-// What a rule speaks of is recognised by its modules, kinds and powers, and only where they do not tell it by its name.
+// What a rule speaks of is recognised by its modules, kinds and powers, and only where they do not tell it by its name. What a balance set bans and limits (`Bans` in changes.ts, docs/balance.md) is asked at the same places.
 
 import {
-  type CommandButton, type DamageInfo, G, GUICommandType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, type Object, ObjectID, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, RebuildHoleBehavior, Relationship,
+  Bans, type CommandButton, type DamageInfo, G, GUICommandType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, type Object, ObjectID, OpenContainModuleData, type Player, Pro, type ProRule, JetAIUpdateModuleData, ProductionType, RebuildHoleBehavior, Relationship,
   ReplaceObjectUpgrade, type ScienceType, SpecialPowerModuleData, thingOf, SpecialPowerType, type SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate,
 } from './all.ts'
 
@@ -76,9 +76,13 @@ export function kindsOf(thing: ThingTemplate): number {
 const mayHaveCannon = (player: Player): boolean => Pro.oneCannon !== 0 && player.getSide() === 'AmericaSuperWeaponGeneral'
 const mayHaveSilo = (player: Player): boolean => (Pro.silos === 2 ? player.getBaseSide() === 'China' : Pro.silos === 1 && (player.getSide() === 'China' || player.getSide() === 'ChinaTankGeneral'))
 
+/** Whether anything is forbidden in this game */
+export const isRuled = (): boolean => Pro.on || Bans.on
+
 /** What a player may never build */
 export function isForbidden(player: Player | null, thing: ThingTemplate | null): boolean {
-  if (!Pro.on || !player || !thing) return false
+  if (!isRuled() || !player || !thing) return false
+  if (Bans.things.size > 0 && Bans.things.has(thing.getFinalOverride())) return true
   const kinds = kindsOf(thing)
   if (Pro.noSuperweapons && ((kinds & OTHER_SUPERWEAPON) !== 0 || ((kinds & CANNON) !== 0 && !mayHaveCannon(player)) || ((kinds & SILO) !== 0 && !mayHaveSilo(player)))) return true
   return (Pro.noAuroras !== 0 && (kinds & AURORA) !== 0) || (Pro.noAircraft !== 0 && (kinds & AIRCRAFT) !== 0)
@@ -99,8 +103,8 @@ function isBeingRebuilt(hole: Object): boolean {
   return building !== null && !building.isEffectivelyDead()
 }
 
-const counted = { kind: 0, count: 0 }
-const countThing = (thing: ThingTemplate | null): void => { if (thing && (kindsOf(thing) & counted.kind) !== 0) ++counted.count }
+const counted = { is: (_thing: ThingTemplate): boolean => false, count: 0 }
+const countThing = (thing: ThingTemplate | null): void => { if (thing && counted.is(thing)) ++counted.count }
 function countKind(object: Object): void {
   if (object.isEffectivelyDead()) return
   if (!object.isKindOf(KindOfType.KINDOF_REBUILD_HOLE) || !isBeingRebuilt(object)) countThing(thingOf(object))
@@ -111,8 +115,8 @@ function countKind(object: Object): void {
   }
 }
 /** What the player has of a kind, also under construction, ordered in a factory, or about to rise from a hole */
-function countOf(player: Player, kind: number): number {
-  counted.kind = kind
+function countOf(player: Player, is: (thing: ThingTemplate) => boolean): number {
+  counted.is = is
   counted.count = 0
   player.iterateObjects(countKind, undefined)
   return counted.count
@@ -120,19 +124,21 @@ function countOf(player: Player, kind: number): number {
 
 /** Whether a player has as many of such a thing as he may have */
 export function hasEnough(player: Player | null, thing: ThingTemplate | null): boolean {
-  if (!Pro.on || !player || !thing) return false
-  const kinds = kindsOf(thing)
-  if (Pro.noSuperweapons && (kinds & (CANNON | SILO)) !== 0 && countOf(player, kinds & (CANNON | SILO)) >= 1) return true
-  return COUNTED.some(([kind, rule]) => (kinds & kind) !== 0 && Pro[rule] !== 0 && countOf(player, kind) >= Pro[rule])
+  if (!isRuled() || !player || !thing) return false
+  const kinds = kindsOf(thing), isOf = (kind: number) => (it: ThingTemplate): boolean => (kindsOf(it) & kind) !== 0
+  if (Pro.noSuperweapons && (kinds & (CANNON | SILO)) !== 0 && countOf(player, isOf(kinds & (CANNON | SILO))) >= 1) return true
+  return COUNTED.some(([kind, rule]) => (kinds & kind) !== 0 && Pro[rule] !== 0 && countOf(player, isOf(kind)) >= Pro[rule]) ||
+    Bans.limits.some(({ most, things }) => things.has(thing.getFinalOverride()) && countOf(player, it => things.has(it.getFinalOverride())) >= most)
 }
 
 /** For computer players, who leave out what they cannot get, and for whatever comes without being built */
 export const isOutOfReach = (player: Player | null, thing: ThingTemplate | null): boolean => isForbidden(player, thing) || hasEnough(player, thing)
 /** An upgrade that would give a real building where no more may be had */
-export const isReplacementOutOfReach = (object: Object, upgrade: UpgradeTemplate | null): boolean => Pro.on && isOutOfReach(object.getControllingPlayer(), replacementOf(object, upgrade))
+export const isReplacementOutOfReach = (object: Object, upgrade: UpgradeTemplate | null): boolean => isRuled() && isOutOfReach(object.getControllingPlayer(), replacementOf(object, upgrade))
 
 export function isUpgradeForbidden(upgrade: UpgradeTemplate | null): boolean {
-  if (!Pro.on || !upgrade) return false
+  if (!isRuled() || !upgrade) return false
+  if (Bans.upgrades.has(upgrade)) return true
   const rule = UPGRADES_OF_RULES.get(upgrade.getUpgradeName())
   return rule !== undefined && Pro[rule] !== 0
 }
@@ -144,7 +150,9 @@ function lookForOlderCannon(object: Object): void {
 
 /** A superweapon that its owner may not fire, wherever he has it from. Of several cannons that one may have been captured only the oldest fires. */
 export function isPowerForbidden(object: Object | null, power: SpecialPowerTemplate | null): boolean {
-  if (!Pro.noSuperweapons || !object || !power) return false
+  if (!object || !power) return false
+  if (Bans.powers.size > 0 && Bans.powers.has(power.getFinalOverride())) return true
+  if (!Pro.noSuperweapons) return false
   const kind = kindOfPower(power)
   if ((kind & (CANNON | SILO | OTHER_SUPERWEAPON)) === 0) return false
   const player = object.getControllingPlayer()
@@ -155,8 +163,9 @@ export function isPowerForbidden(object: Object | null, power: SpecialPowerTempl
   return older.isThere
 }
 
-/** A science that the player's rank does not allow yet */
+/** A science that nobody may have, or that the player's rank does not allow yet */
 export function isScienceTooEarly(player: Player | null, science: ScienceType): boolean {
+  if (Bans.sciences.has(science)) return true
   return Pro.carpetBombing !== 0 && player !== null && player.getRankLevel() < Pro.carpetBombing &&
     G.TheSpecialPowerStore!.m_specialPowerTemplates.some(power => power.getSpecialPowerType() === T.AIRF_SPECIAL_CARPET_BOMB && power.getRequiredScience() === science)
 }
@@ -189,7 +198,7 @@ export function isHarmForbidden(victim: Object, { in: { m_sourceID, m_sourcePlay
 }
 
 export function isCommandForbidden(player: Player, object: Object, command: CommandButton): boolean {
-  if (!Pro.on) return false
+  if (!isRuled()) return false
   switch (command.getCommandType()) {
     case GUICommandType.GUI_COMMAND_DOZER_CONSTRUCT:
     case GUICommandType.GUI_COMMAND_UNIT_BUILD:

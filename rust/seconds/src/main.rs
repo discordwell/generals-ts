@@ -21,7 +21,7 @@ fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let word = |name: &str| words.iter().position(|word| word == name).and_then(|at| words.get(at + 1)).map(String::as_str);
     let rate = word("--rate").map_or(30, |rate| rate.parse().expect("--rate 30 or 60"));
-    let how = play::theRules(rate, word("--rules") == Some("optimized"), words.iter().any(|word| word == "--generals"));
+    let how = play::theRules(rate, word("--rules") == Some("optimized"), words.iter().any(|word| word == "--generals"), word("--balance"));
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).expect("scenes are text");
     for line in text.lines().filter_map(|line| line.strip_prefix("battle ")) {

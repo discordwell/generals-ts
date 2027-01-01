@@ -288,6 +288,17 @@ export class INI {
     INIFile.s_xfer = null
   }
 
+  /** Not in the C++: a text that lies in no file. `read` gets it from its first line on. */
+  readText(text: string, loadType: INILoadType, read: (ini: INI) => void): void {
+    this.m_readBuffer = new TextEncoder().encode(text)
+    this.m_loadType = loadType
+    try {
+      read(this)
+    } finally {
+      this.unPrepFile()
+    }
+  }
+
   /** Load and parse an INI file */
   load(filename: string, loadType: INILoadType, pXfer: Xfer | null): void {
     // The C++ calls setFPMode() here, so that the processor rounds to floats. `fround` does it for us.

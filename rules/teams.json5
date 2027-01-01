@@ -1,0 +1,9 @@
+// "Free for all" without the one cannon, and with the Demolitions upgrade
+{
+  name: "Teams", version: 1, for: "both",
+  pro: {
+    noSuperweapons: true, silos: 1, noAuroras: true, noDemoBikes: true, noNukeMigs: true, noStealthComanches: true,
+    combatChinooks: 2,
+    carpetBombing: 3,
+  },
+}

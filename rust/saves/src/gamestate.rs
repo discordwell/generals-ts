@@ -128,6 +128,16 @@ impl SavedGame {
         self.blocks.splice(0..0, other.blocks);
         self
     }
+    /// What the players of this game have changed in its numbers, as its settings say it: `rules::Changes`. None where nothing is.
+    pub fn balance(&self) -> Result<Option<AsciiString>> {
+        let Some(block) = self.block(BALANCE) else { return Ok(None) };
+        let xfer = &mut XferLoad::new(block);
+        xferVersion(xfer, 1)?;
+        let mut size = 0i32;
+        size.xfer(xfer)?;
+        let list = block.get(xfer.position()..).filter(|list| list.len() == size as usize).ok_or(Error("SC_INVALID_DATA"))?;
+        Ok((size != 0).then(|| list.into()))
+    }
     pub fn block(&self, name: &[u8]) -> Option<&[u8]> {
         self.blocks.iter().find(|(it, _)| equalNoCase(it, name)).map(|(_, data)| &data[..])
     }
@@ -185,6 +195,8 @@ const PARTITION: &[u8] = b"CHUNK_Partition";
 const MANY_PLAYERS: &[u8] = b"CHUNK_ManyPlayers";
 /// Not the original's: only a game with pro rules or repairs has it.
 const PRO_RULES: &[u8] = b"CHUNK_ProRules";
+/// The same: only a game with other numbers has it.
+const BALANCE: &[u8] = b"CHUNK_Balance";
 fn proRulesOf(block: &[u8], rules: &Rules) -> Result<ProRules> {
     let xfer = &mut XferLoad::new(block);
     xferVersion(xfer, 2)?;
@@ -247,6 +259,8 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     w.the_mut::<object::GameLogic>().isInLoadGame = false;
     if let Some(rules) = game.block(PRO_RULES) {
         enforceProRules(&mut w, proRulesOf(rules, &names.rules)?)
+    } else if !names.rules.TheBans.isEmpty() {
+        enforceProRules(&mut w, ProRules::read("", &names.rules).unwrap_or_default())
     }
     // It is written anew each time.
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| data.clear());

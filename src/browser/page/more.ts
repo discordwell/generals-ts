@@ -4,6 +4,8 @@ export interface More {
   readonly plate: HTMLElement
   /** What is not as usual stands beside "More", so that nobody overlooks it. '' takes it away again. */
   say(what: string, text: string): void
+  /** For something that somebody has to see before he goes on */
+  open(): void
 }
 
 export function foldAway(corner: HTMLElement): More {
@@ -18,6 +20,7 @@ export function foldAway(corner: HTMLElement): More {
   corner.append(element)
   return {
     plate,
+    open: () => void (element.open = true),
     say(what, text) {
       unusual.set(what, text)
       write()

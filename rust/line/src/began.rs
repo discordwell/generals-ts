@@ -133,6 +133,9 @@ fn goOn(mut rules: Rules, handed: Handed, order: Order, threads: Arc<Threads>) -
     for text in handed.rulesOfMap {
         rules.loadMapText(b"map.ini", text).map_err(|error| error.to_string())?
     }
+    if let Some(list) = saves::SavedGame::read(&handed.game).and_then(|game| game.balance()).map_err(|error| error.0)? {
+        Changes::read(&list).and_then(|changes| rules.change(&changes.all)).map_err(|error| error.to_string())?
+    }
     let rules = Arc::new(rules.finish(handed.steps as u32));
     let prepare = |w: &mut World| w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
     let mut world = saves::loadOn(&handed.game, rules.clone(), order, handed.seed, threads, prepare)

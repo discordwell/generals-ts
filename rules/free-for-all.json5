@@ -1,0 +1,10 @@
+// "Usual", and what only hurts when many play against each other
+{
+  name: "Free for all", version: 1, for: "both",
+  pro: {
+    noSuperweapons: true, silos: 1, oneCannon: true, noAuroras: true, noDemoBikes: true, noDemolitions: true, noNukeMigs: true,
+    noStealthComanches: true,
+    combatChinooks: 2,
+    carpetBombing: 3,     // from three stars on
+  },
+}

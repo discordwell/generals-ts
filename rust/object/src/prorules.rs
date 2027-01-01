@@ -1,5 +1,5 @@
 //! Ours and not translated: what a game forbids or limits beside its rules, as people who play against each other agree on it. docs/pro-rules.md says of each rule exactly what it does. A game carries them as a text
-//! (`ProRules::read`), and has them from its start to its end. Without any nothing of this is asked.
+//! (`ProRules::read`), and has them from its start to its end. Without any nothing of this is asked. What a balance set bans and limits (`Rules::TheBans`, docs/balance.md) is asked at the same places.
 //!
 //! What a rule speaks of is recognised by its modules, kinds and powers, and only where they do not tell it by its name. The functions of the original ask here at the place where they decide, so an order that is forbidden does
 //! nothing, whoever gives it and however. How many a player has of a kind is counted in the crate `economy`, which knows what his factories make.
@@ -83,7 +83,7 @@ pub const UPGRADES: [(&str, ProRule); 5] = [
 /// The rules of this game, 0 for each that it does not have
 #[derive(Clone, Default)]
 pub struct ProRules {
-    /// It has any.
+    /// It has any, or its balance set bans or limits something.
     on: bool,
     values: [u16; RULES.len()],
     /// Of each thing that the files have what the rules call it
@@ -119,7 +119,7 @@ impl ProRules {
             }
             it.values[*rule as usize] = value
         }
-        it.on = it.values.iter().any(|value| *value != 0);
+        it.on = it.values.iter().any(|value| *value != 0) || !rules.TheBans.isEmpty();
         if it.on {
             it.kinds = rules.TheThingFactory.iter().map(|(_, thing)| kindsOfTemplate(rules, thing)).collect()
         }
@@ -193,11 +193,18 @@ fn mayHaveSilo(w: &W, player: Idx<Player>) -> bool {
         _ => side == b"China" || side == b"ChinaTankGeneral",
     }
 }
+/// Whether it is one of these, whose last overrides they are
+fn isAmong(w: &W, thing: ThingTemplateRef, these: &[ThingTemplateRef]) -> bool {
+    thing.is_some() && !these.is_empty() && these.contains(&rules(w).TheThingFactory.getFinalOverride(thing))
+}
 /// What a player may never build
 pub fn isForbidden(w: &W, player: Idx<Player>, thing: ThingTemplateRef) -> bool {
     let pro = proRules(w);
     if !pro.on {
         return false;
+    }
+    if isAmong(w, thing, &rules(w).TheBans.things) {
+        return true;
     }
     let kinds = forbiddenKindsOf(w, thing);
     let has = |kind: u16| kinds & kind != 0;
@@ -213,8 +220,12 @@ pub fn hasEnough(w: &W, player: Idx<Player>, thing: ThingTemplateRef) -> bool {
     }
     let kinds = forbiddenKindsOf(w, thing);
     let one = if pro.has(R::noSuperweapons) { kinds & (CANNON | SILO) } else { 0 };
-    one != 0 && Player_countForbidden(w, player, one) >= 1
-        || COUNTED.iter().any(|(kind, rule)| kinds & kind != 0 && pro.has(*rule) && Player_countForbidden(w, player, *kind) >= pro.get(*rule) as i32)
+    let countOf = |kind: u16| Player_countForbidden(w, player, &|it| forbiddenKindsOf(w, it) & kind != 0);
+    let isLimited =
+        |(most, things): &(i32, Vec<ThingTemplateRef>)| isAmong(w, thing, things) && Player_countForbidden(w, player, &|it| isAmong(w, it, things)) >= *most;
+    one != 0 && countOf(one) >= 1
+        || COUNTED.iter().any(|(kind, rule)| kinds & kind != 0 && pro.has(*rule) && countOf(*kind) >= pro.get(*rule) as i32)
+        || rules(w).TheBans.limits.iter().any(isLimited)
 }
 /// For computer players, who leave out what they cannot get, and for whatever comes without being built
 pub fn isOutOfReach(w: &W, player: Idx<Player>, thing: ThingTemplateRef) -> bool {
@@ -238,12 +249,20 @@ pub fn isUpgradeForbidden(w: &W, object: Obj, upgrade: UpgradeTemplateRef) -> bo
         return false;
     }
     let name = &rules(w).TheUpgradeCenter[upgrade].m_name[..];
-    UPGRADES.iter().any(|(it, rule)| it.as_bytes() == name && proRules(w).has(*rule))
+    rules(w).TheBans.upgrades.contains(&upgrade)
+        || UPGRADES.iter().any(|(it, rule)| it.as_bytes() == name && proRules(w).has(*rule))
         || Object::getControllingPlayer(w, object).is_some_and(|player| isOutOfReach(w, player, replacementOf(w, object, upgrade)))
 }
 /// A superweapon that its owner may not fire, wherever he has it from. Of several cannons that one may have been captured only the oldest fires.
 pub fn isPowerForbidden(w: &W, object: Obj, power: SpecialPowerTemplateRef) -> bool {
-    if !proRules(w).has(R::noSuperweapons) || power.is_none() {
+    if power.is_none() {
+        return false;
+    }
+    let banned = &rules(w).TheBans.powers;
+    if !banned.is_empty() && banned.contains(&rules(w).TheSpecialPowerStore.getFinalOverride(power)) {
+        return true;
+    }
+    if !proRules(w).has(R::noSuperweapons) {
         return false;
     }
     let kind = kindOfPower(rules(w).specialPower(power).m_type);
@@ -254,8 +273,11 @@ pub fn isPowerForbidden(w: &W, object: Obj, power: SpecialPowerTemplateRef) -> b
     let isOlder = |it: Obj| w.getID(it).0 < w.getID(object).0 && forbiddenKindsOf(w, w[it].m_template) & CANNON != 0 && !w[it].isEffectivelyDead();
     Player::objects(w, player).any(isOlder)
 }
-/// A science that the player's rank does not allow yet
+/// A science that nobody may have, or that the player's rank does not allow yet
 pub fn isScienceTooEarly(w: &W, player: Idx<Player>, science: ScienceType) -> bool {
+    if rules(w).TheBans.sciences.contains(&science) {
+        return true;
+    }
     let rank = proRules(w).get(R::carpetBombing) as i32;
     let mut powers = rules(w).TheSpecialPowerStore.iter();
     w[player].m_rankLevel < rank && powers.any(|(_, it)| it.m_type == SpecialPowerType::AIRF_SPECIAL_CARPET_BOMB && it.m_requiredScience == science)

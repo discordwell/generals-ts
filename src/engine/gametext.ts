@@ -44,6 +44,7 @@ export interface GameTextInterface extends SubsystemInterface {
   /** Returns the same array each time, with other labels in it. */
   getStringsWithLabelPrefix(label: string): string[]
   initMapStringFile(filename: string): void
+  readonly m_ownStrings: Map<string, string>
 }
 
 export function CreateGameTextInterface(): GameTextInterface {
@@ -88,6 +89,8 @@ export class GameTextManager implements GameTextInterface {
   m_mapStringInfo: StringInfo[] | null = null
   m_mapStringLUT: StringInfo[] | null = null
   m_mapTextCount = 0
+  /** Ours: what the players of a game have brought (changes.ts), by labels in small letters. What the language has of a name stays. */
+  readonly m_ownStrings = new Map<string, string>()
   m_asciiStringVec: string[] = []
 
   constructor() {
@@ -172,8 +175,9 @@ export class GameTextManager implements GameTextInterface {
     if (lookUp === null && this.m_mapStringLUT && this.m_mapTextCount) {
       lookUp = bsearch(label, this.m_mapStringLUT, this.m_mapTextCount)
     }
-    if (exists) exists.value = lookUp !== null
-    return lookUp === null ? `MISSING: '${label}'` : lookUp.text
+    const own = lookUp === null && this.m_ownStrings.size > 0 ? this.m_ownStrings.get(label.toLowerCase()) : undefined
+    if (exists) exists.value = lookUp !== null || own !== undefined
+    return lookUp === null ? own ?? `MISSING: '${label}'` : lookUp.text
   }
 
   fetchOrSubstitute(label: string, substituteText: string): string {

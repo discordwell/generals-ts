@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH, writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
+  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH, writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
 } from './all.ts'
 
 const fround = Math.fround
@@ -198,7 +198,7 @@ function checkForDuplicateColors(game: GameInfo | null): void {
 }
 
 /** The reference asks no challenge generals where there are none, as without a client. */
-function startsLocked(pt: PlayerTemplate): boolean {
+export function startsLocked(pt: PlayerTemplate): boolean {
   const general = G.TheChallengeGenerals ? G.TheChallengeGenerals.getGeneralByTemplateName(pt.getName()) : null
   return general ? !general.isStartingEnabled() : false
 }
@@ -729,6 +729,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     if (loadingSaveGame) {
       game?.setRules(G.TheGameState!.m_savedRules)
       game?.setProRules(G.TheGameState!.m_savedProRules)
+      game?.setBalance(G.TheGameState!.m_savedBalance)
       game?.setRepairs(G.TheGameState!.m_savedRepairs)
     }
     Large.on = (loadingSaveGame ? G.TheGameState!.m_savedRules : game?.getRules()) === RULES_LARGE_BATTLES
@@ -737,6 +738,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     enforceReach(Large.on ? RULES_LARGE_BATTLES : RULES_ORIGINAL, Pro.on ? writeProRules(Pro) : '', game?.getReach() ?? USUAL_REACH, G.TheNetwork !== null)
     G.TheTacticalView?.limitHeight()
     repairFiles(Pro.repairs !== 0)
+    // What the players have changed goes behind the map's own rules. Its new things have the same numbers on each machine, whatever maps it has had before.
+    const balance = loadingSaveGame ? G.TheGameState!.m_savedBalance : game?.getBalance() ?? ''
+    if (balance !== '' && !isNetworkGame()) giveBackRules()
 
     // On a NEW game, we need to copy the superweapon restrictions from the game info to here
     // (because TheGameInfo is not always saved and doesn't carry over to replays). On a save
@@ -799,6 +803,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // before loading the map, load the map.ini file in the same directory.
     this.loadMapINI(TheGlobalData.m_mapName)
+    applyChanges(balance)
     // A map.ini with a GameData block has put an override in the place of the global data.
     TheGlobalData = G.TheWritableGlobalData!
 

@@ -26,6 +26,7 @@ mod armorset;
 mod audioeventinfo;
 mod bones;
 mod bridgemodel;
+mod changes;
 pub mod classes;
 mod controlbar;
 mod cratesystem;
@@ -57,10 +58,10 @@ pub use armor::*;
 pub use armorset::*;
 pub use audioeventinfo::*;
 pub use bones::*;
+pub use changes::*;
 pub use controlbar::*;
 pub use cratesystem::*;
 pub use damagefx::*;
-pub use finish::*;
 pub use geometry::*;
 pub use globaldata::*;
 pub use handicap::*;
@@ -132,6 +133,8 @@ pub struct Rules {
     pub TheDamageFXStore: DamageFXStore,
     /// Of sounds what the logic draws random numbers for
     pub TheAudio: AudioEventInfos,
+    /// What the players of this game have agreed to go without
+    pub TheBans: Bans,
 }
 
 // The parse functions of INI.cpp that look something up.

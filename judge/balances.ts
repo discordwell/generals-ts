@@ -1,0 +1,48 @@
+// Balance sets for the tools that play: docs/balance.md.
+import { readFileSync } from 'node:fs'
+import { proRulesID } from '../src/engine/all.ts'
+import { ARMOR, type Field } from '../src/packs/fields.ts'
+import { compile } from '../src/packs/compile.ts'
+import { cellsOfFound, Names } from '../src/packs/names.ts'
+import type { Dice } from './dice.ts'
+
+/** What stands for a set behind the slots of a game, with the rules of the game that is loaded. A mistake in it ends the tool. */
+export function listOfFile(file: string): string {
+  const { list, pro, mistakes } = compile(readFileSync(file, 'utf8'))
+  if (mistakes.length > 0) throw new Error(mistakes.map(({ line, text }) => `${file}:${line}: ${text}`).join('\n'))
+  return `${pro === '' ? '' : `${proRulesID}${pro}:`}${list === '' ? '' : `${list}:`}`
+}
+
+/**
+ * A set by chance, with `count` things that somebody can build, or upgrades, powers and sciences. Every third number is one of the ends, since these are what may break a game: no money, one point of health, a shot in each frame,
+ * a range over the whole map.
+ */
+export function setByChance(dice: Dice, count: number): string {
+  const names = new Names(), all = names.all(), lines: string[] = []
+  const numberIn = ({ least, most, places, unit }: Field, now: number): string => {
+    const n = dice.below(3) === 0 ? dice.one([least, most]) : dice.below(3) === 0 ? least + (most - least) * dice.below(1000) / 1000 : Math.min(most, Math.max(least, now * dice.one([0.1, 0.5, 0.9, 1.25, 2, 10])))
+    const whole = places[0]?.form === 'whole' || places.length === 0 ? Math.round(n) : Number(n.toPrecision(3))
+    return unit === '%' ? `"${Number((whole * 100).toPrecision(3))}%"` : String(Math.min(most, Math.max(least, whole)))
+  }
+  const seen = new Set<string>()
+  for (let i = 0; i < count; i++) {
+    const found = dice.one(all), cells = cellsOfFound(found).filter(({ isLater, field }) => !isLater && (field !== ARMOR || dice.below(20) === 0))
+    if (cells.length === 0 || seen.has(found.name)) continue
+    seen.add(found.name)
+    const groups = new Map<string, string[]>()
+    for (const cell of cells) {
+      if (dice.below(3) !== 0) continue
+      const [group, name] = cell.path.includes('.') ? cell.path.split('.') as [string, string] : ['', cell.path]
+      if (groups.get(group)?.some(line => line.startsWith(`"${name}"`))) continue
+      const value = cell.field.row ? `[${cell.now.map(now => numberIn(cell.field, now)).join(', ')}]` : numberIn(cell.field, cell.now[0]!)
+      groups.set(group, [...groups.get(group) ?? [], `"${name}": ${value}`])
+    }
+    const words = [...groups].map(([group, its]) => (group === '' ? its.join(', ') : `${group}: { ${its.join(', ')} }`))
+    if (found.kind === 'Object' && dice.below(6) === 0) words.push('needs: []')
+    if (found.kind === 'Object' && dice.below(8) === 0) words.push(dice.one(['earns: { cash: 100, every: 1 }', 'heals: { amount: 20, range: 200 }', 'hides: { after: 1 }', 'detects: { range: 300 }', 'lives: { for: 60 }']))
+    if (words.length > 0) lines.push(`  "${found.name}": { ${words.join(', ')} },`)
+  }
+  const things = all.filter(({ kind }) => kind === 'Object')
+  lines.push(`  ban: ["${dice.one(all).name}", "${dice.one(all).name}"],`, `  limit: { "${dice.one(things).name}": ${1 + dice.below(4)} },`)
+  return `{\n  name: "By chance", version: 1,\n${lines.join('\n')}\n}\n`
+}

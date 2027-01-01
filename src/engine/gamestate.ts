@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, REPAIRS, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, PlayedBy, startSoundsAfterLoad, stepsOfFile } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, InForce, MOST, REPAIRS, readChanges, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, PlayedBy, startSoundsAfterLoad, stepsOfFile } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -27,6 +27,7 @@ const MAX_SAVE_FILE_NUMBER = 99999999
 const GAME_STATE_BLOCK_STRING = 'CHUNK_GameState' // block of save game data with game info data
 const CAMPAIGN_BLOCK_STRING = 'CHUNK_Campaign' // block of game data that has campaign info
 const RULES_BLOCK_STRING = 'CHUNK_Rules' // Not in the C++, which passes over a block that it does not know: only a game with other rules than the original's has it.
+const BALANCE_BLOCK_STRING = 'CHUNK_Balance' // The same for what changes.ts changes.
 const PRO_RULES_BLOCK_STRING = 'CHUNK_ProRules' // The same for the rules and the repairs of prorules.ts.
 const TAKE_OVER_BLOCK_STRING = 'CHUNK_TakeOver' // The same: only a game in which a computer plays for somebody who has gone has it.
 
@@ -238,6 +239,22 @@ class ProRulesSnapshot extends Snapshot {
   loadPostProcess(): void {}
 }
 
+/** The whole list. The strings of saved games have 255 letters at most. */
+class BalanceSnapshot extends Snapshot {
+  crc(_xfer: Xfer): void {}
+  xfer(xfer: Xfer): void {
+    xfer.xferVersion(ref<number>(1), 1)
+    const list = new TextEncoder().encode(InForce.list), size = ref(list.length)
+    xfer.xferInt(size)
+    if (size.value < 0 || size.value > MOST.list) throw new Error('SC_INVALID_DATA')
+    const bytes = xfer.getXferMode() === XferMode.XFER_LOAD ? new Uint8Array(size.value) : list
+    xfer.xferUser(bytes, size.value)
+    G.TheGameState!.m_savedBalance = new TextDecoder().decode(bytes)
+    if (size.value !== 0 && readChanges(G.TheGameState!.m_savedBalance) === null) throw new Error('SC_INVALID_DATA')
+  }
+  loadPostProcess(): void {}
+}
+
 export class GameState extends SubsystemInterface implements Snapshot {
   /** list of snapshot blocks of save file data */
   m_snapshotBlockList: GameState_SnapshotBlock[][] = Array.from({ length: SnapshotType.SNAPSHOT_MAX }, () => [])
@@ -251,6 +268,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
   /** Of the saved game that is being loaded: RULES_... Its block stands before the map, which is loaded by these rules. */
   m_savedRules: number = RULES_ORIGINAL
   m_savedProRules: string = ''
+  m_savedBalance: string = ''
   m_savedRepairs: number = 0
 
   override destroy(): void {
@@ -303,6 +321,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     this.addSnapshotBlock(CAMPAIGN_BLOCK_STRING, G.TheCampaignManager, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(RULES_BLOCK_STRING, new GameRulesSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(PRO_RULES_BLOCK_STRING, new ProRulesSnapshot(), SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock(BALANCE_BLOCK_STRING, new BalanceSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock('CHUNK_GameStateMap', G.TheGameStateMap, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(TAKE_OVER_BLOCK_STRING, new TakeOverSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock('CHUNK_TerrainLogic', G.TheTerrainLogic, SNAPSHOT_SAVELOAD)
@@ -489,6 +508,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     this.m_isInLoadGame = true
     this.m_savedRules = RULES_ORIGINAL
     this.m_savedProRules = ''
+    this.m_savedBalance = ''
     this.m_savedRepairs = 0
     try {
       // load the save data
@@ -811,6 +831,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
         // get block name
         blockName.value = blockInfo.blockName
         if ((blockName.value === RULES_BLOCK_STRING && !Large.on) || (blockName.value === PRO_RULES_BLOCK_STRING && writeProRules(Pro) === '' && Pro.repairs === 0)) continue
+        if (blockName.value === BALANCE_BLOCK_STRING && InForce.list === '') continue
         if (blockName.value === TAKE_OVER_BLOCK_STRING && !wasTakenOver()) continue
 
         //

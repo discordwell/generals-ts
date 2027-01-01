@@ -15,7 +15,8 @@ macro_rules! tables {
     ($($Class:ident)*) => { &[$((stringify!($Class), $Class::TOKENS)),*] };
 }
 
-pub fn rules(files: &Arc<FileSystem>, isRepaired: bool) {
+/// `balance`: a list of changes that a game puts over them.
+pub fn rules(files: &Arc<FileSystem>, isRepaired: bool, balance: Option<&str>) {
     let start = Instant::now();
     let mut rules = Rules::load(files).unwrap_or_else(|e| panic!("{e}"));
     if isRepaired {
@@ -23,15 +24,22 @@ pub fn rules(files: &Arc<FileSystem>, isRepaired: bool) {
     }
     eprintln!("Rust: all these rules in {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
     show(&rules, "");
-    things(&rules, "");
+    things(&rules, "", true);
     // Each map in turn, as a player goes from one to the next: what a game leaves behind stays.
     for name in files.getFileListInDirectory(b"Maps\\", b"map.ini", true) {
         rules.loadMap(files, &name).unwrap_or_else(|e| panic!("{e}"));
         show(&rules, &format!("{name} "));
-        things(&rules, &format!("{name} "));
+        things(&rules, &format!("{name} "), false);
         rules.reset();
     }
     show(&rules, "after all maps ");
+    if let Some(list) = balance {
+        show(&rules, "without the set ");
+        things(&rules, "without the set ", true);
+        Changes::read(list.as_bytes()).and_then(|changes| rules.change(&changes.all)).unwrap_or_else(|e| panic!("{e}"));
+        show(&rules, "with the set ");
+        things(&rules, "with the set ", true)
+    }
 
     let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData TAiData PlayerTemplate CrateTemplate RankInfo CommandButton CommandSet TerrainRoadType };
     for (class, tokens) in tables {
@@ -40,9 +48,9 @@ pub fn rules(files: &Arc<FileSystem>, isRepaired: bool) {
 }
 
 /// Things and the data of their modules: in a map only those that it has changed.
-fn things(rules: &Rules, before: &str) {
+fn things(rules: &Rules, before: &str, isAll: bool) {
     for (at, it) in rules.TheThingFactory.iter() {
-        if !before.is_empty() && !rules.TheThingFactory.isOverride(at) {
+        if !isAll && !rules.TheThingFactory.isOverride(at) {
             continue;
         }
         // Of several overrides the last one has the name.

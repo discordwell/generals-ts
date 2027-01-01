@@ -61,6 +61,9 @@ pub fn startNewGame(
             rules.loadMapText(name.as_bytes(), text).map_err(|error| error.to_string())?
         }
     }
+    if !game.m_balance.is_empty() {
+        Changes::read(&game.m_balance).and_then(|changes| rules.change(&changes.all)).map_err(|error| error.to_string())?
+    }
     let proRules = ProRules::read(&text::shown(&game.m_proRules), &rules).ok_or("rules that this program does not know")?;
     let bytes = files.readFile(&[&folder[..], b"\\", folder.rsplit(|c| *c == b'\\').next().unwrap_or(b""), b".map"].concat());
     let bytes = files::decompressData(bytes.ok_or("the map has no file")?).ok_or("the map is broken")?;

@@ -23,7 +23,7 @@
 import {
   Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, Money,
   MultiByteToWideCharSingleLine, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, type Ref, SlotState, type Snapshot, WideCharStringToMultiByte, type Xfer, XferMode, atoi,
-  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readProRules, REPAIRS, repairsOf, USUAL_REACH, withinReach,
+  compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readChanges, readProRules, REPAIRS, repairsOf, USUAL_REACH, withinReach,
 } from './all.ts'
 
 // Network.cpp
@@ -353,6 +353,8 @@ export class GameInfo {
   m_rules: number = RULES_ORIGINAL
   /** Not in the C++: writeProRules */
   m_proRules: string = ''
+  /** Not in the C++: what the players have changed in the numbers of the game, as writeChanges says it */
+  m_balance: string = ''
   /** Not in the C++: how far out the camera may go: reach.ts */
   m_reach: number = USUAL_REACH
   /** Not in the C++: the number of the repairs (prorules.ts), or null for a game that has not begun: it gets those that belong to its rules */
@@ -389,6 +391,7 @@ export class GameInfo {
     this.m_superweaponRestriction = 0
     this.m_rules = RULES_ORIGINAL
     this.m_proRules = ''
+    this.m_balance = ''
     this.m_reach = USUAL_REACH
     this.m_repairs = null
     this.m_engine = ''
@@ -656,6 +659,8 @@ export class GameInfo {
 
   getProRules(): string { return this.m_proRules }
   setProRules(proRules: string): void { this.m_proRules = proRules }
+  getBalance(): string { return this.m_balance }
+  setBalance(balance: string): void { this.m_balance = balance }
 
   getReach(): number { return this.m_reach }
   setReach(reach: number): void { this.m_reach = reach }
@@ -671,10 +676,12 @@ const slotListID = 'S'
 /** Stands like a slot behind the last one, where the original no longer reads. Only a game with other rules than the original's has it. */
 const rulesID = 'R'
 /** Behind it, or in its place: only a game that has some of the rules of prorules.ts */
-const proRulesID = 'P'
+export const proRulesID = 'P'
 /** And only a game in which known faults are repaired */
 const repairsID = 'F'
 const engineID = 'E'
+/** And only a game with other numbers. It is the first letter of the list itself. */
+const balanceID = 'B'
 /** And only a game whose host lets the camera go farther out than usual */
 const reachID = 'Z'
 
@@ -735,6 +742,7 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
   if (game.getRepairs() !== 0) optionsString += `${repairsID}${game.getRepairs()}:`
   if (game.getReach() !== USUAL_REACH) optionsString += `${reachID}${game.getReach()}:`
   if (game.getEngine() !== '') optionsString += `${engineID}${game.getEngine()}:`
+  if (game.getBalance() !== '') optionsString += `${game.getBalance()}:`
   optionsString += ';'
 
   return optionsString
@@ -780,6 +788,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
   let rules = RULES_ORIGINAL
   let engine = ''
   let proRules = ''
+  let balance = ''
   let reach = USUAL_REACH
   let repairs = 0
 
@@ -1076,8 +1085,9 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
         else if (behind[0] === repairsID) repairs = atoi(behind.slice(1))
         else if (behind[0] === reachID) reach = withinReach(atoi(behind.slice(1)))
         else if (behind[0] === engineID) engine = behind.slice(1)
+        else if (behind[0] === balanceID) balance = behind
       }
-      if (rules < 0 || rules >= RULES_COUNT || readProRules(proRules) === null || repairs < 0 || repairs > REPAIRS) optionsOk = false
+      if (rules < 0 || rules >= RULES_COUNT || readProRules(proRules) === null || (balance !== '' && readChanges(balance) === null) || repairs < 0 || repairs > REPAIRS) optionsOk = false
     } else {
       optionsOk = false
       break
@@ -1104,6 +1114,7 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
     game.setOldFactionsOnly(oldFactionsOnly)
     game.setRules(rules)
     game.setProRules(proRules)
+    game.setBalance(balance)
     game.setReach(reach)
     game.setRepairs(repairs)
     game.setEngine(engine)

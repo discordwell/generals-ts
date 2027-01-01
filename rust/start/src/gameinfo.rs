@@ -108,6 +108,8 @@ pub struct GameInfo {
     pub m_isLargeBattle: bool,
     pub m_proRules: AsciiString,
     pub m_repairs: i32,
+    /// What they have changed in the numbers of the game: `rules::Changes`. Empty where nothing is.
+    pub m_balance: AsciiString,
     /// A game for one player, GAME_SINGLE_PLAYER: the map says who plays there. Only a challenge has a slot too, for the general whom the player has chosen.
     pub m_mission: Option<Mission>,
     /// The random numbers of the logic go on from here, and do not begin with `m_seed`.
@@ -203,6 +205,7 @@ impl GameInfo {
                 b'R' => self.m_isLargeBattle = number(value, 10) == 1,
                 b'P' => self.m_proRules = value.into(),
                 b'F' => self.m_repairs = number(value, 10),
+                b'B' => self.m_balance = (*behind).into(),
                 _ => {}
             }
         }
@@ -325,6 +328,13 @@ impl GameInfo {
             }
         }
     }
+}
+
+/// A balance set for a game of computers alone: its list stands in this file, as `judge/balance.ts --line` writes it, and then behind the slots.
+pub fn withBalance(settings: &str, file: Option<&str>) -> std::result::Result<String, String> {
+    let Some(file) = file else { return Ok(settings.into()) };
+    let list = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
+    Ok(format!("{}{}:;", settings.trim_end_matches(';'), list.trim()))
 }
 
 /// ChallengeMode.ini has a page for each general, and there stands too whether anybody may begin as he. Who may not is no side by chance either. Of all else in it the page is in need alone.

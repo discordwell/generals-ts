@@ -129,7 +129,7 @@ export class Client implements Line, States {
   /** Those that the relay has not confirmed, with their ends in the stream. */
   private letters: { end: number; bytes: Uint8Array }[] = []
   private happened: LineEvent[] = []
-  private offered: { name: string; bytes: Uint8Array } | null = null
+  private readonly offered = new Map<string, Uint8Array>()
   /** The file that somebody lacks, until it is there and goes. */
   private wanted: string | null = null
   /** The one that this player lacks. */
@@ -215,10 +215,11 @@ export class Client implements Line, States {
   ready(is = true): void {
     if (this.room) this.tell({ kind: 'ready', is, changes: this.room.changes })
   }
-  /** Has a file for those who lack it. */
-  offer(name: string, bytes: Uint8Array): void {
+  /** Has files for those who lack them, each until there is another one in the place of `old`. */
+  offer(name: string, bytes: Uint8Array, old?: string): void {
     if (bytes.length > MOST.file) throw new RangeError(`${name}: more than ${MOST.file} bytes`)
-    this.offered = { name, bytes }
+    if (old !== undefined) this.offered.delete(old)
+    this.offered.set(name, bytes)
     this.giveFile()
   }
   /** Asks the host for a file. It comes into `file`. */
@@ -671,11 +672,11 @@ export class Client implements Line, States {
   }
   /** From its beginning, also in place of another one or of the same: the relay asks only when it has nothing of it. */
   private giveFile(): void {
-    const { offered } = this
-    if (!offered || offered.name !== this.wanted) return
+    const name = this.wanted, bytes = name === null ? undefined : this.offered.get(name)
+    if (!bytes) return
     this.wanted = null
-    this.tell({ kind: 'file', name: offered.name, size: offered.bytes.length })
-    this.sending = { bytes: offered.bytes, at: 0 }
+    this.tell({ kind: 'file', name: name!, size: bytes.length })
+    this.sending = { bytes, at: 0 }
   }
   /** The next pieces of a file, not all at once, so that other letters come between them. */
   private feed(): void {

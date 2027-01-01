@@ -16,13 +16,18 @@
  * --short         with --compare and --rust: each kind of number that differs once, how often, and where it is worst
  * --at-once 4     so many processes side by side, with --to
  * --engine "PROGRAM WORDS"   another engine than the one in TypeScript, a program that answers scenes (judge/seconds/program.ts), with --rate 60 and --rules optimized
+ * --balance FILE  with a balance set (docs/balance.md) over the files, in both engines: what it says is what one measures then
  * --fault "weapon NAME m_clipReloadTime 1.05"    a mistake on purpose, to see that it is found: a number of a weapon, a thing or a power times so much. Only in the engine in TypeScript
  *
  * What is measured stands in judge/seconds/, a file for each area, how an engine is asked in judge/seconds/scene.ts.
  */
 import { execFile } from 'node:child_process'
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
+import { applyChanges } from '../src/engine/all.ts'
+import { listOfFile } from './balances.ts'
 import { type Cell, nameOf, worldOf } from './seconds/cells.ts'
 import { compare, isAsGood, type Measured, readMeasured } from './seconds/compare.ts'
 import { ABOUTS, experiments } from './seconds/experiments.ts'
@@ -39,7 +44,7 @@ import { openEngine, playInTypeScript } from './seconds/typescript.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
-    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
+    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, balance: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
@@ -75,6 +80,12 @@ if (atOnce > 1) {
 }
 openEngine(game, values.generals, WIDTHS)
 if (values.fault) plant(values.fault)
+/** In the settings of each game, and for the other engine in a file */
+const behind = values.balance === undefined ? '' : listOfFile(values.balance), balance = !behind.includes('B1*') ? '' : ` --balance ${join(tmpdir(), `balance-${process.pid}`)}`
+if (behind.includes('B1*')) {
+  applyChanges(behind.slice(behind.indexOf('B1*'), -1)) // What is to be measured goes by what the things are then.
+  writeFileSync(balance.slice(' --balance '.length), behind.slice(behind.indexOf('B1*'), -1))
+}
 if (values.rust) {
   const [rate = '30', rules = rate === '60' ? 'optimized' : 'original'] = values.rust.split(',')
   Object.assign(values, { rate, rules })
@@ -130,7 +141,7 @@ function play(scenes: readonly Packed[]): void {
   } else {
     scenes.forEach((scene, i) => {
       try {
-        read(scene, asked[i]!.map(one => playInTypeScript(one, { isGenerals: values.generals })))
+        read(scene, asked[i]!.map(one => playInTypeScript(one, { isGenerals: values.generals, behind })))
       } catch (error) {
         halve(scene, (error as Error).stack?.split('\n').slice(0, 2).join('') ?? String(error))
       }
@@ -138,7 +149,7 @@ function play(scenes: readonly Packed[]): void {
   }
   if (again.length) play(again)
 }
-const lacks = new Set<string>(), RUST = `rust/x run seconds --threads ${values.threads}`
+const lacks = new Set<string>(), RUST = `rust/x run seconds --threads ${values.threads}${balance}`
 /** By things, and each as its small games are listed. */
 const measuredNow = (): Measured[] => {
   const place = new Map(cells.map((cell, i) => [cell, i]))
@@ -154,7 +165,7 @@ if (values.rust && values.first) {
     some.forEach((one, i) => {
       let mine: Line[] = []
       try {
-        mine = playInTypeScript(one.scene, { isGenerals: values.generals })
+        mine = playInTypeScript(one.scene, { isGenerals: values.generals, behind })
       } catch (error) {
         return void console.log(`${nameOf(one.cells[0]!.cell)}: this engine stops: ${(error as Error).message}`)
       }

@@ -722,7 +722,7 @@ impl Rules {
         let all: Vec<ThingTemplateRef> = self.TheThingFactory.iter().map(|(at, _)| at).collect();
         all.into_iter().rev().for_each(|at| self.resolveNames(at))
     }
-    fn resolveNames(&mut self, at: ThingTemplateRef) {
+    pub(crate) fn resolveNames(&mut self, at: ThingTemplateRef) {
         let mut prereqInfo = std::mem::take(&mut self.TheThingFactory[at].m_prereqInfo);
         for prereq in &mut prereqInfo {
             prereq.resolveNames(self);

@@ -1,11 +1,12 @@
 // Plays with ?rust, the logic in Rust under the client of the engine in TypeScript, as far as it has come, with nothing but the mouse: a click for each thing that a player can do by now. Behind every frame each twin has to stand where
 // the thing stands in Rust, and with the same health. Of each step there is a picture.
 //
-//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--blind] [--pro RULES]      FOLDER as for tools/play.ts
+//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--blind] [--pro RULES] [--set FILE]      FOLDER as for tools/play.ts
 //
+// --set plays with a balance set (docs/balance.md). `--set rules/wizards.json5 --only wizards`: what tools/thinsets.ts has.
 // --blind draws nothing and goes as fast as it can: in a quarter of the time, without pictures.
 
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Eyes, makeEyes, type Role } from './eyes.ts'
@@ -14,6 +15,7 @@ import { MOST } from '../src/rust/enhance.ts'
 import { openGame } from './play.ts'
 import { powers } from './thinpowers.ts'
 import { rules } from './thinrules.ts'
+import { wizards } from './thinsets.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
 declare const Engine: EngineType
@@ -22,7 +24,7 @@ declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
+  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
@@ -75,7 +77,7 @@ if (options.only === '' || options.only.split(',').includes('menu')) {
   await byTheMenu()
 }
 const game = await openGame(folder, {
-  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind, skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro },
+  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind, skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro, set: options.set && readFileSync(options.set, 'utf8') },
   onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
 const { mouse } = game.page
@@ -598,6 +600,12 @@ const extra: typeof steps = {
   async rules() {
     const [dozer] = await things('KINDOF_DOZER', true), { x, y } = (await look(dozer!))!
     await rules({ game, look, lookAt, lookAround, onScreen, selectIt, click, wait, check, shot, said }, { x: x - 200, y: y - 260 })
+  },
+  /** --set rules/wizards.json5 --only wizards */
+  async wizards() {
+    await construct('power', 120)
+    await construct('barracks', 130)
+    await wizards({ game, look, lookAt, lookAround, onScreen, selectIt, click, wait, check, shot, said })
   },
   /** Over a bridge, and back to its middle: --map NAME --only bridge */
   async bridge() {
