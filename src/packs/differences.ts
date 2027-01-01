@@ -2,6 +2,7 @@
 // stay unsaid, and whoever gets the list from somebody else reads the same as he who wrote it.
 
 import { applyChanges, type Changes, G, readChanges, type ThingTemplate, withRulesOfFiles } from '../engine/all.ts'
+import { isLook, LOOKS } from './assets.ts'
 import type { Cell } from './cells.ts'
 import { say } from './compile.ts'
 import { cellsOfFound, type Found, Names } from './names.ts'
@@ -54,7 +55,7 @@ function differencesOf(list: string): Difference[] {
   try {
     applyChanges(list)
     const now = new Names()
-    return [...eventsTold(now, changes.all), ...newOnes(now, before, changes), ...numbersOf(names, before), ...bansOf(now, changes)]
+    return [...eventsTold(now, changes.all), ...newOnes(now, before, changes), ...numbersOf(names, before), ...looksOf(now, changes), ...bansOf(now, changes)]
   } finally {
     applyChanges('')
   }
@@ -92,6 +93,15 @@ function numbersOf(names: Names, before: Map<string, Sheet>): Difference[] {
   }
   const sidesWith = (title: string): number => new Set([...withTitle.get(title) ?? []].map(key => before.get(key)!.found.side)).size
   return [...lines.values()].map(({ title, sides, what }) => ({ title, sides: sides.size === sidesWith(title) ? [] : [...sides].filter(Boolean), what }))
+}
+/** Things of the game that look or sound otherwise. Of a new one nobody expects anything. */
+function looksOf(names: Names, { all }: Changes): Difference[] {
+  const fresh = new Set(all.flatMap(change => (change.does === '+' ? [change.name] : []))), out = new Map<string, Set<string>>()
+  for (const change of all) if (change.does === '^' && !fresh.has(change.name) && isLook(change.what)) {
+    const title = names.titleOf(change.kind, change.name), sort = { model: 'looks otherwise', picture: 'has another picture', sound: 'sounds otherwise' }[LOOKS[change.what].sort]
+    out.set(title, (out.get(title) ?? new Set()).add(sort))
+  }
+  return [...out].map(([title, what]) => ({ title, sides: [], what: [...what] }))
 }
 function bansOf(names: Names, { all }: Changes): Difference[] {
   const out = new Map<string, Difference>()

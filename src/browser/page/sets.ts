@@ -116,13 +116,20 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
 
   const input = made('input')
   input.type = 'file'
-  input.accept = '.json5,.json,.txt'
+  input.accept = '.json5,.json,.txt,.zip'
   input.hidden = true
-  input.addEventListener('change', () => void input.files?.[0]?.slice(0, 0x20000).text().then(put))
+  /** A set, or the one file of a pack: docs/pack-brand.md */
+  const bring = (file: File | undefined): void => {
+    if (!file) return
+    if (!/\.zip$/i.test(file.name)) return void file.slice(0, 0x20000).text().then(put)
+    link.send('open pack', file)
+    dialog.close()
+  }
+  input.addEventListener('change', () => bring(input.files?.[0]))
   for (const kind of ['dragover', 'drop'] as const) area.addEventListener(kind, event => {
     event.preventDefault()
     event.stopPropagation()
-    if (kind === 'drop') void event.dataTransfer?.files[0]?.slice(0, 0x20000).text().then(put)
+    if (kind === 'drop') bring(event.dataTransfer?.files[0])
   })
   const sides = made('select')
   sides.ariaLabel = sides.title = "All units of a side with the game's own numbers"
@@ -147,4 +154,21 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
   link.send('sheet', null)
   look()
   return dialog
+}
+
+/** What is wrong with a pack that its author has opened, with the file and the line, or that all of it is as it should be */
+export function showSaid(name: string, why: string, said: readonly { file: string; line: number; text: string }[]): void {
+  const dialog = made('dialog', '', 'write'), list = made('ul', '', 'what'), done = button('Done', () => dialog.close()), buttons = made('div', '', 'buttons')
+  for (const kind of ['keydown', 'keyup', 'mousedown', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
+  dialog.addEventListener('close', () => dialog.remove())
+  done.className = 'main'
+  buttons.append(done)
+  if (why !== '') list.append(made('li', why, 'wrong'))
+  list.append(...said.map(({ file, line, text }) => made('li', `${file}${line > 1 ? `, line ${line}` : ''}: ${text}`, 'wrong')))
+  if (list.children.length === 0) list.append(made('li', 'Nothing is wrong with it.'))
+  const around = made('div', '', 'said')
+  around.append(list)
+  dialog.append(made('h2', name || 'This is no pack that can be played'), around, buttons)
+  document.body.append(dialog)
+  dialog.showModal()
 }

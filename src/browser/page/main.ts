@@ -40,6 +40,7 @@ import { watchMatch } from '../../rust/match/list.ts'
 import { offerMatch } from '../../rust/match/offer.ts'
 import { findPack, PackPage, type PackWish, showLogo } from './brand.ts'
 import { keepPack } from './packs.ts'
+import { showSaid } from './sets.ts'
 import { packIn } from '../../packs/address.ts'
 import { chosenEngine, chooseEngine, type Which } from './which.ts'
 import type { Failure, NotKept, PackSaid, Start, Tick } from './worker.ts'
@@ -467,8 +468,9 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     missing.dataset.all = known.join(', ')
   })
   link.on<{ id: number; sound: Uint8Array<ArrayBuffer> }>('hear', ({ id, sound }) => void hearSound(sound).then(heard => link.send('heard', { id, heard }, heard ? [heard.samples.buffer] : [])))
-  link.on<PackSaid>('pack', ({ name, why, said, sum, logo, file }) => {
-    if (why !== '') faults.show(`${name} cannot be played. ${why}`)
+  link.on<PackSaid>('pack', ({ name, why, said, sum, logo, file, isOwn }) => {
+    if (isOwn) showSaid(name, why, said)
+    else if (why !== '') faults.show(`${name} cannot be played. ${why}`)
     if (sum && file) void keepPack(sum, file)
     showLogo(name, logo)
     rules.redraw()

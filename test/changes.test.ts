@@ -188,6 +188,7 @@ test('the look and the voices of a thing are files of its pack, and its shell lo
   const shellOf = (name: string): string | undefined => thing(name).m_weaponTemplateSets[0]!.m_template[0]!.m_projectileName
   assert.deepEqual([shellOf('Pack_Mage'), shellOf('Soldier')], ['Pack.Shell1', 'Shell'])
   applyChanges('')
+  assert.deepEqual(differences(list).filter(({ title }) => title === 'Soldier').map(({ what }) => what.join()), ['has another picture'], 'what of the game looks otherwise everybody is told')
 })
 
 test('whatever a pack names is there, and is of the sort that belongs there', () => {

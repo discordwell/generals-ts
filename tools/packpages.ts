@@ -83,6 +83,13 @@ async function press(game: Game, name: string): Promise<void> {
     await sleep(1000)
   }
 }
+const play = (game: Game): Promise<{ map: string; cash: number; seats: string; title: string }> => game.ask(() => {
+  const { G, GadgetStaticTextGetText, NAMEKEY } = Engine, it = G.TheLAN?.GetMyGame() ?? G.TheSkirmishGameInfo!
+  return {
+    map: it.getMap(), cash: it.getStartingCash().countMoney(), seats: [0, 1, 2, 3, 4, 5, 6, 7].map(i => it.getConstSlot(i)!).map(slot => (slot.isHuman() ? 'H' : slot.isAI() ? 'C' : slot.getState() === Engine.SlotState.SLOT_OPEN ? 'O' : 'X') + (slot.isOccupied() ? slot.getTeamNumber() : '')).join(' '),
+    title: GadgetStaticTextGetText(G.TheWindowManager!.winGetWindowFromId(null, NAMEKEY(`${G.TheLAN ? 'Lan' : 'Skirmish'}GameOptionsMenu.wnd:StaticTextTitle`))),
+  }
+})
 const shown = (game: Game): Promise<string> => game.page.locator('.changes summary').textContent({ timeout: 1000 }).then(text => text ?? '', () => '')
 async function skirmish(): Promise<void> {
   const game = await openGame(folder, { link: `${page}#${ticket}`, rust: values.rust, browser: values.browser as 'chromium', ...(values.enhance && { enhance: values.enhance }), words: ['-nologo', '-noshellmap'], settings: {}, onMessage: text => void said.push(text) })
@@ -94,6 +101,8 @@ async function skirmish(): Promise<void> {
     await shot('skirmish')
     const name = await game.page.title()
     check((await shown(game)).startsWith(name) && await game.page.locator(SETS).inputValue() === '?', `in the menu of a skirmish it is there without doing anything: "${await shown(game)}"`)
+    console.log(`    ${JSON.stringify(await play(game))}`)
+    check((await play(game)).title === name, 'and the menu goes by its name')
     await press(game, 'SkirmishGameOptionsMenu.wnd:ButtonStart')
     // The worker answers nothing while it loads, but its pictures come.
     for (let i = 1; i <= 6; i++) {
@@ -102,7 +111,9 @@ async function skirmish(): Promise<void> {
     }
     await until('game', () => game.ask(() => Engine.G.TheGameLogic!.isInGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 60), 240)
     const all = await things(game)
-    check(all.length > 0 && all.every(({ button, portrait, isSeen }) => /^PACK/.test(button) && /^PACK/.test(portrait) && isSeen), `${all.length} new things have pictures of their own on their buttons and below`)
+    // Whoever comes by events alone has none.
+    const seen = all.filter(({ button }) => /^PACK/.test(button))
+    check(seen.length > 0 && seen.every(({ portrait, isSeen }) => /^PACK/.test(portrait) && isSeen), `${seen.length} of ${all.length} new things have pictures of their own on their buttons and below`)
     check(all.some(({ voices }) => voices.some(voice => voice.startsWith('PACK'))), `voices of their own: ${all[0]?.voices.join(', ')}`)
     await shot('game')
     if (values.rust === '0') {
@@ -163,6 +174,7 @@ async function room(): Promise<void> {
       }
     })), 20)
     check(true, 'and it stays in his browser')
+    console.log(`    ${JSON.stringify(await play(guest))}`)
     await guest.ask(() => Engine.G.TheLAN!.RequestAccept())
     await sleep(1000)
     await host.ask(() => Engine.G.TheLAN!.RequestGameStart())

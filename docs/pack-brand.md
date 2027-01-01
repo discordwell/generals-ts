@@ -80,4 +80,10 @@ That is the one file of this version, the logo, the picture, and `versions.json`
 
 The examples in `packs/` come with the page: `?pack=examples/wizards`.
 
-Try it: `node tools/packpages.ts FOLDER` goes through all of this in a browser without a window.
+## While one makes it
+
+A pack need not lie anywhere to be tried: in the menu of a skirmish or as the host of a room press More, "Rule set", "Write one…" and Open, and choose the folder as a ZIP, as Windows and macOS make one with the right mouse button. The page says what is wrong, with the file and the line, and what of its pictures, models and sounds it has left out and why. In a room the guests get it from there too.
+
+`map`, `players`, `allied`, `computers` and `money` of `pack.json5` stand in the menu as if the host had chosen them: [packs.md](packs.md).
+
+`node tools/packpages.ts FOLDER` goes through all of this in a browser without a window.

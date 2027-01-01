@@ -47,6 +47,7 @@ import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
 import { type Heard, makeReady, mountMaps, openHere, type PackHere, rulesOf } from './packwork.ts'
 import { showTitle, wear } from '../../packs/looks.ts'
+import { playRoom, playSkirmish } from '../../packs/playas.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import { ManySeats } from './manyseats.ts'
@@ -130,6 +131,8 @@ export interface PackSaid {
   sum?: string
   logo?: Uint8Array<ArrayBuffer> | undefined
   file?: Uint8Array<ArrayBuffer>
+  /** He has opened it himself from his disk, and reads what is said of it. */
+  isOwn?: boolean
 }
 
 /** An error that has ended the game. */
@@ -617,6 +620,9 @@ function showRules(): void {
   // Among many somebody takes another army all the time, and each time all of the map would be read anew.
   if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
   if (game) takePack()
+  else if (!G.TheLAN) hasPack = null
+  // In a room each chooses his own team.
+  if (G.TheLAN && game && here?.pack.play.allied && readChanges(game.getBalance())?.pack?.sum === here.mark.sum) allyWithAll()
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now
@@ -664,7 +670,7 @@ link.on<{ id: number; heard: Heard | null }>('heard', ({ id, heard }) => {
 })
 let sounds = 0
 /** `list`: of a room, whose host has compiled it */
-async function wearPack(now: PackHere, list = ''): Promise<void> {
+async function wearPack(now: PackHere, list = '', isOwn = false): Promise<void> {
   const { name, assets } = now.pack
   try {
     packRules = rulesOf(now)
@@ -678,9 +684,9 @@ async function wearPack(now: PackHere, list = ''): Promise<void> {
   } catch (error) {
     here = null
     if (list !== '') throw error
-    return link.send('pack', { name, why: (error as Error).message, said: [] } satisfies PackSaid)
+    return link.send('pack', { name, why: (error as Error).message, said: [], isOwn } satisfies PackSaid)
   }
-  link.send('pack', { name, why: '', said: now.said, sum: now.mark.sum, logo: assets.get(now.brand.logo), ...(list !== '' && { file: packFile }) } satisfies PackSaid)
+  link.send('pack', { name, why: '', said: now.said, sum: now.mark.sum, logo: assets.get(now.brand.logo), isOwn, ...(list !== '' && { file: packFile }) } satisfies PackSaid)
 }
 const coming: ((file: Uint8Array<ArrayBuffer> | null) => void)[] = []
 link.on<Uint8Array<ArrayBuffer> | null>('pack comes', file => coming.shift()?.(file))
@@ -706,11 +712,33 @@ const packOfRoom: NonNullable<typeof LANRoomFile.pack> = {
     return file !== null
   },
 }
+function allyWithAll(): void {
+  const { room } = G.TheLAN!.m_lobby
+  if (!room || room.phase !== 'room' || room.me >= SLOTS) return
+  for (const { place, kind, values } of room.seats) if ((place === room.me || (kind === 'computer' && room.me === room.host)) && values.get('team') !== '0') G.TheLAN!.RequestChoice(place, 'team', 0)
+}
+/** One that somebody has on his own disk, as its author while he makes it. */
+link.on<Blob>('open pack', async file => {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  try {
+    const now = await openHere(bytes, '')
+    packFile = bytes
+    mountMaps(now.pack)
+    G.TheMapCache!.updateCache()
+    await wearPack(now, '', true)
+    hasPack = null
+  } catch (error) {
+    link.send('pack', { name: '', why: (error as Error).message, said: [], isOwn: true } satisfies PackSaid)
+  }
+})
 /** Whoever makes a game on the page of a pack plays that pack. */
 function takePack(): void {
-  const game = G.TheLAN ? G.TheLAN.AmIHost() ? G.TheLAN.m_lobby.room?.code : null : G.TheSkirmishGameInfo
+  // Each opening of the menu of a skirmish is a new beginning, and a room one until it is left.
+  const game = G.TheLAN ? G.TheLAN.AmIHost() && G.TheLAN.hasSettings() ? G.TheLAN.m_lobby.room?.code : null : G.TheSkirmishGameInfo
   if (!here || !game || game === hasPack) return
   hasPack = game
+  const { play, name } = here.pack, missing = G.TheLAN ? playRoom(play) : playSkirmish(play)
+  if (missing !== '') link.send('pack', { name, why: '', said: [{ file: 'pack.json5', line: 1, text: `there is no map "${missing}", neither in maps/ nor in the game` }] } satisfies PackSaid)
   if (G.TheLAN) {
     if (packRules.pro !== '') G.TheLAN.RequestGameSetting('pro', packRules.pro)
     G.TheLAN.RequestBalance(packRules.list)
