@@ -289,7 +289,8 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
     };
     let enemies = w.the::<PlayerList>().enemiesOf(myPlayer);
     const DISTANCE: DistanceCalculationType = DistanceCalculationType::FROM_BOUNDINGSPHERE_2D;
-    if info.is_none() {
+    // The first list of a map is the usual one, and whoever has that has none of his own.
+    if info.is_none() || info.index() == 0 {
         // No additional attack info, so just return the closest one.
         return getClosestObjectOf(w, enemies, Around::Thing(me), range, DISTANCE, allow).map(|it| it.0);
     }

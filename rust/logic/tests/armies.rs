@@ -387,3 +387,25 @@ fn who_strikes_back_asks_at_once_who_has_hit_him() {
         assert!(hasForgotten(&mut f), "{order:?}: before his next turn")
     }
 }
+
+/// The first list of priorities of a map is the usual one. Whoever has that one has none of his own: he takes the closest enemy, whatever it says. A car that hunted chose by it, and drove at somebody else than in the original.
+#[test]
+fn who_has_the_usual_list_takes_the_closest_enemy() {
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
+        let hunter = f.put(f.tank, 1, 0.0, 0.0);
+        let near = f.put(f.truck, 2, 300.0, 0.0);
+        let far = f.put(f.tank, 2, 600.0, 0.0);
+        f.steps(5);
+        let (tank, truck) = (f.tank, f.truck);
+        let takes = |f: &mut Field, name: &str| {
+            let engine = f.w.the_mut::<scripts::ScriptEngine>();
+            let list = if name.is_empty() { &mut engine.m_attackPriorityInfo[0] } else { engine.findAttackInfo(&name.into()) };
+            list.m_priorityMap = [(tank.index() as u32, 100), (truck.index() as u32, 1)].into();
+            let info = engine.getAttackInfo(name.as_bytes());
+            f.w.ask(|w| ai::findClosestEnemy(w, hunter, 9999.9, AI_CAN_ATTACK, info, |_| true))
+        };
+        assert!(takes(&mut f, "own") == Some(far), "{order:?}: by a list of his own the one that counts more");
+        assert!(takes(&mut f, "") == Some(near), "{order:?}: by the usual one the closest")
+    }
+}
