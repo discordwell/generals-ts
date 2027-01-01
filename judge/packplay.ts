@@ -3,6 +3,7 @@
  *
  *   node judge/packplay.ts <folder of Zero Hour, with Generals in ZH_Generals> packs/towers [--robot towers] [--people 1] [--computers E] [--map NAME] [--seed 1] [--skill 1] [--last 54000] [--every 1800] [--rust 1]
  *
+ * --skill 1: he looks twice a second and weighs 300 places, 0.03: once in 17 seconds and 67. Games differ much by luck with places: a dozen seeds say something, four do not.
  * --robot is the folder's name if it is not said, and nobody: nobody does anything, which every defence has to lose. --people 0-4. --computers EH: one easy and one hard. --seed 1-8 plays eight of them, one after the other.
  * --where Radish: also where all of these are, and what the first of them does.
  * --rust N: the engine in Rust on N threads, after `rust/x wasm web`, with the robot of the person who sits here alone.
@@ -98,7 +99,7 @@ for (let seed = from; seed <= to!; seed++) {
       const mine = everybody().filter(it => it.isPlayableSide() && !it.isPlayerObserver()).slice(0, values.rust ? 1 : people)
       for (const [i, player] of mine.entries()) robots.set(player, robotFor(await import('../src/engine/all.ts'), robot, (who, order, words) => void G.TheCommandList!.appendMessage(messageOf(who, order as 0, words.map(argument))), Number(values.skill), seed * 10 + i))
     }
-    if (frame > 5) for (const [i, [player, it]] of [...robots].entries()) if ((frame + i * 7) % Math.round(15 / Math.max(0.1, Number(values.skill))) === 0) it.look(player)
+    if (frame > 5) for (const [i, [player, it]] of [...robots].entries()) if ((frame + i * 7) % Math.round(15 / Math.max(0.01, Number(values.skill))) === 0) it.look(player)
     // The scripts say that it is over, and a few seconds later the score comes.
     const isOver = frame % 30 === 0 && G.TheScriptEngine!.m_endGameTimer >= 0
     if (frame % 30 === 0) for (const player of everybody()) if (player.isPlayableSide() && !out.has(player) && G.TheVictoryConditions!.hasBeenDefeated(player)) {
@@ -110,7 +111,7 @@ for (let seed = from; seed <= to!; seed++) {
     if (values.where && frame % every === 0) console.log(`${time()} ${where(values.where).slice(0, 700)}`)
     if (isOver) break
   }
-  console.log(`SEED ${seed}: ${said === '' ? 'nobody has won yet' : `the first player has ${said}`} after ${time()}; ${((performance.now() - begun) / 1000).toFixed(0)} s here. ${[...robots.values()].map(({ did }) => JSON.stringify(did)).join(' ')}`)
+  console.log(`SEED ${seed}: ${said === '' ? 'nobody has won yet' : `the first player has ${said}`} after ${time()}; ${shown()}; ${((performance.now() - begun) / 1000).toFixed(0)} s here. ${[...robots.values()].map(({ did }) => JSON.stringify(did)).join(' ')}`)
   said = ''
   logic.clearGameData(false)
 }

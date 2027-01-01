@@ -43,12 +43,18 @@ export function robotFor(Engine: EngineType, pack: string, send: Send, skill = 1
     return thing ? [{ title: thing.getDisplayName(), thing }] : []
   })
   const canMake = (it: Thing, thing: Template): boolean => G.TheBuildAssistant!.canMakeUnit(it, thing) === CanMakeType.CANMAKE_OK
+  /** Why places were refused, by LegalBuildCode */
+  const refused: Record<number, number> = {}
   const build = (player: Player, dozer: Thing, thing: Template, places: readonly { x: number; y: number }[]): boolean => {
     for (const { x, y } of places) {
       // To ask paints the ground red, where somebody looks.
       G.TheTerrainVisual?.removeAllBibs()
       const at = spot(x, y), angle = thing.getPlacementViewAngle()
-      if (G.TheBuildAssistant!.isLocationLegalToBuild(at, thing, angle, 0xff & ~0x40, dozer, player) !== LegalBuildCode.LBC_OK) continue
+      const why = G.TheBuildAssistant!.isLocationLegalToBuild(at, thing, angle, 0xff & ~0x40, dozer, player)
+      if (why !== LegalBuildCode.LBC_OK) {
+        refused[why] = (refused[why] ?? 0) + 1
+        continue
+      }
       order(player, [dozer], T.MSG_DOZER_CONSTRUCT, thing.getTemplateID(), at, { real: angle })
       done(`built ${thing.getDisplayName()}`)
       return true
@@ -84,7 +90,7 @@ export function robotFor(Engine: EngineType, pack: string, send: Send, skill = 1
       const seen = (p: { x: number; y: number }): number => steps.filter(step => far(step, p) < 200).length * (isWell ? -1 : 1) - far(p, here) / 90
       const places = Array.from({ length: Math.round(60 + 240 * skill) }, () => ({ x: 120 + chance() * 960, y: 120 + chance() * 960 })).filter(p => steps.every(step => far(step, p) > 92)).sort((p, q) => seen(q) - seen(p))
       if (build(player, dozer, wanted.thing, places)) turn++
-      else done(`no place for ${wanted.title}`)
+      else done(`no place for ${wanted.title} ${JSON.stringify(refused)} from ${here.x.toFixed()},${here.y.toFixed()}`)
     }
   }
 
