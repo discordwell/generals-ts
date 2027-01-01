@@ -20,14 +20,14 @@
 
 import {
   AnimTypes, AnimateWindowManager, G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetNumEntries, GadgetListBoxReset, GadgetRadioSetSelection,
-  GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, ROWS, type Ref, StaticNameKey, type WindowLayout,
+  GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, ROWS, type Ref, RowSlider, StaticNameKey, type WindowLayout,
   WindowMsgHandledType,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
 const keys = (): NameKeyType[] => new Array<NameKeyType>(MAX_SLOTS).fill(NameKeyType.NAMEKEY_INVALID)
-const windows = (): (GameWindow | null)[] => new Array<GameWindow | null>(MAX_SLOTS).fill(null)
+const windows = (): (GameWindow | null)[] => new Array<GameWindow | null>(ROWS).fill(null)
 
 export const DiplomacyFile = {
   staticTextPlayerID: keys(),
@@ -52,7 +52,9 @@ export const DiplomacyFile = {
   staticTextStatus: windows(),
   buttonMute: windows(),
   buttonUnMute: windows(),
-  slotNumInRow: new Array<number>(MAX_SLOTS).fill(0),
+  slotNumInRow: new Array<number>(ROWS).fill(0),
+  /** When more play than there are rows */
+  slider: null as RowSlider | null,
 
   theLayout: null as WindowLayout | null,
   theWindow: null as GameWindow | null,
@@ -65,7 +67,7 @@ const file = DiplomacyFile
 
 function grabWindowPointers(): void {
   const TheWindowManager = G.TheWindowManager!
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     file.staticTextPlayerID[i] = NAMEKEY(`Diplomacy.wnd:StaticTextPlayer${i}`)
     file.staticTextSideID[i] = NAMEKEY(`Diplomacy.wnd:StaticTextSide${i}`)
     file.staticTextTeamID[i] = NAMEKEY(`Diplomacy.wnd:StaticTextTeam${i}`)
@@ -85,7 +87,7 @@ function grabWindowPointers(): void {
 }
 
 function releaseWindowPointers(): void {
-  for (let i = 0; i < MAX_SLOTS; ++i) {
+  for (let i = 0; i < ROWS; ++i) {
     file.staticTextPlayer[i] = null
     file.staticTextSide[i] = null
     file.staticTextTeam[i] = null
@@ -203,6 +205,7 @@ export function ResetDiplomacy(): void {
   }
   file.theLayout = null
   file.theWindow = null
+  file.slider = null
   if (file.theAnimateWindowManager) file.theAnimateWindowManager.destroy()
   file.theAnimateWindowManager = null
 }
@@ -246,6 +249,12 @@ export function DiplomacyInput(window: GameWindow, msg: number, mData1: unknown,
 
       return MSG_HANDLED
     }
+
+    case GameWindowMessage.GWM_WHEEL_UP:
+    case GameWindowMessage.GWM_WHEEL_DOWN:
+      if (!file.slider) break
+      file.slider.by(msg === GameWindowMessage.GWM_WHEEL_UP ? -1 : 1)
+      return MSG_HANDLED
   }
 
   return MSG_IGNORED
@@ -277,7 +286,7 @@ export function DiplomacySystem(window: GameWindow, msg: number, mData1: unknown
         file.winBuddies!.winHide(false)
       }
 
-      for (let i = 0; i < MAX_SLOTS; ++i) {
+      for (let i = 0; i < ROWS; ++i) {
         if (controlID === file.buttonMuteID[i] && file.slotNumInRow[i]! >= 0) {
           G.TheGameInfo!.getSlot(file.slotNumInRow[i]!)!.mute(true)
           PopulateInGameDiplomacyPopup()
@@ -291,6 +300,10 @@ export function DiplomacySystem(window: GameWindow, msg: number, mData1: unknown
       }
       break
     }
+
+    case GadgetGameMessage.GSM_SLIDER_TRACK:
+      file.slider?.track(mData1, mData2 as number)
+      break
 
     default:
       return MSG_IGNORED
@@ -306,10 +319,14 @@ export function PopulateInGameDiplomacyPopup(): void {
   const { staticTextPlayer, staticTextSide, staticTextTeam, staticTextStatus, buttonMute, buttonUnMute } = file
   const TheGameText = G.TheGameText!
 
+  const count = TheGameInfo.getNumPlayers(), top = staticTextStatus[0]
+  if (count > ROWS && !file.slider && top) file.slider = new RowSlider(file.theWindow!, top.winGetParent()!, top, staticTextStatus[ROWS - 1]!, ROWS, count, PopulateInGameDiplomacyPopup)
+
   let rowNum = 0
+  let passed = 0
   for (let slotNum = 0; slotNum < MAX_SLOTS && rowNum < ROWS; ++slotNum) {
     const slot = TheGameInfo.getConstSlot(slotNum)
-    if (slot && slot.isOccupied()) {
+    if (slot && slot.isOccupied() && passed++ >= (file.slider?.first ?? 0)) {
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slotNum}`))!
       // Note - for skirmish, TheNetwork == NULL.  jba.
       const isInGame = slot.isAI() || !G.TheNetwork || G.TheNetwork.isPlayerConnected(slotNum)
@@ -337,7 +354,8 @@ export function PopulateInGameDiplomacyPopup(): void {
       const textPlayer = staticTextPlayer[rowNum]
       if (textPlayer) {
         textPlayer.winSetEnabledTextColors(playerColor, backColor)
-        GadgetStaticTextSetText(textPlayer, slot.getName())
+        // All computers of one kind have the same name in their slot.
+        GadgetStaticTextSetText(textPlayer, count > ROWS ? player.getPlayerDisplayName() : slot.getName())
       }
       const textSide = staticTextSide[rowNum]
       if (textSide) {

@@ -65,8 +65,9 @@ export class ManyTimers {
   }
 
   draw(x: number, y: number, height: number, places: number, frame: number, normal: Font, ready: Font, flash: number): void {
-    // Sorting keeps the order of players among equals.
-    const sorted = this.groups.sort((a, b) => Number(b.isReady) - Number(a.isReady) || (a.isReady ? 0 : a.readyFrame - b.readyFrame)), shown = sorted.length > places ? sorted.slice(0, Math.max(0, places - 1)) : sorted
+    // Those of the player here stand before all others, and sorting keeps the order of players among equals.
+    const me = G.ThePlayerList?.getLocalPlayer()?.getPlayerIndex(), isMine = ({ player }: Group): number => Number(player === me)
+    const sorted = this.groups.sort((a, b) => isMine(b) - isMine(a) || Number(b.isReady) - Number(a.isReady) || (a.isReady ? 0 : a.readyFrame - b.readyFrame)), shown = sorted.length > places ? sorted.slice(0, Math.max(0, places - 1)) : sorted
     const rest = this.timers - shown.reduce((sum, it) => sum + it.count, 0)
     const line = (at: number): Line => (this.lines[at] ??= new Line())
     for (const [at, { name, count, isReady, readyFrame, color }] of shown.entries()) {

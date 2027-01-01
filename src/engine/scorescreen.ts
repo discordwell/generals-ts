@@ -25,7 +25,7 @@ import {
   BATTLE_HONOR_CAMPAIGN_CHINA, BATTLE_HONOR_CAMPAIGN_GLA, BATTLE_HONOR_CAMPAIGN_USA, BATTLE_HONOR_CHALLENGE_MODE, BATTLE_HONOR_LOYALTY_CHINA, BATTLE_HONOR_LOYALTY_GLA,
   BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText,
   GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom,
-  KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, ROWS, NAMEKEY, NameKeyType, NetworkFile, type Player,
+  KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, ROWS, RowSlider, NAMEKEY, NameKeyType, NetworkFile, type Player,
   PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout,
   WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS, trim,
 } from './all.ts'
@@ -58,6 +58,8 @@ export const ScoreScreenFile = {
   listboxChatWindowScoreScreen: null as GameWindow | null,
   listboxAcademyWindowScoreScreen: null as GameWindow | null,
   staticTextAcademyTitle: null as GameWindow | null,
+  /** When more have played than there are rows */
+  slider: null as RowSlider | null,
 
   overidePlayerDisplayName: false,
   LastReplayFileName: '',
@@ -135,6 +137,7 @@ export function ScoreScreenInit(layout: WindowLayout, userData: unknown): void {
 
   file.DontShowMainMenu = true
   file.buttonIsFinishCampaign = false
+  file.slider = null
 
   // Store the keys so we have them later
   file.buttonOkID = key('ButtonOk')
@@ -259,6 +262,10 @@ export function ScoreScreenUpdate(layout: WindowLayout, userData: unknown): void
 
 /** Input function for the ScoreScreen */
 export function ScoreScreenInput(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
+  if (file.slider && (msg === GameWindowMessage.GWM_WHEEL_UP || msg === GameWindowMessage.GWM_WHEEL_DOWN)) {
+    file.slider.by(msg === GameWindowMessage.GWM_WHEEL_UP ? -1 : 1)
+    return MSG_HANDLED
+  }
   if (msg === GameWindowMessage.GWM_CHAR && ((mData1 as number) & 0xff) === KeyDefType.KEY_ESC) {
     // send a simulated selected event to the parent window of the
     // back/exit button
@@ -315,6 +322,10 @@ export function ScoreScreenSystem(window: GameWindow, msg: number, mData1: unkno
 
     case GadgetGameMessage.GEM_EDIT_DONE:
       if (mData1 === file.textEntryChat) sendChat()
+      break
+
+    case GadgetGameMessage.GSM_SLIDER_TRACK:
+      file.slider?.track(mData1, mData2 as number)
       break
   }
   return MSG_HANDLED
@@ -621,6 +632,11 @@ function showName(name: string, pos: number, color: number): void {
 /** Populate the various windows with the information about the game based on each player's score keeper. */
 function populatePlayerInfo(player: Player | null, pos: number): void {
   if (!player || pos < 0 || pos >= ROWS) return // the C++ lets MAX_SLOTS through, which the reference repairs
+  showPlayerInfo(player, pos)
+  populateOwnInfo(player)
+}
+
+function showPlayerInfo(player: Player, pos: number): void {
   const color = player.getPlayerColor()
   const scoreKpr = player.getScoreKeeper()
 
@@ -635,6 +651,11 @@ function populatePlayerInfo(player: Player | null, pos: number): void {
   showValue('BuildingsDestroyed', pos, scoreKpr.getTotalBuildingsDestroyed(), color)
   showValue('Resources', pos, scoreKpr.getTotalMoneyEarned(), color)
 
+  showSide(player, pos)
+}
+
+/** What the player here hears of himself beside his row, and what is written down of his game: once. */
+function populateOwnInfo(player: Player): void {
   // Handle academy stats
   if (player === G.ThePlayerList!.getLocalPlayer() && file.listboxAcademyWindowScoreScreen) {
     file.listboxAcademyWindowScoreScreen.winHide(false)
@@ -647,8 +668,6 @@ function populatePlayerInfo(player: Player | null, pos: number): void {
       }
     }
   }
-
-  showSide(player, pos)
 
   if (file.screenType === SCORESCREEN_SKIRMISH && player.isLocalPlayer()) countSkirmish(player)
 }
@@ -696,6 +715,9 @@ function grabMultiPlayerInfo(): void {
 
   if (G.ThePlayerList!.getLocalPlayer()) showBackground('MutiPlayer_ScoreScreen')
 
+  const all = Array.from({ length: MAX_SLOTS }, (_, i) => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))).filter(player => player !== null)
+  if (all.length > ROWS) return showInRows(all)
+
   // Add each player and score to the map. THis allows us to sort the players based on score.
   let playerCount = 0
   for (let i = 0; i < MAX_SLOTS; ++i) {
@@ -714,6 +736,24 @@ function grabMultiPlayerInfo(): void {
     if (p.isPlayerObserver()) setObserverWindows(p, count)
     else populatePlayerInfo(p, count)
   })
+}
+
+/** Not in the C++: more players than rows, the best first. Whoever is not among the first eight sees at once where he stands. */
+function showInRows(all: readonly Player[]): void {
+  const score = new Map(all.map(player => [player, player.getScoreKeeper().calculateScore()])), players = all.toSorted((a, b) => score.get(b)! - score.get(a)!)
+  const top = winOf('StaticTextResources0')!, mine = players.findIndex(player => player.isLocalPlayer())
+  const slider = (file.slider = new RowSlider(file.parent!, top.winGetParent()!, top, winOf(`StaticTextResources${ROWS - 1}`)!, ROWS, players.length, () => {
+    for (let row = 0; row < ROWS; row++) {
+      const player = players[slider.first + row]!
+      if (player.isPlayerObserver()) {
+        setObserverWindows(player, row)
+        continue
+      }
+      showPlayerInfo(player, row)
+    }
+  }))
+  slider.by(mine < ROWS ? 0 : mine - ROWS / 2)
+  if (mine >= 0 && !players[mine]!.isPlayerObserver()) populateOwnInfo(players[mine]!)
 }
 
 function showBackground(name: string): void {
