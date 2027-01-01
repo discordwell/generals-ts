@@ -1212,6 +1212,65 @@ index ce85a632d..2ec7f533d 100644
  }
  
  // ------------------------------------------------------------------------------------------------
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Locomotor.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Locomotor.cpp
+index 4bb3ab2db..8d9a2af10 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Locomotor.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Locomotor.cpp
+@@ -1355,7 +1355,8 @@ void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics,
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		// generals-ts: here and below this is true as well where accelForce is NaN, as in the program that was sold. Its brake is 0 / 0 when a tank stands exactly on its goal.
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		const Coord3D *dir = obj->getUnitDirectionVector2D();
+@@ -1598,7 +1599,7 @@ void Locomotor::moveTowardsPositionWheels(Object* obj, PhysicsBehavior *physics,
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		//DEBUG_LOG(("Braking %d, actualSpeed %f, goalSpeed %f, delta %f, accel %f", getFlag(IS_BRAKING),
+@@ -1789,7 +1790,7 @@ void Locomotor::moveTowardsPositionLegs(Object* obj, PhysicsBehavior *physics, c
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		const Coord3D *dir = obj->getUnitDirectionVector2D();
+@@ -1922,7 +1923,7 @@ void Locomotor::moveTowardsPositionClimb(Object* obj, PhysicsBehavior *physics,
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		const Coord3D *dir = obj->getUnitDirectionVector2D();
+@@ -2509,7 +2510,7 @@ void Locomotor::moveTowardsPositionOther(Object* obj, PhysicsBehavior *physics,
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		Coord3D force;
+@@ -2670,7 +2671,7 @@ void Locomotor::maintainCurrentPositionHover(Object* obj, PhysicsBehavior *physi
+ 				see how much force we really need to achieve our goal speed...
+ 			*/
+ 			Real maxForceNeeded = mass * speedDelta;
+-			if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++			if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 				accelForce = maxForceNeeded;
+ 
+ 			const Coord3D *dir = obj->getUnitDirectionVector2D();
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp
 index 0cdf0dcaa..68f7e0877 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Object.cpp

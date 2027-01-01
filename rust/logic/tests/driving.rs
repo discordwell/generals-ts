@@ -4,6 +4,7 @@ use ai::{AIStateMachine, AIUpdateInterfaceMembers};
 use bitflags::KindOfMaskType;
 use enums::*;
 use math::basetype::Coord3D;
+use moving::LocomotorMembers;
 use object::*;
 use std::sync::Arc;
 use threads::Threads;
@@ -330,4 +331,28 @@ fn nobody_looks_again_at_whom_he_has_changed() {
         (0..100).for_each(|_| logic::update(&mut f.w))
     }
     assert_eq!(world::readAgain(), Vec::<String>::new())
+}
+
+/// Found by a recording of the program that was sold: a tank that brakes and stands exactly on its goal has a brake of 0 / 0, and with that it still slows down on the next ten steps of its way.
+#[test]
+fn who_stood_exactly_on_his_goal_slows_down() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order);
+        let tank = f.put(f.tank, 0.0, 0.0);
+        f.w.now(tank, |w| {
+            let set = w[w[tank].m_ai.unwrap()].m_locomotorSet.unwrap();
+            let physics = w[tank].m_physics.unwrap();
+            let mut tread = w[set].m_locomotors[0].clone();
+            tread.setFlag(Locomotor_LocoFlag::IS_BRAKING, true);
+            let mut go = |w: &mut Now, speed: Real, x: Real, wanted: Real| {
+                w[physics].m_vel = at(speed, 0.0);
+                w[physics].m_accel = at(0.0, 0.0);
+                tread.locoUpdate_moveTowardsPosition(w, &at(x, 0.0), x, wanted, &mut false);
+                w[physics].m_accel.x
+            };
+            go(w, 0.0, 0.0, 1.0);
+            let slower = go(w, 1.0, 9.0, 0.5);
+            assert!(slower < 0.0 && slower >= -0.5, "{order:?}: {slower}")
+        })
+    }
 }

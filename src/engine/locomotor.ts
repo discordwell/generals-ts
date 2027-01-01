@@ -374,6 +374,12 @@ const TheFieldParse: readonly FieldParse<LocomotorTemplate>[] = [
   [null, null, null, 0],
 ]
 
+/**
+ * A force, or the one that is needed where that is smaller. The brake of a tank that stands exactly on its goal while it brakes is NaN, 0 / 0, and stays so on a short way to its next goal. The processor of 2003 calls NaN less than
+ * everything, so the program that was sold brakes as hard as it has to then. With the force NaN, which applyForce throws away, the tank would not slow down.
+ */
+const noMoreThan = (needed: number, force: number): number => Math.abs(force) <= Math.abs(needed) ? force : needed
+
 const locoUpdate_moveTowardsAngle_desiredPos = new Coord3D()
 const locoUpdate_moveTowardsAngle_blocked = ref(false)
 const locoUpdate_moveTowardsPosition_nullAccel = new Coord3D()
@@ -966,7 +972,7 @@ export class Locomotor extends Snapshot {
       // see how much force we really need to achieve our goal speed...
       //
       const maxForceNeeded = fround(mass * speedDelta)
-      if (Math.abs(accelForce) > Math.abs(maxForceNeeded)) accelForce = maxForceNeeded
+      accelForce = noMoreThan(maxForceNeeded, accelForce)
 
       const dir = obj.getUnitDirectionVector2D()!
 
@@ -1162,7 +1168,7 @@ export class Locomotor extends Snapshot {
       // see how much force we really need to achieve our goal speed...
       //
       const maxForceNeeded = fround(mass * speedDelta)
-      if (Math.abs(accelForce) > Math.abs(maxForceNeeded)) accelForce = maxForceNeeded
+      accelForce = noMoreThan(maxForceNeeded, accelForce)
 
       const dir = obj.getUnitDirectionVector2D()!
 
@@ -1318,7 +1324,7 @@ export class Locomotor extends Snapshot {
       // see how much force we really need to achieve our goal speed...
       //
       const maxForceNeeded = fround(mass * speedDelta)
-      if (Math.abs(accelForce) > Math.abs(maxForceNeeded)) accelForce = maxForceNeeded
+      accelForce = noMoreThan(maxForceNeeded, accelForce)
 
       const dir = obj.getUnitDirectionVector2D()!
 
@@ -1432,7 +1438,7 @@ export class Locomotor extends Snapshot {
       // see how much force we really need to achieve our goal speed...
       //
       const maxForceNeeded = fround(mass * speedDelta)
-      if (Math.abs(accelForce) > Math.abs(maxForceNeeded)) accelForce = maxForceNeeded
+      accelForce = noMoreThan(maxForceNeeded, accelForce)
 
       const dir = obj.getUnitDirectionVector2D()!
 
@@ -1885,7 +1891,7 @@ export class Locomotor extends Snapshot {
       // see how much force we really need to achieve our goal speed...
       //
       const maxForceNeeded = fround(mass * speedDelta)
-      if (Math.abs(accelForce) > Math.abs(maxForceNeeded)) accelForce = maxForceNeeded
+      accelForce = noMoreThan(maxForceNeeded, accelForce)
 
       const force = moveTowardsPositionOther_force
       force.x = fround(accelForce * dirToApplyForce.x)
@@ -2015,7 +2021,7 @@ export class Locomotor extends Snapshot {
         // see how much force we really need to achieve our goal speed...
         //
         const maxForceNeeded = fround(mass * speedDelta)
-        if (Math.abs(accelForce) > Math.abs(maxForceNeeded)) accelForce = maxForceNeeded
+        accelForce = noMoreThan(maxForceNeeded, accelForce)
 
         const dir = obj.getUnitDirectionVector2D()!
 

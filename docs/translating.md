@@ -74,6 +74,8 @@ Not repaired, though pictures of the reference show it otherwise: the round mark
 - `Int` and `UnsignedInt` are 32 bits wide and wrap (`| 0`, `>>> 0`, `Math.imul`). Integer division cuts off toward zero. `Short`, `Byte` and bit fields keep their widths.
 - Float to int cuts off. `REAL_TO_INT_FLOOR` and `REAL_TO_INT_CEIL` floor and ceil first. `fast_float2long_round` is `lroundf` in the reference: halves go away from zero.
   What does not fit into an `Int`, infinity too, is 0x80000000 there, as the original's `fistp` makes it: a weapon with speed 0 delays its damage for ever. A plain cast in the original (`_ftol`) keeps the lower 32 bits, as `| 0` does, and gives 0 for infinity.
+- **NaN:** 0 / 0 happens, in some games every few frames (the brake of a tank that stands exactly on its goal, the centre of a group that is all inside of something). Visual C++ 6 compares by the flags of the x87, where NaN is less than everything and equal to it: `a < b`, `a <= b` and `a == b` are
+  true, `a > b` and `a >= b` false, and it writes some `a > b` as `b < a`. A comparison that such a number reaches follows the machine code of the program that was sold, with a test and in the reference too (`rules.patch`).
 - Sine, cosine, tangent, their inverses, powers and logarithms come from `src/engine/gamemath.ts` and never from `Math`. Exact by definition, and therefore allowed: `Math.sqrt` (rounded for a float), `Math.abs`, `Math.floor`, `Math.ceil`.
 - `WWMath::Pow`, `Atan` and `Atan2` on doubles go through the float functions in the reference. Keep that.
 

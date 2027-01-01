@@ -258,4 +258,9 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['beziersegment.ts', /  out\.(\w) = sum4\(x, (m\.at\(0, \d\)), y, (m\.at\(1, \d\)), z, (m\.at\(2, \d\)), w, (m\.at\(3, \d\))\)/g, '  out.$1 = KEEP(fround(fround(fround(x * $2) + fround(y * $3)) + fround(fround(z * $4) + fround(w * $5))))'],
   ['beziersegment.ts', 'sum4(a.X, b.X, a.Y, b.Y, a.Z, b.Z, a.W, b.W)', 'KEEP(sum4(a.W, b.W, a.Z, b.Z, a.Y, b.Y, a.X, b.X))'],
   ['bezfwditerator.ts', 'sum2(fround(6 * a), d3, fround(2 * b), d2)', 'fround(fround(fround(a * d3) * 6) + fround(fround(b * d2) * 2))'],
+  // A building that lies flat is turned into the direction of its fall: the arc cosine stays on the stack.
+  ['structuretoppleupdate.ts', /const toppleAngle = this\.m_toppleDirection\.toAngle\(\)(\n\n +const xfrm)/, `const { x, y } = this.m_toppleDirection, c = Math.max(-1, Math.min(1, fround(x / this.m_toppleDirection.length()))), toppleAngle = y < 0 ? -acos(c) : acos(c)$1`],
+  ['structuretoppleupdate.ts', 'const fround = Math.fround\n', "import { acos } from './x87.ts'\nconst fround = Math.fround\n"],
+  // A sphere that touches a box from above or below with its last bit has the root of something below 0 for a radius, NaN. For the machine no number is greater than that, so each corner lies within.
+  ['partitionmanager.ts', 'if (ptx_new <= major && pty_new <= minor) {', 'if (!(ptx_new > major || pty_new > minor)) {'],
 ]

@@ -900,6 +900,63 @@
  }
  
  // ------------------------------------------------------------------------------------------------
+--- a/Generals/Code/GameEngine/Source/GameLogic/Object/Locomotor.cpp
++++ b/Generals/Code/GameEngine/Source/GameLogic/Object/Locomotor.cpp
+@@ -1355,7 +1355,8 @@
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		// generals-ts: here and below this is true as well where accelForce is NaN, as in the program that was sold. Its brake is 0 / 0 when a tank stands exactly on its goal.
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		const Coord3D *dir = obj->getUnitDirectionVector2D();
+@@ -1598,7 +1599,7 @@
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		//DEBUG_LOG(("Braking %d, actualSpeed %f, goalSpeed %f, delta %f, accel %f", getFlag(IS_BRAKING),
+@@ -1789,7 +1790,7 @@
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		const Coord3D *dir = obj->getUnitDirectionVector2D();
+@@ -1922,7 +1923,7 @@
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		const Coord3D *dir = obj->getUnitDirectionVector2D();
+@@ -2509,7 +2510,7 @@
+ 			see how much force we really need to achieve our goal speed...
+ 		*/
+ 		Real maxForceNeeded = mass * speedDelta;
+-		if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++		if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 			accelForce = maxForceNeeded;
+ 
+ 		Coord3D force;
+@@ -2670,7 +2671,7 @@
+ 				see how much force we really need to achieve our goal speed...
+ 			*/
+ 			Real maxForceNeeded = mass * speedDelta;
+-			if (WWMath::Fabs(accelForce) > WWMath::Fabs(maxForceNeeded))
++			if (!(WWMath::Fabs(accelForce) <= WWMath::Fabs(maxForceNeeded)))
+ 				accelForce = maxForceNeeded;
+ 
+ 			const Coord3D *dir = obj->getUnitDirectionVector2D();
 --- a/Generals/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
 +++ b/Generals/Code/GameEngine/Source/GameLogic/Object/PartitionManager.cpp
 @@ -1829,10 +1829,8 @@

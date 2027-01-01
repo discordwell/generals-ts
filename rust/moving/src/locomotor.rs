@@ -161,7 +161,8 @@ fn changeSpeedTowards(w: &mut W, physics: Mine<PhysicsBehavior>, speedDelta: Rea
     let mut accelForce = mass * acceleration;
     // don't accelerate/brake more than necessary. do a quick calc to see how much force we really need to achieve our goal speed...
     let maxForceNeeded = mass * speedDelta;
-    if accelForce.abs() > maxForceNeeded.abs() {
+    // The brake of a tank that stands exactly on its goal while it brakes is NaN, 0 / 0, and stays so on a short way to its next goal. The program that was sold brakes as hard as it has to then, since its processor calls NaN less than everything.
+    if accelForce.is_nan() || accelForce.abs() > maxForceNeeded.abs() {
         accelForce = maxForceNeeded
     }
     PhysicsBehavior::applyMotiveForce(w, physics, &Coord3D { x: accelForce * dir.x, y: accelForce * dir.y, z: 0.0 })
