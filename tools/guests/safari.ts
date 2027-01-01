@@ -168,7 +168,25 @@ const game = (milliseconds: string, program: number[] | null): string => `
   await new Promise(done => { game.onmessage = done; game.postMessage({ program: ${JSON.stringify(program)}, waits }) })
   return 'there'`
 
+/**
+ * A page that works for others behind another tab: how often its worker wakes in each half minute, and the longest it did not. `sound`: what the page plays meanwhile, with the click that Safari wants for it.
+ * WebKit lets a tab sleep that is hidden, unless one could hear it (WebPage::isThrottleable).
+ */
+async function behind(sound: string): Promise<void> {
+  await run(`window.play = () => { ${sound} }; document.querySelector('canvas').addEventListener('mouseup', play, { once: true })
+    window.works = new Worker(URL.createObjectURL(new Blob(['let count = 0, longest = 0, last = Date.now(), since = last; setInterval(() => { const now = Date.now(); count++; longest = Math.max(longest, now - last); last = now; if (now - since > 30000) { fetch("${address}/heard?who=game&at=" + now, { method: "POST", body: count + " in " + Math.round((now - since) / 1000) + " s, longest " + longest + " ms" }); count = longest = 0; since = now } }, 16)'])))`)
+  await click(500, 400)
+  await wait(2)
+  await hears('behind another one, for eight minutes', () => open('/other'), 480)
+}
+
 const PARTS: Record<string, () => Promise<void>> = {
+  /** What a hidden tab does when it is silent */
+  async silent() { await behind('') },
+  /** With a sound that nobody hears */
+  async murmurs() { await behind('const context = new AudioContext(), source = new ConstantSourceNode(context, { offset: 1e-5 }); source.connect(context.destination); source.start(); void context.resume().then(() => tell("the sound is " + context.state))') },
+  /** And with one that is no sound at all */
+  async mute() { await behind('const context = new AudioContext(), source = new OscillatorNode(context), gain = new GainNode(context, { gain: 0 }); source.connect(gain).connect(context.destination); source.start(); void context.resume()') },
   /** What it can */
   async abilities() {
     say('browser', await run('return navigator.userAgent', 'game', 90))
@@ -184,6 +202,17 @@ const PARTS: Record<string, () => Promise<void>> = {
   /** What is left of an ended game */
   async threads() {
     say('before', held())
+    // First what a page that is loaded again gives back where nobody waits.
+    for (const [kind, code] of Object.entries({
+      'a worker with half a gigabyte and no threads': game('1000', null).replace('i < 3', 'i < 0'), 'threads that wait a second at a time, in JavaScript': game('1000', null), 'in a program, with calls': game('Infinity', programThatWaits(SECOND, true)),
+    })) {
+      say(`${kind}`, [await run(code, 'game', 60), held()])
+      await run('setTimeout(() => location.reload(), 200)')
+      for (const seconds of [10, 20, 30]) {
+        await wait(10)
+        say(`the page is loaded again, after ${seconds} s`, held())
+      }
+    }
     for (const [kind, code] of Object.entries({
       'JavaScript that waits a second at a time': game('1000', null), 'a program that waits a second at a time': game('Infinity', programThatWaits(SECOND, false)), 'the same, and calls the page in between': game('Infinity', programThatWaits(SECOND, true)),
       'JavaScript that waits for ever': game('Infinity', null), 'a program that waits for ever': game('Infinity', programThatWaits(ALL, false)),
@@ -193,10 +222,6 @@ const PARTS: Record<string, () => Promise<void>> = {
       await wait(10)
       say('behind its end', held())
     }
-    await run(game('1000', null))
-    await run('setTimeout(() => location.reload(), 200)')
-    await wait(15)
-    say('one that waits a second at a time, and the page is loaded again', held())
   },
   /** Keys and mouse */
   async keys() {
