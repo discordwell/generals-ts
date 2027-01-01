@@ -22,7 +22,7 @@
 //   --everything      no battle but each building, unit and upgrade of an army once, by its button, with money for nothing: what does not come he names
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
-//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, away, won, lost, score, fault
+//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, often (each fifty seconds of the game, now at home and now where the army is), quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
 //   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page. A saved game that does not load is kept too, and --everything leaves one
 //   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
@@ -273,7 +273,7 @@ class Robot {
     await this.wait(3, 1500) // Without a graphics card the worker that draws is some pictures behind.
     const taken = (this.did.get(`picture ${name}`) ?? 0) + 1
     this.count(`picture ${name}`)
-    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault', 'away'].includes(name) ? taken : ''}.png`))
+    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault', 'away', 'often'].includes(name) ? taken : ''}.png`))
     if (every > 1) await this.ask(every => eyes.drawEvery(every), every)
   }
 
@@ -656,7 +656,8 @@ class Robot {
   private async train(now: Look): Promise<boolean> {
     const count = (role: Role): number => now.mine.filter(thing => thing.role === role).length
     const makers = now.mine.filter(({ isBuilding, isReady, queue, role, id }) => isBuilding && isReady && queue < 2 && ['center', 'supply', 'barracks', 'factory', 'airfield'].includes(role) && !this.isRefused(`train ${id}`))
-    const maker = oneOf(makers)
+    const needsTrucks = options.keen && count('harvester') < 1 + 2 * count('supply') // Money first.
+    const maker = (needsTrucks ? makers.find(({ role }) => role === 'supply') : undefined) ?? oneOf(makers)
     if (!maker || (count('supply') === 0 && now.money < 4000)) return false
     this.refuse(`train ${maker.id}`, options.keen && now.money > 1500 ? 100 : 250)
     if (!(await this.select(maker))) return false
@@ -913,7 +914,7 @@ class Robot {
     await this.ask(() => eyes.slowest(), null)
     await this.shot('start')
     let lastSaid = 0
-    let halfway = false
+    let halfway = false, isOften = false
     for (;;) {
       const now = await this.look()
       if (!now.isInGame || now.isShell) return { how: 'left', frame: now.frame }
@@ -932,6 +933,11 @@ class Robot {
         const still = now.mine.filter(({ id }) => now.frame - (this.stood.get(id)?.frame ?? now.frame) > 1800)
         if (still.length > 0) this.say(`have something to do and have stood for a minute: ${still.map(({ id, name, x, y }) => `${name} ${id} at ${Math.round(x)},${Math.round(y)}`).join('; ')}`)
         await this.checkTexts()
+        if (options.shots.split(',').includes('often')) {
+          const place = (isOften = !isOften) ? this.army(now)[0] : undefined
+          await this.bring((place ?? home).x, (place ?? home).y)
+          await this.shot('often')
+        }
         if (!halfway && now.frame > 5000) {
           halfway = true
           await this.shot('middle')
