@@ -84,3 +84,39 @@ test('a folder is read as it lies there, without what is hidden', () => {
     rmSync(folder, { recursive: true })
   }
 })
+
+test('a row of spaces or comments in front of a file without brackets is read at once', () => {
+  for (const before of [' '.repeat(40), '\n'.repeat(5000), '/* a */'.repeat(5000), '// a\n'.repeat(5000), '/*'.repeat(20000)]) {
+    const began = performance.now()
+    openPack(files({ 'rules/a.json5': `${before}a: 1` }))
+    assert.ok(performance.now() - began < 1000, before.slice(0, 5))
+  }
+})
+
+/** An archive in which so many files name one and the same place, packed as `body` */
+function oneForMany(count: number, body: Uint8Array, nameOf = (i: number): string => `rules/${i}.json5`): Uint8Array<ArrayBuffer> {
+  const names = Array.from({ length: count }, (_, i) => bytes(nameOf(i))), from = 30 + body.length, list = names.reduce((sum, name) => sum + 46 + name.length, 0)
+  const all = new Uint8Array(from + list + 22), view = new DataView(all.buffer)
+  view.setUint32(0, 0x04034b50, true)
+  all.set(body, 30)
+  let at = from
+  for (const name of names) {
+    for (const [place, value] of [[0, 0x02014b50], [20, body.length], [28, name.length]] as const) view.setUint32(at + place, value, true)
+    view.setUint16(at + 10, 8, true)
+    all.set(name, at + 46)
+    at += 46 + name.length
+  }
+  view.setUint32(at, 0x06054b50, true)
+  view.setUint16(at + 10, count, true)
+  view.setUint32(at + 16, from, true)
+  return all
+}
+test('an archive whose files all lie at one place, which gives nothing, is not unpacked for hours', async () => {
+  // Blocks of deflate with nothing in them
+  const nothing = new Uint8Array(100_000).map((_, i) => (i % 5 > 2 ? 255 : 0))
+  nothing[nothing.length - 5] = 1
+  assert.deepEqual([...await unpackFile(oneForMany(1, nothing))].map(([path, content]) => [path, content.length]), [['rules/0.json5', 0]])
+  await assert.rejects(unpackFile(oneForMany(50, nothing)), /damaged/)
+  await assert.rejects(unpackFile(oneForMany(20_000, nothing.slice(-5))), /more than 2000 files/)
+  await assert.rejects(unpackFile(oneForMany(2, nothing.slice(-5), i => ['rules/a.json5', './rules/a.json5'][i]!)), /twice/)
+})

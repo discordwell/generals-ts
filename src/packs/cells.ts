@@ -65,7 +65,8 @@ function cellOf(path: string, field: Field, tables: readonly Table[], it: object
   if (!first || first.ini !== field.places[0]!.ini) return null
   return {
     path, field, now: first.now, ...where,
-    lines: numbers => places.map(({ ini, form, now }) => {
+    // Less than nothing says in the files that it is as the first one: that goes along by itself.
+    lines: numbers => places.filter(({ ini, now }) => ini === first.ini || now.every(old => old >= 0)).map(({ ini, form, now }) => {
       const others = now.map((old, i) => (ini === first.ini ? numbers[i]! : first.now[i] ? old * numbers[i]! / first.now[i]! : old === first.now[i] ? numbers[i]! : old))
       return [ini, others.map(WRITTEN[form]).join(' ')]
     }),

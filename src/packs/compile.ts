@@ -9,6 +9,7 @@ import { type Block, BLOCKS, type Field, SLOTS, type Unit, WEAPON } from './fiel
 import { distance, type Entry, Mistake, type Node, readJson5 } from './json5.ts'
 import { cellsOfFound, type Found, Names } from './names.ts'
 import { FILE_IN_SET } from './pack.ts'
+import { isLikeTheirs, tidy } from './words.ts'
 
 /** The pack in which a set stands, and its files below assets/ */
 export interface InPack { mark: PackMark; files: ReadonlySet<string> }
@@ -28,6 +29,16 @@ export interface Compiled {
 }
 
 const ABOUT = ['name', 'version', 'by', 'about', 'for'] as const
+
+/** Nobody reads more mistakes or notes at once, and a file of 64 KB can have ten thousand. */
+const MOST_WORDS = 100, LONGEST_WORD = 300
+/** So many names behind one word: each side has one of its own at most. */
+const MOST_NAMES = 20
+/** Each word once, and the first ones of many */
+function tell(all: Word[], line: number, text: string): void {
+  const short = text.length > LONGEST_WORD ? `${text.slice(0, LONGEST_WORD)}…` : text
+  if (all.length < MOST_WORDS && !all.some(it => it.line === line && it.text === short)) all.push({ line, text: short })
+}
 
 /** As people read it */
 export function say(n: number, unit: Unit): string {
@@ -49,6 +60,8 @@ function valueOf(node: Node, { name, unit, row }: Field): Value {
   if (node.is === 'number' && !row) return { set: [unit === '%' ? node.number / 100 : node.number] }
   if (node.is !== 'text') return wrong()
   const text = node.text.replace(/\s/g, ''), [, sign, share] = /^([+-]?)(\d+(?:\.\d+)?)%$/.exec(text) ?? [], [, times] = /^[x×*](\d+(?:\.\d+)?)$/i.exec(text) ?? []
+  // Of none there are none, however many times: not so for a number that has no end.
+  if (Number(share ?? times ?? 0) > 1e9) return wrong()
   if (share !== undefined) {
     const n = Number(share) / 100
     return sign === '+' ? { times: 1 + n } : sign === '-' ? { times: Math.max(0, 1 - n) } : unit === '%' ? { set: [n] } : { times: n }
@@ -76,6 +89,9 @@ class Compiler {
   private readonly work = new Map<string, Work>()
   private readonly cells = new Map<string, Cell[]>()
   private readonly bans: Change[] = []
+  private readonly banned = new Set<string>()
+  /** What has been looked for once. A name that is a part of others is compared with all that there are. */
+  private readonly known = new Map<string, Found[] | string>()
   /** Of what a thing does only now: nobody has to hear that a number of it is the usual one. */
   private readonly fresh = new Set<Cell>()
   private readonly changed = new Set<Cell>()
@@ -91,19 +107,21 @@ class Compiler {
     this.mistakes = before?.mistakes ?? []
     this.notes = before?.notes ?? []
   }
-  births(): Births { return new Births(this.names, (line, name) => this.find(line, name), (line, text) => this.notes.push({ line, text })) }
+  births(): Births { return new Births(this.names, (line, name) => this.find(line, name), (line, text) => tell(this.notes, line, text)) }
 
   /** Does as much as it can, so that somebody hears of all his mistakes at once. */
   try(act: () => void): void {
+    if (this.mistakes.length >= MOST_WORDS) return
     try {
       act()
     } catch (error) {
       if (!(error instanceof Mistake)) throw error
-      this.mistakes.push({ line: error.line, text: error.message })
+      tell(this.mistakes, error.line, error.message)
     }
   }
   private find(line: number, name: string): Found[] {
-    const found = this.names.find(name)
+    const found = this.known.get(name) ?? this.names.find(name)
+    this.known.set(name, found)
     if (typeof found === 'string') throw new Mistake(line, found)
     this.longer(line, name, found)
     return found
@@ -111,7 +129,7 @@ class Compiler {
   /** Whoever has written a part of a name hears whom it has found. */
   private longer(line: number, name: string, found: readonly Found[]): void {
     const titles = [...new Set(found.map(({ title }) => title))]
-    if (!name.includes(':') && titles.some(title => title.length > name.length && title.toLowerCase().includes(name.toLowerCase()))) this.notes.push({ line, text: `${name}: ${titles.join(', ')}` })
+    if (!name.includes(':') && titles.some(title => title.length > name.length && title.toLowerCase().includes(name.toLowerCase()))) tell(this.notes, line, `${name}: ${titles.join(', ')}`)
   }
   private cellsOf(found: Found): Cell[] {
     const key = `${found.kind} ${found.name}`
@@ -122,12 +140,11 @@ class Compiler {
 
   // ---- things
 
-  entry({ name, line, value }: Entry): void {
+  /** `made`: the inner names of what this entry has made itself, when it is a new thing. It is meant alone, whoever else is called so. */
+  entry({ name, line, value }: Entry, made?: readonly string[]): void {
     if (value.is !== 'group') throw new Mistake(line, `behind "${name}" belongs what is another with it, as { price: 700 }`)
-    // A new thing is called by its name, whatever it is called here.
-    const isBorn = isNew({ name, line, value }), titled = value.all.find(one => one.name === 'name')?.value
-    const all = this.find(line, isBorn && titled?.is === 'text' ? titled.text : name)
-    for (const one of value.all) if (!isBorn || !(NEW as readonly string[]).includes(one.name) || isOwnPicture(one)) this.try(() => this.change(name, all, one, ''))
+    const all = made?.flatMap(inner => this.find(line, inner)) ?? this.find(line, name)
+    for (const one of value.all) if (!made || !(NEW as readonly string[]).includes(one.name) || isOwnPicture(one)) this.try(() => this.change(name, all, one, ''))
   }
   private change(title: string, all: readonly Found[], { name, line, value }: Entry, before: string): void {
     if (before === '') {
@@ -159,7 +176,7 @@ class Compiler {
       this.changed.add(cell)
       this.put(found, cell, numbers)
     }
-    if (isSame && !this.fresh.has(meant[0]![1][0]!)) this.notes.push({ line, text: `${title}: ${name} is ${meant[0]![1][0]!.now.map(n => say(n, meant[0]![1][0]!.field.unit)).join(', ')} already` })
+    if (isSame && !this.fresh.has(meant[0]![1][0]!)) tell(this.notes, line, `${title}: ${name} is ${meant[0]![1][0]!.now.map(n => say(n, meant[0]![1][0]!.field.unit)).join(', ')} already`)
   }
   /** The name of a file of the pack */
   private file(node: Node, name: string, sort: Sort): string {
@@ -245,20 +262,25 @@ class Compiler {
     }
   }
   private put(found: Found, cell: Cell, numbers: readonly number[]): void {
+    // The last word is the game's own number, which may lie beyond the ends, as a range of 0: nothing is said of it.
+    const isOwn = numbers.every((n, i) => n === cell.now[i])
     for (const [ini, value] of cell.lines(numbers)) {
-      if (isShared(cell.kind)) this.lineOf(found, cell.kind, cell.name, ini, value)
+      if (isShared(cell.kind)) this.lineOf(found, cell.kind, cell.name, ini, value, isOwn)
+      else if (isOwn) this.workOf(found).lines.delete(`${cell.module} ${ini}`)
       else this.workOf(found).lines.set(`${cell.module} ${ini}`, { does: '=', kind: cell.kind, name: cell.name, module: cell.module, field: ini, value })
     }
   }
   /** Of the weapon, the armor or the way to move that this thing has from now on for itself */
-  private lineOf(found: Found, kind: Kind, name: string, ini: string, value: string): void {
+  private lineOf(found: Found, kind: Kind, name: string, ini: string, value: string, isOwn = false): void {
     const { shared } = this.workOf(found), key = `${kind} ${name}`, its = shared.get(key) ?? { kind, name, lines: new Map<string, [string, string]>() }
     shared.set(key, its)
     // Of armor each kind of damage has a line of this name.
-    its.lines.set(kind === 'Armor' ? value.split(' ')[0]! : ini, [ini, value])
+    const line = kind === 'Armor' ? value.split(' ')[0]! : ini
+    isOwn ? its.lines.delete(line) : its.lines.set(line, [ini, value])
   }
   private needs(title: string, all: readonly Found[], line: number, value: Node): void {
     const wanted = value.is === 'list' ? value.all : [value]
+    if (wanted.length > MOST_NAMES) throw new Mistake(line, `needs has ${MOST_NAMES} names at most`)
     for (const { kind, name, side } of all) {
       if (kind !== 'Object') throw new Mistake(line, `${title} is nothing that needs a building`)
       const lines = wanted.flatMap(node => {
@@ -282,14 +304,18 @@ class Compiler {
     if (node.is !== 'list') throw new Mistake(node.line, 'ban is a list of names, as ["Aurora"]')
     for (const one of node.all) this.try(() => {
       if (one.is !== 'text') throw new Mistake(one.line, 'a name belongs here, in quotes')
-      for (const { kind, name } of this.find(one.line, one.text)) this.bans.push({ does: '-', kind, name })
+      for (const { kind, name } of this.find(one.line, one.text)) {
+        const key = `${kind} ${name}`
+        if (!this.banned.has(key)) this.bans.push({ does: '-', kind, name })
+        this.banned.add(key)
+      }
     })
   }
   limits(node: Node): void {
     if (node.is !== 'group') throw new Mistake(node.line, 'limit says how many of each, as { "Combat Chinook": 2 }')
     for (const { name, line, value } of node.all) this.try(() => this.limit(this.find(line, name), line, value))
   }
-  pro(node: Node): string { return readPro(node, ({ line, message }) => this.mistakes.push({ line, text: message })) }
+  pro(node: Node): string { return readPro(node, ({ line, message }) => tell(this.mistakes, line, message)) }
 
   /** The list. Whoever has the same weapon and gets the same numbers shares it again. */
   changes(): Change[] {
@@ -298,6 +324,7 @@ class Compiler {
       const thing = key.slice(key.indexOf(' ') + 1)
       all.push(...modules, ...lines.values())
       for (const { kind, name, lines } of shared.values()) {
+        if (lines.size === 0) continue
         const what = JSON.stringify([kind, name, ...lines.values()])
         let own = made.get(what)
         if (own === undefined) {
@@ -316,9 +343,12 @@ class Compiler {
 const wordIn = (node: Node, name: string): string => {
   const word = node.is === 'text' ? node.text : node.is === 'number' ? String(node.number) : null
   if (word === null || word.length > (name === 'about' ? 500 : MOST.name)) throw new Mistake(node.line, `${name} is a short text`)
-  return word.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim()
+  if (name === 'by' && isLikeTheirs(word)) throw new Mistake(node.line, 'nobody can write a set by the name of Electronic Arts')
+  return tidy(word)
 }
 
+const TOO_MUCH = 'it changes more than a set may'
+const isTooMuch = (changes: readonly Change[], list: string): boolean => changes.length > MOST.changes || list.length > MOST.list
 /** What is there already in the game that runs is taken from it, and what a set makes anew is made for as long as it is read. Of a pack there is always a list: everybody has to know which one it is. */
 export const compile = (text: string, pack: InPack | null = null): Compiled => withRulesOfFiles(() => compiled(text, pack))
 function compiled(text: string, pack: InPack | null): Compiled {
@@ -327,6 +357,7 @@ function compiled(text: string, pack: InPack | null): Compiled {
   let compiler = new Compiler(new Names(), pack)
   let pro = ''
   const begun: Change[] = []
+  let made: ReadonlyMap<Entry, readonly string[]> = new Map()
   try {
     compiler.try(() => {
       const file = readJson5(text)
@@ -340,7 +371,10 @@ function compiled(text: string, pack: InPack | null): Compiled {
         compiler.try(() => births.finish())
         if (compiler.mistakes.length === 0) {
           begun.push(...births.changes)
-          applyChanges(writeChanges({ name: '', version: '', all: begun, text: '' }))
+          made = births.made
+          const list = writeChanges({ name: '', version: '', all: begun, text: '' })
+          if (isTooMuch(begun, list)) throw new Mistake(born[0]!.line, TOO_MUCH)
+          applyChanges(list)
           compiler = new Compiler(new Names(), pack, compiler)
         }
       }
@@ -351,7 +385,7 @@ function compiled(text: string, pack: InPack | null): Compiled {
         else if (name === 'ban') compiler.ban(value)
         else if (name === 'limit') compiler.limits(value)
         // Without its new things nobody can say what else is wrong with them.
-        else if (!isNew(entry) || begun.length > 0) compiler.entry(entry)
+        else if (!isNew(entry) || begun.length > 0) compiler.entry(entry, made.get(entry))
       })
     })
   } finally {
@@ -363,7 +397,7 @@ function compiled(text: string, pack: InPack | null): Compiled {
   if (about.for !== undefined && ![game, 'both'].some(it => it.toLowerCase() === about.for!.toLowerCase())) mistakes.push({ line: 1, text: `this set is for ${about.for} and not for ${game}` })
   const changes = mistakes.length === 0 ? [...begun, ...compiler.changes()] : []
   const list = changes.length === 0 && !pack ? '' : writeChanges({ name: name || 'Own', version, all: changes, text, pack: pack?.mark ?? null })
-  if (changes.length > MOST.changes || list.length > MOST.list) mistakes.push({ line: 1, text: 'it changes more than a set may' })
+  if (isTooMuch(changes, list)) mistakes.push({ line: 1, text: TOO_MUCH })
   mistakes.sort((a, b) => a.line - b.line)
   return { name: name || 'Own', version, by, list: mistakes.length === 0 ? list : '', pro, mistakes, notes }
 }

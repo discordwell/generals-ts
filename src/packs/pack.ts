@@ -5,6 +5,7 @@ import { sha256 } from '../formats/sha256.ts'
 import { readZip, storeZip } from '../formats/zip.ts'
 import { sortOf, SORTS } from './assets.ts'
 import { distance, type Entry, Mistake, type Node, readJson5 } from './json5.ts'
+import { isLikeTheirs, tidy } from './words.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
 /** By the path in the folder, with / between the names */
@@ -64,9 +65,11 @@ function whyNoPath(path: string): string | null {
   if (path.length > LARGEST.path) return `its path has more than ${LARGEST.path} letters`
   return path.split('/').every(name => /^[A-Za-z0-9_-](?:[A-Za-z0-9 ._-]*[A-Za-z0-9_-])?$/.test(name)) ? null : 'paths have letters from a to z, digits, spaces, - _ and . in them, and no name begins or ends with a point or a space'
 }
+/** ./rules and /rules are rules. */
+const FROM_TOP = /^\.?\//
 /** Without what does not belong to it, and out of the folder around it, if it was packed with that */
 function ownFiles(files: Files): Map<string, Bytes> {
-  const all = [...files].filter(([path]) => !isLeftBehind(path)).map(([path, bytes]) => [path.replace(/^\.?\//, ''), bytes] as const)
+  const all = [...files].filter(([path]) => !isLeftBehind(path)).map(([path, bytes]) => [path.replace(FROM_TOP, ''), bytes] as const)
   const head = all.map(([path]) => path).filter(path => path === HEAD || /^[^/]+\/pack\.json5$/.test(path)).sort((a, b) => a.length - b.length)[0]
   const before = head?.slice(0, -HEAD.length) ?? ''
   return new Map(all.filter(([path]) => path.startsWith(before)).map(([path, bytes]) => [path.slice(before.length), bytes] as const).sort(([a], [b]) => (a < b ? -1 : 1)))
@@ -78,7 +81,8 @@ export const packFile = (files: Files): Bytes => storeZip([...ownFiles(files)].m
 export async function unpackFile(bytes: Bytes): Promise<Map<string, Bytes>> {
   if (bytes.length > LARGEST.pack) throw new RangeError(`a pack has ${LARGEST.pack / MB} MB at most`)
   const files = new Map<string, Bytes>()
-  for (const { name, content } of await readZip(new Blob([bytes]), LARGEST.pack)) {
+  for (const { name: path, content } of await readZip(new Blob([bytes]), LARGEST.pack, LARGEST.files * 4)) {
+    const name = path.replace(FROM_TOP, '')
     if (files.has(name)) throw new Error(`${name} is in it twice`)
     files.set(name, content)
   }
@@ -93,8 +97,8 @@ type Reader = (node: Node, pack: Pack) => void
 const wrong = (node: Node, text: string): never => { throw new Mistake(node.line, text) }
 const shortText = (node: Node, most: number, what: string): string => {
   const word = node.is === 'text' ? node.text : node.is === 'number' ? String(node.number) : wrong(node, `${what} is a short text`)
-  const tidy = word.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim()
-  return tidy.length >= 1 && tidy.length <= most ? tidy : wrong(node, `${what} has 1 to ${most} letters`)
+  const clean = tidy(word)
+  return clean.length >= 1 && clean.length <= most ? clean : wrong(node, `${what} has 1 to ${most} letters`)
 }
 const whole = (node: Node, least: number, most: number, what: string): number =>
   (node.is === 'number' && Number.isInteger(node.number) && node.number >= least && node.number <= most ? node.number : wrong(node, `${what} is a number from ${least} to ${most}`))
@@ -102,7 +106,10 @@ const yes = (node: Node, what: string): boolean => (node.is === 'yes' ? node.yes
 const GAMES = ['Zero Hour', 'Generals', 'both']
 const WORDS: Record<string, Reader> = {
   name: (node, pack) => void (pack.name = shortText(node, 60, 'name')),
-  author: (node, pack) => void (pack.author = shortText(node, 60, 'author')),
+  author: (node, pack) => {
+    pack.author = shortText(node, 60, 'author')
+    if (isLikeTheirs(pack.author)) wrong(node, 'nobody can be the author by the name of Electronic Arts')
+  },
   version: (node, pack) => void (pack.version = shortText(node, 20, 'version')),
   says: (node, pack) => void (pack.says = shortText(node, 200, 'says')),
   for: (node, pack) => void (pack.for = GAMES.find(game => game.toLowerCase() === shortText(node, 20, 'for').toLowerCase()) ?? wrong(node, `a pack is for ${GAMES.slice(0, 2).map(game => `"${game}"`).join(', ')} or "${GAMES[2]}"`)),
@@ -214,8 +221,8 @@ function joined({ name, author, version, says, for: game, on: base }: Pack, file
     return hasBrackets(lines) ? `${JSON.stringify(path)}:\n${lines},\n` : `${JSON.stringify(path)}: {\n${lines}\n},\n`
   }).join('')}`
 }
-/** Behind its comments a { stands first. */
-const hasBrackets = (text: string): boolean => /^(?:\s+|\/\/[^\n]*|\/\*[^]*?\*\/)*\{/.test(text)
+/** Behind its comments a { stands first. Each letter fits one way only, or a long row of spaces or comments would be tried in all ways there are. */
+const hasBrackets = (text: string): boolean => /^(?:\s|\/\/[^\n]*\n|\/\*(?:[^*]|\*(?!\/))*\*\/)*\{/.test(text)
 /** In which file of the pack a line of its set stands */
 export function whereIs(set: string, line: number): { file: string; line: number } {
   const lines = set.split('\n')

@@ -53,13 +53,14 @@ function differencesOf(list: string): Difference[] {
   try {
     applyChanges(list)
     const now = new Names()
-    return [...newOnes(now, before), ...numbersOf(names, before), ...bansOf(now, changes)]
+    return [...newOnes(now, before, changes), ...numbersOf(names, before), ...bansOf(now, changes)]
   } finally {
     applyChanges('')
   }
 }
-/** What nobody had before, with a few of its numbers and its spells */
-function newOnes(names: Names, before: Map<string, Sheet>): Difference[] {
+/** What nobody had before, with a few of its numbers, its spells and what it builds */
+function newOnes(names: Names, before: Map<string, Sheet>, { all: changes }: Changes): Difference[] {
+  const bars = new Set(changes.flatMap(change => (change.does === '+' && change.kind === 'CommandSet' ? [change.name] : [])))
   const all = new Map<string, Difference>()
   for (const found of names.all()) {
     if (before.has(`${found.kind} ${found.name}`) || found.kind !== 'Object') continue
@@ -69,8 +70,10 @@ function newOnes(names: Names, before: Map<string, Sheet>): Difference[] {
       continue
     }
     const shown = cellsOfFound(found).filter(({ path, isLater, now }) => !isLater && now[0] !== 0 && /^(price|time|health|speed|primary\.(damage|range|reload))$|^(earns|heals|hides|detects)\./.test(path))
-    const spells = G.TheControlBar!.findCommandSet(G.TheThingFactory!.findTemplate(found.name, false)!.friend_getCommandSetString())?.m_command.flatMap(button => (button?.getTextLabel().startsWith('PACK:') ? [G.TheGameText!.fetch(button.getTextLabel())] : [])) ?? []
-    all.set(found.title, { title: found.title, sides: side === '' ? [] : [side], what: ['new', ...shown.map(cell => `${label(cell)} ${cell.now.map(n => say(n, cell.field.unit)).join(', ')}`), ...(spells.length === 0 ? [] : [`spells: ${spells.join(', ')}`])] })
+    const bar = G.TheThingFactory!.findTemplate(found.name, false)!.friend_getCommandSetString(), buttons = G.TheControlBar!.findCommandSet(bar)?.m_command.filter(button => button !== null) ?? []
+    const spells = buttons.filter(button => button.getSpecialPowerTemplate() && button.getTextLabel().startsWith('PACK:')).map(button => G.TheGameText!.fetch(button.getTextLabel()))
+    const builds = bars.has(bar) ? buttons.flatMap(button => button.getThingTemplate()?.getFinalOverride().getDisplayName() ?? []) : []
+    all.set(found.title, { title: found.title, sides: side === '' ? [] : [side], what: ['new', ...shown.map(cell => `${label(cell)} ${cell.now.map(n => say(n, cell.field.unit)).join(', ')}`), ...(spells.length === 0 ? [] : [`spells: ${spells.join(', ')}`]), ...(builds.length === 0 ? [] : [`builds: ${builds.join(', ')}`])] })
   }
   // The newest template is the first in the game's row.
   return [...all.values()].reverse().map(it => ({ ...it, sides: it.sides.length === names.countOfSides ? [] : it.sides }))

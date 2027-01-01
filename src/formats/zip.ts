@@ -93,8 +93,8 @@ export function storeZip(files: readonly { name: string; content: Uint8Array<Arr
 /** Bytes in the files of an archive, if nobody says less: all of them lie in memory at once. */
 const LARGEST = 1 << 30
 
-/** Throws when it is none, one of a kind that is not read here, or one with more than `most` bytes in its files. */
-export async function readZip(archive: Blob, most = LARGEST): Promise<ZipFile[]> {
+/** Throws when it is none, one of a kind that is not read here, or one with more than `most` bytes in its files or more than `count` of them. */
+export async function readZip(archive: Blob, most = LARGEST, count = 0xffff): Promise<ZipFile[]> {
   const bytes = new Uint8Array(await archive.arrayBuffer())
   const damaged = new Error('this ZIP archive is damaged')
   const view = new DataView(bytes.buffer)
@@ -102,6 +102,9 @@ export async function readZip(archive: Blob, most = LARGEST): Promise<ZipFile[]>
   while (end >= 0 && view.getUint32(end, true) !== END) end-- // A comment may stand behind it.
   if (end < 0) throw new Error('this is no ZIP archive')
   const files: ZipFile[] = []
+  // Many may name the same place, and one that gives nothing would be unpacked for hours.
+  let unread = bytes.length
+  if (view.getUint16(end + 10, true) > count) throw new RangeError(`there are more than ${count} files in it`)
   let at = view.getUint32(end + 16, true)
   for (let left = view.getUint16(end + 10, true); left > 0; left--) {
     if (at + 46 > end || view.getUint32(at, true) !== CENTRAL) throw damaged
@@ -116,7 +119,8 @@ export async function readZip(archive: Blob, most = LARGEST): Promise<ZipFile[]>
     if (flags & 1 || (method !== 0 && method !== DEFLATED)) throw new Error('this ZIP archive is encrypted or packed in an unusual way')
     if (local + 30 > end) throw damaged
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
-    if (method === 0 && size > most) throw new RangeError('it is too large') // Several may lie at the same place.
+    if (method === 0 && size > most) throw new RangeError('it is too large')
+    if ((unread -= size) < 0) throw damaged
     const packed = bytes.subarray(start, start + size)
     const time = new Date((day >> 9) + 1980, ((day >> 5) & 15) - 1, day & 31, hour >> 11, (hour >> 5) & 63, (hour & 31) * 2)
     const content = method === 0 ? packed.slice() : await through(packed, new DecompressionStream('deflate-raw'), most).catch(() => null)

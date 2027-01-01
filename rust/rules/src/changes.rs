@@ -4,6 +4,7 @@
 use crate::ends::{BEGINS, ENDS};
 use crate::*;
 use ini::Fields;
+use std::collections::{BTreeMap, BTreeSet};
 use text::shown;
 
 /// What has numbers of its own, by the word with which its block begins in a file
@@ -166,6 +167,10 @@ const ALONG: f64 = 100.0;
 fn isWithin(of: &str, field: &[u8], value: &str) -> bool {
     let number = |form: Form, text: &str| -> Option<f64> {
         let (digits, isShare) = text.strip_suffix('%').map_or((text, false), |digits| (digits, true));
+        // Of a number without a fraction the engine reads the digits in front: 0.99 shots are none.
+        if matches!(form, Form::Whole | Form::Time) && !digits.strip_prefix('-').unwrap_or(digits).bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
         let n = digits.parse::<f64>().ok().filter(|n| n.is_finite() && isShare == (form == Form::Share))?;
         Some(if form == Form::Time {
             n / 1000.0
@@ -218,11 +223,31 @@ fn mayBe(kind: Kind, class: &str, field: &[u8], value: &[u8]) -> bool {
         (Kind::Armor, b"Armor") => text.split_once(' ').is_some_and(|(_, share)| isWithin(name, field, share)),
         (Kind::Object, b"Scale") => text.parse::<f32>().is_ok_and(|size| (0.2..=5.0).contains(&size)),
         // By chance between two times
-        (Kind::Weapon, b"DelayBetweenShots") if text.starts_with("Min:") => {
-            text["Min:".len()..].split_once(" Max:").is_some_and(|(least, most)| [least, most].iter().all(|time| isWithin(name, field, time)))
-        }
+        (Kind::Weapon, b"DelayBetweenShots") if text.starts_with("Min:") => text["Min:".len()..].split_once(" Max:").is_some_and(|(least, most)| {
+            let number = |time: &str| time.parse::<u32>().ok().filter(|_| isWithin(name, field, time));
+            number(least).zip(number(most)).is_some_and(|(least, most)| least <= most)
+        }),
         _ => isWord(kind, field) && isPlain() || isWithin(name, field, text),
     }
+}
+
+/// So many modules a list gives one thing, and no copy of a copy: with both a short one could fill the memory of the machine that plays for a room. src/packs/check.ts refuses the same.
+const MOST_MODULES: usize = 20;
+fn isModest(changes: &[Change]) -> bool {
+    let mut made = BTreeSet::new();
+    let mut modules = BTreeMap::new();
+    changes.iter().all(|change| match change {
+        Change::New { kind, name, like } => {
+            made.insert((*kind as u8, name));
+            !made.contains(&(*kind as u8, like))
+        }
+        Change::Module { thing, .. } => {
+            let count = modules.entry(thing).or_insert(0);
+            *count += 1;
+            *count <= MOST_MODULES
+        }
+        _ => true,
+    })
 }
 
 fn nobody<T>(name: &[u8]) -> Result<T> {
@@ -278,6 +303,9 @@ impl Rules {
         assert!(self.rate == 0, "changes come before `finish`");
         if changes.is_empty() {
             return Ok(());
+        }
+        if !isModest(changes) {
+            return error("INI_INVALID_DATA", "more than a set gives one thing");
         }
         let mut own = Vec::new();
         changes.iter().try_for_each(|it| self.changeOne(it, &mut own).map_err(|e| e.inside(format!("{it:?}\n"))))?;

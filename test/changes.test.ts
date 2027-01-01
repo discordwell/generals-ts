@@ -3,92 +3,14 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import {
-  applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, kindsOf, LocomotorSetType, LocomotorStore, ModuleFactory, MOST, NameKeyGenerator, type Player, readChanges, RecorderClass, ScienceStore, SpecialPowerStore, ThingFactory,
-  type ThingTemplate, UpgradeCenter, WeaponStore,
+  applyChanges, DamageType, G, isForbidden, kindsOf, LocomotorSetType, MOST, type Player, readChanges, RecorderClass, type ThingTemplate,
 } from '../src/engine/all.ts'
 import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
 import { differences } from '../src/packs/differences.ts'
+import { quiet, useSmallRules } from './smallrules.ts'
 
-const RULES = `Object Shell
-End
-Weapon Gun
- PrimaryDamage = 10
- ProjectileObject = Shell
- DelayBetweenShots = 1000
-End
-Armor Skin
- Armor = FLAME 50%
-End
-Locomotor Feet
- Speed = 30
-End
-Object Hut
- DisplayName = OBJECT:Hut
- CommandSet = Bar
-End
-Object Soldier
- DisplayName = OBJECT:Soldier
- BuildCost = 500
- Body = ActiveBody Body_1
-  MaxHealth = 300
-  InitialHealth = 300
- End
- Behavior = AIUpdateInterface AI_1
- End
- Locomotor = SET_NORMAL Feet
- WeaponSet
-  Conditions = None
-  Weapon = PRIMARY Gun
- End
- ArmorSet
-  Conditions = None
-  Armor = Skin
- End
-End
-Weapon Bow
- PrimaryDamage = 5
- DelayBetweenShots = Min:100 Max:1000
-End
-Object Archer
- DisplayName = OBJECT:Archer
- ButtonImage = Small
- SelectPortrait = Large
- WeaponSet
-  Conditions = None
-  Weapon = PRIMARY Bow
- End
-End
-Object Market
- KindOf = FS_TECHNOLOGY
-End
-ObjectReskin Guard Soldier
-End
-Upgrade Upgrade_Flag
- DisplayName = UPGRADE:Flag
- BuildCost = 1000
-End
-CommandButton Train
- Command = UNIT_BUILD
- Object = Soldier
-End
-CommandSet Bar
- 1 = Train
-End
-`
-const TEXTS = [['OBJECT:Archer', 'Archer'], ['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier'], ['UPGRADE:Flag', 'Flag']].map(([label, text]) => ({ label, text, speech: '' }))
-const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as never
-
-before(() => {
-  Object.assign(G, {
-    TheNameKeyGenerator: new NameKeyGenerator(), TheThingFactory: new ThingFactory(), TheModuleFactory: new ModuleFactory(), TheWeaponStore: new WeaponStore(), TheArmorStore: new ArmorStore(), TheLocomotorStore: new LocomotorStore(),
-    TheScienceStore: new ScienceStore(), TheSpecialPowerStore: new SpecialPowerStore(), TheUpgradeCenter: new UpgradeCenter(), TheGameText: Object.assign(new GameTextManager(), { m_stringInfo: TEXTS, m_stringLUT: TEXTS, m_textCount: TEXTS.length }), ThePlayerTemplateStore: { m_playerTemplates: [] }, TheWritableGlobalData: quiet(), TheControlBar: Object.assign(Object.create(ControlBar.prototype), { m_commandButtons: null, m_commandSets: null }),
-    TheFileSystem: quiet({ openFile: () => ({ readEntireAndClose: () => new TextEncoder().encode(RULES) }) }),
-  })
-  G.TheNameKeyGenerator!.init()
-  G.TheModuleFactory!.init()
-  new INI().load('rules', INILoadType.INI_LOAD_OVERWRITE, null)
-})
+before(useSmallRules)
 
 const thing = (name: string): ThingTemplate => G.TheThingFactory!.findTemplate(name, false)!.getFinalOverride()
 function look(name: string): Record<string, unknown> {
@@ -172,6 +94,22 @@ test('a share is one of what the files say, also when a map played before has wr
   Object.assign(G, { TheGameEngine: null })
 })
 
+test('a share without an end is a mistake, also of what is nothing', () => {
+  for (const share of [`"x${'9'.repeat(400)}"`, `"${'9'.repeat(400)}%"`]) assert.equal(compile(`{ Soldier: { scatter: ${share} } }`).mistakes.length, 1)
+})
+
+test('whose last word is the number of the game says nothing of it', () => {
+  // The range of this weapon is 0, which nobody could ask for.
+  const list = written('"Soldier": { range: 30, price: 700, armor: { flame: "10%" } }, "Soldier ": { primary: { range: "x2" }, price: 500, armor: { flame: "50%" }, health: 5 }')
+  assert.deepEqual([whyNot(list), readChanges(list)!.all.length], [null, 2])
+  assert.deepEqual(differences(list).map(({ what }) => what), [['health 300 → 5']])
+})
+
+test('whoever uncovers the map as far as he sees does so with another sight too', () => {
+  const list = written('"Archer": { sight: 60 }')
+  assert.deepEqual([list.includes('ShroudClearingRange'), whyNot(list)], [false, null])
+})
+
 test('a new thing of a set stands on the bar of its building, and the rest of the set knows it', () => {
   const list = written('"Mage": { like: "Soldier", at: "Hut", price: 900, heals: { amount: 5 } }, "Mage ": { damage: 1 }, limit: { "Mage": 2 }')
   applyChanges(list)
@@ -183,6 +121,39 @@ test('a new thing of a set stands on the bar of its building, and the rest of th
 
 test('a list from somebody who means ill is refused with a word, whatever it calls its fields', () => {
   for (const line of ['=*Object*Soldier**constructor*1', '=*Science*Soldier**toString*1', '=*CommandSet*Bar**__proto__*Train', '#*Soldier*ActiveBody*x', '=*Object*Soldier**BuildCost*nan', '=*Weapon*Gun**constructor*1', '=*Weapon*Gun*Body_1*PrimaryDamage*5']) assert.match(whyNot(`B1*a*1|${line}`) ?? 'taken', /^no set says this/, line)
+})
+
+test('a list made by hand cannot say what those who are asked to play with it would not hear of', () => {
+  const hidden: [string, string][] = [
+    ['a button is gone', '=*CommandSet*Bar**1*Nothing'], ['a button trains somebody else', '=*CommandButton*Train**Object*Archer'], ['a new button for somebody who is there', '+*CommandButton*B*Train|=*CommandButton*B**Object*Archer|=*CommandSet*Bar**2*B'],
+    ['somebody has the name of another', '=*Object*Soldier**DisplayName*OBJECT:Archer'], ['he is small', '=*Object*Soldier**Scale*0.2'], ['he has other buttons', '=*Object*Soldier**CommandSet*Bar'], ['he has no weapon', '=*Object*Soldier**WeaponSet*Conditions = None'],
+    ['all with this weapon', '=*Weapon*Gun**PrimaryDamage*99'], ['the weapon of another', '>*Weapon*Soldier*Gun*Bow'], ['a word of the game', "'*OBJECT:Soldier*Archer"], ['a magazine of none', '+*Weapon*Gun_1b*Gun|=*Weapon*Gun_1b**ClipSize*0.99'],
+  ]
+  for (const [what, line] of hidden) assert.match(whyNot(`B1*a*1|${line}`) ?? 'taken', /^no set says this/, what)
+})
+
+test('a short list cannot fill the memory of everybody in a room', () => {
+  const modules = (count: number): string => Array.from({ length: count }, (_, i) => `|#*Soldier*AutoHealBehavior*t${i}`).join('')
+  assert.deepEqual([whyNot(`B1*a*1${modules(3)}`), whyNot(`B1*a*1${modules(1000)}`)?.slice(0, 16)], [null, 'no set says this'])
+  assert.match(whyNot('B1*a*1|+*Object*A*Soldier|+*Object*B*A')!, /^no set says this: \+ Object B A/)
+})
+
+test('an entry with a new thing means that one alone, whoever else has its name', () => {
+  applyChanges(written('"Soldier": { like: "Soldier", at: "Hut", price: 1 }, "Two": { like: "Soldier", name: "Soldier", at: "Hut", price: 2 }'))
+  assert.deepEqual([look('Soldier'), thing('Pack_Soldier').m_buildCost, thing('Pack_Soldier2').m_buildCost], [AS_MADE, 1, 2])
+  applyChanges('')
+})
+
+test('of ten thousand mistakes somebody hears the first hundred, soon, and of a note once', () => {
+  const many = (one: (i: number) => string): string => Array.from({ length: 5000 }, (_, i) => one(i)).join()
+  const began = performance.now()
+  for (const text of [`{ ban: [${many(i => `"no${i}"`)}] }`, `{ ${many(i => `x${i}: {}`)} }`, `{ Soldier: { ${many(i => `f${i}: 1`)} } }`, `{ Soldier: { needs: [${many(() => '"Hut"')}] } }`, `{ M: { at: "Hut", like: [${many(() => '"Hut"')}] } }`, `{ ban: ["${'x'.repeat(60000)}"] }`]) {
+    const { mistakes } = compile(text)
+    assert.ok(mistakes.length > 0 && mistakes.length <= 100 && mistakes.every(({ text }) => text.length <= 301), text.slice(0, 20))
+  }
+  const { notes, list } = compile(`{ ban: [${many(() => '"arch"')}, ${many(() => '"Hut"')}] }`.replace('"arch"', '"Archer"').replaceAll('"arch"', '"Hut"'))
+  assert.deepEqual([notes.length <= 2, readChanges(list)!.all.length], [true, 2])
+  assert.ok(performance.now() - began < 5000)
 })
 
 test('what the pro rules call a thing goes by what the set of this game makes of it, whatever was played before', () => {

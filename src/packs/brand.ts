@@ -3,6 +3,7 @@
 
 import { isAsset } from './assets.ts'
 import { type Entry, Mistake, type Node } from './json5.ts'
+import { isLikeTheirs, tidy } from './words.ts'
 
 /** #rrggbb */
 export interface Colors {
@@ -45,15 +46,13 @@ export const inkOn = (color: string): string => (contrast(color, '#15120a') >= c
 /** A short text without letters that nobody sees, or that turn the line around */
 export function shortText({ name, line, value }: Entry, most: number): string {
   const text = value.is === 'text' ? value.text : value.is === 'number' ? String(value.number) : null
-  const clean = text?.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim() ?? ''
+  const clean = tidy(text ?? '')
   if (clean === '' || clean.length > most) throw new Mistake(line, `${name} is a text of 1 to ${most} letters`)
   return clean
 }
-/** The guidelines of Electronic Arts for mods, and nobody shall take a pack for theirs. */
-const THEIRS = /electronic\s*arts|\bEA\b|westwood/i
 export function ownName(entry: Entry, most = 60): string {
   const text = shortText(entry, most)
-  if (THEIRS.test(text.normalize('NFKC'))) throw new Mistake(entry.line, `${entry.name}: a pack cannot go by the name of Electronic Arts`)
+  if (isLikeTheirs(text)) throw new Mistake(entry.line, `${entry.name}: a pack cannot go by the name of Electronic Arts`)
   return text
 }
 

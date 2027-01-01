@@ -4,6 +4,7 @@ import { type Change, type CommandButton, type CommandSet, type CommandSetUpgrad
 import { isAsset } from './assets.ts'
 import { type Entry, Mistake } from './json5.ts'
 import type { Found, Names } from './names.ts'
+import { tidy } from './words.ts'
 
 /** What only a new thing has beside the words of fields.ts */
 export const NEW = ['like', 'name', 'about', 'at', 'shoots', 'spells', 'size', 'picture', 'builds'] as const
@@ -14,11 +15,16 @@ const IN_SPELL = ['like', 'about', 'recharge'] as const
 /** The places of a bar where a building has its orders. The last two are for the meeting point and for selling. */
 const PLACES = 12
 const textOf = ({ line, value }: Entry, most: number): string => {
-  if (value.is !== 'text' || value.text.trim() === '' || value.text.length > most) throw new Mistake(line, 'a short text belongs here')
-  return value.text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim()
+  const text = value.is === 'text' ? tidy(value.text) : ''
+  if (text === '' || text.length > most) throw new Mistake(line, `a text of 1 to ${most} letters belongs here`)
+  return text
 }
 /** One name, or a list of them */
-const namesIn = (entry: Entry): string[] => (entry.value.is === 'list' ? entry.value.all.map(value => textOf({ ...entry, line: value.line, value }, 60)) : [textOf(entry, 60)])
+function namesIn(entry: Entry): string[] {
+  const { line, value } = entry
+  if (value.is === 'list' && value.all.length > 20) throw new Mistake(line, '20 names at most: each side has one of its own')
+  return value.is === 'list' ? value.all.map(value => textOf({ ...entry, line: value.line, value }, 60)) : [textOf(entry, 60)]
+}
 const templateOf = (name: string): ThingTemplate => G.TheThingFactory!.findTemplate(name, false)!.getFinalOverride()
 const setNamed = (name: string): CommandSet | null => G.TheControlBar!.findCommandSet(name)?.getFinalOverride() ?? null
 
@@ -27,6 +33,8 @@ interface Born { title: string; own: string; old: Found; nameLabel: string; abou
 
 export class Births {
   readonly changes: Change[] = []
+  /** The inner names of what each entry has made. Somebody else may have the same title, also one of the game. */
+  readonly made = new Map<Entry, string[]>()
   private readonly names: Names
   /** Each name of a new thing once, without letters that the files do not have */
   private readonly taken = new Set<string>()
@@ -64,23 +72,27 @@ export class Births {
   }
 
   /** One for each side that has the other one */
-  make({ name, line, value }: Entry): void {
+  make(entry: Entry): void {
+    const { name, line, value } = entry
     if (value.is !== 'group') return
     const its = new Map(value.all.map(entry => [entry.name, entry])), like = its.get('like')!
     // Some sides have two of one name, as those that come by air: the first one does, but a building that only looks like one does not.
     const fits = namesIn(like).flatMap(name => this.find(like.line, name)).filter(({ kind }) => kind === 'Object'), real = fits.filter(({ name }) => !templateOf(name).isKindOf(KindOfType.KINDOF_FS_FAKE)), all = real.length > 0 ? real : fits
     const from = all.filter(({ side }, i) => all.findIndex(other => other.side === side) === i)
     if (from.length === 0) throw new Mistake(like.line, 'a new thing is like a unit or a building')
-    const title = its.has('name') ? textOf(its.get('name')!, 60) : name, about = its.has('about') ? textOf(its.get('about')!, 500) : ''
+    const title = textOf(its.get('name') ?? { name, line, value: { line, is: 'text', text: name } }, 60), about = its.has('about') ? textOf(its.get('about')!, 500) : ''
     const first = this.nameFor(title), nameLabel = this.words(`PACK:${first}`, title), aboutLabel = about === '' ? '' : this.words(`${nameLabel}:About`, about)
     const shoots = its.get('shoots'), size = its.get('size'), picture = its.get('picture'), at = its.get('at'), spells = its.get('spells'), builds = its.get('builds')
     if (builds && spells) throw new Mistake(spells.line, 'whoever has a bar of his own by builds has no spells on it')
     // Without a place nobody builds it, and only events bring it.
     const placed = at ? from.map(old => ({ old, bars: this.barsOf(at, old) })).filter(({ bars }) => bars.length > 0) : from.map(old => ({ old, bars: [] }))
     if (at && placed.length === 0) throw new Mistake(at.line, `no ${textOf(at, 60)} of a side that has a ${from[0]!.title} has a place for its button`)
+    const made: string[] = []
+    this.made.set(entry, made)
     for (const [i, { old, bars }] of placed.entries()) {
       const own = i === 0 ? first : this.nameFor(title), born: Born = { title, own, old, nameLabel, aboutLabel, builds, line }
       this.born.push(born)
+      made.push(own)
       this.changes.push({ does: '+', kind: 'Object', name: own, like: old.name })
       this.line('Object', own, 'DisplayName', nameLabel)
       if (size) this.line('Object', own, 'Scale', String(this.size(size)))
@@ -214,7 +226,7 @@ export class Births {
     const powers = this.find(like.line, textOf(like, 60)).filter(({ kind }) => kind === 'SpecialPower').map(({ name }) => G.TheSpecialPowerStore!.findSpecialPowerTemplate(name)!)
     const found = powers.map(power => ({ power, module: this.moduleOf(power, side), button: this.names.buttonOfPower(power) })).find(({ module, button }) => module && button)
     if (!found) throw new Mistake(like.line, `${textOf(like, 60)} is no power that a unit can have`)
-    const { power, module, button } = found, title = name.trim().slice(0, 60)
+    const { power, module, button } = found, title = textOf({ name, line, value: { line, is: 'text', text: name } }, 60)
     const spell = `${own}_Spell${count}`, label = this.words(`PACK:${spell}`, title), about = its.get('about')
     this.changes.push({ does: '+', kind: 'SpecialPower', name: spell, like: power.getName() })
     const root = G.ThePlayerTemplateStore!.m_playerTemplates.find(it => it.getSide() === side)?.getIntrinsicSciences()[0]

@@ -9,6 +9,7 @@ import { isAddress, readShelf, SHELF, shelve } from '../src/packs/address.ts'
 import { isAsset, mayLook } from '../src/packs/assets.ts'
 import { contrast, NO_BRAND, ownName, readBrand, USUAL } from '../src/packs/brand.ts'
 import { readJson5 } from '../src/packs/json5.ts'
+import { isLikeTheirs, tidy } from '../src/packs/words.ts'
 
 const brandOf = (text: string): [ReturnType<typeof readBrand>, string[]] => {
   const mistakes: string[] = []
@@ -85,4 +86,14 @@ test('an address is that of a repository, and what lies there is looked at', () 
   for (const address of ['', 'a', 'a/b/c', '../b', 'a/..', 'a/.git', '-a/b', 'a/b?c', 'a/b#c', 'a b/c', 'https://a/b', 'a_b/c', `${'a'.repeat(40)}/b`]) equal(isAddress(address), false, address)
   const text = new TextDecoder().decode(shelve(WIZARDS, bytesOf('one'), sha256, null).get(SHELF))
   for (const [from, to] of [['wizard-wars-1.zip', '../x.zip'], ['wizard-wars-1.zip', 'https://x.y/z.zip'], ['logo.png', 'logo.svg'], ['"size": 3', '"size": 99999999'], ['"size": 3', '"size": -3'], ['somebody', 'Electronic Arts'], ['"versions": [', '"versions": [[], '], ['"sum": "', '"sum": "0']]) throws(() => readShelf(text.replace(from!, to!)), Error, to)
+})
+
+test('a name that only looks like that of Electronic Arts is theirs too, and others stay what they are', () => {
+  for (const name of ['Electronic Arts', 'ELECTRONIC-ARTS Inc.', 'Electr0nic Art5', 'EIectronic Arts', 'Еlесtrоniс Аrts', 'Élèctrönic Ärts', 'E l e c t r o n i c  A r t s', 'EA', 'E.A.', 'ЕА Games', 'E A', 'Westvvood', 'Ｅ Ａ']) equal(isLikeTheirs(name), true, name)
+  for (const name of ['somebody', 'Andrea', 'Sea Wolves', '3A Games', 'Map 34', 'Tea', 'Plan E at dawn', 'Art of War', 'Электроник', 'Bea']) equal(isLikeTheirs(name), false, name)
+})
+
+test('a word of a stranger stays within its line', () => {
+  equal(tidy(`\u202Ea\u0000b\n\n c\uD800 Z${'\u0301'.repeat(50)}!`), `a b c Ź\u0301\u0301!`.normalize('NFD'))
+  equal(tidy('Ärger 🧙 नमस्ते'), 'Ärger 🧙 नमस्ते')
 })

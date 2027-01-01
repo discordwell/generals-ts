@@ -78,6 +78,7 @@ test('who has a bar of his own builds what stands in it and nothing else, in thi
   const { list, mistakes } = compile('"Gardener": { like: "Mason", builds: ["Spire", "Wall"] }\n"Spire": { like: "Tower" }')
   assert.deepEqual(mistakes, [])
   assert.equal(whyNot(list), null, 'a list with it is one that somebody else may send')
+  assert.match(whyNot(list.replace(/(\*Pack_Gardener_Bar\*\*\d+\*)\w+/, '$1Sell'))!, /^no set says this/, 'and one in which he sells is none')
   applyChanges(list)
   assert.deepEqual([barOf('Pack_Gardener'), barOf('Mason')], [['Pack_Spire', 'Wall', 'Halt'], ['Tower', 'Wall', 'Halt']])
   applyChanges('')

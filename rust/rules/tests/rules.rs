@@ -121,6 +121,9 @@ fn players_change_a_number_of_one_thing() {
         change(Kind::Weapon, "Gun", "", "AttackRange", "nan"),
         change(Kind::Weapon, "Gun", "", "HistoricBonusCount", "1"),
         change(Kind::Object, "Tank", "ActiveBody", "MaxHealth", "0"),
+        // The engine reads 0 of the first one, and the second one has its longest time before its shortest.
+        change(Kind::Weapon, "Gun", "", "ClipSize", "0.99"),
+        change(Kind::Weapon, "Gun", "", "DelayBetweenShots", "Min:500 Max:100"),
     ] {
         assert!(rules.change(std::slice::from_ref(&wrong)).is_err(), "{wrong:?}")
     }
@@ -167,6 +170,20 @@ fn a_list_makes_new_things_out_of_those_that_are_there() {
     assert_ne!(rules.thing(mage).m_templateID, rules.thing(soldier).m_templateID);
     assert_eq!(rules.TheGameText.find(b"Name:Mage"), None, "there are no texts at all in this test");
     assert!(rules.TheBans.things == [hut] && rules.TheBans.limits == [(2, vec![mage, soldier])]);
+}
+
+#[test]
+fn a_short_list_cannot_fill_the_memory() {
+    let changed = |changes: &[Change]| {
+        let mut rules = Rules::default();
+        load(&mut rules, "Object Tank\nEnd\n", FILES).unwrap();
+        rules.change(changes).is_ok()
+    };
+    let module = |i: usize| Change::Module { thing: "Tank".into(), class: "AutoHealBehavior".into(), tag: format!("t{i}").as_str().into(), like: None };
+    let copy = |name: &str, like: &str| Change::New { kind: Kind::Object, name: name.into(), like: like.into() };
+    assert!(!changed(&(0..1000).map(module).collect::<Vec<_>>()));
+    assert!(!changed(&[copy("A", "Tank"), copy("B", "A")]));
+    assert!(changed(&[copy("A", "Tank"), copy("B", "Tank"), module(0)]));
 }
 
 #[test]
