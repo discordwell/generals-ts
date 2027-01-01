@@ -108,7 +108,7 @@ export async function showWindow(program: URL): Promise<void> {
   const sayUnopened = (path: string): void => say(`No browser opens by itself here. Open http://localhost:${port}/${isHidden ? '' : path} in one, and choose the game's folder there.`)
   /** Those, and the ones that players have made for themselves. Nobody has to be there yet. */
   const allRooms = (): { code: string; now: RoomNow | undefined }[] =>
-    [...codes, ...rooms.map(({ code }) => code).filter(code => !codes.includes(code))].slice(0, 9).map(code => ({ code, now: rooms.find(room => room.code === code) }))
+    [...codes, ...rooms.filter(({ isBeside }) => !isBeside).map(({ code }) => code).filter(code => !codes.includes(code))].slice(0, 9).map(code => ({ code, now: rooms.find(room => room.code === code) }))
   const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}${game}`) ? 'The link is copied.' : `Nothing here can copy it. ${isHidden ? '[H] shows the link: then mark' : 'Mark'} it with the mouse.`)
 
   function lines(): string[] {

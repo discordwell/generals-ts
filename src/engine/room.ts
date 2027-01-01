@@ -653,8 +653,8 @@ export class LANRoom {
   /** For whom the host of a room for up to eight waits before he can start. */
   getNotReady(): string[] {
     if (!this.m_room) return [] // The relay has answered, and the menu is not there yet.
-    const { seats, phase, me } = this.m_room
-    if (!this.AmIHost() || phase !== 'room' || this.isMany()) return []
+    const { seats, phase, me, main } = this.m_room
+    if (!this.AmIHost() || phase !== 'room' || main || this.isMany()) return [] // Beside another room it begins by itself.
     return seats.filter(({ place, kind, isReady, isHere, isBeside }) => place < SLOTS && place !== me && kind === 'player' && !isBeside && !(isReady && isHere)).map(({ name }) => name)
   }
   /** What this player's army does without him, or for how long he may still come back, or ''. */
@@ -674,7 +674,7 @@ export class LANRoom {
   getSlow(): { slot: number; name: string; time: string; isMine: boolean; canVote: boolean }[] {
     const { slow, seats, me } = this.m_room!
     const mine = this.mySeat()
-    if (!mine || me >= SLOTS || mine.isOut || this.m_isLost) return []
+    if (!mine || me >= SLOTS || mine.isOut || this.m_isLost || this.looksOn()) return []
     return seats.filter(({ place }) => slow.includes(place) && (place !== me || this.lossBy(me) > 0)).map(({ place, name }) => ({
       slot: place, name, time: this.lossBy(place) > 0 ? this.timeOf(place) : '', isMine: place === me, canVote: place !== me && !mine.without.includes(place),
     }))
@@ -768,7 +768,8 @@ export class LANRoom {
   getBeside(): Beside | null {
     if (!this.m_room) return null
     const { main, phase, values, me, host } = this.m_room
-    return main && { main, isPlaying: phase !== 'room', starts: startsIn(values), isHost: me === host, isNeeded: main.needs.includes(me), computers: spareOf(this.m_room) }
+    // Whoever still looks at the score is not taken away from it.
+    return main && { main, isPlaying: phase !== 'room' || this.m_currentGame.isGameInProgress(), starts: startsIn(values), isHost: me === host, isNeeded: main.needs.includes(me), computers: spareOf(this.m_room) }
   }
   /** He goes to another match beside this one. The answer comes into the lobby. */
   RequestAside(): void { this.m_lobby.tell({ kind: 'aside' }) }

@@ -109,3 +109,13 @@ test('in a match of many all read who has paused and how long it still lasts, al
   }
   assert.deepEqual([says(3, 0, true), says(3, 20), says(1, 40, true)], ['Paused by P1. 2:45', 'Paused by P1. 2:25', 'Paused by P1. 1:45 Shift P to go on.'])
 })
+
+test('whoever still looks at the score of a match beside a large one does not count as one who only waits there, and is not taken away from it', () => {
+  const main = { code: 'y', isPlaying: false, isMany: true, starts: '', needs: [] }
+  const room = new LANRoom({ room: null, isLost: false, closed: null, step() {}, events: () => [] } as unknown as Lobby)
+  Object.assign(room, { m_room: { code: 'x', host: 0, phase: 'room', game: 1, seed: 1, held: null, slow: [], wait: usualWaiting(2), watch: 0, isLocked: false, beside: null, main, back: null, changes: 0, values: new Map(), seats: [], me: 0 } satisfies Room })
+  room.m_currentGame.m_inProgress = true
+  assert.equal(room.getBeside()!.isPlaying, true)
+  room.m_currentGame.m_inProgress = false
+  assert.equal(room.getBeside()!.isPlaying, false)
+})

@@ -13,6 +13,8 @@ export function scoreLine({ score }: Out): string {
   return `You destroyed ${many(destroyed, 'unit', 'units')} and ${many(razed, 'building', 'buildings')}, lost ${many(lost, 'unit', 'units')} and earned $${earned.toLocaleString('en-US')}.`
 }
 export const playWords = (others: number): string => (others === 0 ? 'Play another one' : `Play another one with those who are out (${others})`)
+/** Behind a match beside which some still play */
+export const nextWords = (starts: number): string => `The next match starts in ${clock(secondsUntil(starts))}.`
 /** The army of a computer that somebody who comes late can have */
 export const offerWords = ({ name, units }: Offer): string => `${name}, ${many(units, 'unit', 'units')}`
 /** What stands beside the window of a room beside the first one. */

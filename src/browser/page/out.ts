@@ -4,8 +4,9 @@
 import type { Beside, Offer, Out, Spare } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
-import { askClock } from './relayclock.ts'
-import { firstWords, offerWords, playWords, scoreLine, sideWords, titleOf } from './outwords.ts'
+import { askClock, secondsUntil } from './relayclock.ts'
+import { codeOfLink } from './room.ts'
+import { firstWords, nextWords, offerWords, playWords, scoreLine, sideWords, titleOf } from './outwords.ts'
 
 /** What the worker says, when something of it has changed. Null: in no room. */
 export interface BesideNow {
@@ -17,6 +18,8 @@ export interface BesideNow {
   latecomers: boolean
   isHost: boolean
   isPlaying: boolean
+  /** When the next match of a room for up to eight begins, by the clock of the relay's machine. Those for more have it in their list. */
+  starts: number | null
 }
 
 const STYLE = `
@@ -25,6 +28,11 @@ const STYLE = `
   .asks p { margin: -.3rem 0 .9rem; color: #c9c4b4; font-variant-numeric: tabular-nums }
   .asks div { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 1rem }
   .asks button { padding: .45rem 1.1rem }
+  .aside { position: absolute; bottom: .4rem; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .2rem 1.6rem; width: max-content; max-width: 94%; padding: .35rem 1.1rem; border-radius: .4rem; background: #131310ea; font-variant-numeric: tabular-nums }
+  .aside span { font-weight: 600 }
+  .aside label { display: flex; align-items: center; gap: .5rem; color: #c9c4b4 }
+  .aside select { padding: .1rem .3rem; border: 1px solid var(--edge); border-radius: .2rem; background: #000; color: inherit; font: inherit }
+  .aside button { padding: .15rem .8rem }
   .first { position: absolute; inset: 0 0 auto; width: fit-content; max-width: 92%; margin: 0 auto; padding: .5rem 1rem; border-radius: 0 0 .5rem .5rem; background: #131310e0; font-variant-numeric: tabular-nums }
   .first button { margin-left: .8rem; padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
 `
@@ -62,18 +70,18 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
   }))
   panel.append(title, score, buttons)
   const again = button('', play)
-  const side = make('span', 'side'), words = make('span'), spare = make('label'), computers = make('select'), home = button('Go back', returns)
+  const side = make('div', 'aside'), words = make('span'), spare = make('label'), computers = make('select'), home = button('Go back', returns)
   for (const [value, text] of [['', 'None'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as const) computers.append(new Option(text, value))
   computers.addEventListener('change', () => {
     link.send('spare', computers.value as Spare)
     back()
   })
   spare.append('Computers in free places', computers)
-  side.append(words, ' ', spare, ' ', home)
+  side.append(words, spare, home)
   const first = make('div', 'first'), firstSays = make('span')
   first.append(firstSays, button('Go back', returns))
   first.role = 'status'
-  for (const element of [panel, first]) for (const kind of ['mousedown', 'mouseup', 'wheel', 'contextmenu'] as const) element.addEventListener(kind, event => event.stopPropagation())
+  for (const element of [panel, first, side]) for (const kind of ['mousedown', 'mouseup', 'wheel', 'contextmenu'] as const) element.addEventListener(kind, event => event.stopPropagation())
   const come = make('div', 'asks come'), armies = make('div'), onlyWatch = button('Watch', () => {
     link.send('take army', null)
     back()
@@ -89,8 +97,8 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
   })
   plate.append(late)
   come.addEventListener('mousedown', event => event.stopPropagation())
-  before.before(side, again)
-  canvas.after(style, panel, first, come)
+  before.before(again)
+  canvas.after(style, panel, first, come, side)
 
   let now: BesideNow | null = null
   let overSince = 0
@@ -99,7 +107,11 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
     if (!out) hasChosen = false
     panel.hidden = !out?.hasLost || hasChosen
     again.hidden = !out || !panel.hidden
-    side.hidden = !beside || beside.isPlaying
+    const starts = now?.starts ?? null
+    side.hidden = beside ? beside.isPlaying : starts === null || secondsUntil(starts) === 0
+    spare.hidden = !beside?.main.isPlaying
+    home.hidden = !beside
+    if (!beside && starts !== null) write(words, nextWords(starts))
     first.hidden = !beside || (!beside.isNeeded && (!beside.isPlaying || beside.main.isPlaying))
     const offers = now?.offers ?? []
     come.hidden = offers.length === 0
@@ -124,7 +136,6 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
     if (!beside) return
     write(words, sideWords(beside))
     write(firstSays, firstWords(beside))
-    spare.hidden = !beside.main.isPlaying
     computers.value = beside.computers
     computers.disabled = !beside.isHost
     // Whoever only waits there has nothing to lose.
@@ -136,11 +147,11 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
   }
   link.on<BesideNow | null>('beside', said => {
     now = said
-    if (now?.beside) askClock(now.beside.main.code)
+    if (now?.beside || now?.starts) askClock(codeOfLink())
     show()
   })
   show()
-  const tick = setInterval(() => void (now?.beside && show()), 250)
+  const tick = setInterval(() => void ((now?.beside || now?.starts) && show()), 250)
   signal.addEventListener('abort', () => {
     clearInterval(tick)
     for (const element of [style, panel, first, come, late, side, again]) element.remove()

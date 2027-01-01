@@ -107,6 +107,8 @@ export interface RoomNow {
   people: number
   /** With Anti-maphack: a machine plays, and everybody gets more than in any other room. */
   isPlayed: boolean
+  /** Beside another one, for those who are out of its match. Its link leads nobody in. */
+  isBeside: boolean
 }
 
 /** The same for whoever watches over an evening (tools/evening-side.ts), with what becomes of each. It goes to the door of the relay's own machine and nowhere else. */
@@ -308,7 +310,7 @@ export class RelayRoom {
     const { code, phase, game } = this
     const names = (isPlayer: boolean): string[] => this.members.map(({ seat }) => seat).filter(({ place }) => place < SLOTS === isPlayer).toSorted((a, b) => a.place - b.place).map(({ name }) => name)
     const seconds = this.played ? this.machines?.stateOf(this.played.name)?.seconds ?? 0 : phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0
-    return { code, phase, isPlayed: this.values.get(ANTI_MAPHACK) === '1', game: this.played ? this.games : game?.number ?? 0, seconds, players: names(true), watchers: names(false), people: this.members.filter(({ beside }) => beside === '').length + (phase === 'room' ? this.slots.filter(({ kind }) => kind === 'open').length : 0) }
+    return { code, phase, isBeside: this.mainCode !== '', isPlayed: this.values.get(ANTI_MAPHACK) === '1', game: this.played ? this.games : game?.number ?? 0, seconds, players: names(true), watchers: names(false), people: this.members.filter(({ beside }) => beside === '').length + (phase === 'room' ? this.slots.filter(({ kind }) => kind === 'open').length : 0) }
   }
 
   seen(now: number): RoomSeen {

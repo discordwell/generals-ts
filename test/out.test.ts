@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstWords, offerWords, playWords, scoreLine, sideWords, titleOf } from '../src/browser/page/outwords.ts'
+import { firstWords, nextWords, offerWords, playWords, scoreLine, sideWords, titleOf } from '../src/browser/page/outwords.ts'
 
 const main = { code: 'x', isPlaying: true, isMany: true, starts: '', needs: [] }, side = { main, isPlaying: false, starts: '', isHost: false, isNeeded: false, computers: '' } as const
 const inSeconds = (seconds: number): string => String(Date.now() + seconds * 1000)
@@ -24,5 +24,6 @@ test('beside a large match one reads when the own one begins, and when the large
   const over = { ...side, main: { ...main, isPlaying: false, starts: inSeconds(119.5) } }
   assert.equal(sideWords(over), 'The big match is over.')
   assert.equal(firstWords(over), 'The big match is over. The next one starts in 2:00.')
+  assert.equal(nextWords(Date.now() + 64_500), 'The next match starts in 1:05.')
   assert.equal(firstWords({ ...over, main: { ...over.main, starts: '' } }), 'The big match is over. The next one starts soon.')
 })
