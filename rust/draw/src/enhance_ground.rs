@@ -32,7 +32,6 @@ const ROW: u32 = 7;
 /// Behind those of ground.rs
 const CLASSES: u32 = 7;
 const LOOKS: u32 = 8;
-const SLOPES: u32 = 9;
 const WIDE: u32 = 10;
 const TURF: u32 = 15;
 /// enhance_snow.rs has 13.
@@ -243,8 +242,8 @@ pub struct Own {
     whose: Vec<u8>,
     classes: Vec<Class>,
     table: Option<Table>,
-    /// Looks and slopes of all kinds that are there, soft hills for what goes over a whole map, and for meadows `enhance_grass::on_card`
-    textures: [u32; 4],
+    /// All kinds that are there, three layers for each, soft hills for what goes over a whole map, and for meadows `enhance_grass::on_card`
+    textures: [u32; 3],
     /// Where in them a kind lies
     layers: Vec<Option<u32>>,
     /// The tracks in this picture
@@ -269,8 +268,8 @@ impl Own {
                 self.whose.get_mut(at..at + size as usize)?.fill(number as u8 + 1);
             }
         }
-        if self.textures[2] == 0 {
-            self.textures[2] = wide();
+        if self.textures[1] == 0 {
+            self.textures[1] = wide();
         }
         self.fill_table();
         Some(())
@@ -312,7 +311,7 @@ impl Own {
 
     /// Soft fields for a whole map: `wide`
     pub fn wide(&self) -> u32 {
-        self.textures[2]
+        self.textures[1]
     }
 
     /// Whether the class has snow on it
@@ -359,13 +358,12 @@ impl Own {
         if all.is_empty() { [0.91; 3] } else { std::array::from_fn(|k| all.iter().map(|colour| colour[k]).sum::<f32>() / all.len() as f32) }
     }
 
-    /// The kinds have come onto the card. `layers` says for each where it lies, or -1.
-    pub fn set_pictures(&mut self, [looks, slopes]: [u32; 2], layers: &[u32]) {
-        self.textures[0] = looks;
-        self.textures[1] = slopes;
+    /// The kinds have come onto the card. `layers` says for each which one of them it is, or -1.
+    pub fn set_pictures(&mut self, pictures: u32, layers: &[u32]) {
+        self.textures[0] = pictures;
         self.layers = layers.iter().map(|&layer| (layer < 256).then_some(layer)).collect();
-        if self.textures[3] == 0 && self.layer(Kind::Grass).is_some() {
-            self.textures[3] = enhance_grass::on_card();
+        if self.textures[2] == 0 && self.layer(Kind::Grass).is_some() {
+            self.textures[2] = enhance_grass::on_card();
         }
         self.fill_table();
     }
@@ -440,11 +438,10 @@ impl Own {
 
     pub fn bind(&self) {
         let Some(table) = &self.table else { return };
-        let [looks, slopes, wide, turf] = self.textures;
+        let [pictures, wide, turf] = self.textures;
         for (unit, target, texture) in [
             (CLASSES, gl::TEXTURE_2D, table.texture),
-            (LOOKS, gl::TEXTURE_2D_ARRAY, looks),
-            (SLOPES, gl::TEXTURE_2D_ARRAY, slopes),
+            (LOOKS, gl::TEXTURE_2D_ARRAY, pictures),
             (WIDE, gl::TEXTURE_2D, wide),
             (TURF, gl::TEXTURE_2D, turf),
             (PRESSED, gl::TEXTURE_2D, self.pressed.texture),
@@ -454,7 +451,7 @@ impl Own {
         }
     }
 
-    pub const UNITS: [(&str, u32); 6] = [("classes", CLASSES), ("looks", LOOKS), ("slopes", SLOPES), ("wide", WIDE), ("turf", TURF), ("pressed", PRESSED)];
+    pub const UNITS: [(&str, u32); 5] = [("classes", CLASSES), ("looks", LOOKS), ("wide", WIDE), ("turf", TURF), ("pressed", PRESSED)];
 }
 
 /// Four fields of soft hills, none like the other
@@ -511,8 +508,7 @@ pub const VERTEX: &str = "
 const PIXEL: &str = "
 #ifdef OWN
 uniform sampler2D classes;
-uniform highp sampler2DArray looks; // grain, tone, height, worlds
-uniform highp sampler2DArray slopes;
+uniform highp sampler2DArray looks; // of each kind grain and tone, height and worlds, and its slopes
 uniform sampler2D wide;
 uniform vec4 sun; // towards it, and how much of the light on level ground is its own
 uniform vec4 lively[MOODS]; // `LIVELY`
@@ -525,8 +521,9 @@ vec4 wideFar, wideNear;
 float ragged;
 
 void lay(vec3 at, vec2 dx, vec2 dy, out vec4 look, out vec2 slope) {
-  look = textureGrad(looks, at, dx, dy);
-  slope = (textureGrad(slopes, at, dx, dy).xy * 255. - 128.) / 127.;
+  float first = 3. * at.z;
+  look = vec4(textureGrad(looks, vec3(at.xy, first), dx, dy).xy, textureGrad(looks, vec3(at.xy, first + 1.), dx, dy).xy);
+  slope = (textureGrad(looks, vec3(at.xy, first + 2.), dx, dy).xy * 255. - 128.) / 127.;
 }
 vec2 anywhere(vec2 patch2) {
   uvec2 k = uvec2(ivec2(patch2)) * uvec2(1597334677u, 3812015801u);

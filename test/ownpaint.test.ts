@@ -13,7 +13,7 @@ class Painter {
   addEventListener(_type: string, hear: (event: { data: unknown }) => void): void { this.hear = hear }
   postMessage([, { grounds }]: [string, { grounds: number[] }]): void { this.kinds = grounds }
   terminate(): void {}
-  static work(): void { for (const { hear, kinds } of Painter.all.splice(0)) for (const kind of kinds) hear!({ data: ['painted', { kind, look: new ArrayBuffer(0), slope: new ArrayBuffer(0) }] }) }
+  static work(): void { for (const { hear, kinds } of Painter.all.splice(0)) for (const kind of kinds) hear!({ data: ['painted', { kind, bytes: new Uint8Array(0) }] }) }
 }
 
 // The ground of the second game of a page began with hard-edged dark patches: where both maps had a kind of ground the crate went on with a picture that the card no longer had.
@@ -26,7 +26,7 @@ test('on another map the crate draws with none of our grounds until those of tha
     get: (own, name: string) => own[name] ?? (/^[A-Z]/.test(name) ? 0 : () => {}),
   }) as unknown as WebGL2RenderingContext
   let wanted = 0b0110, looks: object | null = null, layers: number[] = []
-  const drawing = { ownGrounds: () => wanted, prepare: () => 0, setOwnGrounds: (now: object, _slopes: object, of: Int32Array) => { looks = now; layers = [...of] } } as unknown as Drawing
+  const drawing = { ownGrounds: () => wanted, prepare: () => 0, setOwnGrounds: (now: object, of: Int32Array) => { looks = now; layers = [...of] } } as unknown as Drawing
   const own = new OwnGrounds(gl), shown = (): number[] => { own.look(drawing, 0x324); return KINDS.flatMap((_, kind) => (layers[kind]! >= 0 ? [kind] : [])) }
   shown()
   Painter.work()

@@ -126,6 +126,24 @@ impl Picture {
         Some((0..cover.width * cover.height).map(|i| byte(cover.point(i % cover.width, i / cover.width)[0])).collect())
     }
 
+    /// Each half as large as the one before, down to a single point, as a card makes them: each point is the mean of four.
+    pub fn means(self) -> Vec<Picture> {
+        let mut levels = vec![self];
+        while let last = levels.last().unwrap()
+            && (last.width > 1 || last.height > 1)
+        {
+            let [width, height] = [last.width, last.height].map(|side| (side / 2).max(1));
+            let point = |x: usize, y: usize| last.points[y.min(last.height - 1) * last.width + x.min(last.width - 1)];
+            let mean = |x: usize, y: usize| {
+                let four = [point(2 * x, 2 * y), point(2 * x + 1, 2 * y), point(2 * x, 2 * y + 1), point(2 * x + 1, 2 * y + 1)];
+                std::array::from_fn(|c| ((four.iter().map(|point| point[c] as u32).sum::<u32>() + 2) / 4) as u8)
+            };
+            let points = (0..width * height).map(|i| mean(i % width, i / width)).collect();
+            levels.push(Picture { width, height, points });
+        }
+        levels
+    }
+
     /// Each half as large as the one before, down to a single point. A colour is made of four points across and four down, of which the outer ones count against it: so a level keeps a tenth more of what is fine than with
     /// the mean of four, and it is these levels that one sees at the game's usual camera. The cover is the mean: of a leaf or a fence there stays as much as there was.
     pub fn levels(self) -> Vec<Picture> {

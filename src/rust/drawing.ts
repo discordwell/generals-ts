@@ -40,15 +40,16 @@ interface Exports {
   draw_part(part: number, kept: number): void
   draw_ground(part: number): void
   own_grounds(): number
-  set_own_grounds(looks: number, slopes: number): void
-  paint_ground(kind: number, size: number): number
+  set_own_grounds(pictures: number): void
+  paint_ground(kind: number, size: number, inBlocks: boolean): number
+  pack_puff(size: number, form: number): number
+  painted(): number
   paint_puff(kind: number, variant: number, size: number): number
   tell_puff(number: number): number
   set_own_puffs(texture: number): void
   add_tracks(count: number): number
   press_tracks(): void
   draw_tracks(): number
-  painted_slope(): number
 }
 
 /** Pictures of one size and kind, one for each colour of a player or a single one. */
@@ -181,11 +182,11 @@ export class Drawing {
   }
   /** A bit for each kind of ground that the map has and that we have drawn ourselves: rust/paint */
   ownGrounds(): number { return this.crate.own_grounds() }
-  /** Two arrays with them, and the layer of each kind, or -1: src/browser/ownpaint.ts */
-  setOwnGrounds(looks: WebGLTexture, slopes: WebGLTexture, layers: Int32Array): void {
-    this.borrowed.add(looks).add(slopes)
+  /** An array with three layers for each, and which of them each kind is, or -1: src/browser/ownpaint.ts */
+  setOwnGrounds(pictures: WebGLTexture, layers: Int32Array): void {
+    this.borrowed.add(pictures)
     this.put(new Uint32Array(layers))
-    this.crate.set_own_grounds(this.numberOf(looks), this.numberOf(slopes))
+    this.crate.set_own_grounds(this.numberOf(pictures))
   }
   /** Puffs of our own, a layer for each variant of each kind, and the shape of each kind: src/browser/ownpaint.ts. Null: there are none any more. */
   setOwnPuffs(texture: WebGLTexture | null, shapes: Float32Array): void {
@@ -194,14 +195,14 @@ export class Drawing {
     this.crate.set_own_puffs(texture ? this.numberOf(texture) : 0)
   }
   /** Four bytes for each point: `Points` of rust/paint/src/puff.rs */
-  paintPuff(kind: number, variant: number, size: number): ArrayBuffer {
-    const at = this.crate.paint_puff(kind, variant, size)
-    return this.crate.memory.buffer.slice(at, at + 4 * size * size) as ArrayBuffer
-  }
-  /** Grain, tone, height and spots of each point, a byte each, and its two slopes: `Picture` of rust/paint/src/ground.rs */
-  paintGround(kind: number, size: number): [look: ArrayBuffer, slope: ArrayBuffer] {
-    const look = this.crate.paint_ground(kind, size), { buffer } = this.crate.memory
-    return [buffer.slice(look, look + 4 * size * size), buffer.slice(this.crate.painted_slope(), this.crate.painted_slope() + 2 * size * size)] as [ArrayBuffer, ArrayBuffer]
+  paintPuff(kind: number, variant: number, size: number): Uint8Array<ArrayBuffer> { return this.taken(this.crate.paint_puff(kind, variant, size)) }
+  /** The one that was painted last, with all levels: `packed_puff` of rust/drawpage/src/larger.rs */
+  packPuff(size: number, form: number): Uint8Array<ArrayBuffer> { return this.taken(this.crate.pack_puff(size, form)) }
+  /** All levels of a ground: `packed_ground` of rust/drawpage/src/larger.rs */
+  paintGround(kind: number, size: number, inBlocks: boolean): Uint8Array<ArrayBuffer> { return this.taken(this.crate.paint_ground(kind, size, inBlocks)) }
+  /** What was painted last, so many words. */
+  private taken(words: number): Uint8Array<ArrayBuffer> {
+    return new Uint8Array(this.crate.memory.buffer as ArrayBuffer, this.crate.painted(), 4 * words).slice()
   }
   /** `Weather` of scene.rs */
   setWeather(weather: Float32Array): void {

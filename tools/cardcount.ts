@@ -20,10 +20,10 @@ const BITS = new Map<number, number>([
   [R8, 8], [RG8, 16], [RGB8, 32], [RGBA8, 32], ...(['SRGB8_ALPHA8', 'RGB10_A2', 'RG16F', 'R11F_G11F_B10F', 'R32F', 'R32UI', 'DEPTH_COMPONENT24', 'DEPTH_COMPONENT32F', 'DEPTH24_STENCIL8', 'RGB', 'RGBA'] as const).map((name): [number, number] => [NUMBERS[name], 32]),
   ...(['RGB565', 'RGB5_A1', 'RGBA4', 'R16F', 'DEPTH_COMPONENT16'] as const).map((name): [number, number] => [NUMBERS[name], 16]), ...(['RGBA16F', 'RG32F', 'DEPTH32F_STENCIL8'] as const).map((name): [number, number] => [NUMBERS[name], 64]),
   ...(['RGBA32F', 'RGBA32UI', 'RGBA32I'] as const).map((name): [number, number] => [NUMBERS[name], 128]),
-  // S3TC (also as the idle card names them), BC7 and ASTC of 4 by 4 points
-  [0x83f0, 4], [0x83f1, 4], [0x83f2, 8], [0x83f3, 8], [0x8e8c, 8], [0x8e8d, 8], [0x93b0, 8], [0x93d0, 8],
+  // S3TC (also as the idle card names them), BC5, BC7 and ASTC of 4 by 4 points
+  [0x83f0, 4], [0x83f1, 4], [0x83f2, 8], [0x83f3, 8], [0x8dbd, 8], [0x8e8c, 8], [0x8e8d, 8], [0x93b0, 8], [0x93d0, 8],
 ])
-const isPacked = (format: number): boolean => (format >= 0x83f0 && format <= 0x83f3) || format === 0x8e8c || format === 0x8e8d || format === 0x93b0 || format === 0x93d0
+const isPacked = (format: number): boolean => (format >= 0x83f0 && format <= 0x83f3) || format === 0x8dbd || format === 0x8e8c || format === 0x8e8d || format === 0x93b0 || format === 0x93d0
 const unknown = new Set<number>()
 function bytesOf(format: number, width: number, height: number, depth: number): number {
   const bits = BITS.get(format)

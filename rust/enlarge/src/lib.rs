@@ -2,6 +2,7 @@
 #![allow(clippy::disallowed_methods)] // A picture may have other last bits on another machine.
 
 pub mod astc;
+pub mod bc5;
 pub mod bc7;
 mod lane;
 mod line;

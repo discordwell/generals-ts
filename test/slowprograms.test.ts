@@ -48,7 +48,7 @@ test('our own ground is asked for before it is shown, and then nobody waits for 
   assert.equal(steps(40), 0, 'meanwhile the game’s own is there')
   card.finish()
   assert.equal(drawing.prepare(MOST), 0)
-  drawing.setOwnGrounds(gl.createTexture(), gl.createTexture(), new Int32Array(16).fill(0))
+  drawing.setOwnGrounds(gl.createTexture(), new Int32Array(16).fill(0))
   assert.equal(steps(40), 0)
   battle.end()
 })

@@ -121,7 +121,7 @@ export class IdleCard {
       canvas: new EventTarget(),
       getParameter: (what: number) => (what === NAME || what === gl.RENDERER && name !== '' ? name : what === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : what === gl.MAX_TEXTURE_SIZE ? 8192 : [gl.VIEWPORT, gl.COLOR_CLEAR_VALUE, gl.COLOR_WRITEMASK].includes(what) ? new Float32Array(4) : 16),
       getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 0x83f1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 0x83f2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 0x83f3 } : name === 'OES_draw_buffers_indexed' ? { colorMaskiOES: () => void this.now.calls++ } : name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: NAME }
-        : !isWhole ? null : name === 'EXT_texture_compression_bptc' ? { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c } : name === 'EXT_texture_filter_anisotropic' ? { TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff } : null),
+        : !isWhole ? null : name === 'EXT_texture_compression_bptc' ? { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c } : name === 'EXT_texture_compression_rgtc' ? { COMPRESSED_RED_GREEN_RGTC2_EXT: 0x8dbd } : name === 'EXT_texture_filter_anisotropic' ? { TEXTURE_MAX_ANISOTROPY_EXT: 0x84fe, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84ff } : null),
       isContextLost: () => false,
       isTexture: (texture: unknown) => Boolean(texture),
       checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,

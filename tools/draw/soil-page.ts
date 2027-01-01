@@ -1,5 +1,6 @@
 // The page of soil.ts: a square of the map that is all of one ground, drawn by rust/draw, with the player's own tiles.
 
+import { makeGrounds, putGround, SIZE } from '../../src/browser/ownpaint.ts'
 import { Drawing, TILES } from '../../src/rust/drawing.ts'
 
 /** One of the game's grounds: where its tile lies in the texture with all of them, and how large it is, in points */
@@ -27,8 +28,6 @@ export interface Soil {
 const WIDE = 2048, CELLS = 96, CELL = 10, STEP = 0.625, HEIGHT = 20
 /** Units of the map across the picture from above, and how far one looks for what comes again */
 const ACROSS = 400, FARTHEST = 130, NEAREST = 12
-/** Points on a side of the pictures that we have drawn ourselves */
-const SIZE = 1024
 /** From everywhere, then the way towards a low sun and its light */
 const LIGHT = [0.35, 0.34, 0.35, 0.79, -0.29, 0.54, 1, 0.95, 0.84] as const
 
@@ -58,26 +57,14 @@ function layGround(which: number): void {
 function paint(wanted: number): void {
   if (!wanted || wanted === painted) return
   painted = wanted
-  const list = Array.from({ length: kinds }, (_, kind) => kind).filter(kind => wanted >> kind & 1), target = gl.TEXTURE_2D_ARRAY, layers = new Int32Array(kinds).fill(-1), sharp = gl.getExtension('EXT_texture_filter_anisotropic')
+  const list = Array.from({ length: kinds }, (_, kind) => kind).filter(kind => wanted >> kind & 1), layers = new Int32Array(kinds).fill(-1)
   gl.activeTexture(gl.TEXTURE0 + 10)
-  const [looks, slopes] = [gl.RGBA8, gl.RG8].map(format => {
-    const made = gl.createTexture()!
-    gl.bindTexture(target, made)
-    gl.texStorage3D(target, Math.log2(SIZE) + 1, format, SIZE, SIZE, list.length)
-    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-    if (sharp) gl.texParameteri(target, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4)
-    return made
-  }) as [WebGLTexture, WebGLTexture]
-  list.forEach((kind, layer) => {
-    const [look, slope] = drawing.paintGround(kind, SIZE)
-    layers[kind] = layer
-    for (const [made, format, points] of [[looks, gl.RGBA, look], [slopes, gl.RG, slope]] as const) {
-      gl.bindTexture(target, made)
-      gl.texSubImage3D(target, 0, 0, 0, layer, SIZE, SIZE, 1, format, gl.UNSIGNED_BYTE, new Uint8Array(points))
-      if (layer === list.length - 1) gl.generateMipmap(target)
-    }
+  const pictures = makeGrounds(gl, list.length)
+  list.forEach((kind, number) => {
+    putGround(gl, number, drawing.paintGround(kind, SIZE, gl.getExtension('EXT_texture_compression_rgtc') !== null))
+    layers[kind] = number
   })
-  drawing.setOwnGrounds(looks, slopes, layers)
+  drawing.setOwnGrounds(pictures, layers)
 }
 
 /** `View` of scene.rs, which looks at the middle */

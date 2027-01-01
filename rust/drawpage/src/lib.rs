@@ -323,10 +323,10 @@ pub extern "C" fn own_grounds() -> u32 {
 
 /// They are on the card now, in two arrays. The block says for each kind in which layer it lies, or -1.
 #[unsafe(no_mangle)]
-pub extern "C" fn set_own_grounds(looks: u32, slopes: u32) {
+pub extern "C" fn set_own_grounds(pictures: u32) {
     with(|scene, block| {
         if let Some(ground) = &mut scene.ground {
-            ground.own.set_pictures([looks, slopes], block);
+            ground.own.set_pictures(pictures, block);
         }
     });
 }
@@ -343,25 +343,34 @@ pub extern "C" fn set_own_puffs(texture: u32) {
     with(|scene, block| scene.effects.own.set_pictures(texture, block));
 }
 
-thread_local! { static PAINTED: RefCell<Picture> = const { RefCell::new(Picture { size: 0, look: Vec::new(), slope: Vec::new() }) }; }
+// Whoever only paints has no graphics card, and so no `PAGE`.
+thread_local! { static PAINTED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) }; }
 
-/// Draws a kind of ground. It lies there until the next one: four bytes for each point, and behind them, from `painted_slope` on, two.
+/// Where that lies which was painted last
 #[unsafe(no_mangle)]
-pub extern "C" fn paint_ground(kind: usize, size: usize) -> *const u8 {
-    PAINTED.with_borrow_mut(|painted| {
-        *painted = paint(KINDS[kind], size);
-        painted.look.as_ptr().cast()
-    })
+pub extern "C" fn painted() -> *const u32 {
+    PAINTED.with_borrow(Vec::as_ptr)
 }
+
+/// Draws a kind of ground, as `larger::packed_ground` packs it. How many words that are
 #[unsafe(no_mangle)]
-pub extern "C" fn painted_slope() -> *const u8 {
-    PAINTED.with_borrow(|painted| painted.slope.as_ptr().cast())
+pub extern "C" fn paint_ground(kind: usize, size: usize, in_blocks: bool) -> usize {
+    let Picture { look, slope, .. } = paint(KINDS[kind], size);
+    hand_over(larger::packed_ground(size, look, &slope, in_blocks))
 }
 /// Draws a puff, by the numbers of its kind and its variant: four bytes for each point
 #[unsafe(no_mangle)]
-pub extern "C" fn paint_puff(kind: usize, variant: usize, size: usize) -> *const u8 {
-    PAINTED.with_borrow_mut(|painted| {
-        painted.look = puff(puff::KINDS[kind], variant, size);
-        painted.look.as_ptr().cast()
-    })
+pub extern "C" fn paint_puff(kind: usize, variant: usize, size: usize) -> usize {
+    hand_over(puff(puff::KINDS[kind], variant, size).into_iter().map(u32::from_le_bytes).collect())
+}
+/// Packs the puff that was painted last: `larger::packed_puff`
+#[unsafe(no_mangle)]
+pub extern "C" fn pack_puff(size: usize, form: u32) -> usize {
+    let points = PAINTED.take().into_iter().map(u32::to_le_bytes).collect();
+    hand_over(larger::packed_puff(size, points, form))
+}
+fn hand_over(words: Vec<u32>) -> usize {
+    let count = words.len();
+    PAINTED.set(words);
+    count
 }
