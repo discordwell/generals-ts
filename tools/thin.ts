@@ -380,9 +380,11 @@ const steps: Record<string, () => Promise<void>> = {
       await shot('base')
       check((await look(building)) === null, `a building of the enemy's is shot down: ${at.name}, health ${at.health}`)
     }
-    await wait(20)
+    // The map's own scripts say who has won, and they look only now and then.
+    const sign = async (): Promise<string> => (await game.windows()).find(window => /Victorious|Defeat/.test(window.name))?.name ?? ''
+    for (let left = 30; left > 0 && !(await sign()); left--) await wait(10)
     await shot('won')
-    check((await game.windows()).some(window => /Victorious/.test(window.name)), 'he has won, and it says so')
+    check(/Victorious/.test(await sign()), `he has won, and it says so: ${await sign()}`)
     for (let left = 60; left > 0 && !(await game.windows()).some(window => /ScoreScreen/.test(window.name)); left--) await new Promise(done => setTimeout(done, 1000))
     await new Promise(done => setTimeout(done, 3000))
     await shot('score')
