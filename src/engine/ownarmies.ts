@@ -37,7 +37,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'a38f99d3': { places: [{ at: [2300, 400], store: [2525, 325] }], isPlayed: true },
   '678014f1': { places: [{ at: [350, 700], store: [275, 475] }], isPlayed: true },
   '9cd0a9d0': { places: [{ at: [600, 400], store: [525, 175] }], isPlayed: true },
-  'a89ac66a': { places: [{ at: [1200, 1150], store: [1250, 1375] }] },
+  'a89ac66a': { places: [{ at: [500, 200], begins: Begins.WITH_BUILDER }], isPlayed: true },
   // Generals: USA 1, 3, 6, 7, GLA 4, 6, 7, 8, China 1, 2, 3
   'f7f592cf': { places: [{ at: [2500, 850] }], isPlayed: true },
   '3ad580a9': { places: [{ at: [700, 1350] }], isPlayed: true },
@@ -53,20 +53,20 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   // One base for two, and the second has somebody who builds: Zero Hour GLA 2; Generals USA 2, GLA 5, China 5
   '7c329667': { places: [{ at: [2650, 600], begins: Begins.WITH_BUILDER }], isPlayed: true },
   'a42b4596': { places: [{ at: [600, 850], begins: Begins.WITH_BUILDER }] },
-  '8ae5655e': { places: [{ at: [1900, 1100], begins: Begins.WITH_BUILDER }] },
+  '8ae5655e': { places: [{ at: [1900, 1100], begins: Begins.WITH_BUILDER }], isPlayed: true },
   '270dd516': { places: [{ at: [2200, 600], begins: Begins.WITH_BUILDER }] },
   // Zero Hour's USA 1, which is full of players, and where nobody has a base at the beginning: USA 2, 4, GLA 1, 4, 5. In GLA 3 the only way to the next island are two tunnels, and they let in the people of one player alone
   '4a99b62b': { places: [{ at: [2600, 400] }], instead: [13], isPlayed: true },
   '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14], isPlayed: true },
   'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }], isPlayed: true },
-  'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], isPlayed: true },
+  'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
   'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }] },
   '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }] },
   // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7
   'c57bc868': { places: [{ at: [300, 1200], begins: Begins.WITH_NOTHING }] },
   '87900662': { places: [{ at: [400, 1050], begins: Begins.WITH_BUILDER }] },
-  'd3a7bf0a': { places: [{ at: [0, 2223], begins: Begins.WITH_NOTHING, shares: 200 }] },
-  '395811a3': { places: [{ at: [200, 1000], begins: Begins.WITH_NOTHING }] },
+  'd3a7bf0a': { places: [{ at: [0, 2223], begins: Begins.WITH_NOTHING, shares: 200 }], isPlayed: true },
+  '395811a3': { places: [{ at: [700, 1700] }], isPlayed: true },
   'bdb81029': { places: [{ at: [250, 400], begins: Begins.WITH_NOTHING }] },
   '7ad8224f': { places: [{ at: [667, 139], begins: Begins.WITH_NOTHING, shares: 100 }] },
   '85f84f1c': { places: [{ at: [450, 800], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }] },
