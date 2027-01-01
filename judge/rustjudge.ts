@@ -297,6 +297,8 @@ const engine = ((): string => {
   for (const name of readdirSync(join(root, 'src/engine')).sort()) if (name.endsWith('.ts')) sum.update(readFileSync(join(root, 'src/engine', name)))
   return sum.update(readFileSync(join(root, 'judge/rustturns.ts'))).digest('hex').slice(0, 12)
 })()
+/** Of all things, and behind a point of the heap. What --trust has found may be from before the heap was counted. */
+const isSameSum = (a: string | undefined, b: string | undefined): boolean => a === b || a?.includes('.') !== b?.includes('.') && a?.split('.')[0] === b?.split('.')[0]
 async function goFar(cut: Cut, program: string): Promise<void> {
   const isReplay = cut.game?.isReplay === true, folder = resolve(values.cuts, 'replays')
   if (isReplay) mkdirSync(folder, { recursive: true })
@@ -318,7 +320,7 @@ async function goFar(cut: Cut, program: string): Promise<void> {
     broken = `RUST STOPS: ${String((error as { stderr?: string }).stderr).split('\n').filter(line => !line.startsWith('note:')).slice(0, 6).join(' ').slice(0, 600)}`
   }
   if (!existsSync(ours)) throw new Error(broken)
-  const b = briefOf(ours).filter(it => it.frame >= from), at = a.findIndex((it, i) => it.draws !== b[i]?.draws || it.sum !== b[i]?.sum), total = a.at(-1)!.frame
+  const b = briefOf(ours).filter(it => it.frame >= from), at = a.findIndex((it, i) => it.draws !== b[i]?.draws || !isSameSum(it.sum, b[i]?.sum)), total = a.at(-1)!.frame
   rmSync(dirname(ours), { recursive: true })
   if (isReplay && at === b.length && !broken) {
     // The recording is over.
