@@ -459,6 +459,8 @@ pub fn ParseScriptsDataChunk(file: &mut DataChunkInput, _info: &DataChunkInfo, l
         lists.push(list);
         went
     })];
+    // Of two in a file the second one counts.
+    lists.clear();
     file.parse(PARSERS, lists)
 }
 

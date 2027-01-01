@@ -220,6 +220,7 @@ impl ScriptFile {
                     const PARSERS: &[DataChunkParser<Vec<ScriptList>>] =
                         &[DataChunkParser { label: "PlayerScriptsList", parentLabel: "SidesList", parse: ParseScriptsDataChunk }];
                     (to.sides, to.teams) = ParseSidesDataChunk(file, info, &mut to.names)?;
+                    to.scripts.clear();
                     file.parse(PARSERS, &mut to.scripts)
                 },
             },
@@ -230,8 +231,12 @@ impl ScriptFile {
     }
     fn ParsePlayersDataChunk(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut ScriptFile) -> Result<bool> {
         let hasDicts = info.version >= 2 && file.readInt() != 0;
-        for _ in 0..file.readInt().min(MAX_PLAYER_COUNT) {
-            to.players.push(file.readAsciiString());
+        for at in 0..file.readInt().min(MAX_PLAYER_COUNT) as usize {
+            let name = file.readAsciiString();
+            match to.players.get_mut(at) {
+                Some(before) => *before = name,
+                None => to.players.push(name),
+            }
             if hasDicts {
                 file.readDict(&mut to.names)?;
             }
@@ -478,4 +483,47 @@ impl SidesList {
 /// MultiplayerScripts.scb: the words at the end, when several play against each other
 pub fn multiplayerScripts(bytes: &[u8], names: &NameKeyGenerator) -> Result<Option<ScriptList>> {
     Ok(ScriptFile::read(bytes, names)?.scripts.into_iter().next())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KINDS: [&str; 5] = ["SidesList", "PlayerScriptsList", "ScriptList", "ScriptGroup", "ScriptsPlayers"];
+    fn chunk(kind: &str, content: &[u8]) -> Vec<u8> {
+        let id = KINDS.iter().position(|it| *it == kind).unwrap() as u32 + 1;
+        [&id.to_le_bytes()[..], &1u16.to_le_bytes(), &(content.len() as i32).to_le_bytes(), content].concat()
+    }
+    fn word(text: &str) -> Vec<u8> {
+        [&(text.len() as u16).to_le_bytes()[..], text.as_bytes()].concat()
+    }
+    /// For each player one group of scripts with this name
+    fn scripts(groups: &[&str]) -> Vec<u8> {
+        let lists: Vec<_> = groups.iter().map(|name| chunk("ScriptList", &chunk("ScriptGroup", &[word(name), vec![1]].concat()))).collect();
+        chunk("PlayerScriptsList", &lists.concat())
+    }
+    /// The groups and the players of a file
+    fn read(chunks: &[Vec<u8>]) -> (Vec<String>, Vec<String>) {
+        let mut all = [b"CkMp", &(KINDS.len() as i32).to_le_bytes()[..]].concat();
+        for (name, id) in KINDS.iter().zip(1u32..) {
+            all.extend([&[name.len() as u8], name.as_bytes(), &id.to_le_bytes()].concat())
+        }
+        all.extend(chunks.concat());
+        let file = ScriptFile::read(&all, &NameKeyGenerator::default()).unwrap();
+        let shown = |it: &AsciiString| text::shown(it).to_string();
+        (file.scripts.iter().flat_map(|list| &list.m_firstGroup).map(|group| shown(&group.m_groupName)).collect(), file.players.iter().map(shown).collect())
+    }
+
+    #[test]
+    fn a_second_list_of_scripts_sides_or_players_takes_the_place_of_the_first() {
+        let sides = |inside: Vec<u8>| chunk("SidesList", &[vec![0; 4], inside].concat());
+        assert_eq!(read(&[sides(scripts(&["a", "b"])), sides(scripts(&["c"]))]).0, ["c"]);
+        assert_eq!(read(&[sides(scripts(&["a", "b"])), sides(vec![])]).0, [""; 0]);
+        assert_eq!(read(&[scripts(&["a", "b"]), scripts(&["c", "d"])]).0, ["c", "d"]);
+        // Of the names each takes the place of the one before it.
+        let players = |names: &[&str]| {
+            chunk("ScriptsPlayers", &[(names.len() as i32).to_le_bytes().to_vec(), names.iter().flat_map(|name| word(name)).collect()].concat())
+        };
+        assert_eq!(read(&[players(&["x", "y"]), players(&["z"])]).1, ["z", "y"])
+    }
 }
