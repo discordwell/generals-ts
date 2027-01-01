@@ -4,7 +4,7 @@ import { toBytes } from '../src/net/bytes.ts'
 import { type Listed, Listing } from '../src/net/listing.ts'
 import { Looker } from '../src/net/looker.ts'
 import type { Connection } from '../src/net/member.ts'
-import { GAME, LISTED, PROTOCOL, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
+import { GAME, LISTED, PROTOCOL, type UpLetter, upLetter, upPacket, USUAL_SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 
 /** Somebody at the relay who hears nothing. */
@@ -63,4 +63,32 @@ test('strangers see the rooms whose hosts want it and nothing else of anybody, a
   for (let i = 0; i < 20; ++i) make('Many', 'house 4', { [LISTED]: 'zerohour' })
   assert.equal((await later()).length, 1 + 8)
   assert.doesNotMatch(said, /house|secret|nobody/)
+})
+
+test('whoever has the link of a room is told before he loads anything whether he gets in', async () => {
+  const relay = new Relay(size => crypto.getRandomValues(new Uint8Array(size)))
+  const standing = relay.stand()
+  assert.deepEqual([relay.entryOf(standing), relay.entryOf('nowhere')], ['open', 'none'])
+  const host = new Guest(relay, '', 'host', 'house 0')
+  let now = 0
+  const pass = (): void => void relay.step(now += 200)
+  pass()
+  const code = relay.list[0]!.code
+  for (let i = 1; i < USUAL_SLOTS; ++i) {
+    assert.equal(relay.entryOf(code), 'open')
+    new Guest(relay, code, `guest ${i}`, `house ${i}`)
+  }
+  assert.equal(relay.entryOf(code), 'watch')
+  host.tell({ kind: 'watch', seconds: null })
+  assert.equal(relay.entryOf(code), 'full')
+  host.tell({ kind: 'watch', seconds: 0 })
+  host.tell({ kind: 'lock', is: true })
+  assert.equal(relay.entryOf(code), 'locked')
+  host.tell({ kind: 'lock', is: false })
+  host.tell({ kind: 'bye' })
+  assert.equal(relay.entryOf(code), 'open')
+  const alone = new Guest(relay, '', 'alone', 'house 99')
+  const other = relay.list.at(-1)!.code
+  alone.tell({ kind: 'start' })
+  assert.equal(relay.entryOf(other), 'late')
 })

@@ -17,6 +17,9 @@ export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origi
 
 const POLICY = 'content-security-policy'
 
+/** What the start page asks before it loads the game: /SIGN/room/CODE (src/browser/page/entry.ts). */
+const ENTRY = /^\/[a-z0-9]{1,8}\/room\/[a-z0-9]{1,40}$/
+
 /** Connections of any kind. Whoever sits at the machine itself always gets in. */
 const CONNECTIONS = 6000
 
@@ -141,7 +144,12 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 5000, maxHeaderSize: 16_384 }, (request, response) => {
     request.socket.setTimeout(30_000, () => request.socket.destroy())
     if (!comes(request)) response.writeHead(429, { 'retry-after': '60', connection: 'close' }).end()
-    else if (!answer(request, response)) page.answer(request, response)
+    else if (ENTRY.test(request.url!)) {
+      const entry = rooms.relay.entryOf(request.url!.split('/')[3]!)
+      response.shouldKeepAlive = false
+      // Whoever sits at this machine hosts, and comes into his own rooms always.
+      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(entry !== 'none' && isFromHere(request) ? 'open' : entry)
+    } else if (!answer(request, response)) page.answer(request, response)
   })
   // No line is used twice. What somebody asks behind his first question gets a short no.
   server.maxRequestsPerSocket = 1

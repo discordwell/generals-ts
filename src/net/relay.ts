@@ -5,7 +5,7 @@ import type { Listed } from './listing.ts'
 import type { Machines } from './machines.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
-import { RelayRoom, type RoomNow } from './room.ts'
+import { type Entry, RelayRoom, type RoomNow } from './room.ts'
 import { Memory } from './saves.ts'
 import { fromEntries, type Shelf } from './shelf.ts'
 
@@ -141,6 +141,10 @@ export class Relay {
   /** Of everybody in a room, as hexadecimal numbers. */
   tokensOf(code: string): string[] {
     return this.rooms.get(code)?.room.members.map(({ token }) => token) ?? []
+  }
+  /** For somebody who has the link and has loaded nothing yet. */
+  entryOf(code: string): Entry {
+    return this.rooms.get(code)?.room.entry ?? (this.standing.has(code) ? 'open' : 'none')
   }
   /** The code of a room whose link can be given away at once. It is the owner's as soon as he is there. */
   stand(): string {

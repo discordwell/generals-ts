@@ -13,6 +13,7 @@ import { watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
 import { canTakeRust, engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
+import { Door } from './entry.ts'
 import { Finder } from './find.ts'
 import { type Games, inShort, missingLine, ONLY_GENERALS, playable, replaceGames, ROOM_WANTS_ZERO_HOUR } from './folders.ts'
 import { bindHelp } from './help.ts'
@@ -47,8 +48,24 @@ declare function standLogo(): void
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const canvas = document.querySelector('canvas')!
 
+const isAtStart = (): boolean => !isCheck && !element('start').hidden && !element('start').inert
+/** Of the room of the link. */
+const door = new Door(isAtStart, () => {
+  prepareForRoom()
+  show()
+  write()
+})
+let said: [words: string, act: HTMLElement | ''] = ['', '']
 /** The one line of the start page. */
-const say: Say = (words, act) => element('note').replaceChildren(words, act ?? '')
+const say: Say = (words, act) => {
+  said = [words, act ?? '']
+  write()
+}
+/** That nobody gets into the room comes before all else. */
+function write(): void {
+  const isSilent = said[0] === '' && said[1] === ''
+  element('note').replaceChildren(...(door.isShut || isSilent ? [door.line] : said))
+}
 
 const own = bindOwnFiles()
 const finder = new Finder(element<HTMLInputElement>('folder'), say, files => own.take(files))
@@ -104,6 +121,7 @@ function show(): void {
   area.classList.toggle('empty', !isReady)
   if (isReady && hadFocus) element(offers[0] === 'zeroHour' ? 'play' : 'first').focus() // Of whoever has no mouse.
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
+  for (const id of ['play', 'first']) element<HTMLButtonElement>(id).disabled ||= door.isShut
   if (!canDraw) say(UNABLE[unable])
   else if (isInvited && !isReady && all.length > 0) say(ROOM_WANTS_ZERO_HOUR) // Whoever can play anything has Generals.
   else if (!isInvited && isReady && !offers.includes('zeroHour')) say(games.zeroHour ? missingLine(games) : ONLY_GENERALS)
@@ -178,14 +196,22 @@ function prepare(armies?: string): { worker: Worker; link: Link; error: Promise<
   })
   return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }
 }
-let prepared = prepare()
+let prepared: ReturnType<typeof prepare> | null = null
+/** For a room into which nobody gets nothing is read. */
+function prepareForRoom(): void {
+  if (!door.isShut) return void (prepared ??= prepare())
+  prepared?.worker.terminate()
+  prepared = null
+}
+if (!door.isAsking) prepareForRoom()
 
 const engines = element('engine').querySelector('select')!
 engines.value = chosenEngine()
 engines.addEventListener('change', () => {
   chooseEngine(engines.value as Which)
-  prepared.worker.terminate()
-  prepared = prepare()
+  prepared?.worker.terminate()
+  prepared = null
+  prepareForRoom()
 })
 
 /** From the start page to the game and back. */
@@ -244,7 +270,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   toStage(true)
   const progress = element('progress')
 
-  const { worker, link, error } = prepared
+  const { worker, link, error } = prepared ??= prepare()
   attachDesktop(link)
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
@@ -278,7 +304,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   // The lists of the engine are as long as they are from its beginning, so a match of many takes a worker of its own.
   if (canTakeRust && !start.isGenerals) offerMatch(fold.plate, rules, asked => {
     end(null, true)
-    prepared.worker.terminate()
+    prepared?.worker.terminate()
     prepared = prepare(String(asked.count))
     play({ armies: asked })
   })

@@ -1,0 +1,52 @@
+// Whether somebody gets into the room of his link, asked before anything is loaded. Hundreds may have the link of an evening, and most come too late: each of them would load the game, choose a folder and read only then that the room is
+// full, and all of it over the line of whoever hosts.
+
+import type { Entry } from '../../net/room.ts'
+import { codeOfLink, hasSeat } from './room.ts'
+
+/** Milliseconds from one question to the next, as long as the start page is there. Somebody may have gone, or the match is over. */
+const AGAIN = 20_000
+/** So long the page waits for an answer. Without one it lets him go there and see. */
+const PATIENCE = 2000
+
+const WORDS: Readonly<Record<Entry, string>> = {
+  open: '', watch: 'All places are taken. You can watch.', late: 'A match is on. You can watch it.', full: 'This room is full.', locked: 'This room is locked.', none: 'This room is gone. Ask for a new link.',
+}
+const SHUT: ReadonlySet<Entry> = new Set(['full', 'locked', 'none'])
+
+export class Door {
+  /** One line for the start page, or ''. */
+  line = ''
+  /** Nobody new gets in. */
+  isShut = false
+  /** The first answer has not come yet. */
+  isAsking: boolean
+  private readonly isWanted: () => boolean
+  private readonly changed: () => void
+
+  /** `isWanted`: the start page is there, for somebody who wants to play. */
+  constructor(isWanted: () => boolean, changed: () => void) {
+    this.isWanted = isWanted
+    this.changed = changed
+    this.isAsking = this.isStrange
+    void this.ask()
+    setInterval(() => void this.ask(), AGAIN)
+  }
+  /** Whoever has a place there comes back to it, and the room knows him. */
+  private get isStrange(): boolean {
+    return this.isWanted() && codeOfLink() !== '' && !hasSeat()
+  }
+  private async ask(): Promise<void> {
+    if (!this.isStrange) return this.hear('open')
+    const code = codeOfLink()
+    const answer = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')
+    this.isAsking = false
+    if (this.isWanted()) this.hear(answer in WORDS ? answer as Entry : 'open', true)
+  }
+  private hear(entry: Entry, isAnswer = false): void {
+    const { line } = this
+    this.line = WORDS[entry]
+    this.isShut = SHUT.has(entry)
+    if (isAnswer || this.line !== line) this.changed()
+  }
+}

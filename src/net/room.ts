@@ -97,6 +97,9 @@ export interface RoomNow {
   people: number
 }
 
+/** What awaits somebody new with the link of a room: a place to play, or only to watch before or during a match, or none. */
+export type Entry = 'open' | 'watch' | 'late' | 'full' | 'locked' | 'none'
+
 /** What a room needs of the relay beside what is given to all. */
 export interface RoomOptions {
   games?: number
@@ -257,6 +260,13 @@ export class RelayRoom {
       code, name: owner.name, hasBegun: phase !== 'room', canWatch: this.watchersPlace() !== null, places: used.length, taken: used.filter(({ kind }) => kind !== 'open').length,
       players: used.filter(({ kind }) => kind === 'player').map(({ name }) => name), values: new Map([...SHOWN.map(name => [name, values.get(name) ?? ''] as const), [SHOWN_OF_HOST, owner.values.get(SHOWN_OF_HOST) ?? '']]),
     }
+  }
+
+  get entry(): Entry {
+    if (this.isLocked) return 'locked'
+    const isBefore = this.phase === 'room'
+    if (isBefore && this.slots.some(({ kind }) => kind === 'open')) return 'open'
+    return this.watchersPlace() === null ? 'full' : isBefore ? 'watch' : 'late'
   }
 
   // Coming and going

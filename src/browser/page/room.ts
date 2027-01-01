@@ -70,6 +70,9 @@ const KEPT = 20
 type Seat = [code: string, token: string]
 const seats = (): Seat[] => ofBrowser.read<Seat[]>(SEATS) ?? []
 
+/** Whether this browser has been in the room of the link. */
+export const hasSeat = (): boolean => seats().some(([code]) => code === codeOfLink())
+
 /** Without HTTPS and not on this machine itself, as between two computers at home, a page has neither locks nor the clipboard. */
 const isPlain = !isSecureContext
 
