@@ -10,7 +10,7 @@ use crate::enhance_desert;
 use crate::enhance_holes;
 use crate::enhance_wind;
 use crate::gl;
-use crate::ground::Head;
+use crate::ground::{Head, PIECE};
 use crate::model::{Geometry, Model};
 use crate::pose::{Vector, add, cross, dot, rotate};
 
@@ -41,7 +41,8 @@ const VEIL: f32 = 0.34;
 pub const WIND: [f32; 2] = enhance_wind::OVER_SAND;
 /// A tile of the map of what lies, in texels: that much is worked out at once.
 const TILE: usize = 64;
-const TILES_A_PICTURE: usize = 24;
+/// Each takes a quarter of a millisecond. So many for each picture, or as many as the camera sees that are wanted.
+const TILES_A_PICTURE: usize = 8;
 /// The slope that the largest byte stands for
 pub const STEEPEST: f32 = 0.6;
 
@@ -224,10 +225,10 @@ impl Winter {
         *self.rectangles.entry(look).or_insert_with(|| foot_of(model, geometry))
     }
 
-    /// For each picture, before the ground is drawn: what the shader is told. `level` is the light on level ground.
-    pub fn say(&mut self, head: &Head, camera: &[[f32; 4]; 4], level: Vector, layer: Option<u32>, asked: u32) -> [[f32; 4]; 4] {
+    /// For each picture, before the ground is drawn: what the shader is told. `seen` are the pieces of it that are drawn, `level` is the light on level ground.
+    pub fn say(&mut self, head: &Head, camera: &[[f32; 4]; 4], seen: &[[u16; 2]], level: Vector, layer: Option<u32>, asked: u32) -> [[f32; 4]; 4] {
         if let Some(lies) = &mut self.lies {
-            lies.work(head, &self.feet);
+            lies.work(head, &self.feet, seen);
             gl::active_texture(gl::TEXTURE0 + LIES);
             gl::bind_texture(gl::TEXTURE_2D, lies.texture);
         }
@@ -290,11 +291,15 @@ impl Lies {
         ] {
             gl::tex_parameteri(gl::TEXTURE_2D, name, value);
         }
-        let tiles = size.map(|size| size.div_ceil(TILE));
-        // The middle of the map comes last, and is taken first.
-        let mut wanted: Vec<[usize; 2]> = (0..tiles[0] * tiles[1]).map(|at| [at % tiles[0], at / tiles[0]]).collect();
-        wanted.sort_by_key(|&[x, y]| std::cmp::Reverse((2 * x).abs_diff(tiles[0]) + (2 * y).abs_diff(tiles[1])));
-        Lies { texture, size, fine, above: above(head, heights, cells), form, wanted }
+        Lies { texture, size, fine, above: above(head, heights, cells), form, wanted: Lies::tiles(size) }
+    }
+
+    /// All of them. The middle of the map comes last, and is taken first.
+    fn tiles(size: [usize; 2]) -> Vec<[usize; 2]> {
+        let [across, up] = size.map(|size| size.div_ceil(TILE));
+        let mut all: Vec<[usize; 2]> = (0..across * up).map(|at| [at % across, at / across]).collect();
+        all.sort_by_key(|&[x, y]| std::cmp::Reverse((2 * x).abs_diff(across) + (2 * y).abs_diff(up)));
+        all
     }
 
     /// The tiles in which a house changes something
@@ -312,14 +317,30 @@ impl Lies {
         }
     }
 
-    fn work(&mut self, head: &Head, feet: &BTreeMap<(u32, u32), Foot>) {
+    /// The tiles that are worked out for this picture: all that lie under what is drawn of the ground, however many they are, or whole squares of it would lean one way and have another colour; and of the others as many as there is
+    /// time for.
+    fn next(&mut self, seen: &[[u16; 2]]) -> Vec<[usize; 2]> {
+        let wide = PIECE as usize * self.fine;
+        // At its edge a piece has something of the texel beside it.
+        let tiles = |piece: u16, size: usize| (piece as usize * wide).saturating_sub(1) / TILE..=((piece as usize + 1) * wide).min(size - 1) / TILE;
+        let mut under = BTreeSet::new();
+        for &[x, y] in seen {
+            for row in tiles(y, self.size[1]) {
+                under.extend(tiles(x, self.size[0]).map(|column| [column, row]));
+            }
+        }
+        self.wanted.sort_by_key(|tile| under.contains(tile));
+        let others = self.wanted.partition_point(|tile| !under.contains(tile));
+        self.wanted.split_off(others.min(self.wanted.len().saturating_sub(TILES_A_PICTURE)))
+    }
+
+    fn work(&mut self, head: &Head, feet: &BTreeMap<(u32, u32), Foot>, seen: &[[u16; 2]]) {
         if self.wanted.is_empty() {
             return;
         }
         gl::active_texture(gl::TEXTURE0 + LIES);
         gl::bind_texture(gl::TEXTURE_2D, self.texture);
-        for _ in 0..TILES_A_PICTURE {
-            let Some([left, below]) = self.wanted.pop().map(|tile| tile.map(|k| k * TILE)) else { return };
+        for [left, below] in self.next(seen).into_iter().map(|tile| tile.map(|k| k * TILE)) {
             let [wide, high] = [(self.size[0] - left).min(TILE), (self.size[1] - below).min(TILE)];
             let texels = self.tile(head, feet, [left, below], [wide, high]);
             gl::fill_texture(
@@ -563,6 +584,20 @@ mod tests {
         let wall = Foot { middle: [0.0; 2], ground: 0.0, along: [WIND[0], WIND[1]], half: [10.0, 20.0], high: 20.0 };
         let at = |far: f32| drift(&[wall], [WIND[0] * far, WIND[1] * far], 0.0);
         assert!(at(18.0) > 1.5 && at(-18.0) < 0.5 * at(18.0) && at(60.0) == 0.0, "{} {} {}", at(18.0), at(-18.0), at(60.0));
+    }
+
+    /// Where players begin, at the rim of a map, whole squares were bright blue in the first pictures.
+    #[test]
+    fn no_ground_is_drawn_before_its_snow_is_there() {
+        let size = [339 * 3; 2];
+        let mut lies = Lies { texture: 0, size, fine: 3, above: Vec::new(), form: snow_hills(), wanted: Lies::tiles(size) };
+        let now = lies.next(&[[5, 0], [6, 0], [5, 1], [6, 1]]);
+        assert_eq!(now.len(), TILES_A_PICTURE);
+        assert!([[3, 0], [4, 0], [5, 0], [3, 1], [4, 1], [5, 1]].iter().all(|tile| now.contains(tile)), "{now:?}");
+        // From high above one sees all of it.
+        let all: Vec<[u16; 2]> = (0..22 * 22).map(|at| [at % 22, at / 22]).collect();
+        lies.next(&all);
+        assert!(lies.wanted.is_empty());
     }
 
     #[test]
