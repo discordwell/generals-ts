@@ -20,7 +20,7 @@
 
 import {
   DOUBLE_TO_INT, findDrawPositions, G, GameMakeColor, type GameWindow, getExperienceProgress, ICoord2D, type Image, IRegion2D, type MapMetaData, type Player, REAL_TO_INT, refTo, StaticNameKey,
-  SUPPLY_TECH_SIZE, TheSupplyAndTechImageLocations, W3DGameWinDefaultDraw, WIN_STATUS_IMAGE, type WinInstanceData, WWMath, partWidth, partHeight, sizeOfPart,
+  SUPPLY_TECH_SIZE, TheSupplyAndTechImageLocations, W3DGameWinDefaultDraw, WIN_STATUS_IMAGE, type WinInstanceData, WWMath, partWidth, partHeight, sizeOfPart, barScale,
 } from './all.ts'
 
 const fround = Math.fround
@@ -53,6 +53,10 @@ function getPlace(window: GameWindow): void {
   window.winGetSize(sizeX, sizeY)
 }
 
+/** The ends of bars and boxes, as large as the control bar is. */
+const widthInBar = (image: Image): number => Math.round(partWidth(image) * barScale())
+const heightInBar = (image: Image): number => Math.round(partHeight(image) * barScale())
+
 const drawImage = (image: Image, x0: number, y0: number, x1: number, y1: number): void => G.TheWindowManager!.winDrawImage(image, x0, y0, x1, y1)
 
 function drawClipped(image: Image, x0: number, y0: number, x1: number, y1: number, clipX: number, clipY: number): void {
@@ -67,7 +71,7 @@ function drawClipped(image: Image, x0: number, y0: number, x1: number, y1: numbe
 
 /** Repeats a piece from x on: as many whole ones as fit into width, and one more that is cut off at endX. Gives what was left for that one. */
 function drawPiecesAcross(piece: Image, x: number, y: number, width: number, height: number, endX: number): number {
-  const pieceWidth = partWidth(piece)
+  const pieceWidth = widthInBar(piece)
   const pieces = (width / pieceWidth) | 0
   for (let i = 0; i < pieces; i++) {
     drawImage(piece, x, y, x + pieceWidth, y + height)
@@ -78,7 +82,7 @@ function drawPiecesAcross(piece: Image, x: number, y: number, width: number, hei
 }
 
 function drawPiecesDown(piece: Image, x: number, y: number, width: number, height: number, endY: number): void {
-  const pieceHeight = partHeight(piece)
+  const pieceHeight = heightInBar(piece)
   const pieces = (height / pieceHeight) | 0
   for (let i = 0; i < pieces; i++) {
     drawImage(piece, x, y, x + width, y + pieceHeight)
@@ -149,7 +153,7 @@ export function W3DPowerDraw(window: GameWindow, instData: WinInstanceData): voi
 
   const range = powerRange(consumption === 1 ? 1.5 : consumption) //Log(1) == 0, but we need to show something for 1 power used.
   if (centerWidth <= 0 && range <= 0) return
-  const sliderWidth = partWidth(slider)
+  const sliderWidth = widthInBar(slider)
   const halfSlider = (sliderWidth / 2) | 0
   let posXstart = range >= size.x ? pos.x + size.x - sliderWidth : pos.x + range - halfSlider
   let posXend = range >= size.x ? pos.x + size.x : pos.x + range + halfSlider
@@ -157,7 +161,7 @@ export function W3DPowerDraw(window: GameWindow, instData: WinInstanceData): voi
     posXstart = pos.x
     posXend = pos.x + sliderWidth
   }
-  drawImage(slider, posXstart, pos.y + size.y - partHeight(slider), posXend, pos.y + size.y)
+  drawImage(slider, posXstart, pos.y + size.y - heightInBar(slider), posXend, pos.y + size.y)
 }
 
 const gridParts = [0.33, 0.66]
@@ -209,8 +213,8 @@ export function W3DCommandBarGenExpDraw(window: GameWindow, instData: WinInstanc
   const range = ((size.y * progress) / 100) | 0
 
   // get image sizes for the ends
-  const bottomHeight = partHeight(beginBar)
-  const topHeight = partHeight(endBar)
+  const bottomHeight = heightInBar(beginBar)
+  const topHeight = heightInBar(endBar)
 
   // get two key points used in the end drawing
   const right = pos.x + size.x
@@ -380,10 +384,10 @@ export function W3DCommandBarHelpPopupDraw(window: GameWindow, instData: WinInst
   if (!endBar || !beginBar || !centerBar) return
 
   // get image sizes for the ends
-  const topHeight = partHeight(endBar)
+  const topHeight = heightInBar(endBar)
   const right = pos.x + size.x
   const bottom = pos.y + size.y
-  const bottomEnd = bottom - partHeight(beginBar)
+  const bottomEnd = bottom - heightInBar(beginBar)
 
   // draw the center repeating bar
   const centerHeight = bottomEnd - topHeight - pos.y

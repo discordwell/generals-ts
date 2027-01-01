@@ -29,6 +29,7 @@ export const BEST: Settings = {
   wheel: 'quick',
   text: 'large',
   windows: 'middle',
+  bar: 'auto',
   edge: 'always',
   textures: 'sharp',
   moreKeys: true,
@@ -47,6 +48,7 @@ export const ORIGINAL: Settings = {
   wheel: 'original',
   text: 'original',
   windows: 'original',
+  bar: 'large',
   edge: 'always',
   textures: 'original',
   moreKeys: false,
@@ -66,6 +68,13 @@ export function bindBox(box: HTMLInputElement): void {
   const key = `generals-ts ${box.id}`
   box.checked = ofBrowser.get(key) === 'true'
   box.addEventListener('change', () => ofBrowser.set(key, String(box.checked)))
+}
+
+/** As if the player had chosen what stands below in this list, or what stands first. */
+export function chooseNext(form: HTMLFormElement, name: keyof Settings): void {
+  const list = form.elements.namedItem(name) as HTMLSelectElement
+  list.selectedIndex = (list.selectedIndex + 1) % list.length
+  form.dispatchEvent(new Event('change'))
 }
 
 /** The settings of the form, kept from one visit to the next. Each field has the name of what it sets. */

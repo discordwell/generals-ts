@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pointerScale } from '../src/browser/pointerscale.ts'
 import {
-  _ListboxData, _ListEntryRow, AnimateWindow, Clock, Comfort, Display, DisplayString, DisplayStringDummy, G, GadgetListBoxAddEntryText, GadgetListBoxSystem, GameWindow, GameWindowManagerDummy, GlobalLanguage, sizeOfLine, sizeOfPart,
+  _ListboxData, _ListEntryRow, AnimateWindow, Clock, Comfort, Display, DisplayString, DisplayStringDummy, G, GadgetListBoxAddEntryText, GadgetListBoxSystem, GameWindow, GameWindowManagerDummy, GlobalLanguage, frameOf, heightAboveBar, sizeOfLine, sizeOfPart,
   ProcessAnimateWindowSlideFromLeft, ProcessAnimateWindowSlideFromRight, type Ref,
 } from '../src/engine/all.ts'
 
@@ -39,6 +39,24 @@ test('nothing is smaller on a screen with more points than on a usual one of the
     const usual = sizesOn(width, height), fine = sizesOn(Math.round(width * times), Math.round(height * times))
     // What is rounded to whole points may miss one.
     fine.forEach((size, i) => assert.ok(size >= usual[i]! * times - 1, `${i}: ${usual[i]} at ${width}x${height}, ${size} with ${times} times as many`))
+  }
+})
+
+test('the control bar is smaller on a large screen, in the middle of its lower edge, and has as many points for each button and letter as on one of 1080 lines', () => {
+  const usual = screen(1920, 1080).getHeight()
+  for (const [width, height] of SIZES) {
+    screen(width, height)
+    Comfort.m_barScale = 0
+    const all = frameOf('MainMenu.wnd'), bar = frameOf('ControlBar.wnd'), beside = frameOf('GenPowersShortcutBarUS.wnd')
+    if (height < 1440) assert.deepEqual(bar, all)
+    else assert.ok(bar.scale < 1 && bar.scale * height >= usual, `${bar.scale} of ${height}`)
+    assert.ok(bar.y + bar.height === height && Math.abs(2 * bar.x + bar.width - width) <= 1)
+    assert.ok(beside.y === bar.y && beside.x + beside.width === all.x + all.width)
+    assert.ok(heightAboveBar() >= Math.trunc(height * 0.8) - 1 && heightAboveBar() < height)
+    Comfort.m_barScale = 0.65
+    assert.equal(frameOf('ControlBarPopupDescription.wnd').width, Math.round(all.width * 0.65))
+    Comfort.m_barScale = 1
+    assert.deepEqual(frameOf('ControlBar.wnd'), all)
   }
 })
 

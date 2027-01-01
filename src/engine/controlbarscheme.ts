@@ -21,7 +21,7 @@
 import {
   AnimTypeNames, compareNoCase, CONTROL_BAR_SCHEME_FOREGROUND_IMAGE_LAYERS, ControlBarSchemeAnimation_CB_ANIM_SLIDE_RIGHT, ControlBarStages, Coord2D, type FieldParse, G, GadgetButtonSetDisabledImage,
   GadgetButtonSetEnabledImage, GadgetButtonSetHiliteImage, GadgetButtonSetHiliteSelectedImage, GAME_COLOR_UNDEFINED, GameMakeColor, type GameWindow, ICoord2D, type Image, INI, INILoadType,
-  INT_TO_REAL, MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS, NAMEKEY, type Player, type PlayerTemplate, REAL_TO_INT, ref, type TimeOfDay, toLower,
+  INT_TO_REAL, MAX_CONTROL_BAR_SCHEME_IMAGE_LAYERS, NAMEKEY, type Player, type PlayerTemplate, REAL_TO_INT, ref, type TimeOfDay, toLower, barFrame,
 } from './all.ts'
 
 const fround = Math.fround
@@ -59,17 +59,17 @@ export class ControlBarSchemeAnimation {
 /** What ControlBarScheme::init does with each of the windows that it moves. COMMAND_BAR_SIZE_OFFSET is 0. */
 function place(win: GameWindow, ul: ICoord2D, lr: ICoord2D, resMultiplier: Coord2D): void {
   let x: number, y: number
-  const originX = G.TheDisplay!.getUILayoutOriginX()
+  const frame = barFrame()
   const parent = win.winGetParent()
   if (parent) {
     const parX = ref(0)
     const parY = ref(0)
     parent.winGetScreenPosition(parX, parY)
-    x = REAL_TO_INT(fround(fround(fround(ul.x) * resMultiplier.x) - fround(parX.value - originX)))
-    y = REAL_TO_INT(fround(fround(fround(ul.y) * resMultiplier.y) - fround(parY.value)))
+    x = REAL_TO_INT(fround(fround(fround(ul.x) * resMultiplier.x) - fround(parX.value - frame.x)))
+    y = REAL_TO_INT(fround(fround(fround(ul.y) * resMultiplier.y) - fround(parY.value - frame.y)))
   } else {
-    x = REAL_TO_INT(fround(fround(ul.x) * resMultiplier.x)) + originX
-    y = REAL_TO_INT(fround(fround(ul.y) * resMultiplier.y))
+    x = REAL_TO_INT(fround(fround(ul.x) * resMultiplier.x)) + frame.x
+    y = REAL_TO_INT(fround(fround(ul.y) * resMultiplier.y)) + frame.y
   }
   win.winSetPosition(x, y)
   win.winSetSize(REAL_TO_INT(fround(fround(lr.x - ul.x) * resMultiplier.x)), REAL_TO_INT(fround(fround(lr.y - ul.y) * resMultiplier.y)))
@@ -78,8 +78,9 @@ function place(win: GameWindow, ul: ICoord2D, lr: ICoord2D, resMultiplier: Coord
 const layout_offset = new ICoord2D()
 /** The pictures of a scheme have their places in the part of the screen that windows are laid out for. */
 function inLayout(offset: ICoord2D): ICoord2D {
-  layout_offset.x = offset.x + G.TheDisplay!.getUILayoutOriginX()
-  layout_offset.y = offset.y
+  const { x, y } = barFrame()
+  layout_offset.x = offset.x + x
+  layout_offset.y = offset.y + y
   return layout_offset
 }
 
@@ -174,8 +175,9 @@ export class ControlBarScheme {
     }
     const manager = G.TheWindowManager!
     const resMultiplier = new Coord2D()
-    resMultiplier.x = fround(fround(G.TheDisplay!.getUILayoutWidth()) / INT_TO_REAL(this.m_ScreenCreationRes.x))
-    resMultiplier.y = fround(fround(G.TheDisplay!.getHeight()) / INT_TO_REAL(this.m_ScreenCreationRes.y))
+    const frame = barFrame()
+    resMultiplier.x = fround(fround(frame.width) / INT_TO_REAL(this.m_ScreenCreationRes.x))
+    resMultiplier.y = fround(fround(frame.height) / INT_TO_REAL(this.m_ScreenCreationRes.y))
 
     let win = manager.winGetWindowFromId(null, NAMEKEY('ControlBar.wnd:PopupCommunicator'))
     if (win) {
@@ -243,8 +245,8 @@ export class ControlBarScheme {
       win.winSetEnabledImage(0, this.m_powerPurchaseImage)
       if (this.m_powerPurchaseImage) {
         win.winSetSize(
-          REAL_TO_INT(fround(fround(this.m_powerPurchaseImage.getImageWidth()) * resMultiplier.x)),
-          REAL_TO_INT(fround(fround(this.m_powerPurchaseImage.getImageHeight()) * resMultiplier.y)),
+          REAL_TO_INT(fround(fround(this.m_powerPurchaseImage.getImageWidth()) * fround(resMultiplier.x / frame.scale))),
+          REAL_TO_INT(fround(fround(this.m_powerPurchaseImage.getImageHeight()) * fround(resMultiplier.y / frame.scale))),
         )
       }
     }
@@ -485,8 +487,9 @@ export class ControlBarSchemeManager {
 
     if (tempScheme) {
       // setup the multiplyer value
-      this.m_multiplyer.x = fround(fround(G.TheDisplay!.getUILayoutWidth()) / fround(tempScheme.m_ScreenCreationRes.x))
-      this.m_multiplyer.y = fround(fround(G.TheDisplay!.getHeight()) / fround(tempScheme.m_ScreenCreationRes.y))
+      const { width, height } = barFrame()
+      this.m_multiplyer.x = fround(fround(width) / fround(tempScheme.m_ScreenCreationRes.x))
+      this.m_multiplyer.y = fround(fround(height) / fround(tempScheme.m_ScreenCreationRes.y))
       this.m_currentScheme = tempScheme
     } else {
       // well, we couldn't find

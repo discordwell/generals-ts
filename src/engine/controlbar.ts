@@ -28,11 +28,11 @@ import {
   GadgetPushButtonInput, GadgetStaticTextSetText, GAME_COLOR_UNDEFINED, GAME_INTERNET, GAME_LAN, GameMakeColor, type GameWindow, GUICommandType, ICoord2D, type Image, IsInGameChatActive, INI,
   INILoadType, KindOfType, LOGICFRAMES_PER_SECOND, MAX_BUILD_QUEUE_BUTTONS, MAX_COMMANDS_PER_SET, MAX_PURCHASE_SCIENCE_RANK_1, MAX_PURCHASE_SCIENCE_RANK_3,
   MAX_PURCHASE_SCIENCE_RANK_8, MAX_RIGHT_HUD_UPGRADE_CAMEOS, MAX_SPECIAL_POWER_SHORTCUTS, MAX_UPGRADE_CAMEO_UPGRADES, NAMEKEY, type Object, ObjectID, ObjectStatusTypes,
-  Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, REAL_TO_INT, RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType,
+  Overridable, type Player, type PlayerTemplate, ProductionID, ProductionType, RadiusCursorType, RecorderModeType, ref, type Ref, refTo, Relationship, ScienceType,
   type SpecialPowerTemplate, StaticNameKey, StealthLookType, SubsystemInterface, TheCommandOptionNames, TheGuiCommandNames, TheRadiusCursorNames, TheWeaponSlotTypeNamesLookupList,
   type ThingTemplate, TimeOfDay, type UpgradeTemplate, type VeterancyGainCreateModuleData, VeterancyLevel, WeaponSlotType, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED,
   WIN_STATUS_FLASHING, WIN_STATUS_IMAGE, WIN_STATUS_NOT_READY, WIN_STATUS_ON_MOUSE_DOWN, WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, type WindowLayout, WindowVideoManager,
-  type WinInstanceData, RTS, isTruce,
+  type WinInstanceData, RTS, isTruce, barScale, heightAboveBar,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1348,7 +1348,7 @@ export class ControlBar extends SubsystemInterface {
 
   setDefaultControlBarConfig(): void {
     this.m_currentControlBarStage = ControlBarStages.CONTROL_BAR_STAGE_DEFAULT
-    G.TheTacticalView!.setHeight(REAL_TO_INT(fround(fround(G.TheDisplay!.getHeight()) * fround(0.8))))
+    G.TheTacticalView!.setHeight(heightAboveBar())
     this.m_contextParent[ContextParent.CP_MASTER]!.winSetPosition(this.m_defaultControlBarPosition.x, this.m_defaultControlBarPosition.y)
     this.m_contextParent[ContextParent.CP_MASTER]!.winHide(false)
     this.repopulateBuildTooltipLayout()
@@ -1358,7 +1358,7 @@ export class ControlBar extends SubsystemInterface {
   setLowControlBarConfig(): void {
     this.m_currentControlBarStage = ControlBarStages.CONTROL_BAR_STAGE_LOW
     const x = this.m_defaultControlBarPosition.x
-    const y = DOUBLE_TO_INT(G.TheDisplay!.getHeight() - 0.1 * G.TheDisplay!.getHeight())
+    const y = DOUBLE_TO_INT(G.TheDisplay!.getHeight() - 0.1 * barScale() * G.TheDisplay!.getHeight())
     G.TheTacticalView!.setHeight(G.TheDisplay!.getHeight())
     this.m_contextParent[ContextParent.CP_MASTER]!.winSetPosition(x, y)
     this.m_contextParent[ContextParent.CP_MASTER]!.winHide(false)

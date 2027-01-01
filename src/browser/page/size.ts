@@ -2,13 +2,13 @@
 // the windows that are there grow or shrink, whatever stands in them, and only the control bar is made again.
 
 import { Comfort, G, type GameWindow, HIWORD, HideControlBar, InGameUIFile, LOWORD, MAKELONG, NAMEKEY, type Win32Mouse, ref } from '../../engine/all.ts'
-import { applyLayout, type ComfortSettings, limitCamera } from './comfort.ts'
+import { applyLayout, BARS, type Layout, limitCamera } from './comfort.ts'
 
 /** Says whether it could be done now. The game stays as it is while it loads and while a film runs. */
-export function changeSize(width: number, height: number, layout: Pick<ComfortSettings, 'text' | 'windows'>): boolean {
+export function changeSize(width: number, height: number, layout: Layout): boolean {
   const TheDisplay = G.TheDisplay!
   const before = { screen: TheDisplay.getWidth(), width: TheDisplay.getUILayoutWidth(), height: TheDisplay.getHeight(), left: TheDisplay.getUILayoutOriginX() }
-  const isLaidOut = Comfort.m_largeText === (layout.text === 'large') && Comfort.m_centerWindows === (layout.windows === 'middle')
+  const isLaidOut = Comfort.m_largeText === (layout.text === 'large') && Comfort.m_centerWindows === (layout.windows === 'middle') && Comfort.m_barScale === BARS[layout.bar]
   if (before.screen === width && before.height === height && isLaidOut) return true
   if (G.TheGameLogic!.isLoadingMap() || TheDisplay.isMoviePlaying() || G.TheGameEngine!.isWaiting()) return false
 
@@ -29,6 +29,13 @@ export function changeSize(width: number, height: number, layout: Pick<ComfortSe
 
   limitCamera()
   G.TheInGameUI!.recreateControlBar()
+  const replay = InGameUIFile.m_replayWindow // It lies upon the bar, and goes with its size.
+  if (replay) {
+    const isHidden = replay.winIsHidden()
+    G.TheWindowManager!.winDestroy(replay)
+    G.TheInGameUI!.createReplayControl()
+    InGameUIFile.m_replayWindow?.winHide(isHidden)
+  }
   if (G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isInShellGame()) {
     const player = G.ThePlayerList!.getLocalPlayer()
     G.TheControlBar!.setControlBarSchemeByPlayer(player)

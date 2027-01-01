@@ -20,7 +20,7 @@
 // WindowStatusNames and WindowStyleNames are in enums.ts, the class WindowLayoutInfo with its constructor is in gamewindowmanager.ts.
 
 import {
-  Comfort,
+  Comfort, type Frame, frameOf,
   type File, File_access, G, GWS_CHECK_BOX, GWS_COMBO_BOX, GWS_ENTRY_FIELD, GWS_HORZ_SLIDER, GWS_PROGRESS_BAR, GWS_PUSH_BUTTON, GWS_RADIO_BUTTON, GWS_SCROLL_LISTBOX, GWS_STATIC_TEXT,
   GWS_TAB_CONTROL, GWS_TAB_PANE, GWS_USER_WINDOW, GWS_VERT_SLIDER, GadgetButtonSetText, GadgetCheckBoxSetText, GadgetComboBoxGetDropDownButton, GadgetComboBoxGetEditBox, GadgetComboBoxGetListBox,
   GadgetListBoxGetDownButton, GadgetListBoxGetSlider, GadgetListBoxGetUpButton, GadgetRadioSetText, GadgetStaticTextSetText, GadgetTabControlFixupSubPaneList, GadgetTextEntrySetText, type GameFont,
@@ -93,6 +93,8 @@ export const GameWindowManagerScriptFile = {
   hiliteSliderThumbDrawData: newDrawData(), // for sliders and list boxes and combo boxes
 }
 const S = GameWindowManagerScriptFile
+/** Where the windows of the file that is read are laid out. */
+let frame: Frame | null = null
 
 const drawDataOfToken: Record<string, WinDrawData[]> = {
   LISTBOXENABLEDUPBUTTONDRAWDATA: S.enabledUpButtonDrawData,
@@ -282,13 +284,13 @@ function parseScreenRect(x: Ref<number>, y: Ref<number>, width: Ref<number>, hei
   scanInt(strtok(null, seps)!, refTo(createRes, 'y'))
 
   // shrink or expand the screen region by the ratio of the current resolution divided by the creation resolution
-  const originX = G.TheDisplay!.getUILayoutOriginX()
-  const xScale = fround(fround(G.TheDisplay!.getUILayoutWidth()) / fround(createRes.x))
-  const yScale = fround(fround(G.TheDisplay!.getHeight()) / fround(createRes.y))
+  const { x: originX, y: originY, width: frameWidth, height: frameHeight } = frame!
+  const xScale = fround(fround(frameWidth) / fround(createRes.x))
+  const yScale = fround(fround(frameHeight) / fround(createRes.y))
   screenRegion.lo.x = toInt(fround(fround(screenRegion.lo.x) * xScale)) + originX
-  screenRegion.lo.y = toInt(fround(fround(screenRegion.lo.y) * yScale))
+  screenRegion.lo.y = toInt(fround(fround(screenRegion.lo.y) * yScale)) + originY
   screenRegion.hi.x = toInt(fround(fround(screenRegion.hi.x) * xScale)) + originX
-  screenRegion.hi.y = toInt(fround(fround(screenRegion.hi.y) * yScale))
+  screenRegion.hi.y = toInt(fround(fround(screenRegion.hi.y) * yScale)) + originY
 
   // given the screen region upper left compute the upper left that we will give this window, if we have a parent note that the position
   // is relative to the parent client area, if no parent is present we're talking about the screen
@@ -949,6 +951,10 @@ function createWindow(
   // If there is a parent window, send it the SCRIPT_CREATE message
   if (window && parent) G.TheWindowManager!.winSendInputMsg(parent, GameWindowMessage.GWM_SCRIPT_CREATE, id, 0)
 
+  // Letters go with the window in which they stand.
+  const font = frame!.scale === 1 ? null : window?.winGetFont()
+  if (font) window!.winSetFont(G.TheWindowManager!.winFindFont(font.nameString, Math.round(font.pointSize * frame!.scale), font.bold))
+
   return window
 }
 
@@ -1252,6 +1258,7 @@ export class GameWindowManager_Script {
 
     // Reset the window stack
     resetWindowStack()
+    frame = frameOf(filenameString)
     resetWindowDefaults()
 
     // get the filename from the parameter, if it doesn't contain a '\' it is a it is assumed to be a filename only, which we will prefix a "window\"

@@ -22,7 +22,7 @@ import {
   AnimTypes, type CommandButton, CommandOption, CommandTranslator_CommandEvaluateType, ControlBarStages, Coord3D, type Drawable, G, GUICommandType, GadgetGameMessage,
   GadgetTextEntryGetText, GadgetTextEntrySetText, type GameWindow, GameWindowMessage, GameMessage_Type, HideQuitMenu, ICoord2D, MouseButtonState, Mouse_MouseCursor,
   NAMEKEY, NameKeyType, StaticNameKey, ToggleDiplomacy, ToggleQuitMenu, type WindowLayout, WindowMsgHandledType, hideReplayControls, pickAndPlayUnitVoiceResponse, ref, refTo,
-  showReplayControls, toggleReplayControls,
+  showReplayControls, toggleReplayControls, heightAboveBar,
 } from './all.ts'
 
 const fround = Math.fround
@@ -300,9 +300,6 @@ export function ControlBarSystem(window: GameWindow, msg: number, mData1: unknow
   return MSG_HANDLED
 }
 
-/** The height of the view above the control bar. */
-const heightAboveControlBar = (): number => Math.trunc(fround(fround(G.TheDisplay!.getHeight()) * fround(0.8)))
-
 /** Force the control bar to be shown */
 export function ShowControlBar(immediate = true): void {
   const TheControlBar = G.TheControlBar
@@ -314,7 +311,7 @@ export function ShowControlBar(immediate = true): void {
 
     if (window) {
       TheControlBar!.switchControlBarStage(ControlBarStages.CONTROL_BAR_STAGE_DEFAULT)
-      G.TheTacticalView!.setHeight(heightAboveControlBar())
+      G.TheTacticalView!.setHeight(heightAboveBar())
       if (TheControlBar!.m_animateWindowManager && !immediate) {
         TheControlBar!.m_animateWindowManager.reset()
         TheControlBar!.m_animateWindowManager.registerGameWindow(window, AnimTypes.WIN_ANIMATION_SLIDE_BOTTOM, true, 500, 0)
@@ -369,7 +366,7 @@ export function ToggleControlBar(immediate = true): void {
         if (TheControlBar) TheControlBar.showSpecialPowerShortcut()
 
         //now hidden, we're making it visible again so shrink viewport under the window
-        G.TheTacticalView!.setHeight(heightAboveControlBar())
+        G.TheTacticalView!.setHeight(heightAboveBar())
         window.winHide(!window.winIsHidden())
         TheControlBar!.switchControlBarStage(ControlBarStages.CONTROL_BAR_STAGE_DEFAULT)
         if (TheControlBar!.m_animateWindowManager && !immediate) {

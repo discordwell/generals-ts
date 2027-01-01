@@ -42,6 +42,8 @@ export const Comfort = {
   m_largeText: false,
   /** On a screen that is wider than 16:9 menus and the control bar stand in its middle, 16:9 wide. The original makes them as wide as the screen. */
   m_centerWindows: false,
+  /** How large the control bar is: 1 as in the original, which makes it as wide as the screen. 0: by itself, as barScale says. */
+  m_barScale: 1,
   /** Of two textures that show the same the larger one is taken, whichever archive has it. Only before the archives are opened. */
   m_sharpTextures: false,
   /** What stands in the list of CUSTOM MISSION when it is empty. In the original nothing does, and START GAME can be pressed all the same. */
@@ -66,6 +68,37 @@ export const partHeight = (image: Image): number => sizeOfPart(image.getImageHei
 export const USUAL_HEIGHT = 1080
 /** How wide a line is, and the shadow of a letter: on a screen of twice as many points two of them. Always whole ones, or it would be blurred. */
 export const sizeOfLine = (pixels: number): number => (Comfort.m_largeText ? pixels * Math.max(1, Math.round(G.TheDisplay!.getHeight() / USUAL_HEIGHT)) : pixels)
+
+/** From so many points from top to bottom on the control bar by itself is so large, of what it is in the original. Between them it goes evenly. */
+const BARS = [[1439, 1], [1440, 0.9], [2160, 0.8]] as const
+/**
+ * How large the control bar is. In the original it always has a third of the height, and on a large screen one wants to see the map. Its letters and buttons are as large in points as on a screen of 1080 lines at least, and by itself no
+ * smaller to the eye: 2160 lines on 27 inches show them as 1080 do on 22.
+ */
+export function barScale(): number {
+  if (Comfort.m_barScale > 0) return Comfort.m_barScale
+  const height = G.TheDisplay!.getHeight(), above = BARS.findIndex(([lines]) => height <= lines)
+  if (above <= 0) return above === 0 ? 1 : BARS.at(-1)![1]
+  const [from, large] = BARS[above - 1]!, [to, small] = BARS[above]!
+  return fround(large + ((small - large) * (height - from)) / (to - from))
+}
+/** Where windows are laid out, in points of the screen, and how large their letters are. */
+export interface Frame { x: number; y: number; width: number; height: number; scale: number }
+export const wholeFrame = (): Frame => ({ x: G.TheDisplay!.getUILayoutOriginX(), y: 0, width: G.TheDisplay!.getUILayoutWidth(), height: G.TheDisplay!.getHeight(), scale: 1 })
+/** That of the control bar: in the middle of the lower edge. What a button does stands at the left (`aside` 0), where the window of the powers ends, and the powers at the right (1). */
+export function barFrame(aside = 0.5): Frame {
+  const all = wholeFrame(), scale = barScale()
+  if (scale === 1) return all
+  const width = Math.round(all.width * scale), height = Math.round(all.height * scale)
+  return { x: all.x + Math.round((all.width - width) * aside), y: all.height - height, width, height, scale }
+}
+/** By the name of the file that describes them. */
+export const frameOf = (file: string): Frame => (/^(ControlBar|ReplayControl)\.wnd$/i.test(file) ? barFrame() : /^ControlBarPopupDescription\.wnd$/i.test(file) ? barFrame(0) : /^GenPowersShortcutBar/i.test(file) ? barFrame(1) : wholeFrame())
+/** So high is the view above the control bar, whose lower part has a fifth of the original's screen. */
+export function heightAboveBar(): number {
+  const height = G.TheDisplay!.getHeight(), scale = barScale()
+  return Math.trunc(scale === 1 ? fround(height * fround(0.8)) : height * (1 - 0.2 * scale))
+}
 
 /** How much wider the picture is than one of this shape. */
 const shapeOver = (width: number, height: number): number => Math.max(1, (G.TheDisplay!.getWidth() * height) / (G.TheDisplay!.getHeight() * width))

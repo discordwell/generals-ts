@@ -29,7 +29,7 @@ import {
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay, W3DModelDraw,
   W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, RTS,
-  cameraHeightFactor, filmHeightFactor, isNetworkGame, usualHeightFactor,
+  cameraHeightFactor, filmHeightFactor, isNetworkGame, usualHeightFactor, barFrame,
 } from './all.ts'
 
 const fround = Math.fround
@@ -347,7 +347,7 @@ export class W3DView extends View implements SubsystemInterface {
   override setHeight(height: number): void {
     const screen = G.TheDisplay!.getHeight()
     this.m_framedHeight = height
-    if (height < screen && G.TheDisplay!.getUILayoutOriginX() > 0) height = screen
+    if (height < screen && barFrame().x > 0) height = screen
 
     // extend View functionality
     super.setHeight(height)

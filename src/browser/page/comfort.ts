@@ -11,6 +11,8 @@ export interface ComfortSettings {
   text: 'original' | 'large'
   /** Menus and the control bar on a screen wider than 16:9. */
   windows: 'original' | 'middle'
+  /** How large the control bar is: by itself smaller on a large screen, as in the original, or smaller on any. */
+  bar: keyof typeof BARS
   /** Where the mouse at the edge of the picture scrolls. */
   edge: 'always' | 'full' | 'never'
   moreKeys: boolean
@@ -22,10 +24,16 @@ export interface ComfortSettings {
   simpleColors: boolean
 }
 
-/** The size of texts and the place of windows. What is there already has to be laid out anew afterwards, see size.ts. */
-export function applyLayout({ text, windows }: Pick<ComfortSettings, 'text' | 'windows'>): void {
+/** 2027-01-01: the owner's side asks for a size that one can choose, and a smaller one by itself from 1440 lines on. */
+export const BARS = { auto: 0, large: 1, medium: 0.8, small: 0.65 } as const
+/** What `applyLayout` needs */
+export type Layout = Pick<ComfortSettings, 'text' | 'windows' | 'bar'>
+
+/** The size of texts and of the control bar, and the place of windows. What is there already has to be laid out anew afterwards, see size.ts. */
+export function applyLayout({ text, windows, bar }: Layout): void {
   Comfort.m_largeText = text === 'large'
   Comfort.m_centerWindows = windows === 'middle'
+  Comfort.m_barScale = BARS[bar]
 }
 
 /** When the engine is ready, and again when the player has chosen otherwise or has changed to full screen. */

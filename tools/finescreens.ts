@@ -3,6 +3,7 @@
 //
 //   node tools/finescreens.ts FOLDER [--sizes 1920x1080,3840x2160] [--ratios 1,2] [--scenes menu,options,battle] [--all] [--shots OUT] [--settings original]
 //
+// The control bar is meant to be smaller on a large screen, so it has the size of the original here; --bar auto looks at it as players have it.
 // Without --all only what is smaller than its share is listed, and how many things were looked at. The names are those of the player's own files.
 
 import { mkdirSync } from 'node:fs'
@@ -189,7 +190,7 @@ async function press(game: Game, name: string): Promise<void> {
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
   sizes: { type: 'string', default: '1920x1080,3840x2160' }, ratios: { type: 'string', default: '1,2' }, scenes: { type: 'string', default: Object.keys(SCENES).join() }, all: { type: 'boolean', default: false }, shots: { type: 'string' },
-  settings: { type: 'string', default: 'best' }, raw: { type: 'boolean', default: false },
+  settings: { type: 'string', default: 'best' }, bar: { type: 'string', default: 'large' }, raw: { type: 'boolean', default: false },
 } })
 if (!folder) throw new Error('node tools/finescreens.ts FOLDER')
 const sizes = values.sizes.split(',').map(size => size.split('x').map(Number) as [number, number]), ratios = values.ratios.split(',').map(Number)
@@ -200,7 +201,7 @@ let looked = 0, small = 0
 for (const scene of values.scenes.split(',')) {
   const { start, steps } = SCENES[scene]!, looks = new Map<string, Map<string, Drawn[]>[]>()
   for (const [i, [width, height]] of sizes.entries()) {
-    const game = await openGame(folder, { words: ['-quickstart'], ...start, width, height, ratio: ratios[i] ?? 1, settings: values.settings === 'original' ? ORIGINAL : BEST, onMessage: text => void (/rror/.test(text) && console.warn(text)) } as Parameters<typeof openGame>[1])
+    const game = await openGame(folder, { words: ['-quickstart'], ...start, width, height, ratio: ratios[i] ?? 1, settings: { ...(values.settings === 'original' ? ORIGINAL : BEST), bar: values.bar }, onMessage: text => void (/rror/.test(text) && console.warn(text)) } as Parameters<typeof openGame>[1])
     const look: Look = async name => {
       const drawn = [...await game.evaluate<Drawn[]>(`(${record})(Engine)`), ...await game.page.evaluate(recordPage, game.ratio)], groups = new Map<string, Drawn[]>()
       if (values.raw) console.log(JSON.stringify(drawn.slice(0, 60)))

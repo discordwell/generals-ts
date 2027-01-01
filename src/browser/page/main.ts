@@ -34,7 +34,7 @@ import { NAME, OURS } from '../../name.ts'
 import { nameOfMod, opened } from './mods.ts'
 import { bindCheck, isCheck } from './ready.ts'
 import { damageLine, isPatched, KEPT_ELSEWHERE } from './whole.ts'
-import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
+import { bindBox, bindSettings, chooseNext, ORIGINAL } from './settings.ts'
 import { watchManyRoom } from './manyroom.ts'
 import type { Canvas } from './picture.ts'
 import type { Trial, Tried } from './trial.ts'
@@ -639,6 +639,12 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   }
   applySettings()
   document.addEventListener('fullscreenchange', applySettings, { signal })
+  addEventListener('keydown', event => {
+    if (event.code !== 'ArrowUp' || !event.shiftKey || !(event.ctrlKey || event.metaKey) || !settings.moreKeys) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (!event.repeat) chooseNext(dialog.querySelector('form')!, 'bar')
+  }, { capture: true, signal })
   addEventListener('keydown', event => {
     if (event.code !== 'F12' || !settings.moreKeys) return
     event.preventDefault()

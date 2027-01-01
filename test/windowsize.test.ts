@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { DisplayStringDummy, G, GameFont, HIWORD, InGameUI_MilitarySubtitleData, MAKELONG, NameKeyGenerator, ref } from '../src/engine/all.ts'
 import { changeSize } from '../src/browser/page/size.ts'
 
-const LAYOUT = { text: 'original', windows: 'original' } as const
+const LAYOUT = { text: 'original', windows: 'original', bar: 'large' } as const
 
 /** The window of the radar in the control bar that is made anew */
 const NEW_RADAR = {}
