@@ -4,7 +4,9 @@
  *   node judge/seconds.ts <folder of Zero Hour, with Generals in ZH_Generals> --unit NAME          one or several things, with commas, in some seconds. Part of a name will do
  *   node judge/seconds.ts <folder> --unit NAME --rust 30                                           the same in the engine in Rust by the rules Original, and what is different. --rust 60: by those of Optimized with 60 steps in a second, --rust 30,optimized: with 30
  *   node judge/seconds.ts <folder> [--only fire,drive] [--part 1/8] [--seeds 3,4] --to FILE        all of them, or a part, as lines of JSON
- *   node judge/seconds.ts --compare FILE,FILE [--to TABLE.md]                                      what two engines have measured: the first is right, the worst differences first, each with its name. The table names nobody
+ *   node judge/seconds.ts --from FILE --unit NAME [--only fire]                                    what such a file has of a thing, at once
+ *   node judge/seconds.ts --compare FILE,FILE                                                      what two engines have measured: the first is right, the worst differences first, each with its name
+ *   node judge/seconds.ts --table FILE,FILE,FILE,FILE --to docs/seconds.md                         the table of the document, which names nobody: the original, and Rust by the rules Original, Optimized with 30 and with 60 steps
  *
  * --generals      the first game: <folder> is that of Generals
  * --list          only says what there is: things by number and name
@@ -28,17 +30,32 @@ import { pack, type Packed, unpack, WIDTHS } from './seconds/pack.ts'
 import { playInProgram } from './seconds/program.ts'
 import type { Values } from './seconds/reading.ts'
 import { type Line, writeScene } from './seconds/scene.ts'
-import { tell } from './seconds/table.ts'
+import { print, tell, writeTable } from './seconds/table.ts'
 import { openEngine, playInTypeScript } from './seconds/typescript.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string', default: '3' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
-    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, compare: { type: 'string' }, rust: { type: 'string' } },
+  options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
+    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, rust: { type: 'string' }, threads: { type: 'string', default: '4' } },
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
-  tell(compare(readMeasured(here), readMeasured(there)), values.to)
+  tell(compare(readMeasured(here), readMeasured(there)))
+  process.exit()
+}
+const isBrief = (how: string): boolean => !/, (Upgrade|scrap|veteran|elite)|^(Upgrade|veteran|elite)/.test(how)
+if (values.from) {
+  // Whole names first, else those with it inside.
+  const all = readMeasured(values.from).filter(({ about, how }) => (!values.only || values.only.split(',').includes(about)) && (!values.brief || isBrief(how)))
+  for (const name of (values.unit ?? '').toLowerCase().split(',')) {
+    const exact = all.filter(({ kind }) => kind.toLowerCase() === name)
+    print(exact.length ? exact : all.filter(({ kind }) => kind.toLowerCase().includes(name)))
+  }
+  process.exit()
+}
+if (values.table) {
+  const [here, ...others] = values.table.split(',').map(path => (path ? readMeasured(path) : null))
+  writeTable(values.to!, others.flatMap(there => (there ? [compare(here!, there)] : [])))
   process.exit()
 }
 const [game] = positionals
@@ -69,7 +86,7 @@ const wanted = values.unit?.toLowerCase().split(','), abouts = values.only.split
 // Whole names first, else those with it inside.
 const chosen = !wanted ? kinds : wanted.flatMap(name => (exact => (exact.length ? exact : kinds.filter(kind => kind.makers.length > 0 && kind.name.toLowerCase().includes(name))))(kinds.filter(kind => kind.name.toLowerCase() === name)))
 if (wanted && !chosen.length) throw new Error('there is no such thing: --list says what there is')
-const cells = experiments(chosen, world, abouts, !wanted).flat().filter(({ how }) => !values.brief || !/, (Upgrade|scrap|veteran|elite)/.test(how)), sides = ['America', 'China'].map(side => world.factions.find(faction => faction.side === side)!.name) as [string, string]
+const cells = experiments(chosen, world, abouts, !wanted).flat().filter(({ how }) => !values.brief || isBrief(how)), sides = ['America', 'China'].map(side => world.factions.find(faction => faction.side === side)!.name) as [string, string]
 const packed = pack(cells, sides).filter((_, i) => i % parts === part - 1), measured = new Map<Cell, Values[]>()
 const began = performance.now()
 if (values.to) writeFileSync(values.to, '')
@@ -78,7 +95,8 @@ function alike(all: Values[]): Values[] {
   const short = all.map(one => Object.fromEntries(Object.entries(one).map(([name, [value, unit]]) => [name, [Number(value.toPrecision(7)), unit] as const]))), [first] = short
   return short.every(one => JSON.stringify(one) === JSON.stringify(first)) ? [first!] : short
 }
-const seeds = values.seeds.split(',').map(Number)
+// By the rules Optimized others get other random numbers than in the original, so what goes by chance has to be seen as such.
+const seeds = (values.seeds ?? (values.rules === 'optimized' ? '3,4,5,6' : '3')).split(',').map(Number)
 function read(scene: Packed, answers: Line[][]): void {
   const logs = answers.map(events => unpack(scene, events))
   scene.cells.forEach(({ cell }, i) => {
@@ -118,42 +136,35 @@ function play(scenes: readonly Packed[]): void {
   }
   if (again.length) play(again)
 }
-const lacks = new Set<string>()
-const measuredNow = (): Measured[] => packed.flatMap(({ cells }) => cells.map(({ cell }) => ({ about: cell.about, kind: cell.kind.name, how: cell.how, values: alike(measured.get(cell)!) })))
+const lacks = new Set<string>(), RUST = `rust/x run seconds --threads ${values.threads}`
+/** By things, and each as its small games are listed. */
+const measuredNow = (): Measured[] => {
+  const place = new Map(cells.map((cell, i) => [cell, i]))
+  return [...measured].sort(([a], [b]) => a.kind.number - b.kind.number || ABOUTS.indexOf(a.about) - ABOUTS.indexOf(b.about) || place.get(a)! - place.get(b)!).map(([cell, values]) => ({ about: cell.about, kind: cell.kind.name, how: cell.how, values: alike(values) }))
+}
 let engine = values.engine
 if (values.rust && !values.to) {
   for (const scene of packed) play([scene])
   const here = measuredNow()
   measured.clear()
-  engine = 'rust/x run seconds'
+  engine = RUST
   play(packed)
   const there = measuredNow()
   if (lacks.size) console.log(`The engine says that it lacks: ${[...lacks].sort().join(', ')}`)
   tell(compare(here, there))
   process.exit()
 }
-if (values.rust) engine = 'rust/x run seconds'
+if (values.rust) {
+  // For many games the fast program, but one whose scenes stop alone when a rule stops with an error. Whoever asks for one thing gets the one that his tests use.
+  Object.assign(process.env, { FAST: '1', CARGO_PROFILE_FAST_PANIC: 'unwind', CARGO_PROFILE_FAST_LTO: 'off', CARGO_PROFILE_FAST_CODEGEN_UNITS: '16' })
+  engine = RUST
+}
 // A program is asked for all at once, this engine for one after the other, so that what is done stands in the file.
 for (const scenes of engine ? [packed] : packed.map(scene => [scene])) {
   play(scenes)
   if (values.to) appendFileSync(values.to, scenes.flatMap(({ cells }) => cells.map(({ cell }) => `${JSON.stringify({ about: cell.about, kind: cell.kind.name, how: cell.how, values: alike(measured.get(cell)!) })}\n`)).join(''))
 }
 if (lacks.size) console.error(`The engine says that it lacks: ${[...lacks].sort().join(', ')}`)
-if (!values.to) {
-  // Cells of one thing that come out alike are said once.
-  const groups = new Map<string, { title: string; hows: string[]; text: string }>()
-  for (const [cell, all] of [...measured].sort(([a], [b]) => a.kind.number - b.kind.number || ABOUTS.indexOf(a.about) - ABOUTS.indexOf(b.about) || cells.indexOf(a) - cells.indexOf(b))) {
-    const lines = new Map<string, string[]>()
-    for (const name of new Set(all.flatMap(Object.keys))) {
-      const list = all.flatMap(one => (one[name] ? [one[name][0]] : [])), unit = all.find(one => one[name])![name]![1], show = (n: number): string => `${Number(n.toFixed(3))}${unit === 's' ? ' s' : ''}`
-      const [, weapon = '', what] = /^(?:(.*): )?(.*)$/.exec(name) as unknown as [string, string | undefined, string]
-      ;(lines.get(weapon) ?? lines.set(weapon, []).get(weapon)!).push(`${what} ${[...new Set(list.map(show))].join(' or ')}`)
-    }
-    const text = [...lines].map(([weapon, says]) => `    ${weapon ? `${weapon}: ` : ''}${says.join(', ')}`).join('\n') || '    nothing happens'
-    const title = `${cell.kind.name}, ${cell.about}`, key = title + text
-    groups.get(key)?.hows.push(cell.how) ?? groups.set(key, { title, hows: [cell.how], text })
-  }
-  for (const { title, hows, text } of groups.values()) console.log(`${title}: ${hows.join('; ')}\n${text}`)
-}
+if (!values.to) print(measuredNow())
 console.error(`${cells.length} small games of ${chosen.length} things in ${packed.length} scenes, ${((performance.now() - began) / 1000).toFixed(0)} s`)
 process.exit()

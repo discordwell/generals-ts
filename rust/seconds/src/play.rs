@@ -4,7 +4,7 @@ use crate::say::{Said, bodyOf, owner};
 use damage::*;
 use enums::*;
 use ground::{TerrainLogic, WorldHeightMap};
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 use orders::{Argument, Message, Selections};
 use players::*;
@@ -27,10 +27,12 @@ pub struct How {
     pub isOptimized: bool,
 }
 
-pub fn theRules(rate: u32, isOptimized: bool) -> How {
+pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool) -> How {
+    RTS::setGenerals(isGenerals);
     let mut files = files::FileSystem::default();
-    let first = b"C:\\Generals\\";
-    for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
+    // The first game stands alone.
+    let first = if isGenerals { &b""[..] } else { b"C:\\Generals\\" };
+    for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()).take(2 - isGenerals as usize) {
         files.mount(path, disk)
     }
     files.init(first);
@@ -47,6 +49,7 @@ pub struct Scene<'a> {
     pub things: BTreeMap<u32, Obj>,
     pub numbers: BTreeMap<u32, u32>,
     pub watched: BTreeSet<u32>,
+    pub gone: BTreeSet<u32>,
     followed: BTreeSet<u32>,
     pub players: [Idx<Player>; 3],
     missing: &'a Mutex<BTreeSet<String>>,
@@ -85,6 +88,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         things: BTreeMap::new(),
         numbers: BTreeMap::new(),
         watched: BTreeSet::new(),
+        gone: BTreeSet::new(),
         followed: BTreeSet::new(),
         players,
         missing,
@@ -109,7 +113,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     for step in 0..=last {
         scene.said.now = step as f64 / how.rate as f64;
         while let Some((_, words)) = waiting.next_if(|(second, _)| steps(*second) <= step) {
-            scene.act(&words)
+            scene.act(&words);
         }
         logic::update(&mut scene.w);
         scene.look()
@@ -138,9 +142,11 @@ impl Scene<'_> {
     fn lacks(&self, what: String) {
         self.missing.lock().unwrap().insert(what);
     }
-    fn thing(&self, word: &str) -> Obj {
+    /// Nobody, if it has gone in the meantime: then the line does nothing.
+    fn thing(&self, word: &str) -> Option<Obj> {
         let number: u32 = word.parse().unwrap_or_else(|_| panic!("{word} is no thing"));
-        *self.things.get(&number).unwrap_or_else(|| panic!("there is no thing {word}"))
+        assert!(self.things.contains_key(&number) || self.gone.contains(&number), "there is no thing {word}");
+        self.things.get(&number).copied()
     }
     /// An order to somebody who may have gone already does nothing.
     fn alive(&self, word: &str) -> Option<Obj> {
@@ -167,8 +173,8 @@ impl Scene<'_> {
         self.said.meet(&self.w, number, it)
     }
 
-    fn act(&mut self, words: &[&str]) {
-        let id = |scene: &Self, word: &str| Argument([scene.w.number(scene.thing(word)), 0, 0, 0]);
+    fn act(&mut self, words: &[&str]) -> Option<()> {
+        let id = |scene: &Self, word: &str| Some(Argument([scene.w.number(scene.thing(word)?), 0, 0, 0]));
         let at = |scene: &Self, x: &str, y: &str| {
             let Coord3D { x, y, z } = scene.spot(x, y);
             Argument([x.to_bits(), y.to_bits(), z.to_bits(), 0])
@@ -196,19 +202,19 @@ impl Scene<'_> {
                 self.enter(number.parse().unwrap(), it)
             }
             ["rank", who, rank] => {
-                let (it, rank) = (self.thing(who), VeterancyLevel(rank.parse().unwrap()));
+                let (it, rank) = (self.thing(who)?, VeterancyLevel(rank.parse().unwrap()));
                 self.w.now(it, |w| ExperienceTracker::setVeterancyLevel(w, it, rank));
                 self.whole(who)
             }
             ["health", who, health] => {
-                let it = self.thing(who);
+                let it = self.thing(who)?;
                 if let Some(body) = bodyOf(&self.w, it) {
                     self.w.now(it, |w| ActiveBody::setMaxHealth(w, it, body, self::number(health), MaxHealthChangeType::FULLY_HEAL))
                 }
                 self.whole(who)
             }
             ["hurt", who, part] => {
-                let it = self.thing(who);
+                let it = self.thing(who)?;
                 if let Some(body) = bodyOf(&self.w, it) {
                     let delta = self.w[body].m_maxHealth * self::number(part) - self.w[body].m_currentHealth;
                     self.w.now(it, |w| ActiveBody::internalChangeHealth(w, it, body, delta))
@@ -216,16 +222,16 @@ impl Scene<'_> {
                 self.whole(who)
             }
             ["still", who] => {
-                let it = self.thing(who);
+                let it = self.thing(who)?;
                 self.w.now(it, |w| Object_setDisabledUntil(w, it, DisabledType::DISABLED_PARALYZED, FOREVER))
             }
             ["salvage", who, count] => {
-                let it = self.thing(who);
+                let it = self.thing(who)?;
                 let flag = if count == "1" { WeaponSetType::WEAPONSET_CRATEUPGRADE_ONE } else { WeaponSetType::WEAPONSET_CRATEUPGRADE_TWO };
                 self.w.now(it, |w| Object_setWeaponSetFlag(w, it, flag, true))
             }
             ["bonus", who, name] => {
-                let it = self.thing(who);
+                let it = self.thing(who)?;
                 let bit = TheWeaponBonusNames.iter().position(|other| *other == name).unwrap_or_else(|| panic!("there is no bonus {name}"));
                 self.w.now(it, |w| Object_setWeaponBonusCondition(w, it, WeaponBonusConditionType(bit as i32), true))
             }
@@ -237,11 +243,11 @@ impl Scene<'_> {
                 }
             }
             ["kill", who] => {
-                let it = self.thing(who);
+                let it = self.thing(who)?;
                 self.w.now(it, |w| Object_kill(w, it))
             }
-            ["attack", who, target] => self.order(Type::MSG_DO_ATTACK_OBJECT, who, &[id(self, target)]),
-            ["force", who, target] => self.order(Type::MSG_DO_FORCE_ATTACK_OBJECT, who, &[id(self, target)]),
+            ["attack", who, target] => self.order(Type::MSG_DO_ATTACK_OBJECT, who, &[id(self, target)?]),
+            ["force", who, target] => self.order(Type::MSG_DO_FORCE_ATTACK_OBJECT, who, &[id(self, target)?]),
             ["ground", who, x, y] => self.order(Type::MSG_DO_FORCE_ATTACK_GROUND, who, &[at(self, x, y)]),
             ["move", who, x, y] => self.order(Type::MSG_DO_MOVETO, who, &[at(self, x, y)]),
             ["march", who, x, y] => self.order(Type::MSG_DO_ATTACKMOVETO, who, &[at(self, x, y)]),
@@ -257,11 +263,11 @@ impl Scene<'_> {
                 self.order(Type::MSG_QUEUE_UNIT_CREATE, who, &[template, int(1)])
             }
             ["sell", who] => self.order(Type::MSG_SELL, who, &[]),
-            ["repair", who, target] => self.order(Type::MSG_DO_REPAIR, who, &[id(self, target)]),
-            ["mend", who, target] => self.order(Type::MSG_GET_REPAIRED, who, &[id(self, target)]),
-            ["heal", who, target] => self.order(Type::MSG_GET_HEALED, who, &[id(self, target)]),
-            ["dock", who, target] => self.order(Type::MSG_DOCK, who, &[id(self, target)]),
-            ["enter", who, target] => self.order(Type::MSG_ENTER, who, &[int(0), id(self, target)]),
+            ["repair", who, target] => self.order(Type::MSG_DO_REPAIR, who, &[id(self, target)?]),
+            ["mend", who, target] => self.order(Type::MSG_GET_REPAIRED, who, &[id(self, target)?]),
+            ["heal", who, target] => self.order(Type::MSG_GET_HEALED, who, &[id(self, target)?]),
+            ["dock", who, target] => self.order(Type::MSG_DOCK, who, &[id(self, target)?]),
+            ["enter", who, target] => self.order(Type::MSG_ENTER, who, &[int(0), id(self, target)?]),
             ["leave", who] => self.order(Type::MSG_EVACUATE, who, &[]),
             ["overcharge", who] => self.order(Type::MSG_TOGGLE_OVERCHARGE, who, &[]),
             ["hackmoney", who] => self.order(Type::MSG_INTERNET_HACK, who, &[]),
@@ -285,11 +291,11 @@ impl Scene<'_> {
                 self.w.now(player, |w| Player::addScience(w, player, science));
             }
             ["give", who, name] => {
-                let (it, upgrade) = (self.thing(who), self.upgrade(name));
+                let (it, upgrade) = (self.thing(who)?, self.upgrade(name));
                 self.w.now(it, |w| Object::giveUpgrade(w, it, upgrade))
             }
             ["ready", who] => {
-                let it = self.thing(who);
+                let it = self.thing(who)?;
                 self.w.now(it, |w| {
                     let now = w.getFrame();
                     for power in Self::powersOf(w, it) {
@@ -299,22 +305,22 @@ impl Scene<'_> {
             }
             ["research", who, name] => {
                 let key = self.rules.TheUpgradeCenter[self.upgrade(name)].m_nameKey;
-                let me = id(self, who);
+                let me = id(self, who)?;
                 self.order(Type::MSG_QUEUE_UPGRADE, who, &[me, int(key.0)])
             }
             ["gather", who, x, y] => {
-                let me = id(self, who);
+                let me = id(self, who)?;
                 self.order(Type::MSG_SET_RALLY_POINT, who, &[me, at(self, x, y)])
             }
             ["power", who, name, ref target @ ..] => {
                 let found = self.rules.TheSpecialPowerStore.iter().find(|(_, it)| it.m_name[..] == *name.as_bytes());
                 let power = int(found.unwrap_or_else(|| panic!("there is no power {name}")).1.m_id as i32);
-                let me = id(self, who);
+                let me = id(self, who)?;
                 let option = |word: &str| int(word.parse().unwrap());
                 match *target {
                     [] => self.order(Type::MSG_DO_SPECIAL_POWER, who, &[power, int(0), me]),
                     ["option", word] => self.order(Type::MSG_DO_SPECIAL_POWER, who, &[power, option(word), me]),
-                    [target] => self.order(Type::MSG_DO_SPECIAL_POWER_AT_OBJECT, who, &[power, id(self, target), int(0), me]),
+                    [target] => self.order(Type::MSG_DO_SPECIAL_POWER_AT_OBJECT, who, &[power, id(self, target)?, int(0), me]),
                     [x, y, ref rest @ ..] => {
                         let place = at(self, x, y);
                         self.order(
@@ -326,7 +332,7 @@ impl Scene<'_> {
                 }
             }
             ["take", number, kind, maker] => {
-                let (kind, maker) = (self.template(kind), self.w.number(self.thing(maker)));
+                let (kind, maker) = (self.template(kind), self.w.number(self.thing(maker)?));
                 let found = self
                     .things
                     .iter()
@@ -343,12 +349,15 @@ impl Scene<'_> {
             [verb, ..] => self.lacks(format!("the word {verb} of a scene")),
             [] => {}
         }
+        Some(())
     }
     fn templateID(&self, kind: &str) -> Argument {
         Argument([self.rules.TheThingFactory[self.template(kind)].m_templateID as u32, 0, 0, 0])
     }
     fn whole(&mut self, who: &str) {
-        self.said.whole(&self.w, who.parse().unwrap(), self.thing(who))
+        if let Some(it) = self.thing(who) {
+            self.said.whole(&self.w, who.parse().unwrap(), it)
+        }
     }
 
     /// Who is new, and what has changed.

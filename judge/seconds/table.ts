@@ -1,6 +1,6 @@
 /** Says what compare.ts has found: on the screen with all names, in the repository without any, since these are the game's. */
-import { writeFileSync } from 'node:fs'
-import type { Comparison, Difference } from './compare.ts'
+import { readFileSync, writeFileSync } from 'node:fs'
+import type { Comparison, Difference, Measured } from './compare.ts'
 
 const ABOUT: Record<string, string> = {
   fire: 'Rate of fire, first shot, flight and harm, at each rank and with each upgrade', armour: 'Harm to each kind of armour', aim: 'First shot at what is behind, beside or far away; turrets', bonus: 'Each bonus of a weapon', notice: 'Who sees an enemy, and when he shoots',
@@ -12,7 +12,7 @@ const ABOUT: Record<string, string> = {
 const show = ({ here, there, unit }: Difference): string => `${[here, there].map(n => (Number.isNaN(n) ? 'nothing' : `${Number(n.toFixed(3))}${unit === 's' ? ' s' : ''}`)).join(' here, there ')}`
 const part = (same: number, all: number): string => (all === 0 ? '-' : same === all ? 'all' : `${Math.floor((1000 * same) / all) / 10} of 100`)
 
-export function tell({ same, byChance, differences, about, missing }: Comparison, to?: string): void {
+export function tell({ same, byChance, differences, about, missing }: Comparison): void {
   const all = same + differences.length, red = process.stdout.isTTY ? (text: string): string => `\x1b[31m${text}\x1b[0m` : (text: string): string => text
   console.log(`${same} of ${all} numbers are the same (${byChance} of them differ from game to game, and agree within that)${missing.length ? `, and ${missing.length} small games are missing` : ''}`)
   // First each thing once, with its worst, so that no long list of one hides the next.
@@ -25,10 +25,47 @@ export function tell({ same, byChance, differences, about, missing }: Comparison
     console.log(red(`${difference.title}: ${difference.what}: ${show(difference)}${difference.isChance ? ', by chance?' : ''}${more ? `, and ${more} more like it` : ''}`))
   }
   for (const [name, { same, all }] of about) console.log(`${name.padEnd(10)} ${String(same).padStart(7)} of ${String(all).padStart(7)}  ${ABOUT[name] ?? ''}`)
-  if (!to) return
-  const rows = [...about].map(([name, { same, all }]) => {
-    const worst = differences.find(({ about, worth }) => about === name && Number.isFinite(worth)), lost = differences.filter(({ about, worth }) => about === name && !Number.isFinite(worth)).length
-    return `| ${ABOUT[name] ?? name} | ${all.toLocaleString('en')} | ${part(same, all)} | ${worst ? `${worst.unit === 's' ? `${(1000 * Math.abs(worst.there - worst.here)).toFixed(0)} ms` : `${((100 * Math.abs(worst.there - worst.here)) / Math.abs(worst.here)).toFixed(1)} of 100`}${lost ? `, and ${lost} happen in one of them only` : ''}` : lost ? `${lost} happen in one of them only` : ''} |`
-  })
-  writeFileSync(to, [`**${same.toLocaleString('en')} of ${all.toLocaleString('en')} things are the same.**`, '', '| What | Numbers | The same | The worst |', '|---|---:|---:|---|', ...rows, ''].join('\n'))
+}
+
+/** What was measured, thing by thing. What comes out alike is said once. */
+export function print(all: readonly Measured[]): void {
+  const groups = new Map<string, { title: string; hows: string[]; text: string }>()
+  for (const { about, kind, how, values } of all) {
+    const lines = new Map<string, string[]>()
+    for (const name of new Set(values.flatMap(Object.keys))) {
+      const list = values.flatMap(one => (one[name] ? [one[name][0]] : [])), unit = values.find(one => one[name])![name]![1], show = (n: number): string => `${Number(n.toFixed(3))}${unit === 's' ? ' s' : ''}`
+      const [, weapon = '', what] = /^(?:(.*): )?(.*)$/.exec(name) as unknown as [string, string | undefined, string]
+      ;(lines.get(weapon) ?? lines.set(weapon, []).get(weapon)!).push(`${what} ${[...new Set(list.map(show))].join(' or ')}`)
+    }
+    const text = [...lines].map(([weapon, says]) => `    ${weapon ? `${weapon}: ` : ''}${says.join(', ')}`).join('\n') || '    nothing happens'
+    const title = `${kind}, ${about}`, key = title + text
+    groups.get(key)?.hows.push(how) ?? groups.set(key, { title, hows: [how], text })
+  }
+  for (const { title, hows, text } of groups.values()) console.log(`${title}: ${hows.join('; ')}\n${text}`)
+}
+
+const COLUMNS = ['by the rules Original, 30 steps', 'Optimized, 30 steps', 'Optimized, 60 steps']
+const BEGIN = '<!-- judge/seconds.ts --table writes from here -->', END = '<!-- to here -->'
+/** The table of the document: how many numbers the engine in Rust has as the original has them, in each of its ways to play. `others` may be fewer, as long as some are not measured yet. */
+export function writeTable(path: string, others: readonly Comparison[]): void {
+  const count = (one: Comparison): number => one.same + one.differences.length, abouts = [...new Set(others.flatMap(({ about }) => [...about.keys()]))], [first] = others
+  // What counts is a whole thing, and not each of its numbers: one with a single wrong number is wrong.
+  const wrongs = (one: Comparison): number => new Set(one.differences.map(({ title }) => title)).size
+  const worst = (one: Comparison, name: string): string => {
+    const far = one.differences.filter(({ about, worth }) => about === name && Number.isFinite(worth)), [time] = far.filter(({ unit }) => unit === 's').sort((p, q) => Math.abs(q.there - q.here) - Math.abs(p.there - p.here)), [sum] = far.filter(({ unit, here }) => unit === 'x' && here !== 0)
+    return [time && `${Math.abs(time.there - time.here).toFixed(2)} s`, sum && `${((100 * Math.abs(sum.there - sum.here)) / Math.abs(sum.here)).toFixed(0)} of 100`].filter(Boolean).join(', ')
+  }
+  const share = (one: Comparison, name: string): string => {
+    const { same = 0, all = 0 } = one.about.get(name) ?? {}, far = worst(one, name)
+    return `${part(same, all)}${far ? ` (${far})` : ''}`
+  }
+  const lines = [
+    `**${others.map((one, i) => `${one.same.toLocaleString('en')} of ${count(one).toLocaleString('en')} numbers are the same ${COLUMNS[i]}`).join('; ')}.** ${others.map((one, i) => `${wrongs(one).toLocaleString('en')} small games have a number that differs ${COLUMNS[i]}`).join('; ')}.`, '',
+    `| What | Numbers | ${others.map((_, i) => `Rust, ${COLUMNS[i]}`).join(' | ')} |`, `|---|---:|${others.map(() => '---|').join('')}`,
+    ...abouts.map(name => `| ${ABOUT[name] ?? name} | ${(first!.about.get(name)?.all ?? 0).toLocaleString('en')} | ${others.map(one => share(one, name)).join(' | ')} |`), '',
+    'In brackets the worst of each kind: a time, and a sum.',
+  ]
+  const text = readFileSync(path, 'utf8'), [before, rest] = text.split(BEGIN) as [string, string | undefined]
+  if (rest === undefined) throw new Error(`${path} has no place for the table: ${BEGIN}`)
+  writeFileSync(path, `${before}${BEGIN}\n\n${lines.join('\n')}\n\n${END}${rest.split(END)[1]}`)
 }

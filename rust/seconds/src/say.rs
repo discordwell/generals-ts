@@ -157,7 +157,7 @@ fn state(w: &World, it: Obj) -> String {
 
 /// After a step
 pub fn changes(scene: &mut Scene) {
-    let Scene { w, things, numbers, said, watched, rules, players: scene_players, .. } = scene;
+    let Scene { w, things, numbers, said, watched, gone: left, rules, players: scene_players, .. } = scene;
     let numberOf = |id: u32| numbers.get(&id).copied().unwrap_or(0);
     for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
         if let Seen::Shot { who, weapon, slot, victim, pos } = seen {
@@ -176,6 +176,7 @@ pub fn changes(scene: &mut Scene) {
     let gone: Vec<u32> = things.iter().filter(|(_, it)| !w.isThere(**it)).map(|(number, _)| *number).collect();
     for number in gone {
         things.remove(&number);
+        left.insert(number);
         said.ones.remove(&number);
         said.say(format_args!("gone {number}"))
     }

@@ -5,6 +5,12 @@ It takes some seconds, and it reads the player's own files, so it knows everythi
 
 It is there to hold engines against each other: the original (the engine in TypeScript by the rules Original), and the one in Rust, by the same rules and by those of Optimized, with 30 and with 60 steps in a second. Nothing but the fineness of the steps may differ between them, and that is measured by playing and not by reading numbers.
 
+## What is the same
+
+<!-- judge/seconds.ts --table writes from here -->
+
+<!-- to here -->
+
 ## Against the engine in Rust
 
 `node judge/seconds.ts <folder> --unit NAME --rust 30` plays the same small games in both engines by the rules Original, and names what differs, the worst first. `--rust 60` asks the Rust engine for the rules Optimized with 60 steps in a second, `--rust 30,optimized` for the same with 30. What that engine does not have yet it says itself.

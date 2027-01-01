@@ -70,7 +70,9 @@ function play(folder: string, game: number): Battle {
   const map = values.map || [...G.TheMapCache!].filter(([, map]) => map.m_isMultiplayer && map.m_isOfficial && map.m_numPlayers === 2).sort((a, b) => area(a[1]) - area(b[1]) || (a[0] < b[0] ? -1 : 1))[0]![0].split(/[\\/]/).at(-2)!
   const scores: [Score, Score] = [0, 1].map(() => Object.fromEntries(WHAT.map(what => [what, 0]))) as [Score, Score]
   if (values.engine) {
-    const text = `battle ${game} ${map.replaceAll(' ', '_')} ${sides.join(' ')} ${seed} ${values.level}\nend ${last}\n`, { answers: [lines = []] } = ask(values.engine, text, { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: folder })
+    const text = `battle ${game} ${map.replaceAll(' ', '_')} ${sides.join(' ')} ${seed} ${values.level}\nend ${last}\n`, { answers, ended } = ask(values.engine, text, { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: folder })
+    const [lines] = answers.values()
+    if (!lines) throw new Error(ended)
     for (const [, verb, player, what, number] of lines) if (verb === 'score') scores[(player as number) - 1]![what as 'units'] = number as number
     const over = lines.find(([, verb]) => verb === 'over')
     return { game, sides, scores, winner: over ? (over[2] as number) - 1 : byHarm(scores), seconds: over?.[0] ?? last, isOver: over !== undefined }
