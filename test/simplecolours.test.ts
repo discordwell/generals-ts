@@ -12,7 +12,7 @@ afterEach(() => {
 
 const { ALLIES, ENEMIES, NEUTRAL } = Relationship
 /** Somebody in this colour, and what the one who sits here thinks of him */
-const one = (color: number, relation: Relationship, night = color): Player => ({ relation, getPlayerColor: () => color, getPlayerNightColor: () => night, getDefaultTeam: () => relation, getRelationship: (team: Relationship) => team, isPlayerActive: () => true }) as unknown as Player
+const one = (color: number, relation: Relationship, night = color): Player => ({ relation, getPlayerColor: () => color, getPlayerNightColor: () => night, getDefaultTeam: () => relation, getRelationship: (team: Relationship) => team, isPlayerActive: () => true, isPlayerObserver: () => false }) as unknown as Player
 
 function begin(players: Player[], me = players[0]!): { next(): void } {
   let frame = 1
@@ -44,6 +44,14 @@ test('with simple colours one is oneself, a friend, an enemy, or the one who has
   now += 20000
   next()
   assert.equal(shownColor(foe.getPlayerColor()), foes, 'that is long ago')
+})
+
+// In every game there is somebody who could watch. He has the first colour of the list, and so the one who plays with it kept his.
+test('whoever has the same colour as the one who watches is an enemy all the same', () => {
+  const me = one(0x112233, ALLIES), foe = one(0x445566, ENEMIES), watcher = Object.assign(one(0x445566, NEUTRAL), { isPlayerObserver: () => true })
+  begin([me, foe, watcher])
+  setSimpleColors(true)
+  assert.notEqual(shownColor(0x445566), 0x445566)
 })
 
 test('a colour that a friend and an enemy share stays as it is, and whoever watches sees the true ones', () => {

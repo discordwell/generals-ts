@@ -38,6 +38,7 @@ export function shownColor(color: number): number {
     const players = G.ThePlayerList!, me = players.getLocalPlayer()
     if (me?.isPlayerActive()) for (let i = 0; i < players.getPlayerCount(); i++) {
       const player = players.getNthPlayer(i)!, its = colorFor(player, me)
+      if (player.isPlayerObserver()) continue // He has nothing, and his color is the first of those to choose from.
       for (const own of new Set([player.getPlayerColor() & 0xffffff, player.getPlayerNightColor() & 0xffffff])) {
         // In a mission two can have one colour. If they are not both friends or both enemies it stays as it is.
         shown.set(own, shown.has(own) && shown.get(own) !== its ? null : its)
