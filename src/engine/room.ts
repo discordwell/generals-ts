@@ -132,6 +132,8 @@ function rustOf(room: Room): string {
   const all = room.seats.filter(isPlayer).map(seat => programOf(seat, rulesOf(room)).rust)
   return all.includes('') ? '' : all[0] ?? ''
 }
+/** Whether somebody who watches could play the next game. Nothing in the window of the original says how. */
+const hasPlaceFor = ({ phase, me, seats }: Room): boolean => phase === 'room' && me >= SLOTS && seats.some(({ kind, place }) => kind === 'open' && place < SLOTS)
 /** Which of the two games a room in the list is for. */
 export const titleOfGame = (): string => (RTS.GENERALS ? 'generals' : 'zerohour')
 
@@ -756,6 +758,7 @@ export class LANRoom {
     }
 
     this.m_hasEnginesToSay = true
+    if (hasPlaceFor(this.m_room!) && !(old && (old.me < SLOTS || hasPlaceFor(old)))) this.say('A place is free. To play, open its list and choose your name.')
 
     lanUpdateSlotList()
     updateGameOptions()

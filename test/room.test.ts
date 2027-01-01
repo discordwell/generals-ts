@@ -104,6 +104,26 @@ test('a word of the game\'s list stands nowhere: not in a name, not in what some
   assert.deepEqual(seen, ['[***] ***, he says', '[***] ***, he says'])
 })
 
+test('whoever watches is told once when a place is free in which he could play, and not when he has just left his own', () => {
+  const said: string[] = [], free = 'A place is free. To play, open its list and choose your name.'
+  const after = (old: Partial<Room> | null, now: Partial<Room>): string[] => {
+    said.length = 0
+    const { room } = roomOf(0, player(0, 'A'))
+    const { m_room } = room as unknown as { m_room: Room }
+    Object.assign(room, { fillGame() {}, say: (word: string) => void said.push(word), m_room: { ...m_room, ...now } })
+    room.OnGameOptions(old && { ...m_room, ...old })
+    return [...said]
+  }
+  const seat = (kind: Seat['kind']): Seat[] => [{ ...player(0, 'A') }, { ...emptySeat(1), kind }, { ...player(SLOTS, 'B') }]
+  const taken = { me: SLOTS, seats: seat('closed') }, open = { me: SLOTS, seats: seat('open') }
+  assert.deepEqual(after(taken, open), [free])
+  assert.deepEqual(after(open, open), [])
+  assert.deepEqual(after({ ...open, phase: 'playing' }, open), [free])
+  assert.deepEqual(after(null, open), [free])
+  assert.deepEqual(after({ ...open, me: 0 }, open), [])
+  assert.deepEqual(after(taken, { ...open, phase: 'playing' }), [])
+})
+
 test('a program that does not know a rule of the room says that it is another one', () => {
   const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
   const { seats, values } = (room as unknown as { m_room: Room }).m_room
