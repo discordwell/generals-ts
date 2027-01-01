@@ -67,7 +67,7 @@ export class Drawing {
   /** Of WebGL, by the numbers that the crate knows them by */
   private readonly objects: unknown[] = [null]
   /** Those that somebody else has made. */
-  private readonly borrowed = new Set<WebGLTexture>()
+  private readonly borrowed = new Set<WebGLTexture | WebGLFramebuffer>()
 
   /** Without a card for whoever only wants `paintGround`. */
   constructor(gl: WebGL2RenderingContext | null, module: WebAssembly.Module, onBound?: (texture: WebGLTexture | null) => void) {
@@ -85,9 +85,9 @@ export class Drawing {
   destroy(): void {
     const { gl } = this
     for (const object of this.objects) {
-      if (object instanceof WebGLTexture) {
-        if (!this.borrowed.has(object)) gl.deleteTexture(object)
-      } else if (object instanceof WebGLBuffer) gl.deleteBuffer(object)
+      if (this.borrowed.has(object as WebGLTexture)) continue
+      if (object instanceof WebGLTexture) gl.deleteTexture(object)
+      else if (object instanceof WebGLBuffer) gl.deleteBuffer(object)
       else if (object instanceof WebGLVertexArrayObject) gl.deleteVertexArray(object)
       else if (object instanceof WebGLProgram) gl.deleteProgram(object)
       else if (object instanceof WebGLFramebuffer) gl.deleteFramebuffer(object)
@@ -221,7 +221,10 @@ export class Drawing {
     this.crate.end_water()
   }
   /** Null is the canvas. */
-  closeWorld(to: WebGLFramebuffer | null): void { this.crate.close_world(to ? this.numberOf(to) : 0) }
+  closeWorld(to: WebGLFramebuffer | null): void {
+    if (to) this.borrowed.add(to)
+    this.crate.close_world(to ? this.numberOf(to) : 0)
+  }
   private numberOf(object: unknown): number {
     const known = this.objects.indexOf(object)
     return known > 0 ? known : this.objects.push(object) - 1

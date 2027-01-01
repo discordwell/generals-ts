@@ -3,8 +3,6 @@
 
 /** The highest step of each part that there is. */
 export const MOST = 0x324
-/** What "Upscaled" has at most for now. From step 2 of the light on the picture stood still on a Mac when a map came behind the menu with its battle (2027-01-01): MOST again when that is repaired. */
-export const CHOSEN = 0x321
 
 /** As one writes it: 213 */
 export const enhanceFrom = (text: string): number => (/^[0-9a-f]{3}$/i.test(text) ? parseInt(text, 16) : 0)

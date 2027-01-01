@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Eyes, makeEyes, type Role } from './eyes.ts'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
+import { MOST } from '../src/rust/enhance.ts'
 import { openGame } from './play.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -24,10 +25,14 @@ const { values: options, positionals: [folder] } = parseArgs({
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
 const [width, height] = [800, 600]
+let failures = 0
 
-/** As a player comes to it: main menu, Solo Play, Skirmish, PLAY GAME, with whatever stands there. So the rules are those of the menu, and nobody has put the game together for the test. */
+/**
+ * As a player comes to it: main menu with its battle behind it, Solo Play, Skirmish, PLAY GAME, with whatever stands there. So the rules are those of the menu, and nobody has put the game together for the test. With all of the better graphics,
+ * unless it is blind: a picture that the change from one map to the other has stopped is the same to the last byte some seconds later.
+ */
 async function byTheMenu(): Promise<void> {
-  const game = await openGame(folder!, { width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, words: ['-quickstart'], settings: {}, onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`) })
+  const game = await openGame(folder!, { width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, words: ['-nologo'], settings: {}, ...(!options.blind && { enhance: MOST.toString(16) }), onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`) })
   try {
     for (const name of ['MainMenu.wnd:ButtonSinglePlayer', 'MainMenu.wnd:ButtonSkirmish', 'SkirmishGameOptionsMenu.wnd:ButtonStart']) {
       for (let tries = 0; ; tries++) {
@@ -38,16 +43,24 @@ async function byTheMenu(): Promise<void> {
           await game.page.mouse.click(window.x + window.width / 2, window.y + window.height / 2)
           break
         }
-        if (tries === 60) throw new Error(`${name} does not come`)
+        if (tries === 200) throw new Error(`${name} does not come`)
         // The main menu waits for a move of the mouse.
         await game.page.mouse.move(300 + (tries % 2) * 100, 300)
         await new Promise(done => setTimeout(done, 1000))
       }
     }
     const now = () => game.ask(() => ({ isPlaying: Engine.G.TheGameLogic!.isInSkirmishGame() && !Engine.G.TheGameLogic!.isLoadingMap(), frame: Engine.G.TheGameLogic!.getFrame(), rules: Engine.G.TheSkirmishGameInfo!.getRules() }))
-    for (let tries = 0; tries < 120; tries++) {
+    for (let tries = 0; tries < 200; tries++) {
       const { isPlaying, frame, rules } = await now()
-      if (isPlaying && frame >= 90) return console.log(`yes a game from the menu goes on to frame ${frame}, by the rules ${rules === RULES_ORIGINAL ? 'Original' : 'Optimized'}`)
+      if (isPlaying && frame >= 90) {
+        console.log(`yes a game from the menu goes on to frame ${frame}, by the rules ${rules === RULES_ORIGINAL ? 'Original' : 'Optimized'}`)
+        if (options.blind) return
+        const before = await game.page.screenshot()
+        await new Promise(done => setTimeout(done, 5000))
+        const isMoving = !before.equals(await game.page.screenshot({ path: join(options.out, 'menu.png') }))
+        if (!isMoving) failures++
+        return console.log(`${isMoving ? 'yes' : 'NO '} its picture goes on, with all of the better graphics`)
+      }
       await new Promise(done => setTimeout(done, 1000))
     }
     throw new Error('the game does not begin')
@@ -65,7 +78,6 @@ const game = await openGame(folder, {
 })
 const { mouse } = game.page
 const only = options.only === '' ? null : new Set(options.only.split(',').filter(name => name !== 'menu'))
-let failures = 0
 
 const click = async (x: number, y: number, button: 'left' | 'right' = 'left'): Promise<void> => {
   await mouse.move(x, y)
