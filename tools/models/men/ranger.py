@@ -6,8 +6,8 @@ REPLACES, CARRIES = 'airngr_skn, airngr_f_skn', 'rifle'
 CHOICES = {'a': ('head', 'dark glasses and night vision', 'an open face', 'an open face, darker, night vision with one tube'), 'b': ('gear', 'a radio on his back', 'a small bag for water')}
 
 def make():
-    m = Man(cloth=(rgb(84, 134, 158), rgb(124, 164, 174), rgb(60, 104, 130)), cover=(rgb(188, 186, 166), rgb(212, 208, 190), rgb(146, 152, 134)), vest=rgb(138, 118, 88), web=rgb(112, 94, 68), strap=rgb(104, 104, 82), leather=rgb(104, 66, 44))
-    m.trunk(army=True); m.braces(army=True); m.trousers(); m.boots(); m.cargo(); m.neck(); m.sleeves(until=3.75); m.hands(); L = m.look; brown = rgb(128, 96, 70)
+    m = Man(cloth=(rgb(48, 92, 122), rgb(74, 120, 142), rgb(36, 72, 100)), cover=(rgb(170, 168, 148), rgb(190, 187, 168), rgb(132, 136, 118)), vest=rgb(96, 82, 60), web=rgb(80, 66, 48), strap=rgb(104, 104, 82), leather=rgb(178, 171, 140), lace=rgb(140, 134, 110), sole=rgb(64, 60, 50))
+    m.trunk(army=True); m.braces(army=True); m.trousers(); m.boots(); m.cargo(); m.neck(); m.sleeves(until=3.75); m.hands(); L = m.look; brown = rgb(84, 64, 48)
     m.pouch('mag', (1, 0, 9.62), .62, .92, .34, colour=brown); m.pouch('mags', (1, .68, 9.60), .62, .92, .34, both=True, colour=brown); m.pouch('side', (-.05, 2, 9.75), .85, .90, .34, both=True, colour=brown); m.pouch('belt', (-.5, 1.6, 8.6), .72, .80, .34, flap=.45); m.pouch('canteen', (-.9, -1.3, 8.5), .8, 1.0, .42, flap=.3)
     m.helmet(); dark = rgb(128, 86, 62)
     m.only = 'a:1'; m.head('head1', eyes=False, beard=.4); m.goggles('goggles1'); m.night_vision('nv1', 2); m.forearms(3.4, 'forearm1')

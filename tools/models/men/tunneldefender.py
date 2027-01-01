@@ -1,4 +1,4 @@
-# The GLA's tunnel defender: a pale cloth round his head, yellow clothes with large dark spots, a mantle, a hem and wound shins in the army's colour, one thick dark green launcher with a large pointed rocket, and a brown pack with more of them.
+# The GLA's tunnel defender: a pale cloth round his head, yellow clothes with large dark spots, a mantle and a hem in the army's colour, torn strips of it and of undyed cloth wound round shins and feet, one thick dark green launcher with a large pointed rocket, and a brown pack with more of them.
 from gla_rockets_parts import *
 
 REPLACES, CARRIES, WITHOUT = 'uitunf_skn', 'rpg', 'warhead'          # the game's own rocket goes: this man has one
@@ -13,9 +13,11 @@ def make(back=rocket_pack):
     def coat(c): hem(c); c.col = mix(c.col, spots(c, sand, brown, .85, 3, cover=.50), 1 - np.clip(c.team, 0, 1)); c.lay(step(-.02, .02, c.s - c.p.lu * c.row(3) + .74), ARMY, .9, .02, team=True)          # a broad hem
     skirt.paint = coat
     trousers = (rgb(204, 158, 52), rgb(60, 44, 32))
-    def quiet(c, seed=7, **k): c.lay(c.all, spots(c, *trousers, .8, seed, .88, cover=.60)); c.lay(band(4.25, 5.15, c.z, .04) * band(.27, .73, c.v, .012), brown * .95, .9, .03)          # patches on the knees
-    m.cloth = quiet; m.trousers(loose=1.06, seed=13, bloused=False); wound_shins(m, top=4.0); m.cloth = spotted
-    m.boots(length=.96, wide=.96, laced=False); m.neck(); m.hands(glove=False); mantle(m, long=1.35); pack_straps(m, L['web'])
+    def quiet(c, seed=7, **k): c.lay(c.all, spots(c, *trousers, .8, seed, .88, cover=.36)); c.lay(band(4.25, 5.15, c.z, .04) * band(.27, .73, c.v, .012), brown * .95, .9, .03)          # patches on the knees
+    m.trousers(loose=1.06, seed=13, bloused=False); leg = wound_shins(m, top=4.0, colour=brown); old = leg.paint
+    def legs(c): m.cloth = quiet; old(c); m.cloth = spotted
+    leg.paint = legs
+    m.boots(length=.96, wide=.96, laced=False); m.rags(4.0, army=(1, 2, 4, 5)); m.neck(); m.hands(glove=False); mantle(m, long=1.35); pack_straps(m, L['web'])
     m.pouch('belt', (.6, 1.5, 8.75), .74, .86, .34, both=True); m.pouch('front', (1, 0, 8.72), .60, .62, .26, tab=False)
     m.wrap(army=False, tail=False, high=14.66, wide=1.03); calm(m, 'wrap'); fall(m)
     m.scarf(face=True); m.part('scarf-face').only = 'a:2'          # one scarf for all, drawn up over the face by one of them

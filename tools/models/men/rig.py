@@ -88,14 +88,24 @@ class Skeleton:
     def far(s, a, b): return float(np.linalg.norm(s.way(a, b)))
 SKELETON = Skeleton()
 THICK = {'shin': .68, 'forearm': .6, 'hand': .5}                       # half as thick as these are, in clothes
-# Where the trunk touches the ground when he lies: (bone, place from it, half as thick)
-TRUNK = [('hips', (0, .75, -.2), 1.0), ('hips', (0, -.75, -.2), 1.0), ('spine', (0, 0, .5), 1.05), ('chest', (.05, .95, 1.1), 1.05), ('chest', (.05, -.95, 1.1), 1.05), ('head', (.05, 0, .95), 1.3), ('pack', (-.3, .3, 0), 1.0), ('pack', (-.3, -.3, 0), 1.0), ('shoulder_l', (0, 1.25, -.1), .78), ('shoulder_r', (0, -1.25, -.1), .78), ('arm_l', (0, 1.3, 0), .62), ('arm_r', (0, -1.3, 0), .62)]
+# Where he touches the ground when he lies: (bone, place from it, half as thick). Behind his back all men are alike, and in front nearly; what differs is the pack, and who falls on it loses it (`torn_off` in moves.py)
+TRUNK = [('hips', (-.15, .75, -.2), 1.05), ('hips', (-.15, -.75, -.2), 1.05), ('spine', (-.1, 0, .5), 1.05), ('chest', (-.1, .95, 1.1), 1.0), ('chest', (-.1, -.95, 1.1), 1.0), ('head', (-.1, 0, .95), 1.05), ('pack', (-.3, .3, 0), 1.0), ('pack', (-.3, -.3, 0), 1.0), ('shoulder_l', (0, 1.25, -.1), .65), ('shoulder_r', (0, -1.25, -.1), .65), ('arm_l', (0, 1.3, 0), .5), ('arm_r', (0, -1.3, 0), .5)]
+SOLE = V((-.8, .3, -.9), (-.8, -.3, -.9), (1.9, .35, -.75), (1.9, -.35, -.75), (1.9, 0, -.2))     # heel and toes of a boot, from the ankle
+FINGERS = 1.75                                                         # from the wrist to where they end
 HELD = {'r': 'weapon', 'l': 'other'}                                  # what lies in each hand, as it lies there at rest
 
 def hinge(a, b, l1, l2, pole):
     """Two bones from a to b, their joint towards the pole. The joint, and how far b is out of reach."""
     d = b - a; n = np.linalg.norm(d, axis=-1); far = np.maximum(n - (l1 + l2) * .9995, 0); m = np.clip(n, abs(l1 - l2) * 1.001, (l1 + l2) * .9995); u = d / np.maximum(n, 1e-9)[..., None]
     x = (l1 * l1 - l2 * l2 + m * m) / (2 * m); p = unit(pole - u * (pole * u).sum(-1, keepdims=True)); return a + u * x[..., None] + p * np.sqrt(np.maximum(l1 * l1 - x * x, 0))[..., None], far
+
+def cheapest(cost, hop, first=None):
+    """The way through all pictures that costs least: cost (pictures, choices), hop (to, from) what a change from one to the next costs. first: where it begins and ends. The choices, and what it costs."""
+    n, m = cost.shape; best = cost[0].copy() if first is None else np.where(np.arange(m) == first, 0, 1e6); came = np.zeros((n, m), int)
+    for i in range(1, n): all_ = best[None] + hop; came[i] = all_.argmin(1); best = all_.min(1) + cost[i]
+    i = np.empty(n, int); i[-1] = best.argmin() if first is None else first
+    for k in range(n - 1, 0, -1): i[k - 1] = came[k, i[k]]
+    return i, best[i[-1]]
 
 class Hold:
     """Where a hand or a thing is held: `at` in the space of a bone (or 'ground'). x: where the fingers, or the barrel, point; z: the thumb's side, or the thing's upper side."""
@@ -111,7 +121,8 @@ class Loose(Hold):
 STAND = {'root.place': (0, 0, 0), 'root.turn': (0, 0, 0), 'hips.place': (0, 0, 7.58), 'hips.turn': (0, 0, 0), 'back.turn': (0, 0, 0), 'neck.turn': (0, 0, 0), 'look.turn': (0, 0, 0), 'look.own': 1,
          'foot_l.place': (.1, .95, .9), 'foot_r.place': (-.1, -.95, .9), 'foot_l.turn': (10, 0, 0), 'foot_r.turn': (-10, 0, 0), 'foot_l.toe': 0, 'foot_r.toe': 0, 'foot_l.limp': 0, 'foot_r.limp': 0, 'knee_l.out': 0, 'knee_r.out': 0,
          'shoulder_l': (0, 0), 'shoulder_r': (0, 0), 'elbow_l': (-.3, .5, -.8), 'elbow_r': (-.3, -.5, -.8), 'elbow_l.own': 0, 'elbow_r.own': 0, 'fist_l': .85, 'fist_r': .9, 'index_l': .8, 'index_r': .55, 'pack.turn': (0, 0, 0), 'bag.turn': (0, 0, 0), 'weapon.size': 1, 'load.size': 1, 'other.size': 0}
-LIE = {'load': (0, 0, 0), 'muzzle': (6, 0, .5)}                     # where these lie on the weapon, in its own space; each way to carry something says it anew
+LIE = {'load': (0, 0, 0), 'muzzle': (6, 0, .5), 'ends': (0, 0, 0), 'box': (0, 0, 0)}          # where these lie on the weapon, in its own space; each way to carry something says it anew
+# ends: how far it reaches ahead and behind, with the longest that anybody carries so, and half as thick: while he holds it neither end goes into the ground, it tips up. box: half as long, half as wide, and how far below the handle its bottom is: it is lifted
 
 def foot_on_ground(k, at, yaw, roll, bank=0.):
     """A foot that stands at `at` (the ground below its ankle) and rolls: above 0 the heel is up and the toes stay, below 0 it stands on the heel. Place of the ankle, turn, bend of the toes."""
@@ -165,7 +176,8 @@ class Move:
         W['hips'] = (rp + mul(rR, hp), rR @ hR)
         b = c('back.turn'); W['spine'] = hang('spine', 'hips', W['hips'][1] @ deg(b * .45)); W['chest'] = hang('chest', 'spine', W['spine'][1] @ deg(b * .55))
         free = W['chest'][1] @ deg(c('neck.turn')); own = rR @ deg(c('look.turn')); H = part_way(free, own, c('look.own')); W['neck'] = hang('neck', 'chest', part_way(W['chest'][1], H, np.full(n, .45))); W['head'] = hang('head', 'neck', H)
-        W['pack'] = hang('pack', 'chest', W['chest'][1] @ deg(c('pack.turn'))); W['bag'] = hang('bag', 'hips', W['hips'][1] @ deg(c('bag.turn')))
+        h = mul(back(W['chest'][1]), H[:, :, 2]); bent = np.degrees(np.arctan2(-h[:, 0], h[:, 2])); tip = smooth(4 * np.tanh(.1 * np.maximum(bent - 30, 0)), .04, s.loop); low = V(0, 0, -1.8); T = deg(c('pack.turn')) @ turn(0, -tip, 0)          # a head that is thrown back pushes what sticks up out of the pack before it
+        W['pack'] = hang('pack', 'chest', W['chest'][1] @ T); W['pack'] = (W['pack'][0] + mul(W['chest'][1], low - mul(T, low)) * (tip > .01)[:, None], W['pack'][1]); W['bag'] = hang('bag', 'hips', W['hips'][1] @ deg(c('bag.turn')))
         s.reach = {}
         for k, e in SIDES.items():
             f, leg, shin = f'foot_{k}', f'leg_{k}', f'shin_{k}'; p, R, r, limp = feet[k]; a = W['hips'][0] + mul(W['hips'][1], K.way('hips', leg)); ahead = unit(W['hips'][1][:, :, 0] * .9 + (rR @ turn(c(f + '.turn')[:, 0]))[:, :, 0] * 1.1)
@@ -173,13 +185,13 @@ class Move:
             j, far = hinge(a, p, K.far(leg, shin), K.far(shin, f), pole); s.reach[leg] = far
             if (j[:, 2] < THICK['shin']).any():                                          # the knee lies on the ground and not in it
                 e0 = unit(pole - down * (pole * down).sum(-1, keepdims=True)); e1 = np.cross(down, e0); q = np.radians(np.arange(-120, 121, 5)); P = e0[:, None] * np.cos(q)[None, :, None] + e1[:, None] * np.sin(q)[None, :, None]; J, _ = hinge(np.broadcast_to(a[:, None], P.shape), np.broadcast_to(p[:, None], P.shape), K.far(leg, shin), K.far(shin, f), P)
-                i = (4 * np.maximum(THICK['shin'] - J[..., 2], 0) + .25 * (1 - np.cos(q)) + .02 * np.abs(q + .3 * e)).argmin(1); z = smooth(q[i], .07); pole = e0 * np.cos(z)[:, None] + e1 * np.sin(z)[:, None]; j, _ = hinge(a, p, K.far(leg, shin), K.far(shin, f), pole)
+                i, _ = cheapest(12 * np.maximum(THICK['shin'] - J[..., 2], 0) + .25 * (1 - np.cos(q)) + .02 * np.abs(q + .3 * e), .6 * (q[:, None] - q[None]) ** 2); z = smooth(q[i], .04); pole = e0 * np.cos(z)[:, None] + e1 * np.sin(z)[:, None]; j, _ = hinge(a, p, K.far(leg, shin), K.far(shin, f), pole)
             u1, u2 = unit(a - j), unit(j - p); side = np.cross(unit(pole - (pole * down).sum(-1, keepdims=True) * down), down)
             lie = lambda u, x, y: np.stack([np.cross(side, u), side, u], -1) @ turn(0, np.degrees(np.arctan2(K.way(x, y)[0], -K.way(x, y)[2])))
             W[leg] = (a, lie(u1, leg, shin)); W[shin] = (j, lie(u2, shin, f)); q = j + mul(W[shin][1], K.way(shin, f))
-            droop = np.full(n, 28.)
+            droop = np.full(n, 20.)
             if limp.max() > .5:                                                          # a slack foot that lies on the ground gives way to it
-                tip = [(q + mul(W[shin][1] @ turn(0, x, 0), V(1.9, 0, -.5)))[:, 2] for x in range(28, -61, -4)]; droop = smooth(28. - 4 * np.argmax(np.stack(tip, -1) > .1, -1), .05, s.loop)
+                tip = [(q + mul(W[shin][1] @ turn(0, x, 0), V(1.9, 0, -.5)))[:, 2] for x in range(20, -61, -4)]; droop = smooth(20. - 4 * np.argmax(np.stack(tip, -1) > .1, -1), .05, s.loop)
             R = part_way(R, W[shin][1] @ turn(0, droop, 0), limp); W[f] = (q, R); W[f'toes_{k}'] = (q + mul(R, K.way(f, f'toes_{k}')), R @ turn(0, -r, 0))
         # hands and things hold on to each other: some rounds until all agree
         for k, e in SIDES.items():
@@ -187,9 +199,9 @@ class Move:
         on_it = lambda b: (W['weapon'][0] + mul(W['weapon'][1], s.lie[b]), W['weapon'][1])
         W['load'] = on_it('load')
         def held(name):
-            first, then = s.holds[name]; p, R = first.world(W, n); loose = np.full(n, float(isinstance(first, Loose)))
+            first, then = s.holds[name]; p, R = first.world(W, n); free = isinstance(first, Loose); loose = np.full(n, float(free))
             for step_ in then:
-                a, b, h, *way = step_; w = softer((s.t - a) / max(b - a, 1e-6)); q, Q = h.world(W, n); p = p + (q - p) * w[:, None]; R = part_way(R, Q, w); loose = loose + (isinstance(h, Loose) - loose) * w
+                a, b, h, *way = step_; w = softer((s.t - a) / max(b - a, 1e-6)); q, Q = h.world(W, n); p = p + (q - p) * w[:, None]; R = R if isinstance(h, Loose) else np.where((w > 0)[:, None, None], Q, R) if free else part_way(R, Q, w); free = isinstance(h, Loose); loose = loose + (free - loose) * w          # a loose hand has no turn of its own from which or to which it would have to come
                 if way: p = p + mul(W['chest'][1], np.asarray(way[0], float)) * (4 * w * (1 - w))[:, None]
             s.loose[name] = loose
             if name in s.loose and name.startswith('hand'): p = np.concatenate([p[:, :2], np.maximum(p[:, 2], THICK['hand'] * loose + .25 * (1 - loose))[:, None]], 1)
@@ -200,9 +212,10 @@ class Move:
                 h, g = f'hand_{k}', HELD[k]; lie = K.way(h, g)
                 if h in s.holds: p, R = held(h); R = R @ back(K.turn[g]); W[h] = (p - mul(R, lie) * (1 - s.loose[h])[:, None], R)
                 elif g in s.holds: p, R = W[g]; R = R @ back(K.turn[g]); W[h] = (p - mul(R, lie), R)
-                if g in s.holds: W[g] = held(g)
+                if g in s.holds: W[g] = s.off_the_ground(*held(g)) if g == 'weapon' else held(g)
                 else: W[g] = (W[h][0] + mul(W[h][1], lie), W[h][1] @ K.turn[g])
             W['load'] = held('load') if 'load' in s.holds else on_it('load')
+        if 'pack' in s.holds: W['pack'] = held('pack')
         W['muzzle'] = on_it('muzzle')
         for k in SIDES: s.arm(W, k)
         for b in K.names:                                                                # what nothing here moves goes with its parent
@@ -218,13 +231,25 @@ class Move:
             s.local[b] = (p, R)
         return s
 
+    def off_the_ground(s, p, R):
+        """What he holds stays above the ground: a long thing tips up about his hand, a box is lifted."""
+        mine = s.t < s.about.get('gone', np.inf); ahead, behind, thick = s.lie['ends']; long, wide, deep = s.lie['box']
+        for x in (ahead, behind):
+            if not x: continue
+            u = R[:, 2, 0]; most = np.clip((thick - p[:, 2]) / x, -.97, .97); lift = np.maximum((np.degrees(np.arcsin(most)) - np.degrees(np.arcsin(np.clip(u, -1, 1)))) * np.sign(x), 0) * mine
+            if lift.max() > .1: lift = np.maximum(lift, smooth(lift, .05, s.loop)) * np.sign(x); side = np.cross(R[:, :, 0], V(0, 0, 1)); R = about(np.where(np.linalg.norm(side, axis=1, keepdims=True) > 1e-3, side, V(1, 0, 0)), lift) @ R
+        if deep: low = np.min([mul(R, V(x, y, z))[:, 2] for x in (-long, long) for y in (-wide, wide) for z in (0, -deep)], 0) + p[:, 2]; need = np.maximum(.02 - low, 0) * mine; p = p + np.maximum(need, smooth(need, .05, s.loop))[:, None] * V(0, 0, 1)
+        return p, R
     def settle(s):
-        """Who falls lies upon the ground and not in it: lifts the hips, and hands that lie too low."""
-        for _ in range(3):
-            s.solve(); need = np.zeros(s.n)
-            for b, at, r in TRUNK: p, R = s.W[b]; need = np.maximum(need, r - (p + mul(R, V(*at)))[:, 2])
-            if need.max() < .03: break
-            s.add('hips.place', np.maximum(need, smooth(need, .03)), 2)
+        """Who falls lies upon the ground and not in it: lifts the hips, and the boots that carry him no more."""
+        torn = s.holds['pack'][1][0][0] if 'pack' in s.holds else np.inf
+        for _ in range(4):
+            s.solve(); need = np.zeros(s.n); most = 0.; up = lambda x: np.maximum(x, smooth(x, .03))
+            for b, at, r in TRUNK: p, R = s.W[b]; need = np.maximum(need, (r - (p + mul(R, V(*at)))[:, 2]) * (b != 'pack' or s.t < torn))
+            s.add('hips.place', up(need), 2)
+            for k in SIDES:
+                p, R = s.W[f'foot_{k}']; low = np.maximum(-np.stack([(p + mul(R, q))[:, 2] for q in SOLE]).min(0), 0) * (s.of(f'foot_{k}.limp') > .02); s.add(f'foot_{k}.place', up(low), 2); most = max(most, low.max())
+            if max(need.max(), most) < .03: break
         return s
     def arm(s, W, k):
         """Shoulder, elbow and the twist of the lower arm for a hand that is where it is. The elbow goes where wrist and lower arm are least bent, and it does not go through the body."""
@@ -238,22 +263,21 @@ class Move:
         _, F = turned(j, pole, A, B); tw, bend, side = s.wrist(F, np.broadcast_to(Rh[:, None], F.shape), e); q = mul(back(C)[:, None], j - W['spine'][0][:, None]); near = np.hypot(q[..., 0] / 1.15, q[..., 1] / 1.75); own_w = np.maximum(s.of(f'elbow_{k}.own'), s.loose[h])[:, None]
         cost = (1 - own_w) * ((tw / 80) ** 2 + 8 * np.maximum(np.abs(tw) / 90 - 1, 0) + (bend / 60) ** 2 + (side / 45) ** 2) + 2 * np.maximum(q[..., 2] - 1.2, 0) + (1.1 + 8 * own_w) * (1 - cs[None]) + 12 * np.maximum(THICK['forearm'] - j[..., 2], 0) + 6 * np.maximum(1.25 - near, 0) * (q[..., 2] < 3.2) * (q[..., 2] > -2)
         gap = np.abs((ang[:, None] - ang[None] + 180) % 360 - 180); hop = np.minimum((gap / 9.) ** 2 * .05, 4) + np.where(gap > 60, 50, 0)
-        def path(first=None):
-            best = cost[0].copy() if first is None else np.where(np.arange(m) == first, 0, 1e6); came = np.zeros((n, m), int)
-            for i in range(1, n): all_ = best[None] + hop; came[i] = all_.argmin(1); best = all_.min(1) + cost[i]
-            i = np.empty(n, int); i[-1] = best.argmin() if first is None else first
-            for q_ in range(n - 1, 0, -1): i[q_ - 1] = came[q_, i[q_]]
-            return i, best[i[-1]]
-        i, _ = path()
-        if s.loop: i, _ = min((path(x) for x in {int(i[n // 2]), int(i[0]), int(i[-1])}), key=lambda r: r[1])
+        i, _ = cheapest(cost, hop)
+        if s.loop: i, _ = min((cheapest(cost, hop, x) for x in {int(i[n // 2]), int(i[0]), int(i[-1])}), key=lambda r: r[1])
         z = smooth(np.unwrap(np.radians(ang[i])), .09, False)
         if s.loop: r = np.unwrap(np.radians(ang[i])); z = smooth(r, .09, True) if abs(r[0] - r[-1]) < .01 else z
-        P = e0 * np.cos(z)[:, None] + e1 * np.sin(z)[:, None]; j, _ = hinge(p, w, l1, l2, P); U, F = turned(j, P, p, w); W[a] = (p, U); W[f] = (j, F); end = j + mul(F, K.way(f, h)); Rh = part_way(Rh, F @ about((1, 0, 0), -14. * e) @ about((0, 1, 0), 25.), s.loose[h]); tw, bend, side = s.wrist(F, Rh, e); s.about.setdefault('_wrist', {})[k] = (tw, bend, side); tw = np.degrees(np.unwrap(np.radians(tw)))
+        P = e0 * np.cos(z)[:, None] + e1 * np.sin(z)[:, None]; j, _ = hinge(p, w, l1, l2, P); U, F = turned(j, P, p, w); W[a] = (p, U); W[f] = (j, F); end = j + mul(F, K.way(f, h)); Rh = part_way(Rh, F @ about((1, 0, 0), -14. * e) @ about((0, 1, 0), 25.), s.loose[h]); Rh, flat = s.lies(Rh, end, e, s.loose[h]); tw, bend, side = s.wrist(F, Rh, e); s.about.setdefault('_wrist', {})[k] = (tw, bend, side); tw = np.degrees(np.unwrap(np.radians(tw)))
         W[h] = (end, Rh); W[f'twist_{k}'] = (j + mul(F, K.way(f, f'twist_{k}')), F @ about((0, 1, 0), tw / 2))
-        fist, index = s.of(f'fist_{k}'), s.of(f'index_{k}'); curl = lambda a_: about((1, 0, 0), -a_ * e)
+        fist, index = (s.of(f'{b}_{k}') * (1 - .85 * flat) for b in ('fist', 'index')); curl = lambda a_: about((1, 0, 0), -a_ * e)
         for b, x, y in (('fist', fist, 78), ('index', index, 78)):
             W[f'{b}_{k}'] = (end + mul(Rh, K.way(h, f'{b}_{k}')), Rh @ curl(x * y)); W[f'{b}2_{k}'] = (W[f'{b}_{k}'][0] + mul(W[f'{b}_{k}'][1], K.way(f'{b}_{k}', f'{b}2_{k}')), W[f'{b}_{k}'][1] @ curl(x * 88))
         W[f'thumb_{k}'] = (end + mul(Rh, K.way(h, f'thumb_{k}')), Rh @ curl(fist * 42) @ about((0, 0, 1), fist * 12 * e))
+    def lies(s, R, wrist, e, loose):
+        """An empty hand that comes down to the ground lies on it with its palm or its back: its fingers do not go into it, and they do not stand up from it. Its turn, and how much its fingers lie stretched out because the palm is below."""
+        u = R[:, :, 1] * e; most = np.clip((.28 - wrist[:, 2]) / FINGERS, -1, 1); need = np.degrees(np.arcsin(most) - np.arcsin(np.clip(u[:, 2], -1, 1))); lift = np.maximum(need, 0) * loose; lift = np.maximum(lift, smooth(lift, .04, s.loop)); lift = np.where(need < 0, np.maximum(need, -75) * soft((1.1 - wrist[:, 2]) / .45) * loose, lift); side = np.cross(u, V(0, 0, 1)); R = about(np.where(np.linalg.norm(side, axis=1, keepdims=True) > 1e-3, side, V(1, 0, 0)), lift) @ R
+        u = R[:, :, 1] * e; near = soft((1.5 - wrist[:, 2]) / .8) * loose; z = R[:, :, 2]; palm = 1. if (near * z[:, 2]).sum() > 0 else -1.          # the side that is nearer to the ground while he lies: a hand on its edge falls over to it too
+        to = unit(V(0, 0, 1) - u * u[:, 2:]) * palm; a = np.degrees(np.unwrap(np.arctan2((np.cross(z, to) * u).sum(-1), (z * to).sum(-1)))); a = a - 360 * np.round(a[near.argmax()] / 360); near = smooth(near, .04, s.loop); return about(u, a * near) @ R, near * (palm > 0)
     @staticmethod
     def bent(j, pole, a, b, e):
         """The turns of upper and lower arm: at rest the arm lies along y and bends ahead, about z."""

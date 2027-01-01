@@ -35,6 +35,8 @@ def check(m):
         a, b = ends[i], ends[j]; d = a[2] + b[2] - nearest(a[0], a[1], b[0], b[1]); d[0] = d[0]; say(f'{a[3]} in {b[3]}', d, .45)
     for b in ('hips', 'chest', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'):
         p = W[b][0]; q = np.concatenate([p[-3:-1], p, p[1:3]]) if m.loop else p; a = np.linalg.norm(q[2:] - 2 * q[1:-1] + q[:-2], axis=1); say(f'{b} jerks', a, 2.0 if 'speed' not in m.about else 9)
+    if 'way' in m.about: say('goes at a squat, his hips never higher below those of who stands than', np.full(n, SKELETON.place['hips'][2] - W['hips'][0][:, 2].max()), .3)
+    if 'butt' in m.about: p, R = W['weapon']; b = mul(back(W['chest'][1]), p + mul(R, m.about['butt']) - W['arm_r'][0]); say('butt beside or above the shoulder', np.hypot(b[:, 1], b[:, 2]), .85)
     if m.loop: say('the round does not close', np.array([max(np.abs(W[b][0][0] - W[b][0][-1]).max() for b in W if b != 'other')]), .02)
     return {k: v for k, v in out.items()}, bad
 

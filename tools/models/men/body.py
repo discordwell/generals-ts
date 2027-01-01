@@ -95,14 +95,14 @@ class Man:
         def paint(c): c.open = .25; c.lay(c.all, skin * .95, .7); c.H += .04 * np.exp(-((c.x + .2) / .08) ** 2) * (c.z > 11.5); c.col = c.col * (.94 + .1 * cloud(c.P, 1.4, 4, 2))[..., None]
         return m.add(name, net, W_ARM, paint, both=True, fine=fine)
 
-    def trousers(m, loose=1., bloused=True, army=False, seed=7):
-        """Two legs; bloused: gathered over the top of the boots."""
+    def trousers(m, loose=1., bloused=True, army=False, seed=7, colour=None):
+        """Two legs; bloused: gathered over the top of the boots. colour: base, light and dark, if they are of another cloth than the rest."""
         R = [(0, 8.05, .72, .84, .66, .60), (0, 7.30, .84, .94, .82, .72), (.03, 6.60, .85, .88, .80, .73), (.05, 5.90, .80, .81, .78, .70), (.06, 5.35, .76, .77, .74, .68), (.07, 5.00, .71, .71, .69, .66), (.07, 4.74, .73, .69, .70, .67), (.07, 4.46, .69, .63, .66, .63), (.07, 4.18, .71, .60, .66, .63),
              (.05, 3.90, .65, .66, .64, .62), (.03, 3.60, .67, .73, .69, .66), (.01, 3.28, .65, .75, .69, .66), (0, 2.98, .71, .80, .75, .71), (-.02, 2.70, .67, .76, .70, .66), (-.03, 2.44, .75, .84, .77, .73), (-.03, 2.20, .54, .62, .56, .54)]
         if not bloused: R = R[:13] + [(-.02, 2.5, .72, .80, .74, .71), (-.03, 1.9, .73, .80, .74, .71), (-.03, 1.35, .74, .80, .75, .72), (-.03, 1.15, .66, .72, .67, .64)]
         net = crumple(limb([((x, .8, z), *(r * (1 + (loose - 1) * step(8, 6.5, z)) for r in (f, b, l, w)), 2.1) for x, z, f, b, l, w in R], round_(12), ((1, 0, 0), (0, 1, 0))), 2, [(3.3, 5.3, .05 * loose), (2.3, 3.3, .055 * loose), (5.3, 7.2, .025)], 5)
         def paint(c):
-            m.cloth(c, seed); drape(c, .04); z = -c.z
+            m.cloth(c, seed) if colour is None else c.lay(c.all, camo(c, *colour, seed=seed)); drape(c, .04); z = -c.z
             folds(c, -4.3, .6, 6, .055, .16, .8, (-.5, .5), (-.25, .25), 3, z); folds(c, -6.9, .7, 5, .045, .19, 1.0, (-.9, .9), None, 5, z); folds(c, -5.4, .6, 3, .035, .2, .9, (-.9, .9), None, 11, z); folds(c, -2.95, .42, 5, .05, .17, 1.1, (-.3, .3), None, 8, z); seam(c, (c.v - .75) * c.p.lv, .03)
             if army: c.lay(band(5.1, 6.9, c.z, .03) * band(.55, .95, c.v, .01), ARMY, .9, .015, team=True)
         m.leg = m.add('trouser', net, W_LEG, paint, both=True); return m.leg
@@ -135,6 +135,24 @@ class Man:
             if laced: c.lay(band(.0, 1.02, x) * band(-.20, .20, w), L['leather'] * .74, rise=-.02); [c.lay(band(q - .05, q + .05, x - np.abs(w) * .3, .015) * band(-.25, .25, w) * step(.5, .6, c.z), L['lace'], rise=.03) for q in np.arange(.15, 1.0, .2)]
             seam(c, np.where(c.z > s + .05, x - 1.28 + w * w * .9, 9), .03); seam(c, np.where(c.z > s + .05, x + .35 + (c.z - .6) * .25, 9), .03)
         m.add('shaft', net, W_LEG, shaft, both=True, fine=.9); m.add('foot', P, W_FOOT, shoe, both=True, flat=2, point=False, fine=.9)
+
+    def rags(m, top, army=(1, 4, 7), foot=(1,), width=.66, pale=rgb(224, 206, 150), dust=rgb(178, 148, 98)):
+        """Torn strips wound round the legs from the feet up to `top`, each another piece: undyed cloth, and some in the army's colour (`army`, counted from the ground; `foot`, from the toes). They overlap and crumple, here and there what is below shows between two, and they are dusty at the feet."""
+        def wind(c, top, along, army):
+            n = 2 * noise(c.P, 2.2, 21) - 1; q = along + .10 * n + .05 * np.sin(c.v * 12.6); i = np.floor(q / width).astype(int); d = q - i * width; on = 1 - step(top - .04, top + .04, c.z + .10 * np.sin(c.v * 9) + .06 * n)
+            tone = np.array([.96, 1.02, .88, 1., .93, .85, 1.03, .90])[i % 8] * (.90 + .20 * cloud(c.P, 1.3, 15, 2)); dyed = np.isin(i, army) * 1.
+            crease = 2 * noise(np.stack([c.v * c.p.lv * .9 + i * 3.7, q * 5.5, i * 2.3], -1), 1., 27) - 1; edge = step(0, .10, d) * (1 - .55 * step(.12, width, d))
+            c.H *= 1 - on; c.lay(on * (1 - dyed), pale * 1., .95); c.lay(on * dyed, ARMY * .92, .95, team=True); c.H += on * (.045 * edge + .035 * crease)
+            c.col = c.col * (1 + on * (tone - 1) + on * .10 * crease - on * .10 * np.exp(-(d / .09) ** 2))[..., None]
+            hole = on * step(.55, .80, noise(np.stack([c.v * c.p.lv * .55, i * 5.1, i * 1.7], -1), 1., 33)) * (1 - step(.03, .15, d)) * step(1.2, 1.5, c.z); c.lay(hole * .8, rgb(104, 84, 58), .95, -.04)
+            old = on * np.clip((1 - step(.15, 1.7, c.z)) * (.18 + .8 * cloud(c.P, 1.6, 9, 2)), 0, .65); c.col = mix(c.col, dust, old); c.team = c.team * (1 - old)
+        leg = m.part('trouser'); old = leg.paint
+        def shin(c): old(c); wind(c, top, c.z + c.v * width, army)
+        leg.paint = shin
+        for name in ('shaft', 'foot'):
+            part = m.part(name); was = part.paint
+            def below(c, was=was, name=name): was(c); keep, sole = c.H.copy(), step(.24, .30, c.z); col, team = c.col.copy(), c.team.copy(); wind(c, 9, *((c.z + c.v * width, army) if name == 'shaft' else ((2.15 - c.x) * .8 + .3 * c.z, foot))); c.col = mix(col, c.col, sole); c.team = team + (c.team - team) * sole; c.H = keep + (c.H - keep) * sole
+            part.paint = below
 
     def hands(m, glove=True, fine=1.05):
         """Each in three skins: palm with three fingers, index finger, thumb. At rest half open; the bones close them."""
@@ -214,14 +232,14 @@ class Man:
         def ear(c): c.lay(c.all, L['strap'] * .95, .8); d = edge_of(c, .2); c.lay(step(0, .05, d), L['strap'] * 1.2, .7, .03)
         m.add('ear', pillow((-.04, .78, 12.92), (-1, 0, 0), (0, 0, 1), (0, 1, 0), .74, .76, .26, .18, rows=2, cols=2, bulge=.08, sink=.3), HEAD, ear, loop=False, both=True)
         m.add('chinstrap', np.array([[np.array(p) + o * np.array(w) for o in (-1, 1)] for p, w in [((.10, .80, 12.95), (.06, 0, .03)), ((.34, .66, 12.60), (.05, 0, .06)), ((.50, .34, 12.43), (.02, .03, .07)), ((.57, .0, 12.40), (.02, 0, .075)), ((.50, -.34, 12.43), (.02, -.03, .07)), ((.34, -.66, 12.60), (.05, 0, .06)), ((.10, -.80, 12.95), (.06, 0, .03))]]) * V(1.03, 1.03, 1), HEAD, plain(L['strap'] * .9), loop=False, fine=.8, inside=(0, 0, 12.9))
-    def steel_helmet(m, name='helmet', colour=rgb(92, 104, 62), army=True, star=True, top=14.72):
-        """A plain round helmet of steel with a rim that stands out a little all round, and its strap."""
+    def steel_helmet(m, name='helmet', colour=rgb(92, 104, 62), army=True, star=True, top=14.72, crown=False):
+        """A plain round helmet of steel with a rim that stands out a little all round, and its strap. army: a band in the army's colour; crown: all above the rim."""
         L = m.look; a = np.array(m.DOME); cs = np.cos(np.radians(a)); rim = 13.36 + .26 * np.clip(cs, 0, 1) ** 2 - .10 * np.clip(-cs, 0, 1); R = []
         for t, k in [(.10, .78), (-.015, 1.07), (0, 1.11), (.035, 1.08), (.13, 1.0), (.31, .985), (.50, .925), (.68, .80), (.83, .61), (.94, .37), (.987, .18), (1., 0.)]:
             P = ring((-.03, 0, 0), 1.20 * k, 1.27 * k, 1.11 * k, 1.11 * k, 2.1, m.DOME); P[:, 2] = rim + (top - rim) * t; R.append(P)
         def paint(c):
             c.lay(c.all, colour, .6); c.col = c.col * (.95 + .09 * cloud(c.P, 1.1, 6, 2) + .10 * step(.3, 1, c.LN[..., 2]))[..., None]; c.lay(1 - step(c.row(1) - .01, c.row(1) + .01, c.u), L['web'] * .8, .9)
-            if army: c.lay(band(c.row(4) - .004, c.row(5) + .55 * (c.row(6) - c.row(5)), c.u, .005), ARMY, .8, .02, team=True)
+            if army: c.lay(band(c.row(4) - .004, 2 if crown else c.row(5) + .55 * (c.row(6) - c.row(5)), c.u, .005), ARMY, .8, .02, team=True)
             if star: the_star(c, 14.36, .17)
         m.add(name, np.array(R), HEAD, paint, fine=1.25)
         for s, side in ((1, ''), (-1, '2')): m.add('chinstrap' + side, np.array([[np.array(p) * V(1, s, 1) + o * V(.06, 0, .03) for o in (-1, 1)] for p in ((.02, 1.0, 13.45), (.10, .82, 12.95), (.30, .66, 12.60), (.46, .36, 12.42), (.52, 0, 12.38))]), HEAD, plain(L['web'] * .8), loop=False, fine=.8, inside=(0, 0, 12.9))
