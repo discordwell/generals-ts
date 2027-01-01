@@ -132,6 +132,29 @@ fn a_house_that_goes_is_in_nobodys_way() {
     }
 }
 
+/// A tank stands in the only gap between two houses. One of its own side wants through: it makes way, and both are somewhere else afterwards than inside of each other.
+#[test]
+fn an_ally_makes_way() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        for x in [330.0, 670.0] {
+            f.put(f.house, 0, x, 500.0);
+        }
+        // The walls beside the houses, so that there is no other way
+        for x in [50.0, 950.0] {
+            f.put(f.house, 0, x, 500.0);
+        }
+        let stands = f.put(f.tank, 0, 500.0, 500.0);
+        let comes = f.put(f.tank, 0, 500.0, 300.0);
+        (0..60).for_each(|_| logic::update(&mut f.w));
+        f.send(comes, 500.0, 700.0);
+        (0..900).for_each(|_| logic::update(&mut f.w));
+        assert!(f.away(comes, 500.0, 700.0) < 30.0, "{order:?}: stands at {:?}", f.pos(comes));
+        assert!(f.away(stands, 500.0, 500.0) > 20.0, "{order:?}: still stands at {:?}", f.pos(stands));
+        assert!((f.pos(comes) - f.pos(stands)).length() > 15.0)
+    }
+}
+
 /// Forty of two sides cross each other among houses. The state is the same with one thread and with eight, forwards and backwards.
 #[test]
 fn many_search_at_once() {

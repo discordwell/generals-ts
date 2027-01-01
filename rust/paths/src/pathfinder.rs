@@ -212,7 +212,7 @@ impl Pathfinder {
 
     /// Set up for a new map. A map that is loaded from a file calls it twice.
     pub fn newMap(&mut self, w: &W) {
-        self.m_wallHeight = wallHeight(w); // may be updated by map.ini.
+        self.m_wallHeight = rules(w).TheAIData.m_wallHeight; // may be updated by map.ini.
         let terrainExtent = TerrainLogic_getMaximumPathfindExtent(w);
         let extent = cellsOf(&terrainExtent);
         if self.m_cells.is_empty() || self.m_cells.m_extent.hi != extent.hi {

@@ -124,11 +124,12 @@ fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
     slots::Player_isComputer.fill(|_, player| COMPUTERS.with_borrow(|all| all.get(player as usize).copied().unwrap_or(false)));
     let mut teams = Vec::new();
     let mut counts = vec![Count::default(); QUESTIONS.len()];
-    let mut shown = 0;
+    let (mut shown, mut size) = (0, [0; 3]);
     loop {
         match from.int() {
             0 => break,
-            1 => map(&mut w, &mut from),
+            1 => size = map(&mut w, &mut from),
+            9 => heights(&mut w, size, &mut from),
             2 => cells(&mut w, &mut from),
             3 => zones(&mut w, &mut from),
             4 => thing(&mut w, &mut from, &mut teams),
@@ -185,12 +186,16 @@ fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
     counts.iter().all(|count| count.other == 0)
 }
 
-fn map(w: &mut World, from: &mut Words) {
+fn heights(w: &mut World, size: [i32; 3], from: &mut Words) {
+    let data: Vec<u8> = from.list().into_iter().map(|it| it as u8).collect();
+    w.put(logic::Ground(engine::groundOf(size, data)))
+}
+/// Returns how wide and high its heights are, and how wide their border is.
+fn map(w: &mut World, from: &mut Words) -> [i32; 3] {
     math::basetype::RTS::setGenerals(from.is());
     let extent = IRegion2D { lo: ICoord2D::default(), hi: from.cell() };
-    let (width, height, border) = (from.int(), from.int(), from.int());
-    let data: Vec<u8> = from.list().into_iter().map(|it| it as u8).collect();
-    w.put(logic::Ground(engine::groundOf([width, height, border], data)));
+    let size = [from.int(), from.int(), from.int()];
+    heights(w, size, from);
     let pf = w.the_mut::<Pathfinder>();
     *pf = Pathfinder::default();
     pf.m_cells = Cells::new(true, extent);
@@ -203,7 +208,8 @@ fn map(w: &mut World, from: &mut Words) {
         layer.m_first = pf.m_cells.add((layer.m_width * layer.m_height) as usize, layer.m_layer.0 as u8)
     }
     pf.m_wallPieces = from.list().into_iter().map(|id| ObjectID(id as i32)).collect();
-    pf.m_isMapReady = true
+    pf.m_isMapReady = true;
+    size
 }
 const LAYERS_COUNT: usize = paths::LAYERS;
 

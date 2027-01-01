@@ -255,29 +255,9 @@ fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
 fn isBusy(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
     w[ai].isInState(AIStateType::AI_BUSY)
 }
-/// Object::canCrushOrSquish, by both
-fn canCrushOrSquish(w: &W, this: Obj, other: Obj) -> bool {
-    // Unmanned vehicles cannot crush troops. This was happening when Jarmen Kell sniped
-    // the vehicle and booted the guys out while still moving, as the vehicle is now
-    // on a different team.
-    let crusherLevel = Object::getTemplate(w, this).m_crusherLevel;
-    // order matters: we want to know if I consider it to be an ally, not vice versa. Friends don't let friends crush friends.
-    if crusherLevel == 0 || w[this].isDisabledByType(DisabledType::DISABLED_UNMANNED) || Object::getRelationship(w, this, other) == Relationship::ALLIES {
-        return false;
-    }
-    // Infantry getting squished by vehicles, or whatever is easier to crush than this one is heavy
-    w[other].m_behaviors.iter().any(|module| module.class() == classes::SQUISH_COLLIDE) || crusherLevel > Object::getTemplate(w, other).m_crushableLevel
-}
 /// computer gets to cheat: it may go where the map ends for others.
 fn isComputers(w: &W, obj: Obj) -> bool {
     Object::getPlayerIndex(w, obj).is_some_and(|player| Player_isComputer(w, player))
-}
-/// AIData's
-fn wallHeight(_w: &W) -> Real {
-    0.0
-}
-fn attackUsesLineOfSight(_w: &W) -> bool {
-    true
 }
 /// Asks the bridge of this layer. None if there is none.
 fn withBridge<R>(_w: &W, _layer: PathfindLayerEnum, _does: impl FnOnce(&dyn BridgeShape) -> R) -> Option<R> {

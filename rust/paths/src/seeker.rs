@@ -212,7 +212,7 @@ impl Seeker<'_, '_> {
                 continue; // Infantry can run through infantry.
             }
             if !isAlly {
-                info.enemyFixed |= !canCrushOrSquish(w, obj, unit);
+                info.enemyFixed |= !Object::canCrushOrSquish(w, obj, unit, CrushSquishTestType::TEST_CRUSH_OR_SQUISH);
                 continue;
             }
             let Some(ai) = w[unit].m_ai else { return (false, info) }; // can't path through not-idle units.
@@ -270,7 +270,7 @@ impl Seeker<'_, '_> {
                 return false; // Don't usurp your allies goals.  jba.
             }
             // Don't move to an occupied cell.
-            cells.getFlags(cell) != UNIT_PRESENT_FIXED || canCrushOrSquish(w, obj, unit)
+            cells.getFlags(cell) != UNIT_PRESENT_FIXED || Object::canCrushOrSquish(w, obj, unit, CrushSquishTestType::TEST_CRUSH_OR_SQUISH)
         })
     }
 
@@ -322,7 +322,7 @@ impl Seeker<'_, '_> {
         let w = self.w;
         let Some(attacker) = self.who.obj else { return false };
         // Global switch to turn this off in case it doesn't work, and if the attacker doesn't need line of sight, isn't blocked.
-        if !attackUsesLineOfSight(w) || !Object::isKindOf(w, attacker, KindOfType::KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT) {
+        if !rules(w).TheAIData.m_attackUsesLineOfSight || !Object::isKindOf(w, attacker, KindOfType::KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT) {
             return false;
         }
         // Don't take terrain blockage into account for the immobile, since we can't move around it. jba.
