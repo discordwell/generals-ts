@@ -64,6 +64,9 @@ impl WeaponSet {
     pub fn getWeaponInWeaponSlot(&self, wslot: WeaponSlotType) -> Option<Idx<Weapon>> {
         self.m_weapons[wslot.0 as usize]
     }
+    pub fn hasAnyDamageWeapon(&self) -> bool {
+        self.m_hasDamageWeapon
+    }
     pub fn hasAnyWeapon(&self) -> bool {
         self.m_filledWeaponSlotMask != 0
     }

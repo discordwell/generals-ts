@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of EnemyNearUpdate.cpp and EnemyNearUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: EnemyNearUpdate.cpp and EnemyNearUpdate.h: reacts when an enemy is within range.
 
+use ai::findClosestEnemy;
+use enums::{AI_CAN_SEE, ModelConditionFlagType};
 use fields::fields;
 use object::*;
 
@@ -33,11 +35,26 @@ class!(EnemyNearUpdate = classes::ENEMY_NEAR_UPDATE, private, is UpdateModule Be
 impl EnemyNearUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
+            // bias a random amount so everyone doesn't spike at once
             let data = data::<EnemyNearUpdateModuleData>(w, this);
             let me = own::<Self>(this);
             w[me].m_enemyScanDelay = w.int(0, data.m_enemyScanDelayTime as i32) as u32
         }),
-        update: Some(|_, _| later("EnemyNearUpdate.update")),
+        update: Some(|w, this| {
+            let (this, me): (Mine<Self>, _) = (this.cast(), w.me());
+            // periodic enemy checks
+            if w[this].m_enemyScanDelay > 0 {
+                w[this].m_enemyScanDelay -= 1;
+                return UPDATE_SLEEP_NONE;
+            }
+            w[this].m_enemyScanDelay = data::<EnemyNearUpdateModuleData>(w, this.idx()).m_enemyScanDelayTime;
+            let isNear = findClosestEnemy(w, me.idx(), w[me].m_visionRange, AI_CAN_SEE, Default::default(), |_| true).is_some();
+            if isNear != w[this].m_enemyNear {
+                w[this].m_enemyNear = isNear;
+                w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_ENEMYNEAR, isNear)
+            }
+            UPDATE_SLEEP_NONE
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

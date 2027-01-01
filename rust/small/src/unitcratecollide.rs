@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of UnitCrateCollide.cpp and UnitCrateCollide.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: UnitCrateCollide.cpp and UnitCrateCollide.h: a crate that gives n units of type m to the pickerupper.
 
 use crate::*;
 use fields::fields;
@@ -31,5 +31,29 @@ fields! {
 class!(UnitCrateCollide = classes::UNIT_CRATE_COLLIDE, private, is CrateCollide CollideModule BehaviorModule);
 
 impl UnitCrateCollide {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { collide: Some(&Self::CRATE), ..ModuleClass::of::<Self>() };
+    const CRATE: CrateCollideInterface = CrateCollideInterface {
+        isValidToExecute: CrateCollide::isValidToExecute,
+        executeCrateBehavior: Self::executeCrateBehavior,
+        kind: |_, _| CrateKind::ANY,
+    };
+
+    fn executeCrateBehavior(w: &mut Now, this: Idx<BehaviorModule>, other: Obj) -> bool {
+        let md = data::<UnitCrateCollideModuleData>(w, this);
+        let (unitType, player) = (findTemplate(w, &md.m_unitType), Object::getPlayerIndex(w, other));
+        let Some(player) = player.filter(|_| unitType.is_some()) else { return false };
+        for _ in 0..md.m_unitCount {
+            let team = defaultTeam(w, player);
+            let newObj = TheThingFactory_newObject(w, unitType, team);
+            // I just want a non colliding point.
+            let (center, angle) = (*w[other].getPosition(), w[other].getOrientation());
+            let creationPoint =
+                PartitionManager_findPositionAround(w, &center, &FindPositionOptions { maxRadius: 20.0, ..Default::default() }).unwrap_or(center);
+            let mut w = w.be(newObj);
+            setOrientation(&mut w, angle);
+            setPosition(&mut w, &creationPoint)
+        }
+        miscSound(w, "m_crateFreeUnit", other);
+        true
+    }
 }

@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of ObjectCreationUpgrade.cpp and ObjectCreationUpgrade.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: ObjectCreationUpgrade.cpp and ObjectCreationUpgrade.h: an upgrade that makes the objects of an ObjectCreationList, such as a drone.
 
 use fields::fields;
 use object::*;
@@ -30,6 +30,13 @@ fields! {
 class!(ObjectCreationUpgrade = classes::OBJECT_CREATION_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl ObjectCreationUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("ObjectCreationUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let (me, ocl) = (w.me().idx(), data::<ObjectCreationUpgradeModuleData>(w, this).m_ocl);
+            if ocl.is_some() {
+                damage::createForObject(w, ocl, me, None, 0);
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

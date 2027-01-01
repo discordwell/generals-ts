@@ -16,9 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of TechBuildingBehavior.h and TechBuildingBehavior.cpp what a module has and what the original saves of it.
+//! Translated to Rust and changed: TechBuildingBehavior.h and TechBuildingBehavior.cpp: a building that stands on the map and belongs to whoever has captured it.
 
+use crate::{defaultTeam, wake};
+use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 
 fields! {
@@ -29,12 +32,34 @@ fields! {
 }
 class!(TechBuildingBehavior = classes::TECH_BUILDING_BEHAVIOR, private, is UpdateModule BehaviorModule);
 
+const CAPTURED: ModelConditionFlagType = ModelConditionFlagType::MODELCONDITION_CAPTURED;
+
 impl TechBuildingBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
-        update: Some(|_, _| later("TechBuildingBehavior.update")),
-        onDie: Some(|_, _, _| notYet("TechBuildingBehavior.onDie")),
-        onCapture: Some(|_, _, _, _| notYet("TechBuildingBehavior.onCapture")),
+        update: Some(|w, this| {
+            let (me, d) = (w.me(), data::<TechBuildingBehaviorModuleData>(w, this.idx()));
+            // update our model condition for the captured status
+            let captured = Object::getControllingPlayer(w, me.idx()).is_some_and(|player| w[player].m_isPlayableSide);
+            w[me].m_modelCondition.set(CAPTURED, captured);
+            // if we have a pulse fx, and are owned, sleep only a little while, otherwise sleep forever
+            if d.m_pulseFX.is_none() || d.m_pulseFXRate == 0 || !captured {
+                return UPDATE_SLEEP_FOREVER;
+            }
+            effectOn(w, d.m_pulseFX, me.idx());
+            d.m_pulseFXRate
+        }),
+        // put us on the team of the neutral player so no player has any bonus from us
+        onDie: Some(|w, this, _| {
+            let Some(me) = w.owner::<_, Object>(this) else { return };
+            if !RTS::GENERALS() {
+                w[me].m_modelCondition.set(CAPTURED, false)
+            }
+            let team = defaultTeam(w, NEUTRAL_PLAYER);
+            Object_setTeam(w, me, team)
+        }),
+        // wake up next frame so we can re-evaluate our captured status
+        onCapture: Some(|w, this, _, _| wake(w, own::<Self>(this), UPDATE_SLEEP_NONE)),
         ..ModuleClass::of::<Self>()
     };
 }

@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of UnpauseSpecialPowerUpgrade.cpp and UnpauseSpecialPowerUpgrade.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: UnpauseSpecialPowerUpgrade.cpp and UnpauseSpecialPowerUpgrade.h: an upgrade that starts the timer on a Special Power module, so you can have them dependent on upgrades on the logic side.
 
 use fields::fields;
 use object::*;
@@ -30,6 +30,17 @@ fields! {
 class!(UnpauseSpecialPowerUpgrade = classes::UNPAUSE_SPECIAL_POWER_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl UnpauseSpecialPowerUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("UnpauseSpecialPowerUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let which = data::<UnpauseSpecialPowerUpgradeModuleData>(w, this).m_specialPower;
+            for module in w[w.me()].m_behaviors.clone().iter() {
+                if let Some(power) = w.down::<_, SpecialPowerModule>(*module)
+                    && data::<SpecialPowerModuleData>(w, power).m_specialPowerTemplate == which
+                {
+                    SpecialPowerModule::pauseCountdown(w, power, false)
+                }
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

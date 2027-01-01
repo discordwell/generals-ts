@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of LocomotorSetUpgrade.cpp and LocomotorSetUpgrade.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: LocomotorSetUpgrade.cpp and LocomotorSetUpgrade.h, and AIUpdateInterface::setLocomotorUpgrade: it drives faster from now on.
 
+use ai::AIUpdateInterfaceMembers;
+use enums::LocomotorSetType;
 use fields::fields;
 use object::*;
 
@@ -30,6 +32,14 @@ fields! {
 class!(LocomotorSetUpgrade = classes::LOCOMOTOR_SET_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl LocomotorSetUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("LocomotorSetUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, _| {
+            let Some(ai) = w[w.me()].m_ai.map(|ai| w.mine(ai)) else { return };
+            w[ai].m_upgradedLocomotors = true;
+            if [LocomotorSetType::LOCOMOTORSET_NORMAL, LocomotorSetType::LOCOMOTORSET_NORMAL_UPGRADED].contains(&w[ai].m_curLocomotorSet) {
+                AIUpdateInterface::chooseLocomotorSet(w, ai, LocomotorSetType::LOCOMOTORSET_NORMAL);
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

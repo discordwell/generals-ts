@@ -38,6 +38,10 @@ mod has {
     pub const INSIDE: u32 = 8192;
     /// How many special powers, and of each 5 words: in which frame it is ready, how often it is paused, since when, how far it was then, and when it is ready for all buildings of its player that have it
     pub const POWERS: u32 = 1 << 20;
+    /// m_weaponBonusCondition, and the first 32 of its WeaponSetFlags
+    pub const BONUS: u32 = 1 << 21;
+    /// What it is disguised as: the template's number and the player's, or -1 for nothing
+    pub const DISGUISE: u32 = 1 << 22;
 }
 
 /// What the page knows of a thing.
@@ -58,6 +62,9 @@ struct Told {
     idle: u32,
     inside: u32,
     powers: Vec<u32>,
+    bonus: [u32; 2],
+    /// 1 more than what goes over: 0 is nothing
+    disguise: [u32; 2],
 }
 /// A thing and what it is for as long as it is there
 #[derive(Clone, Default)]
@@ -158,6 +165,10 @@ fn words(bits: u128) -> [u32; 4] {
 fn bodyOf(w: &World, object: Obj) -> Option<Idx<ActiveBody>> {
     w[object].m_body.and_then(|body| w.down(body))
 }
+fn disguise(w: &World, object: Obj) -> [u32; 2] {
+    let stealth = w[object].m_stealth.map(|stealth| &w[stealth]).filter(|it| it.m_disguised);
+    stealth.map_or([0; 2], |it| [it.m_disguiseAsTemplate.index() as u32 + 1, it.m_disguiseAsPlayerIndex as u32 + 1])
+}
 fn look(w: &World, object: Obj, kind: &Kind) -> Told {
     let it = &w[object];
     let m = it.getTransformMatrix();
@@ -181,6 +192,8 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         idle: 0,
         inside: it.m_containedBy.map_or(0, |container| w.number(container)),
         powers: powers(w, object),
+        bonus: [it.m_weaponBonusCondition, it.m_curWeaponSetFlags.0 as u32],
+        disguise: disguise(w, object),
     }
 }
 
@@ -271,6 +284,8 @@ impl Twins {
             put(now.upgrades != told.upgrades, has::UPGRADES, &words(now.upgrades));
             put(now.idle != told.idle, has::IDLE, &[now.idle]);
             put(now.powers != told.powers, has::POWERS, &[&[now.powers.len() as u32 / 5], &now.powers[..]].concat());
+            put(now.bonus != told.bonus, has::BONUS, &now.bonus);
+            put(now.disguise != told.disguise, has::DISGUISE, &now.disguise.map(|it| it.wrapping_sub(1)));
             if mask == 0 {
                 to.truncate(at);
                 continue;
@@ -338,6 +353,13 @@ mod kind {
     pub const OFFSET: u32 = 34;
     /// Done of object/src/shown.rs
     pub const DONE: u32 = 40;
+    // What src/rust/small.ts shows
+    pub const MISC_SOUND: u32 = 23;
+    pub const HEALED: u32 = 24;
+    pub const DETECTED: u32 = 25;
+    pub const PING: u32 = 26;
+    pub const ICON: u32 = 27;
+    pub const SUB_OBJECTS: u32 = 28;
 }
 /// Its kind, for whom it is (two words), and what it says.
 fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
@@ -458,6 +480,38 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         Seen::Done { what, who, by, number } => {
             begin(to, kind::DONE);
             to.extend([*what as u32, who.0 as u32, by.0 as u32, *number as u32])
+        }
+        Seen::MiscSound { what, who, .. } => {
+            begin(to, kind::MISC_SOUND);
+            to.push(who.0 as u32);
+            text(to, what.as_bytes())
+        }
+        Seen::Healed { who } => {
+            begin(to, kind::HEALED);
+            to.push(who.0 as u32)
+        }
+        Seen::Detected { who, isMine } => {
+            begin(to, kind::DETECTED);
+            to.extend([who.0 as u32, *isMine as u32])
+        }
+        Seen::Ping { who, found } => {
+            begin(to, kind::PING);
+            to.extend([who.0 as u32, found.len() as u32]);
+            to.extend(found.iter().map(|it| it.0 as u32))
+        }
+        Seen::Icon { name, pos, seconds, risePerSecond } => {
+            begin(to, kind::ICON);
+            to.extend(coord(pos));
+            to.extend([seconds.to_bits(), risePerSecond.to_bits()]);
+            text(to, name)
+        }
+        Seen::SubObjects { who, show, hide } => {
+            begin(to, kind::SUB_OBJECTS);
+            to.push(who.0 as u32);
+            for names in [show, hide] {
+                to.push(names.len() as u32);
+                names.iter().for_each(|name| text(to, name))
+            }
         }
     }
 }

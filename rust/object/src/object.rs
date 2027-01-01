@@ -290,6 +290,9 @@ impl Object {
     pub fn isEffectivelyDead(&self) -> bool {
         self.m_privateStatus & EFFECTIVELY_DEAD != 0
     }
+    pub fn isOffMap(&self) -> bool {
+        self.m_privateStatus & Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8 != 0
+    }
     pub fn setEffectivelyDead(&mut self, dead: bool) {
         if dead { self.m_privateStatus |= EFFECTIVELY_DEAD } else { self.m_privateStatus &= !EFFECTIVELY_DEAD }
     }

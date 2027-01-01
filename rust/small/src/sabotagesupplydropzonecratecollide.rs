@@ -16,11 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SabotageSupplyDropzoneCrateCollide.cpp and SabotageSupplyDropzoneCrateCollide.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SabotageSupplyDropzoneCrateCollide.cpp and SabotageSupplyDropzoneCrateCollide.h: a saboteur gets into a supply drop zone: its wait begins anew, and he takes money from its owner.
 
 use crate::*;
+use enums::KindOfType;
 use fields::fields;
 use object::*;
+use powers::OCLUpdate;
 
 fields! {
     #[derive(Clone)]
@@ -31,5 +33,22 @@ fields! {
 class!(SabotageSupplyDropzoneCrateCollide = classes::SABOTAGE_SUPPLY_DROPZONE_CRATE_COLLIDE, private, is CrateCollide CollideModule BehaviorModule);
 
 impl SabotageSupplyDropzoneCrateCollide {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { collide: Some(&Self::CRATE), ..ModuleClass::of::<Self>() };
+    const CRATE: CrateCollideInterface = CrateCollideInterface {
+        isValidToExecute: |w, this, other| CrateCollide::mayBeSabotaged(w, this, other, &[KindOfType::KINDOF_FS_SUPPLY_DROPZONE]),
+        executeCrateBehavior: |w, this, other| {
+            if !CrateCollide::beginSabotage(w, other, Some("m_moneyWithdrawSound")) {
+                return false;
+            }
+            // Reset the timer on the dropzone.
+            if let Some(drops) = Object::findModule::<OCLUpdate>(w, other) {
+                let mut w = w.be(other);
+                let drops = w.mine(drops);
+                OCLUpdate::setNextCreationFrame(&mut w, drops)
+            }
+            steal(w, other, data::<SabotageSupplyDropzoneCrateCollideModuleData>(w, this).m_stealCashAmount);
+            true
+        },
+        kind: |_, _| CrateKind::SABOTAGE,
+    };
 }

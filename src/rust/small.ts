@@ -1,0 +1,167 @@
+// What the crate small says to the page: money that rises from a crate, who has been found out, what a detector sees, a horde's mark, a disguise. rust/engine/src/twins.rs writes it, logic.ts hands it on.
+
+import {
+  type AudioEventRTS, Coord3D, EvaMessage, type GameLogic, G, HordeUpdate, KindOfType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, RTS, RadarEventType, Sin, StealthDetectorUpdate,
+  TerrainDecalType, type ThingTemplate, WeaponBonusConditionType, WorldAnimationOptions,
+} from '../engine/all.ts'
+
+/** What logic.ts reads the crate's words with. */
+export interface Words { readonly int: number; readonly real: number; readonly text: string; coord(): Coord3D }
+
+/** `kind` in twins.rs. */
+const MISC_SOUND = 23, HEALED = 24, DETECTED = 25, PING = 26, ICON = 27, SUB_OBJECTS = 28
+
+const list = (words: Words): string[] => Array.from({ length: words.int }, () => words.text)
+
+/** False: nobody knows this kind. `isMine`: it is for everybody, or for the one who sits here. */
+export function seeSmall(kind: number, isMine: boolean, words: Words, logic: GameLogic): boolean {
+  switch (kind) {
+    case MISC_SOUND: {
+      const who = words.int, name = words.text
+      if (isMine) playMisc(name, sound => sound.setObjectID(who))
+      return true
+    }
+    case HEALED: {
+      const who = logic.findObjectByID(words.int), all = G.TheWritableGlobalData!
+      if (who && isMine) rise(all.m_getHealedAnimationName, above(who), all.m_getHealedAnimationDisplayTimeInSeconds, all.m_getHealedAnimationZRisePerSecond)
+      return true
+    }
+    case DETECTED: {
+      const who = logic.findObjectByID(words.int), isHis = words.int !== 0
+      if (who && isMine) foundOut(who, isHis)
+      return true
+    }
+    case PING: {
+      const who = logic.findObjectByID(words.int), found = Array.from({ length: words.int }, () => logic.findObjectByID(words.int)).filter(it => it !== null)
+      if (who && isMine) ping(who, found)
+      return true
+    }
+    case ICON: {
+      const pos = words.coord(), seconds = words.real, risePerSecond = words.real, name = words.text
+      if (isMine) rise(name, pos, seconds, risePerSecond)
+      return true
+    }
+    case SUB_OBJECTS: {
+      const draw = logic.findObjectByID(words.int)?.getDrawable(), on = list(words), off = list(words)
+      for (const name of on) draw?.showSubObject(name, true)
+      for (const name of off) draw?.showSubObject(name, false)
+      draw?.updateSubObjects()
+      return true
+    }
+    default: return false
+  }
+}
+
+function playMisc(name: string, place: (sound: AudioEventRTS) => void): void {
+  const sound = (G.TheAudio!.getMiscAudio() as unknown as Record<string, AudioEventRTS>)[name]!.clone()
+  place(sound)
+  G.TheAudio!.addAudioEvent(sound)
+}
+function above(thing: Thing): Coord3D {
+  const pos = thing.getPosition()!.clone()
+  pos.z += thing.getGeometryInfo().getMaxHeightAbovePosition()
+  return pos
+}
+function rise(name: string, pos: Coord3D, seconds: number, risePerSecond: number): void {
+  const template = name === '' || !G.TheGameLogic!.getDrawIconUI() ? null : G.TheAnim2DCollection?.findTemplate(name)
+  if (template) G.TheInGameUI!.addWorldAnimation(template, pos, WorldAnimationOptions.WORLD_ANIM_FADE_ON_EXPIRE, seconds, risePerSecond)
+}
+
+/** Of StealthDetectorUpdate::update what the two players hear: who has found somebody, and whose he is. */
+function foundOut(them: Thing, isHis: boolean): void {
+  const radar = G.TheRadar!, pos = them.getPosition()!
+  const isMine = [KindOfType.KINDOF_MINE, KindOfType.KINDOF_BOOBY_TRAP, KindOfType.KINDOF_DEMOTRAP].some(kind => them.isKindOf(kind))
+  const event = isHis ? RadarEventType.RADAR_EVENT_STEALTH_NEUTRALIZED : RadarEventType.RADAR_EVENT_STEALTH_DISCOVERED
+  // For mines only if there weren't other mine events within close proximity and time.
+  const isAlways = isHis ? !isMine : RTS.GENERALS && !them.isKindOf(KindOfType.KINDOF_MINE)
+  if (isAlways) radar.createEvent(pos, event)
+  else if (!radar.tryEvent(event, pos)) return
+  playMisc(isHis ? 'm_stealthNeutralizedSound' : 'm_stealthDiscoveredSound', sound => sound.setPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()))
+  G.TheInGameUI!.message(G.TheGameText!.fetch(isHis ? 'MESSAGE:StealthNeutralized' : 'MESSAGE:StealthDiscovered'))
+  const stealth = them.getStealth(), message = isHis ? stealth?.getOwnDetectionEvaEvent() : stealth?.getEnemyDetectionEvaEvent()
+  if (message !== undefined && message !== EvaMessage.EVA_Invalid) G.TheEva!.setShouldPlay(message)
+}
+
+/** The rest of it: the rays and the sound of the detector, and a grid over each of those it has found. */
+function ping(self: Thing, found: readonly Thing[]): void {
+  const data = self.getBehaviorModules().find(module => module instanceof StealthDetectorUpdate)?.getStealthDetectorUpdateModuleData()
+  const local = G.ThePlayerList!.getLocalPlayer()!
+  if (!data) return
+  for (const them of found) {
+    if (!them.isKindOf(KindOfType.KINDOF_MINE)) them.getDrawable()?.setSecondMaterialPassOpacity(1)
+    const grid = data.m_IRGridParticleSysTmpl && G.TheParticleSystemManager!.createParticleSystem(data.m_IRGridParticleSysTmpl)
+    if (!grid) continue
+    const at = them.getPosition()!
+    const pos = new Coord3D()
+    pos.set_Real_Real_Real(at.x - (Math.trunc(at.x) % 12), at.y - (Math.trunc(at.y) % 12), self.getPosition()!.z + 17)
+    grid.setPosition(pos)
+  }
+  // Make sure the detector is visible to the local player before we add effects or sounds.
+  if (RTS.GENERALS && !data.m_IRGridParticleSysTmpl || self.getShroudedStatus(local.getPlayerIndex()) > ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR) return
+  if (!RTS.GENERALS && self.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && self.getControllingPlayer() !== local) return
+  const draw = self.getDrawable(), bone = new Coord3D(), bones = [bone]
+  bone.set_Real_Real_Real(-1.66, 5.5, 15)
+  draw?.getPristineBonePositions(data.m_IRParticleSysBone, 0, bones, null, 1)
+  const attach = (template: ParticleSystemTemplate | null): void => {
+    const system = template && G.TheParticleSystemManager!.createParticleSystem(template)
+    if (!system) return
+    if (draw) system.attachToDrawable(draw)
+    else system.attachToObject(self)
+    system.setPosition(bones[0]!)
+  }
+  attach(found.length > 0 ? data.m_IRBrightParticleSysTmpl : data.m_IRParticleSysTmpl)
+  attach(data.m_IRBeaconParticleSysTmpl)
+  const sound = (found.length > 0 ? data.m_loudPingSound : data.m_pingSound).clone()
+  sound.setObjectID(self.getID())
+  G.TheAudio!.addAudioEvent(sound)
+}
+
+/** Whoever hides: in each frame he shimmers a little. */
+const hiding = new Set<Thing>()
+/** His status is another one. */
+export function seeStatus(thing: Thing): void {
+  const draw = thing.getDrawable(), stealth = thing.getStealth()
+  if (draw && thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_MASKED) !== draw.isDrawableEffectivelyHidden() && isHijacker(thing)) draw.setDrawableHidden(thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_MASKED))
+  if (!draw || !stealth) return
+  draw.setStealthLook(stealth.calcStealthedStatusForPlayer(thing, G.ThePlayerList!.getLocalPlayer()!))
+  if (!thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
+    hiding.delete(thing)
+    draw.setEffectiveOpacity(1)
+  } else if (thing.isKindOf(KindOfType.KINDOF_MINE)) draw.setEffectiveOpacity(0, 0)
+  else hiding.add(thing)
+}
+const isHijacker = (thing: Thing): boolean => thing.getBehaviorModules().some(module => module.getCollide()?.isHijackedVehicleCrateCollide())
+export function shimmer(frame: number): void {
+  for (const thing of hiding) {
+    if (thing.isDestroyed()) hiding.delete(thing)
+    else thing.getDrawable()?.setEffectiveOpacity(0.5 + Sin((thing.getID() + frame * 0.2) % (2 * Math.PI)) * 0.5)
+  }
+}
+
+/** It looks like something of another player from now on, or like itself again. */
+export function seeDisguise(thing: Thing, as: ThingTemplate | null, player: number): void {
+  const stealth = thing.getStealth()
+  if (!stealth) return
+  stealth.m_disguiseAsTemplate = as
+  stealth.m_disguiseAsPlayerIndex = as ? player : 0 // As when it loses its disguise
+  stealth.changeVisualDisguise()
+}
+
+/** HordeUpdate::update, the end of it: the mark below whoever is in a horde. */
+export function seeBonus(thing: Thing, bonus: number): void {
+  thing.m_weaponBonusCondition = bonus
+  const draw = thing.getDrawable(), horde = thing.getBehaviorModules().find(module => module instanceof HordeUpdate)
+  if (!draw || !horde) return
+  const has = (condition: WeaponBonusConditionType): boolean => thing.testWeaponBonusCondition(condition)
+  const was = horde.m_inHorde, isInfantry = thing.isKindOf(KindOfType.KINDOF_INFANTRY)
+  horde.m_inHorde = has(WeaponBonusConditionType.WEAPONBONUSCONDITION_HORDE)
+  if (horde.m_inHorde && !thing.isKindOf(KindOfType.KINDOF_PORTABLE_STRUCTURE)) {
+    const size = 3.5 * thing.getGeometryInfo().getMajorRadius()
+    if (!isInfantry) draw.setTerrainDecalSize(size, size)
+    const isNational = has(WeaponBonusConditionType.WEAPONBONUSCONDITION_NATIONALISM), isFanatic = has(WeaponBonusConditionType.WEAPONBONUSCONDITION_FANATICISM)
+    if (isNational && isFanatic) draw.setTerrainDecal(TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_FANATICISM_UPGRADE)
+    else if (isNational) draw.setTerrainDecal(RTS.GENERALS && !isInfantry ? TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE_VEHICLE : TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE)
+    else draw.setTerrainDecal(isInfantry ? TerrainDecalType.TERRAIN_DECAL_HORDE : TerrainDecalType.TERRAIN_DECAL_HORDE_VEHICLE)
+  }
+  if (was !== horde.m_inHorde) draw.setTerrainDecalFadeTarget(horde.m_inHorde ? 1 : 0, horde.m_inHorde ? 0.03 : -0.03)
+}

@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of GrantStealthBehavior.cpp and GrantStealthBehavior.h. Left out: checkForGrantStealth, which nothing calls what a module has and what the original saves of it.
+//! Translated to Rust and changed: GrantStealthBehavior.cpp and GrantStealthBehavior.h: grants permanent stealth to those whose stealth is permanently grantable, in a circle that grows.
 
 use enums::*;
 use fields::fields;
@@ -39,7 +39,38 @@ impl GrantStealthBehavior {
             w[me].m_currentScanRadius = data.m_startRadius;
             constructAsleep(w, this, UPDATE_SLEEP_NONE)
         }),
-        update: Some(|_, _| later("GrantStealthBehavior.update")),
+        update: Some(|w, this| Self::update(w, this.cast())),
         ..ModuleClass::of::<Self>()
     };
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        let (me, d) = (w.me().idx(), data::<GrantStealthBehaviorModuleData>(w, this.idx()));
+        if w[me].isEffectivelyDead() {
+            return UPDATE_SLEEP_FOREVER;
+        }
+        let radius = w[this].m_currentScanRadius + d.m_radiusGrowRate;
+        let thisIsFinalScan = radius >= d.m_finalRadius;
+        let radius = if thisIsFinalScan { d.m_finalRadius } else { radius };
+        w[this].m_currentScanRadius = radius;
+        // GRANT STEALTH TO FRIENDLIES IN RADIUS
+        let isOne = |it: Obj| {
+            it != me
+                && w[it].m_stealth.is_some()
+                && Object::getRelationship(w, me, it) == Relationship::ALLIES
+                && !w[it].isEffectivelyDead()
+                && w[it].isOffMap() == w[me].isOffMap()
+                && Object::isAnyKindOf(w, it, d.m_kindOf)
+        };
+        let center = Around::Pos(*w[me].getPosition());
+        for (it, _) in iterateObjectsInRange(w, center, radius, DistanceCalculationType::FROM_CENTER_2D, isOne) {
+            w.then(rank::ORDER, it, move |w| StealthUpdate_receiveGrant(w, it, true, 0));
+            let who = w.getID(it);
+            show(w, Audience::Thing, Seen::Flash { who, by: who })
+        }
+        if thisIsFinalScan {
+            w.then(rank::ORDER, me, move |w| TheGameLogic_destroyObject(w, me));
+            return UPDATE_SLEEP_FOREVER;
+        }
+        UPDATE_SLEEP_NONE
+    }
 }

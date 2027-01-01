@@ -96,7 +96,7 @@ impl SpawnBehavior {
         ..ModuleClass::of::<Self>()
     };
 
-    fn slaves(w: &W, this: Obj) -> Vec<Obj> {
+    pub fn slaves(w: &W, this: Obj) -> Vec<Obj> {
         let module = w[this].m_behaviors.iter().find_map(|module| w.down::<_, SpawnBehavior>(*module));
         module.map_or(Vec::new(), |module| w[module].m_spawnIDs.iter().filter_map(|id| w.findObjectByID(*id)).collect())
     }

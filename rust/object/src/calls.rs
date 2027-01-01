@@ -99,6 +99,23 @@ calls! {
     fn Player_getSpecialPowerReadyFrame(w: &W, whose: Obj, power: &SpecialPowerTemplate) -> Option<u32> = None;
     fn Player_resetOrStartSpecialPowerReadyFrame(w: &mut Now, whose: Obj, power: &SpecialPowerTemplate);
     fn ExperienceTracker_setExperienceAndLevel(w: &mut Now, this: Obj, experienceIn: i32);
+    // small
+    /// He is found out for so many frames, or with 0 for as long as he waits before he hides.
+    fn StealthUpdate_markAsDetected(w: &mut Now, this: Obj, numFrames: u32);
+    /// He can hide from now on, or no more: for so many frames, or with 0 for good.
+    fn StealthUpdate_receiveGrant(w: &mut Now, this: Obj, active: bool, frames: u32);
+    /// Whether nothing keeps him from hiding at this moment
+    fn StealthUpdate_allowedToStealth(w: &W, this: Obj) -> bool = false;
+    /// He is hit and throws himself down for a while.
+    fn ProneUpdate_goProne(w: &mut Now, this: Obj, damageInfo: &DamageInfo);
+    /// It has been captured: what its AutoDepositUpdate gives for that
+    fn AutoDepositUpdate_awardInitialCaptureBonus(w: &mut Now, this: Obj, player: Idx<Player>);
+    /// Player::getAiBaseCenter: where the base of its player stands, if he is a computer
+    fn Player_getAiBaseCenter(w: &W, whose: Obj) -> Option<Coord3D> = None;
+    // scripts
+    // scripts
+    /// A player sees the whole map once.
+    fn PartitionManager_revealMapForPlayer(w: &mut Now, player: u8);
     /// What was healed by rank begins anew.
     fn AutoHealBehavior_undoUpgrade(w: &mut Now, this: Obj);
     // what a frame does beside the turns of the modules
@@ -304,10 +321,6 @@ calls! {
     fn Object_leaveGroup(w: &mut Now, this: Obj);
     /// A bomb that sticks to it goes off, if the victim is not a friend of whoever has put it there. Whether it has.
     fn Object_checkAndDetonateBoobyTrap(w: &mut Now, this: Obj, victim: Option<Obj>) -> bool = false;
-    /// He is found out for so many frames, or with 0 for as long as he waits before he hides.
-    fn StealthUpdate_markAsDetected(w: &mut Now, this: Obj, numFrames: u32);
-    /// He can hide from now on, or no more: for so many frames, or with 0 for good.
-    fn StealthUpdate_receiveGrant(w: &mut Now, this: Obj, active: bool, frames: u32);
     fn Team_setActive(w: &mut Now, team: Idx<Team>);
     /// Its object is dead: it lies down and does nothing more.
     fn AIUpdateInterface_markAsDead(w: &mut W, this: Mine<AIUpdateInterface>);

@@ -15,6 +15,7 @@ import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { hear, readMore, readPowers, silence } from './seen.ts'
+import { seeBonus, seeDisguise, seeSmall, seeStatus, shimmer } from './small.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
 export interface Built { one: string; several: string; helper: string }
@@ -29,7 +30,7 @@ interface Exports {
 }
 
 /** Bits of a thing's words: `has` in twins.rs. */
-const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192, POWERS = 1 << 20
+const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22
 /** `kind` there. */
 const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, DONE = 40
 
@@ -273,6 +274,7 @@ export class RustLogic {
       this.put(orders.done())
       this.read(this.call(() => this.exports.play_frame()), logic)
 
+      shimmer(logic.getFrame())
       this.lookAround()
       G.TheAI!.pathfinder()!.processPathfindQueue() // Nobody waits there. It is for the zones, by which a building place is allowed or not.
       logic.processDestroyList()
@@ -385,6 +387,16 @@ export class RustLogic {
     if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
     if (mask & IDLE) this.noteIdle(thing, words.int)
     if (mask & POWERS) readPowers(words, thing)
+    if (mask & BONUS) {
+      seeBonus(thing, words.int >>> 0)
+      thing.m_curWeaponSetFlags.clear()
+      for (let word = words.int, bit = 0; word !== 0; word >>>= 1, bit++) if (word & 1) thing.m_curWeaponSetFlags.set(bit)
+    }
+    if (mask & DISGUISE) {
+      const as = words.int
+      seeDisguise(thing, this.templates[as] ?? null, words.int)
+    }
+    if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
     // Behind the level, which gives a twin more health by itself.
     const body = thing.getBodyModule()
     if (mask & HEALTH && body instanceof ActiveBody) {
@@ -466,9 +478,10 @@ export class RustLogic {
     }
   }
 
-  /** TODO: for whom it is stands there already, and nobody asks yet: all is for the one who sits here. */
+  /** What is for one player alone is for the one who sits here, or not shown. Whether he sees the place or the thing is not asked yet. */
   private readSeen(words: Words, logic: GameLogic): void {
     const kind = words.int, audience = words.int, player = words.int
+    const isMine = audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     switch (kind) {
       case SHOT: {
         const who = logic.findObjectByID(words.int), weapon = this.weapons[words.int], slot = words.int as WeaponSlotType, victim = logic.findObjectByID(words.int), pos = words.coord()
@@ -488,8 +501,8 @@ export class RustLogic {
         break
       case EFFECT: {
         const who = logic.findObjectByID(words.int), pos = words.coord(), effect = G.TheFXListStore!.findFXList(words.text)
-        if (who) FXList.doFXObj(effect, who)
-        else FXList.doFXPos(effect, pos)
+        if (who && isMine) FXList.doFXObj(effect, who)
+        else if (isMine) FXList.doFXPos(effect, pos)
         break
       }
       case SOUND: {
@@ -502,7 +515,7 @@ export class RustLogic {
       }
       case EVA: {
         const message = words.int as EvaMessage
-        if (audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) G.TheEva!.setShouldPlay(message)
+        if (isMine) G.TheEva!.setShouldPlay(message)
         break
       }
       case DONE: {
@@ -514,7 +527,10 @@ export class RustLogic {
         this.tellMissing(words.text.split('\n'))
         break
       }
-      default: if (!readMore(kind, audience, player, words, logic) && !readDying(kind, words, logic)) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
+      default: {
+        const isKnown = readMore(kind, audience, player, words, logic) || readDying(kind, words, logic) || seeSmall(kind, isMine, words, logic)
+        if (!isKnown) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
+      }
     }
   }
 }

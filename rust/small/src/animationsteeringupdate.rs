@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of AnimationSteeringUpdate.cpp and AnimationSteeringUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: AnimationSteeringUpdate.cpp and AnimationSteeringUpdate.h: uses animation states to handle steering: a bike leans into its curve.
 
 use enums::*;
 use fields::fields;
@@ -32,5 +32,40 @@ fields! {
 class!(AnimationSteeringUpdate = classes::ANIMATION_STEERING_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl AnimationSteeringUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("AnimationSteeringUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, this| {
+            Self::update(w, this.cast());
+            UPDATE_SLEEP_NONE
+        }),
+        ..ModuleClass::of::<Self>()
+    };
+
+    fn update(w: &mut W, this: Mine<Self>) {
+        use ModelConditionFlagType as M;
+        let (me, now) = (w.me(), w.getFrame());
+        let Some(physics) = w[me].m_physics.map(|physics| w.mine(physics)).filter(|_| now >= w[this].m_nextTransitionFrame) else { return };
+        let turn = w[physics].m_turning;
+        let is = w[this].m_currentTurnAnim;
+        let (right, left, straight) = (PhysicsTurningType::TURN_NEGATIVE, PhysicsTurningType::TURN_POSITIVE, PhysicsTurningType::TURN_NONE);
+        let next = match is {
+            // We're currently going straight. Check if we want to turn.
+            M::MODELCONDITION_INVALID if turn == right => M::MODELCONDITION_CENTER_TO_RIGHT,
+            M::MODELCONDITION_INVALID if turn == left => M::MODELCONDITION_CENTER_TO_LEFT,
+            // We're currently initiating a turn. The only thing we can do go back to center or maintain the turn.
+            M::MODELCONDITION_CENTER_TO_RIGHT if turn != right => M::MODELCONDITION_RIGHT_TO_CENTER,
+            M::MODELCONDITION_CENTER_TO_LEFT if turn != left => M::MODELCONDITION_LEFT_TO_CENTER,
+            // Finish the turn
+            M::MODELCONDITION_LEFT_TO_CENTER | M::MODELCONDITION_RIGHT_TO_CENTER if turn == straight => M::MODELCONDITION_INVALID,
+            _ => return,
+        };
+        if is != M::MODELCONDITION_INVALID {
+            w[me].m_modelCondition.set(is, false)
+        }
+        let mut until = now;
+        if next != M::MODELCONDITION_INVALID {
+            w[me].m_modelCondition.set(next, true);
+            until = now.wrapping_add(data::<AnimationSteeringUpdateModuleData>(w, this.idx()).m_transitionFrames)
+        }
+        (w[this].m_currentTurnAnim, w[this].m_nextTransitionFrame) = (next, until)
+    }
 }

@@ -82,8 +82,9 @@ impl Object {
             Self::adjustPowerFor(w, this, player, yes)
         }
         // when we capture a building, we need to see if there's an AutoDepositUpdate hooked to it, if so, award the cash bonus
-        if yes && w[team].m_player != 0 && w[this].m_behaviors.iter().any(|module| module.class() == classes::AUTO_DEPOSIT_UPDATE) {
-            notYet("AutoDepositUpdate.awardInitialCaptureBonus")
+        if yes && w[team].m_player != NEUTRAL_PLAYER && w[this].m_behaviors.iter().any(|module| module.class() == classes::AUTO_DEPOSIT_UPDATE) {
+            let player = Team::getControllingPlayer(w, team);
+            AutoDepositUpdate_awardInitialCaptureBonus(w, this, player)
         }
     }
     fn onCapture(w: &mut Now, this: Obj, oldOwner: u8, newOwner: u8) {

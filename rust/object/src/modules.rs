@@ -99,6 +99,8 @@ pub struct ModuleClass {
     pub upgradeImplementation: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub upgradeMux: Option<UpgradeMuxOf>,
     pub contain: Option<&'static ContainModuleInterface>,
+    /// Of a crate, and of whoever does something by touching: hijackers, saboteurs, pilots
+    pub collide: Option<&'static CrateCollideInterface>,
     /// Of what flies a projectile
     pub projectile: Option<&'static ProjectileUpdateInterface>,
     pub ai: Option<&'static AIInterface>,
@@ -158,6 +160,7 @@ impl ModuleClass {
             upgradeImplementation: None,
             upgradeMux: None,
             contain: None,
+            collide: None,
             projectile: None,
             ai: None,
             specialPower: None,
@@ -172,6 +175,7 @@ impl ModuleClass {
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
         take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck);
+        take!(self collide);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.

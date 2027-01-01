@@ -16,10 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of FireWeaponUpdate.cpp and FireWeaponUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: FireWeaponUpdate.cpp and FireWeaponUpdate.h: fires a weapon at its own feet as quickly as the weapon allows: a pool of poison, a burning field.
 
+use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
+use weapons::{ObjectWeapons, WeaponMembers};
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
@@ -50,7 +53,17 @@ impl FireWeaponUpdate {
             w[me].m_weapon = TheWeaponStore_newLoadedWeapon(w, data.m_weaponTemplate, owner);
             w[me].m_initialDelayFrame = w.getFrame().wrapping_add(data.m_initialDelayFrames)
         }),
-        update: Some(|_, _| later("FireWeaponUpdate.update")),
+        update: Some(|w, this| {
+            let this: Mine<Self> = this.cast();
+            // If my weapon is ready, shoot it.
+            if w.getFrame() >= w[this].m_initialDelayFrame
+                && let Some(weapon) = w[this].m_weapon.map(|weapon| w.mine(weapon)).filter(|weapon| Self::isOkayToFire(w, this.idx(), *weapon))
+            {
+                let pos = *w[w.me()].getPosition();
+                Weapon::forceFireWeapon(w, weapon, pos)
+            }
+            UPDATE_SLEEP_NONE
+        }),
         rows: Some(|w, this, isIn| {
             let this = own::<Self>(this);
             let mut rows = std::mem::take(&mut w[this].m_rows);
@@ -69,5 +82,13 @@ impl FireWeaponUpdate {
     /// Those that belong to it, in the order of the file
     fn weapons(&mut self) -> [&mut Option<Idx<Weapon>>; 1] {
         [&mut self.m_weapon]
+    }
+
+    fn isOkayToFire(w: &W, this: Idx<Self>, weapon: Mine<Weapon>) -> bool {
+        let (me, delay) = (w.me().idx(), data::<FireWeaponUpdateModuleData>(w, this).m_exclusiveWeaponDelay);
+        Weapon::getStatus(w, weapon.idx()) == WeaponStatus::READY_TO_FIRE
+            && (RTS::GENERALS() || !w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION))
+            // Firing a real weapon suppresses this module
+            && !(delay > 0 && w.getFrame() < Object::getLastShotFiredFrame(w, me).wrapping_add(delay))
     }
 }

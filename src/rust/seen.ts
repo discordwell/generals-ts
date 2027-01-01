@@ -64,7 +64,7 @@ export function readMore(kind: number, audience: number, player: number, words: 
       if (!system) return true
       system.attachToObject(who)
       system.setPosition(offset)
-      system.setSystemLifetime(frames)
+      if (frames) system.setSystemLifetime(frames) // Or as long as it says itself
       return true
     }
     case LOOP: {

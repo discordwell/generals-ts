@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SpecialPowerCreate.cpp and SpecialPowerCreate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SpecialPowerCreate.cpp and SpecialPowerCreate.h: a building's special powers begin to wait when it is finished.
 
 use fields::fields;
 use object::*;
@@ -32,11 +32,14 @@ class!(SpecialPowerCreate = classes::SPECIAL_POWER_CREATE, private, is CreateMod
 impl SpecialPowerCreate {
     /// When a building is created, tell special powers to start counting down
     pub const MODULE: ModuleClass = ModuleClass {
-        onBuildComplete: Some(|w, _| {
-            let me = w.me().idx();
+        onBuildComplete: Some(|w, this| {
+            if !std::mem::take(&mut w[own::<Self>(this)].m_needToRunOnBuildComplete) {
+                return;
+            }
+            let Some(me) = w.owner::<_, Object>(this) else { return };
             for module in w[me].m_behaviors.clone().iter().copied() {
                 if moduleClass(w, module).specialPower.is_some() {
-                    SpecialPowerModuleInterface::onSpecialPowerCreation(w, module.cast())
+                    SpecialPowerModuleInterface::onSpecialPowerCreation(&mut w.be(me), module.cast())
                 }
             }
         }),

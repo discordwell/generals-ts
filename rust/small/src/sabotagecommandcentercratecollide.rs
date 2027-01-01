@@ -16,9 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SabotageCommandCenterCrateCollide.cpp and SabotageCommandCenterCrateCollide.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SabotageCommandCenterCrateCollide.cpp and SabotageCommandCenterCrateCollide.h: a saboteur gets into a command center, and all its special powers begin to wait anew.
 
 use crate::*;
+use enums::KindOfType;
 use fields::fields;
 use object::*;
 
@@ -31,5 +32,17 @@ fields! {
 class!(SabotageCommandCenterCrateCollide = classes::SABOTAGE_COMMAND_CENTER_CRATE_COLLIDE, private, is CrateCollide CollideModule BehaviorModule);
 
 impl SabotageCommandCenterCrateCollide {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { collide: Some(&Self::CRATE), ..ModuleClass::of::<Self>() };
+    const CRATE: CrateCollideInterface = CrateCollideInterface {
+        isValidToExecute: |w, this, other| CrateCollide::mayBeSabotaged(w, this, other, &[KindOfType::KINDOF_COMMANDCENTER]),
+        executeCrateBehavior: |w, _, other| {
+            if !CrateCollide::beginSabotage(w, other, Some("m_sabotageResetTimerBuilding")) {
+                return false;
+            }
+            CrateCollide::saySabotaged(w, other);
+            CrateCollide::resetSpecialPowers(w, other);
+            true
+        },
+        kind: |_, _| CrateKind::SABOTAGE,
+    };
 }

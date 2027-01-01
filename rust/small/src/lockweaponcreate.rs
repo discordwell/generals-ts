@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of LockWeaponCreate.cpp and LockWeaponCreate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: LockWeaponCreate.cpp and LockWeaponCreate.h: locks the weapon choice to the slot specified on creation.
 
+use enums::WeaponLockType;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,14 @@ fields! {
 class!(LockWeaponCreate = classes::LOCK_WEAPON_CREATE, private, is CreateModule BehaviorModule);
 
 impl LockWeaponCreate {
-    pub const MODULE: ModuleClass = ModuleClass { onBuildComplete: Some(|_, _| notYet("LockWeaponCreate.onBuildComplete")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        onBuildComplete: Some(|w, this| {
+            w[own::<Self>(this)].m_needToRunOnBuildComplete = false;
+            if let Some(me) = w.owner::<_, Object>(this) {
+                let slot = data::<LockWeaponCreateModuleData>(w, this).m_slotToLock;
+                w[me].m_weaponSet.setWeaponLock(slot, WeaponLockType::LOCKED_PERMANENTLY);
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

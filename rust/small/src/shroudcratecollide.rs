@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of ShroudCrateCollide.cpp and ShroudCrateCollide.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: ShroudCrateCollide.cpp and ShroudCrateCollide.h: a crate that clears the shroud for the pickerupper.
 
 use crate::*;
 use fields::fields;
@@ -31,5 +31,16 @@ fields! {
 class!(ShroudCrateCollide = classes::SHROUD_CRATE_COLLIDE, private, is CrateCollide CollideModule BehaviorModule);
 
 impl ShroudCrateCollide {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { collide: Some(&Self::CRATE), ..ModuleClass::of::<Self>() };
+    const CRATE: CrateCollideInterface = CrateCollideInterface {
+        isValidToExecute: CrateCollide::isValidToExecute,
+        executeCrateBehavior: |w, _, other| {
+            if let Some(player) = Object::getPlayerIndex(w, other) {
+                PartitionManager_revealMapForPlayer(w, player)
+            }
+            miscSound(w, "m_crateShroud", other);
+            true
+        },
+        kind: |_, _| CrateKind::ANY,
+    };
 }

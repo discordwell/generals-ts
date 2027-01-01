@@ -16,11 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SabotagePowerPlantCrateCollide.cpp and SabotagePowerPlantCrateCollide.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SabotagePowerPlantCrateCollide.cpp and SabotagePowerPlantCrateCollide.h: a saboteur gets into a power plant, and its owner has no power for a while.
 
 use crate::*;
+use enums::KindOfType;
 use fields::fields;
 use object::*;
+use players::*;
 
 fields! {
     #[derive(Clone)]
@@ -31,5 +33,23 @@ fields! {
 class!(SabotagePowerPlantCrateCollide = classes::SABOTAGE_POWER_PLANT_CRATE_COLLIDE, private, is CrateCollide CollideModule BehaviorModule);
 
 impl SabotagePowerPlantCrateCollide {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { collide: Some(&Self::CRATE), ..ModuleClass::of::<Self>() };
+    const CRATE: CrateCollideInterface = CrateCollideInterface {
+        isValidToExecute: |w, this, other| CrateCollide::mayBeSabotaged(w, this, other, &[KindOfType::KINDOF_FS_POWER]),
+        executeCrateBehavior: |w, this, other| {
+            if !CrateCollide::beginSabotage(w, other, Some("m_sabotageShutDownBuilding")) {
+                return false;
+            }
+            CrateCollide::saySabotaged(w, other);
+            if let Some(player) = Object::getControllingPlayer(w, other) {
+                // The length of the power outage. Player::update() will check to turn it back on again once the timer expires.
+                let frame = w.getFrame().wrapping_add(data::<SabotagePowerPlantCrateCollideModuleData>(w, this).m_powerSabotageFrames);
+                w[player].m_energy.m_powerSabotagedTillFrame = frame;
+                // Trigger the callback function that will turn everything off.
+                Energy::onPowerBrownOutChange(w, player, true)
+            }
+            true
+        },
+        kind: |_, _| CrateKind::SABOTAGE,
+    };
 }

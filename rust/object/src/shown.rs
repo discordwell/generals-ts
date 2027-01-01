@@ -65,6 +65,18 @@ pub enum Seen {
     Radar { event: i32, who: ObjectID, pos: Coord3D },
     /// In the base of a player something is done: words, voices, floating numbers and marks on the radar are the page's (src/rust/base.ts). What `who`, `by` and `number` are says each kind.
     Done { what: Done, who: ObjectID, by: ObjectID, number: i32 },
+    /// A sound that the files know by what it is for: the name of its field in MiscAudio
+    MiscSound { what: &'static str, who: ObjectID, pos: Coord3D },
+    /// The small picture over somebody who has just been healed as a whole
+    Healed { who: ObjectID },
+    /// Somebody who hides has just been found out: for the player who has found him, or, with `isMine`, for the one whose he is.
+    Detected { who: ObjectID, isMine: bool },
+    /// A detector looks around, and has found these.
+    Ping { who: ObjectID, found: Vec<ObjectID> },
+    /// A small picture that moves (Anim2D), by its name: it rises from a place for so many seconds and fades.
+    Icon { name: AsciiString, pos: Coord3D, seconds: Real, risePerSecond: Real },
+    /// Parts of the model of a thing that are seen from now on, and others that are not, whatever its animations say
+    SubObjects { who: ObjectID, show: Vec<AsciiString>, hide: Vec<AsciiString> },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -184,4 +196,15 @@ pub fn infiltration(w: &mut W, at: Obj) {
 pub fn showDone(w: &mut W, what: Done, who: Obj, by: Option<Obj>, number: i32) {
     let (who, by) = (w.getID(who), by.map_or(ObjectID::INVALID_ID, |by| w.getID(by)));
     show(w, Audience::All, Seen::Done { what, who, by, number })
+}
+/// A sound of MiscAudio, from a thing
+pub fn miscSound(w: &mut W, what: &'static str, from: Obj) {
+    let (who, pos) = (w.getID(from), *w[from].getPosition());
+    show(w, Audience::Thing, Seen::MiscSound { what, who, pos })
+}
+/// InGameUI::addWorldAnimation
+pub fn icon(w: &mut W, name: &AsciiString, pos: &Coord3D, seconds: Real, risePerSecond: Real) {
+    if !name.is_empty() {
+        show(w, Audience::Place, Seen::Icon { name: name.clone(), pos: *pos, seconds, risePerSecond })
+    }
 }

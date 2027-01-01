@@ -16,10 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of ReplaceObjectUpgrade.cpp and ReplaceObjectUpgrade.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: ReplaceObjectUpgrade.cpp and ReplaceObjectUpgrade.h: creates a new Object in our exact location and then deletes our object.
 
+use crate::findTemplate;
 use fields::fields;
 use object::*;
+use players::*;
 
 fields! {
     #[derive(Clone)]
@@ -30,6 +32,28 @@ fields! {
 class!(ReplaceObjectUpgrade = classes::REPLACE_OBJECT_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl ReplaceObjectUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("ReplaceObjectUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            // Team implies player. It is a subset.
+            let (myMatrix, myTeam) = (*w[me].getTransformMatrix(), w[me].m_team);
+            let replacementTemplate = findTemplate(w, &data::<ReplaceObjectUpgradeModuleData>(w, this).m_replaceObjectName);
+            if replacementTemplate.is_none() {
+                return;
+            }
+            // Remove us first since occupation of cells is apparently not a refcount, but a flag. If I don't remove, then the new thing will be placed, and then on deletion I will remove "his" marks.
+            Pathfinder_removeObjectFromPathfindMap(w, me);
+            TheGameLogic_destroyObject(w, me);
+
+            let replacementObject = TheThingFactory_newObject(w, replacementTemplate, myTeam);
+            setTransformMatrix(&mut w.be(replacementObject), &myMatrix);
+            Pathfinder_addObjectToPathfindMap(w, replacementObject);
+            // Now onCreates were called at the constructor. This magically created thing needs to be considered as Built for Game specific stuff.
+            economy::onBuildComplete(w, replacementObject);
+            if let Some(player) = Object::getControllingPlayer(w, replacementObject) {
+                Player::onStructureConstructionComplete(w, player, Some(me), replacementObject, false)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

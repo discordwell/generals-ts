@@ -137,8 +137,45 @@ pub use weaponbonusupdate::*;
 pub use weaponbonusupgrade::*;
 pub use weaponsetupgrade::*;
 
+use object::*;
+
 /// Puts the functions that other areas call into their slots.
 pub fn fill() {
     use object::slots;
-    slots::AutoHealBehavior_undoUpgrade.fill(AutoHealBehavior::undoUpgrade)
+    slots::AutoHealBehavior_undoUpgrade.fill(AutoHealBehavior::undoUpgrade);
+    slots::StealthUpdate_markAsDetected.fill(StealthUpdate::beDetected);
+    slots::StealthUpdate_receiveGrant.fill(StealthUpdate::beGranted);
+    slots::StealthUpdate_disguiseAsObject.fill(|w, this, target| {
+        if let Some(stealth) = w[this].m_stealth {
+            let mut w = w.be(this);
+            let stealth = w.mine(stealth);
+            StealthUpdate::disguiseAsObject(&mut w, stealth, Some(target))
+        }
+    });
+    slots::StealthUpdate_allowedToStealth.fill(StealthUpdate::mayStealth);
+    slots::StealthUpdate_getDisguisedPlayerIndex.fill(StealthUpdate::getDisguisedPlayerIndex);
+    slots::AutoDepositUpdate_awardInitialCaptureBonus.fill(|w, this, player| {
+        if let Some(deposit) = Object::findModule::<AutoDepositUpdate>(w, this) {
+            AutoDepositUpdate::awardInitialCaptureBonus(w, deposit, player)
+        }
+    });
+    slots::ProneUpdate_goProne.fill(ProneUpdate::goProne)
+}
+
+/// UpdateModule::setWakeFrame in a deed, whoever does it
+pub(crate) fn wake<T: world::Class + world::Is<UpdateModule>>(w: &mut Now, this: Idx<T>, wakeDelay: SleepTime) {
+    if let Some(me) = w.owner::<_, Object>(this) {
+        let mut w = w.be(me);
+        let this: Mine<T> = w.mine(this);
+        setWakeFrame(&mut w, this, wakeDelay)
+    }
+}
+/// ThingFactory::findTemplate: NONE when there is none of this name
+pub fn findTemplate(w: &W, name: &[u8]) -> ThingTemplateRef {
+    let all = rules(w);
+    all.TheNameKeyGenerator.findKey(name).map_or(ThingTemplateRef::NONE, |key| all.TheThingFactory.find(key))
+}
+/// Player::getDefaultTeam: what belongs to a player and to no team of its own is in it.
+pub(crate) fn defaultTeam(w: &W, player: u8) -> Option<Idx<Team>> {
+    w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam
 }

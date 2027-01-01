@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SubObjectsUpgrade.cpp and SubObjectsUpgrade.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SubObjectsUpgrade.cpp and SubObjectsUpgrade.h: shows or hides a list of subobjects based on upgrade statii. It will override any animation subobjects states.
 
 use fields::fields;
 use object::*;
@@ -30,6 +30,15 @@ fields! {
 class!(SubObjectsUpgrade = classes::SUB_OBJECTS_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl SubObjectsUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("SubObjectsUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        // That nothing stands against it has been asked before it is called (wouldUpgrade): the original asks once more.
+        upgradeImplementation: Some(|w, this| {
+            let (who, data) = (w.getID(w.me().idx()), data::<SubObjectsUpgradeModuleData>(w, this));
+            let (on, off) = (data.m_showSubObjectNames.clone(), data.m_hideSubObjectNames.clone());
+            if !on.is_empty() || !off.is_empty() {
+                show(w, Audience::Thing, Seen::SubObjects { who, show: on, hide: off })
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

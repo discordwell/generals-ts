@@ -60,7 +60,7 @@ The deeds of a batch are done in this order:
 3. **MAKE is the exception:** ascending by the number of who makes it, first what the batch has left, then what deeds have. New things get the next numbers as they are made.
 
 What somebody can do by himself when he is told (`w.tell`), writing only to himself, is done by all who are told something at the same time, each with what he was told in the order of lots of those who told him. It is a batch like any other: he sees the others as they were
-before it. A rank has either deeds or what is told, not both.
+before it. Where a rank has both, the deeds are done first, and what is told when they are over.
 
 So:
 
@@ -101,6 +101,7 @@ TestU01's Crush, 144 statistics, finds no pattern in the numbers, forwards or wi
 | A place at a dock | whoever asks first, with the answer at once | CLAIM: whoever has come first. He learns it in his next turn, so docking begins a frame later |
 | What a dozer adds to a building, what a factory has finished | in its turn | one deed for all of it: health, percents, and when it is done power, upgrades and score |
 | A healer for a patient, the last box of a warehouse, a goal cell, a missile that is shot down | whoever comes first | CLAIM: the nearest, then by lot. The others choose again in their second step |
+| A crate that two touch in the same frame | both get it: a known fault, repaired in Optimized | CLAIM: the one with the lower number of those who touch it, since each is asked in turn |
 | Capture by two players at once | the later one takes it from the first | CLAIM: by lot. The other one finds that the building is no longer whose it was when his turn began, and goes without it |
 | The last money | orders one after the other | the same: HEAD and PLAYERS |
 | Stealing from one player | each up to what is left | MONEY: by lot, each up to what is left |

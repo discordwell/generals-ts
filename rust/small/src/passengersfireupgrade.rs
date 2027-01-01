@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of PassengersFireUpgrade.cpp and PassengersFireUpgrade.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: PassengersFireUpgrade.cpp and PassengersFireUpgrade.h: those who sit inside may shoot out of it.
 
 use fields::fields;
 use object::*;
@@ -30,6 +30,12 @@ fields! {
 class!(PassengersFireUpgrade = classes::PASSENGERS_FIRE_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl PassengersFireUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("PassengersFireUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, _| {
+            if let Some(contain) = w[w.me()].m_contain {
+                w[contain].m_passengerAllowedToFire = true
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

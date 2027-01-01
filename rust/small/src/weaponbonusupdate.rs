@@ -16,10 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of WeaponBonusUpdate.cpp and WeaponBonusUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: WeaponBonusUpdate.cpp and WeaponBonusUpdate.h: like healing in that it can affect just me or people around, except this gives a Weapon Bonus instead of health.
 
+use damage::TempWeaponBonusHelper;
+use enums::*;
 use fields::fields;
 use object::*;
+use weapons::isKindOfMulti;
 
 fields! {
     #[derive(Clone)]
@@ -32,7 +35,23 @@ class!(WeaponBonusUpdate = classes::WEAPON_BONUS_UPDATE, private, is UpdateModul
 impl WeaponBonusUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
-        update: Some(|_, _| later("WeaponBonusUpdate.update")),
+        update: Some(|w, this| {
+            let (me, d) = (w.me().idx(), data::<WeaponBonusUpdateModuleData>(w, this.idx()));
+            // The KindOf is no filter here, since I need to reach valid contents of invalid transports. So these checks are on an individual basis, not in the Partition query
+            let isFriend =
+                |it: Obj| Object::getRelationship(w, me, it) == Relationship::ALLIES && !w[it].isEffectivelyDead() && w[it].isOffMap() == w[me].isOffMap();
+            let center = Around::Pos(*w[me].getPosition());
+            for (it, _) in iterateObjectsInRange(w, center, d.m_bonusRange, DistanceCalculationType::FROM_CENTER_2D, isFriend) {
+                let riders = w[it].m_contain.map_or(Vec::new(), |contain| ContainModuleInterface::getContainedItemsList(w, contain));
+                for who in std::iter::once(it).chain(riders) {
+                    if isKindOfMulti(w, who, d.m_requiredAffectKindOf, d.m_forbiddenAffectKindOf) {
+                        let (bonus, duration) = (d.m_bonusConditionType, d.m_bonusDuration);
+                        w.then(rank::ORDER, who, move |w| TempWeaponBonusHelper::doTempWeaponBonus(w, who, bonus, duration))
+                    }
+                }
+            }
+            d.m_bonusDelay
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

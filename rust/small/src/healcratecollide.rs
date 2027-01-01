@@ -16,9 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of HealCrateCollide.cpp and HealCrateCollide.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: HealCrateCollide.cpp and HealCrateCollide.h: a crate that heals everything owned by the collider.
 
 use crate::*;
+use damage::ObjectDamage;
 use fields::fields;
 use object::*;
 
@@ -31,5 +32,18 @@ fields! {
 class!(HealCrateCollide = classes::HEAL_CRATE_COLLIDE, private, is CrateCollide CollideModule BehaviorModule);
 
 impl HealCrateCollide {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { collide: Some(&Self::CRATE), ..ModuleClass::of::<Self>() };
+    const CRATE: CrateCollideInterface = CrateCollideInterface {
+        isValidToExecute: CrateCollide::isValidToExecute,
+        executeCrateBehavior: |w, _, other| {
+            if let Some(player) = Object::getControllingPlayer(w, other) {
+                for it in Player::objects(w, player).collect::<Vec<_>>() {
+                    Object::healCompletely(w, it)
+                }
+            }
+            miscSound(w, "m_crateHeal", other);
+            true
+        },
+        kind: |_, _| CrateKind::ANY,
+    };
 }

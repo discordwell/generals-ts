@@ -70,7 +70,7 @@ impl SpyVisionUpdate {
         }
         wake(w, me, this, if duration == 0 { UPDATE_SLEEP_FOREVER } else { duration })
     }
-    fn setDisabledUntilFrame(w: &mut Now, this: Idx<Self>, frame: u32) {
+    pub fn setDisabledUntilFrame(w: &mut Now, this: Idx<Self>, frame: u32) {
         let (Some(me), now) = (w.owner::<_, Object>(this), w.getFrame()) else { return };
         // Mark it so we can turn it on again on next update.
         w[this].m_resetTimersNextUpdate = true;

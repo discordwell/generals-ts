@@ -30,6 +30,8 @@ use text::{AsciiString, NameKeyType, UnicodeString};
 use world::{Idx, W};
 use xfer::State;
 
+/// Nobody's side: what stands on the map for whoever takes it
+pub const NEUTRAL_PLAYER: u8 = 0;
 /// A set of players. The original has 16 bits for it, here there is room for 128: 64 who play, the neutral one, the civilians, and who watches.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct Players(pub u128);
@@ -463,6 +465,9 @@ impl Object {
     #[inline]
     pub fn getPlayerIndex(w: &W, this: Obj) -> Option<u8> {
         w[this].m_team.map(|team| w[team].m_player)
+    }
+    pub fn isNeutralControlled(w: &W, this: Obj) -> bool {
+        Self::getPlayerIndex(w, this) == Some(NEUTRAL_PLAYER)
     }
     pub fn getControllingPlayer(w: &W, this: Obj) -> Option<Idx<Player>> {
         w[this].m_team.map(|team| Team::getControllingPlayer(w, team))

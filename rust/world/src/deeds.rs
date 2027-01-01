@@ -183,7 +183,9 @@ impl World {
         let mut passes = [0u8; 256];
         while let Some(rank) = later.notes.iter().map(|note| note.rank).min_by_key(|rank| rank.place) {
             later.order.clear();
-            for (i, note) in later.notes.iter().enumerate().filter(|(_, note)| note.rank == rank) {
+            // First the deeds, and when they are done what somebody is told.
+            let is_alone = later.notes.iter().any(|note| note.rank == rank && note.alone);
+            for (i, note) in later.notes.iter().enumerate().filter(|(_, note)| note.rank == rank && note.alone == is_alone) {
                 let lot = mix(lots ^ note.by);
                 // Those who are told something do it each for himself: which of them is first makes no difference, but his have to stand together.
                 let order = match note.alone {
@@ -198,14 +200,12 @@ impl World {
             let pass = &mut passes[rank.place as usize];
             *pass = pass.saturating_add(1);
             let occasion = occasion(*pass, batch, rank);
-            let is_alone = later.notes[later.order[0].2 as usize].alone;
-            debug_assert!(later.order.iter().all(|o| later.notes[o.2 as usize].alone == is_alone), "a rank is for deeds of one kind: `then` or `tell`");
             if is_alone {
                 self.do_alone(&later, occasion)
             } else {
                 self.do_themselves(&mut later, occasion)
             }
-            later.notes.retain(|note| note.rank != rank);
+            later.notes.retain(|note| note.rank != rank || note.alone != is_alone);
             for out in &mut self.outs {
                 if !out.notes.is_empty() {
                     later.gather(out, true)

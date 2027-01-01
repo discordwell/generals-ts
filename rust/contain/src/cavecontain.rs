@@ -128,7 +128,7 @@ impl CaveContain {
             Self::register(w, this)
         }
     }
-    fn recalcApparentControllingPlayer(w: &mut Now, this: Idx<CaveContain>) {
+    pub fn recalcApparentControllingPlayer(w: &mut Now, this: Idx<CaveContain>) {
         let me = owner(w, this.up());
         // Record original team first time through. (hokey trick: if our team is null, nuke originalTeam)
         if w[this].m_originalTeam.is_none() || w[me].m_team.is_none() {
