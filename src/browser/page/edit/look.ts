@@ -4,6 +4,9 @@ const STYLE = `
 .edit { position: absolute; inset: 0; display: grid; grid-template: auto 1fr auto / 15rem 1fr 18rem; font-size: .88rem; pointer-events: none; z-index: 2 }
 .edit > * { pointer-events: auto; background: var(--plate); min-height: 0 }
 .edit button { padding: .3rem .7rem; font-weight: 500; white-space: nowrap }
+.edit { user-select: none }
+.edit input, .edit textarea { user-select: text }
+.edit input[type=color] { height: 1.8rem; padding: .1rem }
 .edit button:disabled { opacity: .35; cursor: default }
 .edit input:not([type=checkbox]), .edit select { box-sizing: border-box; width: 100%; padding: .25rem .45rem; border: 1px solid var(--edge); border-radius: .25rem; background: #131310; color: inherit; font: inherit }
 .edit .top { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; padding: .45rem .8rem; border-bottom: 1px solid #3b3a31 }

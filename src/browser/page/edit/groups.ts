@@ -82,6 +82,10 @@ export function whoIsIn(desk: Desk, open: string, turn: (open: string) => void):
     }
     doc.do('Who fights whom', [change(player!, nameOf(side)), change(side, nameOf(player!))])
   }
+  const fight = (was: Side, other: Side, is: boolean): Change => {
+    const without = (key: string): string[] => listed(was.props[key]).filter(name => name !== nameOf(other))
+    return { in: 'sides', was, is: { ...was, props: { ...was.props, playerAllies: without('playerAllies').join(' '), playerEnemies: [...without('playerEnemies'), ...is ? [nameOf(other)] : []].join(' ') } } }
+  }
   // A card that is drawn open says so too. Drawn anew at that it would be for ever, and nobody could write into it.
   const card = (side: Side): HTMLElement => {
     const { props } = side, set = (more: Props): void => doc.do('Change a side', [{ in: 'sides', was: side, is: { ...side, props: { ...props, ...more } } }]), isPlayer = side === player
@@ -91,7 +95,9 @@ export function whoIsIn(desk: Desk, open: string, turn: (open: string) => void):
       field('Army', choice(armies.some(([name]) => name === textOf(props.playerFaction)) ? armies : [[textOf(props.playerFaction), textOf(props.playerFaction) || 'none'], ...armies], textOf(props.playerFaction), to => set({ playerFaction: to }))),
       check('A person plays it', props.playerIsHuman === true, to => doc.do('Who plays', sides.filter(one => one === side || to && one.props.playerIsHuman === true).map((was): Change => ({ in: 'sides', was, is: { ...was, props: { ...was.props, playerIsHuman: was === side && to } } })))),
       field('Money', text(String(Number(props.playerStartMoney ?? 0)), to => set({ playerStartMoney: Math.max(0, Math.round(Number(to)) || 0) }), { type: 'number', min: '0', step: '500' })),
+      field('Colour', make('input', { type: 'color', value: `#${(Number(props.playerColor ?? 0x808080) & 0xffffff).toString(16).padStart(6, '0')}`, onchange: event => { const color = Number.parseInt((event.target as HTMLInputElement).value.slice(1), 16); set({ playerColor: color, playerNightColor: color }) } })),
       player && !isPlayer ? field('To you', choice([['enemy', 'enemy'], ['neutral', 'neutral'], ['friend', 'friend']], how, to => stands(side, to))) : null,
+      ...isPlayer ? [] : sides.filter(one => one !== side && one !== player && !isSpare(one)).map(one => check(`Fights ${title(one)}`, listed(props.playerEnemies).includes(nameOf(one)), is => doc.do('Who fights whom', [fight(side, one, is), fight(one, side, is)]))),
       isNeeded(map, side, uses) ? null : make('div', { className: 'row' }, press('Take it out', () => doc.do('Take a side out', withoutSide(map, side)))))
   }
   const add = make('div', { className: 'row' }, press(player ? 'Add an enemy' : 'Add you', () => turn(open === 'add' ? '' : 'add')))

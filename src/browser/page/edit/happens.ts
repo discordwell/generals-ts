@@ -33,8 +33,8 @@ const STYLE = `
 .edit .happens .when select { width: auto }
 .edit .happens .sentence { position: relative; padding: .3rem .3rem .3rem .6rem; border-left: 2px solid #3b3a31; margin: .15rem 0; line-height: 1.75 }
 .edit .happens .sentence:hover, .edit .happens .sentence:focus-within { border-color: var(--mark) }
-.edit .happens .sentence .acts { position: absolute; top: .15rem; right: 0; display: none; background: var(--plate) }
-.edit .happens .sentence:hover .acts, .edit .happens .sentence:focus-within .acts { display: flex }
+.edit .happens .sentence .acts { display: inline-flex; margin-left: .3rem; visibility: hidden }
+.edit .happens .sentence:hover .acts, .edit .happens .sentence:focus-within .acts { visibility: visible }
 .edit .happens .acts button { padding: 0 .4rem; border: 0; color: var(--dim) }
 .edit .happens button.blank { padding: 0 .4rem; border: 1px solid #4a6a86; background: #16232e; color: #a9d4f5; font-weight: 400; white-space: normal; text-align: left; line-height: 1.5 }
 .edit .happens button.blank.open { border-color: #a5563a; background: #2e1a13; color: #ffb59a }

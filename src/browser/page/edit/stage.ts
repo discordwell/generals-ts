@@ -295,8 +295,14 @@ export class Stage {
     object.updateObjValuesFromMapProperties(dictOf(thing.props))
     this.made.set(thing.id, object)
   }
+  /** The engine knows the groups that were there when the map was loaded. Who is in a newer one looks as if he were his side's alone. */
+  private teamOf(owner: string): string {
+    if (G.TheTeamFactory!.findTeam(owner)) return owner
+    const group = [...this.doc!.map.teams.values()].find(({ props }) => props.teamName === owner)
+    return `team${typeof group?.props.teamOwner === 'string' ? group.props.teamOwner : ''}`
+  }
   private build(kind: ThingTemplate, owner: string): GameObject | null {
-    const object = G.TheThingFactory!.newObject(kind, G.ThePlayerList!.validateTeam(owner)!)
+    const object = G.TheThingFactory!.newObject(kind, G.ThePlayerList!.validateTeam(this.teamOf(owner))!)
     if (object) for (const module of object.getBehaviorModules()) module.getCreate()?.onBuildComplete()
     return object
   }
@@ -333,6 +339,11 @@ export class Stage {
           if (is) this.make(is)
         }
       } else if (change.in === 'areas') this.stale.areas = true
+      else if (change.in === 'sides') {
+        // Who there is, and in which colour, the engine takes only when it loads a map.
+        const { was, is } = change, looks = (side: typeof is): string => `${side?.props.playerName} ${side?.props.playerFaction} ${side?.props.playerColor}`
+        if (looks(was) !== looks(is)) return this.openAgain()
+      }
       else if (change.in === 'ground') {
         const { ground } = map
         // Another texture has its place in the picture of all of them only when the map is loaded.

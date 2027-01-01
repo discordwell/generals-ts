@@ -445,8 +445,11 @@ export class Editor implements Desk {
       return { ...thing, props: value === null ? rest : { ...rest, [key]: value } }
     })
   }
-  /** A group has a name by which sentences speak of it. Whose they were, his it is. */
-  private makeGroup(things: readonly Thing[]): void {
+  /** A group has a name by which sentences speak of it. Whose they were, his it is. Tents and trees that a box has taken along stay out, when there is anybody who can go somewhere. */
+  private makeGroup(all: readonly Thing[]): void {
+    const moves = all.filter(({ name }) => /^(INFANTRY|VEHICLE)$/.test(this.kindOf.get(name)?.sort ?? '')), things = moves.length > 0 ? moves : all
+    this.chosen = { things: things.map(({ id }) => id), areas: [] }
+    this.tell({ do: 'chosen', chosen: this.chosen })
     const { map } = this.doc, old = groupOf(map, textOf(things[0]!.props.originalOwner)), name = freeName(new Set(namesOf(map, 'group')), 'Group 1')
     this.doc.do('A new group', [
       { in: 'teams', was: null, is: { id: this.doc.newId(), props: { teamName: name, teamOwner: textOf(old?.props.teamOwner), teamIsSingleton: true } } },
