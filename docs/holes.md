@@ -170,7 +170,7 @@ Chromium on Linux says two for every device, so there its 5.1 and 7.1 are proved
 | Sounds are gone after switching windows | Turning down and up is done once for each change of the window, whatever the order |
 | A film's sound is late with a wireless headset | It is sent as much earlier as the browser says that the way takes. Firefox on Linux is not asked, and there it stays late: see below |
 
-**Firefox on Linux stood still for ever when it was asked how long its way to the ear is** (`AudioContext.outputLatency`), with its sound from PulseAudio or PipeWire. Four wait for each other then, seen in Firefox 162 and on a page without the game too:
+**Firefox on Linux stood still for ever when it was asked how long its way to the ear is** (`AudioContext.outputLatency`), with its sound from PulseAudio or PipeWire. Four wait for each other then, seen in Firefox 140 and 162, and on a page without the game too:
 
 | Who | Holds | Waits for |
 |---|---|---|
