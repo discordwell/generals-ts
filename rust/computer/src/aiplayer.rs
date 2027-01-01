@@ -434,7 +434,7 @@ impl AIPlayer {
         TeamPrototype::evaluateProductionCondition(w, proto) && Self::mayHaveAnother(w, this, proto) && Self::isPossibleToBuildTeam(w, this, proto, true).0
     }
     /// Not too many of them yet, and none is being built. In the C++ that is all that there is to it: see growth.rs.
-    fn mayHaveAnother(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
+    pub fn mayHaveAnother(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
         let (most, atOnce) = Self::mostTeams(w, this, proto);
         TeamPrototype::countTeamInstances(w, proto) < most && Self::countInQueue(w, this, proto) < atOnce
     }

@@ -690,3 +690,21 @@ fn among_many_it_looks_for_supplies_that_are_nobodys() {
         }
     }
 }
+
+/// Whoever has more money than he needs makes a squad that his scripts do not ask for, as long as a barracks does nothing. Among eight, and who is poor, makes none.
+#[test]
+fn among_many_money_becomes_an_army() {
+    for (count, money, grows) in [(9, 60000, true), (9, 6000, false), (8, 60000, false)] {
+        let mut s = among((FAST, 60), count);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        let squad = s.team("Squad", "Soldier", 2, 9);
+        s.w[squad].m_teamTemplate.m_productionCondition = "never".into();
+        s.w[me].m_money.m_money = money;
+        (0..60 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+        assert_eq!(s.count("Soldier") > 0, grows, "{count} players, {money}")
+    }
+}

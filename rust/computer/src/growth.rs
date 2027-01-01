@@ -69,9 +69,7 @@ impl AIPlayer {
         let info = &w[proto].m_teamTemplate;
         let Some(growth) = Self::growth(w, this).filter(|growth| Self::isRich(w, this, growth)) else { return (info.m_maxInstances, 1) };
         // Of those who do not fight there are so many as the scripts want: they come first with them, and with hundreds of hackers in line no barracks would train a soldier.
-        let fights =
-            |unit: &TCreateUnitsInfo| findTemplate(w, &unit.unitThingName).is_some_and(|thing| rules(w).thing(thing).isKindOf(KindOfType::KINDOF_CAN_ATTACK));
-        if !info.m_unitsInfo.iter().all(fights) {
+        if costOfFighters(w, proto) == 0 {
             return (info.m_maxInstances, 1);
         }
         let more = Self::more(w, this, ANOTHER_ARMY) as i32;
@@ -93,6 +91,9 @@ impl AIPlayer {
         if growth.buysUpgrades {
             Self::buyAnyUpgrade(w, this, growth)
         }
+        if Self::more(w, this, ANOTHER_ARMY) > 0 {
+            Self::trainMore(w, this)
+        }
         let standing: Vec<Obj> = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).collect();
         let centers = Self::placesWithSupplies(w, this, &standing);
         // One more dozer for each place, and for each building that is built at the same time
@@ -104,6 +105,19 @@ impl AIPlayer {
         if Self::sites(w, this) < sites {
             Self::buildMore(w, this, growth, &standing, &centers)
         }
+    }
+
+    /// Its scripts want few teams at a time, and late in a war it earns more than these cost. So while money lies there and a factory does nothing it makes a team that fights, whatever its scripts say: of two that it could make the dearer one.
+    fn trainMore(w: &mut Now, this: Idx<AIPlayer>) {
+        let all = &w[w[this].m_player].m_playerTeamPrototypes;
+        let mut kinds: Vec<(Idx<TeamPrototype>, u32)> = all.iter().map(|kind| (*kind, costOfFighters(w, *kind))).filter(|(_, cost)| *cost > 0).collect();
+        kinds.retain(|(kind, _)| Self::mayHaveAnother(w, this, *kind) && Self::isPossibleToBuildTeam(w, this, *kind, true).0);
+        if kinds.is_empty() {
+            return;
+        }
+        let mut draw = || kinds[w.int(0, kinds.len() as i32 - 1) as usize];
+        let (one, other) = (draw(), draw());
+        Self::buildSpecificAITeam(w, this, if one.1 >= other.1 { one.0 } else { other.0 }, false)
     }
 
     /// What is being built, and what comes next and could begin at once
@@ -267,6 +281,18 @@ impl AIPlayer {
             Self::buildUpgrade(w, this, &name)
         }
     }
+}
+/// What a team of this kind costs when it is complete. 0: somebody in it does not fight, or it is nobody at all.
+fn costOfFighters(w: &W, proto: Idx<TeamPrototype>) -> u32 {
+    let mut sum = 0;
+    for unit in &w[proto].m_teamTemplate.m_unitsInfo {
+        let Some(thing) = findTemplate(w, &unit.unitThingName).map(|thing| rules(w).thing(thing)) else { return 0 };
+        if !thing.isKindOf(KindOfType::KINDOF_CAN_ATTACK) {
+            return 0;
+        }
+        sum += thing.m_buildCost as u32 * unit.maxUnits.max(0) as u32
+    }
+    sum
 }
 fn isGatherer(w: &W, it: Obj) -> bool {
     Object::getSupplyTruckAI(w, it).is_some_and(|truck| isGathering(w, truck))
