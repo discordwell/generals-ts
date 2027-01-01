@@ -150,8 +150,17 @@ export class LetterTwins {
   private finished: Puppet[] = []
   /** Piles of supplies that are new here, and the letters do not say yet what lies there. */
   private piles: Puppet[] = []
-  /** Behind each frame, when the twins stand there: the ground beneath them is flat, as a dozer has made it, and a pile is full until something else is said. */
+  /** Of his own by their numbers the name of who has made them, until both are here. A mob is chosen by it as one, and a swarm with its nest. */
+  private readonly makers = new Map<number, number>()
+  /** Behind each frame, when the twins stand there: who has made whom, the ground beneath them is flat, as a dozer has made it, and a pile is full until something else is said. */
   ground(): void {
+    const logic = G.TheGameLogic!
+    for (const [id, name] of this.makers) {
+      const thing = logic.findObjectByID(id), maker = name < 0 ? null : logic.findObjectByID(this.idOf(name))
+      if (thing && name >= 0 && !maker) continue
+      thing?.setProducer(maker)
+      this.makers.delete(id)
+    }
     for (const { id } of this.piles.splice(0)) {
       const thing = G.TheGameLogic!.findObjectByID(id)
       if (thing) fillPile(thing)
@@ -226,6 +235,7 @@ export class LetterTwins {
     this.turning.clear()
     this.moving.clear()
     this.riders.clear()
+    this.makers.clear()
     this.late = []
     this.leaving.length = this.orphans.length = 0
     this.early = []
@@ -260,7 +270,7 @@ export class LetterTwins {
       this.late = []
       this.early = []
       this.orphans.push(...[...this.byName.values()].map(puppet => ({ puppet, until: now + LEAVES })))
-      for (const all of [this.byName, this.byId, this.moving, this.turning, this.riders]) all.clear()
+      for (const all of [this.byName, this.byId, this.moving, this.turning, this.riders, this.makers]) all.clear()
     }
 
     const gone = out.later()
@@ -499,6 +509,7 @@ export class LetterTwins {
         this.queue(queue)
       }
       if (state) {
+        this.makers.set(puppet.id, state[STATE.MAKER]! - 1)
         mask |= UPGRADES | DEEDS
         out.all(state.subarray(STATE.UPGRADES, STATE.UPGRADES + 4))
         out.int(state[STATE.DEEDS]!)

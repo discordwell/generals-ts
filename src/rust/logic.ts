@@ -725,8 +725,9 @@ export class RustLogic {
     switch (kind) {
       case SHOT: {
         const id = words.int as ObjectID, who = logic.findObjectByID(id), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, at = words.int, victim = logic.findObjectByID(at), pos = words.coord()
-        if (who && weapon && !who.getDrawable()?.isAsleep()) seeShot(who, weapon, slot, barrel, victim, pos)
-        else if (weapon && at === 0 && !this.onFight) seeShotBeside(who, weapon, pos)
+        const isBeside = who?.getDrawable()?.isAsleep() === true
+        if (who && weapon && !isBeside) seeShot(who, weapon, slot, barrel, victim, pos)
+        else if (weapon && (at === 0 || isBeside) && !this.onFight) seeShotBeside(who, weapon, at === 0 || weapon.isContactWeapon() ? pos : who!.getPosition()!)
         this.onFight?.(victim?.getPosition() ?? pos, id)
         break
       }
@@ -813,7 +814,7 @@ export const isHiddenShot = (who: Thing, weapon: WeaponTemplate): boolean =>
   !who.isKindOf(KindOfType.KINDOF_MINE) && !weapon.isPlayFXWhenStealthed()
 /**
  * Whoever blows himself up beside the picture, as a rocket where it comes down, has gone when his shot is read: the page never had him, or has him asleep. His bang carries farther than the picture, and is where he was.
- * Of all others out there Rust says itself what one hears (Twins::heard). Who watches (onFight) is told of each shot, also of those at a place far from the gun.
+ * Of all others out there Rust says itself what one hears (Twins::heard), and a letter has the shot itself: it is heard where the gun stands. Who watches (onFight) is told of each shot, also of those at a place far from the gun.
  */
 function seeShotBeside(who: Thing | null, weapon: WeaponTemplate, pos: Coord3D): void {
   if (who && isHiddenShot(who, weapon)) return

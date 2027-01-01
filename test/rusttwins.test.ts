@@ -212,7 +212,7 @@ test('what has burned in the last game takes no smoke away in the next one', () 
 test('what blows itself up beside the picture is heard where it was, whether the page never had it or has it asleep', () => {
   const heard: number[] = [], [SHOT, TO_THING, ROCKET, VICTIM] = [1, 2, 901, 902]
   const bang = { doFXPos_Coord3D_Matrix3D_Real_Coord3D_Real: (at: Coord3D) => heard.push(at.x) }
-  const weapon = { getFireFX: () => bang, getWeaponSpeed: () => 0, m_primaryDamageRadius: 50, isPlayFXWhenStealthed: () => false } as unknown as WeaponTemplate
+  const weapon = { getFireFX: () => bang, getWeaponSpeed: () => 0, m_primaryDamageRadius: 50, isPlayFXWhenStealthed: () => false, isContactWeapon: () => false } as unknown as WeaponTemplate
   const { readSeen } = RustLogic.prototype as unknown as { readSeen(this: object, words: Words, logic: GameLogic): void }
   const read = (victim: number, rocket: Thing | null, onFight: (() => void) | null = null): number => {
     heard.length = 0
@@ -220,9 +220,11 @@ test('what blows itself up beside the picture is heard where it was, whether the
     readSeen.call({ kinds: { weapons: [weapon] }, onFight }, new Words(Int32Array.from(words).buffer, 0, words.length), here)
     return heard.length
   }
-  const asleep = Object.assign(thing(ROCKET), { getDrawable: () => ({ isAsleep: () => true }), testStatus: () => false, isLocallyControlled: () => false, getVeterancyLevel: () => VeterancyLevel.LEVEL_REGULAR })
+  const asleep = Object.assign(thing(ROCKET), { getDrawable: () => ({ isAsleep: () => true }), testStatus: () => false, isLocallyControlled: () => false, getPosition: () => new Coord3D(300, 0, 0), getVeterancyLevel: () => VeterancyLevel.LEVEL_REGULAR })
   assert.deepEqual([read(0, null), heard[0]], [1, 700])
   assert.deepEqual([read(0, asleep), heard[0]], [1, 700])
+  // Out of a letter (src/guest) comes each shot, also of a gun beside the picture at somebody else: one hears it where the gun stands.
+  assert.deepEqual([read(VICTIM, asleep), heard[0]], [1, 300])
   // Not at the place of a victim, far from the gun, nor for whoever watches and is told of each shot.
   assert.equal(read(VICTIM, null), 0)
   assert.equal(read(0, null, () => {}), 0)
