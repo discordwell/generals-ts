@@ -190,6 +190,8 @@ pub fn fill() {
     });
     Pathfinder_clientSafeQuickDoesPathExist
         .fill(|w, set, from, to| !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, w[set].m_validLocomotorSurfaces as u32, from, to, ignored(w)));
+    Pathfinder_doesPathExistOn
+        .fill(|w, surfaces, from, to| !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, surfaces, from, to, ObjectID::INVALID_ID));
     Pathfinder_canReach.fill(|w, who, from, to| {
         w[who].m_ai.is_some() && (!isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, surfacesOf(w, who), from, to, ignored(w)))
     });

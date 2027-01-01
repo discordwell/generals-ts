@@ -288,8 +288,9 @@ impl BuildAssistant {
                 && button.m_thingTemplate.is_some()
                 && rules(w).isEquivalentTo(button.m_thingTemplate, whatToBuild)
         };
-        let button = buttonsOf(w, builder).filter(isIt).last();
-        button.zip(Object::getControllingPlayer(w, builder)).is_some_and(|(button, player)| Player::canBuild(w, player, button.m_thingTemplate))
+        // CommandButton::getThingTemplate: as the map has it
+        let thing = buttonsOf(w, builder).filter(isIt).last().map(|button| rules(w).TheThingFactory.getFinalOverride(button.m_thingTemplate));
+        thing.zip(Object::getControllingPlayer(w, builder)).is_some_and(|(thing, player)| Player::canBuild(w, player, thing))
     }
     /// This method will check to make sure it is possible to build the requested unit. and that the player has enough money for 'whatToBuild'
     pub fn canMakeUnit(w: &Now, builder: Option<Obj>, whatToBuild: ThingTemplateRef) -> CanMakeType {

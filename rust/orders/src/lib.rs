@@ -26,8 +26,7 @@ use bitflags::ObjectStatusMaskType;
 use enums::*;
 use math::basetype::{Coord3D, RTS};
 use object::*;
-use world::{One, Order, World};
-use xfer::State;
+use world::{Order, World};
 
 type Type = GameMessage_Type;
 const CMD_FROM_PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
@@ -66,45 +65,88 @@ impl Message {
     }
 }
 
-/// Of each player who is selected, in the order in which they were: Player::m_currentSelection.
-#[derive(Default)]
-pub struct Selections(Vec<Vec<ObjectID>>);
-impl One for Selections {
-    const NUMBER: usize = ones::SELECTIONS;
+/// AIGroup::add: a thing without an AI takes orders only when it is one of these, such as a building that lets somebody out.
+const validNonAIKindofs: [KindOfType; 2] = [KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_ALWAYS_SELECTABLE];
+fn takesOrders(w: &W, it: Obj) -> bool {
+    w[it].m_ai.is_some() || validNonAIKindofs.iter().any(|kind| Object::isKindOf(w, it, *kind))
 }
-impl State for Selections {
-    fn put(&self, to: &mut Vec<u8>) {
-        self.0.put(to)
-    }
-    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
-        self.0.take(from)
-    }
+/// Squad::getLiveObjects as a group: those who are there and can be selected, in the order of the list. Who stands in it twice is where he stands last.
+fn groupOf(w: &W, squad: &Squad) -> Vec<Obj> {
+    let all: Vec<Obj> = squad.iter().filter_map(|id| w.findObjectByID(*id)).filter(|it| Object::isSelectable(w, *it)).collect();
+    let isLast = |(at, it): (usize, &Obj)| !all[at + 1..].contains(it) && takesOrders(w, *it);
+    all.iter().enumerate().filter(|(at, it)| isLast((*at, *it))).map(|(_, it)| *it).collect()
 }
-impl Selections {
-    pub fn new(players: usize) -> Selections {
-        Selections(vec![Vec::new(); players])
-    }
-    /// He has selected this alone.
-    pub fn select(&mut self, player: u8, object: ObjectID) {
-        self.0[player as usize] = vec![object]
-    }
+fn idsOf(w: &W, group: &[Obj]) -> Squad {
+    group.iter().map(|it| w.getID(*it)).collect()
 }
-/// Puts what others call into its slots: whoever begins a world with [`Selections`] calls it once.
+/// Player::getCurrentSelectionAsAIGroup. Whoever has gone goes from the list too.
+fn currentSelection(w: &mut Now, player: Idx<Player>) -> Vec<Obj> {
+    let mut selection = std::mem::take(&mut w[player].m_currentSelection);
+    selection.retain(|id| w.findObjectByID(*id).is_some());
+    let group = groupOf(w, &selection);
+    w[player].m_currentSelection = selection;
+    group
+}
+/// GameLogic::deselectObject. Who cannot be selected now goes with him.
+fn deselectObject(w: &mut Now, object: Obj, player: Idx<Player>) {
+    let mut group = currentSelection(w, player);
+    group.retain(|it| *it != object);
+    w[player].m_currentSelection = idsOf(w, &group)
+}
+/// Puts what others call into its slots: whoever begins a world in which people give orders calls it once.
 pub fn fill() {
     slots::GameLogic_selectObject.fill(|w, object, player| {
         let who = w.getID(object);
-        if let Some(selected) = w.the_mut::<Selections>().0.get_mut(player as usize) {
-            *selected = vec![who]
+        if let Some(this) = w.the::<PlayerList>().m_players.get(player as usize).copied() {
+            w[this].m_currentSelection = if takesOrders(w, object) { vec![who] } else { Vec::new() }
         }
         show(&mut w.be(object), Audience::Player(player), Seen::Selected { who })
     });
-    slots::InGameUI_isSelected
-        .fill(|w, player, object| w.the::<Selections>().0.get(player as usize).is_some_and(|selected| selected.contains(&w.getID(object))));
+    slots::InGameUI_isSelected.fill(|w, player, object| {
+        let list = w.the::<PlayerList>();
+        list.m_players.get(player as usize).is_some_and(|player| w[*player].m_currentSelection.contains(&w.getID(object)))
+    });
     slots::GameLogic_deselectObject.fill(|w, object| {
+        for player in w.the::<PlayerList>().m_players.clone() {
+            deselectObject(w, object, player)
+        }
         let id = w.getID(object);
-        w.the_mut::<Selections>().0.iter_mut().for_each(|selected| selected.retain(|it| *it != id));
         show(&mut w.be(object), Audience::All, Seen::Deselected { who: id })
     })
+}
+
+/// The squads on the number keys: Player::processCreateTeamGameMessage and the two that follow it. After such an order the player's window says nothing more: who is in the squad is selected.
+fn squadOrder(w: &mut Now, msg: &Message, player: Idx<Player>) -> bool {
+    let number = |first: Type| usize::try_from(msg.kind.0 - first.0).ok().filter(|number| *number < NUM_HOTKEY_SQUADS);
+    if let Some(at) = number(Type::MSG_CREATE_TEAM0) {
+        w[player].m_squads[at].clear();
+        for argument in &msg.arguments {
+            let id = ObjectID(argument.integer());
+            if w.findObjectByID(id).is_none() {
+                continue;
+            }
+            // first, remove it from any other hotkey squads it is in.
+            for squad in &mut w[player].m_squads {
+                if let Some(at) = squad.iter().position(|it| *it == id) {
+                    squad.remove(at);
+                }
+            }
+            w[player].m_squads[at].push(id)
+        }
+    } else if let Some((at, isNew)) = number(Type::MSG_SELECT_TEAM0).map(|at| (at, true)).or(number(Type::MSG_ADD_TEAM0).map(|at| (at, false))) {
+        // Squad::getLiveObjects: whoever has gone goes from the list too.
+        let mut squad = std::mem::take(&mut w[player].m_squads[at]);
+        squad.retain(|id| w.findObjectByID(*id).is_some());
+        let live: Squad = squad.iter().copied().filter(|id| w.findObjectByID(*id).is_some_and(|it| Object::isSelectable(w, it))).collect();
+        w[player].m_squads[at] = squad;
+        if isNew {
+            w[player].m_currentSelection.clear()
+        }
+        w[player].m_currentSelection.extend(live)
+    } else {
+        return false;
+    }
+    true
 }
 
 /// What scripts wait for and only a page knows comes as an order too, with a number behind all of GameMessage::Type: src/rust/scripts.ts has the same. A name lies in the bytes of the arguments, with zeros behind it.
@@ -141,19 +183,19 @@ pub fn dispatch(w: &mut World, msg: &Message) {
         return w.now_nobody(|w| scripts::ScriptEngine::hear(w, answer));
     }
     let player = msg.player;
-    if player as usize >= w.the::<Selections>().0.len() {
-        return;
-    }
+    let Some(this) = w.the::<PlayerList>().m_players.get(player as usize).copied() else { return };
     let find = |w: &World, i: usize| w.find::<Object>(msg.getArgument(i).0[0]);
-    let selected = |w: &World| w.the::<Selections>().0[player as usize].clone();
 
     // We can't issue commands to groups that contain units that don't belong the issuing player.
-    let isMine = |w: &mut World, it: Obj| controllingPlayer(w, it) == Some(player) && w.ask(|w| Object::isSelectable(w, it));
-    let mut group: Vec<Obj> = selected(w).into_iter().filter_map(|id| w.find(id.0 as u32).filter(|it| isMine(w, *it))).collect();
+    let mut group = w.now_nobody(|w| currentSelection(w, this));
+    group.retain(|it| controllingPlayer(w, *it) == Some(player));
     // A closed fault: what is still being built can only be cancelled, and does nothing at any other order.
-    if msg.kind != Type::MSG_DOZER_CANCEL_CONSTRUCT {
+    if w.ask(|w| w.isOptimized()) && msg.kind != Type::MSG_DOZER_CANCEL_CONSTRUCT {
         let underConstruction = ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION]);
         group.retain(|it| w[*it].m_status.testForNone(underConstruction))
+    }
+    if w.now_nobody(|w| squadOrder(w, msg, this)) {
+        return;
     }
     let group = &group[..];
     // By the rules Original only among others, where not every machine is honest.
@@ -191,24 +233,23 @@ pub fn dispatch(w: &mut World, msg: &Message) {
             let mut createNewSelection = msg.getArgument(0).boolean();
             for i in 1..msg.arguments.len() {
                 let Some(object) = find(w, i) else { continue };
-                if createNewSelection || w.now_nobody(|w| Object::isMassSelectable(w, object)) {
-                    let id = ObjectID(w.number(object) as i32);
-                    let selection = &mut w.the_mut::<Selections>().0[player as usize];
-                    if createNewSelection {
-                        selection.clear()
-                    }
-                    if !selection.contains(&id) {
-                        selection.push(id)
-                    }
+                if createNewSelection {
+                    w[this].m_currentSelection.clear()
+                }
+                if w.ask(|w| (createNewSelection || Object::isMassSelectable(w, object)) && takesOrders(w, object)) {
+                    w[this].m_currentSelection.push(ObjectID(msg.getArgument(i).integer()))
                 }
                 createNewSelection = false
             }
         }
         Type::MSG_REMOVE_FROM_SELECTED_GROUP => {
-            let gone: Vec<u32> = msg.arguments.iter().map(|it| it.0[0]).collect();
-            w.the_mut::<Selections>().0[player as usize].retain(|id| !gone.contains(&(id.0 as u32)))
+            for i in 0..msg.arguments.len() {
+                if let Some(object) = find(w, i) {
+                    w.now_nobody(|w| deselectObject(w, object, this))
+                }
+            }
         }
-        Type::MSG_DESTROY_SELECTED_GROUP => w.the_mut::<Selections>().0[player as usize].clear(),
+        Type::MSG_DESTROY_SELECTED_GROUP => w[this].m_currentSelection.clear(),
 
         Type::MSG_DO_MOVETO | Type::MSG_DO_FORCEMOVETO | Type::MSG_DO_SALVAGE => {
             unlocked(w, &|w| AIGroup_groupMoveToPosition(w, group, &at(0), false, CMD_FROM_PLAYER))
@@ -263,8 +304,10 @@ pub fn dispatch(w: &mut World, msg: &Message) {
         }),
         Type::MSG_SET_MINE_CLEARING_DETAIL => toGroup(w, &|w| AIGroup_setMineClearingDetail(w, group, true)),
         Type::MSG_ENABLE_RETALIATION_MODE if !RTS::GENERALS() => {
-            let set = msg.getArgument(1).boolean();
-            w.now_nobody(|w| Player_setLogicalRetaliationModeEnabled(w, msg.getArgument(0).integer() as u8, set))
+            let (whose, set) = (msg.getArgument(0).integer(), msg.getArgument(1).boolean());
+            if (0..w.the::<PlayerList>().getPlayerCount() as i32).contains(&whose) {
+                w.now_nobody(|w| Player_setLogicalRetaliationModeEnabled(w, whose as u8, set))
+            }
         }
 
         Type::MSG_ENTER => {
@@ -381,12 +424,14 @@ fn specialPower(w: &mut World, msg: &Message, group: &[Obj]) {
         Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => next + 2,
         _ => 3,
     };
-    let source = find(sourceAt);
-    let source = source.as_slice();
-    let group = if source.is_empty() { group } else { source };
+    let (source, inWay, target) = (find(sourceAt), find(next), find(1));
+    let group = match &source {
+        Some(source) if w.ask(|w| takesOrders(w, *source)) => std::slice::from_ref(source),
+        Some(_) => return,
+        None => group,
+    };
     let Some(&first) = group.first() else { return };
     let (id, loc) = (word(0), |i: usize| msg.getArgument(i).location());
-    let (inWay, target) = (find(next), find(1));
     let angle = if RTS::GENERALS() { INVALID_ANGLE } else { msg.getArgument(2).real() };
     w.now(first, |w| match msg.kind {
         Type::MSG_DO_SPECIAL_POWER => AIGroup_groupDoSpecialPower(w, group, id, word(1)),

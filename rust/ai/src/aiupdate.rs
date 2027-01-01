@@ -508,8 +508,9 @@ impl AIUpdateInterface {
                 (w[this].m_requestedDestination, w[this].m_ignoreObstacleID) = (goal, w.getID(victim))
             }
         }
-        let destination = w[this].m_requestedDestination;
-        Self::computePath(w, this, &destination);
+        let mut destination = w[this].m_requestedDestination;
+        Self::computePath(w, this, &mut destination);
+        w[this].m_requestedDestination = destination;
         if w[this].m_isFinalGoal && Self::isDoingGroundMovement(w, this) {
             Self::updateGoalToEnd(w, this)
         }
@@ -526,8 +527,9 @@ impl AIUpdateInterface {
         }
     }
 
-    /// Invoke the pathfinder to compute a path to the desired location.
-    fn computePath(w: &mut W, this: Ai, destination: &Coord3D) -> bool {
+    /// Invoke the pathfinder to compute a path to the desired location. Where no way leads there `closest` is moved to where one does.
+    fn computePath(w: &mut W, this: Ai, closest: &mut Coord3D) -> bool {
+        let destination = &closest.clone();
         let (me, set) = (w.me(), Self::getLocomotorSet(w, this));
         let pos = *w[me].getPosition();
         if !w[this].m_isBlockedAndStuck {
@@ -567,10 +569,8 @@ impl AIUpdateInterface {
             // compute a ground-based path
             Pathfinder_findPath(w, set, &pos, destination, ignore)
         };
-        let mut closest = *destination;
         if theNewPath.is_none() && !w[this].m_hasPath {
-            theNewPath = Pathfinder_findClosestPath(w, set, &pos, &mut closest, isStuck, 0.0, false, ignore);
-            w[this].m_requestedDestination = closest
+            theNewPath = Pathfinder_findClosestPath(w, set, &pos, closest, isStuck, 0.0, false, ignore)
         }
         Pathfinder_setIgnoreObstacleID(w, ObjectID::INVALID_ID);
         if let Some(theNewPath) = theNewPath {
@@ -720,7 +720,7 @@ impl AIUpdateInterface {
     fn computeContactPath(w: &mut W, this: Ai, victimPos: &Coord3D) -> bool {
         Self::destroyPath(w, this);
         Self::withCurLocomotor(w, this, |loco, _| loco.setFlag(Locomotor_LocoFlag::NO_SLOW_DOWN_AS_APPROACHING_DEST, true));
-        let ok = Self::computePath(w, this, victimPos);
+        let ok = Self::computePath(w, this, &mut victimPos.clone());
         let Some((mut end, layer)) = Self::endOfPath(w, this) else { return false };
         let near = PATHFIND_CELL_SIZE_F * if RTS::GENERALS() { 2.0 } else { 3.0 };
         if sqr(victimPos.x - end.x) + sqr(victimPos.y - end.y) < sqr(near) {

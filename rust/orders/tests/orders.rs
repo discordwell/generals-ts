@@ -56,7 +56,6 @@ fn scene(threads: usize, turret: Option<TurretAIData>) -> (World, Vec<Obj>) {
     let tank = rules.TheThingFactory.put(tank, template, false);
     rules.isLoaded = true;
     let mut w = logic::begin(Order::Fast(1), 1, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
-    w.put(Selections::new(2));
     let teams = [0, 1].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam.unwrap());
     let tanks = [(0, 0.0), (0, 20.0), (1, 200.0)].map(|(player, y)| {
         let it = w.now_nobody(|w| TheThingFactory_newObject(w, tank, Some(teams[player])));
@@ -90,6 +89,39 @@ fn who_is_selected_and_is_ones_own_drives_there() {
     let there = x(&w, tanks[0]);
     (0..30).for_each(|_| logic::update(&mut w));
     assert!(there > 1.0 && there < 99.0 && x(&w, tanks[0]) == there);
+}
+
+/// After a number key the window says nothing more: the order that follows is for the squad and not for whoever was selected before.
+#[test]
+fn a_number_key_selects_its_squad() {
+    use GameMessage_Type as T;
+    let (mut w, tanks) = scene(1, None);
+    let selected = |w: &World| w[w.the::<PlayerList>().getNthPlayer(0)].m_currentSelection.iter().map(|id| id.0 as u32).collect::<Vec<_>>();
+    let number = |w: &World, at: usize| w.number(tanks[at]);
+    let (one, other) = (number(&w, 0), number(&w, 1));
+    order(&mut w, 0, T::MSG_CREATE_TEAM1, &[word(other)]);
+    select(&mut w, 0, &tanks[..1]);
+    order(&mut w, 0, T::MSG_SELECT_TEAM1, &[]);
+    order(&mut w, 0, T::MSG_DO_MOVETO, &[location(100.0, 20.0)]);
+    (0..100).for_each(|_| logic::update(&mut w));
+    assert!(x(&w, tanks[0]) == 0.0 && (x(&w, tanks[1]) - 100.0).abs() < 1.0);
+
+    // Who gets another number loses the one that he had.
+    order(&mut w, 0, T::MSG_CREATE_TEAM2, &[word(one), word(other)]);
+    order(&mut w, 0, T::MSG_SELECT_TEAM1, &[]);
+    assert_eq!(selected(&w), []);
+    order(&mut w, 0, T::MSG_ADD_TEAM2, &[]);
+    assert_eq!(selected(&w), [one, other]);
+    order(&mut w, 0, T::MSG_REMOVE_FROM_SELECTED_GROUP, &[word(one)]);
+    assert_eq!(selected(&w), [other]);
+    // His selection is his own, and lies in a saved game with him.
+    select(&mut w, 1, &tanks[2..]);
+    assert_eq!(selected(&w), [other]);
+
+    w.now_nobody(|w| TheGameLogic_destroyObject(w, tanks[1]));
+    logic::update(&mut w);
+    order(&mut w, 0, T::MSG_SELECT_TEAM2, &[]);
+    assert_eq!(selected(&w), [one])
 }
 
 /// Civilians and the animals of a map have no KINDOF_SELECTABLE. The first of a selection is taken without being asked, but no order reaches it.

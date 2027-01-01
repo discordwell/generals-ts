@@ -190,7 +190,6 @@ fn word(number: u32) -> Argument {
 fn two_hundred_superweapons_at_once_all_strike() {
     for game in GAMES {
         let mut field = field(game, THINGS);
-        field.w.put(Selections::new(3));
         // Nobody can aim at what he has never seen.
         field.w.now_nobody(|w| [0, 1].map(|player| PartitionManager_revealMapForPlayerPermanently(w, player)));
         let mut sent = Vec::new();

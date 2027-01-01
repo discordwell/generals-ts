@@ -21,7 +21,6 @@ ground = { path = "../ground" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }
-orders = { path = "../orders" }
 page = { path = "../page" }
 paths = { path = "../paths" }
 players = { path = "../players" }

@@ -201,6 +201,7 @@ calls! {
     fn TerrainLogic_getExtent(w: &W) -> Region3D = EVERYWHERE;
     /// The whole map, also where nobody may play
     fn TerrainLogic_getExtentIncludingBorder(w: &W) -> Region3D = EVERYWHERE;
+    fn TerrainLogic_findClosestEdgePoint(w: &W, closestTo: &Coord3D) -> Coord3D;
     fn TerrainLogic_getMaximumPathfindExtent(w: &W) -> Region3D = EVERYWHERE;
     /// Thing::setPosition and setOrientation for KINDOF_STICK_TO_TERRAIN_SLOPE: with the height of the ground, and as steep.
     fn TerrainLogic_alignOnTerrain(w: &W, angle: Real, pos: &Coord3D) -> Option<Matrix3D> = None;
@@ -239,6 +240,8 @@ calls! {
     fn Pathfinder_chooseBestLocomotorForPosition(w: &W, layer: PathfindLayerEnum, set: Mine<LocomotorSet>, pos: &Coord3D) -> Option<u32> = Some(0);
     fn Pathfinder_getCellType(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> PathfindCell_CellType = PathfindCell_CellType::CELL_CLEAR;
     fn Pathfinder_isPinched(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> bool = false;
+    /// clientSafeQuickDoesPathExist for somebody who is not there yet, on these kinds of ground
+    fn Pathfinder_doesPathExistOn(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> bool = true;
     fn Pathfinder_clientSafeQuickDoesPathExist(w: &W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D) -> bool = true;
     /// He waits for a way, and `AIUpdateInterface_doPathfind` is called when it is his turn: after all modules have had theirs.
     fn Pathfinder_queueForPath(w: &mut W);

@@ -7,6 +7,8 @@
 //!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
 //!     line turns GAME brief=OUT [last=9000]
 //!                                         nothing but a line for each step: x FRAME DRAWS SEED, a sum of where all stand and how they are, one of who sleeps until when, and one of that in the order of the heap
+//!     line turns GAME far=OUT [last=9000] the same as judge/rustturns.ts --brief has it, for judge/rustjudge.ts --far
+//!         upgrades=FILE                   of a recording: the numbers by which its orders call upgrades, those of their names in the engine that has made it: judge/rustturns.ts --upgrades
 //!     line look GAME object=ID [from=0]   where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
 //!     line time GAME [from=0]             how long the frames of each second take, from this step on, and of the worst second and the slowest frame what for
 //!     line trucks GAME [every=600] [player=N]
@@ -23,10 +25,11 @@
 //!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops
 //!     line where                          where this program lies
 //!
-//! GAME is a file, or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
+//! GAME is such a file, a recording of the original's form (NAME.rep), or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
 //!
 //!     threads=4  backwards=1              on so many threads, every batch from its end
 //!     steps=900                           not further than this. A battle has 9000 without it
+//!     rules=original                      of a battle: in the original's order, with rate=30 as the original plays it
 //!     rate=30                             of a battle: frames a second, 60 without it. A step is what the line to others has 30 times a second, so one or two of them
 //!     units=1000                          of a battle: so many units beside what the map has
 //!     keep=FILE                           what is needed to play it again
@@ -37,7 +40,7 @@ mod time;
 mod trucks;
 mod wild;
 
-use line::{Game, History, Start};
+use line::{Game, History, Start, recording};
 use object::{Object, W};
 use std::io::Write;
 use std::time::Instant;
@@ -61,13 +64,23 @@ fn history(words: &Words) -> History {
     let game = &words.0[1];
     let mut history = if game.contains("M=") {
         History {
-            began: Start::Settings { text: game.clone(), units: words.number("units", 0), steps: words.number("rate", 60) },
+            began: Start::Settings {
+                text: game.clone(),
+                units: words.number("units", 0),
+                steps: words.number("rate", 60),
+                isOptimized: words.get("rules") != Some("original"),
+                isAmongOthers: true,
+            },
             steps: 9000,
             ..Default::default()
         }
     } else {
         History::read(&read(game)).unwrap_or_else(|error| panic!("{game}: {}", error.0))
     };
+    if let Some(file) = words.get("upgrades") {
+        let rules = line::rulesOf(&page::folders()).unwrap_or_else(|error| panic!("{error}"));
+        recording::callUpgrades(&mut history, &String::from_utf8_lossy(&read(file)), &rules)
+    }
     history.steps = words.get("steps").map_or(history.steps, |_| words.number("steps", 0));
     history
 }
@@ -158,12 +171,29 @@ fn brief(history: &History, words: &Words, last: u32, mut out: impl Write) -> st
     println!("{}", world::missing().join(", "));
     Ok(())
 }
+/// What judge/rustturns.ts writes of the other engine, for judge/rustjudge.ts --far: a line behind each frame, and with each 30th one sum of all things
+fn far(mut game: Game, history: &History, last: u32, out: &str) -> std::io::Result<()> {
+    let mut out = std::io::BufWriter::new(std::fs::File::create(out)?);
+    let rules = game.rules.clone();
+    for (_, orders) in orders(history) {
+        if game.world.frame >= last {
+            break;
+        }
+        game.frame(orders);
+        out.write_all(saves::brief(&mut game.world, &rules).as_bytes())?
+    }
+    println!("{}", world::missing().join("\n"));
+    out.flush()
+}
 fn turns(history: &History, words: &Words) -> std::io::Result<()> {
     let text = |name: &str| words.get(name).map_or(Ok(String::new()), std::fs::read_to_string);
     let (seeds, wanted) = (saves::seedsOf(&text("like")?), saves::wantedOf(&text("want")?));
     let (from, last) = (words.number("from", 0), words.number("last", u32::MAX));
     if let Some(path) = words.get("brief") {
         return brief(history, words, last, std::io::BufWriter::new(std::fs::File::create(path)?));
+    }
+    if let Some(out) = words.get("far") {
+        return far(begin(history, words), history, last, out);
     }
     let mut out = std::fs::File::create(words.get("log").unwrap_or("turns.log"))?;
     let mut game = Game::beforeItsFirstFrame(&page::folders(), history.began.clone(), 1).unwrap_or_else(|error| panic!("{error}"));

@@ -4,7 +4,7 @@ use crate::form::{Player, Score};
 use crate::setup::Setup;
 use files::{FileSystem, Folder};
 use object::{PlayerList, Rules, Shown};
-use orders::{Message, Selections};
+use orders::Message;
 use players::VictoryConditions;
 use std::path::Path;
 use std::sync::Arc;
@@ -41,8 +41,7 @@ impl Game {
         if info.m_isLargeBattle {
             rules.repairFiles()
         }
-        let (mut world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
-        world.put(Selections::new(world.the::<PlayerList>().getPlayerCount()));
+        let (world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
         // No two start at the same place. The map has players of its own, who start nowhere and take no part.
         let list = world.the::<PlayerList>().m_players.clone();
         let takesPart = world.the::<VictoryConditions>().m_players;

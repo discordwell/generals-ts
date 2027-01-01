@@ -116,6 +116,23 @@ Object Guard
   Locomotor = SET_NORMAL Feet
 End
 ";
+const HOUSE: &str = "
+Object House
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  Geometry = BOX
+  GeometryMajorRadius = 20
+  GeometryMinorRadius = 20
+  GeometryHeight = 10
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = GarrisonContain ModuleTag_02
+    ContainMax = 5
+    AllowInsideKindOf = INFANTRY
+  End
+End
+";
 const THIEF: &str = "
 AIData
   GuardInnerModifierHuman = 1.0
@@ -261,6 +278,30 @@ fn guards_of_the_tunnels_come_out_where_they_are_needed() {
         f.until(20, "he is dead", |w| w.find::<Object>(id).is_none_or(|it| w[it].isEffectivelyDead()));
         f.until(30, "they are in again", |w| inside(w, there) == 2);
         assert!(!f.w[there].isEffectivelyDead(), "{game:?}")
+    }
+}
+
+/// A player clicks on his house with men in it and then on an enemy: they shoot at that one and not at who is nearest. So with the ground.
+#[test]
+fn men_in_a_house_shoot_where_the_house_is_told_to() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{GUARDS}{HOUSE}"));
+        let players = f.w.the_mut::<PlayerList>();
+        players.setPlayerRelationship(0, 1, Relationship::ENEMIES);
+        players.setPlayerRelationship(1, 0, Relationship::ENEMIES);
+        let (house, guard) = (f.put(b"House", 1, 40.0, 40.0), f.put(b"Guard", 1, 40.0, 75.0));
+        enter(&mut f, &[guard], house);
+        f.until(10, "he is in", |w| inside(w, house) == 1);
+        let [near, far] = [(75.0, 30.0), (30.0, 92.0)].map(|(x, y)| f.put(b"Man", 0, x, y));
+        let health = |w: &W, it: Obj| w[Object::getActiveBody(w, it).unwrap()].m_currentHealth;
+        logic::update(&mut f.w);
+        f.w.now(house, |w| AIGroup_groupAttackObject(w, &[house], far, NO_MAX_SHOTS_LIMIT, PLAYER));
+        f.until(10, "he shoots at the one who was meant", |w| health(w, far) < 50.0);
+        assert_eq!(f.w.ask(|w| health(w, near)), 100.0, "{game:?}");
+
+        f.w.now(house, |w| AIGroup_groupAttackPosition(w, &[house], Some(Coord3D { x: 75.0, y: 75.0, z: 0.0 }), NO_MAX_SHOTS_LIMIT, PLAYER));
+        logic::update(&mut f.w);
+        assert_eq!(f.w[f.w[guard].m_ai.unwrap()].getCurrentStateID(), AIStateType::AI_ATTACK_POSITION.0 as u32, "{game:?}")
     }
 }
 

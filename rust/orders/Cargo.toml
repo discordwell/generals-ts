@@ -16,7 +16,6 @@ object = { path = "../object" }
 scripts = { path = "../scripts" }
 text = { path = "../text" }
 world = { path = "../world" }
-xfer = { path = "../xfer" }
 
 [dev-dependencies]
 ground = { path = "../ground" }

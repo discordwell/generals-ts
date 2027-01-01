@@ -74,7 +74,7 @@ pub(crate) fn getCenter(w: &W, group: &[Obj]) -> Coord3D {
     Coord3D { x: center.x / count, y: center.y / count, z: center.z / count }
 }
 
-/// Between whom a group stands, and whether the first one has a place in a formation: then all keep theirs.
+/// Between whom a group stands, and whether the first one has a place in a formation: then all keep theirs. A closed fault: whoever is chosen together with a formation has no place in it, so it is none.
 pub(crate) struct Around {
     pub min: Coord2D,
     pub max: Coord2D,
@@ -86,14 +86,15 @@ pub(crate) fn getMinMaxAndCenter(w: &W, group: &[Obj]) -> Around {
     let (mut min, mut max) = (Coord2D { x: 1e10, y: 1e10 }, Coord2D { x: -1e10, y: -1e10 });
     let mut counted = group.iter().copied().filter(|&it| !isHeld(w, it) && w[it].m_ai.is_some()).peekable();
     let id = counted.peek().map_or(FormationID::NO_FORMATION_ID, |it| w[*it].m_formationID);
-    let mut count = 0;
+    let (mut count, mut isOne) = (0, true);
     for it in counted {
+        isOne &= w[it].m_formationID == id;
         let pos = w[it].getPosition();
         min = Coord2D { x: if min.x > pos.x { pos.x } else { min.x }, y: if min.y > pos.y { pos.y } else { min.y } };
         max = Coord2D { x: if max.x < pos.x { pos.x } else { max.x }, y: if max.y < pos.y { pos.y } else { max.y } };
         count += 1
     }
-    Around { min, max, center: getCenter(w, group), isFormation: count > 1 && id != FormationID::NO_FORMATION_ID }
+    Around { min, max, center: getCenter(w, group), isFormation: count > 1 && id != FormationID::NO_FORMATION_ID && (isOne || !w.isOptimized()) }
 }
 pub(crate) trait InGroup: Sized {
     fn of(w: &mut Now, group: &[Obj]) -> Self;
@@ -195,7 +196,7 @@ fn placeLargeGroup(w: &mut Now, group: &[Obj], pos: &Coord3D) -> (Vec<(Obj, Coor
     (placed, others)
 }
 
-/// When ordering a combat stealth unit to move, there is a single special case we want to handle: it is not stealthed and does not look for enemies while it is.
+/// When ordering a combat stealth unit to move or to stop, there is a single special case we want to handle: it is not stealthed and does not look for enemies while it is.
 /// Then, when the player specifically orders the unit, we want to not autoacquire until it is able to stealth again. Of course, if it's detected, then don't bother trying.
 fn delayMoodCheck(w: &mut W, ai: Ai, cmdSource: CommandSourceType) {
     use ObjectStatusTypes as Status;
@@ -224,7 +225,8 @@ pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoin
     const STD_WAYPOINT_CLAMP_MARGIN: Real = PATHFIND_CELL_SIZE_F * 4.0;
     const STD_AIRCRAFT_EXTRA_MARGIN: Real = PATHFIND_CELL_SIZE_F * 10.0;
     let Around { mut min, mut max, mut isFormation, .. } = getMinMaxAndCenter(w, group);
-    isFormation &= !addWaypoint;
+    // A closed fault, here and for helicopters below: a formation that is sent along waypoints, or has a helicopter in it, moves as a heap and is none any more.
+    isFormation &= !addWaypoint || w.isOptimized();
     let order = |w: &mut W, ai: Ai, dest: &Coord3D| {
         delayMoodCheck(w, ai, cmdSource);
         if addWaypoint { AIUpdateInterface::aiFollowPathAppend(w, ai, dest, cmdSource) } else { AIUpdateInterface::aiMoveToPosition(w, ai, dest, cmdSource) }
@@ -265,7 +267,7 @@ pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoin
             isFormation &= !isAirborne;
             0.0
         } else if Object::isKindOf(w, it, KindOfType::KINDOF_PRODUCED_AT_HELIPAD) {
-            isFormation = false;
+            isFormation &= w.isOptimized();
             w[it].m_geometryInfo.m_majorRadius // helicopter
         } else if Object::isKindOf(w, it, KindOfType::KINDOF_AIRCRAFT) {
             tightenGroup &= !isAirborne;
@@ -290,7 +292,7 @@ pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoin
             return columns::groupTightenToPosition(w, group, &goalPos, cmdSource);
         }
     } else if isFormation {
-        return columns::moveFormation(w, group, &goalPos, cmdSource);
+        return columns::moveFormation(w, group, &goalPos, addWaypoint, cmdSource);
     }
 
     let isOnItsWay = |it: &Obj| {
@@ -336,8 +338,12 @@ fn inside(w: &W, it: Obj) -> Vec<Obj> {
 
 pub fn groupIdle(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType) {
     for &it in group {
+        each(w, &[it], |w, ai| {
+            AIUpdateInterface::aiIdle(w, ai, cmdSource);
+            delayMoodCheck(w, ai, cmdSource)
+        });
         // Handle garrisoned buildings.
-        let mut who = if w[it].m_ai.is_some() { vec![it] } else { inside(w, it) };
+        let mut who = if w[it].m_ai.is_some() { Vec::new() } else { inside(w, it) };
         // Also handle slaves. If we have slaves, then order them to stop too!
         who.extend(SpawnBehavior_slaves(w, it, true));
         each(w, &who, |w, ai| AIUpdateInterface::aiIdle(w, ai, cmdSource))
@@ -364,7 +370,7 @@ pub fn groupAttackObject(w: &mut Now, group: &[Obj], forced: bool, victim: Obj, 
     let hears = |it: &Obj| w.isOptimized() || !isHeld(w, *it);
     for it in nearToFar(w, group.iter().copied().filter(hears), &pos) {
         // Determine if this object is a garrisoned container capable of firing! If so, order everyone inside to attack as well!
-        if w[it].m_contain.is_some_and(|contain| w[contain].m_passengerAllowedToFire) {
+        if w[it].m_contain.is_some_and(|contain| ContainModuleInterface::isPassengerAllowedToFire(w, contain, None)) {
             let riders = inside(w, it).into_iter();
             let kind = if forced { AbleToAttackType::ATTACK_NEW_TARGET_FORCED } else { AbleToAttackType::ATTACK_NEW_TARGET };
             let can = |it: &Obj| isPossible(Object::getAbleToAttackSpecificObject(w, *it, kind, Some(victim), cmdSource));
@@ -384,7 +390,7 @@ pub fn groupAttackPosition(w: &mut Now, group: &[Obj], pos: Option<Coord3D>, max
     for &it in group {
         let attackPos = pos.unwrap_or(*w[it].getPosition());
         let order = |w: &mut W, ai: Ai| AIUpdateInterface::aiAttackPosition(w, ai, &attackPos, maxShotsToFire, cmdSource);
-        if w[it].m_contain.is_some_and(|contain| w[contain].m_passengerAllowedToFire) {
+        if w[it].m_contain.is_some_and(|contain| ContainModuleInterface::isPassengerAllowedToFire(w, contain, None)) {
             let (kind, target) = (AbleToAttackType::ATTACK_NEW_TARGET, Target::Pos(attackPos));
             let can = |it: &Obj| isPossible(Object::getAbleToUseWeaponAgainstTarget(w, *it, kind, target, cmdSource, None));
             let riders: Vec<Obj> = inside(w, it).into_iter().filter(can).collect();

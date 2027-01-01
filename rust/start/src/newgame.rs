@@ -30,7 +30,6 @@ use math::basetype::{Coord3D, RTS};
 use math::randomvalue::RandomValue;
 use math::trig::normalizeAngle;
 use object::*;
-use orders::Selections;
 use players::*;
 use scripts::{Begin, Script, ScriptEngine, ScriptList};
 use std::sync::Arc;
@@ -147,7 +146,6 @@ pub fn startNewGame(
     }
     if let Some(mission) = &mission {
         let players = w.the::<PlayerList>().m_players.clone();
-        w.put(Selections::new(players.len()));
         if mission.m_isChallengeCampaign {
             challengeRelations(&mut w)
         }
@@ -638,16 +636,13 @@ fn placeNetworkBuildingsForPlayer(w: &mut World, place: i32, player: Idx<Player>
 /// If we are now starting a multiplayer or skirmish game, let us set the local players selectionto be the command center
 fn selectCommandCenters(w: &mut World) {
     let players = w.the::<PlayerList>().m_players.clone();
-    let mut selections = Selections::new(players.len());
     w.now_nobody(|w| {
-        for (at, player) in players.into_iter().enumerate().filter(|(_, player)| w[*player].m_isPlayableSide).collect::<Vec<_>>() {
+        for player in players.into_iter().filter(|player| w[*player].m_isPlayableSide).collect::<Vec<_>>() {
             let center = Player::objects(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_COMMANDCENTER));
             if let Some(center) = center {
                 let id = w.getID(center);
-                selections.select(at as u8, id);
                 w[player].m_currentSelection = vec![id]
             }
         }
-    });
-    w.put(selections)
+    })
 }

@@ -7,7 +7,7 @@ use files::{Disk, FileSystem};
 use ground::TerrainLogic;
 use math::basetype::{Coord3D, RTS};
 use object::*;
-use orders::{Message, Selections};
+use orders::Message;
 use players::VictoryConditions;
 use scripts::{Begin, ScriptEngine};
 use start::{GameInfo, startNewGame};
@@ -21,8 +21,8 @@ use xfer::State;
 pub enum Start {
     /// The bytes of `Handed`
     Handed(Vec<u8>),
-    /// The settings as they stand in the head of a recording, and 30 or 60 frames a second. For whoever measures: so many units beside what the map has, half of them on their way to the others.
-    Settings { text: String, units: u32, steps: u32 },
+    /// The settings as they stand in the head of a recording, 30 or 60 frames a second, and by which rules: Optimized or Original. Whether several machines play it: then an order that a client would not let its player give does nothing. For whoever measures: so many units beside what the map has, half of them on their way to the others.
+    Settings { text: String, units: u32, steps: u32, isOptimized: bool, isAmongOthers: bool },
 }
 impl Default for Start {
     fn default() -> Start {
@@ -36,10 +36,11 @@ impl State for Start {
                 0u8.put(to);
                 bytes.put(to)
             }
-            Start::Settings { text, units, steps } => {
+            Start::Settings { text, units, steps, isOptimized, isAmongOthers } => {
                 1u8.put(to);
                 text.as_bytes().to_vec().put(to);
-                (*units, *steps).put(to)
+                (*units, *steps).put(to);
+                (*isOptimized, *isAmongOthers).put(to)
             }
         }
     }
@@ -51,7 +52,15 @@ impl State for Start {
             Start::Handed(bytes)
         } else {
             numbers.take(from)?;
-            Start::Settings { text: String::from_utf8(bytes).map_err(|_| xfer::Error("STATE_TEXT"))?, units: numbers.0, steps: numbers.1 }
+            let mut are = (false, false);
+            are.take(from)?;
+            Start::Settings {
+                text: String::from_utf8(bytes).map_err(|_| xfer::Error("STATE_TEXT"))?,
+                units: numbers.0,
+                steps: numbers.1,
+                isOptimized: are.0,
+                isAmongOthers: are.1,
+            }
         };
         Ok(())
     }
@@ -67,6 +76,12 @@ fn filesOf(folders: &[Arc<dyn Disk>; 2], map: Option<(&[u8], Shelf)>) -> Arc<Fil
     }
     files.init(b"C:\\Generals\\");
     Arc::new(files)
+}
+
+/// What the player's files say, without a map and without repairs
+pub fn rulesOf(folders: &[Arc<dyn Disk>; 2]) -> Result<Rules, String> {
+    RTS::setGenerals(folders[1].list("").is_empty());
+    Rules::load(&filesOf(folders, None)).map_err(|error| error.to_string())
 }
 
 impl Start {
@@ -88,16 +103,24 @@ impl Start {
                 let isNew = !handed.settings.is_empty() || handed.mission.is_some();
                 // Also when a script has stopped the time in the first of them.
                 let first = if isNew { handed.frame.max(1) } else { 0 };
-                let (mut world, rules) = if isNew { beginHere(rules, &files, handed, order, threads) } else { goOn(rules, handed, order, threads) }?;
-                world.put(Selections::new(world.the::<PlayerList>().getPlayerCount()));
+                let (world, rules) = if isNew { beginHere(rules, &files, handed, order, threads) } else { goOn(rules, handed, order, threads) }?;
                 Ok((world, rules, first))
             }
-            Start::Settings { text, units, steps } => {
+            Start::Settings { text, units, steps, isOptimized, isAmongOthers } => {
                 let files = filesOf(folders, None);
                 let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
-                rules.repairFiles();
+                if *isOptimized {
+                    rules.repairFiles()
+                }
+                let order = if *isOptimized { Order::Fast(1) } else { Order::Exact };
                 let mut game = GameInfo::parse(text, &rules).ok_or("these settings are not understood")?;
-                let (mut world, rules) = startNewGame(rules, &files, &mut game, Order::Fast(1), *steps, threads)?;
+                let (mut world, rules) = startNewGame(rules, &files, &mut game, order, *steps, threads)?;
+                if !isAmongOthers {
+                    // Whoever plays a recording watches.
+                    let list = world.the::<PlayerList>();
+                    let watcher = list.m_players.iter().position(|player| world[*player].m_playerName == "ReplayObserver").map(|at| at as u8);
+                    world.the_mut::<ScriptEngine>().m_localPlayer = watcher
+                }
                 crowd(&mut world, *units);
                 Ok((world, rules, 0))
             }

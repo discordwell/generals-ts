@@ -3,7 +3,9 @@
 use crate::*;
 use ai::AIUpdateInterfaceMembers;
 use enums::{CommandSourceType, ProductionID};
+use moving::LocomotorMembers;
 use object::*;
+use players::PlayerPlayerUpgrades;
 use weapons::ObjectWeapons;
 
 /// Puts the functions of this crate into the slots of those who lie below it, and of those who bring the orders of players.
@@ -46,7 +48,9 @@ pub fn fill() {
     slots::AIGroup_queueUpgrade.fill(|w, group, upgrade| {
         let upgrade = rules(w).findUpgradeByKey(upgrade);
         for producer in group.iter().filter(|_| upgrade.is_some()) {
-            if let Some(it) = ProductionUpdate::of(w, *producer) {
+            // Also for an upgrade of one's own, which queueUpgrade gives to whoever has nothing.
+            let canAfford = Object::getControllingPlayer(w, *producer).is_some_and(|player| Player::canAffordUpgrade(w, player, upgrade));
+            if let Some(it) = ProductionUpdate::of(w, *producer).filter(|_| canAfford) {
                 ProductionUpdate::queueUpgrade(w, it, upgrade);
             }
         }
@@ -81,8 +85,15 @@ fn order(w: &mut Now, group: &[Obj], what: enums::AICommandType, target: Obj, so
         }
     }
 }
-/// doSetRallyPoint. In the original the player hears a word when nobody can get there: that is asked by the page.
+/// doSetRallyPoint. Where nobody can get on foot there is none, and the page says so to the player.
 fn setRallyPoint(w: &mut Now, building: Obj, pos: &math::basetype::Coord3D) {
+    let rules = rules(w);
+    let onFoot = rules.TheNameKeyGenerator.findKey(b"BasicHumanLocomotor").map(|key| rules.TheLocomotorStore.find(key)).filter(|it| it.is_some());
+    // The original makes a locomotor for the question, which draws its random numbers.
+    let onFoot = onFoot.map_or(0, |it| Locomotor::new(w, it).template(w).m_surfaces);
+    if !Pathfinder_doesPathExistOn(w, onFoot, w[building].getPosition(), pos) {
+        return;
+    }
     if let Some(exit) = Object::getObjectExitInterface(w, building) {
         ExitInterface::setRallyPoint(w, exit, pos)
     }

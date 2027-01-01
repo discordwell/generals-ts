@@ -322,7 +322,7 @@ fn clampToMap(w: &W, dest: &mut Coord3D, isOfComputer: bool) {
 }
 
 /// AIGroup::friend_moveFormationToPos
-pub fn moveFormation(w: &mut Now, group: &[Obj], pos: &Coord3D, cmdSource: CommandSourceType) {
+pub fn moveFormation(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoint: bool, cmdSource: CommandSourceType) {
     let mut endPoint = *pos;
     let mut way: Option<Vec<Coord3D>> = None;
     if let Some(path) = if w.isExact() { computeGroundPath(w, group, pos) } else { None } {
@@ -344,6 +344,14 @@ pub fn moveFormation(w: &mut Now, group: &[Obj], pos: &Coord3D, cmdSource: Comma
         let dest = at(&endPoint);
         order.give(w, it, |w, it| match &way {
             Some(way) => followTo(w, it, way.iter().map(at).collect(), dest, cmdSource),
+            None if addWaypoint => each(w, &[it], |w, ai| {
+                let mut dest = dest;
+                if AIUpdateInterface::isDoingGroundMovement(w, ai) {
+                    let set = AIUpdateInterface::getLocomotorSet(w, ai);
+                    Pathfinder_adjustDestination(w, set, &mut dest, None);
+                }
+                AIUpdateInterface::aiFollowPathAppend(w, ai, &dest, cmdSource)
+            }),
             None => each(w, &[it], |w, ai| AIUpdateInterface::aiMoveToPosition(w, ai, &dest, cmdSource)),
         })
     }

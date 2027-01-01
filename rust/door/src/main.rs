@@ -63,15 +63,12 @@ pub(crate) fn begin(words: &Words, files: &Arc<FileSystem>, settings: &str) -> R
     let mut game = start::GameInfo::parse(settings, &rules).ok_or("these settings are not understood")?;
     let order = if isExact { Order::Exact } else { Order::Fast(1) };
     orders::fill();
-    let (mut w, rules) = start::startNewGame(
+    start::startNewGame(
         rules,
         files,
         &mut game,
         order,
         words.number("steps", if isExact { 30 } else { 60 }),
         Arc::new(Threads::new(words.number("threads", 1) as usize)),
-    )?;
-    let players = w.the::<object::PlayerList>().getPlayerCount();
-    w.put(orders::Selections::new(players));
-    Ok((w, rules))
+    )
 }

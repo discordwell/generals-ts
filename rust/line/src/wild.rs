@@ -534,7 +534,13 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let (text, slots) = settingsOf(seed, maps, words);
     let rate = words.number("rate", if seed % 4 == 3 { 30 } else { 60 });
     let (steps, every, pace) = (words.number("steps", 9000), words.number("every", 97), words.number("pace", 15) as usize);
-    let began = Start::Settings { text: text.clone(), units: words.number("units", [0, 0, 300][seed as usize % 3]), steps: rate };
+    let began = Start::Settings {
+        text: text.clone(),
+        units: words.number("units", [0, 0, 300][seed as usize % 3]),
+        steps: rate,
+        isOptimized: true,
+        isAmongOthers: true,
+    };
     let begin = |threads: usize| Game::begin(&page::folders(), began.clone(), threads).unwrap_or_else(|error| panic!("{text}: {error}"));
     let history = std::cell::RefCell::new(History { began: began.clone(), ..Default::default() });
     let keep = || {

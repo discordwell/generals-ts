@@ -20,12 +20,13 @@
  * --from 6000: what comes before that frame is played and not told. --brief OUT: nothing but a line for each frame, x FRAME DRAWS SEED, and with each 30th one sum for all objects.
  * --view gives the game a camera, which its scripts move: judge/view.ts. --orders FILE gives the player of a mission his orders.
  * --stack 8 says of each random number who has called whom.
+ * --upgrades OUT: the numbers of the names of all upgrades, by which the orders of a recording call them. In Rust they are others.
  * --want: a line for each frame, with the numbers of the objects that are wanted in it.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AIInternalMoveToState, Coord3D, G, type GameLogic, GlobalDataFile, HeadlessGameEngine, mountFolder, Object as Thing, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version, WeaponSlotType, WeaponStatus } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, mountFolder, Object as Thing, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version, WeaponSlotType, WeaponStatus } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
@@ -36,7 +37,7 @@ import { giveView, updateView } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   start: { type: 'string' }, last: { type: 'string' }, log: { type: 'string' }, beside: { type: 'string' }, want: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, orders: { type: 'string' },
-  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, stack: { type: 'string' }, from: { type: 'string' }, brief: { type: 'string' }, view: { type: 'boolean' },
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, stack: { type: 'string' }, from: { type: 'string' }, brief: { type: 'string' }, view: { type: 'boolean' }, upgrades: { type: 'string' },
 } })
 const game = positionals[0]
 if (!game || !values.start) throw new Error('usage: node judge/rustturns.ts <folder of Zero Hour> --start "load FILE.sav" --last 6060 --log OUT')
@@ -56,6 +57,14 @@ function leaveOut(): void {
     if (xfer instanceof XferJudge) this.setTransformMatrix = () => {}
     xferThing.call(this, xfer)
     if (xfer instanceof XferJudge) delete (this as Partial<Thing>).setTransformMatrix
+  }
+  // When a recording begins each empty house notes its team, since the player at the screen changes.
+  const house = GarrisonContain.prototype, xferHouse = house.xfer
+  house.xfer = function (xfer) {
+    const { m_originalTeam } = this
+    if (xfer instanceof XferJudge && this.getContainCount() === 0) this.m_originalTeam = null
+    xferHouse.call(this, xfer)
+    this.m_originalTeam = xfer instanceof XferJudge ? m_originalTeam : this.m_originalTeam
   }
   const moving = AIInternalMoveToState.prototype, hiding = StealthUpdate.prototype, xferMoving = moving.xfer, xferHiding = hiding.xfer, nowhere = new Coord3D()
   moving.xfer = function (xfer) {
@@ -256,6 +265,11 @@ begin(values.start)
 G.TheMessageStream!.propagateMessages()
 if (values.orders) giveOrders(values.orders)
 if (values.beside) writeFileSync(values.beside, written(BESIDE))
+if (values.upgrades) {
+  const lines: string[] = []
+  for (let upgrade = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgrade; upgrade = upgrade.friend_getNext()) lines.push(`${upgrade.getUpgradeNameKey()} ${upgrade.getUpgradeName()}`)
+  writeFileSync(values.upgrades, lines.join('\n'))
+}
 
 const isLoaded = values.start.startsWith('load '), isReplay = values.start.startsWith('replay ')
 if (values.turns || values.parts || values.holes) makeHoles(values, () => true)

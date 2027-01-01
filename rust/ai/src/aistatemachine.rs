@@ -91,7 +91,7 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
             followWaypointsExactly::update,
             followWaypointsExactly::onExit,
         ),
-        state(S::AI_FOLLOW_PATH, |w, ai| followPath::onEnter(w, ai, false), followPath::update, followPath::onExit),
+        state(S::AI_FOLLOW_PATH, |w, ai| followPath::onEnter(w, ai, false), followPath::update, followPath::leave),
         state(S::AI_FOLLOW_EXITPRODUCTION_PATH, |w, ai| followPath::onEnter(w, ai, true), followPath::update, followPath::onExit),
         State::waits(S::AI_WAIT.0 as u32, AI_IDLE, AI_IDLE),
         state(S::AI_ATTACK_POSITION, |w, ai| attack::onEnter(w, ai, false, false), attack::update, attack::onExit),
@@ -885,8 +885,9 @@ pub mod followPath {
     }
 
     pub fn onEnter(w: &mut W, ai: Ai, exitsProduction: bool) -> StateReturn {
-        // In the C++ this is still what the last time has left there, mostly true.
-        memory(w, ai).m_adjustDestinations = !exitsProduction;
+        // A fault of the original: whether he looks for a free place at his first point hangs on how his last path has ended.
+        let states = AIStateMachine::states(w, ai);
+        memory(w, ai).m_adjustDestinations = !exitsProduction && (w.isOptimized() || w[states].m_followPath.m_adjustedLast);
         if exitsProduction && AIStateMachine::getGoalPathPosition(w, ai, 0).is_some() {
             w[ai].setCanPathThroughUnits(true)
         }
@@ -909,6 +910,12 @@ pub mod followPath {
             hitPrecisely(w, ai)
         }
         result
+    }
+    /// onExit of AI_FOLLOW_PATH
+    pub fn leave(w: &mut W, ai: Ai, status: StateExitType) {
+        let states = AIStateMachine::states(w, ai);
+        w[states].m_followPath.m_adjustedLast = memory(w, ai).m_adjustDestinations;
+        onExit(w, ai, status)
     }
     pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
         internalMoveTo::onExit(w, ai, status, &CLASS);

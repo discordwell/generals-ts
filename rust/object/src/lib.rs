@@ -113,7 +113,6 @@ pub mod ones {
     pub const PARTITION_MANAGER: usize = 4;
     pub const GAME_LOGIC: usize = 5;
     pub const SHOWN: usize = 6;
-    pub const SELECTIONS: usize = 8;
     /// What a loaded game has that no crate knows yet: it goes into the next saved one as it was.
     pub const KEPT: usize = 9;
     pub const HOLES: usize = 10;

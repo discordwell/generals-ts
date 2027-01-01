@@ -47,8 +47,8 @@ export function byKind(objects: GameObject[]): Map<string, GameObject[]> {
   return kinds
 }
 
-/** What somebody is like: how many orders he gives in a frame, the part of them that makes no sense, and the frame in which he gives up. */
-export interface Habits { pace: number; wild: number; leaves: number }
+/** What somebody is like: how many orders he gives in a frame, the part of them that makes no sense, and the frame in which he gives up. Who tries every button takes first those that he has never pressed, and sells only from this frame on. */
+export interface Habits { pace: number; wild: number; leaves: number; triesAllUntil?: number }
 export type Give = (player: Player, type: GameMessage_Type, args: Argument[]) => void
 
 /** Somebody who gives orders, whose choices follow from the dice. */
@@ -61,6 +61,11 @@ export class Person {
   private productions = 1
   /** Whether what he does now makes no sense. */
   private odd = false
+  /** The buttons that he has pressed, each with its set, for who tries them all. */
+  readonly pressed = new Set<string>()
+  readonly seen = new Set<string>()
+  /** He has never pressed the one that he looks at now. */
+  private isFresh = false
   /** Who is on his way to somebody, and until when he is left alone. */
   private readonly errands = new Map<number, number>()
   private declare world: World
@@ -226,16 +231,24 @@ export class Person {
       else this.give(T.MSG_CANCEL_UNIT_CREATE, int(production.getProductionID()))
       return true
     }
-    const buttons = buttonsOf(one.getCommandSetString())
+    const set = one.getCommandSetString(), buttons = buttonsOf(set)
     if (buttons.length && this.dice.chance(one.isKindOf(KindOfType.KINDOF_STRUCTURE) || one.isKindOf(KindOfType.KINDOF_DOZER) ? 0.9 : 0.45)) {
-      for (const button of this.dice.some(buttons, buttons.length)) if (this.press(button, who)) return true
+      const keyOf = (button: CommandButton): string => `${set} ${button.getName()}`, order = this.dice.some(buttons, buttons.length)
+      for (const button of buttons) this.seen.add(keyOf(button))
+      if (this.habits.triesAllUntil) order.sort((a, b) => Number(this.pressed.has(keyOf(a))) - Number(this.pressed.has(keyOf(b))))
+      for (const button of order) {
+        this.isFresh = !!this.habits.triesAllUntil && !this.pressed.has(keyOf(button)) && (button.getCommandType() !== GUICommandType.GUI_COMMAND_SELL || G.TheGameLogic!.getFrame() > this.habits.triesAllUntil)
+        if (!this.press(button, who)) continue
+        this.pressed.add(keyOf(button))
+        return true
+      }
     }
     return this.click(who)
   }
 
   /** A button of the control bar, and the click on the ground or on somebody that it asks for. */
   private press(button: CommandButton, who: GameObject[]): boolean {
-    const one = who[0]!, { dice, player, odd } = this
+    const one = who[0]!, { dice, player, odd } = this, often = (share: number): boolean => this.isFresh || dice.chance(share)
     const C = GUICommandType
     const thing = button.getThingTemplate()
     const upgrade = button.getUpgradeTemplate()
@@ -246,7 +259,7 @@ export class Person {
         const owned = this.mine.filter(o => o.getTemplate() === thing).length
         // Without power nothing of the rest works.
         const dark = !player.getEnergy()!.hasSufficientPower(), power = thing.isKindOf(KindOfType.KINDOF_FS_POWER)
-        if (dark !== power && dark ? !dice.chance(0.2) : owned > 0 && !(dark && power) && !dice.chance(0.4 / owned)) return false
+        if (dark !== power && dark ? !dice.chance(0.2) : owned > 0 && !(dark && power) && !often(0.4 / owned)) return false
         const angle = dice.chance(0.5) ? thing.getPlacementViewAngle() : dice.between(-3, 3)
         const place = this.site(one, thing, angle, odd)
         if (!place) return false
@@ -258,7 +271,7 @@ export class Person {
       case C.GUI_COMMAND_UNIT_BUILD: {
         if (!thing || (!odd && G.TheBuildAssistant!.canMakeUnit(one, thing) !== CanMakeType.CANMAKE_OK)) return false
         const made = this.made.get(thing.getName()) ?? 0
-        if (made > 6 && !dice.chance(6 / made)) return false
+        if (made > 6 && !often(6 / made)) return false
         this.made.set(thing.getName(), made + 1)
         this.select([one])
         for (let n = dice.chance(0.3) ? 3 : 1; n; n--) this.give(T.MSG_QUEUE_UNIT_CREATE, int(thing.getTemplateID()), int(this.productions++))
@@ -277,7 +290,7 @@ export class Person {
         this.give(T.MSG_DO_ATTACKMOVETO, at(this.place()))
         return true
       case C.GUI_COMMAND_STOP:
-        if (!dice.chance(0.3)) return false
+        if (!often(0.3)) return false
         this.select(who)
         this.give(T.MSG_DO_STOP)
         return true
@@ -291,14 +304,14 @@ export class Person {
         return this.waypoints(who)
       case C.GUI_COMMAND_EXIT_CONTAINER: {
         const inside = one.getContain()?.getContainedItemsList()
-        if (!inside?.length || !dice.chance(0.3)) return false
+        if (!inside?.length || !often(0.3)) return false
         this.select([one])
         this.give(T.MSG_EXIT, id(dice.one(inside)!))
         return true
       }
       case C.GUI_COMMAND_EVACUATE:
         if (!odd && !one.getContain()?.getContainCount()) return false
-        if (!dice.chance(0.5)) return false
+        if (!often(0.5)) return false
         this.select(who)
         if (has(button, CommandOption.NEED_TARGET_POS)) this.give(T.MSG_EVACUATE, at(this.place()))
         else this.give(T.MSG_EVACUATE)
@@ -308,17 +321,17 @@ export class Person {
         this.give(T.MSG_EXECUTE_RAILED_TRANSPORT)
         return true
       case C.GUI_COMMAND_SET_RALLY_POINT:
-        if (!dice.chance(0.3)) return false
+        if (!often(0.3)) return false
         this.select([one])
         this.give(T.MSG_SET_RALLY_POINT, id(one), at(dice.chance(0.7) ? this.near(one.getPosition()!, 400) : this.place()))
         return true
       case C.GUI_COMMAND_SELL:
-        if (!dice.chance(one.isKindOf(KindOfType.KINDOF_COMMANDCENTER) ? 0.005 : 0.03)) return false
+        if (!often(one.isKindOf(KindOfType.KINDOF_COMMANDCENTER) ? 0.005 : 0.03)) return false
         this.select([one])
         this.give(T.MSG_SELL)
         return true
       case C.GUI_COMMAND_TOGGLE_OVERCHARGE:
-        if (!dice.chance(0.2)) return false
+        if (!often(0.2)) return false
         this.select([one])
         this.give(T.MSG_TOGGLE_OVERCHARGE)
         return true
@@ -331,7 +344,7 @@ export class Person {
         this.give(T.MSG_SWITCH_WEAPONS, int(button.getWeaponSlot()))
         return true
       case C.GUI_COMMAND_FIRE_WEAPON:
-        if (one.isKindOf(KindOfType.KINDOF_DOZER) && !dice.chance(0.1)) return false
+        if (one.isKindOf(KindOfType.KINDOF_DOZER) && !often(0.1)) return false
         return this.fire(button, who)
       case C.GUI_COMMAND_COMBATDROP: {
         if (!odd && !one.getContain()?.getContainCount()) return false

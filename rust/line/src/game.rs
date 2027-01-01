@@ -6,7 +6,7 @@
 //! **Healing.** When the words of a step differ, more than half of the machines are right. Whoever is not among them, and everybody where nobody has the most, plays the last seconds again from a copy of his own: a bit that has
 //! flipped does not flip again. Where that does not help he takes the state of somebody else. Meanwhile the others play on.
 
-use crate::Start;
+use crate::{Start, recording};
 use enums::GameMessage_Type;
 use fields::fields;
 use files::Disk;
@@ -51,7 +51,11 @@ fields! {
     }
 }
 impl History {
+    /// What `Game::history` has written, or a recording of the original's form
     pub fn read(mut bytes: &[u8]) -> Result<History> {
+        if bytes.starts_with(recording::BEGINS) {
+            return recording::read(bytes);
+        }
         let mut history = History::default();
         history.take(&mut bytes)?;
         Ok(history)

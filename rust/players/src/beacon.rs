@@ -70,17 +70,8 @@ pub fn selfDestruct(w: &mut Now, player: u8, transfersToAlly: bool) {
 pub fn placeBeacon(w: &mut Now, player: u8, pos: &Coord3D) {
     let this = getNthPlayer(w, player);
     let extent = TerrainLogic_getExtent(w);
-    let edge = |x: Real, lo: Real, hi: Real| {
-        if x < lo {
-            lo
-        } else if x > hi {
-            hi
-        } else {
-            x
-        }
-    };
-    let pos =
-        if extent.isInRegionNoZ(pos) { *pos } else { Coord3D { x: edge(pos.x, extent.lo.x, extent.hi.x), y: edge(pos.y, extent.lo.y, extent.hi.y), ..*pos } };
+    // A place that is off the map in both directions is moved in one of them, and stays off the map.
+    let pos = if extent.isInRegionNoZ(pos) { *pos } else { TerrainLogic_findClosestEdgePoint(w, pos) };
     let fails = |w: &mut Now, what: Done| {
         show(w, Audience::Player(player), Seen::Done { what, who: ObjectID::INVALID_ID, by: ObjectID::INVALID_ID, number: player as i32 })
     };

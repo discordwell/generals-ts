@@ -4,6 +4,7 @@ mod began;
 mod game;
 mod handed;
 mod pack;
+pub mod recording;
 mod shelf;
 pub use began::*;
 pub use game::*;

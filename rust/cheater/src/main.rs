@@ -76,7 +76,6 @@ fn play(words: &[String]) -> Result<bool, String> {
     let (order, steps) = if isExact { (Order::Exact, 30) } else { (Order::Fast(1), number("steps", 60)?) };
     orders::fill();
     let (mut w, rules) = start::startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(number("threads", 1)? as usize)))?;
-    w.put(orders::Selections::new(w.the::<object::PlayerList>().getPlayerCount()));
 
     let agreed = |text: &str| ProRules::read(text, &rules).ok_or_else(|| format!("no such rules: {text}"));
     let cheats: f32 = word("cheat").unwrap_or("0.5").parse().map_err(|_| "cheat= says how often")?;

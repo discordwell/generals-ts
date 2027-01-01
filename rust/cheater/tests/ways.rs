@@ -10,7 +10,7 @@ use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
-use orders::{Argument, Message, Selections};
+use orders::{Argument, Message};
 use players::*;
 use world::{Idx, Order};
 
@@ -133,8 +133,6 @@ fn game(how: (Order, u32, usize), pro: &str) -> Field {
     orders::fill();
     let rules = ProRules::read(pro, f.w.rules::<Rules>()).unwrap();
     enforceProRules(&mut f.w, rules);
-    let count = f.w.the::<PlayerList>().getPlayerCount();
-    f.w.put(Selections::new(count));
     for player in [1, 2] {
         let it = f.w.the::<PlayerList>().getNthPlayer(player);
         f.w[it].m_money.m_money = 100_000;

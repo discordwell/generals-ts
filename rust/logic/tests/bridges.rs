@@ -166,7 +166,11 @@ fn bridge_and_towers_share_what_harms_them() {
         assert_eq!((f.health(f.bridge), f.health(towers[0]), f.health(towers[1])), (1600.0, 400.0, 400.0));
         let bridge = f.bridge;
         f.w.now_nobody(|w| Object::attemptHealing(w, bridge, 400.0, None));
-        assert_eq!((f.health(f.bridge), f.health(towers[2])), (2000.0, 500.0))
+        assert_eq!((f.health(f.bridge), f.health(towers[2])), (2000.0, 500.0));
+        // A map or a script says it of the bridge alone.
+        f.w.now_nobody(|w| BridgeBehavior::setIndestructible(w, bridge, true));
+        f.harm(towers[0], 100.0);
+        assert_eq!((f.health(f.bridge), f.health(towers[0])), (2000.0, 500.0))
     }
 }
 

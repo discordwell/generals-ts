@@ -11,6 +11,7 @@
  * judge/world.ts makes a hurried world for <folder>, in which there is more to order than in the game.
  * --large plays by the rules for large battles, --pro NAME,NAME2 with rules of src/engine/prorules.ts.
  * --rank gives each person so many points of experience at the start, as a mission does, for the powers of a general.
+ * --each lets everybody press each button of each command set that he comes by at least once, and says at the end which ones nobody has pressed.
  * --pace is how many orders a person gives in a frame, --wild the part of them that makes no sense, --leave 1 lets everybody give up shortly before the end.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,7 +31,7 @@ const { values, positionals } = parseArgs({
   options: {
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, pro: { type: 'string', default: '' },
     seed: { type: 'string', default: '1' }, last: { type: 'string', default: '9000' }, slots: { type: 'string', default: 'H:H' }, money: { type: 'string', default: '1000000' },
-    pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' }, rank: { type: 'string', default: '0' }, mission: { type: 'boolean', default: false },
+    pace: { type: 'string', default: '0.5' }, wild: { type: 'string', default: '0.1' }, leave: { type: 'string', default: '0' }, rank: { type: 'string', default: '0' }, each: { type: 'boolean', default: false }, mission: { type: 'boolean', default: false },
   },
 })
 const [game, out, map] = positionals
@@ -133,7 +134,7 @@ recorder[hand] = function () {
   update.call(this)
   if (G.TheGameLogic!.getFrame() < 2) return
   const somebody = (player: Player, dice: Dice, own: number): Person =>
-    new Person(player, dice, { pace: own || pace, wild, leaves: Number(values.leave) ? Math.floor(last * dice.between(0.7, 1)) : Infinity }, order)
+    new Person(player, dice, { pace: own || pace, wild, leaves: Number(values.leave) ? Math.floor(last * dice.between(0.7, 1)) : Infinity, ...values.each ? { triesAllUntil: last * 0.7 } : {} }, order)
   people ??= values.mission ? [somebody(G.ThePlayerList!.getLocalPlayer()!, new Dice(seed * 1000), pace)]
     : slots.flatMap(([kind], i) => kind!.startsWith('H') ? [somebody(G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!, new Dice(seed * 1000 + i), Number(kind!.slice(1)))] : [])
   const world = worldNow()
@@ -149,5 +150,8 @@ try {
 } finally {
   writeFileSync(out, values.mission ? orders.all() : Buffer.concat([start, orders.all(), END(last + 50)]))
   console.log(`${counted} orders until frame ${G.TheGameLogic?.getFrame()}: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name.slice(4)} ${n}`).join(', ')}`)
-  for (const person of people ?? []) console.log(String(person))
+  for (const person of (people as Person[] | null) ?? []) {
+    console.log(String(person))
+    if (values.each) console.log(`${person.pressed.size} buttons pressed, never ${[...person.seen].filter(button => !person.pressed.has(button)).join(', ')}`)
+  }
 }

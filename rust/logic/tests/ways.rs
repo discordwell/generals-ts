@@ -2,6 +2,7 @@
 
 use ai::AIUpdateInterfaceMembers;
 use bitflags::KindOfMaskType;
+use economy::QueueProductionExitUpdate;
 use enums::*;
 use math::basetype::{Coord3D, Region3D};
 use object::*;
@@ -39,7 +40,8 @@ fn field(order: Order, threads: usize) -> Field {
             m_closeEnoughDist: 1.0,
             ..Default::default()
         };
-        let loco = rules.TheLocomotorStore.put(rules.TheNameKeyGenerator.nameToKey(format!("{name} goes").as_bytes()), loco, false);
+        let loco = [&format!("{name} goes"), "BasicHumanLocomotor"]
+            .map(|name| rules.TheLocomotorStore.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), loco.clone(), false))[0];
         let datas = &mut rules.moduleDatas;
         let ai = AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![loco])], ..Default::default() };
         let body = ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() };
@@ -49,6 +51,9 @@ fn field(order: Order, threads: usize) -> Field {
             m_behaviorModuleInfo.push(ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics), ..Default::default() });
             m_behaviorModuleInfo.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(ai), ..Default::default() });
             m_behaviorModuleInfo.push(ModuleInfo { class: ai::SlavedUpdate::NUMBER, data: datas.add(SlavedUpdateModuleData::default()), ..Default::default() })
+        } else {
+            let door = QueueProductionExitUpdateModuleData::default();
+            m_behaviorModuleInfo.push(ModuleInfo { class: QueueProductionExitUpdate::NUMBER, data: datas.add(door), ..Default::default() })
         }
         let kinds = if speed > 0.0 {
             KindOfMaskType::of([kind, KindOfType::KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT])
@@ -135,6 +140,41 @@ fn a_house_that_goes_is_in_nobodys_way() {
         }
         assert!(f.away(it, 500.0, 700.0) < 15.0)
     }
+}
+
+/// A closed fault: a formation that is sent along waypoints came there as a heap, and was none any more.
+#[test]
+fn a_formation_keeps_its_shape_along_waypoints() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let man = f.man;
+        let men = [(300.0, 300.0), (380.0, 300.0), (300.0, 360.0)].map(|(x, y)| f.put(man, 0, x, y));
+        f.w.now(men[0], |w| AIGroup_groupCreateFormation(w, &men, CommandSourceType::CMD_FROM_PLAYER));
+        for (x, y) in [(500.0, 600.0), (700.0, 400.0)] {
+            f.w.now(men[0], |w| AIGroup_groupMoveToPosition(w, &men, &at(x, y), true, CommandSourceType::CMD_FROM_PLAYER))
+        }
+        (0..900).for_each(|_| logic::update(&mut f.w));
+        let apart = [1, 2].map(|i| f.pos(men[i]) - f.pos(men[0]));
+        let keeps = (apart[0] - at(80.0, 0.0)).length() < 12.0 && (apart[1] - at(0.0, 60.0)).length() < 12.0;
+        assert!((f.pos(men[0]) - at(690.0, 390.0)).length() < 40.0 && keeps == (order == FAST), "{order:?}: {:?}, {apart:?}", f.pos(men[0]));
+        assert_eq!(f.w[men[0]].m_formationID != FormationID::NO_FORMATION_ID, order == FAST)
+    }
+}
+
+/// Those whom a building lets out can be sent only to where somebody gets on foot, and not into another house.
+#[test]
+fn a_rally_point_is_where_one_can_get() {
+    let mut f = field(Order::Exact, 1);
+    let (house, _) = (f.put(f.house, 0, 500.0, 300.0), f.put(f.house, 0, 500.0, 500.0));
+    (0..30).for_each(|_| logic::update(&mut f.w));
+    let door = f.w.ask(|w| Object::findModule::<QueueProductionExitUpdate>(w, house)).unwrap();
+    let mut rally = |x: Real, y: Real| {
+        f.w.now(house, |w| Object_setRallyPoint(w, house, &at(x, y)));
+        f.w[door].m_rallyPointExists.then(|| f.w[door].m_rallyPoint)
+    };
+    assert_eq!(rally(450.0, 500.0), None);
+    assert_eq!(rally(450.0, 600.0), Some(at(450.0, 600.0)));
+    assert_eq!(rally(450.0, 500.0), Some(at(450.0, 600.0)))
 }
 
 /// A house is put up where somebody has his way already. In Optimized he looks for another one and does not walk into it.

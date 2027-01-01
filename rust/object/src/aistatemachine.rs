@@ -97,6 +97,8 @@ fields! {
         m_adjustFinal: bool = true, state;
         m_adjustFinalOverride: bool, state;
         m_retryCount: i32 = 10, state;
+        /// AI_FOLLOW_PATH's m_adjustDestinations as it stood when he left the state last. The states of the C++ are things of their own, and this one does not set it when it begins.
+        m_adjustedLast: bool = true, state;
     }
 }
 fields! {

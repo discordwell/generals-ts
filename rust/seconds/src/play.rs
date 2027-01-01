@@ -7,7 +7,7 @@ use ground::{TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, RTS};
 use math::randomvalue::Seed;
 use object::*;
-use orders::{Argument, Message, Selections};
+use orders::{Argument, Message};
 use partition::PartitionManager;
 use players::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -85,7 +85,6 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     logic::newMap(&mut w, TerrainLogic::new(WorldHeightMap::of(cells, cells, BORDER, vec![LEVEL; (cells * cells) as usize])));
     paths::newMap(&mut w);
     orders::fill();
-    w.put(Selections::new(3));
     // 0 is nobody, and nobody's enemy.
     let side = |i: usize| match i {
         0 => Side::default(),

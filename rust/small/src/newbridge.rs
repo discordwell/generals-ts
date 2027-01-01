@@ -99,7 +99,7 @@ fn createTower(w: &mut Now, bridge: Obj, pos: &Coord3D, angle: Real, towerType: 
         w[behavior].m_type = towerType
     }
     // if the bridge is indestructible, so is this tower
-    let isIndestructible = Object::getActiveBody(w, bridge).is_some_and(|body| w[body].m_indestructible);
+    let isIndestructible = Object::getActiveBody(w, bridge).is_none_or(|body| w[body].m_indestructible);
     if let Some(body) = Object::getActiveBody(w, tower).filter(|_| isIndestructible) {
         w[body].m_indestructible = true
     }

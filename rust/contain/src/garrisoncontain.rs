@@ -227,8 +227,31 @@ impl GarrisonContain {
                 Self::putObjectAtBestGarrisonPoint(w, this, obj, target)
             }
         }
+        // any units that have just fired need to have a muzzle flash display out of the fire point
+        Self::updateEffects(w, this);
         // given all the objects that are at the garrison points shooting at something, if their target moves around the structure and closer to another open garrison point we want to shuffle our object to the new closest garrison point.
         Self::trackTargets(w, this)
+    }
+    /// When somebody has shot last from his window, for as long as the flash is to be seen there.
+    fn updateEffects(w: &mut Now, this: Idx<GarrisonContain>) {
+        const MUZZLE_FLASH_LIFETIME: i32 = LOGICFRAMES_PER_SECOND / 7;
+        let (now, lifetime) = (w.getFrame(), frames(w, MUZZLE_FLASH_LIFETIME));
+        for obj in w[this].m_containList.clone() {
+            // did the object fire last frame, if so make a muzzle flash if needed at the garrison point
+            if Object::getLastShotFiredFrame(w, obj) != now.wrapping_sub(1) {
+                continue;
+            }
+            let Some(index) = w[this].getObjectGarrisonPointIndex(obj) else { continue };
+            // No muzzle flash with poison weapon
+            if w[obj].getCurrentWeapon().is_some_and(|weapon| Weapon::template(w, weapon).m_damageType != DamageType::DAMAGE_POISON) {
+                w[this].m_garrisonPointData[index].lastEffectFrame = now
+            }
+        }
+        for data in &mut w[this].m_garrisonPointData {
+            if data.object.is_some() && data.lastEffectFrame != 0 && now.wrapping_sub(data.lastEffectFrame) > lifetime {
+                data.lastEffectFrame = 0
+            }
+        }
     }
     /// getCurrentVictim, or getCurrentVictimPos
     fn victimOf(w: &Now, obj: Obj) -> Option<Target> {
