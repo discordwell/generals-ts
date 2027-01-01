@@ -40,7 +40,7 @@ jobs:
       # A few of them as Safari's engine shows them, a JPEG in pieces: join the notes, and base64 -d
       - if: always()
         run: |
-          node tools/models/anywhere.ts --browser webkit --only airngr_skn,nithnt_skn,avleopard.glb,uvquadcann.glb --size 110 --out few || true
+          node tools/models/anywhere.ts --browser webkit --only airngr_skn,uvquadcann.glb --size 110 --out few || true
           base64 -i few/webkit.jpg | tr -d '\n' | fold -w 3900 | head -10 | awk '{ print "::notice title=picture " NR "::" $0 }'
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
