@@ -42,9 +42,13 @@
 //   --wait 30/180/computer   how long everybody waits for somebody each time and in the whole game, and what happens then: THEN in src/net/protocol.ts. Without it the usual
 //   --teams           those with even numbers against the others
 //   --patience 5      seconds after which the others want to go on without somebody who is gone
+//   --war             computers lead the armies of all players from the first second on, as they do for somebody who is gone, but each machine is waited for as in a match of people (tools/laptop/relayclock.ts). It says how the clock goes
+//   --in node,laptop  this one has a laptop of 2018: a whole page, two slow processors and a weak card (docs/old-laptop.md). At the end a table says how he keeps up and what the others have of it
+//   --laptop 0.36x2   so much of a quiet processor of ours is one of his, and so many he has. --relay-on 1: the relay runs on the machine of this player too, as for somebody who hosts
+//   --profile 200+120 what the laptop's page does from second 200 on, for 120: into profile.cpuprofile of build/netrobot, with the moment of its beginning
 //   --pace 0.1        how often each does something, 3 times a second. Each time some orders
 //   --single          over one WebSocket and not over several side by side
-//   --map 1           a name, or the number of the map among all for so many
+//   --map 1           a name, also of a map of ours, or the number of the map among all for so many
 //   --only LIST       the games of the tables, by their names: SCENES and WAITS. '' plays none
 //   --every 300       frames between two comparisons of the whole state, for which all stop a moment. Without it only the last frame is compared as a whole, and of the others the random numbers
 //   --night 17        a whole game that follows from the number: map, rules, lines, computer players, who watches, and what happens to whom. So many can be played, on several machines at once
@@ -70,6 +74,11 @@ import type { News, Stream } from '../judge/pagerobot.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { USUAL } from '../src/browser/page/which.ts'
 import { Network, type Line } from './netns.ts'
+import { describeCourse, LAPTOP_PAGE, type Look, watchPage } from './laptop/inroom.ts'
+import { below, megabytesOf } from './laptop/processes.ts'
+import { type Beat, tellClock } from './laptop/relayclock.ts'
+import { SlowCores } from './laptop/slowcores.ts'
+import { LAPTOP, partOfLaptop } from './laptop/speed.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
 import { NativeReferees } from './relay/referee.ts'
@@ -92,6 +101,7 @@ const OPTIONS = {
   back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, pro: { type: 'string', default: '' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, recording: { type: 'boolean', default: false }, flip: { type: 'string' }, referee: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
+  war: { type: 'boolean', default: false }, laptop: { type: 'string', default: `${LAPTOP}x2` }, profile: { type: 'string' }, 'relay-on': { type: 'string' },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
 if (!given) throw new Error('usage: node tools/netrobot.ts FOLDER [--only NAME] [--lines 50/0,150/1] [--write]')
@@ -102,7 +112,9 @@ const isRust = values.rust !== '0'
 
 // One player, in a process of its own on his own line
 
-const isPage = (place: string): boolean => place.startsWith('page')
+/** A whole page on two slow processors */
+const LAPTOP_PLACE = 'laptop'
+const isPage = (place: string): boolean => place.startsWith('page') || place === LAPTOP_PLACE
 /** `recording`: a file that he plays in the place of a room. */
 interface Seat { place: string; options: PlayerOptions; recording?: string }
 
@@ -152,11 +164,11 @@ declare const robot: { begin(player: PlayerOptions): () => News; news: () => New
 
 const width = 1024, height = 768
 /** A page in its main menu, or in the room of `more.code`, and the robot for it. */
-async function openPage(isGenerals: boolean, more: PlayerOptions | null, browser: BrowserName = 'chromium'): Promise<{ game: Game; robot: string }> {
+async function openPage(isGenerals: boolean, more: PlayerOptions | null, browser: BrowserName = 'chromium', isLaptop = false): Promise<{ game: Game; robot: string }> {
   const { address, ticket } = await serve(0, browser === 'chromium' ? folder : null)
   const { outputFiles } = await build({ entryPoints: [join(root, 'judge/pagerobot.ts')], bundle: true, format: 'iife', globalName: 'robot', target: 'es2023', write: false, logLevel: 'warning', plugins: [enginesOwn] })
   const game = await openGame(folder, {
-    browser, isForMany: more !== null && isForMany(more), link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), rust: more ? more.rust : values.rust, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals,
+    browser, isForMany: more !== null && isForMany(more), link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), rust: more ? more.rust : values.rust, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals, ...(isLaptop && LAPTOP_PAGE),
     onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.error(text.slice(0, 1000)) },
   })
   return { game, robot: outputFiles[0]!.text }
@@ -175,8 +187,8 @@ async function move({ page: { mouse, keyboard } }: Game, dice: Dice): Promise<vo
   else await keyboard.press(dice.one(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'h', 'e', 'q', '1', '2', 'Control+1', 'Control+2', 'x', 's', 'g']), { delay: dice.one([40, 400]) })
 }
 
-async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
-  const { game, robot: code } = await openPage(player.isGenerals, player, browser)
+async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (saying: Saying) => void, tell: ((look: Look) => void) | null): Promise<void> {
+  const { game, robot: code } = await openPage(player.isGenerals, player, browser, tell !== null)
   process.on('SIGTERM', () => void game.close().finally(() => process.exit()))
   while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.G.TheLAN !== null))) await sleep(20) // Before the room is there: whoever comes back is in the game at once.
   await game.evaluate(`${code}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) }; void 0`)
@@ -187,6 +199,14 @@ async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (say
     if (news.isInRoom && !isKnown) say({ kind: 'in the room' })
     isKnown ||= news.isInRoom
     if (news.isPlaying && !isPlaying) {
+      if (tell) void watchPage(game, 10, tell).catch(error => console.error(String(error)))
+      if (player.profile) {
+        const { from, seconds } = player.profile
+        setTimeout(() => {
+          const began = Date.now()
+          void game.profile(seconds).then(profile => say({ kind: 'file', name: 'cpuprofile', data: Buffer.from(JSON.stringify({ ...profile, began })).toString('base64') }))
+        }, from * 1000)
+      }
       say({ kind: 'playing' })
       say({ kind: 'plays', settings: await game.ask(() => Engine.GameInfoToAsciiString(Engine.G.TheGameInfo)) })
     }
@@ -230,11 +250,13 @@ if (values.player) {
   const { place, options, recording } = JSON.parse(values.player) as Seat
   const say = (saying: Saying): void => void process.stdout.write(`${JSON.stringify(saying)}\n`)
   console.log(JSON.stringify({ pid: process.pid }))
-  await (place === 'node' || place === 'light' ? playHere(options, say, recording) : isPage(place) ? playOnPage((place.split('-')[1] ?? 'chromium') as BrowserName, options, say) : playInBrowser(place as BrowserName, options, say))
+  const tell = place === LAPTOP_PLACE ? (look: Look): void => void process.stdout.write(`${JSON.stringify({ look })}\n`) : null
+  await (place === 'node' || place === 'light' ? playHere(options, say, recording) : isPage(place) ? playOnPage(tell ? 'chromium' : (place.split('-')[1] ?? 'chromium') as BrowserName, options, say, tell) : playInBrowser(place as BrowserName, options, say))
 }
 
 /** The relay as it is */
 if (values.relay) {
+  if (values.war) tellClock(beat => console.log(JSON.stringify(beat)), true)
   const server = createServer()
   server.on('upgrade', request => delete request.headers.origin) // A page comes from another server here.
   const rooms = new Rooms({ addressOf: ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress) }) // tools/relay/load.ts plays a crowd.
@@ -306,6 +328,10 @@ interface Result {
   partings?: { who: number; frame: number; how: string; differences: string }[]
   /** How many programs wanted each processor of this machine, in the mean of the minutes. Above 1 all have waited for it, and a standstill says little of the game. */
   load?: number
+  /** With --war: how the clock went, and how the laptop, minute by minute, and each second of it. */
+  course?: string
+  beats?: Beat[]
+  looks?: Look[]
   /** Programs that ended by themselves, with their words. */
   ends?: string[]
   relay: { processor: number; memory: number; atRest: number }
@@ -438,6 +464,16 @@ function memoryOf(pid: number | undefined): number {
   }
 }
 
+const laptopOf = (): { of: number; cores: number } => {
+  const [of, cores] = values.laptop.split('x').map(Number) as [number, number]
+  return { of, cores }
+}
+/** These programs have a laptop's processors from now on, and not this machine's. */
+function slowDown(programs: () => number[]): SlowCores {
+  const { of, cores } = laptopOf()
+  return new SlowCores(cores, partOfLaptop(of), programs)
+}
+
 /** On how many threads he has the engine in Rust */
 const rustOf = (who: number): string => values.rust!.split(',')[who] ?? values.rust!.split(',').at(-1)!
 
@@ -465,13 +501,14 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     return child
   }
   mkdirSync(work, { recursive: true })
-  const pids = new Map<number, number>()
+  const pids = new Map<number, number>(), laptop = places.indexOf(LAPTOP_PLACE), beats: Beat[] = [], looks: Look[] = [], megabytes: { at: number; megabytes: number; speed: number }[] = []
+  let slow: SlowCores | null = null
   /** The programs of the players. One that ends by itself has failed. */
   const programs = new Map<number, ChildProcess>()
   try {
     const startRelay = (): Promise<number> => {
-      const relay = enter('relay', [process.execPath, fileURLToPath(import.meta.url), folder, '--relay', String(PORT), '--shelf', join(work, 'shelf'), ...(values.referee ? ['--referee', values.referee] : [])])
-      return new Promise(done => createInterface(relay.stdout!).once('line', line => done(Number(line))))
+      const relay = enter('relay', [process.execPath, fileURLToPath(import.meta.url), folder, '--relay', String(PORT), '--shelf', join(work, 'shelf'), ...(values.referee ? ['--referee', values.referee] : []), ...(values.war ? ['--war'] : [])]), lines = createInterface(relay.stdout!)
+      return new Promise(done => lines.on('line', line => (line.startsWith('{') ? void beats.push(JSON.parse(line) as Beat) : done(Number(line)))))
     }
     let relayPid = await startRelay(), spent = 0
     /** Of all programs of the relay, one after the other. */
@@ -502,8 +539,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const { patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers, map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? 1 : last)),
-        ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers, map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: values.war ? 0 : Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? (values.war ? 300 : 1) : last)),
+        ...(values.detail && { detail: values.detail }), ...(places[who] === LAPTOP_PLACE && values.profile && { profile: { from: eventsOf(values.profile)[0]!.at, seconds: eventsOf(values.profile)[0]!.length } }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
         isLarge: isLarge || isMany, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: values.rust && values.rust !== '0' ? TIRED_OF_60 : TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), places[who] === 'node' || places[who] === 'light' ? games : folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
@@ -520,8 +557,9 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       let write = textFile(file(who))
       createInterface(child.stdout!).on('line', text => {
         if (!text.endsWith('}')) return // Half a line of a program that has ended
-        const saying = JSON.parse(text) as Saying | { pid: number }
+        const saying = JSON.parse(text) as Saying | { pid: number } | { look: Look }
         if ('pid' in saying) return void pids.set(who, saying.pid)
+        if ('look' in saying) return void looks.push(saying.look)
         if (saying.kind === 'dump') write(saying.text)
         else if (saying.kind === 'flipped') console.log(`${name}: in frame ${saying.frame} a bit of ${who} is another one: ${saying.what}`)
         else if (saying.kind === 'match over') {
@@ -551,6 +589,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     await until(() => code !== '')
     for (let who = 1; who < people; who++) {
       start(who)
+      if (who === laptop) slow = slowDown(() => [...(pids.has(who) ? below(pids.get(who)!).map(({ id }) => id) : []), ...(values['relay-on'] === String(who) ? [relayPid] : [])])
       await until(() => there.has(who)) // One after the other, so that each has the slot of his number.
     }
     await until(() => playsAt > 0)
@@ -612,7 +651,15 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       if (now - lookedAt > 500) stalls.push({ at: lookedAt, ms: now - lookedAt })
       lookedAt = now
     }, 50)
-    const loads: number[] = []
+    const loads: number[] = [], began = Date.now()
+    const weigh = laptop < 0 ? undefined : setInterval(() => {
+      // A program of its own, or nobody here would hear anything meanwhile.
+      spawn(process.execPath, [join(root, 'tools/laptop/speed.ts')], { stdio: ['ignore', 'pipe', 'inherit'] }).stdout.on('data', (text: Buffer) => {
+        const speed = parseFloat(String(text))
+        slow?.set(partOfLaptop(laptopOf().of, speed))
+        if (pids.has(laptop)) megabytes.push({ at: Date.now(), megabytes: below(pids.get(laptop)!).reduce((sum, { id }) => sum + megabytesOf(id), 0), speed })
+      })
+    }, 20_000)
     const watch = setInterval(() => {
       loads.push(loadavg()[0]! / availableParallelism())
       try {
@@ -630,6 +677,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     while (missing().length > 0 && missing().some(who => performance.now() - told[who]!.at < STANDS)) await sleep(500)
     clearInterval(watch)
     clearInterval(beat)
+    clearInterval(weigh)
     isOver = true
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
@@ -668,13 +716,14 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     mkdirSync(kept, { recursive: true })
     for (const who of values.recording ? lines.keys() : []) if (existsSync(join(work, `${who}.rep`))) copyFileSync(join(work, `${who}.rep`), join(kept, `${who}.rep`))
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
-    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(isRust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
-    return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, load: sum(loads) / loads.length, ends: lastWords, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
+    if (different.length > 0 || values.keep || values.profile) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(isRust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
+    return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, load: sum(loads) / loads.length, ends: lastWords, ...(values.war && { course: describeCourse({ beats, looks, laptop, began, megabytes }), beats, looks }), relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
     programs.clear()
     for (const pid of pids.values()) try { process.kill(pid, 'SIGTERM') } catch {}
     for (const child of children) child.kill()
     await sleep(500)
+    await slow?.end()
     network.close()
     rmSync(work, { recursive: true, force: true })
     if (games !== folder) rmSync(games, { recursive: true, force: true })
@@ -880,6 +929,7 @@ if (!values.player && !values.relay) {
     const result = await play(name, scene, scene.seconds)
     writeFileSync(join(out, `${fileName(name)}.json`), JSON.stringify(result))
     console.log(rows(result).join('\n'))
+    if (result.course) console.log(result.course)
     console.log(`The slowest frames of the logic: ${slowestOf(result)}`)
     if (values.room) console.log(roomRow(values.room, result))
     if (result.different.length) process.exitCode = 1

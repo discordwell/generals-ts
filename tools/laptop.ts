@@ -21,12 +21,13 @@
 //   --takes 10          so many milliseconds the card takes for a picture: with 10 the better light neither goes nor comes, and the page keeps what it guesses for such a card
 //   --makers            also who has made what the card holds, and what the crate that draws keeps, and with --match which functions take the time, until it stands and then
 //   --out FILE          all numbers, for a program
+//   --before FILE       such a file of an earlier day: by how much it has grown since. tools/watch/laptop.sh does that each day
 //
 // Such a laptop has two processors that count as four, and the page goes by that: taskset -c 0-3 in front of it gives the browser as many.
 //
 // The card draws nothing and counts (tools/idlecard.ts), so what is left is our own code. What a card needs memory for it says too: on such a laptop that is the same memory.
 
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
 import { type CDPSession, chromium } from 'playwright'
@@ -36,11 +37,12 @@ import type { startSkirmish as StartSkirmish, Skirmish } from '../src/browser/pa
 import { lookAtFight } from './armies.ts'
 import { type CardCount, describeLook, KINDS } from './cardcount.ts'
 import type { IdleCard, PictureCounts } from './idlecard.ts'
+import { grown, type Stage } from './laptop/grown.ts'
 import { Snapshot } from './laptop/heap.ts'
 import { mapsOf, partsOf, treeOf } from './laptop/inside.ts'
 import { below, megabytesOf, Peak, threadsOf } from './laptop/processes.ts'
 import { SlowCores } from './laptop/slowcores.ts'
-import { partOfLaptop, speedNow } from './laptop/speed.ts'
+import { partOfLaptop, speedNow, UHD } from './laptop/speed.ts'
 import { describeProfile, matchOf, openGame } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
@@ -50,12 +52,11 @@ declare const count: CardCount
 declare const rust: object | undefined
 declare const guest: import('../src/guest/match.ts').GuestMatch | undefined
 
-const UHD = 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)'
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string' }, map: { type: 'string', default: 'Tournament Desert,Twilight Flame,Whitehorn' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, seconds: { type: 'string', default: '60' }, over: { type: 'string', default: '15' },
-    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, dump: { type: 'boolean', default: false }, empty: { type: 'boolean', default: false }, slow: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, limit: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' },
+    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, dump: { type: 'boolean', default: false }, empty: { type: 'boolean', default: false }, slow: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, limit: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' }, before: { type: 'string' },
   },
 })
 if (!folder) throw new Error('usage: node tools/laptop.ts FOLDER [options], see the head of this file')
@@ -213,7 +214,7 @@ async function heaps(isCollected: boolean): Promise<Taken[]> {
 }
 
 const middle = (list: number[]): number => list.toSorted((a, b) => a - b)[list.length >> 1] ?? 0
-const all: object[] = []
+const all: Stage[] = []
 
 async function measure(stage: string): Promise<void> {
   const over = Number(values.over), screen = game.screen()!, speed = speedNow()
@@ -370,4 +371,5 @@ try {
   await game.close()
   await machine.slow?.end()
 }
+if (values.before) for (const { stage, text, isWorse } of grown(JSON.parse(readFileSync(values.before, 'utf8')) as Stage[], all)) console.log(`${isWorse ? 'WORSE' : 'as before'} ${stage}: ${text}`)
 if (failures > 0) process.exitCode = 1

@@ -1,0 +1,81 @@
+// An old laptop among others in a room: how its page goes, and what the others have of it, minute by minute. For tools/netrobot.ts.
+
+import type { Client } from '../../src/net/client.ts'
+import type { Times } from '../../src/browser/page/worker.ts'
+import { lookAtFight } from '../armies.ts'
+import type { CardCount } from '../cardcount.ts'
+import type { IdleCard } from '../idlecard.ts'
+import type { Game, GameOptions } from '../play.ts'
+import type { Beat } from './relayclock.ts'
+import { UHD } from './speed.ts'
+
+declare const Engine: typeof import('../../src/engine/all.ts')
+declare const card: IdleCard
+declare const count: CardCount
+declare const times: Times
+declare const ofLine: number[][]
+
+/** What its page is asked for, as tools/laptop.ts does it */
+export const LAPTOP_PAGE: GameOptions = { isAsPlayed: true, isCardIdle: true, isCardCounted: true, cardName: UHD, cardTakes: 10, pictures: 60, width: 1366, height: 768 }
+
+/** What the page has done since the last look. */
+export interface Look {
+  at: number
+  frame: number
+  /** In a second */
+  frames: number
+  pictures: number
+  /** Milliseconds of a frame of the logic: in the middle, 95 of 100, the longest */
+  logic: [number, number, number]
+  things: number
+  /** Megabytes that lie on the card. */
+  card: number
+  /** His line four times a second: the moment, frames that have come, that he has run, and that were closed as far as he knows; the frame whose time it is; milliseconds of his cushion, and percent of the clock. */
+  line: number[][]
+}
+
+const at = (list: number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] ?? 0
+
+/** Looks at the page each so many seconds, with the camera where the most of those whom he sees are fighting, as somebody who plays would have it. */
+export async function watchPage(game: Game, seconds: number, say: (look: Look) => void): Promise<never> {
+  let before: { at: number; frame: number } | null = null
+  await game.ask(() => {
+    const line: number[][] = [], client = Engine.G.TheLAN!.m_lobby as Client, pace = client['pace']
+    Object.assign(globalThis, { ofLine: line })
+    setInterval(() => line.push([Date.now(), client['have'], client['hasRun'], pace.closed, pace.time(performance.now()), pace.cushion, pace.speed * 100].map(Math.round)), 250)
+  })
+  for (;;) {
+    await new Promise(done => setTimeout(done, seconds * 1000))
+    const screen = game.screen()
+    if (!screen) continue
+    const [drawn, held] = await screen.evaluate(() => [card.pictures.splice(0).length, count.look().bytes] as const)
+    const now = await game.ask(() => ({ frame: Engine.G.TheGameLogic!.getFrame(), things: Engine.G.TheGameLogic!.getObjectCount(), logic: times.logic.splice(0), line: ofLine.splice(0) }))
+    const time = Date.now(), span = before ? (time - before.at) / 1000 : Infinity
+    if (before) say({ at: time, frame: now.frame, frames: (now.frame - before.frame) / span, pictures: drawn / span, logic: [at(now.logic, 0.5), at(now.logic, 0.95), at(now.logic, 1)], things: now.things, card: held / 1e6, line: now.line })
+    before = { at: time, frame: now.frame }
+    await game.evaluate(`void (${lookAtFight})(Engine)`)
+  }
+}
+
+/** Seconds of the game that somebody is behind, without the way of his line. */
+const late = ({ behind, delay, speed }: Beat, who: number): number => Math.max(0, (behind[who] ?? 0) * 1000 / (30 * Math.max(speed, 1) / 100) - (delay[who] ?? 0)) / 1000
+const round = (value: number, digits = 0): string => (Number.isFinite(value) ? value.toFixed(digits) : '-')
+const sum = (list: number[]): number => list.reduce((all, one) => all + one, 0)
+
+export interface Course { beats: Beat[]; looks: Look[]; laptop: number; began: number; megabytes: { at: number; megabytes: number; speed: number }[] }
+
+/** A row for each minute of the clock on the wall. */
+export function describeCourse({ beats, looks, laptop, began, megabytes }: Course): string {
+  const others = [...new Set(beats.flatMap(({ behind }) => behind.flatMap((_, who) => (who === laptop ? [] : [who]))))], minutes = Math.ceil(((beats.at(-1)?.at ?? began) - began) / 60_000)
+  const rows = Array.from({ length: minutes }, (_, minute) => {
+    const isIn = ({ at }: { at: number }): boolean => at >= began + minute * 60_000 && at < began + (minute + 1) * 60_000
+    const clock = beats.filter(isIn), page = looks.filter(isIn), memory = megabytes.filter(isIn), his = clock.map(beat => late(beat, laptop)), theirs = clock.flatMap(beat => others.map(who => late(beat, who)))
+    const held = clock.filter(({ held }) => held)
+    return [
+      minute + 1, round(at(page.map(({ things }) => things), 0.5)), `${round(sum(clock.map(({ speed, held }) => (held ? 0 : speed))) / clock.length)}, ${round(Math.min(...clock.map(({ speed }) => speed)))}`, held.length, round(100 * clock.filter(({ isHalved }) => !isHalved).length / clock.length),
+      [0.5, 0.95, 1].map(part => round(at(his, part), 1)).join(', '), [0.5, 0.95, 1].map(part => round(at(theirs, part), 1)).join(', '), `${clock.filter(({ left }) => left.includes(laptop)).length}, ${clock.filter(({ gone }) => gone.includes(laptop)).length}`, round(at(page.map(({ frames }) => frames), 0.5), 1),
+      `${round(at(page.map(({ pictures }) => pictures), 0.5))}, ${round(Math.min(...page.map(({ pictures }) => pictures)))}`, [0, 1, 2].map(part => round(part === 2 ? Math.max(...page.map(({ logic }) => logic[2])) : at(page.map(({ logic }) => logic[part]!), 0.5))).join(', '), `${round(at(memory.map(({ megabytes }) => megabytes), 0.5))} + ${round(at(page.map(({ card }) => card), 0.5))}`, round(at(memory.map(({ speed }) => speed), 0.5), 2),
+    ].join(' | ')
+  })
+  return ['| Minute | Things on the laptop | Clock: percent of full speed, the least | Seconds it stood still | Percent of the time with 60 steps | Laptop behind, s: middle, 95 of 100, most | The others | Seconds left behind, without his army | Its frames a second | Pictures: middle, least | A frame of its logic, ms: middle, 95 of 100, most | MB and on the card | A processor here, of a quiet one |', `|${'---|'.repeat(13)}`, ...rows.map(row => `| ${row} |`)].join('\n')
+}

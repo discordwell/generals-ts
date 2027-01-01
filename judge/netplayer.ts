@@ -77,6 +77,8 @@ export interface PlayerOptions {
   another?: number
   /** In these seconds he sends what nobody can order. */
   cheats?: { from: number; until: number }[]
+  /** On the page of a laptop: what it does from this second on, for so many. */
+  profile?: { from: number; seconds: number }
   /** With `rust`: in these frames a bit of his state is another one. */
   flips?: number[]
   /** He makes the room: so many seconds after the start of the game, each time, he lets it go on from a minute before. */
@@ -270,7 +272,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       if (options.isTeams && room.me < SLOTS) line.tell({ kind: 'set', place: room.me, name: 'team', value: String(room.me % 2) })
       if (room.me < SLOTS) chooseArmy(room.me)
       // Pages play with the engine that all in the room say that they have.
-      if (!options.isLight) line.tell({ kind: 'set', place: room.me, name: 'program', value: ownProgram() })
+      // Who has none says what the host has said, or the pages among them would play the engine in TypeScript.
+      line.tell({ kind: 'set', place: room.me, name: 'program', value: options.isLight ? room.seats[room.host]?.values.get('program') ?? '' : ownProgram() })
       if (isHost) {
         const count = Math.max(USUAL_SLOTS, people + computers)
         if (count > USUAL_SLOTS) line.tell({ kind: 'slots', count })
@@ -350,7 +353,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let thought = 0
   const logic = G.TheGameLogic!, elsewhere = (G.TheGameEngine?.m_logicElsewhere ?? null) as RustLogic | null
   const speak = (): void => {
-    if (slot < 0 || !isWithOthers) return
+    if (slot < 0 || !isWithOthers || pace === 0) return
     phase = dice.between(0, PERIOD) // Nobody clicks at the moment in which a frame has run.
     const begun = performance.now()
     if (!network) {

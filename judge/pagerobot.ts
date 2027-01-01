@@ -95,7 +95,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     }
     ranAt = begun
     isTold = false
-    if (report.caughtUp && client.slot >= 0) speak()
+    if (report.caughtUp && client.slot >= 0 && pace > 0) speak()
     if (frame >= leaves) {
       report.hasLeft = true
       G.TheLAN!.QuitGame()
@@ -145,7 +145,8 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     }
     const news: News = { frame, files: files.splice(0), dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
     text = drawnBy = ''
-    if (room?.phase === 'room' && room.me < SLOTS) {
+    // The lobby hears of the room a round later than the line.
+    if (room?.phase === 'room' && room.me < SLOTS && G.TheLAN!.GetMyName() !== '') {
       const { isReady, values } = room.seats[room.me]!
       if (isTeams && values.get('team') !== String(room.me % 2)) G.TheLAN!.RequestChoice(room.me, 'team', room.me % 2)
       else if (!isReady) G.TheLAN!.RequestAccept()

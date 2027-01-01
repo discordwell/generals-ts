@@ -11,7 +11,8 @@ const BOTH = 1.3
 const BUSY = 5
 
 export class SlowCores {
-  private readonly part: number
+  private part: number
+  private readonly cores: number
   private readonly processes: () => number[]
   private readonly root: ReturnType<typeof spawn>
   private readonly folder = `/sys/fs/cgroup/old-laptop-${process.pid}`
@@ -23,6 +24,7 @@ export class SlowCores {
   /** `processes`: the numbers of those that are slowed down, asked again and again. */
   constructor(cores: number, part: number, processes: () => number[]) {
     this.part = part
+    this.cores = cores
     this.processes = processes
     const { folder } = this
     // When this program ends, however it ends, its words end too, and then all goes back. A group can only go when nobody is in it any more, and a browser takes a moment to end. What an earlier run has left behind goes first: it is empty.
@@ -36,6 +38,12 @@ export class SlowCores {
     this.clock = setInterval(() => this.look(), 500)
   }
   private say(line: string): void { this.root.stdin!.write(`${line}\n`) }
+  /** From now on another part: this machine has more or less to do than before, so that a second of it is worth another one. */
+  set(part: number): void {
+    this.part = part
+    this.say(`echo '${Math.round(PERIOD * part * this.cores * BOTH)} ${PERIOD}' > ${this.folder}/cpu.max`)
+    for (const thread of this.placed) if (thread < 0) this.say(`echo '${Math.round(PERIOD * part)} ${PERIOD}' > ${this.folder}/${-thread}/cpu.max`)
+  }
 
   /** Whoever works much gets a part of his own. */
   private look(): void {
