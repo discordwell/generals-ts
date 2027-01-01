@@ -85,7 +85,7 @@ let canDraw = true
 /** Why not */
 const UNABLE = {
   pictures: 'This browser cannot draw the game here. Take Chrome or Edge, and the newest driver of your graphics card.',
-  texts: 'This browser hides from a page what it has drawn, and all texts of the game would be noise. Turn off privacy.resistFingerprinting, or take another browser.',
+  texts: 'This browser hides from a page what it has drawn, and all texts of the game would be noise. Turn off privacy.resistFingerprinting in about:config, or take another browser.',
 }
 let unable: keyof typeof UNABLE = 'pictures'
 

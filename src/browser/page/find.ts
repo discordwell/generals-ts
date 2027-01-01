@@ -104,6 +104,8 @@ export class Finder {
       this.input.value = '' // Or the same folder could not be chosen twice.
       return this.input.click()
     }
+    // Its window offers "Choose a different folder" first, and whoever takes the same one again goes around in a circle.
+    this.say('If the browser does not take that folder, press Cancel there. Then this page has another way.')
     const folder = await window.showDirectoryPicker({ id: 'game' }).catch(() => null)
     if (folder) {
       keepRefusal(false)

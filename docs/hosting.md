@@ -38,6 +38,17 @@ program and ends with Q; after a restart of the machine T makes another one, wit
 
 The rooms that players make by ONLINE in the game's menu are found there by everybody who has this page open. The links above lead to rooms that are not in that list, unless their host ticks "Online". With `--no-list` behind the start file there is no list. With `--no-page` it opens no page, and looks for the game only when you press P.
 
+## When somebody cannot get in
+
+| What a guest sees | What helps |
+|---|---|
+| The page does not open, and he is somewhere else | "Link in this house" works only there. Press T, and send him the new link |
+| The page does not open, and he is in the same house | The firewall of the host's computer keeps him out. On Windows: Windows Security, Firewall & network protection, Allow an app through firewall, Node.js. Or press T, which needs none of that |
+| The page does not open by a link of T | A new address is known everywhere only after some seconds: try again in a minute. When T was pressed again, or the computer was started again, there is a new link |
+| "This room is gone. Ask for a new link." | The program was ended with Q and started again, or the host has given the room another link. Send the one that the window shows now |
+| The browser warns that the page is not secure | The links of the house and of R begin with `http`. He can go on, or you press T: that link begins with `https` |
+| He is in the room, and the host cannot start | The chat of the room says who is the reason, and what he has to do |
+
 ## What the host can do while it runs
 
 - **Players**, beside the link in the room, and with the Escape menu in the game: who is there and how far his line is. Each can mute one of the others there, or all. The host can remove somebody, also out of a running game, keep him out for good, lock the room, and give it a new link: with the old one nobody new comes in.

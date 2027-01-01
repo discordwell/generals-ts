@@ -92,6 +92,14 @@ test('each copy that is not whole, in each way in which the page can come to it'
   match(await page.locator('#help').innerText(), /C:\\Program Files \(x86\)\\Steam\\steamapps\\common/)
   await page.keyboard.press('Escape')
 
+  // While the browser's own window is open, and behind Cancel.
+  const asked = await open(address)
+  await asked.evaluate(`window.showDirectoryPicker = () => new Promise((_, reject) => { window.cancel = () => reject(new DOMException('', 'AbortError')) })`)
+  await asked.locator('#choose').click()
+  match(await line(asked), /press Cancel there/)
+  await asked.evaluate('window.cancel()')
+  await asked.locator('#note', { hasText: 'choose it once more and press Upload' }).waitFor()
+
   // Somebody has opened the page in the unpacked folder by a double click.
   const file = join(root, 'index.html')
   writeFileSync(file, await (await fetch(address)).text())
