@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Energy, ExperienceTracker, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Drawable, Energy, ExperienceTracker, G, GameLogic, ICoord3D, JetAIUpdate, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
+import { fly, seeJet } from '../src/rust/air.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
@@ -339,6 +340,30 @@ test('whoever has a colour of his own from a script is drawn in it, and has his 
   Object.assign(house, { m_indicatorColor: 0, m_drawable: { changedTeam: () => told.push(house.m_indicatorColor) } })
   for (const words of [[COLOR, BLUE], [COLOR, BLUE], [0]]) readMore(new Words(Int32Array.from(words).buffer, 0, words.length), house)
   assert.deepEqual(told, [BLUE, 0])
+})
+
+// In the opening of the GLA's third mission of Zero Hour only the tips of the fins of two rows of jets were seen, in the deck of their carrier, and on every airfield they stood in the ground.
+test('a jet near the ground is drawn above it, on a deck above the deck, and in the air where it flies', () => {
+  let height = 0
+  const ai: JetAIUpdate = Object.create(JetAIUpdate.prototype), jet: Thing = Object.assign(thing(76), { getAIUpdateInterface: () => ai, getHeightAboveTerrain: () => height, getCarrierDeckHeight: () => deck, isEffectivelyDead: () => isDead })
+  const draw: Drawable = Object.assign(Object.create(Drawable.prototype), { m_instance: new Matrix3D(true), m_instanceIsIdentity: true, forgetReach() {} })
+  let deck = 0, isDead = false
+  Object.assign(ai, { getObject: () => jet, friend_getMinHeight: () => 5 })
+  Object.assign(jet, { getDrawable: () => draw })
+  seeJet(jet)
+  const drawnAt = (above: number): number => {
+    height = above
+    fly()
+    return height + draw.getInstanceMatrix().Row[11]!
+  }
+  assert.deepEqual([0, 3, 5, 100].map(drawnAt), [5, 5, 5, 100])
+  assert.ok(draw.isInstanceIdentity(), 'who flies may be drawn by Rust')
+  deck = 40
+  assert.deepEqual([40, 43, 60].map(drawnAt), [45, 45, 60])
+  drawnAt(40)
+  isDead = true
+  assert.equal(drawnAt(60), 65, 'whoever dies keeps it, as in the original')
+  forgetGame()
 })
 
 test('a building that comes to the page cuts nobody off from the power: that says Rust', () => {

@@ -6,7 +6,7 @@ import {
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
-import { seeFlight } from './air.ts'
+import { seeFlight, seeJet } from './air.ts'
 import { seeBlast } from './blast.ts'
 import { readDisabled } from './disabled.ts'
 import { letSleep } from './eyes.ts'
@@ -138,6 +138,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
       isMade = true
     }
     thing.setProducer(logic.findObjectByID(maker))
+    seeJet(thing)
   }
   if (!thing) {
     // A fault of ours. But the game goes on, and somebody stands in for it until Rust has said all of it again.

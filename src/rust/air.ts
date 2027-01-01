@@ -23,8 +23,27 @@ export function seeFlight(thing: Thing, status: ChinookFlightStatus, until: numb
   if (status !== ChinookFlightStatus.CHINOOK_FLYING || until !== 0) flying.add(ai)
   else if (flying.delete(ai) && ai instanceof JetAIUpdate) ai.positionLockon(false)
 }
+const jets = ofThisGame(new Set<JetAIUpdate>())
+export function seeJet(thing: Thing): void {
+  const ai = thing.getAIUpdateInterface()
+  if (ai instanceof JetAIUpdate) jets.add(ai)
+}
+const above = new Matrix3D(true)
+/** Of JetAIUpdate::update what only its drawable has, so that Rust says nothing of it: whoever stands or rolls lower than MinHeight is drawn that high, or his wheels would be in the ground, or in the deck of his carrier. */
+function lift(ai: JetAIUpdate): void {
+  const jet = ai.getObject()!, draw = jet.getDrawable()
+  if (jet.isDestroyed()) jets.delete(ai)
+  if (!draw || jet.isEffectivelyDead()) return
+  const by = Math.fround(Math.fround(ai.friend_getMinHeight() + jet.getCarrierDeckHeight()) - Math.max(0, jet.getHeightAboveTerrain()))
+  if (by > 0) {
+    if (draw.getInstanceMatrix().Row[11] === by) return
+    above.Set_Z_Translation(by)
+    draw.setInstanceMatrix(above)
+  } else if (!draw.isInstanceIdentity()) draw.setInstanceMatrix(null)
+}
 /** Once for each of the logic's steps */
 export function fly(): void {
+  for (const ai of jets) lift(ai)
   for (const ai of flying) {
     const thing = ai.getObject()!
     if (thing.isDestroyed()) flying.delete(ai)
