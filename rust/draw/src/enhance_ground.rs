@@ -429,8 +429,13 @@ impl Own {
         Some(Dust { colour: class.middle.map(|k| k + (1.0 - k) * pale), much: Some(much), lumps, hangs })
     }
 
+    /// The page has said of which kinds the tiles of this map are.
+    pub fn has_kinds(&self) -> bool {
+        !self.classes.is_empty()
+    }
+
     pub fn is_on(&self, enhance: Enhance) -> bool {
-        enhance.pictures >= 2 && !self.classes.is_empty() && (self.wanted() == 0 || self.layers.iter().any(Option::is_some))
+        enhance.pictures >= 2 && self.has_kinds() && (self.wanted() == 0 || self.layers.iter().any(Option::is_some))
     }
 
     pub fn bind(&self) {

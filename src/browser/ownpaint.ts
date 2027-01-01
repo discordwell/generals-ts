@@ -70,7 +70,7 @@ export class OwnGrounds {
   }
 
   /** When a map has come, and before its ground is drawn, whose textures are bound already: only the unit UNIT is free. */
-  look(drawing: Drawing): void {
+  look(drawing: Drawing, enhance: number): void {
     this.gl.activeTexture(this.gl.TEXTURE0 + UNIT)
     const wanted = drawing.ownGrounds()
     if (wanted & ~this.wanted) {
@@ -79,8 +79,8 @@ export class OwnGrounds {
     }
     const next = this.come.shift() // One for a picture, so that none is held up.
     if (next) this.put(next)
-    // The ground changes once, when all of them are there.
-    if (wanted && this.looks && this.waiting === 0 && (this.toldTo !== drawing || this.told !== wanted)) {
+    // The ground changes once, when all of them are there, and its programs too: they are the largest of all, and whoever draws with one that is still being built waits for it.
+    if (wanted && this.looks && (this.toldTo !== drawing || this.told !== wanted) && drawing.prepare(enhance) === 0 && this.waiting === 0) {
       drawing.setOwnGrounds(this.looks, this.slopes!, this.layers)
       this.toldTo = drawing
       this.told = wanted

@@ -46,18 +46,26 @@ fn wetness(level: &[u8], heights: &[u8], columns: usize) -> Option<Vec<u8>> {
     Some(near.iter().zip(heights).map(wet).collect())
 }
 
-/// Onto the card, four corners beside each other in a texel. 0 if the map has no water.
+/// Onto the card, four corners beside each other in a texel.
 pub fn on_card(level: &[u8], heights: &[u8], [columns, rows]: [u32; 2]) -> u32 {
-    let Some(wet) = wetness(level, heights, columns as usize) else { return 0 };
-    let wide = columns.div_ceil(4);
+    let Some(wet) = wetness(level, heights, columns as usize) else { return dry() };
     let points: Vec<[u8; 4]> =
         wet.chunks_exact(columns as usize).flat_map(|row| row.chunks(4).map(|four| std::array::from_fn(|k| *four.get(k).unwrap_or(&0)))).collect();
+    texture(&points, [columns.div_ceil(4), rows])
+}
+
+/// For a map without water. Beside a texture there is nothing, which is 0; but where there is no texture at all a card may answer (0, 0, 0, 1), and each fourth corner would be wet.
+pub fn dry() -> u32 {
+    texture(&[[0; 4]], [1, 1])
+}
+
+fn texture(points: &[[u8; 4]], [wide, high]: [u32; 2]) -> u32 {
     let texture = gl::create_texture();
     gl::bind_texture(gl::TEXTURE_2D, texture);
-    gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGBA8, wide, rows);
+    gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGBA8, wide, high);
     gl::tex_parameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::NEAREST);
     gl::tex_parameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::NEAREST);
-    gl::fill_texture(gl::TEXTURE_2D, 0, 0, 0, 0, wide, rows, gl::RGBA, gl::UNSIGNED_BYTE, points.as_ptr().cast(), size_of_val(&points[..]));
+    gl::fill_texture(gl::TEXTURE_2D, 0, 0, 0, 0, wide, high, gl::RGBA, gl::UNSIGNED_BYTE, points.as_ptr().cast(), size_of_val(points));
     texture
 }
 

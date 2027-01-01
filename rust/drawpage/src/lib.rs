@@ -74,6 +74,12 @@ pub extern "C" fn set_own(model: u32, is_always: bool) -> bool {
     with(|scene, block| scene.set_own(model, block, is_always).is_some())
 }
 
+/// `Scene::show_ours`
+#[unsafe(no_mangle)]
+pub extern "C" fn show_ours() -> bool {
+    with(|scene, _| scene.show_ours())
+}
+
 /// Somebody in the newest frame has this model.
 #[unsafe(no_mangle)]
 pub extern "C" fn is_there(model: u32) -> bool {

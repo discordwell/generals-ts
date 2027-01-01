@@ -300,6 +300,12 @@ impl Tracks {
         self.sheet.as_ref().filter(|_| !self.seen.is_empty()).map_or_else(Pressed::default, |sheet| Pressed { texture: sheet.texture, way })
     }
 
+    /// The card has the room of their picture again. The tracks stay.
+    pub fn give_back(&mut self) {
+        self.sheet.take().into_iter().for_each(Sheet::free);
+        self.drawn = None;
+    }
+
     /// For enhance_green.rs: another number whenever what is pressed has changed, and 0 where nothing is
     pub fn pressed(&self) -> u32 {
         if self.seen.is_empty() { 0 } else { self.times }

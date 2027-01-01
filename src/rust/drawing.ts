@@ -11,6 +11,7 @@ interface Exports {
   add_model(): number
   add_animation(model: number): number
   set_own(model: number, isAlways: number): number
+  show_ours(): number
   is_there(model: number): number
   set_men(): number
   add_skin(number: number): void
@@ -133,6 +134,8 @@ export class Drawing {
     this.put(words, less ?? new Uint32Array(0))
     return this.crate.set_own(model, Number(isAlways)) !== 0
   }
+  /** A model of our own is seen from now on since its programs are there, and the picture that has begun is an old one. */
+  showOurs(): boolean { return this.crate.show_ours() !== 0 }
   /** Somebody in the newest frame has this model. */
   isThere(model: number): boolean { return this.crate.is_there(model) !== 0 }
   /** The skeleton and the movements of our own men (src/formats/movements.ts), before the first of them. */

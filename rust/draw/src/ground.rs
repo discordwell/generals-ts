@@ -47,6 +47,8 @@ use crate::store::{Table, round_up};
 const PIECE: u32 = 16;
 /// Each way, into so many a cell is cut whose ground is smooth: far away, and near by.
 const CUTS: [u32; 2] = [2, 4];
+/// Of `Ground::programs`: not cut, and those
+const CUTTINGS: [u32; 3] = [1, CUTS[0], CUTS[1]];
 /// Near is where a cell is larger than this part of half the picture.
 const NEAR: f32 = 0.025;
 /// Differences of height within a cell, in steps: from the first one on nobody can stand there (`PATHFIND_CLIFF_SLOPE_LIMIT_F`), from the second one on the ground lies wherever the smooth surface does.
@@ -227,7 +229,7 @@ pub struct Ground {
     heights: Vec<u8>,
     /// How high water stands above each corner, in steps, 0 if there is none. Empty: nobody has said it yet.
     wet: Vec<u8>,
-    /// What enhance_shore.rs has made of it, or 0
+    /// What enhance_shore.rs has made of it
     shore: u32,
     sun: Sun,
     lamps: Vec<Light>,
@@ -371,7 +373,7 @@ impl Ground {
             head,
             heights: vec![0; (columns * rows) as usize],
             wet: Vec::new(),
-            shore: 0,
+            shore: enhance_shore::dry(),
             sun: Sun::default(),
             lamps: Vec::new(),
             changed: Vec::new(),
@@ -901,21 +903,27 @@ impl Ground {
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.list);
     }
 
-    /// Has the programs built that this needs, for all that has been drawn so far.
+    /// Has the programs built that this needs, for all that has been drawn so far, from near by and from far away. Those of our own ground are the largest of all: it is shown when they are there (src/browser/ownpaint.ts).
     pub fn prepare(&mut self, enhance: Enhance) {
-        if !enhance.has(FINE, Without::Ground) {
-            return;
-        }
-        for (cuts, programs) in [1, CUTS[0], CUTS[1]].into_iter().zip(&mut self.programs) {
-            for (part, programs) in [Part::Cells, Part::Thirds].into_iter().zip(programs) {
-                for (thrown, [plain, fine]) in programs.iter_mut().enumerate() {
-                    for (whose, (plain, fine)) in Whose::ALL.into_iter().zip(plain.iter().zip(fine)) {
-                        if plain.is_some() {
-                            fine.get_or_insert_with(|| build(part, thrown as u32, cuts, true, whose));
-                        }
+        let (is_smooth, is_own) = (enhance.shapes > 1, enhance.pictures >= 2 && self.own.has_kinds());
+        for (at, part) in [Part::Cells, Part::Thirds, Part::Bare].into_iter().enumerate() {
+            let is_fine = enhance.has(FINE, Without::Ground) && part != Part::Bare;
+            // On smooth ground all cells with a third picture are cut.
+            let cuttings = if !is_smooth { 0..1 } else { (part == Part::Thirds) as usize..CUTTINGS.len() };
+            for thrown in 0..3 {
+                if !self.programs.iter().any(|programs| programs[at][thrown].iter().flatten().any(Option::is_some)) {
+                    continue;
+                }
+                for whose in [Whose::Games, Whose::with(enhance)].into_iter().take(if is_own && part != Part::Bare { 2 } else { 1 }) {
+                    for (&cuts, programs) in CUTTINGS[cuttings.clone()].iter().zip(&mut self.programs[cuttings.clone()]) {
+                        programs[at][thrown][is_fine as usize][whose as usize].get_or_insert_with(|| build(part, thrown as u32, cuts, is_fine, whose));
                     }
                 }
             }
+        }
+        if is_own {
+            self.holes.prepare();
+            self.roads.prepare();
         }
     }
 
@@ -975,13 +983,7 @@ impl Ground {
                 programs[Whose::Games as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, Whose::Games));
                 programs[Whose::Lean as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, Whose::Lean));
             }
-            let whose = if !is_own {
-                Whose::Games
-            } else if enhance.has(0, Without::Rich) {
-                Whose::Ours
-            } else {
-                Whose::Lean
-            };
+            let whose = if is_own { Whose::with(enhance) } else { Whose::Games };
             let program = programs[whose as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, whose));
             gl::use_program(program.number);
             // SAFETY: a `Said` is nothing but rows of four numbers.
@@ -1151,7 +1153,10 @@ enum Whose {
     Lean,
 }
 impl Whose {
-    const ALL: [Whose; 3] = [Whose::Games, Whose::Ours, Whose::Lean];
+    /// Which of ours
+    fn with(enhance: Enhance) -> Whose {
+        if enhance.has(0, Without::Rich) { Whose::Ours } else { Whose::Lean }
+    }
 }
 
 /// `cuts`: into so many each cell is cut each way

@@ -89,7 +89,7 @@ export class CratePlayer implements CrateHere {
   private lookForGrounds(drawing: Drawing, enhance: number): void {
     if (picturesOf(enhance) < 2) return
     this.grounds = performance.now()
-    this.own.look(drawing)
+    this.own.look(drawing, enhance)
   }
   pressTracks(view: Float32Array, enhance: number, strength: number): void {
     if (picturesOf(enhance) >= 2) this.with(drawing => {
@@ -102,6 +102,7 @@ export class CratePlayer implements CrateHere {
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     this.with(drawing => {
       if (this.models.look(drawing, this.beside, number => drawing.isThere(number), (enhance >> 4 & 15) >= 1, !this.isUnseen)) this.isNew = true
+      if (drawing.showOurs()) this.isNew = true
       let isSame = !this.isNew && enhance === this.enhance && strength === this.strength
       for (let i = 0; i < VIEW_WORDS && isSame; i++) isSame = this.begun[i] === view[i]
       if (!isSame) {

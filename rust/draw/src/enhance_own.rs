@@ -223,6 +223,8 @@ struct Own {
     hung: Vec<Span>,
     /// His movement is on the card.
     is_moving: bool,
+    /// The programs that draw it are there: `Scene::show_ours`.
+    is_ready: bool,
     /// It has tracks or tyres whose picture goes on with the ground.
     sides: Option<Sides>,
     /// Its walls with windows that are lit by night
@@ -363,6 +365,7 @@ impl Ours {
             man: None,
             hung: Vec::new(),
             is_moving: false,
+            is_ready: false,
             sides,
             lit: walls(&own.shining()),
             is_always,
@@ -444,9 +447,25 @@ impl Ours {
     }
     /// Which of ours a unit gets, or None: then it is the game's own. `points` is how many points of the picture a step of the world is where it stands, `step` that of the shapes.
     pub fn level(&self, model: usize, points: f32, step: u32) -> Option<usize> {
-        let own = self.known.get(&model).filter(|own| (own.is_always || step > 0 && !self.is_away) && (own.man.is_none() || own.is_moving))?;
+        let own = self.known.get(&model).filter(|own| own.is_ready && (own.is_always || step > 0 && !self.is_away) && (own.man.is_none() || own.is_moving))?;
         let off = OFF[(step as usize).clamp(1, OFF.len()) - 1];
         Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= off).unwrap_or(0))
+    }
+
+    /// The numbers of the models that have one of ours
+    pub fn models(&self) -> Vec<usize> {
+        self.known.keys().copied().collect()
+    }
+    /// What is seen of it
+    pub fn materials(&self, model: usize) -> Vec<Material> {
+        self.known.get(&model).map_or(Vec::new(), |own| own.materials.iter().filter(|material| material.marks & SHADOW == 0).copied().collect())
+    }
+    /// Some stand here whose programs are still being built.
+    pub fn waits(&self) -> bool {
+        self.known.values().any(|own| !own.is_ready)
+    }
+    pub fn are_ready(&mut self) {
+        self.known.values_mut().for_each(|own| own.is_ready = true);
     }
 
     /// What is left of a batch of the game's model

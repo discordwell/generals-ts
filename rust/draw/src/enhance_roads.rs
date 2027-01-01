@@ -113,6 +113,13 @@ impl Roads {
         self.told.iter().map(|&[cell, bits]| ([cell & 0xffff, cell >> 16], of(bits))).filter(|&(_, bits)| bits != 0).collect()
     }
 
+    /// Has the program built, if the map has a road.
+    pub fn prepare(&mut self) {
+        if !self.told.is_empty() {
+            self.program.get_or_insert_with(sanded);
+        }
+    }
+
     fn look(&mut self, ground: &Ground) {
         let quarters = self.quarters(false);
         // Of the sixteen quarters around a corner so many have road.
@@ -169,7 +176,7 @@ impl Roads {
         if runs.is_empty() {
             return;
         }
-        let program = self.program.get_or_insert_with(|| build(VERTEX, PIXEL, ["corners", "wide", "shroud"]));
+        let program = self.program.get_or_insert_with(sanded);
         over(view);
         gl::blend_func(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
         for (unit, texture) in [ground.corners, ground.own.wide(), shroud.0].into_iter().enumerate() {
@@ -262,6 +269,10 @@ impl Roads {
         gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.rows[..]) as u32, gl::STATIC_DRAW);
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.rows);
     }
+}
+
+fn sanded() -> Program {
+    build(VERTEX, PIXEL, ["corners", "wide", "shroud"])
 }
 
 fn build(vertex: &str, pixel: &str, textures: [&str; 3]) -> Program {

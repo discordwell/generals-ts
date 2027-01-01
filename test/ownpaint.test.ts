@@ -26,8 +26,8 @@ test('on another map the crate draws with none of our grounds until those of tha
     get: (own, name: string) => own[name] ?? (/^[A-Z]/.test(name) ? 0 : () => {}),
   }) as unknown as WebGL2RenderingContext
   let wanted = 0b0110, looks: object | null = null, layers: number[] = []
-  const drawing = { ownGrounds: () => wanted, setOwnGrounds: (now: object, _slopes: object, of: Int32Array) => { looks = now; layers = [...of] } } as unknown as Drawing
-  const own = new OwnGrounds(gl), shown = (): number[] => { own.look(drawing); return KINDS.flatMap((_, kind) => (layers[kind]! >= 0 ? [kind] : [])) }
+  const drawing = { ownGrounds: () => wanted, prepare: () => 0, setOwnGrounds: (now: object, _slopes: object, of: Int32Array) => { looks = now; layers = [...of] } } as unknown as Drawing
+  const own = new OwnGrounds(gl), shown = (): number[] => { own.look(drawing, 0x324); return KINDS.flatMap((_, kind) => (layers[kind]! >= 0 ? [kind] : [])) }
   shown()
   Painter.work()
   for (let picture = 0; picture < 3; picture++) shown()

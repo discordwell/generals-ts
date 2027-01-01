@@ -46,12 +46,24 @@ impl Holes {
     pub fn clear(&mut self) {
         self.all.clear();
     }
+    /// The program and where it is told the way
+    pub fn prepare(&mut self) -> (u32, i32) {
+        *self.program.get_or_insert_with(|| {
+            let program = gl::program(VERTEX, PIXEL);
+            (program, gl::uniform(program, "way"))
+        })
+    }
+    /// The card has the room of their picture again. The holes stay.
+    pub fn give_back(&mut self) {
+        self.sheet.take().into_iter().for_each(Sheet::free);
+    }
 
     /// Before anything of a picture is drawn into the world. `way` leads from a place of the map into it, as for the tracks. The texture, or 0 if there is no hole. Whoever has bound a framebuffer binds it again.
     pub fn draw(&mut self, way: [[f32; 4]; 3], [width, height]: [i32; 2]) -> u32 {
         if self.all.is_empty() {
             return 0;
         }
+        let (program, place) = self.prepare();
         // Half as fine as the picture: nothing in it is as sharp as that.
         let size = [(width + 1) / 2, (height + 1) / 2];
         let is_new = self.sheet.as_ref().is_none_or(|sheet| sheet.size != size);
@@ -66,10 +78,6 @@ impl Holes {
             return sheet.texture;
         }
         self.drawn = Some(way);
-        let (program, place) = *self.program.get_or_insert_with(|| {
-            let program = gl::program(VERTEX, PIXEL);
-            (program, gl::uniform(program, "way"))
-        });
         if self.array == 0 {
             self.array = gl::create_vertex_array();
             self.list = gl::create_buffer();

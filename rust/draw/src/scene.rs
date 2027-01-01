@@ -292,6 +292,8 @@ pub struct Scene {
     /// Without vertices
     spot_array: u32,
     turns: Vec<Turn>,
+    /// Models for which nobody has asked for programs yet
+    unprepared: Vec<usize>,
     /// Of each model those of `Stage::Sorted`
     last_turns: Vec<Vec<u32>>,
     // Of one picture
@@ -391,6 +393,7 @@ impl Scene {
             spot_programs: [None, None],
             spot_array: gl::create_vertex_array(),
             turns: Vec::new(),
+            unprepared: Vec::new(),
             last_turns: Vec::new(),
             instances: Vec::new(),
             runs: Vec::new(),
@@ -418,6 +421,7 @@ impl Scene {
             self.turns.push(Turn { look: *look, model: number, batch });
         }
         self.models.push(model);
+        self.unprepared.push(number);
         let place = |look: &Look| (look.stage, u8::MAX - look.level, look.blend, look.alpha_test, look.detail_kind, look.two_sided, look.texture, look.detail);
         self.turns.sort_by_key(|turn| (place(&turn.look), turn.model, turn.batch));
         self.last_turns = vec![Vec::new(); self.models.len()];
@@ -443,7 +447,16 @@ impl Scene {
     pub fn set_own(&mut self, model: u32, words: &[u32], is_always: bool) -> Option<()> {
         self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
         self.is_new = true;
+        self.prepare_ours(model as usize, &self.enhance.clone());
         Some(())
+    }
+    /// Those of ours are seen from now on whose programs have been built by now, and the game's own do not stand there any more. False if there are none.
+    pub fn show_ours(&mut self) -> bool {
+        let shows = self.ours.waits() && gl::programs_to_come() == 0;
+        if shows {
+            self.ours.are_ready();
+        }
+        shows
     }
     pub fn is_there(&self, model: usize) -> bool {
         self.frames.groups.iter().any(|group| group.model == model)
@@ -502,6 +515,12 @@ impl Scene {
     pub fn give_back(&mut self) {
         self.light.give_back();
         self.shapes.give_back();
+        self.tracks.give_back();
+        self.green.give_back();
+        if let Some(ground) = &mut self.ground {
+            ground.holes.give_back();
+            (ground.own.pressed, ground.hollow, ground.grown) = Default::default();
+        }
         self.ours.is_away = true;
     }
     pub fn own_back(&mut self) {
@@ -551,20 +570,11 @@ impl Scene {
 
     /// Has all programs built with which the things that are known now are drawn when this is on, beside whoever draws: a step that comes up in the middle of a fight must not wait for them. How many are still to come.
     pub fn prepare(&mut self, enhance: &Enhance) -> u32 {
+        (0..self.models.len()).for_each(|model| self.prepare_model(model, enhance));
         let (is_apart, is_sampled) = (enhance.light >= enhance_light::EDGES, enhance.has(enhance_light::EDGES, Without::Samples));
-        for Turn { look, model, .. } in &self.turns {
-            let is_solid = look.stage <= Stage::Edges;
-            let lit = Lit {
-                is_fine: enhance.has(enhance_light::FINE, Without::Units),
-                has_matter: enhance.has(enhance_matter::MATTER, Without::Units),
-                is_sampled,
-                glows: !is_solid && enhance.has(enhance_light::TOUCH, Without::Glow),
-                glares: is_solid && enhance.has(enhance_light::EDGES, Without::Glare),
-                is_opaque: false,
-            };
-            for is_round in [false, true].into_iter().take(1 + (enhance.shapes > 0) as usize) {
-                let traits = traits_of(look, self.body(look, *model, is_round, false), false, lit);
-                self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+        if enhance.shapes > 0 {
+            for model in self.ours.models() {
+                self.prepare_ours(model, enhance);
             }
         }
         if is_apart {
@@ -576,11 +586,65 @@ impl Scene {
         if let Some(trees) = &mut self.trees {
             trees.prepare(is_sampled);
         }
-        self.effects.prepare();
+        self.effects.prepare(enhance.pictures >= 1);
         if enhance.pictures >= 2 {
             self.tracks.prepare();
+            self.green.prepare();
         }
         gl::programs_to_come()
+    }
+
+    /// The same for one model, its shadow, and how it is seen behind a building
+    fn prepare_model(&mut self, model: usize, enhance: &Enhance) {
+        let traits = Traits(if self.models[model].is_controlled { CONTROLLED } else { 0 });
+        self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits));
+        let traits = Traits(SILHOUETTE | traits.0);
+        self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));
+        if self.models[model].spot.is_some() {
+            let is_cold = self.is_cold();
+            self.spot_programs[is_cold as usize].get_or_insert_with(|| shader::spot_program(is_cold));
+        }
+        for batch in 0..self.models[model].batches.len() {
+            let look = self.models[model].batches[batch].look;
+            let is_solid = look.stage <= Stage::Edges;
+            let lit = Lit {
+                is_fine: enhance.has(enhance_light::FINE, Without::Units),
+                has_matter: enhance.has(enhance_matter::MATTER, Without::Units),
+                is_sampled: enhance.has(enhance_light::EDGES, Without::Samples),
+                glows: !is_solid && enhance.has(enhance_light::TOUCH, Without::Glow),
+                glares: is_solid && enhance.has(enhance_light::EDGES, Without::Glare),
+                is_opaque: false,
+            };
+            for is_round in [false, true].into_iter().take(1 + (enhance.shapes > 0) as usize) {
+                // A soldier is a skin, and is soft as soon as he is round.
+                let soft = if is_round && self.models[model].spot.is_some() { SOFT } else { 0 };
+                let traits = traits_of(&look, self.body(&look, model, is_round, false) | soft, false, lit);
+                self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+            }
+        }
+    }
+
+    /// And for those that have come since the last picture. The engine reads them before somebody has the first of them, so their programs are there by then. What they ask for hangs on their pictures too.
+    fn prepare_new(&mut self) {
+        let enhance = self.enhance;
+        for model in std::mem::take(&mut self.unprepared) {
+            if self.models[model].batches.iter().all(|batch| self.skins.contains_key(&batch.look.texture)) {
+                self.prepare_model(model, &enhance);
+            } else {
+                self.unprepared.push(model);
+            }
+        }
+    }
+
+    /// The same for a model of our own, as it is drawn most of the time
+    fn prepare_ours(&mut self, model: usize, enhance: &Enhance) {
+        let (is_sampled, glares) = (enhance.has(enhance_light::EDGES, Without::Samples), enhance.has(enhance_light::EDGES, Without::Glare));
+        for material in self.ours.materials(model) {
+            let traits = self.traits_of_ours(model, &material, is_sampled, false, glares, false);
+            self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+        }
+        let traits = Traits(SILHOUETTE | self.bones_of(model) | shader::OURS);
+        self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));
     }
 
     /// What those who drive and shoot throw up where snow or dust lies: enhance_powder.rs
@@ -794,6 +858,8 @@ impl Scene {
     pub fn begin(&mut self, view: &View) {
         self.send_new();
         self.ours.send(lay_ours);
+        self.show_ours();
+        self.prepare_new();
         self.light.set(&self.enhance);
         if self.enhance.shapes > 0 {
             self.shapes.work(&self.models, &self.geometry, self.frames.groups.iter().map(|group| group.model), lay_round);
@@ -1187,6 +1253,23 @@ impl Scene {
         gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
     }
 
+    /// What the programs of a model of our own have to know of its bones
+    fn bones_of(&self, model: usize) -> u32 {
+        (if self.models[model].is_controlled { CONTROLLED } else { 0 }) | if self.ours.is_man(model) { MEN } else { 0 }
+    }
+    fn traits_of_ours(&self, model: usize, material: &enhance_own::Material, is_sampled: bool, glows: bool, glares: bool, is_veiled: bool) -> Traits {
+        let has_holes = material.holes > 0.0;
+        let traits = [
+            (self.ours.sides(model).is_some(), DRIVES),
+            (is_veiled, VEILED),
+            (has_holes, ALPHA_TEST),
+            (is_sampled && has_holes && !is_veiled, SAMPLED),
+            (glows, GLOWS),
+            (glares, GLARES),
+        ];
+        Traits(shader::OURS | FINE | self.bones_of(model) | traits.into_iter().filter(|&(is_so, _)| is_so).map(|(_, bit)| bit).sum::<u32>())
+    }
+
     /// A model of our own, a call for each of its materials
     fn draw_ours(&mut self, model: usize, level: usize, is_veiled: bool, run: Run) {
         gl::bind_vertex_array(self.ours.array);
@@ -1201,20 +1284,8 @@ impl Scene {
         }
         for (material, (first, count)) in self.ours.parts(model, level) {
             let is_sampled = self.light.is_sampled() && material.holes > 0.0 && !is_veiled;
-            let mut traits = shader::OURS | FINE;
-            for (is_so, bit) in [
-                (self.models[model].is_controlled, CONTROLLED),
-                (self.ours.is_man(model), MEN),
-                (self.ours.sides(model).is_some(), DRIVES),
-                (is_veiled, VEILED),
-                (material.holes > 0.0, ALPHA_TEST),
-                (is_sampled, SAMPLED),
-                (self.is_glowing, GLOWS),
-                (self.is_glaring, GLARES),
-            ] {
-                traits |= if is_so { bit } else { 0 };
-            }
-            let program = self.programs.entry(Traits(traits)).or_insert_with(|| shader::unit_program(Traits(traits)));
+            let traits = self.traits_of_ours(model, &material, is_sampled, self.is_glowing, self.is_glaring, is_veiled);
+            let program = self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
             gl::use_program(program.number);
             gl::uniform4fv(program.matter, &material.numbers());
             gl::uniform4f(program.scroll, 0.0, 0.0, 0.0, 0.0);

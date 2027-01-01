@@ -231,6 +231,7 @@ mod native {
         STATE.with_borrow_mut(|(counts, last)| {
             counts.calls += 1;
             match name {
+                "programs_to_come" => return 0,
                 "draw_elements_instanced" => {
                     counts.draws += 1;
                     counts.instances += words[4] as u32;

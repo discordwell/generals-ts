@@ -140,6 +140,16 @@ fn thrown(sun: [f32; 4]) -> [f32; 2] {
 }
 
 impl Green {
+    pub fn prepare(&mut self) {
+        self.programs.get_or_insert_with(build);
+    }
+
+    /// The card has the room of the sheet again.
+    pub fn give_back(&mut self) {
+        self.sheet.take().into_iter().for_each(Sheet::free);
+        self.drawn = None;
+    }
+
     /// Before anything of a picture is drawn into the world: what the trees in sight throw, and where `tracks` are, which have been pressed for the same picture. 0 if there is nothing. Whoever has bound a framebuffer binds it again.
     pub fn draw(&mut self, trees: Option<&Trees>, tracks: &mut Tracks, ground: &Ground, view: &View, way: [[f32; 4]; 3], sun: [f32; 4]) -> u32 {
         let thrown = thrown(sun);

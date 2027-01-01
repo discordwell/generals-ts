@@ -23,6 +23,8 @@ export interface Chosen {
   art: string[]
 }
 
+interface Next { enhance: number; strength: number }
+
 const PICTURES = 0x100
 /** Cards that have too little for all of the better shapes, by their names, without the (R) and (TM) in them. "Radeon Graphics" and no more is the name of those that are a part of an AMD processor. */
 const WEAK = /\bIntel.*\b(HD|UHD|Iris(?! *Xe)|GMA)\b|Mali|PowerVR|VideoCore|Adreno\D*[1-6]\d\d\b|GeForce (GT |MX|[2-8]\d\dM|9[1-4]\dM)|Radeon.*\b(HD|R[2-7]|Vega ([3-9]|1[01]))\b|Radeon Graphics\b|Apple A\d+ /i
@@ -40,6 +42,8 @@ export const hasLittleMemory = said !== undefined && said <= 8
 const picturesFor = deviceMemory >= 8 ? 15 : deviceMemory >= 4 ? 2 : 1
 
 const STEADY = 20_000
+/** So long at most nobody sees yet what he has chosen. */
+const LONGEST = 15_000
 /** So many times as long as it should be from one picture to the next is late. */
 const LATE = 1.2
 const BUSY = 0.6
@@ -64,6 +68,9 @@ export class Graphics {
   private drawn = 0
   private last = 0
   private since = 0
+  /** What the last picture had, and what those have that come until all is there that the player has chosen since */
+  private shown: Next | null = null
+  private held: { as: Next; until: number } | null = null
 
   /**
    * `isThere` makes what a step needs, and says whether it is ready. `tooMany` hears that the card cannot bear so many points, whatever else is left out. `hear` is told how long each picture took the card, by whoever measures.
@@ -75,6 +82,7 @@ export class Graphics {
     this.isThere = isThere
     this.time = new CardTime(gl, milliseconds => {
       hear?.(milliseconds)
+      if (this.held) return // That was a picture with what had been chosen before.
       if (this.steps && !this.steps.isLeast) this.crowd.forget()
       else if (!this.asked?.isFixed && this.crowd.hear(milliseconds, performance.now())) tooMany()
       // A fence does not know of what the card did while the picture was still being said. So when pictures come late and it is busy for most of the time, it is the card that is late.
@@ -104,10 +112,17 @@ export class Graphics {
   private spared: Spared['graphics'] = 'all'
 
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light. */
-  next(chosen: Chosen, now: number): { enhance: number; strength: number } {
-    if (chosen.most !== this.asked?.most || chosen.isFixed !== this.asked.isFixed) this.choose(this.asked = chosen)
-    if (!this.steps) return { enhance: this.most, strength: 1 }
-    const next = this.steps.next(now)
+  next(chosen: Chosen, now: number): Next {
+    if (chosen.most !== this.asked?.most || chosen.isFixed !== this.asked.isFixed) {
+      // In the middle of a game: what it needs is built beside the pictures that go on as they are. At its beginning the loading screen stands for as long.
+      this.held = this.asked && !chosen.isFixed && this.shown ? { as: this.shown, until: now + LONGEST } : null
+      this.choose(this.asked = chosen)
+    }
+    const next = this.steps?.next(now) ?? { enhance: this.most, strength: 1 }
+    if (this.held && now < this.held.until && !this.isThere(next.enhance)) return this.held.as
+    this.held = null
+    this.shown = next
+    if (!this.steps) return next
     if (next.enhance !== this.last) {
       this.last = next.enhance
       this.since = now
