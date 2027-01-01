@@ -348,7 +348,8 @@ test('a building that comes to the page cuts nobody off from the power: that say
   player.m_energy = energy
   leavePlayersToRust(true)
   energy.addConsumption(5)
-  assert.equal(asked, 0)
+  energy.addProduction(-10) // A power plant goes.
+  assert.deepEqual([asked, energy.getConsumption(), energy.getProduction()], [0, 0, 0])
   leavePlayersToRust(false)
   energy.addConsumption(5)
   assert.equal(asked, 1)

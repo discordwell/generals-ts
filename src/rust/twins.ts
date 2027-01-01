@@ -1,7 +1,7 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
+  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
   ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
@@ -533,6 +533,7 @@ function readProduction(words: Words, thing: Thing, { templates, upgrades }: Kin
 }
 
 const { killPlayer, onPowerBrownOutChange, onUpgradeCompleted } = Player.prototype
+const { addProduction, addConsumption } = Energy.prototype
 /**
  * Who has lost dies in Rust, by the conditions of victory there, and here only what is seen of it is left of Player::killPlayer. And a twin that comes or goes counts for the power here too, before Rust says what it is: whoever stands still without it
  * says Rust alone. Players outlive their game: in one that this engine has all of it is there again.
@@ -540,6 +541,8 @@ const { killPlayer, onPowerBrownOutChange, onUpgradeCompleted } = Player.prototy
 export function leavePlayersToRust(is: boolean): void {
   Player.prototype.killPlayer = is ? seeDefeat : killPlayer
   Player.prototype.onPowerBrownOutChange = is ? nothing : onPowerBrownOutChange
+  // Rust has told the sum already. A twin that went took its share away once more, and for a frame too little was left: one heard of low power.
+  Object.assign(Energy.prototype, is ? { addProduction: nothing, addConsumption: nothing } : { addProduction, addConsumption })
   // A twin that comes with an upgrade for its player would have all his others do again what they have done in Rust.
   Player.prototype.onUpgradeCompleted = is ? nothing : onUpgradeCompleted
 }
