@@ -344,6 +344,7 @@ test('nobody makes the relay write to its disk all the time', () => {
     company.begin(20)
     bytes = 0
     if (isFlooded) {
+      company.robots[7]!.isFlooding = true
       often(company, 30, round => {
         for (let times = 0; times < 20; ++times) {
           const is = (round + times) % 2 === 0

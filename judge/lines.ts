@@ -368,6 +368,8 @@ export class Robot {
   private orders: { at: number; sum: number }[] = []
   /** Since then the clock has run for him, his army has been his, and nothing that he has ordered has come. */
   private heardSince = 0
+  /** He sends so much beside his orders that these wait behind it, and that is his own affair. */
+  isFlooding = false
   private movedAt: number = 0
   private loadedAt: number = Infinity
   /** The state that goes from one machine to another has so many bytes, all of them made of the one number that it is here. 0: this engine cannot do that. */
@@ -466,7 +468,7 @@ export class Robot {
     }
     const { ran, closed } = client.progress, { room, slot } = client, seat = room?.seats.find(({ place }) => place === slot)
     if (room?.phase !== 'playing' || isHeld || client.isLost || !seat?.isHere || seat.isLetGo || seat.isOut || closed - ran >= 60) this.heardSince = now
-    else if (this.orders.length > 0 && now - Math.max(this.heardSince, this.orders[0]!.at) > UNHEARD) throw new Error(`frame ${ran}: what he has ordered does not count, ${this.orders.length} times`)
+    else if (!this.isFlooding && this.orders.length > 0 && now - Math.max(this.heardSince, this.orders[0]!.at) > UNHEARD) throw new Error(`frame ${ran}: what he has ordered does not count, ${this.orders.length} times`)
     if (isHeld) this.held += machine.picture
     if (isHeld || frames > 0 || client.time(now) < ran + 1 + BRIDGED) {
       if (!isHeld && now - this.movedAt > 84 / client.speed && this.states.length > 30) this.stalls.push(now - this.movedAt)
