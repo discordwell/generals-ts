@@ -5,7 +5,7 @@ import { type Entry, Mistake } from './json5.ts'
 import type { Found, Names } from './names.ts'
 
 /** What only a new thing has beside the words of fields.ts */
-export const NEW = ['like', 'name', 'about', 'at', 'shoots', 'spells', 'size'] as const
+export const NEW = ['like', 'name', 'about', 'at', 'shoots', 'spells', 'size', 'picture'] as const
 const IN_SPELL = ['like', 'about', 'recharge'] as const
 
 /** The places of a bar where a building has its orders. The last two are for the meeting point and for selling. */
@@ -61,7 +61,7 @@ export class Births {
     if (from.length === 0) throw new Mistake(like.line, 'a new thing is like a unit or a building')
     const title = its.has('name') ? textOf(its.get('name')!, 60) : name, about = its.has('about') ? textOf(its.get('about')!, 500) : ''
     const first = this.nameFor(title), nameLabel = this.words(`PACK:${first}`, title), aboutLabel = about === '' ? '' : this.words(`${nameLabel}:About`, about)
-    const shoots = its.get('shoots'), size = its.get('size'), at = its.get('at'), spells = its.get('spells')
+    const shoots = its.get('shoots'), size = its.get('size'), picture = its.get('picture'), at = its.get('at'), spells = its.get('spells')
     if (!at) throw new Mistake(line, `where can one build it? As at: "Barracks"`)
     const placed = from.map(old => ({ old, bars: this.barsOf(at, old) })).filter(({ bars }) => bars.length > 0)
     if (placed.length === 0) throw new Mistake(at.line, `no ${textOf(at, 60)} of a side that has a ${from[0]!.title} has a place for its button`)
@@ -72,6 +72,7 @@ export class Births {
       if (size) this.line('Object', own, 'Scale', String(this.size(size)))
       if (shoots) this.line('Object', own, 'WeaponSet', this.weaponsOf(shoots, old))
       this.place(at, bars, old, own, nameLabel, aboutLabel)
+      if (picture) this.picture(picture, old, own)
       if (spells) this.spells(spells, old, own)
     }
   }
@@ -79,9 +80,23 @@ export class Births {
     if (value.is !== 'number' || value.number < 0.2 || value.number > 5) throw new Mistake(line, 'size is a number from 0.2 to 5')
     return value.number
   }
+  /** Somebody else, and the one of this side if it has one */
+  private otherOf(entry: Entry, { side }: Found): Found | undefined {
+    const all = this.find(entry.line, textOf(entry, 60)).filter(({ kind }) => kind === 'Object')
+    return all.find(it => it.side === side) ?? all[0]
+  }
+  /** He is seen on his button, and below when he is chosen, as somebody else of the game is. */
+  private picture(entry: Entry, old: Found, own: string): void {
+    const other = this.otherOf(entry, old), it = other && templateOf(other.name), small = it ? it.m_pictureName || it.m_buttonImageName : ''
+    if (!it || small === '') throw new Mistake(entry.line, `${other?.title ?? textOf(entry, 60)} has no picture`)
+    const large = it.getSelectedPortraitImage()?.m_name ?? it.m_selectedPortraitImageName
+    this.line('CommandButton', `${own}_Build`, 'ButtonImage', small)
+    this.line('Object', own, 'ButtonImage', small)
+    if (large !== '') this.line('Object', own, 'SelectPortrait', large)
+  }
   /** All that somebody else shoots with, as he comes out of his factory */
-  private weaponsOf(entry: Entry, { side }: Found): string {
-    const all = this.find(entry.line, textOf(entry, 60)).filter(({ kind }) => kind === 'Object'), other = all.find(it => it.side === side) ?? all[0]
+  private weaponsOf(entry: Entry, old: Found): string {
+    const other = this.otherOf(entry, old)
     const set = other && templateOf(other.name).m_weaponTemplateSets.find(set => set.hasAnyWeapons())
     if (!set) throw new Mistake(entry.line, `${other?.title ?? textOf(entry, 60)} has no weapon`)
     return ['Conditions = None', ...set.m_template.flatMap((weapon, slot) => (weapon ? [`Weapon = ${TheWeaponSlotTypeNames[slot]} ${weapon.getName()}`] : []))].join(',')

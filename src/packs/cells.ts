@@ -76,7 +76,7 @@ const some = (cells: (Cell | null)[]): Cell[] => cells.filter(cell => cell !== n
 /** A time between two shots may be one by chance between two others. */
 function pauseOf(path: string, field: Field, weapon: WeaponTemplate, where: Where): Cell {
   const now = SHOWN.time(weapon.m_minDelayBetweenShots), longest = SHOWN.time(weapon.m_maxDelayBetweenShots), { time } = WRITTEN
-  return { path, field, now: [now], ...where, lines: ([n]) => [['DelayBetweenShots', longest === now ? time(n!) : `Min:${time(n!)} Max:${time(now === 0 ? longest : longest * n! / now)}`]] }
+  return { path, field, now: [now], ...where, lines: ([n]) => [['DelayBetweenShots', longest === now ? time(n!) : `Min:${time(n!)} Max:${time(Math.min(field.most, now === 0 ? Math.max(longest, n!) : longest * n! / now))}`]] }
 }
 function cellsOfWeapon(before: string, weapon: WeaponTemplate, isLater: boolean): Cell[] {
   const where: Where = { kind: 'Weapon', name: weapon.getName(), module: '', isLater }, hasMagazine = weapon.m_clipSize > 0

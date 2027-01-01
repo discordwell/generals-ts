@@ -160,9 +160,10 @@ A thing with `like` is a new one: a copy of whatever `like` names, with all of i
 | `at` | Whose buttons build it. It gets the first free place on that bar. A side whose bar is full goes without it, and the check says so |
 | `shoots` | It has the weapons of this one in the place of its own |
 | `size` | How large it looks, 0.2 to 5. Nothing else goes by it |
+| `picture` | Whose picture its button has, and its portrait below when it is chosen: `"Hacker"`. Without it, that of the one it is a copy of |
 | `spells` | Powers of the game that it casts where its player points, each with a button and a clock of its own. `like`: a power that somebody of its side has by himself, as Emergency Repair, Ambush, Spy Satellite or Artillery Barrage. `recharge` in seconds, and the clock begins when he comes out. `about` for the button |
 
-Other numbers of a spell than its clock, pictures and models of one's own, and events are for packs, and not here yet.
+Other numbers of a spell than its clock, new pictures, models and events are for packs, and not here yet.
 
 ### Beside the things
 

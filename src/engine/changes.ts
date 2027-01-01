@@ -221,6 +221,8 @@ function changeLine({ kind, name, module, field, value }: Extract<Change, { does
       thing.resolveNames()
       undo.push(() => { for (const it of others) it.m_isBuildFacility = false })
     }
+    // Its pictures are looked up once, as for what the files have.
+    if (field === 'ButtonImage' || field === 'SelectPortrait') thing.resolveNames()
     return
   }
   const data = thing.getBehaviorModuleInfo().m_info.find(({ m_moduleTag, first }) => m_moduleTag === module || first === module)?.second

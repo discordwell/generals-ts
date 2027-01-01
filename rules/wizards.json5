@@ -6,7 +6,7 @@
 
   // Earns all by himself, and shows a part of the map when he is asked
   "Gold Wizard": {
-    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", size: 1.1,
+    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", size: 1.1, picture: "Hacker",
     about: "Makes gold out of nothing, wherever he stands.\nSpell: Far Sight",
     price: 900, time: 15, health: 90, needs: [], atOnce: 8,
     earns: { cash: 25, every: 2 },
@@ -17,7 +17,7 @@
 
   // Strong from afar and weak near by
   "Fire Wizard": {
-    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", shoots: "Inferno Cannon", size: 1.15,
+    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", shoots: "Inferno Cannon", size: 1.15, picture: "Tank Hunter",
     about: "Throws fire over walls, but not at whoever stands before him.\nSpell: Meteors",
     price: 700, time: 12, health: 120, speed: "-15%", needs: [],
     armor: { flame: "10%" },
@@ -29,7 +29,7 @@
 
   // Nobody sees him, and who stands beside him gets well
   "White Wizard": {
-    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", size: 1.1,
+    like: ["Ranger", "Red Guard", "Mini-Gunner", "Rebel"], at: "Barracks", size: 1.1, picture: "Pathfinder",
     about: "Heals whoever stands near him, and is not seen while he keeps his peace.\nSpell: Mend",
     price: 600, time: 12, health: 110, needs: [],
     heals: { amount: 4, every: 1, range: 120 },

@@ -42,6 +42,19 @@ Object Soldier
   Armor = Skin
  End
 End
+Weapon Bow
+ PrimaryDamage = 5
+ DelayBetweenShots = Min:100 Max:1000
+End
+Object Archer
+ DisplayName = OBJECT:Archer
+ ButtonImage = Small
+ SelectPortrait = Large
+ WeaponSet
+  Conditions = None
+  Weapon = PRIMARY Bow
+ End
+End
 ObjectReskin Guard Soldier
 End
 CommandButton Train
@@ -52,7 +65,7 @@ CommandSet Bar
  1 = Train
 End
 `
-const TEXTS = [['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier']].map(([label, text]) => ({ label, text, speech: '' }))
+const TEXTS = [['OBJECT:Archer', 'Archer'], ['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier']].map(([label, text]) => ({ label, text, speech: '' }))
 const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as never
 
 before(() => {
@@ -144,6 +157,20 @@ test('a new thing of a set stands on the bar of its building, and the rest of th
   assert.deepEqual([button!.getThingTemplate()!.getFinalOverride().getDisplayName(), look('Pack_Mage'), look('Soldier')], ['Mage', { ...AS_MADE, cost: 900, damage: 1, modules: 3 }, AS_MADE])
   applyChanges('')
   assert.deepEqual([G.TheControlBar!.findCommandSet('Bar')!.m_command[1], whyNot(list), whyNot(list.replace('BuildCost*900', 'BuildCost*9000000'))?.slice(0, 16)], [null, null, 'no set says this'])
+})
+
+test('a new thing can have the pictures of another one', () => {
+  const list = written('"Mage": { like: "Soldier", at: "Hut", picture: "Archer" }')
+  assert.equal(whyNot(list), null)
+  applyChanges(list)
+  const button = G.TheControlBar!.findCommandSet('Bar')!.m_command[1]!, { m_buttonImageName, m_selectedPortraitImageName } = thing('Pack_Mage')
+  assert.deepEqual([button.m_buttonImageName, m_buttonImageName, m_selectedPortraitImageName], ['Small', 'Small', 'Large'])
+  applyChanges('')
+})
+
+test('a time between shots that goes by chance stays within its ends, also when the shortest is the longest that there is', () => {
+  const list = written('"Archer": { reload: 3600 }')
+  assert.deepEqual([/Min:\d+ Max:\d+/.exec(decodeURIComponent(list))?.[0], whyNot(list)], ['Min:3600000 Max:3600000', null])
 })
 
 test('all mistakes of a set are told at once, each with its line', () => {
