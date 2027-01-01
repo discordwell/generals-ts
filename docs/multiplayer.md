@@ -122,6 +122,17 @@ When something has gone wrong with a game all the same, the host lets it go on f
 
 Whoever has lost sees everything at once, and so does everybody who watches his picture. He can see the rest some minutes later than it happens (`late` in `src/net/protocol.ts`): then he is out of the game, and it comes to him as to somebody who watches, from a state of then. Whoever only watches can do the same, but never see it sooner than the host has said.
 
+## Beside a large match
+
+In a match of sixty-four most are out long before its end. Whoever has lost, or only watches, can play another one beside it with the others who are out (`aside`), and keeps his place in the room.
+
+- **The relay makes rooms beside the first one** (`src/net/beside.ts`), each an ordinary room for eight in which everybody computes, with the rules and the money of the first one. Nobody has to know their codes: the page goes there with the token that it has, and only who comes from the first room gets in.
+  Who presses the button comes to the one in which the most are waiting. When eight are there, or its match has begun, the next one begins another.
+- **It begins by itself** a minute after two are there, or as soon as all are ready. The page of the one who hosts there chooses the map by how many they are (`fitMap` in `src/engine/room.ts`), and another one when more come.
+- **In the first room** he has his place as long as he is there (`isBeside`), and nobody waits for him: a match that begins meanwhile begins without him, and behind it he has his place again. When he comes back in the middle of one he watches it.
+- **When the large match is over** all who play beside it are told, and when the next one starts (`starts`, two minutes later if the host says nothing else). Nobody is taken out of a match that runs, but none begins any more.
+- **The host** sees how many play beside (`beside`) and can have none (`besides`). Whom he sends away is out there too.
+
 ## How the frames are packed
 
 `src/net/pack.ts` is the rule, both for writing and for reading. Another program that reads the stream has to do the same to the bit. What a frame holds is a row of bytes, and each bit of them is written with the chance that it has by what came before.

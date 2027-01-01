@@ -1,6 +1,7 @@
 // The relay: rooms, and the connections of the players to them. Time, connections and random numbers are given to it.
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
+import { MOST_BESIDE, type Neighbours } from './beside.ts'
 import type { Listed } from './listing.ts'
 import type { Machines } from './machines.ts'
 import type { Referees } from './referee.ts'
@@ -109,6 +110,22 @@ export class Relay {
   /** No new rooms, since there is a newer version of the program. */
   isRetired = false
 
+  /** What the clock on the wall says now, in milliseconds since 1970, and how far it is ahead of the one that is given to this relay. */
+  wall: () => number = Date.now
+  private ahead = 0
+  private readonly neighbours: Neighbours = {
+    open: (main, token, now) => {
+      const rooms = [...this.rooms.values()].map(({ room }) => room).filter(({ mainCode }) => mainCode === main.code)
+      const fullest = rooms.filter(room => room.freeFor(main) > 0).sort((a, b) => b.members.length - a.members.length)[0]
+      const open = rooms.find(room => room.holds(token)) ?? fullest
+      if (open) return open.code
+      if (this.isFull || this.rooms.size >= this.limits.rooms || rooms.length >= MOST_BESIDE) return null
+      return this.add(this.newCode(), this.rooms.get(main.code)?.address ?? '', '', now, main).room.code
+    },
+    roomOf: code => this.rooms.get(code)?.room ?? this.before.get(code) ?? null,
+    date: now => now + this.ahead,
+  }
+
   /** `random` has to be one that nobody can guess. The codes of all rooms begin with `sign`. */
   constructor(random: (size: number) => Uint8Array, limits: Partial<typeof LIMITS> = {}, sign = '') {
     this.random = random
@@ -123,7 +140,7 @@ export class Relay {
       const { kept, stream, size } = entries
       const { code } = kept.room
       if (this.rooms.has(code) || !code.startsWith(this.sign) || (isOld && kept.room.phase === 'room')) return null
-      const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew, machines: this.machines, referees: this.referees })
+      const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew, machines: this.machines, referees: this.referees, neighbours: this.neighbours })
       if (kept.isStanding) this.standing.set(code, room.games)
       for (const code of room.before) this.before.set(code, room)
       this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now, mendedAt: -Infinity })
@@ -185,9 +202,9 @@ export class Relay {
       this.end(kept, true)
     }
   }
-  /** Of everybody in a room, as hexadecimal numbers. */
+  /** Of everybody in a room who comes back to it by himself, as hexadecimal numbers: not of those who play beside it. */
   tokensOf(code: string): string[] {
-    return this.rooms.get(code)?.room.members.map(({ token }) => token) ?? []
+    return this.rooms.get(code)?.room.members.filter(({ beside }) => beside === '').map(({ token }) => token) ?? []
   }
   /** For somebody who has the link and has loaded nothing yet. */
   entryOf(code: string): Entry {
@@ -283,7 +300,7 @@ export class Relay {
     const rooms = [...this.rooms.values()]
     const made = rooms.find(kept => kept.maker === maker && now - kept.madeAt < 60_000)
     if (made) return made
-    if (this.isFull || rooms.length >= this.limits.rooms || rooms.filter(kept => kept.address === address).length >= this.limits.roomsOfAddress) return null
+    if (this.isFull || rooms.length >= this.limits.rooms || rooms.filter(({ address: other, room }) => other === address && room.mainCode === '').length >= this.limits.roomsOfAddress) return null
     return this.add(this.newCode(), address, maker, now)
   }
   private byOldCode(code: string, token: string): Kept | null {
@@ -296,6 +313,7 @@ export class Relay {
     this.rooms.delete(old)
     this.rooms.set(code, kept)
     this.before.set(old, room)
+    for (const { room: other } of this.rooms.values()) if (other.mainCode === old) other.mainCode = code
     for (const [code, of] of this.before) if (of === room && !room.before.includes(code)) this.before.delete(code)
     if (this.standing.delete(old)) this.standing.set(code, room.games)
     this.onRenewed?.(old, code)
@@ -306,15 +324,17 @@ export class Relay {
   private newCode(): string {
     return this.sign + Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
   }
-  private add(code: string, address: string, maker: string, now: number): Kept {
+  /** `main`: beside that one. */
+  private add(code: string, address: string, maker: string, now: number, main: RelayRoom | null = null): Kept {
     const games = this.standing.get(code)
-    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines, referees: this.referees }), address, maker, madeAt: now, usedAt: now, mendedAt: -Infinity }
+    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines, referees: this.referees, neighbours: this.neighbours, main }), address, maker, madeAt: now, usedAt: now, mendedAt: -Infinity }
     this.rooms.set(code, kept)
     return kept
   }
 
   /** Says when it wants to be called again. */
   step(now: number): number {
+    this.ahead = this.wall() - now
     let next = now + 1000 / FRAMES_PER_SECOND
     for (const kept of this.rooms.values()) {
       try {
@@ -340,7 +360,7 @@ export class Relay {
       this.closed(connection, now)
     }
     for (const kept of this.rooms.values()) {
-      if (kept.room.members.some(member => member.connection)) kept.usedAt = now
+      if (kept.room.members.some(({ connection, beside }) => connection || beside !== '')) kept.usedAt = now
       if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept, this.beside?.isSure === false)
     }
     if (this.bytes > bytes || (this.largest?.ofAddress ?? 0) > bytesOfAddress) this.endLargest()
@@ -349,7 +369,7 @@ export class Relay {
   private get largest(): { kept: Kept; ofAddress: number } | null {
     const all = [...this.rooms.values()].map(kept => ({ kept, size: kept.room.size, whose: kept.address || kept.room.code, isStanding: this.standing.has(kept.room.code) })), sums = new Map<string, number>()
     for (const { whose, size } of all) sums.set(whose, (sums.get(whose) ?? 0) + size)
-    const [first] = all.sort((a, b) => Number(a.isStanding) - Number(b.isStanding) || sums.get(b.whose)! - sums.get(a.whose)! || b.size - a.size)
+    const [first] = all.sort((a, b) => Number(a.isStanding) - Number(b.isStanding) || sums.get(b.whose)! - sums.get(a.whose)! || Number(a.kept.room.mainCode === '') - Number(b.kept.room.mainCode === '') || b.size - a.size)
     return first ? { kept: first.kept, ofAddress: first.isStanding ? 0 : sums.get(first.whose)! } : null
   }
   /** It takes the memory of the others. */
@@ -382,6 +402,8 @@ export class Relay {
   private end({ room }: Kept, isGivenAway = false): void {
     this.rooms.delete(room.code)
     for (const code of room.before) this.before.delete(code)
+    // Those beside it are rooms like any other from now on.
+    if (!isGivenAway) for (const { room: other } of this.rooms.values()) if (other.mainCode === room.code) other.mainCode = ''
     room.forget(isGivenAway)
     if (this.standing.has(room.code)) this.standing.set(room.code, room.games)
     for (const { connection } of room.members) {

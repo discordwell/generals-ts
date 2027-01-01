@@ -38,6 +38,8 @@ export const keptRoom = record({
     isPlaying: flag, lost: uint, waited: uint,
     /** The host has taken his name away. */
     isNameless: flag,
+    /** The code of the room beside this one in which he plays. */
+    beside: text(MOST.name),
     /** Whom he does not hear: these, or nobody at all. */
     hearsNobody: flag, muted: list(uint, PLACES),
   }), PLACES),

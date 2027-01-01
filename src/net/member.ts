@@ -21,7 +21,7 @@ export function closeWith(connection: Connection, reason: Closed): void {
 }
 
 export const emptySeat = (place: number): Seat => ({
-  place, kind: 'open', id: 0, name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [], delay: 0, values: new Map(),
+  place, kind: 'open', id: 0, name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, isBeside: false, without: [], delay: 0, values: new Map(),
 })
 
 /** So many bytes of letters may wait for somebody whose line is slow. */
@@ -130,6 +130,10 @@ export class Member {
   isLeftBehind = false
   /** Has left the game by himself, and wants nothing more of it. */
   hasLeft = false
+  /** The code of the room beside this one in which he plays, or ''. */
+  beside = ''
+  /** When he was last seen there. */
+  besideAt = -Infinity
   /** A game has begun without him, since he was not ready. He sat at this place, and has it again behind that game. */
   sitsOut: number | null = null
   /** What the others have lost by him since the clock stands still or is slow for him, and what of it has cost him of his own time. */

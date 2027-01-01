@@ -13,6 +13,8 @@ export interface Lobby extends Line {
   readonly setup: Room | null
   /** A machine plays this game of the room for all, and lets this player in with the ticket (hosted.ts). With the game 0 none was free. Another object each time it is said. */
   readonly played: { game: number; match: string; ticket: Uint8Array } | null
+  /** The room beside this one in which he can play now, as the answer to the letter 'aside'. '': there is no place. Another object each time. */
+  readonly aside: { code: string } | null
   /** Of the game, 1 or less: a machine that is too slow for it makes it slower for all. */
   readonly speed: number
   /** Nothing comes from the relay any more, and the line tries again. */

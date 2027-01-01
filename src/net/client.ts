@@ -99,6 +99,8 @@ export class Client implements Line, States {
   file: { name: string; size: number; have: number; bytes: Uint8Array | null } | null = null
   /** A machine plays this game of the room for all, and lets this player in with the ticket: HostedLine in hosted.ts. With the game 0 none could be found. Another object each time. */
   played: { game: number; match: string; ticket: Uint8Array } | null = null
+  /** The room beside this one in which he can play now, as the answer to the letter 'aside'. '': there is no place. Another object each time. */
+  aside: { code: string } | null = null
   /** Milliseconds to the relay and back. */
   roundTrip: number = 0
   /** Whom this player does not hear: these (Seat.id), or nobody at all. */
@@ -650,6 +652,9 @@ export class Client implements Line, States {
         return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
       case 'muted':
         this.muted = letter
+        return
+      case 'aside':
+        this.aside = { code: letter.code }
         return
       case 'over':
         if (letter.game !== this.game) return

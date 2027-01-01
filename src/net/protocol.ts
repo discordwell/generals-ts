@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 20
+export const PROTOCOL = 21
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -46,8 +46,12 @@ export const SOLE: ReadonlySet<string> = new Set(['color', 'start'])
 /** The game's values with which its host's page deals out colors and teams in a room for more than eight (dealt.ts): numbers with commas between them, one for each place of the map. */
 export const COLORS = 'colors'
 export const TEAMS = 'teams'
+/** When the host means to start, in milliseconds since 1970 by the clock of the relay's machine, or ''. It starts nothing: everybody sees how long it is until then. */
+export const STARTS = 'starts'
+/** In a room beside another one, where nobody presses a button to begin: so many the host's map has room for. */
+export const ROOM_ON_MAP = 'places'
 /** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of the game's changes, everybody has to say again that he is ready, and when one of his own does, he himself. */
-export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS])
+export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS, STARTS])
 /** The game's value with this name puts the room into the list of listing.ts, and says for which of the two games it is. */
 export const LISTED = 'online'
 /** The game's value that is '1' when the host works the game out and tells each player only what he can see. */
@@ -92,6 +96,8 @@ export interface Seat {
   /** Milliseconds that the others still wait for him. They run while the clock stands still for him, and a part of them while it goes too slow for the others to bear with (patience.ts). */
   left: number
   asksPause: boolean
+  /** He plays in a room beside this one (beside.ts), and keeps his place here. Nobody waits for him. */
+  isBeside: boolean
   /** The slots without whom he wants to go on. */
   without: readonly number[]
   /** Milliseconds from an order to its frame, as he measures it. */
@@ -102,6 +108,16 @@ export interface Held {
   reason: 'behind' | 'gone' | 'pause'
   /** The slots for whom the clock stands still. With a pause those who have not asked to go on. */
   slots: readonly number[]
+}
+/** What those who play beside a room know of it. */
+export interface Main {
+  code: string
+  /** A match runs there. */
+  isPlaying: boolean
+  /** More than eight can play there, for which a page needs more room from its beginning. */
+  isMany: boolean
+  /** STARTS of it. */
+  starts: string
 }
 /** Everything about a room that everybody in it knows. */
 export interface Room {
@@ -120,6 +136,10 @@ export interface Room {
   watch: number | null
   /** Nobody new comes in, whatever link he has. */
   isLocked: boolean
+  /** So many play in rooms beside this one, or wait there. Null: its host wants none. */
+  beside: number | null
+  /** This room is beside that one, for those who are out of its match. */
+  main: Main | null
   /** Behind this frame of the last game the host can let it go on, when something has gone wrong with it. Null: there has been none yet. In the room as it was at the start of a game: that one goes on from there. */
   back: number | null
   /** Is counted up with each change of what all players agree on: the map and the rules. */
@@ -156,7 +176,7 @@ const slots: Field<readonly number[]> = list(slot, SLOTS)
 const percent = upTo(100)
 const seconds = upTo(3600)
 const who = { place, kind: oneOf('open', 'closed', 'player', 'computer'), id: uint, name, values }
-const state = { isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, without: slots, delay: uint }
+const state = { isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, isBeside: flag, without: slots, delay: uint }
 const seat: Field<Seat> = record({ ...who, ...state })
 /** What a seat is, and how it is, which changes more often. */
 export const seatWho = record(who)
@@ -170,7 +190,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 const head = {
-  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, back: orNull(uint), changes: uint, values,
+  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, beside: orNull(uint), main: orNull(record({ code: name, isPlaying: flag, isMany: flag, starts: value })), back: orNull(uint), changes: uint, values,
 }
 export const roomHead = record(head)
 export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me })
@@ -221,6 +241,10 @@ export const upLetter = message({
   remove: { id: uint, isForGood: flag },
   /** He is called Player and his number from now on, whatever he says, by the host, also in a running game. */
   hide: { id: uint },
+  /** He is out of this match, or only watches it, and wants to play another one beside it. The answer is 'aside'. */
+  aside: {},
+  /** Whether there are matches beside this room, by the host. Those that run go on to their end. */
+  besides: { are: flag },
   /** Nobody new comes in, by the host. Whoever has a place here comes back to it. */
   lock: { is: flag },
   /** The room gets another code, by the host. With the old one nobody comes in any more but those who have a place here. */
@@ -272,6 +296,8 @@ export const downLetter = message({
   differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
   /** To those who watch, when they have all of it, and to whoever was gone at the end: everybody has left this game, and it has so many frames. */
   over: { game: uint, frames: uint },
+  /** He can play in this room beside this one, with the same token. Without a code there is no place now. */
+  aside: { code: name },
   /** Somebody lacks this file: whoever has it sends it. */
   wanted: { name },
   file: { name, size: upTo(MOST.file) },
