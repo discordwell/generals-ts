@@ -955,7 +955,12 @@ impl Play {
         if later.late.isFree() && self.watch.beats.is_multiple_of(steps / rate) {
             let mut turns = Vec::new();
             for (who, (person, seat)) in self.people.all.iter_mut().zip(&self.seats).enumerate() {
-                if !seat.isLate || !person.listens(now) {
+                if !seat.isLate {
+                    continue;
+                }
+                // Before he knows who he is now he gets no letter, and that is just what he is told here.
+                if !person.listens(now) {
+                    packets.extend(person.packet(None, now));
                     continue;
                 }
                 match person.room(now, f64::from(rate)) {
