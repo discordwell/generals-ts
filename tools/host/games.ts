@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import { GAMES, type Games, NO_GAME, playable } from '../../src/browser/page/folders.ts'
+import { keepFaults } from './faults.ts'
 import { type Kept, shareFiles } from './files.ts'
 import { openPage } from './machine.ts'
 import { findOnMachine, foldersOf, thisMachine } from './search.ts'
@@ -42,6 +43,7 @@ function read<T>(file: string): T | null {
 }
 
 export async function handOutGames(folder: string, { page, place }: GamesOptions): Promise<void> {
+  keepFaults(folder)
   const say = (message: FromGames): void => parentPort!.postMessage(message)
   const enough = new AbortController()
   let open = (path: string): void => void waiting.push(path)

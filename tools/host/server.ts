@@ -5,6 +5,7 @@ import { parentPort } from 'node:worker_threads'
 import type { AddressInfo } from 'node:net'
 import type { Relay } from '../../src/net/relay.ts'
 import type { RoomNow } from '../../src/net/room.ts'
+import { keepFaults } from './faults.ts'
 import { Pictures } from './pictures.ts'
 import { Recordings } from './recordings.ts'
 import { namedMachines } from '../relay/machines.ts'
@@ -54,6 +55,7 @@ export const keptAt = (folder: string, port: number): string => join(folder, 'ro
 export interface HostOptions { port: number; hasList: boolean }
 
 export function serve(folder: string, { port: wanted, hasList }: HostOptions): void {
+  keepFaults(folder)
   const say = (message: FromServer): void => parentPort!.postMessage(message)
   let link = ''
   let isVisited = false

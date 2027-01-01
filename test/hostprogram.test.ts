@@ -1,11 +1,11 @@
-// The port that the program of whoever hosts opens in his router: for how long it stays open. The program itself runs here, beside an invented router.
+// The program of whoever hosts as it runs, beside an invented router: for how long its port stays open, and what its window shows.
 
 import assert from 'node:assert/strict'
-import { type ChildProcess, spawn } from 'node:child_process'
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -54,16 +54,18 @@ after(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-/** Gives the code of its room. */
-async function start(): Promise<string> {
+let window = ''
+/** Gives the code of its room. `isSeen`: in a real window. */
+async function start(isSeen = false): Promise<string> {
   if (host?.exitCode === null && host.signalCode === null) await end('SIGKILL')
-  host = spawn(process.execPath, [join(folder, 'host.mjs'), '--no-page', '--port', String(PORT)], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, HOME: folder } })
+  const words = [process.execPath, join(folder, 'host.mjs'), '--no-page', '--port', String(PORT)]
+  window = ''
+  host = spawn(isSeen ? 'script' : words.shift()!, isSeen ? ['-qefc', words.map(word => `'${word}'`).join(' '), '/dev/null'] : words, { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, HOME: folder } })
   started.push(host)
-  for await (const piece of host.stdout!.setEncoding('utf8').iterator({ destroyOnReturn: false })) {
-    const [, code] = /:\d+\/(\w+)/.exec(piece as string) ?? []
-    if (code) return host.stdout!.resume(), code
-  }
-  throw new Error('it does not start')
+  host.stdout!.setEncoding('utf8').on('data', piece => (window += piece))
+  const code = (): string | undefined => /:\d+\/(\w+)/.exec(window)?.[1]
+  await until('started', () => code() !== undefined)
+  return code()!
 }
 async function end(signal: NodeJS.Signals): Promise<void> {
   const ended = once(host!, 'exit')
@@ -103,4 +105,22 @@ test('a port is closed with the window also when people are in the room, and ope
   await until('open again', () => open.has(`${PORT}`))
   await end('SIGTERM')
   assert.deepEqual([...open], [])
+})
+
+test('a fault does not show the folders of this machine in the window', { skip: spawnSync('script', ['-V']).status !== 0 }, async () => {
+  rmSync(join(folder, 'rooms'), { recursive: true, force: true })
+  writeFileSync(join(folder, 'rooms'), '') // Where a folder should be.
+  const code = await start(true)
+  const player = new Client({ connect: abreast(`ws://127.0.0.1:${PORT}/go/line`), code, token: randomBytes(16), name: 'a' })
+  const timer = setInterval(() => player.step(), 10)
+  try {
+    await until('in the window', () => / a\b/.test(window))
+    await pause(200)
+  } finally {
+    clearInterval(timer)
+    player.quit()
+    await end('SIGTERM')
+  }
+  assert.ok(!window.includes(folder), window)
+  assert.match(readFileSync(join(folder, 'faults.log'), 'utf8'), /E\w+: .*rooms/)
 })

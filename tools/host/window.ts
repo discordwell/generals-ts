@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import type { RoomNow } from '../../src/net/room.ts'
+import { FAULTS, forgetFaults, keepFaults } from './faults.ts'
 import type { FromGames, ToGames } from './games.ts'
 import { copyText, openPage, ownAddresses } from './machine.ts'
 import type { Work } from './main.ts'
@@ -32,7 +33,7 @@ const CLOSED: { readonly [K in NoDoor]: string } = {
 function addressIn(text: string): string {
   const address = URL.parse(/^https?:\/\//.test(text) ? text : `https://${text}`)
   if (address) return address.origin
-  console.error(`${text} is no address.`)
+  console.log(`${text} is no address.`)
   process.exit(1)
 }
 
@@ -42,6 +43,8 @@ export async function showWindow(program: URL): Promise<void> {
   })
   const given = own === undefined ? null : addressIn(own)
   const folder = join(fileURLToPath(program), '..')
+  forgetFaults(folder)
+  keepFaults(folder)
   const house = await ownAddresses()
   const begin = (work: Work): Worker => new Worker(program, { workerData: work })
   const server = begin({ kind: 'rooms', port: Number(wanted), hasList: !isUnlisted })
@@ -248,7 +251,8 @@ export async function showWindow(program: URL): Promise<void> {
       looked = null
       hasFailed = true
       openHere()
-      say(error.message)
+      console.error(error)
+      say('The search for the game has failed. Choose its folder on the page.')
     })
     return worker
   }
@@ -276,13 +280,14 @@ export async function showWindow(program: URL): Promise<void> {
     else if (message.kind === 'rooms') ({ rooms, thin } = message)
     else if (message.kind === 'visited') isVisited = true
     else {
-      console.error(message.why)
+      console.log(message.why)
       void end(1)
     }
     show()
   })
   server.on('error', error => {
     console.error(error)
+    console.log(`The rooms have ended with a fault: program/${FAULTS}`)
     void end(1)
   })
   if (process.stdin.isTTY) process.stdin.setRawMode(true)
@@ -292,7 +297,10 @@ export async function showWindow(program: URL): Promise<void> {
     for (const key of keys.toLowerCase()) void press(key)
   })
   // Whatever goes wrong here, the games go on.
-  process.on('uncaughtException', error => say(error.message))
+  process.on('uncaughtException', error => {
+    console.error(error)
+    say(`A fault, and the games go on: program/${FAULTS}`)
+  })
   // The window is closed.
   for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(signal, () => void end())
 }
