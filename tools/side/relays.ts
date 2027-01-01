@@ -41,22 +41,30 @@ export async function withRepository<T>(work: (folder: string) => Promise<T>): P
 /** In the shell of the machine: the programs that run in this folder. */
 const ours = (place: string): string => `ours() { for at in /proc/[0-9]*/cwd; do case "$(readlink $at)/" in "$HOME/${place}/"*) pid=\${at#/proc/}; echo "\${pid%/cwd}";; esac; done; }
 `
+/** A relay that runs there all year as a service (tools/relay.ts install) has the same port. It goes on when the evening is over. Nobody is thrown out of a room there. */
+const SERVICE = 'generals-relay', BEFORE = '.evening-before'
 /** Ends what of ours runs there and puts the repository and the key there. `words`: those behind `node tools/relay.ts`. */
-export async function put(name: string, repository: string, key: string, words: readonly string[], environment: readonly string[] = []): Promise<void> {
+export async function put(name: string, repository: string, key: string | null, words: readonly string[], environment: readonly string[] = []): Promise<void> {
+  await on(name, `export XDG_RUNTIME_DIR=/run/user/$(id -u)
+systemctl --user is-active -q ${SERVICE} 2> /dev/null || exit 0
+port=$(systemctl --user show ${SERVICE} -p ExecStart --value | grep -o 'relay.ts [0-9]*' | grep -o '[0-9]*$')
+people=$(curl -s -m 5 "http://127.0.0.1:$port/health" | grep -o '"players":[0-9]*' | grep -o '[0-9]*$')
+[ "\${people:-0}" -gt 0 ] && { echo "the relay that runs there as a service has $people players" >&2; exit 1; }
+systemctl --user stop ${SERVICE} && touch ${BEFORE}`)
   await on(name, `${ours(PLACE)}cd "$HOME"; kill -9 $(ours) 2> /dev/null; rm -rf "$HOME/${PLACE}"; mkdir -p ${PLACE}/page; chmod 700 ${PLACE}`)
   await send(repository, name, `${PLACE}/page`)
   await on(name, `set -e
 cd ${PLACE}
 umask 077
 git -C page reset -q --hard
-cat > key <<'END'
+${key === null ? '' : `cat > key <<'END'
 ${key}
 END
-cat > run.sh <<'END'
+`}cat > run.sh <<'END'
 #!/bin/bash
 cd "$(dirname "$0")/page"
 ${environment.map(word => `export ${word}\n`).join('')}while :; do
-  node tools/relay.ts ${words.join(' ')} --key=../key
+  node tools/relay.ts ${words.join(' ')}${key === null ? '' : ' --key=../key'}
   echo "it has ended ($?), and starts again"
   sleep 1
 done
@@ -97,6 +105,7 @@ if [ -d ${place}/page/tools ]; then door=/run/user/$(id -u)/generals-relay-$(pri
 kill -9 $(ours) 2> /dev/null
 sleep 0.5
 rm -rf "$HOME/${place}" $door
+[ -e ${BEFORE} ] && XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user start ${SERVICE} && rm -f ${BEFORE}
 [ -e "$HOME/${place}" ] && echo "the folder"
 ours
 true`, { seconds: 120 })

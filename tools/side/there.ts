@@ -7,6 +7,7 @@ import type { Readable, Writable } from 'node:stream'
 import { type Answer, type Asked, type Beat, type EyeOptions, MARK } from './eye.ts'
 
 /** A line that is dead is noticed within some seconds, and nobody is there to type a password. */
+const config = (): string[] => process.env.EVENING_SSH ? ['-F', process.env.EVENING_SSH] : []
 const QUICK = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=2', '-o', 'ServerAliveCountMax=3']
 const AGAIN = 2000
 
@@ -26,7 +27,7 @@ function ended(child: ReturnType<typeof spawn>, what: string, seconds: number): 
 
 /** Runs a script of bash there, and gives what it prints. What it says of faults goes to `hear`, or into the error. */
 export async function on(name: string, script: string, { seconds = 60, hear, signal }: { seconds?: number; hear?: (line: string) => void; signal?: AbortSignal } = {}): Promise<string> {
-  const child = spawn('ssh', [...QUICK, name, 'bash -s'], { stdio: ['pipe', 'pipe', 'pipe'], ...(signal && { signal }) })
+  const child = spawn('ssh', [...config(), ...QUICK, name, 'bash -s'], { stdio: ['pipe', 'pipe', 'pipe'], ...(signal && { signal }) })
   let said = '', faults = ''
   child.stdout.on('data', piece => (said += String(piece)))
   if (hear) createInterface(child.stderr).on('line', hear)
@@ -40,8 +41,14 @@ export async function on(name: string, script: string, { seconds = 60, hear, sig
 
 /** Copies what is in a folder here into one in the home folder there. */
 export async function send(folder: string, name: string, place: string, seconds = 1200): Promise<void> {
-  const child = spawn('bash', ['-c', 'set -o pipefail; tar -C "$1" -cz . | ssh -o BatchMode=yes "$2" "mkdir -p $3 && tar -C $3 -xz"', 'send', folder, name, place], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const child = spawn('bash', ['-c', 'set -o pipefail; tar -C "$1" -cz . | ssh ${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes "$2" "mkdir -p $3 && tar -C $3 -xz"', 'send', folder, name, place], { stdio: ['ignore', 'inherit', 'inherit'] })
   await ended(child, `${name}: to copy everything there`, seconds)
+}
+
+/** And back: what is in that folder there, when there is one. */
+export async function bringHome(name: string, place: string, folder: string): Promise<void> {
+  const child = spawn('bash', ['-c', 'set -o pipefail; ssh ${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes "$1" "mkdir -p $2 && tar -C $2 -cz ." | tar -C "$3" -xz', 'bring', name, place, folder], { stdio: 'inherit' })
+  await ended(child, `${name}: to fetch ${place}`, 600)
 }
 
 const eye = Buffer.from(readFileSync(new URL('eye.ts', import.meta.url))).toString('base64')
@@ -65,7 +72,7 @@ export class Eye {
   }
   private open(): void {
     const words = `exec node --disable-warning=ExperimentalWarning --input-type=module-typescript -e "$(echo ${eye} | base64 -d)" ${MARK} '${JSON.stringify(this.options)}'`
-    const line: Line = this.line = spawn('ssh', [...QUICK, this.name, words], { stdio: ['pipe', 'pipe', 'ignore'] })
+    const line: Line = this.line = spawn('ssh', [...config(), ...QUICK, this.name, words], { stdio: ['pipe', 'pipe', 'ignore'] })
     line.stdin.on('error', () => {})
     line.once('error', () => {}).once('close', () => void (this.isClosed || setTimeout(() => this.open(), AGAIN)))
     createInterface(line.stdout).on('line', text => {
@@ -83,5 +90,37 @@ export class Eye {
   close(): void {
     this.isClosed = true
     this.line?.kill()
+  }
+}
+
+/**
+ * Two machines that nobody can call find each other over this computer: at its own port `near` each has the port `port` of the other one. When the line breaks it is made again. What an old one still holds there is ended first.
+ */
+export class Bridge {
+  private readonly lines = new Map<string, ReturnType<typeof spawn>>()
+  private isClosed = false
+  private readonly near: number
+  private readonly port: number
+
+  constructor(one: string, other: string, port: number, near: number) {
+    this.port = port
+    this.near = near
+    const here = 20_000 + Math.floor(Math.random() * 20_000)
+    void this.hold(one, here, here + 1)
+    void this.hold(other, here + 1, here)
+  }
+  /** `own`: the port here that leads to this machine, and `others` the one that leads to the other one. */
+  private async hold(name: string, own: number, others: number): Promise<void> {
+    while (!this.isClosed) {
+      await on(name, `for pid in $(ss -Hltnp "sport = :${this.near}" | grep -o 'pid=[0-9]*' | cut -d= -f2); do grep -q sshd /proc/$pid/comm && kill $pid; done; true`).catch(() => {})
+      const line = spawn('ssh', [...config(), ...QUICK, '-N', '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:${own}:127.0.0.1:${this.port}`, '-R', `127.0.0.1:${this.near}:127.0.0.1:${others}`, name], { stdio: 'ignore' })
+      this.lines.set(name, line)
+      await new Promise<void>(done => line.once('error', () => done()).once('close', () => done()))
+      if (!this.isClosed) await new Promise(done => setTimeout(done, AGAIN))
+    }
+  }
+  close(): void {
+    this.isClosed = true
+    for (const line of this.lines.values()) line.kill()
   }
 }

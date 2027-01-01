@@ -94,8 +94,10 @@ export function span(time: number): string {
 export const CANNOT = /a match cannot begin: (.*)/
 
 export interface WatchOptions {
-  /** Where the guests find each relay, the first one at the address of the evening: https://A */
+  /** Where the guests find each relay, the first one at the address of the evening: https://A. '': there is no second one. */
   urls: { relay1: string; relay2: string }
+  /** A second one that there is not. */
+  absent?: readonly Who[]
   /** Somebody has said how the address of the evening is led to another machine. */
   canLead?: boolean
   /** When the machines are no longer ours. Null: nobody has said so. */
@@ -105,6 +107,7 @@ export interface WatchOptions {
 export class Watch {
   private readonly four: { [who in Who]: Known }
   private readonly options: WatchOptions
+  private readonly all: readonly Who[]
   private readonly troubles = new Map<string, Trouble>()
   private last: { text: string; at: number } | null = null
   private readonly tried = new Map<string, { times: number; at: number }>()
@@ -121,6 +124,7 @@ export class Watch {
 
   constructor(options: WatchOptions, now: number) {
     this.options = options
+    this.all = FOUR.filter(who => !options.absent?.includes(who))
     const fresh = (): Known => ({ beat: null, heardAt: now, answeredAt: now, ranAt: now, wellSince: now, isShut: false, shutAt: now })
     this.four = { relay1: fresh(), relay2: fresh(), machine1: fresh(), machine2: fresh() }
   }
@@ -181,13 +185,14 @@ export class Watch {
   }
   /** The machine that leads the match, as the relays hear it. */
   private findMatch(now: number): { seconds: number; isOver: boolean } | null {
-    const states = (['relay1', 'relay2'] as const).flatMap(who => this.processes(who, now)).flatMap(({ machines }) => machines.map((state, i) => ({ state, who: FOUR[2 + i]! })))
+    const states = (['relay1', 'relay2'] as const).flatMap(who => this.processes(who, now)).flatMap(({ machines }) => machines.slice(0, 2).map((state, i) => ({ state, who: FOUR[2 + i]! })))
     const found = states.find(({ state }) => state && state.match !== '')
     if (!found) return null
     if (this.leader !== null && this.leader !== found.who && this.match) this.options.log(`${NAMES[found.who]} has taken over the match.`)
     this.leader = found.who
     return found.state
   }
+  private has(who: Who): boolean { return this.all.includes(who) }
   private get here(): number { return this.room?.people.filter(({ isHere }) => isHere).length ?? 0 }
   /** Who is there, how many should be, and how long they have waited for a match. */
   private count(now: number): string {
@@ -200,13 +205,13 @@ export class Watch {
 
   private find(now: number): Found[] {
     // Four that are gone at the same moment: then it is this computer, and the evening goes on.
-    if (FOUR.every(who => now - this.four[who].heardAt > QUIET)) {
-      const since = Math.max(...FOUR.map(who => this.four[who].heardAt))
+    if (this.all.every(who => now - this.four[who].heardAt > QUIET)) {
+      const since = Math.max(...this.all.map(who => this.four[who].heardAt))
       return now - since > DEAF ? [{ key: 'ours', since, now: 'Our own computer has no line, and sees nothing. The match does not need it.', over: time => `Our own computer had no line for ${time}. What was meanwhile nobody has seen.` }] : []
     }
     const all: Found[] = [], { relay1, relay2 } = this.four, isPlaying = this.room?.phase === 'playing'
-    for (const who of FOUR) {
-      const { beat, heardAt, answeredAt, wellSince, isShut, shutAt } = this.four[who], name = NAMES[who], other = this.four[OTHER[who]], isOtherWell = now - other.answeredAt < DEAF && !other.isShut
+    for (const who of this.all) {
+      const { beat, heardAt, answeredAt, wellSince, isShut, shutAt } = this.four[who], name = NAMES[who], other = this.four[OTHER[who]], isOtherWell = this.has(OTHER[who]) && now - other.answeredAt < DEAF && !other.isShut
       const isDeaf = now - heardAt > DEAF, isSilent = !isDeaf && answeredAt < heardAt && (now - answeredAt > QUIET || !beat?.programs.some(({ part }) => part === 'program')), isInUse = isRelay(who) ? this.roomAt === who : this.leader === who
       const helped = !isOtherWell ? '' : isInUse ? ' The other one takes over.' : isRelay(who) ? ' The room is at the other one.' : isPlaying ? ' The match goes on with the other one.' : ' The other one can play.'
       const is = (worst: number, since: number, now: string, over: (time: string) => string, isQuiet = false): void => void all.push({ key: who, worst, since, now, over, isQuiet })
@@ -221,7 +226,7 @@ export class Watch {
       if (beat.memory.free < LITTLE_MEMORY) all.push({ key: `${who} memory`, isQuiet: true, least: 10 * SECOND, now: `${name} has hardly any memory left.`, over: time => `${name} had hardly any memory for ${time}.` })
       if (beat.relay?.warning) all.push({ key: `${who} warning`, isQuiet: true, now: beat.relay.warning, over: () => `${name} knows its guests apart again.` })
     }
-    if (relay1.beat && relay2.beat && now - relay1.answeredAt < DEAF && now - relay2.answeredAt < DEAF && this.processes('relay1', now).some(({ hasSecond }) => hasSecond === false)) {
+    if (this.has('relay2') && relay1.beat && relay2.beat && now - relay1.answeredAt < DEAF && now - relay2.answeredAt < DEAF && this.processes('relay1', now).some(({ hasSecond }) => hasSecond === false)) {
       all.push({ key: 'no second', isQuiet: true, least: 10 * SECOND, now: 'The second relay does not hear the first one, and could not take over now.', over: time => `The two relays did not hear each other for ${time}.` })
     }
     return all
@@ -249,7 +254,7 @@ export class Watch {
     this.tally(now, isOn)
     const lately = [...this.gone.values()].filter(at => now - at < AT_ONCE).length
     if (room && room.phase !== 'room' && !this.isMoving(now) && lately >= MANY && lately * 4 >= room.people.length) all.push({ key: 'many', now: `${lately} have lost their connection at the same time. They come back by themselves.`, over: () => `${lately} had lost their connection at the same time.` })
-    if (isOn && this.leader) {
+    if (isOn && this.leader && this.has(OTHER[this.leader])) {
       const second = OTHER[this.leader], { beat, answeredAt } = this.four[second]
       if (now - answeredAt < DEAF && beat?.machine && (beat.machine.wrote ?? Infinity) > 90) all.push({ key: 'not followed', isQuiet: true, least: 10 * SECOND, now: 'The second machine does not follow the match yet. If the first one dies now the match waits for it.', over: time => `The second machine did not follow the match for ${time}.` })
     }
@@ -315,13 +320,14 @@ export class Watch {
       const trouble = this.troubles.get(who)
       return trouble && !trouble.isQuiet ? now - trouble.since : 0
     }
-    const isLost = (who: Who): boolean => since(who) > PATIENCE
+    const isLost = (who: Who): boolean => since(who) > PATIENCE, lostFor = (...both: [Who, Who]): number => Math.min(...both.filter(who => this.has(who)).map(who => (isLost(who) ? since(who) : 0)))
     const { urls } = this.options
-    if (isLost('relay1') && isLost('relay2')) {
-      if (Math.min(since('relay1'), since('relay2')) < 90 * SECOND) return { colour: 'wait', text: 'Nobody can play at the moment. Both relays are being started again, and the match goes on by itself. Nobody should close the page.' }
-      return { colour: 'act', text: `Nobody has been able to play for ${span(Math.min(since('relay1'), since('relay2')))}. Tell the viewers that it takes a while.`, button: { kind: 'again', text: 'Start everything again' } }
+    const noRelay = lostFor('relay1', 'relay2')
+    if (noRelay > 0) {
+      if (noRelay < 90 * SECOND) return { colour: 'wait', text: 'Nobody can play at the moment. We are at it, and the match goes on by itself. Nobody should close the page.' }
+      return { colour: 'act', text: `Nobody has been able to play for ${span(noRelay)}. Tell the viewers that it takes a while.`, button: { kind: 'again', text: 'Start everything again' } }
     }
-    if (isLost('machine1') && isLost('machine2') && since('machine1') > MINUTE && since('machine2') > MINUTE) {
+    if (lostFor('machine1', 'machine2') > MINUTE) {
       return this.room?.phase === 'playing'
         ? { colour: 'act', text: 'No machine plays the match any more. The host presses Escape and End match, takes the tick from Anti-maphack in the room, and starts anew.', button: { kind: 'again', text: 'Start the machines again' } }
         : { colour: 'act', text: 'There is no machine for the match. The host takes the tick from Anti-maphack in the room, and everybody can play.', button: { kind: 'again', text: 'Start the machines again' } }
@@ -341,9 +347,9 @@ export class Watch {
 
   /** One thing, or nothing. Whoever asks does it before he asks again. */
   next(now: number): Deed | null {
-    const { relay1, relay2 } = this.four, isSecondWell = now - relay2.answeredAt < DEAF && !relay2.isShut
+    const { relay1, relay2 } = this.four, isSecondWell = this.has('relay2') && now - relay2.answeredAt < DEAF && !relay2.isShut
     if (this.options.canLead && relay1.isShut && now - Math.max(relay1.shutAt, relay1.answeredAt) > GONE && isSecondWell && this.may('lead', now, CLEANS)) return { kind: 'lead', who: 'relay2' }
-    for (const who of FOUR) {
+    for (const who of this.all) {
       const { beat, heardAt, answeredAt, ranAt } = this.four[who]
       if (!beat || now - heardAt > DEAF) continue // What cannot be reached cannot be mended.
       const parts = beat.programs.map(({ part }) => part)
@@ -378,5 +384,5 @@ export class Watch {
   /** For whoever tries this: what is wrong now, also what the page does not say, who has the room and who leads the match. */
   get state(): { troubles: string[]; roomAt: Who | null; leader: Who | null } { return { troubles: [...this.troubles.keys()], roomAt: this.roomAt, leader: this.leader } }
   /** All that does not answer now, for the button. */
-  get silent(): Who[] { return FOUR.filter(who => this.four[who].answeredAt < this.four[who].heardAt) }
+  get silent(): Who[] { return this.all.filter(who => this.four[who].answeredAt < this.four[who].heardAt) }
 }

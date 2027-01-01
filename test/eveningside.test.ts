@@ -31,8 +31,11 @@ class Trial {
   /** The name of the evening leads to the second relay. */
   isLed = false
 
-  constructor(canLead = false) {
-    this.watch = new Watch({ urls: { relay1: 'https://a', relay2: 'https://b' }, until: null, canLead, log: line => void this.log.push(line) }, this.now)
+  private readonly absent: readonly Who[]
+
+  constructor(canLead = false, absent: readonly Who[] = []) {
+    this.absent = absent
+    this.watch = new Watch({ urls: { relay1: 'https://a', relay2: 'https://b' }, absent, until: null, canLead, log: line => void this.log.push(line) }, this.now)
   }
   private beat(who: Who): Beat {
     const is = this.is[who], isWell = is === 'well', isRelay = who.startsWith('relay'), isWatched = (which: Who): boolean => this.is[which] === 'well'
@@ -56,6 +59,7 @@ class Trial {
       this.now += SECOND
       if (this.leads) this.clock += this.speed
       for (const who of FOUR) {
+        if (this.absent.includes(who)) continue
         if (this.is[who] !== 'cut') this.watch.hear(who, this.beat(who), this.now)
         this.watch.door(who, this.is[who] === 'well' || (who === 'relay1' && this.isLed), this.now)
       }
@@ -132,6 +136,15 @@ test('when somebody has said how, the address of the evening is led to the secon
   // Now it answers there, and the old links are good again.
   trial.isLed = true
   assert.deepEqual(trial.run(90), { colour: 'well', text: 'All is well. 64 of 64 are here.' })
+})
+
+test('where there is no second relay nobody is told that it takes over', () => {
+  const trial = new Trial(false, ['relay2'])
+  trial.run(10)
+  trial.is.relay1 = 'loop'
+  assert.deepEqual(trial.run(20), { colour: 'wait', text: 'Nobody can play at the moment. We are at it, and the match goes on by itself. Nobody should close the page.' })
+  trial.is.relay1 = 'well'
+  assert.equal(trial.run(2).text, 'The first relay was gone for 21 seconds and is back. 64 of 64 are here.')
 })
 
 test('the machine that leads dies: the other one takes over, and the log says it', () => {
@@ -241,6 +254,7 @@ test('before the evening everything that is missing is a sentence', () => {
   const beats = new Map<Who, Beat>([['relay1', relay], ['relay2', relay], ['machine1', machine], ['machine2', machine]]), isOpen = new Map<Who, boolean>(FOUR.map(who => [who, true])), until = 24 * 3600 * SECOND
   assert.deepEqual(lacking({ beats, isOpen, until, now: 0 }), [])
   assert.equal(lacking({ beats, isOpen, until: null, now: 0 }).length, 1)
+  assert.deepEqual(lacking({ beats, isOpen, until, now: 0, absent: ['relay2'] }), ['There is no second relay: when the first one dies the evening is over.'])
   beats.set('relay1', { ...relay, disk: { free: 900, all: 100_000 }, relay: { ...relay.relay!, warning: 'Everybody comes from one address.', processes: [{ sign: 'go', commit: 'c', seen: { ...seen, machines: [seen.machines[0]!, null], hasSecond: false } }] } })
   beats.delete('machine2')
   isOpen.set('relay2', false)

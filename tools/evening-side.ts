@@ -2,7 +2,8 @@
 //
 //   node tools/evening-side.ts up R1=https://A R2=https://B M1=https://C M2=https://D --pages NAME:FOLDER --until 2027-01-16T03:00Z
 //
-//        makes them ready: R1 to M2 are names for ssh, and behind each stands where others find it. A is the address of the evening, which guests get: a name that can be led to R2 within a minute is best. It puts there what each needs,
+//        makes them ready: R1 to M2 are names for ssh, and behind each stands where others find it. A is the address of the evening, which guests get: a name that can be led to R2 within a minute is best. M1 and M2 without an
+//        address call the relays and open nothing themselves: then no relay has a key for them, and the two find each other over this computer. A - stands in the place of a second one that there is not. It puts there what each needs,
 //        starts it, leads them to each other, lets two pages play a short match by the address of the evening, and says "ready", or what is not. Then it stays, also when this window is closed, and says the address of the page for
 //        whoever sits beside the host. Once more, and what runs already is left as it is.
 //   node tools/evening-side.ts look     what it sees now, and what has been
@@ -15,13 +16,14 @@
 //                         beside the host has a new link for whoever comes then
 //   --anew                also what runs already is put there anew. Whoever plays is thrown out
 //   --port 8080, --machine-port 8100, --side-port 8090    of the relays, of the machines, and of the page beside the host on the relays
+//   --ssh FILE            a file for ssh -F with the names of these machines
 //   --environment NAME=VALUE, --browser=WORDS    for the relays and for the browser of the short match, where the certificates are your own
 //
 // It needs build/machine: node tools/machine.ts pack FOLDER, on a machine like those and with this commit. The four have Linux, Node 24, git and bash, and a proxy for HTTPS before the ports that says who comes, in x-forwarded-for.
 // It makes no machine, pays for none and writes to nobody. All that it knows lies in build/evening-side: the log, and the secrets.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -29,13 +31,14 @@ import * as machine from './machine.ts'
 import type { Beat, EyeOptions } from './side/eye.ts'
 import { answer } from './side/page.ts'
 import * as relay from './side/relays.ts'
-import { Eye, on, send } from './side/there.ts'
+import { Bridge, bringHome, Eye, on, send } from './side/there.ts'
 import { CANNOT, type Deed, FOUR, LITTLE_DISK, NAMES, type Saying, Watch, type Who } from './side/watch.ts'
 
+type Named = Required<Pick<machine.Playing, 'name' | 'url'>>
 interface Evening {
-  /** Each by its name for ssh, and where others find it. */
-  relays: [Required<Pick<machine.Playing, 'name' | 'url'>>, Required<Pick<machine.Playing, 'name' | 'url'>>]
-  machines: [machine.Playing, machine.Playing]
+  /** Each by its name for ssh, and where others find it. Null: there is no second one. */
+  relays: [Named, Named | null]
+  machines: [machine.Playing, machine.Playing | null]
   pages: { name: string | null; folder: string } | null
   until: number | null
   port: number
@@ -44,9 +47,12 @@ interface Evening {
   environment: string[]
   browser: string
   lead: string
+  ssh: string
   commit: string
-  /** Of the relays and the machines among themselves, and of the page beside the host. */
+  /** Of the machines, and of relays that call them. Of the two relays among themselves. Of each machine, for relays that it calls. Of the page beside the host. */
   key: string
+  relayKey: string
+  secrets: [string, string]
   secret: string
 }
 
@@ -65,9 +71,20 @@ const reason = (error: unknown): string => error instanceof Error ? error.messag
 
 const isRelay = (who: Who): who is 'relay1' | 'relay2' => who.startsWith('relay')
 const at = ({ relays, machines }: Evening, who: Who): machine.Playing => [...relays, ...machines][FOUR.indexOf(who)]!
+const isThere = ({ relays, machines }: Evening) => (who: Who): boolean => [...relays, ...machines][FOUR.indexOf(who)] !== null
+/** Nobody can call the machines, so they call the relays. */
+const areCalling = ({ machines }: Evening): boolean => machines.every(one => !one?.url)
+const urlsOf = ({ relays }: Evening): string[] => relays.flatMap(relay => relay ? [relay.url] : [])
+/** Where a machine finds the other one, or '': there is none. */
+const besideOf = (evening: Evening, which: 0 | 1): string => {
+  const { machines, machinePort } = evening, one = machines[which], other = machines[1 - which]
+  return !one || !other ? '' : areCalling(evening) ? `127.0.0.1:${machinePort + 1}` : machine.otherOf(one, other, machinePort)
+}
 const load = (): Evening => {
   if (!existsSync(FILE)) throw new Error('No evening stands here. See the head of tools/evening-side.ts')
-  return JSON.parse(readFileSync(FILE, 'utf8')) as Evening
+  const evening = JSON.parse(readFileSync(FILE, 'utf8')) as Evening
+  if (evening.ssh) process.env.EVENING_SSH = evening.ssh
+  return evening
 }
 function log(line: string): void {
   const text = `${new Date().toISOString().slice(0, 19).replace('T', ' ')}Z ${line}`
@@ -88,21 +105,23 @@ class Side {
   private readonly eyes: Eye[]
   private readonly timers: NodeJS.Timeout[]
   private readonly evening: Evening
+  private readonly bridge: Bridge | null
   private isAgain = false
 
   constructor(evening: Evening, tell: (line: string) => void = log) {
-    const { relays, machines, port, machinePort, sidePort, until, secret } = evening, [one, two] = machines
+    const { relays, machines, port, machinePort, sidePort, until, secret } = evening, [one, two] = machines, all = FOUR.filter(isThere(evening))
     this.evening = evening
-    this.watch = new Watch({ urls: { relay1: relays[0].url, relay2: relays[1].url }, until, canLead: evening.lead !== '', log: tell }, Date.now())
+    this.bridge = two && areCalling(evening) ? new Bridge(one.name, two.name, machinePort, machinePort + 1) : null
+    this.watch = new Watch({ urls: { relay1: relays[0].url, relay2: relays[1]?.url ?? '' }, absent: FOUR.filter(who => !all.includes(who)), until, canLead: evening.lead !== '', log: tell }, Date.now())
     const options = (who: Who): EyeOptions => isRelay(who) ? { is: 'relay', place: relay.PLACE, port, side: sidePort }
-      : { is: 'machine', place: machine.PLACE, port: machinePort, other: who === 'machine1' ? machine.otherOf(one, two, machinePort) : machine.otherOf(two, one, machinePort) }
-    const page = { secret, urls: relays.map(({ url }) => url), say: () => this.saying, press: (what: string) => void (this.isAgain ||= what === 'again') }
-    this.eyes = FOUR.map(who => new Eye(at(evening, who).name, options(who), beat => {
+      : { is: 'machine', place: machine.PLACE, port: machinePort, other: besideOf(evening, who === 'machine1' ? 0 : 1) }
+    const page = { secret, urls: urlsOf(evening), say: () => this.saying, press: (what: string) => void (this.isAgain ||= what === 'again') }
+    this.eyes = all.map(who => new Eye(at(evening, who).name, options(who), beat => {
       this.beats.set(who, beat)
       for (const line of beat.log) this.cannot ||= CANNOT.exec(line)?.[1] ?? ''
       this.watch.hear(who, beat, Date.now())
     }, async asked => answer(asked, at(evening, who).url ?? '', page)))
-    this.timers = [setInterval(() => void (this.saying = this.watch.look(Date.now())), SECOND), ...FOUR.map(who => setInterval(() => void this.knock(who), DOOR_EACH))]
+    this.timers = [setInterval(() => void (this.saying = this.watch.look(Date.now())), SECOND), ...all.map(who => setInterval(() => void this.knock(who), DOOR_EACH))]
   }
   /** As somebody from outside. */
   private async knock(who: Who): Promise<void> {
@@ -139,54 +158,67 @@ class Side {
   }
   close(): void {
     for (const eye of this.eyes) eye.close()
+    this.bridge?.close()
     for (const timer of this.timers) clearInterval(timer)
   }
 }
 
 // Making ready
 
+const random = (bytes: number): string => randomBytes(bytes).toString('hex')
+
 function read(words: readonly string[], values: ReturnType<typeof options>['values']): Evening {
   const all = words.map(word => {
+    if (word === '-') return null
     const [, name = '', url = ''] = /^([^=]+)=?(.*)$/.exec(word) ?? []
     return { name, ...(url && { url: new URL(url).origin }) }
   })
   const [r1, r2, m1, m2] = all
-  if (all.length !== 4 || !r1?.url || !r2?.url) throw new Error('usage: node tools/evening-side.ts up R1=https://A R2=https://B M1=https://C M2=https://D [--pages NAME:FOLDER] [--until TIME], see its head')
-  if (new Set(all.map(({ name }) => name)).size < 4) throw new Error('Two of the four are the same machine. When that one dies nothing stands by.')
+  if (all.length !== 4 || !r1?.url || (r2 && !r2.url) || !m1) throw new Error('usage: node tools/evening-side.ts up R1=https://A R2=https://B M1=https://C M2=https://D [--pages NAME:FOLDER] [--until TIME], see its head')
+  if (Boolean(m1.url) !== Boolean(m2?.url ?? m1.url)) throw new Error('Either both machines have an address, or none of them: then they call the relays.')
+  if (new Set(all.map(one => one?.name)).size < 4) throw new Error('Two of the four are the same machine. When that one dies nothing stands by.')
   const [, name = null, folder = ''] = /^(?:([^:/]+):)?(.+)$/.exec(values.pages) ?? [], until = values.until ? Date.parse(values.until) : null
   if (Number.isNaN(until)) throw new Error(`--until ${values.until} is no time. 2027-01-16T03:00Z is one`)
   const before = existsSync(FILE) ? load() : null
   return {
-    relays: [r1, r2] as Evening['relays'], machines: [m1!, m2!], pages: folder ? { name, folder } : null, until, port: Number(values.port), machinePort: Number(values['machine-port']), sidePort: Number(values['side-port']),
-    environment: values.environment, browser: values.browser, lead: values.lead, commit: relay.commitHere(), key: before?.key ?? randomBytes(32).toString('hex'), secret: before?.secret ?? randomBytes(16).toString('hex'),
+    relays: [r1, r2] as Evening['relays'], machines: [m1, m2 ?? null], pages: folder ? { name, folder } : null, until, port: Number(values.port), machinePort: Number(values['machine-port']), sidePort: Number(values['side-port']),
+    environment: values.environment, browser: values.browser, lead: values.lead, ssh: values.ssh && resolve(values.ssh),
+    commit: relay.commitHere(), key: before?.key ?? random(32), relayKey: before?.relayKey ?? random(32), secrets: before?.secrets ?? [random(32), random(32)], secret: before?.secret ?? random(16),
   }
 }
 
 /** What runs there already is left alone, when it is this commit. */
 async function bring(evening: Evening, isAnew: boolean): Promise<void> {
-  const { relays, machines, port, machinePort, sidePort, key, commit, environment } = evening
-  const runs = async (name: string, place: string, of: string): Promise<boolean> => !isAnew && (await on(name, `cd ${place} 2> /dev/null && cat commit key; true`)).split(/\s+/).join() === `${of},${key}`
+  const { relays, machines, port, machinePort, sidePort, key, relayKey, secrets, commit, environment } = evening, isCalled = areCalling(evening), [first, second] = relays
+  /** A relay that calls the machines and knows a second one has one key for both. One that is called has none, unless there is a second one. */
+  const ofRelay = !isCalled ? key : second ? relayKey : null
+  const calls = isCalled ? { relays: urlsOf(evening), secret: '' } : undefined, those = machines.flatMap(one => one ? [one] : [])
+  /** By what it was made of. Anything else is put there anew. */
+  const stamp = (of: string): string => createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment])).digest('hex')
+  const runs = async (name: string, place: string, of: string): Promise<boolean> => !isAnew && (await on(name, `cat ${place}/stamp 2> /dev/null; true`)) === stamp(of)
+  const put = (name: string, place: string, of: string): Promise<string> => on(name, `echo ${stamp(of)} > ${place}/stamp`)
   const packed = machine.packedCommit(), isPacked = packed !== '' && spawnSync('git', ['-C', root, 'diff', '--quiet', packed, commit, '--', 'rust', 'maps', 'tools/machine']).status === 0
   if (!isPacked) console.log(`build/machine is ${packed === '' ? 'not there' : 'of other rules than the page'}. node tools/machine.ts pack FOLDER makes it.`)
   await relay.withRepository(async repository => {
-    const words = (of: string): string[] => [String(port), '--proxy', `--side=${sidePort}`, `--machines=${machine.addressesOf(machines, machinePort)}`, of]
+    const words = (of: string): string[] => [String(port), '--proxy', `--side=${sidePort}`, `--machines=${isCalled ? those.map((_, i) => machine.wordOf(secrets[i]!)).join('+') : machine.addressesOf(those, machinePort)}`, ...of ? [of] : []]
     // Each of them for itself, and all at the same time.
     const results = await Promise.allSettled([
-      ...relays.map(async ({ name }, i) => {
+      ...relays.flatMap(relay => relay ? [relay] : []).map(async ({ name }, i) => {
         if (!(await runs(name, relay.PLACE, commit))) {
           console.log(`${name}: puts the relay there, and makes the page`)
-          await relay.put(name, repository, key, words(i === 0 ? `--second=${relays[1].url}` : `--first=${relays[0].url}`), environment)
-          await on(name, `echo ${commit} > ${relay.PLACE}/commit`)
+          await relay.put(name, repository, ofRelay, words(i === 1 ? `--first=${first.url}` : second ? `--second=${second.url}` : ''), environment)
+          await put(name, relay.PLACE, commit)
         }
         await relay.start(name)
         await relay.isReady(name)
         console.log(`${name}: the relay hands out the page`)
       }),
-      ...machines.map(async (one, i) => {
+      ...those.map(async (one, i) => {
         if (!(await runs(one.name, machine.PLACE, packed))) {
           if (!isPacked) throw new Error(`${one.name}: there is nothing of this commit to put there`)
           console.log(`${one.name}: puts the program there that plays`)
-          await machine.put(one, machines[1 - i], key, machinePort, environment)
+          await machine.put(those.length > 1 && isCalled ? { ...one, other: besideOf(evening, i as 0 | 1) } : one, those[1 - i], key, machinePort, environment, calls && { ...calls, secret: secrets[i]! })
+          await put(one.name, machine.PLACE, packed)
         }
         await machine.start(one.name)
         console.log(`${one.name}: the program that plays runs`)
@@ -198,9 +230,13 @@ async function bring(evening: Evening, isAnew: boolean): Promise<void> {
 }
 
 /** What is not as it has to be, one sentence each. */
-export function lacking({ beats, isOpen, until, now }: { beats: ReadonlyMap<Who, Beat>; isOpen: ReadonlyMap<Who, boolean>; until: number | null; now: number }): string[] {
+export function lacking({ beats, isOpen, until, now, absent = [] }: { beats: ReadonlyMap<Who, Beat>; isOpen: ReadonlyMap<Who, boolean>; until: number | null; now: number; absent?: readonly Who[] }): string[] {
   const all: string[] = []
   for (const who of FOUR) {
+    if (absent.includes(who)) {
+      all.push(`There is no second ${isRelay(who) ? 'relay' : 'machine'}: when the first one dies the evening is over.`)
+      continue
+    }
     const beat = beats.get(who), name = NAMES[who], other = isRelay(who) ? null : who === 'machine1' ? 'the second one' : 'the first one'
     if (!beat) {
       all.push(`${name} cannot be reached by ssh, or has no Node 24.`)
@@ -216,7 +252,7 @@ export function lacking({ beats, isOpen, until, now }: { beats: ReadonlyMap<Who,
     if (beat.relay?.warning) all.push(`${name}: ${beat.relay.warning}`)
     const seen = beat.relay?.processes.map(({ seen }) => seen) ?? []
     if (seen.some(each => each === null)) all.push(`${name}: one of its processes does not answer.`)
-    for (const [i, which] of (['machine1', 'machine2'] as const).entries()) if (seen.some(each => each && each.machines[i] === null)) all.push(`${name} does not reach ${NAMES[which].toLowerCase()}.`)
+    for (const [i, which] of (['machine1', 'machine2'] as const).entries()) if (!absent.includes(which) && seen.some(each => each && each.machines[i] === null)) all.push(`${name} does not reach ${NAMES[which].toLowerCase()}.`)
     if (who === 'relay1' && seen.some(each => each?.hasSecond === false)) all.push('The first relay does not reach the second one.')
   }
   if (until === null) all.push('Nobody has said until when the machines are rented (--until).')
@@ -225,7 +261,8 @@ export function lacking({ beats, isOpen, until, now }: { beats: ReadonlyMap<Who,
 }
 
 /** Two pages play a short match by the address of the evening. Gives what was wrong with it. */
-async function play({ relays, pages, browser, commit }: Evening, side: Side): Promise<string[]> {
+async function play({ relays, machines, pages, browser, commit }: Evening, side: Side): Promise<string[]> {
+  const hasSecond = machines[1] !== null
   if (!pages) return ['Nobody has played by the address of the evening (--pages).']
   const words = ['tools/hostedroom.ts', pages.folder, '--at', relays[0].url, '--matches', '1', '--minutes', '1', ...(browser ? [`--browser=${browser}`] : [])], seen: string[] = []
   const hear = (line: string): void => {
@@ -236,7 +273,7 @@ async function play({ relays, pages, browser, commit }: Evening, side: Side): Pr
   const given = new AbortController()
   let isFollowed = false
   const timer = setInterval(() => {
-    isFollowed ||= (side.beats.get('machine2')?.machine?.wrote ?? Infinity) < 10 && side.beats.get('machine1')?.machine?.leads === true
+    isFollowed ||= !hasSecond || (side.beats.get('machine2')?.machine?.wrote ?? Infinity) < 10 && side.beats.get('machine1')?.machine?.leads === true
     // The two would try it again and again.
     if (side.cannot !== '') given.abort()
   }, SECOND)
@@ -273,6 +310,7 @@ async function play({ relays, pages, browser, commit }: Evening, side: Side): Pr
 
 async function up(words: readonly string[], values: ReturnType<typeof options>['values']): Promise<void> {
   const evening = read(words, values)
+  if (evening.ssh) process.env.EVENING_SSH = evening.ssh
   endKeeper()
   mkdirSync(own, { recursive: true, mode: 0o700 })
   writeFileSync(FILE, JSON.stringify(evening, null, 1), { mode: 0o600 })
@@ -281,8 +319,8 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   let lacks: string[] = []
   const look = async (seconds: number): Promise<void> => {
     for (const end = Date.now() + seconds * SECOND; ; await sleep(SECOND)) {
-      lacks = lacking({ beats: side.beats, isOpen: side.isOpen, until: evening.until, now: Date.now() })
-      if (Date.now() > end || (lacks.length === 0 && side.isOpen.size >= 2)) return
+      lacks = lacking({ beats: side.beats, isOpen: side.isOpen, until: evening.until, now: Date.now(), absent: FOUR.filter(who => !isThere(evening)(who)) })
+      if (Date.now() > end || (lacks.length === 0 && side.isOpen.size > 0)) return
     }
   }
   await look(30)
@@ -292,9 +330,9 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   await look(15)
   side.close()
   keep()
-  const all = [...lacks, ...wrong], address = `${evening.relays[0].url}/side/${evening.secret}`
+  const all = [...lacks, ...wrong], [address, other] = urlsOf(evening).map(url => `${url}/side/${evening.secret}`)
   console.log(all.length === 0 ? '\nready' : `\nNOT READY:\n${all.map(text => `- ${text}`).join('\n')}`)
-  console.log(`\nThe address of the evening:       ${evening.relays[0].url}\nThe page for whoever helps the host: ${address}\n  the same by the second relay:      ${evening.relays[1].url}/side/${evening.secret}\nIt goes on looking after this window is closed. node tools/evening-side.ts look | wipe`)
+  console.log(`\nThe address of the evening:       ${evening.relays[0].url}\nThe page for whoever helps the host: ${address}\n${other ? `  the same by the second relay:      ${other}\n` : ''}It goes on looking after this window is closed. node tools/evening-side.ts look | wipe`)
   process.exitCode = all.length === 0 ? 0 : 1
 }
 
@@ -330,14 +368,14 @@ function look(): void {
 async function wipe(): Promise<void> {
   const { relays, machines, pages } = load()
   endKeeper()
-  for (const { name } of machines) {
+  for (const { name } of machines.flatMap(one => one ? [one] : [])) {
     const to = join(own, 'past', name)
     mkdirSync(to, { recursive: true })
-    const { status } = spawnSync('bash', ['-c', `set -o pipefail; ssh -o BatchMode=yes "$1" "[ ! -d ${machine.PLACE}/save-past ] || tar -C ${machine.PLACE}/save-past -cz ." | { tar -C "$2" -xz 2> /dev/null || true; }`, 'fetch', name, to])
-    if (status !== 0) throw new Error(`${name}: the matches that were played there did not come. Nothing has been taken away yet`)
+    // Nothing is taken away before they are here.
+    await bringHome(name, `${machine.PLACE}/save-past`, to)
   }
   const left = await Promise.all([
-    ...relays.map(async ({ name }) => [name, await relay.wipe(name)] as const), ...machines.map(async ({ name }) => [name, await machine.wipe(name)] as const),
+    ...relays.flatMap(one => one ? [one.name] : []).map(async name => [name, await relay.wipe(name)] as const), ...machines.flatMap(one => one ? [one.name] : []).map(async name => [name, await machine.wipe(name)] as const),
     ...(pages?.name ? [relay.wipe(pages.name, PAGES).then(text => [pages.name!, text] as const)] : []),
   ])
   for (const [name, text] of left) console.log(`${name}: ${text === '' ? 'nothing is left' : `STILL THERE: ${text}`}`)
@@ -350,7 +388,7 @@ const options = () => parseArgs({
   allowPositionals: true,
   options: {
     pages: { type: 'string', default: '' }, until: { type: 'string', default: '' }, anew: { type: 'boolean', default: false }, port: { type: 'string', default: '8080' }, 'machine-port': { type: 'string', default: '8100' }, 'side-port': { type: 'string', default: '8090' },
-    lead: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
+    lead: { type: 'string', default: '' }, ssh: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
   },
 })
 if (process.argv[1] === import.meta.filename) {

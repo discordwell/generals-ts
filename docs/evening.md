@@ -7,12 +7,13 @@ A match of sixty-four needs four machines: two [relays](relay.md), which have th
 What you need:
 
 - **Four machines with Linux**, which you can reach by `ssh NAME` without a password, and on which nothing else runs. Each has Node 24, git and bash, 5 GB free on its disk, and until the end of the evening it stays yours. The relays need 1.5 GB of memory and the other two 3 GB.
-- **An address with HTTPS for each**, by a web server, a tunnel or whoever rents them to you. It leads to port 8080 of a relay and to port 8100 of a machine that plays, and says in `x-forwarded-for` who comes. The address of the first relay is that of the evening, which the guests get. A name of your own is best, since it can be led to the second relay within a minute.
+- **An address with HTTPS for each relay**, by a web server, a tunnel or whoever rents them to you. It leads to port 8080 there and says in `x-forwarded-for` who comes. The address of the first relay is that of the evening, which the guests get. A name of your own is best, since it can be led to the second relay within a minute.
+- **For the two that play no address is needed**, and it is better so: they [call the relays](hosted.md) and open nothing, and no relay has a key for them. They find each other over the computer on which this program runs. When they do have addresses, which lead to port 8100, they stand behind the names as with the relays, `M1=https://C M2=https://D`.
 - **A fifth machine with the game and Chromium**, for two pages that try the evening before anybody comes. It can be the one on which you sit.
 - **The program that plays, built**, once for a commit: `node tools/machine.ts pack FOLDER`, on a machine like the four, with Rust and with the game in `FOLDER`. It lies in `build/machine` then.
 
 ```
-node tools/evening-side.ts up R1=https://A R2=https://B M1=https://C M2=https://D --pages NAME:FOLDER --until 2027-01-16T03:00Z
+node tools/evening-side.ts up R1=https://A R2=https://B M1 M2 --pages NAME:FOLDER --until 2027-01-16T03:00Z
 ```
 
 `R1` to `M2` are the names for ssh. After some minutes it says `ready`, or what is not, a sentence for each. By then the page was made on both relays, each of the four has found the others, and two pages have played a short match by the address of the evening, with the second machine beside it.
@@ -20,6 +21,8 @@ node tools/evening-side.ts up R1=https://A R2=https://B M1=https://C M2=https://
 It says two addresses more: **the page for whoever sits beside the host**, by each of the two relays. They have a secret in them.
 
 With `--lead COMMAND` it can lead the name of the evening to the second relay by itself, when nobody has got to the first one for a minute: the command gets the name of that machine as its last word, and does what you would do by hand. Without it nobody touches the name, and the page beside the host has a new link for whoever comes then.
+
+On a relay nothing private lies: the repository, the page that was made of it, and when there are two a key with which they know each other. A relay that runs there all year [as a service](relay.md) stops for the evening, unless somebody plays there, and starts again with `wipe`. Where there is no second relay or machine a `-` stands in its place, and it says that it is not ready for that.
 
 The same command once more leaves alone what runs already. With `--anew` it does not, and throws out whoever plays.
 

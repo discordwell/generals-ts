@@ -68,7 +68,7 @@ export function partOf(words: readonly string[]): Part {
   const all = words.join(' ')
   if (/\brun\.sh\b|\bhost keep\b/.test(all)) return 'keeper'
   if (/\bhost stand\b|\btools\/relay\.ts \d/.test(all)) return 'program'
-  if (/\btunnel\.(mjs|sh)\b/.test(all)) return 'tunnel'
+  if (/\b(tunnel|calls)\.(mjs|sh)\b/.test(all)) return 'tunnel'
   return /\brelay\/version\.ts serve\b/.test(all) ? 'child' : 'other'
 }
 
