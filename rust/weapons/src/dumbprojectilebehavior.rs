@@ -61,6 +61,12 @@ impl DumbProjectileBehavior {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
             projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon| Self::fire(w, own(this), victim, *pos, weapon),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
+            projectileComesDown: |w, this| {
+                if let Some(shell) = w.owner::<_, Object>(this) {
+                    Self::detonate(w, shell, own(this))
+                }
+                true
+            },
             projectileIsArmed: |_, _| true,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,
             setFramesTillCountermeasureDiversionOccurs: |_, _, _| {},

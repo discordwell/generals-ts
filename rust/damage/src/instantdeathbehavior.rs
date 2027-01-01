@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: InstantDeathBehavior.cpp: whoever dies is gone at once, with one of its effects, one of its wrecks and one of its weapons.
 
 use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -49,7 +50,9 @@ impl InstantDeathBehavior {
         if let Some(ocl) = oneOf(w, &d.m_ocls) {
             createForObject(w, ocl, obj, None, 0);
         }
-        if let Some(weapon) = oneOf(w, &d.m_weapons) {
+        // A closed fault: a building that is only begun goes off as a finished one.
+        let isSite = w.isOptimized() && w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+        if let Some(weapon) = oneOf(w, &d.m_weapons).filter(|_| !isSite) {
             let pos = *w[obj].getPosition();
             TheWeaponStore_createAndFireTempWeapon(w, weapon, Some(obj), &pos)
         }

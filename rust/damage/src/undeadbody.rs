@@ -37,11 +37,12 @@ impl UndeadBody {
 
     pub fn attemptDamage(w: &mut Now, obj: Obj, this: Idx<UndeadBody>, damageInfo: &mut DamageInfo) {
         // If we are on our first life, see if this damage will kill us. If it will, bind it to one hitpoint remaining, then go ahead and take it.
-        // The amount is compared before armor, so damage that would not have killed starts the second life too.
+        // A closed fault: the amount is compared before armor, so damage that would not have killed starts the second life too.
         let hit = damageInfo.in_;
+        let amount = if w.isOptimized() { ActiveBody::estimateDamage(w, obj, this.up(), &hit) } else { hit.m_amount };
         let shouldStartSecondLife = hit.m_damageType != DamageType::DAMAGE_UNRESISTABLE
             && !w[this].m_isSecondLife
-            && hit.m_amount >= w[this].m_currentHealth
+            && amount >= w[this].m_currentHealth
             && IsHealthDamagingDamage(hit.m_damageType);
         if shouldStartSecondLife {
             damageInfo.in_.m_amount = atMostAllButOne(w, this.up(), hit.m_amount)

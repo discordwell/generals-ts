@@ -90,6 +90,7 @@ impl MissileAIUpdate {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
             projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon| Self::fire(w, own(this), victim, *pos, weapon),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
+            projectileComesDown: |_, _| false,
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,
             setFramesTillCountermeasureDiversionOccurs: |w, this, frames| w[own::<Self>(this)].m_framesTillDecoyed = w.getFrame() + frames,

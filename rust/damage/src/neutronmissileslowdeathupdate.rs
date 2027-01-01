@@ -87,10 +87,16 @@ impl NeutronMissileSlowDeathBehavior {
     fn doBlast(w: &mut Now, missile: Obj, this: Idx<Self>, which: usize) {
         let blast = &data::<NeutronMissileSlowDeathBehaviorModuleData>(w, this).m_blastInfo[which];
         let (missilePos, m_sourceID) = (*w[missile].getPosition(), w.getID(missile));
-        for other in reached(w, missile, blast) {
+        let by = if w.isOptimized() { DistanceCalculationType::FROM_BOUNDINGSPHERE_3D } else { DistanceCalculationType::FROM_CENTER_2D };
+        for other in reached(w, missile, blast, by) {
             // compute vector from the missile to other object, and try to topple it
-            let pos = w[other].getPosition();
-            let forceVector = Coord3D { x: pos.x - missilePos.x, y: pos.y - missilePos.y, z: pos.z - missilePos.z };
+            let pos = *w[other].getPosition();
+            let mut forceVector = Coord3D { x: pos.x - missilePos.x, y: pos.y - missilePos.y, z: pos.z - missilePos.z };
+            if w.isOptimized() {
+                // A closed fault: a large building into which the blast reaches takes nothing, or little, since only its middle counts. Now it is the point half way from there to its edge.
+                let toMissile = getVectorToPos(w, other, &missilePos, DistanceCalculationType::FROM_BOUNDINGSPHERE_3D);
+                forceVector = Coord3D { x: (forceVector.x - toMissile.x) * 0.5, y: (forceVector.y - toMissile.y) * 0.5, z: (forceVector.z - toMissile.z) * 0.5 }
+            }
             Object::topple(w, other, &forceVector, blast.toppleSpeed, (TOPPLE_OPTIONS_NO_BOUNCE | TOPPLE_OPTIONS_NO_FX) as u32);
             // compute how much damage we're going to do to this object ... if the object is inside the inner radius we do the full damage.  Outside of the inner radius we do a percentage based on how far away from the inner
             // radius it is, but we will always do at least blastInfo->minDamage amount of damage
@@ -122,15 +128,15 @@ impl NeutronMissileSlowDeathBehavior {
     /// Do a scorch blast event ... this doesn't do actual damage, but it "scorches" things
     fn doScorchBlast(w: &mut Now, missile: Obj, this: Idx<Self>, which: usize) {
         let blast = &data::<NeutronMissileSlowDeathBehaviorModuleData>(w, this).m_blastInfo[which];
-        for other in reached(w, missile, blast) {
+        for other in reached(w, missile, blast, DistanceCalculationType::FROM_CENTER_2D) {
             w[other].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_BURNED, true)
         }
     }
 }
-fn reached(w: &Now, missile: Obj, blast: &BlastInfo) -> Vec<Obj> {
+fn reached(w: &Now, missile: Obj, blast: &BlastInfo, by: DistanceCalculationType) -> Vec<Obj> {
     if blast.outerRadius == 0.0 {
         return Vec::new();
     }
     let around = Around::Pos(*w[missile].getPosition());
-    iterateObjectsInRange(w, around, blast.outerRadius, DistanceCalculationType::FROM_CENTER_2D, |_| true).into_iter().map(|(it, _)| it).collect()
+    iterateObjectsInRange(w, around, blast.outerRadius, by, |_| true).into_iter().map(|(it, _)| it).collect()
 }

@@ -70,7 +70,13 @@ impl HeightDieUpdate {
                     setPosition(w, &Coord3D { z: ground, ..pos })
                 }
                 let obj = me.idx();
-                w.then(rank::DAMAGE, obj, move |w| Object::kill(w, obj));
+                w.then(rank::DAMAGE, obj, move |w| {
+                    // A closed fault: a shell that comes to the ground a little before the end of its way is gone without its damage.
+                    let shell = if w.isOptimized() { Object::getProjectileUpdateInterface(w, obj) } else { None };
+                    if !shell.is_some_and(|(module, it)| (it.projectileComesDown)(w, module)) {
+                        Object::kill(w, obj)
+                    }
+                });
                 // we have died ... don't do this again
                 w[this].m_hasDied = true
             }

@@ -385,3 +385,49 @@ fn a_nuclear_missile_goes_off_in_rings() {
         assert_eq!(game.health(away), 100.0)
     }
 }
+
+/// A closed fault: some units have no end for some kinds of death, and lie there for ever as an obstacle.
+#[test]
+fn who_has_no_end_for_his_death_is_gone_with_the_repairs() {
+    for way in WAYS {
+        let mut files = Files::new();
+        let normal = DieMuxData { m_deathTypes: 1u32.wrapping_shl((DeathType::DEATH_NORMAL.0 - 1) as u32), ..Default::default() };
+        let keep = files.data::<KeepObjectDie>(DieModuleData { m_dieMuxData: normal, ..Default::default() });
+        let drives = files.flies(LocomotorAppearance::LOCO_TREADS);
+        let tank = files.thing("tank", &[KindOfType::KINDOF_VEHICLE], 100.0, post(10.0), &[drives, keep]);
+        let mut game = files.begin(way);
+        let [shot, crushed] = [0.0, 200.0].map(|x| game.put(tank, 0, x, 0.0, 0.0));
+        let numbers = [shot, crushed].map(|it| game.w.number(it));
+        for (it, m_deathType) in [(shot, DeathType::DEATH_NORMAL), (crushed, DeathType::DEATH_CRUSHED)] {
+            let in_ = DamageInfoInput { m_damageType: DamageType::DAMAGE_UNRESISTABLE, m_deathType, m_amount: 1000.0, ..Default::default() };
+            game.w.now(it, |w| Object::attemptDamage(w, it, &mut DamageInfo { in_, ..Default::default() }))
+        }
+        game.wait(0.1);
+        assert!(!isGone(&game.w, numbers[0]), "{way:?}");
+        assert_eq!(isGone(&game.w, numbers[1]), way.0 != Order::Exact, "{way:?}")
+    }
+}
+
+/// A closed fault: a building that is only begun goes off as a finished one when it is taken back.
+#[test]
+fn a_building_that_is_only_begun_does_no_harm_when_it_dies() {
+    for way in WAYS {
+        let mut files = Files::new();
+        let bomb = files.weapon("bomb", 50.0, 100.0);
+        let death = files.data::<InstantDeathBehavior>(InstantDeathBehaviorModuleData { m_weapons: vec![bomb], ..Default::default() });
+        let house = files.thing("house", &[KindOfType::KINDOF_STRUCTURE], 100.0, post(10.0), &[death]);
+        let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 1000.0, post(10.0), &[]);
+        let mut game = files.begin(way);
+        let (begun, near) = (game.put(house, 1, 0.0, 0.0, 0.0), game.put(soldier, 0, 30.0, 0.0, 0.0));
+        game.w[begun].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION, true);
+        game.wait(0.1);
+        game.kill(begun);
+        game.wait(0.1);
+        assert_eq!(game.health(near), if way.0 == Order::Exact { 950.0 } else { 1000.0 }, "{way:?}");
+        let whole = game.put(house, 1, 0.0, 0.0, 0.0);
+        game.wait(0.1);
+        game.kill(whole);
+        game.wait(0.1);
+        assert!(game.health(near) <= 950.0, "{way:?}")
+    }
+}

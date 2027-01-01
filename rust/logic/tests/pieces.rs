@@ -70,6 +70,8 @@ fn sceneWith(order: Order, seed: u32, change: impl FnOnce(&mut Rules), finish: i
     rules.TheThingFactory[soldier].m_behaviorModuleInfo = vec![
         ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics), ..Default::default() },
         ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body(100.0)), ..Default::default() },
+        // He stays where he dies.
+        ModuleInfo { class: damage::KeepObjectDie::NUMBER, data: datas.add(DieModuleData::default()), ..Default::default() },
         ModuleInfo {
             class: AIUpdateInterface::NUMBER,
             data: datas.add(AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![legs])], ..Default::default() }),

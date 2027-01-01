@@ -170,6 +170,9 @@ impl Object {
                 onDie(w, module, damageInfo)
             }
         });
+        if w.isOptimized() && isLeftLying(w, this, damageInfo) {
+            TheGameLogic_destroyObject(w, this)
+        }
         // objects that were spawned from something, need to tell their spawner that they have died
         if let Some(spawner) = w.findObjectByID(w[this].m_producerID) {
             let id = w.getID(this);
@@ -229,4 +232,17 @@ impl Object {
 pub fn hit(w: &mut W, victim: Obj, damage: DamageInfoInput) {
     const RANK: Rank = rank::DAMAGE;
     w.then(RANK, victim, move |w| Object::attemptDamage(w, victim, &mut DamageInfo { in_: damage, ..Default::default() }))
+}
+
+/// A closed fault: some units have no end for some kinds of death, as by being crushed, and lie there for ever, as an obstacle that nobody can destroy.
+fn isLeftLying(w: &W, this: Obj, damageInfo: &DamageInfo) -> bool {
+    const ENDS: [u16; 4] = [classes::DESTROY_DIE, classes::INSTANT_DEATH_BEHAVIOR, classes::KEEP_OBJECT_DIE, classes::CRUSH_DIE];
+    let endsIt = |module: Idx<BehaviorModule>| {
+        if moduleClass(w, module).beginSlowDeath.is_some() {
+            isDieApplicable(w, &data::<SlowDeathBehaviorModuleData>(w, module).m_dieMuxData, this, damageInfo)
+        } else {
+            ENDS.contains(&module.class()) && whoDies(w, module, damageInfo).is_some()
+        }
+    };
+    w[this].m_ai.is_some() && !w[this].m_behaviors.iter().any(|module| endsIt(*module))
 }
