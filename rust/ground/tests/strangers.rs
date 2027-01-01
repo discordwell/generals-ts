@@ -67,6 +67,21 @@ fn things_stand_on_the_map_or_beside_it_and_nowhere_else() {
 }
 
 #[test]
+fn a_second_list_of_things_takes_the_place_of_the_first_unless_it_is_empty() {
+    let list = |places: &[[f32; 3]]| {
+        let things: Vec<_> = places.iter().map(|[x, y, z]| chunk("Object", 3, &[reals(&[*x, *y, *z, 0.0]), ints(&[0]), vec![0; 4]].concat())).collect();
+        chunk("ObjectsList", 3, &things.concat())
+    };
+    let there = |lists: &[Vec<u8>]| -> Vec<f32> {
+        read(&[vec![heights(&[[8, 8]])], lists.to_vec()].concat()).unwrap().objects.iter().map(|it| it.m_location.x).collect()
+    };
+    let (two, tooHigh) = (list(&[[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]), [9.0, 0.0, 1e6]);
+    assert_eq!(there(&[two.clone(), list(&[tooHigh, [3.0, 0.0, 0.0], [4.0, 0.0, 0.0]])]), [3.0, 4.0]);
+    assert_eq!(there(&[two.clone(), list(&[])]), [1.0, 2.0]);
+    assert_eq!(there(&[two, list(&[tooHigh])]), [1.0, 2.0])
+}
+
+#[test]
 fn what_lies_on_the_ground_comes_behind_the_ground() {
     assert!(read(&[chunk("BlendTileData", 8, &ints(&[0])), heights(&[[8, 8]])]).is_err());
 }

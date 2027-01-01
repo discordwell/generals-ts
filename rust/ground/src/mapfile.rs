@@ -90,6 +90,8 @@ struct Reader {
     names: NameKeyGenerator,
     waterExtent: (Real, Real),
     isOptimized: bool,
+    /// m_currentObject == NULL: with its first thing a list takes the place of the one before it in the file.
+    isNewList: bool,
 }
 
 const PARSERS: &[DataChunkParser<Reader>] = &[
@@ -111,7 +113,14 @@ const PARSERS: &[DataChunkParser<Reader>] = &[
             Ok(true)
         },
     },
-    DataChunkParser { label: "ObjectsList", parentLabel: "", parse: |file, _, to| file.parse(PARSERS, to) },
+    DataChunkParser {
+        label: "ObjectsList",
+        parentLabel: "",
+        parse: |file, _, to| {
+            to.isNewList = true;
+            file.parse(PARSERS, to)
+        },
+    },
     DataChunkParser { label: "Object", parentLabel: "ObjectsList", parse: parseObject },
     DataChunkParser {
         label: "PolygonTriggers",
@@ -140,7 +149,7 @@ const PARSERS: &[DataChunkParser<Reader>] = &[
 impl MapFile {
     /// `bytes`: the file, unpacked. `waterExtent`: m_waterExtentX and Y of the global data.
     pub fn read(bytes: &[u8], names: &mut NameKeyGenerator, waterExtent: (Real, Real), isOptimized: bool) -> Result<MapFile> {
-        let mut reader = Reader { map: MapFile::default(), names: std::mem::take(names), waterExtent, isOptimized };
+        let mut reader = Reader { map: MapFile::default(), names: std::mem::take(names), waterExtent, isOptimized, isNewList: true };
         let isWhole = DataChunkInput::new(bytes).parse(PARSERS, &mut reader);
         *names = reader.names;
         if isWhole? && !reader.map.heights.m_data.is_empty() { Ok(reader.map) } else { Err(CorruptFile) }
@@ -165,6 +174,9 @@ fn parseObject(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader)
     }
     let key = |to: &mut Reader, name: &[u8]| to.names.nameToKey(name);
     let (waypoint, light, scorch) = (key(to, b"waypointID"), key(to, b"lightHeightAboveTerrain"), key(to, b"scorchType"));
+    if std::mem::take(&mut to.isNewList) {
+        to.map.objects.clear()
+    }
     to.map.objects.push(MapObject {
         m_location,
         m_objectName,
