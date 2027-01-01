@@ -140,6 +140,27 @@ const STEP: Real = 0.034;
 
 const CRATE: [KindOfType; 1] = [KindOfType::KINDOF_IMMOBILE];
 
+/// A mission lets nobody rise above a rank: with the points for the next one he stays where he is, and they are not kept for later.
+#[test]
+fn a_map_limits_ranks() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        for (level, points) in [(1, 0), (2, 100), (3, 300)] {
+            let rank = RankInfo { m_skillPointsNeeded: points, m_sciencePurchasePointsGranted: 1, ..Default::default() };
+            m.rules.TheRankInfoStore.put(NameKeyType(level), rank, false);
+        }
+        let mut g = m.begin(way);
+        let me = g.w.the::<PlayerList>().getNthPlayer(1);
+        g.w.now_nobody(|w| Player::resetRank(w, me));
+        for (limit, won, rank, points) in [(2, 1000, 2, 100), (2, 50, 2, 100), (1000, 250, 3, 300), (1000, 9, 3, 300)] {
+            g.w.the_mut::<GameLogic>().m_rankLevelLimit = limit;
+            g.w.now_nobody(|w| Player::addSkillPoints(w, me, won));
+            let it = &g.w[me];
+            assert_eq!((it.m_rankLevel, it.m_skillPoints, it.m_sciencePurchasePoints), (rank, points, rank), "{way:?}")
+        }
+    }
+}
+
 /// Whoever goes over a crate of money has it, and nobody twice: when two come at the same moment one gets it. What is for units is not taken by a building, and nobody takes what only somebody with a science may.
 #[test]
 fn crates() {

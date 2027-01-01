@@ -232,8 +232,9 @@ impl Player {
     pub fn addSkillPoints(w: &mut Now, this: Idx<Player>, delta: i32) -> bool {
         let delta = REAL_TO_INT_CEIL(w[this].m_skillPointsModifier * delta as Real);
         let ranks = &rules(w).TheRankInfoStore;
+        let levelCap = w.the::<GameLogic>().m_rankLevelLimit.min(ranks.getRankLevelCount());
         // Cap at lowest point of cap level, not highest.
-        let Some(pointCap) = ranks.getRankInfo(ranks.getRankLevelCount()).map(|last| last.m_skillPointsNeeded).filter(|_| delta != 0) else { return false };
+        let Some(pointCap) = ranks.getRankInfo(levelCap).map(|last| last.m_skillPointsNeeded).filter(|_| delta != 0) else { return false };
         w[this].m_skillPoints = (w[this].m_skillPoints + delta).min(pointCap);
         let mut levelGained = false;
         while w[this].m_skillPoints >= w[this].m_levelUp {
@@ -283,7 +284,8 @@ impl Player {
         player.m_levelUp = ranks.getRankInfo(newLevel + 1).map_or(i32::MAX, |next| next.m_skillPointsNeeded);
         player.m_rankLevel = newLevel;
         let number = player.m_playerIndex as i32;
-        show(w, Audience::All, Seen::Done { what: Done::Promoted, who: ObjectID::INVALID_ID, by: ObjectID::INVALID_ID, number });
+        // A script promotes him too, when it is nobody's turn.
+        w.the_mut::<Shown>().0.push((Audience::All, Seen::Done { what: Done::Promoted, who: ObjectID::INVALID_ID, by: ObjectID::INVALID_ID, number }));
         true
     }
 

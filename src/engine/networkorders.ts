@@ -34,6 +34,14 @@ function numberOf(letter: string, name: string): number | undefined {
   return undefined
 }
 
+/** Which argument of an order is such a number, and what it stands for: its letter and its name. */
+export function namedArgument(msg: GameMessage): [index: number, name: string] | null {
+  const named = NAMED.get(msg.getType())
+  if (!named) return null
+  const [index, letter] = named, argument = msg.getArgument(index), name = argument && nameOf(letter, argument.integer)
+  return name ? [index, letter + name] : null
+}
+
 /** The kinds of arguments that orders have, as letters for the patterns below. */
 const LETTERS = new Map<GameMessageArgumentDataType, string>([
   [A.ARGUMENTDATATYPE_INTEGER, 'i'], [A.ARGUMENTDATATYPE_REAL, 'r'], [A.ARGUMENTDATATYPE_BOOLEAN, 'b'], [A.ARGUMENTDATATYPE_OBJECTID, 'o'],

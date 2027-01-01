@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
 } from '../engine/all.ts'
 import { forgetDecals, seeAir, throb } from './air.ts'
@@ -17,7 +17,7 @@ import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver, stepsOf } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
-import { beginsNow, type Healer, isOrder, isOurs, nameEngine, Together } from './line.ts'
+import { beginsNow, type Healer, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
 import { ScriptsHere } from './localscripts.ts'
 import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
@@ -97,6 +97,8 @@ export class RustLogic {
   private scripts = new PageOfScripts()
   private scriptsHere: ScriptsHere | null = null
   private together: Together | null = null
+  /** What upgrades, sciences, powers and things are called by there: see wordsOf. */
+  private readonly numbers = new Map<string, number>()
   /** As Rust numbers them. */
   private kinds: Kinds = { templates: [], weapons: [], upgrades: [], ofLost: () => null }
 
@@ -208,8 +210,10 @@ export class RustLogic {
     // The client shows some counters of the scripts, and only Rust has them.
     const scripts = G.TheScriptEngine!, { getCounter } = scripts
     scripts.getCounter = name => {
-      const counter = getCounter.call(scripts, name)
-      if (this.frame === -1 || !counter) return counter
+      const known = getCounter.call(scripts, name)
+      if (this.frame === -1) return known
+      // This engine knows only those that the first frame has asked for.
+      const counter = known ?? Object.assign(new TCounter(), { name })
       this.put(Uint8Array.from(name, letter => letter.charCodeAt(0)))
       counter.value = this.exports.play_counter()
       return counter
@@ -242,13 +246,18 @@ export class RustLogic {
     this.loaded = null
     this.isFirst = true
     const names = this.call(() => this.exports.play_begin(this.threads))
-    const templates = Array.from({ length: names.int }, () => {
-      const id = names.int, name = names.text, template = G.TheThingFactory!.findTemplate(name)
-      if (template?.getTemplateID() !== id) console.warn(`${name} has the number ${id} in Rust and ${template?.getTemplateID()} here`)
-      return template?.getFinalOverride() as ThingTemplate
+    this.numbers.clear()
+    /** Names with the numbers that orders to Rust call them by. */
+    const numbered = (letter: string): string[] => Array.from({ length: names.int }, () => {
+      const number = names.int, name = names.text
+      this.numbers.set(letter + name, number)
+      return name
     })
+    const templates = numbered('T').map(name => G.TheThingFactory!.findTemplate(name)?.getFinalOverride() as ThingTemplate)
     const weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
-    this.kinds = { templates, weapons, upgrades: Array.from({ length: names.int }, () => G.TheUpgradeCenter!.findUpgrade(names.text)), ofLost: id => templates[this.exports.play_anew(id)] ?? null }
+    this.kinds = { templates, weapons, upgrades: numbered('U').map(name => G.TheUpgradeCenter!.findUpgrade(name)), ofLost: id => templates[this.exports.play_anew(id)] ?? null }
+    numbered('S')
+    numbered('P')
     this.frame = logic.getFrame()
     seeThroughRust(true)
     this.scripts = new PageOfScripts()
@@ -276,8 +285,7 @@ export class RustLogic {
       if (isOver) continue
       if (!isOrder(msg.getType())) continue
       if (this.sent.push(msg.getType()) > 20) this.sent.shift()
-      orders.int(msg.getType(), msg.getPlayerIndex(), msg.getArgumentCount())
-      for (let at = 0; at < msg.getArgumentCount(); at++) orders.int(...msg.getArgument(at).ints)
+      for (const word of wordsOf(msg, this.numbers)) orders.int(word)
     }
     if (logic.isInGame() && !logic.m_startNewGame) {
       for (const [kind, words] of this.scriptsHere ? [] : this.scripts.answers()) {

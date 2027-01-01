@@ -1,6 +1,6 @@
 // Games against others and recordings with ?rust: what the line to the others, the room and the recorder of this engine have to know of the one in Rust.
 
-import { G, type GameLogic, GameMessage_Type, type Network, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
+import { G, type GameLogic, type GameMessage, GameMessage_Type, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
 import type { LineEvent, States } from '../net/line.ts'
 import { Bytes, type Words } from './words.ts'
 
@@ -19,6 +19,17 @@ export const beginsNow = (logic: GameLogic, frame: number): boolean => logic.isI
 /** What one machine says to itself is no order, and differs from those of the others. */
 const ITS_OWN: ReadonlySet<GameMessage_Type> = new Set([GameMessage_Type.MSG_FRAME_TICK, GameMessage_Type.MSG_LOGIC_CRC, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE])
 export const isOrder = (type: GameMessage_Type): boolean => !ITS_OWN.has(type)
+
+/**
+ * An order as Rust reads it: its kind, its player, how many arguments it has, and these with four words each. An upgrade, a science, a power or a thing has another number there than here, where a name gets the next number when somebody
+ * first asks for it. `numbers`: theirs, by the letter of its kind (networkorders.ts) and its name.
+ */
+export function wordsOf(msg: GameMessage, numbers: ReadonlyMap<string, number>): number[] {
+  const words = [msg.getType(), msg.getPlayerIndex(), msg.getArgumentCount()], named = namedArgument(msg)
+  for (let at = 0; at < msg.getArgumentCount(); at++) words.push(...msg.getArgument(at)!.ints)
+  if (named) words[3 + 4 * named[0]] = numbers.get(named[1]) ?? words[3 + 4 * named[0]]!
+  return words
+}
 
 /** What of the game's frames hangs on the others, and is asked of Rust. */
 export interface Healer {

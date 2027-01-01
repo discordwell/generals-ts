@@ -329,7 +329,7 @@ impl Twins {
         }
     }
 
-    /// The names by which the page finds what is a number here: of all things with the number that orders call them by, of the weapons and of the upgrades.
+    /// The names by which the page finds what is a number here: of all things, of the weapons, of upgrades, sciences and special powers. What an order may name has the number before it by which the order calls it here.
     pub fn names(&self, w: &World) -> Vec<u32> {
         let (things, weapons) = (&w.rules::<Rules>().TheThingFactory, &w.rules::<Rules>().TheWeaponStore);
         let mut to = vec![things.iter().count() as u32];
@@ -341,7 +341,21 @@ impl Twins {
         weapons.iter().for_each(|(_, weapon)| text(&mut to, &weapon.m_name));
         let upgrades = &w.rules::<Rules>().TheUpgradeCenter;
         to.push(upgrades.iter().count() as u32);
-        upgrades.iter().for_each(|(_, upgrade)| text(&mut to, &upgrade.m_name));
+        for (_, upgrade) in upgrades.iter() {
+            to.push(upgrade.m_nameKey.0 as u32);
+            text(&mut to, &upgrade.m_name)
+        }
+        let (sciences, powers) = (&w.rules::<Rules>().TheScienceStore, &w.rules::<Rules>().TheSpecialPowerStore);
+        to.push(sciences.iter().count() as u32);
+        for (_, science) in sciences.iter() {
+            to.push(science.m_science.0 as u32);
+            text(&mut to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(NameKeyType(science.m_science.0)))
+        }
+        to.push(powers.iter().count() as u32);
+        for (_, power) in powers.iter() {
+            to.push(power.m_id);
+            text(&mut to, &power.m_name)
+        }
         to
     }
 
