@@ -50,10 +50,20 @@ function fields(): Field[] {
 const NOW = String.raw`(?:now|w\.getFrame\(\))`, asked = new Set(texts.flatMap(text => [...text.matchAll(new RegExp(String.raw`\.(\w+) (?:= ${NOW} \+|[<>]=? ${NOW}\b)|\b${NOW} [<>]=? [\w.[\]]*\.(\w+)\b(?!\()`, 'g'))].map(([, one, other]) => one ?? other!)))
 const isNumber = ({ type }: Field): boolean => !/bool|String|ID\b|Ref\b|Idx<|Flags|Type\b|State|Level|Mask/.test(type) && /\b(u16|u32|i32|f32|Real|Coord3D|Vec<)/.test(type)
 
+const table = new Map([...readFileSync(`${rust}/xfer/src/rate.rs`, 'utf8').split('#[cfg(test)]')[0]!.matchAll(/\(\s*"(\w+)",\s*"([\w ]+)",?\s*\)/g)].flatMap(([, name, words]) => words!.split(' ').map(word => [`${name}.${word}`, true])))
+
 test('each field of the state that counts steps of the game is in the table of rust/xfer/src/rate.rs', () => {
-  const table = new Map([...readFileSync(`${rust}/xfer/src/rate.rs`, 'utf8').split('#[cfg(test)]')[0]!.matchAll(/\(\s*"(\w+)",\s*"([\w ]+)",?\s*\)/g)].flatMap(([, name, words]) => words!.split(' ').map(word => [`${name}.${word}`, true])))
   const none = new Set(Object.keys(NONE).flatMap(names => names.split(' '))), all = fields(), known = new Set(all.map(field => `${field.class}.${field.name}`))
   assert.ok(all.length > 1500 && table.size > 200, `${all.length} fields, ${table.size} in the table`)
   assert.deepEqual([...table.keys()].filter(name => !known.has(name)), [], 'in the table, and there is no such field')
   assert.deepEqual(all.filter(field => (LOOKS_LIKE_ONE.test(field.name) || asked.has(field.name)) && isNumber(field)).map(field => `${field.class}.${field.name}`).filter(name => !table.has(name) && !none.has(name)), [], 'does it count steps?')
+})
+
+test('whatever writes its state by hand hands the change on to those in it that count steps', () => {
+  const classes = new Set([...table.keys()].map(name => name.split('.')[0]!))
+  const forgets = texts.flatMap(text => [...text.matchAll(/\nimpl (?:\w+::)?State for (\w+) \{\n(.*?)\n\}/gs)].filter(([, , body]) => !body!.includes('fn retime(')).flatMap(([, name]) => {
+    const [, holds = ''] = new RegExp(`\\n(?:pub )?struct ${name} \\{\\n(.*?)\\n\\}`, 's').exec(text) ?? []
+    return [...holds.replace(/Idx<\w+>/g, '').matchAll(/\w+/g)].map(([word]) => word).filter(word => classes.has(word)).map(word => `${name} has ${word}`)
+  }))
+  assert.deepEqual(forgets, [])
 })

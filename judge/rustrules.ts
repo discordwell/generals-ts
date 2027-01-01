@@ -207,7 +207,7 @@ function difference(theirs: Value, our: unknown, path: string): string {
   }
   if (Array.isArray(theirs)) {
     if (typeof our !== 'object' || our === null) return no()
-    let list = our instanceof Map ? [...our] : Array.isArray(our) ? (our as unknown[]) : (Object.values(our) as unknown[])
+    let list = our instanceof Map ? (Array.isArray(theirs[0]) ? [...our] : [...our.values()]) : Array.isArray(our) ? (our as unknown[]) : (Object.values(our) as unknown[])
     if (!(our instanceof Map) && list.length === 1 && Array.isArray(list[0])) list = list[0] // A class around an array
     if (list.length !== theirs.length) return no()
     return theirs.map((it, i) => difference(it, list[i], `${path}[${i}]`)).find(Boolean) ?? ''

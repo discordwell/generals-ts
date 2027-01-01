@@ -117,6 +117,9 @@ impl State for TerrainLogic {
         self.index();
         Ok(())
     }
+    fn retime(&mut self, unit: xfer::Unit, to: xfer::Retime) {
+        self.m_waterToUpdate.retime(unit, to)
+    }
 }
 
 impl TerrainLogic {

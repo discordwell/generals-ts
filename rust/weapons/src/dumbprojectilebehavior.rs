@@ -113,7 +113,7 @@ impl DumbProjectileBehavior {
         if d.m_tumbleRandomly
             && let Some(physics) = w[projectile].m_physics
         {
-            let rates = [(); 3].map(|_| w.real(-1.0 / PI, 1.0 / PI));
+            let rates = [(); 3].map(|_| w.real(-1.0 / PI, 1.0 / PI)).map(|rate| perStep(w, rate));
             let physics = &mut w[physics];
             [physics.m_pitchRate, physics.m_yawRate, physics.m_rollRate] = rates;
             physics.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, rates.iter().any(|rate| *rate != 0.0))
