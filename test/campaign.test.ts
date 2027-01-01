@@ -2,9 +2,14 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { sayAll, THEN } from '../src/editor/blanks.ts'
+import { ARRIVE, carryInto } from '../src/editor/carry.ts'
+import { MapDoc } from '../src/editor/doc.ts'
+import { membersOf, newSide, setCount } from '../src/editor/people.ts'
 import { type Campaign, readCampaign, unreached, whereTo, writeCampaign } from '../src/packs/campaign.ts'
 import { readJson5 } from '../src/packs/json5.ts'
 import { openPack } from '../src/packs/pack.ts'
+import { empty } from './emptymap.ts'
 
 const WOLVES = `
 first: "wolves",
@@ -68,4 +73,26 @@ test('a pack has a campaign when the file is in it, and its maps and files are l
   assert.equal(pack!.campaign!.missions.get('a')!.map, 'Hill')
   files.delete('maps/Hill/Hill.map')
   assert.deepEqual(openPack(files).mistakes, [{ file: 'campaign.json5', line: 1, text: 'there is no folder maps/Hill' }])
+})
+
+test('what goes along stands on the next map, and its first step has the money and the counters', () => {
+  const doc = new MapDoc(empty()), newId = (): number => doc.newId(), { map } = doc
+  doc.do('', newSide(map, newId, 'You', 'You', 'FactionOne', true))
+  doc.do('', [{ in: 'teams', was: null, is: { id: newId(), props: { teamName: 'men', teamOwner: 'You', teamIsSingleton: true } } }, { in: 'things', was: null, is: { id: newId(), name: 'Point', x: 500, y: 400, z: 0, angle: 0, flags: 0, props: { waypointID: 1, waypointName: ARRIVE } } }])
+  doc.do('', setCount(map, newId, 'men', 'Man', 2, [500, 400]))
+  doc.do('', [{ in: 'things', was: null, is: { id: newId(), name: 'Man', x: 0, y: 0, z: 0, angle: 0, flags: 0, props: { objectName: 'Ines' } } }])
+  const before = structuredClone(map)
+  const made = carryInto(map, { money: 700, counters: { houses: 14 }, group: 'men', units: [{ kind: 'Hero', name: 'Tomas', health: 40.4, rank: 2 }, { kind: 'Man', name: 'Ines', health: 0.2, rank: 0 }] })
+  assert.deepEqual(map, before, 'the map itself stays as it is')
+  const men = membersOf(made, 'men'), [tomas, ines] = men.slice(-2)
+  assert.equal(men.length, 4)
+  assert.deepEqual([tomas!.name, tomas!.props.objectName, tomas!.props.objectInitialHealth, tomas!.props.objectVeterancy], ['Hero', 'Tomas', 40, 2])
+  // That name is taken there, and nobody comes dead.
+  assert.deepEqual([ines!.props.objectName, ines!.props.objectInitialHealth], [undefined, 1])
+  for (const one of men) for (const other of men) if (one !== other) assert.ok(Math.hypot(one.x - other.x, one.y - other.y) > 10)
+  for (const { x, y } of men) assert.ok(Math.hypot(x - 500, y - 400) < 60)
+  const first = [...made.scripts.values()].toSorted((a, b) => a.at - b.at)[0]!
+  assert.deepEqual(first.then.map(one => sayAll(THEN, one)), ['Set houses to 14', 'You gets $700'])
+  // A group that the next map does not know: then they are simply his.
+  assert.equal(membersOf(carryInto(map, { money: 0, counters: {}, group: 'others', units: [{ kind: 'Man', name: '', health: 100, rank: 0 }] }), 'teamYou').length, 1)
 })

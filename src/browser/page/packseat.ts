@@ -40,6 +40,8 @@ export class PackSeat {
   /** Who waits for a pack, by the number of his wish: of two the page may answer the later one first, or the first one never, when nobody presses its button. */
   private readonly coming = new Map<number, (file: Bytes | null) => void>()
   private wishes = 0
+  /** Hears which one is played now, or null. */
+  onPut: (here: PackHere | null) => void = () => {}
 
   constructor(link: Link) {
     this.link = link
@@ -80,6 +82,7 @@ export class PackSeat {
   private put(worn: Worn | null, more: Partial<PackSaid> = {}): void {
     this.worn = worn
     mountMaps(worn?.here ?? null)
+    this.onPut(worn?.here ?? null)
     wear(worn?.hand ?? null)
     if (!worn) return this.tell({ name: '', why: '', said: [] })
     const { here: { pack, brand, mark, said }, hand } = worn

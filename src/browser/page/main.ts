@@ -53,6 +53,7 @@ import { aboutMissions, chosenEngine, chooseEngine, type Which } from './which.t
 import type { PackSaid } from './packseat.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 import { hearSound } from './packsound.ts'
+import { StoryPage } from './storypage.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -432,6 +433,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   const clock = watchClock()
   let input: Input | null = null
   let editor: Editor | null = null
+  const story = pack ? new StoryPage(link, canvas) : null
   let hasBegun = false
   let hasEnded = false
   /** `isAgain`: another game begins at once in its place. */
@@ -441,6 +443,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     ended.abort()
     input?.end()
     editor?.end()
+    story?.end()
     clock.end()
     corner.remove()
     worker.terminate()

@@ -38,7 +38,18 @@ export class Mission {
   destroy(): void {}
 }
 
+/** Not in the C++: a campaign of a pack (docs/campaigns.md) says itself where it goes on, and shows itself what stands before a mission. */
+export interface Story {
+  /** The mission is won or lost, and all that is in it is still there. */
+  ends(isWon: boolean): void
+  /** Which one comes now. Null: the campaign is over. */
+  next(): Mission | null
+  /** Shows what stands before the mission that is current, and calls `begin` when the player has read it. */
+  before(begin: () => void): void
+}
+
 export class Campaign {
+  m_story: Story | null = null
   m_name: string = ''
   m_firstMission: string = ''
   /** campaign name label from string manager */
@@ -154,6 +165,7 @@ export class CampaignManager extends Snapshot {
   /** Set the next mission as the current Mission, and returns a point to it */
   gotoNextMission(): Mission | null {
     if (!this.m_currentCampaign || !this.m_currentMission) return null
+    if (this.m_currentCampaign.m_story) return this.m_currentMission = this.m_currentCampaign.m_story.next()
     this.m_currentMission = this.m_currentCampaign.getNextMission(this.m_currentMission)
     return this.m_currentMission
   }
@@ -239,6 +251,11 @@ export class CampaignManager extends Snapshot {
   }
 
   isVictorious(): boolean { return this.m_victorious }
+  /** What a script has said. Not in the C++, which sets the flag there. */
+  endMission(victory: boolean): void {
+    this.SetVictorious(victory)
+    this.m_currentCampaign?.m_story?.ends(victory)
+  }
   SetVictorious(victory: boolean): void { this.m_victorious = victory }
 
   setRankPoints(rankPoints: number): void { this.m_currentRankPoints = rankPoints }

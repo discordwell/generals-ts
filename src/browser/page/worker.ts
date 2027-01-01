@@ -53,6 +53,7 @@ import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
 import { PackSeat } from './packseat.ts'
 import type { SaidBefore } from './packwork.ts'
+import { type BeginStory, StorySeat } from './story.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { FRAMES_PER_SECOND, PASS, SLOTS, type Waiting } from '../../net/protocol.ts'
 import { CrewSeat } from './crewseat.ts'
@@ -559,6 +560,14 @@ let stage: Stage | null = null
 const manySeats = new ManySeats(link)
 const crewSeat = new CrewSeat(link)
 const packs = new PackSeat(link)
+/** The campaign of a pack */
+const story = new StorySeat(link, kept, name => {
+  const rules = engine?.m_logicElsewhere
+  return rules instanceof RustLogic && rules.isPlaying ? rules.flag(name) : G.TheScriptEngine!.m_flags.some(flag => flag.name === name && flag.value)
+})
+packs.onPut = here => story.take(here)
+link.on<BeginStory>('begin story', words => run(() => story.begin(words)))
+link.on('leave story', () => run(() => story.leave()))
 const hosts = new HostSeat()
 let hasMachines = false
 let asksPass = false
@@ -714,6 +723,7 @@ function showRules(): void {
   // Among many somebody takes another army all the time, and each time all of the map would be read anew.
   if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
   packs.look(game ?? null)
+  story.look()
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now

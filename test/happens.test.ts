@@ -4,23 +4,16 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BLANKS, blankOf, kindOf, say, sayAll, sayBlank, THEN, valueOf, WHEN } from '../src/editor/blanks.ts'
 import { inOrder, MapDoc } from '../src/editor/doc.ts'
-import type { MapData, Script } from '../src/editor/map.ts'
+import type { Script } from '../src/editor/map.ts'
 import { missing, never } from '../src/editor/missing.ts'
 import { namesOf, rename, usesOf } from '../src/editor/names.ts'
 import { type Ground, NEW, PATTERNS, type PatternName } from '../src/editor/patterns.ts'
 import { enemyOf, groupOf, membersOf, nameOf, newSide, playerOf, setCount } from '../src/editor/people.ts'
 import { readTexts, writeTexts } from '../src/editor/texts.ts'
 import { clock, endOf, Trace, traced } from '../src/editor/trace.ts'
+import { empty } from './emptymap.ts'
 import { getStringCount, parseStringFile, type Readable, StringInfo } from '../src/formats/csf.ts'
 
-function empty(): MapData {
-  const none = new Int16Array(0)
-  return {
-    ground: { width: 100, height: 100, border: 0, sizes: [], heights: new Uint8Array(0), tiles: none, blends: none, thirds: none, cliffs: new Uint16Array(0), closed: new Uint8Array(0), textures: [], edgeTextures: [], blendKinds: [], cliffKinds: [] },
-    world: {}, lights: { hour: 2, lights: [], shadow: null }, rest: null,
-    things: new Map(), areas: new Map(), links: new Map(), sides: new Map(), teams: new Map(), folders: new Map(), scripts: new Map(), texts: new Map(),
-  }
-}
 /** A map with somebody who plays, and somebody against him */
 function field(): { doc: MapDoc; ground: Ground } {
   const doc = new MapDoc(empty()), newId = (): number => doc.newId()

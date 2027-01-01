@@ -1300,7 +1300,7 @@ export class ScriptActions extends ScriptActionsInterface {
       if (showObserverWindow) ScriptActions.m_messageWindow = G.TheWindowManager!.winCreateFromScript('Menus/ObserverQuit.wnd')
       else ScriptActions.m_messageWindow = G.TheWindowManager!.winCreateFromScript('Menus/Victorious.wnd')
     }
-    if (G.TheCampaignManager) G.TheCampaignManager.SetVictorious(true)
+    if (G.TheCampaignManager) G.TheCampaignManager.endMission(true)
     G.TheScriptEngine!.startEndGameTimer()
   }
   doQuickVictory(): void {
@@ -1308,7 +1308,7 @@ export class ScriptActions extends ScriptActionsInterface {
     this.closeWindows(false)
     G.TheGameLogic!.closeWindows()
     this.doDisableInput()
-    if (G.TheCampaignManager) G.TheCampaignManager.SetVictorious(true)
+    if (G.TheCampaignManager) G.TheCampaignManager.endMission(true)
     G.TheScriptEngine!.startQuickEndGameTimer()
   }
   doSetInfantryLightingOverride(setting: number): void {
@@ -1351,7 +1351,7 @@ export class ScriptActions extends ScriptActionsInterface {
       if (showObserverWindow) ScriptActions.m_messageWindow = G.TheWindowManager!.winCreateFromScript('Menus/ObserverQuit.wnd')
       else ScriptActions.m_messageWindow = G.TheWindowManager!.winCreateFromScript('Menus/Defeat.wnd')
     }
-    if (G.TheCampaignManager) G.TheCampaignManager.SetVictorious(false)
+    if (G.TheCampaignManager) G.TheCampaignManager.endMission(false)
     G.TheScriptEngine!.startEndGameTimer()
   }
   doLocalDefeat(): void {
@@ -1362,7 +1362,7 @@ export class ScriptActions extends ScriptActionsInterface {
     if (!this.m_suppressNewWindows) {
       if (!G.TheVictoryConditions!.amIObserver()) ScriptActions.m_messageWindow = G.TheWindowManager!.winCreateFromScript('Menus/LocalDefeat.wnd')
     }
-    if (G.TheCampaignManager) G.TheCampaignManager.SetVictorious(false)
+    if (G.TheCampaignManager) G.TheCampaignManager.endMission(false)
     G.TheScriptEngine!.startCloseWindowTimer()
   }
   doMoveToWaypoint(team: string, waypoint: string): void {

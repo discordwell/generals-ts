@@ -111,13 +111,18 @@ export function startNextCampaignGame(): void {
     if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData()
   }
 
-  // send a message to the logic for a new game
-  const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)
-  msg.appendIntegerArgument(GAME_SINGLE_PLAYER)
-  msg.appendIntegerArgument(TheCampaignManager.getGameDifficulty())
-  msg.appendIntegerArgument(TheCampaignManager.getRankPoints())
+  const begin = (): void => {
+    // send a message to the logic for a new game
+    const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_NEW_GAME)
+    msg.appendIntegerArgument(GAME_SINGLE_PLAYER)
+    msg.appendIntegerArgument(TheCampaignManager.getGameDifficulty())
+    msg.appendIntegerArgument(TheCampaignManager.getRankPoints())
 
-  InitRandom(0)
+    InitRandom(0)
+  }
+  const story = TheCampaignManager.getCurrentCampaign()?.m_story
+  if (story) story.before(begin)
+  else begin()
 }
 
 export function ScoreScreenEnableControls(enable: boolean): void {
@@ -487,8 +492,9 @@ function showSinglePlayer(): void {
 
 function finishSinglePlayerInit(): void {
   const TheCampaignManager = G.TheCampaignManager!
-  const TheGameText = G.TheGameText!
-  if (TheCampaignManager.isVictorious()) {
+  const TheGameText = G.TheGameText!, story = TheCampaignManager.getCurrentCampaign()?.m_story ?? null, before = TheCampaignManager.getCurrentMission()
+  // In a story a mission that is lost may lead on too. Where it leads to itself one tries again, as in the original.
+  if (TheCampaignManager.isVictorious() || (story !== null && story.next() !== before)) {
     if (isChallengeCampaign()) showGeneral('GUI:ChallengeWinText', general => general.getImageDefeated(), general => general.getStringDefeated(), general => general.getWinSound())
 
     TheCampaignManager.gotoNextMission()
@@ -504,7 +510,7 @@ function finishSinglePlayerInit(): void {
       GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:SaveAndContinue'))
 
       // auto save game
-      G.TheGameState!.missionSave()
+      if (!story) G.TheGameState!.missionSave() // The page keeps how far he is in a story.
       file.staticTextGameSaved?.winHide(false)
     }
   } else {

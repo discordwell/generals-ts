@@ -54,7 +54,7 @@ export const USUAL: Props = { objectInitialHealth: 100, objectEnabled: true, obj
 /** So far two men stand from each other. */
 const APART = 16
 /** The places of a crowd around one: the middle, then round after round, the nearest first. Nobody stands where somebody is. */
-function placesAround([x, y]: Spot, many: number, taken: readonly Spot[]): Spot[] {
+export function placesAround([x, y]: Spot, many: number, taken: readonly Spot[]): Spot[] {
   const free: Spot[] = []
   for (let ring = 0; free.length < many && ring < 60; ring++) {
     for (let n = 0, count = Math.max(1, ring * 6); n < count && free.length < many; n++) {
