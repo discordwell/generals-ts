@@ -45,6 +45,8 @@ node tools/relay.ts 8080 --machines=call:CHECKSUM*8+call:CHECKSUM*8
 - The next match gets the machine on which the fewest run, and those that stand by count too. When another process of the relay, or another relay, was quicker by a moment, the program says that it is busy and the match gets another place. Where all are taken the room reads "No machine is free to play the match."
 - `/health` of the relay says for how many matches there is room and how many more can begin now: `"matches": {"all": 8, "free": 5}`.
 - **More than eight players** get a machine only where one program has it for itself, and as soon as one machine is shared the others are kept for them: with `--machines=ws://A,ws://B*8` the large match of an evening finds A free, whatever is played on B.
+- **What a place needs: 1 GB and half a processor,** for a match of up to eight. Matches of eight medium and hard computers, with eight who watch everything, took 0.25 to 0.7 of a processor of 3.2 to 3.5 GHz and 0.8 GB at most, and were over after 32 to 42 minutes. Sixteen of them at once on eight processors that others used too kept their clocks at full speed for a quarter of an hour, ten of them mostly with thirty steps a second.
+  Eight beside one of sixty-four on sixteen processors kept theirs as well, but the large one fell to 66 to 97 percent of it from the ninth minute on, while up to a third of that machine was taken by others below it. Killed in the middle a match goes on after 7 to 18 seconds from its own disk, and after 2 where another machine stands by. None of the others stood still for it. `node judge/places.ts` does all of this.
 - A machine behind one address with TLS has one place. Where it shall have several it calls the relay, as below.
 
 **A machine that opens nothing.** Where nobody from outside may come to the machine that plays, it calls the relay itself:
@@ -226,7 +228,7 @@ rust/x run host again log=save-past/1798801234 watchers=2      # says the ticket
 
 ## What stays of a match
 
-Of each match that is over there is one record: who played with which army, on which map and by which rules, how it ended, when each fell, and how long it was. The host finds it behind "More", "Results", for a day, and can save all of an evening as one file. It has the same form whoever has worked the match out (`src/net/record.ts`):
+Of each match that is over, and not of missions, there is one record: who played with which army, on which map and by which rules, how it ended, when each fell, and how long it was. The host finds it behind "More", "Results", for a day, and can save all of an evening as one file. It has the same form whoever has worked the match out (`src/net/record.ts`):
 
 ```
 {

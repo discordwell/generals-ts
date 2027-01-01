@@ -143,22 +143,29 @@ const playing = (i: number): string => unitsOf(i)[Math.max(0, machines['pairs'][
 /** The program itself, and not what starts it again */
 const programOf = (unit: string): number => Number(spawnSync('bash', ['-c', `for pid in $(cat /sys/fs/cgroup${systemctl('show', unit, '-p', 'ControlGroup', '--value')}/cgroup.procs); do tr '\\0' ' ' < /proc/$pid/cmdline | grep -q '^[^ ]*host stand ' && echo $pid; done`], { encoding: 'utf8' }).stdout.trim())
 
+/** Processor seconds of the guests so far */
+const ofGuests = (): number => [...children].reduce((sum, { pid }) => {
+  const words = existsSync(`/proc/${pid}/stat`) ? readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ') : []
+  return sum + (Number(words[11] ?? 0) + Number(words[12] ?? 0)) / 100
+}, 0)
 /** What others have taken from this machine below it, and all that there was */
 const taken = (): [number, number] => {
   const all = readFileSync('/proc/stat', 'utf8').split('\n')[0]!.split(/\s+/).slice(1, 9).map(Number)
   return [all[7]!, all.reduce((a, b) => a + b, 0)]
 }
-let last = folders.map(folder => groupOf(unitOf(folder))), before = taken()
-for (let minute = 1; minute <= minutes; ++minute) {
+let last = folders.map(folder => groupOf(unitOf(folder))), before = taken(), guests = ofGuests()
+// Computers beat each other after half an hour or more.
+for (let minute = 1; minute <= minutes && !everybody.every(name => machines.stateOf(name)?.isOver ?? true); ++minute) {
   await sleep(began + minute * 60_000 - Date.now())
   const now = folders.map(folder => groupOf(unitOf(folder))), passed = (Date.now() - began) / 1000
   // A place that was killed has begun to count anew.
   const used = now.map(({ used }, i) => Math.max(0, used - (used < last[i]!.used ? 0 : last[i]!.used)) / 60), behind = everybody.map(name => passed - (secondsOf(name) ?? 0)), lost = everybody.map((name, i) => behind[i]! - (late.get(name) ?? behind[i]!))
   everybody.forEach((name, i) => late.set(name, behind[i]!))
   const small = used.slice(0, count), worst = Math.max(...lost.slice(0, count))
-  console.log(`minute ${minute}: small ones ${(small.reduce((a, b) => a + b, 0) / count).toFixed(2)} processors each (${Math.max(...small).toFixed(2)} at most), ${Math.round(now.slice(0, count).reduce((sum, { memory }) => sum + memory, 0) / count)} MB (${Math.round(Math.max(...now.slice(0, count).map(({ most }) => most)))} at most); the slowest clock lost ${Math.max(0, worst).toFixed(0)} s of this minute, ${lost.slice(0, count).filter(it => it > 1.5).length} lost more than one${values.large ? `; the large one ${used.at(-1)!.toFixed(2)} processors, ${Math.round(now.at(-1)!.memory)} MB, lost ${Math.max(0, lost.at(-1)!).toFixed(0)} s` : ''}; load ${loadavg()[0]!.toFixed(1)}, ${/some.*avg60=([\d.]+)/.exec(readFileSync('/proc/pressure/cpu', 'utf8'))?.[1]} % of the time something waited, ${((taken()[0] - before[0]) / (taken()[1] - before[1]) * 100).toFixed(1)} % was taken from this machine`)
+  console.log(`minute ${minute}: small ones ${(small.reduce((a, b) => a + b, 0) / count).toFixed(2)} processors each (${Math.max(...small).toFixed(2)} at most), ${Math.round(now.slice(0, count).reduce((sum, { memory }) => sum + memory, 0) / count)} MB (${Math.round(Math.max(...now.slice(0, count).map(({ most }) => most)))} at most); the slowest clock lost ${Math.max(0, worst).toFixed(0)} s of this minute, ${lost.slice(0, count).filter(it => it > 1.5).length} lost more than one${values.large ? `; the large one ${used.at(-1)!.toFixed(2)} processors, ${Math.round(now.at(-1)!.memory)} MB, lost ${Math.max(0, lost.at(-1)!).toFixed(0)} s` : ''}; the guests ${((ofGuests() - guests) / 60).toFixed(2)} processors; load ${loadavg()[0]!.toFixed(1)}, ${/some.*avg60=([\d.]+)/.exec(readFileSync('/proc/pressure/cpu', 'utf8'))?.[1]} % of the time something waited, ${((taken()[0] - before[0]) / (taken()[1] - before[1]) * 100).toFixed(1)} % was taken from this machine`)
   last = now
   before = taken()
+  guests = ofGuests()
   if (kill > 0 && minute === kill) {
     victim = Math.min(2, count - 1)
     await falls('its program is killed', () => process.kill(programOf(playing(victim)), 'SIGKILL'))
@@ -171,7 +178,8 @@ for (let minute = 1; minute <= minutes; ++minute) {
       setTimeout(() => systemctl('set-property', '--runtime', unit, `MemoryMax=${limit}`), 2000)
     })
   }
-  if (kill > 0 && minute > kill) everybody.forEach(name => late.delete(name))
+  // What the kills have cost is said above, and is no part of the next minute.
+  if (kill > 0 && minute >= kill && minute <= kill + 2) everybody.forEach(name => late.set(name, (Date.now() - began) / 1000 - (secondsOf(name) ?? 0)))
 }
 
 // What each has said of its clock, by minute of its own

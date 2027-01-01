@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { Seeing } from '../judge/lines.ts'
+import { outcome } from '../src/browser/page/resultwords.ts'
 import type { Machines, Match } from '../src/net/machines.ts'
 import { GAME } from '../src/net/protocol.ts'
 import { agreed, type Ending, type MatchFile, resultOf, toFile, withoutSet } from '../src/net/record.ts'
@@ -151,4 +152,19 @@ test('the rules stand in a record by their names, and not with all the numbers o
   const { map, rules, players } = toFile(resultOf({ began: 0, number: 4, settings: withoutSet(settings), pack: '0123456789abcdef 300 author/pack', names: new Map([[0, 'Zoë;X']]) }, agreed([ending(0)], null)!))
   assert.deepEqual([withoutSet(settings).length < 200, map, rules], [true, 'userdata/maps/Hill', { version: 'optimized', cash: 5000, superweapons: 2, changes: 'narrow,slow', reach: '2', balance: 'Mine', pack: '0123456789abcdef 300 author/pack' }])
   assert.deepEqual(players.map(({ name, computer, team }) => [name, computer, team]), [['Zoë;X', undefined, 2], [undefined, 'brutal', null]])
+})
+
+test('a host reads in a few words how a match ended', () => {
+  const player = (place: number, won: boolean, more: Partial<MatchFile['players'][number]> = {}): MatchFile['players'][number] => ({ place, name: `P${place}`, army: '', team: null, won, out: null, unitsBuilt: 0, unitsLost: 0, unitsDestroyed: 0, buildingsBuilt: 0, buildingsLost: 0, buildingsDestroyed: 0, earned: 0, ...more })
+  const many = (team: number | null, count: number): MatchFile['players'] => Array.from({ length: count }, (_, i) => player(i + 1, true, { team }))
+  for (const [ended, players, words] of [
+    ['won', [player(1, true), player(2, false)], 'P1 won'],
+    ['won', [player(1, false), { ...player(2, true, { computer: 'hard' }), name: '' }], 'Computer 2 (hard) won'],
+    ['won', many(2, 3), 'P1, P2, P3 won'],
+    ['won', many(2, 16), 'Team 2 won (16 players)'],
+    ['won', many(null, 5), 'P1, P2, P3 and 2 more won'],
+    ['won', [player(1, false)], 'Nobody won'],
+    ['ended', [player(1, true)], 'Ended by the host'],
+    ['unclear', [player(1, false)], 'Not clear: the players\' computers disagree'],
+  ] as const) assert.equal(outcome({ ended, players: [...players] }), words)
 })

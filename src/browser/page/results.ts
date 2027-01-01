@@ -6,6 +6,7 @@ import { saveFile } from '../desktop-page.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import { ofBrowser } from './kept.ts'
+import { mapOf, nameOf, outcome, timeOf } from './resultwords.ts'
 import { sureButton } from './sure.ts'
 
 const KEY = 'results'
@@ -23,30 +24,16 @@ const STYLE = `
   .results td, .results th { padding: .1rem .6rem .1rem 0 }
   .results .won { font-weight: 600 }
 `
-const time = (seconds: number): string => `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}` : Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-const nameOf = ({ name, computer, place }: MatchFile['players'][number]): string => name || (computer ? `Computer ${place} (${computer})` : `Player ${place}`)
-export const mapOf = ({ map }: Pick<MatchFile, 'map'>): string => map.slice(map.lastIndexOf('/') + 1)
-
-/** In a few words, as the host reads it and says it aloud. */
-export function outcome({ ended, players }: Pick<MatchFile, 'ended' | 'players'>): string {
-  if (ended === 'ended') return 'Ended by the host'
-  if (ended === 'left') return 'Everybody left'
-  if (ended === 'unclear') return 'Not clear: the players\' computers disagree'
-  const winners = players.filter(({ won }) => won), teams = new Set(winners.map(({ team }) => team)), [team] = teams
-  if (winners.length === 0) return 'Nobody won'
-  if (winners.length > 3 && teams.size === 1 && team) return `Team ${team} won (${winners.length} players)`
-  return `${winners.slice(0, 3).map(nameOf).join(', ')}${winners.length > 3 ? ` and ${winners.length - 3} more` : ''} won`
-}
 
 const make = <K extends keyof HTMLElementTagNameMap>(name: K, text = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { textContent: text })
 function rowOf(match: MatchFile): HTMLElement {
   const item = make('li'), more = make('details'), line = make('summary'), table = make('table'), head = make('tr')
-  line.append(make('span', new Date(match.began).toLocaleTimeString([], { timeStyle: 'short' })), make('span', mapOf(match)), make('span', time(match.seconds)), make('strong', outcome(match)))
+  line.append(make('span', new Date(match.began).toLocaleTimeString([], { timeStyle: 'short' })), make('span', mapOf(match)), make('span', timeOf(match.seconds)), make('strong', outcome(match)))
   head.append(...['Player', 'Team', 'Army', 'Out after', 'Destroyed', 'Lost'].map(text => make('th', text)))
   table.append(head, ...match.players.map(player => {
     const row = make('tr')
     row.className = player.won ? 'won' : ''
-    row.append(...[nameOf(player), player.team ? String(player.team) : '', player.army, player.out === null ? '' : time(player.out), String(player.unitsDestroyed + player.buildingsDestroyed), String(player.unitsLost + player.buildingsLost)].map(text => make('td', text)))
+    row.append(...[nameOf(player), player.team ? String(player.team) : '', player.army, player.out === null ? '' : timeOf(player.out), String(player.unitsDestroyed + player.buildingsDestroyed), String(player.unitsLost + player.buildingsLost)].map(text => make('td', text)))
     return row
   }))
   more.append(line, table)

@@ -1260,7 +1260,8 @@ export class LANRoom {
   OnGameStart(setup: Room): void {
     const { m_currentGame: game } = this
     this.m_setup = setup
-    this.m_end = new MatchEnd(setup.game)
+    // A mission is won and lost by its own scripts.
+    this.m_end = crewOf(setup) ? null : new MatchEnd(setup.game)
     this.fillGame(setup)
     this.writePreferences()
     game.setSeed(setup.seed)
