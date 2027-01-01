@@ -30,7 +30,7 @@ use object::*;
 use object::{CONSTRUCTION_COMPLETE, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, INVALID_STATE_ID};
 use players::*;
 use world::{Idx, Is, Mine, Now, W};
-use xfer::{Saved, Snapshot, Xfer, saved_fields, xferVersion};
+use xfer::{Saved, Snapshot, Xfer, XferMode, saved_fields, xferVersion};
 
 const DOZER_NUM_TASKS: usize = DozerTask::DOZER_NUM_TASKS.0 as usize;
 const DOZER_NUM_DOCK_POINTS: usize = DozerDockPoint::DOZER_NUM_DOCK_POINTS.0 as usize;
@@ -98,6 +98,10 @@ fields! {
 impl Snapshot for DozerPrimaryStateMachine {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
         xferVersion(xfer, 1)?;
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            // As new, and that is: looking for a place to work from.
+            self.m_actionMachine = StateMachine { m_currentState: PICK_ACTION_POS, m_defaultStateInited: true, ..Default::default() }
+        }
         let idle = &mut self.m_idle;
         self.base.xferWith(xfer, |state, xfer| match state {
             dozerPrimary::IDLE => Snapshot::xfer(idle, xfer),

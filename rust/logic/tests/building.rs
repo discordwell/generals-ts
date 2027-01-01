@@ -278,6 +278,31 @@ fn a_dozer_builds() {
     }
 }
 
+/// A saved game does not have what he was just about to do for his work, only which work it is. Loaded he looks for a place to work from, and does not drop it.
+#[test]
+fn a_dozer_goes_on_after_loading() {
+    use xfer::Snapshot;
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        b.steps(SECOND);
+        let plant = b.build(dozer, b.plant, 200.0, 0.0).unwrap();
+        b.until(20 * SECOND, |b| b.w[plant].m_constructionPercent > 10.0);
+        let ai = b.w[dozer].m_ai.unwrap().cast::<DozerAIUpdate>();
+        b.w.now(dozer, |w| {
+            let mut save = xfer::XferSave::default();
+            w[ai].m_work.xfer(&mut save).unwrap();
+            w[ai].m_work = Default::default();
+            w[ai].m_work.xfer(&mut xfer::XferLoad::new(&save.data)).unwrap()
+        });
+        for _ in 0..SECOND {
+            b.steps(1);
+            assert_eq!(b.w[ai].m_work.m_currentTask, DozerTask::DOZER_TASK_BUILD, "{order:?}")
+        }
+        b.until(30 * SECOND, |b| b.isFinished(plant));
+    }
+}
+
 /// Another order takes him away. What he has begun stays as it is, and grows on when he is sent back. Given up it brings all its money back.
 #[test]
 fn a_building_is_left_and_resumed_and_given_up() {
