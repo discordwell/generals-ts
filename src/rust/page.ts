@@ -22,7 +22,7 @@ const MOST_THREADS = 8
 const threadsHere = (): number => Math.min(Math.max(navigator.hardwareConcurrency - 2, 1), MOST_THREADS)
 
 const link = linkTo(self as unknown as Worker)
-void drawsHere().then(is => is || link.send('unable'))
+void drawsHere().then(is => is || link.send('unable', 'pictures'))
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
 /** The last lines that the program has printed as errors: a panic says there what it is. */
 const complaints: string[] = []

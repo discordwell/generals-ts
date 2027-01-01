@@ -31,7 +31,7 @@ import { type Built, RustLogic } from '../../rust/logic.ts'
 import { GuestMatch } from '../../guest/match.ts'
 import type { Asked } from '../../rust/match/asked.ts'
 import { Match } from '../../rust/match/match.ts'
-import { drawsHere } from './candraw.ts'
+import { drawsHere, readsBack } from './candraw.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
@@ -757,7 +757,8 @@ function failed(error: unknown): void {
   void settled().then(() => link.send('failed', { message, stack, file: error instanceof Unreadable ? error.file : null, at } satisfies Failure))
 }
 
-void drawsHere().then(is => is || link.send('unable'))
+if (!readsBack()) link.send('unable', 'texts')
+else void drawsHere().then(is => is || link.send('unable', 'pictures'))
 
 startInput(link, () => run(running => running.hearPlayer()))
 if (DEVELOPMENT) {

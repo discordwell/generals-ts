@@ -56,6 +56,12 @@ const { games } = finder
 /** What the program on this machine has found. */
 let hosted: Games | null = null
 let canDraw = true
+/** Why not */
+const UNABLE = {
+  pictures: 'This browser cannot draw the game here. Take Chrome or Edge, and the newest driver of your graphics card.',
+  texts: 'This browser hides from a page what it has drawn, and all texts of the game would be noise. Turn off privacy.resistFingerprinting, or take another browser.',
+}
+let unable: keyof typeof UNABLE = 'pictures'
 
 /** Whether the player wants the mods in his folder that have other rules. Nobody without them can play with him. */
 const WITH_MODS = 'mods'
@@ -95,7 +101,7 @@ function show(): void {
   area.classList.toggle('empty', !isReady)
   if (isReady && hadFocus) element(offers[0] === 'zeroHour' ? 'play' : 'first').focus() // Of whoever has no mouse.
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
-  if (!canDraw) say('This browser cannot draw the game here. Take Chrome or Edge, and the newest driver of your graphics card.')
+  if (!canDraw) say(UNABLE[unable])
   else if (isInvited && !isReady && all.length > 0) say(`This room plays ${NAMES[isLinkToGenerals() ? 'generals' : 'zeroHour']}.`)
   else if (!isInvited && isReady && !offers.includes('zeroHour')) say(ONLY_GENERALS)
 }
@@ -161,8 +167,9 @@ function sizeOfPicture(): { width: number; height: number } {
 function prepare(armies?: string): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
   const worker = engineWorker(armies)
   const link = linkTo(worker)
-  link.on('unable', () => {
+  link.on<keyof typeof UNABLE>('unable', why => {
     canDraw = false
+    unable = why
     show()
   })
   return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }

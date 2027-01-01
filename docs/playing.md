@@ -13,7 +13,7 @@ Steam puts the games into one of these unless you tell it otherwise. Choose the 
 
 ## Browsers
 
-Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
+Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. LibreWolf, and a Firefox with `privacy.resistFingerprinting`, hide from a page what it has drawn: turn that off, or the game has no readable text. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
 
 There are two engines, and a browser that cannot take the newer one plays with the older one by itself: the same game, slower in large battles. In a room all play the engine that everybody has, and the room says so before the game.
 

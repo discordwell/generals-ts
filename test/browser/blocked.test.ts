@@ -1,4 +1,4 @@
-// A browser in which the player has blocked all cookies. It gives a page no storage at all, and the question for it is an error.
+// Browsers that keep something from a page. With all cookies blocked it has no storage at all, and the question for it is an error. And Firefox can hand out noise in place of what the page has drawn.
 
 import { equal, match } from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { startOrSkip } from './start.ts'
 
-const { chromium } = await import('playwright')
+const { chromium, firefox } = await import('playwright')
 const { serve } = await import('../../tools/page.ts')
 
 const ARCHIVES = ['INI', 'Window', 'W3D', 'Textures', 'Terrain', 'Maps', 'Gensec', 'Music']
@@ -42,4 +42,19 @@ test('without any storage the game is found and begins', async context => {
   // These archives are none, and that is what the game says.
   await page.locator('#note', { hasText: /./ }).waitFor({ timeout: 60_000 })
   match(await page.locator('#note').innerText(), /^Damaged: Gensec\.big, INI\.big, /)
+})
+
+test('where a page cannot read what it has drawn, as in LibreWolf, it says so and begins no game without a readable word', async context => {
+  const browser = await startOrSkip(context, 'firefox', () => firefox.launch({ firefoxUserPrefs: { 'privacy.resistFingerprinting': true } }))
+  if (!browser) return
+  const { address, server } = await serve(0)
+  context.after(async () => {
+    await browser.close()
+    server.close()
+    server.closeAllConnections()
+  })
+  const page = await browser.newPage()
+  await page.goto(address)
+  await page.locator('#note', { hasText: 'privacy.resistFingerprinting' }).waitFor({ timeout: 20_000 })
+  equal(await page.locator('#choose').isDisabled(), true)
 })

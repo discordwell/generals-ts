@@ -16,3 +16,14 @@ export async function drawsHere(): Promise<boolean> {
   }
   return canDraw
 }
+
+/**
+ * Whether a page gets back what it has drawn: so the engine gets its texts from the browser. A Firefox that shall not be known by it (privacy.resistFingerprinting, as LibreWolf has it from the start) gives noise instead. Others change
+ * a point by one or two.
+ */
+export function readsBack(): boolean {
+  const context = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true })!, [red, green, blue] = [32, 64, 96]
+  context.fillStyle = `rgb(${red}, ${green}, ${blue})`
+  context.fillRect(0, 0, 8, 8)
+  return context.getImageData(0, 0, 8, 8).data.every((part, i) => Math.abs(part - [red, green, blue, 255][i % 4]!) < 16)
+}
