@@ -944,7 +944,7 @@ float facing = 0.;
 vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
   vec3 light = vec3(0.), there = vec3(0.), sight = normalize(eye.xyz - world), bright = normalize(uneven);
   mirrored = vec3(0.);
-  vec3 all = under * (.85 + .15 * n.z) + own;
+  vec3 sum = under * (.85 + .15 * n.z) + own;
   int set = int(lamps.x & 65535u), many = int(up.w);
   for (int i = 0; i < 4; i++) {
     int which = int((lamps.y >> (8 * i)) & 255u) - 1;
@@ -959,7 +959,7 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
       which = 3 * (which - 3);
       float strength = reach(which, way);
       hue = lights[which + 1].rgb * strength;
-      all += colour.rgb * lights[which + 2].rgb * strength;
+      sum += colour.rgb * lights[which + 2].rgb * strength;
     }
     hue *= tinted.w;
     light += hue * max(dot(n, way), 0.);
@@ -985,8 +985,8 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
   // What is turned to the sun is a little brighter than it was, what is turned away a little darker.
   there *= .8 + .45 * max(dot(n, suns[set].xyz), 0.);
   // As bright as the original on average, also where that is as bright as it can get
-  light = colour.rgb * light + all;
-  return clamp(light, 0., 1.) * (colour.rgb * there + all) / max(light, .004);
+  light = colour.rgb * light + sum;
+  return clamp(light, 0., 1.) * (colour.rgb * there + sum) / max(light, .004);
 }
 ";
 
