@@ -2394,6 +2394,13 @@ export class ZoneBlock {
   m_interactsWithBridge: boolean = false
   constructor() {}
   destroy(): void { this.freeZones() }
+  /** What blockCalculateZones comes to for a block of one zone. */
+  setOnlyZone(bounds: IRegion2D, zone: number): void {
+    this.m_cellOrigin.set(bounds.lo)
+    this.m_firstZone = zone
+    this.m_numZones = 1
+    this.allocateZones()
+  }
   /**
    * Allocate zone equivalency arrays large enough to hold required entries.  If the arrays are already
    * large enough, reuse.  Then calculate terrain equivalencies.
@@ -2549,8 +2556,16 @@ const maxZones = 24000
 /** They grow with the map. In the C++ both have maxZones places, and it writes behind them on a map of more than some 1,300 by 1,300 cells. */
 let scratchZoneEquivalency = new Uint32Array(maxZones)
 let scratchCollapsedZones = new Int32Array(maxZones)
+let scratchZoneOfBlock = new Uint32Array(0)
 const scratchBounds = new IRegion2D()
 const scratchNdx = new ICoord2D()
+
+/** Is all ground of a block of one kind, and does no bridge begin there? */
+function isOneKind({ m_type: types, m_connectsToLayer: connects, m_height: column }: PathfindCellBlock, { lo, hi }: IRegion2D): boolean {
+  const type = types[lo.x * column + lo.y]!
+  for (let i = lo.x; i <= hi.x; i++) for (let cell = i * column + lo.y, last = i * column + hi.y; cell <= last; cell++) if (types[cell] !== type || connects[cell]! > PathfindLayerEnum.LAYER_GROUND) return false
+  return true
+}
 
 // Used again and again by updateZonesForModify.
 const modifiedBounds = new IRegion2D()
@@ -2720,6 +2735,19 @@ export class PathfindZoneManager {
     const { m_type: types, m_zone: zones, m_connectsToLayer: connects } = cells
     const column = cells.m_height
 
+    const giveZone = (): number => {
+      if (this.m_maxZone === zoneEquivalency.length) {
+        scratchZoneEquivalency = new Uint32Array(this.m_maxZone * 2)
+        scratchCollapsedZones = new Int32Array(this.m_maxZone * 2)
+        scratchZoneEquivalency.set(zoneEquivalency)
+        zoneEquivalency = scratchZoneEquivalency
+      }
+      return zoneEquivalency[this.m_maxZone] = this.m_maxZone++
+    }
+    // Not in the C++: most blocks are ground of one kind. Such a one has one zone, which stands here until it is written into the cells, and only its edges can meet another zone. The others have 0.
+    if (scratchZoneOfBlock.length < xCount * yCount) scratchZoneOfBlock = new Uint32Array(xCount * yCount)
+    const zoneOfBlock = scratchZoneOfBlock
+
     const bounds = scratchBounds
     let xBlock, yBlock
     for (xBlock = 0; xBlock < xCount; xBlock++) {
@@ -2734,7 +2762,13 @@ export class PathfindZoneManager {
         if (bounds.hi.y > globalBounds.hi.y) {
           bounds.hi.y = globalBounds.hi.y
         }
+        const block = xBlock * yCount + yBlock
         this.m_zoneBlocks![xBlock]![yBlock]!.setInteractsWithBridge(false)
+        if (!RTS.GENERALS && isOneKind(cells, bounds)) {
+          zoneOfBlock[block] = giveZone()
+          continue
+        }
+        zoneOfBlock[block] = 0
         for (j = bounds.lo.y; j <= bounds.hi.y; j++) {
           for (i = bounds.lo.x; i <= bounds.hi.x; i++) {
             const cell = i * column + j, type = types[cell]!
@@ -2750,15 +2784,7 @@ export class PathfindZoneManager {
               }
             }
             if (zone === 0) {
-              if (this.m_maxZone === zoneEquivalency.length) {
-                scratchZoneEquivalency = new Uint32Array(this.m_maxZone * 2)
-                scratchCollapsedZones = new Int32Array(this.m_maxZone * 2)
-                scratchZoneEquivalency.set(zoneEquivalency)
-                zoneEquivalency = scratchZoneEquivalency
-              }
-              zone = zoneEquivalency[this.m_maxZone] = this.m_maxZone
-              zones[cell] = zone
-              this.m_maxZone++
+              zone = zones[cell] = giveZone()
               if (RTS.GENERALS && this.m_maxZone >= maxZones) break
             }
             zones[cell] = zone
@@ -2791,15 +2817,13 @@ export class PathfindZoneManager {
     // Now map the zones in the map back into the collapsed zones.
     // Here and in the last walk over the map the C++ goes along the rows. That comes to the same, since of two zones that meet the lower one stays, and along
     // the columns the cells lie one behind the other in memory.
-    i = globalBounds.lo.x
-    while (i <= globalBounds.hi.x) {
-      j = globalBounds.lo.y
-      while (j <= globalBounds.hi.y) {
-        const cell = i * column + j
-        zones[cell] = collapsedZones[zones[cell]!]!
-        ++j
+    for (i = globalBounds.lo.x; i <= globalBounds.hi.x; i++) {
+      xBlock = ((i - globalBounds.lo.x) / PathfindZoneManager_ZONE_BLOCK_SIZE) | 0
+      for (yBlock = 0; yBlock < yCount; yBlock++) {
+        const low = i * column + globalBounds.lo.y + yBlock * PathfindZoneManager_ZONE_BLOCK_SIZE, high = Math.min(low + PathfindZoneManager_ZONE_BLOCK_SIZE - 1, i * column + globalBounds.hi.y), only = zoneOfBlock[xBlock * yCount + yBlock]!
+        if (only) for (let cell = low, zone = collapsedZones[only]!; cell <= high; cell++) zones[cell] = zone
+        else for (let cell = low; cell <= high; cell++) zones[cell] = collapsedZones[zones[cell]!]!
       }
-      ++i
     }
 
     i = 0
@@ -2839,7 +2863,8 @@ export class PathfindZoneManager {
 
         if (bounds.hi.y > globalBounds.hi.y) bounds.hi.y = globalBounds.hi.y
 
-        this.m_zoneBlocks![xBlock]![yBlock]!.blockCalculateZones(map, layers, bounds)
+        if (zoneOfBlock[xBlock * yCount + yBlock]) this.m_zoneBlocks![xBlock]![yBlock]!.setOnlyZone(bounds, zones[bounds.lo.x * column + bounds.lo.y]!)
+        else this.m_zoneBlocks![xBlock]![yBlock]!.blockCalculateZones(map, layers, bounds)
       }
     }
 
@@ -2856,12 +2881,41 @@ export class PathfindZoneManager {
       i++
     }
 
+    const meetAbove = (cell: number): void => {
+      const top = cell - 1
+
+      if (RTS.GENERALS) this.combineZones(cells, cell, top)
+      else if (types[cell] === types[top]) applyZone(zones, cell, top, hierarchicalZones)
+      else {
+        // Here the C++ does not skip the ladder below for terrain and crushers. None of the three holds then: one cell is an obstacle and the other clear.
+        if (terrain(types, cell, top)) {
+          applyZone(zones, cell, top, terrainZones)
+        }
+
+        if (crusherGround(cells, cell, top)) {
+          applyZone(zones, cell, top, crusherZones)
+        }
+
+        if (waterGround(types, cell, top)) applyZone(zones, cell, top, groundWaterZones)
+        else if (groundRubble(types, cell, top)) applyZone(zones, cell, top, groundRubbleZones)
+        else if (groundCliff(types, cell, top)) applyZone(zones, cell, top, groundCliffZones)
+      }
+    }
+
     const maxZone = this.m_maxZone
     i = globalBounds.lo.x
     while (i <= globalBounds.hi.x) {
+      xBlock = ((i - globalBounds.lo.x) / PathfindZoneManager_ZONE_BLOCK_SIZE) | 0
+      const firstInBlock = globalBounds.lo.x + xBlock * PathfindZoneManager_ZONE_BLOCK_SIZE, blockColumn = xBlock * yCount
       j = globalBounds.lo.y
       while (j <= globalBounds.hi.y) {
         const cell = i * column + j
+        // Inside a block of one kind no two zones meet.
+        if (i > firstInBlock && (j - globalBounds.lo.y) % PathfindZoneManager_ZONE_BLOCK_SIZE === 0 && zoneOfBlock[blockColumn + (((j - globalBounds.lo.y) / PathfindZoneManager_ZONE_BLOCK_SIZE) | 0)]) {
+          if (j > globalBounds.lo.y && zones[cell] !== zones[cell - 1]) meetAbove(cell)
+          j += PathfindZoneManager_ZONE_BLOCK_SIZE
+          continue
+        }
 
         if (connects[cell]! > PathfindLayerEnum.LAYER_GROUND && types[cell] === PathfindCell_CellType.CELL_CLEAR) {
           const layer = layers[connects[cell]!]!
@@ -2894,26 +2948,7 @@ export class PathfindZoneManager {
           }
         }
 
-        if (j > globalBounds.lo.y && zones[cell] !== zones[cell - 1]) {
-          const top = cell - 1
-
-          if (RTS.GENERALS) this.combineZones(cells, cell, top)
-          else if (types[cell] === types[top]) applyZone(zones, cell, top, hierarchicalZones)
-          else {
-            // Here the C++ does not skip the ladder below for terrain and crushers. None of the three holds then: one cell is an obstacle and the other clear.
-            if (terrain(types, cell, top)) {
-              applyZone(zones, cell, top, terrainZones)
-            }
-
-            if (crusherGround(cells, cell, top)) {
-              applyZone(zones, cell, top, crusherZones)
-            }
-
-            if (waterGround(types, cell, top)) applyZone(zones, cell, top, groundWaterZones)
-            else if (groundRubble(types, cell, top)) applyZone(zones, cell, top, groundRubbleZones)
-            else if (groundCliff(types, cell, top)) applyZone(zones, cell, top, groundCliffZones)
-          }
-        }
+        if (j > globalBounds.lo.y && zones[cell] !== zones[cell - 1]) meetAbove(cell)
 
         ++j
       }

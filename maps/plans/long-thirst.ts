@@ -80,7 +80,7 @@ function make(): Scene {
     make.dock(make.place(at(x - inner * 330, 830)), make.place(at(x, 700)))
     make.dock(make.place(at(x - inner * 390, FRONT + 120)), make.place(front))
     make.dock(make.place(at(x - inner * 390, BACK + 120)), make.place(back))
-    if (inner > 0) make.derrick(make.place(at(canyon, 4930)))
+    if (inner > 0) make.tech('TechRepairbay', make.place(at(canyon, 4930)), 0, 40, 40)
     make.derrick(make.place(at(x + inner * 330, 560)))
     // One in the mouth of each front base, and one in the canyon that two share.
     make.derrick(make.place(at(x + inner * 560, FRONT + 250)))
