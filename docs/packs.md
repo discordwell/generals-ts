@@ -47,6 +47,7 @@ As soon as you have a picture you want a folder:
 | `events/` | What happens when: [all words](events.md) |
 | `assets/` | Pictures (PNG, JPEG, WebP), sounds and music (OGG, MP3, WAV), models (`.glb`, from Blender and others): [all words](pack-brand.md) |
 | `maps/` | Maps, each in a folder of its name, from the game's WorldBuilder or [from a plan](maps.md) |
+| `campaign.json5` | Missions in an order, with what one reads before them: [campaigns.md](campaigns.md) |
 | `text/` | Your texts in other languages: `de.json5` with `{ "Giant": "Riese" }` |
 
 ```json5
@@ -81,6 +82,7 @@ As soon as you have a picture you want a folder:
 | money for whoever kills one | `{ when: { dies: "Giant" }, give: 200, to: "the killer" }` |
 | everybody to begin with one hero and no base | `{ for: "each player", at: 0, do: [{ remove: "everything" }, { spawn: "Hero", at: "his start" }] }`, with `beaten: "events"` |
 | points for who holds a hill alone | `{ for: "each player", every: 1, when: { alone: "hill" }, add: { points: 1 } }` |
+| missions that follow each other | `campaign.json5`: [campaigns.md](campaigns.md) |
 | a way to win | `{ for: "each player", when: { points: 60 }, win: "him" }` |
 
 A place is two numbers from the lower left corner of the map, or shares of it: `["50%", "50%"]` is the middle.
