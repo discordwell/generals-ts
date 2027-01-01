@@ -33,8 +33,10 @@ use enums::*;
 use fields::fields;
 use ground::TerrainLogic;
 use math::basetype::Coord3D;
+use math::trig::{Cos, Sin};
 use object::*;
 use std::collections::BTreeMap;
+use std::f32::consts::PI;
 use std::sync::Arc;
 use teams::*;
 use text::AsciiString;
@@ -117,15 +119,16 @@ fields! {
     }
 }
 fields! {
-    /// The wind in the trees
+    /// The wind in the trees. It blows from the beginning, and only the page asks for it, which has its own: but a saved game has this one, and with a period of 0 no palm was seen any more.
     #[derive(Clone)]
     pub struct BreezeInfo, state {
-        m_direction: f32, state;
-        m_directionVec: [f32; 2], state;
-        m_intensity: f32, state;
-        m_lean: f32, state;
-        m_randomness: f32, state;
-        m_breezePeriod: i16, state;
+        m_direction: f32 = PI / 3.0, state;
+        m_directionVec: [f32; 2] = [Sin(PI / 3.0), Cos(PI / 3.0)], state;
+        m_intensity: f32 = 0.07 * PI / 4.0, state;
+        m_lean: f32 = 0.07 * PI / 4.0, state;
+        m_randomness: f32 = 0.2, state;
+        /// In frames of the original, 30 a second
+        m_breezePeriod: i16 = 30 * 5, state;
         m_breezeVersion: i16, state;
     }
 }

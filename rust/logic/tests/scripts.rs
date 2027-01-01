@@ -558,3 +558,15 @@ fn who_goes_into_an_area_is_seen_in_whichever_step_he_does() {
         }
     }
 }
+/// A saved game takes the wind from here. It had a period of 0, by which the page divides, and behind a game that was loaded no palm was there any more.
+#[test]
+fn the_wind_blows_from_the_beginning_as_in_the_original() {
+    for (order, steps) in GAMES {
+        let w = with(order, steps, vec![], vec![]);
+        let it = &w.the::<ScriptEngine>().m_breezeInfo;
+        assert_eq!((it.m_breezePeriod, it.m_breezeVersion, it.m_randomness), (150, 0, 0.2));
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
+        assert!(near(it.m_directionVec[0], 0.866_025_4) && near(it.m_directionVec[1], 0.5), "{:?}", it.m_directionVec);
+        assert!(near(it.m_intensity, 0.054_977_87) && near(it.m_lean, it.m_intensity))
+    }
+}
