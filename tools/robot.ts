@@ -561,12 +561,7 @@ export class Robot {
   private async build(now: Look): Promise<boolean> {
     const dozers = now.mine.filter(({ role, isInside, isReady }) => role === 'dozer' && !isInside && isReady)
     const isBuilding = now.mine.some(({ isBuilding, isReady }) => isBuilding && !isReady)
-    // Workers who have nothing to build bring supplies, where they can do both.
     const idle = dozers.filter(({ isIdle }) => isIdle)
-    if (idle.length > 1 && now.mine.some(({ role }) => role === 'supply') && !now.mine.some(({ role }) => role === 'harvester') && !this.isRefused('gather')) {
-      this.refuse('gather', 200)
-      return this.gather(now, idle[0]!)
-    }
     // Whoever was called away from his building has left it as it is.
     const left = now.mine.find(({ id, built, builder, isBuilding, isReady }) => {
       if (!isBuilding || isReady || now.mine.some(other => other.id === builder && !other.isIdle)) return false // He may have a long way to it.
@@ -577,6 +572,12 @@ export class Robot {
     if (left && idle.length > 0) {
       this.refuse(`go on with ${left.id}`, 600)
       return this.goOn(left, idle[0]!)
+    }
+    // Workers who have nothing to build bring supplies, where they can do both. One of them stays.
+    if (idle.length > 1 && now.mine.some(({ role }) => role === 'supply') && !now.mine.some(({ role }) => role === 'harvester') && !this.isRefused('gather')) {
+      this.refuse('gather', 200)
+      for (const worker of idle.slice(1, options.keen ? 5 : 2)) await this.gather(now, worker)
+      return true
     }
     const dozer = idle[0] ?? (!isBuilding && now.frame - this.lastBuilding > 200 ? dozers[0] : undefined)
     if (!dozer || this.isRefused('build')) return false
@@ -676,7 +677,8 @@ export class Robot {
   private async train(now: Look): Promise<boolean> {
     const count = (role: Role): number => now.mine.filter(thing => thing.role === role).length
     const makers = now.mine.filter(({ isBuilding, isReady, queue, role, id }) => isBuilding && isReady && queue < 2 && ['center', 'supply', 'barracks', 'factory', 'airfield'].includes(role) && !this.isRefused(`train ${id}`))
-    const needsTrucks = options.keen && count('harvester') < 1 + 2 * count('supply') // Money first.
+    const areWorkers = now.mine.some(({ role, isInfantry }) => role === 'dozer' && isInfantry)
+    const needsTrucks = options.keen && (areWorkers ? count('dozer') < 3 + 4 * count('supply') : count('harvester') < 1 + 2 * count('supply')) // Money first.
     const maker = (needsTrucks ? makers.find(({ role }) => role === 'supply') : undefined) ?? oneOf(makers)
     if (!maker || (count('supply') === 0 && now.money < 4000)) return false
     this.refuse(`train ${maker.id}`, options.keen && now.money > 1500 ? 100 : 250)
@@ -689,9 +691,10 @@ export class Robot {
     }
     // Nobody saves for a building who has nobody to build it.
     const kept = (count('dozer') > 0 ? this.saving : 0) + (this.isRefused('put by') ? this.putBy : 0)
-    const units = seen.buttons.filter(({ row, command, isEnabled, cost, role }) => row === 'bar' && command === 'UNIT_BUILD' && isEnabled && cost <= seen.money - (needsTrucks && role === 'harvester' ? 0 : kept))
+    const units = seen.buttons.filter(({ row, command, isEnabled, cost, role }) => row === 'bar' && command === 'UNIT_BUILD' && isEnabled && cost <= seen.money - (needsTrucks && (role === 'harvester' || (areWorkers && role === 'dozer')) ? 0 : kept))
     const wanted = units.filter(({ role, cost }) =>
-      role === 'dozer' ? (count('dozer') < 2 || cost * 12 < seen.money) && count('dozer') < (seen.mine.some(({ role }) => role === 'harvester') ? 3 : 7) :
+      // Workers bring the supplies too, where nobody else does.
+      role === 'dozer' ? (count('dozer') < 2 || cost * (options.keen ? 3 : 12) < seen.money) && count('dozer') < (count('harvester') > 0 ? 3 : options.keen ? 3 + 5 * count('supply') : 7) :
       role === 'harvester' ? count('harvester') < 2 + 2 * count('supply') :
       count('fighter') + count('aircraft') < (options.keen ? 90 : 45))
     const best = wanted.toSorted((a, b) => b.cost - a.cost).filter(({ cost, role }) => cost < 1500 && role === 'fighter')

@@ -1,7 +1,8 @@
 // What the crate small says to the page: money that rises from a crate, who has been found out, what a detector sees, a horde's mark, a disguise. rust/engine/src/twins.rs writes it, logic.ts hands it on.
 
 import {
-  type AudioEventRTS, Coord3D, type Drawable, EvaMessage, type GameLogic, G, HordeUpdate, KindOfType, ModelConditionFlagType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, RTS, RadarEventType, Sin, StealthDetectorUpdate,
+  type AudioEventRTS, Coord3D, type Drawable, EvaMessage, type GameLogic, GameMessage_Type, G, HordeUpdate, KindOfType, ModelConditionFlagType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, RTS, RadarEventType, Sin,
+  StealthDetectorUpdate,
   TerrainDecalType, type ThingTemplate, WeaponBonusConditionType, WorldAnimationOptions,
 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
@@ -148,6 +149,27 @@ function ping(self: Thing, found: readonly Thing[]): void {
   const sound = (found.length > 0 ? data.m_loudPingSound : data.m_pingSound).clone()
   sound.setObjectID(self.getID())
   G.TheAudio!.addAudioEvent(sound)
+}
+
+/** A mob is one: whoever selects one of its members has all of them. In SpawnBehavior::computeAggregateStates, where the rules look at the picture. */
+export function keepMobsTogether(logic: GameLogic): void {
+  const mobs = new Set<Thing>(), ui = G.TheInGameUI!
+  const mobOf = (member: Thing | null): Thing | null => (member?.isKindOf(KindOfType.KINDOF_IGNORED_IN_GUI) ? logic.findObjectByID(member.getProducerID()) : null)
+  for (const draw of ui.getAllSelectedDrawables()) {
+    const mob = mobOf(draw.getObject())
+    if (mob?.isKindOf(KindOfType.KINDOF_MOB_NEXUS)) mobs.add(mob)
+  }
+  if (mobs.size === 0) return
+  const others: Thing[] = []
+  for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if ((mobs.has(it) || mobs.has(mobOf(it)!)) && !it.isEffectivelyDead() && it.getDrawable()?.isSelected() === false) others.push(it)
+  if (others.length === 0) return
+  const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
+  msg.appendBooleanArgument(false) // They come to those who are selected.
+  for (const it of others) {
+    ui.selectDrawable(it.getDrawable())
+    ui.setDisplayedMaxWarning(false)
+    msg.appendObjectIDArgument(it.getID())
+  }
 }
 
 /** Whoever hides: in each frame he shimmers a little. */

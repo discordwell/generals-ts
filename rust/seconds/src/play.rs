@@ -103,6 +103,8 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     for player in [1, 2] {
         w.the_mut::<PartitionManager>().revealMapForPlayerPermanently(player)
     }
+    // The first one sits at the screen in the other engine, whose options say so.
+    w[players[1]].m_logicalRetaliationModeEnabled = !RTS::GENERALS();
     w.random = Seed::new(seed);
 
     let mut scene = Scene {

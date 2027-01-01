@@ -25,7 +25,7 @@ import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
-import { closeWindows, seeSmall, shimmer } from './small.ts'
+import { keepMobsTogether, closeWindows, seeSmall, shimmer } from './small.ts'
 import { Bearing } from './steps.ts'
 import { forgetGame } from './thisgame.ts'
 import { beTwin, destroy, type Kinds, letOut, leavePlayersToRust, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
@@ -413,6 +413,7 @@ export class RustLogic {
       }
 
       shimmer(logic.getFrame())
+      keepMobsTogether(logic)
       swell(logic.getFrame())
       throb()
       sway()

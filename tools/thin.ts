@@ -6,8 +6,9 @@
 //
 // --set plays with a balance set (docs/balance.md). `--set rules/wizards.json5 --only wizards`: what tools/thinsets.ts has.
 // --blind draws nothing and goes as fast as it can: in a quarter of the time, without pictures.
+// --typescript: the same clicks in the other engine, to see what that one does. --keep: beside each picture NAME.game, all since Rust was handed the game last, for rust/x run line again.
 
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Eyes, makeEyes, type Role } from './eyes.ts'
@@ -15,6 +16,7 @@ import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { MOST } from '../src/rust/enhance.ts'
 import { openGame } from './play.ts'
 import { many } from './thinmany.ts'
+import { guerrilla } from './thinguerrilla.ts'
 import { powers } from './thinpowers.ts'
 import { rules } from './thinrules.ts'
 import { wizards } from './thinsets.ts'
@@ -26,7 +28,7 @@ declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
+  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, typescript: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
@@ -79,8 +81,8 @@ if (!options.armies && options.only === '' || options.only.split(',').includes('
   await byTheMenu()
 }
 const game = await openGame(folder, {
-  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind,
-  ...options.armies ? { asked: { armies: options.armies, play: options.play, army: options.army, seed: options.seed, map: options.map }, settings: {} } : { skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro, set: options.set && readFileSync(options.set, 'utf8') } },
+  width, height, rust: options.typescript ? '0' : options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind,
+  ...options.armies ? { asked: { armies: options.armies, play: options.play, army: options.army, seed: options.seed, map: options.map }, settings: {} } : { skirmish: { map: options.map, seed: 1, slots: options.slots ?? `HPlayer,0,0,TT,-1,${options.only.includes('guerrilla') ? 4 : 2},0,-1,1:CE,-1,3,1,-1`, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro, set: options.set && readFileSync(options.set, 'utf8') } },
   onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
 const { mouse } = game.page
@@ -99,6 +101,14 @@ const check = (is: boolean, what: string): void => {
 }
 const shot = async (name: string): Promise<void> => {
   if (!options.blind) await game.shot(join(options.out, `${name}.png`))
+  if (!options.keep) return
+  const kept = await game.ask(() => {
+    const bytes = rust.history()
+    let text = ''
+    for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+    return btoa(text)
+  })
+  writeFileSync(join(options.out, `${name}.game`), Buffer.from(kept, 'base64'))
 }
 
 interface Seen { id: number; name: string; x: number; y: number; z: number; health: number; isSelected: boolean; screenX: number; screenY: number }
@@ -133,6 +143,7 @@ const things = (kind: string, isMine: boolean): Promise<number[]> => game.ask(({
 
 await game.until(5)
 await game.evaluate(`void (self.eyes = (${makeEyes})())`)
+if (options.typescript) await game.evaluate(`void (self.rust = { UPDATE() {}, again() {}, differences: () => [], sent: [] })`)
 // Every frame from here on.
 await game.ask(() => {
   const update = rust.UPDATE
@@ -612,6 +623,11 @@ const extra: typeof steps = {
     await construct('barracks', 130)
     await wizards({ game, look, lookAt, lookAround, onScreen, selectIt, click, wait, check, shot, said })
   },
+  /** What an army does that fights out of hiding: tunnels, holes, fakes, scrap, mobs, thieves, disguises, traps, bikes. */
+  async guerrilla() {
+    const [dozer] = await things('KINDOF_DOZER', true), { x, y } = (await look(dozer!))!
+    await guerrilla({ game, look, lookAt, lookAround, onScreen, selectIt, click, wait, check, shot, said, insideOf }, { x, y: y - 700 })
+  },
   /** Over a bridge, and back to its middle: --map NAME --only bridge */
   async bridge() {
     const bridge = await game.ask(() => {
@@ -923,7 +939,7 @@ try {
   }
   const found = await game.ask(() => (self as unknown as { found: string[] }).found)
   check(found.length === 0, `in every frame the twins are as Rust has them${found.length ? `\n${found.join('\n')}` : ''}`)
-  console.log(`not there yet: ${await game.page.locator('#missing').getAttribute('data-all')}`)
+  console.log(`not there yet: ${await game.page.locator('#missing').getAttribute('data-all', { timeout: 2000 }).catch(() => '')}`)
   console.log(await game.times())
 } finally {
   await game.close()
