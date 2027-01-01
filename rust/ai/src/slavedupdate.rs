@@ -22,7 +22,7 @@ use crate::*;
 use enums::ModelConditionFlagType as Condition;
 use enums::*;
 use fields::fields;
-use math::basetype::{Coord3D, PI, REAL_TO_INT, sqr};
+use math::basetype::{Coord3D, PI, REAL_TO_INT, RTS, sqr};
 use math::trig::{Cos, Sin};
 use moving::PathMembers;
 use object::*;
@@ -102,7 +102,10 @@ impl SlavedUpdate {
             Self::stopSlavedEffects(w, this);
             // Let's disable the drone so it crashes instead of killing it! Added special case code in physics falling to ensure death.
             w.then(rank::ORDER, me.idx(), move |w| Object_setDisabledUntil(w, me.idx(), DisabledType::DISABLED_UNMANNED, object::FOREVER));
-            return AIUpdateInterface::aiIdle(w, ai, CommandSourceType::CMD_FROM_AI);
+            if !RTS::GENERALS() {
+                AIUpdateInterface::aiIdle(w, ai, CommandSourceType::CMD_FROM_AI)
+            }
+            return;
         };
         if Object::getRelationship(w, master, me.idx()) != Relationship::ALLIES {
             // slaver must have been hijacked or something.. we will join his team

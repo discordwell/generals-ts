@@ -1051,7 +1051,8 @@ impl AIUpdateInterface {
         }
         if isInfantry(w, other) && !isInfantry(w, me.idx()) && !Self::isMovingAwayFrom(w, aiOther, me.idx()) {
             // Kris: Patch 1.01 -- November 5, 2003. Prevent busy units from being told to move out of the way!
-            if !w[other].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY) && !w[aiOther].isInState(AIStateType::AI_BUSY) {
+            let isBusy = w[other].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY) || w[aiOther].isInState(AIStateType::AI_BUSY);
+            if RTS::GENERALS() || !isBusy {
                 tellAI(w, other, move |w, ai| Self::aiMoveAwayFromUnit(w, ai, me.idx(), CommandSourceType::CMD_FROM_AI))
             }
             return false;
