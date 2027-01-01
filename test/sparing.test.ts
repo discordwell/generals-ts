@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Even, everyOf, LEVELS, Sparing, TELLS } from '../src/browser/sparing.ts'
+import { Even, everyOf, isUnseen, LEVELS, Sparing, TELLS } from '../src/browser/sparing.ts'
 import { StepDown, stepsOf } from '../src/browser/stepdown.ts'
 
 /** Some seconds of a game of 30 frames each on a machine where a frame takes as long as `tookAt` says at a level, and begins later the longer that is too long. What was at which second */
@@ -96,4 +96,11 @@ test('where there are processors enough the page only hears of every second fram
   const sparing = new Sparing(TELLS), { level, changes } = play(60, (at, second) => second < 30 ? (at === 0 ? 35 : 32) : 15, sparing)
   assert.deepEqual([level[20], level.at(-1), changes], [1, 0, 2])
   assert.ok(TELLS.every(({ pictures, graphics, isFew }) => pictures === Infinity && graphics === 'all' && !isFew))
+})
+
+// At two pictures a second the page took itself for hidden between each two, and somebody who played alone had 45 % of full speed.
+test('a screen that seldom asks for a picture stops no game, and a hidden page stops it at once', () => {
+  assert.deepEqual([20, 100, 250, 500, 1000].map(unasked => isUnseen(false, unasked)), [false, false, false, false, false])
+  assert.equal(isUnseen(true, 0), true)
+  assert.equal(isUnseen(false, 10_000), true)
 })

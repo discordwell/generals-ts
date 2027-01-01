@@ -540,7 +540,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     if (line.time(now) < frame + 1 + BRIDGED) movedAt = now
     if (!isDone && now - Math.max(ranAt, toldOfStanding, began) > STANDING) {
       toldOfStanding = now
-      say({ kind: 'stands', frame, about: JSON.stringify({ line: line.progress, time: Math.round(line.time(now)), isLost: line.isLost, closed: line.closed, phase: line.room?.phase, held: line.room?.held, slow: line.room?.slow, isInGame: network?.isInGame(), waits: logic.m_isWaitingForOthers }) })
+      say({ kind: 'stands', frame, about: JSON.stringify({ line: line.progress, time: Math.round(line.time(now)), isLost: line.isLost, closed: line.closed, phase: line.room?.phase, held: line.room?.held, slow: line.room?.slow, isInGame: network?.isInGame(), waits: logic?.m_isWaitingForOthers }) })
     }
     isTold ||= held !== null || line.isLost || line.room?.slow.length !== 0
     const asks = options.pauses?.some(({ from, seconds }) => frame >= from && now < (pausesUntil.get(from) ?? pausesUntil.set(from, now + seconds * 1000).get(from)!)) ?? false

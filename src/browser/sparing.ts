@@ -87,6 +87,13 @@ export class Sparing {
 /** Every so manieth picture of a screen that shows one each `step` milliseconds, so that all stand equally long and no more than these come in a second. A tenth less may come than asked for. */
 export const everyOf = (step: number, pictures: number, spared: number): number => Math.max(1, Math.floor(1000 / step / (pictures * 0.9)), Math.ceil(1000 / step / (spared * 1.1)))
 
+/**
+ * Whether a game that somebody plays alone stands still since nobody sees the page. The browser says when it is hidden. Where it does not, a page that is covered is only asked for no picture any more, and a slow computer asks for the next one late:
+ * its clock goes on. `unasked`: so many milliseconds this thread has been free without being asked for one.
+ */
+export const isUnseen = (isHidden: boolean, unasked: number): boolean => isHidden || unasked > COVERED
+const COVERED = 3000
+
 /** The worker that draws needs so much of the time between two pictures for one. More, and some would come after one turn of the screen and some after two: then each comes after two. */
 const FULL = 0.9
 /** So many milliseconds that has to be so, and so long there has to be room before they come sooner again: twice as long each time that it was not for half a minute. */
