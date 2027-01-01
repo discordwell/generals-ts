@@ -9,9 +9,10 @@
 //!         slow=12                                   the longest frames by name: when, how long, and the three stages that took most of it; with deep=1 the six classes and functions too
 //!         sums=600                                  the state of each part as a number, each so many frames: where the lines of two runs differ first they have parted
 //!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
+//!         beside=dozing                             the same with one on which nobody dozes: it ends where something looks another way, and says who
 //!         order=exact                               by the rules Original, with no more than eight
 //!         hackers=10000 armies=1000 aside=1500      in place of computers who build: so many who sit in the middle and earn, and a battle of so many against so many, so far beside them. An easy computer plays against somebody who does nothing
-//!         guards=5000                               so many more who guard the spot where they stand, and no enemy is near
+//!         guards=5000 drives=1000                   so many more who guard the spot where they stand, and no enemy is near, and so many who drive from one place to another and back, a new order every 20 seconds
 //!         clicks=60,300                             in these steps the first player sends all that he has to the far corner of the map with one order
 //!         seconds=10,40                             in place of minutes
 //!         thorough=1                                nobody dozes (World::isThorough): another sum of the state, and the same one of what can be seen
@@ -25,9 +26,11 @@
 //! THREADS in the environment says on how many threads. On one it is the processor's time that is measured, where the system tells it.
 //! The first word of its last line is a sum of the whole state: it is the same with each number of threads, natively, in Node and in a page.
 
+use ai::AIUpdateInterfaceMembers;
 use enums::KindOfType;
 use math::basetype::Coord3D;
-use object::{Object, PlayerList, REPAIRS, Rules};
+use object::{AIUpdateInterface, Object, PlayerList, REPAIRS, Rules};
+use powers::HackInternetAIUpdate;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Barrier, Mutex};
@@ -50,8 +53,9 @@ fn play(words: &[String]) -> Result<(), String> {
     let (times, second) = word("seconds").map_or((word("minutes").unwrap_or("5,10,20,30"), 60), |seconds| (seconds, 1));
     let until = times.split(',').map(|text| text.parse::<u32>().map(|time| time * second).map_err(|_| format!("{text} is no time")));
     let until: Vec<u32> = until.collect::<Result<_, _>>()?;
-    let [hackers, guards, armies] = [number("hackers", 0)?, number("guards", 0)?, number("armies", 0)?].map(|count| count as usize);
-    let isPlaced = hackers + guards + armies > 0;
+    let [hackers, guards, drives, armies] =
+        [number("hackers", 0)?, number("guards", 0)?, number("drives", 0)?, number("armies", 0)?].map(|count| count as usize);
+    let isPlaced = hackers + guards + drives + armies > 0;
 
     let mut files = files::FileSystem::default();
     let first = b"C:\\Generals\\";
@@ -80,10 +84,28 @@ fn play(words: &[String]) -> Result<(), String> {
         }
     };
     let mut game = start::GameInfo::parse(&settings, &rules()?).ok_or_else(|| format!("these settings are not understood: {settings}"))?;
+    let aside = number("aside", 0)? as f32;
+    // What is placed, and who of them are to drive
+    let put = |w: &mut World| -> Result<Vec<object::Obj>, String> {
+        if !isPlaced {
+            return Ok(Vec::new());
+        }
+        let middle = start::placed::middle(w);
+        start::placed::hackers(w, hackers, middle).ok_or("nobody earns by these rules")?;
+        start::placed::armies(w, armies, Coord3D { x: middle.x + aside, ..middle });
+        start::placed::guards(w, guards, middle);
+        Ok(start::placed::drivers(w, drives, middle))
+    };
     if word("beside").is_some() {
-        let on = |threads: usize| start::startNewGame(rules()?, &files, &mut game.clone(), order, steps, Arc::new(Threads::new(threads))).map(|it| it.0);
-        let both = [on(1)?, on(number("beside", 8)? as usize)?];
-        return compare(both, number("from", 0)?, until.iter().max().unwrap_or(&0) * steps);
+        let areDozing = word("beside") == Some("dozing");
+        let on = |threads: usize| -> Result<World, String> {
+            let (mut w, _) = start::startNewGame(rules()?, &files, &mut game.clone(), order, steps, Arc::new(Threads::new(threads)))?;
+            put(&mut w)?;
+            Ok(w)
+        };
+        let mut both = [on(1)?, on(if areDozing { 1 } else { number("beside", 8)? as usize })?];
+        both[1].isThorough = areDozing;
+        return compare(both, number("from", 0)?, until.iter().max().unwrap_or(&0) * steps, areDozing);
     }
     let begin = Instant::now();
     let (mut w, _) = start::startNewGame(rules()?, &files, &mut game, order, steps, Arc::new(Threads::from_environment()))?;
@@ -99,13 +121,11 @@ fn play(words: &[String]) -> Result<(), String> {
     let (sums, laid) = (number("sums", 0)?, number("laid", 1)?);
     w.threads.laid_on.store(laid as usize, Relaxed);
     let (mut last, mut sofar) = (0, BTreeMap::new());
+    let drivers = put(&mut w)?;
     if isPlaced {
         let middle = start::placed::middle(&w);
-        let apart = start::placed::hackers(&mut w, hackers, middle).ok_or("nobody earns by these rules")?;
-        start::placed::armies(&mut w, armies, Coord3D { x: middle.x + number("aside", 0)? as f32, ..middle });
-        start::placed::guards(&mut w, guards, middle);
         println!(
-            "around {:.0} {:.0}: {hackers} who sit and earn, {apart:.1} apart, {guards} who stand on guard, and {armies} of each side who fight",
+            "around {:.0} {:.0}: {hackers} who sit and earn, {guards} who stand on guard, {drives} who drive, and {armies} of each side who fight",
             middle.x, middle.y
         )
     }
@@ -115,6 +135,10 @@ fn play(words: &[String]) -> Result<(), String> {
     for until in until {
         let mut frames = Vec::new();
         while w.frame < until * steps {
+            let turn = w.frame / (20 * steps);
+            if !drivers.is_empty() && (w.frame % (20 * steps) == 0 || frames.is_empty() && last == 0) {
+                start::placed::drive(&mut w, &drivers, turn % 2 == 1)
+            }
             let (frame, begin) = (w.frame, clock(isAlone));
             if clicks.contains(&frame) {
                 start::placed::sendAll(&mut w)
@@ -155,7 +179,7 @@ fn play(words: &[String]) -> Result<(), String> {
 }
 
 /// Each world has its frames on a thread of its own, as in a program of its own: what a search leaves behind for the next one lies there.
-fn compare(worlds: [World; 2], from: u32, last: u32) -> Result<(), String> {
+fn compare(worlds: [World; 2], from: u32, last: u32, areDozing: bool) -> Result<(), String> {
     let worlds = worlds.map(Mutex::new);
     let (steps, done) = (Barrier::new(3), Barrier::new(3));
     let isOver = AtomicBool::new(false);
@@ -180,13 +204,20 @@ fn compare(worlds: [World; 2], from: u32, last: u32) -> Result<(), String> {
                 return result;
             }
             done.wait();
-            let (one, other) = (worlds[0].lock().unwrap(), worlds[1].lock().unwrap());
+            let (mut one, mut other) = (worlds[0].lock().unwrap(), worlds[1].lock().unwrap());
             // The cells of a map are many, and who walks over them stands in his own row too.
             let isSmall = |name: &str| name != "Pathfinder" && name != "PartitionManager";
             if one.frame % 1000 == 0 {
                 println!("frame {}", one.frame)
             }
-            if one.frame >= from && one.sumsOf(isSmall) != other.sumsOf(isSmall) {
+            if areDozing {
+                if logic::seen(&mut one) != logic::seen(&mut other) {
+                    let (mine, its) = (looks(&mut one), looks(&mut other));
+                    let differ = mine.iter().zip(&its).filter(|(a, b)| a != b).take(8);
+                    differ.for_each(|(a, b)| println!("{a}\n  and where nobody dozes\n{b}"));
+                    result = Err(format!("they have parted in frame {}: {} things and {}", one.frame, mine.len(), its.len()))
+                }
+            } else if one.frame >= from && one.sumsOf(isSmall) != other.sumsOf(isSmall) {
                 let mut state = Vec::new();
                 other.put_state(&mut state);
                 for it in one.differences(&state, 6).unwrap_or_default() {
@@ -196,6 +227,29 @@ fn compare(worlds: [World; 2], from: u32, last: u32) -> Result<(), String> {
             }
             isOver.store(result.is_err() || one.frame >= last, Relaxed)
         }
+    })
+}
+/// How each thing looks, in words
+fn looks(w: &mut World) -> Vec<String> {
+    w.ask(|w| {
+        let of = |it: object::Obj| {
+            let (me, body) = (&w[it], Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth));
+            let pos = me.getPosition();
+            let state = me.m_ai.map_or(0, |ai| w[ai].getCurrentStateID());
+            let name = text::shown(&Object::getTemplate(w, it).m_nameString);
+            format!(
+                "{} {name}: {} {} {}, {}, health {body}, state {state}, {:?} {:?} {:?}",
+                w.number(it),
+                pos.x,
+                pos.y,
+                pos.z,
+                me.getOrientation(),
+                me.m_modelCondition,
+                me.m_status,
+                me.m_disabledMask
+            )
+        };
+        w.the::<object::GameLogic>().objects.iter().map(|it| of(*it)).collect()
     })
 }
 /// Everybody has a side and a place by chance.
@@ -230,10 +284,38 @@ fn standing(w: &mut World) -> String {
             }
         }
     });
+    // What they are at: who sits and earns, who is on his way, who shoots at somebody, and who stands
+    let mut are = [0; 4];
+    w.ask(|w| {
+        for it in w.the::<object::GameLogic>().objects.iter().copied().filter(|it| !w[*it].isEffectivelyDead()) {
+            let is = |kind| Object::isKindOf(w, it, kind);
+            let Some(ai) = w[it].m_ai.filter(|_| is(KindOfType::KINDOF_INFANTRY) || is(KindOfType::KINDOF_VEHICLE) || is(KindOfType::KINDOF_AIRCRAFT)) else {
+                continue;
+            };
+            let earns = ai.down::<HackInternetAIUpdate>().is_some_and(|ai| w[ai].isHackingPackingOrUnpacking());
+            are[if earns {
+                0
+            } else if w[ai].m_currentVictimID != enums::ObjectID::INVALID_ID {
+                2
+            } else if AIUpdateInterface::isMoving(w, ai) {
+                1
+            } else {
+                3
+            }] += 1
+        }
+    });
     let players = computers(w);
     let of = |counts: &BTreeMap<u8, u32>| players.iter().filter_map(|player| counts.get(player)).sum::<u32>();
     let alive = players.iter().filter(|player| buildings.contains_key(player)).count();
-    format!("{alive} computers have a building, {} units and {} buildings are theirs, {all} things in all", of(&units), of(&buildings))
+    format!(
+        "{alive} computers have a building, {} units and {} buildings are theirs, {all} things in all; of all units {} sit and earn, {} are on their way, {} shoot at somebody, {} stand",
+        of(&units),
+        of(&buildings),
+        are[0],
+        are[1],
+        are[2],
+        are[3]
+    )
 }
 fn sayMemory(w: &World) {
     let mut rows = w.room();

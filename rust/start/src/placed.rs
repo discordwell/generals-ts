@@ -96,22 +96,44 @@ pub fn hackers(w: &mut World, count: usize, middle: Coord3D) -> Option<f32> {
 
 /// So many units of the first player in a square around this place, one kind after the other, each of which guards the spot where it stands. No enemy is near.
 pub fn guards(w: &mut World, count: usize, middle: Coord3D) {
+    for unit in square(w, count, middle) {
+        let here = *w[unit].getPosition();
+        w.now(unit, |w| AIGroup_groupGuardPosition(w, &[unit], &here, GuardMode::GUARDMODE_NORMAL, CommandSourceType::CMD_FROM_PLAYER))
+    }
+}
+/// The same, and they wait for `drive`.
+pub fn drivers(w: &mut World, count: usize, middle: Coord3D) -> Vec<Obj> {
+    square(w, count, Coord3D { x: middle.x - DRIVE / 2.0, ..middle })
+}
+/// So far they go at once.
+const DRIVE: f32 = 1500.0;
+/// A hundred at a time set out for a place to the east, or back.
+pub fn drive(w: &mut World, all: &[Obj], isBack: bool) {
+    for group in all.chunks(100) {
+        let group: Vec<Obj> = group.iter().copied().filter(|it| w.isThere(*it) && !w[*it].isEffectivelyDead()).collect();
+        let Some(first) = group.first() else { continue };
+        let from = *w[*first].getPosition();
+        let goal = Coord3D { x: from.x + if isBack { -DRIVE } else { DRIVE }, ..from };
+        w.now(*first, |w| AIGroup_groupMoveToPosition(w, &group, &goal, false, CommandSourceType::CMD_FROM_PLAYER))
+    }
+}
+fn square(w: &mut World, count: usize, middle: Coord3D) -> Vec<Obj> {
     let player = players(w)[0];
     let (kinds, team) = (fighters(w, player), teamOf(w, player));
     if kinds.is_empty() {
-        return;
+        return Vec::new();
     }
     let extent = w.the::<ground::TerrainLogic>().getExtent();
     let across = (count as f32).sqrt().ceil();
     let apart = [(extent.hi.x - extent.lo.x - 200.0) / across, (extent.hi.y - extent.lo.y - 200.0) / across]
         .into_iter()
         .fold(25.0, |a: f32, b| if b < a { b } else { a });
-    for i in 0..count {
-        let (column, row) = ((i % across as usize) as f32, (i / across as usize) as f32);
-        let unit = place(w, kinds[i % kinds.len()], team, middle.x + (column - across / 2.0) * apart, middle.y + (row - across / 2.0) * apart);
-        let here = *w[unit].getPosition();
-        w.now(unit, |w| AIGroup_groupGuardPosition(w, &[unit], &here, GuardMode::GUARDMODE_NORMAL, CommandSourceType::CMD_FROM_PLAYER))
-    }
+    (0..count)
+        .map(|i| {
+            let (column, row) = ((i % across as usize) as f32, (i / across as usize) as f32);
+            place(w, kinds[i % kinds.len()], team, middle.x + (column - across / 2.0) * apart, middle.y + (row - across / 2.0) * apart)
+        })
+        .collect()
 }
 
 /// Somebody who still has buildings: where they stand, in the middle, and how many units he has

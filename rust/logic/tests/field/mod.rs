@@ -44,20 +44,23 @@ pub fn fieldWith(size: Real, (order, steps, threads): (Order, u32, usize), thing
     let mut w = logic::begin(order, 7, rulesWith(things, steps, repairs), 3, Arc::new(Threads::new(threads)));
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: corner(0.0, 0.0), hi: corner(size, 1.0) }));
+    w.isThorough = std::env::var_os("THOROUGH").is_some();
     let list = w.the_mut::<PlayerList>();
     list.setPlayerRelationship(1, 1, Relationship::ALLIES);
     list.setPlayerRelationship(0, 1, Relationship::NEUTRAL);
     list.setPlayerRelationship(1, 0, Relationship::NEUTRAL);
     Field { w, steps: steps as i32 }
 }
-/// With SUMS=FILE it says at its end which sum its state has come to: machines of other kinds write such files, and .github/workflows/same.yml holds them against each other.
+/// With SUMS=FILE it says at its end which sum its state has come to: machines of other kinds write such files, and .github/workflows/same.yml holds them against each other. The last word is `logic::seen`: it is the same with
+/// THOROUGH=1, where nobody dozes.
 impl Drop for Field {
     fn drop(&mut self) {
         thread_local!(static MADE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
         let Some(file) = std::env::var_os("SUMS").filter(|_| !std::thread::panicking()) else { return };
         let sum = self.w.sums().into_iter().fold(0, |all: u64, (_, sum)| all.rotate_left(5) ^ sum);
+        let seen = logic::seen(&mut self.w);
         let line = format!(
-            "{} {} {} {} {sum:016x}\n",
+            "{} {} {} {} {sum:016x} {seen:016x}\n",
             module_path!(),
             std::thread::current().name().unwrap_or(""),
             MADE.replace(MADE.get() + 1),
