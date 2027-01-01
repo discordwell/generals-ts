@@ -8,9 +8,13 @@ const LEAST: f64 = 3000.0;
 const FIRST: f64 = 40_000.0;
 /// Of a WebSocket, TLS, TCP and IP around each letter
 pub const HEADS: usize = 78;
-/// Milliseconds that something may wait on the way before less is sent, and below which more is tried
-const MUCH: f64 = 90.0;
-const LITTLE: f64 = 35.0;
+/// Milliseconds that something may wait on the way before less is sent, and below which more is tried. What counts is the letter that has waited the least in so many milliseconds: in front of a full line all of them wait, and over the air, or where something was
+/// lost, some of them do.
+const MUCH: f64 = 70.0;
+const LITTLE: f64 = 40.0;
+const LOOKS: f64 = 300.0;
+/// Bytes of a letter with its heads that are worth them. Over a thin line there are fewer letters, and they say more.
+const ENOUGH: f64 = 300.0;
 /// For so long the quickest way counts as what the line takes when it is empty.
 const WINDOW: f64 = 20_000.0;
 /// A letter without an answer for so much longer than the way there and back: the line stands still.
@@ -37,7 +41,10 @@ pub struct Flow {
     /// Since `changedAt`: a letter would have had more to say, and bytes that have arrived
     isFull: bool,
     arrived: f64,
+    least: f64,
     triedAt: f64,
+    /// Bytes that the line would have borne since the last letter
+    saved: f64,
 }
 impl Flow {
     /// `most`: bytes a second that are ever of use
@@ -54,7 +61,9 @@ impl Flow {
             changedAt: 0.0,
             isFull: false,
             arrived: 0.0,
+            least: f64::INFINITY,
             triedAt: f64::NEG_INFINITY,
+            saved: 0.0,
         }
     }
     fn time(&self, at: Instant) -> f64 {
@@ -84,8 +93,11 @@ impl Flow {
             }
             self.triedAt = now
         }
-        let each = (self.rate / lettersPerSecond) as usize;
-        Some(each.saturating_sub(HEADS))
+        self.saved += self.rate / lettersPerSecond;
+        if self.saved < ENOUGH {
+            return None;
+        }
+        Some((std::mem::take(&mut self.saved) as usize).saturating_sub(HEADS))
     }
     pub fn isSent(&mut self, number: u32, size: usize, room: usize, now: Instant) {
         let at = self.time(now);
@@ -111,15 +123,19 @@ impl Flow {
         }
         self.roundTrip = took;
         let (waits, since) = (took - self.base(), now - self.changedAt);
-        if since < (if took > 100.0 { took } else { 100.0 }) {
+        if waits < self.least {
+            self.least = waits
+        }
+        if since < (if took > LOOKS { took } else { LOOKS }) {
             return;
         }
+        let waits = self.least;
         if waits > MUCH {
             let arrives = self.arrived / since * 1000.0;
             let bears = if arrives < self.rate { arrives } else { self.rate };
             self.rate = bears * 0.8;
         } else if waits < LITTLE && self.isFull {
-            self.rate = self.rate * 1.1 + 500.0
+            self.rate = self.rate * 1.06 + 300.0
         }
         self.rate = if self.rate < LEAST {
             LEAST
@@ -128,7 +144,7 @@ impl Flow {
         } else {
             self.rate
         };
-        (self.changedAt, self.arrived, self.isFull) = (now, 0.0, false)
+        (self.changedAt, self.arrived, self.isFull, self.least) = (now, 0.0, false, f64::INFINITY)
     }
 }
 
@@ -137,12 +153,16 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    /// A line that carries so many bytes a second, with so many milliseconds each way: how long letters take in the end, and what comes of it in a second. He always has more to say.
-    fn line(carries: f64, way: f64) -> (f64, f64) {
+    /// A line that carries so many bytes a second, with so many milliseconds each way, and up to so many more by chance: how long letters take in the end, and what comes of it in a second. He always has more to say.
+    fn line(carries: f64, way: f64, uneven: f64) -> (f64, f64) {
         let began = Instant::now();
         let at = |time: f64| began + Duration::from_secs_f64(time / 1000.0);
         let mut flow = Flow::new(began, 36_000.0);
-        let (mut free, mut answers, mut took, mut bytes) = (0.0, VecDeque::new(), 0.0, 0.0);
+        let (mut free, mut answers, mut took, mut bytes, mut count, mut came, mut state) = (0.0, VecDeque::new(), 0.0, 0.0, 0.0, 0.0, 1u32);
+        let mut chance = || {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            f64::from(state >> 8) / f64::from(1 << 24) * uneven
+        };
         let beat = 1000.0 / 30.0;
         for number in 0..3600u32 {
             let now = f64::from(number) * beat;
@@ -156,21 +176,33 @@ mod tests {
             let Some(room) = flow.room(at(now), 30.0) else { continue };
             flow.isSent(number, room, room, at(now));
             free = (if free > now { free } else { now }) + (room + HEADS) as f64 / carries * 1000.0;
-            answers.push_back((number, free + 2.0 * way));
+            // They stay in their order, as over one WebSocket.
+            let arrives = free + 2.0 * way + chance() + chance();
+            came = if arrives > came { arrives } else { came };
+            answers.push_back((number, came));
             if number >= 1800 {
                 took += free + way - now;
-                bytes += (room + HEADS) as f64
+                bytes += (room + HEADS) as f64;
+                count += 1.0
             }
         }
-        (took / 1800.0, bytes / 60.0)
+        (took / count, bytes / 60.0)
     }
     #[test]
     fn a_thin_line_is_full_and_nothing_waits_long_in_front_of_it() {
         for (carries, way) in [(8_000.0, 40.0), (20_000.0, 75.0), (20_000.0, 150.0), (1_000_000.0, 20.0)] {
-            let (took, bytes) = line(carries, way);
+            let (took, bytes) = line(carries, way, 0.0);
             assert!(took < way + 160.0, "{carries} bytes a second, {way} ms: a letter takes {took:.0} ms");
             let can = if carries < 36_000.0 { carries } else { 36_000.0 };
             assert!(bytes > can * 0.7, "{carries} bytes a second, {way} ms: only {bytes:.0} arrive")
+        }
+    }
+    /// Over the air each letter takes up to a tenth of a second more or less. Such a line was taken for a full one, until hardly anything went over it and his units stood where they had been half a minute before.
+    #[test]
+    fn a_line_that_is_uneven_is_not_taken_for_a_full_one() {
+        for uneven in [20.0, 60.0, 100.0] {
+            let (_, bytes) = line(1_000_000.0, 30.0, uneven);
+            assert!(bytes > 25_000.0, "up to {uneven} ms more each way: only {bytes:.0} bytes a second")
         }
     }
     #[test]

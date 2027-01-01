@@ -3,7 +3,7 @@
  *
  *   node tools/hosted.ts <folder of Zero Hour, with Generals in ZH_Generals> [--people 2] [--computers 0] [--level M] [--map "Tournament Desert"] [--side 2] [--seed 3] [--minutes 5]
  *
- * --lines 150/2,40/0   of each his line: milliseconds there and back, and of 100 packets so many lost on each way. Linux with sudo (tools/netns.ts). Without it all of them are on this machine
+ * --lines 150/2,40/0   of each his line: milliseconds there and back, and of 100 packets so many lost on each way. 60/1/40: and up to some 40 ms more or less by chance. Linux with sudo (tools/netns.ts). Without it all of them are on this machine
  * --idle 62            so many people more, whom a program makes: they read their letters and give orders (rust/host/src/robots.rs)
  * --still 1            so many of the pages have nobody at the mouse: they look at their base
  * --lose 120           after so many seconds all of the pages give up, and watch the others from then on. It says what that costs, and which functions take the time
@@ -44,7 +44,7 @@ function build(): string {
   return built.stdout.trim().split('\n').at(-1)!
 }
 const program = values.program ? resolve(values.program) : build(), port = 8200 + Math.floor(Math.random() * 700)
-const network = lines.length > 0 ? new Network(`gu${process.pid % 10000}`, Array.from({ length: people }, (_, i) => ({ delay: lines[i % lines.length]![0]!, loss: lines[i % lines.length]![1] ?? 0 })), 100) : null
+const network = lines.length > 0 ? new Network(`gu${process.pid % 10000}`, Array.from({ length: people }, (_, i) => ({ delay: lines[i % lines.length]![0]!, loss: lines[i % lines.length]![1] ?? 0, uneven: lines[i % lines.length]![2] ?? 0 })), 100) : null
 
 const children: ChildProcess[] = []
 function run(words: string[], hear: (line: string) => void): ChildProcess {
