@@ -25,6 +25,7 @@ pub fn rules(files: &Arc<FileSystem>, isRepaired: bool, balance: Option<&str>) {
     eprintln!("Rust: all these rules in {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
     show(&rules, "");
     things(&rules, "", true);
+    asTheyBegin(&mut rules);
     // Each map in turn, as a player goes from one to the next: what a game leaves behind stays.
     for name in files.getFileListInDirectory(b"Maps\\", b"map.ini", true) {
         rules.loadMap(files, &name).unwrap_or_else(|e| panic!("{e}"));
@@ -44,6 +45,16 @@ pub fn rules(files: &Arc<FileSystem>, isRepaired: bool, balance: Option<&str>) {
     let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData TAiData PlayerTemplate CrateTemplate RankInfo CommandButton CommandSet TerrainRoadType };
     for (class, tokens) in tables {
         tokens.iter().for_each(|(token, field, parse)| println!("table\t{class}\t{token} {field} {}", parse.split_whitespace().collect::<String>()));
+    }
+}
+
+/// The data of each class of modules, of which nothing is said yet: no thing of the game may have it, and a mod's things do.
+fn asTheyBegin(rules: &mut Rules) {
+    for module in TheModuleFactory.iter().filter(|it| it.moduleType != enums::ModuleType::MODULETYPE_DRAW) {
+        let ini = &mut INI::new(b"End\n", b"begin", INILoadType::INI_LOAD_OVERWRITE, None);
+        let data = (module.newModuleData)(ini, rules).unwrap_or_else(|e| panic!("{e}"));
+        let text = format!("{data:?}");
+        line(rules, text.split([' ', '(']).next().unwrap_or(""), &format!("begins {}", module.name), &*data)
     }
 }
 

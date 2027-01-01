@@ -112,6 +112,11 @@ const names = new Map<unknown, string>()
 function learnNames(): void {
   for (const all of [G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap]) for (const [key, it] of all as Map<NameKeyType, unknown>) names.set(it, KEYNAME(key))
 }
+/** The data of each class of modules, of which nothing is said yet: no thing of the game may have it, and a mod's things do. */
+for (const [key, it] of G.TheModuleFactory!.m_moduleTemplateMap) {
+  const name = KEYNAME(key), data = it.m_createDataProc!(null)!
+  if (name[0] !== '1') put(data.constructor.name.replace(/^ModuleData$/, 'BehaviorModuleData'), `begins ${name.slice(1)}`, structuredCloneOf(data))
+}
 if (repaired) repairFiles(REPAIRS)
 putAll('')
 putThings('')
