@@ -104,9 +104,10 @@ pub use upgradedie::*;
 
 /// Puts the functions that other areas call into their slots.
 pub fn fill() {
-    use object::{Object, slots};
+    use object::{ExperienceTracker, Object, slots};
     slots::Object_attemptDamage.fill(Object::attemptDamage);
     slots::Object_kill.fill(Object::kill);
     slots::Object_scoreTheKill.fill(Object::scoreTheKill);
-    slots::Object_onVeterancyLevelChanged.fill(Object::onVeterancyLevelChanged)
+    slots::Object_onVeterancyLevelChanged.fill(Object::onVeterancyLevelChanged);
+    slots::ExperienceTracker_setExperienceAndLevel.fill(ExperienceTracker::setExperienceAndLevel)
 }

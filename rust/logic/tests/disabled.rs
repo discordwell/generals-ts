@@ -1,0 +1,64 @@
+//! What is disabled for a while: it does nothing, its special powers wait for it, and with it whoever rides on it.
+
+use contain::OpenContainMembers;
+use enums::DisabledType;
+use object::*;
+use std::sync::Arc;
+use threads::Threads;
+use world::Order;
+
+const THINGS: &str = "
+SpecialPower Flood
+  Enum = SPECIAL_DAISY_CUTTER
+  ReloadTime = 2000
+End
+Object Ship
+  Behavior = OverlordContain ModuleTag_01
+    Slots = 1
+  End
+  Behavior = FireWeaponPower ModuleTag_02
+    SpecialPowerTemplate = Flood
+  End
+End
+Object Rider
+End
+";
+
+#[test]
+fn a_power_waits_while_its_thing_is_disabled_and_the_rider_is_disabled_too() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        let mut rules = Rules::default();
+        INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+        rules.resolveAllNames();
+        let find = |name: &[u8]| rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(name).unwrap());
+        let (ship, rider) = (find(b"Ship"), find(b"Rider"));
+        let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(1)));
+        let begin = w.frame;
+        let (ship, rider) = w.now(Obj::default(), |w| {
+            let team = w.add_free(Team { m_id: 1, ..Default::default() });
+            let (ship, rider) = (TheThingFactory_newObject(w, ship, Some(team)), TheThingFactory_newObject(w, rider, Some(team)));
+            let inside = w[ship].m_contain.unwrap();
+            OpenContain::addToContain(w, inside, rider);
+            (ship, rider)
+        });
+        let power: Idx<SpecialPowerModule> = w[ship].m_behaviors.iter().find_map(|module| w.down(*module)).unwrap();
+        let ready = |w: &mut world::World| w.now(ship, |w| SpecialPowerModule::isReady(w, power));
+        (0..20).for_each(|_| logic::update(&mut w));
+        let until = w.frame + 15;
+        w.now(ship, |w| Object_setDisabledUntil(w, ship, DisabledType::DISABLED_EMP, until));
+        assert!(w[rider].isDisabledByType(DisabledType::DISABLED_EMP));
+        while w.frame < until {
+            assert!(w[ship].m_disabledMask.any());
+            logic::update(&mut w)
+        }
+        logic::update(&mut w);
+        assert!(!w[ship].m_disabledMask.any() && !w[rider].m_disabledMask.any(), "both work again");
+
+        // Two seconds are 60 frames, and for 15 of them it has waited.
+        while w.frame < begin + 60 + 15 {
+            assert!(!ready(&mut w), "{order:?}: ready in frame {}", w.frame);
+            logic::update(&mut w)
+        }
+        assert!(ready(&mut w))
+    }
+}

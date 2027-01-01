@@ -30,9 +30,5 @@ fields! {
 class!(AutoFindHealingUpdate = classes::AUTO_FIND_HEALING_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl AutoFindHealingUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        update: Some(|_, _| later("AutoFindHealingUpdate.update")),
-        loadPostProcess: Some(|_, _| notYet("AutoFindHealingUpdate.loadPostProcess")),
-        ..ModuleClass::of::<Self>()
-    };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("AutoFindHealingUpdate.update")), ..ModuleClass::of::<Self>() };
 }

@@ -27,7 +27,7 @@ fields! {
 
     }
 }
-class!(SpyVisionSpecialPower = classes::SPY_VISION_SPECIAL_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(SpyVisionSpecialPower = classes::SPY_VISION_SPECIAL_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl SpyVisionSpecialPower {
     pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };

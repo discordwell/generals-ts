@@ -93,7 +93,22 @@ impl SpawnBehavior {
         onDelete: Some(|_, _| notYet("SpawnBehavior.onDelete")),
         onDie: Some(|_, _, _| notYet("SpawnBehavior.onDie")),
         onDamage: Some(|_, _, _| notYet("SpawnBehavior.onDamage")),
-        loadPostProcess: Some(|_, _| notYet("SpawnBehavior.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
+
+    fn slaves(w: &W, this: Obj) -> Vec<Obj> {
+        let module = w[this].m_behaviors.iter().find_map(|module| w.down::<_, SpawnBehavior>(*module));
+        module.map_or(Vec::new(), |module| w[module].m_spawnIDs.iter().filter_map(|id| w.findObjectByID(*id)).collect())
+    }
+    pub fn orderSlavesDisabledUntil(w: &mut Now, this: Obj, kind: DisabledType, frame: u32) {
+        for slave in Self::slaves(w, this) {
+            AIGroup_groupIdle(w, &[slave], CommandSourceType::CMD_FROM_AI);
+            Object_setDisabledUntil(w, slave, kind, frame)
+        }
+    }
+    pub fn orderSlavesToClearDisabled(w: &mut Now, this: Obj, kind: DisabledType) {
+        for slave in Self::slaves(w, this) {
+            Object_clearDisabled(w, slave, kind);
+        }
+    }
 }

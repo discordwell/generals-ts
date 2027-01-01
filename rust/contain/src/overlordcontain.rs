@@ -37,6 +37,7 @@ impl OverlordContain {
         onDie: Some(|_, _, _| notYet("OverlordContain.onDie")),
         onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("OverlordContain.onBodyDamageStateChange")),
         onCapture: Some(|_, _, _, _| notYet("OverlordContain.onCapture")),
+        contain: Some(&ContainModuleInterface { friend_getRider: OpenContain::getFirstContained, ..OpenContain::CONTAIN }),
         ..ModuleClass::of::<Self>()
     };
 }

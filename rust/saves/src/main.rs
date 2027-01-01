@@ -75,7 +75,8 @@ fn frames(file: &str, words: &[String]) -> Result<(), String> {
     let number = |text: &str| text.parse::<u32>().map_err(|_| format!("{text} is no number"));
     let rules = theRules();
     let mut w = load(file, &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
-    for _ in 0..word("draws").map_or(Ok(0), number)? {
+    // The constructors here have drawn some of them already.
+    for _ in w.random.draws..word("draws").map_or(Ok(0), number)? {
         math::randomvalue::RandomStream::randomValue(&mut w.random);
     }
     let holes = Holes::new(w.the::<ModuleClasses>(), word("turns").unwrap_or("all"), word("parts").unwrap_or("all"), word("holes").unwrap_or(""))?;

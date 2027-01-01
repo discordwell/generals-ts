@@ -62,6 +62,8 @@ fields! {
         m_whichExitPath: i32 = 1, save;
         /// promoted from the template data to the module for upgrade overriding access
         m_passengerAllowedToFire: bool, save(since 2);
+        /// getContainedItemsMass: what all those inside weigh, with whom they carry. Worked out whenever somebody goes in or out, since the physics of who carries them look at nobody else.
+        m_containedItemsMass: Real, state;
         /// Don't serialize -- used for disabling sounds during payload creation.
         m_loadSoundsEnabled: bool = true, state;
     }

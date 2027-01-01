@@ -27,12 +27,8 @@ fields! {
 
     }
 }
-class!(CashBountyPower = classes::CASH_BOUNTY_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(CashBountyPower = classes::CASH_BOUNTY_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl CashBountyPower {
-    pub const MODULE: ModuleClass = ModuleClass {
-        onObjectCreated: Some(|_, _| notYet("CashBountyPower.onObjectCreated")),
-        loadPostProcess: Some(|_, _| notYet("CashBountyPower.loadPostProcess")),
-        ..ModuleClass::of::<Self>()
-    };
+    pub const MODULE: ModuleClass = ModuleClass { onObjectCreated: Some(|_, _| notYet("CashBountyPower.onObjectCreated")), ..ModuleClass::of::<Self>() };
 }

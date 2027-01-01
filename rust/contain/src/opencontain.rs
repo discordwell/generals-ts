@@ -26,6 +26,7 @@ use object::*;
 #[members]
 impl OpenContain {
     const MODULE: ModuleClass = ModuleClass {
+        loadPostProcess: Some(|w, this| OpenContain::weighContained(w, own(this))),
         onDie: Some(|w, this, damageInfo| {
             if let Some(this) = w.down(this) {
                 OpenContain::onDie(w, this, damageInfo)
@@ -39,6 +40,7 @@ impl OpenContain {
         isGarrisonable: |_, _| false,
         isEnclosingContainerFor: |_, _, _| true,
         isValidContainerFor: OpenContain::isValidContainerFor,
+        friend_getRider: |_, _| None,
         onContaining: OpenContain::onContaining,
         onRemoving: OpenContain::onRemoving,
         attemptBestFirePointPosition: |_, _, _, _| {},
@@ -48,6 +50,10 @@ impl OpenContain {
         calcBestGarrisonPosition: |_, _, _| None,
     };
 
+    /// Of those who carry somebody on their back: the first one
+    pub(crate) fn getFirstContained(w: &W, this: Idx<OpenContain>) -> Option<Obj> {
+        w[this].m_containList.first().copied()
+    }
     fn isPassengerAllowedToFire(w: &W, this: Idx<OpenContain>, _: Option<Obj>) -> bool {
         // this flag is owned by opencontain, now, so that the upgrade can override the template data. If we are ourselves contained, our passengers need to check with them if they get past us
         let around = w.owner::<_, Object>(this).and_then(|me| w[me].m_containedBy).and_then(|it| w[it].m_contain);
@@ -73,6 +79,21 @@ impl OpenContain {
         })
     }
 
+    /// What those inside weigh has changed, and with it what somebody weighs who holds the one that holds them.
+    fn weighContained(w: &mut Now, this: Idx<OpenContain>) {
+        let mut mass = 0.0;
+        for rider in &w[this].m_containList {
+            if let Some(physics) = w[*rider].m_physics {
+                mass += w[physics].m_mass + w[*rider].m_contain.map_or(0.0, |contain| w[contain].m_containedItemsMass)
+            }
+        }
+        w[this].m_containedItemsMass = mass;
+        let above = w.owner::<_, Object>(this).and_then(|me| w[me].m_containedBy).and_then(|above| w[above].m_contain);
+        if let Some(above) = above {
+            Self::weighContained(w, above)
+        }
+    }
+
     /// Add 'rider' to the m_containList of objects in this module. This will trigger an onContaining event for the object that this module is a part of and an onContainedBy event for the object being contained
     pub fn addToContain(w: &mut Now, this: Idx<OpenContain>, rider: Obj) {
         // A crash in the original, repaired in the reference: a rider who was destroyed in this frame would stay in the list.
@@ -82,6 +103,7 @@ impl OpenContain {
         }
         let Some(me) = w.owner::<_, Object>(this) else { return };
         w[this].m_containList.push(rider);
+        Self::weighContained(w, this);
         if Object::isKindOf(w, rider, KindOfType::KINDOF_STEALTH_GARRISON) {
             w[this].m_stealthUnitsContained += 1
         }
@@ -115,6 +137,7 @@ impl OpenContain {
     fn removeFromContainViaIterator(w: &mut Now, this: Idx<OpenContain>, it: usize) {
         // remove item from list
         let rider = w[this].m_containList.remove(it);
+        Self::weighContained(w, this);
         if Object::isKindOf(w, rider, KindOfType::KINDOF_STEALTH_GARRISON) {
             w[this].m_stealthUnitsContained -= 1
         }

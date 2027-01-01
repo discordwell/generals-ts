@@ -34,9 +34,5 @@ fields! {
 class!(MissileLauncherBuildingUpdate = classes::MISSILE_LAUNCHER_BUILDING_UPDATE, private, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
 
 impl MissileLauncherBuildingUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        update: Some(|_, _| later("MissileLauncherBuildingUpdate.update")),
-        loadPostProcess: Some(|_, _| notYet("MissileLauncherBuildingUpdate.loadPostProcess")),
-        ..ModuleClass::of::<Self>()
-    };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("MissileLauncherBuildingUpdate.update")), ..ModuleClass::of::<Self>() };
 }

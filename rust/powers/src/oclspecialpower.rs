@@ -27,8 +27,8 @@ fields! {
 
     }
 }
-class!(OCLSpecialPower = classes::OCL_SPECIAL_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(OCLSpecialPower = classes::OCL_SPECIAL_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl OCLSpecialPower {
-    pub const MODULE: ModuleClass = ModuleClass { loadPostProcess: Some(|_, _| notYet("OCLSpecialPower.loadPostProcess")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 }

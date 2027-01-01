@@ -35,7 +35,6 @@ impl TechBuildingBehavior {
         update: Some(|_, _| later("TechBuildingBehavior.update")),
         onDie: Some(|_, _, _| notYet("TechBuildingBehavior.onDie")),
         onCapture: Some(|_, _, _, _| notYet("TechBuildingBehavior.onCapture")),
-        loadPostProcess: Some(|_, _| notYet("TechBuildingBehavior.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

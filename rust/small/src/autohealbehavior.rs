@@ -55,4 +55,12 @@ impl AutoHealBehavior {
         upgradeImplementation: Some(|_, _| notYet("AutoHealBehavior.upgradeImplementation")),
         ..ModuleClass::of::<Self>()
     };
+
+    /// pretend like we have not been activated yet, so we can be reactivated later
+    pub fn undoUpgrade(w: &mut Now, this: Obj) {
+        if let Some(heal) = w[this].m_behaviors.iter().find_map(|module| w.down::<_, AutoHealBehavior>(*module)) {
+            w[heal].m_soonestHealFrame = 0;
+            w[heal].m_upgradeMux.m_upgradeExecuted = false
+        }
+    }
 }

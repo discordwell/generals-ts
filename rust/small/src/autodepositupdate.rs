@@ -39,7 +39,6 @@ impl AutoDepositUpdate {
             w[me].m_depositOnFrame = w.getFrame().wrapping_add(data.m_depositFrame)
         }),
         update: Some(|_, _| later("AutoDepositUpdate.update")),
-        loadPostProcess: Some(|_, _| notYet("AutoDepositUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

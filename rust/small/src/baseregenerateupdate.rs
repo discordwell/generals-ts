@@ -40,7 +40,6 @@ impl BaseRegenerateUpdate {
         update: Some(|_, _| later("BaseRegenerateUpdate.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::bit(DisabledType::DISABLED_UNDERPOWERED.0)),
         onDamage: Some(|_, _, _| notYet("BaseRegenerateUpdate.onDamage")),
-        loadPostProcess: Some(|_, _| notYet("BaseRegenerateUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

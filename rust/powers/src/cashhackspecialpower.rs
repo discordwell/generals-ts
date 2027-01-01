@@ -27,8 +27,8 @@ fields! {
 
     }
 }
-class!(CashHackSpecialPower = classes::CASH_HACK_SPECIAL_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(CashHackSpecialPower = classes::CASH_HACK_SPECIAL_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl CashHackSpecialPower {
-    pub const MODULE: ModuleClass = ModuleClass { loadPostProcess: Some(|_, _| notYet("CashHackSpecialPower.loadPostProcess")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 }

@@ -28,3 +28,10 @@ pub use supplytruckaiupdate::*;
 pub use supplywarehousecripplingbehavior::*;
 pub use supplywarehousedockupdate::*;
 pub use workeraiupdate::*;
+
+/// Puts the functions that other areas call into their slots.
+pub fn fill() {
+    use object::slots;
+    slots::SpawnBehavior_orderSlavesDisabledUntil.fill(SpawnBehavior::orderSlavesDisabledUntil);
+    slots::SpawnBehavior_orderSlavesToClearDisabled.fill(SpawnBehavior::orderSlavesToClearDisabled)
+}

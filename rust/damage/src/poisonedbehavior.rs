@@ -41,7 +41,6 @@ impl PoisonedBehavior {
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
         onDamage: Some(|_, _, _| notYet("PoisonedBehavior.onDamage")),
         onHealing: Some(|_, _, _| notYet("PoisonedBehavior.onHealing")),
-        loadPostProcess: Some(|_, _| notYet("PoisonedBehavior.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

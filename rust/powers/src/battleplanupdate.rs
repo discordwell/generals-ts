@@ -74,7 +74,6 @@ impl BattlePlanUpdate {
         onObjectCreated: Some(|_, _| notYet("BattlePlanUpdate.onObjectCreated")),
         onDelete: Some(|_, _| notYet("BattlePlanUpdate.onDelete")),
         onCapture: Some(|_, _, _, _| notYet("BattlePlanUpdate.onCapture")),
-        loadPostProcess: Some(|_, _| notYet("BattlePlanUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

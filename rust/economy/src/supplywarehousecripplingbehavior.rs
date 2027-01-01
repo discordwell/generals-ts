@@ -36,7 +36,6 @@ impl SupplyWarehouseCripplingBehavior {
         update: Some(|_, _| later("SupplyWarehouseCripplingBehavior.update")),
         onDamage: Some(|_, _, _| notYet("SupplyWarehouseCripplingBehavior.onDamage")),
         onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("SupplyWarehouseCripplingBehavior.onBodyDamageStateChange")),
-        loadPostProcess: Some(|_, _| notYet("SupplyWarehouseCripplingBehavior.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

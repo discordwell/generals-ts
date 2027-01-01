@@ -32,9 +32,5 @@ fields! {
 class!(AnimationSteeringUpdate = classes::ANIMATION_STEERING_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl AnimationSteeringUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        update: Some(|_, _| later("AnimationSteeringUpdate.update")),
-        loadPostProcess: Some(|_, _| notYet("AnimationSteeringUpdate.loadPostProcess")),
-        ..ModuleClass::of::<Self>()
-    };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("AnimationSteeringUpdate.update")), ..ModuleClass::of::<Self>() };
 }

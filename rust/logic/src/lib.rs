@@ -46,8 +46,9 @@ fn fill() {
         damage::fill();
         weapons::fill();
         thing::fill();
-        ai::fill();
         partition::fill();
+        economy::fill();
+        small::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
         // A stand-in, until the crate of the ground is there.

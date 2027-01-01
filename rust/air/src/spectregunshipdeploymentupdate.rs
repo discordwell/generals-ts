@@ -46,7 +46,6 @@ impl SpectreGunshipDeploymentUpdate {
             ])
         }),
         onObjectCreated: Some(|_, _| notYet("SpectreGunshipDeploymentUpdate.onObjectCreated")),
-        loadPostProcess: Some(|_, _| notYet("SpectreGunshipDeploymentUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

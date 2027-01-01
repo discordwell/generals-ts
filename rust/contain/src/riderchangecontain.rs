@@ -45,5 +45,9 @@ impl Snapshot for RiderChangeContain {
 class!(RiderChangeContain = classes::RIDER_CHANGE_CONTAIN, shared, is TransportContain OpenContain UpdateModule BehaviorModule);
 
 impl RiderChangeContain {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("RiderChangeContain.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|_, _| later("RiderChangeContain.update")),
+        contain: Some(&ContainModuleInterface { friend_getRider: OpenContain::getFirstContained, ..OpenContain::CONTAIN }),
+        ..ModuleClass::of::<Self>()
+    };
 }

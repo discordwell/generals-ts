@@ -27,8 +27,8 @@ fields! {
 
     }
 }
-class!(BaikonurLaunchPower = classes::BAIKONUR_LAUNCH_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(BaikonurLaunchPower = classes::BAIKONUR_LAUNCH_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl BaikonurLaunchPower {
-    pub const MODULE: ModuleClass = ModuleClass { loadPostProcess: Some(|_, _| notYet("BaikonurLaunchPower.loadPostProcess")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 }

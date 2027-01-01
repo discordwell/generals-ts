@@ -73,6 +73,12 @@ calls! {
     fn Player_removeRadar(w: &mut Now, whose: Obj, disableProof: bool);
     /// Energy::adjustPower
     fn Player_adjustPower(w: &mut Now, whose: Obj, powerDelta: i32, adding: bool);
+    /// Player::getOrStartSpecialPowerReadyFrame, without the start: of a power that all command centers of a player share
+    fn Player_getSpecialPowerReadyFrame(w: &W, whose: Obj, power: &SpecialPowerTemplate) -> Option<u32> = None;
+    fn Player_resetOrStartSpecialPowerReadyFrame(w: &mut Now, whose: Obj, power: &SpecialPowerTemplate);
+    fn ExperienceTracker_setExperienceAndLevel(w: &mut Now, this: Obj, experienceIn: i32);
+    /// What was healed by rank begins anew.
+    fn AutoHealBehavior_undoUpgrade(w: &mut Now, this: Obj);
     // what a frame does beside the turns of the modules
     fn ScriptEngine_update(w: &mut World);
     fn TerrainLogic_update(w: &mut World);
@@ -100,6 +106,8 @@ calls! {
     /// None: it has no slaves at all. Some(None): they are all dead.
     fn SpawnBehavior_getClosestSlave(w: &W, this: Obj, pos: &Coord3D) -> Option<Option<Obj>> = None;
     fn SpawnBehavior_onSpawnDeath(w: &mut Now, this: Obj, deadSpawn: ObjectID, damageInfo: &DamageInfo);
+    fn SpawnBehavior_orderSlavesDisabledUntil(w: &mut Now, this: Obj, kind: DisabledType, frame: u32);
+    fn SpawnBehavior_orderSlavesToClearDisabled(w: &mut Now, this: Obj, kind: DisabledType);
     fn SpawnBehavior_canAnySlavesAttack(w: &W, this: Obj) -> bool = false;
     fn SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget(w: &W, this: Obj, t: AbleToAttackType, victim: Option<Obj>, pos: &Coord3D, cmdSource: CommandSourceType) -> CanAttackResult = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
     /// Of a bomb truck: whose it seems to be

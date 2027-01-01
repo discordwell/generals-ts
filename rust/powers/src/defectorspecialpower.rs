@@ -27,8 +27,8 @@ fields! {
 
     }
 }
-class!(DefectorSpecialPower = classes::DEFECTOR_SPECIAL_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(DefectorSpecialPower = classes::DEFECTOR_SPECIAL_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl DefectorSpecialPower {
-    pub const MODULE: ModuleClass = ModuleClass { loadPostProcess: Some(|_, _| notYet("DefectorSpecialPower.loadPostProcess")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 }

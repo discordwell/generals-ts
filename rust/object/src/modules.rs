@@ -261,6 +261,8 @@ virtuals! {
     fn getApparentControllingPlayer(w: &W, this: Idx<OpenContain>, observingPlayer: u8) -> Option<u8>;
     /// the garrison point that is closest to the target
     fn calcBestGarrisonPosition(w: &W, this: Idx<OpenContain>, targetPos: &Coord3D) -> Option<Coord3D>;
+    /// Who rides on it for all to see, and is disabled with it
+    fn friend_getRider(w: &W, this: Idx<OpenContain>) -> Option<Obj>;
     /// object now contains 'rider'
     fn onContaining(w: &mut Now, this: Idx<OpenContain>, rider: Obj);
     /// object no longer contains 'rider'

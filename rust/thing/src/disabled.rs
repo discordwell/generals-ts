@@ -48,7 +48,7 @@ impl Object {
                 Self::setDisabledUntil(w, rider, kind, frame)
             }
             if Self::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
-                notYet("SpawnBehavior.orderSlavesDisabledUntil")
+                SpawnBehavior_orderSlavesDisabledUntil(w, this, kind, frame)
             }
         }
         if kind == DisabledType::DISABLED_UNMANNED && !Self::isKindOf(w, this, KindOfType::KINDOF_DRONE) {
@@ -74,8 +74,8 @@ impl Object {
             Object_kill(w, this)
         } else {
             // This vehicle's pilot has been sniped, so we want to clear the veterancy rating (if any). Not only that, but it also loses any healing bonuses it may have earned in its prior life
-            notYet("ExperienceTracker.setExperienceAndLevel of an unmanned vehicle");
-            notYet("AutoHealBehavior.undoUpgrade")
+            ExperienceTracker_setExperienceAndLevel(w, this, 0);
+            AutoHealBehavior_undoUpgrade(w, this)
         }
     }
 
@@ -94,7 +94,7 @@ impl Object {
             Self::clearDisabled(w, rider, kind);
         }
         if Self::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
-            notYet("SpawnBehavior.orderSlavesToClearDisabled")
+            SpawnBehavior_orderSlavesToClearDisabled(w, this, kind)
         }
         w[this].m_disabledTillFrame[kind.0 as usize] = NEVER;
         w[this].m_disabledMask.set(kind, false);
@@ -124,15 +124,15 @@ impl Object {
         notYet("power and radar of what is disabled")
     }
     fn pauseAllSpecialPowers(w: &mut Now, this: Obj, disabling: bool) {
-        if w[this].m_behaviors.iter().any(|module| w.is::<SpecialPowerModule>(*module)) {
-            let _ = disabling;
-            notYet("SpecialPowerModule.pauseCountdown")
+        for module in w[this].m_behaviors.clone().iter() {
+            if let Some(power) = w.down::<_, SpecialPowerModule>(*module) {
+                SpecialPowerModule::pauseCountdown(w, power, disabling)
+            }
         }
     }
     /// OverlordContain and HelixContain have somebody who rides on them.
     fn friend_getRider(w: &W, this: Obj) -> Option<Obj> {
-        let _ = (w, this);
-        None
+        w[this].m_contain.and_then(|contain| ContainModuleInterface::friend_getRider(w, contain))
     }
 }
 /// Whether two sets of these four have one in common: for whoever lets it be heard and seen

@@ -68,8 +68,8 @@ impl PhysicsBehavior {
     };
 
     pub fn getMass(w: &W, this: Mine<PhysicsBehavior>) -> Real {
-        // What it carries is added when somebody can be carried: that sum belongs to the container, since here nobody looks at others.
-        w[this].m_mass
+        let carried = w[w.me()].m_contain.map(|contain| w[w.mine(contain)].m_containedItemsMass);
+        carried.map_or(w[this].m_mass, |carried| w[this].m_mass + carried)
     }
 
     /// Apply a force at the object's CG

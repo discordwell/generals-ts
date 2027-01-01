@@ -27,8 +27,8 @@ fields! {
 
     }
 }
-class!(SpecialAbility = classes::SPECIAL_ABILITY, private, is SpecialPowerModule BehaviorModule);
+class!(SpecialAbility = classes::SPECIAL_ABILITY, shared, is SpecialPowerModule BehaviorModule);
 
 impl SpecialAbility {
-    pub const MODULE: ModuleClass = ModuleClass { loadPostProcess: Some(|_, _| notYet("SpecialAbility.loadPostProcess")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 }

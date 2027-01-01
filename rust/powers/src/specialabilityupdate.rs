@@ -53,7 +53,6 @@ impl SpecialAbilityUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("SpecialAbilityUpdate.update")),
-        loadPostProcess: Some(|_, _| notYet("SpecialAbilityUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()
     };
 }

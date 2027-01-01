@@ -49,6 +49,10 @@ impl HelixContain {
         onDie: Some(|_, _, _| notYet("HelixContain.onDie")),
         onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("HelixContain.onBodyDamageStateChange")),
         onCapture: Some(|_, _, _, _| notYet("HelixContain.onCapture")),
+        contain: Some(&ContainModuleInterface {
+            friend_getRider: |w, this| w.down::<_, HelixContain>(this).and_then(|this| w.findObjectByID(w[this].m_portableStructureID)),
+            ..OpenContain::CONTAIN
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

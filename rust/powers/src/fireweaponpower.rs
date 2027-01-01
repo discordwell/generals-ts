@@ -27,8 +27,8 @@ fields! {
 
     }
 }
-class!(FireWeaponPower = classes::FIRE_WEAPON_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(FireWeaponPower = classes::FIRE_WEAPON_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl FireWeaponPower {
-    pub const MODULE: ModuleClass = ModuleClass { loadPostProcess: Some(|_, _| notYet("FireWeaponPower.loadPostProcess")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 }

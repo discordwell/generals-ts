@@ -41,7 +41,6 @@ impl StealthUpdate {
         }),
         update: Some(|_, _| later("StealthUpdate.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
-        loadPostProcess: Some(|_, _| notYet("StealthUpdate.loadPostProcess")),
         ..ModuleClass::of::<StealthUpdate>()
     };
 }

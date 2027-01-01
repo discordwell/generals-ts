@@ -65,7 +65,7 @@ fields! {
         /// Am I in a tunnel, so I will not snap to ground height, until the next waypoint
         m_inTunnel: bool, state;
         m_conductorState: RailroadBehavior_ConductorState, state;
-        m_anchorWaypointID: WaypointID, state;
+        m_anchorWaypointID: WaypointID = WaypointID::INVALID_WAYPOINT_ID, state;
         /// This will prevent a loco from departing a station
         m_held: bool, state;
         conductorPullInfo: RailroadBehavior_PullInfo, state;
@@ -104,16 +104,29 @@ impl Snapshot for RailroadBehavior {
 }
 class!(RailroadBehavior = classes::RAILROAD_BEHAVIOR, shared, is UpdateModule BehaviorModule);
 
+/// Stands for no point of the track.
+const NO_POINT: u32 = 0xfacade;
+
 impl RailroadBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
-            let data = data(w, this);
-            w[own::<Self>(this)].base.construct(data);
-            notYet("RailroadBehavior.RailroadBehavior")
+            let (physics, data) = (data(w, this), data::<RailroadBehaviorModuleData>(w, this));
+            let me = &mut w[own::<Self>(this)];
+            me.base.construct(physics);
+            let begin = RailroadBehavior_PullInfo {
+                m_direction: 1.0,
+                m_mostRecentSpecialPointHandle: NO_POINT as i32,
+                previousWaypoint: NO_POINT,
+                currentWaypoint: NO_POINT,
+                ..Default::default()
+            };
+            (me.conductorPullInfo, me.m_pullInfo, me.m_currentPointHandle) = (begin.clone(), begin, NO_POINT as i32);
+            (me.m_waitingInWings, me.m_isLocomotive, me.m_isLeadCarraige) = (true, data.m_isLocomotive, data.m_isLocomotive);
+            me.m_conductorState = if data.m_isLocomotive { RailroadBehavior_ConductorState::ACCELERATE } else { RailroadBehavior_ConductorState::COAST }
         }),
         update: Some(|_, _| later("RailroadBehavior.update")),
         onCollide: Some(|_, _, _, _, _| notYet("RailroadBehavior.onCollide")),
-        loadPostProcess: Some(|_, _| notYet("RailroadBehavior.loadPostProcess")),
+        loadPostProcess: Some(|w, this| w[own::<Self>(this)].m_trackDataLoaded = false),
         ..ModuleClass::of::<Self>()
     };
 }

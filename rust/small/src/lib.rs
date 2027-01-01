@@ -136,3 +136,9 @@ pub use wanderaiupdate::*;
 pub use weaponbonusupdate::*;
 pub use weaponbonusupgrade::*;
 pub use weaponsetupgrade::*;
+
+/// Puts the functions that other areas call into their slots.
+pub fn fill() {
+    use object::slots;
+    slots::AutoHealBehavior_undoUpgrade.fill(AutoHealBehavior::undoUpgrade)
+}

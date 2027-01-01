@@ -27,8 +27,8 @@ fields! {
 
     }
 }
-class!(CleanupAreaPower = classes::CLEANUP_AREA_POWER, private, is SpecialPowerModule BehaviorModule);
+class!(CleanupAreaPower = classes::CLEANUP_AREA_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl CleanupAreaPower {
-    pub const MODULE: ModuleClass = ModuleClass { loadPostProcess: Some(|_, _| notYet("CleanupAreaPower.loadPostProcess")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
 }
