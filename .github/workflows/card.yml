@@ -22,5 +22,5 @@ jobs:
       # The answers are notes of the run, which one reads without an account.
       - run: |
           # The first one wants more than 5 GB, and the guard has to end it.
-          { node tools/cardtrial.ts --seconds 20 --limit 4 --only 'as it was'; echo "$(ps -axo command | grep -c '[t]ype=gpu-process') processes that draw are left"; node tools/cardtrial.ts --battle 64 --seconds 60; } 2>&1 | tee said
+          { node tools/cardtrial.ts --seconds 20 --limit 4 --only 'as it was'; echo "$(ps -axo command | grep -c '[t]ype=gpu-process') processes that draw are left"; node tools/cardtrial.ts --net; node tools/cardtrial.ts --battle 64 --seconds 40; } 2>&1 | tee said
           while IFS= read -r line; do echo "::notice title=card::$line"; done < said

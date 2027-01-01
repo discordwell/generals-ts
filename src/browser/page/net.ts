@@ -8,6 +8,45 @@ const SLICE = 3
 /** Rows that a slice has at least */
 const LEAST = 4
 
+/**
+ * Points on a side of a piece. The net has seven tables with 48 numbers for each point, so a picture of 1024 by 1024 at once took 0.7 GB of the card, as much as the whole game beside it. A piece takes a seventh of that.
+ */
+const PIECE = 384
+
+/** How far apart two points may lie of which one still hangs on the other: a step for each layer of three by three */
+const reach = (blocks: number): number => 3 * blocks + 3
+
+/**
+ * A picture in pieces, each with what lies around it, so that every point comes out as if all had been made at once. `goes`: the bit 1 for a picture that goes on with its other side to the right, 2 for one that does upwards.
+ * `make` makes one piece larger.
+ */
+export async function inPieces(points: Uint8Array, width: number, height: number, goes: number, scale: number, around: number, most: number, make: (points: Uint8Array, width: number, height: number, goes: number) => Promise<Uint8Array>): Promise<Uint8Array> {
+  const cut = (size: number, goes: boolean): { at: number; count: number; before: number; after: number }[] => {
+    if (size <= most) return [{ at: 0, count: size, before: 0, after: 0 }]
+    return Array.from({ length: Math.ceil(size / most) }, (_, i) => {
+      const at = i * most, count = Math.min(most, size - at)
+      return { at, count, before: goes ? around : Math.min(around, at), after: goes ? around : Math.min(around, size - at - count) }
+    })
+  }
+  const across = cut(width, (goes & 1) !== 0), down = cut(height, (goes & 2) !== 0)
+  if (across.length * down.length === 1) return make(points, width, height, goes)
+  const all = new Uint8Array(4 * width * height * scale * scale), from = new Uint32Array(points.buffer, points.byteOffset, width * height)
+  for (const y of down) for (const x of across) {
+    const [wide, high] = [x.before + x.count + x.after, y.before + y.count + y.after], piece = new Uint32Array(wide * high)
+    for (let row = 0; row < high; row++) {
+      const line = (y.at - y.before + row + height) % height * width
+      for (let column = 0; column < wide; column++) piece[row * wide + column] = from[line + (x.at - x.before + column + width) % width]!
+    }
+    // A side that is whole goes on as the picture does.
+    const made = await make(new Uint8Array(piece.buffer), wide, high, (across.length === 1 ? goes & 1 : 0) | (down.length === 1 ? goes & 2 : 0)), long = 4 * scale * x.count
+    for (let row = 0; row < scale * y.count; row++) {
+      const at = 4 * ((scale * y.before + row) * scale * wide + scale * x.before)
+      all.set(made.subarray(at, at + long), 4 * ((scale * y.at + row) * scale * width + scale * x.at))
+    }
+  }
+  return all
+}
+
 const head = (hasHalf: boolean, inputs: number, outputs: number, side: number): string => `${hasHalf ? 'enable f16;\nalias real = f16;' : 'alias real = f32;'}
 alias four = vec4<real>;
 alias grid = mat4x4<real>;
@@ -73,6 +112,8 @@ export class GpuNet {
   private rows = 16
   /** Whoever waits for the card so long leaves it to the game for as long again, times this. */
   rest = 3
+  /** Points on a side of what is made at once. */
+  piece = PIECE
   isLost = false
 
   /** Null where there is no WebGPU. */
@@ -155,7 +196,10 @@ fn join(there: u32, i: u32) -> four {
   }
 
   /** A picture of four bytes for each point, `scale` times as large. */
-  async run(points: Uint8Array, width: number, height: number, goes: number): Promise<Uint8Array> {
+  run(points: Uint8Array, width: number, height: number, goes: number): Promise<Uint8Array> {
+    return inPieces(points, width, height, goes, this.scale, reach(this.layers.blocks.length), this.piece, (...piece) => this.runPiece(...piece))
+  }
+  private async runPiece(points: Uint8Array, width: number, height: number, goes: number): Promise<Uint8Array> {
     const { device, pipelines, layers, scale } = this, { queue } = device
     const STORAGE = 0x80, FROM = 0x4, TO = 0x8
     const made: Gpu[] = []
