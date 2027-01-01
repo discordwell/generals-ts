@@ -143,6 +143,8 @@ calls! {
     fn SpawnBehavior_orderSlavesDisabledUntil(w: &mut Now, this: Obj, kind: DisabledType, frame: u32);
     fn SpawnBehavior_orderSlavesToClearDisabled(w: &mut Now, this: Obj, kind: DisabledType);
     fn SpawnBehavior_canAnySlavesAttack(w: &W, this: Obj) -> bool = false;
+    /// Those who go by the orders that it gets. Without `evenFree` only where they have no will of their own (doSlavesHaveFreedom).
+    fn SpawnBehavior_slaves(w: &W, this: Obj, evenFree: bool) -> Vec<Obj> = Vec::new();
     fn SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget(w: &W, this: Obj, t: AbleToAttackType, victim: Option<Obj>, pos: &Coord3D, cmdSource: CommandSourceType) -> CanAttackResult = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
     /// Of a bomb truck: whose it seems to be
     fn StealthUpdate_getDisguisedPlayerIndex(w: &W, this: Obj) -> Option<u8> = None;

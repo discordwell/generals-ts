@@ -24,7 +24,7 @@ use math::basetype::{Coord2D, Coord3D, RTS, Region3D, sqr};
 use math::real::toInt;
 use object::*;
 use std::cmp::Ordering;
-use weapons::ObjectWeapons;
+use weapons::{ObjectWeapons, isPossible};
 
 pub(crate) fn isHeld(w: &W, it: Obj) -> bool {
     w[it].isDisabledByType(DisabledType::DISABLED_HELD)
@@ -336,13 +336,11 @@ fn inside(w: &W, it: Obj) -> Vec<Obj> {
 
 pub fn groupIdle(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType) {
     for &it in group {
-        if w[it].m_ai.is_some() {
-            each(w, &[it], |w, ai| AIUpdateInterface::aiIdle(w, ai, cmdSource))
-        } else {
-            // Handle garrisoned buildings.
-            let riders = inside(w, it);
-            each(w, &riders, |w, ai| AIUpdateInterface::aiIdle(w, ai, cmdSource))
-        }
+        // Handle garrisoned buildings.
+        let mut who = if w[it].m_ai.is_some() { vec![it] } else { inside(w, it) };
+        // Also handle slaves. If we have slaves, then order them to stop too!
+        who.extend(SpawnBehavior_slaves(w, it, true));
+        each(w, &who, |w, ai| AIUpdateInterface::aiIdle(w, ai, cmdSource))
     }
 }
 pub fn isIdle(w: &W, group: &[Obj]) -> bool {
@@ -367,9 +365,15 @@ pub fn groupAttackObject(w: &mut Now, group: &[Obj], forced: bool, victim: Obj, 
     for it in nearToFar(w, group.iter().copied().filter(hears), &pos) {
         // Determine if this object is a garrisoned container capable of firing! If so, order everyone inside to attack as well!
         if w[it].m_contain.is_some_and(|contain| w[contain].m_passengerAllowedToFire) {
-            let riders = inside(w, it);
+            let riders = inside(w, it).into_iter();
+            let kind = if forced { AbleToAttackType::ATTACK_NEW_TARGET_FORCED } else { AbleToAttackType::ATTACK_NEW_TARGET };
+            let can = |it: &Obj| isPossible(Object::getAbleToAttackSpecificObject(w, *it, kind, Some(victim), cmdSource));
+            let riders: Vec<Obj> = riders.filter(can).collect();
             each(w, &riders, order)
         }
+        // Do a check to see if we have a hive object that has slaved objects.
+        let slaves = SpawnBehavior_slaves(w, it, false);
+        each(w, &slaves, |w, ai| AIUpdateInterface::aiForceAttackObject(w, ai, victim, maxShotsToFire, cmdSource));
         if it != victim {
             each(w, &[it], order)
         }
@@ -381,9 +385,13 @@ pub fn groupAttackPosition(w: &mut Now, group: &[Obj], pos: Option<Coord3D>, max
         let attackPos = pos.unwrap_or(*w[it].getPosition());
         let order = |w: &mut W, ai: Ai| AIUpdateInterface::aiAttackPosition(w, ai, &attackPos, maxShotsToFire, cmdSource);
         if w[it].m_contain.is_some_and(|contain| w[contain].m_passengerAllowedToFire) {
-            let riders = inside(w, it);
+            let (kind, target) = (AbleToAttackType::ATTACK_NEW_TARGET, Target::Pos(attackPos));
+            let can = |it: &Obj| isPossible(Object::getAbleToUseWeaponAgainstTarget(w, *it, kind, target, cmdSource, None));
+            let riders: Vec<Obj> = inside(w, it).into_iter().filter(can).collect();
             each(w, &riders, order)
         }
+        let slaves = SpawnBehavior_slaves(w, it, false);
+        each(w, &slaves, order);
         each(w, &[it], order)
     }
 }
@@ -394,8 +402,7 @@ pub fn groupAttackMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, maxS
     for (it, pos) in placed.into_iter().chain(others.into_iter().map(|it| (it, *pos))) {
         order.give(w, it, |w, it| {
             each(w, &[it], |w, ai| {
-                // isAbleToAttack
-                if w[w.me()].getCurrentWeapon().is_some() {
+                if Object::isAbleToAttack(w, w.me().idx()) {
                     AIUpdateInterface::aiAttackMoveToPosition(w, ai, &pos, maxShotsToFire, cmdSource)
                 } else {
                     AIUpdateInterface::aiMoveToPosition(w, ai, &pos, cmdSource)

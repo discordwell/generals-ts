@@ -310,6 +310,16 @@ mod approach {
     use super::*;
     const CLASS: MoveTo = MoveTo { memory, computePath: |w, ai, _| computePath(w, attackOf(w, ai)) };
 
+    /// What this state remembers. An attack on a place has it twice, as in the C++: as CHASE_TARGET and as APPROACH_TARGET.
+    fn own<'a>(w: &'a W, this: Attack) -> &'a AIAttackApproachTargetState {
+        let state = &w[this];
+        if state.m_attackMachine.m_currentState == CHASE_TARGET { &state.m_pursue } else { &state.m_approach }
+    }
+    fn own_mut<'a>(w: &'a mut W, this: Attack) -> &'a mut AIAttackApproachTargetState {
+        let state = &mut w[this];
+        if state.m_attackMachine.m_currentState == CHASE_TARGET { &mut state.m_pursue } else { &mut state.m_approach }
+    }
+
     pub fn onEnter(w: &mut W, this: Attack) -> StateReturn {
         let (me, ai) = (w.me().idx(), myAI(w));
         // urg. hacky. if we are a projectile, turn on precise z-pos.
@@ -319,8 +329,8 @@ mod approach {
         if isGoalObjectDestroyed(w, this) {
             return Success; // Already killed victim.
         }
-        w[this].m_approach.m_prevVictimPos = Coord3D::default();
-        w[this].m_approach.m_approachTimestamp = frames(w, AIAttackApproachTargetState_MIN_RECOMPUTE_TIME).wrapping_neg();
+        own_mut(w, this).m_prevVictimPos = Coord3D::default();
+        own_mut(w, this).m_approachTimestamp = frames(w, AIAttackApproachTargetState_MIN_RECOMPUTE_TIME).wrapping_neg();
 
         // See if we're close enough.
         let victim = getGoalObject(w, this);
@@ -387,7 +397,7 @@ mod approach {
                 setPosition(w, &goal)
             }
         }
-        w[this].m_approach.m_isInitialApproach = false // We only want to allow turreted things to fire at enemies during their first approach
+        own_mut(w, this).m_isInitialApproach = false // We only want to allow turreted things to fire at enemies during their first approach
     }
 
     pub fn update(w: &mut W, this: Attack) -> StateReturn {
@@ -401,11 +411,11 @@ mod approach {
             && !Object::isKindOf(w, victim, KindOfType::KINDOF_IMMOBILE)
         {
             if code != Continue {
-                w[this].m_approach.m_isInitialApproach = false
+                own_mut(w, this).m_isInitialApproach = false
             }
             code = Continue
         }
-        if w[this].m_approach.m_isInitialApproach {
+        if own(w, this).m_isInitialApproach {
             takeWhoeverComesNear(w, this)
         }
         code
@@ -423,17 +433,17 @@ mod approach {
         }
         let forceRepath = w[ai].m_isBlockedAndStuck || !w[ai].m_hasPath && !w[ai].m_waitingForPath;
         // force minimum time between recomputation
-        if !forceRepath && now.wrapping_sub(w[this].m_approach.m_approachTimestamp) < frames(w, AIAttackApproachTargetState_MIN_RECOMPUTE_TIME) {
+        if !forceRepath && now.wrapping_sub(own(w, this).m_approachTimestamp) < frames(w, AIAttackApproachTargetState_MIN_RECOMPUTE_TIME) {
             return true;
         }
-        w[this].m_approach.m_approachTimestamp = now;
+        own_mut(w, this).m_approachTimestamp = now;
 
         // if we have a goal object, move to it, otherwise move to goal position
         let Some(victim) = getGoalObject(w, this) else {
             let goal = w[this].m_attackMachine.m_goalPosition;
+            own_mut(w, this).m_stopIfInRange = false; // Attack position is used by missiles, and they hit the position.
             let state = &mut w[this];
             state.m_moveTo.m_adjustDestinations = true;
-            state.m_approach.m_stopIfInRange = false; // Attack position is used by missiles, and they hit the position.
             state.m_moveTo.m_goalPosition = goal;
             if forceRepath {
                 // must use computeAttackPath so that min ranges are considered.
@@ -444,12 +454,12 @@ mod approach {
         };
         // if our victim's position hasn't changed, don't re-path
         let victimPos = *w[victim].getPosition();
-        if !forceRepath && isSamePosition(w[me].getPosition(), &w[this].m_approach.m_prevVictimPos, &victimPos) {
+        if !forceRepath && isSamePosition(w[me].getPosition(), &own(w, this).m_prevVictimPos, &victimPos) {
             return true;
         }
         let Some(weapon) = w[me].getCurrentWeapon() else { return false };
         // remember where we think our victim is, so if it moves, we can re-path
-        w[this].m_approach.m_prevVictimPos = victimPos;
+        own_mut(w, this).m_prevVictimPos = victimPos;
         if canPursue(w, weapon, victim) {
             return false; // break out, and do the pursuit state.
         }
@@ -469,7 +479,7 @@ mod approach {
         }
         let (id, center) = (w.getID(victim), w[victim].m_geometryInfo.getCenterPosition(&victimPos));
         AIUpdateInterface::requestAttackPath(w, ai, id, &center);
-        w[this].m_approach.m_stopIfInRange = false; // we have calculated a position to shoot from, so go there.
+        own_mut(w, this).m_stopIfInRange = false; // we have calculated a position to shoot from, so go there.
         true
     }
 
@@ -480,7 +490,7 @@ mod approach {
             AIUpdateInterface::setCurrentVictim(w, ai, None);
             return Failure;
         }
-        w[this].m_approach.m_stopIfInRange = !w[ai].m_isAttackPath;
+        own_mut(w, this).m_stopIfInRange = !w[ai].m_isAttackPath;
         let (weapon, target) = (w[me].getCurrentWeapon(), target(w, this));
         let isInRange = weapon.is_some_and(|weapon| Weapon::isTargetWithinAttackRange(w, weapon, me, target));
         if let Some(victim) = target.object() {
@@ -495,7 +505,7 @@ mod approach {
                 return Success;
             }
         }
-        if w[this].m_approach.m_stopIfInRange && isInRange && !(AIUpdateInterface::isDoingGroundMovement(w, ai) && isViewBlocked(w, target)) {
+        if own(w, this).m_stopIfInRange && isInRange && !(AIUpdateInterface::isDoingGroundMovement(w, ai) && isViewBlocked(w, target)) {
             return Success;
         }
         // find a good spot to shoot from
@@ -943,6 +953,18 @@ impl AIAttackState {
             return;
         }
         let (me, ai) = (w.me().idx(), myAI(w));
+        // What kind of attack it is only the state says in which he is.
+        let (follow, isAttackingObject, isForceAttacking) = match AIStateType(w[ai].m_stateMachine.m_currentState as i32) {
+            AIStateType::AI_ATTACK_POSITION => (false, false, false),
+            AIStateType::AI_FORCE_ATTACK_OBJECT => (false, true, true),
+            AIStateType::AI_ATTACK_AND_FOLLOW_OBJECT => (true, true, false),
+            _ => (false, true, false),
+        };
+        let state = &mut w[this];
+        (state.m_follow, state.m_isAttackingObject, state.m_isForceAttacking) = (follow, isAttackingObject, isForceAttacking);
+        for way in [&mut state.m_approach, &mut state.m_pursue] {
+            (way.m_follow, way.m_isAttackingObject) = (follow, isAttackingObject)
+        }
         if let Some(victim) = w.findObjectByID(outerGoal(w, ai).0) {
             w[this].m_victimTeam = w[victim].m_team
         }

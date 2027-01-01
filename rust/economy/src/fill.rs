@@ -5,6 +5,7 @@ use ai::AIUpdateInterfaceMembers;
 use enums::{CommandSourceType, ProductionID};
 use object::*;
 use players::ObjectObjectUpgrades;
+use weapons::ObjectWeapons;
 
 /// Puts the functions of this crate into the slots of those who lie below it, and of those who bring the orders of players.
 pub fn fill() {
@@ -12,6 +13,9 @@ pub fn fill() {
     slots::RebuildHoleBehavior_startRebuildProcess.fill(RebuildHoleBehavior::startRebuildProcess);
     slots::SpawnBehavior_orderSlavesDisabledUntil.fill(SpawnBehavior::orderSlavesDisabledUntil);
     slots::SpawnBehavior_orderSlavesToClearDisabled.fill(SpawnBehavior::orderSlavesToClearDisabled);
+    slots::SpawnBehavior_slaves.fill(SpawnBehavior::whoObey);
+    slots::SpawnBehavior_canAnySlavesAttack.fill(|w, spawner| SpawnBehavior::slaves(w, spawner).iter().any(|slave| Object::isAbleToAttack(w, *slave)));
+    slots::SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget.fill(SpawnBehavior::getCanAnySlavesUseWeaponAgainstTarget);
     slots::SpawnBehavior_onSpawnDeath.fill(SpawnBehavior::onSpawnDeath);
     slots::SpawnBehavior_getClosestSlave.fill(SpawnBehavior::getClosestSlave);
     slots::SpawnBehavior_maySpawnSelfTaskAI.fill(SpawnBehavior::maySpawnSelfTaskAI);

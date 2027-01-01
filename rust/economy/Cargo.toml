@@ -22,5 +22,6 @@ partition = { path = "../partition" }
 players = { path = "../players" }
 rules = { path = "../rules" }
 text = { path = "../text" }
+weapons = { path = "../weapons" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }

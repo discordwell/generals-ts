@@ -24,6 +24,7 @@ use fields::fields;
 use math::basetype::{Coord3D, REAL_TO_INT};
 use object::*;
 use players::*;
+use weapons::{ObjectWeapons, isPossible};
 use world::{Idx, Mine, Now, W};
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
@@ -125,6 +126,10 @@ impl SpawnBehavior {
         for slave in Self::slaves(w, spawner) {
             w[slave].setStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH, grantStealth)
         }
+    }
+    pub fn whoObey(w: &W, spawner: Obj, evenFree: bool) -> Vec<Obj> {
+        let isFree = |this| data::<SpawnBehaviorModuleData>(w, this).m_slavesHaveFreeWill;
+        Self::of(w, spawner).filter(|this| evenFree || !isFree(*this)).map_or(Vec::new(), |this| Self::spawned(w, this))
     }
     pub fn orderSlavesDisabledUntil(w: &mut Now, parent: Obj, kind: DisabledType, frame: u32) {
         for slave in Self::slaves(w, parent) {
@@ -351,6 +356,25 @@ impl SpawnBehavior {
             && maxSelfTaskersRatio != 0.0
             && w[ai].m_lastCommandSource == CommandSourceType::CMD_FROM_AI
             && (w[this].m_selfTaskingSpawnCount as Real / w[this].m_spawnCount as Real) < maxSelfTaskersRatio
+    }
+    pub fn getCanAnySlavesUseWeaponAgainstTarget(
+        w: &W,
+        spawner: Obj,
+        attackType: AbleToAttackType,
+        victim: Option<Obj>,
+        pos: &Coord3D,
+        cmdSource: CommandSourceType,
+    ) -> CanAttackResult {
+        let target = victim.map_or(Target::Pos(*pos), Target::Object);
+        let mut all = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
+        for slave in Self::slaves(w, spawner) {
+            match Object::getAbleToUseWeaponAgainstTarget(w, slave, attackType, target, cmdSource, None) {
+                result if isPossible(result) => return result,
+                CanAttackResult::ATTACKRESULT_INVALID_SHOT => all = CanAttackResult::ATTACKRESULT_INVALID_SHOT,
+                _ => {}
+            }
+        }
+        all
     }
     /// None: it has no slaves at all. Some(None): they are all dead.
     pub fn getClosestSlave(w: &W, me: Obj, pos: &Coord3D) -> Option<Option<Obj>> {

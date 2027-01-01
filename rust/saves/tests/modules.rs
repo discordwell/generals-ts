@@ -1,6 +1,6 @@
 //! Every class of modules can be made, saves itself, and is the same again when it is loaded.
 
-use enums::{ModuleInterfaceType, ModuleType};
+use enums::{AIStateType, AttackStateMachine_StateType, ModuleInterfaceType, ModuleType};
 use object::*;
 use saves::{Linked, Names};
 use std::sync::Arc;
@@ -139,4 +139,31 @@ fn each_team_that_a_computer_makes_has_a_number_of_its_own_after_loading() {
     after.xfer(&mut Linked { xfer: &mut XferLoad::new(&file.data), names: &mut names }).unwrap();
     let numbers: Vec<u32> = after.m_teamBuildQueue.iter().chain(&after.m_teamReadyQueue).map(|it| it.m_number).collect();
     assert_eq!((numbers, after.m_teamsQueued), (vec![0, 1, 2], 3))
+}
+
+/// Whoever shot at a place did not know in a loaded game that it was one. He looked for a thing there, found none, and stopped.
+#[test]
+fn an_attack_out_of_a_file_is_of_the_same_kind() {
+    let module = findModuleTemplate(b"AIUpdateInterface", ModuleType::MODULETYPE_BEHAVIOR).unwrap();
+    for (state, follows, isThing, isForced) in [
+        (AIStateType::AI_ATTACK_POSITION, false, false, false),
+        (AIStateType::AI_ATTACK_OBJECT, false, true, false),
+        (AIStateType::AI_FORCE_ATTACK_OBJECT, false, true, true),
+        (AIStateType::AI_ATTACK_AND_FOLLOW_OBJECT, true, true, false),
+    ] {
+        let (mut w, object, rules) = with(module, "", Order::Exact);
+        let ai = w[object].m_ai.unwrap();
+        let attack = w[ai].m_attackState.unwrap();
+        w[ai].m_stateMachine.m_currentState = state.0 as u32;
+        w[attack].m_isActive = true;
+        w[attack].m_attackMachine.m_currentState = AttackStateMachine_StateType::AIM_AT_TARGET.0 as u32;
+        let bytes = saved(&mut w, object, &rules);
+        let (mut w, object, rules) = with(module, "", Order::Exact);
+        let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
+        w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names })).unwrap();
+        let ai = w[object].m_ai.unwrap();
+        w.now(Obj::default(), |w| moduleClass(w, ai.up()).loadPostProcess.unwrap()(w, ai.up()));
+        let attack = &w[w[ai].m_attackState.unwrap()];
+        assert_eq!((attack.m_follow, attack.m_isAttackingObject, attack.m_isForceAttacking), (follows, isThing, isForced), "{state:?}")
+    }
 }

@@ -419,6 +419,77 @@ const extra: typeof steps = {
     }
     check(now.lost > 0, `the computer comes and shoots: in frame ${now.frame} the player has lost ${now.lost}`)
   },
+  /** A train goes its way with all its cars, and what is seen of it goes with it: --map NAME --only train */
+  async train() {
+    interface Car { id: number; isEngine: boolean; x: number; y: number; away: number; isHidden: boolean }
+    const train = (): Promise<Car[]> => game.ask(() => {
+      const all: Car[] = []
+      for (let it = Engine.G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) {
+        const rails = it.getBehaviorModules().find(module => module instanceof Engine.RailroadBehavior) as InstanceType<typeof Engine.RailroadBehavior> | undefined
+        if (!rails) continue
+        const { x, y } = it.getPosition()!, draw = it.getDrawable(), seen = draw?.getPosition()
+        all.push({ id: it.getID(), isEngine: rails.m_isLocomotive, x, y, away: seen ? Math.hypot(seen.x - x, seen.y - y) : Infinity, isHidden: draw?.isDrawableEffectivelyHidden() ?? true })
+      }
+      return all
+    }, null)
+    let before = await train()
+    if (!before.length) return check(false, 'the map has a train')
+    let [went, apart, seen] = [0, 0, false]
+    for (let round = 0; round < 60; round++) {
+      await wait(20)
+      const now = await train(), engine = now.find(car => car.isEngine), last = before.find(car => car.id === engine?.id)
+      if (engine && last) went += Math.hypot(engine.x - last.x, engine.y - last.y)
+      apart = Math.max(apart, ...now.map(car => car.away))
+      before = now
+      seen ||= now.length > 1 && now.every(car => !car.isHidden)
+    }
+    check(went > 200, `the train of ${before.length} goes: ${went.toFixed()} in 1200 frames`)
+    check(seen, `on the map none of it is hidden any more: ${before.map(car => `${car.id} ${car.x.toFixed()},${car.y.toFixed()}${car.isHidden ? ' hidden' : ''}`).join(', ')}`)
+    check(apart < 1, `and where it is its picture is: ${apart.toFixed(2)} away at most`)
+  },
+  /** A bridge that has towers falls to whoever fires at the ground beside one of them: --map NAME --only broken */
+  async broken() {
+    const put = await game.ask(() => {
+      const { Coord3D, G, KindOfType, WeaponSetFlags } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+      let it = G.TheTerrainLogic!.getFirstBridge(), gun = null, most = 0
+      while (it && !it.peekBridgeInfo().towerObjectID[0]) it = it.getNext()
+      if (!it) return null
+      for (let one = G.TheThingFactory!.firstTemplate(); one; one = one.friend_getNextTemplate()) {
+        const weapon = one.findWeaponTemplateSet(new WeaponSetFlags())?.m_template[0]
+        if (!one.isBuildableItem() || !one.isKindOf(KindOfType.KINDOF_VEHICLE) || one.isKindOf(KindOfType.KINDOF_AIRCRAFT)) continue
+        if (!weapon || weapon.m_primaryDamageRadius < 10 || weapon.m_attackRange > 400 || weapon.m_primaryDamage <= most) continue
+        [gun, most] = [one, weapon.m_primaryDamage]
+      }
+      const { from, to, towerObjectID } = it.peekBridgeInfo(), { x, y } = G.TheGameLogic!.findObjectByID(towerObjectID[0]!)!.getPosition()!, length = Math.hypot(to.x - from.x, to.y - from.y)
+      const at = { x: x - (to.x - from.x) / length * 130, y: y - (to.y - from.y) / length * 130 }
+      for (const aside of [-40, 0, 40]) G.TheThingFactory!.newObject(gun!, me.getDefaultTeam()).setPosition(new Coord3D(at.x + aside, at.y + aside, G.TheTerrainLogic!.getGroundHeight(at.x + aside, at.y + aside)))
+      rust.again()
+      return { x, y, at }
+    }, null)
+    if (!put) return check(false, 'the map has a bridge with towers')
+    const state = (): Promise<number> => game.ask(() => {
+      let it = Engine.G.TheTerrainLogic!.getFirstBridge()
+      while (it && !it.peekBridgeInfo().towerObjectID[0]) it = it.getNext()
+      return it!.peekBridgeInfo().curDamageState
+    }, null)
+    await wait(6)
+    const guns = (await Promise.all((await things('KINDOF_CAN_ATTACK', true)).map(look))).filter(it => it && Math.hypot(it.x - put.at.x, it.y - put.at.y) < 100)
+    await lookAt(put.x, put.y)
+    await wait(6)
+    await shot('broken-before')
+    for (const gun of guns) {
+      await selectIt(gun!.id)
+      const at = await onScreen(put.x, put.y)
+      await game.page.keyboard.down('Control')
+      await click(at.x, at.y)
+      await game.page.keyboard.up('Control')
+    }
+    await lookAt(put.x, put.y)
+    for (let round = 0; round < 120 && (await state()) < 3; round++) await wait(15)
+    await wait(30)
+    check((await state()) === 3, `${guns.length} guns fire at the ground beside its tower, and it breaks: its state is ${await state()} of 3`)
+    await shot('broken')
+  },
   /** Over a bridge, and back to its middle: --map NAME --only bridge */
   async bridge() {
     const bridge = await game.ask(() => {
