@@ -11,6 +11,7 @@
 //!         part=1/4          only so many of the maps
 //!         threads=1
 //!         log=12            each second of this traveller
+//!         places=yes        nobody goes: a line of JSON for each start instead, with how far what lies around it is by the engine's own ways, how wide these are, and where one may build. tools/maps/places.ts makes a table of it
 //!
 //! judge/travel.ts asks both engines the same.
 
@@ -24,6 +25,8 @@ use std::sync::Arc;
 use text::AsciiString;
 use threads::Threads;
 use world::{Now, Order, World};
+
+mod places;
 
 /// Who has not moved for so many seconds stands.
 const STANDS: u32 = 25;
@@ -88,6 +91,7 @@ fn all(words: &[String]) -> std::result::Result<(), String> {
         let settings = format!("{head}M=07maps/{name};MC=0;MS=0;SD=7;C=100;S=HA,1,0,TT,0,2,{},-1,1:X:X:X:X:X:X:X:;", from - 1);
         let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
         match start::startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(threads as usize))) {
+            Ok((mut world, _)) if word("places").is_some() => places::say(&mut world),
             Ok((mut world, _)) => travel(&mut world, name, from, seconds, log.clone().and_then(|it| it.ok())),
             Err(error) => println!("{name}: {error}"),
         }

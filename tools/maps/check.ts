@@ -10,6 +10,16 @@ const LIMIT = 0.12, LEAST = 80
 
 type Row = Record<string, number>
 
+/** So far from his base somebody looks for more. */
+const NEAR = 2000
+/** What lies near a start and nearer to it than to any other one, as the crow flies: wells, and places for a supply center. Computers among many take nothing else, and people take it first. Two wells more before one gate of a country made its starts a tenth richer than those at the next gate. */
+export function nearestTo(at: Point, { things, starts }: Pick<MapFile, 'things' | 'starts'>): { wells: number; sources: number } {
+  const all = (name: RegExp): Point[] => things.filter(thing => name.test(thing.name)).map(({ x, y }) => [x, y]), isMine = (p: Point): boolean => distance(p, at) < NEAR && starts.every(other => distance(p, at) <= distance(p, other.at) + 1)
+  // Small heaps lie in groups, and one supply center serves a group.
+  const heaps = all(/^SupplyPile/).reduce<Point[]>((groups, p) => (groups.some(q => distance(p, q) < 150) ? groups : [...groups, p]), [])
+  return { wells: all(/^TechOilDerrick$/).filter(isMine).length, sources: [...all(/^SupplyDock$/), ...heaps].filter(isMine).length }
+}
+
 /** Prints a table, and says whether every start is worth about the same. On a map for more than eight the first eight are looked at once more without the others, as a game for eight has them. */
 export function check(file: MapFile): boolean {
   const grid = new Grid(file), missing = asked(file, grid), isGood = [bridges(file, grid), table(file, grid, file.starts), missing.length === 0].every(Boolean)
@@ -55,7 +65,7 @@ function table(file: MapFile, grid: Grid, starts: MapFile['starts']): boolean {
     const [dock = 0, dock2 = 0] = nearest(docks), [oil1 = 0, oil2 = 0] = nearest(oil), [near1 = 0, near2 = 0, near3 = 0] = others
     const corner = (Math.round(at[1] / 10) + border) * width + Math.round(at[0] / 10) + border
     return {
-      start: number, room, height: file.heights[corner]!, dock, dock2, docks2000: docks.filter(p => to(p) < 2000).length, pile: nearest(piles)[0] ?? 0, oil: oil1, oil2, oil2000: oil.filter(p => to(p) < 2000).length,
+      start: number, room, height: file.heights[corner]!, ...nearestTo(at, { things, starts }), dock, dock2, docks2000: docks.filter(p => to(p) < 2000).length, pile: nearest(piles)[0] ?? 0, oil: oil1, oil2, oil2000: oil.filter(p => to(p) < 2000).length,
       tech: nearest(tech)[0] ?? 0, near1, near2, near3, middle: to(middle),
     }
   })
@@ -70,8 +80,12 @@ function table(file: MapFile, grid: Grid, starts: MapFile['starts']): boolean {
   names.slice(1).forEach((name, n) => {
     const { most, mean } = spreads[n]!
     // How far the middle is says how a map is made, and not who has it better.
-    if (most / mean > LIMIT && (most > LEAST || name === 'height') && !name.endsWith('2000') && name !== 'middle') problems.push(`${name} differs by ${Math.round((most / mean) * 100)} % from start to start`)
+    if (most / mean > LIMIT && (most > LEAST || name === 'height') && !['wells', 'sources'].includes(name) && !name.endsWith('2000') && name !== 'middle') problems.push(`${name} differs by ${Math.round((most / mean) * 100)} % from start to start`)
   })
+  for (const name of ['wells', 'sources']) {
+    const list = rows.map(row => row[name]!), [least, most] = [Math.min(...list), Math.max(...list)]
+    if (least !== most) problems.push(`${name} nearest to a start: ${least} to ${most}`)
+  }
   const trees = things.filter(({ name }) => /^(Tree|Bush)/.test(name)).length, free = grid.isFree.reduce((sum, free) => sum + free, 0) / grid.isFree.length
   console.log(`${docks.length} docks, ${piles.length} piles, ${oil.length} derricks, ${tech.length} other tech buildings, ${trees} trees, ${things.length} things; ${Math.round(free * 100)} % of the ground can be driven on`)
   for (const problem of new Set(problems)) console.log(`NOT FAIR: ${problem}`)

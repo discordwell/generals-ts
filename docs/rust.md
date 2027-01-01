@@ -609,7 +609,7 @@ through a gap 426 are there after 6,000 frames and half of them after 1,840; in 
 
 `node judge/resume.ts <Zero Hour> --at 300,600 --on 180` saves a battle of computers, lets it go on, loads the file and plays the same minutes again: how everybody stands in both, side by side. Over twelve such stretches what a loaded game earns, builds and trains is the same as in the one that went on, within chance.
 
-`rust/x run travel` sends a tank, a light vehicle and a soldier over every map to each start, each supply and each tech building, natively and in some seconds a map: who does not arrive, where he stands and what his AI does. `ours=maps` takes the maps of this repository. `node judge/travel.ts <Zero Hour>` asks both engines the same.
+`rust/x run travel` sends a tank, a light vehicle and a soldier over every map to each start, each supply and each tech building, natively and in some seconds a map: who does not arrive, where he stands and what his AI does. `ours=maps` takes the maps of this repository. `node judge/travel.ts <Zero Hour>` asks both engines the same. With `places=yes` nobody goes, and each start says how far everything around it is (docs/maps.md, "Is it fair?").
 
 `node judge/rustphysics.ts` lets 200 things in states by chance fly, fall and bounce in both engines and compares each bit of 200 frames. It needs no files of the game.
 

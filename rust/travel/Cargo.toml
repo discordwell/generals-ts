@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+economy = { path = "../economy" }
 enums = { path = "../enums" }
 files = { path = "../files" }
 ground = { path = "../ground" }

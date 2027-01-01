@@ -65,6 +65,8 @@ The first eight starts are four pairs of neighbours on Cinder Lake, Whitehorn, T
 ## Is it fair?
 
 `tools/maps.ts` prints for each start how far it is to supplies, oil, tech buildings and neighbours by land, how much room it has and how high it lies, and names what differs by more than an eighth. The first eight are looked at once more without the others.
+It also counts what lies nearer to one start than to all others, wells and places for a supply center, since computers among many take nothing else and people take it first: a start that has one well more earns about a tenth more.
+`rust/x run travel ours=maps maps=Meridian places=yes > places.jsonl` asks the engine itself from every start: how long its own ways are, how wide a group gets through to each neighbour, and how much of the ground takes a building. `node tools/maps/places.ts places.jsonl` says which starts stand out.
 `node tools/maps/games.ts <Zero Hour> --map "Ring of Rivers"` lets computer players of one side play a hundred games on eight of the starts, dealt out anew each time, and counts who wins from where. `node judge/melee.ts <Zero Hour> --starts --map Whitehorn --seeds 1-24 --minutes 12 --to FOLDER` does the same natively in a tenth of the time, for all twelve armies in turn.
 
 The answer for these files: not quite. 200 matches on each map, eight hard computers of one army, the twelve armies in turn, places dealt out evenly. They end after twelve minutes, so "ahead" is who has the most then, and none was played to its end. By chance each start would be ahead in 25.
@@ -106,7 +108,7 @@ Nowhere may more than five areas lie over each other, since the game forgets the
 
 What the scripts know besides, and our maps do not have: houses with the names `Player1 Garrison1` to `Garrison3`, which soldiers of the starts 1 to 8 go into. Half of the original's maps have them.
 
-A computer player turns its base by the third of the map in which it stands, not towards the enemy. So a start needs room all around, 45 cells to each side.
+A computer player builds its base the same way by the compass on every start, not towards the enemy: the engine knows a turn for each third of the map, which the files of the first game ask for and those of Zero Hour switch off. The middle of that base lies at most 40 units from the start. So a start needs room all around, 45 cells to each side.
 
 ## Limits
 

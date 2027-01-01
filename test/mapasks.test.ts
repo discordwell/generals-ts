@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { asked } from '../tools/maps/asked.ts'
+import { nearestTo } from '../tools/maps/check.ts'
 import type { MapFile, MapThing } from '../tools/maps/mapfile.ts'
 import { type Point, distance, isInside } from '../tools/maps/shape.ts'
 import { Grid, waysFor } from '../tools/maps/ways.ts'
@@ -40,4 +41,12 @@ test('what a map lacks is named', () => {
   assert.match(asked({ ...file, things: file.things.filter(({ name, y }) => name !== 'SupplyDock' || y !== 400) }, grid).join('; '), /start 1: no second supplies near by/)
   const far = { ...file, things: [...file.things.filter(({ name }) => name !== 'TechOilDerrick'), thing('TechOilDerrick', 3900, 3900)] }
   assert.match(asked(far, grid).join('; '), /start 1: CombatZone1 does not hold the nearest tech building, so nobody takes it; start 1: no tech building is near enough for the scripts/)
+})
+
+// On Meridian the starts at the gates to the sea had a well and a dock more than those at the gates between two countries, and earned a tenth more among sixty-four.
+test('what lies nearer to one start than to all others is counted, and a well more before one gate is seen', () => {
+  const file = withWays(land()), of = (things: MapThing[]): { wells: number; sources: number }[] => file.starts.map(({ at }) => nearestTo(at, { starts: file.starts, things: [...file.things, ...things] }))
+  assert.deepEqual(of([]), AT.map(() => ({ wells: 1, sources: 2 })))
+  const heaps = [[0, 0], [40, 0], [0, 40], [40, 40]].map(([x, y]) => thing('SupplyPileSmall', 1700 + x!, 1500 + y!))
+  assert.deepEqual(of([thing('TechOilDerrick', 1800, 1200), ...heaps]), [{ wells: 2, sources: 3 }, ...AT.slice(1).map(() => ({ wells: 1, sources: 2 }))])
 })

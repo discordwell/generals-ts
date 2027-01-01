@@ -7,6 +7,7 @@
  *       --long             a line for each player at the end and every ten minutes
  *       --ground FILE.png  pictures too, one for two minutes: node tools/maps.ts meridian --check --picture FOLDER makes the ground. A line goes from each attacker to his victim: thin to the one he has chosen, thick to those whom he hits
  *       --every 2          so many minutes from picture to picture
+ *       --maps FOLDER      other maps of ours than those of this repository, as `node tools/maps.ts --to` has made them
  *   node judge/melee.ts --same FOLDER,FOLDER        games that two builds have played with `-- sums=yes`: in which minute the first one parts from the second. What is meant for more than eight players leaves those of eight as they were, to the last bit. --but AISkirmishPlayer: what has got a new field
  *
  *   node judge/melee.ts <folder of Zero Hour> --starts --map Whitehorn --seeds 1-24 --minutes 12 --to FOLDER       who wins from where: hard computers, all of one side, the twelve sides in turn, places dealt out evenly. With --read only the table
@@ -23,7 +24,7 @@ const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.sli
 const { values, positionals: [game] } = parseArgs({
   args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
     map: { type: 'string', default: 'Meridian' }, count: { type: 'string', default: '8' }, seeds: { type: 'string', default: '1' }, to: { type: 'string', default: '.' }, levels: { type: 'string', default: 'MH' }, sides: { type: 'string', default: '-1' },
-    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, starts: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
+    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, maps: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, starts: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
   },
 })
 
@@ -180,7 +181,7 @@ async function play(): Promise<string[]> {
   await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
     for (let seed = waiting.shift(); seed !== undefined; seed = waiting.shift()) {
       const out = join(values.to, `${values.map.toLowerCase().replaceAll(' ', '-')}-${values.count}-${seed}.jsonl`)
-      const words = ['run', 'melee', out, `map=${values.map}`, `count=${values.count}`, `levels=${values.starts ? 'H' : values.levels}`, `sides=${values.starts ? 2 + seed % 12 : values.sides}`, `seed=${seed}`, ...values.starts ? ['deal=yes'] : [], `minutes=${values.minutes}`, `threads=${values.threads}`, `maps=${join(root, 'maps')}`, ...passed]
+      const words = ['run', 'melee', out, `map=${values.map}`, `count=${values.count}`, `levels=${values.starts ? 'H' : values.levels}`, `sides=${values.starts ? 2 + seed % 12 : values.sides}`, `seed=${seed}`, ...values.starts ? ['deal=yes'] : [], `minutes=${values.minutes}`, `threads=${values.threads}`, `maps=${values.maps ? resolve(values.maps) : join(root, 'maps')}`, ...passed]
       try {
         const { stdout } = await promisify(execFile)(join(root, 'rust/x'), words, { env, maxBuffer: 1 << 26 })
         console.log(`${seed}: ${stdout.trim().replaceAll('\n', '. ')}`)
