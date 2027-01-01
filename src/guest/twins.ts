@@ -509,7 +509,7 @@ export class LetterTwins {
       }
       const places = this.note(puppet, NOTE.PARKING)
       if (places) {
-        const many = places.length / 2
+        const many = places.length >> 1
         mask |= PARKING
         out.int(many)
         for (let n = 0; n < many; n++) out.int(places[n] ? -1 : this.idOf(places[many + n]! - 1))
@@ -535,7 +535,8 @@ export class LetterTwins {
   /** The list as it is now, or null when it has been told. What is no longer there comes as an empty one. */
   private note(puppet: Puppet, kind: number): Int32Array | null {
     const words = this.letters.guest!.notes.get(keyOf({ kind, about: puppet.name, isOfThing: true }))?.words ?? null, before = puppet.notes[kind] ?? null
-    if (isSame(words, before)) return null
+    // Of the first of them others read on from fixed places.
+    if (isSame(words, before) || (kind === NOTE.STATE && words && words.length < STATE.COMMANDS)) return null
     return words ?? (kind === NOTE.STATE ? null : new Int32Array(0))
   }
   private words(list: Int32Array | null, at: number): number { return list?.[at] ?? 0 }
@@ -603,7 +604,7 @@ export class LetterTwins {
     matrix.Row[3] = toX
     matrix.Row[7] = toY
     matrix.Row[11] = toZ
-    if (isNew && !isShot && this.lists!.things.get(puppet.look)!.isKindOf(KindOfType.KINDOF_STICK_TO_TERRAIN_SLOPE)) {
+    if (isNew && !isShot && this.lists!.things.get(puppet.look)?.isKindOf(KindOfType.KINDOF_STICK_TO_TERRAIN_SLOPE)) {
       terrain.alignOnTerrain(puppet.angle, new Coord3D(toX, toY, toZ), true, matrix)
     } else {
       matrix.Rotate_Z(puppet.angle)

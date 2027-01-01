@@ -496,6 +496,8 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
             hand: Hand::new(Instant::now()),
         })
         .collect();
+    // Somebody who sees everything reads too, and orders nothing.
+    let mut watcher = Guest { player: door::WATCHER, viewer: Viewer::new(Who::Watcher, seed, Limit::default()), page: None, last: vec![0], given: 0, hand: Hand::new(Instant::now()) };
     let (mut slowest, mut times, mut unread, mut carried) = (Vec::<(f64, u32, String)>::new(), Vec::new(), 0, 0);
     let first = game.state().len();
     for step in 0..seconds * setup.steps {
@@ -525,7 +527,7 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
         }
         if step % (setup.steps / 30) == 0 {
             door.look(&mut game.world);
-            unread += guests.iter_mut().filter_map(|it| (!it.reads(dice, &door)).then_some(())).count()
+            unread += guests.iter_mut().chain([&mut watcher]).filter_map(|it| (!it.reads(dice, &door)).then_some(())).count()
         }
     }
     times.sort_by(f64::total_cmp);
