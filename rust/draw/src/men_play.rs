@@ -110,8 +110,8 @@ const RUNS: [f32; 2] = [15.5, 13.5];
 const AIMS_ON: f32 = 2.2;
 /// So long after his last shot he stands braced: more than the second that lies between two shots of who has `brace`.
 const BRACES_ON: f32 = 1.3;
-/// In this part of `recover` his foot is still behind him.
-const STILL_BACK: f32 = 0.2;
+/// So many seconds of `recover` his foot is still behind him.
+const STILL_BACK: f32 = 0.24;
 /// What a shot does to him while he stands braced: one, or several that take turns by chance
 const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 /// What he does while he waits, now and then
@@ -176,7 +176,7 @@ impl Playing {
             self.start(self.goal, all);
         } else if fired && self.goal == "aim" {
             let second = doing.states & (USING_WEAPON_B | USING_WEAPON_C) != 0 && all.find("fire_b").is_some();
-            let is_back = self.is_thrown_back() || self.name == "recover" && self.now.second < STILL_BACK * all.of(self.now.movement).seconds;
+            let is_back = self.is_thrown_back() || self.name == "recover" && self.now.second < STILL_BACK;
             let name = match () {
                 _ if second => "fire_b",
                 _ if !is_back => "fire",
