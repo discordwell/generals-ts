@@ -89,6 +89,7 @@ function place(Engine: EngineType, first: number, { columns, rows, isNear, isAll
     }
   }
   const { x, y } = here.level!
+  Object.assign(G.TheVictoryConditions!, { UPDATE() {} }) // It takes longer than one of the players lives.
   G.TheWritableGlobalData!.m_makeTrackMarks = false // They are turned on the spot, and no unit stands in such a ring in a game.
   const team = G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam()
   // Only inside a frame of the logic are the bones looked up that a new unit needs.
@@ -135,7 +136,6 @@ function drive(Engine: EngineType, isBack: boolean): void {
   if (!isBack) {
     for (const object of here.shown) G.TheGameLogic!.destroyObject(object)
     here.seen = undefined
-    Object.assign(G.TheVictoryConditions!, { UPDATE() {} }) // It takes longer than one of the players lives.
     G.TheWritableGlobalData!.m_makeTrackMarks = true
     let tank = G.TheThingFactory!.firstTemplate()
     while (tank && !(tank.isKindOf(K.KINDOF_VEHICLE) && tank.isBuildableItem() && tank.getCrusherLevel() > 0 && tank.isKindOf(K.KINDOF_CAN_ATTACK) && !tank.isKindOf(K.KINDOF_AIRCRAFT))) tank = tank.friend_getNextTemplate()
@@ -408,9 +408,16 @@ for (const { map, maps, time, fields } of places) {
         }
       }
       for (let first = 0, number = 0; number === 0 || first > 0; number++) {
-        await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(false)') // No longer than that, or one of the players loses meanwhile.
+        await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(false)')
         first = await run(place, first, which)
         await game.until((await game.frame()) + 25)
+        // Where snow lies they have stood for two minutes: it grows on whoever stands, and nobody may be lost in it (rust/draw/src/enhance_lain.rs, which believes half a minute from one picture to the next).
+        if (await game.evaluate<boolean>(`Engine.G.TheTerrainRenderObject.getMap().m_textureClasses.some(kind => /snow/i.test(kind?.name ?? ''))`)) {
+          for (let i = 0; i < 5; i++) {
+            await game.evaluate('for (let i = 0; i < 720; i++) Engine.G.TheGameLogic.UPDATE()')
+            await game.until((await game.frame()) + 2)
+          }
+        }
         await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(true)')
         const spots = await run(look)
         await run(show, true, false)
