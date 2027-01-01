@@ -27,11 +27,11 @@ test('a blur takes as many frames when the card is too slow for pictures, and th
   assert.deepEqual([jumps, frame], [[12], 24])
 })
 
-test('the last words on the screen before a battle are heard, less the time in which the map is loaded', () => {
+test('the last words on the screen before a battle are heard, less half the time in which a map is loaded', () => {
   const engine = new (GameEngine as unknown as new () => GameEngine)(), nothing = { update() {}, draw() {} }
   let now = 0, isPlaying = true
   Clock.timeGetTime = () => now
-  Object.assign(G, { TheGameEngine: engine, TheKeyboard: null, TheWindowManager: nothing, TheDisplay: nothing, TheGameLogic: { m_mapLoadedIn: 1500 }, TheAudio: { ...nothing, isCurrentlyPlaying: () => isPlaying } })
+  Object.assign(G, { TheGameEngine: engine, TheKeyboard: null, TheWindowManager: nothing, TheDisplay: nothing, TheGameLogic: { m_mapLoadedIn: 3000 }, TheAudio: { ...nothing, isCurrentlyPlaying: () => isPlaying } })
   const screen = Object.create(ChallengeLoadScreen.prototype) as { letSpeak(voice: number, length: number): void }
   const takes = (length: number): number => {
     const begun = now
@@ -39,7 +39,7 @@ test('the last words on the screen before a battle are heard, less the time in w
     return now - begun
   }
   assert.ok(Math.abs(takes(5500) - 4000) <= 100)
-  assert.ok(takes(1200) <= 100)
+  assert.ok(takes(1400) <= 100)
   isPlaying = false // The player has switched voices off.
   assert.ok(takes(5500) <= 100)
 })

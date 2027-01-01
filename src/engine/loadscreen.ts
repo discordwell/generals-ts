@@ -672,13 +672,13 @@ export class ChallengeLoadScreen extends LoadScreen {
   }
 
   /**
-   * Not in the C++, where a map took half a minute: today it is loaded in a second or two, and its opening, where the same general speaks again, came into the middle of what he says here, or cut it off. So the map is loaded behind
-   * as much of it as the last one has taken.
+   * Not in the C++, where a map took half a minute: today it is loaded in a second or two, and its opening, where the same general speaks again, came into the middle of what he says here, or cut it off. So he speaks first, and the
+   * map is loaded behind the end of his sentence: behind half of what the last one has taken, since this one may be quicker.
    */
   private letSpeak(voice: number, length: number): void {
     const begun = Clock.timeGetTime()
     G.TheGameEngine!.waitWhile(() => {
-      const isHeard = G.TheAudio!.isCurrentlyPlaying(voice) && Clock.timeGetTime() - begun < length - G.TheGameLogic!.m_mapLoadedIn
+      const isHeard = G.TheAudio!.isCurrentlyPlaying(voice) && Clock.timeGetTime() - begun < length - G.TheGameLogic!.m_mapLoadedIn / 2
       if (!isHeard || GameClient.isMovieAbortRequested()) return false
       this.m_wndVideoManager?.update()
       G.TheWindowManager!.update()
