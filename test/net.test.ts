@@ -426,6 +426,20 @@ test('a machine that is too slow uses up the time of its player, but not when mo
   assert.deepEqual(played, [['2 computer'], []])
 })
 
+test('the clock waits for the last half of the players, however slow their machines are, until the others want to go on without one', () => {
+  const table = new Table(4)
+  table.start()
+  for (const robot of table.robots.slice(1).reverse()) {
+    robot['machine'].frame = 80
+    table.wait(100)
+  }
+  assert.deepEqual(changesOf(table.robots[0]!), ['3 computer', '2 computer'])
+  assert.ok(table.frame() - table.frame(1) < 150)
+  for (const { client } of table.robots) client.tell({ kind: 'without', slot: 1, is: true })
+  table.wait(60)
+  assert.deepEqual(changesOf(table.robots[0]!), ['3 computer', '2 computer', '1 computer'])
+})
+
 test('where few play a machine at more than half speed costs its player nothing, but the others can go on without him, and he is back when it does nearly full speed', () => {
   const table = new Table(3)
   table.robots[2]!['machine'].frame = 55

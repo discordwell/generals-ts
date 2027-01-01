@@ -15,7 +15,7 @@ wait for the slowest. Here a relay stands in the middle.
   seconds and a minute, from 32 on 5 seconds and half a minute (see the table below). In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Nobody's time runs while no other player is there.
 - A slow machine is not a lost player (`src/net/patience.ts`). Where up to eight people play it costs its player nothing of his time as long as the game goes on at half of full speed. The others see who it is and can go on without him. The line is drawn at 45
   percent, in the mean of some seconds, since the clock of a machine at just half speed swings around 50. Below that, among more people, and where he would have lost at the end, whoever is too slow uses up the same time, as much of it as the others
-  lose by him, but not when most machines are too slow.
+  lose by him, but not when most machines are too slow. And the clock never leaves more than half of those who are here behind for that, unless the others want it: then it is the game that is too much, and not one machine.
 - The others can go on sooner when more than half of them want it, after half of the time for once or a third of that for the whole game: so a line that stumbles is no reason. They cannot make anybody lose before his time is up: until then his army
   stands still, and his time runs only as long as he is gone or behind.
 - What happens to a player stands in the stream (`FrameChange` in `src/net/line.ts`), so it happens in one frame for all, and for recordings and whoever comes later too. When he has caught up it says that he is back. Whoever has lost sees the rest when he comes back.

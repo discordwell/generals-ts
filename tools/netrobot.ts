@@ -149,7 +149,7 @@ async function move({ page: { mouse, keyboard } }: Game, dice: Dice): Promise<vo
 async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
   const { game, robot: code } = await openPage(player.isGenerals, player)
   process.on('SIGTERM', () => void game.close().finally(() => process.exit()))
-  while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null))) await sleep(200)
+  while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.G.TheLAN !== null))) await sleep(20) // Before the room is there: whoever comes back is in the game at once.
   await game.evaluate(`${code}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) }; void 0`)
   let isKnown = false, isPlaying = false, isDone = false, told = 0
   const dice = new Dice(player.seed + 1000 * player.people)
@@ -518,6 +518,7 @@ function firstDraws(folder: string): string[] {
   })
 }
 
+const numberOf = (text: string): number => Number(text.slice(6, text.indexOf(' ', 6)))
 /** Frame by frame against the first. A program that was killed has written its dump anew. */
 async function compare(players: number[], file: (player: number) => string, hasGone: (player: number) => boolean): Promise<{ compared: number; different: string[] }> {
   const different: string[] = []
@@ -526,7 +527,8 @@ async function compare(players: number[], file: (player: number) => string, hasG
     const other = frameTexts(createReadStream(file(players[0]!)))
     let same = 0, first = '', wrong = ''
     for await (const text of frameTexts(createReadStream(file(i)))) {
-      const { value } = await other.next()
+      let { value } = await other.next()
+      while (value !== undefined && numberOf(value) < numberOf(text)) ({ value } = await other.next()) // A page that comes back may run some frames before it is watched.
       if (value === undefined) break
       const a = value === text ? null : parseFrame(value), all = a ? differences(a, parseFrame(text)) : [] // Browsers do not say where a field comes from, and whoever leaves has an end where the others go on.
       if (a && all.length > 0) wrong = `in frame ${a.number}: ${all.slice(0, 5).map(one => differenceText(one)).join(', ')}`

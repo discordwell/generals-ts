@@ -266,6 +266,11 @@ export class Game {
   private othersOf(player: Member): Member[] {
     return this.players.filter(other => other !== player && other.connection && !other.isWaitedFor)
   }
+  /** When most of those who are here would be let go for their machines it is the game that is too much: his time does not run, and the clock goes on waiting. The others can still want to go on without him. */
+  private isNeeded(player: Member): boolean {
+    const here = this.players.filter(({ connection }) => connection)
+    return this.phase === 'playing' && player.connection !== null && here.filter(other => other !== player && !other.seat.isLetGo).length * 2 < here.length
+  }
   /** When more machines are too slow than are not, the battle is too large and it is nobody's fault. */
   private isAtFault(player: Member): boolean {
     const others = this.othersOf(player)
@@ -282,7 +287,7 @@ export class Game {
     const isAlone = this.isPaused || this.othersOf(player).length === 0
     const isStanding = player.isWaitedFor || (seat.isLetGo && this.isFinal && !this.keepsUp(player))
     const lost = isStanding ? passed : this.isAtFault(player) ? passed * (1 - this.speed / 100) : 0
-    const own = isStanding || !this.patience.isBearable ? lost : 0
+    const own = (isStanding || !this.patience.isBearable) && !this.isNeeded(player) ? lost : 0
     if (lost === 0 && !seat.isLetGo) player.lost.once = 0
     if (own === 0 && !seat.isLetGo) player.waited.once = 0
     if (!isAlone) {
