@@ -55,7 +55,13 @@ impl Drop for Field {
         thread_local!(static MADE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
         let Some(file) = std::env::var_os("SUMS").filter(|_| !std::thread::panicking()) else { return };
         let sum = self.w.sums().into_iter().fold(0, |all: u64, (_, sum)| all.rotate_left(5) ^ sum);
-        let line = format!("{} {} {} {} {sum:016x}\n", module_path!(), std::thread::current().name().unwrap_or(""), MADE.replace(MADE.get() + 1), self.w.ask(|w| w.getFrame()));
+        let line = format!(
+            "{} {} {} {} {sum:016x}\n",
+            module_path!(),
+            std::thread::current().name().unwrap_or(""),
+            MADE.replace(MADE.get() + 1),
+            self.w.ask(|w| w.getFrame())
+        );
         std::io::Write::write_all(&mut std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap(), line.as_bytes()).unwrap()
     }
 }

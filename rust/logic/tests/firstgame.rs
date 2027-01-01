@@ -9,6 +9,7 @@ use powers::SpyVisionUpdate;
 use scripts::{Begin, Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
 use std::sync::Arc;
 use threads::Threads;
+use weapons::{ObjectWeapons, isPossible};
 use world::{Order, W};
 
 /// A building that spies goes on with it when it has been disabled for a moment. Only Zero Hour has somebody who listens to that.
@@ -232,5 +233,55 @@ fn a_script_that_looks_seldom_misses_who_comes() {
             logic::update(&mut w)
         });
         assert!(isFound(&w), "{order:?} at {steps}: who comes when it looks is")
+    }
+}
+
+/// A bomb truck that seems to be the player's own is no target, unless he says so with the key for it. The first game has no status that says who is disguised, and there it could be told by that: whatever could be attacked was one.
+#[test]
+fn nobody_is_sent_against_a_truck_that_seems_to_be_his_own() {
+    const THINGS: &str = "
+Weapon Gun
+  PrimaryDamage = 10
+  AttackRange = 200
+End
+Object Tank
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+End
+Object Truck
+  KindOf = VEHICLE SELECTABLE DISGUISER
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = StealthUpdate ModuleTag_02
+    DisguisesAsTeam = Yes
+    InnateStealth = Yes
+    DisguiseTransitionTime = 100
+    DisguiseRevealTransitionTime = 100
+  End
+End
+";
+    RTS::setGenerals(true);
+    for game in field::GAMES {
+        let mut f = field::field(game, THINGS);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let (tank, own, truck) = (f.put(b"Tank", 1, 600.0, 600.0), f.put(b"Tank", 1, 600.0, 700.0), f.put(b"Truck", 2, 700.0, 600.0));
+        logic::update(&mut f.w);
+        let can = |f: &mut field::Field, how| {
+            f.w.ask(|w| isPossible(Object::getAbleToAttackSpecificObject(w, tank, how, Some(truck), CommandSourceType::CMD_FROM_PLAYER)))
+        };
+        assert!(can(&mut f, AbleToAttackType::ATTACK_NEW_TARGET), "{game:?}: as it is");
+        f.w.now(truck, |w| StealthUpdate_disguiseAsObject(w, truck, own));
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        assert!(f.w[truck].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED), "{game:?}");
+        assert!(!can(&mut f, AbleToAttackType::ATTACK_NEW_TARGET) && can(&mut f, AbleToAttackType::ATTACK_NEW_TARGET_FORCED), "{game:?}: as one of his own")
     }
 }

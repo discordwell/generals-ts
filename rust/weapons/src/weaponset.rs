@@ -440,7 +440,9 @@ impl Object {
         }
         let mut allowStealthToPreventAttacks = !(source.testStatus(ObjectStatusTypes::OBJECT_STATUS_IGNORING_STEALTH) || sameOwnerForceAttack);
         // force-attack allows you to attack disguised things, which also happen to be stealthed. since we normally disallow attacking stealthed things (even via force-fire), we check for disguised and explicitly ignore stealth in that case
-        if isForced && isDisguiser && him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED) {
+        // The first game does not know the status.
+        let seemsToBe = if isDisguiser { StealthUpdate_getDisguisedPlayerIndex(w, victim) } else { None };
+        if isForced && isDisguiser && if RTS::GENERALS() { seemsToBe.is_some() } else { him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED) } {
             allowStealthToPreventAttacks = false
         }
         // If an object is stealthed and hasn't been detected yet, then it is not a valid target to fire on.
@@ -452,8 +454,7 @@ impl Object {
                 return NOT_POSSIBLE;
             }
             // Exception case -- don't return false if we are a bomb truck disguised as an enemy vehicle.
-            if him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
-                && let (Some(ours), Some(seemsToBe)) = (Object::getPlayerIndex(w, this), StealthUpdate_getDisguisedPlayerIndex(w, victim))
+            if let (Some(ours), Some(seemsToBe)) = (Object::getPlayerIndex(w, this), seemsToBe)
                 && w.the::<PlayerList>().getRelationship(ours, seemsToBe) != Relationship::ENEMIES
             {
                 // Our stealthed & undetected object is disguised as a unit not perceived to be our enemy.
