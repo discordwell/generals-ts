@@ -434,7 +434,15 @@ impl Brush {
         for _ in 0..26000 {
             let at = somewhere(&mut dice);
             let (turn, bright) = (dice.between(0.0, std::f32::consts::TAU), dice.between(-0.2, 0.14));
-            sheet.blade(at, turn, dice.between(-0.25, 0.25), [self.points(dice.between(0.5, 1.2)), self.points(0.1)], 0.03, [bright, bright], dice.between(-0.6, 0.5));
+            sheet.blade(
+                at,
+                turn,
+                dice.between(-0.25, 0.25),
+                [self.points(dice.between(0.5, 1.2)), self.points(0.1)],
+                0.03,
+                [bright, bright],
+                dice.between(-0.6, 0.5),
+            );
         }
         // A leaf is a blade that is as wide as half its length, and lies in heaps where the wind leaves it.
         for _ in 0..15000 {
@@ -444,12 +452,28 @@ impl Brush {
             }
             let (long, bright) = (dice.size(0.35, 0.95, 1.2), dice.between(-0.22, 0.2));
             let tone = if dice.part() < 0.14 { dice.between(1.1, 1.9) } else { dice.between(-0.5, 0.8) };
-            sheet.blade(at, dice.between(0.0, std::f32::consts::TAU), dice.between(-0.8, 0.8), [self.points(long), self.points(0.5 * long)], 0.07, [bright - 0.06, bright + 0.08], tone);
+            sheet.blade(
+                at,
+                dice.between(0.0, std::f32::consts::TAU),
+                dice.between(-0.8, 0.8),
+                [self.points(long), self.points(0.5 * long)],
+                0.07,
+                [bright - 0.06, bright + 0.08],
+                tone,
+            );
         }
         for _ in 0..90 {
             let at = somewhere(&mut dice);
             let long = dice.size(1.2, 4.5, 1.5);
-            sheet.blade(at, dice.between(0.0, std::f32::consts::TAU), dice.between(-0.5, 0.5), [self.points(long), self.points(0.16)], 0.16, [-0.34, -0.16], -0.4);
+            sheet.blade(
+                at,
+                dice.between(0.0, std::f32::consts::TAU),
+                dice.between(-0.5, 0.5),
+                [self.points(long), self.points(0.16)],
+                0.16,
+                [-0.34, -0.16],
+                -0.4,
+            );
         }
         sheet.shade(self.points(0.5) as usize, 0.09);
         sheet

@@ -296,10 +296,10 @@ void strew(inout Soil soil, float whose, float much) {
   lay(vec3(turned, green[3].x), vec2(.8 * right.x - .6 * right.y, .6 * right.x + .8 * right.y) * SCALE, vec2(.8 * down.x - .6 * down.y, .6 * down.x + .8 * down.y) * SCALE, look, slope);
   // As bright as the ground that it lies on, or a little darker, and as brown as needles are
   float bright = dot(soil.colour, vec3(.3, .59, .11)), tone = look.y * 2. - 1.;
-  vec3 floor2 = mix(bright, .3, .35) * vec3(1.16, .93, .62);
+  vec3 floor2 = mix(bright, .3, .25) * vec3(1.11, .95, .68);
   floor2 *= max(.3, .92 + .55 * (look.x * 2. - 1.) + .16 * (look.w * 2. - 1.));
   floor2 *= mix(vec3(1.), tone > 0. ? vec3(1.34, 1.1, .8) : vec3(.84, .9, .98), min(abs(tone) * 1.3, 1.));
-  float there = smoothstep(.0, .35, much * 1.35 - .35 * (1. - look.z));
+  float there = .94 * smoothstep(.0, .4, much * 1.3 - .5 * (1. - look.z));
   soil.colour = mix(soil.colour, floor2, there);
   soil.lean = mix(soil.lean, vec3(-.55 * vec2(.8 * slope.x + .6 * slope.y, .8 * slope.y - .6 * slope.x), 0.), there);
   soil.height = mix(soil.height, look.z, there);

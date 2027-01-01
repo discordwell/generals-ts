@@ -27,8 +27,8 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
-    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture,
-    Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
+    SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead};

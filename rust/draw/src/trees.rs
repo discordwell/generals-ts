@@ -230,7 +230,8 @@ impl Trees {
             let start = corners.len() as u32;
             corners.extend(from.rows::<Corner>(head.corners as usize)?);
             let own = &corners[start as usize..];
-            let [high, wide] = [|[_, _, z]: Vector| z, |[x, y, _]: Vector| x.hypot(y)].map(|far: fn(Vector) -> f32| own.iter().map(|corner| far(corner.place)).fold(0.0, f32::max));
+            let [high, wide] = [|[_, _, z]: Vector| z, |[x, y, _]: Vector| x.hypot(y)]
+                .map(|far: fn(Vector) -> f32| own.iter().map(|corner| far(corner.place)).fold(0.0, f32::max));
             let first = triangles.len() as u32;
             triangles.extend(from.words(head.triangles as usize * 3)?.iter().map(|corner| start + corner));
             self.kinds.push(Kind { first, count: head.triangles * 3, emissive: head.emissive, spot: head.spot, high, wide });
@@ -283,7 +284,8 @@ impl Trees {
         let Seen { list, runs, buffer } = seen;
         list.clear();
         let reaches: Vec<Option<f32>> = self.kinds.iter().map(|kind| wants(kind).then(|| reach(kind))).collect();
-        let is_seen = |[x, y, z, radius]: [f32; 4], more: f32| planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius - more);
+        let is_seen =
+            |[x, y, z, radius]: [f32; 4], more: f32| planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius - more);
         let is_there = |tree: &Tree| tree.kind != NONE && reaches[tree.kind as usize].is_some_and(|more| is_seen(tree.ball, more));
         list.extend(self.trees.iter().enumerate().filter(|(_, tree)| is_there(tree)).map(|(number, tree)| {
             // Below 0: it has lost its snow.

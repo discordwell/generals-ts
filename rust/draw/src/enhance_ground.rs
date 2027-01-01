@@ -350,7 +350,15 @@ impl Own {
                     return [a, b, c, d, pressed(Some(Kind::Snow), false), place, likes(Some(Kind::Snow), class.kind)];
                 }
                 let Some((kind, layer)) = class.kind().and_then(|kind| Some((kind, self.layer(kind)?))) else {
-                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4], pressed(None, class.kind == LAID), place, likes(None, class.kind)];
+                    return [
+                        [-1.0, 0.0, number as f32, 0.0],
+                        [-1.0; 4],
+                        [-1.0; 4],
+                        [0.0; 4],
+                        pressed(None, class.kind == LAID),
+                        place,
+                        likes(None, class.kind),
+                    ];
                 };
                 // They go only a little way away from the other colour.
                 let back = if kind == Kind::Grass { -1.0 - self.layer(Kind::Earth).unwrap_or(layer) as f32 } else { 0.35 };
