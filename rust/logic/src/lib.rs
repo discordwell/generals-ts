@@ -235,7 +235,16 @@ fn processDestroyList(w: &mut World) {
     }
     w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)))
 }
+/// Object::onDestroy, and its destructor
 fn goForGood(w: &mut World, object: Obj) {
+    // Say goodbye to whoever he sits in, so they don't try to look us up. That one may be gone already.
+    if let Some(around) = w[object].m_containedBy {
+        let contain = if w.isThere(around) { w[around].m_contain } else { None };
+        w.now(object, |w| match contain {
+            Some(contain) => ContainModuleInterface::removeFromContain(w, contain, object, false),
+            None => Object::onRemovedFrom(w, object),
+        })
+    }
     w.now(object, |w| PartitionManager_unRegisterObject(w, object));
     let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
     for module in modules.iter() {

@@ -105,6 +105,17 @@ function battleOf(text: string): Battle {
   if (!end) throw new Error(`a battle without an end:\n${text.slice(-2000)}`)
   return { lines: all.flatMap(line => parse(line) ?? []), frame: Number(end[1]), left: end[2]!.split(' ').filter(Boolean) }
 }
+/** How many minutes at most somebody has made and built nothing, though he was there and had the money for it. */
+function longestPause({ lines }: Battle, side: number): number {
+  const his = lines.filter((_, i) => i % 2 === side)
+  let longest = 0, since = 0
+  for (const [i, { numbers: now }] of his.entries()) {
+    const before = his[since]!.numbers
+    if (now.trained !== before.trained || now.built !== before.built || now.money! < 1000) since = i
+    longest = Math.max(longest, now.frame! - his[since]!.numbers.frame!)
+  }
+  return longest / 1800
+}
 const average = (numbers: number[]): number => numbers.reduce((sum, n) => sum + n, 0) / Math.max(1, numbers.length)
 /** Each battle is a process of its own. */
 async function playMany(): Promise<void> {
@@ -114,7 +125,14 @@ async function playMany(): Promise<void> {
   const one = async (number: number): Promise<void> => {
     const sides = `${2 + number % 3},${2 + Math.floor(number / 3) % 3}`, map = small[number % small.length]!.i
     const words = [import.meta.filename, game, '--map', `${map}`, '--sides', sides, '--levels', values.levels, '--seed', `${number}`, '--cash', values.cash, '--last', `${last}`, '--every', `${every}`, ...values.only ? ['--only', values.only] : []]
-    const { stdout } = await promisify(execFile)(process.execPath, words, { maxBuffer: 1 << 28 })
+    const stopped = (error: { stderr?: string, message: string }): null => {
+      const said = (error.stderr || error.message).split('\n'), at = said.findIndex(line => line.includes('panicked at'))
+      console.log(`${number}: map ${map}, sides ${sides}, STOPPED: ${said.slice(Math.max(0, at), Math.max(0, at) + 3).join(' ').slice(0, 500)}`)
+      return null
+    }
+    const answer = await promisify(execFile)(process.execPath, words, { maxBuffer: 1 << 28 }).catch(stopped)
+    if (!answer) return
+    const { stdout } = answer
     const [, ts, rs] = stdout.split(/^== .*\n/m)
     for (const [name, text] of [['TypeScript', ts], ['Rust', rs]] as const) {
       if (!text?.trim()) continue
@@ -129,6 +147,8 @@ async function playMany(): Promise<void> {
     const won = battles.filter(battle => battle.left.length === 1), wins = new Map<string, number>()
     for (const { left } of won) wins.set(left[0]!, (wins.get(left[0]!) ?? 0) + 1)
     console.log(`\n${name}: ${battles.length} battles, ${won.length} won, after ${average(won.map(battle => battle.frame)).toFixed(0)} frames in the middle. ${[...wins].map(([side, n]) => `${side} ${n}`).join(', ')}`)
+    const pauses = battles.flatMap(battle => [0, 1].map(side => longestPause(battle, side)))
+    console.log(`  the longest time in which somebody with money made nothing: ${average(pauses).toFixed(1)} min in the middle, at most ${Math.max(...pauses)}, above 10 min for ${pauses.filter(it => it > 10).length} of ${pauses.length}`)
     for (const minutes of [5, 10, 20, 30]) {
       const at = battles.flatMap(battle => battle.lines.filter(line => line.numbers.frame === minutes * 1800))
       if (at.length) console.log(`  after ${minutes} min (${at.length}): ${Object.keys(at[0]!.numbers).filter(key => key !== 'frame').map(key => `${key} ${average(at.map(line => line.numbers[key]!)).toFixed(1)}`).join(', ')}`)

@@ -391,6 +391,33 @@ const steps: Record<string, () => Promise<void>> = {
 }
 /** Only when asked for by name, on a map that has such a thing */
 const extra: typeof steps = {
+  async attacked() {
+    // Nobody does anything here, until the computer comes: some of his who fight, at the player's base. By --only, since it takes him some ten minutes of the game.
+    const comes = (): Promise<{ frame: number, who: string[], lost: number }> => game.ask(() => {
+      const { G, KindOfType } = Engine, here = G.ThePlayerList!.getLocalPlayer()!, mine: { x: number, y: number }[] = [], who: string[] = []
+      const all = []
+      for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (!it.isEffectivelyDead()) all.push(it)
+      for (const it of all) if (it.getControllingPlayer() === here && it.isKindOf(KindOfType.KINDOF_STRUCTURE)) mine.push(it.getPosition()!)
+      for (const it of all) {
+        const { x, y } = it.getPosition()!
+        if (!it.getControllingPlayer()?.isSkirmishAIPlayer() || it.isKindOf(KindOfType.KINDOF_STRUCTURE) || it.isKindOf(KindOfType.KINDOF_DOZER) || !it.isKindOf(KindOfType.KINDOF_SELECTABLE)) continue
+        if (mine.some(at => Math.hypot(at.x - x, at.y - y) < 350)) who.push(it.getTemplate()!.getName())
+      }
+      const score = here.getScoreKeeper()!
+      return { frame: G.TheGameLogic!.getFrame(), who, lost: score.m_totalBuildingsLost + score.m_totalUnitsLost }
+    }, null)
+    let now = await comes()
+    for (let most = 0, round = 0; round < 90 && !(now.lost > 0 && most > 0); round++) {
+      await wait(300)
+      now = await comes()
+      if (now.who.length > most) {
+        most = now.who.length
+        console.log(`    frame ${now.frame}: ${now.who.join(', ')} are at the base`)
+        await shot('attacked')
+      }
+    }
+    check(now.lost > 0, `the computer comes and shoots: in frame ${now.frame} the player has lost ${now.lost}`)
+  },
   /** Over a bridge, and then, if it has towers, it is shot down under one who stands on it: --map "Killing Fields" --only bridge */
   async bridge() {
     const bridge = await game.ask(() => {

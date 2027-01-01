@@ -344,3 +344,23 @@ fn a_gunship_circles_for_a_while() {
         f.until(2, "nobody shoots any more", |w| w.getFrame().is_multiple_of(50) && health(w, near) == left)
     }
 }
+
+/// Whoever is gone while he hangs on his parachute hangs there no more: a crate that somebody fetched out of the air stopped every battle with a drop zone.
+#[test]
+fn a_parachute_forgets_who_is_gone() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let by = f.put(b"House", 1, 300.0, 300.0);
+        call(&mut f, b"Soldiers", by, Coord3D { x: 1000.0, y: 900.0, z: 0.0 });
+        let men = f.w.ask(|w| named(w, b"Man"));
+        f.until(20, "they hang on their parachutes", |w| {
+            men.iter().all(|it| w[*it].m_containedBy.is_some_and(|it| Object::getTemplate(w, it).m_nameString[..] == *b"Parachute"))
+        });
+        let parachute = f.w[men[0]].m_containedBy.unwrap();
+        f.w.now(men[0], |w| TheGameLogic_destroyObject(w, men[0]));
+        logic::update(&mut f.w);
+        assert!(!f.w.isThere(parachute) || f.w[f.w[parachute].m_contain.unwrap()].m_containList.is_empty(), "{game:?}");
+        f.until(40, "the others stand", |w| men[1..].iter().all(|it| w[*it].m_containedBy.is_none() && w[*it].getPosition().z < 1.0));
+        f.until(30, "nothing is left of it", |w| named(w, b"Parachute").is_empty())
+    }
+}
