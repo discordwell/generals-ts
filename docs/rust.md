@@ -38,6 +38,7 @@ math text enums bitflags ini xfer fields files formats rules     numbers, files,
 world                                                            rows, turns, deeds, both orders, the heap, threads, the state as bytes
 object                                                           Object and the structs that several areas look into, the interfaces of modules, the calls upwards
 thing moving damage weapons contain ai economy air powers small  an area each: what its classes do
+paths                                                            above ai: the ways of AIPathfind.cpp
 partition                                                        who is where, who is near, who touches whom
 logic                                                            knows them all: the list of module classes, who comes and goes, the frame
 fight                                                            a small fight of our own: the example, the test of both orders, what is measured
@@ -169,7 +170,7 @@ number, and tests run on one, three and eight, and with every batch from its end
 
 What a rule leaves out, and what the original has there. Whoever writes it takes the line away.
 
-- **Ways:** everybody drives in a straight line, through everything (`moving/src/straight.rs`), and nobody makes way for anybody or is held up by him.
+- **Ways:** found and made shorter as in the original. Open: the ways and the crowd of large battles, which Optimized shall have; two who choose the same place at the same time both get it; where the original runs out of infos for its cells in the middle of a search over blocks it would crash, and the one in TypeScript goes over to another way to search, which is not here; on a bridge the first cell of `tightenPath` has zeros where the original has what the bridge has left on the stack.
 - **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
 - **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
 - **Formations:** nobody waits for the slowest of his group yet, and a unit without a formation does not either in the original.
@@ -334,6 +335,8 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
 | `partition` | PartitionManager: who is where, near, in the way. Others ask it by the functions of `object/src/distance.rs` and the slots `PartitionManager_...` |
 | `moving` | Locomotors of all kinds, physics, and a way as somebody follows it |
+| `paths` | Pathfinder: the cells of the map and who is in them, zones, layers of bridges and walls, every kind of search, the queue of those who wait for a way. Others ask it by the slots `Pathfinder_...` |
+| `judge-paths` | Gives its own answers to what the path finder in TypeScript was asked in a game, and compares: `judge/rustpaths.ts` |
 | `ai` | What every unit does that thinks (AIUpdateInterface: orders, its way, driving), the machine of its states, those that wait and move, and the attack |
 | `damage`, `weapons`, `contain` | The areas, each with its first modules: bodies, death and merit; whom a shot hits; houses |
 | `thing`, `economy`, `air`, `powers`, `small` | More of them, so far with nothing but the fields of their modules: what every object does; docks, dozers and production; what flies; special powers; stealth, upgrades, crates and all that is small |
@@ -363,6 +366,9 @@ node judge/port.ts <Zero Hour> --start "load 6000.sav" --last 6030 --dump a.txt 
 ```
 
 Here only `PhysicsBehavior` has turns, and what it would do to others is written into `a.deeds` and not done. `judge/holes.ts` has the words, `judge/deeds.ts` the list of what units do to each other. `judge/compare.ts` holds the dumps against each other.
+
+The path finder is compared by its answers. `node judge/rustpaths.ts <Zero Hour> --start "<what>" --to FILE --chance 100` plays a game in TypeScript and writes down each question with the cells, zones and units as they stand then; `FAST=1 rust/x run judge-paths FILE <Zero Hour>` answers the same
+questions, compares every node of every way and the number of cells looked at, and says how long each kind of search takes.
 
 `node judge/rustframes.ts <Zero Hour> 6000.sav --last 6030 --turns PhysicsBehavior --parts "" --holes damage,destroy,touch,make` does it with both engines at once: how many objects are the same after each frame, and of those that are not the first field that differs. In the Rust engine it is
 `rust/x run saves frames FILE ...`. A recording can be saved for it too (`node judge/port.ts <Zero Hour> <recording.rep> --save 100 --to <folder>`).

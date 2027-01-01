@@ -46,6 +46,8 @@ calls! {
     // players
     /// The scores of both, skill points and bounty. False when the victim's side does not count: nobody gets anything for it.
     fn Player_scoreTheKill(w: &mut Now, killer: Obj, victim: Obj) -> bool = true;
+    /// Whether a computer plays for him, who may go where the map ends for others
+    fn Player_isComputer(w: &W, player: u8) -> bool = false;
     fn Player_setAttackedBy(w: &mut Now, player: u8, by: u8);
     fn Player_isLogicalRetaliationModeEnabled(w: &W, player: u8) -> bool = false;
     // logic
@@ -135,6 +137,10 @@ calls! {
     fn TerrainLogic_isUnderwater(w: &W, x: Real, y: Real) -> Option<Real> = None;
     fn TerrainLogic_getHighestLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
     fn TerrainLogic_getLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
+    fn TerrainLogic_isCliffCell(w: &W, x: Real, y: Real) -> bool = false;
+    /// Whether he is where the bridge and the ground overlap, and on the bridge at all
+    fn TerrainLogic_objectInteractsWithBridgeEnd(w: &W, obj: Obj, layer: PathfindLayerEnum) -> bool = false;
+    fn TerrainLogic_objectInteractsWithBridgeLayer(w: &W, obj: Obj, layer: PathfindLayerEnum, considerBridgeHealth: bool) -> bool = false;
     /// Where one may play: from the lower corner to the upper one
     fn TerrainLogic_getExtent(w: &W) -> Region3D = EVERYWHERE;
     fn TerrainLogic_getMaximumPathfindExtent(w: &W) -> Region3D = EVERYWHERE;
@@ -187,8 +193,8 @@ calls! {
     fn Pathfinder_getAircraftPath(w: &mut W, to: &Coord3D) -> Option<Path> = None;
     /// Out of the way of somebody else, and of a second one
     fn Pathfinder_getMoveAwayFromPath(w: &mut Now, other: Obj, pathToAvoid: Idx<Path>, other2: Option<Obj>, pathToAvoid2: Option<Idx<Path>>) -> Option<Path> = None;
-    /// Whoever stands on his way is told to let him pass.
-    fn Pathfinder_moveAllies(w: &mut W);
+    /// Whoever stands on his way is told to let him pass. `depth`: 1 for one who wants to go somewhere, and one more than what he was told (AICommandParms::m_intValue) for one who makes way himself.
+    fn Pathfinder_moveAllies(w: &mut W, depth: i32);
     fn Pathfinder_moveAlliesAwayFromDestination(w: &mut W, destination: &Coord3D);
     /// To the nearest place that is free, so that nobody stands on somebody else
     /// `groupDest`: where his whole group goes, so that he looks on the side of that.
@@ -203,7 +209,39 @@ calls! {
     fn Pathfinder_updatePos(w: &mut W, pos: &Coord3D);
     /// He is on a bridge now, or no more.
     fn Pathfinder_updateLayer(w: &mut W, layer: PathfindLayerEnum);
+    /// Object::removePos: he is in none of the cells
+    fn Pathfinder_removePos(w: &mut W);
+    /// To where one can land
+    fn Pathfinder_adjustToLandingDestination(w: &mut W, dest: &mut Coord3D) -> bool = true;
+    /// To where the weapon reaches the target, and nobody else is
+    fn Pathfinder_adjustTargetDestination(w: &mut W, target: Option<Obj>, targetPos: &Coord3D, weapon: Idx<Weapon>, dest: &mut Coord3D) -> bool = true;
+    /// Of those who go together: along the ground, so many cells wide
+    fn Pathfinder_findGroundPath(w: &W, from: &Coord3D, to: &Coord3D, pathDiameter: i32, crusher: bool) -> Option<Path> = None;
+    /// What one can see of whether a way leads there: buildings do not count.
+    fn Pathfinder_clientSafeQuickDoesPathExistForUI(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> bool = true;
+    /// The bridge that has to be repaired so that a way leads there
+    fn Pathfinder_findBrokenBridge(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> Option<ObjectID> = None;
+    /// Whether somebody goes there, or stands there and does not move: of PathfindCell::getFlags
+    fn Pathfinder_getCellFlags(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> PathfindCell_CellFlags = PathfindCell_CellFlags::NO_UNITS;
+    // What stands on the map. A building, a fence, or one that has just died is told to the path finder when it comes and when it goes.
+    fn Pathfinder_newMap(w: &mut World);
+    fn Pathfinder_addObjectToPathfindMap(w: &mut Now, obj: Obj);
+    fn Pathfinder_removeObjectFromPathfindMap(w: &mut Now, obj: Obj);
+    /// He is in no cell any more, and goes to none: he is inside of something.
+    fn Pathfinder_removeUnitFromPathfindMap(w: &mut Now, obj: Obj);
+    /// Temporarily treat this object as an obstacle. It must not move until it is taken away again.
+    fn Pathfinder_createAWallFromMyFootprint(w: &mut Now, obj: Obj);
+    fn Pathfinder_removeWallFromMyFootprint(w: &mut Now, obj: Obj);
+    fn Pathfinder_addWallPiece(w: &mut Now, wallPiece: Obj);
+    fn Pathfinder_removeWallPiece(w: &mut Now, wallPiece: Obj);
+    fn Pathfinder_getWallHeight(w: &W) -> Real = 0.0;
+    fn Pathfinder_isPointOnWall(w: &W, pos: &Coord3D) -> bool = false;
+    /// The layer that this bridge gets
+    fn Pathfinder_addBridge(w: &mut World) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
+    fn Pathfinder_changeBridgeState(w: &mut Now, layer: PathfindLayerEnum, repaired: bool);
     // ai
+    /// Whose slave it is
+    fn SlavedUpdate_getSlaverID(w: &W, this: Obj) -> ObjectID = ObjectID::INVALID_ID;
     /// MoodActionAdjustment
     fn AIUpdateInterface_getMoodMatrixActionAdjustment(w: &W, this: Idx<AIUpdateInterface>, action: MoodMatrixAction) -> u32 = 0;
     /// MoodMatrixParameters

@@ -1,0 +1,305 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! The path finder: which cells the ground has and who is in them, and the ways through them. Translated to Rust and changed: AIPathfind.h and AIPathfind.cpp.
+//!
+//! - **What is there for all** is `Pathfinder`: cells (`cells.rs`), layers of bridges and walls (`layer.rs`), zones (`zones.rs`), what a building does to them (`pathfinder.rs`). In a turn it is only read. Who comes to a cell or leaves it says so with a deed (`goals.rs`).
+//! - **A search** (`search.rs`, `find.rs`, `hierarchical.rs`, `groundpath.rs`) writes only into its `Field`, and each thread has one. So all who wait for a way in a frame can search at the same time (`queue.rs`).
+//! - **For whom:** `Who` has what a search asks of its unit, and whose eyes it has: a search that is told a player shall one day show nothing that he does not know (docs/seen-only.md).
+
+mod aircraft;
+mod cells;
+mod field;
+mod find;
+mod goals;
+mod groundpath;
+mod hierarchical;
+mod layer;
+mod lines;
+mod pathfinder;
+mod places;
+mod queue;
+mod search;
+mod seeker;
+mod zones;
+pub use cells::*;
+pub use field::Viewer;
+pub use goals::{isFence, leavesFootprint, newMap};
+pub use groundpath::Width;
+pub use layer::*;
+pub use pathfinder::*;
+pub use seeker::*;
+pub use zones::*;
+
+use ai::AIUpdateInterfaceMembers;
+use enums::*;
+use math::basetype::{Coord2D, Coord3D, Region2D};
+use math::trig::{Cos, Sin};
+use object::*;
+use weapons::{Target, WeaponMembers};
+
+/// Whose way it is: his whose turn it is.
+fn me(w: &W) -> Who {
+    Who::of(w, w.me().idx())
+}
+fn with<R>(w: &W, who: &Who, does: impl FnOnce(Seeker) -> R) -> R {
+    does(Seeker { w, pf: w.the::<Pathfinder>(), who, ignore: ObjectID::INVALID_ID })
+}
+fn isReady(w: &W) -> bool {
+    w.the::<Pathfinder>().m_isMapReady
+}
+/// Where there is no map, as in some tests, everybody drives in a straight line.
+fn straight(w: &W, to: &Coord3D) -> Option<Path> {
+    let node = |m_pos, m_layer| PathNode { m_pos, m_layer, ..Default::default() };
+    let first = node(*w[w.me()].getPosition(), w[w.me()].m_layer);
+    let mut path =
+        Path { m_nodes: vec![first, node(*to, PathfindLayerEnum::LAYER_GROUND)], m_isOptimized: true, m_cpopCountdown: Path_MAX_CPOP, ..Default::default() };
+    path.m_nodes[0].m_nextOpti = Some(1);
+    path.m_nodes[0].setNextOptimized(to);
+    Some(path)
+}
+
+/// How many cells the searches of this thread have looked at since this was asked last
+pub fn takeCellsExamined() -> u32 {
+    field::withField(|f| std::mem::take(&mut f.m_cumulativeCellsAllocated))
+}
+
+/// Puts the functions that other areas call into their slots. After `moving::fill`, which has stand-ins there.
+pub fn fill() {
+    use slots::*;
+    Pathfinder_validMovementTerrain
+        .fill(|w, layer, locomotor, pos| !isReady(w) || w.the::<Pathfinder>().validMovementTerrain(layer, legalSurfaces(w, locomotor), pos));
+    Pathfinder_validMovementPosition.fill(|w, isCrusher, layer, surfaces, pos| {
+        !isReady(w) || w.the::<Pathfinder>().validMovementPositionAt(isCrusher, layer, surfaces, pos, ObjectID::INVALID_ID)
+    });
+    Pathfinder_isLinePassable.fill(|w, obj, surfaces, layer, from, to, blocked, allowPinched| {
+        !isReady(w) || with(w, &Who::of(w, obj).on(surfaces), |s| s.isLinePassable(None, layer, from, to, blocked, allowPinched))
+    });
+    Pathfinder_chooseBestLocomotorForPosition.fill(|w, layer, set, pos| {
+        let surfaces = if isReady(w) { w.the::<Pathfinder>().surfacesAt(layer, pos) } else { validLocomotorSurfacesForCellType(CELL_CLEAR) };
+        w[set].m_locomotors.iter().position(|it| legalSurfaces(w, it) & surfaces != 0).map(|at| at as u32)
+    });
+    Pathfinder_getCellType.fill(|w, layer, pos| {
+        let pf = w.the::<Pathfinder>();
+        PathfindCell_CellType(pf.getCellAt(layer, pos).map_or(CELL_CLEAR, |cell| pf.m_cells.getType(cell)) as i32)
+    });
+    Pathfinder_getCellFlags.fill(|w, layer, pos| {
+        let pf = w.the::<Pathfinder>();
+        PathfindCell_CellFlags(pf.getCellAt(layer, pos).map_or(NO_UNITS, |cell| pf.m_cells.getFlags(cell)) as i32)
+    });
+    Pathfinder_isPinched.fill(|w, layer, pos| {
+        let pf = w.the::<Pathfinder>();
+        pf.getCellAt(layer, pos).is_some_and(|cell| pf.m_cells.getPinched(cell))
+    });
+    Pathfinder_clientSafeQuickDoesPathExist.fill(|w, set, from, to| {
+        !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, w[set].m_validLocomotorSurfaces as u32, from, to, ObjectID::INVALID_ID)
+    });
+    Pathfinder_clientSafeQuickDoesPathExistForUI
+        .fill(|w, surfaces, from, to| !isReady(w) || w.the::<Pathfinder>().quickDoesPathExistForUI(w, surfaces, from, to));
+    Pathfinder_findBrokenBridge.fill(|w, surfaces, from, to| w.the::<Pathfinder>().findBrokenBridge(w, surfaces, from, to));
+    Pathfinder_isAttackViewBlockedByObstacle.fill(isAttackViewBlockedByObstacle);
+    Pathfinder_isViewBlockedByObstacle.fill(|w, obj, other| {
+        // We don't check los to flying objects.  jba.
+        !Object::isSignificantlyAboveTerrain(w, other) && isAttackViewBlockedByObstacle(w, obj, w[obj].getPosition(), Some(other), w[other].getPosition())
+    });
+
+    // ---- ways
+    Pathfinder_queueForPath.fill(queue::queueForPath);
+    Pathfinder_processPathfindQueue.fill(queue::processPathfindQueue);
+    Pathfinder_findPath.fill(
+        |w, set, from, to, ignore| {
+            if isReady(w) { find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to)) } else { straight(w, to) }
+        },
+    );
+    Pathfinder_findClosestPath.fill(|w, set, from, to, blocked, pathCostMultiplier, _, ignore| {
+        if !isReady(w) {
+            return straight(w, to);
+        }
+        find::search(w, &me(w).with(&w[set]), ignore, |search| search.findClosestPath(from, to, blocked, pathCostMultiplier))
+    });
+    Pathfinder_patchPath.fill(|w, set, blocked, ignore| {
+        let ai = w[w.me()].m_ai.map(|ai| w.mine(ai))?;
+        let original = if w[ai].m_hasPath { w.mine(w[ai].m_path?) } else { return None };
+        if !isReady(w) {
+            return None;
+        }
+        find::search(w, &me(w).with(&w[set]), ignore, |search| search.patchPath(&w[original], blocked))
+    });
+    Pathfinder_findAttackPath.fill(|w, set, from, victim, victimPos, weapon| {
+        if !isReady(w) {
+            return straight(w, victimPos);
+        }
+        find::search(w, &me(w).with(&w[set]), ObjectID::INVALID_ID, |search| search.findAttackPath(from, victim, victimPos, weapon))
+    });
+    Pathfinder_findSafePath.fill(|w, set, _, repulsorPos1, repulsorPos2, repulsorRadius| {
+        if !isReady(w) {
+            return None;
+        }
+        find::search(w, &me(w).with(&w[set]), ObjectID::INVALID_ID, |search| search.findSafePath(repulsorPos1, repulsorPos2, repulsorRadius))
+    });
+    Pathfinder_getAircraftPath.fill(|w, to| if isReady(w) { Some(aircraft::getAircraftPath(w, to)) } else { straight(w, to) });
+    Pathfinder_getMoveAwayFromPath.fill(|w, other, pathToAvoid, _, pathToAvoid2| {
+        let set = w[w[w.me()].m_ai?].m_locomotorSet?;
+        if !isReady(w) {
+            return None;
+        }
+        let who = me(w).with(&w[set]);
+        let room = Room::of(w[other].m_geometryInfo.m_boundingCircleRadius);
+        find::search(w, &who, ObjectID::INVALID_ID, |search| search.getMoveAwayFromPath(room, &w[pathToAvoid], pathToAvoid2.map(|path| &w[path])))
+    });
+    Pathfinder_findGroundPath.fill(|w, from, to, diameter, crusher| {
+        let who = Who::nobody().on(LocomotorSurfaceType::LOCOMOTORSURFACE_GROUND.0 as u32);
+        find::search(w, &who, ObjectID::INVALID_ID, |search| search.findGroundPath(from, to, Width { diameter, crusher }))
+    });
+
+    // ---- places
+    Pathfinder_adjustDestination.fill(|w, set, dest, groupDest| {
+        // missiles can go wherever they want to. jba.
+        !isReady(w)
+            || Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_PROJECTILE)
+            || with(w, &me(w).with(&w[set]), |s| s.adjustDestination(dest, groupDest))
+    });
+    Pathfinder_adjustToPossibleDestination.fill(|w, set, dest| !isReady(w) || with(w, &me(w).with(&w[set]), |s| s.adjustToPossibleDestination(dest)));
+    Pathfinder_adjustToLandingDestination.fill(|w, dest| !isReady(w) || with(w, &me(w), |s| s.adjustToLandingDestination(dest)));
+    Pathfinder_adjustTargetDestination.fill(|w, target, targetPos, weapon, dest| {
+        let target = target.map_or(Target::Pos(*targetPos), Target::Object);
+        !isReady(w) || with(w, &me(w), |s| s.adjustTargetDestination(target, weapon, dest))
+    });
+    Pathfinder_snapClosestGoalPosition.fill(|w, pos| {
+        if isReady(w) {
+            with(w, &me(w), |s| s.snapClosestGoalPosition(pos))
+        }
+    });
+    Pathfinder_snapPosition.fill(|w, pos| {
+        if isReady(w) {
+            with(w, &me(w), |s| s.snapPosition(pos))
+        }
+    });
+
+    // ---- who is where
+    Pathfinder_goalPosition.fill(goals::goalPosition);
+    Pathfinder_updateGoal.fill(goals::updateGoal);
+    Pathfinder_removeGoal.fill(goals::removeGoal);
+    Pathfinder_updatePos.fill(goals::updatePos);
+    Pathfinder_removePos.fill(goals::removePos);
+    Pathfinder_updateLayer.fill(goals::updateLayer);
+    Pathfinder_moveAllies.fill(goals::moveAllies);
+    Pathfinder_moveAlliesAwayFromDestination.fill(goals::moveAlliesAwayFromDestination);
+
+    // ---- the map, and what stands on it
+    Pathfinder_newMap.fill(newMap);
+    Pathfinder_addObjectToPathfindMap.fill(goals::addObject);
+    Pathfinder_removeObjectFromPathfindMap.fill(goals::removeObject);
+    Pathfinder_removeUnitFromPathfindMap.fill(goals::removeUnit);
+    Pathfinder_createAWallFromMyFootprint.fill(|w, obj| w.with(|pf: &mut Pathfinder, w| pf.internal_classifyObjectFootprint(w, obj, true)));
+    Pathfinder_removeWallFromMyFootprint.fill(|w, obj| w.with(|pf: &mut Pathfinder, w| pf.internal_classifyObjectFootprint(w, obj, false)));
+    Pathfinder_addWallPiece.fill(|w, wallPiece| {
+        let id = w.getID(wallPiece);
+        let hasRoom = w.isOptimized() || w.the::<Pathfinder>().m_wallPieces.len() + 1 < MAX_WALL_PIECES as usize;
+        if hasRoom {
+            w.the_mut::<Pathfinder>().m_wallPieces.push(id)
+        }
+    });
+    Pathfinder_removeWallPiece.fill(|w, wallPiece| {
+        let id = w.getID(wallPiece);
+        let pieces = &mut w.the_mut::<Pathfinder>().m_wallPieces;
+        // The last one takes its place.
+        if let Some(at) = pieces.iter().position(|piece| *piece == id) {
+            pieces.swap_remove(at);
+        }
+    });
+    Pathfinder_getWallHeight.fill(|w| w.the::<Pathfinder>().m_wallHeight);
+    Pathfinder_isPointOnWall.fill(|w, pos| w.the::<Pathfinder>().isPointOnWall(pos));
+    Pathfinder_addBridge.fill(|w| w.the_mut::<Pathfinder>().addBridge());
+    Pathfinder_changeBridgeState.fill(|w, layer, repaired| w.with(|pf: &mut Pathfinder, w| pf.changeBridgeState(w, layer, repaired)))
+}
+fn isAttackViewBlockedByObstacle(w: &W, attacker: Obj, attackerPos: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D) -> bool {
+    isReady(w) && with(w, &Who::of(w, attacker), |s| s.isAttackViewBlockedByObstacle(attackerPos, victim, victimPos))
+}
+
+// ---- what other areas say, or will say
+
+fn legalSurfaces(w: &W, locomotor: &Locomotor) -> u32 {
+    locomotor.template(w).m_surfaces
+}
+/// Of the locomotor that he uses
+fn appearance(w: &W, ai: Mine<AIUpdateInterface>) -> Option<LocomotorAppearance> {
+    AIUpdateInterface::getCurLocomotor(w, ai).map(|it| it.template(w).m_appearance)
+}
+/// Hover adjusts, wings adjusts, thrust doesn't adjust.
+fn isAircraftThatAdjustsDestination(w: &W, ai: Mine<AIUpdateInterface>) -> bool {
+    matches!(appearance(w, ai), Some(LocomotorAppearance::LOCO_HOVER | LocomotorAppearance::LOCO_WINGS))
+}
+/// Whether he is at an attack, or his machine has no state at all
+fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
+    w[ai].getCurrentStateID() == object::INVALID_STATE_ID || w.owner(ai).is_some_and(|it: Obj| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING))
+}
+/// Packing or unpacking, for example
+fn isBusy(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
+    w[ai].isInState(AIStateType::AI_BUSY)
+}
+/// Object::canCrushOrSquish, by both
+fn canCrushOrSquish(w: &W, this: Obj, other: Obj) -> bool {
+    // Unmanned vehicles cannot crush troops. This was happening when Jarmen Kell sniped
+    // the vehicle and booted the guys out while still moving, as the vehicle is now
+    // on a different team.
+    let crusherLevel = Object::getTemplate(w, this).m_crusherLevel;
+    // order matters: we want to know if I consider it to be an ally, not vice versa. Friends don't let friends crush friends.
+    if crusherLevel == 0 || w[this].isDisabledByType(DisabledType::DISABLED_UNMANNED) || Object::getRelationship(w, this, other) == Relationship::ALLIES {
+        return false;
+    }
+    // Infantry getting squished by vehicles, or whatever is easier to crush than this one is heavy
+    w[other].m_behaviors.iter().any(|module| module.class() == classes::SQUISH_COLLIDE) || crusherLevel > Object::getTemplate(w, other).m_crushableLevel
+}
+/// computer gets to cheat: it may go where the map ends for others.
+fn isComputers(w: &W, obj: Obj) -> bool {
+    Object::getPlayerIndex(w, obj).is_some_and(|player| Player_isComputer(w, player))
+}
+/// AIData's
+fn wallHeight(_w: &W) -> Real {
+    0.0
+}
+fn attackUsesLineOfSight(_w: &W) -> bool {
+    true
+}
+/// Asks the bridge of this layer. None if there is none.
+fn withBridge<R>(_w: &W, _layer: PathfindLayerEnum, _does: impl FnOnce(&dyn BridgeShape) -> R) -> Option<R> {
+    notYet("the path finder's bridges");
+    None
+}
+pub const LAYER_Z_CLOSE_ENOUGH_F: Real = 10.0;
+const HUGE_DAMAGE_AMOUNT: Real = 999999.0;
+
+/// GeometryInfo::get2DBounds
+pub fn get2DBounds(geometry: &GeometryInfo, center: &Coord3D, angle: Real) -> Region2D {
+    let (major, minor) = (geometry.m_majorRadius, geometry.m_minorRadius);
+    if geometry.m_type != GeometryType::GEOMETRY_BOX {
+        return Region2D { lo: Coord2D { x: center.x - major, y: center.y - major }, hi: Coord2D { x: center.x + major, y: center.y + major } };
+    }
+    let (c, s) = (Cos(angle), Sin(angle));
+    let (exc, eyc, exs, eys) = (major * c, minor * c, major * s, minor * s);
+    let corners = [
+        Coord2D { x: center.x - exc - eys, y: center.y + eyc - exs },
+        Coord2D { x: center.x + exc - eys, y: center.y + eyc + exs },
+        Coord2D { x: center.x + exc + eys, y: center.y - eyc + exs },
+        Coord2D { x: center.x - exc + eys, y: center.y - eyc - exs },
+    ];
+    let mut bounds = Region2D { lo: corners[0], hi: corners[0] };
+    corners.iter().for_each(|corner| bounds.uniteWith(corner));
+    bounds
+}

@@ -1,0 +1,333 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: of AIPathfind.h and AIPathfind.cpp class PathfindCell. The fields of all cells lie side by side: first those of the ground, column by column, behind them those of each bridge and of the walls. So a cell is a number.
+//!
+//! What stands on a cell is here. The original keeps it in a PathfindCellInfo, of which there are 30,000, together with what a search writes; that is in `field.rs`, once for each thread.
+
+use enums::*;
+use fields::fields;
+use math::basetype::{ICoord2D, IRegion2D};
+
+pub const CELL_CLEAR: u8 = PathfindCell_CellType::CELL_CLEAR.0 as u8;
+pub const CELL_WATER: u8 = PathfindCell_CellType::CELL_WATER.0 as u8;
+pub const CELL_CLIFF: u8 = PathfindCell_CellType::CELL_CLIFF.0 as u8;
+pub const CELL_RUBBLE: u8 = PathfindCell_CellType::CELL_RUBBLE.0 as u8;
+pub const CELL_OBSTACLE: u8 = PathfindCell_CellType::CELL_OBSTACLE.0 as u8;
+pub const CELL_BRIDGE_IMPASSABLE: u8 = PathfindCell_CellType::CELL_BRIDGE_IMPASSABLE.0 as u8;
+pub const CELL_IMPASSABLE: u8 = PathfindCell_CellType::CELL_IMPASSABLE.0 as u8;
+
+pub const NO_UNITS: u8 = PathfindCell_CellFlags::NO_UNITS.0 as u8;
+pub const UNIT_GOAL: u8 = PathfindCell_CellFlags::UNIT_GOAL.0 as u8;
+pub const UNIT_PRESENT_MOVING: u8 = PathfindCell_CellFlags::UNIT_PRESENT_MOVING.0 as u8;
+pub const UNIT_PRESENT_FIXED: u8 = PathfindCell_CellFlags::UNIT_PRESENT_FIXED.0 as u8;
+pub const UNIT_GOAL_OTHER_MOVING: u8 = PathfindCell_CellFlags::UNIT_GOAL_OTHER_MOVING.0 as u8;
+
+/// A layer as a byte
+pub const LAYER_INVALID: u8 = PathfindLayerEnum::LAYER_INVALID.0 as u8;
+pub const LAYER_GROUND: u8 = PathfindLayerEnum::LAYER_GROUND.0 as u8;
+pub const LAYER_WALL: u8 = PathfindLayerEnum::LAYER_WALL.0 as u8;
+
+/// Of m_obstacleFlags
+const OBSTACLE_IS_FENCE: u8 = 1;
+const OBSTACLE_IS_TRANSPARENT: u8 = 2;
+
+const NOBODY: ObjectID = ObjectID::INVALID_ID;
+/// CELL_INFOS_TO_ALLOCATE
+pub const CELL_INFOS: u32 = 30000;
+
+/// Return true if cell is impassable to ground units. jba. [8/18/2003]
+pub fn IS_IMPASSABLE(kind: u8) -> bool {
+    kind == CELL_IMPASSABLE || kind == CELL_OBSTACLE || kind == CELL_BRIDGE_IMPASSABLE
+}
+
+/// A PathfindCell: its place among all of them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Cell(pub u32);
+impl Cell {
+    #[inline(always)]
+    fn at(self) -> usize {
+        self.0 as usize
+    }
+}
+
+fields! {
+    #[derive(Clone)]
+    pub struct Cells, state {
+        m_type: Vec<u8>, state;
+        /// CellFlags: what kind of unit is here
+        m_flags: Vec<u8>, state;
+        m_layer: Vec<u8>, state;
+        /// Where one can change to another layer
+        m_connectsToLayer: Vec<u8>, state;
+        /// This cell is surrounded by obstacle cells.
+        m_pinched: Vec<bool>, state;
+        /// Zone. Each zone is a set of adjacent terrain type.  If from & to in the same zone, you can successfully pathfind.
+        m_zone: Vec<u32>, state;
+        m_obstacleID: Vec<ObjectID>, state;
+        m_obstacleFlags: Vec<u8>, state;
+        m_posUnit: Vec<ObjectID>, state;
+        m_goalUnit: Vec<ObjectID>, state;
+        m_goalAircraft: Vec<ObjectID>, state;
+        /// One bit for each cell: is somebody there, is it impassable, is it anything but clear? They are written with m_flags and m_type.
+        m_occupied: Vec<u32>, state;
+        m_impassable: Vec<u32>, state;
+        m_notClear: Vec<u32>, state;
+        /// Of how many cells the original has an info because something stands there. With its rules there are CELL_INFOS of them for these and for a search together.
+        m_infos: u32, state;
+        m_hasLimits: bool, state;
+        /// Grid extent limits, of the ground: it begins at 0.
+        m_extent: IRegion2D = NO_MAP, state;
+    }
+}
+
+/// Nothing lies in it.
+const NO_MAP: IRegion2D = IRegion2D { lo: ICoord2D { x: 0, y: 0 }, hi: ICoord2D { x: -1, y: -1 } };
+
+fn setBit(bits: &mut [u32], at: usize, set: bool) {
+    let bit = 1 << (at & 31);
+    if set { bits[at >> 5] |= bit } else { bits[at >> 5] &= !bit }
+}
+/// The bits from this one on, 32 of them
+#[inline(always)]
+pub fn bitsFrom(bits: &[u32], at: usize) -> u32 {
+    let word = at >> 5;
+    ((bits[word] as u64 | (bits[word + 1] as u64) << 32) >> (at & 31)) as u32
+}
+
+impl Cells {
+    /// The ground, and nothing on it
+    pub fn new(m_hasLimits: bool, m_extent: IRegion2D) -> Cells {
+        let mut cells = Cells { m_hasLimits, m_extent, ..Default::default() };
+        cells.add(cells.groundCount(), LAYER_GROUND);
+        cells
+    }
+    fn groundCount(&self) -> usize {
+        ((self.m_extent.hi.x + 1) * (self.m_extent.hi.y + 1)) as usize
+    }
+    /// So many cells of a column of the ground, one after the other
+    #[inline(always)]
+    pub fn column(&self) -> i32 {
+        self.m_extent.hi.y + 1
+    }
+    /// The cell of the ground at a place on the map
+    #[inline(always)]
+    pub fn ground(&self, x: i32, y: i32) -> Cell {
+        Cell((x * self.column() + y) as u32)
+    }
+    pub fn zonesOfGround(&mut self) -> &mut [u32] {
+        let count = self.groundCount();
+        &mut self.m_zone[..count]
+    }
+    /// So many more, and the first of them
+    pub fn add(&mut self, count: usize, layer: u8) -> u32 {
+        let first = self.m_type.len();
+        let all = first + count;
+        self.m_type.resize(all, CELL_CLEAR);
+        self.m_flags.resize(all, NO_UNITS);
+        self.m_layer.resize(all, layer);
+        self.m_connectsToLayer.resize(all, LAYER_INVALID);
+        self.m_pinched.resize(all, false);
+        self.m_obstacleFlags.resize(all, 0);
+        self.m_zone.resize(all, 0);
+        for each in [&mut self.m_obstacleID, &mut self.m_posUnit, &mut self.m_goalUnit, &mut self.m_goalAircraft] {
+            each.resize(all, NOBODY)
+        }
+        for bits in [&mut self.m_occupied, &mut self.m_impassable, &mut self.m_notClear] {
+            bits.resize((all >> 5) + 2, 0)
+        }
+        first as u32
+    }
+    pub fn len(&self) -> usize {
+        self.m_type.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.m_type.is_empty()
+    }
+
+    #[inline(always)]
+    pub fn getType(&self, cell: Cell) -> u8 {
+        self.m_type[cell.at()]
+    }
+    #[inline(always)]
+    pub fn getFlags(&self, cell: Cell) -> u8 {
+        self.m_flags[cell.at()]
+    }
+    #[inline(always)]
+    pub fn getLayer(&self, cell: Cell) -> u8 {
+        self.m_layer[cell.at()]
+    }
+    #[inline(always)]
+    pub fn getConnectLayer(&self, cell: Cell) -> u8 {
+        self.m_connectsToLayer[cell.at()]
+    }
+    pub fn setConnectLayer(&mut self, cell: Cell, layer: u8) {
+        self.m_connectsToLayer[cell.at()] = layer
+    }
+    #[inline(always)]
+    pub fn getPinched(&self, cell: Cell) -> bool {
+        self.m_pinched[cell.at()]
+    }
+    pub fn setPinched(&mut self, cell: Cell, pinched: bool) {
+        self.m_pinched[cell.at()] = pinched
+    }
+    #[inline(always)]
+    pub fn getZone(&self, cell: Cell) -> u32 {
+        self.m_zone[cell.at()]
+    }
+    pub fn setZone(&mut self, cell: Cell, zone: u32) {
+        self.m_zone[cell.at()] = zone
+    }
+    #[inline(always)]
+    pub fn getGoalUnit(&self, cell: Cell) -> ObjectID {
+        self.m_goalUnit[cell.at()]
+    }
+    #[inline(always)]
+    pub fn getPosUnit(&self, cell: Cell) -> ObjectID {
+        self.m_posUnit[cell.at()]
+    }
+    #[inline(always)]
+    pub fn getGoalAircraft(&self, cell: Cell) -> ObjectID {
+        self.m_goalAircraft[cell.at()]
+    }
+    #[inline(always)]
+    pub fn getObstacleID(&self, cell: Cell) -> ObjectID {
+        self.m_obstacleID[cell.at()]
+    }
+    #[inline(always)]
+    pub fn isObstacleFence(&self, cell: Cell) -> bool {
+        self.m_obstacleFlags[cell.at()] & OBSTACLE_IS_FENCE != 0
+    }
+    pub fn isObstacleTransparent(&self, cell: Cell) -> bool {
+        self.m_obstacleFlags[cell.at()] & OBSTACLE_IS_TRANSPARENT != 0
+    }
+    /// Return true if the given object ID is registered as an obstacle in this cell
+    #[inline]
+    pub fn isObstaclePresent(&self, cell: Cell, objID: ObjectID) -> bool {
+        objID != ObjectID::INVALID_ID && self.getType(cell) == CELL_OBSTACLE && self.getObstacleID(cell) == objID
+    }
+    /// Whether the original has an info for it also when nobody searches: something stands there.
+    #[inline]
+    pub fn hasInfo(&self, cell: Cell) -> bool {
+        let at = cell.at();
+        self.m_type[at] == CELL_OBSTACLE || self.m_goalAircraft[at] != NOBODY || self.m_hasLimits && self.m_flags[at] != NO_UNITS
+    }
+    /// How many infos are left for a search
+    pub fn infosLeft(&self) -> u32 {
+        if self.m_hasLimits { CELL_INFOS.saturating_sub(self.m_infos) } else { u32::MAX }
+    }
+
+    fn writeType(&mut self, cell: Cell, kind: u8) {
+        self.m_type[cell.at()] = kind;
+        setBit(&mut self.m_impassable, cell.at(), IS_IMPASSABLE(kind));
+        setBit(&mut self.m_notClear, cell.at(), kind != CELL_CLEAR)
+    }
+    /// The number of infos that are taken stays right.
+    fn change(&mut self, cell: Cell, change: impl FnOnce(&mut Self)) {
+        let had = self.hasInfo(cell);
+        change(self);
+        self.m_infos = self.m_infos + self.hasInfo(cell) as u32 - had as u32
+    }
+
+    /// Reset the cell to default values
+    pub fn reset(&mut self, cell: Cell) {
+        self.change(cell, |all| {
+            let at = cell.at();
+            all.writeType(cell, CELL_CLEAR);
+            (all.m_zone[at], all.m_pinched[at], all.m_connectsToLayer[at]) = (0, false, LAYER_INVALID);
+            (all.m_obstacleID[at], all.m_obstacleFlags[at], all.m_goalAircraft[at]) = (NOBODY, 0, NOBODY);
+            (all.m_posUnit[at], all.m_goalUnit[at]) = (NOBODY, NOBODY);
+            all.setFlagsOfUnits(cell)
+        })
+    }
+    /// Flag this cell as given type.
+    pub fn setType(&mut self, cell: Cell, kind: u8) {
+        self.change(cell, |all| all.writeType(cell, if all.m_obstacleID[cell.at()] != NOBODY { CELL_OBSTACLE } else { kind }))
+    }
+    /// Flag this cell as an obstacle, from the given one.
+    /// Return true if cell was flagged.
+    pub fn setTypeAsObstacle(&mut self, cell: Cell, obstacle: ObjectID, isRubble: bool, isFence: bool, isTransparent: bool) -> bool {
+        if !matches!(self.getType(cell), CELL_CLEAR | CELL_IMPASSABLE) {
+            return false;
+        }
+        self.change(cell, |all| {
+            all.writeType(cell, if isRubble { CELL_RUBBLE } else { CELL_OBSTACLE });
+            all.m_obstacleID[cell.at()] = if isRubble { NOBODY } else { obstacle };
+            all.m_obstacleFlags[cell.at()] = if isRubble { 0 } else { isFence as u8 * OBSTACLE_IS_FENCE + isTransparent as u8 * OBSTACLE_IS_TRANSPARENT }
+        });
+        true
+    }
+    /// Unflag this cell as an obstacle, from the given one.
+    /// Return true if this cell was previously flagged as an obstacle by this object.
+    pub fn removeObstacle(&mut self, cell: Cell, obstacle: ObjectID) -> bool {
+        if self.getType(cell) == CELL_RUBBLE {
+            self.writeType(cell, CELL_CLEAR)
+        }
+        if self.getObstacleID(cell) != obstacle {
+            return false;
+        }
+        self.change(cell, |all| {
+            all.writeType(cell, CELL_CLEAR);
+            (all.m_obstacleID[cell.at()], all.m_obstacleFlags[cell.at()]) = (NOBODY, 0)
+        });
+        true
+    }
+
+    /// Whether the original could write down one more who stands there
+    fn hasRoom(&self, cell: Cell, unit: ObjectID) -> bool {
+        unit == ObjectID::INVALID_ID || self.hasInfo(cell) || self.infosLeft() > 0
+    }
+    /// setGoalUnit and setPosUnit
+    fn setFlagsOfUnits(&mut self, cell: Cell) {
+        let (here, goal) = (self.m_posUnit[cell.at()], self.m_goalUnit[cell.at()]);
+        let flags = match (here, goal) {
+            (NOBODY, NOBODY) => NO_UNITS,
+            (NOBODY, _) => UNIT_GOAL,
+            (_, NOBODY) => UNIT_PRESENT_MOVING,
+            _ if here == goal => UNIT_PRESENT_FIXED,
+            _ => UNIT_GOAL_OTHER_MOVING,
+        };
+        self.m_flags[cell.at()] = flags;
+        setBit(&mut self.m_occupied, cell.at(), flags != NO_UNITS)
+    }
+    pub fn setGoalUnit(&mut self, cell: Cell, unit: ObjectID) {
+        if self.hasRoom(cell, unit) {
+            self.change(cell, |all| {
+                all.m_goalUnit[cell.at()] = unit;
+                all.setFlagsOfUnits(cell)
+            })
+        }
+    }
+    pub fn setPosUnit(&mut self, cell: Cell, unit: ObjectID) {
+        let here = self.getPosUnit(cell);
+        if unit != ObjectID::INVALID_ID && here != ObjectID::INVALID_ID && here == self.getGoalUnit(cell) {
+            return; // A unit is already occupying this cell.
+        }
+        if self.hasRoom(cell, unit) {
+            self.change(cell, |all| {
+                all.m_posUnit[cell.at()] = unit;
+                all.setFlagsOfUnits(cell)
+            })
+        }
+    }
+    pub fn setGoalAircraft(&mut self, cell: Cell, unit: ObjectID) {
+        if self.hasRoom(cell, unit) {
+            self.change(cell, |all| all.m_goalAircraft[cell.at()] = unit)
+        }
+    }
+}

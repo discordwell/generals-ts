@@ -49,6 +49,7 @@ fn fill() {
         partition::fill();
         economy::fill();
         small::fill();
+        paths::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
         // A stand-in, until the crate of the ground is there.
@@ -124,6 +125,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());
     w.put(GameLogic::default());
+    w.put(paths::Pathfinder::default());
     w.put(Holes::default());
     w.knows(&[Object::INFO, ObjectMore::INFO, Team::INFO, Weapon::INFO, AIAttackState::INFO, AIStates::INFO, Path::INFO, LocomotorSet::INFO, TurretAI::INFO]);
     w.knows(&MODULES.iter().map(|module| module.class).collect::<Vec<_>>());

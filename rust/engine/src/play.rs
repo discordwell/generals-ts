@@ -163,7 +163,7 @@ fn putObject(w: &mut World, it: &HandedObject, template: ThingTemplateRef, team:
 }
 
 /// BaseHeightMapRenderObjClass::getHeightMapHeight, until there is a crate for the ground: no bridges yet.
-fn groundOf([width, height, border]: [i32; 3], data: Vec<u8>) -> Box<dyn Fn(Real, Real) -> Real + Send + Sync> {
+pub fn groundOf([width, height, border]: [i32; 3], data: Vec<u8>) -> Box<dyn Fn(Real, Real) -> Real + Send + Sync> {
     const MAP_XY_FACTOR_INV: Real = 0.1;
     const MAP_HEIGHT_SCALE: Real = 0.625;
     Box::new(move |x, y| {

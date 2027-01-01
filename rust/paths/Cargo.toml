@@ -1,0 +1,21 @@
+[package]
+name = "paths"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ai = { path = "../ai" }
+bitflags = { path = "../bitflags" }
+enums = { path = "../enums" }
+fields = { path = "../fields" }
+math = { path = "../math" }
+members = { path = "../members" }
+object = { path = "../object" }
+rules = { path = "../rules" }
+weapons = { path = "../weapons" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }

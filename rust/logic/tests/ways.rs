@@ -1,0 +1,173 @@
+//! Ways around what stands there, in a small world of our own: a flat map of a hundred by a hundred cells with houses on it.
+
+use ai::AIUpdateInterfaceMembers;
+use bitflags::KindOfMaskType;
+use enums::*;
+use math::basetype::{Coord3D, Region3D};
+use object::*;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Class, Order, World};
+
+const FAST: Order = Order::Fast(1);
+const SIZE: Real = 1000.0;
+
+fn at(x: Real, y: Real) -> Coord3D {
+    Coord3D { x, y, z: 0.0 }
+}
+struct Field {
+    w: World,
+    tank: ThingTemplateRef,
+    man: ThingTemplateRef,
+    house: ThingTemplateRef,
+    teams: [Idx<Team>; 2],
+}
+fn field(order: Order, threads: usize) -> Field {
+    let mut rules = Rules { TheGlobalData: GlobalData { m_gravity: -1.0, ..Default::default() }, ..Default::default() };
+    let mut thing = |name: &str, kind: KindOfType, speed: Real, geometry: GeometryInfo, crusher: u8| {
+        let appearance = if kind == KindOfType::KINDOF_VEHICLE { LocomotorAppearance::LOCO_TREADS } else { LocomotorAppearance::LOCO_LEGS_TWO };
+        let loco = LocomotorTemplate {
+            m_surfaces: LocomotorSurfaceType::LOCOMOTORSURFACE_GROUND.0 as u32,
+            m_appearance: appearance,
+            m_maxSpeed: speed,
+            m_maxSpeedDamaged: speed,
+            m_acceleration: 0.5,
+            m_accelerationDamaged: 0.5,
+            m_braking: 0.5,
+            m_maxTurnRate: 0.2,
+            m_maxTurnRateDamaged: 0.2,
+            m_closeEnoughDist: 1.0,
+            ..Default::default()
+        };
+        let loco = rules.TheLocomotorStore.put(rules.TheNameKeyGenerator.nameToKey(format!("{name} goes").as_bytes()), loco, false);
+        let datas = &mut rules.moduleDatas;
+        let ai = AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![loco])], ..Default::default() };
+        let body = ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() };
+        let physics = PhysicsBehaviorModuleData { m_mass: 5.0, ..Default::default() };
+        let mut m_behaviorModuleInfo = vec![ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body), ..Default::default() }];
+        if speed > 0.0 {
+            m_behaviorModuleInfo.push(ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics), ..Default::default() });
+            m_behaviorModuleInfo.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(ai), ..Default::default() })
+        }
+        let kinds = if speed > 0.0 { KindOfMaskType::of([kind]) } else { KindOfMaskType::of([kind, KindOfType::KINDOF_IMMOBILE]) };
+        let template = ThingTemplate { m_kindof: kinds, m_behaviorModuleInfo, m_geometryInfo: geometry, m_crusherLevel: crusher, ..Default::default() };
+        rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
+    };
+    let shape = |kind, major, minor| GeometryInfo::new(kind, false, 10.0, major, minor);
+    let tank = thing("tank", KindOfType::KINDOF_VEHICLE, 2.0, shape(GeometryType::GEOMETRY_BOX, 10.0, 8.0), 1);
+    let man = thing("man", KindOfType::KINDOF_INFANTRY, 1.5, shape(GeometryType::GEOMETRY_CYLINDER, 4.0, 4.0), 0);
+    let house = thing("house", KindOfType::KINDOF_STRUCTURE, 0.0, shape(GeometryType::GEOMETRY_BOX, 150.0, 20.0), 0);
+    let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
+    let extent = |_: &W| Region3D { lo: at(0.0, 0.0), hi: at(SIZE, SIZE) };
+    slots::TerrainLogic_getExtent.fill(extent);
+    slots::TerrainLogic_getMaximumPathfindExtent.fill(extent);
+    paths::newMap(&mut w);
+    let teams = [0, 1].map(|m_player| w.now(Obj::default(), |w| w.add_free(Team { m_id: m_player as u32 + 1, m_player, ..Default::default() })));
+    Field { w, tank, man, house, teams }
+}
+impl Field {
+    fn put(&mut self, template: ThingTemplateRef, team: usize, x: Real, y: Real) -> Obj {
+        let team = self.teams[team];
+        self.w.now(Obj::default(), |w| {
+            let it = TheThingFactory_newObject(w, template, Some(team));
+            setPosition(&mut w.be(it), &at(x, y));
+            Pathfinder_addObjectToPathfindMap(w, it);
+            it
+        })
+    }
+    fn send(&mut self, it: Obj, x: Real, y: Real) {
+        self.w.now(it, |w| {
+            let ai = w.mine(w[it].m_ai.unwrap());
+            AIUpdateInterface::aiMoveToPosition(w, ai, &at(x, y), CommandSourceType::CMD_FROM_PLAYER)
+        })
+    }
+    fn pos(&self, it: Obj) -> Coord3D {
+        *self.w[it].getPosition()
+    }
+    fn away(&self, it: Obj, x: Real, y: Real) -> Real {
+        (self.pos(it) - at(x, y)).length()
+    }
+}
+
+/// Between a unit and its goal stands a house three hundred wide. It goes around it, never through it, and no farther than it has to.
+#[test]
+fn it_goes_around_a_house() {
+    for order in [Order::Exact, FAST] {
+        for isTank in [true, false] {
+            let mut f = field(order, 1);
+            let template = if isTank { f.tank } else { f.man };
+            let it = f.put(template, 0, 500.0, 300.0);
+            f.put(f.house, 0, 500.0, 500.0);
+            f.send(it, 500.0, 700.0);
+            let mut gone = 0.0;
+            for _ in 0..900 {
+                let before = f.pos(it);
+                logic::update(&mut f.w);
+                let pos = f.pos(it);
+                gone += (pos - before).length();
+                assert!((pos.x - 500.0).abs() > 150.0 || (pos.y - 500.0).abs() > 20.0, "{order:?}: in the house at {pos:?}")
+            }
+            assert!(f.away(it, 500.0, 700.0) < 15.0, "{order:?}: stands at {:?}", f.pos(it));
+            // The straight line has 400, the way over the corners 500.
+            assert!(gone > 490.0 && gone < 600.0, "{order:?}: went {gone}")
+        }
+    }
+}
+
+/// When the house goes the straight line is open again.
+#[test]
+fn a_house_that_goes_is_in_nobodys_way() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let it = f.put(f.man, 0, 500.0, 300.0);
+        let house = f.put(f.house, 0, 500.0, 500.0);
+        (0..30).for_each(|_| logic::update(&mut f.w));
+        f.w.now(house, |w| Pathfinder_removeObjectFromPathfindMap(w, house));
+        f.send(it, 500.0, 700.0);
+        for _ in 0..400 {
+            logic::update(&mut f.w);
+            assert!((f.pos(it).x - 500.0).abs() < 15.0, "{order:?}: at {:?}", f.pos(it))
+        }
+        assert!(f.away(it, 500.0, 700.0) < 15.0)
+    }
+}
+
+/// Forty of two sides cross each other among houses. The state is the same with one thread and with eight, forwards and backwards.
+#[test]
+fn many_search_at_once() {
+    let sums = [(1, false), (8, false), (3, true)].map(|(threads, backwards)| {
+        let mut f = field(FAST, threads);
+        f.w.backwards = backwards;
+        for (x, y) in [(200.0, 400.0), (600.0, 500.0), (400.0, 650.0)] {
+            f.put(f.house, 0, x, y);
+        }
+        let all: Vec<Obj> = (0..40)
+            .map(|i| {
+                let (template, x) = (if i % 3 == 0 { f.tank } else { f.man }, 100.0 + 20.0 * i as Real);
+                f.put(template, i % 2, x, if i % 2 == 0 { 100.0 } else { 900.0 })
+            })
+            .collect();
+        for (i, it) in all.iter().enumerate() {
+            f.send(*it, 900.0 - 20.0 * i as Real, if i % 2 == 0 { 900.0 } else { 100.0 })
+        }
+        let sums: Vec<_> = (0..300)
+            .map(|_| {
+                logic::update(&mut f.w);
+                f.w.sums()
+            })
+            .collect();
+        let gone = all
+            .iter()
+            .filter(|it| {
+                let y = f.pos(**it).y;
+                y > 300.0 && y < 700.0
+            })
+            .count();
+        assert!(gone > 30, "only {gone} have come anywhere");
+        sums
+    });
+    for other in &sums[1..] {
+        let first = sums[0].iter().zip(other).position(|(a, b)| a != b);
+        assert!(first.is_none(), "another state in frame {first:?}")
+    }
+}

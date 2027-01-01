@@ -6,7 +6,7 @@ mod handed;
 mod play;
 mod show;
 mod twins;
-pub use play::Play;
+pub use play::{Play, groundOf};
 
 use files::Disk;
 use page::say;

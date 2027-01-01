@@ -498,7 +498,7 @@ impl AIUpdateInterface {
             w[this].setLocomotorGoalPositionOnPath();
             // If I don't collide with things, I don't need to tell them to get out of the way
             if !Object::isKindOf(w, me.idx(), KindOfType::KINDOF_NO_COLLIDE) {
-                Pathfinder_moveAllies(w)
+                Pathfinder_moveAllies(w, 1)
             }
         } else if w[this].m_hasPath && isStuck {
             // Keep using the old path: stop and wait one second.
@@ -787,7 +787,8 @@ impl AIUpdateInterface {
             C::AICMD_MOVE_AWAY_FROM_UNIT => {
                 let Some(unit) = obj else { return };
                 let me = w.me().idx();
-                w.then(rank::ORDER, me, move |w| Self::privateMoveAwayFromUnit(w, unit))
+                let depth = parms.m_intValue;
+                w.then(rank::ORDER, me, move |w| Self::privateMoveAwayFromUnit(w, unit, depth))
             }
             _ => notYet("this order to an AI"),
         }
@@ -1002,7 +1003,7 @@ impl AIUpdateInterface {
         Self::setMaxShotCount(w, maxShotsToFire)
     }
     /// He looks at the ways of both, so it is a deed.
-    fn privateMoveAwayFromUnit(w: &mut Now, unit: Obj) {
+    fn privateMoveAwayFromUnit(w: &mut Now, unit: Obj, depth: i32) {
         let me = w.me();
         let Some(this) = w[me].m_ai.map(|ai| w.mine(ai)) else { return };
         if w[this].m_isAiDead || !Object::isMobile(w, me.idx()) || !AIInterface::isAllowedToMoveAwayFromUnit(w, this.idx()) {
@@ -1035,7 +1036,7 @@ impl AIUpdateInterface {
             AIStateMachine::setTemporaryState(w, this, AIStateType::AI_MOVE_OUT_OF_THE_WAY, time);
             // If I don't collide with things, I don't need to tell them to get out of the way
             if w[this].m_hasPath && !Object::isKindOf(w, me.idx(), KindOfType::KINDOF_NO_COLLIDE) {
-                Pathfinder_moveAllies(w)
+                Pathfinder_moveAllies(w, depth + 1)
             }
         }
     }
