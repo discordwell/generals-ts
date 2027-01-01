@@ -68,6 +68,8 @@ pub mod wanderInPlace {
         let (me, states) = (w.me(), AIStateMachine::states(w, ai));
         w[states].m_origin = *w[me].getPosition();
         AIInterface::chooseLocomotorSet(w, ai, LocomotorSetType::LOCOMOTORSET_WANDER);
+        // In the original this state has a memory of its own, and always goes to a place where one can stand. Here the states that walk share one, and whoever has just run away from somebody does not ask for such a place.
+        *memory(w, ai) = AIInternalMoveToState::default();
         chooseGoal(w, ai);
         let wait = frames(w, 10 + (w.number(me.idx()) & 7) as i32) as i32;
         w[states].m_wander = AIWanderTimes { m_waitFrames: wait, m_timer: 0 };

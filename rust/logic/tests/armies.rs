@@ -338,3 +338,27 @@ fn a_team_forgets_whom_it_cannot_attack() {
         assert!(asks(false).is_none() == (order == Order::Exact), "{order:?}: he can be seen again")
     }
 }
+
+/// Whoever wanders about looks for places where one can stand, also when he has just done something that did not ask for one, like running away. He drove to a point between the cells, never got there and turned on the spot for ever.
+#[test]
+fn who_wanders_about_goes_to_the_middle_of_a_cell() {
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
+        let one = f.put(f.tank, 1, 3.0, 4.0);
+        f.steps(5);
+        // As the state before has left it
+        f.w.now(one, |w| {
+            let ai = w.mine(w[one].m_ai.unwrap());
+            ai::memory(w, ai).m_adjustDestinations = false
+        });
+        f.order(&[one], says(AICommandType::AICMD_WANDER_IN_PLACE));
+        f.steps(2);
+        let goal = f.w.now(one, |w| {
+            let ai = w.mine(w[one].m_ai.unwrap());
+            ai::memory(w, ai).m_goalPosition
+        });
+        let fromMiddle = |x: Real| (x.rem_euclid(10.0) - 5.0).abs();
+        assert!(f.state(one) == AIStateType::AI_WANDER_IN_PLACE, "{order:?}");
+        assert!(fromMiddle(goal.x) < 0.01 && fromMiddle(goal.y) < 0.01, "{order:?}: {goal:?}")
+    }
+}
