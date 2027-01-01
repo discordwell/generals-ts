@@ -68,7 +68,7 @@ export class Invented {
       world.owner[i] = thing.owner
       world.look[i] = thing.look
       world.seemsLook[i] = thing.isFront ? 201 : thing.look
-      world.seemsOwner[i] = thing.isFront ? 3 : thing.owner
+      world.seemsOwner[i] = thing.isFront ? thing.id % 3 === 0 ? 0 : 3 : thing.owner
       world.marks[i] = (thing.isBuilding ? M.BUILDING : 0) | (thing.isHidden ? M.HIDDEN : 0) | (thing.holder ? isInside ? M.INSIDE : M.RIDES : 0)
       // Planes come from outside the map.
       world.x[i] = thing.x + (thing.id % 11 === 0 ? 0.4 * WIDE * CELL : 0)
@@ -78,6 +78,8 @@ export class Invented {
       world.speed[i] = thing.speed
       world.health[i] = thing.health
       world.task[i] = thing.id
+      world.seemsTask[i] = thing.speed === 0 ? 0 : 1
+      world.seemsLoad[i] = thing.look
       world.conditions[4 * i] = thing.conditions
       world.seemsConditions[4 * i] = thing.conditions & 0xfffff
       world.drift[i] = thing.id % 7 === 0 ? 0.4 : 0

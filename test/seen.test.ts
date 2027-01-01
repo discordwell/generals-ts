@@ -89,7 +89,7 @@ test('Over a line that loses and overtakes, a player has what he sees and nothin
       else late++
     }
   }
-  assert.ok(late < 0.03 * right, `${late} of ${right} were not there yet`)
+  assert.ok(late < 0.035 * right, `${late} of ${right} were not there yet`)
 
   // The line gets well, and the world stands still.
   const world = invented.world

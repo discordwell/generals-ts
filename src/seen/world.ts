@@ -60,12 +60,15 @@ export class World {
   level = new Uint8Array(0)
   /** What of it is burning, open, firing ...: 128 bits. */
   conditions = new Uint32Array(0)
-  /** The same for who is not on its side: a house in which only scouts hide looks empty. */
+  /** For who is not on its side: what can be seen of it. A house in which only scouts hide looks empty, and who reloads says so only where his picture does. */
   seemsConditions = new Uint32Array(0)
   /** For its own side alone: what it is doing, what it has left to fire or carries, how far it is with it. */
   task = new Uint16Array(0)
   load = new Uint16Array(0)
   progress = new Uint16Array(0)
+  /** The first two as a true one would have them, for whomever a disguise gives for its owner. */
+  seemsTask = new Uint16Array(0)
+  seemsLoad = new Uint16Array(0)
   /** On which row it rides or in which it is, or -1. */
   holder = new Int32Array(0)
   /** Its cells are cells[cellsFrom[i]] up to cells[cellsFrom[i + 1] - 1]. */
@@ -98,7 +101,7 @@ export class World {
   room(count: number, cells: number): void {
     if (this.id.length < count) {
       const size = Math.max(256, 2 * count)
-      for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'holder'] as const) {
+      for (const name of ['id', 'marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad', 'holder'] as const) {
         const old = this[name], grown = new (old.constructor as new (length: number) => typeof old)(size)
         grown.set(old as never)
         Object.assign(this, { [name]: grown })

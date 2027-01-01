@@ -1,13 +1,27 @@
 // The World of a frame, out of the running engine: what a host would hand on. It only reads, and asks no function that remembers that it was asked (PartitionData.getShroudedStatus does).
 
 import {
-  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ref, Relationship, SoundType, type ThingTemplate, WhichTurretType,
+  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ref, Relationship, SoundType, type ThingTemplate, W3DModelDrawModuleData, WhichTurretType,
 } from '../../src/engine/all.ts'
 import type { View } from '../../src/seen/host.ts'
 import { KIND } from '../../src/seen/kinds.ts'
 import { add, type Event, FOR, M, NOBODY, SET, World } from '../../src/seen/world.ts'
 
 interface Last { x: number; y: number; high: number; dx: number; dy: number; beforeX: number; beforeY: number }
+const C = ModelConditionFlagType
+/** As ASKED in rust/door/src/capture.rs: what a page asks of anybody's thing beside the conditions that its model names. */
+const ASKED = [C.MODELCONDITION_DAMAGED, C.MODELCONDITION_REALLY_DAMAGED, C.MODELCONDITION_RUBBLE, C.MODELCONDITION_BURNED, C.MODELCONDITION_PARACHUTING, C.MODELCONDITION_POST_COLLAPSE, C.MODELCONDITION_NIGHT, C.MODELCONDITION_SNOW]
+/** The conditions by which the picture of this can be another one. All others say only what somebody is at or has, and go to his own side alone. */
+function pictureOf(template: ThingTemplate): Uint32Array {
+  const all = new Uint32Array(4), info = template.getDrawModuleInfo()
+  for (const bit of ASKED) all[bit >> 5]! |= 1 << (bit & 31)
+  for (let i = 0; i < info.getCount(); i++) {
+    const data = info.getNthData(i)
+    if (data instanceof W3DModelDrawModuleData) for (const state of data.m_conditionStates) for (const { m_bits } of state.m_conditionsYesVec) for (let n = 0; n < 4; n++) all[n]! |= m_bits[n] ?? 0
+  }
+  all[C.MODELCONDITION_DISGUISED >> 5]! &= ~(1 << (C.MODELCONDITION_DISGUISED & 31))
+  return all
+}
 const middle = (a: number, b: number, c: number): number => Math.max(Math.min(a, b), Math.min(Math.max(a, b), c))
 
 export class Capture {
@@ -17,6 +31,7 @@ export class Capture {
   private readonly numberOf: Uint8Array
   private readonly looks = new Map<ThingTemplate, number>()
   private readonly fronts = new Map<ThingTemplate, ThingTemplate>()
+  private readonly pictures = new Map<ThingTemplate, Uint32Array>()
   private readonly effects = new Map<FXList, string>()
   private readonly names = new Map<string, number>()
   private last = new Map<number, Last>()
@@ -87,7 +102,8 @@ export class Capture {
     world.owner[i] = player
     world.look[i] = this.looks.get(template)!
     world.seemsOwner[i] = isDisguised ? this.numberOf[stealth!.getDisguisedPlayerIndex()] ?? NOBODY : player
-    world.seemsLook[i] = this.looks.get(isDisguised ? stealth!.getDisguisedTemplate()! : this.fronts.get(template) ?? template)!
+    const seems = isDisguised ? stealth!.getDisguisedTemplate()! : this.fronts.get(template) ?? template
+    world.seemsLook[i] = this.looks.get(seems)!
     world.marks[i] = (thing.isKindOf(KindOfType.KINDOF_IMMOBILE) && !thing.isKindOf(KindOfType.KINDOF_MINE) ? M.BUILDING : 0) | (isStealthy ? isFound ? M.FOUND : M.HIDDEN : 0) | (isDead ? M.DEAD : 0) | (thing.isKindOf(KindOfType.KINDOF_PROJECTILE) ? M.SHOT : 0) |
       (template.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE) || this.isFromTheMap(thing) ? M.ALWAYS : 0) | (thing.isDisabled() ? M.OFF : 0) | (holder ? holder.getContain()!.isEnclosingContainerFor(thing) ? M.INSIDE : M.RIDES : 0) | ((draw as unknown as { m_hidden: boolean }).m_hidden ? M.INSIDE : 0)
     world.holder[i] = holder ? this.rowOf.get(holder.getID()) ?? -1 : -1
@@ -126,7 +142,11 @@ export class Capture {
       if (isSecret) conditions[bit >> 5]! &= ~(1 << (bit & 31))
       else conditions[bit >> 5]! |= 1 << (bit & 31)
     }
-    world.seemsConditions.set(conditions, 4 * i)
+    let picture = this.pictures.get(seems)
+    if (!picture) this.pictures.set(seems, picture = pictureOf(seems))
+    for (let n = 0; n < 4; n++) world.seemsConditions[4 * i + n] = conditions[n]! & picture[n]!
+    world.seemsTask[i] = world.speed[i] === 0 ? 0 : 1
+    world.seemsLoad[i] = 0xff
     world.task[i] = ai ? ai.getCurrentStateID() & 0xffff : 0
     world.load[i] = (thing.getCurrentWeapon()?.getRemainingAmmo() ?? 0) & 0xff | (thing.getContain()?.getContainCount() ?? 0) << 8
     const queue = thing.getProductionUpdateInterface()?.firstProduction()

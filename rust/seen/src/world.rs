@@ -58,11 +58,14 @@ pub struct Thing {
     pub level: u8,
     /// What of it is burning, open, firing ...: 128 bits.
     pub conditions: [u32; 4],
-    /// The same for who is not on its side: a house in which only scouts hide looks empty.
+    /// For who is not on its side: what can be seen of it. A house in which only scouts hide looks empty, and who reloads says so only where his picture does.
     pub seemsConditions: [u32; 4],
     /// For its own side alone: what it is doing, what it has left to fire or carries, how far it is with it.
     pub task: u16,
     pub load: u16,
+    /// The same as a true one would have it, for whomever a disguise gives for its owner.
+    pub seemsTask: u16,
+    pub seemsLoad: u16,
     pub progress: u16,
     /// On which row it rides or in which it is
     pub holder: Option<u32>,
@@ -381,7 +384,7 @@ impl World {
         }
     }
     /// A note about a thing goes only to who sees the thing.
-    pub(crate) fn mayRead(&self, note: &Note, player: u8) -> bool {
+    pub fn mayRead(&self, note: &Note, player: u8) -> bool {
         let seesIt = match note.about {
             About::Thing(row) => has(self.seenBy[row as usize], player),
             About::Player(_) => true,

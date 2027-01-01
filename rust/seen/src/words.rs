@@ -58,7 +58,7 @@ impl World {
                 it.built as i32,
                 it.level as i32,
             ]);
-            to.extend([it.task as i32, it.load as i32, it.progress as i32, it.holder.map_or(-1, |row| row as i32)]);
+            to.extend([it.task as i32, it.load as i32, it.progress as i32, it.seemsTask as i32, it.seemsLoad as i32, it.holder.map_or(-1, |row| row as i32)]);
             to.extend([it.x, it.y, it.high, it.angle, it.turret, it.pitch, it.speed, it.drift, it.climb, it.health].map(bits));
             to.extend(it.conditions.iter().chain(&it.seemsConditions).map(|word| *word as i32));
             let cells = self.cellsOf(it);
@@ -116,7 +116,8 @@ impl World {
         });
         self.allies = from.list(Words::set);
         for _ in 0..count {
-            let [id, marks, owner, look, seemsLook, seemsOwner, built, level, task, load, progress, holder] = std::array::from_fn(|_| from.next());
+            let [id, marks, owner, look, seemsLook, seemsOwner, built, level, task, load, progress, seemsTask, seemsLoad, holder] =
+                std::array::from_fn(|_| from.next());
             let [x, y, high, angle, turret, pitch, speed, drift, climb, health] = std::array::from_fn(|_| from.float());
             let [conditions, seemsConditions] = std::array::from_fn(|_| std::array::from_fn(|_| from.next() as u32));
             let first = self.cells.len() as u32;
@@ -133,6 +134,8 @@ impl World {
                 task: task as u16,
                 load: load as u16,
                 progress: progress as u16,
+                seemsTask: seemsTask as u16,
+                seemsLoad: seemsLoad as u16,
                 holder: u32::try_from(holder).ok(),
                 x,
                 y,

@@ -76,6 +76,8 @@ pub struct Door {
     others: Vec<Obj>,
     /// A building that is only a front, and what it pretends to be
     fronts: BTreeMap<u16, u16>,
+    /// By the number of a template: the conditions by which its picture can be another one
+    pictures: Vec<u128>,
     pub(crate) heard: Heard,
     /// The houses of the map as they stood when this began, for whoever comes later
     houses: seen::World,
@@ -104,7 +106,8 @@ fn middle(a: f32, b: f32, c: f32) -> f32 {
 impl Door {
     /// Call it before the first frame that somebody is to see. In the first one everybody is told the houses of the map, which are in its file.
     pub fn new(w: &mut World) -> Door {
-        let mut door = Door { fronts: frontsOf(w.rules::<Rules>()), needsNotes: true, ..Door::default() };
+        let rules = w.rules::<Rules>();
+        let mut door = Door { fronts: frontsOf(rules), pictures: picturesOf(rules), needsNotes: true, ..Door::default() };
         // What has been seen until now nobody has asked for, but what it has left behind holds.
         w.the_mut::<Shown>().0.clear();
         logic::showAgain(w);
@@ -168,7 +171,7 @@ impl Door {
         let mut past = seen::World { allies: self.world.allies.clone(), ..Default::default() };
         for it in partition.rememberedBy(player) {
             let template = rules.thing(it.template);
-            let look = template.m_templateID;
+            let (look, seemsLook) = (template.m_templateID, self.frontOf(template.m_templateID));
             let high = it.place.z - ground.getGroundHeight(it.place.x, it.place.y);
             let isBuilt = it.constructionPercent == object::CONSTRUCTION_COMPLETE;
             let row = Thing {
@@ -177,7 +180,7 @@ impl Door {
                 owner: it.owner,
                 seemsOwner: it.owner,
                 look,
-                seemsLook: self.frontOf(look),
+                seemsLook,
                 x: it.place.x,
                 y: it.place.y,
                 high: heightOf(high, false),
@@ -185,7 +188,7 @@ impl Door {
                 health: it.health,
                 built: if isBuilt { 101 } else { (it.constructionPercent as i32).clamp(0, 100) as u8 },
                 conditions: halves(it.condition.0),
-                seemsConditions: halves(it.condition.0),
+                seemsConditions: halves(it.condition.0 & self.pictures[seemsLook as usize]),
                 ..Thing::default()
             };
             past.add(row, &it.cells)
@@ -351,7 +354,7 @@ impl Door {
             return;
         }
         twin.row = self.world.things.len() as u32;
-        let row = rowOf(w, it, twin, passed);
+        let row = rowOf(w, it, twin, &self.pictures, passed);
         let first = self.world.cells.len() as u32;
         w.the::<PartitionManager>().cellsTouched(it, me, &mut self.world.cells);
         let cells = [first, self.world.cells.len() as u32];
@@ -384,10 +387,10 @@ impl Door {
         if twin.sign == sign && inside == 0 && self.stillRows[row].load >> 8 == 0 && self.isBegun {
             return;
         }
-        let hasMoved = twin.sign.words[..4] != sign.words[..4];
-        twin.sign = sign;
-        let new = rowOf(w, it, twin, 1);
         let mut cells = self.stillRows[row].cells;
+        let hasMoved = twin.sign.words[..4] != sign.words[..4] || cells[0] == cells[1];
+        twin.sign = sign;
+        let new = rowOf(w, it, twin, &self.pictures, 1);
         if hasMoved {
             cells[0] = self.stillCells.len() as u32;
             w.the::<PartitionManager>().cellsTouched(it, me, &mut self.stillCells);
@@ -400,10 +403,10 @@ impl Door {
         for it in &self.others {
             let twin = &self.twins[it.place()];
             if twin.row != u32::MAX
-                && let Some(turret) = w[*it].m_ai.and_then(|ai| w[ai].m_turretAI[0]).map(|turret| &w[turret])
+                && let Some(turret) = turretOf(w, *it, 0)
             {
                 let row = &mut self.world.things[twin.row as usize];
-                (row.turret, row.pitch) = (turret.m_angle, turret.m_pitch)
+                (row.turret, row.pitch) = turret
             }
         }
     }
@@ -462,6 +465,55 @@ fn frontsOf(rules: &Rules) -> BTreeMap<u16, u16> {
     }
     buildings().filter_map(|it| Some((it.m_templateID, (*real.get(&seems(it))?)?))).collect()
 }
+/// What a page asks of anybody's thing beside the conditions that its model names: how well it is, whether it has burnt down, hangs from its parachute, and what light there is on the map.
+const ASKED: [ModelConditionFlagType; 8] = [
+    ModelConditionFlagType::MODELCONDITION_DAMAGED,
+    ModelConditionFlagType::MODELCONDITION_REALLY_DAMAGED,
+    ModelConditionFlagType::MODELCONDITION_RUBBLE,
+    ModelConditionFlagType::MODELCONDITION_BURNED,
+    ModelConditionFlagType::MODELCONDITION_PARACHUTING,
+    ModelConditionFlagType::MODELCONDITION_POST_COLLAPSE,
+    ModelConditionFlagType::MODELCONDITION_NIGHT,
+    ModelConditionFlagType::MODELCONDITION_SNOW,
+];
+/// Of an enemy only what can be seen goes out. The other conditions say who reloads, which weapons he has got by an upgrade, whom he has noticed, and that a tank is none. A model looks for the state that names the most of them, so what none of its states names
+/// changes nothing on it (`findBestInfo`).
+fn picturesOf(rules: &Rules) -> Vec<u128> {
+    let asked = ASKED.iter().fold(0, |bits, it| bits | 1 << it.0);
+    let mut all = Vec::new();
+    for (_, it) in rules.TheThingFactory.iter() {
+        let models = it.m_drawModuleInfo.iter().filter_map(|module| rules.moduleDatas.find::<W3DModelDrawModuleData>(module.data));
+        let named = models.flat_map(|model| &model.m_conditionStates).flat_map(|state| &state.m_conditionsYesVec).fold(asked, |bits, yes| bits | yes.0);
+        let look = it.m_templateID as usize;
+        if all.len() <= look {
+            all.resize(look + 1, asked)
+        }
+        all[look] |= named & !(1 << ModelConditionFlagType::MODELCONDITION_DISGUISED.0)
+    }
+    all
+}
+/// As what it is disguised
+pub(crate) fn disguiseOf<'a>(rules: &'a Rules, stealth: Option<&StealthUpdate>) -> Option<&'a ThingTemplate> {
+    stealth.filter(|stealth| stealth.m_disguised).map(|stealth| rules.thing(stealth.m_disguiseAsTemplate))
+}
+/// Where its first or its second turret looks, and how far up. In disguise it has those of what it pretends to be, at rest.
+pub(crate) fn turretOf(w: &World, it: Obj, which: usize) -> Option<(f32, f32)> {
+    let rules = w.rules::<Rules>();
+    if let Some(template) = disguiseOf(rules, w[it].m_stealth.map(|stealth| &w[stealth])) {
+        let ai = rules.moduleDatas.get::<AIUpdateModuleData>(template.friend_getAIModuleInfo(rules)?);
+        return ai.m_turretData[which].as_ref().map(|turret| (turret.m_naturalTurretAngle, turret.m_naturalTurretPitch));
+    }
+    w[it].m_ai.and_then(|ai| w[ai].m_turretAI[which]).map(|turret| (w[turret].m_angle, w[turret].m_pitch))
+}
+/// What a new one of these has in the clip of its first weapon, as `load` says it
+fn loadOf(rules: &Rules, template: &ThingTemplate) -> u16 {
+    let weapon = template.m_weaponTemplateSets.first().map(|set| set.m_template[0]).filter(|weapon| weapon.is_some());
+    // One without a clip has more than it can ever shoot.
+    weapon.map_or(0, |weapon| match rules.TheWeaponStore[weapon].m_clipSize {
+        ..=0 => 0xff,
+        size => size as u16 & 0xff,
+    })
+}
 fn isOfTheMap(w: &W, it: Obj) -> bool {
     let list = w.the::<PlayerList>();
     let all =
@@ -481,7 +533,7 @@ fn progressOf(w: &W, kind: &Kind) -> u16 {
     let first = kind.production.and_then(|production| w[production].m_productionQueue.first());
     first.map_or(0, |entry| 1 + entry.m_percentComplete as u16)
 }
-fn rowOf(w: &W, it: Obj, twin: &mut Twin, passed: i32) -> Thing {
+fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thing {
     let me = &w[it];
     let is = |status: ObjectStatusTypes| me.testStatus(status);
     let owner = Object::getPlayerIndex(w, it).unwrap_or(NOBODY);
@@ -540,12 +592,14 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, passed: i32) -> Thing {
     let knows = if garrison.is_some() { seems | 1 << ModelConditionFlagType::MODELCONDITION_GARRISONED.0 } else { seems };
     let weapon = me.getCurrentWeapon().map_or(0, |weapon| w[weapon].m_ammoInClip & 0xff);
     let percent = if is(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) { me.m_constructionPercent as i32 } else { 101 };
+    let pretends = disguiseOf(rules(w), disguise);
+    let seemsLook = pretends.map_or(twin.seemsLook, |it| it.m_templateID);
     Thing {
         id: twin.id,
         marks,
         owner,
         look: twin.look,
-        seemsLook: disguise.map_or(twin.seemsLook, |it| rules(w).thing(it.m_disguiseAsTemplate).m_templateID),
+        seemsLook,
         seemsOwner: disguise.map(|it| u8::try_from(it.m_disguiseAsPlayerIndex).unwrap_or(NOBODY)).or(apparent).unwrap_or(owner),
         x: at.x,
         y: at.y,
@@ -560,10 +614,12 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, passed: i32) -> Thing {
         built: percent.clamp(0, 101) as u8,
         level: me.m_experienceTracker.m_currentLevel.0 as u8,
         conditions: halves(knows),
-        seemsConditions: halves(seems),
+        seemsConditions: halves(seems & pictures[seemsLook as usize]),
         task: me.m_ai.map_or(0, |ai| w[ai].m_stateMachine.m_currentState as u16),
         load: weapon as u16 | (inside as u16) << 8,
         progress: progressOf(w, &twin.kind),
+        seemsTask: if speed == 0.0 { AIStateType::AI_IDLE.0 } else { AIStateType::AI_MOVE_TO.0 } as u16,
+        seemsLoad: pretends.map_or(0, |it| loadOf(rules(w), it)),
         holder: None,
         cells: [0; 2],
     }

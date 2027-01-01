@@ -4,6 +4,7 @@
 
 use door::Door;
 use economy::{ProductionEntry, ProductionUpdate};
+use enums::ModelConditionFlagType;
 use object::*;
 use players::ObjectObjectUpgrades;
 use seen::{KIND, wordsOf};
@@ -22,6 +23,88 @@ Object Car
   Behavior = SubObjectsUpgrade Tag_2
     TriggeredBy = Rockets
     ShowSubObjects = LAUNCHER
+  End
+End
+Weapon Gun
+  PrimaryDamage = 10
+  AttackRange = 100
+  ClipSize = 7
+End
+Object Tank
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  Draw = W3DTankDraw Tag_1
+    ConditionState = NONE
+      Model = Tank
+    End
+    ConditionState = TURRET_ROTATE
+      Model = Turning
+    End
+  End
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody Tag_2
+    MaxHealth = 300
+    InitialHealth = 300
+  End
+  Behavior = AIUpdateInterface Tag_3
+    Turret
+      ControlledWeaponSlots = PRIMARY
+      NaturalTurretAngle = 30
+    End
+    AltTurret
+      NaturalTurretAngle = 60
+    End
+  End
+End
+Object Truck
+  KindOf = VEHICLE SELECTABLE
+  Draw = W3DTruckDraw Tag_1
+    ConditionState = NONE
+      Model = Truck
+    End
+  End
+  Body = ActiveBody Tag_2
+    MaxHealth = 220
+    InitialHealth = 220
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Behavior = StealthUpdate Tag_4
+    DisguisesAsTeam = Yes
+    DisguiseTransitionTime = 100
+  End
+End
+Object House
+  KindOf = STRUCTURE IMMOBILE
+  Side = Desert
+  DisplayName = OBJECT:House
+  Draw = W3DModelDraw Tag_1
+    ConditionState = NONE
+      Model = House
+    End
+    ConditionState = DOOR_1_OPENING
+      Model = Open
+    End
+  End
+  Body = StructureBody Tag_2
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+End
+Object Front
+  KindOf = STRUCTURE IMMOBILE FS_FAKE
+  Side = Desert
+  DisplayName = OBJECT:House
+  Draw = W3DModelDraw Tag_1
+    ConditionState = NONE
+      Model = House
+    End
+  End
+  Body = StructureBody Tag_2
+    MaxHealth = 300
+    InitialHealth = 300
   End
 End
 Object Ping
@@ -109,4 +192,60 @@ fn what_draws_nothing_is_known_to_its_own_side_alone() {
         assert_eq!([seen(all[0]), seen(all[1]), seen(all[2])], [[true, false], [true, false], [true, true]]);
         logic::update(&mut w)
     }
+}
+
+/// The row in which this player is told of a thing, but for its place on the map, and the notes about it that he may read
+fn told(door: &Door, w: &World, it: Obj, player: u8) -> (Vec<i32>, Vec<(u8, Vec<i32>)>) {
+    let world = &door.world;
+    let row = world.things.iter().position(|row| row.id == w.number(it)).unwrap();
+    assert!(seen::has(world.seenBy[row], player), "player {player} sees it: {:?}, {:?}", world.things[row], world.cellsOf(&world.things[row]));
+    let notes = world.notes.iter().filter(|note| note.about == seen::About::Thing(row as u32) && world.mayRead(note, player));
+    (seen::rowOf(world, row, player, 0)[seen::F::HIGH..].to_vec(), notes.map(|note| (note.kind, note.words.clone())).collect())
+}
+
+/// Whoever reads letters with a program knows no more than whoever looks: a bomb in disguise is told as what it pretends to be, to whom it gives for its owner and to everybody else.
+#[test]
+fn who_pretends_is_told_as_a_true_one() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        let (mut w, all) = game(order, &["Truck", "Tank", "Tank"]);
+        let [truck, own, other] = all[..] else { unreachable!() };
+        w.now_nobody(|w| {
+            (1..3).for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, player));
+            let team = w[w.the::<PlayerList>().getNthPlayer(2)].m_defaultTeam;
+            (1..3).for_each(|i| Object_setTeam(w, all[i], team));
+            StealthUpdate_disguiseAsObject(w, truck, own)
+        });
+        let mut door = Door::new(&mut w);
+        (0..10).for_each(|_| logic::update(&mut w));
+        door.look(&mut w);
+        assert!(w[w[truck].m_stealth.unwrap()].m_disguised, "{order:?}");
+        // To player 2, whose tank it seems to be
+        assert_eq!(told(&door, &w, truck, 2), told(&door, &w, own, 2), "{order:?}");
+        // What only says what somebody is at goes to his own side, and to others what his picture shows.
+        for condition in [ModelConditionFlagType::MODELCONDITION_RELOADING_A, ModelConditionFlagType::MODELCONDITION_TURRET_ROTATE] {
+            let before = [told(&door, &w, other, 1), told(&door, &w, other, 2)];
+            w[other].m_modelCondition.set(condition, true);
+            logic::update(&mut w);
+            door.look(&mut w);
+            let isOther = [1, 2].map(|player| told(&door, &w, other, player) != before[player as usize - 1]);
+            assert_eq!(isOther, [condition == ModelConditionFlagType::MODELCONDITION_TURRET_ROTATE, true], "{order:?}")
+        }
+    }
+}
+
+/// The same for somebody who is on neither side, and for a house that is only a front.
+#[test]
+fn a_third_one_cannot_tell_them_apart_either() {
+    let (mut w, all) = game(Order::Fast(1), &["Truck", "Tank", "House", "Front"]);
+    w.now_nobody(|w| {
+        PartitionManager_revealMapForPlayerPermanently(w, 2);
+        StealthUpdate_disguiseAsObject(w, all[0], all[1])
+    });
+    let mut door = Door::new(&mut w);
+    (0..10).for_each(|_| logic::update(&mut w));
+    door.look(&mut w);
+    assert_eq!(told(&door, &w, all[0], 2), told(&door, &w, all[1], 2));
+    assert_eq!(told(&door, &w, all[2], 2), told(&door, &w, all[3], 2));
+    // Its own side knows.
+    assert!(told(&door, &w, all[0], 1) != told(&door, &w, all[1], 1) && told(&door, &w, all[2], 1) != told(&door, &w, all[3], 1))
 }

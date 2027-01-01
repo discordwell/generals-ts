@@ -63,6 +63,8 @@ fn turnOf(radians: f32, steps: i32) -> i32 {
 pub fn rowOf(world: &World, i: usize, player: u8, holder: i32) -> Row {
     let it = &world.things[i];
     let (isOwn, isMine) = (world.isAlly(player, it.owner), it.owner == player);
+    // Who pretends to be on his side is told as those of his side are: by the steps of its health alone one would know it.
+    let (seemsOwn, seemsMine) = (isOwn || world.isAlly(player, it.seemsOwner), !isOwn && it.seemsOwner == player);
     let mut to = [0; FIELDS];
     to[F::X] = round(it.x as f64 * PLACE as f64);
     to[F::Y] = round(it.y as f64 * PLACE as f64);
@@ -73,7 +75,7 @@ pub fn rowOf(world: &World, i: usize, player: u8, holder: i32) -> Row {
     to[F::CLIMB] = round(it.climb as f64 * CLIMB as f64);
     to[F::TURRET] = turnOf(it.turret, 256);
     to[F::PITCH] = turnOf(it.pitch, PITCH);
-    to[F::HEALTH] = (it.health as f64 * if isOwn { 255.0 } else { BAR }).ceil() as i32;
+    to[F::HEALTH] = (it.health as f64 * if seemsOwn { 255.0 } else { BAR }).ceil() as i32;
     for (to, word) in to[F::CONDITIONS..].iter_mut().zip(if isOwn { it.conditions } else { it.seemsConditions }) {
         *to = word as i32
     }
@@ -87,6 +89,9 @@ pub fn rowOf(world: &World, i: usize, player: u8, holder: i32) -> Row {
         to[F::LOAD] = it.load as i32;
         to[F::PROGRESS] = it.progress as i32;
         to[F::HOLDER] = holder
+    } else if seemsMine {
+        to[F::TASK] = it.seemsTask as i32;
+        to[F::LOAD] = it.seemsLoad as i32
     }
     to
 }

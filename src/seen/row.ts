@@ -33,6 +33,8 @@ const turnOf = (radians: number, steps: number): number => ((Math.round(radians 
 /** The thing as this player may know it. `holder` is his name for that in which it is. */
 export function rowOf(world: World, i: number, player: number, holder: number, to: Int32Array): void {
   const isOwn = world.isAlly(player, world.owner[i]!), isMine = world.owner[i] === player
+  // Who pretends to be on his side is told as those of his side are: by the steps of its health alone one would know it.
+  const seemsOwn = isOwn || world.isAlly(player, world.seemsOwner[i]!), seemsMine = !isOwn && world.seemsOwner[i] === player
   to[F.X] = Math.round(world.x[i]! * PLACE)
   to[F.Y] = Math.round(world.y[i]! * PLACE)
   to[F.HIGH] = Math.round(world.high[i]!)
@@ -42,15 +44,15 @@ export function rowOf(world: World, i: number, player: number, holder: number, t
   to[F.CLIMB] = Math.round(world.climb[i]! * CLIMB)
   to[F.TURRET] = turnOf(world.turret[i]!, 256)
   to[F.PITCH] = turnOf(world.pitch[i]!, PITCH)
-  to[F.HEALTH] = Math.ceil(world.health[i]! * (isOwn ? 255 : BAR))
+  to[F.HEALTH] = Math.ceil(world.health[i]! * (seemsOwn ? 255 : BAR))
   for (let n = 0; n < 4; n++) to[F.C0 + n] = (isOwn ? world.conditions : world.seemsConditions)[4 * i + n]! | 0
   to[F.MARKS] = isOwn ? world.marks[i]! : world.marks[i]! & OPEN
   to[F.LEVEL] = world.level[i]!
   to[F.BUILT] = world.built[i]!
   to[F.LOOK] = isOwn ? world.look[i]! : world.seemsLook[i]!
   to[F.OWNER] = isOwn ? world.owner[i]! : world.seemsOwner[i]!
-  to[F.TASK] = isMine ? world.task[i]! : 0
-  to[F.LOAD] = isMine ? world.load[i]! : 0
+  to[F.TASK] = isMine ? world.task[i]! : seemsMine ? world.seemsTask[i]! : 0
+  to[F.LOAD] = isMine ? world.load[i]! : seemsMine ? world.seemsLoad[i]! : 0
   to[F.PROGRESS] = isMine ? world.progress[i]! : 0
   to[F.HOLDER] = isMine ? holder : 0
 }

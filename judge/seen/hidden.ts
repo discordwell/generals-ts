@@ -65,7 +65,7 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   let cells = 0
   rows.forEach(({ from, isHidden }, to) => {
     const i = from < 0 ? -1 - from : from
-    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress'] as const) other[name][to] = world[name][i]!
+    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress', 'seemsTask', 'seemsLoad'] as const) other[name][to] = world[name][i]!
     for (let n = 0; n < 4; n++) {
       other.conditions[4 * to + n] = world.conditions[4 * i + n]!
       other.seemsConditions[4 * to + n] = world.seemsConditions[4 * i + n]!
@@ -79,13 +79,19 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
       other.load[to] = pick(60000)
       other.progress[to] = pick(60000)
     }
+    if (world.owner[i] === player || world.seemsOwner[i] !== player) {
+      other.seemsTask[to] = pick(60000)
+      other.seemsLoad[to] = pick(60000)
+    }
     if (isHidden) change(other, to)
     else if (!world.isAlly(player, world.owner[i]!)) {
       // Of what he sees he sees the front only.
       other.look[to] = pick(900)
       for (let n = 0; n < 4; n++) other.conditions[4 * to + n] = pick(0x100000000)
-      if (world.seemsOwner[i] !== NOBODY && !world.isAlly(player, world.seemsOwner[i]!)) other.owner[to] = stranger(world.owner[i]!)
-      other.health[to] = Math.max(1e-6, (Math.ceil(world.health[i]! * 32) - 0.02 - 0.9 * random()) / 32)
+      // Whose it is in truth he does not know, and its health in the steps of those to whom it seems to belong.
+      const steps = world.isAlly(player, world.seemsOwner[i]!) ? 255 : 32
+      if (world.seemsOwner[i] !== NOBODY) other.owner[to] = stranger(world.owner[i]!)
+      other.health[to] = Math.max(1e-6, (Math.ceil(world.health[i]! * steps) - 0.02 - 0.9 * random()) / steps)
       if (world.health[i] === 0) other.health[to] = 0
     }
   })
