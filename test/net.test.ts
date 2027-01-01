@@ -592,6 +592,40 @@ test('nobody loses his army or the game before he has played its first ten secon
   assert.deepEqual(played, [[[], true], [[], true]])
 })
 
+test('whoever has not been with the others yet keeps his army while he comes, also when he has long begun to play', () => {
+  const table = new Table(5)
+  table.robots[4]!['machine'].frame = 18_500
+  table.start()
+  table.wait(5)
+  table.robots[4]!['machine'].frame = 30
+  while (table.frame(4) < 310) table.wait(0.1)
+  const before = table.frame() - table.frame(4)
+  table.wait(200)
+  assert.deepEqual([before > 450, changesOf(table.robots[0]!), table.frame() - table.frame(4) < 45], [true, [], true])
+})
+
+test('whoever stays a few seconds behind has his army back, and the clock does not wait for him', () => {
+  const table = new Table(5), behind = (): number => table.frame() - table.frame(4)
+  table.start()
+  table.wait(15)
+  table.robots[4]!['machine'].frame = 20_000
+  table.wait(1)
+  table.robots[4]!['machine'].frame = 20
+  while (behind() < 460) table.wait(0.1)
+  while (behind() > 90) table.wait(0.1)
+  const robot = table.robots[4]!
+  for (let tenth = 0; tenth < 400; tenth++) {
+    // Just as quick as the clock.
+    robot['machine'].frame = behind() > 90 ? 20 : 45
+    table.wait(0.1)
+  }
+  assert.deepEqual(changesOf(table.robots[0]!), ['4 computer', '4 back'])
+  assert.ok(behind() > 60)
+  const frame = table.frame()
+  table.wait(10)
+  assert.ok(table.frame() - frame > 290)
+})
+
 test('whoever has used up his time and stumbles again and again keeps his army, and a computer has it only when he is far behind', () => {
   const table = new Table(5)
   table.start()
