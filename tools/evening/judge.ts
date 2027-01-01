@@ -1,0 +1,143 @@
+// Whether an evening (tools/evening.ts) was as it should be, out of what all who came have said, and the table. It is as it should be when nobody is thrown out without coming back, no two games part, nobody stands still for more than two seconds,
+// and nobody waits who need not. This believes no machine that says of itself that all is well: it compares what they have said with each other.
+
+import type { Saying } from './guest.ts'
+import type { Measured } from './measure.ts'
+import type { Guest } from './plan.ts'
+
+export interface Came {
+  /** 0 is the host. */
+  number: number
+  guest: Guest
+  measured: Measured | null
+  sayings: Saying[]
+}
+export interface Evening {
+  /** Matches that were planned. */
+  matches: number
+  all: Came[]
+  /** Of each machine: percent of the time in which some work waited for a processor, at its worst. */
+  machines: { name: string; waits: number }[]
+}
+export interface Fault {
+  kind: 'thrown out' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end'
+  who: string
+  what: string
+}
+
+/** Seconds. */
+const LONGEST_STAND = 2
+const LONGEST_START = 15
+/** So long after somebody is back his own standstills are those of his return. */
+const RETURNS = 20
+/** A machine on which work waits for so much of the time says nothing of standstills. */
+export const OVERFULL = 40
+
+type Of<K extends Saying['kind']> = Extract<Saying, { kind: K }>
+const of = <K extends Saying['kind']>({ sayings }: Came, kind: K): Of<K>[] => sayings.filter((saying): saying is Of<K> => saying.kind === kind)
+const seconds = (ms: number): string => (ms / 1000).toFixed(1)
+
+/** When he was away by the plan, or on his way back. */
+function absences(came: Came): [from: number, until: number][] {
+  return of(came, 'away').map(({ at, seconds, why }) => {
+    // Loading the page again lasts until his game runs again.
+    const back = why === 'reload' ? of(came, 'match').find(match => match.at > at)?.at ?? Infinity : seconds === null ? Infinity : at + seconds * 1000
+    return [at - 1000, back + RETURNS * 1000]
+  })
+}
+/** Who sat in a place at a moment: each says his place when a match begins for him. */
+function nameAt(all: readonly Came[], place: number, game: number): string {
+  return all.find(came => of(came, 'match').some(match => match.game === game && match.place === place))?.guest.name ?? `place ${place}`
+}
+
+/** The frames of which two have said different sums: who is alone with his. */
+function partings({ all }: Evening): Fault[] {
+  const said = new Map<string, Map<number, Came[]>>()
+  for (const came of all) for (const { sums } of of(came, 'sums')) for (const [game, frame, sum] of sums) {
+    const at = `${game} ${frame}`, frames = said.get(at) ?? said.set(at, new Map()).get(at)!
+    const who = frames.get(sum) ?? frames.set(sum, []).get(sum)!
+    if (!who.includes(came)) who.push(came)
+  }
+  const first = new Map<Came, string>()
+  for (const [at, sums] of [...said].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))) {
+    if (sums.size < 2) continue
+    const [, ...others] = [...sums.values()].sort((a, b) => b.length - a.length)
+    for (const came of others.flat()) if (!first.has(came)) first.set(came, at)
+  }
+  return [...first].map(([{ guest }, at]) => ({ kind: 'parted', who: guest.name, what: `has another game than the others from match ${at.replace(' ', ', frame ')} on` }))
+}
+
+export function faultsOf(evening: Evening): Fault[] {
+  const { all, matches } = evening, faults: Fault[] = partings(evening)
+  const end = Math.max(...of(all[0]!, 'over').map(({ at }) => at), ...of(all[0]!, 'now').map(({ at }) => at), 0)
+  for (const came of all) {
+    const { guest: { name, deeds } } = came, away = absences(came)
+    const isGone = deeds.some(deed => deed.kind === 'close' && deed.seconds === null)
+    const fault = (kind: Fault['kind'], what: string): void => void faults.push({ kind, who: name, what })
+
+    // He does not come back, or stands before something that goes no further.
+    const last = [...of(came, 'now'), ...of(came, 'did')].map(({ at }) => at).reduce((a, b) => Math.max(a, b), 0), left = of(came, 'left')[0]
+    if (!isGone && (last < end - 60_000 || (left && left.at < end - 10_000))) fault('thrown out', `is gone and does not come back, ${seconds(end - last)} s before the end`)
+    for (const { what } of of(came, 'trouble')) if (/thrown out/.test(what)) fault('thrown out', what)
+    for (let game = 1; game <= matches && !isGone; game++) if (!of(came, 'over').some(over => over.game === game)) fault('no end', `has not seen the score of match ${game}`)
+
+    const texts = of(came, 'text')
+    const parted = texts.find(({ text }) => text.text === 'Out of sync')
+    if (parted) fault('parted', 'reads "Out of sync"')
+    const stopped = texts.find(({ text }) => /stopped with an error|does not start|Cannot read/.test(text.text))
+    if (stopped) fault('stopped', `reads "${stopped.text.text}"`)
+
+    // One that lasts is told again and again.
+    const stands = new Map<number, Of<'stand'>['stand']>()
+    for (const { stand } of of(came, 'stand')) if ((stands.get(stand.from)?.ms ?? 0) <= stand.ms) stands.set(stand.from, stand)
+    for (const { from, ms, why, game, frame } of stands.values()) {
+      if (ms <= LONGEST_STAND * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
+      const reasons = why.map(reason => reason.replace(/#(\d+)/g, (_, place: string) => nameAt(all, Number(place), game))).join('; ')
+      fault('standstill', `stands still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}`)
+    }
+  }
+  // From the last one who is ready to the start.
+  const ready = all.flatMap(came => of(came, 'did')).filter(({ what }) => what.startsWith('is ready')).map(({ at }) => at)
+  for (const { at, what } of of(all[0]!, 'did')) {
+    if (!what.startsWith('starts match')) continue
+    const since = (at - Math.max(...ready.filter(time => time < at))) / 1000
+    if (since > LONGEST_START) faults.push({ kind: 'waited', who: 'all', what: `${what}, ${since.toFixed(0)} s after the last one was ready` })
+  }
+  return faults
+}
+
+const middle = (list: readonly number[], part = 0.5): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] ?? NaN
+const round = (n: number, digits = 0): string => (Number.isFinite(n) ? n.toFixed(digits) : '-')
+
+export const HEAD = ['| Who | Line: as told, as measured | What was planned for him | What happened | Longest standstill, s: his own doing, other | Pictures a second | MB | Processors | Texts |', '|---|---|---|---|---|---|---|---|---|']
+export function rowOf(came: Came): string {
+  const { guest: { name, about, line, draws }, measured } = came, away = absences(came)
+  const stands = of(came, 'stand').map(({ stand }) => stand), isOwn = ({ from, ms }: (typeof stands)[number]): boolean => away.some(([a, b]) => from + ms > a && from < b)
+  const longest = (list: typeof stands): string => round(Math.max(0, ...list.map(({ ms }) => ms)) / 1000, 1)
+  const now = of(came, 'now'), playing = now.filter(({ place }) => place === 'match')
+  const spans = playing.slice(1).map((one, i) => ({ seconds: (one.at - playing[i]!.at) / 1000, pictures: one.pictures, work: one.processor - playing[i]!.processor })).filter(({ seconds, work }) => seconds < 8 && work >= 0)
+  const told = `${line.delay} ms${line.loss ? `, ${line.loss} % lost` : ''}${line.rate ? `, ${line.rate} kbit/s` : ''}`
+  return `| ${[
+    name, `${told}; ${measured ? `${measured.delay} ms, ${measured.loss} % lost there and back, ${measured.rate > 20_000 ? 'more than 20,000' : measured.rate} kbit/s` : 'not measured'}`, about,
+    of(came, 'did').filter(({ what }) => !/^(chooses|presses|opens|sees|is ready)/.test(what)).map(({ what }) => what).join(', '), `${longest(stands.filter(isOwn))}, ${longest(stands.filter(stand => !isOwn(stand)))}`,
+    draws ? round(middle(spans.map(({ pictures, seconds }) => pictures / seconds)), 1) : 'blind', round(Math.max(...now.map(({ memory }) => memory))), round(middle(spans.map(({ work, seconds }) => work / seconds)), 1), of(came, 'text').length,
+  ].join(' | ')} |`
+}
+
+/** Every text once, as strangers read it: where it stood, who read it first, and the picture of it. */
+export function textsOf({ all }: Evening): { where: string; text: string; who: string[]; picture: string }[] {
+  const texts = new Map<string, { where: string; text: string; who: string[]; picture: string }>()
+  for (const came of all) for (const { text: { where, text }, picture = '' } of of(came, 'text')) {
+    const key = `${where} ${text.replace(/\d+/g, '0')}`, known = texts.get(key) ?? texts.set(key, { where, text, who: [], picture }).get(key)!
+    if (!known.who.includes(came.guest.name)) known.who.push(came.guest.name)
+    known.picture ||= picture
+  }
+  return [...texts.values()]
+}
+
+/** What is planted has to be among the faults. */
+export const PLANTS = {
+  thrown: (faults: readonly Fault[]): boolean => faults.some(({ kind }) => kind === 'thrown out'),
+  stop: (faults: readonly Fault[]): boolean => faults.filter(({ kind }) => kind === 'standstill').length > 1,
+  bit: (faults: readonly Fault[]): boolean => faults.some(({ kind }) => kind === 'parted'),
+}

@@ -1,5 +1,5 @@
 // Bad lines on one Linux machine, made by the kernel itself: one place for the relay and one for each player, every one with a network of its own, and between them a delay, losses and breaks.
-// Needs sudo without a password, for ip and tc. For tools/loss.ts, tools/netrobot.ts and tools/netpages.ts.
+// Needs sudo without a password, for ip and tc. For tools/loss.ts, tools/netrobot.ts, tools/netpages.ts and tools/evening.ts.
 
 import { execFileSync } from 'node:child_process'
 import { userInfo } from 'node:os'
@@ -11,6 +11,8 @@ export interface Line {
   loss: number
   /** Milliseconds by which a packet is sooner or later than the delay says, on each way. They stay in their order. */
   uneven?: number
+  /** Kilobits a second that go through on each way. What is more waits in a queue as long as that of a usual router. */
+  rate?: number
 }
 
 const sudo = (...words: string[]): string => execFileSync('sudo', ['-n', ...words], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -56,8 +58,8 @@ export class Network {
   private inside(who: number | 'relay', ...words: string[]): string { return this.here !== null && who !== 'relay' ? sudo(...words) : sudo('ip', 'netns', 'exec', this.place(who), ...words) }
 
   /** Another line from now on. A loss of 100 is a line that is broken. */
-  set(player: number, { delay, loss, uneven = 0 }: Line): void {
-    const netem = ['root', 'netem', 'limit', '100000', 'delay', `${delay / 2}ms`, ...(uneven ? [`${uneven}ms`] : []), 'loss', `${loss}%`, ...(uneven ? ['rate', '50mbit'] : [])]
+  set(player: number, { delay, loss, uneven = 0, rate }: Line): void {
+    const netem = ['root', 'netem', 'limit', rate ? '200' : '100000', 'delay', `${delay / 2}ms`, ...(uneven ? [`${uneven}ms`] : []), 'loss', `${loss}%`, ...(rate ? ['rate', `${rate}kbit`] : uneven ? ['rate', '50mbit'] : [])]
     this.inside('relay', 'tc', 'qdisc', 'replace', 'dev', `${this.name}r${player}`, ...netem)
     this.inside(player, 'tc', 'qdisc', 'replace', 'dev', `${this.name}p${player}`, ...netem)
   }

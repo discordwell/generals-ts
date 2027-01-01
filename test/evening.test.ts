@@ -1,0 +1,88 @@
+// Whether the judge of an evening (tools/evening/judge.ts) finds what is wrong, and only that.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Saying } from '../tools/evening/guest.ts'
+import { type Came, type Evening, faultsOf, PLANTS, textsOf } from '../tools/evening/judge.ts'
+import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
+
+type Without<T> = T extends unknown ? Omit<T, 'at'> : never
+/** Two matches of a hundred seconds each, in which nothing goes wrong. */
+function came(number: number, deeds: Deed[] = []): Came {
+  const guest: Guest = { name: number === 0 ? 'Host' : `Guest ${number}`, about: '', line: { delay: 50, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: false, deeds }
+  const sayings: Saying[] = []
+  const say = (second: number, saying: Without<Saying>): void => void sayings.push({ at: second * 1000, ...saying } as Saying)
+  for (let second = 0; second < 300; second += 5) say(second, { kind: 'now', place: 'match', frame: 0, closed: 0, game: 1, pictures: 0, drawn: 0, memory: 500, processor: second })
+  for (const game of [1, 2]) {
+    const from = 100 * game - 90
+    if (number > 0) say(from, { kind: 'did', what: 'is ready' })
+    else say(from + 2, { kind: 'did', what: `starts match ${game} with 3 of 3` })
+    say(from + 5, { kind: 'match', game, place: number })
+    say(from + 50, { kind: 'sums', sums: [[game, 100, 7], [game, 200, 8 + game]] })
+    say(from + 85, { kind: 'over', game, how: 'watched', frame: 2400 })
+  }
+  say(300, { kind: 'left' })
+  return { number, guest, measured: null, sayings }
+}
+const evening = (...all: Came[]): Evening => ({ matches: 2, all, machines: [] })
+const stand = (second: number, seconds: number, why: string[] = []): Saying => ({ at: (second + seconds) * 1000, kind: 'stand', stand: { game: 1, from: second * 1000, ms: seconds * 1000, frame: 300, why } })
+const kinds = (of: Evening): string[] => faultsOf(of).map(({ kind, who }) => `${kind}: ${who}`)
+
+test('an evening in which nothing goes wrong has passed', () => assert.deepEqual(faultsOf(evening(came(0), came(1), came(2))), []))
+
+test('one who is gone for good is found, by what he says and by his silence', () => {
+  const thrown = came(1)
+  thrown.sayings.splice(thrown.sayings.findIndex(({ at }) => at > 60_000), Infinity, { at: 61_000, kind: 'left' })
+  assert.ok(PLANTS.thrown(faultsOf(evening(came(0), thrown, came(2)))))
+  const silent = came(2)
+  silent.sayings = silent.sayings.filter(({ at }) => at < 120_000)
+  assert.deepEqual(kinds(evening(came(0), came(1), silent)), ['thrown out: Guest 2', 'no end: Guest 2'])
+})
+test('whoever was to close his computer for good is not missed', () => {
+  const closed = came(1, [{ kind: 'close', at: 30, seconds: null }])
+  closed.sayings = closed.sayings.filter(({ at }) => at < 60_000)
+  closed.sayings.push({ at: 60_000, kind: 'away', why: 'close', seconds: null })
+  assert.deepEqual(faultsOf(evening(came(0), closed, came(2))), [])
+})
+test('a standstill of more than two seconds is found, and for whom it was', () => {
+  const waits = came(0)
+  waits.sayings.push(stand(50, 17, ['gone #1']))
+  const [fault] = faultsOf(evening(waits, came(1), came(2)))
+  assert.equal(fault!.kind, 'standstill')
+  assert.match(fault!.what, /17\.0 s in match 1 .*gone Guest 1/)
+  const short = came(0)
+  short.sayings.push(stand(50, 1.9))
+  assert.deepEqual(faultsOf(evening(short, came(1))), [])
+})
+test('one that lasts is told again and again, and counts once', () => {
+  const waits = came(1)
+  waits.sayings.push(stand(50, 2.5), stand(50, 3), stand(50, 3.5))
+  assert.deepEqual(kinds(evening(came(0), waits)), ['standstill: Guest 1'])
+})
+test('while his own computer sleeps nobody else is to blame', () => {
+  const sleeper = came(1, [{ kind: 'sleep', at: 40, seconds: 60 }])
+  sleeper.sayings.push({ at: 45_000, kind: 'away', why: 'sleep', seconds: 60 }, stand(45, 62))
+  assert.deepEqual(faultsOf(evening(came(0), sleeper)), [])
+})
+test('one bit: whoever is alone with his sum has parted, though nobody has told him', () => {
+  const other = came(2)
+  for (const saying of other.sayings) if (saying.kind === 'sums') saying.sums = saying.sums.map(([game, frame, sum]) => [game, frame, frame === 200 && game === 1 ? sum ^ 1 : sum])
+  const faults = faultsOf(evening(came(0), came(1), other))
+  assert.ok(PLANTS.bit(faults))
+  assert.deepEqual(faults.map(({ who, what }) => `${who} ${what}`), ['Guest 2 has another game than the others from match 1, frame 200 on'])
+})
+test('a start that lets everybody wait is found', () => {
+  const host = came(0)
+  for (const saying of host.sayings) if (saying.kind === 'did' && saying.what.startsWith('starts match 2')) saying.at += 40_000
+  assert.deepEqual(kinds(evening(host, came(1))), ['waited: all'])
+})
+test('a text stands once in the list, with all who have read it', () => {
+  const [a, b] = [came(0), came(1)]
+  for (const [one, text] of [[a, 'Waiting 0:12'], [b, 'Waiting 0:07']] as const) one.sayings.push({ at: 1000, kind: 'text', text: { at: 1000, where: 'page, slow', text } })
+  assert.deepEqual(textsOf(evening(a, b)).map(({ who }) => who), [['Host', 'Guest 1']])
+})
+test('eight players have every trouble among them once, and sixty-four some of each', () => {
+  const troubles = (size: number): number => new Set(guestsOf(size, { arrive: 60, draw: 0 }).map(({ about }) => about)).size
+  assert.equal(guestsOf(8, { arrive: 60, draw: 0 }).length, 7)
+  assert.equal(troubles(8), 7)
+  assert.equal(troubles(64), 8)
+})

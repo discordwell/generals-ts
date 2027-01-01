@@ -17,6 +17,7 @@ export interface Canvas { port: MessagePort; width: number; height: number; isCa
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+declare const EYES: boolean
 /** The crate rust/draw, or null when the page was built without it. */
 declare const CRATE: string | null
 
@@ -46,7 +47,7 @@ let tried: Chosen | null = null
 
 link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   const canvas = new OffscreenCanvas(width, height)
-  const idle = DEVELOPMENT && isCardIdle ? new IdleCard() : null
+  const idle = EYES && isCardIdle ? new IdleCard() : null
   if (idle) Object.assign(canvas, { getContext: () => idle.gl })
   const engine = linkTo(port)
   port.start()

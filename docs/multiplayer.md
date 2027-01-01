@@ -335,6 +335,19 @@ How long the others wait depends on how many there are. `node judge/net.ts --cro
 | 64 | 10, 60 | 959 | 1.4 |
 | 64 | 5, 30 | 558 | 1.6 |
 
+## A whole evening
+
+`node tools/evening.ts <folder of the game> --size 8` plays an evening as strangers have it. The download is built and started as a player starts it, its host goes into the room by the key 1 and brings a map of his own, and the link that stands in his window goes to the others. Each of
+them has a browser, a process and a network of his own (`tools/netns.ts`), with a line as bad as the plan says, which is measured before he comes. He chooses his folder, presses Join, chooses an army, plays with mouse and keys as `tools/robot.ts` does, gives up by the menu when it is
+time, sees the score, and plays the second match in the same room without loading anew. Meanwhile one loses his line for twenty seconds, one loads the page again, one closes his computer, one lets it sleep, one comes late, one has an older copy of the map, and one's computer is half as fast:
+`tools/evening/plan.ts`.
+
+It has passed when nobody is thrown out without coming back, no two games part, nobody stands still for more than two seconds whatever the reason, and nobody waits who need not. `tools/evening/judge.ts` believes no machine that says of itself that all is well: it holds the sums of all
+machines against each other, and the time of each frame against the one before. Only what the plan does to somebody is his own affair. `--plant thrown`, `stop` and `bit` put a fault into the evening that it has to find.
+
+In `build/evening/NAME` lie the table, all texts that came up with who has read them, and a picture of each that matters. `--draw N` guests draw with the processor, the others only count what they would draw. Out of the guests' networks no way leads but to the rooms, so nothing of it asks anybody else's machine.
+The page differs from the one that is handed out by one word (`EYES`), by which tools see the engine. All is in real time: where work waits for a processor for much of the time the table says so, and a standstill may be the machine's.
+
 ## Tried by robots
 
 `node tools/netrobot.ts <folder of the game> --write` plays the real engine against itself in real time, over a real relay and lines that the kernel makes slow and lossy. The random numbers of each frame are compared, and at the end the

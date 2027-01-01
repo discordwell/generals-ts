@@ -1,13 +1,14 @@
 // The download for whoever wants to host games: the page and the rooms in one small folder, with a start file for each system. It lies on the branch `download`, which GitHub hands out as a ZIP.
 //
 //   node tools/host.ts build      checks this commit (types, two invented players in a room of the built program), says which tests fail, and writes build/host. --unchecked: only builds
+//   node tools/host.ts eyes FOLDER   writes it into another folder, unchecked, and tools can look into the engine of its page: for tools/evening.ts
 //   node tools/host.ts publish    puts build/host onto the branch, in place of what was there. It has to be built from a commit of main, and checked
 
 import { build } from 'esbuild'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { origin, type Origin, writeDist } from './page.ts'
@@ -27,12 +28,12 @@ function run(program: string, words: string[], more: { env?: NodeJS.ProcessEnv; 
 }
 const git = (...words: string[]): string => run('git', words)
 
-async function write(from: Origin): Promise<void> {
+async function write(from: Origin, folder: string, hasEyes = false): Promise<void> {
   const { commit, source } = from
   const program = join(folder, 'program')
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(program, { recursive: true })
-  await writeDist(join(program, 'page'), true, from)
+  await writeDist(join(program, 'page'), true, from, hasEyes)
   await build({
     entryPoints: [join(root, 'tools/host/main.ts')], outfile: join(program, 'host.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node22', minify: true, legalComments: 'none', logLevel: 'warning',
     define: { COMMIT: JSON.stringify(commit) }, banner: { js: `// generals-ts, ${source}. GNU General Public License v3 with additional terms, without warranty: LICENSE.md` },
@@ -87,10 +88,11 @@ if (command === 'build') {
     // A test that fails is said and holds nothing back. Whether it can be started and played in is tried below.
     if (spawnSync('pnpm', ['test'], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] }).status !== 0) console.error('\nSOME TESTS FAIL, see above.\n')
   }
-  await write(from)
+  await write(from, folder)
   const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(({ parentPath, name }) => relative(folder, join(parentPath, name)))
   await tryOut()
   if (isChecked) writeFileSync(CHECKED, JSON.stringify({ commit: from.commit, files } satisfies Checked))
   process.exit()
-} else if (command === 'publish') publish()
-else throw new Error('usage: node tools/host.ts build [--unchecked] | publish')
+} else if (command === 'eyes' && option) await write(origin(), resolve(option), true)
+else if (command === 'publish') publish()
+else throw new Error('usage: node tools/host.ts build [--unchecked] | eyes FOLDER | publish')

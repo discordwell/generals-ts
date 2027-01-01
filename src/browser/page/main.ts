@@ -30,6 +30,8 @@ import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+/** In the page with which an evening is rehearsed (tools/evening.ts) `isBlind` stands in the window of whoever draws nothing. */
+declare const EYES: boolean
 /** In index.html: ends the motion with which the logo appears. */
 declare function standLogo(): void
 
@@ -169,7 +171,7 @@ async function begin(isGenerals: boolean): Promise<void> {
   toStage(true)
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
-  play({ isGenerals, rooms: await openRooms() })
+  play({ isGenerals, rooms: await openRooms(), ...(EYES && 'isBlind' in window && { isCardIdle: true }) })
 }
 
 function play(more: Partial<Start> = {}): void {

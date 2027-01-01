@@ -38,6 +38,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
 import { makeEyes, type Button, type Eyes, type Look, type Role, type Thing } from './eyes.ts'
@@ -47,22 +48,24 @@ declare const eyes: Eyes
 declare const rust: import('../src/rust/logic.ts').RustLogic
 declare const Engine: typeof import('../src/engine/all.ts')
 
-const { values: options, positionals: [folder] } = parseArgs({
-  allowPositionals: true,
+/** Else another tool has the robot play in a game of its own (tools/evening.ts). */
+const isMain = process.argv[1] === fileURLToPath(import.meta.url)
+const { values: options, positionals: [folder = ''] } = parseArgs({
+  allowPositionals: true, args: isMain ? process.argv.slice(2) : [],
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
-if (!folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
+if (isMain && !folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
 
 /** Of the picture of the game. The options can change it. */
 let [width, height] = options.size.split('x').map(Number) as [number, number]
 /** Of the window of the browser, in which the picture lies as large as it fits. */
 const pageWidth = width
 const every = Number(options.every)
-const deadline = performance.now() + Number(options.minutes) * 60000
+const deadline = isMain ? performance.now() + Number(options.minutes) * 60000 : Infinity
 /** Above this line of the picture is the world, below it the control bar. */
 let FLOOR = Math.round(height * 0.74)
 
@@ -86,9 +89,12 @@ const distance = (a: { x: number; y: number }, b: { x: number; y: number }): num
 
 class OutOfTime extends Error {}
 
-class Robot {
+/** What he needs of the page that he plays in. */
+export type Seat = Pick<Game, 'page' | 'ask' | 'check' | 'shot' | 'memory'>
+
+export class Robot {
   readonly faults = new Map<string, { count: number; first: string }>()
-  private readonly game: Game
+  private readonly game: Seat
   private readonly did = new Map<string, number>()
   private frame = 0
   private name = ''
@@ -110,7 +116,7 @@ class Robot {
   /** Buildings of nobody's that he has gone for. */
   private readonly goals = new Map<number, string>()
 
-  constructor(game: Game) {
+  constructor(game: Seat) {
     this.game = game
   }
 
@@ -123,7 +129,7 @@ class Robot {
     return Promise.race([this.game.ask(question, argument) as Promise<T>, isFrozen]).finally(() => clearTimeout(timer))
   }
 
-  private async wait(pictures = 2, milliseconds = 0): Promise<void> {
+  async wait(pictures = 2, milliseconds = 0): Promise<void> {
     await this.ask(({ pictures, milliseconds }) => eyes.wait(pictures, milliseconds), { pictures, milliseconds })
   }
 
@@ -164,7 +170,7 @@ class Robot {
     }
   }
 
-  private async press(name: string, pictures = 4): Promise<void> {
+  async press(name: string, pictures = 4): Promise<void> {
     const { x, y } = await this.find(name)
     this.count(`press ${name}`)
     await this.click(x, y)
@@ -185,7 +191,7 @@ class Robot {
   }
 
   /** Chooses from a combo box or a list box. */
-  private async choose(name: string, index: number, isCombo = true): Promise<string> {
+  async choose(name: string, index: number, isCombo = true): Promise<string> {
     if (isCombo) {
       const window = await this.find(name, true)
       await this.click(window.x + window.width / 2 - 8, window.y) // The arrow at its right end.
@@ -210,7 +216,7 @@ class Robot {
     throw new Error(`${name} does not scroll to row ${index}.`)
   }
 
-  private look(): Promise<Look> {
+  look(): Promise<Look> {
     return this.ask(() => eyes.look(), null).then(seen => {
       this.frame = seen.frame
       for (const { id, name, x, y, isBuilding, isIdle, isInside } of seen.mine) {
@@ -1101,11 +1107,11 @@ class Robot {
     }
   }
 
-  private shows(name: string): Promise<boolean> {
+  shows(name: string): Promise<boolean> {
     return this.ask(name => eyes.window(name) !== null, name)
   }
 
-  private async openMenu(): Promise<void> {
+  async openMenu(): Promise<void> {
     await this.game.page.keyboard.press('Escape', { delay: 60 })
     await this.wait(10, 1500)
   }
@@ -1697,56 +1703,58 @@ class Robot {
   }
 }
 
-mkdirSync(options.out, { recursive: true })
-const said = new Map<string, number>()
-const game = await openGame(folder, {
-  ...(options.generals && { isGenerals: true }),
-  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, link: options.link, graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
-  onMessage(text) {
-    const count = (said.get(text) ?? 0) + 1
-    said.set(text, count)
-    if (count === 1) console.log(`[page] ${text.slice(0, 2000)}`)
-  },
-})
-const robot = new Robot(game)
-let hasFailed = false
-try {
-  await game.until(0)
-  await game.evaluate(`void (self.eyes = (${makeEyes})())`)
-  if (every > 1) {
-    await game.ask(every => eyes.drawEvery(every), every)
-    await game.ask(() => eyes.hold())
+if (isMain) {
+  mkdirSync(options.out, { recursive: true })
+  const said = new Map<string, number>()
+  const game = await openGame(folder, {
+    ...(options.generals && { isGenerals: true }),
+    width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, link: options.link, graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
+    onMessage(text) {
+      const count = (said.get(text) ?? 0) + 1
+      said.set(text, count)
+      if (count === 1) console.log(`[page] ${text.slice(0, 2000)}`)
+    },
+  })
+  const robot = new Robot(game)
+  let hasFailed = false
+  try {
+    await game.until(0)
+    await game.evaluate(`void (self.eyes = (${makeEyes})())`)
+    if (every > 1) {
+      await game.ask(every => eyes.drawEvery(every), every)
+      await game.ask(() => eyes.hold())
+    }
+    await game.page.mouse.move(width / 2, height / 2)
+    await robot.skipFilms()
+    const results: string[] = []
+    if (options.names) await robot.names()
+    else if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
+    else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
+    else if (options.everything) for (const [i, army] of options.armies.split(',').map(Number).entries()) await robot.everything(army, i)
+    else if (options.powers) for (const army of options.armies.split(',').map(Number)) await robot.unleash(army)
+    else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
+      if (options.room) await robot.sit(army, Number(options.room))
+      else await robot.begin(army, i)
+      const { how, frame } = await robot.play()
+      await robot.tellWhatHeHad()
+      await robot.keep(how)
+      await robot.leave(how)
+      results.push(`army ${army} ${how} at frame ${frame}`)
+      if (options.rust) console.log(`not there yet: ${(await game.page.locator('#missing').getAttribute('data-all').catch(() => null)) ?? 'nothing'}`)
+      console.log(await game.times())
+    }
+    console.log(results.join('; '))
+    if (options['by-hand']) await robot.quit()
+  } catch (error) {
+    hasFailed = !(error instanceof OutOfTime)
+    console.log(hasFailed ? error : 'The time is up.')
+    await game.shot(join(options.out, 'end.png')).catch(() => {})
+    await robot.keep('fault').catch(() => {})
+    console.log(await game.state().catch(() => 'the engine has stopped'))
+  } finally {
+    robot.report()
+    console.log(await game.times().catch(() => 'the engine has stopped'))
+    await game.close()
+    process.exitCode = hasFailed || robot.faults.size > 0 ? 1 : 0
   }
-  await game.page.mouse.move(width / 2, height / 2)
-  await robot.skipFilms()
-  const results: string[] = []
-  if (options.names) await robot.names()
-  else if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
-  else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
-  else if (options.everything) for (const [i, army] of options.armies.split(',').map(Number).entries()) await robot.everything(army, i)
-  else if (options.powers) for (const army of options.armies.split(',').map(Number)) await robot.unleash(army)
-  else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
-    if (options.room) await robot.sit(army, Number(options.room))
-    else await robot.begin(army, i)
-    const { how, frame } = await robot.play()
-    await robot.tellWhatHeHad()
-    await robot.keep(how)
-    await robot.leave(how)
-    results.push(`army ${army} ${how} at frame ${frame}`)
-    if (options.rust) console.log(`not there yet: ${(await game.page.locator('#missing').getAttribute('data-all').catch(() => null)) ?? 'nothing'}`)
-    console.log(await game.times())
-  }
-  console.log(results.join('; '))
-  if (options['by-hand']) await robot.quit()
-} catch (error) {
-  hasFailed = !(error instanceof OutOfTime)
-  console.log(hasFailed ? error : 'The time is up.')
-  await game.shot(join(options.out, 'end.png')).catch(() => {})
-  await robot.keep('fault').catch(() => {})
-  console.log(await game.state().catch(() => 'the engine has stopped'))
-} finally {
-  robot.report()
-  console.log(await game.times().catch(() => 'the engine has stopped'))
-  await game.close()
-  process.exitCode = hasFailed || robot.faults.size > 0 ? 1 : 0
 }

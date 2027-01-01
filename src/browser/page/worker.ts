@@ -105,12 +105,14 @@ export interface Times {
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
+/** Whether tools may look into the engine: there, and in the page with which an evening is rehearsed (tools/evening.ts). */
+declare const EYES: boolean
 /** The engine in Rust. Null when the page was built without it. */
 declare const RUST: Built | null
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
-if (DEVELOPMENT) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkirmish })
+if (EYES) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkirmish })
 
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
@@ -242,7 +244,7 @@ async function start({ isGenerals = false, withMods = false, width, height, word
       lost(isLost)
     })
     if (DEVELOPMENT) Object.assign(self, { recorder })
-  } else if (DEVELOPMENT && isCardIdle) {
+  } else if (EYES && isCardIdle) {
     const card = new IdleCard()
     Object.assign(canvas, { getContext: () => card.gl })
     Object.assign(self, { card })
@@ -268,7 +270,7 @@ async function start({ isGenerals = false, withMods = false, width, height, word
     // TODO: auto for everybody, as soon as the program for several threads may have more than 1 GB and a long game is the same with one and with eight.
     const threads = asked.get('threads') === 'auto' ? null : Number(asked.get('threads')) || 1
     starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names))
-    if (DEVELOPMENT) {
+    if (EYES) {
       Object.assign(self, { rust: starting.m_logicElsewhere })
       measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
     }
