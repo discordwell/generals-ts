@@ -81,7 +81,7 @@ fields! {
         m_scriptedWaypointMode: bool, state;
         m_nextDestWaypointID: u32, state;
         m_specialPowerModule: Option<Idx<SpecialPowerModule>>, state;
-        m_outerNodeOrientations: [Matrix3D; MAX_OUTER_NODES], state;
+        m_outerNodeOrientations: [Matrix3D; MAX_OUTER_NODES] = [identity(); MAX_OUTER_NODES], state;
         m_outerNodePositions: [Coord3D; MAX_OUTER_NODES], state;
         ///  How wide the beam is, as in GeneralsX. Electronic Arts' code asks the drawable's LaserUpdate, which the client brings up to date before each frame of the logic. This gives the same numbers, whenever the client draws.
 

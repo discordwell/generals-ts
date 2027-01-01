@@ -212,7 +212,7 @@ calls! {
     /// these two are in distance.rs.
     fn PartitionManager_iterate(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, of: u128, each: &mut dyn FnMut(Obj, Real));
     fn PartitionManager_closest(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, of: u128, allow: &mut dyn FnMut(Obj) -> bool) -> Option<(Obj, Real)> = None;
-    /// PartitionManager::iteratePotentialCollisions, for one of them: do the two shapes touch?
+    /// PartitionManager::iteratePotentialCollisions with the angle 0, for one of them: do the two shapes touch?
     fn PartitionManager_doesCollide(w: &W, one: Obj, other: Obj) -> bool = true;
     /// PartitionManager::iteratePotentialCollisions: everything that would touch this shape
     fn PartitionManager_iteratePotentialCollisions(w: &W, pos: &Coord3D, geom: &GeometryInfo, angle: Real, use2D: bool) -> Vec<Obj> = Vec::new();

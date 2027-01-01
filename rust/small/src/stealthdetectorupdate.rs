@@ -56,13 +56,16 @@ impl StealthDetectorUpdate {
 
     fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
         let (me, d) = (w.me().idx(), data::<StealthDetectorUpdateModuleData>(w, this.idx()));
-        // We turn off forever the moment we are sold.
-        if w[me].isEffectivelyDead() || w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD) {
+        if w[me].isEffectivelyDead() {
             return UPDATE_SLEEP_FOREVER;
         }
         // We have to wait until we are fully constructed, but we will detect the moment we finish
         if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
             return UPDATE_SLEEP_NONE;
+        }
+        // We turn off forever the moment we are sold.
+        if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD) {
+            return UPDATE_SLEEP_FOREVER;
         }
         // Are we eligible to detect stealth while in a container?
         if let Some(contain) = w[me].m_containedBy.and_then(|container| w[container].m_contain) {

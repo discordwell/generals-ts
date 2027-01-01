@@ -112,7 +112,7 @@ impl Object {
         Object_handlePartitionCellMaintenance(w, this);
         w[this].m_scriptStatus &= !(ObjectScriptStatusBit::OBJECT_STATUS_SCRIPT_UNSELLABLE.0 as u8);
         // The skirmish ai doesn't know what to do with captured faction buildings except sell them.
-        if oldOwner != newOwner && w[player].m_isSkirmishAI && isFactionStructure(w, this) {
+        if oldOwner != newOwner && w[player].m_isSkirmishAI && Object::isFactionStructure(w, this) {
             BuildAssistant_sellObject(w, this)
         }
     }
@@ -156,28 +156,6 @@ fn joinBattlePlans(w: &mut Now, this: Obj, team: Idx<Team>, yes: bool, restoring
     if !restoring && w[this].m_modulesReady && w[player].getNumBattlePlansActive() > 0 {
         Player_joinBattlePlans(w, player, this, yes)
     }
-}
-
-/// KINDOFMASK_FS: what a side builds itself
-pub fn isFactionStructure(w: &W, this: Obj) -> bool {
-    use KindOfType as K;
-    let kinds = [
-        K::KINDOF_FS_FACTORY,
-        K::KINDOF_FS_BASE_DEFENSE,
-        K::KINDOF_FS_TECHNOLOGY,
-        K::KINDOF_FS_SUPPLY_DROPZONE,
-        K::KINDOF_FS_SUPERWEAPON,
-        K::KINDOF_FS_BLACK_MARKET,
-        K::KINDOF_FS_SUPPLY_CENTER,
-        K::KINDOF_FS_STRATEGY_CENTER,
-        K::KINDOF_FS_FAKE,
-        K::KINDOF_FS_INTERNET_CENTER,
-        K::KINDOF_FS_ADVANCED_TECH,
-        K::KINDOF_FS_BARRACKS,
-        K::KINDOF_FS_WARFACTORY,
-        K::KINDOF_FS_AIRFIELD,
-    ];
-    Object::isAnyKindOf(w, this, bitflags::KindOfMaskType::of(kinds))
 }
 
 /// How it stands to others and whom it prefers to attack is given by its team: when it changes teams, and when its AI has been made.

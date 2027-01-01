@@ -19,32 +19,11 @@
 //! Translated to Rust and changed: of Object.cpp what has to do with damage, healing, death and merit.
 
 use crate::*;
-use bitflags::KindOfMaskType;
 use enums::*;
 use math::basetype::{Coord3D, RTS};
 use members::members;
 use object::*;
 use world::Rank;
-
-/// KINDOFMASK_FS: buildings of a side
-const FACTION_STRUCTURE: [KindOfType; 14] = [
-    KindOfType::KINDOF_FS_FACTORY,
-    KindOfType::KINDOF_FS_BASE_DEFENSE,
-    KindOfType::KINDOF_FS_TECHNOLOGY,
-    KindOfType::KINDOF_FS_SUPPLY_DROPZONE,
-    KindOfType::KINDOF_FS_SUPERWEAPON,
-    KindOfType::KINDOF_FS_BLACK_MARKET,
-    KindOfType::KINDOF_FS_SUPPLY_CENTER,
-    KindOfType::KINDOF_FS_STRATEGY_CENTER,
-    KindOfType::KINDOF_FS_FAKE,
-    KindOfType::KINDOF_FS_INTERNET_CENTER,
-    KindOfType::KINDOF_FS_ADVANCED_TECH,
-    KindOfType::KINDOF_FS_BARRACKS,
-    KindOfType::KINDOF_FS_WARFACTORY,
-    KindOfType::KINDOF_FS_AIRFIELD,
-];
-const FACTION_STRUCTURE_OF_GENERALS: [KindOfType; 4] =
-    [KindOfType::KINDOF_FS_POWER, KindOfType::KINDOF_FS_FACTORY, KindOfType::KINDOF_FS_BASE_DEFENSE, KindOfType::KINDOF_FS_TECHNOLOGY];
 
 #[members(Damage)]
 impl Object {
@@ -56,9 +35,6 @@ impl Object {
             ask(&mut w.be(this), module, &class);
             i += 1
         }
-    }
-    pub fn isFactionStructure(w: &W, this: Obj) -> bool {
-        Object::isAnyKindOf(w, this, if RTS::GENERALS() { KindOfMaskType::of(FACTION_STRUCTURE_OF_GENERALS) } else { KindOfMaskType::of(FACTION_STRUCTURE) })
     }
 
     /// BodyModuleInterface::attemptDamage, of whatever class its body is
@@ -174,13 +150,8 @@ impl Object {
             TheGameLogic_destroyObject(w, this)
         }
         // objects that were spawned from something, need to tell their spawner that they have died
+        let id = w.getID(this);
         if let Some(spawner) = w.findObjectByID(w[this].m_producerID) {
-            let id = w.getID(this);
-            // When a GLA hole is in the process of rebuilding, and that rebuild is lost, we need to tell anyone attacking it to transfer the attack to the hole that still exists.
-            if !RTS::GENERALS() && w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING) {
-                RebuildHoleBehavior_startRebuildProcess(w, spawner, w[this].m_template, id);
-                AIUpdateInterface_transferAttacks(w, id, spawner)
-            }
             SpawnBehavior_onSpawnDeath(w, spawner, id, damageInfo)
         }
         Object_handlePartitionCellMaintenance(w, this);
@@ -189,6 +160,14 @@ impl Object {
         }
         if RTS::GENERALS() {
             playSoundOfDeath(w, this, damageInfo.in_.m_deathType)
+        }
+        // When a GLA hole is in the process of rebuilding, and that rebuild is lost, we need to tell anyone attacking it to transfer the attack to the hole that still exists.
+        if !RTS::GENERALS()
+            && w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING)
+            && let Some(hole) = w.findObjectByID(w[this].m_producerID)
+        {
+            RebuildHoleBehavior_startRebuildProcess(w, hole, w[this].m_template, id);
+            AIUpdateInterface_transferAttacks(w, id, hole)
         }
         tellOwner(w, this, damageInfo)
     }

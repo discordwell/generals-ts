@@ -337,7 +337,7 @@ impl AIPlayer {
 }
 /// PartitionFilterInsignificantBuildings: a building that no side builds counts when somebody is in it.
 fn isSignificant(w: &W, obj: Obj) -> bool {
-    if !Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) || isFactionStructure(w, obj) {
+    if !Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) || Object::isFactionStructure(w, obj) {
         return true;
     }
     let isManned = |contain: Idx<OpenContain>| ContainModuleInterface::isGarrisonable(w, contain.up()) && !w[contain].m_containList.is_empty();

@@ -55,8 +55,9 @@ impl SpawnPointProductionExitUpdate {
         let me = w.owner::<_, Object>(this)?;
         let name = &data::<SpawnPointProductionExitUpdateModuleData>(w, this).m_spawnPointBoneNameData;
         let places = Object::getMultiLogicalBonePosition(w, me, name, MAX_SPAWN_POINTS as usize, true);
-        let isFree = |id: &ObjectID| *id == ObjectID::INVALID_ID || w.findObjectByID(*id).is_none();
-        let free = w[this].m_spawnPointOccupier.iter().take(places.len()).position(isFree)?;
+        let occupiers = w[this].m_spawnPointOccupier.map(|id| if w.findObjectByID(id).is_some() { id } else { ObjectID::INVALID_ID });
+        w[this].m_spawnPointOccupier = occupiers;
+        let free = occupiers.iter().take(places.len()).position(|id| *id == ObjectID::INVALID_ID)?;
         Some((free, places[free]))
     }
     fn exitObjectViaDoor(w: &mut Now, this: Idx<Self>, newObj: Obj) {

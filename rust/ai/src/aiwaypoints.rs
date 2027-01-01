@@ -75,8 +75,10 @@ fn tellTeam(w: &mut W, way: WaypointID) {
         w.then(rank::ORDER, me, move |w| w[team].m_currentWaypoint = way)
     }
 }
+/// Whoever has come into another team on his way may find that it goes nowhere.
 fn teamsWaypoint(w: &W) -> Option<WaypointID> {
-    w[w.me()].m_team.map(|team| w[team].m_currentWaypoint)
+    let way = w[w[w.me()].m_team?].m_currentWaypoint;
+    Some(if way == WaypointID(0) { WaypointID::INVALID_WAYPOINT_ID } else { way })
 }
 
 /// AIFollowWaypointPathState
@@ -147,6 +149,8 @@ pub(crate) mod followWaypoints {
     }
     pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
         internalMoveTo::onExit(w, ai, status, &MOVE);
+        // The other states, which share this memory here, have no layer.
+        memory(w, ai).m_goalLayer = PathfindLayerEnum::LAYER_INVALID;
         // turn off precision-z-pos when we exit, just in case.
         AIUpdateInterface::withCurLocomotor(w, ai, |loco, _| {
             loco.setFlag(Locomotor_LocoFlag::PRECISE_Z_POS, false);
@@ -448,11 +452,17 @@ pub(crate) mod attackMoveTo {
         beginMachine(w, ai);
         let this = AIStateMachine::states(w, ai);
         let m_commandSrc = w[ai].m_lastCommandSource;
-        w[this].m_attackMoveTo = AIAttackMoveToState { m_commandSrc, m_retryCount: AIAttackMoveToState_ATTACK_RETRY_COUNT, m_frameToSleepUntil: 0 };
+        let state = &mut w[this].m_attackMoveTo;
+        (state.m_commandSrc, state.m_retryCount, state.m_frameToSleepUntil) = (m_commandSrc, AIAttackMoveToState_ATTACK_RETRY_COUNT, 0);
+        let goal = state.m_lastPathGoal;
+        memory(w, ai).m_pathGoalPosition = goal;
         moveTo::enter(w, ai, &MOVE)
     }
     pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
         endMachine(w, ai);
+        let goal = memory(w, ai).m_pathGoalPosition;
+        let this = AIStateMachine::states(w, ai);
+        w[this].m_attackMoveTo.m_lastPathGoal = goal;
         internalMoveTo::onExit(w, ai, status, &MOVE)
     }
     pub fn update(w: &mut W, ai: Ai) -> StateReturn {

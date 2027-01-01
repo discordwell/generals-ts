@@ -141,7 +141,8 @@ End
 
 fn world((order, steps): (Order, u32)) -> World {
     let mut rules = Rules::default();
-    let mut text = GAME.as_bytes().to_vec();
+    let site = &GAME[GAME.find("Object Site").unwrap()..GAME.find("Object Target").unwrap()];
+    let mut text = [GAME, &site.replace("Site", "Tunnel").replace(" SPAWNS_ARE_THE_WEAPONS", "")].concat().into_bytes();
     INI::ready(&mut text);
     INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
@@ -169,12 +170,12 @@ fn away(w: &World, a: Obj, b: Obj) -> Real {
     (*w[a].getPosition() - *w[b].getPosition()).length()
 }
 
-/// A site has two guards from the start. They stay near it, nobody can select them, whoever is lost is there again after some seconds, and when the site falls they fall.
+/// A site has two guards from the start. They stay near it, nobody can select them, whoever is lost is there again after some seconds, and when the site falls they fall. So has a tunnel, though they are not its weapons.
 #[test]
 fn guards_belong_to_their_site() {
-    for order in GAMES {
+    for (order, name) in GAMES.iter().flat_map(|order| ["Site", "Tunnel"].map(|name| (*order, name))) {
         let mut w = world(order);
-        let site = put(&mut w, "Site", 0.0, 0.0);
+        let site = put(&mut w, name, 0.0, 0.0);
         steps(&mut w, 10 * SECOND);
         let guards = all(&w, "Guard");
         assert_eq!(guards.len(), 2, "{order:?}");

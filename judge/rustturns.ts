@@ -145,7 +145,8 @@ class Log {
   private readonly want = new Map<number, number[]>()
   private watched = new Map<number, string[]>()
   private readonly watchedNames = new Map<number, string[]>()
-  private first: Thing | null = null
+  /** Who has just been told that he touches whom */
+  private heard: [Thing, Thing] | null = null
   private next: SleepyUpdate | null = null
   private isInTurns = false
   private readonly logic: GameLogic
@@ -162,9 +163,12 @@ class Log {
     }
     const log = this, { onCollide } = Thing.prototype
     Thing.prototype.onCollide = function (other, loc, normal) {
-      // Both hear of it, and the first is the one who was asked.
-      if (other && log.first !== other) log.write(`c ${this.getID()} ${other.getID()}`)
-      log.first = log.first === other ? null : this
+      // Both hear of it, and the first is the one who was asked. Whoever has gone by then hears nothing.
+      if (other && log.heard?.[0] === other && log.heard[1] === this) log.heard = null
+      else if (other) {
+        log.write(`c ${this.getID()} ${other.getID()}`)
+        log.heard = [this, other]
+      }
       onCollide.call(this, other, loc, normal)
     }
     // GameLogic::update puts the one whose turn is over back into the heap by these two, in this order.

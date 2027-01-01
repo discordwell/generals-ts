@@ -14,12 +14,14 @@
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     ... play .. watch=1                  and where the time of a frame goes
 //!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
-//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
+//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT] [victory=yes]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 mod battle;
 
+use enums::VictoryType;
 use files::FileSystem;
 use object::{Holes, ModuleClasses, Obj, PlayerList, Rules, ThingTemplateRef, setTransformMatrix, swallowed};
+use players::VictoryConditions;
 use saves::SavedGame;
 use std::fmt::Write;
 use std::sync::Arc;
@@ -155,6 +157,10 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
     let mut w = load(file, word("beside"), &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
     let holes = Holes::new(w.the::<ModuleClasses>(), word("turns").unwrap_or("all"), word("parts").unwrap_or("all"), word("holes").unwrap_or(""))?;
     w.put(holes);
+    if word("victory").is_some() {
+        VictoryConditions::cachePlayerPtrs(&mut w);
+        w.the_mut::<VictoryConditions>().m_victoryConditions = VictoryType::VICTORY_NOBUILDINGS.0
+    }
     let (seeds, wanted) = (saves::seedsOf(&read("like")?), saves::wantedOf(&read("want")?));
     let last = word("last").and_then(|last| last.parse().ok()).unwrap_or(w.frame);
     if let Some(words) = word("seed") {

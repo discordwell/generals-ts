@@ -9,6 +9,7 @@ use ini::INI;
 use math::basetype::{Coord3D, Region3D};
 use object::*;
 use std::sync::Arc;
+use teams::*;
 use threads::Threads;
 use world::{Class, Idx, Now, Order, World};
 
@@ -232,9 +233,8 @@ fn a_team_attacks_a_team() {
     }
 }
 
-/// Together along the waypoints of the map: nobody leaves the others, all are there at the end, and with an order to attack whoever stands near the way is shot.
-#[test]
-fn a_team_follows_its_way() {
+/// Three waypoints in a row, the first one with the number 1
+fn way() -> Waypoints {
     let places = [at(200.0, 0.0), at(400.0, 200.0), at(800.0, 200.0)];
     let way = |(i, m_location): (usize, &Coord3D)| Waypoint {
         m_id: i as i32 + 1,
@@ -242,7 +242,11 @@ fn a_team_follows_its_way() {
         m_links: if i < 2 { vec![i as u32 + 1] } else { vec![] },
         ..Default::default()
     };
-    let ways = Waypoints(places.iter().enumerate().map(way).collect());
+    Waypoints(places.iter().enumerate().map(way).collect())
+}
+/// Together along the waypoints of the map: nobody leaves the others, all are there at the end, and with an order to attack whoever stands near the way is shot.
+#[test]
+fn a_team_follows_its_way() {
     for (order, second) in GAMES {
         for (cmd, fights) in [
             (AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM, false),
@@ -254,7 +258,7 @@ fn a_team_follows_its_way() {
             (AICommandType::AICMD_PANIC, false),
         ] {
             let mut f = field(order, second);
-            f.w.the_mut::<TerrainLogic>().m_waypoints = ways.clone();
+            f.w.the_mut::<TerrainLogic>().m_waypoints = way();
             let tanks = [-30.0, 0.0, 30.0].map(|y| f.put(f.tank, 1, 0.0, y));
             let victim = f.put(f.truck, 2, 600.0, 300.0);
             let victim = f.w.number(victim);
@@ -266,5 +270,27 @@ fn a_team_follows_its_way() {
             f.until(20 * second, |f| tanks.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE));
             assert_eq!(f.isGone(victim), fights, "{order:?} {cmd:?}");
         }
+    }
+}
+
+/// The way is the team's. Who is taken into another team, which goes nowhere, stops, and the others go on.
+#[test]
+fn who_leaves_his_team_leaves_its_way() {
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
+        f.w.the_mut::<TerrainLogic>().m_waypoints = way();
+        let tanks = [-30.0, 0.0, 30.0].map(|y| f.put(f.tank, 1, 0.0, y));
+        f.steps(5);
+        f.order(&tanks, AICommandParms { m_waypoint: WaypointID(1), ..says(AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM) });
+        f.steps(2 * second);
+        f.w.now_nobody(|w| {
+            let m_id = w.the::<TeamFactory>().m_uniqueTeamPrototypeID + 1;
+            TeamFactory::addPrototype(w, TeamPrototype { m_id, m_name: "other".into(), m_owningPlayer: 1, ..Default::default() });
+            let other = TeamFactory::createTeam(w, &"other".into());
+            Object_setTeam(w, tanks[0], other)
+        });
+        f.until(second, |f| f.state(tanks[0]) == AIStateType::AI_IDLE);
+        f.until(60 * second, |f| tanks[1..].iter().all(|it| f.away(*it, 800.0, 200.0) < 100.0));
+        assert!(f.away(tanks[0], 0.0, 0.0) < 300.0, "{order:?}")
     }
 }

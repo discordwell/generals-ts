@@ -685,7 +685,7 @@ pub mod moveTo {
     }
 
     fn halfHeight(w: &W, goal: Obj) -> Real {
-        w[goal].m_geometryInfo.m_height / 2.0
+        w[goal].m_geometryInfo.getMaxHeightAbovePosition() / 2.0
     }
 
     pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
@@ -935,10 +935,11 @@ pub mod followPath {
             return status;
         }
         let states = AIStateMachine::states(w, ai);
+        let exitsProduction = w[ai].isInState(AIStateType::AI_FOLLOW_EXITPRODUCTION_PATH) as usize;
         let state = &mut w[states].m_followPath;
-        if status == Failure && state.m_retryCount > 0 {
+        if status == Failure && state.m_retryCount[exitsProduction] > 0 {
             // If we failed, & haven't reached retry limit, try again.  jba.
-            state.m_retryCount -= 1
+            state.m_retryCount[exitsProduction] -= 1
         } else {
             state.m_index += 1
         }

@@ -18,7 +18,6 @@
 
 //! Translated to Rust and changed: EMPUpdate.cpp: a sphere that grows and disables vehicles and buildings, and leaflets that disable whoever reads them.
 
-use damage::ObjectDamage;
 use enums::*;
 use fields::fields;
 use math::basetype::{Coord3D, PI, REAL_TO_INT_CEIL, RTS};

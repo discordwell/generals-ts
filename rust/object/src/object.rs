@@ -336,6 +336,31 @@ impl Object {
     pub fn isAnyKindOf(w: &W, this: Obj, kinds: KindOfMaskType) -> bool {
         Self::getTemplate(w, this).m_kindof.testForAny(kinds)
     }
+    /// KINDOFMASK_FS: what a side builds itself
+    pub fn isFactionStructure(w: &W, this: Obj) -> bool {
+        use KindOfType as K;
+        let kinds: &[KindOfType] = if RTS::GENERALS() {
+            &[K::KINDOF_FS_POWER, K::KINDOF_FS_FACTORY, K::KINDOF_FS_BASE_DEFENSE, K::KINDOF_FS_TECHNOLOGY]
+        } else {
+            &[
+                K::KINDOF_FS_FACTORY,
+                K::KINDOF_FS_BASE_DEFENSE,
+                K::KINDOF_FS_TECHNOLOGY,
+                K::KINDOF_FS_SUPPLY_DROPZONE,
+                K::KINDOF_FS_SUPERWEAPON,
+                K::KINDOF_FS_BLACK_MARKET,
+                K::KINDOF_FS_SUPPLY_CENTER,
+                K::KINDOF_FS_STRATEGY_CENTER,
+                K::KINDOF_FS_FAKE,
+                K::KINDOF_FS_INTERNET_CENTER,
+                K::KINDOF_FS_ADVANCED_TECH,
+                K::KINDOF_FS_BARRACKS,
+                K::KINDOF_FS_WARFACTORY,
+                K::KINDOF_FS_AIRFIELD,
+            ]
+        };
+        Self::isAnyKindOf(w, this, KindOfMaskType::of(kinds.iter().copied()))
+    }
     /// Does it go over the other one, if it drives on? `testType`: over things, over people, or both.
     pub fn canCrushOrSquish(w: &W, this: Obj, other: Obj, testType: CrushSquishTestType) -> bool {
         // Unmanned vehicles cannot crush troops. This was happening when Jarmen Kell sniped

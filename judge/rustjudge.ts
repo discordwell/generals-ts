@@ -208,6 +208,8 @@ function eventsOf(cut: string, offset: number, one: Frame, two: Frame): void {
   put(`RANDOM NUMBER ${place(x[at])} | ${place(y[at])}`, `number ${at + 1} of ${x.length} | ${y.length} at ${one.number}: ${x[at]} | ${y[at]}`)
 }
 
+/** Somebody can win: not in a mission, where the scripts say so. No saved game says which it is. */
+const hasVictory = (cut: Cut): boolean => /^(recording|battle|skirmish)\b/.test(cut.name)
 /** `begin`: a later frame of the same game, up to which both play without a word, with the random numbers that it began with. */
 async function judge(cut: Cut, program: string, begin?: { from: number; last: number; seed: string }): Promise<void> {
   const { game: own } = cut
@@ -219,7 +221,7 @@ async function judge(cut: Cut, program: string, begin?: { from: number; last: nu
   const last = begin?.last ?? frameAt + span
   const theirs = (log: string, want: string[]): Promise<unknown> =>
     run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', own?.start ?? `load ${cut.file}`, ...own && !own.isReplay ? ['--view'] : [], ...own?.orders ? ['--orders', own.orders] : [], '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...own?.isReplay ? ['--upgrades', path('upgrades')] : [], ...begin ? ['--from', `${begin.from}`] : [], ...isWhole ? [] : ['--turns', values.turns, '--parts', values.parts, '--holes', values.holes], ...want], { maxBuffer: 1 << 28 })
-  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, ...own?.isReplay ? [`upgrades=${path('upgrades')}`] : [], `last=${last}`, `log=${path(log)}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, ...begin ? [`from=${begin.from}`] : [], ...begin?.seed ? [`seed=${begin.seed}`] : [], ...want], { env, maxBuffer: 1 << 28 })).stdout
+  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, ...hasVictory(cut) ? ['victory=yes'] : [], `beside=${path('beside')}`, `like=${path('ts.log')}`, ...own?.isReplay ? [`upgrades=${path('upgrades')}`] : [], `last=${last}`, `log=${path(log)}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, ...begin ? [`from=${begin.from}`] : [], ...begin?.seed ? [`seed=${begin.seed}`] : [], ...want], { env, maxBuffer: 1 << 28 })).stdout
   try {
     await theirs('ts.log', [])
     let missing: string[] = []
@@ -312,7 +314,7 @@ async function goFar(cut: Cut, program: string): Promise<void> {
   while (a.length > 1 && a.at(-1)!.frame < a.at(-2)!.frame) a.pop()
   while (a.length > 1 && a[0]!.frame < from) a.shift()
   let broken = '', missing: string[] = []
-  try { missing = (await run(program, ['turns', cut.file, `beside=${beside}`, ...isReplay ? [`upgrades=${theirs}.upgrades`] : [`seed=${a[0]!.draws}`], `last=${a.at(-1)!.frame}`, `${isReplay ? 'far' : 'brief'}=${ours}`], { env, maxBuffer: 1 << 28 })).stdout.split('\n').filter(Boolean) } catch (error) {
+  try { missing = (await run(program, ['turns', cut.file, ...hasVictory(cut) ? ['victory=yes'] : [], `beside=${beside}`, ...isReplay ? [`upgrades=${theirs}.upgrades`] : [`seed=${a[0]!.draws}`], `last=${a.at(-1)!.frame}`, `${isReplay ? 'far' : 'brief'}=${ours}`], { env, maxBuffer: 1 << 28 })).stdout.split('\n').filter(Boolean) } catch (error) {
     broken = `RUST STOPS: ${String((error as { stderr?: string }).stderr).split('\n').filter(line => !line.startsWith('note:')).slice(0, 6).join(' ').slice(0, 600)}`
   }
   if (!existsSync(ours)) throw new Error(broken)

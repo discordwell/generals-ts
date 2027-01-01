@@ -19,7 +19,6 @@
 //! Translated to Rust and changed: of AIUpdate.cpp and AI.cpp whom a unit takes by itself: how far it looks in its mood, how often, and which of all that it sees.
 
 use crate::*;
-use damage::ObjectDamage;
 use enums::*;
 use math::basetype::{REAL_TO_INT, RTS};
 use members::members;

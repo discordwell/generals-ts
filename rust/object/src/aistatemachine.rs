@@ -96,7 +96,8 @@ fields! {
         m_index: i32, state;
         m_adjustFinal: bool = true, state;
         m_adjustFinalOverride: bool, state;
-        m_retryCount: i32 = 10, state;
+        /// Of AI_FOLLOW_PATH and of AI_FOLLOW_EXITPRODUCTION_PATH, for the whole life of the unit
+        m_retryCount: [i32; 2] = [10; 2], state;
         /// AI_FOLLOW_PATH's m_adjustDestinations as it stood when he left the state last. The states of the C++ are things of their own, and this one does not set it when it begins.
         m_adjustedLast: bool = true, state;
     }
@@ -108,6 +109,8 @@ fields! {
         m_retryCount: i32, state;
         /// Original command source.  We switch to CMD_FROM_AI when auto-acquiring.
         m_commandSrc: CommandSourceType, state;
+        /// Where its last way led when he was in this state before. Whoever gets no way at once asks whether he is near it, and is content if so.
+        m_lastPathGoal: Coord3D, state;
     }
 }
 fields! {

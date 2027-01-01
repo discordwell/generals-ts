@@ -87,12 +87,12 @@ fn iteratePotentialCollisions(w: &W, pos: &Coord3D, geom: &GeometryInfo, angle: 
     let all = iterateObjectsInRange(w, Around::Pos(*pos), geom.m_boundingSphereRadius * SLOP, dc, |it| geomCollidesWithGeom(&shape, &Shape::of(&w[it])));
     all.into_iter().map(|(it, _)| it).collect()
 }
-/// Whether `other` is one of those, for the place and the shape of `one`
+/// Whether `other` is one of those, for the place and the shape of `one`. The original passes 0 for the angle, as if he looked east.
 fn doesCollide(w: &W, one: Obj, other: Obj) -> bool {
     let (pos, geom, his) = (w[one].getPosition(), &w[one].m_geometryInfo, &w[other]);
     let maxDist = geom.m_boundingSphereRadius * SLOP;
     let distSqr = distance(DistanceCalculationType::FROM_BOUNDINGSPHERE_3D, pos, None, his.getPosition(), Some(&his.m_geometryInfo)).0;
-    w.the::<PartitionManager>().isRegistered(other) && distSqr < maxDist * maxDist && geomCollidesWithGeom(&Shape::of(&w[one]), &Shape::of(his))
+    w.the::<PartitionManager>().isRegistered(other) && distSqr < maxDist * maxDist && geomCollidesWithGeom(&Shape::new(pos, geom, 0.0), &Shape::of(his))
 }
 
 fn getGroundOrStructureHeight(w: &W, x: Real, y: Real) -> Real {

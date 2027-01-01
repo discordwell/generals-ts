@@ -125,10 +125,7 @@ pub fn canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: Comman
     if Contain::isHealContain(w, contain) && Object::getActiveBody(w, obj).is_some_and(|body| w[body].m_currentHealth == w[body].m_maxHealth) {
         return false;
     }
-    let isFactionStructure = || {
-        let kinds = Object::getTemplate(w, objectToEnter).m_kindof;
-        is(objectToEnter, K::KINDOF_STRUCTURE) && kinds.testForAny(factionStructures())
-    };
+    let isFactionStructure = || is(objectToEnter, K::KINDOF_STRUCTURE) && Object::isFactionStructure(w, objectToEnter);
     if mode == CanEnterType::COMBATDROP_INTO {
         return !isFactionStructure();
     }
@@ -180,28 +177,6 @@ fn isObjectShroudedForAction(w: &W, obj: Obj, target: Obj, commandSource: Comman
     let Some(player) = Object::getControllingPlayer(w, obj).filter(|player| w[*player].m_playerType == PlayerType::PLAYER_HUMAN) else { return false };
     commandSource != CommandSourceType::CMD_FROM_SCRIPT
         && Object_getShroudedStatus(w, target, w[player].m_playerIndex).0 >= ObjectShroudStatus::OBJECTSHROUD_FOGGED.0
-}
-fn factionStructures() -> bitflags::KindOfMaskType {
-    use KindOfType as K;
-    if RTS::GENERALS() {
-        return bitflags::KindOfMaskType::of([K::KINDOF_FS_POWER, K::KINDOF_FS_FACTORY, K::KINDOF_FS_BASE_DEFENSE, K::KINDOF_FS_TECHNOLOGY]);
-    }
-    bitflags::KindOfMaskType::of([
-        K::KINDOF_FS_FACTORY,
-        K::KINDOF_FS_BASE_DEFENSE,
-        K::KINDOF_FS_TECHNOLOGY,
-        K::KINDOF_FS_SUPPLY_DROPZONE,
-        K::KINDOF_FS_SUPERWEAPON,
-        K::KINDOF_FS_BLACK_MARKET,
-        K::KINDOF_FS_SUPPLY_CENTER,
-        K::KINDOF_FS_STRATEGY_CENTER,
-        K::KINDOF_FS_FAKE,
-        K::KINDOF_FS_INTERNET_CENTER,
-        K::KINDOF_FS_ADVANCED_TECH,
-        K::KINDOF_FS_BARRACKS,
-        K::KINDOF_FS_WARFACTORY,
-        K::KINDOF_FS_AIRFIELD,
-    ])
 }
 
 /// Of AIExitState::update what comes behind the question whether his carrier lets him, and of AIExitInstantlyState::onEnter.

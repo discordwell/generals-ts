@@ -1377,9 +1377,9 @@ pub(crate) fn doPlayerHunt(w: &mut Now, p: &[Parameter]) {
 }
 pub(crate) fn doPlayerSellEverything(w: &mut Now, p: &[Parameter]) {
     let Some(player) = playerOf(w, &p[0]) else { return };
-    let counts = KindOfMaskType::of([KindOfType::KINDOF_COMMANDCENTER, KindOfType::KINDOF_FS_POWER]);
+    let others = KindOfMaskType::of([KindOfType::KINDOF_COMMANDCENTER, KindOfType::KINDOF_FS_POWER]);
     for obj in Player::objects(w, player).collect::<Vec<_>>() {
-        if RTS::GENERALS() || isFactionStructure(w, obj) || Object::isAnyKindOf(w, obj, counts) {
+        if RTS::GENERALS() || Object::isFactionStructure(w, obj) || Object::isAnyKindOf(w, obj, others) {
             BuildAssistant::sellObject(w, obj)
         }
     }
