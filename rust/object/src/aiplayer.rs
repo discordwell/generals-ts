@@ -155,12 +155,19 @@ fn snapshots<T: Snapshot + Default>(all: &mut Vec<T>, xfer: &mut dyn Xfer) -> xf
 }
 
 fields! {
-    /// Something that earns money for a computer player, and where it stood when he looked last; or a place where one has fallen, and when
+    /// Something that earns money for a computer player, and where it stood when he looked last
     #[derive(Clone, Copy)]
     pub struct Earner, state {
         m_id: ObjectID, state;
         m_at: Coord3D, state;
-        m_fellIn: u32, state;
+    }
+}
+fields! {
+    /// A place, and since when it is one
+    #[derive(Clone, Copy)]
+    pub struct Spot, state {
+        m_at: Coord3D, state;
+        m_since: u32, state;
     }
 }
 fields! {
@@ -189,7 +196,9 @@ fields! {
         m_lookedIn: u32, state;
         m_earners: Vec<Earner>, state;
         /// Places where one has fallen lately
-        m_falls: Vec<Earner>, state;
+        m_falls: Vec<Spot>, state;
+        /// Where something is to be built that he could pay for, and since when nobody has begun it
+        m_unbegun: Vec<Spot>, state;
         /// For how many minutes his buildings have stood, all together, and how many have fallen; what is long ago counts less
         m_stood: Real, state;
         m_fell: Real, state;

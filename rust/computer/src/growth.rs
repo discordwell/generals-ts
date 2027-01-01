@@ -117,6 +117,7 @@ impl AIPlayer {
         if !isTime || !w[player].m_canBuildBase {
             return;
         }
+        Self::forgetWhatNobodyBuilds(w, this);
         Self::earnMore(w, this, &growth.earning, growth.keeps);
         if !Self::isRich(w, this, growth) {
             return;
@@ -139,6 +140,30 @@ impl AIPlayer {
         if Self::sites(w, this) < sites {
             Self::buildMore(w, this, growth, &standing, &centers)
         }
+    }
+
+    /// What comes next, could be paid for and has still not been begun after two minutes comes next no more: there is no room for it, or nobody gets there. Only the first of these is ever tried, so one such place once kept a computer with
+    /// 60,000 dollars from building anything else. Its scripts may ask for it again.
+    fn forgetWhatNobodyBuilds(w: &mut Now, this: Idx<AIPlayer>) {
+        let (player, now, patience) = (w[this].m_player, w.getFrame(), seconds(w, 120) as u32);
+        let money = w[player].m_money.countMoney();
+        let mut waits = Vec::new();
+        for i in 0..w[player].m_pBuildList.len() {
+            let info = &w[player].m_pBuildList[i];
+            let isNext = info.m_priorityBuild && info.isBuildable() && w.findObjectByID(info.m_objectID).is_none();
+            let Some(thing) = findTemplate(w, &info.m_templateName).filter(|_| isNext) else { continue };
+            if ThingTemplate::calcCostToBuild(w, thing, Some(player)) as u32 > money {
+                continue;
+            }
+            let m_at = info.m_location;
+            let m_since = w[this].m_income.m_unbegun.iter().find(|it| it.m_at == m_at).map_or(now, |it| it.m_since);
+            if m_since + patience > now {
+                waits.push(Spot { m_at, m_since })
+            } else {
+                w[player].m_pBuildList[i].m_priorityBuild = false
+            }
+        }
+        w[this].m_income.m_unbegun = waits
     }
 
     /// Its scripts want few teams at a time, and late in a war it earns more than these cost. So while money lies there and a factory does nothing it makes a team that fights, whatever its scripts say: of two that it could make the dearer one.

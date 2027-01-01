@@ -216,14 +216,14 @@ impl AIPlayer {
         for obj in Player::objects(w, player).filter(|obj| !w[*obj].isEffectivelyDead()) {
             standing += isStanding(w, obj) as u32;
             if earns(w, w[obj].m_template) > 0.0 {
-                all.push(Earner { m_id: w.getID(obj), m_at: *w[obj].getPosition(), m_fellIn: 0 })
+                all.push(Earner { m_id: w.getID(obj), m_at: *w[obj].getPosition() })
             }
         }
         let isNew = |it: &&Earner| !w[this].m_income.m_earners.iter().any(|was| was.m_id == it.m_id);
         let begun = all.iter().filter(isNew).filter_map(|it| w.findObjectByID(it.m_id)).filter(|it| isStanding(w, *it) && !isFinished(w, *it));
         let paid: Real = begun.map(|it| ThingTemplate::calcCostToBuild(w, w[it].m_template, Some(player)) as Real).sum();
         let isMine = |it: &Earner| w.findObjectByID(it.m_id).is_some_and(|obj| Object::getControllingPlayer(w, obj) == Some(player));
-        let fallen: Vec<Earner> = w[this].m_income.m_earners.iter().filter(|it| !isMine(it)).map(|it| Earner { m_fellIn: now, ..*it }).collect();
+        let fallen: Vec<Spot> = w[this].m_income.m_earners.iter().filter(|it| !isMine(it)).map(|it| Spot { m_at: it.m_at, m_since: now }).collect();
         let danger = w.down::<AIPlayer, AISkirmishPlayer>(this).map_or(0.0, |this| AISkirmishPlayer::dangerAtHome(w, this));
         let (minute, forgets) = (seconds(w, 60) as Real, seconds(w, 60 * REMEMBERS as i32) as u32);
         let score = &w[player].m_scoreKeeper;
@@ -235,7 +235,7 @@ impl AIPlayer {
         it.m_stood = it.m_stood * stays + minutes * standing as Real;
         it.m_fell = it.m_fell * stays + lost.saturating_sub(it.m_lost).max(0) as Real;
         it.m_falls.extend(fallen);
-        it.m_falls.retain(|fall| fall.m_fellIn + forgets > now);
+        it.m_falls.retain(|fall| fall.m_since + forgets > now);
         let purse = it.m_purse + earned.saturating_sub(it.m_earned).max(0) as Real * earning.share - paid;
         // As much as some of them cost: what nobody uses is the soldiers' again.
         let most = it.m_wants * earning.atOnce.min(MOST_PUT_ASIDE) as Real;

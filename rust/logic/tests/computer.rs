@@ -894,3 +894,25 @@ fn among_many_it_takes_what_pays() {
         }
     }
 }
+
+/// Of what comes next only the first is ever tried. One for which there is no room once kept a computer with 60,000 dollars from building anything else for a quarter of an hour.
+#[test]
+fn among_many_a_place_where_nobody_can_build_holds_up_nothing() {
+    for count in [8, 9] {
+        let mut s = amongWith((FAST, 60), count, [&["Market"], &[]]);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        // An enemy's building stands there for ever, and nothing of his that could shoot.
+        s.put("Shack", 2, 1000.0, -400.0);
+        s.w[me].m_money.m_money = 20000;
+        let (name, at) = (AsciiString::from("Barracks"), at(1000.0, -400.0));
+        s.w.now(me, |w| AIPlayer::addToPriorityBuildList(w, ai, &name, &at, 0.0));
+        let isNext = |s: &Skirmish| s.w[me].m_pBuildList.iter().any(|info| info.m_location == at && info.m_priorityBuild);
+        assert!(isNext(&s));
+        (0..4 * 60 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+        assert_eq!(isNext(&s), count == 8, "{count} players: {}", s.says())
+    }
+}
