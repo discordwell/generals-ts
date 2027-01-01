@@ -6,7 +6,7 @@
 //   --armies 1,2,3    one game after the other, each with an entry of the list of armies in the skirmish menu; 0 is chance
 //   --aim win         win, lose: sells everything and attacks with what is left, or wait: looks at what the enemy does to him
 //   --map 5,9         entries of the list of maps, one for each game, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
-//   --foes 3          so many computers, on the first map with room for them
+//   --foes 3          so many computers, on the first map with room for them. On a map of --map no more than it has places
 //   --large           by the rules for large battles
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
@@ -258,11 +258,13 @@ class Robot {
       await this.press('MainMenu.wnd:ButtonSkirmish', 60)
     }
     const chosen: string[] = []
-    const foes = Number(options.foes)
+    let foes = Number(options.foes)
     if (map >= 0 || foes > 1) {
       await this.press('SkirmishGameOptionsMenu.wnd:ButtonSelectMap', 30)
       if (map < 0) map = (await this.ask(name => eyes.rows(name), 'SkirmishMapSelectMenu.wnd:ListboxMap')).findIndex(({ text }) => text.includes(`(${foes + 1})`))
-      chosen.push(await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', map, false))
+      const name = await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', map, false)
+      chosen.push(name)
+      foes = Math.min(foes, Number(/\((\d+)\)/.exec(name)?.[1] ?? 8) - 1) // The game does not begin with more players than the map has places.
       await this.press('SkirmishMapSelectMenu.wnd:ButtonOK', 30)
     }
     chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', army))

@@ -9,8 +9,8 @@
 //! THREADS=4 on so many threads. BACKWARDS=1: every batch from its end.
 
 use line::{Game, History};
-use std::io::Write;
 use object::Object;
+use std::io::Write;
 
 fn read(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"))
