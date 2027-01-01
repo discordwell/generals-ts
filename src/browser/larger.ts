@@ -339,7 +339,8 @@ export class Larger {
   }
   private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order' | 'bytes'>, wish: number, kind: Kind): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
-    if (scale < wish && scale < 2 || this.bytes + this.coming > (this.workers.isWeak ? LITTLE_ROOM : ROOM)) return null
+    // What is only packed takes a quarter of the room that it has, so it is never refused.
+    if (scale < wish && scale < 2 || wish > 1 && this.bytes + this.coming > (this.workers.isWeak ? LITTLE_ROOM : ROOM)) return null
     const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, kind, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order, bytes: what.width * what.height * scale * scale * 4 / 3 }
     this.wanted.set(id, wanted)
     this.coming += wanted.bytes

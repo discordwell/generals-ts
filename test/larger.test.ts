@@ -80,3 +80,12 @@ test('whoever goes back to the original’s picture has the room of the larger o
   assert.ok(source.larger)
   assert.equal(swapped.length, 1)
 })
+
+// When the room for larger pictures was full those of our own models were not packed any more, and stayed four times as large: on a weak machine soonest.
+test('the pictures of our own models are packed also when there is no room for larger ones', () => {
+  const { card } = silentCard(), asked: number[] = []
+  const workers = { send: (_: string, { id }: { id: number }) => void asked.push(id), expect() {}, isWeak: true } as unknown as LargerWorkers
+  const larger = Larger.on(card, workers, () => {})!
+  for (let i = 0; i < 200; i++) larger.pack({}, 1024, 1024, [], () => {})
+  assert.equal(asked.length, 200)
+})
