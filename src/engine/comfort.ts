@@ -23,7 +23,7 @@
 
 import {
   ContextParent, DiplomacyFile, G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType,
-  LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, gm_cos, gm_sin, gm_tan,
+  LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, Reach, gm_cos, gm_sin, gm_tan,
 } from './all.ts'
 
 const fround = Math.fround
@@ -60,9 +60,12 @@ export function partScale(): number {
 export const sizeOfPart = (pixels: number): number => Math.round(pixels * partScale())
 
 /** How much wider the picture is than one of this shape. */
-const widerThan = (width: number, height: number): number => (Comfort.m_fitWideScreens ? Math.max(1, (G.TheDisplay!.getWidth() * height) / (G.TheDisplay!.getHeight() * width)) : 1)
-/** How much higher than in the original the camera may stand. */
-export const cameraHeightFactor = (): number => fround(widerThan(4, 3) * Comfort.m_cameraHeight)
+const shapeOver = (width: number, height: number): number => Math.max(1, (G.TheDisplay!.getWidth() * height) / (G.TheDisplay!.getHeight() * width))
+const widerThan = (width: number, height: number): number => (Comfort.m_fitWideScreens ? shapeOver(width, height) : 1)
+/** How much higher than in the original the camera stands when a game begins. */
+export const usualHeightFactor = (): number => fround(widerThan(4, 3) * (Reach.isForAll ? Math.min(Comfort.m_cameraHeight, Reach.times) : Comfort.m_cameraHeight))
+/** And how much higher it may go. */
+export const cameraHeightFactor = (): number => (Reach.times === 1 ? usualHeightFactor() : fround(Math.max(usualHeightFactor(), shapeOver(4, 3) * Reach.times)))
 /** The same for a camera that scripts lead. They were made for a picture of 4:3 with bars above and below, which leave 16:9. */
 export const filmHeightFactor = (): number => fround(widerThan(16, 9))
 

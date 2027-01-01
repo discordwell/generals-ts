@@ -1,6 +1,6 @@
 // A skirmish without the menu, for tests: what SkirmishGameOptionsMenu.cpp does when it opens and in reallyDoStart().
 
-import { G, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, InitGameLogicRandom, MAX_SLOTS, ParseAsciiStringToGameInfo, RTS, RULES_ORIGINAL, SkirmishGameInfo, toLower } from '../../engine/all.ts'
+import { G, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, InitGameLogicRandom, MAX_SLOTS, ParseAsciiStringToGameInfo, RTS, RULES_ORIGINAL, SkirmishGameInfo, toLower, USUAL_REACH } from '../../engine/all.ts'
 
 export interface Skirmish {
   /** The name of its folder. */
@@ -18,10 +18,12 @@ export interface Skirmish {
   rules?: number
   /** As writeProRules of src/engine/prorules.ts. */
   proRules?: string
+  /** How far out the camera may go, in hundredths of its usual height: src/engine/reach.ts */
+  reach?: number
 }
 
 /** What the menu has when all is chosen in it. */
-export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL, proRules = '' }: Skirmish): SkirmishGameInfo {
+export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL, proRules = '', reach = USUAL_REACH }: Skirmish): SkirmishGameInfo {
   const game = (G.TheSkirmishGameInfo ??= new SkirmishGameInfo())
   game.init()
   game.clearSlotList()
@@ -38,6 +40,7 @@ export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL,
   if (!ParseAsciiStringToGameInfo(game, options)) throw new Error(`The game does not take these slots: ${slots}`)
   game.setRules(rules)
   game.setProRules(proRules)
+  game.setReach(reach)
   game.setRepairs(null)
   return game
 }

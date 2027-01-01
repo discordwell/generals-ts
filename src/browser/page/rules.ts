@@ -3,6 +3,7 @@
 
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../engine/large.ts'
 import { PRO_RULES, type ProRule, proSetsOf, readProRules, RULES_OF_GENERALS, writeProRules } from '../../engine/prorules.ts'
+import { hasReach, REACHES, USUAL_REACH } from '../../engine/reach.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import type { More } from './more.ts'
@@ -11,6 +12,8 @@ import type { More } from './more.ts'
 export interface RulesNow {
   rules: number
   proRules: string
+  /** How far out the camera may go: src/engine/reach.ts */
+  reach: number
   isMine: boolean
   /** In a room: whether they stay as they are for all its games. */
   isFixed: boolean | null
@@ -106,6 +109,10 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   const set = document.createElement('div')
   const name = document.createElement('label')
   name.append('Pro rules', sets)
+  const heights = document.createElement('select')
+  heights.ariaLabel = 'Camera'
+  const height = document.createElement('label')
+  height.append('Camera', heights)
   let now: RulesNow | null = null
   let dialog: HTMLDialogElement | null = null
   const told: Rules = {
@@ -119,9 +126,9 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     onChange() {},
   }
   const canChange = (): boolean => now !== null && now.isMine && now.isFixed !== true
-  const send = (proRules: string): void => link.send('rules', { rules: Number(ways.value), proRules })
+  const send = (proRules: string, reach = now!.reach): void => link.send('rules', { rules: Number(ways.value), proRules, reach })
   const more = button('', () => {
-    dialog = openRules(now!, canChange(), send)
+    dialog = openRules(now!, canChange(), proRules => send(proRules))
     dialog.addEventListener('close', () => canvas.focus())
   })
   more.textContent = '…'
@@ -133,10 +140,10 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   })
   lock.className = 'lock'
   lock.innerHTML = LOCK
-  way.hidden = set.hidden = lock.hidden = true
+  way.hidden = set.hidden = height.hidden = lock.hidden = true
   set.append(name, more)
   corner.prepend(way, lock)
-  plate.prepend(set)
+  plate.prepend(set, height)
   ways.addEventListener('change', () => {
     send(now!.proRules)
     canvas.focus()
@@ -145,12 +152,18 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     send(sets.value)
     canvas.focus()
   })
+  heights.addEventListener('change', () => {
+    send(now!.proRules, Number(heights.value))
+    canvas.focus()
+  })
   link.on<RulesNow | null>('rules', said => {
     // Somebody else has the choice now, or the game has begun.
     if (dialog?.open && (said === null || said.isMine !== now?.isMine || said.isFixed !== now.isFixed || (!said.isMine && said.proRules !== now.proRules))) dialog.close()
     now = said
     told.onChange()
     way.hidden = set.hidden = now === null
+    // By the original's rules, and with pro rules, there is nothing to choose.
+    height.hidden = now === null || !hasReach(now.rules, now.proRules)
     // Whoever cannot turn it sees it only when it is shut.
     lock.hidden = !now?.isFixed && !(now?.isMine && now.isFixed === false)
     if (now === null) return
@@ -159,6 +172,10 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     const known = proSetsOf(now.isGenerals)
     if (!known.has(now.proRules)) known.set(now.proRules, 'Own')
     sets.replaceChildren(...[...known].map(([text, name]) => new Option(name, text, false, text === now!.proRules)))
+    const nameOf = (reach: number): string => (reach === USUAL_REACH ? 'Usual height' : `Up to ${reach / 100} times as high`)
+    heights.replaceChildren(...[...new Set([...REACHES, now.reach])].map(reach => new Option(nameOf(reach), String(reach), false, reach === now!.reach)))
+    heights.disabled = !canChange()
+    say('camera', height.hidden || now.reach === USUAL_REACH ? '' : `Camera ${now.reach / 100} times`)
     say('pro rules', now.proRules === '' ? '' : `Pro rules ${known.get(now.proRules)}`)
     lock.disabled = now.isFixed === true
     lock.ariaLabel = lock.title = now.isFixed ? 'Fixed' : 'Fix'

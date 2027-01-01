@@ -17,13 +17,14 @@ Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and
 
 ## Settings
 
-What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again.
+What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again, but in a room by the rules "Optimized" nobody goes higher than its host allows.
 While you play, the settings are in the corner as long as the game's Escape menu is open.
 
 ## Rules and maps
 
 - **Rules: Optimized or Original.** Beside the menu of a skirmish or a room. "Optimized" has room for thousands of units, better paths, and the known faults of the game repaired: [large-battles.md](large-battles.md), [repairs.md](repairs.md). "Original" is the game as it was in 2003, with its limits and its faults. Missions are always Original. Recordings, saved games, maps and mods work with it; rooms of the old program or of Generals Online do not.
 - **Pro rules.** What players agree on, such as no superweapons, is a choice beside the menu of a skirmish or a room. [pro-rules.md](pro-rules.md)
+- **Camera.** Under "More" whoever hosts can let the camera go up to 1.25 or 1.5 times as high as usual, for all who sit in the room alike, since who sees farther knows more. The game begins at the usual height, and the wheel goes on from there. By the rules "Original" and with pro rules there is no such choice.
 - **Large maps.** Seven of our own stand among the maps of the game, with room for 16, 32 and 64. Eight can play on them today. [maps.md](maps.md) shows how to make one.
 
 ## Saves

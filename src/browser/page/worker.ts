@@ -394,24 +394,27 @@ function showRules(): void {
   const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
   if (game) chooseMap(game.getMap(), game)
-  const now = game ? { rules: game.getRules(), proRules: game.getProRules(), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
-  if (now?.rules === rulesNow?.rules && now?.proRules === rulesNow?.proRules && now?.isMine === rulesNow?.isMine && now?.isFixed === rulesNow?.isFixed) return
+  const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
+  if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now
   link.send('rules', rulesNow)
 }
-link.on<{ rules: number; proRules: string }>('rules', ({ rules, proRules }) => {
+link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRules, reach }) => {
   if (!rulesNow?.isMine) return
   if (!G.TheLAN) {
     G.TheSkirmishGameInfo!.setRules(rules)
     G.TheSkirmishGameInfo!.setProRules(proRules)
+    G.TheSkirmishGameInfo!.setReach(reach)
     new SkirmishPreferences().write()
     return
   }
   G.TheLAN.RequestGameSetting('rules', rules)
   G.TheLAN.RequestGameSetting('pro', proRules)
+  G.TheLAN.RequestGameSetting('reach', reach)
   const pref = new LANPreferences()
   pref.setRules(rules)
   pref.setProRules(proRules)
+  pref.setReach(reach)
   pref.write()
 })
 link.on('fix rules', () => G.TheLAN?.FixRules())

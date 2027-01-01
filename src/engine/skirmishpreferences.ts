@@ -53,6 +53,7 @@ export class SkirmishPreferences extends GameOptionsPreferences {
     this.setSuperweaponRestricted(G.TheSkirmishGameInfo.getSuperweaponRestriction() !== 0)
     this.setRules(G.TheSkirmishGameInfo.getRules())
     this.setProRules(G.TheSkirmishGameInfo.getProRules())
+    this.setReach(G.TheSkirmishGameInfo.getReach())
 
     this.setSlotList()
 

@@ -112,3 +112,14 @@ test('a room that is entered during the films ends them, and is shown when the m
   G.TheLAN!.update()
   assert.deepEqual(windows, ['menu', 'Menus/LanGameOptionsMenu.wnd'])
 })
+
+test('how far out the camera goes is what the host of the room has said, and never more than there is', () => {
+  const { room } = roomOf(1, player(0, 'A'), player(1, 'B'))
+  const { m_room, fillGame } = room as unknown as { m_room: Room; fillGame(room: Room): void }
+  const reachWith = (said?: string): number => {
+    if (said !== undefined) m_room.values.set('reach', said)
+    fillGame.call(room, m_room)
+    return room.GetMyGame()!.getReach()
+  }
+  assert.deepEqual([reachWith(), reachWith('150'), reachWith('100'), reachWith('100000'), reachWith('')], [100, 150, 100, 150, 100])
+})

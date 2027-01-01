@@ -23,7 +23,7 @@
 import {
   File_access, G, GameDifficulty, MAX_HW_PROVIDERS, Money, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, QuotedPrintableToAsciiString, QuotedPrintableToUnicodeString,
   RULES_LARGE_BATTLES, RULES_ORIGINAL,
-  type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, getDefaultMap, isValidMap, nextToken, readProRules, ref, strtoul, toLower, trim,
+  type Ref, StaticGameLODLevel, atof, atoi, compareNoCase, format, getDefaultMap, isValidMap, nextToken, readProRules, ref, strtoul, toLower, trim, USUAL_REACH, withinReach,
 } from './all.ts'
 import { THEN, type Waiting } from '../net/protocol.ts'
 
@@ -39,6 +39,7 @@ const startingCashKey = 'StartingCash'
 /** The original does not know it, and passes over it. */
 const rulesKey = 'Rules'
 const proRulesKey = 'ProRules'
+const reachKey = 'CameraReach'
 
 /** A std::map: whoever walks it sorts the keys. */
 export class UserPreferences extends Map<string, string> {
@@ -403,6 +404,14 @@ export class GameOptionsPreferences extends UserPreferences {
 
   setProRules(proRules: string): void {
     this.set(proRulesKey, proRules)
+  }
+
+  getReach(): number {
+    return withinReach(this.getInt(reachKey, USUAL_REACH))
+  }
+
+  setReach(reach: number): void {
+    this.setInt(reachKey, reach)
   }
 }
 

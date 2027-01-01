@@ -29,7 +29,7 @@ import {
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay,
   W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, RTS,
-  cameraHeightFactor, filmHeightFactor, isNetworkGame,
+  cameraHeightFactor, filmHeightFactor, isNetworkGame, usualHeightFactor,
 } from './all.ts'
 
 const fround = Math.fround
@@ -315,6 +315,8 @@ export class W3DView extends View implements SubsystemInterface {
   m_cameraSlaveObjectBoneName: string = ''
   /** maxHeight of setDefaultView */
   private m_heightScale = 1
+  /** How high it stands when a game begins. */
+  private m_usualHeight = 0
   /** What scripts take for the greatest height. It is another one only when the player may go higher than in the original. */
   private m_filmHeight = 0
   /** Did a script set the height last? */
@@ -838,7 +840,7 @@ export class W3DView extends View implements SubsystemInterface {
       } else if (this.m_isFilmHeight && G.TheInGameUI.getInputEnabled()) {
         // The player has the camera back. If it stands as high as the scripts could put it, it goes as high as it may.
         this.m_isFilmHeight = false
-        if (this.m_heightAboveGround >= 0.9 * this.m_filmHeight) this.m_heightAboveGround = Math.max(this.m_heightAboveGround, this.m_maxHeightAboveGround)
+        if (this.m_heightAboveGround >= 0.9 * this.m_filmHeight) this.m_heightAboveGround = Math.max(this.m_heightAboveGround, this.m_usualHeight)
       }
       if (G.TheInGameUI.isScrolling()) {
         // if scrolling, only adjust if we're too close or too far
@@ -1183,12 +1185,17 @@ export class W3DView extends View implements SubsystemInterface {
   override limitHeight(): void {
     const factor = cameraHeightFactor()
     const height = fround(G.TheWritableGlobalData!.m_maxCameraHeight * this.m_heightScale)
+    this.m_usualHeight = Math.max(fround(height * usualHeightFactor()), this.m_minHeightAboveGround)
     this.m_maxHeightAboveGround = Math.max(fround(height * factor), this.m_minHeightAboveGround)
     this.m_filmHeight = Math.max(fround(height * filmHeightFactor()), this.m_minHeightAboveGround)
     this.m_maxZoom = fround(fround(1.3) * factor)
     this.m_constraintZoom = 0
     G.TheTerrainRenderObject?.fitCamera()
   }
+
+  override getUsualHeight(): number { return this.m_usualHeight }
+  /** What is drawn as large as the camera is near has its own size at the usual height. */
+  override getMaxZoom(): number { return fround(fround(1.3) * usualHeightFactor()) }
 
   override setHeightAboveGround(z: number): void {
     this.m_heightAboveGround = z
@@ -1222,14 +1229,14 @@ export class W3DView extends View implements SubsystemInterface {
 
     // terrain height + desired height offset == cameraOffset * actual zoom
     this.m_zoom = this.maxZoomAt(this.m_pos.x, this.m_pos.y)
-    this.m_heightAboveGround = this.m_maxHeightAboveGround
+    this.m_heightAboveGround = this.m_usualHeight
 
     this.stopCameraMovements()
     this.m_cameraConstraintValid = false // recalc it.
     this.setCameraTransform()
   }
   /** The zoom at which the camera stands as high as it may above the terrain that it sees there. */
-  private maxZoomAt(x: number, y: number, maxHeight = this.m_maxHeightAboveGround): number { return fround(fround(getHeightAroundPos(x, y) + maxHeight) / this.m_cameraOffset.z) }
+  private maxZoomAt(x: number, y: number, maxHeight = this.m_usualHeight): number { return fround(fround(getHeightAroundPos(x, y) + maxHeight) / this.m_cameraOffset.z) }
 
   /**
    * Using the W3D camera translate the world coordinate to a screen coord. Screen coordinates returned in absolute values relative to full display resolution.

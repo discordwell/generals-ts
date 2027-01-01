@@ -42,11 +42,11 @@ export function applyComfort({ camera, wheel, edge, moreKeys, simpleColors }: Co
   limitCamera()
 }
 
-/** A camera that stood as high as it could still does. */
+/** A camera that stood as high as usual still does. */
 export function limitCamera(): void {
   const view = G.TheTacticalView
   if (!view) return
-  const isHighest = view.m_heightAboveGround >= view.m_maxHeightAboveGround
+  const times = view.m_heightAboveGround / view.getUsualHeight()
   view.limitHeight()
-  if (isHighest || view.m_heightAboveGround > view.m_maxHeightAboveGround) view.m_heightAboveGround = view.m_maxHeightAboveGround
+  view.m_heightAboveGround = Math.min(times >= 1 ? times * view.getUsualHeight() : view.m_heightAboveGround, view.m_maxHeightAboveGround)
 }

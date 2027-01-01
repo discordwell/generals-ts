@@ -424,6 +424,7 @@ function setPreferredGame(): void {
   G.TheLAN!.RequestGameSetting('limit', pref.getSuperweaponRestricted() ? 1 : 0)
   G.TheLAN!.RequestGameSetting('rules', pref.getRules())
   G.TheLAN!.RequestGameSetting('pro', pref.getProRules())
+  G.TheLAN!.RequestGameSetting('reach', pref.getReach())
   G.TheLAN!.RequestWaiting(pref.getWaiting())
   G.TheLAN!.RequestWatchDelay(pref.getWatchDelay())
   G.TheLAN!.RequestMap(pref.getPreferredMap())

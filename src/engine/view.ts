@@ -205,7 +205,9 @@ export abstract class View extends Snapshot {
   setHeightAboveGround(z: number): void { this.m_heightAboveGround = z }
   zoomBy(height: number): void { this.setHeightAboveGround(fround(this.getHeightAboveGround() + height)) }
   /** How far the camera goes with a notch of the wheel. */
-  getWheelStep(): number { return Comfort.m_wheelSteps === 0 ? 10 : (this.m_maxHeightAboveGround - this.m_minHeightAboveGround) / Comfort.m_wheelSteps }
+  getWheelStep(): number { return Comfort.m_wheelSteps === 0 ? 10 : (this.getUsualHeight() - this.m_minHeightAboveGround) / Comfort.m_wheelSteps }
+  /** Not in the C++: how high the camera stands when a game begins. In some games it may go higher: reach.ts. */
+  getUsualHeight(): number { return this.m_maxHeightAboveGround }
   /** When the picture has another shape, or the player other wishes. */
   limitHeight(): void {}
   setZoomToDefault(): void {}

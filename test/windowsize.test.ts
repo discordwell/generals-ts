@@ -35,7 +35,7 @@ function start(isBarHidden: boolean): { caption: InGameUI_MilitarySubtitleData; 
     TheGlobalLanguageData: { adjustFontSize: (points: number) => (points * size[0]!) / 800 },
     TheHeaderTemplateManager: { headerNotifyResolutionChange: nothing },
     TheMouse: { mouseNotifyResolutionChange: nothing, setMouseLimits: nothing, m_eventBuffer: [event], getMouseStatus: () => ({ pos: mouse }) },
-    TheTacticalView: { m_heightAboveGround: 100, m_maxHeightAboveGround: 300, limitHeight: nothing, setHeight: nothing },
+    TheTacticalView: { m_heightAboveGround: 100, m_maxHeightAboveGround: 300, getUsualHeight: () => 300, limitHeight: nothing, setHeight: nothing },
     ThePlayerList: { getLocalPlayer: () => null },
     TheWindowManager: { winGetWindowFromId: (_window: unknown, id: number) => (id === TheNameKeyGenerator.nameToKey('ControlBar.wnd:ControlBarParent') ? window : null), winGetWindowList: () => null, winFindFont: fontOf },
     TheControlBar: { setControlBarSchemeByPlayer: () => void (bar.isHidden = false), initSpecialPowershortcutBar: nothing, hideSpecialPowerShortcut: nothing, hidePurchaseScience: nothing, markUIDirty: nothing },

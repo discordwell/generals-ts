@@ -7,7 +7,6 @@ This page says what of it helps a game of 64 here. Read on 2027-01-01, and not r
 
 | | There | Here |
 |---|---|---|
-| **Signs for units far away** | A flat sign for each unit, always as large on the screen (some 15 points at 1,080 lines, large units up to three times that), in the player's colour, white when chosen. It fades in from a distance that the player sets, later for large units. The model goes when it is smaller than nine tenths of its sign. All signs lie in one picture and are one draw call, and whoever is a sign has no model and no shadow. Walls lie lowest, then buildings, guns, superweapons, soldiers and tanks by size, aircraft, the commander. A click takes the unit under its sign (`rts/Rendering/Units/UnitDrawerData.cpp`, `UnitDrawer.cpp`, `gamedata/icontypes.lua`) | Nothing. A picture shows some 400 of Meridian's 18,200 units across, and the rest of the war is dots on the radar. Signs need a camera that may go up until a whole country is in sight. What was last seen in the fog comes from `rememberedBy`: twice their signs told whether a hidden building still stood |
 | **Simple colours** | Each player may choose, also in the middle of a game: I am blue, allies green, all enemies red, or three colours of his own. Only his screen knows it, and who watches sees the true ones (`game_autocolors.lua`) | Comes with the 64 colours. It is also the help for who cannot tell red from green |
 | **Hues by team** | With 2 to 8 teams each has a family of hues, two teams cold against warm. One sees the side first and the player second (same file) | For 2 of 32, 4 of 16 and 8 of 8 |
 | **An end by the clock** | "Dominion", a choice of the room: the map is a board of squares, who is strongest in one draws it to himself, and squares give points, more from deadline to deadline. Every six minutes whoever has less than 1.25 times what the leader had at the last deadline is out, and after 30 the first one wins (`game_dominion.lua`) | A game for all against all ends when one is left, so never when two sit in their corners. Ours would be a choice too, with rules of our own making |
@@ -20,6 +19,8 @@ This page says what of it helps a game of 64 here. Read on 2027-01-01, and not r
 
 ## What we do not take
 
+- **Signs for units far away.** A flat sign for each unit, always as large on the screen, takes its place when the camera is high: one picture and one draw call for all, and whoever is a sign has no model and no shadow
+  (`rts/Rendering/Units/UnitDrawerData.cpp`, `UnitDrawer.cpp`, `gamedata/icontypes.lua`). Here the camera goes half as high again at most, as the host of a room allows (`src/engine/reach.ts`), to where one still sees the tanks. For the rest of the war there is the radar.
 - **Their list of colours.** 30 by hand, two of them the same. When 31 to 59 play, each for himself, all beyond the 30th are one dark grey, from 60 on the list comes again darker and lighter. For 64 a second sign has to help, a number or a name.
 - **A limit of units that follows the players.** 32,000 for all, 2,000 for each at most, so 492 among 64. Who dies leaves his share to his allies, else to all (`game_dynamic_maxunits.lua`). Optimized has no limit. If one is ever needed this is its form: a number for the room, divided among those who live.
 - **What becomes of who is gone.** Among all against all his base blows up after one or two minutes (`game_ffa.lua`); in teams allies take what he has when he has not moved the mouse for 80 seconds (`cmd_idle_players.lua`). Here a computer plays on, so no neighbour wins by it.
@@ -35,12 +36,11 @@ This page says what of it helps a game of 64 here. Read on 2027-01-01, and not r
 
 Their code is GPL 2 or later and fits ours, with the author's name in [NOTICES.md](../NOTICES.md), **unless its head says otherwise, and some sixty scripts say "GPL v2" alone**: `game_dominion.lua` is one. CircuitAI has the text of version 2 and no "or later". From these we take the idea and no line. Pictures, models, sounds and the signs themselves are under other licences: none of them comes here. So far nothing has been taken over.
 
-## The five that do most for 64, in this order
+## The four that do most for 64, in this order
 
 Hours are an agent's, guessed from pieces of that size here, which took half an hour to four hours.
 
-1. **Signs, and a camera that goes up to them: 3.** Shapes of our own, a row for each unit in the crate `draw`, clicks, the order, the fog. Without it nobody sees a war of 64, neither who plays nor who watches.
-2. **Changed ground in a queue: 2.** In `large` and `paths`, as a rule of [the fast order](fast-order.md). Only if the steps are still long when they are no longer worked out for the whole map.
-3. **An end by the clock: 4.** The board and its points in Rust, a column in the list, the squares on the radar, and computers that go for squares. A choice of the room.
-4. **Simple colours, and hues by team: 1,** once any number of colours costs the same.
-5. **The clock by the middle machine, from nine players on: 2.** In `src/net/game.ts`, with its tests. It is for a room of 64 people; the show with computers does not need it.
+1. **Changed ground in a queue: 2.** In `large` and `paths`, as a rule of [the fast order](fast-order.md). Only if the steps are still long when they are no longer worked out for the whole map.
+2. **An end by the clock: 4.** The board and its points in Rust, a column in the list, the squares on the radar, and computers that go for squares. A choice of the room.
+3. **Simple colours, and hues by team: 1,** once any number of colours costs the same.
+4. **The clock by the middle machine, from nine players on: 2.** In `src/net/game.ts`, with its tests. It is for a room of 64 people; the show with computers does not need it.
