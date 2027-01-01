@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ASLEEP, type Coord3D, Drawable, DrawableTable, G, GameClient, KindOfType, Large, REMEMBERED } from '../src/engine/all.ts'
+import { ASLEEP, Coord3D, Drawable, DrawableTable, G, GameClient, KindOfType, Large, REMEMBERED, Region3D } from '../src/engine/all.ts'
 import { Eyes } from '../src/rust/eyes.ts'
 
 /** A camera that stands at x and sees 400 by 300 before it. */
@@ -64,4 +64,21 @@ test('the client passes by whoever sleeps, and asks a building now and then whet
   done.length = 0
   round()
   assert.ok(done.includes('tank') && done.includes('tank?'))
+})
+
+test('whom the engine in Rust draws is still there for whoever asks who is in the picture: his health bar and the signs of his rank are drawn here', () => {
+  setUp()
+  const table = G.TheGameClient!.m_table, all = ['drawn here', 'drawn by Rust', 'asleep'].map((name, at) => {
+    const it: Drawable = Object.assign(Object.create(Drawable.prototype), { name, isKindOf: () => false })
+    it.m_row = table.add(it)
+    table.move(it.m_row, new Coord3D(10 * at, 0, 0))
+    return it
+  })
+  all[1]!.setLent(true)
+  all[2]!.setAsleep(true)
+  const region = new Region3D(), found: unknown[] = []
+  region.lo.set_Real_Real_Real(-100, -100, -100)
+  region.hi.set_Real_Real_Real(100, 100, 100)
+  GameClient.prototype.iterateDrawablesInRegion.call({ m_table: table } as GameClient, region, draw => void found.push((draw as unknown as { name: string }).name), null)
+  assert.deepEqual(found, ['drawn by Rust', 'drawn here'])
 })

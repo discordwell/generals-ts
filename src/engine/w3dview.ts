@@ -226,7 +226,7 @@ const drawIfNear = (draw: Drawable, view: View): void => {
   if (draw.isLent()) return
   if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE) || !outside.has(draw.getPosition(), draw.getDrawableGeometryInfo().getBoundingSphereRadius() + 1.5 * BESIDE)) drawDrawable(draw, view)
 }
-const moveBetween = (draw: Drawable, view: View): void => G.TheFramePacer!.moveBetween(draw, view)
+const moveBetween = (draw: Drawable, view: View): void => { if (!draw.isLent()) G.TheFramePacer!.moveBetween(draw, view) }
 
 /** An opportunity to draw something after all drawables have been drawn once */
 function drawablePostDraw(draw: Drawable, _view: View): void {

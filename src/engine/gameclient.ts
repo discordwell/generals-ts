@@ -493,7 +493,7 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     // From the last one to the first, as in the list.
     for (let row = drawables.length - 1; row >= 0; row--) {
       if (lo && hi) {
-        if (asleep[row]) continue
+        if (asleep[row] === ASLEEP || asleep[row] === REMEMBERED) continue // Whom the engine in Rust draws is there: his bar and his marks are drawn here.
         const x = places[3 * row]!, y = places[3 * row + 1]!, z = places[3 * row + 2]!
         if (!(x >= lo.x && x <= hi.x && y >= lo.y && y <= hi.y && z >= lo.z && z <= hi.z)) continue
       }
