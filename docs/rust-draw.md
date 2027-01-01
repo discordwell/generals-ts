@@ -101,6 +101,23 @@ On a Mac with an M4 Max, from the first word of a picture until the card has dra
 
 8,000 units with shadows, all in the picture, ran at 60 pictures a second there in Chromium and at 58 to 59 in WebKit.
 
+## What the card keeps, and what goes there
+
+On 1 January 2027 a page with 64 armies took 51 GB of a Mac's graphics memory. Nothing had been made and forgotten: each house that flattened the ground sent a table of the ground once for every cliff on the map, 97 GB in one picture, and the
+browser keeps each of these writes until the card is through with the picture, without a limit. So three numbers count, and not only the first:
+
+- **What is kept.** A whole game stays below a gigabyte: rounder shapes take 256 MB at most (`enhance_shapes.rs`), larger pictures 400 (`larger.ts`).
+- **What goes there in one picture**, in parts of textures and buffers. Chromium on Metal makes a new piece of memory for each of them.
+- **Parts of a buffer that the card still uses.** There Chromium on Metal makes a whole new buffer for each (`putDataInNewBufferAndStartUsingNewBuffer` in ANGLE's `BufferMtl.mm`). What is added at the end goes through `Growing` of `store.rs`, which
+  lets the card copy it out of a small one; what is another one in each picture is filled whole, with `buffer_size` before it.
+
+`test/cardmemory.test.ts` holds all three against limits in some seconds and without a file of the game, in a battle of boxes (`tools/cardbattle.ts`) on a card that does nothing, and wants nothing to be left when it is over. With the game:
+
+    node tools/cardmemory.ts FOLDER --armies 64 --idle --fast --enhance 324 --at 0,1,2,10
+
+says for each of these minutes what is kept and what was sent, by who made it. `--card` takes the card of this machine, and then `tools/cardguard.ts` ends the browser before it has more than `--limit` gigabytes: on a Mac only `ioreg` shows what the
+card has, neither `ps` nor the browser does. `tools/longevening.ts --idle-card` says what each of several games in one page leaves there. A branch pushed as `card` tries the battle of boxes on a Mac of GitHub's (`.github/workflows/card.yml`).
+
 ## What goes on from here as it is
 
 - `format.rs`, `frame.rs`, `pose.rs`, `scene.rs`, `shader.rs`, `ground.rs`, `shadow.rs`: they do not know how the logic keeps its units. Whoever writes the client in Rust fills rows, and nothing else changes.

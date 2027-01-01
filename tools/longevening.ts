@@ -114,7 +114,7 @@ interface Moment {
   crate: number
   size: Record<string, number>
   /** With --idle-card: megabytes that the game keeps on the graphics card, how many things they are, and the most that one picture has sent since the last moment (cardcount.ts). */
-  card: { megabytes: number; things: number; most: number } | null
+  card: { megabytes: number; things: number; most: number; /** What takes the most of it */ by: string[] } | null
 }
 const parts = (list: number[]): number[] => {
   const sorted = list.toSorted((a, b) => a - b)
@@ -199,7 +199,7 @@ class Evening {
       size: await this.ask(() => eyes.size(), null),
       card: await screen?.evaluate(() => {
         const look = typeof count === 'undefined' || !count ? null : count.look()
-        return look && { megabytes: Math.round(look.bytes / 1e6), things: Object.values(look.kinds).reduce((sum, { alive }) => sum + alive, 0), most: Math.round((look.most.copied + look.most.staged) / 1e6) }
+        return look && { megabytes: Math.round(look.bytes / 1e6), things: Object.values(look.kinds).reduce((sum, { alive }) => sum + alive, 0), most: Math.round((look.most.copied + look.most.staged) / 1e6), by: look.makers.toSorted((a, b) => b.bytes - a.bytes).slice(0, 10).map(({ kind, who, count, bytes, what }) => `${(bytes / 1e6).toFixed()} MB in ${count} ${kind} of ${who} [${what}]`) }
       }) ?? null,
     }
     this.moments.push(moment)
@@ -407,7 +407,7 @@ function weigh(): string {
 }
 
 const textOf = ({ match, plan, when, frame, speed, pictures, logic, picture, processes, engine, drawing, rust, crate, size, card }: Moment): string =>
-  `${match} ${plan} ${when}: ${when === 'menu' ? '' : `frame ${frame}, speed ${speed} %, ${pictures} pictures, logic ${logic.join(' ')} ms, picture ${picture.join(' ')} ms; `}MB ${Object.entries(processes).map(([name, size]) => `${name} ${size}`).join(' ')}; engine ${engine?.objects}+${engine?.buffers}, drawing ${drawing?.objects}+${drawing?.buffers}, page ${engine?.page}, rust ${rust}, crate ${crate}; ${Object.entries(size).map(([name, count]) => `${name} ${count}`).join(' ')}${card ? `; card ${card.megabytes} MB in ${card.things} things, the most of a picture ${card.most}` : ''}`
+  `${match} ${plan} ${when}: ${when === 'menu' ? '' : `frame ${frame}, speed ${speed} %, ${pictures} pictures, logic ${logic.join(' ')} ms, picture ${picture.join(' ')} ms; `}MB ${Object.entries(processes).map(([name, size]) => `${name} ${size}`).join(' ')}; engine ${engine?.objects}+${engine?.buffers}, drawing ${drawing?.objects}+${drawing?.buffers}, page ${engine?.page}, rust ${rust}, crate ${crate}; ${Object.entries(size).map(([name, count]) => `${name} ${count}`).join(' ')}${card ? `; card ${card.megabytes} MB in ${card.things} things, the most of a picture ${card.most}${when === 'menu' ? `\n    ${card.by.join('\n    ')}` : ''}` : ''}`
 
 /** Playwright lets every page believe that it is in front, and no other session can take that back but its own. */
 async function believeTheTruth(page: Page): Promise<void> {

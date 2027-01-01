@@ -1,0 +1,25 @@
+# What a browser on a Mac keeps of what a page says to the graphics card: tools/cardtrial.ts. Nothing of the game comes here. By hand with git alone: git push origin HEAD:refs/heads/card
+name: graphics memory on a Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [card]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      - run: npx playwright install chromium
+      - run: ioreg -r -d 1 -c IOAccelerator | grep -i -E 'memory|class|model' | head -40; sysctl hw.memsize machdep.cpu.brand_string
+      - run: git fetch --depth 1 origin +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
+      # The answers are notes of the run, which one reads without an account.
+      - run: |
+          { node tools/cardtrial.ts --battle 64 --seconds 180; node tools/cardtrial.ts --battle 8 --seconds 60; } 2>&1 | tee said
+          while IFS= read -r line; do echo "::notice title=card::$line"; done < said
