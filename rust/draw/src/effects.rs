@@ -191,6 +191,13 @@ const SIZE: u32 = 256;
 const LEVELS: u32 = 9;
 
 impl Pictures {
+    fn prepare(&mut self) -> (u32, i32) {
+        *self.copying.get_or_insert_with(|| {
+            let program = gl::program(COPY_VERTEX, COPY_PIXEL);
+            (program, gl::uniform(program, "spot"))
+        })
+    }
+
     fn grow(&mut self, layers: u32) {
         let old = std::mem::replace(&mut self.texture, gl::create_texture());
         gl::active_texture(gl::TEXTURE0 + shader::SKIN);
@@ -228,10 +235,7 @@ impl Pictures {
         }
         let (skipped, look) = levels_of(width, height, levels);
         let (first, last) = (look & 15, look >> 4 & 15);
-        let (program, spot) = *self.copying.get_or_insert_with(|| {
-            let program = gl::program(COPY_VERTEX, COPY_PIXEL);
-            (program, gl::uniform(program, "spot"))
-        });
+        let (program, spot) = self.prepare();
         gl::use_program(program);
         gl::bind_vertex_array(0);
         gl::active_texture(gl::TEXTURE0);
@@ -696,6 +700,7 @@ impl Effects {
 
     /// Has the programs built that draw them, and those with puffs of our own if `has_own`. Both kinds are made before a step can come or go.
     pub fn prepare(&mut self, has_own: bool) {
+        self.pictures.prepare();
         for number in 0..=has_own as usize {
             self.programs[number].get_or_insert_with(|| {
                 [(PIXEL, 0, false, false), (PIXEL, 0, false, true), (PIXEL, GLOWS, false, false), (PIXEL, GLOWS, false, true), (HEAT_PIXEL, 0, true, false)]

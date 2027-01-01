@@ -113,6 +113,7 @@ export class CratePlayer implements CrateHere {
       }
       if (stage === Stage.EFFECTS && picturesOf(enhance) >= 1) this.puffs.look(drawing)
       drawing.drawPart(stage, kept)
+      if (stage === Stage.EFFECTS && !this.isUnseen) drawing.prepareMore()
     })
   }
   skip(view: Float32Array, enhance: number, strength: number): void {

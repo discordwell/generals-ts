@@ -24,6 +24,7 @@ interface Exports {
   set_shadows(way: number): void
   set_enhance(number: number, strength: number): void
   prepare(number: number): number
+  prepare_more(): void
   give_back(): void
   own_back(): void
   open_world(width: number, height: number): number
@@ -221,6 +222,8 @@ export class Drawing {
   ownBack(): void { this.crate.own_back() }
   /** Has the programs built that this needs for all that is known now, beside whoever draws, and says how many are still to come. */
   prepare(number: number): number { return this.crate.prepare(number) }
+  /** Behind a picture that somebody has seen: a program more of those that are for later. */
+  prepareMore(): void { this.crate.prepare_more() }
   /** A block of format.rs */
   takeFrame(block: Uint32Array): void {
     this.put(block)

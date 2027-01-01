@@ -27,14 +27,14 @@ function slowly() {
       return getProgramParameter.call(gl, made, what) as unknown
     },
   })
-  const battle = new Battle(gl, new WebAssembly.Module(program![0]!), { armies: 2, cells: 200, things: 40, width: 1440, height: 900, enhance: MOST, kinds: 2 })
+  const size = { armies: 2, cells: 200, things: 40, width: 1440, height: 900, enhance: MOST, kinds: 2, hasHouses: false }, battle = new Battle(gl, new WebAssembly.Module(program![0]!), size)
   const steps = (count: number): number => {
     card.stood = 0
     for (let i = 0; i < count; i++) battle.step()
     return card.stood
   }
   assert.ok(steps(80) > 0, 'what the first pictures need is waited for, behind the loading screen')
-  return { battle, drawing: battle.drawing, card, steps }
+  return { battle, drawing: battle.drawing, card, steps, size }
 }
 /** What a page says of the tiles of a map: `OWN` of rust/draw/src/ground.rs */
 const OWN = 5
@@ -81,6 +81,16 @@ test('a model of our own stands in the place of the game’s when its programs a
   assert.deepEqual([drawing.showOurs(), steps(20)], [false, 0])
   card.finish()
   assert.deepEqual([drawing.showOurs(), drawing.showOurs(), steps(20)], [true, false, 0])
+  battle.end()
+})
+
+// The first building that somebody was about to place was seen through, and the game stood still for it.
+test('who can be seen through is drawn with programs that were asked for while the game went on', { skip }, () => {
+  const { battle, drawing, card, steps, size } = slowly()
+  for (let picture = 0; picture < 10; picture++) drawing.prepareMore()
+  card.finish()
+  size.hasHouses = true
+  assert.equal(steps(40), 0)
   battle.end()
 })
 

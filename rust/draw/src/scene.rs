@@ -294,6 +294,8 @@ pub struct Scene {
     turns: Vec<Turn>,
     /// Models for which nobody has asked for programs yet
     unprepared: Vec<usize>,
+    /// So many of the models have been prepared for when one sees through them, and with what
+    veiled: (Enhance, usize),
     /// Of each model those of `Stage::Sorted`
     last_turns: Vec<Vec<u32>>,
     // Of one picture
@@ -394,6 +396,7 @@ impl Scene {
             spot_array: gl::create_vertex_array(),
             turns: Vec::new(),
             unprepared: Vec::new(),
+            veiled: Default::default(),
             last_turns: Vec::new(),
             instances: Vec::new(),
             runs: Vec::new(),
@@ -447,7 +450,8 @@ impl Scene {
     pub fn set_own(&mut self, model: u32, words: &[u32], is_always: bool) -> Option<()> {
         self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words, is_always)?;
         self.is_new = true;
-        self.prepare_ours(model as usize, &self.enhance.clone());
+        self.prepare_ours(model as usize, &self.enhance.clone(), false);
+        self.veiled.1 = self.veiled.1.min(model as usize);
         Some(())
     }
     /// Those of ours are seen from now on whose programs have been built by now, and the game's own do not stand there any more. False if there are none.
@@ -570,11 +574,11 @@ impl Scene {
 
     /// Has all programs built with which the things that are known now are drawn when this is on, beside whoever draws: a step that comes up in the middle of a fight must not wait for them. How many are still to come.
     pub fn prepare(&mut self, enhance: &Enhance) -> u32 {
-        (0..self.models.len()).for_each(|model| self.prepare_model(model, enhance));
+        (0..self.models.len()).for_each(|model| self.prepare_model(model, enhance, false));
         let (is_apart, is_sampled) = (enhance.light >= enhance_light::EDGES, enhance.has(enhance_light::EDGES, Without::Samples));
         if enhance.shapes > 0 {
             for model in self.ours.models() {
-                self.prepare_ours(model, enhance);
+                self.prepare_ours(model, enhance, false);
             }
         }
         if is_apart {
@@ -595,10 +599,10 @@ impl Scene {
     }
 
     /// The same for one model, its shadow, and how it is seen behind a building
-    fn prepare_model(&mut self, model: usize, enhance: &Enhance) {
-        let traits = Traits(if self.models[model].is_controlled { CONTROLLED } else { 0 });
-        self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits));
-        let traits = Traits(SILHOUETTE | traits.0);
+    fn prepare_model(&mut self, model: usize, enhance: &Enhance, is_veiled: bool) {
+        let bones = if self.models[model].is_controlled { CONTROLLED } else { 0 };
+        self.rim_programs.entry(Traits(bones)).or_insert_with(|| shader::rim_program(Traits(bones)));
+        let traits = Traits(if is_veiled { bones } else { SILHOUETTE | bones });
         self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));
         if self.models[model].spot.is_some() {
             let is_cold = self.is_cold();
@@ -606,20 +610,40 @@ impl Scene {
         }
         for batch in 0..self.models[model].batches.len() {
             let look = self.models[model].batches[batch].look;
-            let is_solid = look.stage <= Stage::Edges;
+            // Whom one sees through is drawn behind the shadows, with glass and lamps.
+            let is_first = look.stage <= Stage::Edges && !is_veiled;
             let lit = Lit {
                 is_fine: enhance.has(enhance_light::FINE, Without::Units),
                 has_matter: enhance.has(enhance_matter::MATTER, Without::Units),
                 is_sampled: enhance.has(enhance_light::EDGES, Without::Samples),
-                glows: !is_solid && enhance.has(enhance_light::TOUCH, Without::Glow),
-                glares: is_solid && enhance.has(enhance_light::EDGES, Without::Glare),
+                glows: !is_first && enhance.has(enhance_light::TOUCH, Without::Glow),
+                glares: is_first && enhance.has(enhance_light::EDGES, Without::Glare),
                 is_opaque: false,
             };
             for is_round in [false, true].into_iter().take(1 + (enhance.shapes > 0) as usize) {
                 // A soldier is a skin, and is soft as soon as he is round.
                 let soft = if is_round && self.models[model].spot.is_some() { SOFT } else { 0 };
-                let traits = traits_of(&look, self.body(&look, model, is_round, false) | soft, false, lit);
+                let traits = traits_of(&look, self.body(&look, model, is_round, false) | soft, is_veiled, lit);
                 self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+            }
+        }
+    }
+
+    /// Behind a picture that somebody sees: the programs of one model more for when one sees through it, as through the building that a player is about to place. They are for later, so loading does not wait for them.
+    pub fn prepare_more(&mut self) {
+        /// Most models ask for nothing that another one has not asked for.
+        const AT_ONCE: usize = 64;
+        let enhance = Enhance { strength: 1.0, ..self.enhance };
+        if self.veiled.0 != enhance {
+            self.veiled = (enhance, 0);
+        }
+        for model in (self.veiled.1..self.models.len()).take(AT_ONCE) {
+            let before = self.programs.len() + self.shape_programs.len();
+            self.prepare_model(model, &enhance, true);
+            self.prepare_ours(model, &enhance, true);
+            self.veiled.1 = model + 1;
+            if self.programs.len() + self.shape_programs.len() > before {
+                break;
             }
         }
     }
@@ -629,7 +653,7 @@ impl Scene {
         let enhance = self.enhance;
         for model in std::mem::take(&mut self.unprepared) {
             if self.models[model].batches.iter().all(|batch| self.skins.contains_key(&batch.look.texture)) {
-                self.prepare_model(model, &enhance);
+                self.prepare_model(model, &enhance, false);
             } else {
                 self.unprepared.push(model);
             }
@@ -637,11 +661,15 @@ impl Scene {
     }
 
     /// The same for a model of our own, as it is drawn most of the time
-    fn prepare_ours(&mut self, model: usize, enhance: &Enhance) {
+    fn prepare_ours(&mut self, model: usize, enhance: &Enhance, is_veiled: bool) {
         let (is_sampled, glares) = (enhance.has(enhance_light::EDGES, Without::Samples), enhance.has(enhance_light::EDGES, Without::Glare));
+        let glows = is_veiled && enhance.has(enhance_light::TOUCH, Without::Glow);
         for material in self.ours.materials(model) {
-            let traits = self.traits_of_ours(model, &material, is_sampled, false, glares, false);
+            let traits = self.traits_of_ours(model, &material, is_sampled, glows, glares && !is_veiled, is_veiled);
             self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+        }
+        if !self.ours.has(model) {
+            return;
         }
         let traits = Traits(SILHOUETTE | self.bones_of(model) | shader::OURS);
         self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));

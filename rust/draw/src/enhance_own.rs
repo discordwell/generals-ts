@@ -456,6 +456,9 @@ impl Ours {
     pub fn models(&self) -> Vec<usize> {
         self.known.keys().copied().collect()
     }
+    pub fn has(&self, model: usize) -> bool {
+        self.known.contains_key(&model)
+    }
     /// What is seen of it
     pub fn materials(&self, model: usize) -> Vec<Material> {
         self.known.get(&model).map_or(Vec::new(), |own| own.materials.iter().filter(|material| material.marks & SHADOW == 0).copied().collect())

@@ -38,7 +38,7 @@ Now it is rehearsed.
 - **Then the game begins,** in a room when all others are as far. So no second of the match has gone by before somebody can see it, and nobody waits for a card of somebody else after the start.
 - **What comes later is asked for before it is shown.** Our own ground is painted in the first seconds of a game, models of our own are fetched, somebody chooses other graphics in the middle of a fight: each brings programs of its own, and that of
   our ground is the largest of all. The crate has them built (`Scene::prepare`), and what was there before stays to be seen until they are there (`OwnGrounds.look`, `Scene::show_ours`, `Graphics.next`). A model that the engine has only read ahead
-  asks for its programs too (`Scene::prepare_new`). Whoever draws with a program that is still being built stands still (`test/slowprograms.test.ts`). A browser
+  asks for its programs too (`Scene::prepare_new`), and those with which one sees through a thing, such as the building that a player is about to place, come while the game goes on (`Scene::prepare_more`). Whoever draws with a program that is still being built stands still (`test/slowprograms.test.ts`). A browser
   that has no `KHR_parallel_shader_compile`, as Firefox, builds one after the other and the next picture waits for all of them: it gets one with each picture (`programs_to_come` in `src/rust/gl.ts`).
 - **When no program is new,** as in the next game on the same page, there is nothing to rehearse, and only the textures go over.
 - What is read ahead behind it goes to the same worker, and while that one takes it in there is no picture. So as much is read as 8 ms give for each picture that was shown (`mayRead` in `worker.ts`).
