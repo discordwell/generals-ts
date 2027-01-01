@@ -8,6 +8,7 @@
 //!         every=1          a letter each so many 30ths
 //!         prove=yes        each row that comes is held against what the engine itself lets this player see, and the other way round
 //!         words=FILE       the worlds and the letters, for judge/seenrust.ts, from=0 on; seats=2,3 only of these players
+//!         again=3000       in this 30th of a second the host's machine dies, and another one goes on
 //!         maps=FOLDER      maps of one's own
 
 mod watch;

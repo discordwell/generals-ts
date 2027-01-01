@@ -41,6 +41,8 @@ fields! {
         place: Coord3D, state;
         angle: Real, state;
         damageState: BodyDamageType, state;
+        /// Of 1
+        health: Real, state;
         /// How far it was built
         constructionPercent: Real, state;
         /// How it looked
@@ -104,6 +106,10 @@ fn look(w: &W, it: Obj, owner: u8, by: Players, cells: &[u32]) -> Remembered {
         place: *me.getPosition(),
         angle: me.getOrientation(),
         damageState: Object::getActiveBody(w, it).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState),
+        health: Object::getActiveBody(w, it)
+            .map(|body| &w[body])
+            .filter(|body| body.m_maxHealth > 0.0)
+            .map_or(0.0, |body| body.m_currentHealth / body.m_maxHealth),
         constructionPercent: me.m_constructionPercent,
         condition: me.m_modelCondition,
         by,

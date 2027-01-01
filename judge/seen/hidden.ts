@@ -47,10 +47,10 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   other.facts = world.facts.map((facts, i) => i === player ? facts : facts?.map(() => pick(100000)))
 
   // Rows in another order, some of the hidden ones missing, some twice, all of them different.
-  const rows: { from: number; isHidden: boolean }[] = []
+  const rows: { from: number; isHidden: boolean }[] = [], holders = new Set(world.holder.subarray(0, world.count))
   for (let i = 0; i < world.count; i++) {
     const isHidden = !allowed(i)
-    if (isHidden && world.holder[i]! < 0 && !isHolder(world, i) && random() < 0.3) continue
+    if (isHidden && world.holder[i]! < 0 && !holders.has(i) && random() < 0.3) continue
     rows.push({ from: i, isHidden })
     if (isHidden && random() < 0.2) rows.push({ from: -1 - i, isHidden })
   }
@@ -151,9 +151,4 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
     to.task[row] = pick(60000)
     for (let n = 0; n < 4; n++) to.conditions[4 * row + n] = to.seemsConditions[4 * row + n] = pick(0x100000000)
   }
-}
-
-function isHolder(world: World, i: number): boolean {
-  for (let n = 0; n < world.count; n++) if (world.holder[n] === i) return true
-  return false
 }

@@ -84,8 +84,13 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
         let isKept = words.get("words").is_some() && frame >= from;
         if isKept {
             if names == 0 {
-                // Who begins to read here has to know all cells.
-                door.world.turned = (0..door.world.clear.len() as u32).collect()
+                // Who begins to read here has to know all cells, and nothing of what was told before.
+                door.world.turned = (0..door.world.clear.len() as u32).collect();
+                for seat in &mut seats {
+                    seat.viewer = Viewer::new(Who::Player(seat.player), SECRET, Limit::default());
+                    seat.guest = Guest::new(door.world.across, door.world.clear.len(), seat.player);
+                    seat.answers.clear()
+                }
             }
             door.world.put(&mut out, names);
             names = door.world.names.len()

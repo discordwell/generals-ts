@@ -2,7 +2,10 @@
  * The host of letters in Rust (rust/seen) against the one in TypeScript (src/seen): the same worlds, and every letter has to be the same to the last byte. The worlds are invented (judge/seen/invented.ts); the line loses, overtakes and is late.
  *
  *   node judge/seenrust.ts [--things 150] [--frames 1500] [--seed 1] [--lost 5] [--keep FILE]
+ *   node judge/seenrust.ts --game FILE --seats 2,3
  *
+ * --game FILE   worlds and letters of a real game, that `rust/x run door watch ... words=FILE` has written: this host has to write the same letters, and another host the same once more out of a world in which all that a player may not know is
+ *               different (judge/seen/hidden.ts). What he may know says World.isSeen here, and the engine itself in rust/door/src/watch.rs, where --prove is
  * --keep FILE   writes the worlds and the letters there and asks Rust nothing: so rust/seen/tests/letters.bin is made, which both languages hold their letters against in their own tests
  */
 import { execFileSync } from 'node:child_process'
@@ -10,13 +13,17 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { Numbers, otherWorld } from './seen/hidden.ts'
 import { dice, Invented, WIDE } from './seen/invented.ts'
 import { Guest } from '../src/seen/guest.ts'
 import { lotOf, SETTINGS, Viewer } from '../src/seen/host.ts'
-import { putWorld } from '../src/seen/words.ts'
+import { putWorld, takeWorld } from '../src/seen/words.ts'
+import { World } from '../src/seen/world.ts'
 
-const { values } = parseArgs({ options: { things: { type: 'string', default: '150' }, frames: { type: 'string', default: '1500' }, seed: { type: 'string', default: '1' }, lost: { type: 'string', default: '5' }, keep: { type: 'string' } } })
-const SECRET = 12345, PLAYERS = [0, 2], LATE = 3
+const { values } = parseArgs({ options: { things: { type: 'string', default: '150' }, frames: { type: 'string', default: '1500' }, seed: { type: 'string', default: '1' }, lost: { type: 'string', default: '5' }, keep: { type: 'string' }, game: { type: 'string' }, seats: { type: 'string', default: '2,3' } } })
+const SECRET = 12345
+if (values.game) process.exit(provesGame(values.game) ? 0 : 1)
+const PLAYERS = [0, 2], LATE = 3
 const seed = Number(values.seed), random = dice(seed + 1000), invented = new Invented(seed, Number(values.things)), words: number[] = [], all: Uint8Array[] = []
 const seats = PLAYERS.map(player => ({ viewer: new Viewer(player, { ...SETTINGS, lot: lotOf(SECRET) }), guest: null as Guest | null, coming: [] as { at: number; bytes: Uint8Array }[], said: [-1, []] as [number, boolean[]] }))
 let names = 0
@@ -57,3 +64,34 @@ for (const [i, bytes] of all.entries()) {
   process.exit(1)
 }
 console.log(`${all.length} letters, ${sent.length} bytes: the same`)
+
+/** Two things over the worlds of a real game: the host in TypeScript writes what the one in Rust has written, and nothing hidden is in it. */
+function provesGame(file: string): boolean {
+  const bytes = readFileSync(file), words = new Int32Array(bytes.buffer, bytes.byteOffset, bytes.length >> 2), world = new World(), random = dice(5)
+  const seats = values.seats.split(',').map(player => {
+    const numbers = new Numbers(random), lot = lotOf(SECRET), settings = { ...SETTINGS, lot }
+    return { player: Number(player), numbers, viewer: new Viewer(Number(player), settings), other: new Viewer(Number(player), { ...settings, lot: id => lot(numbers.original(id)) }) }
+  })
+  let at = 0, letters = 0, size = 0, unlike = 0, parted = 0
+  while (at < words.length) {
+    at = takeWorld(world, words, at)
+    const floats = new Float32Array(words.buffer, words.byteOffset, words.length)
+    for (const { player, numbers, viewer, other } of seats) {
+      const view = { x: floats[at]!, y: floats[at + 1]!, across: 300, up: 200 }, newest = words[at + 2]!, before = Array.from({ length: 64 }, (_, i) => (words[at + 3 + (i >> 5)]! >>> (i & 31) & 1) !== 0), length = words[at + 5]!
+      at += 6
+      const letter = Buffer.from(words.buffer, words.byteOffset + 4 * at, length)
+      at += Math.ceil(length / 4)
+      const hidden = otherWorld(world, player, i => world.isSeen(i, player), numbers, random)
+      for (const [host, seen] of [[viewer, world], [other, hidden]] as const) {
+        if (newest >= 0) host.confirm(newest, before)
+        host.look(seen)
+      }
+      if (Buffer.compare(viewer.letter(world, view), letter) && unlike++ < 3) console.log(`frame ${world.frame}, player ${player}: this host writes another letter`)
+      if (Buffer.compare(other.letter(hidden, view), letter) && parted++ < 3) console.log(`frame ${world.frame}, player ${player}: a letter that is another one where only hidden things are different`)
+      letters++
+      size += length
+    }
+  }
+  console.log(`${letters} letters, ${size} bytes, up to frame ${world.frame} with ${world.count} things: ${unlike} are others than this host writes, ${parted} part in a world that is different where nothing is seen`)
+  return unlike + parted === 0 && letters > 0
+}

@@ -67,6 +67,11 @@ struct Known {
     cells: Vec<u32>,
     isBuilding: bool,
 }
+impl Known {
+    fn new(id: u32, name: u16) -> Known {
+        Known { id, name, at: None, sent: None, sentFrame: -1, sentLetter: -1, since: -1, memory: None, cells: Vec::new(), isBuilding: false }
+    }
+}
 /// An event that must not get lost, until he has it.
 struct Sure {
     heard: Heard,
@@ -205,6 +210,17 @@ impl Viewer {
             known.memory = known.sent.or(known.memory);
             known.sent = None;
             known.since = -1
+        }
+    }
+
+    /// He has seen all this before, and does not see it now: for one who begins in the middle of a game, before his first look. Only buildings are remembered.
+    pub fn remember(&mut self, past: &World) {
+        let places = self.placesIn(past, (0..past.things.len() as u32).collect());
+        for (at, name) in self.named(places.len()).into_iter().enumerate().map(|(i, name)| (places[i] as usize, name)) {
+            let it = &past.things[at];
+            self.byId.insert(it.id, name);
+            let memory = Some(rowOf(past, at, self.player, 0));
+            self.known[name as usize] = Some(Known { memory, cells: past.cellsOf(it).to_vec(), isBuilding: true, at: None, ..Known::new(it.id, name) })
         }
     }
 
@@ -380,36 +396,11 @@ impl Viewer {
             }
             *slot = None
         }
-        // In an order that he sees himself: by their numbers they would tell who is older.
-        let settings = &self.settings;
-        strangers.sort_by(|a, b| {
-            let (a, b) = (&world.things[*a as usize], &world.things[*b as usize]);
-            let place = compare(a.y, b.y).then(compare(a.x, b.x)).then(a.seemsLook.cmp(&b.seemsLook)).then(compare(a.angle, b.angle));
-            place.then_with(|| settings.lot(a.id).cmp(&settings.lot(b.id)))
-        });
-        let mut name = 0;
-        for at in &strangers {
-            // Nobody gets a name of which he may still think that it is somebody else's.
-            while self.known.get(name).is_some_and(|known| known.is_some()) || self.ending.contains_key(&(name as u16)) {
-                name += 1
-            }
-            if self.known.len() <= name {
-                self.known.resize_with(name + 1, || None)
-            }
+        let strangers = self.placesIn(world, strangers);
+        for (at, name) in strangers.iter().zip(self.named(strangers.len())) {
             let it = &world.things[*at as usize];
-            self.byId.insert(it.id, name as u16);
-            self.known[name] = Some(Known {
-                id: it.id,
-                name: name as u16,
-                at: Some(*at),
-                sent: None,
-                sentFrame: -1,
-                sentLetter: -1,
-                since: -1,
-                memory: None,
-                cells: Vec::new(),
-                isBuilding: it.marks & M::BUILDING != 0,
-            })
+            self.byId.insert(it.id, name);
+            self.known[name as usize] = Some(Known { at: Some(*at), isBuilding: it.marks & M::BUILDING != 0, ..Known::new(it.id, name) })
         }
         for known in self.known.iter_mut().flatten().filter(|known| known.isBuilding) {
             if let Some(at) = known.at {
@@ -420,6 +411,26 @@ impl Viewer {
             }
         }
         strangers
+    }
+
+    /// In an order that he sees himself: by their numbers they would tell who is older.
+    fn placesIn(&self, world: &World, mut strangers: Vec<u32>) -> Vec<u32> {
+        strangers.sort_by(|a, b| {
+            let (a, b) = (&world.things[*a as usize], &world.things[*b as usize]);
+            let place = compare(a.y, b.y).then(compare(a.x, b.x)).then(a.seemsLook.cmp(&b.seemsLook)).then(compare(a.angle, b.angle));
+            place.then_with(|| self.settings.lot(a.id).cmp(&self.settings.lot(b.id)))
+        });
+        strangers
+    }
+    /// The lowest names that are free, and room for them. Nobody gets one of which he may still think that it is somebody else's.
+    fn named(&mut self, count: usize) -> Vec<u16> {
+        let isFree = |name: &usize| !self.known.get(*name).is_some_and(|known| known.is_some()) && !self.ending.contains_key(&(*name as u16));
+        let names: Vec<u16> = (0..).filter(isFree).take(count).map(|name| name as u16).collect();
+        let most = names.last().map_or(0, |last| *last as usize + 1);
+        if self.known.len() < most {
+            self.known.resize_with(most, || None)
+        }
+        names
     }
 
     fn list(&mut self, world: &World, view: &View, letter: &mut Letter) {
