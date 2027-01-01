@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Shown, RowWriter } from '../src/browser/cratelook.ts'
 import type { CrateModels, Known } from '../src/browser/cratemodels.ts'
-import { Matrix3D, type RenderObjClass } from '../src/engine/all.ts'
+import { Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, Matrix3D, ModelConditionFlags, type RenderObjClass } from '../src/engine/all.ts'
 
 const HEAD = 8, UNIT = 20, TURN_ABOUT_Z = 2
 
@@ -27,4 +27,18 @@ test('two tanks of one kind have a turret each', () => {
   assert.equal(block[3], 2)
   assert.deepEqual([block[from], block[from + 2]], [1 | (TURN_ABOUT_Z << 16), 1 | (TURN_ABOUT_Z << 16)])
   assert.deepEqual([numbers[from + 1]!.toFixed(4), numbers[from + 3]!.toFixed(4)], ['0.5000', '-1.0000'])
+})
+
+test('whom the game lets stand and cheer cheers, and nobody else does', () => {
+  const SPECIAL_CHEERING = 1 << 17, models = { animation: () => 0, house: () => 0 } as unknown as CrateModels
+  G.TheWritableGlobalData = { m_timeOfDay: 0 } as never
+  const known = { look: 0, tree: {}, isMan: true, treads: [-1, -1], parts: 1, others: [] } as unknown as Known, writer = new RowWriter(models)
+  writer.begin()
+  for (const [at, name] of ['MAN_SKL.MAN_CHA', 'MAN_SKL.MAN_CHB', 'MAN_SKL.MAN_STA', 'MAN_CHA.MAN_WKA', null].entries()) {
+    const Motion = name && { Get_Name: () => name, Get_Num_Frames: () => 30, Get_Frame_Rate: () => 30 }
+    const man = { ...tank(0), CurMotionMode: Animatable3DObjClass_SINGLE_ANIM, ModeAnim: { Motion, frameRateMultiplier: 1 }, Compute_Current_Frame: () => 0 } as unknown as RenderObjClass
+    writer.add(man, known, at + 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => new ModelConditionFlags(), getDrawModules: () => [], m_hits: 0, getID: () => at } as unknown as Drawable)
+  }
+  const block = writer.end(1)
+  assert.deepEqual([0, 1, 2, 3, 4].map(at => block[HEAD + at * UNIT + 16]! & SPECIAL_CHEERING), [SPECIAL_CHEERING, SPECIAL_CHEERING, 0, 0, 0])
 })

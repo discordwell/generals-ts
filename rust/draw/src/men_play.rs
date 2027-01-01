@@ -3,6 +3,9 @@
 //! `goal` is what the state wants. On the way to it something may come first (the blast lifts him up, the parachute opens), and a goal that is a round may be broken for a moment: a shot while he aims, a new magazine or a look around
 //! while he waits. Whatever ends falls back to the goal.
 //!
+//! Who is no soldier may stand in several ways that take turns (`stand_2`, `stand_3`): at the end of each round he does something else, out of the same pose. Nobody begins where the next one does, so that five who stop side by side do not
+//! brandish their fists as one. He flees (`panic`) bent or upright, one way until he is safe, and cheers in turns (`cheer_2`).
+//!
 //! Who carries his weapon low while he goes (the missile defender) has movements between that and his shoulder: `set_off` into walking, `dash_off` into running, `halt` out of both, and `take_aim`. Who dies while he has it low dies so that it falls from there.
 //!
 //! Not everybody falls in the same way: a death may have endings that take turns (`die_back_2`, `crash_3`). And whose launcher is empty when he is hit falls with it empty (`die_back_empty`, `crash_3_empty`). Both are kinds of one movement,
@@ -137,8 +140,10 @@ const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
 /// The same for who is shot at what he has set up before him: he falls over it, and it stays as it is.
 const AT_WORK: &str = "die_at_work";
-/// The endings that one way to fall may have beside its first
-const ENDINGS: [&str; 3] = ["", "_2", "_3"];
+/// The kinds that one movement may have beside its first
+const KINDS: [&str; 3] = ["", "_2", "_3"];
+/// What takes turns with its other kinds at the end of each round
+const TURNS: [&str; 2] = ["stand", "cheer"];
 /// So many seconds behind his shot the next rocket of who has `brace` comes out of the tube into the mouth of his launcher.
 const NEXT_ROCKET: f32 = 0.46;
 /// At this part of `reload` the next rocket is in the mouth of his launcher.
@@ -217,7 +222,7 @@ impl Playing {
         }
 
         // What hangs on his speed and on the last shot can change without his state.
-        let can_change = matches!(self.goal, "run" | "walk" | "walk_fire" | "limp" | "stand" | "wounded" | "aim");
+        let can_change = matches!(self.goal, "run" | "walk" | "walk_fire" | "panic" | "limp" | "stand" | "wounded" | "aim");
         let goal = if doing.states == self.states && !can_change { self.goal } else { self.wanted(doing, all) };
         self.states = doing.states;
         if goal != self.goal {
@@ -255,11 +260,14 @@ impl Playing {
             if self.name == "recover" {
                 self.go_over("aim", all);
             } else if self.name != self.goal {
-                self.start(self.goal, all);
-            } else if self.goal == "stand" && is_round && self.random() < 0.3 {
-                let idle = IDLE[(self.random() * IDLE.len() as f32) as usize % IDLE.len()];
-                if all.find(idle).is_some() {
+                self.start_anew(all);
+            } else if is_round {
+                let waits = self.goal == "stand" && self.random() < 0.3;
+                let idle = waits.then(|| IDLE[(self.random() * IDLE.len() as f32) as usize % IDLE.len()]).filter(|idle| all.find(idle).is_some());
+                if let Some(idle) = idle {
                     self.start(idle, all);
+                } else if Self::takes_turns(self.goal, all) {
+                    self.start_anew(all);
                 }
             }
         }
@@ -336,6 +344,9 @@ impl Playing {
         if goes {
             if self.since_shot < SPRAYS_ON && has("walk_fire").is_some() {
                 return "walk_fire";
+            }
+            if is(PANICKING) && has("panic").is_some() {
+                return "panic";
             }
             if is(CARRYING) && has("carry").is_some() {
                 return "carry";
@@ -473,13 +484,33 @@ impl Playing {
         }
     }
 
-    /// The movement of this name. Who falls has one of its endings by chance, so that three who fall side by side do not lie there as one man three times, and no rocket if he has just fired it.
+    /// He has more than one kind of this, and they take turns.
+    fn takes_turns(name: &str, all: &impl Repertoire) -> bool {
+        TURNS.contains(&name) && all.find(&format!("{name}_2")).is_some()
+    }
+
+    /// Begins the goal behind something that ends where the goal begins.
+    fn start_anew(&mut self, all: &impl Repertoire) {
+        self.start(self.goal, all);
+        if Self::takes_turns(self.goal, all) {
+            self.now.second = 0.0;
+        }
+    }
+
+    /// The movement of this name. Who falls has one of its kinds by chance, so that three who fall side by side do not lie there as one man three times, and no rocket if he has just fired it. So has who stands, flees or cheers, and never the same one twice running.
     fn kind_of(&mut self, name: &str, all: &impl Repertoire) -> Option<usize> {
-        if !name.starts_with("die_") && !matches!(name, "blown_up" | "flail" | "crash") {
+        let falls = name.starts_with("die_") || matches!(name, "blown_up" | "flail" | "crash");
+        if !falls && !TURNS.contains(&name) && name != "panic" {
             return all.find(name);
         }
-        let endings: Vec<String> = ENDINGS.iter().map(|ending| format!("{name}{ending}")).filter(|name| all.find(name).is_some()).collect();
-        let chosen = endings.get((self.random() * endings.len() as f32) as usize)?;
+        let mut kinds: Vec<String> = KINDS.iter().map(|kind| format!("{name}{kind}")).filter(|name| all.find(name).is_some()).collect();
+        if !falls && kinds.len() < 2 {
+            return all.find(name);
+        }
+        if !falls && self.name == name {
+            kinds.retain(|kind| all.find(kind) != Some(self.now.movement));
+        }
+        let chosen = kinds.get((self.random() * kinds.len() as f32) as usize)?;
         all.find(&format!("{chosen}_empty")).filter(|_| self.is_empty).or_else(|| all.find(chosen))
     }
 
@@ -494,7 +525,9 @@ impl Playing {
         let Movement { seconds, way, is_round } = all.of(movement);
         // Who begins to walk while he runs goes on with the same foot.
         let going = [was, self.before].into_iter().find(|part| all.of(part.movement).way > 0.0);
+        let takes_turns = Self::takes_turns(name, all);
         let second = match going {
+            _ if takes_turns => self.random() * seconds,
             _ if way <= 0.0 => 0.0,
             Some(part) => part.second / all.of(part.movement).seconds * seconds,
             None if is_round => self.random() * seconds,
@@ -519,6 +552,8 @@ impl Playing {
                 _ if self.is_thrown_back() || self.name == "recover" => 0.2,
                 (_, "set_off" | "dash_off") => 0.15,
                 ("crash", "stand") => 0.5,
+                // He comes into the middle of what he does there.
+                _ if takes_turns => 0.35,
                 ("stand" | "aim", "aim" | "stand") | (_, "load") => 0.2,
                 _ => 0.1,
             };
@@ -1231,6 +1266,88 @@ mod tests {
                 assert!(flinched && calm.name == hit.name && hit.name.starts_with("die_"), "{} and {}", calm.name, hit.name);
             }
         }
+    }
+
+    /// Who lives on the maps: he stands, flees and cheers in more than one way.
+    const TOWNSMAN: Man = Man(&[
+        ("stand", 8.0, true, 0.0),
+        ("stand_2", 9.0, true, 0.0),
+        ("stand_3", 8.4, true, 0.0),
+        ("walk", 1.1, true, 10.2),
+        ("run", 0.6, true, 12.8),
+        ("panic", 1.8, true, 43.8),
+        ("panic_2", 2.0, true, 46.4),
+        ("cheer", 3.2, true, 0.0),
+        ("cheer_2", 3.6, true, 0.0),
+        ("die_back", 3.0, false, 0.0),
+        ("die_front", 2.9, false, 0.0),
+        ("die_spin", 3.0, false, 0.0),
+    ]);
+    /// The movements that he plays one behind the other, and where in each he was when it began
+    fn kinds_of(man: &Man, playing: &mut Playing, doing: Doing, seconds: f32) -> Vec<(&'static str, f32)> {
+        let mut kinds = vec![(man.0[playing.now.movement].0, playing.now.second)];
+        for _ in 0..(seconds / STEP) as u32 {
+            playing.go_on(&doing, man, STEP);
+            let kind = man.0[playing.now.movement].0;
+            if kinds.last().unwrap().0 != kind {
+                kinds.push((kind, playing.now.second));
+            }
+        }
+        kinds
+    }
+
+    #[test]
+    fn who_waits_for_nothing_does_one_thing_and_then_another() {
+        for (states, first) in [(0, "stand"), (SPECIAL_CHEERING, "cheer")] {
+            let doing = Doing { states, number: 11, ..Doing::default() };
+            let kinds = kinds_of(&TOWNSMAN, &mut Playing::begin(&doing, &TOWNSMAN), doing, 90.0);
+            assert!(kinds.len() > 8, "a round and then another kind: {kinds:?}");
+            assert!(kinds.iter().all(|(kind, _)| kind.starts_with(first)));
+            assert!(kinds[1..].iter().all(|&(_, second)| second == 0.0), "the next one begins where this one ends: {kinds:?}");
+        }
+        // A soldier has one, and it goes on and on.
+        let doing = Doing { number: 11, ..Doing::default() };
+        assert_eq!(kinds_of(&SOLDIER, &mut Playing::begin(&doing, &SOLDIER), doing, 60.0).len(), 1);
+    }
+
+    #[test]
+    fn who_stop_side_by_side_do_not_do_the_same() {
+        let mut same = std::collections::BTreeMap::new();
+        for number in 0..50 {
+            let goes = Doing { states: MOVING, speed: 10.0, number, ..Doing::default() };
+            let mut playing = Playing::begin(&goes, &TOWNSMAN);
+            play_on(&TOWNSMAN, &mut playing, goes, 2.0);
+            play_on(&TOWNSMAN, &mut playing, Doing { states: 0, speed: 0.0, ..goes }, 1.0);
+            *same.entry((playing.now.movement, playing.now.second as u32)).or_insert(0) += 1;
+        }
+        assert!(same.values().all(|&count| count <= 10), "how many of fifty are in the same second of the same movement: {same:?}");
+    }
+    fn play_on(man: &Man, playing: &mut Playing, doing: Doing, seconds: f32) {
+        for _ in 0..(seconds / STEP).round() as u32 {
+            playing.go_on(&doing, man, STEP);
+        }
+    }
+
+    #[test]
+    fn who_is_afraid_flees_in_one_way_until_he_is_safe() {
+        let mut ways = [0; 2];
+        for number in 0..40 {
+            let walks = Doing { states: MOVING, speed: 10.0, number, ..Doing::default() };
+            let mut playing = Playing::begin(&walks, &TOWNSMAN);
+            let flees = Doing { states: MOVING | PANICKING, speed: 25.0, ..walks };
+            let kinds = kinds_of(&TOWNSMAN, &mut playing, flees, 12.0);
+            assert_eq!(kinds.len(), 2, "he walks, and then he flees: {kinds:?}");
+            ways[(kinds[1].0 == "panic_2") as usize] += 1;
+            assert_eq!(playing.now.pace, 25.0 * TOWNSMAN.of(playing.now.movement).seconds / TOWNSMAN.of(playing.now.movement).way, "his feet do not slide");
+            play_on(&TOWNSMAN, &mut playing, Doing { speed: 0.0, ..flees }, 0.5);
+            assert_eq!(playing.name, "stand", "who is stopped does not run on the spot");
+            play_on(&TOWNSMAN, &mut playing, walks, 0.5);
+            assert_eq!(playing.name, "walk");
+        }
+        assert!(ways.iter().all(|&count| count > 8), "{ways:?}");
+        // Who has no movement for it runs.
+        let flees = Doing { states: MOVING | PANICKING, speed: 25.0, ..Doing::default() };
+        assert_eq!(Playing::begin(&flees, &SOLDIER).name, "run");
     }
 
     #[test]

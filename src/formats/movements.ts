@@ -40,8 +40,9 @@ export function readMen(file: Uint8Array): Men {
     const [x, y, z] = node.translation ?? [0, 0, 0], [a, b, c, d] = node.rotation ?? [0, 0, 0, 1]
     return { name: (node.name ?? '').toLowerCase(), parent, turn: [...turnedUp(a!, b!, c!), d!] as Turn, place: turnedUp(x!, y!, z!) }
   })
-  const movements = (json.animations ?? []).map(({ name = '', channels, samplers, ...more }): Movement => {
-    const extras = ((more as { extras?: unknown }).extras ?? {}) as { seconds?: number; round?: boolean; way?: number }
+  const movements = (json.animations ?? []).flatMap(({ name = '', channels, samplers, ...more }): Movement[] => {
+    // `also`: what two ways to carry something have in common stands there once.
+    const extras = ((more as { extras?: unknown }).extras ?? {}) as { seconds?: number; round?: boolean; way?: number; also?: string[] }
     const tracks = channels.map(({ sampler, target: { node, path } }): Track => {
       const from = samplers[sampler], bone = numberOf.get(node ?? -1), what = ['rotation', 'translation', 'scale'].indexOf(path)
       if (!from || bone === undefined || what < 0) throw new Error(`The movement ${name} moves something that is no bone.`)
@@ -58,7 +59,7 @@ export function readMen(file: Uint8Array): Men {
     })
     const seconds = extras.seconds ?? Math.max(0, ...tracks.map(({ times }) => times.at(-1)!))
     if (!(seconds > 0 && seconds <= MOST.seconds)) throw new Error(`The movement ${name} lasts ${seconds} seconds.`)
-    return { name: name.toLowerCase(), seconds, isRound: extras.round === true, way: extras.way ?? 0, tracks }
+    return [name, ...(extras.also ?? [])].map(each => ({ name: each.toLowerCase(), seconds, isRound: extras.round === true, way: extras.way ?? 0, tracks }))
   })
   if (movements.length === 0 || movements.length > MOST.movements) throw new Error(`There are ${movements.length} movements in it.`)
   return { bones, movements }

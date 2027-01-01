@@ -32,6 +32,8 @@ const STATES: readonly (readonly string[])[] = [
 ]
 /** Behind them: it is night on the map. */
 const NIGHT = 1 << STATES.length
+/** Whom the game lets stand and cheer (the crowds of its films, the angry mob now and then) has no state for it. His movement says it: each of theirs that is a cheer is called so. */
+const CHEER = /_ch[a-z]$/i, CHEERS = 1 << STATES.findIndex(([name]) => name === 'SPECIAL_CHEERING')
 const bitsOf = STATES.map(names => names.map(name => ModelConditionFlags.getBitNames().indexOf(name)))
 function statesOf(draw: Drawable): number {
   const flags = draw.getModelConditionFlags()
@@ -200,7 +202,7 @@ export class RowWriter {
     i16[2 * at + 20] = ((model?.m_shots ?? 0) & 255) | ((draw.m_hits & 255) << 8)
     // How long the logic wants it to last, where it does not leave that to the movement
     i16[2 * at + 21] = motion && pace !== 1 ? Math.min(65535, Math.round((100 * motion.Get_Num_Frames()) / (motion.Get_Frame_Rate() * pace))) : 0
-    u32[at + 16] = statesOf(draw)
+    u32[at + 16] = (statesOf(draw) | (motion && CHEER.test(motion.Get_Name()) ? CHEERS : 0)) >>> 0
     u32[at + 17] = draw.getID()
   }
 
