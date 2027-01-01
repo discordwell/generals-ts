@@ -57,7 +57,7 @@ const sameUntil = (one: Battle, two: Battle): number => {
 }
 /** The first seconds in which somebody stands elsewhere, and in which one of the two has drawn more random numbers */
 const partsAt = (one: Battle, two: Battle): string => {
-  const [count, sum] = [0, 1].map(i => [...one.draws].find(([frame, words]) => two.draws.get(frame)?.[i] !== words[i])?.[0])
+  const [count, sum] = [0, 1].map(i => [...one.draws].find(([frame, words]) => words[i] !== undefined && two.draws.get(frame)?.[i] !== words[i])?.[0])
   return sum || count ? ` (things part before ${sum ?? '-'}, random numbers before ${count ?? '-'})` : ''
 }
 const ends = (it: Battle): string => `${it.winner ? `${it.winner.side} (${it.winner.player})` : 'nobody'} at ${(it.frame / 1800).toFixed(1)}`
