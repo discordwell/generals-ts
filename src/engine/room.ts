@@ -570,12 +570,12 @@ export class LANRoom {
   /** For whom the clock stands still. The original has a window for it in the middle of the picture, whose button to leave the game lies under the mouse of whoever is fighting. Here the page says it at the edge (src/browser/page/room.ts). */
   getGone(): readonly Gone[] { return this.m_gone }
   /** Those whose machines hold up the game, this player himself too. The game goes on meanwhile, so no window opens for them. `time` is '' when it is nobody's fault. */
-  getSlow(): { slot: number; name: string; time: string; canVote: boolean }[] {
+  getSlow(): { slot: number; name: string; time: string; isMine: boolean; canVote: boolean }[] {
     const { slow, seats, me } = this.m_room!
     const mine = this.mySeat()
     if (!mine || me >= SLOTS || mine.isOut || this.m_isLost) return []
     return seats.filter(({ place }) => slow.includes(place) && (place !== me || this.lossBy(me) > 0)).map(({ place, name }) => ({
-      slot: place, name, time: this.lossBy(place) > 0 ? this.timeOf(place) : '', canVote: place !== me && !mine.without.includes(place),
+      slot: place, name, time: this.lossBy(place) > 0 ? this.timeOf(place) : '', isMine: place === me, canVote: place !== me && !mine.without.includes(place),
     }))
   }
   /** The clock stands still when all have asked for it, and goes on when all have taken it back. */

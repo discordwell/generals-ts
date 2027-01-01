@@ -146,7 +146,7 @@ export interface InRoom {
   /** For whom the game stands still. */
   gone: readonly Gone[]
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
-  slow: { slot: number; name: string; time: string; canVote: boolean }[]
+  slow: { slot: number; name: string; time: string; isMine: boolean; canVote: boolean }[]
   /** What this player's army does while he is not back yet. */
   without: string
   /** The time of the game from which the host can let it go on. Null: there is none, or he is not the host. */
@@ -338,7 +338,26 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   const bar = document.createElement('progress')
   const slow = document.createElement('span')
   slow.className = 'slow'
+  const slowOnes = new Map<string, HTMLElement>()
+  /** The line of somebody, and the button in it, stay the same ones while the seconds run: a click that is on its way must not get lost. */
+  function showSlow(all: InRoom['slow']): void {
+    slow.hidden = all.length === 0
+    const lines = all.map(({ slot, name, time, isMine, canVote }) => {
+      const key = `${slot} ${name} ${canVote}`, line = slowOnes.get(key) ?? document.createElement('span')
+      if (!slowOnes.has(key)) line.append(document.createElement('span'), ...(canVote ? [' ', button(`Go on without ${name}`, () => {
+        link.send('without', slot)
+        canvas.focus()
+      })] : []))
+      slowOnes.set(key, line)
+      const words = `${isMine ? 'Your computer is too slow. Close other programs.' : `${name} has a slow computer.`}${time === '' ? '' : ` ${time}.`}`
+      if (line.firstChild!.textContent !== words) line.firstChild!.textContent = words
+      return line
+    })
+    if (lines.some((line, i) => slow.children[i] !== line) || slow.children.length !== lines.length) slow.replaceChildren(...lines)
+    for (const [key, line] of slowOnes) if (!lines.includes(line)) slowOnes.delete(key)
+  }
   const without = document.createElement('span')
+  without.className = 'own'
   const wait = waitChoice(chosen => {
     link.send('wait', chosen)
     canvas.focus()
@@ -415,17 +434,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   rules.onChange = showTournament
   link.on<InRoom>('room', async said => {
     const { code } = now
-    if (JSON.stringify(said.slow) !== JSON.stringify(now.slow)) {
-      slow.hidden = said.slow.length === 0
-      slow.replaceChildren(...said.slow.flatMap(({ slot, name, time, canVote }) => [`${name}  ${time}`, ...(canVote ? [button('Go on', () => {
-        link.send('without', slot)
-        canvas.focus()
-      })] : [])].map(part => {
-        const span = document.createElement('span')
-        span.append(part)
-        return span
-      })))
-    }
+    showSlow(said.slow.filter(({ slot }) => !said.gone.some(other => other.slot === slot))) // Who is waited for stands at the upper edge already.
     without.hidden = said.without === ''
     without.textContent = said.without
     now = said
