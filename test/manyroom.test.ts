@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
-import { columnsFor, some, waitedFor } from '../src/browser/page/manywords.ts'
+import { columnsFor, some, untilStart, waitedFor } from '../src/browser/page/manywords.ts'
 import { G, NameKeyGenerator, teamsOfMap } from '../src/engine/all.ts'
 import { dealt } from '../src/net/dealt.ts'
 import { settingsOf } from '../src/net/machines.ts'
@@ -131,6 +131,7 @@ test('the list says for whom the host waits, in few words, and takes as many col
   assert.deepEqual([some([]), some(['Fred']), some(['Fred', 'Ann']), some(['Fred', 'Ann', 'Bo']), some(['Fred', 'Ann', 'Bo', 'Cy'])], ['', 'Fred', 'Fred and Ann', 'Fred, Ann and Bo', 'Fred, Ann and 2 more'])
   const row = { place: 0, kind: 'player', name: '', color: null, army: -1, level: '', team: -1, isReady: false, isHost: false, isHere: true } as const
   assert.deepEqual(waitedFor({ rows: [{ ...row, name: 'host', isHost: true }, { ...row, name: 'late' }, { ...row, name: 'ready', isReady: true }, { ...row, name: 'gone', isReady: true, isHere: false }, { ...row, kind: 'computer' }] }).map(({ name }) => name), ['late', 'gone'])
+  assert.deepEqual([null, 1000, 719_001, 720_000, -5000, -700_000].map(at => untilStart(at, 0)), ['', 'Starts in 0:01', 'Starts in 12:00', 'Starts in 12:00', 'Starts any moment now', ''])
   assert.equal(columnsFor(12, 1600, 400).columns, 2)
   assert.equal(columnsFor(64, 1650, 380).columns, 4)
   assert.ok(columnsFor(64, 1650, 380).size > 14)

@@ -36,6 +36,8 @@ export interface Seats {
   starts: number
   /** How many, or 0 */
   teams: number
+  /** When the host means to start, by the clock of the relay's machine */
+  startsAt: number | null
   /** Whoever has never chosen a name is asked for it. */
   asksName: boolean
 }
@@ -52,7 +54,7 @@ export type Wish =
   /** To an open slot, or null: to those who watch */
   | { kind: 'sit'; place: number | null }
   | { kind: 'count'; count: number } | { kind: 'map' } | { kind: 'fill'; level: Level | null } | { kind: 'slot'; place: number; becomes: 'open' | 'closed' | Level }
-  | { kind: 'teams'; teams: number } | { kind: 'start without' }
+  | { kind: 'teams'; teams: number } | { kind: 'starts'; at: number | null } | { kind: 'start without' }
 
 /** As the game's own list of them has them, one of each side. */
 function armies(): Armies {
@@ -66,7 +68,14 @@ function armies(): Armies {
   return all
 }
 
+/** Milliseconds that the list is there before the battle behind it is loaded, for which the page stands still for a moment */
+const CALM = 2000
+
 export class ManySeats {
+  /** Whoever waits in a room for many does so for half an hour. So the battle behind the menu goes on there, which a page that comes by a link leaves out at first to be there sooner. */
+  hasBattle = false
+  private shownAt = Infinity
+  private isDark = false
   private readonly link: Link
   private room: Room | null = null
   private box = ''
@@ -80,6 +89,12 @@ export class ManySeats {
 
   /** In each round */
   tell(): void {
+    // A page for many keeps of the fog what one alone sees (COLUMNS in src/engine/partitionmanager.ts), and behind the menu several look and look away.
+    if (this.isDark && G.TheGameLogic!.isInShellGame() && !G.TheGameLogic!.m_startNewGame && G.TheGameLogic!.getFrame() > 1) {
+      this.isDark = false
+      G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+      G.ThePartitionManager!.refreshShroudForLocalPlayer()
+    }
     const lan = G.TheLAN, isMany = MAX_SLOTS > ROWS && (lan?.isMany() ?? false)
     const room = isMany ? lan!.getRoom() : null
     this.place(lan && MAX_SLOTS > ROWS ? roomForMany(room ? slotsIn(room) : 0) : null, isMany)
@@ -94,6 +109,13 @@ export class ManySeats {
     const isFree = corners !== null && isMany && G.TheWindowManager!.m_modalHead === null
     const width = G.TheDisplay!.getWidth(), height = G.TheDisplay!.getHeight()
     const box: Box = isFree ? { left: corners.left / width, top: corners.top / height, right: corners.right / width, bottom: corners.bottom / height } : null
+    if (box) this.shownAt = Math.min(this.shownAt, performance.now())
+    if (box && this.hasBattle && performance.now() - this.shownAt > CALM) {
+      this.hasBattle = false
+      this.isDark = true
+      G.TheWritableGlobalData!.m_shellMapOn = true
+      G.TheShell!.showShellMap(true)
+    }
     const text = JSON.stringify(box)
     if (text === this.box) return
     this.box = text
@@ -105,7 +127,7 @@ export class ManySeats {
     const asksName = !this.hasAsked && new LANPreferences().get('UserName') === undefined
     this.hasAsked = true
     return {
-      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), asksName, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
+      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), startsAt: G.TheLAN!.startTime(), asksName, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
       rows: seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, isReady, isHere, values }) => {
         const { color, team } = deal!(place)
         return {
@@ -127,6 +149,7 @@ export class ManySeats {
       case 'fill': return wish.level ? lan.RequestFill('computer', wish.level) : lan.RequestFill('open')
       case 'slot': return this.change(room, wish.place, wish.becomes)
       case 'teams': return lan.RequestTeams(wish.teams)
+      case 'starts': return lan.RequestStartTime(wish.at)
       case 'start without': return StartPressed(true)
     }
   }

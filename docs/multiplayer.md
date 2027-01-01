@@ -188,6 +188,7 @@ another than before.
   `colors`, a number for each start. Every page and the machine that plays for all read it in the same way (`src/net/dealt.ts`).
 - **Teams** there are only when the host wants them, 2, 4, 8 or 16. Nobody chooses one: it goes by the start, as the map says who belongs together when so many play ([maps.md](maps.md)), so whoever wants to play with somebody takes a free
   slot of his team. The value `teams` is a list like that of the colors.
+- **When it starts** the host can say, in 5 to 60 minutes, and all see the time run down. It starts nothing. The value `starts` is a moment on the clock of the relay's machine, and each page asks how far its own clock is off.
 - **Free slots** are filled with computers by one letter, `fill`, and emptied again.
 - **Start without them:** the letter `start` can say that it begins without those who are not ready. They watch this game and have their slots back behind it, so they play the next one. Where the host lets nobody watch they do not see it. Who
   comes in the five seconds before a start watches too, or so many would never begin.

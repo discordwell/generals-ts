@@ -5,7 +5,7 @@ import { SLOTS, USUAL_SLOTS } from '../../net/protocol.ts'
 import { textOn } from '../../rust/match/list.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
-import { columnsFor, some, waitedFor } from './manywords.ts'
+import { columnsFor, some, untilStart, waitedFor } from './manywords.ts'
 import type { Armies, Box, Row, Seats, ToManyRoom, Wish } from './manyseats.ts'
 
 const STYLE = `
@@ -13,6 +13,7 @@ const STYLE = `
   .many header { display: flex; flex-wrap: wrap; align-items: center; gap: .35em 1.2em; margin: 0 }
   .many header > div { display: flex; align-items: center; gap: .5em }
   .many header .state { margin-left: auto }
+  .many .until { color: var(--mark); font-size: 1.25em; font-weight: 700; font-variant-numeric: tabular-nums }
   .many .host { flex-basis: 100% }
   .many .host > span:not(:first-child) { margin-left: 1em }
   .many input, .many select { box-sizing: border-box; padding: .15em .4em; border: 1px solid var(--edge); border-radius: .2em; background: #000; color: inherit; font: inherit }
@@ -130,21 +131,32 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   }), without = button('Start without them', () => send({ kind: 'start without' }))
   missing.className = 'says'
   missing.title = 'Mark them in the list'
-  state.append(says, missing, without)
+  const until = make('strong', 'until')
+  state.append(until, says, missing, without)
   /** Those for whom the host waits stand out in the list, so that he can read them out. */
   let isCalling = false
   // For the host
   const host = make('div', 'host'), count = choice('Players', COUNTS.map(it => [String(it), String(it)] as const)), map = button('', () => send({ kind: 'map' }))
+  const startsIn = choice('Starts in', [['', 'Not said'], ...[5, 10, 15, 20, 30, 45, 60].map(it => [String(it), `${it} min`] as const)])
+  startsIn.addEventListener('change', () => send({ kind: 'starts', at: startsIn.value === '' ? null : Date.now() + ahead + Number(startsIn.value) * 60_000 }))
   const teams = choice('Teams', TEAMS.map(it => [String(it), it === 0 ? 'None' : String(it)] as const))
   count.addEventListener('change', () => send({ kind: 'count', count: Number(count.value) }))
   teams.addEventListener('change', () => send({ kind: 'teams', teams: Number(teams.value) }))
-  host.append(make('span', '', 'Players'), count, make('span', '', 'Map'), map, make('span', '', 'Teams'), teams, make('span', '', 'Fill with computers'), ...LEVELS.slice(1).map(([level, text]) => button(text, () => send({ kind: 'fill', level }))), button('None', () => send({ kind: 'fill', level: null })))
+  host.append(make('span', '', 'Players'), count, make('span', '', 'Map'), map, make('span', '', 'Teams'), teams, make('span', '', 'Starts in'), startsIn, make('span', '', 'Fill with computers'), ...LEVELS.slice(1).map(([level, text]) => button(text, () => send({ kind: 'fill', level }))), button('None', () => send({ kind: 'fill', level: null })))
   header.append(mine, state, host)
   all.append(header, list)
   all.hidden = true
   canvas.after(style, all)
   for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
 
+  /** So many milliseconds the clock of the relay's machine is ahead of this one. Somebody's own may be wrong by minutes. */
+  let ahead = 0
+  /** Each answer of a web server says what time it is there, also one about a room that is none. */
+  const setClock = async (): Promise<void> => {
+    const begun = Date.now(), answer = await fetch('/go/room/clock', { cache: 'no-store' }).catch(() => null), date = Date.parse(answer?.headers.get('date') ?? '')
+    if (!Number.isNaN(date)) ahead = date + 500 - (begun + Date.now()) / 2
+  }
+  const tick = setInterval(() => void (seats?.startsAt && write(until, seats.isOpen ? untilStart(seats.startsAt, Date.now() + ahead) : '')), 250)
   let seats: Seats | null = null, box: Box = null
   const names = new Map<number, string>(), lines: Line[] = []
   const ownRow = (): Row | undefined => seats?.rows[seats.me]
@@ -181,6 +193,8 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
     const people = rows.filter(({ kind }) => kind === 'player'), waits = waitedFor(seats)
     const here = `${people.length} of ${rows.length}${watching.length > 0 ? `, ${watching.length} watching` : ''}`
     const isWaiting = isOpen && waits.length > 0
+    write(until, isOpen ? untilStart(seats.startsAt, Date.now() + ahead) : '')
+    if (seats.startsAt === null) startsIn.value = ''
     write(says, `${here}. ${!isOpen ? 'They are playing.' : waits.length === 0 && people.length > 1 ? 'All are ready.' : ''}`)
     says.title = watching.length > 0 ? `Watching: ${watching.join(', ')}` : ''
     write(missing, `Waiting for ${waits.length}: ${some(waits.map(({ name }) => name))}`)
@@ -203,6 +217,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   })
   link.on<ToManyRoom>('many seats', now => {
     const isFirst = seats === null && now !== null
+    if (isFirst) void setClock()
     seats = now
     show()
     lay()
@@ -224,6 +239,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   const resized = new ResizeObserver(lay)
   resized.observe(canvas)
   signal.addEventListener('abort', () => {
+    clearInterval(tick)
     resized.disconnect()
     style.remove()
     all.remove()

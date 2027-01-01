@@ -55,6 +55,7 @@ import { compile } from '../../packs/compile.ts'
 import { differences } from '../../packs/differences.ts'
 import { playableSides, sheetOf } from '../../packs/sheet.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
+import { lackingForRust } from './which.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
 import { type Trial, trialSkirmish, watchTrial } from './trial.ts'
@@ -317,6 +318,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       void settled().then(() => link.send('without mods', code))
     }
   }
+  LANRoomFile.hasRoomForMany = RUST !== null && lackingForRust() === ''
   LANRoomFile.onOtherSize = (code, isForMany) => void settled().then(() => link.send('other size', { code, isForMany }))
   LANRoomFile.onName = (slot, name) => many?.rename(slot, name)
   // A match of many has a list beside the picture here too.
@@ -326,7 +328,10 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     many = count > ROWS && m_logicElsewhere instanceof RustLogic ? Match.beside(count, new Map(people.flatMap((slot, i) => (slot.isHuman() ? [[i, slot.getName()] as const] : []))), link, m_logicElsewhere) : null
   }
   // Without the map behind the menu, which somebody who comes to a room does not see.
-  if (rooms?.code) words = [...words, '-quickstart']
+  if (rooms?.code) {
+    manySeats.hasBattle = !words.includes('-noshellmap')
+    words = [...words, '-quickstart']
+  }
 
   // WinMain
   G.TheVersion = new Version()
@@ -449,7 +454,7 @@ function tellRoom(): void {
     code: room?.code ?? '', isAtSecond: ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
     isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
-    isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany(),
+    isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
     waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
@@ -546,7 +551,8 @@ function setOf(list: string): SetNow | null {
 function showRules(): void {
   const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
-  if (game) chooseMap(game.getMap(), game)
+  // Among many somebody takes another army all the time, and each time all of the map would be read anew.
+  if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now

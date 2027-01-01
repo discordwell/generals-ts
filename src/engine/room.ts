@@ -34,7 +34,7 @@ import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
 import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
-import { type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, type Room, SLOTS, slotsIn, type Seat, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
+import { type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, type Room, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
 import { colourEach, onDark } from './manycolours.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
@@ -89,6 +89,8 @@ export const LANRoomFile = {
   onOtherSize: null as ((code: string, isForMany: boolean) => void) | null,
   /** In the running game the one in this slot has another name. */
   onName: null as ((slot: number, name: string) => void) | null,
+  /** This browser can run the engine in Rust. Without it a host has eight places on every map, as before there were more: all in his room have to have that engine. */
+  hasRoomForMany: false,
   /** A game begins whose frames this page works out itself. */
   onBegin: null as ((game: LANGameInfo) => void) | null,
   /** What this player alone has to know when he comes in. */
@@ -550,7 +552,13 @@ export class LANRoom {
   }
 
   /** Without those who are not ready, when the host has said so. Among many somebody always comes in the last seconds: he watches. */
-  RequestGameStart(): void { this.m_lobby.tell({ kind: 'start', isWithout: this.m_isWithout }) }
+  RequestGameStart(): void {
+    this.RequestStartTime(null)
+    this.m_lobby.tell({ kind: 'start', isWithout: this.m_isWithout })
+  }
+  /** All see how long it is until then: STARTS of src/net/protocol.ts. */
+  RequestStartTime(at: number | null): void { if (at !== null || this.startTime() !== null) this.tellFact(GAME, STARTS, at === null ? '' : String(at)) }
+  startTime(): number | null { return Number(this.m_room!.values.get(STARTS)) || null }
   m_isWithout = false
 
   RequestGameLeave(): void {
@@ -682,7 +690,8 @@ export class LANRoom {
     this.RequestGameSetting('map', G.TheGameState!.realMapPathToPortableMapPath(map))
     // reset the start positions. Each player does it for himself.
     for (const { place, kind, values } of this.m_room!.seats) if (kind === 'computer' && values.get('start')) this.RequestSole(place, 'start', -1)
-    const count = RTS.GENERALS ? ROWS : Math.min(md.m_numStarts, most), slots = slotsIn(this.m_room!)
+    const canBeMany = !RTS.GENERALS && (LANRoomFile.hasRoomForMany || this.isHosted())
+    const count = canBeMany ? Math.min(md.m_numStarts, most) : ROWS, slots = slotsIn(this.m_room!)
     if (this.teams() > 0) this.RequestTeams(count > ROWS ? this.teams() : 0, map)
     if (Math.max(count, ROWS) !== slots) this.m_lobby.tell({ kind: 'slots', count: Math.max(count, USUAL_SLOTS) })
     if (count <= ROWS) return this.adjustSlotsForMap(md)
@@ -830,7 +839,7 @@ export class LANRoom {
   /** Until it is put right the host cannot start, so the line says what it is and not only that there is something. */
   private sayDifference(seat: Seat): void {
     const difference = this.differenceOf(seat)
-    if (difference === 'browser') this.sayOf('difference', `${seat.name} needs a newer browser for more than ${ROWS} players.`)
+    if (difference === 'browser') this.sayOf('difference', `${seat.name} needs a newer browser for more than ${ROWS} players.${this.AmIHost() ? ` Start without them, or choose ${ROWS} players.` : ''}`)
     else if (difference !== '') this.sayOf('difference', difference === 'files' ? `${seat.name} has a mod or an old version. Everybody needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. It has to be loaded again there.`)
   }
   sayDifferences(): void {
