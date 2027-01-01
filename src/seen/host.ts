@@ -284,7 +284,7 @@ export class Viewer {
       if (known.at < 0) {
         // Nothing new: he only has to have what he has seen.
         const row = known.sent ?? known.memory
-        if (row) wanted.push({ want: 1e4, listed: { name: known.name, kind: NEW, row }, known })
+        if (row) wanted.push({ want: zoneOf(row, view) === 0 ? 1e4 : PAST, listed: { name: known.name, kind: NEW, row }, known })
         continue
       }
       const holder = world.holder[known.at]!
@@ -300,6 +300,8 @@ export class Viewer {
     letter.notes = this.takeNotes(world, letter.events, Math.max(4, Math.floor(Math.max(bits / 4, bits - wanted.length * this.rowBits) / this.noteBits)))
     const room = Math.max(8, Math.floor((bits - letter.notes.length * this.noteBits) / this.rowBits))
     const told = wanted.length <= room ? wanted : wanted.sort((a, b) => b.want - a.want || a.listed.name - b.listed.name).slice(0, room)
+    // He has seen it, and is told so later, also when it is out of sight by then.
+    for (const { listed, known } of wanted.slice(told.length)) if (known?.isBuilding && !known.sent) known.memory = listed.row
     for (const { listed, known } of told) {
       if (!known) this.ending.set(listed.name, this.number)
       else {
@@ -405,10 +407,16 @@ function stepOf(length: number, steps: readonly number[]): number {
   return steps.find(step => step >= length) ?? Math.ceil(length / last) * last
 }
 
+/** How much he wants a building that he only remembers and does not look at: it comes between things that move. */
+const PAST = 3
+/** 0: in his view, 1: near it, 2: elsewhere */
+function zoneOf(row: Int32Array, view: View): 0 | 1 | 2 {
+  const far = Math.max(Math.abs(row[F.X]! / PLACE - view.x) / view.across, Math.abs(row[F.Y]! / PLACE - view.y) / view.up)
+  return far <= 1.1 ? 0 : far <= 2.5 ? 1 : 2
+}
 /** 1 and more: it has to be told. It asks what he has on his screen now, which goes on from the last row that was sent. */
 function wantOf(row: Int32Array, sent: Int32Array, frames: number, view: View): number {
-  const farX = Math.abs(row[F.X]! / PLACE - view.x) / view.across, farY = Math.abs(row[F.Y]! / PLACE - view.y) / view.up, far = Math.max(farX, farY)
-  const zone = far <= 1.1 ? 0 : far <= 2.5 ? 1 : 2
+  const zone = zoneOf(row, view)
   // Nobody sees where exactly a shell is.
   const off = Math.max(Math.abs(row[F.X]! - ahead(sent, frames, 0)), Math.abs(row[F.Y]! - ahead(sent, frames, 1)), PLACE * Math.abs(row[F.HIGH]! - ahead(sent, frames, 2))) / PLACE, place = row[F.MARKS]! & M.SHOT ? off / 4 : off
   const turn = Math.abs(((row[F.ANGLE]! - sent[F.ANGLE]! + 1.5 * TURN) % TURN) - TURN / 2) / (TURN / 180) + Math.abs(((row[F.TURRET]! - sent[F.TURRET]! + 384) % 256) - 128) / (256 / 90) + Math.abs(((row[F.PITCH]! - sent[F.PITCH]! + 1.5 * PITCH) % PITCH) - PITCH / 2) / (PITCH / 90)

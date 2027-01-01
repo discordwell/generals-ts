@@ -12,7 +12,7 @@ import { Parted } from '../src/seen/letter.ts'
 import { lot, lotOf, SETTINGS, type View, Viewer } from '../src/seen/host.ts'
 import { ahead, F, FIELDS, PLACE, rowOf } from '../src/seen/row.ts'
 import { takeWorld } from '../src/seen/words.ts'
-import { add, FOR, has, M, mayRead, World } from '../src/seen/world.ts'
+import { add, FOR, has, M, mayRead, SET, World } from '../src/seen/world.ts'
 
 test('The lists of kinds are the same in Rust', () => {
   const rust = readFileSync(new URL('../rust/seen/src/kinds.rs', import.meta.url), 'utf8')
@@ -185,6 +185,31 @@ test('Letters that overtake many others, or wait for a page that loads its map, 
       said = said.filter(({ at }) => at > n)
     }
   }
+})
+
+test('More houses than a letter has room for are all told, though he sees them for one frame alone', () => {
+  const count = 700, world = new World(), viewer = new Viewer(0), guest = new Guest(4000, 10000, 0)
+  Object.assign(world, { count, across: 4000, cellsWide: 100, cellsHigh: 100, clear: new Uint32Array(SET * 10000), explored: new Uint32Array(SET * 10000), facts: [Int32Array.of(7)] })
+  add(world.allies, 0, 0)
+  world.room(count, count)
+  for (let i = 0; i < count; i++) {
+    world.id[i] = i + 1
+    world.owner[i] = 1
+    world.marks[i] = M.BUILDING | M.ALWAYS
+    world.x[i] = i * 5
+    world.y[i] = (i * 37) % 4000
+    world.cells[i] = i
+    world.cellsFrom[i + 1] = i + 1
+  }
+  for (let n = 0; n < 60; n++) {
+    world.frame++
+    if (n === 1) for (let i = 0; i < count; i++) world.marks[i] = M.BUILDING
+    world.see()
+    viewer.look(world)
+    guest.read(viewer.letter(world, { x: 500, y: 500, across: 300, up: 200 }))
+    viewer.confirm(...guest.confirmation())
+  }
+  assert.equal(guest.shown.size, count)
 })
 
 test('Spoilt letters end in an error and keep nobody busy', () => {

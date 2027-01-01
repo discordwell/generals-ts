@@ -451,7 +451,7 @@ impl Viewer {
             let Some(at) = known.at else {
                 // Nothing new: he only has to have what he has seen.
                 if let Some(row) = known.sent.or(known.memory).filter(|_| known.sent.is_none() || isLost) {
-                    wanted.push((1e4, known.name, Listed::New(row)))
+                    wanted.push((if zoneOf(&row, view) == 0 { 1e4 } else { PAST }, known.name, Listed::New(row)))
                 }
                 continue;
             };
@@ -477,7 +477,12 @@ impl Viewer {
         let room = larger(8.0, ((bits - letter.notes.len() as f64 * self.noteBits) / self.rowBits).floor()) as usize;
         if wanted.len() > room {
             wanted.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-            wanted.truncate(room)
+            // He has seen it, and is told so later, also when it is out of sight by then.
+            for (_, name, listed) in wanted.drain(room..) {
+                if let Some(known) = self.known[name as usize].as_mut().filter(|known| known.isBuilding && known.sent.is_none()) {
+                    known.memory = listed.row().copied()
+                }
+            }
         }
         wanted.sort_by_key(|it| it.1);
         for (_, name, listed) in &wanted {
@@ -642,17 +647,17 @@ fn stepOf(length: usize, steps: &[usize]) -> usize {
     steps.iter().copied().find(|step| *step >= length).unwrap_or(length.div_ceil(last) * last)
 }
 
-/// 1 and more: it has to be told. It asks what he has on his screen now, which goes on from the last row that was sent.
-fn wantOf(row: &Row, sent: &Row, frames: i32, view: &View) -> f64 {
+/// How much he wants a building that he only remembers and does not look at: it comes between things that move.
+const PAST: f64 = 3.0;
+/// 0: in his view, 1: near it, 2: elsewhere
+fn zoneOf(row: &Row, view: &View) -> usize {
     let place = PLACE as f64;
     let far = larger((row[F::X] as f64 / place - view.x).abs() / view.across, (row[F::Y] as f64 / place - view.y).abs() / view.up);
-    let zone = if far <= 1.1 {
-        0
-    } else if far <= 2.5 {
-        1
-    } else {
-        2
-    };
+    (far > 1.1) as usize + (far > 2.5) as usize
+}
+/// 1 and more: it has to be told. It asks what he has on his screen now, which goes on from the last row that was sent.
+fn wantOf(row: &Row, sent: &Row, frames: i32, view: &View) -> f64 {
+    let (place, zone) = (PLACE as f64, zoneOf(row, view));
     let isShot = row[F::MARKS] & M::SHOT as i32 != 0;
     let goes = ahead(sent, frames);
     let off = larger(larger((row[F::X] as f64 - goes[0]).abs(), (row[F::Y] as f64 - goes[1]).abs()), place * (row[F::HIGH] as f64 - goes[2]).abs()) / place;

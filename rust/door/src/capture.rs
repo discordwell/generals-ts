@@ -51,6 +51,8 @@ pub struct Door {
     pub(crate) heard: Heard,
     /// The houses of the map as they stood when this began, for whoever comes later
     houses: seen::World,
+    /// Of each of them who has not seen its place since then
+    unseen: Vec<u128>,
     isBegun: bool,
 }
 
@@ -93,7 +95,13 @@ impl Door {
         self.world.see();
         if !self.isBegun {
             self.isBegun = true;
-            self.houses = self.only(|it| it.marks & M::ALWAYS != 0 && it.marks & M::BUILDING != 0)
+            self.houses = self.only(|it| it.marks & M::ALWAYS != 0 && it.marks & M::BUILDING != 0);
+            self.unseen = vec![u128::MAX; self.houses.things.len()]
+        }
+        if !self.world.turned.is_empty() {
+            for (it, unseen) in self.houses.things.iter().zip(&mut self.unseen).filter(|(_, unseen)| **unseen != 0) {
+                *unseen &= !self.houses.cellsOf(it).iter().fold(0, |all, cell| all | self.world.clear[*cell as usize])
+            }
         }
     }
     fn only(&self, which: impl Fn(&Thing) -> bool) -> seen::World {
@@ -137,11 +145,8 @@ impl Door {
             past.add(row, &it.cells)
         }
         // A house where he has never been stands for him as it stood at the start.
-        for it in &self.houses.things {
-            let cells = self.houses.cellsOf(it);
-            if !cells.iter().any(|cell| seen::has(self.world.explored[*cell as usize], player)) {
-                past.add(it.clone(), cells)
-            }
+        for (it, _) in self.houses.things.iter().zip(&self.unseen).filter(|(_, unseen)| seen::has(**unseen, player)) {
+            past.add(it.clone(), self.houses.cellsOf(it))
         }
         past
     }
