@@ -1,12 +1,14 @@
 //! Where the first game has other rules. Which game runs is the same for all threads of a program, so its tests are a program of their own.
 
-use enums::{DisabledType, Relationship};
+mod field;
+
+use enums::{AIStateType, CommandSourceType, DisabledType, ModelConditionFlagType, Relationship};
 use math::basetype::{Coord3D, RTS};
 use object::*;
 use powers::SpyVisionUpdate;
 use std::sync::Arc;
 use threads::Threads;
-use world::Order;
+use world::{Order, W};
 
 /// A building that spies goes on with it when it has been disabled for a moment. Only Zero Hour has somebody who listens to that.
 #[test]
@@ -107,5 +109,78 @@ End
             (planes == [it], bombs.iter().map(|bomb| w[*bomb].m_containedBy == Some(it)).collect::<Vec<_>>())
         });
         assert_eq!(there, (true, vec![true]), "{order:?}")
+    }
+}
+
+/// The gun of the first game keeps the last order of its player itself: it unfolds, and gives it to itself once more, and folds up for the next one. And since it may be about that at any time, no script ever finds it idle again.
+#[test]
+fn a_gun_that_unfolds_keeps_its_order() {
+    const THINGS: &str = "
+Locomotor Wheels
+  Surfaces = GROUND
+  Speed = 30
+  TurnRate = 180
+  Acceleration = 300
+  Braking = 300
+  Appearance = TREADS
+  StickToGround = Yes
+End
+Weapon Cannon
+  PrimaryDamage = 10
+  AttackRange = 200
+  AcceptableAimDelta = 180
+  DelayBetweenShots = 500
+End
+Object Gun
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  VisionRange = 300
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Cannon
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = DeployStyleAIUpdate ModuleTag_03
+    UnpackTime = 1000
+    PackTime = 1000
+  End
+  Locomotor = SET_NORMAL Wheels
+End
+Object Target
+  KindOf = VEHICLE SELECTABLE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+End
+";
+    const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
+    RTS::setGenerals(true);
+    for game in field::GAMES {
+        let mut f = field::field(game, THINGS);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let (gun, target) = (f.put(b"Gun", 1, 600.0, 600.0), f.put(b"Target", 2, 900.0, 600.0));
+        logic::update(&mut f.w);
+        let isSeen = |w: &W, how: ModelConditionFlagType| w[gun].m_modelCondition.test(how);
+        f.w.now(gun, |w| AIGroup_groupAttackObject(w, &[gun], target, NO_MAX_SHOTS_LIMIT, PLAYER));
+        f.until(10, "it unfolds", |w| isSeen(w, ModelConditionFlagType::MODELCONDITION_UNPACKING));
+        let place = *f.w[gun].getPosition();
+        f.until(5, "it shoots", |w| w[Object::getActiveBody(w, target).unwrap()].m_currentHealth < 1000.0);
+        assert!(f.w.ask(|w| isSeen(w, ModelConditionFlagType::MODELCONDITION_DEPLOYED)) && (*f.w[gun].getPosition() - place).length() < 5.0, "{game:?}");
+        f.w.now(gun, |w| AIGroup_groupMoveToPosition(w, &[gun], &Coord3D { x: 600.0, y: 600.0, z: 0.0 }, false, PLAYER));
+        f.until(2, "it folds up", |w| isSeen(w, ModelConditionFlagType::MODELCONDITION_PACKING));
+        f.until(10, "it is there", |w| w[gun].getPosition().x < 610.0 && w[w[gun].m_ai.unwrap()].isInState(AIStateType::AI_IDLE));
+        assert!(!f.w.ask(|w| AIInterface::isIdle(w, w[gun].m_ai.unwrap())), "{game:?}")
     }
 }

@@ -17,6 +17,7 @@ mod assaulttransportaiupdate;
 mod columns;
 mod crowd;
 mod deploystyleaiupdate;
+mod deploystyleaiupdate_generals;
 mod hordeupdate;
 mod missileaiupdate;
 mod mobmemberslavedupdate;

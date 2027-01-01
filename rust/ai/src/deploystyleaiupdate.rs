@@ -18,11 +18,13 @@
 
 //! Translated to Rust and changed: DeployStyleAIUpdate.cpp: who has to unfold before he shoots and to fold up before he drives.
 
+use crate::deploystyleaiupdate_generals::{self as generals, Outside};
 use crate::*;
 use DeployStateTypes as State;
 use ModelConditionFlagType as Seen;
 use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 use weapons::WeaponMembers;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
@@ -32,10 +34,14 @@ fields! {
     pub struct DeployStyleAIUpdate : AIUpdateInterface, state {
         m_state: DeployStateTypes = DeployStateTypes::READY_TO_MOVE, state;
         m_frameToWaitForDeploy: u32, state;
+        m_outside: Outside, state;
     }
 }
 impl Snapshot for DeployStyleAIUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        if RTS::GENERALS() {
+            return generals::xfer(self, xfer);
+        }
         if xferVersion(xfer, 4)? < 4 {
             return Err(xfer::Error("a saved game of an old version of the original"));
         }
@@ -49,7 +55,19 @@ class!(DeployStyleAIUpdate = classes::DEPLOY_STYLE_AI_UPDATE, shared, is AIUpdat
 type Deploying = Mine<DeployStyleAIUpdate>;
 
 impl DeployStyleAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), ..ModuleClass::of::<Self>() };
+    /// The first game has another class of this name.
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, this| if RTS::GENERALS() { generals::update(w, this.cast()) } else { Self::update(w, this.cast()) }),
+        ai: Some(&AIInterface {
+            aiDoCommand: |w, this, parms| {
+                if RTS::GENERALS() { generals::aiDoCommand(w, this.cast(), parms) } else { AIUpdateInterface::aiDoCommand(w, this, parms) }
+            },
+            // He enters an idle state while he unfolds, but scripting relies on him never claiming to be "idle" then.
+            isIdle: |w, this| !w[this.cast::<Self>()].m_outside.m_hasOutsideCommand && (AIUpdateInterface::AI.isIdle)(w, this),
+            ..AIUpdateInterface::AI
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 
     fn update(w: &mut W, this: Deploying) -> SleepTime {
         let (ai, me, now): (Ai, _, _) = (this.up(), w.me(), w.getFrame());
