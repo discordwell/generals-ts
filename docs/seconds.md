@@ -35,17 +35,17 @@ Two hard computers on a map for two, each of the twelve sides against each and a
 
 | | Original in TypeScript | Original in Rust | Optimized in Rust | the same with 60 steps |
 |---|---:|---:|---:|---:|
-| Battles | 78 | 155 | 154 | 155 |
-| Of 100 battles end within 30 minutes | 74 | 76 ± 14 | 69 ± 10 | 74 ± 10 |
-| Minutes | 24 | 23 ± 2 | 24 ± 1 | 23 ± 1 |
-| Of 100 the one in the first place wins | 55 | 55 ± 16 | 58 ± 11 | 45 ± 11 |
-| Earned a minute | 100 of 100 | 106 ± 6 | 108 ± 4 | 108 ± 4 |
-| Spent a minute | 100 of 100 | 105 ± 6 | 102 ± 5 | 106 ± 5 |
-| Units built a minute | 100 of 100 | 105 ± 6 | 102 ± 5 | 104 ± 5 |
-| Buildings built a minute | 100 of 100 | 105 ± 6 | 102 ± 5 | 107 ± 5 |
-| Units lost a minute | 100 of 100 | 101 ± 7 | 105 ± 5 | 104 ± 6 |
-| Buildings lost a minute | 100 of 100 | 101 ± 17 | 98 ± 12 | 102 ± 12 |
-| The side whose share of wins changes most, in standard errors | | 1.5 | 1.9 | 1.9 |
+| Battles | 156 | 155 | 154 | 155 |
+| Of 100 battles end within 30 minutes | 72 | 72 ± 10 | 69 ± 10 | 74 ± 10 |
+| Minutes | 24 | 23 ± 1 | 24 ± 1 | 23 ± 1 |
+| Of 100 the one in the first place wins | 60 | 48 ± 11 | 58 ± 11 | 45 ± 11 |
+| Earned a minute | 100 of 100 | 105 ± 4 | 107 ± 4 | 108 ± 4 |
+| Spent a minute | 100 of 100 | 104 ± 5 | 103 ± 5 | 106 ± 5 |
+| Units built a minute | 100 of 100 | 102 ± 5 | 101 ± 4 | 103 ± 4 |
+| Buildings built a minute | 100 of 100 | 103 ± 5 | 102 ± 5 | 107 ± 5 |
+| Units lost a minute | 100 of 100 | 99 ± 5 | 105 ± 5 | 104 ± 6 |
+| Buildings lost a minute | 100 of 100 | 102 ± 13 | 102 ± 13 | 106 ± 13 |
+| The side whose share of wins changes most, in standard errors | | 0.9 | 1.9 | 1.9 |
 
 <!-- battles to here -->
 
