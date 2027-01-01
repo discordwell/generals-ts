@@ -13,7 +13,8 @@ use threads::Threads;
 use world::{Class, Idx, Now, Order, World};
 
 const FAST: Order = Order::Fast(1);
-const SECOND: i32 = 30;
+/// The original's order, and ours with 30 and with 60 steps a second
+const GAMES: [(Order, i32); 3] = [(Order::Exact, 30), (FAST, 30), (FAST, 60)];
 const RULES: &str =
     "Locomotor Treads\n Surfaces = GROUND\n Speed = 60\n TurnRate = 720\n Acceleration = 600\n Braking = 600\n Appearance = TREADS\n StickToGround = Yes\nEnd\n
 Weapon Gun\n PrimaryDamage = 20\n AttackRange = 100\n AcceptableAimDelta = 5\n DelayBetweenShots = 200\nEnd\n";
@@ -27,7 +28,7 @@ struct Field {
     /// With money in it
     crate_: ThingTemplateRef,
 }
-fn field(order: Order) -> Field {
+fn field(order: Order, steps: i32) -> Field {
     let mut rules = Rules::default();
     let mut bytes = RULES.as_bytes().to_vec();
     INI::ready(&mut bytes);
@@ -66,7 +67,7 @@ fn field(order: Order) -> Field {
     };
     let crate_ = rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Crate"), crate_, false);
     rules.isLoaded = true;
-    let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps as u32)), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     // What a person has sent out does not drive after whoever it finds by itself.
     let computer = w.the::<PlayerList>().getNthPlayer(1);
     w[computer].m_playerType = PlayerType::PLAYER_COMPUTER;
@@ -124,8 +125,8 @@ fn says(cmd: AICommandType) -> AICommandParms {
 /// Whoever hunts finds his victims however far they are, and is done when nobody is left.
 #[test]
 fn hunters_find_everybody() {
-    for order in [Order::Exact, FAST] {
-        let mut f = field(order);
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
         let hunters = [0.0, 30.0, 60.0].map(|y| f.put(f.tank, 1, 0.0, y));
         let victims = [(500.0, 0.0), (700.0, 300.0)].map(|(x, y)| {
             let it = f.put(f.truck, 2, x, y);
@@ -133,29 +134,29 @@ fn hunters_find_everybody() {
         });
         f.steps(5);
         f.order(&hunters, says(AICommandType::AICMD_HUNT));
-        f.until(60 * SECOND, |f| victims.iter().all(|it| f.isGone(*it)));
-        f.until(3 * SECOND, |f| hunters.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE));
+        f.until(60 * second, |f| victims.iter().all(|it| f.isGone(*it)));
+        f.until(3 * second, |f| hunters.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE));
     }
 }
 
 /// A guard shoots whoever comes near his place, and only him, and is at his place again afterwards.
 #[test]
 fn a_guard_stays_at_his_place() {
-    for order in [Order::Exact, FAST] {
-        let mut f = field(order);
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
         let guard = f.put(f.tank, 1, 0.0, 0.0);
         f.steps(5);
         f.order(
             &[guard],
             AICommandParms { m_pos: at(200.0, 0.0), m_intValue: 0, ..AICommandParms::new(AICommandType::AICMD_GUARD_POSITION, CommandSourceType::CMD_FROM_AI) },
         );
-        f.until(20 * SECOND, |f| f.away(guard, 200.0, 0.0) < 15.0);
+        f.until(20 * second, |f| f.away(guard, 200.0, 0.0) < 15.0);
         // One that he sees, but 145 from his place, and one that he does not.
         let [near, far] = [(200.0, 145.0), (200.0, 900.0)].map(|(x, y)| f.put(f.truck, 2, x, y));
         let (near, far) = (f.w.number(near), f.w.number(far));
-        f.until(20 * SECOND, |f| f.isGone(near));
-        f.until(20 * SECOND, |f| f.away(guard, 200.0, 0.0) < 15.0);
-        f.steps(10 * SECOND);
+        f.until(20 * second, |f| f.isGone(near));
+        f.until(20 * second, |f| f.away(guard, 200.0, 0.0) < 15.0);
+        f.steps(10 * second);
         assert!(!f.isGone(far) && f.state(guard) == AIStateType::AI_GUARD, "{order:?}");
         // Nobody has shot at him, so there is nobody to forget: a saved game says so.
         assert!(!f.w.now(guard, |w| w[Object::getActiveBody(w, guard).unwrap()].m_lastDamageCleared));
@@ -169,31 +170,31 @@ fn a_guard_stays_at_his_place() {
 /// Who attacks on his way stops for whoever he sees and then goes on to where he was sent.
 #[test]
 fn an_attack_move_arrives() {
-    for order in [Order::Exact, FAST] {
-        let mut f = field(order);
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
         let tanks = [0.0, 40.0].map(|y| f.put(f.tank, 1, 0.0, y));
         let victim = f.put(f.truck, 2, 300.0, 100.0);
         let victim = f.w.number(victim);
         f.steps(5);
         f.order(&tanks, AICommandParms { m_pos: at(700.0, 0.0), ..says(AICommandType::AICMD_ATTACKMOVE_TO_POSITION) });
-        f.until(30 * SECOND, |f| f.isGone(victim));
+        f.until(30 * second, |f| f.isGone(victim));
         assert!(tanks.iter().all(|it| f.away(*it, 700.0, 0.0) > 200.0), "{order:?}");
-        f.until(30 * SECOND, |f| tanks.iter().all(|it| f.away(*it, 700.0, 0.0) < 60.0))
+        f.until(30 * second, |f| tanks.iter().all(|it| f.away(*it, 700.0, 0.0) < 60.0))
     }
 }
 
 /// What he makes by killing somebody he fetches before he goes on. In the original he forgets it: that is a fault, and Optimized repairs it.
 #[test]
 fn who_has_earned_a_crate_fetches_it() {
-    for order in [Order::Exact, FAST] {
-        let mut f = field(order);
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
         let tank = f.put(f.tank, 1, 0.0, 0.0);
         let crate_ = f.put(f.crate_, 0, 50.0, 200.0);
         f.steps(5);
         let (ai, number) = (f.w[tank].m_ai.unwrap(), f.w.number(crate_));
         f.w.now(tank, |w| w[ai].m_crateCreated = ObjectID(number as i32));
         f.order(&[tank], AICommandParms { m_pos: at(500.0, 0.0), ..says(AICommandType::AICMD_ATTACKMOVE_TO_POSITION) });
-        f.until(30 * SECOND, |f| f.away(tank, 500.0, 0.0) < 60.0);
+        f.until(30 * second, |f| f.away(tank, 500.0, 0.0) < 60.0);
         assert_eq!(f.w.find::<Object>(number).is_none(), order == FAST, "{order:?}")
     }
 }
@@ -201,8 +202,8 @@ fn who_has_earned_a_crate_fetches_it() {
 /// A team attacks another one until nobody of it is left.
 #[test]
 fn a_team_attacks_a_team() {
-    for order in [Order::Exact, FAST] {
-        let mut f = field(order);
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
         let tanks = [0.0, 40.0].map(|y| f.put(f.tank, 1, 0.0, y));
         let victims = [300.0, 400.0].map(|x| {
             let it = f.put(f.truck, 2, x, 0.0);
@@ -211,8 +212,8 @@ fn a_team_attacks_a_team() {
         f.steps(5);
         let m_team = Some(f.team(2));
         f.order(&tanks, AICommandParms { m_team, ..says(AICommandType::AICMD_ATTACK_TEAM) });
-        f.until(60 * SECOND, |f| victims.iter().all(|it| f.isGone(*it)));
-        f.until(3 * SECOND, |f| tanks.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE))
+        f.until(60 * second, |f| victims.iter().all(|it| f.isGone(*it)));
+        f.until(3 * second, |f| tanks.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE))
     }
 }
 
@@ -227,7 +228,7 @@ fn a_team_follows_its_way() {
         ..Default::default()
     };
     let ways = Waypoints(places.iter().enumerate().map(way).collect());
-    for order in [Order::Exact, FAST] {
+    for (order, second) in GAMES {
         for (cmd, fights) in [
             (AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM, false),
             (AICommandType::AICMD_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM, true),
@@ -237,7 +238,7 @@ fn a_team_follows_its_way() {
             (AICommandType::AICMD_WANDER, false),
             (AICommandType::AICMD_PANIC, false),
         ] {
-            let mut f = field(order);
+            let mut f = field(order, second);
             f.w.the_mut::<TerrainLogic>().m_waypoints = ways.clone();
             let tanks = [-30.0, 0.0, 30.0].map(|y| f.put(f.tank, 1, 0.0, y));
             let victim = f.put(f.truck, 2, 600.0, 300.0);
@@ -246,8 +247,8 @@ fn a_team_follows_its_way() {
             f.w.now_nobody(|w| w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, if fights { Relationship::ENEMIES } else { Relationship::NEUTRAL }));
             f.steps(5);
             f.order(&tanks, AICommandParms { m_waypoint: WaypointID(1), ..says(cmd) });
-            f.until(60 * SECOND, |f| tanks.iter().all(|it| f.away(*it, 800.0, 200.0) < 100.0));
-            f.until(20 * SECOND, |f| tanks.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE));
+            f.until(60 * second, |f| tanks.iter().all(|it| f.away(*it, 800.0, 200.0) < 100.0));
+            f.until(20 * second, |f| tanks.iter().all(|it| f.state(*it) == AIStateType::AI_IDLE));
             assert_eq!(f.isGone(victim), fights, "{order:?} {cmd:?}");
         }
     }

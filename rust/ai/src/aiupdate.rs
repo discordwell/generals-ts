@@ -1337,7 +1337,7 @@ impl AIUpdateInterface {
                 w.then(rank::ORDER, me, move |w| ProneUpdate_goProne(w, me, &info))
             }
             // There is no "default" way for generic objects to do these, and nobody gives any other.
-            C::AICMD_REPAIR | C::AICMD_RESUME_CONSTRUCTION | C::AICMD_EXECUTE_RAILED_TRANSPORT | C::AICMD_DEPLOY_ASSAULT_RETURN => {}
+            C::AICMD_REPAIR | C::AICMD_RESUME_CONSTRUCTION | C::AICMD_EXECUTE_RAILED_TRANSPORT | C::AICMD_DEPLOY_ASSAULT_RETURN | C::AICMD_HACK_INTERNET => {}
             _ => notYet("this order to an AI"),
         }
     }
