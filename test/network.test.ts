@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, MSG_HAND_BACK, Network, type Player, orderFromBytes, orderToBytes, PhysicsBehavior } from '../src/engine/all.ts'
+import { CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, MSG_HAND_BACK, Network, type Player, orderFromBytes, orderToBytes, PhysicsBehavior, ScriptEngine, ScriptEngine_TFade } from '../src/engine/all.ts'
 import type { FrameEntry, Line } from '../src/net/line.ts'
 
 const { TheCommandList, ThePlayerList, TheNameKeyGenerator } = G
@@ -77,4 +77,19 @@ test('a push by a train is the same for whoever has the unit on his screen and f
   })
   G.TheNetwork = TheNetwork
   assert.deepEqual(speeds, [10, 10])
+})
+
+test('the scripts of the computer players go on for whoever has been told a frame earlier that the game is won', () => {
+  const { TheNetwork, TheSidesList, TheScriptActions, TheScriptConditions, TheRecorder } = G
+  const runs = [{} as Network, null].map(network => {
+    let count = 0
+    Object.assign(G, { TheNetwork: network, TheSidesList: { getNumSides: () => 0 }, ThePlayerList: { updateTeamStates: () => void count++ }, TheScriptActions: null, TheScriptConditions: null, TheRecorder: null })
+    const engine: ScriptEngine = Object.assign(Object.create(ScriptEngine.prototype), {
+      m_firstUpdate: false, m_closeWindowTimer: 0, m_endGameTimer: 50, m_fade: ScriptEngine_TFade.FADE_NONE, m_numCounters: 1, m_counters: [], m_uiInteractions: [], evaluateAndProgressAllSequentialScripts() {},
+    })
+    engine.update()
+    return count
+  })
+  Object.assign(G, { TheNetwork, TheSidesList, TheScriptActions, TheScriptConditions, TheRecorder })
+  assert.deepEqual(runs, [1, 0])
 })

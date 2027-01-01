@@ -322,12 +322,12 @@ function night(number: number): Scene & { seconds: number } {
   const isTeams = dice.chance(0.5)
   const some = (chance: number, length: (() => number) | null): string => all.flatMap(i => (dice.chance(chance) ? [`${i}:${time()}${length ? `+${length()}` : ''}`] : [])).join(',')
   return {
-    seconds, isGenerals, isLarge, map: String(1 + dice.below(60)), computers: String(computers), in: ['node', ...all.slice(1).map(place), 'node'].join(','),
+    seconds, isGenerals, isLarge, map: String(1 + dice.below(60)), computers: String(computers), in: ['node', ...all.slice(1).map((_, i) => (i < 4 ? place() : 'light')), 'node'].join(','), // Eight engines are too much for one machine beside other work.
     lines: all.map(() => `${dice.one([25, 40, 60, 90, 125, 180, 230, 300])}/${dice.one([0, 0, 0.5, 1, 1, 2, 5])}/${dice.one([0, 0, 5, 15, 40])}`).join(','),
     cut: some(0.6, () => Math.round(5 * 12 ** dice.real())), reload: some(0.2, () => dice.one([1, 3, 10, 40])), snip: dice.chance(0.5) ? `${others[0]}:${dice.one([20, 60, 180])}` : '',
     slower: dice.chance(0.6) ? `${others[1]}:2` : '', least: dice.chance(0.15) ? `${others[2]}:40` : '', leave: people > 4 && dice.chance(0.5) ? `${others[3]}:${time()}` : '', close: people > 4 && dice.chance(0.3) ? `${others[0]}:${time()}` : '',
     pause: dice.chance(0.5) ? `${time()}+${dice.one([5, 20, 60])}` : '', patience: dice.one(['5', '20', '600']),
-    cash: '1000000', level: 'easy', // Else a game among people who only try things is over soon.
+    cash: '100000', level: 'easy', // Else a game among people who only try things is over soon.
     isTeams, wait: dice.one(['', '', '10/60/computer', '10/60/stands', '20/120/lost', isTeams ? '10/60/allies' : '5/20/computer']), tired: dice.chance(0.3) ? `${others[1]}:${time()}+60` : '',
     watch: dice.one(['', '1', `${time()}`, `${time()},${time()}`]), behind: dice.one(['0', '0', '60', '180']),
   }

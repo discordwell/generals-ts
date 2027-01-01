@@ -907,7 +907,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       this.updateFades()
     }
 
-    if (this.m_endGameTimer >= 0) {
+    // In a game over a network each machine finds out by scripts of its own player that the game is won, and not always in the same frame. So there those of the computer players go on for all until the end.
+    if (this.m_endGameTimer >= 0 && !isNetworkGame()) {
       return // we are just timing down
     }
 
