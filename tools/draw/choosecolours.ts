@@ -50,8 +50,10 @@ for (const file of positionals) {
   own = all.slice(0, OWN)
   for (const { name, isSoldier, seen, ground, points } of reaching) {
     if (points < 10) continue
-    const ours = all.slice(OWN), numbers = [0, 1, 2].map(c => solve(ours.map(parts => [1, parts[c]!, bright(parts)]), ours.map((_, at) => seen[OWN + at]![c]!)))
-    const of = (parts: readonly number[]): number[] => numbers.map(([all, one, most], c) => Math.max(0, Math.min(255, all! + one! * parts[c]! + most! * bright(parts))))
+    // The square, since in strong light what is bright already gets no brighter.
+    const ours = all.slice(OWN), facts = (parts: readonly number[], c: number): number[] => [1, parts[c]! / 255, (parts[c]! / 255) ** 2, bright(parts) / 255, (bright(parts) / 255) ** 2]
+    const numbers = [0, 1, 2].map(c => solve(ours.map(parts => facts(parts, c)), ours.map((_, at) => seen[OWN + at]![c]!)))
+    const of = (parts: readonly number[]): number[] => numbers.map((times, c) => Math.max(0, Math.min(255, facts(parts, c).reduce((sum, fact, i) => sum + fact * times[i]!, 0))))
     const off = ours.reduce((sum, parts, at) => sum + Math.max(...of(parts).map((value, c) => Math.abs(value - seen[OWN + at]![c]!))), 0) / ours.length
     if (off > 4) console.log(`${name} in ${file}: what follows is off by ${off.toFixed(1)} of 255 from what was measured`)
     scenes.push({ name, where: isSoldier ? 'soldier' : 'steel', isKept: seen.slice(0, OWN), ground, of })

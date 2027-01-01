@@ -236,7 +236,7 @@ void main() {
   if (isVeiled && (marks & 32u) != 0u) base.rgb = vec3(opacity);
   uvec4 now4 = row(unit.x, 4u);
   vec3 wash = vec3(1.);
-  if (house != 0u && (marks & 33u) == 0u && houses[0].a > 0.) { // his colour, weaker and brighter than it is, but not on the light of a lamp
+  if (house != 0u && !isHouse && houses[0].a > 0.) { // his colour, weaker and brighter than it is. What shines by itself stays as it is.
     vec3 his = houses[house].rgb;
     float most = max(max(his.r, his.g), max(his.b, .01));
     wash = mix(wash, (.4 + .6 * his / most) * (.6 + .4 * most), houses[0].a);
@@ -267,8 +267,7 @@ void main() {
     shine += lights[which + 2].rgb * strength;
     light += hue.rgb * strength * max(dot(n, way / distance), 0.);
   }
-  colour = clamp(vec4((isHouse ? houses[house].rgb : base.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine + emissive, base.a), 0., 1.);
-  colour.rgb *= wash;
+  colour = clamp(vec4(((isHouse ? houses[house].rgb : base.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine) * wash + emissive, base.a), 0., 1.);
 #endif
   layer = float(house);
 #ifdef TAKES_COLOUR
