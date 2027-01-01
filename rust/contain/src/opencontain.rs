@@ -211,7 +211,27 @@ impl OpenContain {
     /// redeployOccupants of whatever class, as its own turn
     fn redeploy(w: &mut W, this: Mine<OpenContain>) {
         let (me, this) = (w.me().idx(), this.idx());
-        w.then(rank::CONTAIN, me, move |w| Contain::redeployOccupants(w, this))
+        let hasOwnWay =
+            w.is::<crate::GarrisonContain>(this) || w.is::<crate::HelixContain>(this) || data::<OpenContainModuleData>(w, this).m_passengersInTurret;
+        if w.isExact() || hasOwnWay {
+            return w.then(rank::CONTAIN, me, move |w| Contain::redeployOccupants(w, this));
+        }
+        // Hundreds of riders follow their bikes in each step: each goes to his place by himself, side by side with the others. It is what redeployOccupants below does.
+        let (riders, center) = (w[this].m_containList.clone(), *w[me].getPosition());
+        let bones = Object::getMultiLogicalBonePosition(w, me, b"FIREPOINT", riders.len().min(MAX_FIRE_POINTS), true);
+        for (i, rider) in riders.into_iter().rev().enumerate() {
+            let place = if bones.is_empty() { None } else { Some(bones[i % bones.len()]) };
+            let isInside = Contain::isEnclosingContainerFor(w, this, rider);
+            w.tell(rank::CONTAIN, rider, move |w| match place {
+                Some(matrix) if !isInside => setTransformMatrix(w, &matrix),
+                Some(matrix) => {
+                    let at = matrix.Get_Translation();
+                    setPosition(w, &Coord3D { x: at.X, y: at.Y, z: at.Z })
+                }
+                // if there are no fire points in the art we just put the object at the center of the object
+                None => setPosition(w, &center),
+            })
+        }
     }
 
     // ---- in and out

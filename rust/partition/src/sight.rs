@@ -31,6 +31,7 @@ use object::*;
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use threads::{Gathered, Threads};
 use world::{W, World};
 use xfer::{Error, Saved, State, Xfer, XferMode};
 
@@ -131,6 +132,10 @@ pub struct Sight {
 }
 
 impl Sight {
+    /// Has somebody come to see something since `noteSeen`, or ceased to?
+    pub(crate) fn hasNews(&self) -> bool {
+        self.hasChanged
+    }
     pub fn new(cells: &Cells) -> Sight {
         Sight { clear: vec![Players::NONE; cells.count()], explored: vec![Players::NONE; cells.count()], hasChanged: true, ..Default::default() }
     }
@@ -415,18 +420,23 @@ impl PartitionManager {
         self.sight.everSeen[it.place()] = Players::NONE
     }
     /// Who has seen what is fixed, when all have looked.
-    pub(crate) fn noteSeen(&mut self, fixed: Vec<Obj>) {
-        if !std::mem::take(&mut self.sight.hasChanged) {
-            return;
-        }
-        for it in fixed {
-            let (mut some, mut known) = (Players::NONE, Players::NONE);
-            for cell in &self.sight.touched[it.place()] {
-                (some, known) = (some | self.sight.clear[*cell as usize], known | self.sight.explored[*cell as usize])
+    pub(crate) fn noteSeen(&mut self, fixed: Vec<Obj>, threads: &Threads) {
+        self.sight.hasChanged = false;
+        let (sight, mut news) = (&self.sight, Gathered::default());
+        threads.gather(&mut news, fixed.len(), 256, |rows, news| {
+            for it in &fixed[rows] {
+                let (mut some, mut known) = (Players::NONE, Players::NONE);
+                for cell in &sight.touched[it.place()] {
+                    (some, known) = (some | sight.clear[*cell as usize], known | sight.explored[*cell as usize])
+                }
+                let old = sight.everSeen[it.place()];
+                let seen = (old | some) & known;
+                if seen != old {
+                    news.push((it.place(), seen))
+                }
             }
-            let seen = &mut self.sight.everSeen[it.place()];
-            *seen = (*seen | some) & known
-        }
+        });
+        news.iter().for_each(|(place, seen)| self.sight.everSeen[*place] = *seen)
     }
     pub(crate) fn endLooks(&mut self, now: u32) {
         self.processPendingUndoShroudRevealQueue(now)

@@ -4,6 +4,7 @@ use crate::class::ClassInfo;
 use crate::turn::{Mode, W};
 use crate::world::World;
 use math::unitrandom::{UnitRandom, lots, mix};
+use std::collections::BTreeMap;
 
 /// When a deed is done, among all that the units have done in one batch: those with the lowest rank first, all of them, then the next ones. What a deed causes comes in its own rank, and when that has been, it comes once more.
 /// The game has its list of them (docs/fast-order.md).
@@ -65,6 +66,8 @@ pub(crate) struct Out {
     pub current: u32,
     /// For whoever measures: how long the modules of each class have had their turns, and how many there were
     turns: Vec<(u16, std::time::Duration, u32)>,
+    /// The same for deeds, by the place in the source that has written them
+    done: BTreeMap<&'static str, (std::time::Duration, u64)>,
     #[cfg(debug_assertions)]
     pub told: Vec<u32>,
 }
@@ -79,6 +82,7 @@ impl Default for Out {
             random: UnitRandom::new(0, 0, 0, 0),
             current: u32::MAX,
             turns: Vec::new(),
+            done: BTreeMap::new(),
             #[cfg(debug_assertions)]
             told: Vec::new(),
         }
@@ -92,6 +96,11 @@ impl Out {
             Some(it) => (it.1, it.2) = (it.1 + time, it.2 + 1),
             None => self.turns.push((class, time, 1)),
         }
+    }
+    #[cold]
+    fn note_deed(&mut self, name: &'static str, time: std::time::Duration) {
+        let all = self.done.entry(name).or_default();
+        *all = (all.0 + time, all.1 + 1)
     }
     /// One of the last `mine` copies.
     #[inline(always)]
@@ -136,8 +145,12 @@ impl Out {
         const { assert!(align_of::<D>() <= align_of::<u128>()) }
         // SAFETY: `at` is where a D was written, and it is taken out once.
         unsafe fn run<D: FnOnce(&mut W)>(at: *const u128, w: &mut W) {
+            let begin = w.world().watch.is_some().then(std::time::Instant::now);
             // SAFETY: the caller says so.
             unsafe { at.cast::<D>().read()(w) }
+            if let Some(begin) = begin {
+                w.out.note_deed(std::any::type_name::<D>(), begin.elapsed())
+            }
         }
         let at = self.values.len();
         self.values.resize(at + size_of::<D>().div_ceil(size_of::<u128>()), 0);
@@ -191,6 +204,12 @@ impl World {
         later.gather(&mut self.out, false);
         let lots = lots(self.seed, self.frame, batch);
         if let Some(watch) = &mut self.watch {
+            for out in self.outs.iter_mut().chain([&mut self.out]) {
+                for (name, (time, count)) in std::mem::take(&mut out.done) {
+                    let all = watch.sites.entry(name).or_default();
+                    *all = (all.0 + time, all.1 + count)
+                }
+            }
             for (class, time, count) in self.outs.iter_mut().flat_map(|out| out.turns.drain(..)) {
                 let name = self.pools[class as usize].as_ref().map_or("", |pool| pool.info.name);
                 let all = watch.turns.entry(name).or_default();

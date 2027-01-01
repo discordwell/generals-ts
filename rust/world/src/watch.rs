@@ -26,6 +26,8 @@ pub struct Watch {
     pub deeds: BTreeMap<(u32, u8), (u64, u64)>,
     /// How long the modules of each class had their turns, on all threads together, and how many there were
     pub turns: BTreeMap<&'static str, (Duration, u64)>,
+    /// The same for deeds, by the names of the functions that leave them
+    pub sites: BTreeMap<&'static str, (Duration, u64)>,
 }
 
 impl World {
@@ -38,6 +40,7 @@ impl World {
             stages: Vec::new(),
             deeds: BTreeMap::new(),
             turns: BTreeMap::new(),
+            sites: BTreeMap::new(),
         }))
     }
     /// What has been done since the last mark was this.

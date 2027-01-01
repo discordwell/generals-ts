@@ -197,6 +197,16 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
         let mut turns: Vec<(&str, f64, f64)> = watch.turns.iter().map(|(name, (time, n))| (*name, of(*time), *n as f64 / count)).collect();
         turns.sort_by(|a, b| b.1.total_cmp(&a.1));
         let turns: Vec<String> = turns.iter().take(16).map(|(name, time, n)| format!("{name} {time:.0} ({n:.0})")).collect();
+        let mut sites: Vec<(&str, f64, f64)> = watch.sites.iter().map(|(name, (time, n))| (*name, of(*time), *n as f64 / count)).collect();
+        sites.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // Of the name of a closure in a closure: the function in which it stands
+        let site = |name: &str| {
+            let inner = name.rsplit_once('<').map_or(name, |(_, inner)| inner);
+            let words: Vec<&str> = inner.split("::").filter(|word| !word.starts_with("{{")).collect();
+            words[words.len().saturating_sub(2)..].join("::")
+        };
+        let sites: Vec<String> = sites.iter().take(20).map(|(name, time, n)| format!("{} {time:.0} ({n:.0})", site(name))).collect();
+        println!("    deeds, how long and how many in a step: {}", sites.join(", "));
         println!("    turns, how long and how many in a step: {}", turns.join(", "));
         println!("    {}", stages.iter().filter(|it| it.1 >= 1.0).map(text).collect::<Vec<_>>().join(", "))
     }

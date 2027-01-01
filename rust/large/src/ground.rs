@@ -728,6 +728,11 @@ impl LargeMap {
     /// Makes everything anew that is another than it was, and the grounds that are wanted beside it. `touched` are the cells that have changed, a bit for each sixteen of them. Returns whether any ground is another one.
     pub fn renew(&mut self, pf: &Pathfinder, threads: &Threads, touched: &mut [u64], version: u32, wanted: &[Kind], isSite: impl Fn(ObjectID) -> bool) -> bool {
         let cells = &pf.m_cells;
+        // As in most frames. Of a new map every cell is another one.
+        let isSame = touched.iter().all(|bits| *bits == 0) && self.sites.iter().all(|(id, _)| isSite(*id)) && self.inside == pf.m_logicalExtent;
+        if isSame && self.shape.tileCount() > 0 && wanted.iter().all(|kind| self.find(*kind).is_some()) {
+            return false;
+        }
         let shape = Shape::of(pf);
         let isNewMap = shape != self.shape;
         if isNewMap {

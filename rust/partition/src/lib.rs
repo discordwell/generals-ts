@@ -73,6 +73,8 @@ pub struct PartitionManager {
     home: Vec<u32>,
 
     sets: [Columns; SETS],
+    /// Which of them were sorted anew since `inAnotherCell` has looked: where nobody has come, gone or moved nobody is in another cell.
+    isSorted: [bool; SETS],
     /// Those who are farther from their cells than SLACK
     strays: Vec<AtomicU32>,
     strayCount: AtomicU32,
@@ -142,7 +144,8 @@ impl PartitionManager {
     /// Those who have come into another cell since they looked around last, by their numbers
     fn inAnotherCell(&mut self) -> Vec<Obj> {
         let mut all = Vec::new();
-        for columns in &self.sets {
+        let isSorted = std::mem::take(&mut self.isSorted);
+        for columns in self.sets.iter().zip(isSorted).filter(|(_, isSorted)| *isSorted).map(|(columns, _)| columns) {
             for (number, it) in &columns.members {
                 let entry = self.entries[it.place()].load(Relaxed);
                 let cell = if entry == NONE { NONE } else { columns.cell.get(placeOf(entry)) };
@@ -195,6 +198,7 @@ impl PartitionManager {
             if isFixed && !*columns.hasChanged.get_mut() {
                 continue;
             }
+            self.isSorted[set] = true;
             columns.sort(set as u32, &self.cells, threads, &self.standing, &self.entries, |it| {
                 let pos = w[it].getPosition();
                 (pos.x, pos.y, MOVED)
@@ -313,8 +317,8 @@ pub fn moved(w: &mut W) {
     if !w.othersLook() || p.isStillAt(me, pos.x, pos.y) {
         return p.placed(me, pos.x, pos.y);
     }
-    w.then(rank::PLACE, me, move |w| {
-        let pos = *w[me].getPosition();
+    w.tell(rank::PLACE, me, |w| {
+        let (me, pos) = (w.me().idx(), *w[w.me()].getPosition());
         w.the::<PartitionManager>().placed(me, pos.x, pos.y)
     })
 }
@@ -342,11 +346,13 @@ fn lookAround(w: &mut World) {
 }
 /// Whoever has seen what is fixed is noted, and then what was seen a moment ago is not seen any more.
 fn endLooks(w: &mut World) {
-    let now = w.frame;
+    let (now, threads) = (w.frame, w.threads.clone());
     let p = w.the_mut::<PartitionManager>();
-    let fixed: Vec<Obj> =
-        if p.exact { p.lists.all.clone() } else { p.sets[SETS / 2..].iter().flat_map(|columns| columns.members.iter().map(|it| it.1)).collect() };
-    p.noteSeen(fixed);
+    if p.sight.hasNews() {
+        let fixed: Vec<Obj> =
+            if p.exact { p.lists.all.clone() } else { p.sets[SETS / 2..].iter().flat_map(|columns| columns.members.iter().map(|it| it.1)).collect() };
+        p.noteSeen(fixed, &threads)
+    }
     p.endLooks(now);
     if p.sight.asksWhoSees {
         let things: Vec<Obj> = w.all().collect();
@@ -412,6 +418,7 @@ impl State for PartitionManager {
         self.sight.take(from)?;
         self.looksFrom.take(from)?;
         self.room(self.looksFrom.len().max(1) - 1);
+        self.isSorted = [true; SETS];
         self.home.fill(NONE);
         if self.exact {
             self.home.take(from)?;

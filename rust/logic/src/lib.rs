@@ -35,7 +35,7 @@ use partition::PartitionManager;
 use players::{Side, VictoryConditions, updatePlayers};
 use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
-use threads::Threads;
+use threads::{Gathered, Threads};
 use weapons::WeaponStoreState;
 use world::{Class, Done, Order, Sees, World};
 
@@ -205,8 +205,17 @@ pub fn update(w: &mut World) {
     ];
     behind.into_iter().for_each(|part| run(w, part));
     // Handle disabled statii (and re-enable objects once frame matches). The C++ begins with who came last.
-    let disabled: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().filter(|object| w[*object].m_disabledMask.any()).collect();
-    for object in disabled {
+    let mut disabled = Gathered::default();
+    let objects = &w.the::<GameLogic>().objects;
+    w.threads.gather(&mut disabled, objects.len(), 256, |rows, found| {
+        let isOver = |it: &&Obj| {
+            w[**it].m_disabledMask.any()
+                && (0..DISABLED_COUNT).any(|i| w[**it].isDisabledByType(DisabledType(i as i32)) && w.frame >= w[**it].m_disabledTillFrame[i])
+        };
+        found.extend(objects[rows].iter().filter(isOver))
+    });
+    let disabled: Vec<Obj> = disabled.iter().copied().collect();
+    for object in disabled.into_iter().rev() {
         w.now(object, |w| Object::checkDisabledStatus(w, object))
     }
     w.mark("disabled");
@@ -216,6 +225,9 @@ pub fn update(w: &mut World) {
 /// GameLogic::processDestroyList: whoever is destroyed goes for good, and with him those inside: their turn comes in the same pass.
 fn processDestroyList(w: &mut World) {
     let mut gone = w.take_gone::<Object>();
+    if gone.is_empty() {
+        return;
+    }
     while !gone.is_empty() {
         gone.into_iter().for_each(|object| goForGood(w, object));
         gone = w.take_gone::<Object>()
