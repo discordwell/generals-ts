@@ -238,6 +238,8 @@ const wrong: string[] = []
 const told = new Map<string, number>()
 for (const [kind, name, text] of lines) {
   if (kind === 'table') continue
+  // The Rust engine knows the modules of Zero Hour in both games.
+  if (generals && name.startsWith('begins ') && !ours.get(kind)?.has(name)) continue
   const count = tally.get(kind) ?? { all: 0, same: 0, fields: 0 }
   tally.set(kind, count)
   count.all++
