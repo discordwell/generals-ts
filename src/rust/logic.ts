@@ -374,6 +374,8 @@ export class RustLogic {
   /** PartitionManager::update without what those do to each other who touch, and without the fog: here it is for the pointer. */
   private lookAround(): void {
     const manager = G.ThePartitionManager!
+    // A script that gives the map a new border begins it anew, and until somebody has looked nobody is seen or hidden.
+    manager.m_updatedSinceLastReset = true
     for (let dirty = manager.m_dirtyModules; dirty; dirty = manager.m_dirtyModules) {
       const isMoved = dirty.isInNeedOfUpdatingCells()
       manager.removeFromDirtyModules(dirty)

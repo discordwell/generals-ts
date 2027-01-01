@@ -1,9 +1,8 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID,
-  ProductionType, type ProductionUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team,
-  type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry,
+  type ProductionID, ProductionType, type ProductionUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
 import { seeBlast } from './blast.ts'
@@ -24,9 +23,14 @@ const gone = new ModelConditionFlags()
 const come = new ModelConditionFlags()
 
 const nothing = (): void => {}
+/** Whose a twin is says Rust. A building that the last man leaves would give itself back to whom this engine takes for its first owner. Only when it ends it has no team any more. */
+function leaveTeam(this: Thing, team: Team | null): void {
+  if (team === null) Thing.prototype.setTeam.call(this, null)
+}
 /** In which areas of the scripts a twin stands nobody asks. */
 export function beTwin(thing: Thing): void {
   thing.setTriggerAreaFlagsForChangeInPosition = nothing
+  thing.setTeam = leaveTeam
   seeWhetherItSwims(thing)
   seeBlast(thing)
 }
@@ -81,7 +85,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     const template = templates[words.int]!, team = teamOf(words.int, words.int), maker = words.int
     if (thing && thing.getTemplate()!.getFinalOverride() === template) {
       // At the beginning the same stands here already.
-      if (thing.getTeam() !== team) thing.setTeam(team)
+      if (thing.getTeam() !== team) changeSides(thing, team)
     } else {
       if (thing) remove(logic, thing)
       thing = make(logic, id, template, team)
@@ -129,7 +133,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     isOtherwise ||= come.test(ModelConditionFlagType.MODELCONDITION_POST_COLLAPSE)
   }
   if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
-  if (mask & TEAM) thing.setTeam(teamOf(words.int, words.int))
+  if (mask & TEAM) changeSides(thing, teamOf(words.int, words.int))
   if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, false) // What is seen of it Rust says: Done.Veteran
   if (mask & BUILT) {
     thing.setConstructionPercent(words.real)
@@ -198,9 +202,21 @@ function readPlaces(words: Words, thing: Thing): void {
 }
 /** Who is made before what he is put into, as a soldier before his parachute: it is not here yet when his words come. */
 const early: [rider: Thing, into: ObjectID][] = []
+/** Buildings that are somebody else's since this frame. */
+const taken: GarrisonContain[] = []
 /** Behind the last thing of a frame. */
 export function putEarly(logic: GameLogic): void {
   for (const [rider, into] of early.splice(0)) putInside(rider, logic.findObjectByID(into))
+  for (const garrison of taken.splice(0)) if (garrison.getContainCount() === 0) garrison.m_originalTeam = null
+}
+/** Whose the building was before men went in is what those see who are not to know of them. */
+function changeSides(thing: Thing, team: Team | null): void {
+  const garrison = thing.getContain()
+  if (garrison instanceof GarrisonContain && garrison.getContainCount() === 0) {
+    garrison.m_originalTeam = thing.getTeam()?.m_address ?? null
+    taken.push(garrison)
+  }
+  Thing.prototype.setTeam.call(thing, team)
 }
 /** The clock of a superweapon at the edge of the screen, for all to see. In the original the building begins it that is done (SpecialPowerCreate). */
 export function showTimers(thing: Thing): void {
