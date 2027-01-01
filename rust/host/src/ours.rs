@@ -329,11 +329,13 @@ pub struct Ours {
     /// What has come of a match that was saved, and which one it is
     saved: (String, Vec<u8>),
     /// What goes to the relay of this one: its name, the second of it, all of it, and how much has gone
-    gives: Option<(String, u32, Vec<u8>, usize)>,
+    /// To the relay that has asked last, and not to the others, which have other rooms
+    gives: Option<(Number, String, u32, Vec<u8>, usize)>,
+    asked: Option<Number>,
 }
 impl Ours {
     pub fn new(key: &str) -> Ours {
-        Ours { key: key.into(), all: BTreeMap::new(), told: None, saved: Default::default(), gives: None }
+        Ours { key: key.into(), all: BTreeMap::new(), told: None, saved: Default::default(), gives: None, asked: None }
     }
     pub fn hear(&mut self, net: &Net, event: Event) -> Heard {
         match event {
@@ -381,7 +383,10 @@ impl Ours {
                         let (whose, state) = std::mem::take(&mut self.saved);
                         Heard::Wish(Wish::Along { state: if whose == of { state } else { Vec::new() }, of, settings })
                     }
-                    Ok(wish) => Heard::Wish(wish),
+                    Ok(wish) => {
+                        self.asked = Some(link);
+                        Heard::Wish(wish)
+                    }
                     Err(_) => {
                         net.close(link);
                         Heard::Nothing
@@ -418,22 +423,22 @@ impl Ours {
     }
     /// The match as it was at this second, for another day. It goes in pieces, one with each call of `goOnGiving`.
     pub fn give(&mut self, of: &str, seconds: u32, bytes: Vec<u8>) {
-        self.gives = Some((of.into(), seconds, bytes, 0))
+        self.gives = self.asked.map(|link| (link, of.into(), seconds, bytes, 0))
     }
     /// The next one
-    fn piece(&self) -> Option<Vec<u8>> {
-        let (of, seconds, all, at) = self.gives.as_ref()?;
+    fn piece(&self) -> Option<(Number, Vec<u8>)> {
+        let (link, of, seconds, all, at) = self.gives.as_ref()?;
         let to = &mut Writer::default();
         to.byte(3);
         to.text(of);
         [*seconds, all.len() as u32, *at as u32].into_iter().for_each(|it| to.uint(it));
         to.blob(&all[*at..all.len().min(*at + PIECE)]);
-        Some(std::mem::take(&mut to.0))
+        Some((*link, std::mem::take(&mut to.0)))
     }
     pub fn goOnGiving(&mut self, net: &Net) {
         let Some(piece) = self.piece() else { return };
-        net.send(self.known(Kind::Relay).map(|link| (link, piece.clone())));
-        self.gives = self.gives.take().map(|(of, seconds, all, at)| (of, seconds, all, at + PIECE)).filter(|(.., all, at)| *at < all.len())
+        net.send([piece]);
+        self.gives = self.gives.take().map(|(link, of, seconds, all, at)| (link, of, seconds, all, at + PIECE)).filter(|(.., all, at)| *at < all.len())
     }
     pub fn armies(&self, net: &Net, of: &str, all: &[Army]) {
         net.send(self.known(Kind::Relay).map(|link| (link, armies(of, all))))
@@ -517,8 +522,9 @@ mod tests {
         assert_eq!(Wish::read(&line(14)), Ok(Wish::Saved { of: of(), at: 300, bytes: vec![1, 2, 3] }));
         let net = crate::tests::Table::new().net;
         let mut ours = Ours::new("key");
+        ours.asked = Some(5);
         ours.give("abc-2", 7200, vec![1, 2, 3]);
-        assert_eq!(ours.piece(), Some(line(15)));
+        assert_eq!(ours.piece(), Some((5, line(15))));
         ours.goOnGiving(&net);
         assert_eq!(ours.piece(), None);
         assert_eq!(Wish::read(&line(16)), Ok(Wish::Stream { of: of(), wantsGround: true }));
