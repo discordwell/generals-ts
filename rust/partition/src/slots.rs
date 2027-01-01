@@ -36,6 +36,7 @@ pub fn fill() {
     slots::PartitionManager_objectsInRange
         .fill(|w, pos, maxDist| iterateObjectsInRange(w, Around::Pos(*pos), maxDist, DistanceCalculationType::FROM_CENTER_2D, |_| true));
     slots::PartitionManager_doesCollide.fill(doesCollide);
+    slots::PartitionManager_highestTerrainAlongLine.fill(crate::alongline::highestTerrainAlongLine);
     slots::PartitionManager_iteratePotentialCollisions.fill(iteratePotentialCollisions);
     slots::PartitionManager_geomCollidesWithGeom
         .fill(|_, pos1, geom1, angle1, pos2, geom2, angle2| geomCollidesWithGeom(&Shape::new(pos1, geom1, angle1), &Shape::new(pos2, geom2, angle2)));

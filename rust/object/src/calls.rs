@@ -184,7 +184,7 @@ calls! {
     /// If the ground there is under water: how high the water stands.
     fn TerrainLogic_isUnderwater(w: &W, x: Real, y: Real) -> Option<Real> = None;
     /// The highest point of the ground under a straight line, if it lies on the map
-    fn PartitionManager_highestTerrainAlongLine(w: &W, from: &Coord3D, to: &Coord3D) -> Option<Real> = Some(-1e6);
+    fn PartitionManager_highestTerrainAlongLine(w: &W, from: &Coord3D, to: &Coord3D) -> Option<Real> = None;
     fn TerrainLogic_getHighestLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
     fn TerrainLogic_getLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
     fn TerrainLogic_isCliffCell(w: &W, x: Real, y: Real) -> bool = false;
