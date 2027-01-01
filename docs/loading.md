@@ -65,4 +65,4 @@ Meridian and Lantern City have a few more objects now than they had then. What a
     node tools/loading.ts FOLDER --map Meridian --large --card --settings best --again        with this machine's graphics card, as a player has it
     node tools/loading.ts FOLDER --map Meridian --large --idle --profile                      by function
 
-Whoever changes something here compares the state behind it: the checksum of the logic, the cells and zones of the path finder, each tile of the ground of large battles, who sees what. On all 87 maps of both games it was the same as before.
+Whoever changes something here compares the state behind it: the checksum of the logic, the cells and zones of the path finder, each tile of the ground of large battles, who sees what. On all maps of both games it was the same as before, in Zero Hour by both rules.
