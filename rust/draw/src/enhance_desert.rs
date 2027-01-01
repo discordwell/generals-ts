@@ -1,6 +1,8 @@
 //! "Upscaled", pictures from step 2 on: what the wind makes of dry ground. Sand lies in long soft swells over a whole map and is heaped up behind walls, ripples run over it (rust/paint/src/dry.rs), and low over sand and baked earth
 //! goes some of it with the wind. All of it is light on a form and a little of the sand's own colour: it stays calm, and whoever stands on it is seen at a glance.
 
+use std::rc::Rc;
+
 use paint::dry::swells;
 use paint::field::{Field, mix, smooth};
 use paint::ground::Kind;
@@ -16,7 +18,7 @@ const POINT: f32 = 3.6;
 /// From crest to crest about 85 units
 const SWELLS: [f32; 2] = [14.0, -17.0];
 /// From the trough of a swell to its crest, in units
-const HIGH: f32 = 2.2;
+const HIGH: f32 = 1.8;
 
 /// A slope of one is so much brighter or darker than level ground.
 const SHOWN: &str = ".7";
@@ -30,24 +32,40 @@ const WAYS: [f32; 3] = [0.5, 1.0, 1.6];
 /// So far from sand the wind still carries some of it onto other ground, in cells.
 pub const BESIDE: u32 = 4;
 
+/// How much of a desert a map is of which so much is sand, from 0 to 1. Green land with a sandy bank is none: there the sand lies where it is, and the wind carries it nowhere.
+pub fn desert(sand: f32) -> f32 {
+    smooth(0.12, 0.35, sand)
+}
+
+/// Whether sand lies on a thing that stands on this kind of ground, with so much sand around it, of 255: on sand, and on rock, earth and paving where there is much of it beside, but on nothing that is green.
+pub fn comes_to(kind: Option<Kind>, around: u8) -> bool {
+    match kind {
+        Some(Kind::Sand | Kind::Dunes) => true,
+        Some(Kind::Grass | Kind::Litter | Kind::Snow) => false,
+        _ => around > 64,
+    }
+}
+
 /// What the wind has made of a map's sand
 pub struct Form {
     swells: Field,
     /// Strips that lie with the wind, for the tongues in which sand runs out
     strips: Field,
     /// How much sand lies around each corner of the map, of 255
-    sandy: Vec<u8>,
+    sandy: Rc<[u8]>,
+    /// `desert`
+    pub much: f32,
 }
 
 impl Form {
-    pub fn new(sandy: Vec<u8>) -> Form {
-        Form { swells: swells(SIZE, SWELLS, 401), strips: Field::clouds(256, 8, 4, 0.55, 402).levelled(), sandy }
+    pub fn new(sandy: Rc<[u8]>, much: f32) -> Form {
+        Form { swells: swells(SIZE, SWELLS, 401), strips: Field::clouds(256, 8, 4, 0.55, 402).levelled(), sandy, much }
     }
 
     /// How high the sand lies here above what the map says; something from -2 to 2 by which no two drifts are the same; and how deep what was blown here from the sand beside lies
     pub fn high(&self, [x, y]: [f32; 2], head: &Head) -> (f32, f32, f32) {
         let here = |far: f32| self.swells.sample(x / POINT + far, y / POINT - far);
-        (HIGH * here(0.0), 3.0 * here(0.5 * SIZE as f32), 1.2 * self.flown([x, y], head))
+        (HIGH * (0.3 + 0.7 * self.much) * here(0.0), 3.0 * here(0.5 * SIZE as f32), 1.2 * self.much * self.flown([x, y], head))
     }
 
     fn flown(&self, [x, y]: [f32; 2], head: &Head) -> f32 {
@@ -55,7 +73,7 @@ impl Form {
         let (column, row, right, up) = (u as usize, v as usize, u.fract(), v.fract());
         let at = |i: usize, j: usize| self.sandy[(row + j) * head.columns as usize + column + i] as f32 / 255.0;
         let sandy = mix(mix(at(0, 0), at(1, 0), right), mix(at(0, 1), at(1, 1), right), up);
-        if sandy == 0.0 {
+        if sandy == 0.0 || self.much == 0.0 {
             return 0.0;
         }
         let (along, aside) = (x * WIND[0] + y * WIND[1], y * WIND[0] - x * WIND[1]);
@@ -108,7 +126,7 @@ void windOn(inout Soil soil, vec3 dry) {
   vec4 here = texture(lies, world.xy * winter[3].xy + winter[3].zw); // which way it goes up, how deep what was blown here is, how far it lies above its surroundings
   vec2 slope = (here.xy * 255. - 127.5) / 127.5 * STEEPEST;
   // What was blown here from the sand beside, or against a wall, is sand, whatever it lies on, and has its ripples. On steep ground it does not stay.
-  float blown = smoothstep(.15, .9, here.z * 4.05 + .35 * ragged) * (1. - soil.snow) * (1. - .6 * dry.z) * (1. - dry.x) * smoothstep(.75, .92, up.z), loose = max(dry.x, blown);
+  float blown = smoothstep(.15, .9, here.z * 4.05 + .35 * ragged) * (1. - soil.snow) * (1. - .8 * dry.z) * (1. - dry.x) * smoothstep(.75, .92, up.z), loose = max(dry.x, blown);
   if (blown > 0. && desert[1].x >= 0.) {
     vec4 look; vec2 ripple;
     lay(vec3(world.xy * desert[1].y + shift(3.), desert[1].x), right.xy * desert[1].y, down.xy * desert[1].y, look, ripple);
@@ -119,7 +137,7 @@ void windOn(inout Soil soil, vec3 dry) {
   }
   soil.lean.xy -= slope * max(loose, .25 * dry.y) * shown() * desert[0].w;
   // Crests are dry and pale, in the hollows lies what is coarse and dark. What leans throws back less light on the whole: that is given back, for units are darker than the sand, and stand out by it.
-  soil.colour = mix(soil.colour * (1. + loose * (.02 + .07 * (here.w - .5))), vec3(1.), .02 * loose);
+  soil.colour = mix(soil.colour * (1. + loose * (.035 + .05 * (here.w - .5))), vec3(1.), .025 * loose);
   float veil = .5 * lively[MOODS - 1].y * veilAt(2.5) * (dry.x + .7 * dry.y);
   soil.colour = mix(soil.colour, desert[0].rgb * 1.15, .3 * veil);
   soil.lean *= 1. - .5 * veil;
@@ -136,4 +154,17 @@ pub fn pixel() -> String {
         .replace("SHOWN", SHOWN)
         .replace("STEEPEST", &format!("{STEEPEST:.2}"))
         .replace("WIND", &format!("vec2({:.3}, {:.3})", WIND[0], WIND[1]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sand_lies_on_nothing_that_stands_on_grass_beside_a_sandy_bank() {
+        assert!(!comes_to(Some(Kind::Grass), 200) && comes_to(Some(Kind::Sand), 0));
+        assert!(comes_to(Some(Kind::Concrete), 120) && !comes_to(Some(Kind::Concrete), 20) && !comes_to(None, 0));
+        // A tenth of it is sand.
+        assert_eq!((desert(0.1), desert(0.5)), (0.0, 1.0));
+    }
 }

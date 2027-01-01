@@ -121,9 +121,8 @@ fn snow_hills() -> Form {
 
 #[derive(Default)]
 pub struct Winter {
-    /// How much of the map has snow, and how much is sand or bare earth
+    /// How much of the map has snow
     pub much: f32,
-    dry: f32,
     /// It is night on the map.
     pub is_night: bool,
     lies: Option<Lies>,
@@ -140,16 +139,16 @@ pub struct Winter {
 }
 
 impl Winter {
-    /// Another map, or other heights. So much of it has snow, and so much is dry. `sandy`: `Ground::sand_around`
-    pub fn begin(&mut self, head: &Head, heights: &[u8], sandy: Vec<u8>, much: f32, dry: f32) {
-        (self.much, self.dry) = (much, dry);
+    /// Another map, or other heights. So much of it has snow. `sand`: the wind carries sand here.
+    pub fn begin(&mut self, head: &Head, heights: &[u8], sand: Option<enhance_desert::Form>, much: f32) {
+        self.much = much;
         self.feet.clear();
         self.recoils.clear();
         if let Some(old) = self.lies.take() {
             gl::delete_texture(old.texture);
         }
-        if much > 0.0 || dry > 0.0 {
-            self.lies = Some(Lies::new(head, heights, if dry > much { Form::Sand(enhance_desert::Form::new(sandy)) } else { snow_hills() }));
+        if much > 0.0 || sand.is_some() {
+            self.lies = Some(Lies::new(head, heights, sand.map_or_else(snow_hills, Form::Sand)));
         }
     }
 
@@ -160,11 +159,6 @@ impl Winter {
     /// So much snow that it lies on things too
     pub fn is_cold(&self) -> bool {
         self.much > LEAST
-    }
-
-    /// So much dry ground that the wind carries sand everywhere
-    pub fn is_sandy(&self) -> bool {
-        self.dry > LEAST
     }
 
     /// The light of the map is as in clear air.
@@ -354,6 +348,10 @@ impl Lies {
             .copied()
             .collect();
         let (columns, rows) = (wide + 2, high + 2);
+        let carries = match &self.form {
+            Form::Sand(form) => form.much,
+            Form::Snow(_) => 1.0,
+        };
         let mut deep = Vec::with_capacity(columns * rows);
         for row in 0..rows {
             let y = place(below, row as isize - 1);
@@ -368,7 +366,7 @@ impl Lies {
                         (0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, small, 0.0)
                     }
                 };
-                deep.push((high, drift(&near, [x, y], wild).max(flown)));
+                deep.push((high, (carries * drift(&near, [x, y], wild)).max(flown)));
             }
         }
         let mut texels = Vec::with_capacity(wide * high);

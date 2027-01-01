@@ -322,11 +322,16 @@ impl Own {
 
     /// Sand or bare earth, which the wind carries away and heaps up
     pub fn is_dry(&self, number: u32) -> bool {
-        self.class(number).is_some_and(|class| matches!(class.kind(), Some(Kind::Sand | Kind::Dunes | Kind::Earth)))
+        self.is_sand(number) || self.kind_of(number) == Some(Kind::Earth)
     }
 
+    pub fn kind_of(&self, number: u32) -> Option<Kind> {
+        self.class(number)?.kind()
+    }
+
+    /// What is called sand and is bluer than red is the bed of a river or a sea, and a green map may have more of it than of anything else.
     pub fn is_sand(&self, number: u32) -> bool {
-        self.class(number).is_some_and(|class| matches!(class.kind(), Some(Kind::Sand | Kind::Dunes)))
+        self.class(number).is_some_and(|class| matches!(class.kind(), Some(Kind::Sand | Kind::Dunes)) && class.middle[0] > class.middle[2])
     }
 
     /// Where the picture of sand lies among the others, and one over its extent
@@ -334,12 +339,11 @@ impl Own {
         [Kind::Sand, Kind::Dunes].into_iter().find_map(|kind| Some([self.layer(kind)? as f32, 1.0 / kind.extent()])).unwrap_or([-1.0, 0.0])
     }
 
-    /// The colour of the sand of this map, if there is any: of each class as much as `count` says. What is bluer than red lies below water.
+    /// The colour of the sand of this map, if there is any: of each class as much as `count` says
     pub fn sand(&self, count: impl Fn(u32) -> usize) -> Option<[f32; 3]> {
-        let all = (1..=self.classes.len() as u32).filter(|&number| self.is_sand(number)).filter_map(|number| {
-            let middle = self.class(number)?.middle;
-            (middle[0] > middle[2]).then(|| (middle, count(number) as f32))
-        });
+        let all = (1..=self.classes.len() as u32)
+            .filter(|&number| self.is_sand(number))
+            .filter_map(|number| Some((self.class(number)?.middle, count(number) as f32)));
         let [r, g, b, much] = all.fold([0.0; 4], |sum, ([r, g, b], much)| [sum[0] + much * r, sum[1] + much * g, sum[2] + much * b, sum[3] + much]);
         (much > 0.0).then(|| [r / much, g / much, b / much])
     }
@@ -778,5 +782,13 @@ mod tests {
         let mut laid = [plain(sand), plain(paving)];
         join(&mut laid, |_, _| None, &own, [2, 1], [0, 0, 2, 1]);
         assert_eq!(laid, [plain(sand), plain(paving)]);
+    }
+
+    #[test]
+    fn a_blue_river_bed_is_no_sand() {
+        let class = |middle: [f32; 3]| Class { place: [4, 4], size: 128, kind: Kind::Sand as u32, middle, ..Class::default() };
+        let own = Own { classes: vec![class([0.43, 0.6, 0.68]), class([0.81, 0.69, 0.48])], ..Own::default() };
+        assert_eq!([own.is_sand(1), own.is_dry(1), own.is_sand(2), own.is_dry(2)], [false, false, true, true]);
+        assert!(own.sand(|number| [0, 900, 10][number as usize]).is_some_and(|[r, _, b]| r > b));
     }
 }

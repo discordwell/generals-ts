@@ -25,6 +25,7 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::rc::Rc;
 
 use crate::enhance::{Enhance, Without};
 use crate::enhance_desert;
@@ -270,6 +271,10 @@ pub struct Ground {
     pub winter: Winter,
     /// The colour of this map's sand, if it has any
     pub sand: Option<Vector>,
+    /// `enhance_desert::desert`
+    pub desert: f32,
+    /// `sand_around`
+    sandy: Rc<[u8]>,
     pub holes: Holes,
     pub roads: Roads,
     /// The picture of those in sight
@@ -394,6 +399,8 @@ impl Ground {
             own,
             winter,
             sand: None,
+            desert: 0.0,
+            sandy: Rc::default(),
             holes,
             roads,
             hollow: Pressed::default(),
@@ -551,11 +558,12 @@ impl Ground {
             let part = |is: fn(&Own, u32) -> bool| {
                 (0..256).filter(|&class| is(&self.own, class)).map(|class| counts[class as usize]).sum::<usize>() as f32 / self.own_cells.len() as f32
             };
-            let sandy = self.sand_around(enhance_desert::BESIDE);
-            let (snow, dry) = (part(Own::is_snow), part(Own::is_dry));
-            self.winter.begin(&self.head, &self.heights, sandy, snow, dry);
+            let (snow, dry, sand) = (part(Own::is_snow), part(Own::is_dry), part(Own::is_sand));
             // Where there is more snow the wind carries that.
             self.sand = self.own.sand(|class| counts[class as usize]).filter(|_| dry > snow);
+            self.desert = self.sand.map_or(0.0, |_| enhance_desert::desert(sand));
+            self.sandy = self.sand_around(enhance_desert::BESIDE).into();
+            self.winter.begin(&self.head, &self.heights, self.sand.map(|_| enhance_desert::Form::new(self.sandy.clone(), self.desert)), snow);
             self.roads.look_again();
         }
     }
@@ -627,11 +635,23 @@ impl Ground {
     pub fn lying(&self) -> Lying {
         if self.winter.is_cold() {
             Lying::Snow
-        } else if self.winter.is_sandy() && self.sand.is_some() {
+        } else if self.sand.is_some() {
             Lying::Sand
         } else {
             Lying::Nothing
         }
+    }
+
+    /// Whether that comes to this place
+    pub fn comes_to(&self, place: Vector) -> bool {
+        if self.winter.is_cold() {
+            return true;
+        }
+        let Head { columns, rows, border, cell, .. } = self.head;
+        let [column, row] = [(place[0], columns), (place[1], rows)].map(|(k, most)| (k / cell + border as f32).clamp(0.0, (most - 1) as f32) as u32);
+        let at = (row * columns + column) as usize;
+        let is_wet = self.wet.get(at).is_some_and(|&wet| wet != 0);
+        !is_wet && enhance_desert::comes_to(self.own.kind_of(self.class_here([place[0], place[1]])), self.sandy.get(at).copied().unwrap_or(0))
     }
 
     /// The light on level ground

@@ -527,7 +527,8 @@ impl Scene {
         let clock = frame.head.clock;
         self.frames.lain.what = self.ground.as_ref().filter(|_| self.enhance.has(0, Without::Snow)).map_or(Lying::Nothing, Ground::lying);
         let left = self.plays.left(self.men.as_ref());
-        self.frames.take(&frame, &left, &self.models, &self.weather.suns);
+        let ground = self.ground.as_ref();
+        self.frames.take(&frame, &left, &self.models, &self.weather.suns, |place| ground.is_some_and(|ground| ground.comes_to(place)));
         self.play(clock);
         self.look_at_houses();
         self.throw_powder(&frame);
@@ -802,8 +803,8 @@ impl Scene {
             ground.is_smooth = self.enhance.shapes > 1;
             ground.winter.clock = view.time;
             ground.winter.is_night = self.weather.is_night();
-            let is_hot = ground.own.is_on(self.enhance) && ground.lying() == Lying::Sand && !ground.winter.is_night;
-            let heat = if is_hot { enhance_desert::heat(ground.towards_sun()[2], self.enhance.lively) } else { 0.0 };
+            let is_hot = ground.own.is_on(self.enhance) && !ground.winter.is_night;
+            let heat = if is_hot { ground.desert * enhance_desert::heat(ground.towards_sun()[2], self.enhance.lively) } else { 0.0 };
             self.light.heat = [heat * view.viewport[3] as f32 / 1080.0, view.time * 0.001 % 1000.0];
         }
         self.view = *view;
@@ -918,7 +919,7 @@ impl Scene {
         self.light.shed(0);
         if let Some(sand) = ground.sand {
             let mut roads = std::mem::take(&mut ground.roads);
-            let much = enhance_desert::strength(self.enhance.lively);
+            let much = ground.desert * enhance_desert::strength(self.enhance.lively);
             roads.lay(view, ground, [sand, ground.light()], much, (self.skins[&SHROUD].texture, self.weather.shroud));
             ground.roads = roads;
         }

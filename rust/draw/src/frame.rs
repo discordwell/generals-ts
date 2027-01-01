@@ -169,8 +169,8 @@ impl Frames {
         self.places[self.now].names[self.order[at] as usize]
     }
 
-    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them.
-    pub fn take(&mut self, frame: &Frame, left: &[Unit], models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE]) {
+    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `comes_here` as `Lain::go_on` has it.
+    pub fn take(&mut self, frame: &Frame, left: &[Unit], models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE], comes_here: impl Fn([f32; 3]) -> bool) {
         let old = self.now;
         let new = (old + 1) % PLACES;
         self.now = new;
@@ -193,7 +193,7 @@ impl Frames {
         self.set_bones(new, frame, left, models);
         let mut units = std::mem::take(&mut self.places[new].units);
         let (was, is) = (&self.places[old], &self.places[new]);
-        self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before);
+        self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before, comes_here);
         self.places[new].units = units;
         self.shine(new, models, suns);
         self.sort(new, models);

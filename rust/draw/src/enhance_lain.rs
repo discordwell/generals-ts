@@ -67,8 +67,15 @@ pub fn colour(what: Lying, sand: Option<[f32; 3]>) -> [f32; 4] {
 type Names<'a> = &'a [(u32, u32)];
 
 impl Lain {
-    /// `before` has for each row the one that it had in the frame before, or none.
-    pub fn go_on(&mut self, clock: u32, (units, names): (&mut [Unit], Names), (old_units, old_names): (&[Unit], Names), before: &[u32]) {
+    /// `before` has for each row the one that it had in the frame before, or none. `comes_here`: what lies on things on this map comes to this place.
+    pub fn go_on(
+        &mut self,
+        clock: u32,
+        (units, names): (&mut [Unit], Names),
+        (old_units, old_names): (&[Unit], Names),
+        before: &[u32],
+        comes_here: impl Fn([f32; 3]) -> bool,
+    ) {
         if self.what == Lying::Nothing || clock < self.clock {
             self.absent.clear();
             self.begun = clock;
@@ -110,8 +117,8 @@ impl Lain {
             let stood = stood.max(0.0);
             self.now.push(Stood(stood, self.old.get(row as usize).is_none()));
             let most = match unit {
-                _ if unit.marks & CLEAN != 0 => 0.0,
-                _ if unit.house == 0 => 1.0,
+                _ if unit.marks & CLEAN != 0 || !comes_here(unit.place) => 0.0,
+                _ if unit.house == 0 && (self.what == Lying::Snow || unit.marks & STANDS != 0) => 1.0,
                 _ => [MOST, MOST_SAND][(self.what == Lying::Sand) as usize][(unit.marks & STANDS != 0) as usize],
             };
             let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * most;
@@ -166,7 +173,10 @@ float coverAt(vec3 n, float his) {
   if (lain == 0. || n.z < .25) return 0.;
   float wide = wildAt(lainAt * .13), wild = .45 * wide + .35 * wildAt(lainAt * .5) + .2 * wildAt(lainAt * 2.1);
   snow *= .9 + .2 * wide + .08 * wild;
-  // Sand is a film that lets one see what is below, a little thicker here than there.
+  // Sand is a film that lets one see what is below, a little thicker here than there. Leaves, nets and fences hold none.
+#ifdef ALPHA_TEST
+  if (lying.w > 0.) return 0.;
+#endif
   if (lying.w > 0.) return abs(lain) * .78 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * mix(1., .35, lain < 0. ? 1. : his);
   // It lies thick where it lies, and its edge is soft.
   // From what is flat the wind takes some of it again.
@@ -186,7 +196,7 @@ mod tests {
         let mut before = tank;
         let mut much = |clock: u32, place: [f32; 3], is_new: bool| {
             let mut units = [Unit { place, ..tank }];
-            lain.go_on(clock, (&mut units, &[(1, 1)]), (&[before], &[(1, 1)]), &[if is_new { u32::MAX } else { 0 }]);
+            lain.go_on(clock, (&mut units, &[(1, 1)]), (&[before], &[(1, 1)]), &[if is_new { u32::MAX } else { 0 }], |_| true);
             before = units[0];
             super::much(units[0].controls)
         };
@@ -203,7 +213,7 @@ mod tests {
         let man = Unit { house: 3, marks: CLEAN, turn: [0, 0, 0, 32767], ..Unit::default() };
         for second in 0..200 {
             let mut units = [man];
-            lain.go_on(10_000 + 1000 * second, (&mut units, &[(1, 1)]), (&[man], &[(1, 1)]), &[if second == 0 { u32::MAX } else { 0 }]);
+            lain.go_on(10_000 + 1000 * second, (&mut units, &[(1, 1)]), (&[man], &[(1, 1)]), &[if second == 0 { u32::MAX } else { 0 }], |_| true);
             assert_eq!(super::much(units[0].controls), 0.0);
         }
     }
