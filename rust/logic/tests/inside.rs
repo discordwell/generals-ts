@@ -348,3 +348,47 @@ fn a_vehicle_without_a_driver_is_nobodys() {
         f.until(5, "the bike is gone", |w| w[bike].isEffectivelyDead() || w[bike].isDestroyed());
     }
 }
+
+const HOUSE: &str = "
+Object House
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  VisionRange = 100
+  Geometry = CYLINDER
+  GeometryMajorRadius = 15
+  GeometryHeight = 10
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = GarrisonContain ModuleTag_02
+    ContainMax = 5
+    AllowInsideKindOf = INFANTRY
+    AllowAlliesInside = Yes
+  End
+End
+";
+/// Who aims asks the house for a window, and gets it when all turns are done. Whoever has been shot until then gets none: he stood there as a dead man, and a few steps later the engine stopped over somebody who was no more.
+#[test]
+fn a_dead_man_gets_no_window() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{GUARDS}{HOUSE}"));
+        let (house, enemy) = (f.put(b"House", 1, 300.0, 300.0), f.put(b"Guard", 2, 350.0, 300.0));
+        let guard = f.put(b"Guard", 1, 300.0, 270.0);
+        enter(&mut f, &[guard], house);
+        f.until(10, "he is in", |w| inside(w, house) == 1);
+        let contain = f.w[house].m_contain.unwrap();
+        f.w.now(house, |w| {
+            Object_kill(w, guard);
+            ContainModuleInterface::attemptBestFirePointPosition(w, contain, guard, Target::Object(enemy))
+        });
+        let windows = f.w[contain.cast::<contain::GarrisonContain>()].m_garrisonPointsInUse;
+        assert_eq!(windows, 0, "{game:?}: he is dead and stands at one");
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        assert!(!f.w.isThere(guard) && f.inside(house) == 0, "{game:?}");
+        // The next one gets in and has his window.
+        let other = f.put(b"Guard", 1, 300.0, 270.0);
+        enter(&mut f, &[other], house);
+        f.until(10, "the next one is in", |w| inside(w, house) == 1);
+        (0..3 * f.steps).for_each(|_| logic::update(&mut f.w))
+    }
+}

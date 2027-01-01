@@ -358,6 +358,10 @@ impl GarrisonContain {
     }
     /// The AI is entering the aim state and would like to move the unit to the best position, perform a range check, and if it succeeds, leave him there -- otherwise, remove him immediately.
     fn attemptBestFirePointPosition(w: &mut Now, this: Idx<GarrisonContain>, source: Obj, target: Target) {
+        // His turn has left this, and since then he may have been killed or let out.
+        if w[source].m_containedBy != Some(owner(w, this.up())) {
+            return;
+        }
         let Some(weapon) = w[source].getCurrentWeapon() else { return };
         // If this object is already at a garrison point, remove him.
         Self::removeObjectFromGarrisonPoint(w, this, source);
