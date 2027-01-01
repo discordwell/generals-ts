@@ -66,3 +66,24 @@ test('over a line an order costs hardly more than the way there and back, the ga
     assert.ok(at(steps, 0.02) > 0.85 && at(steps, 0.98) < 1.15, `${about}: steps from ${at(steps, 0.02)} to ${at(steps, 0.98)}`)
   }
 })
+
+test('whoever has loaded his map and says so in each round, as long as the others are not there, is heard at once when the game goes on', () => {
+  const world = new World(2), relay = new Relay(world.bytes)
+  runRelay(world, relay)
+  const client = new Client({ connect: line(world, relay, { roundTrip: 50, loss: 0, jitter: 0, sockets: 3 }), code: '', token: world.bytes(16), name: 'a', now: () => world.now, life: 1 })
+  const pass = (seconds: number, inEach: () => void): void => {
+    for (const until = world.now + seconds * 1000; world.now < until; inEach()) {
+      world.runTo(world.now + 1)
+      client.step()
+    }
+  }
+  pass(1, () => {})
+  client.tell({ kind: 'start', isWithout: false })
+  pass(8, () => void (client.setup && client.loaded(100)))
+  let frame = 0, orderAt = 0, cameAt = Infinity
+  pass(3, () => {
+    for (; client.due(world.now, 1) > 0; client.ran(frame, null)) if (client.take(++frame)!.length > 0) cameAt = Math.min(cameAt, world.now)
+    if (orderAt === 0) client.send(new Uint8Array([1, 2, 3])), orderAt = world.now
+  })
+  assert.ok(cameAt - orderAt < 200, `an order needs ${cameAt - orderAt} ms`)
+})

@@ -407,7 +407,9 @@ export class Client implements Line, States {
     this.begin(this.game)
     this.step()
   }
+  /** The game says it in each of its rounds while it waits for the others. */
   loaded(percent: number): void {
+    if (Math.floor(percent) === this.percent) return this.step()
     this.percent = Math.floor(percent)
     this.tell({ kind: 'loaded', game: this.game, percent: this.percent })
     this.step()
