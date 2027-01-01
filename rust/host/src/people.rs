@@ -16,11 +16,42 @@ const AGAIN: f64 = 250.0;
 const ANSWERS: Duration = Duration::from_millis(60);
 /// Blocks of news that go together, in bytes
 const TOGETHER: usize = 6000;
-/// Nobody says more: blocks at once, and a second for long
+/// Nobody says more: blocks at once, and a second for long. So many bytes of an order count as one block more.
 const TALK: f64 = 400.0;
 const TALKS: f64 = 60.0;
+const LONG: f64 = 200.0;
+/// To tell somebody everything anew takes as long as many letters. So often at once, and a second for long: a line that stumbles again and again needs less.
+const ANEW: f64 = 8.0;
+const ANEWS: f64 = 0.5;
+/// So many blocks of news are kept for somebody who does not say that they have come. Behind that he is told the match from its setup on when he comes again.
+const KEPT: usize = 1000;
+/// Confirmations that nobody has taken yet. Each names the 64 letters before it, so the last of them say it all.
+const CONFIRMED: usize = 64;
 /// Milliseconds after which a page that has not said of a letter that it came counts as one that hears nothing.
 const SILENT: f64 = 5000.0;
+
+/// So much at once, and so much more in a second
+struct Measure {
+    left: f64,
+    at: Instant,
+    most: f64,
+    grows: f64,
+}
+impl Measure {
+    fn new(most: f64, grows: f64, at: Instant) -> Measure {
+        Measure { left: most, at, most, grows }
+    }
+    /// Whether he may have so much now. Then it is his.
+    fn takes(&mut self, much: f64, now: Instant) -> bool {
+        let more = self.left + now.saturating_duration_since(self.at).as_secs_f64() * self.grows;
+        (self.left, self.at) = (if more > self.most { self.most } else { more }, self.at.max(now));
+        let has = self.left >= much;
+        if has {
+            self.left -= much
+        }
+        has
+    }
+}
 
 pub struct Person {
     pub ticket: Ticket,
@@ -40,6 +71,7 @@ pub struct Person {
     /// The letters that begin anew count this up, and so many times his page has asked for it
     pub series: u32,
     again: u32,
+    anew: Measure,
     letters: u32,
     pub view: View,
     /// What his page has confirmed since somebody took it: the newest letter, and the 64 before it
@@ -53,11 +85,12 @@ pub struct Person {
     /// From `newsFirst` on, each with when it was sent
     news: Vec<(Vec<u8>, Option<Instant>)>,
     newsFirst: u32,
+    /// They were too many, and he is told all of it when he comes.
+    isForgotten: bool,
     /// So many of his blocks are here, and those that came too early
     pub heard: u32,
     early: BTreeMap<u32, UpBlock>,
-    talk: f64,
-    talkAt: Instant,
+    talk: Measure,
     owes: Option<Instant>,
     ping: Option<(u32, Instant)>,
 }
@@ -74,6 +107,7 @@ impl Person {
             knockedAt: None,
             series: 0,
             again: 0,
+            anew: Measure::new(ANEW, ANEWS, now),
             letters: 0,
             view: View::default(),
             confirmed: Vec::new(),
@@ -82,10 +116,10 @@ impl Person {
             flow: Flow::new(now, most),
             news: Vec::new(),
             newsFirst: 0,
+            isForgotten: false,
             heard: 0,
             early: BTreeMap::new(),
-            talk: TALK,
-            talkAt: now,
+            talk: Measure::new(TALK, TALKS, now),
             owes: None,
             ping: None,
         }
@@ -109,7 +143,14 @@ impl Person {
         self.tellBytes(news.write())
     }
     pub fn tellBytes(&mut self, news: Vec<u8>) {
-        self.news.push((news, None))
+        if self.news.len() >= KEPT {
+            self.news.clear();
+            self.newsFirst = 0;
+            self.isForgotten = true
+        }
+        if !self.isForgotten {
+            self.news.push((news, None))
+        }
     }
     /// All letters begin anew. The one who makes them has to do the same.
     pub fn restart(&mut self) {
@@ -184,6 +225,7 @@ impl Person {
         }
         if let Some(again) = up.again
             && again > self.again
+            && self.anew.takes(1.0, at)
         {
             self.again = again;
             self.restart()
@@ -192,14 +234,12 @@ impl Person {
             && it.newest < self.letters
         {
             self.flow.arrived(it.newest, it.held, at);
+            if self.confirmed.len() == CONFIRMED {
+                self.confirmed.remove(0);
+            }
             self.confirmed.push((it.newest, it.before));
             self.isReady = true
         }
-        self.talk = {
-            let more = self.talk + at.duration_since(self.talkAt).as_secs_f64() * TALKS;
-            if more > TALK { TALK } else { more }
-        };
-        self.talkAt = at;
         if let Some((first, blocks)) = up.blocks {
             for (number, block) in (first..).zip(blocks) {
                 if number >= self.heard && number - self.heard < EARLY {
@@ -209,12 +249,11 @@ impl Person {
         }
         // Whoever says too much is heard more slowly, and nobody else notices.
         let mut said = Vec::new();
-        while self.talk >= 1.0
-            && let Some(block) = self.early.remove(&self.heard)
+        while let Some(block) = self.early.get(&self.heard)
+            && self.talk.takes(1.0 + if let UpBlock::Order { bytes, .. } = block { bytes.len() as f64 / LONG } else { 0.0 }, at)
         {
-            self.heard += 1;
-            self.talk -= 1.0;
-            said.push(block)
+            said.extend(self.early.remove(&self.heard));
+            self.heard += 1
         }
         said
     }
@@ -273,11 +312,14 @@ impl People {
                 let number = number.parse::<u8>().unwrap_or(0) % 3;
                 if let Some(who) = bundle.who {
                     link.know();
-                    if let Some(old) = self.all[who].lines.insert(number, link.clone()) {
-                        net.close(old.number)
-                    }
+                    self.all[who].lines.insert(number, link.clone());
                 }
+                // There is one of each: whoever opens it again has lost the one before.
+                let old = self.links.iter().find(|(_, (other, at, _))| other == name && *at == number).map(|(old, _)| *old);
                 self.links.insert(link.number, (name.into(), number, link));
+                if let Some(old) = old {
+                    self.close(net, old)
+                }
                 Vec::new()
             }
             Event::Closed { link } => {
@@ -298,6 +340,11 @@ impl People {
             person.lines.remove(&number);
         }
     }
+    /// He is not heard over this one any more.
+    fn close(&mut self, net: &Net, link: Number) {
+        net.close(link);
+        self.closed(link)
+    }
     fn refuse(&self, net: &Net, link: Number, why: Closed) {
         net.send([(link, Down { closed: Some(why), ..Default::default() }.write())]);
         net.close(link)
@@ -314,7 +361,7 @@ impl People {
         if who.is_none() {
             // One of three lines that was opened again after the others had been forgotten here: he notices, and comes anew.
             let Some(hello) = up.hello else {
-                net.close(link);
+                self.close(net, link);
                 return Vec::new();
             };
             let Some(found) = self.find(&hello.ticket) else {
@@ -330,6 +377,11 @@ impl People {
                 self.refuse(net, link, Closed::Later);
                 return Vec::new();
             }
+            // Without a word he comes again a little later.
+            if !self.all[found].anew.takes(1.0, at) {
+                self.close(net, link);
+                return Vec::new();
+            }
             all.push(self.comes(net, found, &name, hello));
             who = Some(found)
         }
@@ -343,16 +395,16 @@ impl People {
         self.all.iter().enumerate().fold(None, |found, (who, person)| if differs(&person.ticket) == 0 { Some(who) } else { found })
     }
     fn comes(&mut self, net: &Net, who: usize, name: &str, hello: Hello) -> Said {
-        let person = &mut self.all[who];
-        let old: Vec<Link> = std::mem::take(&mut person.lines).into_values().collect();
+        let old: Vec<Link> = std::mem::take(&mut self.all[who].lines).into_values().collect();
         // Of the same page an older connection may come through last. Any other page of his has to hear that he sits elsewhere now.
         for link in old {
-            if person.life != Some(hello.life) {
+            if self.all[who].life != Some(hello.life) {
                 net.send([(link.number, Down { closed: Some(Closed::Elsewhere), ..Default::default() }.write())])
             }
-            net.close(link.number)
+            self.close(net, link.number)
         }
         self.bundles.values_mut().filter(|it| it.who == Some(who)).for_each(|it| it.who = None);
+        let person = &mut self.all[who];
         self.bundles.entry(name.into()).or_default().who = Some(who);
         for (_, number, link) in self.links.values().filter(|(it, ..)| it == name) {
             link.know();
@@ -368,6 +420,7 @@ impl People {
             person.early.clear();
             person.news.clear();
             person.newsFirst = hello.news;
+            person.isForgotten = false;
             person.again = 0
         }
         // What was on its way over the old lines is lost, so he gets everything anew.
@@ -383,5 +436,24 @@ impl People {
         for link in std::mem::take(&mut self.all[who].lines).into_values() {
             self.refuse(net, link.number, why)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn of_somebody_who_confirms_nothing_not_everything_is_kept() {
+        let now = Instant::now();
+        let mut person = Person::new([1; 16], 0, 40_000.0, now);
+        person.life = Some(1);
+        (0..50 * KEPT).for_each(|_| person.tell(&News::Pause(true)));
+        assert!(person.news.len() <= KEPT && person.isForgotten && person.newsFirst == 0);
+        (0..1000).for_each(|before| {
+            person.letters = 1;
+            person.hear(Up { letters: Some(Confirmed { series: 0, newest: 0, before, held: 0 }), ..Default::default() }, now);
+        });
+        assert_eq!((person.confirmed.len(), person.confirmed.last()), (CONFIRMED, Some(&(0, 999))))
     }
 }

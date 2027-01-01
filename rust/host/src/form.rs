@@ -8,6 +8,8 @@ pub type Ticket = [u8; 16];
 const ORDER: u32 = 0x7fff;
 const CHAT: u32 = 200;
 const BLOCKS: u32 = 64;
+/// Nothing that is counted in a match comes near it.
+const COUNTED: u32 = 1 << 30;
 /// No letter is longer, and no packet of a page
 pub const LETTER: usize = 0x3000;
 pub const LARGEST_UP: usize = 0x9000;
@@ -65,7 +67,7 @@ impl Up {
         let has = |bit: u8| parts >> bit & 1 != 0;
         if has(0) {
             upTo(from, HOSTED).and_then(|it| if it == HOSTED { Ok(()) } else { Err(Malformed) })?;
-            up.hello = Some(Hello { ticket: exactly(from)?, life: word(from)?, series: uint(from)?, news: uint(from)? })
+            up.hello = Some(Hello { ticket: exactly(from)?, life: word(from)?, series: upTo(from, COUNTED)?, news: upTo(from, COUNTED)? })
         }
         if has(1) {
             up.letters = Some(Confirmed { series: uint(from)?, newest: uint(from)?, before: u64::from_le_bytes(exactly(from)?), held: uint(from)? })
@@ -77,7 +79,7 @@ impl Up {
             up.view = Some(View { x: uint(from)?, y: uint(from)?, across: uint(from)?, up: uint(from)? })
         }
         if has(4) {
-            let first = uint(from)?;
+            let first = upTo(from, COUNTED)?;
             let count = upTo(from, BLOCKS)?;
             up.blocks = Some((first, (0..count).map(|_| UpBlock::read(from)).collect::<Read<_>>()?))
         }

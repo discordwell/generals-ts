@@ -33,6 +33,8 @@ mod robots;
 mod setup;
 mod stand;
 #[cfg(test)]
+mod strange;
+#[cfg(test)]
 mod tests;
 mod watch;
 mod websocket;

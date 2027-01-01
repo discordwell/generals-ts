@@ -14,29 +14,29 @@ use std::time::{Duration, Instant};
 
 const KEY: &str = "0123456789abcdef0123456789abcdef";
 
-struct Table {
-    net: Net,
+pub struct Table {
+    pub net: Net,
     ours: Ours,
-    people: People,
-    said: Vec<String>,
+    pub people: People,
+    pub said: Vec<String>,
     wishes: Vec<Wish>,
 }
-fn ticket(slot: u8) -> Ticket {
+pub fn ticket(slot: u8) -> Ticket {
     [slot + 1; 16]
 }
 impl Table {
-    fn new() -> Table {
+    pub fn new() -> Table {
         let options = Options { proxies: Vec::new(), most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER], ofLeader: SPARE };
         let net = Net::listen("127.0.0.1:0", options).expect("a port is free");
         net.leads(true);
         let seats: Vec<Seat> = (0..3).map(|slot| Seat { ticket: ticket(slot), slot, name: String::new() }).collect();
         Table { net, ours: Ours::new(KEY), people: People::new(&seats, 40_000.0), said: Vec::new(), wishes: Vec::new() }
     }
-    fn address(&self) -> String {
+    pub fn address(&self) -> String {
         self.net.address.to_string()
     }
     /// Plays host for so many milliseconds.
-    fn run(&mut self, milliseconds: u64) {
+    pub fn run(&mut self, milliseconds: u64) {
         let until = Instant::now() + Duration::from_millis(milliseconds);
         while Instant::now() < until {
             while let Ok(event) = self.net.events.recv_timeout(Duration::from_millis(2)) {
@@ -64,14 +64,14 @@ impl Table {
             })
         }
     }
-    fn page(&mut self, name: char, slot: u8, life: u32, blocks: (u32, Vec<UpBlock>)) -> Single {
+    pub fn page(&mut self, name: char, slot: u8, life: u32, blocks: (u32, Vec<UpBlock>)) -> Single {
         let mut line = open(&self.address(), &name.to_string().repeat(32), 0).expect("it listens");
         line.send(&hello(ticket(slot), life, blocks));
         self.run(60);
         line
     }
 }
-fn hello(ticket: Ticket, life: u32, blocks: (u32, Vec<UpBlock>)) -> Vec<u8> {
+pub fn hello(ticket: Ticket, life: u32, blocks: (u32, Vec<UpBlock>)) -> Vec<u8> {
     Up { hello: Some(Hello { ticket, life, series: 0, news: 0 }), blocks: Some(blocks), ..Default::default() }.write()
 }
 fn chat(text: &str) -> UpBlock {

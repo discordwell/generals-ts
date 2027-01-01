@@ -26,7 +26,9 @@ const HEAD: usize = 8192;
 /// Bytes that may come: at once, and for a long time in a second. Each message costs something beside its bytes.
 const BURST: f64 = 524288.0;
 const RATE: f64 = 200_000.0;
-const COST: f64 = 100.0;
+const COST: f64 = 1000.0;
+/// So long what was sent before the end of a line may take to go out. Whoever does not read it is not waited for.
+const ENDS: Duration = Duration::from_secs(3);
 /// To ask the system about all connections costs more than anything else here. Whoever plays the match looks at what has come once a step, so that is not asked more often than this.
 const ROUND: Duration = Duration::from_millis(3);
 /// So much may wait for a line of a guest, and for the second machine, which gets whole states.
@@ -167,7 +169,8 @@ struct Connection {
     out: std::collections::VecDeque<Vec<u8>>,
     /// Bytes of the first of them that are gone
     gone: usize,
-    isEnding: bool,
+    /// It is over, and then at the latest it is closed.
+    ends: Option<Instant>,
     budget: f64,
     budgetAt: Instant,
 }
@@ -206,7 +209,7 @@ impl All {
                     Job::Close(link) => {
                         self.put(link, websocket::close());
                         if let Some(it) = self.links.get_mut(&link) {
-                            it.isEnding = true
+                            it.ends = Some(now + ENDS)
                         }
                     }
                     Job::End => return,
@@ -233,10 +236,23 @@ impl All {
     fn strangers(&self) -> impl Iterator<Item = &Connection> {
         self.links.values().filter(|it| !it.link.isKnown.load(Relaxed))
     }
+    /// Whoever has a ticket says so at once. So when there are too many strangers the one goes who has been here the longest, of those from where the most are.
+    fn sendOneAway(&mut self) {
+        let mut all: BTreeMap<&str, (usize, Number)> = BTreeMap::new();
+        for it in self.strangers() {
+            all.entry(&it.address).or_insert((0, it.link.number)).0 += 1
+        }
+        if let Some((_, oldest)) = all.into_values().max_by_key(|(count, _)| *count) {
+            self.end(oldest)
+        }
+    }
     fn accept(&mut self, now: Instant) {
         while let Ok((socket, address)) = self.listener.accept() {
-            if self.links.len() >= ALL || self.strangers().count() >= STRANGERS || socket.set_nonblocking(true).is_err() {
+            if self.links.len() >= ALL || socket.set_nonblocking(true).is_err() {
                 continue;
+            }
+            if self.strangers().count() >= STRANGERS {
+                self.sendOneAway()
             }
             let _ = socket.set_nodelay(true);
             let link = Link { number: self.next, waiting: Arc::default(), isKnown: Arc::default() };
@@ -252,7 +268,7 @@ impl All {
                 incoming: Incoming::default(),
                 out: Default::default(),
                 gone: 0,
-                isEnding: false,
+                ends: None,
                 budget: BURST,
                 budgetAt: now,
                 link,
@@ -261,7 +277,7 @@ impl All {
         }
     }
     fn put(&mut self, number: Number, bytes: Vec<u8>) {
-        let Some(it) = self.links.get_mut(&number).filter(|it| !it.isEnding) else { return };
+        let Some(it) = self.links.get_mut(&number).filter(|it| it.ends.is_none()) else { return };
         let waiting = it.link.waiting.fetch_add(bytes.len(), Relaxed) + bytes.len();
         it.out.push_back(bytes);
         if waiting > if it.isOurs { WAITING_OF_OURS } else { WAITING } { self.end(number) } else { self.write(number) }
@@ -285,7 +301,7 @@ impl All {
                 Err(_) => return self.end(number),
             }
         }
-        if it.isEnding {
+        if it.ends.is_some() {
             self.end(number)
         }
     }
@@ -322,8 +338,10 @@ impl All {
         let most = if it.isOurs { WAITING_OF_OURS } else { self.options.most };
         let all = it.incoming.take(piece, most, false);
         it.budget = if it.isOurs { BURST } else { it.budget - COST * all.len() as f64 };
+        let isOver = it.ends.is_some();
         for came in all {
             match came {
+                Came::Message(_) if isOver => {}
                 Came::Message(bytes) => {
                     let _ = self.sender.send(Event::Message { link: number, bytes, at: now });
                 }
@@ -382,7 +400,7 @@ impl All {
         it.head = None;
         if let Some(refusal) = refusal {
             it.out.push_back(refusal.into());
-            it.isEnding = true;
+            it.ends = Some(now + ENDS);
             return self.write(number);
         }
         it.isOurs = isOurs;
@@ -410,7 +428,7 @@ impl All {
             it.budget = (it.budget + now.duration_since(it.budgetAt).as_secs_f64() * RATE).clamp(-BURST, BURST);
             it.budgetAt = now;
             let silence = now.duration_since(it.heardAt);
-            if silence > GIVEN_UP || (!it.link.isKnown.load(Relaxed) && now.duration_since(it.openedAt) > UNKNOWN) {
+            if silence > GIVEN_UP || it.ends.is_some_and(|at| now > at) || (!it.link.isKnown.load(Relaxed) && now.duration_since(it.openedAt) > UNKNOWN) {
                 over.push(*number)
             } else if silence > ASKED && !it.isAsked && it.head.is_none() {
                 it.isAsked = true;
