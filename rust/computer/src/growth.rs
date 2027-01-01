@@ -39,7 +39,7 @@ const EASY: Growth = Growth {
     bases: 1,
     guards: 0,
     teams: 1,
-    earning: Earning { from: 10, share: 0.15, atOnce: 1, schools: 1, caution: 3.0, bare: 1.0e9, captors: 1 },
+    earning: Earning { from: 10, share: 0.15, atOnce: 1, schools: 1, caution: 3.0, bare: 1.0e9, captors: 1, reach: 1.0 },
     superweapons: 0,
     buysUpgrades: false,
 };
@@ -51,7 +51,7 @@ const MEDIUM: Growth = Growth {
     bases: 2,
     guards: 1,
     teams: 2,
-    earning: Earning { from: 6, share: 0.3, atOnce: 2, schools: 1, caution: 2.0, bare: 2500.0, captors: 2 },
+    earning: Earning { from: 6, share: 0.3, atOnce: 2, schools: 1, caution: 2.0, bare: 2500.0, captors: 2, reach: 1.0 },
     superweapons: 1,
     buysUpgrades: true,
 };
@@ -63,7 +63,7 @@ const HARD: Growth = Growth {
     bases: 12,
     guards: 2,
     teams: 4,
-    earning: Earning { from: 3, share: 0.35, atOnce: 3, schools: 2, caution: 1.25, bare: 700.0, captors: 4 },
+    earning: Earning { from: 3, share: 0.35, atOnce: 3, schools: 2, caution: 1.25, bare: 700.0, captors: 4, reach: 1.0 },
     superweapons: 4,
     buysUpgrades: true,
 };
@@ -132,7 +132,8 @@ impl AIPlayer {
         // One more dozer for each place, and for each building that is built at the same time
         let dozers = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !isGatherer(w, *it)).count();
         let sites = growth.sites + Self::more(w, this, ANOTHER_SITE);
-        if dozers < (sites + growth.earning.atOnce).max(centers.len()).min(8) {
+        let earners = Self::sitesForIncome(w, this) + 1;
+        if dozers < (sites + earners.min(growth.earning.atOnce)).max(centers.len()).min(8 + Self::more(w, this, ANOTHER_FACTORY)) {
             Self::queueDozer(w, this)
         }
         if Self::sites(w, this) < sites {

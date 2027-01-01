@@ -178,7 +178,8 @@ fields! {
     pub struct Captor, state {
         m_id: ObjectID, state;
         m_target: ObjectID, state;
-        m_sentIn: u32, state;
+        /// So long he may take
+        m_until: u32, state;
     }
 }
 fields! {

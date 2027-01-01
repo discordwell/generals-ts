@@ -35,6 +35,8 @@ pub struct Earning {
     pub bare: Real,
     /// So many soldiers may be on their way to what pays on the map.
     pub captors: usize,
+    /// They go for what lies at most so many times as far from this base as from those of others.
+    pub reach: Real,
 }
 
 /// One bomb takes what lies so near to each other, in units of the map.
@@ -49,6 +51,8 @@ const FELL_HERE: Real = 2.0;
 const FADES: Real = 0.1;
 /// So many minutes one remembers where something has fallen.
 const REMEMBERS: u32 = 5;
+/// It puts aside what so many cost, at most.
+const MOST_PUT_ASIDE: usize = 6;
 /// What enemies in the base are worth, in money, when nothing is put aside any more
 const DANGER: Real = 3000.0;
 /// So many hackers sit together outside, so far from each other, in units of the map
@@ -58,8 +62,11 @@ const SEAT: Real = 25.0;
 const AROUND_A_HOUSE: Real = 70.0;
 /// Where there is one barracks for all, a hacker comes after so many times as long as he is trained.
 const ONE_IN: i32 = 3;
-/// A captor who has not come there in so many seconds is another soldier's again.
-const CAPTOR_NEEDS: i32 = 120;
+/// A factory has no more hackers in line: they are paid when they come into it.
+const IN_LINE: usize = 3;
+/// A captor comes so far in a second, and needs so many seconds when he is there. Who has not done it by then is a soldier like the others again.
+const CAPTOR_COMES: Real = 15.0;
+const CAPTOR_NEEDS: Real = 60.0;
 
 /// Dollars that lie in a thing of this kind, for whoever picks it up
 fn cashInCrate(w: &W, thing: ThingTemplateRef) -> Real {
@@ -230,7 +237,8 @@ impl AIPlayer {
         it.m_falls.extend(fallen);
         it.m_falls.retain(|fall| fall.m_fellIn + forgets > now);
         let purse = it.m_purse + earned.saturating_sub(it.m_earned).max(0) as Real * earning.share - paid;
-        let most = it.m_wants * earning.atOnce as Real;
+        // As much as some of them cost: what nobody uses is the soldiers' again.
+        let most = it.m_wants * earning.atOnce.min(MOST_PUT_ASIDE) as Real;
         let purse = if purse < most { purse } else { most };
         it.m_purse = if purse > 0.0 { purse } else { 0.0 };
         (it.m_lookedIn, it.m_earned, it.m_lost, it.m_earners, it.m_isInDanger) = (now, earned, lost, all, danger > DANGER)
@@ -254,6 +262,11 @@ impl AIPlayer {
         let list =
             w[w[this].m_player].m_pBuildList.iter().filter(|info| info.m_priorityBuild && info.isBuildable() && w.findObjectByID(info.m_objectID).is_none());
         list.filter(|info| findTemplate(w, &info.m_templateName).is_some_and(|thing| isOne(w, thing))).map(|info| info.m_location).collect()
+    }
+    /// How many of these are being built or come next
+    pub fn sitesForIncome(w: &Now, this: Idx<AIPlayer>) -> usize {
+        let begun = Player::objects(w, w[this].m_player).filter(|it| isStanding(w, *it) && !isFinished(w, *it) && Self::isForIncome(w, w[*it].m_template));
+        begun.count() + Self::planned(w, this, Self::isForIncome).len()
     }
     /// It is built to earn something.
     pub fn isForIncome(w: &W, thing: ThingTemplateRef) -> bool {
@@ -292,9 +305,8 @@ impl AIPlayer {
         }
         let Some((thing, pays)) = best.filter(|(_, pays)| Self::lastsAt(w, this, &home) > earning.caution * pays) else { return 0.0 };
         let price = price(w, thing);
-        let begun = Player::objects(w, player).filter(|it| isStanding(w, *it) && !isFinished(w, *it) && Self::isForIncome(w, w[*it].m_template)).count();
         let planned = Self::planned(w, this, Self::isForIncome).len();
-        if begun + planned >= earning.atOnce || !Self::hasMoneyFor(w, this, price * (planned + 1) as Real, keeps) {
+        if Self::sitesForIncome(w, this) >= earning.atOnce || !Self::hasMoneyFor(w, this, price * (planned + 1) as Real, keeps) {
             return price;
         }
         let angle = rules(w).thing(thing).m_placementViewAngle;
@@ -375,7 +387,8 @@ impl AIPlayer {
         let (costs, earned, lasts) = (price(w, hacker), earns(w, hacker), Self::lastsAt(w, this, &home));
         // Where there are several barracks, one of them is for hackers alone, and it stays so. Another one comes when one alone cannot train as many as it has put money aside for.
         let mut schools: Vec<Obj> = all.iter().map(|(it, _)| *it).filter(|it| w[this].m_income.m_schools.contains(&w.getID(*it))).collect();
-        let isFull = w[this].m_income.m_purse >= earning.atOnce as Real * costs;
+        let line = earning.atOnce.min(IN_LINE);
+        let isFull = w[this].m_income.m_purse >= (schools.len().max(1) * line) as Real * costs;
         let wants = if isFull { (schools.len() + 1).min(earning.schools) } else { schools.len().max(1) };
         for (it, _) in all.iter().rev() {
             // One is always left to the soldiers.
@@ -398,7 +411,7 @@ impl AIPlayer {
         // As long as there is none, one comes to the barracks of the soldiers now and then.
         let (now, mayShare) = (w.getFrame(), (ONE_IN * ThingTemplate::calcTimeToBuild(w, hacker, player)) as u32);
         let (factories, most) = if !schools.is_empty() {
-            (schools, earning.atOnce)
+            (schools, line)
         } else if now >= w[this].m_income.m_trainedIn + mayShare {
             (vec![last], 1)
         } else {
@@ -497,7 +510,7 @@ impl AIPlayer {
 
     // ---- what the map has
 
-    /// A soldier for each building that pays and lies nearer to this base than to others, whoever has it now
+    /// A soldier for each building that pays and lies within reach, whoever has it now
     fn takeWhatPays(w: &mut Now, this: Idx<AIPlayer>, earning: &Earning) {
         let (player, now, home) = (w[this].m_player, w.getFrame(), w[this].m_baseCenter);
         if w[this].m_income.m_onMap.is_none() {
@@ -505,10 +518,9 @@ impl AIPlayer {
             let all: Vec<ObjectID> = allObjects(w).filter(pays).map(|it| w.getID(it)).collect();
             w[this].m_income.m_onMap = Some(all)
         }
-        let late = seconds(w, CAPTOR_NEEDS) as u32;
         let isOut = |it: &Captor| {
             let isMine = |id: ObjectID| w.findObjectByID(id).is_some_and(|obj| Object::getControllingPlayer(w, obj) == Some(player));
-            isMine(it.m_id) && !isMine(it.m_target) && w.findObjectByID(it.m_target).is_some() && it.m_sentIn + late > now
+            isMine(it.m_id) && !isMine(it.m_target) && w.findObjectByID(it.m_target).is_some() && it.m_until > now
         };
         let mut captors: Vec<Captor> = w[this].m_income.m_captors.iter().copied().filter(isOut).collect();
         let others = Self::basesOfOthers(w, player);
@@ -517,7 +529,7 @@ impl AIPlayer {
             whose != Relationship::ALLIES
                 && Object::getControllingPlayer(w, *it) != Some(player)
                 && !w[*it].isEffectivelyDead()
-                && others.iter().all(|other| distSqr(at, other) >= distSqr(at, &home))
+                && others.iter().all(|other| distSqr(at, other) * earning.reach * earning.reach >= distSqr(at, &home))
                 && !captors.iter().any(|captor| captor.m_target == w.getID(*it))
                 && !isHeld(w, player, at)
         };
@@ -535,9 +547,10 @@ impl AIPlayer {
                 may.then(|| (it, power, distSqr(w[it].getPosition(), &at)))
             };
             let soldiers = Player::objects(w, player).filter_map(can);
-            let Some((soldier, power, _)) = soldiers.min_by(|a, b| a.2.total_cmp(&b.2)) else { break };
+            let Some((soldier, power, far)) = soldiers.min_by(|a, b| a.2.total_cmp(&b.2)) else { break };
             Object_doSpecialPowerAtObject(w, soldier, power, target, 0, false);
-            captors.push(Captor { m_id: w.getID(soldier), m_target: w.getID(target), m_sentIn: now })
+            let m_until = now + ((CAPTOR_NEEDS + Sqrt(far) / CAPTOR_COMES) * stepsPerSecond(w) as Real) as u32;
+            captors.push(Captor { m_id: w.getID(soldier), m_target: w.getID(target), m_until })
         }
         w[this].m_income.m_captors = captors
     }

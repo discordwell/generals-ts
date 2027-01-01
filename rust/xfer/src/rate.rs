@@ -104,7 +104,7 @@ const AT: Table = &[
     ("BoneFXUpdate", "m_nextFXFrame m_nextOCLFrame m_nextParticleSystemFrame"),
     ("BridgeBehavior", "m_deathFrame"),
     ("BuildListInfo", "m_objectTimestamp"),
-    ("Captor", "m_sentIn"),
+    ("Captor", "m_until"),
     ("CountermeasuresBehavior", "m_reactionFrame m_nextVolleyFrame m_reloadFrame"),
     ("DeletionUpdate", "m_dieFrame"),
     ("DeliverPayloadStateMachine", "m_reEntryFrame"),
