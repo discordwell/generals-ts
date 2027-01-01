@@ -100,29 +100,32 @@ fn lastBefore(count: usize, time: impl Fn(usize) -> u32, frame: u32) -> usize {
 
 impl TimeCodedMotionChannel {
     /// The packet before the frame, and the one behind it with how far one is on the way there. Without a second one the value stands still.
-    fn packets(&self, frame: f32) -> (&[u32], Option<(&[u32], f32)>) {
-        let size = self.VectorLen as usize + 1;
-        let packet = |i: usize| &self.Data[i * size..][..size];
-        let count = self.NumTimeCodes as usize;
-        let at = lastBefore(count, |i| packet(i)[0] & TIME, toUnsigned(frame));
-        let first = packet(at);
-        if at + 1 >= count || packet(at + 1)[0] & W3D_TIMECODED_BINARY_MOVEMENT_FLAG != 0 {
-            return (first, None);
+    fn packets(&self, frame: f32) -> (usize, Option<(usize, f32)>) {
+        let (size, count) = (self.VectorLen as usize + 1, self.NumTimeCodes as usize);
+        let time = |i: usize| self.word(i * size) & TIME;
+        let at = lastBefore(count, time, toUnsigned(frame));
+        if at + 1 >= count || self.word((at + 1) * size) & W3D_TIMECODED_BINARY_MOVEMENT_FLAG != 0 {
+            return (at * size, None);
         }
-        let second = packet(at + 1);
-        let (time1, time2) = ((first[0] & TIME) as f32, (second[0] & TIME) as f32);
-        (first, Some((second, (frame - time1) / (time2 - time1))))
+        let (time1, time2) = (time(at) as f32, time(at + 1) as f32);
+        (at * size, Some(((at + 1) * size, (frame - time1) / (time2 - time1))))
+    }
+    /// A damaged file says that there are more, or wants four numbers of packets with one. The C++ then takes what lies behind them.
+    fn word(&self, at: usize) -> u32 {
+        self.Data.get(at).copied().unwrap_or(0)
     }
     fn Get_Vector(&self, frame: f32) -> f32 {
-        let value = |packet: &[u32]| f32::from_bits(packet[1]);
+        let value = |packet: usize| f32::from_bits(self.word(packet + 1));
         match self.packets(frame) {
             (first, None) => value(first),
             (first, Some((second, ratio))) => WWMath::Lerp(value(first), value(second), ratio),
         }
     }
     fn Get_QuatVector(&self, frame: f32) -> Quaternion {
-        let value =
-            |packet: &[u32]| Quaternion::new(f32::from_bits(packet[1]), f32::from_bits(packet[2]), f32::from_bits(packet[3]), f32::from_bits(packet[4]));
+        let value = |packet: usize| {
+            let [x, y, z, w] = [1, 2, 3, 4].map(|i| f32::from_bits(self.word(packet + i)));
+            Quaternion::new(x, y, z, w)
+        };
         match self.packets(frame) {
             (first, None) => value(first),
             (first, Some((second, ratio))) => Fast_Slerp(&value(first), &value(second), ratio),

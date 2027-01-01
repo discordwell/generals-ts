@@ -19,9 +19,11 @@ pub struct Wav {
     pub length: u32,
     /// The samples of one channel
     pub samples: u32,
+    /// As the head says it
+    pub bytesPerSecond: u32,
 }
 canon! {
-    Wav { format, channels, rate, bits, blockAlign, offset, length, samples }
+    Wav { format, channels, rate, bits, blockAlign, offset, length, samples, bytesPerSecond }
 }
 
 /// `read` fills the buffer with the bytes of the file from a place on, and says how many there were. `size` is that of the file.
@@ -40,7 +42,10 @@ pub fn parseWav(read: impl Fn(u64, &mut [u8]) -> usize, size: u64) -> Option<Wav
         let short = |at: usize| u16::from_bytes(&chunk[at..]);
         let length = number(4);
         match &chunk[..4] {
-            b"fmt " => (wav.format, wav.channels, wav.rate, wav.blockAlign, wav.bits) = (short(8), short(10), number(12), short(20), short(22)),
+            b"fmt " => {
+                (wav.format, wav.channels, wav.rate) = (short(8), short(10), number(12));
+                (wav.bytesPerSecond, wav.blockAlign, wav.bits) = (number(16), short(20), short(22))
+            }
             b"fact" => fact = number(8),
             b"data" => {
                 wav.offset = at as u32 + 8;
@@ -51,17 +56,20 @@ pub fn parseWav(read: impl Fn(u64, &mut [u8]) -> usize, size: u64) -> Option<Wav
         }
         at += 8 + length as u64 + (length & 1) as u64;
     }
-    if wav.channels == 0 || wav.offset == 0 {
+    if wav.channels == 0 || wav.offset == 0 || wav.rate == 0 {
         return None;
     }
-    let channels = wav.channels as u32;
-    wav.samples = if wav.format == WAVE_FORMAT_IMA_ADPCM {
-        let block = Some(wav.blockAlign as u32).filter(|&block| block > 0)?;
+    let (channels, isPacked) = (wav.channels as u32, wav.format == WAVE_FORMAT_IMA_ADPCM);
+    let (block, least) = (wav.blockAlign as u32, if isPacked { 4 * channels } else { (channels * wav.bits as u32) >> 3 });
+    if least == 0 || isPacked && block < least {
+        return None; // Damaged: nothing of it can be heard.
+    }
+    wav.samples = if isPacked {
         // The first sample stands in the head of the block.
-        let samplesOf = |bytes: u32| if bytes < 4 * channels { 0 } else { (bytes - 4 * channels) / (4 * channels) * 8 + 1 };
+        let samplesOf = |bytes: u32| if bytes < least { 0 } else { (bytes - least) / least * 8 + 1 };
         fact.min(wav.length / block * samplesOf(block) + samplesOf(wav.length % block))
     } else {
-        wav.length.checked_div((channels * wav.bits as u32) >> 3)?
+        wav.length / least
     };
     Some(wav)
 }

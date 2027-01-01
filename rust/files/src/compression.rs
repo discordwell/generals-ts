@@ -63,7 +63,7 @@ pub fn decompressData(mem: Vec<u8>) -> Option<Vec<u8>> {
         COMPRESSION_HUFF => HUFF_decode,
     };
     let size = usize::try_from(i32::from_le_bytes(mem[4..8].try_into().unwrap())).ok().filter(|size| *size <= LARGEST_UNPACKED)?;
-    unpack(&mem[8..], size)
+    unpack(&mem[8..], size).filter(|data| data.len() == size)
 }
 
 /// With RefPack, as the editor does it.

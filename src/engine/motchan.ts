@@ -231,6 +231,7 @@ export class TimeCodedMotionChannelClass {
       const dx = ((rightIdx - leftIdx) >> 1) + leftIdx
       const idx = dx * this.PacketSize
       if (timecode < this.time(idx)) {
+        if (rightIdx === dx) return idx // Only in a damaged file, whose times do not grow: there the C++ goes on for ever.
         rightIdx = dx
         continue
       }
@@ -324,7 +325,7 @@ export class AdaptiveDeltaMotionChannelClass {
     this.CacheFrame = 0x7fffffff
     this.CacheData = new Float32Array(this.VectorLen * 2)
     const data = rest(cload, chan.Data, 4, datasize)
-    if (!data) return false
+    if (!data || data.length < this.VectorLen * 4) return false // The C++ reads on behind it.
     this.Data = data
     this.First = new Float32Array(data.buffer, 0, this.VectorLen)
     return true

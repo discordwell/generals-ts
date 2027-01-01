@@ -828,6 +828,10 @@ structure!(W3dPlaceholderStruct 56 {
     transform: [f32; 12] = 4,
     name_len: u32 = 52,
 });
+structure!(Vector2Struct 8 {
+    X: f32 = 0,
+    Y: f32 = 4,
+});
 structure!(W3dRingStruct 168 {
     Version: u32 = 0,
     Attributes: u32 = 4,
@@ -837,10 +841,10 @@ structure!(W3dRingStruct 168 {
     AnimDuration: f32 = 64,
     DefaultColor: W3dVectorStruct = 68,
     DefaultAlpha: f32 = 80,
-    DefaultInnerScale: QuaternionStruct = 84,
-    DefaultOuterScale: QuaternionStruct = 92,
-    InnerExtent: QuaternionStruct = 100,
-    OuterExtent: QuaternionStruct = 108,
+    DefaultInnerScale: Vector2Struct = 84,
+    DefaultOuterScale: Vector2Struct = 92,
+    InnerExtent: Vector2Struct = 100,
+    OuterExtent: Vector2Struct = 108,
     TextureName: AsciiString = chars(116, 32),
     Shader: W3dShaderStruct = 148,
     TextureTileCount: i32 = 164,

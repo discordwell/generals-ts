@@ -139,6 +139,16 @@ fn where_an_animation_has_its_bones() {
     assert_eq!((coded.Get_Total_Time(), coded.Is_Node_Motion_Present(0), coded.Is_Node_Motion_Present(1)), (40.0 / 30.0, true, false));
     assert_eq!(coded.Get_Transform(1, 3.0, &mut cache), math::matrix3d::Matrix3D::Identity);
 
+    // A damaged one: it says three and has one, or wants four numbers of each. It stops nobody.
+    for kind in [ANIM_CHANNEL_X, ANIM_CHANNEL_Q] {
+        let broken = packed(ANIM_FLAVOR_TIMECODED as u16, &|save| {
+            ints(save, [3]);
+            shorts(save, [0, 1 | (kind as u16) << 8]);
+            ints(save, [7, 1f32.to_bits()]);
+        });
+        [0.0, 8.0].into_iter().for_each(|frame| _ = broken.Get_Transform(0, frame, &mut cache));
+    }
+
     // One step of 1 for each frame, from 10 on.
     let stepped = packed(ANIM_FLAVOR_ADAPTIVE_DELTA as u16, &|save| {
         ints(save, [40]);

@@ -57,9 +57,13 @@ console.log(`TypeScript: ${filesRead} INI files with all of their templates in $
 
 type Template = Record<string, unknown>
 const ours = new Map<string, Map<string, Template>>()
+/** A thing that a mod defines twice has modules of the same tag. */
+const nth = (name: string, n: number): string => (n === 1 ? name : `${name} (${n})`)
 const put = (kind: string, name: string, template: unknown): void => {
   if (!ours.has(kind)) ours.set(kind, new Map())
-  ours.get(kind)!.set(name, template as Template)
+  let n = 1
+  while (ours.get(kind)!.has(nth(name, n))) n++
+  ours.get(kind)!.set(nth(name, n), template as Template)
 }
 /** The last override of each. What a later map changes must not reach what stands here, so it is a copy. */
 function putAll(before: string): void {
@@ -237,13 +241,16 @@ const tally = new Map<string, { all: number; same: number; fields: number }>()
 const wrong: string[] = []
 /** Only a few of each kind */
 const told = new Map<string, number>()
-for (const [kind, name, text] of lines) {
+const seen = new Map<string, number>()
+for (const [kind, called, text] of lines) {
   if (kind === 'table') continue
   // The Rust engine knows the modules of Zero Hour in both games.
-  if (generals && name.startsWith('begins ') && !ours.get(kind)?.has(name)) continue
+  if (generals && called.startsWith('begins ') && !ours.get(kind)?.has(called)) continue
   const count = tally.get(kind) ?? { all: 0, same: 0, fields: 0 }
   tally.set(kind, count)
   count.all++
+  const time = (seen.get(`${kind} ${called}`) ?? 0) + 1, name = nth(called, time)
+  seen.set(`${kind} ${called}`, time)
   const theirs = parse(text)
   count.fields += Object.keys(theirs as object).length
   const our = ours.get(kind)?.get(name)

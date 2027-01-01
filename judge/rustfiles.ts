@@ -76,7 +76,7 @@ class Sink {
   text(s: string): void {
     this.mix(s.length)
     for (let i = 0; i < s.length; i++) this.mix(s.charCodeAt(i))
-    if (this.detail) this.note(`[${Array.from(s, (_, i) => s.charCodeAt(i)).join(', ')}]`)
+    if (this.detail) this.note(`[${Array.from({ length: s.length }, (_, i) => s.charCodeAt(i)).join(', ')}]`)
   }
   put(value: unknown): void {
     if (value === null || value === undefined) this.none()

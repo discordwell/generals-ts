@@ -38,16 +38,13 @@ impl Disk for Folder {
         entries
             .filter_map(|entry| {
                 let entry = entry.ok()?;
+                // macOS writes a file of its own beside each one on a foreign disk: src/browser/page/folders.ts leaves them out too.
+                let name = entry.file_name().into_string().ok().filter(|name| !name.starts_with("._"))?;
                 // Through a link to what it leads to.
                 let data = std::fs::metadata(entry.path()).ok()?;
                 let time = data.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
                 let size = if data.is_file() { data.len() } else { 0 };
-                Some(DiskEntry {
-                    name: entry.file_name().into_string().ok()?,
-                    isDirectory: data.is_dir(),
-                    size,
-                    time: time.map_or(0.0, |time| time.as_nanos() as f64 / 1e6),
-                })
+                Some(DiskEntry { name, isDirectory: data.is_dir(), size, time: time.map_or(0.0, |time| time.as_nanos() as f64 / 1e6) })
             })
             .collect()
     }

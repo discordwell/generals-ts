@@ -8,9 +8,10 @@ const licence = source.slice(0, source.indexOf('*/') + 3)
 const isStruct = (value: unknown): value is Struct => typeof value === 'object' && value !== null && 'size' in value && 'fields' in value
 
 const structs = new Map<Struct, string>(Object.entries(F).flatMap(([name, value]) => (isStruct(value) ? [[value, name] as const] : [])))
-/** One that is only a part of another has its name in the source alone. */
+/** One that is only a part of another has its name in the source alone, and its size tells it from the others there. */
+const parts = new Map([...source.matchAll(/^const (\w+) = struct\((\d+)/gm)].map(([, name, size]) => [Number(size), `${name}Struct`]))
 const nameOf = (struct: Struct): string => {
-  if (!structs.has(struct)) structs.set(struct, 'QuaternionStruct')
+  if (!structs.has(struct)) structs.set(struct, parts.get(struct.size)!)
   return structs.get(struct)!
 }
 const word = (name: string): string => (name === 'Type' || name === 'type' ? `r#${name}`.replace('r#Type', 'Type') : name)
