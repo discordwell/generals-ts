@@ -667,7 +667,11 @@ fn a_radar_goes_with_its_building() {
             UpgradeTemplate { m_name: "radar".into(), m_type: UpgradeType::UPGRADE_TYPE_OBJECT, m_upgradeMask: UpgradeMaskType::bit(5), ..Default::default() };
         let upgrade = m.rules.TheUpgradeCenter.put(m.rules.TheNameKeyGenerator.nameToKey(b"radar"), upgrade, false);
         let by = UpgradeMuxData { m_activationUpgradeNames: vec!["radar".into()], ..Default::default() };
-        let radar = vec![m.module::<RadarUpgrade>(RadarUpgradeModuleData { base: UpgradeModuleData { m_upgradeMuxData: by, ..Default::default() }, ..Default::default() })];
+        let radar =
+            vec![m.module::<RadarUpgrade>(RadarUpgradeModuleData {
+                base: UpgradeModuleData { m_upgradeMuxData: by, ..Default::default() },
+                ..Default::default()
+            })];
         m.thing("station", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE], radar);
         let mut g = m.begin(way);
         let it = g.put("station", 1, 0.0, 0.0);

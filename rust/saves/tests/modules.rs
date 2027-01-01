@@ -1,6 +1,7 @@
 //! Every class of modules can be made, saves itself, and is the same again when it is loaded.
 
 use enums::{AIStateType, AttackStateMachine_StateType, ModuleInterfaceType, ModuleType};
+use math::basetype::{Coord3D, Region3D};
 use object::*;
 use saves::{Linked, Names};
 use std::sync::Arc;
@@ -195,6 +196,11 @@ fn whoever_saves_a_game_plays_the_same_one_as_the_others() {
 fn who_has_just_died_goes_from_a_loaded_game_too() {
     let body = TheModuleFactory.iter().find(|it| it.name == "ActiveBody").unwrap();
     let (mut w, _, rules) = with(body, "", Order::Fast(1));
+    let onField = |w: &mut World| {
+        let hi = Coord3D { x: 500.0, y: 500.0, z: 1.0 };
+        logic::newMap(w, ground::TerrainLogic::field(Region3D { lo: Coord3D::default(), hi }))
+    };
+    onField(&mut w);
     let template = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Thing").unwrap());
     let it = w.now_nobody(|w| TheThingFactory_newObject(w, template, None));
     let number = w.number(it);
@@ -203,7 +209,7 @@ fn who_has_just_died_goes_from_a_loaded_game_too() {
     let kept = saves::Kept { game, ..saves::Kept::ofNewGame(&w) };
     w.put(kept);
     let bytes = saves::save(&mut w, rules.clone()).unwrap();
-    let mut again = saves::load(&bytes, rules, Order::Fast(1), 7, Arc::new(Threads::new(1))).unwrap();
+    let mut again = saves::loadOn(&bytes, rules, Order::Fast(1), 7, Arc::new(Threads::new(1)), onField).unwrap();
     for w in [&mut w, &mut again] {
         assert!(w.find::<Object>(number).is_some());
         logic::update(w);
