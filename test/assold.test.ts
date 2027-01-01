@@ -11,7 +11,7 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
   const folder = mkdtempSync(join(tmpdir(), 'as-sold-'))
   try {
     copyEngine(join(folder, 'engine'))
-    const { x87real } = await import(pathToFileURL(join(folder, 'engine/src/engine/x87.ts')).href) as { x87real(x: number): number }
+    const { x87real, x87stored } = await import(pathToFileURL(join(folder, 'engine/src/engine/x87.ts')).href) as Record<'x87real' | 'x87stored', (x: number) => number>
     const a = 1 + 2 ** -23, small = a * 2 ** -130
     assert.notEqual(Math.fround(small), small)
     assert.equal(x87real(small), small)
@@ -19,5 +19,8 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
     assert.equal(x87real(-small * 2 ** -149), -small * 2 ** -149)
     assert.equal(x87real(a * a), Math.fround(a * a))
     assert.ok(Object.is(x87real(-0), -0))
+    const tie = (1 + 2 ** -22 + 2 ** -23 - 2 ** -25) * 2 ** -127 // the register makes it the middle between two such numbers, and the store takes the even one
+    assert.equal(Math.fround(tie), (1 + 2 ** -22) * 2 ** -127)
+    assert.equal(x87stored(tie), (1 + 2 ** -21) * 2 ** -127)
   } finally { rmSync(folder, { recursive: true, force: true }) }
 })

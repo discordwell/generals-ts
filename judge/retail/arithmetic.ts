@@ -21,13 +21,18 @@ const PLAIN = new Set(['gamemath.ts', 'crc.ts', 'all.ts', 'x87.ts'])
 /** Runs in the copy. */
 const X87 = `// The nearest float, and whole numbers as they are: where nobody says that a number is an int.
 const fround = Math.fround
-export function x87<T>(x: T): T { return typeof x === 'number' && !Number.isInteger(x) ? fround(x) as T : x }
+export function x87<T>(x: T): T { return typeof x === 'number' && !Number.isInteger(x) ? x87stored(x) as T : x }
 /** The 24 bits of a float, in a register: also where it is smaller than 2 ** -126. */
 export function x87real(x: number): number {
   const y = fround(x)
   if (y >= 1.1754943508222875e-38 || y <= -1.1754943508222875e-38 || x === 0) return y
   const scale = x > -1e-80 && x < 1e-80 ? 2 ** 380 : 2 ** 140
   return fround(x * scale) / scale
+}
+/** What is too small for a float is rounded twice: in the register, and where it is stored. */
+export function x87stored(x: number): number {
+  const y = fround(x)
+  return y >= 1.1754943508222875e-38 || y <= -1.1754943508222875e-38 || x === 0 ? y : fround(x87real(x))
 }
 export function x87deep<T>(x: T): T { return typeof x === 'number' && !Number.isInteger(x) ? x87real(x) as T : x }
 const other = (x: number): number => fround(Math.sqrt(fround(fround(1 + x) * fround(1 - x))))
@@ -158,6 +163,7 @@ function rounded(file: ts.SourceFile, isConstant: (e: ts.Expression) => boolean)
     after.set(node.end, `)${after.get(node.end) ?? ''}`)
   }
   const outside = (node: ts.Node): ts.Node => { let p = node.parent; while (ts.isParenthesizedExpression(p)) p = p.parent; return p }
+  const inside = (e: ts.Expression): ts.Expression => { while (ts.isParenthesizedExpression(e)) e = e.expression; return e }
   /** The next operation takes it from the register. */
   const goesOn = (node: ts.Node): boolean => {
     let p = outside(node)
@@ -180,6 +186,7 @@ function rounded(file: ts.SourceFile, isConstant: (e: ts.Expression) => boolean)
     } else if (ts.isCallExpression(node)) {
       const f = node.expression.getText(file)
       if (isFround(node) && goesOn(node)) instead.set(node.getStart(file), [node.expression.end, 'x87real'])
+      else if (isFround(node) && ts.isBinaryExpression(inside(node.arguments[0]!))) instead.set(node.getStart(file), [node.expression.end, 'x87stored'])
       if (f === 'Math.sqrt' && !isFround(outside(node))) put(node, 'x87(')
       if (/^(Sin|Cos|Tan|ACos|ASin)$|^WWMath\.(Sin|Cos)f?$/.test(f)) {
         let p = outside(node)
@@ -191,7 +198,7 @@ function rounded(file: ts.SourceFile, isConstant: (e: ts.Expression) => boolean)
   }
   visit(file)
   if (!before.size && !instead.size) return text
-  let out = "import { x87, x87real, x87deep } from './x87.ts'\n"
+  let out = "import { x87, x87deep, x87real, x87stored } from './x87.ts'\n"
   for (let at = 0; at <= text.length;) {
     out += (after.get(at) ?? '') + (before.get(at) ?? '')
     const other = instead.get(at)
