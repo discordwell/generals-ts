@@ -205,12 +205,12 @@ impl Pathfinder {
             return None;
         }
         let broken = self.m_layers.iter().find(|layer| layer.m_destroyed && layer.connectsZones(cells, zm, surfaces, zone1, zone2))?;
-        withBridge(w, broken.m_layer, |bridge| bridge.getObjectID())
+        withBridge(w, broken.m_layer, |bridge| bridge.bridgeObjectID)
     }
 
     // ---- the map
 
-    /// Set up for a new map. A map that is loaded from a file calls it twice.
+    /// Set up for a new map.
     pub fn newMap(&mut self, w: &W) {
         self.m_wallHeight = rules(w).TheAIData.m_wallHeight; // may be updated by map.ini.
         let terrainExtent = TerrainLogic_getMaximumPathfindExtent(w);
@@ -219,17 +219,18 @@ impl Pathfinder {
             // The original's limits belong to its rules.
             self.m_cells = Cells::new(!w.isOptimized(), extent);
             self.m_zoneManager.allocateBlocks(&extent);
-            for layer in &mut self.m_layers {
-                if let Some(bounds) = withBridge(w, layer.m_layer, |bridge| bridge.getBounds()).filter(|_| layer.m_isBridge) {
-                    layer.allocateCells(&mut self.m_cells, &extent, &bounds)
-                }
+            self.m_layers.iter_mut().for_each(|layer| layer.m_width = 0)
+        }
+        for layer in self.m_layers.iter_mut().filter(|layer| layer.m_isBridge && layer.m_width == 0) {
+            if let Some(bounds) = withBridge(w, layer.m_layer, |bridge| bridge.getBounds()) {
+                layer.allocateCells(&mut self.m_cells, &extent, &bounds)
             }
-            if !self.m_wallPieces.is_empty() {
-                let pieces = self.wallPieces(w);
-                let wall = &mut self.m_layers[LAYER_WALL as usize];
-                wall.init(PathfindLayerEnum::LAYER_WALL, false);
-                wall.allocateCellsForWallLayer(&mut self.m_cells, &extent, &pieces)
-            }
+        }
+        if !self.m_wallPieces.is_empty() && self.m_layers[LAYER_WALL as usize].isUnused() {
+            let pieces = self.wallPieces(w);
+            let wall = &mut self.m_layers[LAYER_WALL as usize];
+            wall.init(PathfindLayerEnum::LAYER_WALL, false);
+            wall.allocateCellsForWallLayer(&mut self.m_cells, &extent, &pieces)
         }
         self.classifyMap(w);
         self.readLogicalExtent(w)

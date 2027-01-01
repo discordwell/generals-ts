@@ -48,6 +48,7 @@ pub use zones::*;
 
 use ai::AIUpdateInterfaceMembers;
 use enums::*;
+use ground::{Bridge, TerrainLogic};
 use math::basetype::{Coord2D, Coord3D, REAL_TO_INT_FLOOR, Region2D};
 use math::trig::{Cos, Sin};
 use object::*;
@@ -299,12 +300,11 @@ fn isBusy(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
 }
 /// computer gets to cheat: it may go where the map ends for others.
 fn isComputers(w: &W, obj: Obj) -> bool {
-    Object::getPlayerIndex(w, obj).is_some_and(|player| Player_isComputer(w, player))
+    Object::getControllingPlayer(w, obj).is_some_and(|player| w[player].m_playerType == PlayerType::PLAYER_COMPUTER)
 }
 /// Asks the bridge of this layer. None if there is none.
-fn withBridge<R>(_w: &W, _layer: PathfindLayerEnum, _does: impl FnOnce(&dyn BridgeShape) -> R) -> Option<R> {
-    notYet("the path finder's bridges");
-    None
+fn withBridge<R>(w: &W, layer: PathfindLayerEnum, does: impl FnOnce(&Bridge) -> R) -> Option<R> {
+    w.the::<TerrainLogic>().bridgeOf(layer).map(does)
 }
 pub const LAYER_Z_CLOSE_ENOUGH_F: Real = 10.0;
 const HUGE_DAMAGE_AMOUNT: Real = 999999.0;

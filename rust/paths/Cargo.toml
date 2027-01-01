@@ -11,6 +11,7 @@ workspace = true
 ai = { path = "../ai" }
 bitflags = { path = "../bitflags" }
 enums = { path = "../enums" }
+ground = { path = "../ground" }
 fields = { path = "../fields" }
 math = { path = "../math" }
 members = { path = "../members" }

@@ -22,8 +22,9 @@
 //! comes: so it finds him at once.
 
 use crate::*;
-use enums::{ObjectID, ObjectStatusTypes};
+use enums::{KindOfType, ObjectID, ObjectStatusTypes};
 use logic::GameLogic;
+use math::basetype::ICoord2D;
 use object::*;
 use rules::Rules;
 use std::collections::BTreeMap;
@@ -113,8 +114,9 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
             return Err(whose(w, object, Error("not all of it was read")));
         }
     }
-    // loadPostProcess, in the order of the original's list
     let list: Vec<Obj> = heads.iter().filter_map(|head| w.find(head.id)).collect();
+    layOutMap(w, &list);
+    // loadPostProcess, in the order of the original's list
     w.now(Obj::default(), |w| {
         for object in &list {
             for module in w[*object].m_behaviors.clone().iter() {
@@ -135,6 +137,25 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
     players::settleTeams(w);
     logic::settle(w);
     Ok(bytes[xfer.position()..].to_vec())
+}
+/// The path finder knows what stands on the map, and who is where, before anybody asks it for the cells to which he goes.
+fn layOutMap(w: &mut World, list: &[Obj]) {
+    // special case for wall pieces, need to add them to the pathfinder
+    for object in list {
+        if w.now(*object, |w| Object::isKindOf(w, *object, KindOfType::KINDOF_WALK_ON_TOP_OF_WALL)) {
+            w.now(*object, |w| Pathfinder_addWallPiece(w, *object))
+        }
+    }
+    Pathfinder_newMap(w);
+    for object in list {
+        w.now(*object, |w| {
+            if let Some(ai) = w[*object].m_ai {
+                w[ai].m_pathfindCurCell = ICoord2D { x: -1, y: -1 };
+                let pos = *w[*object].getPosition();
+                Pathfinder_updatePos(w, &pos)
+            }
+        })
+    }
 }
 /// The words of an Error stay as long as the program, so who it was goes to the console.
 fn whose(w: &mut World, object: Obj, error: Error) -> Error {

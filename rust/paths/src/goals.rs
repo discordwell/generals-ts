@@ -251,7 +251,7 @@ fn removeFromWall(w: &mut Now, piece: Obj) {
     w.with(|pf: &mut Pathfinder, w| pf.classifyWall(w))
 }
 
-/// Set up for a new map, with all that stands on it. A map that is loaded from a file calls it twice.
+/// Set up for a new map, with all that stands on it. Whoever moves takes his cells himself, when he comes or is loaded. Bridges that come later are taken in when it is called once more.
 pub fn newMap(w: &mut World) {
     // So wide says a ground that is not there.
     const NO_GROUND: Real = 100000.0;
@@ -268,26 +268,6 @@ pub fn newMap(w: &mut World) {
             pf.m_isMapReady = true
         })
     });
-    // Whoever is there already, as in a saved game or behind the page's first frame, is in his cells.
-    for it in all {
-        if w[it].m_ai.is_some() && w[it].m_containedBy.is_none() {
-            w.now(it, |w| enter(w))
-        }
-    }
-}
-/// Of AIUpdateInterface::loadPostProcess: takes the cells in which it is, and those to which it goes.
-fn enter(w: &mut W) {
-    let Some(ai) = mobileAI(w) else { return };
-    let (pos, layer) = (*w[w.me()].getPosition(), w[w.me()].m_layer);
-    let goal = std::mem::replace(&mut w[ai].m_pathfindGoalCell, NO_CELL);
-    w[ai].m_pathfindCurCell = NO_CELL;
-    if !AIUpdateInterface::isMoving(w, ai.idx()) {
-        updateGoal(w, &pos, layer)
-    } else if goal.x >= 0 && goal.y >= 0 {
-        let middle = |cell: i32| cell as Real * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F * 0.5;
-        updateGoal(w, &Coord3D { x: middle(goal.x), y: middle(goal.y), z: 0.0 }, layer)
-    }
-    updatePos(w, &pos)
 }
 
 // ---- who lets whom pass

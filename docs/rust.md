@@ -393,7 +393,8 @@ node judge/port.ts <Zero Hour> --start "load 6000.sav" --last 6030 --dump a.txt 
 Here only `PhysicsBehavior` has turns, and what it would do to others is written into `a.deeds` and not done. `judge/holes.ts` has the words, `judge/deeds.ts` the list of what units do to each other. `judge/compare.ts` holds the dumps against each other.
 
 The path finder is compared by its answers. `node judge/rustpaths.ts <Zero Hour> --start "<what>" --to FILE --chance 100` plays a game in TypeScript and writes down each question with the cells, zones and units as they stand then; `FAST=1 rust/x run judge-paths FILE <Zero Hour>` answers the same
-questions, compares every node of every way and the number of cells looked at, and says how long each kind of search takes.
+questions, compares every node of every way and the number of cells looked at, and says how long each kind of search takes. For a saved game (`--start "load FILE.sav" --at 0`) `judge-paths cells FILE FILE.sav <Zero Hour>`
+also makes the map anew and compares every cell of it: kind, layers, zones, and who stands there.
 
 `node judge/rustphysics.ts` lets 200 things in states by chance fly, fall and bounce in both engines and compares each bit of 200 frames. It needs no files of the game.
 

@@ -77,8 +77,6 @@ pub struct TerrainLogic {
     pub sides: Vec<SidesInfo>,
     pub teams: Vec<formats::datachunk::Dict>,
     names: NameKeyGenerator,
-    /// It is a map that somebody has made.
-    pub isFromFile: bool,
     /// For a test: a level field, with its middle at 0, 0, which no map has
     field: Option<Region3D>,
 }
@@ -149,7 +147,7 @@ impl TerrainLogic {
             it.m_waypoints.addWaypointLink(one, two)
         }
         it.objects = map.objects;
-        (it.names, it.isFromFile) = (names, true);
+        it.names = names;
         Ok(it)
     }
     /// The key of a name in the dictionaries of the map. None has it when there is no key.

@@ -140,13 +140,8 @@ pub fn newMap(w: &mut World, ground: TerrainLogic) {
         w.now(object, |w| PartitionManager_registerObject(w, object))
     }
 }
-/// When all are there, before the first frame of a game that did not begin here: everybody can be found, and the path finder knows the map and who stands on it.
-pub fn settle(w: &mut World) {
-    partition::settle(w);
-    if w.the::<TerrainLogic>().isFromFile {
-        Pathfinder_newMap(w)
-    }
-}
+/// Everybody can be found: before the first frame of a game that did not begin here, when all are there.
+pub use partition::settle;
 
 fn destroyObject(w: &mut Now, object: Obj) {
     deed!(w, GameLogic.destroyObject, "-", object);

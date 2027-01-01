@@ -2,15 +2,16 @@
 //!
 //!     judge-paths FILE... FOLDER          the files, and the folder of the game with its rules
 //!     judge-paths FILE... FOLDER show=5   the first so many that differ, whole
+//!     judge-paths cells FILE GAME.sav FOLDER
+//!                                         makes the cells of the saved game's map with all that stands on it, and holds them against those of the file, which has the same game: --start "load GAME.sav" --at 0
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // A tool: no order of its maps counts.
 
 use enums::*;
 use files::{FileSystem, Folder};
-use ground::{TerrainLogic, WorldHeightMap};
+use ground::{Bridge, TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, ICoord2D, IRegion2D};
 use object::*;
 use paths::*;
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -61,12 +62,8 @@ impl Words<'_> {
     }
 }
 
-thread_local! {
-    /// Which places the ground says to be on a bridge or on a wall: the crate of the ground is not asked here.
-    static LAYERS: RefCell<Vec<(Coord3D, PathfindLayerEnum)>> = const { RefCell::new(Vec::new()) };
-    static COMPUTERS: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
-}
-
+/// Somebody and a computer. Whose ally he is says the team.
+const PLAYERS: [PlayerType; 2] = [PlayerType::PLAYER_HUMAN, PlayerType::PLAYER_COMPUTER];
 const QUESTIONS: [&str; 17] = [
     "",
     "findPath",
@@ -106,6 +103,11 @@ fn main() {
     all.mount(b"", Folder::new(&folder));
     all.init(b"");
     let rules = Arc::new(Rules::load(&Arc::new(all)).unwrap_or_else(|error| panic!("{error}")));
+    if let [word, file, game] = &files[..]
+        && word == "cells"
+    {
+        return compareCells(file, game, rules, show);
+    }
     let mut isGood = true;
     for file in files {
         let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{file}: {error}"));
@@ -117,30 +119,29 @@ fn main() {
 
 fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
     let mut from = Words(words, 0);
-    let mut w = logic::begin(Order::Exact, 1, rules, 1, Arc::new(threads::Threads::new(1)));
-    slots::TerrainLogic_getLayerForDestination
-        .fill(|_, pos| LAYERS.with_borrow(|layers| layers.iter().find(|(at, _)| at == pos).map_or(PathfindLayerEnum::LAYER_GROUND, |(_, layer)| *layer)));
+    let mut w = logic::begin(Order::Exact, 1, rules, PLAYERS.len(), Arc::new(threads::Threads::new(1)));
+    for (i, m_playerType) in PLAYERS.into_iter().enumerate() {
+        let player = w.the::<PlayerList>().getNthPlayer(i as u8);
+        w[player].m_playerType = m_playerType
+    }
     slots::TheThingFactory_newObject
         .fill(|w, template, _| panic!("{} makes something by itself", text(&w.rules::<Rules>().TheThingFactory[template].m_nameString)));
-    slots::Player_isComputer.fill(|_, player| COMPUTERS.with_borrow(|all| all.get(player as usize).copied().unwrap_or(false)));
     let mut teams = Vec::new();
     let mut counts = vec![Count::default(); QUESTIONS.len()];
-    let (mut shown, mut size) = (0, [0; 3]);
+    let mut shown = 0;
     loop {
         match from.int() {
             0 => break,
-            1 => size = map(&mut w, &mut from),
-            9 => heights(&mut w, size, &mut from),
+            1 => map(&mut w, &mut from),
+            9 => heights(&mut w, &mut from),
             2 => cells(&mut w, &mut from),
             3 => zones(&mut w, &mut from),
             4 => thing(&mut w, &mut from, &mut teams),
             5 => {
                 let all = from.list();
-                let count = all.len().isqrt();
-                for (this, row) in all.chunks(count.max(1)).enumerate() {
-                    for (that, r) in row.iter().enumerate() {
-                        w.the_mut::<PlayerList>().setPlayerRelationship(this as u8, that as u8, Relationship(*r as i32))
-                    }
+                w.the_mut::<PlayerList>().m_hasTeamRelations = true;
+                for (team, row) in teams.iter().zip(all.chunks(all.len().isqrt().max(1))) {
+                    w[*team].m_teamRelations = (0..).zip(row.iter().map(|it| Relationship(*it as i32))).collect()
                 }
             }
             6 => {
@@ -190,16 +191,87 @@ fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
     counts.iter().all(|count| count.other == 0)
 }
 
-fn heights(w: &mut World, [width, height, border]: [i32; 3], from: &mut Words) {
-    let data: Vec<u8> = from.list().into_iter().map(|it| it as u8).collect();
-    w.put(TerrainLogic::new(WorldHeightMap::of(width, height, border, data)))
+/// The cells that the file begins with, and those that this engine makes for the same saved game
+fn compareCells(file: &str, game: &str, rules: Arc<Rules>, show: u32) {
+    let read = |file: &str| std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+    let bytes = read(file);
+    let words: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+    let threads = || Arc::new(threads::Threads::new(1));
+    let mut there = logic::begin(Order::Exact, 1, rules.clone(), 1, threads());
+    let mut from = Words(&words, 0);
+    loop {
+        match from.int() {
+            1 => map(&mut there, &mut from),
+            2 => cells(&mut there, &mut from),
+            3 => zones(&mut there, &mut from),
+            8 => there.the_mut::<Pathfinder>().m_logicalExtent = IRegion2D { lo: from.cell(), hi: from.cell() },
+            9 => heights(&mut there, &mut from),
+            _ => break,
+        }
+    }
+    let begin = Instant::now();
+    let prepare = |w: &mut World| {
+        // The bridges are made by the map, which nobody reads for that yet, and no file without a picture says what has been dug.
+        let ground = there.the::<TerrainLogic>();
+        w.the_mut::<TerrainLogic>().m_map.m_data = ground.m_map.m_data.clone();
+        ground.m_bridges.iter().rev().for_each(|bridge| ground::addBridge(w, bridge.clone()))
+    };
+    let here = saves::loadOn(&read(game), rules, Order::Exact, 1, threads(), prepare).unwrap_or_else(|error| panic!("{game}: {}", error.0));
+    println!("loaded in {:.0} ms", begin.elapsed().as_secs_f64() * 1e3);
+    let (a, b) = (&there.the::<Pathfinder>().m_cells, &here.the::<Pathfinder>().m_cells);
+    assert_eq!((a.len(), a.m_extent), (b.len(), b.m_extent), "how many cells there are");
+    let mut others = [0; 7];
+    let mut shown = 0;
+    for at in 0..a.len() {
+        let differ = [
+            a.m_type[at] != b.m_type[at],
+            a.m_pinched[at] != b.m_pinched[at],
+            a.m_connectsToLayer[at] != b.m_connectsToLayer[at],
+            a.m_obstacleID[at] != b.m_obstacleID[at] || a.m_obstacleFlags[at] != b.m_obstacleFlags[at],
+            a.m_zone[at] != b.m_zone[at],
+            a.m_posUnit[at] != b.m_posUnit[at],
+            a.m_goalUnit[at] != b.m_goalUnit[at] || a.m_goalAircraft[at] != b.m_goalAircraft[at],
+        ];
+        others.iter_mut().zip(differ).for_each(|(count, it)| *count += it as u32);
+        if differ.contains(&true) && shown < show {
+            shown += 1;
+            let of = |cells: &Cells| {
+                let units = (cells.m_posUnit[at].0, cells.m_goalUnit[at].0, cells.m_goalAircraft[at].0);
+                format!(
+                    "{} {} {} {} {} {units:?}",
+                    cells.m_type[at], cells.m_pinched[at], cells.m_connectsToLayer[at], cells.m_obstacleID[at].0, cells.m_zone[at]
+                )
+            };
+            println!("  {}, {}: {}, there {}", at as i32 / a.column(), at as i32 % a.column(), of(b), of(a))
+        }
+    }
+    let [kinds, pinched, connects, obstacles, zones, units, goals] = others;
+    println!(
+        "{game}: {} cells, others: {kinds} kinds, {pinched} pinched, {connects} to layers, {obstacles} obstacles, {zones} zones, {units} units, {goals} goals",
+        a.len()
+    )
 }
-/// Returns how wide and high its heights are, and how wide their border is.
-fn map(w: &mut World, from: &mut Words) -> [i32; 3] {
+
+fn heights(w: &mut World, from: &mut Words) {
+    w.the_mut::<TerrainLogic>().m_map.m_data = from.list().into_iter().map(|it| it as u8).collect()
+}
+/// The ground with its heights and bridges, and the cells of the path finder as far as they do not change
+fn map(w: &mut World, from: &mut Words) {
     math::basetype::RTS::setGenerals(from.is());
     let extent = IRegion2D { lo: ICoord2D::default(), hi: from.cell() };
-    let size = [from.int(), from.int(), from.int()];
-    heights(w, size, from);
+    let (m_width, m_height, m_borderSize) = (from.int(), from.int(), from.int());
+    let playable = ICoord2D { x: m_width - 2 * m_borderSize, y: m_height - 2 * m_borderSize };
+    w.put(TerrainLogic::new(WorldHeightMap { m_width, m_height, m_borderSize, m_boundaries: vec![playable], ..Default::default() }));
+    heights(w, from);
+    let wallHeight = from.real();
+    for _ in 0..from.int() {
+        let mut bridge = Bridge { m_layer: PathfindLayerEnum(from.int()), curDamageState: BodyDamageType(from.int()), ..Default::default() };
+        for point in [&mut bridge.from, &mut bridge.to, &mut bridge.fromLeft, &mut bridge.fromRight, &mut bridge.toLeft, &mut bridge.toRight] {
+            *point = from.coord()
+        }
+        bridge.calcBounds();
+        w.the_mut::<TerrainLogic>().m_bridges.push(bridge)
+    }
     let pf = w.the_mut::<Pathfinder>();
     *pf = Pathfinder::default();
     pf.m_cells = Cells::new(true, extent);
@@ -212,8 +284,8 @@ fn map(w: &mut World, from: &mut Words) -> [i32; 3] {
         layer.m_first = pf.m_cells.add((layer.m_width * layer.m_height) as usize, layer.m_layer.0 as u8)
     }
     pf.m_wallPieces = from.list().into_iter().map(|id| ObjectID(id as i32)).collect();
-    pf.m_isMapReady = true;
-    size
+    pf.m_wallHeight = wallHeight;
+    pf.m_isMapReady = true
 }
 const LAYERS_COUNT: usize = paths::LAYERS;
 
@@ -264,14 +336,8 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
     let (pos, angle, radius) = (from.coord(), from.real(), from.real());
     let (locomotor, weapon) = (from.text(), from.text());
     while (teams.len() as i32) <= team {
-        let m_player = teams.len() as u8;
-        teams.push(w.add_free(Team { m_id: m_player as u32, m_player, ..Default::default() }))
-    }
-    if team >= 0 {
-        COMPUTERS.with_borrow_mut(|all| {
-            all.resize(teams.len().max(all.len()), false);
-            all[team as usize] = isComputers
-        })
+        let m_id = teams.len() as u32;
+        teams.push(w.add_free(Team { m_id, m_player: isComputers as u8, ..Default::default() }))
     }
     let team = (team >= 0).then(|| teams[team as usize]);
     let rules = w.rules::<Rules>();
@@ -386,11 +452,6 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
     let answer = if givesPath { 0 } else { from.int() };
     let changed = matches!(kind, 2 | 8..=12).then(|| from.coord());
     let cells = from.int();
-    from.list();
-    LAYERS.with_borrow_mut(|layers| {
-        layers.clear();
-        layers.extend((0..from.int()).map(|_| (from.coord(), PathfindLayerEnum(from.int()))))
-    });
 
     // And here
     let object = w.find::<Object>(who.0 as u32);
@@ -498,8 +559,7 @@ fn differ(there: Option<&Path>, here: Option<&Path>) -> Option<String> {
         return Some(format!("{} nodes, there {}", here.m_nodes.len(), there.m_nodes.len()));
     }
     for (i, (a, b)) in there.m_nodes.iter().zip(&here.m_nodes).enumerate() {
-        let isOnGround = a.m_layer == PathfindLayerEnum::LAYER_GROUND;
-        let isSame = a.m_pos.x == b.m_pos.x && a.m_pos.y == b.m_pos.y && (a.m_pos.z == b.m_pos.z || !isOnGround) && a.m_layer == b.m_layer;
+        let isSame = a.m_pos == b.m_pos && a.m_layer == b.m_layer;
         if !isSame || a.m_canOptimize != b.m_canOptimize || a.m_nextOpti != b.m_nextOpti {
             return Some(format!("node {i} of {}: {b:?},\n    there {a:?}", there.m_nodes.len()));
         }

@@ -112,6 +112,26 @@ const steps: Record<string, () => Promise<void>> = {
     check(Math.hypot(after.x - goal.x, after.y - goal.y) < 25, `it drives where he clicks: from ${before.x.toFixed()},${before.y.toFixed()} to ${after.x.toFixed()},${after.y.toFixed()}, ${Math.hypot(after.x - goal.x, after.y - goal.y).toFixed()} from the click`)
     await shot('driven')
   },
+  /** His command center stands between the dozer and the place where he clicks. */
+  async around() {
+    const [dozer] = await things('KINDOF_DOZER', true), [center] = await things('KINDOF_COMMANDCENTER', true)
+    const before = (await look(dozer!))!, home = (await look(center!))!
+    const far = Math.hypot(home.x - before.x, home.y - before.y), by = (far + 130) / far
+    const goal = { x: before.x + (home.x - before.x) * by, y: before.y + (home.y - before.y) * by }
+    await selectIt(dozer!)
+    await lookAt(home.x, home.y)
+    await wait(5)
+    const at = await onScreen(goal.x, goal.y)
+    await click(at.x, at.y)
+    let nearest = Infinity, now = before
+    for (let left = 80; left > 0 && Math.hypot(now.x - goal.x, now.y - goal.y) > 30; left--) {
+      await wait(10)
+      now = (await look(dozer!))!
+      nearest = Math.min(nearest, Math.hypot(now.x - home.x, now.y - home.y))
+      if (left === 60) await shot('around')
+    }
+    check(Math.hypot(now.x - goal.x, now.y - goal.y) <= 30 && nearest > 50, `it goes around the command center: from ${before.x.toFixed()},${before.y.toFixed()} to ${now.x.toFixed()},${now.y.toFixed()}, never nearer to the middle of it than ${nearest.toFixed()}`)
+  },
   async build() {
     for (const [role, size] of [['power', 120], ['barracks', 130], ['supply', 140], ['factory', 150]] as const) await construct(role, size)
     await produce('barracks', button => button.role === 'fighter')

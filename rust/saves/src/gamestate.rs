@@ -130,11 +130,16 @@ const GAME_LOGIC: &[u8] = b"CHUNK_GameLogic";
 
 /// GameState::loadGame: a world that goes on where the file ends. `seed` is that of the random numbers: no file of the original has them.
 pub fn load(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>) -> Result<World> {
+    loadOn(bytes, rules, order, seed, threads, |_| {})
+}
+/// The same for whoever knows more of the ground than the file says: what has been dug, and the bridges. `prepare` has the world with the map, before anything stands on it.
+pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>, prepare: impl FnOnce(&mut World)) -> Result<World> {
     let mut game = SavedGame::read(bytes)?;
     let mut w = logic::begin(order, seed, rules.clone(), enums::MAX_PLAYER_COUNT as usize, threads);
     if let Some(ground) = game.ground(&rules, order == Order::Exact)? {
         logic::newMap(&mut w, ground)
     }
+    prepare(&mut w);
     let mut names = Names::new(rules);
     names.isLargeBattle = game.isLargeBattle();
     let behindObjects = loadGameLogic(&mut w, &mut names, game.block(GAME_LOGIC).ok_or(Error("a saved game without a game"))?)?;

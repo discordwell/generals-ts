@@ -21,22 +21,9 @@
 use crate::cells::*;
 use crate::*;
 use fields::fields;
+use ground::Bridge;
 use math::basetype::{Coord3D, ICoord2D, IRegion2D, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, RTS, Region2D};
 use math::trig::{Cos, Sin};
-
-/// What the path finder asks of a bridge: class Bridge of TerrainLogic.
-pub trait BridgeShape {
-    fn getBounds(&self) -> Region2D;
-    /// The middle of its two ends
-    fn getEnds(&self) -> (Coord3D, Coord3D);
-    fn getObjectID(&self) -> ObjectID;
-    fn isPointOnBridge(&self, pos: &Coord3D) -> bool;
-    fn getBridgeHeight(&self, pos: &Coord3D) -> Real;
-    /// Is pathfind cell on the sides, at the end, or a place to step onto it?
-    fn isCellOnSide(&self, cell: &Region2D) -> bool;
-    fn isCellOnEnd(&self, cell: &Region2D) -> bool;
-    fn isCellEntryPoint(&self, cell: &Region2D) -> bool;
-}
 
 /// A piece of a wall on whose top one can walk
 pub struct WallPiece {
@@ -150,12 +137,12 @@ impl PathfindLayer {
     }
 
     /// Classifies the pathfind cells for the bridge layer.
-    pub fn classifyCells(&mut self, w: &W, cells: &mut Cells, bridge: &dyn BridgeShape) {
+    pub fn classifyCells(&mut self, w: &W, cells: &mut Cells, bridge: &Bridge) {
         for (cell, i, j) in self.cellsWithPlaces() {
             self.classifyLayerMapCell(w, cells, i, j, cell, bridge)
         }
         if self.m_width > 0 {
-            let (from, to) = bridge.getEnds();
+            let (from, to) = (bridge.from, bridge.to);
             let mut dir = to - from;
             dir.normalize();
             const STEP: Real = PATHFIND_CELL_SIZE_F * 0.7;
@@ -176,7 +163,7 @@ impl PathfindLayer {
         }
     }
     /// Classify the given map cell as clear, or not, etc.
-    fn classifyLayerMapCell(&self, w: &W, cells: &mut Cells, i: i32, j: i32, cell: Cell, bridge: &dyn BridgeShape) {
+    fn classifyLayerMapCell(&self, w: &W, cells: &mut Cells, i: i32, j: i32, cell: Cell, bridge: &Bridge) {
         let (bounds, corners) = corners(i, j);
         let bridgeCount = corners.iter().filter(|pt| bridge.isPointOnBridge(pt)).count();
         cells.reset(cell);

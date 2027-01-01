@@ -4,13 +4,13 @@
  *   node judge/rustpaths.ts <folder of Zero Hour> --start "<what>" --to <file> [--last 740] [--chance 300] [--at 1,400] [--only findPath,findAttackPath] [--generals]
  *   FAST=1 rust/x run judge-paths <file>... <folder of Zero Hour>
  *
- * --start has all that a game can begin with: judge/start.ts. --chance asks so many questions more in the frames of --at, or in the last one: units that are there, for a way to places and victims by chance.
+ * --start has all that a game can begin with: judge/start.ts. --chance asks so many questions more in the frames of --at, or in the last one (0: before the first one of a saved game): units that are there, for a way to places and victims by chance.
  */
 import { closeSync, openSync, writeSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  Coord3D, G, GlobalDataFile, HeadlessGameEngine, KindOfType, LocomotorSet, mountFolder, type Object as Thing, ObjectID, Path, PathfindCellBlock, Pathfinder, PathfindLayerEnum, playGenerals, PlayerType, setStringInRegistry, TerrainLogic, type Team, Version, type Weapon,
+  type Bridge, Coord3D, G, GlobalDataFile, HeadlessGameEngine, KindOfType, LocomotorSet, mountFolder, type Object as Thing, Path, PathfindCellBlock, Pathfinder, PathfindZoneManager, playGenerals, PlayerType, setStringInRegistry, type Team, Version, type Weapon,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 import { start as begin } from './start.ts'
@@ -72,6 +72,15 @@ function tellMap(): void {
   out.int(MAP, values.generals ? 1 : 0, m_extent.hi.x, m_extent.hi.y, heights.getXExtent(), heights.getYExtent(), heights.getBorderSize())
   ground = heights.getDataPtr()!.slice(0, heights.getXExtent() * heights.getYExtent())
   out.list(ground)
+  out.real(pathfinder().m_wallHeight)
+  const bridges: Bridge[] = []
+  for (let bridge = G.TheTerrainLogic!.getFirstBridge(); bridge; bridge = bridge.getNext()) bridges.push(bridge)
+  out.int(bridges.length)
+  for (const bridge of bridges) {
+    const { from, to, fromLeft, fromRight, toLeft, toRight, curDamageState } = bridge.peekBridgeInfo()
+    out.int(bridge.getLayer(), curDamageState)
+    for (const point of [from, to, fromLeft, fromRight, toLeft, toRight]) out.coord(point)
+  }
   for (const layer of m_layers) out.int(layer.m_bridge ? 1 : 0, layer.m_destroyed ? 1 : 0, layer.m_layer, layer.m_xOrigin, layer.m_yOrigin, layer.m_width, layer.m_height, layer.m_startCell.x, layer.m_startCell.y, layer.m_endCell.x, layer.m_endCell.y)
   out.list(m_wallPieces.slice(0, m_numWallPieces))
   map = pathfinder().m_blockOfMapCells
@@ -210,9 +219,8 @@ function tell(value: Value): void {
 }
 
 let isInside = false
-/** What the ground has answered while the question was worked out: for bridges and sight, which Rust does not know here. */
-let layers: number[] = []
-const counts = new Map<string, number>()
+/** How often, and how many milliseconds that took */
+const counts = new Map<string, [number, number]>()
 const only = values.only?.split(',')
 /** Those that a game asks at every step: one of so many is enough. */
 const SELDOM: Record<string, number> = { isLinePassable: 50, clientSafeQuickDoesPathExist: 20, isAttackViewBlockedByObstacle: 50 }
@@ -225,7 +233,6 @@ for (const [name, { number, who, set, asks, changes }] of Object.entries(ASKED))
   prototype[name] = function (this: Pathfinder, ...args: any[]): unknown {
     if (isInside || !isWanted(name) || (who >= 0 && !args[who])) return does.apply(this, args)
     isInside = true
-    layers = []
     try {
       tellAll()
       const thing: Thing | null = who >= 0 ? args[who] : null, locomotors: typeof NO_SET = set >= 0 ? args[set] : NO_SET
@@ -233,43 +240,27 @@ for (const [name, { number, who, set, asks, changes }] of Object.entries(ASKED))
       // A path that is asked with has to be written before it is changed.
       out.int(ASK, number, G.TheGameLogic!.getFrame(), thing?.getID() ?? 0, ignore, locomotors.m_validLocomotorSurfaces, locomotors.m_downhillOnly ? 1 : 0)
       asked.forEach(tell)
-      const before = this.m_cumulativeCellsAllocated, answer = does.apply(this, args)
+      const before = this.m_cumulativeCellsAllocated, began = performance.now(), answer = does.apply(this, args), took = performance.now() - began
       if (answer === null || answer instanceof Path) tell({ path: answer as Path | null })
       else out.int(Number(answer ?? 0))
       changes.forEach(i => tell(at(args[i])))
       out.int(this.m_cumulativeCellsAllocated - before)
-      out.list([])
-      out.int(layers.length / 4)
-      for (let i = 0; i < layers.length; i += 4) {
-        out.real(layers[i]!, layers[i + 1]!, layers[i + 2]!)
-        out.int(layers[i + 3]!)
-      }
-      counts.set(name, (counts.get(name) ?? 0) + 1)
+      const [count, time] = counts.get(name) ?? [0, 0]
+      counts.set(name, [count + 1, time + took])
       return answer
     } finally {
       isInside = false
     }
   }
 }
-const calculateZones = prototype.constructor && pathfinderZones()
-function pathfinderZones(): void {
-  const manager = (new Pathfinder().m_zoneManager as object).constructor.prototype as Record<string, (...args: unknown[]) => unknown>
-  for (const name of ['calculateZones', 'updateZonesForModify']) {
-    const does = manager[name]!
-    manager[name] = function (...args: unknown[]) {
-      zonesChanged = true
-      return does.apply(this, args)
-    }
+const zones = PathfindZoneManager.prototype as unknown as Record<string, (...args: unknown[]) => unknown>
+for (const name of ['calculateZones', 'updateZonesForModify']) {
+  const does = zones[name]!
+  zones[name] = function (...args: unknown[]) {
+    zonesChanged = true
+    return does.apply(this, args)
   }
 }
-void calculateZones
-const getLayer = TerrainLogic.prototype.getLayerForDestination
-TerrainLogic.prototype.getLayerForDestination = function (pos) {
-  const layer = getLayer.call(this, pos)
-  if (isInside && layer !== PathfindLayerEnum.LAYER_GROUND) layers.push(pos!.x, pos!.y, pos!.z, layer)
-  return layer
-}
-
 // ---- questions by chance
 
 let seed = 1
@@ -339,15 +330,14 @@ begin(values.start)
 G.TheMessageStream!.propagateMessages()
 const last = Number(values.last), isReplay = values.start.startsWith('replay ')
 const when = new Set((values.at ?? values.last).split(',').map(Number))
-for (let frames = 0; frames === 0 || (G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() < last); frames++) {
+if (values.start.startsWith('load ') && when.has(0)) ask(Math.max(1, Number(values.chance)))
+for (let frames = when.has(0) ? 1 : 0; frames === 0 || (G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() < last); frames++) {
   G.TheGameClient!.updateHeadless()
   if (!isReplay) G.TheMessageStream!.propagateMessages()
   G.TheGameLogic!.UPDATE()
   if (Number(values.chance) > 0 && when.has(G.TheGameLogic!.getFrame())) ask(Number(values.chance))
 }
-if (values.start.startsWith('load ') && Number(values.chance) > 0 && when.has(-1)) ask(Number(values.chance))
 out.int(0)
 out.done()
-console.log([...counts].map(([name, count]) => `${name} ${count}`).join(', '))
-void ObjectID
+console.log([...counts].map(([name, [count, time]]) => `${name} ${count} of ${(time * 1000 / count).toFixed(1)} us`).join(', '))
 process.exit()

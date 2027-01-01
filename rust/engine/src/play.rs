@@ -32,11 +32,13 @@ impl Play {
         }
         let rules = rules.finish(30);
         let threads = Arc::new(Threads::new(threads));
-        let mut w = saves::load(&handed.game, Arc::new(rules), Order::Fast(1), handed.seed, threads)
+        let prepare = |w: &mut World| {
+            w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
+            // The newest stands first in the list.
+            handed.bridges.into_iter().rev().for_each(|bridge| ground::addBridge(w, bridge))
+        };
+        let mut w = saves::loadOn(&handed.game, Arc::new(rules), Order::Fast(1), handed.seed, threads, prepare)
             .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));
-        w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
-        // The newest stands first in the list.
-        handed.bridges.into_iter().rev().for_each(|bridge| ground::addBridge(&mut w, bridge));
         w.put(Selections::new(handed.players.len()));
         putPlayers(&mut w, &handed.players, &handed.teams);
         let isPlaying = |(at, player): (usize, &HandedPlayer)| if player.takesPart { Players::of(at as u8) } else { Players::NONE };
