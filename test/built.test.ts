@@ -39,11 +39,12 @@ test('each commit gets the build that fits it, and who takes one that has just l
     write('package.json', JSON.stringify({ type: 'module', repository: there }))
     write('.gitignore', 'build/\n')
     for (const name of ['LICENSE.md', 'NOTICES.md']) write(name, name)
-    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: '', page: '', threads: '' })) {
+    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: '', page: '', threads: '', start: '', rules: '' })) {
       write(`rust/${name}/Cargo.toml`, uses && `[dependencies]\n${uses} = { path = "../${uses}" }\n`)
       write(`rust/${name}/src/lib.rs`, name)
     }
     write('rust/draw/src/gl.rs', 'gl')
+    write('rust/rules/src/filerepairs.rs', 'REPAIRS = 4')
     // In place of cargo: a build that says from what it is.
     write('rust/x', `set -e\nmkdir -p build/rust\n[ ! -e broken ]\nfor name in $2 $([ $2 = drawpage ] || echo $2-threads); do\n  echo "$name of $(cat rust/below/src/lib.rs)" > build/rust/$name.wasm\n  node tools/rust/built.ts number $2 rust > build/rust/$name.number\ndone\n`)
     chmodSync(join(here, 'rust/x'), 0o755)
@@ -51,6 +52,11 @@ test('each commit gets the build that fits it, and who takes one that has just l
     git('commit', '--quiet', '-m', 'one')
     land()
     assert.match(take('web')!, /^web of below\n,web-threads of below\n$/)
+
+    // The page writes the number of the repairs into the settings of each game: an engine that knows a smaller one begins none.
+    write('rust/rules/src/filerepairs.rs', 'REPAIRS = 5')
+    assert.equal(take('web'), undefined, 'an engine with other repairs was taken')
+    git('checkout', '--quiet', 'rust/rules')
 
     write('rust/below/src/lib.rs', 'other letters')
     assert.equal(take('drawpage'), undefined, 'a build of an older source was taken')

@@ -31,8 +31,11 @@ interface Kind {
 export const CRATES = {
   /** Nobody has to think of which of its files the page depends on. */
   drawpage: { branch: 'drawpage-built', files: ['drawpage.wasm'], source: null, most: 20, without: 'the crate that draws: all is drawn by the old code' },
-  /** For one thread, and for several. The rules of the game change with every other commit, and the page does not see them: these are what it calls, what calls it, and the letters. */
-  web: { branch: 'engine-built', files: ['web.wasm', 'web-threads.wasm'], source: ['web', 'page', 'engine', 'threads', 'draw/src/gl.rs'], most: 4, without: 'the engine in Rust: the page has the one in TypeScript alone, also with ?rust' },
+  /**
+   * For one thread, and for several. The rules of the game change with every other commit, and the page does not see them: these are what it calls, what calls it, the letters, and what both have to understand of the line of
+   * settings with which a game begins (`start`, and the number of the repairs: a page that wrote 5 to an engine that knew 4 began no game at all).
+   */
+  web: { branch: 'engine-built', files: ['web.wasm', 'web-threads.wasm'], source: ['web', 'page', 'engine', 'threads', 'start', 'rules/src/filerepairs.rs', 'draw/src/gl.rs'], most: 6, without: 'the engine in Rust: the page has the one in TypeScript alone, also with ?rust' },
 } as const satisfies Record<string, Kind>
 export type Crate = keyof typeof CRATES
 
