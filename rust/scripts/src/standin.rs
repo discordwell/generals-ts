@@ -46,9 +46,17 @@ pub fn conditionTeamName(w: &W, script: &Script) -> AsciiString {
 }
 
 impl ScriptEngine {
-    /// The scripts of the stand-in of this player, those in groups too
+    /// What a stand-in of this player has. Where a computer has played from the beginning on those are its own.
+    fn listOfStandIn(&self, player: usize) -> Option<&ListOf> {
+        let all = if self.isFromComputer(player) { &self.m_scripts.lists } else { &self.m_scripts.standIns };
+        all.get(player)?.as_ref()
+    }
+    pub(crate) fn isFromComputer(&self, player: usize) -> bool {
+        self.m_computers.get(player).is_some_and(|it| *it)
+    }
+    /// Its scripts, those in groups too
     fn scriptsOfStandIn(&self, player: usize) -> Vec<ScriptRef> {
-        self.m_scripts.standIns.get(player).and_then(Option::as_ref).map_or(Vec::new(), |list| self.m_scripts.of(list))
+        self.listOfStandIn(player).map_or(Vec::new(), |list| self.m_scripts.of(list))
     }
     /// They are as if they had never run.
     pub(crate) fn letStandInSleep(&mut self, player: usize) {
@@ -58,7 +66,7 @@ impl ScriptEngine {
             (self.m_isActive[at], self.m_frameToEvaluateAt[at], self.m_conditionTeamName[at]) = (false, 0, AsciiString::new());
             all.scripts[at].m_condition.iter().flatten().for_each(|it| self.m_custom[it.number as usize] = (0, 0))
         }
-        let groups = all.standIns.get(player).and_then(Option::as_ref).into_iter().flat_map(|list| list.groups.clone());
+        let groups = self.listOfStandIn(player).map_or(0..0, |list| list.groups.clone());
         groups.for_each(|group| self.m_isGroupActive[group as usize] = false)
     }
 }
@@ -108,10 +116,11 @@ fn wakeScripts(w: &mut Now, player: Idx<Player>) {
     let isVariable = |it: &&Parameter| [Parameter_ParameterType::FLAG, Parameter_ParameterType::COUNTER].contains(&it.m_paramType);
     let names: BTreeSet<&AsciiString> =
         mine.iter().flat_map(|it| all.scripts[*it as usize].allParameters()).filter(isVariable).map(|it| &it.m_string).collect();
+    let groups = engine(w).listOfStandIn(index as usize).map_or(0..0, |list| list.groups.clone());
     let engine = w.the_mut::<ScriptEngine>();
     engine.m_flags.iter_mut().filter(|it| names.contains(&it.name)).for_each(|it| it.value = false);
     engine.m_counters.iter_mut().filter(|it| names.contains(&it.name)).for_each(|it| (it.value, it.isCountdownTimer) = (0, false));
-    for group in all.standIns.get(index as usize).and_then(Option::as_ref).into_iter().flat_map(|list| list.groups.clone()) {
+    for group in groups {
         engine.m_isGroupActive[group as usize] = all.groups[group as usize].m_isGroupActive
     }
     engine.leaveToPages()
@@ -179,10 +188,14 @@ pub(crate) fn windClock(w: &mut Now, player: Idx<Player>) {
     }
 }
 
-/// The player is his own master again. His units keep the order that they have.
+/// The player is his own master again. His units keep the order that they have. The same when a computer has played for nobody, from the beginning on, and somebody who has come late takes its army.
 pub fn handBack(w: &mut Now, player: Idx<Player>) {
-    let Some(this) = StandInPlayer::of(w, player) else { return };
-    StandInPlayer::leave(w, this);
+    if let Some(this) = StandInPlayer::of(w, player) {
+        StandInPlayer::leave(w, this)
+    } else {
+        let Some(this) = w[player].m_ai.and_then(|ai| w.down::<_, AISkirmishPlayer>(ai)) else { return };
+        StandInPlayer::leaveForGood(w, this)
+    }
     let index = w[player].m_playerIndex as usize;
     if let Some(own) = w[player].m_defaultTeam {
         ScriptEngine_removeAllSequentialScripts_Team(w, own);
@@ -192,6 +205,15 @@ pub fn handBack(w: &mut Now, player: Idx<Player>) {
     for kind in engine(w).m_standInTeams.clone().get(index).into_iter().flatten() {
         if let Some(kind) = TeamFactory::findTeamPrototype(w, &kind.m_name).filter(|it| w[*it].m_owningPlayer as usize == index) {
             TeamPrototype::deletePrototype(w, kind)
+        }
+    }
+    if engine(w).isFromComputer(index) {
+        // Its kinds of teams were there from the beginning, and stay for the next computer. Nobody is in them any more.
+        for team in Player::teams(w, player).collect::<Vec<_>>() {
+            ScriptEngine_removeAllSequentialScripts_Team(w, team);
+            if let Some(own) = w[player].m_defaultTeam {
+                Team::transferUnitsTo(w, team, own)
+            }
         }
     }
     for obj in StandInPlayer::standing(w, player) {

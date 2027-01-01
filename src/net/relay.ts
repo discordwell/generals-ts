@@ -1,7 +1,7 @@
 // The relay: rooms, and the connections of the players to them. Time, connections and random numbers are given to it.
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
-import { MOST_BESIDE, type Neighbours } from './beside.ts'
+import { MOST_BESIDE, MOST_TOGETHER, type Neighbours } from './beside.ts'
 import type { Listed } from './listing.ts'
 import type { Machines } from './machines.ts'
 import type { Referees } from './referee.ts'
@@ -117,8 +117,14 @@ export class Relay {
     open: (main, token, now) => {
       const rooms = [...this.rooms.values()].map(({ room }) => room).filter(({ mainCode }) => mainCode === main.code)
       const fullest = rooms.filter(room => room.freeFor(main) > 0).sort((a, b) => b.members.length - a.members.length)[0]
-      const open = rooms.find(room => room.holds(token)) ?? fullest
+      const open = rooms.find(room => room.isFor(token)) ?? fullest
       if (open) return open.code
+      // One that is full grows, if there is a machine for so many.
+      const larger = rooms.find(room => room.slotCount > USUAL_SLOTS) ?? (this.machines?.canPlayBeside ? rooms.find(room => room.phase === 'room') : undefined)
+      if (larger?.phase === 'room' && larger.slotCount < MOST_TOGETHER) {
+        larger.resizeBeside(larger.slotCount + USUAL_SLOTS)
+        return larger.code
+      }
       if (this.isFull || this.rooms.size >= this.limits.rooms || rooms.length >= MOST_BESIDE) return null
       return this.add(this.newCode(), this.rooms.get(main.code)?.address ?? '', '', now, main).room.code
     },

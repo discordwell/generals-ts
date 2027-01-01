@@ -4,7 +4,7 @@
 
 import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf } from './bytes.ts'
 import { type Deal, dealt, numberIn as number } from './dealt.ts'
-import { MOST, type Room, type Seat, SLOTS } from './protocol.ts'
+import { type Army, army, MOST, type Room, type Seat, SLOTS } from './protocol.ts'
 
 /** The place of somebody who only watches. */
 export const WATCHES = 255
@@ -50,6 +50,8 @@ export const toMachine = message({
   host: { match: text(40), ticket: exactly(16) },
   /** He is called so from now on, for everybody and in the score too. */
   name: { match: text(40), ticket: exactly(16), name: text(60) },
+  /** Somebody who has come late takes the army of the computer in this slot. */
+  sit: { match: text(40), ticket: exactly(16), name: text(60), slot: upTo(SLOTS - 1) },
 })
 /** From a machine to the relay, each second and whenever it changes. */
 export const fromMachine = message({
@@ -57,6 +59,8 @@ export const fromMachine = message({
   state: { match: text(40), seconds: uint, here: uint, isOver: flag, back: uint },
   /** Its map is broken, or asks for something that the rules do not have. */
   cannot: { match: text(40) },
+  /** What its computers have, now and then: those whom nobody has taken, and who are not beaten. */
+  armies: { match: text(40), armies: list(army, SLOTS) },
 })
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
@@ -87,9 +91,12 @@ export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, se
 
 /** Whoever can play matches for the rooms of this relay. */
 export interface Machines {
-  /** A match of this name begins. False: no machine is free. */
-  begin(match: Match): boolean
-  seat(match: string, ticket: Uint8Array, name: string): void
+  /** A match of this name begins. False: no machine is free. `isBeside`: it is one beside a large match, and only a machine that is there for such ones plays it. */
+  begin(match: Match, isBeside?: boolean): boolean
+  /** Whether one of those is free. */
+  readonly canPlayBeside: boolean
+  /** Somebody more who watches, or takes the army of the computer in this slot. */
+  seat(match: string, ticket: Uint8Array, name: string, slot?: number): void
   unseat(match: string, ticket: Uint8Array): void
   end(match: string): void
   over(match: string): void
@@ -98,6 +105,8 @@ export interface Machines {
   name(match: string, ticket: Uint8Array, name: string): void
   /** Null: no machine has said anything of it for a while, or ever. `isRefused`: it does not begin. */
   stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean } | null
+  /** The armies of its computers, as it has said them last. */
+  armiesOf(match: string): readonly Army[]
   /** Whether a room can have Anti-maphack now. */
   readonly areThere: boolean
 }

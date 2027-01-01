@@ -45,6 +45,8 @@ const ALONE: Duration = Duration::from_secs(900);
 /// Lines of chat at once, and seconds until there is one more
 const LINES: f64 = 5.0;
 const LINE: f64 = 2.0;
+/// So often the relay hears what the computers have.
+const ARMIES: Duration = Duration::from_secs(5);
 /// So many steps lie between two sums that the second machine compares, and seconds between two states that are kept.
 const SUMS: u32 = 600;
 pub const SAVES: u32 = 60;
@@ -150,6 +152,7 @@ pub struct Play {
     friendKeeps: Vec<u32>,
     /// When the second machine has last got something
     toldFriendAt: Instant,
+    toldArmiesAt: Option<Instant>,
     /// A state is being written, the one before this step.
     saving: Option<(u32, JoinHandle<std::io::Result<()>>)>,
     pausedSince: Option<Instant>,
@@ -211,6 +214,8 @@ impl Play {
         let secret = u32::from_le_bytes(crate::chance());
         let seat = |person: &Person| Seat::new(game.players.get(usize::from(person.slot)).copied().flatten(), secret);
         let mut seats: Vec<Seat> = people.all.iter().map(seat).collect();
+        // It plays until whoever has come late is seen here.
+        people.all.iter().zip(&mut seats).filter(|(person, _)| game.isComputers(usize::from(person.slot))).for_each(|(_, seat)| seat.is = Is::Computer);
         let mut told = vec![None; seats.len()];
         let isNew = before.is_none();
         let step = before.as_ref().map_or(0, |it| it.step);
@@ -266,6 +271,7 @@ impl Play {
             wants: None,
             friendKeeps: Vec::new(),
             toldFriendAt: now,
+            toldArmiesAt: None,
             saving: None,
             pausedSince: None,
             pauses: PAUSES,
@@ -343,6 +349,11 @@ impl Play {
             let isOver = matches!(self.phase, Phase::Over { .. });
             let steps = self.setup.steps;
             let back = self.step.checked_sub(60 * steps).and_then(|step| self.stateBefore(step)).map_or(0, |step| step / steps);
+            if self.toldArmiesAt.is_none_or(|at| at.elapsed() > ARMIES) && !isOver {
+                self.toldArmiesAt = Some(Instant::now());
+                let all: Vec<_> = self.game.armies().into_iter().filter(|it| self.nameOf(usize::from(it.slot)).is_none()).collect();
+                self.ours.armies(&self.net, &self.setup.name, &all)
+            }
             self.ours.tell(&self.net, Stands { of: self.setup.name.clone(), seconds: self.step / steps, here, isOver, back: if isOver { 0 } else { back } });
             next += period;
             if next + BEHIND < Instant::now() {
@@ -437,6 +448,10 @@ impl Play {
             // Who still looks at the end of this one is told that it is over, and comes to the next.
             Wish::Begin(setup) if matches!(self.phase, Phase::Over { .. }) => (self.isEnded, self.next) = (true, Some(setup)),
             Wish::Seat { of, ticket, name } if of == self.setup.name => self.sit(setup::Seat { ticket, slot: WATCHER, name }),
+            Wish::Sit { of, ticket, name, slot } if of == self.setup.name => {
+                let isFree = self.game.isComputers(usize::from(slot)) && self.nameOf(usize::from(slot)).is_none();
+                self.sit(setup::Seat { ticket, slot: if isFree { slot } else { WATCHER }, name })
+            }
             Wish::Unseat { of, ticket } if of == self.setup.name => {
                 self.write(&Entry::Unseat(ticket));
                 if let Some(who) = self.setup.unseat(&ticket) {
@@ -446,18 +461,35 @@ impl Play {
             _ => {}
         }
     }
-    /// Somebody more who watches. The same ticket twice is the same person.
+    /// Somebody more who watches, or has the army of a computer from now on. The same ticket twice is the same person.
     fn sit(&mut self, seat: setup::Seat) {
         self.write(&Entry::Seat(seat.clone()));
         let Some(who) = self.setup.sit(seat) else { return };
         self.people.sit(who, &self.setup.seats[who]);
         let isLate = self.later.is_some();
-        let own = Seat { isLate, series: self.people.all[who].series, ..Seat::new(None, self.secret) };
+        let (slot, name) = (self.setup.seats[who].slot, self.setup.seats[who].name.clone());
+        let player = self.game.players.get(usize::from(slot)).copied().flatten();
+        let series = self.people.all[who].series;
+        let own = if player.is_some() {
+            // The computer goes on until he sees what is his.
+            let viewer = Shared::new(
+                self.door
+                    .read()
+                    .map_or_else(|_| Viewer::new(Who::Watcher, self.secret, Limit::default()), |door| newViewer(player, self.secret, &door, &self.game.world)),
+            );
+            Seat { is: Is::Computer, series, viewer, ..Seat::new(player, self.secret) }
+        } else {
+            Seat { isLate, series, ..Seat::new(None, self.secret) }
+        };
         if who < self.seats.len() {
             (self.seats[who], self.told[who]) = (own, None)
         } else {
             self.seats.push(own);
             self.told.push(None)
+        }
+        if player.is_some() {
+            self.tellAll(&News::Name { slot, name: &name });
+            self.tellAll(&News::Seat { slot, is: Is::Computer })
         }
     }
     fn write(&mut self, entry: &Entry) {
@@ -496,6 +528,12 @@ impl Play {
         let isLate = self.seats[who].isLate;
         let person = &mut self.people.all[who];
         person.tellSetup(&setup);
+        // His own army's: that of others is told at the end.
+        if self.seats[who].is == Is::Out
+            && let Some(score) = self.game.scores(&self.outAt).iter().find(|it| it.slot == person.slot)
+        {
+            person.tell(&News::Score(score))
+        }
         if isLate {
             return;
         }
@@ -818,7 +856,8 @@ impl Play {
         let Some(Entry::State { step, stands: then, bytes }) = log.back(step).map_err(|error| error.to_string())? else { return Ok(None) };
         self.game.take(&bytes)?;
         self.changed();
-        let isThen = |who: u16| then.iter().find(|it| it.who == who).map_or(Is::Here, |it| it.is);
+        let isComputers = |who: u16| self.setup.seats.get(usize::from(who)).is_some_and(|it| self.game.isComputers(usize::from(it.slot)));
+        let isThen = |who: u16| then.iter().find(|it| it.who == who).map_or(if isComputers(who) { Is::Computer } else { Is::Here }, |it| it.is);
         let stands = self.told.iter().flatten().map(|it| Stand { is: isThen(it.who), ..*it }).collect();
         self.ours.sendAway(&self.net);
         (0..self.people.all.len()).for_each(|who| self.people.end(&self.net, who, Closed::Later));

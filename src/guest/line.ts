@@ -1,7 +1,7 @@
 // The line to the host of the match, as the engine and its windows know a line (src/net/line.ts): so a game that is only shown here is a game over a network for them like any other.
 
 import { GameMessage_Type, GameMessageArgumentDataType, orderFromBytes, orderToBytes, type GameMessage } from '../engine/all.ts'
-import type { HostedLine, HostedPlayer, News } from '../net/hosted.ts'
+import type { HostedLine, HostedPlayer, HostedScore, News } from '../net/hosted.ts'
 import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
 import { cleanLine } from '../net/words.ts'
 import { type Letters, WATCHER } from './letters.ts'
@@ -33,6 +33,8 @@ export class GuestLine implements Line {
   over: Extract<News, { kind: 'over' }> | null = null
   onLeave: () => void = () => {}
   onName: (slot: number, name: string) => void = () => {}
+  /** What the army of this player has done, when he is out. */
+  onScore: (score: HostedScore) => void = () => {}
   /** Said once more: whoever has lost may know what chance has made of the others. */
   onPlayers: (players: readonly HostedPlayer[]) => void = () => {}
   /** Why the clock of the match stands, for whom and how many more, and until when at most: 0 when nobody knows. */
@@ -81,6 +83,9 @@ export class GuestLine implements Line {
         if (was !== news.is) this.onSeat(news.slot, news.is, was)
         break
       }
+      case 'score':
+        this.onScore(news.score)
+        break
       case 'over':
         this.over = news
         this.letters.isOver = true

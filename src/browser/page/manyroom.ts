@@ -7,6 +7,8 @@ import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import { columnsFor, some, untilStart, waitedFor } from './manywords.ts'
 import type { Armies, Box, Row, Seats, ToManyRoom, Wish } from './manyseats.ts'
+import { askClock, relayNow } from './relayclock.ts'
+import { codeOfLink } from './room.ts'
 
 const STYLE = `
   .many { position: absolute; box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; gap: .5em; padding: .5em .6em; background: #0c0c12f2; border: 1px solid #6a6ad0; font-size: clamp(.68rem, 1.5vh, 1rem); line-height: 1.25; user-select: none }
@@ -81,9 +83,9 @@ class Line {
     this.sit = button('Open', () => send({ kind: 'sit', place }))
     this.element.append(this.number, this.team, this.name, this.army, this.select, this.sit, this.mark)
   }
-  show({ kind, name, color, army, level, team, isReady, isHost, isHere, place }: Row, { me, isHost: amHost, isOpen, teams }: Seats, armies: ReadonlyMap<number, string>): void {
+  show({ kind, name, color, army, level, team, isReady, isHost, isHere, isBeside, place }: Row, { me, isHost: amHost, isOpen, teams }: Seats, armies: ReadonlyMap<number, string>): void {
     const isPerson = kind === 'player', isChosen = !isPerson && amHost && isOpen
-    this.element.className = [kind, isPerson && !(isReady || isHost) && 'waits', isPerson && !isHere && 'gone', place === me && 'mine'].filter(Boolean).join(' ')
+    this.element.className = [kind, isPerson && !(isReady || isHost || isBeside) && 'waits', isPerson && !isHere && 'gone', place === me && 'mine'].filter(Boolean).join(' ')
     this.number.style.background = color === null || kind === 'open' || kind === 'closed' ? '#2a2922' : `#${color.toString(16).padStart(6, '0')}`
     this.number.style.color = color === null || kind === 'open' || kind === 'closed' ? '#87847a' : textOn(color)
     this.team.hidden = teams === 0
@@ -94,7 +96,7 @@ class Line {
     this.sit.hidden = kind !== 'open' || amHost || !isOpen
     this.name.hidden = this.army.hidden = isChosen || !this.sit.hidden
     write(this.name, isPerson ? name : kind === 'computer' ? 'Computer' : kind === 'open' ? 'Open' : 'Closed')
-    write(this.army, isPerson ? armies.get(army) ?? '' : kind === 'computer' ? LEVELS.find(([it]) => it === level)?.[1] ?? '' : '')
+    write(this.army, isPerson && isBeside ? 'In a side match' : isPerson ? armies.get(army) ?? '' : kind === 'computer' ? LEVELS.find(([it]) => it === level)?.[1] ?? '' : '')
     this.name.title = isPerson ? name : ''
     this.army.title = this.army.textContent ?? ''
     write(this.mark, isPerson && (isReady || isHost) ? '✓' : '')
@@ -141,7 +143,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   // For the host
   const host = make('div', 'host'), count = choice('Players', COUNTS.map(it => [String(it), String(it)] as const)), map = button('', () => send({ kind: 'map' }))
   const startsIn = choice('Starts in', [['', 'Not said'], ...[5, 10, 15, 20, 30, 45, 60].map(it => [String(it), `${it} min`] as const)])
-  startsIn.addEventListener('change', () => send({ kind: 'starts', at: startsIn.value === '' ? null : Date.now() + ahead + Number(startsIn.value) * 60_000 }))
+  startsIn.addEventListener('change', () => send({ kind: 'starts', at: startsIn.value === '' ? null : relayNow() + Number(startsIn.value) * 60_000 }))
   const teams = choice('Teams', TEAMS.map(it => [String(it), it === 0 ? 'None' : String(it)] as const))
   count.addEventListener('change', () => send({ kind: 'count', count: Number(count.value) }))
   teams.addEventListener('change', () => send({ kind: 'teams', teams: Number(teams.value) }))
@@ -159,14 +161,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   canvas.after(style, all)
   for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
 
-  /** So many milliseconds the clock of the relay's machine is ahead of this one. Somebody's own may be wrong by minutes. */
-  let ahead = 0
-  /** Each answer of a web server says what time it is there, also one about a room that is none. */
-  const setClock = async (): Promise<void> => {
-    const begun = Date.now(), answer = await fetch('/go/room/clock', { cache: 'no-store' }).catch(() => null), date = Date.parse(answer?.headers.get('date') ?? '')
-    if (!Number.isNaN(date)) ahead = date + 500 - (begun + Date.now()) / 2
-  }
-  const tick = setInterval(() => void (seats?.startsAt && write(until, seats.isOpen ? untilStart(seats.startsAt, Date.now() + ahead) : '')), 250)
+  const tick = setInterval(() => void (seats?.startsAt && write(until, seats.isOpen ? untilStart(seats.startsAt, relayNow()) : '')), 250)
   let seats: Seats | null = null, box: Box = null
   const names = new Map<number, string>(), lines: Line[] = []
   const ownRow = (): Row | undefined => seats?.rows[seats.me]
@@ -203,7 +198,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
     const people = rows.filter(({ kind }) => kind === 'player'), waits = waitedFor(seats)
     const here = `${people.length} of ${rows.length}${watching.length > 0 ? `, ${watching.length} watching` : ''}`
     const isWaiting = isOpen && waits.length > 0
-    write(until, isOpen ? untilStart(seats.startsAt, Date.now() + ahead) : '')
+    write(until, isOpen ? untilStart(seats.startsAt, relayNow()) : '')
     if (seats.startsAt === null) startsIn.value = ''
     write(says, `${here}. ${!isOpen ? 'They are playing.' : waits.length === 0 && people.length > 1 ? 'All are ready.' : ''}`)
     says.title = watching.length > 0 ? `Watching: ${watching.join(', ')}` : ''
@@ -232,7 +227,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   })
   link.on<ToManyRoom>('many seats', now => {
     const isFirst = seats === null && now !== null
-    if (isFirst) void setClock()
+    if (isFirst) askClock(codeOfLink())
     seats = now
     show()
     lay()

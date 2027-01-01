@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -142,6 +142,8 @@ export class GuestMatch {
     this.line.onLeave = () => this.room?.leave()
     this.line.onSeat = (slot, is, was) => this.seat(slot, is, was)
     this.line.onName = (slot, name) => this.rename(slot, name, game)
+    this.line.onScore = score => this.keep([score])
+    this.computers = new Set((/(?:^|;)S=([^;]*)/.exec(setup.settings)?.[1] ?? '').split(':').flatMap((slot, i) => (slot.startsWith('C') ? [i] : [])))
     this.line.onPlayers = players => {
       for (const { slot, index, side, isComputer } of players) {
         const template = side > 0 ? G.ThePlayerTemplateStore!.getNthPlayerTemplate(side - 1) : null
@@ -205,6 +207,11 @@ export class GuestMatch {
   /** What stood in nobody's letters as long as the match went on. */
   private score(scores: readonly HostedScore[]): void {
     this.hasScore = true
+    this.keep(scores)
+    // Nobody has won: the host of the room has ended it, and the engine here would wait for a victory that does not come.
+    if (!scores.some(({ hasWon }) => hasWon)) this.room?.hear({ kind: 'over' })
+  }
+  private keep(scores: readonly HostedScore[]): void {
     for (const it of scores) {
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${it.slot}`)), to = player?.getScoreKeeper()
       if (!player || !to) continue
@@ -216,8 +223,6 @@ export class GuestMatch {
       to.m_totalUnitsDestroyed[other] = it.unitsDestroyed
       to.m_totalBuildingsDestroyed[other] = it.buildingsDestroyed
     }
-    // Nobody has won: the host of the room has ended it, and the engine here would wait for a victory that does not come.
-    if (!scores.some(({ hasWon }) => hasWon)) this.room?.hear({ kind: 'over' })
   }
 
   private lookedAt = 0
@@ -264,15 +269,24 @@ export class GuestMatch {
   private rename(slot: number, name: string, game: GameInfo): void {
     const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))
     this.players = this.players.map(it => (it.slot === slot ? { ...it, name } : it))
-    game.getSlot(slot)?.setName(name)
+    const place = game.getSlot(slot)
+    place?.setName(name)
+    if (place?.isAI()) Object.assign(place, { m_state: SlotState.SLOT_PLAYER, m_IP: slot + 1 }) // He has come late.
     if (player) player.m_playerDisplayName = name
     this.onRename(slot, name)
   }
   onRename: (slot: number, name: string) => void = () => {}
 
+  /** The slots in which a computer began and nobody has come late yet to take its army */
+  private computers = new Set<number>()
   /** The words of every room. */
   private seat(slot: number, is: SeatNow, was: SeatNow): void {
     const isMine = slot === this.line!.slot, name = this.nameOf(slot)
+    if (this.computers.has(slot)) {
+      if (is !== 'here' || name === '') return
+      this.computers.delete(slot)
+      return this.say(isMine ? WITHOUT.comes : OF_OTHERS.comes(name))
+    }
     if (this.letters!.ran === 0) return // All still come.
     if (is === 'computer') this.say(isMine ? WITHOUT.computer : OF_OTHERS.computer(name))
     else if (is === 'here' && isMine && was === 'computer') this.say(WITHOUT.back)

@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 22
+export const PROTOCOL = 23
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -48,10 +48,13 @@ export const COLORS = 'colors'
 export const TEAMS = 'teams'
 /** When the host means to start, in milliseconds since 1970 by the clock of the relay's machine, or ''. It starts nothing: everybody sees how long it is until then. */
 export const STARTS = 'starts'
+/** The game's value that is '1' or '0' when the host has said whether whoever comes late can take the army of a computer. As long as he has not it is so above eight. */
+export const LATECOMERS = 'latecomers'
+export const letsLatecomersPlay = (values: Values, slots: number): boolean => (values.get(LATECOMERS) || (slots > USUAL_SLOTS ? '1' : '0')) === '1'
 /** In a room beside another one, where nobody presses a button to begin: so many the host's map has room for. */
 export const ROOM_ON_MAP = 'places'
 /** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of the game's changes, everybody has to say again that he is ready, and when one of his own does, he himself. */
-export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS, STARTS])
+export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS, STARTS, LATECOMERS])
 /** The game's value with this name puts the room into the list of listing.ts, and says for which of the two games it is. */
 export const LISTED = 'online'
 /** The game's value that is '1' when the host works the game out and tells each player only what he can see. */
@@ -120,6 +123,8 @@ export interface Main {
   isMany: boolean
   /** STARTS of it. */
   starts: string
+  /** The places here of those who have an army there again: its host has gone back to a moment at which they were not out yet. */
+  needs: readonly number[]
 }
 /** Everything about a room that everybody in it knows. */
 export interface Room {
@@ -175,6 +180,7 @@ const me: Field<number> = {
 }
 const slot = upTo(SLOTS - 1)
 const slots: Field<readonly number[]> = list(slot, SLOTS)
+const places: Field<readonly number[]> = list(place, PLACES)
 const percent = upTo(100)
 const seconds = upTo(3600)
 const who = { place, kind: oneOf('open', 'closed', 'player', 'computer'), id: uint, name, values }
@@ -192,7 +198,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 const head = {
-  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots, left: uint })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, beside: orNull(uint), main: orNull(record({ code: name, isPlaying: flag, isMany: flag, starts: value })), back: orNull(uint), changes: uint, values,
+  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots, left: uint })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, beside: orNull(uint), main: orNull(record({ code: name, isPlaying: flag, isMany: flag, starts: value, needs: places })), back: orNull(uint), changes: uint, values,
 }
 export const roomHead = record(head)
 export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me })
@@ -209,6 +215,12 @@ export function roomFor(letter: Uint8Array, me: number): Uint8Array {
   own[own.length - 1] = me
   return own
 }
+
+/** What a computer has, for whoever may take it: its slot, the number of its army in the files, units and buildings. */
+export const army = record({ slot, side: uint, units: uint, buildings: uint })
+export type Army = ValueOf<typeof army>
+/** From so many he can choose. */
+export const ARMIES = 3
 
 /** From a player to the relay. What he may not do, or what comes too late, changes nothing. */
 export const upLetter = message({
@@ -245,6 +257,12 @@ export const upLetter = message({
   hide: { id: uint },
   /** He is out of this match, or only watches it, and wants to play another one beside it. The answer is 'aside'. */
   aside: {},
+  /** He has come in the middle of the match, and wants to know which armies of computers he could take. The answer is 'armies'. */
+  armies: {},
+  /** He takes one of them, and plays from then on. The game comes to him anew, also when he does not get it: then 'armies' says what is left. */
+  take: { game: uint, slot },
+  /** What the computers have, by the page of the host where no machine plays for all. */
+  counts: { game: uint, armies: list(army, SLOTS) },
   /** Whether there are matches beside this room, by the host. Those that run go on to their end. */
   besides: { are: flag },
   /** Nobody new comes in, by the host. Whoever has a place here comes back to it. */
@@ -300,6 +318,8 @@ export const downLetter = message({
   over: { game: uint, frames: uint },
   /** He can play in this room beside this one, with the same token. Without a code there is no place now. */
   aside: { code: name },
+  /** Those that he can take, the largest first. */
+  armies: { armies: list(army, ARMIES) },
   /** Somebody lacks this file: whoever has it sends it. */
   wanted: { name },
   file: { name, size: upTo(MOST.file) },

@@ -49,6 +49,8 @@ export const keptRoom = record({
   pending: list(record({ slot: upTo(SLOTS - 1), change: oneOf(...CHANGES) }), SLOTS * 4),
   /** Who has begun the last game, at which place. */
   began: list(record({ place: upTo(SLOTS - 1), token: text(TOKEN) }), SLOTS),
+  /** Who of them has come later, and taken the army of a computer behind this frame. */
+  came: list(record({ token: text(TOKEN), frame: uint }), SLOTS),
   /** From where it can go on (saves.ts). It has gone on itself behind the frame `from`, and games before it have come to `reached`. */
   marks: list(mark, 0xFF), states: list(savedState, 0xFF), from: uint, reached: uint,
   /** The match that a machine plays for this room, if one does, and who has which ticket. */

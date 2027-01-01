@@ -2,7 +2,7 @@
 
 use crate::bytes::*;
 
-pub const HOSTED: u32 = 2;
+pub const HOSTED: u32 = 3;
 pub type Ticket = [u8; 16];
 /// The place of somebody who has been sent away has this one, and nobody comes in with it.
 pub const NOBODY: Ticket = [0; 16];
@@ -322,6 +322,8 @@ pub enum News<'a> {
         slot: u8,
         name: &'a str,
     },
+    /// For whoever is out: what his own army has done
+    Score(&'a Score),
 }
 /// For whom the clock waits: at the beginning for `name` and `more` others, for so many seconds at most
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -339,6 +341,13 @@ pub enum Why {
     Loading,
     /// More than half are gone at once.
     Most,
+}
+impl Score {
+    fn write(&self, to: &mut Writer) {
+        to.uint(u32::from(self.slot));
+        to.flag(self.hasWon);
+        self.numbers.iter().for_each(|it| to.uint(*it))
+    }
 }
 impl News<'_> {
     pub fn write(&self) -> Vec<u8> {
@@ -391,14 +400,16 @@ impl News<'_> {
                 to.uint(u32::from(*slot));
                 to.text(name)
             }
+            News::Score(score) => {
+                to.byte(7);
+                score.write(to)
+            }
             News::Over { seconds, scores } => {
                 to.byte(4);
                 to.uint(*seconds);
                 to.uint(scores.len() as u32);
-                for Score { slot, hasWon, numbers } in *scores {
-                    to.uint(u32::from(*slot));
-                    to.flag(*hasWon);
-                    numbers.iter().for_each(|it| to.uint(*it))
+                for score in *scores {
+                    score.write(to)
                 }
             }
         }
@@ -455,7 +466,8 @@ mod tests {
         assert_eq!(Down { closed: Some(Closed::Later), ..Default::default() }.write(), line(8));
         let waits = Waits { why: Why::Loading, name: "Ännë".into(), more: 3, seconds: 72 };
         assert_eq!(News::Waits(&waits).write(), line(9));
-        assert_eq!(News::Name { slot: 3, name: "Player 4" }.write(), line(10))
+        assert_eq!(News::Name { slot: 3, name: "Player 4" }.write(), line(10));
+        assert_eq!(News::Score(&Score { slot: 1, hasWon: false, numbers: [1, 2, 3, 4, 5, 6, 70000, 900] }).write(), line(11))
     }
     #[test]
     fn nothing_that_is_spoilt_is_taken() {

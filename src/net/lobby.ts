@@ -1,7 +1,7 @@
 // What the engine needs of the room in which the players meet before and after a game. client.ts of this folder does it.
 
 import type { Line } from './line.ts'
-import type { Closed, Room, UpLetter } from './protocol.ts'
+import type { Army, Closed, Room, UpLetter } from './protocol.ts'
 
 /** One stays from the first game of a room to the last. Until one begins, line.ts's events() is what is said in the room. */
 export interface Lobby extends Line {
@@ -15,6 +15,10 @@ export interface Lobby extends Line {
   readonly played: { game: number; match: string; ticket: Uint8Array } | null
   /** The room beside this one in which he can play now, as the answer to the letter 'aside'. '': there is no place. Another object each time. */
   readonly aside: { code: string } | null
+  /** The armies of computers that he can take, as the answer to the letter 'armies', or to `takeArmy` when he has not got it. Another object each time. */
+  readonly armies: readonly Army[] | null
+  /** He takes the army of the computer in this slot, and plays from now on. The game begins anew for him. */
+  takeArmy(slot: number): void
   /** Of the game, 1 or less: a machine that is too slow for it makes it slower for all. */
   readonly speed: number
   /** Nothing comes from the relay any more, and the line tries again. */

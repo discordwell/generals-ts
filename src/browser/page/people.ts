@@ -15,6 +15,8 @@ export interface People {
   hearsNobody: boolean
   /** He looks on, so he can go and see what somebody does. */
   looksOn: boolean
+  /** So many play in matches beside this one. 'none': he wants none. Null: this room is itself beside another one, or the relay has none. */
+  besides: number | 'none' | null
   all: Person[]
 }
 export interface Person {
@@ -29,6 +31,8 @@ export interface Person {
   isMuted: boolean
   /** The one whose room it is, or who stands in for him. */
   isHost: boolean
+  /** He is out of it and plays another one beside it. */
+  isBeside: boolean
   /** Plays in the running game and is not out of it. */
   hasArmy: boolean
 }
@@ -70,10 +74,10 @@ class Row {
     this.host.title = 'Has all of your buttons from then on, and you stand in'
     this.element.append(this.name, this.state, this.watch, this.mute.element, this.nameless, this.host, ...this.away)
   }
-  show({ id, place, name, isGone, delay, isMuted, isHost, hasArmy }: Person, { me, mayRule, looksOn }: People): void {
+  show({ id, place, name, isGone, delay, isMuted, isHost, isBeside, hasArmy }: Person, { me, mayRule, looksOn }: People): void {
     Object.assign(this, { id, place })
     this.name.textContent = name
-    this.state.textContent = [isHost && 'Host', place >= SLOTS && 'Watching', isGone ? 'Gone' : delay > 0 && `${delay} ms`].filter(Boolean).join(', ')
+    this.state.textContent = [isHost && 'Host', place >= SLOTS && 'Watching', isBeside ? 'In a side match' : isGone ? 'Gone' : delay > 0 && `${delay} ms`].filter(Boolean).join(', ')
     this.watch.hidden = !looksOn || !hasArmy
     this.mute.element.hidden = id === me
     this.mute.box.checked = isMuted
@@ -103,7 +107,10 @@ export function watchPeople(link: Link, canvas: HTMLElement): PeopleButton {
   const renew = button('New link', () => link.send('renew'))
   const head = document.createElement('div')
   head.className = 'head'
-  head.append(muteAll.element, lock.element, renew)
+  const besides = tick('', are => link.send('besides', are)), playing = document.createTextNode('')
+  besides.element.title = 'Who is out can play another match with the others who are out'
+  besides.element.append(playing)
+  head.append(muteAll.element, lock.element, besides.element, renew)
   const list = document.createElement('ul')
   const buttons = document.createElement('div')
   buttons.className = 'buttons'
@@ -127,6 +134,9 @@ export function watchPeople(link: Link, canvas: HTMLElement): PeopleButton {
     muteAll.box.checked = people.hearsNobody
     lock.box.checked = people.isLocked
     lock.element.hidden = renew.hidden = !people.mayRule
+    besides.element.hidden = !people.mayRule || people.besides === null
+    besides.box.checked = people.besides !== 'none'
+    playing.data = people.besides === 'none' || !people.besides ? 'Side matches' : `Side matches: ${people.besides} playing`
     const gone = new Set(rows.keys())
     for (const person of people.all) {
       let row = rows.get(person.id)

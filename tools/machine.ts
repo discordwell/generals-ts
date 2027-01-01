@@ -8,6 +8,8 @@
 //   --url A=https://...    where the others reach the port of a machine, for each of the two: such an address leads to its port 8100, with TLS. Without it A and B are names that both can reach.
 //   --other A=ADDRESS:PORT where A finds the other one, when neither its name nor its address with TLS leads there: a tunnel of one's own, such as `ssh -R`
 //   --port 8100
+//   --beside               on the last of them a second program, two ports higher, for matches of more than eight beside a large one (docs/multiplayer.md). It has only what the first one leaves over
+//   --beside-url https://...   where the relay reaches that one, when not by the name of the machine
 //
 // `up` says at the end with which words the relay has to be started. The key lies in build/machine-key, and on the machines.
 
@@ -51,8 +53,8 @@ export const addressesOf = (all: readonly Playing[], port: number): string => al
 /** At which address of its own a machine finds the other one. */
 export const otherOf = (one: Playing, other: Playing, port: number): string => one.other ?? (other.url ? `127.0.0.1:${port + 1}` : `${other.name}:${port}`)
 
-/** In the shell of the machine: the programs of ours that run there, whoever has started them. */
-const OURS = `ours() { for pid in $(pgrep -f "$1"); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}" ] && echo "$pid"; done; }
+/** In the shell of the machine: the programs of ours that run there, whoever has started them. The one for matches beside a large one has a folder of its own, so that nobody takes it for the first one. */
+const OURS = `ours() { for pid in $(pgrep -f "$1"); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}$2" ] && echo "$pid"; done; }
 all='host (keep|stand) |tunnel[.]|run[.]sh'
 `
 /** Ends what of ours runs there, takes it away, and puts everything there anew. It does not start it. */
@@ -87,6 +89,13 @@ kill -9 $(ours "$all") 2> /dev/null
 setsid nohup ./run.sh >> log 2>&1 < /dev/null &
 sleep 2
 kill -0 $!`)
+/** And the one for matches beside a large one, unless it runs. Nobody stands by for it, and it waits whenever the first one has something to do. */
+export const startBeside = async (name: string, port: number): Promise<void> => void await on(name, `${OURS}mkdir -p ${PLACE}/beside && cd ${PLACE}/beside
+[ -n "$(ours 'host stand ' /beside)" ] && exit 0
+export ZEROHOUR=$HOME/${PLACE}/game GENERALS=
+setsid nohup nice -n 19 ../host keep stand port=${port} key=../key save=save >> log 2>&1 < /dev/null &
+sleep 2
+kill -0 $!`)
 /** Ends the program, and what starts it again does so at once. For one that does not answer any more. */
 export const restart = async (name: string): Promise<void> => void await on(name, `${OURS}kill -9 $(ours 'host stand ')`)
 
@@ -94,20 +103,22 @@ export const restart = async (name: string): Promise<void> => void await on(name
 export const look = (name: string): Promise<string> => on(name, `${OURS}cd ${PLACE} 2> /dev/null || { echo "nothing is there"; exit 0; }
 [ -n "$(ours "$all")" ] && echo runs || echo "DOES NOT RUN"
 tail -5 log
+[ -d beside ] && { echo "For matches beside it:"; tail -1 beside/log; }
 du -sh . | cut -f1`)
 
-const end = `${OURS}kill -9 $(ours "$all") 2> /dev/null
+const end = `${OURS}kill -9 $(ours "$all") $(ours "$all" /beside) 2> /dev/null
 sleep 0.5
 rm -rf "$HOME/${PLACE}"
 `
 /** Ends it and takes everything away. Gives what is still there. */
 export const wipe = (name: string): Promise<string> => on(name, `${end}[ -e "$HOME/${PLACE}" ] && echo "the folder"
 ours "$all"
+ours "$all" /beside
 find "$HOME" /tmp /var/tmp /dev/shm -xdev \\( -iname "*.w3d" -o -iname "*.map" -o -iname "state-*" \\) -path "*${PLACE}*" 2> /dev/null | head
 true`)
 
 if (process.argv[1] === import.meta.filename) {
-  const { values, positionals: [command, ...names] } = parseArgs({ allowPositionals: true, options: { url: { type: 'string', multiple: true, default: [] }, other: { type: 'string', multiple: true, default: [] }, port: { type: 'string', default: '8100' } } })
+  const { values, positionals: [command, ...names] } = parseArgs({ allowPositionals: true, options: { url: { type: 'string', multiple: true, default: [] }, other: { type: 'string', multiple: true, default: [] }, port: { type: 'string', default: '8100' }, beside: { type: 'boolean', default: false }, 'beside-url': { type: 'string' } } })
   const wordFor = (name: string, words: readonly string[]): string | undefined => words.find(text => text.startsWith(`${name}=`))?.slice(name.length + 1)
   const all = names.map((name): Playing => {
     const url = wordFor(name, values.url), other = wordFor(name, values.other)
@@ -123,8 +134,10 @@ if (process.argv[1] === import.meta.filename) {
       await put(one, all.find(other => other !== one), key, port)
       await start(one.name)
     }
+    const last = names.at(-1)!
+    if (values.beside) await startBeside(last, port + 2)
     await lookAtAll()
-    console.log(`The relay: node tools/relay.ts PORT --machines=${addressesOf(all, port)} --key=${keyFile}`)
+    console.log(`The relay: node tools/relay.ts PORT --machines=${addressesOf(all, port)}${values.beside ? `,beside=${addressesOf([{ name: last, ...(values['beside-url'] && { url: values['beside-url'] }) }], port + 2)}` : ''} --key=${keyFile}`)
   } else if (command === 'look' && isSome) await lookAtAll()
   else if (command === 'wipe' && isSome) {
     const left = await Promise.all(names.map(wipe))

@@ -188,6 +188,12 @@ extern "C" fn play_squads() {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").squads())
 }
 
+/// The same: how many units and buildings each player has
+#[unsafe(no_mangle)]
+extern "C" fn play_strengths() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").strengths())
+}
+
 /// A saved game of this moment
 #[unsafe(no_mangle)]
 extern "C" fn play_save() -> usize {

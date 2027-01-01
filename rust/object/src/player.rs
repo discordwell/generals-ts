@@ -431,6 +431,19 @@ impl Player {
         let factory = w.the::<TeamFactory>();
         w[this].m_playerTeamPrototypes.iter().filter(|kind| !factory.isKnownEmpty(**kind)).flat_map(move |kind| w[*kind].m_teamInstances.iter().copied())
     }
+    /// How many units he has, and how many buildings of those that count for a victory
+    pub fn strength(w: &W, this: Idx<Player>) -> (u32, u32) {
+        let (mut units, mut buildings) = (0, 0);
+        for obj in Player::objects(w, this).filter(|obj| !w[*obj].isEffectivelyDead()) {
+            let is = |kind: KindOfType| Object::isKindOf(w, obj, kind);
+            if is(KindOfType::KINDOF_STRUCTURE) {
+                buildings += u32::from(is(KindOfType::KINDOF_MP_COUNT_FOR_VICTORY))
+            } else {
+                units += u32::from(is(KindOfType::KINDOF_VEHICLE) || is(KindOfType::KINDOF_INFANTRY))
+            }
+        }
+        (units, buildings)
+    }
     /// Everything that he has, team by team.
     pub fn objects<'w>(w: &'w W, this: Idx<Player>) -> impl Iterator<Item = Obj> + 'w {
         Player::teams(w, this).flat_map(move |team| Team::members(w, team))

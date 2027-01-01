@@ -16,6 +16,8 @@ node tools/machine.ts wipe A B           # afterwards: nothing is left there
 
 For an evening with two relays as well there is [one command](evening.md), which also looks after the four until it is over.
 
+With `--beside` the last machine gets a second program, for matches of more than eight people who are out of a large one ([multiplayer.md](multiplayer.md#beside-a-large-match)). It runs with the lowest priority, so it has only what the machine has left over beside the large match, whether that stands by there or is played there. The relay reads `beside=ws://B:8102` behind the others.
+
 A machine behind an address with TLS, such as rented ones have, is named with `--url A=https://...`. Where the two find each other by a tunnel of your own, `--other A=ADDRESS:PORT` says it. The program itself speaks plain WebSocket: whatever lies between two machines has to be closed to others, by TLS or a tunnel.
 
 By hand, with `ZEROHOUR` and `GENERALS` for the folders of the game:
@@ -39,6 +41,7 @@ The room of such a relay has the choice **Anti-maphack**, and a line under it: "
   A map that only the host has goes with it, as his page has packed it for the others. The machine reads the map and what it changes of the rules, and nothing else in it; when it cannot play it, it says so, and all are back in the room.
 - **The machine** lets in who has a ticket, and nobody else. It knows no account and no address, and its log has neither names nor tickets.
 - **Whoever is sent away** from the room has no ticket any more: the relay says so to the machine (`unseat`), which ends his lines at once and has a computer lead his army, and writes it down for the second machine. When he may come again he gets another ticket and watches. So does whoever has only watched and comes back to the room.
+- **Whoever comes late** watches, or takes the army of a computer ([multiplayer.md](multiplayer.md#whoever-comes-late)): every five seconds the machine tells the relay what its computers have, and the relay gives him another ticket, for the slot of one of them (`sit`). The computer plays on until he sees what is his.
 - **The page** comes to the machine through the relay, at `/play/MATCH/...`. The relay leads the line on without looking into it. So a page needs no other address, and does not notice which of two machines answers.
 
 ## The line
@@ -61,7 +64,7 @@ The room of such a relay has the choice **Anti-maphack**, and a line under it: "
 | is here and sees nothing: his page is being loaded, or stands still | gets no letters until something comes from him, and then all anew. After the same time a computer plays for him |
 | is back, or has loaded his page again | is told everything that he may know anew, and has his army back with the first letter that he confirms |
 | more than half at once | that is the line of the machine and not one of them: the clock stands still, for as long as for one |
-| has lost | watches from then on, as late as the others who watch |
+| has lost | hears what his army has done, and watches from then on, as late as the others who watch |
 
 At the beginning the clock waits for all, two minutes at most, and everybody hears for whom: "Waiting for Fred and 3 more." When more than half are gone at once everybody who is left hears that too.
 

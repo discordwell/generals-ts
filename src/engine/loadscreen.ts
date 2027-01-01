@@ -738,7 +738,8 @@ export class ShellGameLoadScreen extends LoadScreen {
 
 /** The template of the local player. An observer and, as in the reference, somebody without a slot has the observer's. */
 function localPlayerTemplate(game: GameInfo): PlayerTemplate {
-  const lSlot = game.getSlot(game.getLocalSlotNum())
+  // Whoever has come late sits where a computer began.
+  const lSlot = game.getSlot(G.TheNetwork ? G.TheNetwork.getLocalPlayerID() : game.getLocalSlotNum())
   if (lSlot !== null && lSlot.getPlayerTemplate() >= 0) return G.ThePlayerTemplateStore!.getNthPlayerTemplate(lSlot.getPlayerTemplate())!
   return G.ThePlayerTemplateStore!.findPlayerTemplate(NAMEKEY('FactionObserver'))!
 }

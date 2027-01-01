@@ -6,7 +6,7 @@ use files::Disk;
 use ground::TerrainLogic;
 use line::{Game, Start};
 use logic::GameLogic;
-use object::PlayerList;
+use object::{Player, PlayerList};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
@@ -110,6 +110,12 @@ impl Play {
         let w = &self.game.world;
         let all = w.the::<PlayerList>().m_players.iter().flat_map(|player| &w[*player].m_squads);
         self.rows = all.flat_map(|squad| std::iter::once(squad.len() as u32).chain(squad.iter().map(|id| id.0 as u32))).collect()
+    }
+    /// The same: of each player how many units and buildings he has. The page does not have all things of those whom its player does not see.
+    pub fn strengths(&mut self) {
+        let all = self.game.world.the::<PlayerList>().m_players.clone();
+        let of = |w: &world::W| all.iter().map(|it| Player::strength(w, *it)).flat_map(|(units, buildings)| [units, buildings]).collect();
+        self.rows = self.game.world.ask(of)
     }
     /// What differed when this machine was last healed, a line each: for the file of a fault
     pub fn parted(&mut self) -> usize {

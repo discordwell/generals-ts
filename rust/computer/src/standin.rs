@@ -117,6 +117,17 @@ impl StandInPlayer {
         w.give_back(this)
     }
 
+    /// The army of a computer that has played from the beginning on is somebody's now who comes late.
+    pub fn leaveForGood(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let (ai, player) = (this.up::<AIPlayer>(), w[this].m_player);
+        AIPlayer::dropQueues(w, ai);
+        let row = &mut w[player];
+        (row.m_ai, row.m_playerType, row.m_isSkirmishAI) = (None, PlayerType::PLAYER_HUMAN, false);
+        (row.m_canBuildUnits, row.m_canBuildBase) = (true, true);
+        row.m_pBuildList.clear();
+        w.give_back(this)
+    }
+
     /// He leaves the army and the money of whoever has gone alone: he may be back in a moment.
     pub fn onlyHolds(&self) -> bool {
         self.m_begins != 0

@@ -30,6 +30,7 @@ test('a page and the host write the same bytes', () => {
     ['down', toBytes(downHosted, { closed: 'later' })],
     ['waits', toBytes(newsBlock, { kind: 'waits', why: 'loading', name: 'Ännë', more: 3, seconds: 72 })],
     ['name', toBytes(newsBlock, { kind: 'name', slot: 3, name: 'Player 4' })],
+    ['score', toBytes(newsBlock, { kind: 'score', score: { slot: 1, hasWon: false, ...numbers } })],
   ] as const
   assert.equal(lines.map(([kind, bytes]) => `${kind} ${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/forms.txt', import.meta.url), 'utf8'))
 })

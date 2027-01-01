@@ -21,8 +21,9 @@ import { gamesOfHost, hasFoundNone, hasOwnFolder, keepOwnFolder, mapsRead, readL
 import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
+import { watchOut } from './out.ts'
 import { watchPutAway } from './putaway.ts'
-import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
+import { codeOfLink, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
@@ -321,6 +322,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     play({ armies: asked })
   })
   links.prepend(room.menu)
+  watchOut(link, canvas, corner.lastElementChild!, fold.plate, ended.signal)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null
@@ -432,6 +434,16 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     prepared?.worker.terminate()
     prepared = prepare(undefined, isForMany)
     play({ ...more, rooms: { ...more.rooms!, code, fell: null } })
+  })
+  // To a match beside the one of the link, or back from there.
+  link.on<{ code: string; isForMany: boolean | null }>('other room', ({ code, isForMany }) => {
+    const putBack = holdLink()
+    end(null, true)
+    putBack()
+    goneTo(code)
+    prepared?.worker.terminate()
+    prepared = prepare(undefined, isForMany ?? wasForMany())
+    play({ ...more, rooms: { ...more.rooms!, code, main: code === codeOfLink() ? '' : codeOfLink(), fell: null } })
   })
   link.on<string>('without mods', code => {
     ofTab.set(PLAIN_ROOM, code)

@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { Company, type CompanyOptions } from '../judge/company.ts'
 import { Countdown, GATHERS, NEXT } from '../src/net/beside.ts'
 import type { Client } from '../src/net/client.ts'
-import { GAME, type Room, SLOTS, STARTS } from '../src/net/protocol.ts'
+import type { Match } from '../src/net/machines.ts'
+import { GAME, type Room, SLOTS, slotsIn, STARTS } from '../src/net/protocol.ts'
 
 /** A match in which some are out, with pages that go to the room beside it as those of players do. */
 class Evening extends Company {
@@ -28,8 +29,8 @@ class Evening extends Company {
   }
   /** What a page says when it has looked at the map. */
   looks(...who: number[]): void {
-    for (const side of who.map(i => this.at(i))) if (!side.values.has('mapCRC')) for (const [name, value] of [['map', 'small'], ['mapCRC', '77'], ['places', '8']] as const) this.robots[this.hostOf(side)]!.client.tell({ kind: 'set', place: GAME, name, value })
-    for (const i of who) this.robots[i]!.client.tell({ kind: 'set', place: this.at(i).me, name: 'has', value: '77' })
+    for (const side of who.map(i => this.at(i))) if (!side.values.has('mapCRC')) for (const [name, value] of [['map', 'small'], ['mapCRC', '77 0 0'], ['places', '8']] as const) this.robots[this.hostOf(side)]!.client.tell({ kind: 'set', place: GAME, name, value })
+    for (const i of who) this.robots[i]!.client.tell({ kind: 'set', place: this.at(i).me, name: 'has', value: '77 0 0' })
     this.wait(1)
   }
   at(who: number): Room { return this.robots[who]!.client.room! }
@@ -50,7 +51,7 @@ test('those who are out play beside the match, keep their places in it, and are 
   evening.goes(3, 4)
   const side = evening.at(3)
   assert.notEqual(side.code, evening.room.code)
-  assert.deepEqual([evening.people(side), side.main], ['P3 P4', { code: evening.room.code, isPlaying: true, isMany: false, starts: '' }])
+  assert.deepEqual([evening.people(side), side.main], ['P3 P4', { code: evening.room.code, isPlaying: true, isMany: false, starts: '', needs: [] }])
   assert.equal(evening.room.beside, 2)
   assert.deepEqual(evening.room.seats.filter(({ isBeside }) => isBeside).map(({ place, isHere }) => [place, isHere]), [[3, false], [4, false]])
   assert.equal(evening.room.held, null, 'nobody waits for them')
@@ -196,4 +197,77 @@ test('somebody who comes in the last seconds has time for the map, and one who g
   assert.equal(countdown.look(GATHERS + 8000, [one, one, one], true), true)
   countdown.look(GATHERS + 8001, [one], true)
   assert.equal(countdown.at, null)
+})
+
+test('when the host goes back to a moment before somebody was out he is told that he has his army again, and has it when he comes', () => {
+  const evening = new Evening(5, { size: 2000 })
+  evening.wait(70)
+  evening.goes(3, 4)
+  assert.deepEqual(evening.at(3).main!.needs, [])
+  evening.tell({ kind: 'back', game: 1, frame: evening.room.back! })
+  evening.wait(15)
+  assert.deepEqual([evening.at(3).main!.needs.toSorted(), evening.at(3).main!.isPlaying], [[0, 1], true])
+  evening.returns(3)
+  evening.wait(20)
+  const mine = evening.room.seats[3]!
+  assert.deepEqual([mine.isOut, mine.isLetGo, mine.isHere, mine.isBeside], [false, false, true, false])
+  assert.deepEqual(evening.at(4).main!.needs, [evening.at(4).me])
+})
+
+test('whoever is out of a match beside the first one plays the next one there, and counts as one who is beside it', () => {
+  const evening = new Evening(7)
+  evening.goes(2, 3, 4)
+  evening.wait(GATHERS / 1000 + 8)
+  const { code } = evening.at(2)
+  assert.equal(evening.at(2).phase, 'playing')
+  evening.goes(5)
+  evening.goes(4)
+  assert.notEqual(evening.at(4).code, code)
+  assert.equal(evening.people(evening.at(4)), 'P5 P4')
+  assert.equal(evening.room.beside, 4)
+  evening.wait(70)
+  assert.deepEqual([evening.at(4).phase, evening.room.beside, evening.at(2).phase], ['playing', 4, 'playing'])
+})
+
+/** A machine for matches beside a large one. */
+function withMachine(evening: Evening): { begun: [match: Match, isBeside: boolean][]; canPlayBeside: boolean; isOver: boolean } {
+  const machines = {
+    begun: [] as [Match, boolean][], canPlayBeside: true, areThere: true, isOver: false,
+    begin(match: Match, isBeside = false) { return machines.canPlayBeside && (machines.begun.push([match, isBeside]), true) },
+    stateOf: () => ({ seconds: 1, isOver: machines.isOver, back: 0 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {},
+  }
+  evening.service.relay!.machines = machines
+  return machines
+}
+
+test('with a machine for it more than eight play in one room beside the large match, and it is a small one again when they are few', () => {
+  const evening = new Evening(20), machines = withMachine(evening)
+  evening.goes(...Array.from({ length: 11 }, (_, i) => i + 3))
+  const side = evening.at(3)
+  assert.ok(Array.from({ length: 11 }, (_, i) => evening.at(i + 3).code).every(code => code === side.code))
+  assert.deepEqual([slotsIn(evening.at(3)), side.values.get('antimaphack'), side.values.get('rules')], [16, '1', '1'])
+  evening.tell({ kind: 'set', place: GAME, name: 'places', value: '16' }, evening.hostOf(side))
+  evening.wait(GATHERS / 1000 + 8)
+  assert.equal(evening.at(13).phase, 'playing')
+  assert.deepEqual(machines.begun.map(([{ seats }, isBeside]) => [seats.length, isBeside]), [[11, true]])
+  // While it runs nobody can join, and no second one is as large.
+  machines.canPlayBeside = false
+  evening.goes(14, 15)
+  assert.deepEqual([slotsIn(evening.at(14)), evening.at(14).values.get('antimaphack')], [8, undefined])
+  machines.isOver = true
+  evening.wait(2)
+  assert.equal(evening.at(3).phase, 'room')
+  evening.returns(3, 4, 5, 6)
+  evening.wait(2)
+  assert.deepEqual([slotsIn(evening.at(7)), evening.at(7).values.get('antimaphack')], [8, undefined])
+})
+
+test('when that machine has gone in the last moment they work it out themselves', () => {
+  const evening = new Evening(20), machines = withMachine(evening)
+  evening.goes(...Array.from({ length: 10 }, (_, i) => i + 3))
+  evening.tell({ kind: 'set', place: GAME, name: 'places', value: '16' }, evening.hostOf(evening.at(3)))
+  machines.canPlayBeside = false
+  evening.wait(GATHERS / 1000 + 10)
+  assert.deepEqual([evening.at(3).phase, evening.at(3).values.get('antimaphack'), machines.begun.length], ['playing', undefined, 0])
+  assert.ok(evening.robots[12]!.client.progress.ran > 20)
 })

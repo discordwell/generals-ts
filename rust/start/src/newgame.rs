@@ -129,7 +129,7 @@ pub fn startNewGame(
             first.m_firstScript.insert(0, script)
         }
     }
-    newScripts(&mut w, &sides, standIns, mission.as_ref());
+    newScripts(&mut w, &sides, standIns, mission.as_ref(), &rules);
     enforceProRules(&mut w, proRules);
     if mission.is_none() {
         VictoryConditions::cachePlayerPtrs(&mut w)
@@ -365,7 +365,7 @@ fn standInsOf(sides: &SidesList, rules: &Rules) -> Vec<Option<StandIn>> {
     std::iter::once(None).chain(all.map(|(at, i)| if canGo(i) { sides.standInOf(i, at as u8 + 1, rules) } else { None })).collect()
 }
 /// ScriptEngine::newMap
-fn newScripts(w: &mut World, sides: &SidesList, standIns: Vec<Option<StandIn>>, mission: Option<&Mission>) {
+fn newScripts(w: &mut World, sides: &SidesList, standIns: Vec<Option<StandIn>>, mission: Option<&Mission>, rules: &Rules) {
     let mut lists: Vec<Option<ScriptList>> = sides.m_sides.iter().map(|side| side.m_scripts.clone()).collect();
     w.now_nobody(|w| {
         for list in lists.iter_mut().flatten() {
@@ -378,7 +378,9 @@ fn newScripts(w: &mut World, sides: &SidesList, standIns: Vec<Option<StandIn>>, 
     let playerNames = std::iter::once(AsciiString::default()).chain(named.cloned()).collect();
     let mut players = sides.m_sides.iter().filter(|side| !side.playerName.is_empty());
     let localPlayer = players.clone().position(|side| side.multiplayerIsLocal).or_else(|| mission.and_then(|_| players.position(|side| side.playerIsHuman)));
-    let begin = Begin { lists, standIns, playerNames, localPlayer: localPlayer.map(|at| at as u8 + 1), ..Default::default() };
+    let has = (0..sides.m_sides.len()).filter(|i| !sides.m_sides[*i].playerName.is_empty());
+    let computers = std::iter::once(false).chain(has.map(|i| sides.isSkirmishAI(i, rules))).collect();
+    let begin = Begin { lists, standIns, computers, playerNames, localPlayer: localPlayer.map(|at| at as u8 + 1), ..Default::default() };
     let mut engine = ScriptEngine::new(match mission {
         Some(mission) => Begin { isChallengeCampaign: mission.m_isChallengeCampaign, isSinglePlayerGame: true, ..begin },
         None => begin,

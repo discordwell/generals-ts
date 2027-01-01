@@ -140,7 +140,7 @@ test('whoever has only the link hears how many can play there, so that his page 
 
 test('the list says for whom the host waits, in few words, and takes as many columns as make it easiest to read', () => {
   assert.deepEqual([some([]), some(['Fred']), some(['Fred', 'Ann']), some(['Fred', 'Ann', 'Bo']), some(['Fred', 'Ann', 'Bo', 'Cy'])], ['', 'Fred', 'Fred and Ann', 'Fred, Ann and Bo', 'Fred, Ann and 2 more'])
-  const row = { place: 0, kind: 'player', name: '', color: null, army: -1, level: '', team: -1, isReady: false, isHost: false, isHere: true } as const
+  const row = { place: 0, kind: 'player', name: '', color: null, army: -1, level: '', team: -1, isReady: false, isHost: false, isHere: true, isBeside: false } as const
   assert.deepEqual(waitedFor({ rows: [{ ...row, name: 'host', isHost: true }, { ...row, name: 'late' }, { ...row, name: 'ready', isReady: true }, { ...row, name: 'gone', isReady: true, isHere: false }, { ...row, kind: 'computer' }] }).map(({ name }) => name), ['late', 'gone'])
   assert.deepEqual([null, 1000, 719_001, 720_000, -5000, -700_000].map(at => untilStart(at, 0)), ['', 'Starts in 0:01', 'Starts in 12:00', 'Starts in 12:00', 'Starts any moment now', ''])
   assert.equal(columnsFor(12, 1600, 400).columns, 2)

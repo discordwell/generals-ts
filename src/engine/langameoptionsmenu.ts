@@ -181,6 +181,9 @@ export function StartPressed(isWithout = false): void {
     else ++numRandom
   }
 
+  // Beside a large match it begins when all are ready, or after a minute: nobody has to start it.
+  if (TheLAN.getBeside() && numHumans > 1) return TheLAN.m_lobby.ready()
+
   // Check for too many players
   const md = G.TheMapCache!.findMap(myGame.getMap())
   if (!md || md.m_numPlayers < numUsers) return TheLAN.say(format(TheGameText.fetch('LAN:TooManyPlayers'), md ? md.m_numPlayers : 0))
@@ -560,7 +563,7 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
   G.TheWindowManager!.winSetFocus(file.parentLanGameOptions)
 
   file.s_isIniting = false
-  if (TheLAN.AmIHost() && !TheLAN.hasSettings()) setPreferredGame()
+  if (TheLAN.AmIHost() && !TheLAN.hasSettings() && !TheLAN.getBeside()) setPreferredGame()
   TheLAN.OnGameOptions()
   LanPositionStartSpots()
   file.written = null
@@ -749,6 +752,7 @@ export function LanGameOptionsMenuSystem(window: GameWindow, msg: number, mData1
       const controlID = (mData1 as GameWindow).winGetWindowId()
       if (controlID === file.buttonBackID) {
         destroyLanMapSelectLayout()
+        if (G.TheLAN.getBeside()) return G.TheLAN.RequestReturn(), MSG_HANDLED
         G.TheLAN.RequestGameLeave()
       } else if (controlID === file.buttonEmoteID) {
         sendChat()

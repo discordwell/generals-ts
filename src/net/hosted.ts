@@ -8,7 +8,7 @@ import { blob, exactly, type Field, flag, fromBytes, list, Malformed, message, o
 import type { Connect, Transport } from './client.ts'
 
 /** Both sides have to have the same. It goes up with each change of a form in this file. */
-export const HOSTED = 2
+export const HOSTED = 3
 /** So many letters before the newest one a confirmation names. */
 export const WINDOW = 64
 
@@ -94,6 +94,8 @@ export const newsBlock = message({
   waits: { why: oneOf(...WAITS), name: text(MOST.name), more: uint, seconds: uint },
   /** Whoever sits there is called so from now on. */
   name: { slot: upTo(255), name: text(MOST.name) },
+  /** To whoever is out: what his own army has done. */
+  score: { score },
 })
 export type News = ValueOf<typeof newsBlock>
 

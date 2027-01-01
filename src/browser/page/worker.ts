@@ -6,7 +6,7 @@ import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
-  StartPressed, lookAtPlayer, timeOfFrame, signOf,
+  StartPressed, lookAtPlayer, type Spare, timeOfFrame, signOf,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
@@ -47,6 +47,7 @@ import { pageModels } from './pagemodels.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import { ManySeats } from './manyseats.ts'
+import type { BesideNow } from './out.ts'
 import type { People } from './people.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
@@ -319,12 +320,17 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   }
   LANRoomFile.hasRoomForMany = RUST !== null && lackingForRust() === ''
   LANRoomFile.onOtherSize = (code, isForMany) => void settled().then(() => link.send('other size', { code, isForMany }))
+  LANRoomFile.onOtherRoom = (code, isForMany) => {
+    // The recording of the match that he leaves ends here.
+    if (G.TheRecorder?.getMode() === Engine.RecorderModeType.RECORDERMODETYPE_RECORD) G.TheRecorder.stopRecording()
+    engine = null
+    void settled().then(() => link.send('other room', { code, isForMany }))
+  }
   LANRoomFile.onName = (slot, name) => many?.rename(slot, name)
   // A match of many has a list beside the picture here too.
   LANRoomFile.onBegin = game => {
     many?.end()
-    const people = Array.from({ length: MAX_SLOTS }, (_, i) => game.getConstSlot(i)!), count = people.findLastIndex(slot => slot.isOccupied()) + 1, { m_logicElsewhere } = engine!
-    many = count > ROWS && m_logicElsewhere instanceof RustLogic ? Match.beside(count, new Map(people.flatMap((slot, i) => (slot.isHuman() ? [[i, slot.getName()] as const] : []))), link, m_logicElsewhere) : null
+    many = listBeside(game, ROWS + 1)
   }
   // Without the map behind the menu, which somebody who comes to a room does not see.
   if (rooms?.code) {
@@ -355,6 +361,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     if (logic) {
       starting.m_logicElsewhere = logic
       logic.onUnable = withoutRust
+      LANRoomFile.strengths = () => (starting.m_logicElsewhere === logic ? logic.strengths() : [])
       if (hasEyes) Object.assign(self, { rust: logic })
       if (hasEyes || trial) measure(logic, 'UPDATE', times.logic)
     }
@@ -386,6 +393,14 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   if (isDivided) ownRound()
 }
 
+/** Of a match of so many at least, which the engine in Rust has. */
+function listBeside(game: Engine.GameInfo, least: number): Match | null {
+  const slots = Array.from({ length: MAX_SLOTS }, (_, i) => game.getConstSlot(i)!), count = slots.findLastIndex(slot => slot.isOccupied()) + 1, { m_logicElsewhere } = engine!
+  return count >= least && m_logicElsewhere instanceof RustLogic ? Match.beside(count, new Map(slots.flatMap((slot, i) => (slot.isHuman() ? [[i, slot.getName()] as const] : []))), link, m_logicElsewhere) : null
+}
+/** Whoever has lost a small match and watches on has the same: who is left, where most fight, and a camera that goes there by itself. */
+link.on('watch fights', () => void (many ??= G.TheLAN?.looksOn() ? listBeside(G.TheLAN.GetMyGame(), 3) : null))
+
 /** With more than eight a match has a list beside the picture, and everybody a number. */
 function besideMatch(guest: GuestMatch): void {
   guest.onBegin = (slots, names) => {
@@ -398,6 +413,7 @@ function besideMatch(guest: GuestMatch): void {
 function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
   hasMachines = rooms.hasMachines
+  LANRoomFile.main = rooms.main
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {
@@ -449,15 +465,17 @@ function tellRoom(): void {
   const { room, file, progress } = G.TheLAN?.m_lobby ?? {}, delay = guest?.line?.delay ?? G.TheLAN?.m_lobby.delay
   const isPlaying = G.TheLAN?.GetMyGame().isGameInProgress() ?? false
   isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
+  const isBeside = room?.main != null
   const now: InRoom = {
-    code: room?.code ?? '', isAtSecond: ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
+    code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
-    isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
-    isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
+    isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
+    isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && !isBeside && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
     waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
+  tellBeside(isPlaying)
   const isDecided = isPlaying && (G.TheVictoryConditions!.isLocalAlliedVictory() || G.TheVictoryConditions!.isLocalAlliedDefeat())
   if (isDecided && !wasDecided) G.TheRecorder!.recordedSoFar()
   wasDecided = isDecided
@@ -471,6 +489,21 @@ function tellRoom(): void {
   link.send('room', now)
 }
 
+let toldBeside = 'null'
+/** Of matches beside this one, for whoever is out of it, and of the first room for whoever is in one of them. */
+function tellBeside(isPlaying: boolean): void {
+  const lan = G.TheLAN, room = lan?.m_lobby.room
+  const now: BesideNow | null = room ? { out: isPlaying ? lan!.getOut() : null, beside: lan!.getBeside(), offers: lan!.getOffers(), latecomers: lan!.letsLatecomersPlay(), isHost: room.me === room.host, isPlaying } : null, text = JSON.stringify(now)
+  if (text !== toldBeside) link.send('beside', now)
+  toldBeside = text
+}
+link.on('go beside', () => G.TheLAN?.RequestAside())
+link.on('go back', () => G.TheLAN?.RequestReturn())
+link.on<number | null>('take army', slot => G.TheLAN?.RequestArmy(slot))
+link.on<boolean>('latecomers', are => G.TheLAN?.RequestLatecomers(are))
+link.on<boolean>('besides', are => G.TheLAN?.RequestBesides(are))
+link.on<Spare>('spare', level => G.TheLAN?.RequestSpare(level))
+
 let toldPeople: [room: unknown, muted: unknown, looksOn: boolean] = [null, null, false]
 /** With 64 they are some thousand bytes, so they go over only when the relay has said something new. */
 function tellPeople(): void {
@@ -478,9 +511,9 @@ function tellPeople(): void {
   if (room === toldPeople[0] && muted === toldPeople[1] && looksOn === toldPeople[2]) return
   toldPeople = [room, muted, looksOn]
   link.send('people', room && muted && {
-    me: room.seats.find(({ place }) => place === room.me)?.id ?? 0, mayRule: G.TheLAN!.mayRule(), isLocked: room.isLocked, hearsNobody: muted.isAll, looksOn,
-    all: room.seats.filter(({ kind }) => kind === 'player').map(({ id, place, name, isHere, delay, isOut }) => ({
-      id, place, name, isGone: !isHere, delay: Math.round(delay / 10) * 10, isMuted: muted.ids.includes(id), isHost: place === room.host, hasArmy: room.phase !== 'room' && place < SLOTS && !isOut,
+    me: room.seats.find(({ place }) => place === room.me)?.id ?? 0, mayRule: G.TheLAN!.mayRule(), isLocked: room.isLocked, hearsNobody: muted.isAll, looksOn, besides: room.main ? null : room.beside ?? 'none',
+    all: room.seats.filter(({ kind }) => kind === 'player').map(({ id, place, name, isHere, isBeside, delay, isOut }) => ({
+      id, place, name, isGone: !isHere, delay: Math.round(delay / 10) * 10, isMuted: muted.ids.includes(id), isHost: place === room.host, isBeside, hasArmy: room.phase !== 'room' && place < SLOTS && !isOut,
     })),
   } satisfies People)
 }

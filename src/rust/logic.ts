@@ -64,6 +64,7 @@ export interface Exports {
   play_take(): number
   play_parted(): number
   play_squads(): void
+  play_strengths(): void
   play_spoil(number: number): number
   play_sums(): void
   play_history(): number
@@ -611,6 +612,12 @@ export class RustLogic {
     },
     says: (step, sum) => this.kept.says(step, sum),
     parted: () => new TextDecoder().decode(this.bytesOf(this.exports.play_parted())),
+  }
+
+  /** How many units and buildings each player has, by his number: this page does not have all things of those whom its player does not see. */
+  strengths(): { units: number; buildings: number }[] {
+    const words = this.call(() => this.exports.play_strengths())
+    return Array.from({ length: G.ThePlayerList!.getPlayerCount() }, () => ({ units: words.int, buildings: words.int }))
   }
 
   /** The groups on the number keys: whoever has come in the middle of a game has heard none of the orders that made them. */

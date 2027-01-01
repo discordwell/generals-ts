@@ -309,6 +309,51 @@ fn a_computer_takes_somebodys_place_and_gives_it_back_and_takes_it_again() {
     }
 }
 
+/// A computer has an army from the beginning on, and somebody who comes late takes it: its scripts stand still from then on, and his orders count. When he goes the next computer has the same scripts, and they begin anew.
+#[test]
+fn who_comes_late_takes_the_army_of_a_computer_and_leaves_it_to_one() {
+    for (order, steps) in GAMES {
+        let mut w = withStandIn(order, steps);
+        let him = him(&w);
+        let list = {
+            let Scripts { scripts, standIns, .. } = &*w.the::<ScriptEngine>().m_scripts;
+            ScriptList { m_firstScript: scripts[standIns[1].as_ref().unwrap().scripts.start as usize..].to_vec(), ..Default::default() }
+        };
+        w.put(ScriptEngine::new(Begin {
+            lists: vec![None, Some(list)],
+            standIns: vec![None, None],
+            computers: vec![false, true],
+            playerNames: vec!["".into(), "one".into()],
+            ..Default::default()
+        }));
+        w.now(him, |w| computer::newAIPlayer(w, him, true));
+        w.now_nobody(|w| w[him].m_playerType = PlayerType::PLAYER_COMPUTER);
+        run(&mut w, 30);
+        assert!(counter(&w, "clock") >= 28 && flag(&w, "late"), "{order:?} at {steps}: a computer plays, {}", counter(&w, "clock"));
+
+        for times in 0..2 {
+            w.now(him, |w| handBack(w, him));
+            let clock = counter(&w, "clock");
+            run(&mut w, 5);
+            assert_eq!((counter(&w, "clock"), w[him].m_ai.is_some()), (clock, false), "{order:?} at {steps}, {times}");
+            assert!(w[him].m_playerType == PlayerType::PLAYER_HUMAN && !w[him].m_isSkirmishAI);
+            assert!(!w.ask(|w| isOrderOfAbsent(w, 1, GameMessage_Type::MSG_DO_MOVETO)));
+
+            w.now(him, |w| takeOver(w, him, 1));
+            run(&mut w, 15);
+            logic::update(&mut w);
+            assert!(!flag(&w, "late"), "{order:?} at {steps}, {times}: they begin anew");
+            run(&mut w, 12);
+            let now = (w.frame / steps) as i32;
+            assert!(
+                (counter(&w, "clock") - now).abs() <= 2 && flag(&w, "late"),
+                "{order:?} at {steps}: {} s by the scripts after {now} s",
+                counter(&w, "clock")
+            )
+        }
+    }
+}
+
 /// A game with one person only has no scripts for a computer in his place, and it ended when he was back.
 #[test]
 fn a_computer_without_scripts_gives_the_place_back_too() {

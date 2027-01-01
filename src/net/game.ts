@@ -129,8 +129,8 @@ export class Game {
   readonly from: number
   /** Before each of them is asked whether somebody shall give the state of his engine there: his place, or null. */
   giver: (now: number) => number | null = () => null
-  /** The slots that began it. */
-  private readonly began: readonly number[]
+  /** The slots that began it, and those of whoever has come later. */
+  private readonly began: number[]
   /** Frames that those who watch are behind. */
   private readonly late: number
   private readonly wait: Waiting
@@ -187,6 +187,7 @@ export class Game {
     this.slots = slotsIn(setup)
     this.isWhole = past?.isWhole ?? true
     this.began = setup.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').map(({ place }) => place)
+    this.isMany = this.began.length > USUAL_SLOTS
     this.from = past?.from ?? 0
     if (past) {
       // Not a single frame is closed before they are back.
@@ -291,9 +292,7 @@ export class Game {
     this.openSize += sizeOf(entry)
   }
   /** More play than the original knows. */
-  private get isMany(): boolean {
-    return this.began.length > USUAL_SLOTS
-  }
+  private readonly isMany: boolean
   /** `isHost` also when he only watches. Where many play it is he alone who counts. */
   askPause(player: Member, is: boolean, now: number, isHost = false): void {
     if (this.phase !== 'playing') return
@@ -310,6 +309,17 @@ export class Game {
     if (!this.isPaused) return
     this.resumesAt = !is ? Math.min(this.resumesAt, now + PAUSE) : this.players.every(({ seat }) => seat.asksPause) ? Infinity : this.resumesAt
   }
+  /** Whoever comes late takes the army of a computer. It leads it until he has come as far as the others, and then the frames say that he is back, as of anybody. Not where somebody who is gone loses. */
+  get letsPlay(): boolean { return this.phase === 'playing' && this.hasStates && !this.isFinal }
+  comes(player: Member): void {
+    Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false, isWaitedFor: false, hasPlayed: false, wasThere: false, lateSince: Infinity, bearsFull: true, slowAt: -Infinity, letGoAt: -Infinity })
+    Object.assign(player.seat, { isLetGo: true, isOut: false, loaded: 0, left: 0 })
+    this.players = [...this.players, player]
+    this.sits(player.seat.place)
+    this.isChanged = true
+  }
+  /** Somebody has played in this slot, though a computer began there. */
+  sits(slot: number): void { if (!this.began.includes(slot)) this.began.push(slot) }
   leave(player: Member, change: FrameChange['change'] = 'left'): void {
     if (!this.players.includes(player)) return
     this.players = this.players.filter(other => other !== player)

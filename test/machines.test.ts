@@ -6,7 +6,7 @@ import { line, Robot, runRelay, World } from '../judge/lines.ts'
 import { toBytes } from '../src/net/bytes.ts'
 import { Client, type Transport } from '../src/net/client.ts'
 import { fromMachine, type Machines, type Match, settingsOf, toMachine } from '../src/net/machines.ts'
-import { GAME, type Seat, SLOTS } from '../src/net/protocol.ts'
+import { type Army, GAME, LATECOMERS, type Seat, SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { readZip, writeZip } from '../src/formats/zip.ts'
 
@@ -24,7 +24,8 @@ test('the relay and a machine that plays mean the same', () => {
     toBytes(toMachine, { kind: 'begin', setup }), toBytes(toMachine, { kind: 'seat', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë' }), toBytes(toMachine, { kind: 'end', match: 'abc-2' }),
     toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true, back: 240 }), toBytes(fromMachine, { kind: 'cannot', match: 'abc-2' }), toBytes(toMachine, { kind: 'unseat', match: 'abc-2', ticket: new Uint8Array(16).fill(7) }),
     toBytes(toMachine, { kind: 'over', match: 'abc-2' }), toBytes(toMachine, { kind: 'back', match: 'abc-2', seconds: 240 }), toBytes(toMachine, { kind: 'host', match: 'abc-2', ticket: ticket(255) }),
-    toBytes(toMachine, { kind: 'name', match: 'abc-2', ticket: ticket(0), name: 'Player 12' }),
+    toBytes(toMachine, { kind: 'name', match: 'abc-2', ticket: ticket(0), name: 'Player 12' }), toBytes(toMachine, { kind: 'sit', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë', slot: 12 }),
+    toBytes(fromMachine, { kind: 'armies', match: 'abc-2', armies: [{ slot: 12, side: 4, units: 300, buildings: 9 }] }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -54,11 +55,14 @@ class Trial implements Machines {
   readonly unseated: string[] = []
   state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false, back: 0 }
   areThere = true
+  readonly canPlayBeside = false
   begin(match: Match): boolean {
     if (this.areThere) this.begun.push(match)
     return this.areThere
   }
-  seat(match: string, _: Uint8Array, name: string): void { this.seats.push(`${match} ${name}`) }
+  seat(match: string, _: Uint8Array, name: string, slot?: number): void { this.seats.push(`${match} ${name}${slot === undefined ? '' : ` in ${slot}`}`) }
+  armies: Army[] = []
+  armiesOf(): readonly Army[] { return this.armies }
   unseat(match: string, ticket: Uint8Array): void { this.unseated.push(`${match} ${hex(ticket)}`) }
   end(match: string): void { this.ended.push(match) }
   over(match: string): void { this.ended.push(`${match} over`) }
@@ -240,4 +244,47 @@ test('a relay that cannot know whether its rooms have gone on at another one end
     wait(60)
     assert.deepEqual([relay.allCodes, machines.ended.length], [[], isSure ? 1 : 0])
   }
+})
+
+test('whoever comes in the middle of a match of the machine gets the army of a computer there, by another ticket, and the one with which he watched is good for nothing', () => {
+  const world = new World(5), relay = new Relay(world.bytes), machines = relay.machines = new Trial()
+  runRelay(world, relay)
+  const wait = (seconds: number): void => void world.runTo(world.now + seconds * 1000), robots: Robot[] = []
+  const join = (): Robot => {
+    const connect = line(world, relay, { roundTrip: 60, loss: 0, sockets: 3 })
+    const robot = new Robot(world, new Client({ connect, code: robots[0]?.client.room?.code ?? '', token: world.bytes(16), name: `P${robots.length}`, now: () => world.now, life: Math.floor(world.random() * 1e9) }), {})
+    robots.push(robot)
+    wait(2)
+    return robot
+  }
+  const host = join().client
+  for (const [name, value] of [['antimaphack', '1'], ['map', 'maps\\x\\x.map'], [LATECOMERS, '1']] as const) host.tell({ kind: 'set', place: GAME, name, value })
+  host.tell({ kind: 'slot', slot: 3, becomes: 'computer' })
+  wait(1)
+  host.tell({ kind: 'start', isWithout: false })
+  wait(1)
+  const { code } = host.room!
+  assert.equal(relay.entryOf(code), 'late')
+  machines.armies = [{ slot: 3, side: 4, units: 12, buildings: 5 }, { slot: 0, side: 4, units: 80, buildings: 5 }]
+  assert.equal(relay.entryOf(code), 'take')
+  const late = join().client, watched = late.played!
+  late.tell({ kind: 'armies' })
+  wait(1)
+  assert.deepEqual(late.armies!.map(({ slot, units }) => [slot, units]), [[3, 12]])
+  late.takeArmy(3)
+  wait(1)
+  assert.deepEqual([late.room!.me, late.room!.seats[3]!.kind, late.room!.phase], [3, 'player', 'playing'])
+  assert.deepEqual(machines.seats, [`${code}-1 P1`, `${code}-1 P1 in 3`])
+  assert.deepEqual(machines.unseated, [`${code}-1 ${hex(watched.ticket)}`])
+  assert.notEqual(hex(late.played!.ticket), hex(watched.ticket))
+  assert.equal(relay.entryOf(code), 'late')
+  // The next one comes too late, and watches.
+  const next = join().client
+  next.takeArmy(3)
+  wait(1)
+  assert.ok(next.room!.me >= SLOTS)
+  assert.deepEqual(next.armies, [])
+  machines.state = { seconds: 300, isOver: true, back: 0 }
+  wait(2)
+  assert.deepEqual([late.room!.phase, late.room!.me], ['room', 3])
 })

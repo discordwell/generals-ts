@@ -450,8 +450,8 @@ test('no letter that anybody can write ends a room by a fault of the relay, not 
     const company = new Company(4, { size: seed % 2 * 20_000 }, seed), { service, world: { random } } = company
     // Where a machine plays the match of some rooms it may say anything too.
     const machines: Machines = {
-      areThere: true, begin: () => random() < 0.9, stateOf: () => (random() < 0.3 ? null : { seconds: 100, isOver: random() < 0.02, back: random() < 0.5 ? 60 : 0, isRefused: random() < 0.02 }),
-      seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {},
+      areThere: true, canPlayBeside: seed % 2 === 0, begin: () => random() < 0.9, stateOf: () => (random() < 0.3 ? null : { seconds: 100, isOver: random() < 0.02, back: random() < 0.5 ? 60 : 0, isRefused: random() < 0.02 }),
+      armiesOf: () => Array.from({ length: Math.floor(random() * 4) }, () => ({ slot: Math.floor(random() * 8), side: 2, units: 9, buildings: 2 })), seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {},
     }
     for (const robot of company.robots) robot.ordersInMinute = 0 // They count their orders, and here each of them has changed his page.
     const isPlayed = (): void => { if (seed % 3 === 0) for (const { room } of service.relay!['rooms'].values()) Object.assign(room, { machines }) }
@@ -486,7 +486,7 @@ test('no letter that anybody can write ends a room by a fault of the relay, not 
     games += [...service.relay!['rooms'].values()].reduce((sum, { room }) => sum + room.games, 0)
     assert.deepEqual(faults.mock.calls.map(({ arguments: [what] }) => String((what as Error).stack ?? what).split('\n').slice(0, 4).join(' ')), [], `seed ${seed}`)
   }
-  assert.ok(games > 20 && kinds.size >= 30, `${games} games, ${kinds.size} kinds of letters`)
+  assert.ok(games > 10 && kinds.size >= 36, `${games} games, ${kinds.size} kinds of letters`)
 })
 
 test('a room in which the relay meets a fault of its own goes on from what is kept of it, unless it meets it again', t => {

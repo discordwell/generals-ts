@@ -148,6 +148,8 @@ fields! {
         /// The kinds of teams of who stands in for a player, by his number, and for whom a computer does now: standin.rs
         m_standInTeams: Arc<Vec<Vec<TeamPrototype>>>, derived;
         m_isAway: Players, state;
+        /// By the number of the player: a computer has played him from the beginning on.
+        m_computers: Vec<bool>, derived;
         /// By the number of the side, which is that of the player: the name that the map has for him. Scripts call him so.
         m_playerNames: Vec<AsciiString>, state;
         /// One of the nine battles against generals: their maps mean him who sits at the screen where they say "ThePlayer".
@@ -246,6 +248,8 @@ pub struct Begin {
     pub lists: Vec<Option<ScriptList>>,
     /// By the number of the player. Only games in which several people play have some, and they begin here and at no page.
     pub standIns: Vec<Option<StandIn>>,
+    /// By the number of the player: a computer plays him.
+    pub computers: Vec<bool>,
     pub playerNames: Vec<AsciiString>,
     pub isChallengeCampaign: bool,
     pub isSinglePlayerGame: bool,
@@ -313,9 +317,14 @@ impl ScriptEngine {
             m_attackPriorityInfo: vec![AttackPriorityInfo::default()],
             m_scripts: Arc::new(scripts),
             m_standInTeams: Arc::new(m_standInTeams),
+            m_computers: begin.computers,
             ..Default::default()
         };
-        (0..it.m_standInTeams.len()).for_each(|player| it.letStandInSleep(player));
+        for player in 0..it.m_standInTeams.len() {
+            if !it.isFromComputer(player) {
+                it.letStandInSleep(player)
+            }
+        }
         it.fadeIn();
         it.knowCounters();
         it

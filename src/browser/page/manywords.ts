@@ -8,7 +8,7 @@ export function some(names: readonly string[], most = 2): string {
   return rest > 1 ? `${names.slice(0, most).join(', ')} and ${rest} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
 }
 /** For whom the host waits before he can start. */
-export const waitedFor = ({ rows }: Pick<Seats, 'rows'>): Row[] => rows.filter(({ kind, isReady, isHere, isHost }) => kind === 'player' && !isHost && !(isReady && isHere))
+export const waitedFor = ({ rows }: Pick<Seats, 'rows'>): Row[] => rows.filter(({ kind, isReady, isHere, isHost, isBeside }) => kind === 'player' && !isHost && !isBeside && !(isReady && isHere))
 /** What all read of when the host means to start. '' when he has not said it, or long ago. */
 export function untilStart(at: number | null, now: number): string {
   const seconds = at === null ? -Infinity : Math.ceil((at - now) / 1000)

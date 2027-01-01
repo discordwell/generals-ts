@@ -5,6 +5,7 @@ import type { IncomingMessage } from 'node:http'
 import { connect as connectPlain, type Socket } from 'node:net'
 import { connect as connectSecurely } from 'node:tls'
 import { fromBytes, toBytes } from '../../src/net/bytes.ts'
+import type { Army } from '../../src/net/protocol.ts'
 import { type FromMachine, fromMachine, type Machines, type Match, type ToMachine, toMachine } from '../../src/net/machines.ts'
 
 /** Milliseconds: after which what a machine has said last does not count any more, and until it is tried again. */
@@ -26,6 +27,8 @@ class Machine {
   led = ''
   /** The match that it cannot begin */
   refuses = ''
+  /** What the computers of the match have that it leads */
+  armies: Extract<FromMachine, { kind: 'armies' }> | null = null
   private isClosed = false
 
   constructor(address: string, key: string) {
@@ -40,6 +43,7 @@ class Machine {
     socket.onmessage = ({ data }) => {
       try {
         const said = fromBytes(fromMachine, new Uint8Array(data as ArrayBuffer))
+        if (said.kind === 'armies') return void (this.armies = said)
         if (said.kind === 'cannot') this.refuses = said.match
         this.last = said.kind === 'state' ? { said, at: performance.now() } : null
         if (said.kind === 'state' && said.match !== '') this.led = said.match
@@ -69,6 +73,8 @@ class Machine {
   }
 }
 
+const BESIDE = 'beside='
+
 /** Machines that stand by for each other. */
 class Pair {
   readonly machines: readonly Machine[]
@@ -76,7 +82,11 @@ class Pair {
   /** The match that was begun here last, and is not over. */
   match = ''
 
-  constructor(addresses: readonly string[], key: string) {
+  /** For matches beside a large one alone: it has what another machine, which plays or stands by, has left over. */
+  readonly isBeside: boolean
+
+  constructor(addresses: readonly string[], key: string, isBeside: boolean) {
+    this.isBeside = isBeside
     this.machines = addresses.map(address => new Machine(address, key))
   }
   get isFree(): boolean {
@@ -95,9 +105,9 @@ class Pair {
 export class PlayingMachines implements Machines {
   private readonly pairs: readonly Pair[]
 
-  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. */
+  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. `beside=ws://B:8102`: see Pair.isBeside. */
   constructor(addresses: string, key: string) {
-    this.pairs = addresses.split(',').map(pair => new Pair(pair.split('+'), key))
+    this.pairs = addresses.split(',').map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE)))
   }
   /** One of them is this computer. */
   get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ url }) => /^(localhost|127\.[\d.]+|\[::1\])$/.test(url.hostname))) }
@@ -106,9 +116,10 @@ export class PlayingMachines implements Machines {
   get stands(): (Omit<State, 'kind' | 'back'> | null)[] {
     return this.pairs.flatMap(({ machines }) => machines.map(({ state }) => state && { match: state.match, seconds: state.seconds, here: state.here, isOver: state.isOver }))
   }
-  get areThere(): boolean { return this.pairs.some(pair => pair.machines.some(({ state }) => state)) }
-  begin(match: Match): boolean {
-    const pair = this.pairs.find(pair => pair.isFree)
+  get canPlayBeside(): boolean { return this.pairs.some(pair => pair.isBeside && pair.isFree) }
+  get areThere(): boolean { return this.pairs.some(pair => !pair.isBeside && pair.machines.some(({ state }) => state)) }
+  begin(match: Match, isBeside = false): boolean {
+    const pair = this.pairs.find(pair => pair.isBeside === isBeside && pair.isFree)
     // The one that still shows the end of the match before plays the next one too.
     const machine = pair?.machines.find(({ state }) => state?.isOver) ?? pair?.machines.find(({ state }) => state)
     if (!pair || !machine) return false
@@ -122,7 +133,11 @@ export class PlayingMachines implements Machines {
   }
   /** To the one that leads this match. */
   private tell(match: string, what: ToMachine): void { this.pairOf(match)?.leads(match)?.tell(what) }
-  seat(match: string, ticket: Uint8Array, name: string): void { this.tell(match, { kind: 'seat', match, ticket, name }) }
+  seat(match: string, ticket: Uint8Array, name: string, slot?: number): void { this.tell(match, slot === undefined ? { kind: 'seat', match, ticket, name } : { kind: 'sit', match, ticket, name, slot }) }
+  armiesOf(match: string): readonly Army[] {
+    const armies = this.pairOf(match)?.leads(match)?.armies
+    return armies?.match === match ? armies.armies : []
+  }
   unseat(match: string, ticket: Uint8Array): void { this.tell(match, { kind: 'unseat', match, ticket }) }
   over(match: string): void { this.tell(match, { kind: 'over', match }) }
   back(match: string, seconds: number): void { this.tell(match, { kind: 'back', match, seconds }) }

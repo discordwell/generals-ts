@@ -12,7 +12,7 @@ test('whoever is gone himself is told that, and hears nothing of the others unti
   const told: object[] = []
   const lobby = { room: roomWith(null), isLost: false, setup: roomWith(null), closed: null, step() {}, events: () => [], tell: (letter: object) => void told.push(letter) }
   G.TheGameLogic = { isInMultiplayerGame: () => true, isInGame: () => true } as unknown as typeof G.TheGameLogic
-  G.TheNetwork = {} as typeof G.TheNetwork
+  G.TheNetwork = { isInGame: () => false } as unknown as typeof G.TheNetwork
   G.TheWritableGlobalData = { m_defaultStartingCash: new Money() } as typeof G.TheWritableGlobalData
   const room = new LANRoom(lobby as unknown as Lobby)
   Object.assign(room, { m_isShown: true, m_begun: 1 })

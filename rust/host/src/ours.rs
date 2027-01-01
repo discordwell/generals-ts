@@ -48,6 +48,13 @@ pub enum Wish {
         ticket: Ticket,
         name: String,
     },
+    /// Somebody who has come late takes the army of the computer in this slot.
+    Sit {
+        of: String,
+        ticket: Ticket,
+        name: String,
+        slot: u8,
+    },
 }
 impl Wish {
     fn read(mut bytes: &[u8]) -> Read<Wish> {
@@ -61,6 +68,7 @@ impl Wish {
             5 => Wish::Back { of: text(from, 40)?, seconds: uint(from)? },
             6 => Wish::Host { of: text(from, 40)?, ticket: exactly(from)? },
             7 => Wish::Name { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
+            8 => Wish::Sit { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)?, slot: upTo(from, 63)? as u8 },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(wish) } else { Err(Malformed) }
@@ -88,6 +96,26 @@ impl Stands {
         to.uint(self.back);
         std::mem::take(&mut to.0)
     }
+}
+
+/// What a computer has, whose army somebody can take who comes late
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Army {
+    pub slot: u8,
+    /// The number of its army in the files
+    pub side: u32,
+    pub units: u32,
+    pub buildings: u32,
+}
+fn armies(of: &str, all: &[Army]) -> Vec<u8> {
+    let to = &mut Writer::default();
+    to.byte(2);
+    to.text(of);
+    to.uint(all.len() as u32);
+    for Army { slot, side, units, buildings } in all {
+        [u32::from(*slot), *side, *units, *buildings].into_iter().for_each(|it| to.uint(it))
+    }
+    std::mem::take(&mut to.0)
 }
 
 /// This match does not begin: its map is broken, or asks for something that the rules do not have.
@@ -187,6 +215,9 @@ impl Ours {
             self.told = Some((stands, Instant::now()))
         }
     }
+    pub fn armies(&self, net: &Net, of: &str, all: &[Army]) {
+        net.send(self.known(Kind::Relay).map(|link| (link, armies(of, all))))
+    }
     pub fn cannot(&self, net: &Net, of: &str) {
         net.send(self.known(Kind::Relay).map(|link| (link, cannot(of))))
     }
@@ -237,8 +268,10 @@ mod tests {
             Wish::Back { of: of(), seconds: 240 },
             Wish::Host { of: of(), ticket: std::array::from_fn(|i| (i as u8).wrapping_add(255)) },
             Wish::Name { of: of(), ticket: std::array::from_fn(|i| i as u8), name: "Player 12".into() },
+            Wish::Sit { of: of(), ticket: [7; 16], name: "Zoë".into(), slot: 12 },
         ];
         more.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(6 + i)).as_ref(), Ok(wish)));
+        assert_eq!(armies("abc-2", &[Army { slot: 12, side: 4, units: 300, buildings: 9 }]), line(11));
         assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

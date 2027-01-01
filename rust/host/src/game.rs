@@ -2,19 +2,20 @@
 
 use crate::form::{Player, Score};
 use crate::hand::Chosen;
+use crate::ours::Army;
 use crate::ownmap::OwnMap;
 use crate::setup::Setup;
 use door::Door;
 use enums::GameMessage_Type;
 use files::{Disk, FileSystem, Folder};
-use object::{PlayerList, Rules, Shown};
+use object::{Player as Side, PlayerList, Rules, Shown};
 use orders::Message;
 use players::VictoryConditions;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 use threads::Threads;
-use world::{Order, World};
+use world::{Order, W, World};
 
 pub struct Game {
     pub world: World,
@@ -126,7 +127,8 @@ impl Game {
             Some(Player {
                 slot: slot as u8,
                 index,
-                isComputer: !it.isHuman(),
+                // Somebody who has come late may have his army now.
+                isComputer: !it.isHuman() && name.is_none(),
                 name: name.unwrap_or_default(),
                 // A colour is no secret: every thing of his has it.
                 color: (it.m_color + 1) as u32,
@@ -136,6 +138,22 @@ impl Game {
             })
         };
         self.players.iter().enumerate().filter_map(row).collect()
+    }
+    /// A computer plays here from the beginning on, whoever has its army now.
+    pub fn isComputers(&self, slot: usize) -> bool {
+        self.players.get(slot).is_some_and(|it| it.is_some()) && !self.info.m_slot[slot].isHuman()
+    }
+    /// What the computers have that are not beaten
+    pub fn armies(&mut self) -> Vec<Army> {
+        let here = |slot: &usize| self.isComputers(*slot) && self.players[*slot].is_some_and(|it| !self.isDefeated(it));
+        let slots: Vec<usize> = (0..self.players.len()).filter(here).collect();
+        let Game { world, players, info, .. } = self;
+        world.ask(|w| slots.iter().filter_map(|slot| Self::armyOf(w, *slot, players[*slot]?, info)).collect())
+    }
+    fn armyOf(w: &W, slot: usize, player: u8, info: &start::GameInfo) -> Option<Army> {
+        let (units, buildings) = Side::strength(w, w.the::<PlayerList>().getNthPlayer(player));
+        let side = u32::try_from(info.m_slot[slot].m_playerTemplate).ok()?;
+        Some(Army { slot: slot as u8, side, units, buildings })
     }
     pub fn scores(&self, outAt: &[Option<u32>]) -> Vec<Score> {
         let seconds = self.world.frame / self.world.steps();

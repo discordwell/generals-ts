@@ -202,6 +202,8 @@ export class Network extends SubsystemInterface {
         this.m_relayed.add(msg)
         continue
       }
+      // Whoever has come late is back in a slot where a computer has played so far: it is his from now on.
+      if ('change' in entry && entry.change === 'back' && !this.isPlayerConnected(entry.slot) && this.m_game.getConstSlot(entry.slot)?.isOccupied()) this.m_isConnected[entry.slot] = true
       const player = this.playerOf(entry.slot)
       if (!player) continue
       let msg: GameMessage | null

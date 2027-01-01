@@ -882,7 +882,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         d.setInt(TheKey_playerNightColor.key(), G.TheMultiplayerSettings!.getColor(slot.getColor())!.getNightColor())
         d.setInt(TheKey_multiplayerStartIndex.key(), slot.getStartPos())
         // The C++ compares names. Two players may have the same.
-        d.setBool(TheKey_multiplayerIsLocal.key(), slot.isHuman() && i === game.getLocalSlotNum())
+        // Whoever has come late sits where a computer begins (src/engine/room.ts).
+        const isLocal = G.TheNetwork ? i === G.TheNetwork.getLocalPlayerID() : slot.isHuman() && i === game.getLocalSlotNum()
+        d.setBool(TheKey_multiplayerIsLocal.key(), isLocal)
 
         if (isSkirmishOrSkirmishReplay) {
           d.setBool(TheKey_playerIsSkirmish.key(), true)
@@ -894,7 +896,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           }
         }
 
-        if (slot.isHuman() && i === game.getLocalSlotNum()) localSlot = i
+        if (isLocal) localSlot = i
         G.TheSidesList!.addSide(d)
 
         const playerTeamName = `team${playerName}`
@@ -1295,7 +1297,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     if (game) {
       const slot = game.getSlot(localSlot)!
 
-      if (slot.isHuman()) {
+      if (slot.isHuman() || G.TheNetwork?.getLocalPlayerID() === localSlot) {
         const startPos = slot.getStartPos()
         startingCamName = `Player_${startPos + 1}_Start` // start pos waypoints are 1-based
       }

@@ -130,6 +130,8 @@ export class Member {
   isLeftBehind = false
   /** Has left the game by himself, and wants nothing more of it. */
   hasLeft = false
+  /** He came while this game of the room was running. 0: before one. */
+  cameTo = 0
   /** The code of the room beside this one in which he plays, or ''. */
   beside = ''
   /** When he was last seen there. */

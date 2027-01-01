@@ -7,7 +7,7 @@ import { changed, isSame } from './news.ts'
 import { Pace } from './pace.ts'
 import { giverIn, isAnew, Pack } from './pack.ts'
 import {
-  type Closed, type DownLetter, downLetter, type DownPacket, downPacket, type Frames, type HasState, MOST, type OfState, PROTOCOL, type Room, room as roomField, SLOTS, slotsIn, type UpLetter, upLetter, type UpPacket, upPacket,
+  type Army, type Closed, type DownLetter, downLetter, type DownPacket, downPacket, type Frames, type HasState, MOST, type OfState, PROTOCOL, type Room, room as roomField, SLOTS, slotsIn, type UpLetter, upLetter, type UpPacket, upPacket,
 } from './protocol.ts'
 import { HEAD, Inflow, Outflow, Store, sumOn } from './streams.ts'
 
@@ -101,6 +101,8 @@ export class Client implements Line, States {
   played: { game: number; match: string; ticket: Uint8Array } | null = null
   /** The room beside this one in which he can play now, as the answer to the letter 'aside'. '': there is no place. Another object each time. */
   aside: { code: string } | null = null
+  /** The armies of computers that he can take, as the answer to the letter 'armies', or to `takeArmy` when he has not got it. Another object each time. */
+  armies: readonly Army[] | null = null
   /** Milliseconds to the relay and back. */
   roundTrip: number = 0
   /** Whom this player does not hear: these (Seat.id), or nobody at all. */
@@ -396,6 +398,15 @@ export class Client implements Line, States {
     this.begin(this.game)
     this.step()
   }
+  /** He takes the army of the computer in this slot, and plays from now on. All of the game comes to him anew, also when somebody else has been quicker. */
+  takeArmy(slot: number): void {
+    this.armies = null
+    this.tell({ kind: 'take', game: this.room!.game, slot })
+    if (this.game !== this.room!.game) return // A machine plays it.
+    ++this.hasTaken
+    this.begin(this.game)
+    this.step()
+  }
   loaded(percent: number): void {
     this.percent = Math.floor(percent)
     this.tell({ kind: 'loaded', game: this.game, percent: this.percent })
@@ -655,6 +666,9 @@ export class Client implements Line, States {
         return
       case 'aside':
         this.aside = { code: letter.code }
+        return
+      case 'armies':
+        this.armies = letter.armies
         return
       case 'over':
         if (letter.game !== this.game) return

@@ -27,6 +27,8 @@ export interface Rooms {
   second: string
   /** Of the link with which this page was opened, or ''. */
   code: string
+  /** The first room, when that one is beside it (src/net/beside.ts). Else ''. */
+  main: string
   /** With it a player comes back to his place, also from another page. */
   token: Uint8Array
   /** Whoever hosts keeps the recordings of all games (tools/host/recordings.ts). */
@@ -83,6 +85,14 @@ const MANY = 'room for many'
 /** Whether the room of the link was one when this browser was last there. */
 export const wasForMany = (): boolean => codeOfLink() !== '' && ofBrowser.get(MANY) === codeOfLink()
 
+/** In ofTab: the code of the link, and that of the room beside it in which he plays. The link stays that of the first one. */
+const BESIDE = 'beside'
+export const goneTo = (code: string): void => ofTab.set(BESIDE, code === codeOfLink() ? null : JSON.stringify([codeOfLink(), code]))
+function besideOf(link: string): string {
+  const [first, side] = ofTab.read<[string, string]>(BESIDE) ?? []
+  return link !== '' && first === link && side ? side : ''
+}
+
 const SEATS = 'seats'
 /** So many rooms are remembered. */
 const KEPT = 20
@@ -134,15 +144,16 @@ let token: Promise<string> | null = null
 /** Null on a page without a relay. */
 export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | null> {
   if (!RELAY) return null
-  const code = codeOfLink()
+  const code = codeOfLink(), side = besideOf(code)
   const hex = await (token ??= tokenFor(code))
   ofTab.set('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), second: SECOND, code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
+  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), second: SECOND, code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
 }
 
-/** What the worker says of the room. The code is '' outside. */
+/** What the worker says of the room. The code is '' outside, and that of the first room in one beside it. */
 export interface InRoom {
   code: string
+  isBeside: boolean
   /** The first relay is dead, and the room is at the second one. */
   isAtSecond: boolean
   isPlaying: boolean
@@ -456,7 +467,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -476,6 +487,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = hide.hidden = own.hidden = now.code === '' || now.isPlaying
     if (now.isPlaying) menu.prepend(people.element)
     else copy.after(people.element)
+    own.hidden ||= now.isBeside
     counts.hidden = !now.canHaveMany
     count.value = String(USUAL_SLOTS)
     back.element.hidden = now.back === null
@@ -505,7 +517,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     bar.hidden = now.behind === null
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
     if (now.isMany) ofBrowser.set(MANY, now.code)
-    else if (now.code !== '' && ofBrowser.get(MANY) === now.code) ofBrowser.set(MANY, null)
+    else if (!now.isBeside && now.code !== '' && ofBrowser.get(MANY) === now.code) ofBrowser.set(MANY, null)
     if (now.code === code) return
     setLink(now.code, now.code !== '' && isGenerals ? '#generals' : '')
     ofTab.set('room', now.code)

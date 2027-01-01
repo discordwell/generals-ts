@@ -11,7 +11,7 @@ const AGAIN = 20_000
 const PATIENCE = 2000
 
 const WORDS: Readonly<Record<Entry, string>> = {
-  open: '', watch: 'All places are taken. You can watch.', late: 'A match is on. You can watch it.', full: 'This room is full. You can join here as soon as somebody leaves.', locked: 'This room is locked. Ask the host to unlock it.', none: 'This room is gone. Ask for a new link.',
+  open: '', watch: 'All places are taken. You can watch.', late: 'A match is on. You can watch it.', take: 'A match is on. You can take over the army of a computer, or watch.', full: 'This room is full. You can join here as soon as somebody leaves.', locked: 'This room is locked. Ask the host to unlock it.', none: 'This room is gone. Ask for a new link.',
 }
 const SHUT: ReadonlySet<Entry> = new Set(['full', 'locked', 'none'])
 

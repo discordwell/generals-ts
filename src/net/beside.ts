@@ -10,6 +10,8 @@ export const GATHERS = 60_000
 const SETTLES = 8000
 /** From the end of the first room's match to its next one, as all are told. Its host starts when he likes. */
 export const NEXT = 120_000
+/** So many can sit in one of them, where a machine can play their match for all: beyond eight the pages of some would have too much to do. */
+export const MOST_TOGETHER = 32
 /** So many rooms at most beside one. */
 export const MOST_BESIDE = 24
 
@@ -50,10 +52,11 @@ export class Countdown {
     this.at ??= now + GATHERS
     if (sitting.length > count) this.at = Math.max(this.at, now + SETTLES)
     const canBegin = sitting.filter(({ hasMap }) => hasMap).length >= 2
-    if (canBegin && sitting.every(({ isReady, hasMap }) => isReady && hasMap)) return true
-    if (now < this.at) return false
-    if (!canBegin) this.at = now + SETTLES
-    return canBegin
+    const isNow = canBegin && (now >= this.at || sitting.every(({ isReady, hasMap }) => isReady && hasMap))
+    // Behind that match the time runs anew.
+    if (isNow) Object.assign(this, { at: null, count: 0 })
+    else if (now >= this.at) this.at = now + SETTLES
+    return isNow
   }
 }
 

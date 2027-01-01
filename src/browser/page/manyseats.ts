@@ -22,6 +22,8 @@ export interface Row {
   isHost: boolean
   /** Has a connection. */
   isHere: boolean
+  /** Plays another match beside this one, and nobody waits for him. */
+  isBeside: boolean
 }
 export interface Seats {
   rows: Row[]
@@ -133,10 +135,10 @@ export class ManySeats {
     return {
       me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), startsAt: G.TheLAN!.startTime(), asksName,
       cash: G.TheLAN!.GetMyGame().getStartingCash().countMoney(), cashes: settings.getStartingMoneyList().map(money => money.countMoney()), isLimited: G.TheLAN!.GetMyGame().getSuperweaponRestriction() > 0, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
-      rows: seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, isReady, isHere, values }) => {
+      rows: seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, isReady, isHere, isBeside, values }) => {
         const { color, team } = deal!(place)
         return {
-          place, kind, name, color: color < 0 ? null : (settings.getColor(color)?.getColor() ?? 0) & 0xffffff, army: Number(values.get('side') ?? PLAYERTEMPLATE_RANDOM), level: values.get('level') ?? 'easy', team, isReady, isHost: place === host, isHere,
+          place, kind, name, color: color < 0 ? null : (settings.getColor(color)?.getColor() ?? 0) & 0xffffff, army: Number(values.get('side') ?? PLAYERTEMPLATE_RANDOM), level: values.get('level') ?? 'easy', team, isReady, isHost: place === host, isHere, isBeside,
         }
       }),
     }
