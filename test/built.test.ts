@@ -39,12 +39,14 @@ test('each commit gets the build that fits it, and who takes one that has just l
     write('package.json', JSON.stringify({ type: 'module', repository: there }))
     write('.gitignore', 'build/\n')
     for (const name of ['LICENSE.md', 'NOTICES.md']) write(name, name)
-    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: '', page: '', threads: '', start: '', rules: '' })) {
+    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: '', page: '', threads: '', start: '', rules: '', line: '', object: '' })) {
       write(`rust/${name}/Cargo.toml`, uses && `[dependencies]\n${uses} = { path = "../${uses}" }\n`)
       write(`rust/${name}/src/lib.rs`, name)
     }
     write('rust/draw/src/gl.rs', 'gl')
-    write('rust/rules/src/filerepairs.rs', 'REPAIRS = 4')
+    // What the page writes when a game begins, and the engine reads: an engine that does not know a word of it begins none.
+    const read = { 'rules/src/filerepairs.rs': 'the number of the repairs', 'object/src/prorules.rs': 'the names of the pro rules', 'rules/src/changes.rs': 'what a balance set can say', 'rules/src/ends.rs': 'between which ends', 'line/src/handed.rs': 'what is handed over' }
+    for (const file of Object.keys(read)) write(`rust/${file}`, '4')
     // In place of cargo: a build that says from what it is.
     write('rust/x', `set -e\nmkdir -p build/rust\n[ ! -e broken ]\nfor name in $2 $([ $2 = drawpage ] || echo $2-threads); do\n  echo "$name of $(cat rust/below/src/lib.rs)" > build/rust/$name.wasm\n  node tools/rust/built.ts number $2 rust > build/rust/$name.number\ndone\n`)
     chmodSync(join(here, 'rust/x'), 0o755)
@@ -53,10 +55,11 @@ test('each commit gets the build that fits it, and who takes one that has just l
     land()
     assert.match(take('web')!, /^web of below\n,web-threads of below\n$/)
 
-    // The page writes the number of the repairs into the settings of each game: an engine that knows a smaller one begins none.
-    write('rust/rules/src/filerepairs.rs', 'REPAIRS = 5')
-    assert.equal(take('web'), undefined, 'an engine with other repairs was taken')
-    git('checkout', '--quiet', 'rust/rules')
+    for (const [file, what] of Object.entries(read)) {
+      write(`rust/${file}`, '5')
+      assert.equal(take('web'), undefined, `an engine was taken that knows otherwise ${what}`)
+      git('checkout', '--quiet', `rust/${file}`)
+    }
 
     write('rust/below/src/lib.rs', 'other letters')
     assert.equal(take('drawpage'), undefined, 'a build of an older source was taken')
