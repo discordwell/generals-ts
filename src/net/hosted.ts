@@ -184,12 +184,14 @@ export class HostedLine {
     this.told = []
     return all
   }
+  /** The line has ended and is opened again, for this reason. All letters begin anew then. */
+  onDrop: (why: string) => void = () => {}
   /** What is here of the letters, as Guest.confirmation says it. */
-  confirm(newest: number, before: readonly boolean[]): void {
+  confirm(newest: number, before: readonly boolean[], cameAt = this.now): void {
     if (newest < 0) return
     const bits = new Uint8Array(WINDOW / 8)
     before.forEach((is, i) => { if (is) bits[i >> 3]! |= 1 << (i & 7) })
-    this.confirmation = { newest, before: bits, at: this.now }
+    this.confirmation = { newest, before: bits, at: cameAt }
     this.owes = true
   }
   look(view: View): void { this.view = view }
@@ -214,7 +216,7 @@ export class HostedLine {
     if (this.now === 0) this.heardAt = now
     this.now = now
     if (this.closed) return
-    if (this.line && now - this.heardAt > SILENT && now - this.triesAt > (this.connects.length > 1 ? KNOCKS : SILENT)) this.drop()
+    if (this.line && now - this.heardAt > SILENT && now - this.triesAt > (this.connects.length > 1 ? KNOCKS : SILENT)) this.drop('nothing has come for too long')
     if (!this.line && now >= this.triesAt) this.open()
     if (!this.isOpen) return
     const isDue = this.blocks.some(({ at }) => now - at > this.roundTrip + AGAIN)
@@ -235,11 +237,12 @@ export class HostedLine {
         this.isOpen = true
         this.send()
       },
-      packet: bytes => { if (this.line === line) this.receive(bytes) },
-      closed: () => { if (this.line === line) this.drop() },
+      packet: (bytes, cameAt) => { if (this.line === line) this.receive(bytes, cameAt) },
+      closed: () => { if (this.line === line) this.drop('it was closed') },
     })
   }
-  private drop(): void {
+  private drop(why: string): void {
+    if (this.isAnswered) this.onDrop(why)
     const { line } = this
     this.line = null
     this.isOpen = this.isAnswered = false
@@ -283,18 +286,19 @@ export class HostedLine {
     this.owes = false
   }
 
-  private receive(bytes: Uint8Array): void {
+  /** `cameAt`: on the clock of `step`. */
+  private receive(bytes: Uint8Array, cameAt = this.now): void {
     let packet: DownHosted
     try {
       packet = fromBytes(downHosted, bytes)
     } catch (error) {
       if (!(error instanceof Malformed)) throw error
-      return this.drop()
+      return this.drop(`a packet cannot be read: ${error.message}`)
     }
     const { closed, letter, heard, news, pong } = packet
     this.heardAt = this.now
     this.retry = RETRY
-    if (closed === 'later') return this.drop()
+    if (closed === 'later') return this.drop('the host is not ready')
     if (closed) {
       this.closed = closed
       this.line?.close()
@@ -307,7 +311,7 @@ export class HostedLine {
       ++this.first
     }
     if (pong && this.pings.has(pong.id)) {
-      const took = Math.max(1, this.now - this.pings.get(pong.id)! - pong.held)
+      const took = Math.max(1, cameAt - this.pings.get(pong.id)! - pong.held)
       this.roundTrip = this.roundTrip === 0 ? took : this.roundTrip + (took - this.roundTrip) / 4
       this.pings.delete(pong.id)
     }
@@ -320,7 +324,7 @@ export class HostedLine {
         this.waiting = []
         this.isFirst = true
       }
-      this.waiting.push({ isFirst: this.isFirst, at: letter.at, speed: letter.speed, cameAt: this.now, bytes: letter.bytes.slice() })
+      this.waiting.push({ isFirst: this.isFirst, at: letter.at, speed: letter.speed, cameAt, bytes: letter.bytes.slice() })
       this.isFirst = false
     }
   }

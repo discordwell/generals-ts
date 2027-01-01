@@ -22,6 +22,7 @@ export class GuestLine implements Line {
   private given: Given[] = []
   private told: LineEvent[] = []
   private readonly names: ReadonlyMap<number, string>
+  private readonly gone = new Set<number>()
   /** What the score is in the end. */
   over: Extract<News, { kind: 'over' }> | null = null
   onLeave: () => void = () => {}
@@ -44,8 +45,17 @@ export class GuestLine implements Line {
     switch (news.kind) {
       case 'chat': this.told.push({ kind: 'chat', slot: news.slot, name: this.names.get(news.slot) ?? '', text: news.text }); break
       case 'pause': this.told.push(news.is ? { kind: 'held', reason: 'pause', slots: [] } : { kind: 'goes on' }); break
-      case 'seat': if (news.is === 'gone' || news.is === 'here') this.told.push({ kind: news.is === 'gone' ? 'gone' : 'back', slot: news.slot }); break
-      case 'over': this.over = news; break
+      case 'seat':
+        // At the beginning all come, and nobody comes back.
+        if (news.is === 'gone') this.told.push({ kind: 'gone', slot: news.slot })
+        else if (news.is === 'here' && this.gone.has(news.slot)) this.told.push({ kind: 'back', slot: news.slot })
+        if (news.is !== 'here') this.gone.add(news.slot)
+        else this.gone.delete(news.slot)
+        break
+      case 'over':
+        this.over = news
+        this.letters.isOver = true
+        break
       case 'setup': break
     }
   }

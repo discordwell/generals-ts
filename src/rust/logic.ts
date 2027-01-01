@@ -29,7 +29,7 @@ import { keepMobsTogether, closeWindows, seeSmall, shimmer } from './small.ts'
 import { Bearing } from './steps.ts'
 import { forgetGame } from './thisgame.ts'
 import { beTwin, destroy, type Kinds, letOut, leavePlayersToRust, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
-import { Bytes, Words } from './words.ts'
+import { Bytes, readHead, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
 export interface Built { one: string; several: string; helper: string; build: string }
@@ -433,11 +433,11 @@ export class RustLogic {
 
   /** The head of the rows and what follows (`Play::tell` in rust/engine/src/play.rs). Whether the game is a frame farther: time may stand still, and nothing is told while Rust plays the last seconds again. */
   private readAll(words: Words, logic: GameLogic): boolean {
-    const how = words.int
-    logic.m_frame = this.frame = this.beganAt + words.int
-    this.steps = words.int
+    const head = readHead(words), { how } = head
+    logic.m_frame = this.frame = this.beganAt + head.frame
+    this.steps = head.steps
     this.together!.isHealing = how === HEALS
-    this.together!.hear(words)
+    this.together!.hear(head)
     if (how !== HEALS) onlyByRust(logic, () => {
       this.read(words, logic)
       logic.processDestroyList()

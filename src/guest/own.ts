@@ -1,6 +1,7 @@
 // What a player knows of himself beside money and power: his rank and points, what he has researched, his radar. His windows ask TheLocalPlayer for it.
 
 import { type BitFlags, G, type Player, type ScienceType } from '../engine/all.ts'
+import { shownInBar } from '../rust/twins.ts'
 import type { Guest } from '../seen/guest.ts'
 import { NOTE } from '../seen/kinds.ts'
 import { keyOf } from '../seen/letter.ts'
@@ -21,6 +22,7 @@ export class Own {
     const about = player.getPlayerIndex(), note = (kind: number): Int32Array | null => guest.notes.get(keyOf({ kind, about, isOfThing: false }))?.words ?? null
     const words = note(NOTE.PLAYER), sciences = note(NOTE.SCIENCES)
     if (words === this.words && sciences === this.sciences) return
+    const before = shownInBar(player)
     if (words) {
       Object.assign(player, { m_rankLevel: words[AT.RANK], m_skillPoints: words[AT.SKILL], m_sciencePurchasePoints: words[AT.POINTS], m_levelUp: words[AT.UP], m_levelDown: words[AT.DOWN], m_radarCount: words[AT.RADARS], m_disableProofRadarCount: words[AT.PROOF_RADARS], m_radarDisabled: words[AT.RADAR_OFF] !== 0 })
       player.getEnergy()!.m_powerSabotagedTillFrame = words[AT.SABOTAGED]! >>> 0
@@ -37,6 +39,6 @@ export class Own {
     }
     this.words = words
     this.sciences = sciences
-    G.TheControlBar!.markUIDirty()
+    if (shownInBar(player) !== before) G.TheControlBar!.markUIDirty()
   }
 }

@@ -242,7 +242,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   if (DEVELOPMENT) Object.assign(window, { miles })
   let isMenuOpen = false
   const ended = new AbortController()
-  if (start.armies) watchMatch(link, element('stage'), ended.signal)
+  watchMatch(link, element('stage'), ended.signal)
   const full = button('', () => {
     canvas.focus()
     void (document.fullscreenElement ? document.exitFullscreen() : fillScreen().catch(console.warn))

@@ -1030,7 +1030,7 @@ export class Robot {
     await this.shot('away')
   }
 
-  private async checkTexts(): Promise<void> {
+  async checkTexts(): Promise<void> {
     for (const text of await this.ask(() => eyes.brokenTexts(), null)) this.fault(`broken text ${text}`)
   }
 

@@ -47,6 +47,8 @@ export class GuestMatch {
   private begun = -1
   /** Its map has been begun. */
   private isIn = false
+  /** A match begins: so many slots it has, and the names of the people in them. */
+  onBegin: (slots: number, names: ReadonlyMap<number, string>) => void = () => {}
   /** Who has the frames of other games on this page. */
   before: { UPDATE(): void } | null = null
   /** Of a room: this page is out of the match. */
@@ -56,6 +58,7 @@ export class GuestMatch {
   constructor(hosted: HostedLine, room: RoomOfMatch | null = null) {
     this.hosted = hosted
     this.room = room
+    hosted.onDrop = why => console.warn(`The line to the match is opened again: ${why}`)
     // What a page says of itself in rooms and recordings is who has the frames of its other games.
     const own = PlayedBy.engine
     this.logic = new GuestLogic(this.twins)
@@ -64,13 +67,13 @@ export class GuestMatch {
     this.twins.onSuperweapon = (owner, look) => this.warn(owner, look)
   }
   /** `ticket`: 32 hexadecimal digits. `then` is called when something has come. */
-  static at(addresses: readonly string[], ticket: string | Uint8Array, then: () => void, room: RoomOfMatch | null = null): GuestMatch {
+  static at(addresses: readonly string[], ticket: string | Uint8Array, then: () => void, room: RoomOfMatch | null = null, connect = abreast): GuestMatch {
     const bytes = typeof ticket === 'string' ? Uint8Array.from({ length: 16 }, (_, i) => parseInt(ticket.slice(2 * i, 2 * i + 2), 16)) : ticket
-    const calling = (connect: Connect): Connect => events => connect({ ...events, packet(bytes) {
-      events.packet(bytes)
+    const calling = (connect: Connect): Connect => events => connect({ ...events, packet(bytes, cameAt) {
+      events.packet(bytes, cameAt)
       then()
     } })
-    return new GuestMatch(new HostedLine(addresses.map(address => calling(abreast(address))), bytes), room)
+    return new GuestMatch(new HostedLine(addresses.map(address => calling(connect(address))), bytes), room)
   }
 
   /** In each round of the page. */
@@ -117,6 +120,7 @@ export class GuestMatch {
     this.line.onLeave = () => this.room?.leave()
     startNetworkGame(game, me?.slot ?? -1, this.line)
     G.TheNetwork!.onEvent = event => this.hear(event, game)
+    this.onBegin(Math.max(...setup.players.map(({ slot }) => slot)) + 1, new Map(setup.players.filter(({ isComputer }) => !isComputer).map(({ slot, name }) => [slot, name])))
     // The orders of one player alone are no recording of a game.
     G.TheRecorder!.startRecording = () => {}
     this.decide()

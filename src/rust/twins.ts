@@ -107,7 +107,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   const id = words.int, mask = words.int
   let thing = logic.findObjectByID(id), isMade = false
   if (mask & NEW) {
-    const template = templates[words.int]!, team = teamOf(words.int, words.int, words.int), maker = words.int
+    const template = templates[words.int]!, team = readTeam(words), maker = words.int
     if (thing && thing.getTemplate()!.getFinalOverride() === template) {
       // At the beginning the same stands here already.
       if (thing.getTeam() !== team) changeSides(thing, team)
@@ -159,7 +159,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     isOtherwise ||= come.test(ModelConditionFlagType.MODELCONDITION_POST_COLLAPSE)
   }
   if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
-  if (mask & TEAM) changeSides(thing, teamOf(words.int, words.int, words.int))
+  if (mask & TEAM) changeSides(thing, readTeam(words))
   if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, false) // What is seen of it Rust says: Done.Veteran
   if (mask & BUILT) {
     thing.setConstructionPercent(words.real)
@@ -500,6 +500,9 @@ function seeDefeat(this: Player): void {
   G.TheControlBar!.setControlBarSchemeByPlayerTemplate(G.ThePlayerTemplateStore!.findPlayerTemplate(G.TheNameKeyGenerator!.nameToKey('FactionObserver')))
 }
 
+const readTeam = (words: Words): Team | null => teamOf(words.int, words.int, words.int)
+/** The same the other way round, for the page of a guest (src/guest/twins.ts). */
+export const wordsOfTeam = (team: Team, player: Player): number[] => [team.getID(), team.getPrototype()!.getID(), player.getPlayerIndex()]
 /** The twin of a team: Rust makes new ones of the kinds that the map has. A computer that stands in for somebody has kinds of teams that were not there when the map began: who is in one of them is in his player's own team here. */
 export function teamOf(id: number, kind: number, player: number): Team | null {
   const factory = G.TheTeamFactory!, known = factory.findTeamByID(id), prototype = factory.findTeamPrototypeByID(kind)

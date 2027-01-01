@@ -7,7 +7,8 @@ import {
 import { fogWord } from '../rust/fog.ts'
 import type { Exports } from '../rust/logic.ts'
 import type { Program } from '../rust/program.ts'
-import { levelGround } from '../rust/twins.ts'
+import { levelGround, wordsOfTeam } from '../rust/twins.ts'
+import { wordsOfHead } from '../rust/words.ts'
 import { FACT, NOTE } from '../seen/kinds.ts'
 import { type Heard, keyOf } from '../seen/letter.ts'
 import { ahead, DRIFT, F, PLACE, TURN } from '../seen/row.ts'
@@ -38,6 +39,10 @@ const LEFT = 0.66, LEAP = 50, SMALL = 0.05
 const WAITS = 30
 /** For so many frames somebody is seen yet who has gone into the dark. */
 const LEAVES = 60
+/** In the middle of a match so many new ones come in a frame: whoever has lost sees the whole map from one moment to the next, and the picture shall not stand still for it. */
+const MADE = 60
+/** So near to its old place somebody is the same one when all names are new. */
+const BESIDE = 30
 /** As much of a turn as is made in a frame of what is still missing. */
 const TURNED = 0.55
 
@@ -62,6 +67,7 @@ export interface Puppet {
   isMoving: boolean
   /** Of each kind the list that it was told, or null. */
   notes: (Int32Array | null)[]
+  /** The name of whom it sits in, and 1 more. 0: nobody */
   inside: number
 }
 
@@ -124,18 +130,26 @@ export class LetterTwins {
   }
   /** The same: what wheels, treads and springs make of the way they go, and where their guns look. */
   parts(): void {
-    for (const puppet of this.byId.values()) {
+    for (const puppet of this.turning) {
       if (puppet.goes) this.drive(puppet)
-      const { row } = puppet.shown!, seems = puppet.notes[NOTE.SEEMS] ?? null, steps = [row[F.TURRET]!, row[F.PITCH]!, this.words(seems, SEEMS.TURRET), this.words(seems, SEEMS.PITCH)]
-      if (steps.every((step, n) => step === 0 && puppet.guns[n] === 0)) continue
-      const guns = G.TheGameLogic!.findObjectByID(puppet.id)?.getAI()?.m_turretAI
-      for (let n = 0; n < 4; n++) {
-        const wanted = steps[n]! * TURNS / (n & 1 ? PITCHES : TURN), left = short(wanted - puppet.guns[n]!)
-        puppet.guns[n] = Math.abs(left) < 0.01 ? wanted : puppet.guns[n]! + left * TURNED
-        const gun = guns?.[n >> 1]
-        if (gun) gun[n & 1 ? 'm_pitch' : 'm_angle'] = short(puppet.guns[n]!)
-      }
+      if (!this.aim(puppet) && !puppet.goes) this.turning.delete(puppet)
     }
+  }
+  /** Those whose parts are not yet as they were told. */
+  private readonly turning = new Set<Puppet>()
+  /** Whether its guns still turn. */
+  private aim({ id, shown, notes, guns }: Puppet): boolean {
+    const { row } = shown!, seems = notes[NOTE.SEEMS] ?? null, turrets = G.TheGameLogic!.findObjectByID(id)?.getAI()?.m_turretAI
+    let isTurning = false
+    for (let n = 0; n < 4; n++) {
+      const step = n < 2 ? row[F.TURRET + n]! : this.words(seems, SEEMS.TURRET + n - 2), wanted = step * TURNS / (n & 1 ? PITCHES : TURN), left = short(wanted - guns[n]!), isThere = Math.abs(left) < 0.01
+      if (isThere && guns[n] === wanted) continue
+      guns[n] = isThere ? wanted : guns[n]! + left * TURNED
+      isTurning ||= !isThere
+      const turret = turrets?.[n >> 1]
+      if (turret) turret[n & 1 ? 'm_pitch' : 'm_angle'] = short(guns[n]!)
+    }
+    return isTurning
   }
 
   private drive(puppet: Puppet): void {
@@ -175,7 +189,11 @@ export class LetterTwins {
 
     this.byName.clear()
     this.byId.clear()
-    this.leaving = []
+    this.turning.clear()
+    this.moving.clear()
+    this.riders.clear()
+    this.late = []
+    this.leaving.length = this.orphans.length = 0
     this.early = []
     this.beganAt = logic.getFrame()
     this.series = this.letters.series
@@ -192,46 +210,57 @@ export class LetterTwins {
     const { out, letters } = this, logic = G.TheGameLogic!, guest = letters.guest!, now = letters.next(), lists = this.lists!
     out.clear()
     // It goes on, and stands so many frames behind the one in which it began here: the clocks of weapons and powers are those of the host.
-    out.all([0, now - this.beganAt, 0, 0, 0])
-    if (this.series !== letters.series) {
-      // Names begin anew. What is still there gets its twin back by what it is and where.
+    out.all(wordsOfHead({ how: 0, frame: now - this.beganAt, steps: 60, healing: 0, healedFrom: 0, sums: [] }))
+    const ended = letters.takeEnded(), isAnew = this.series !== letters.series, told = letters.takeTold(), hasBegun = this.byName.size > 0
+    if (isAnew) {
+      // Names begin anew. Whoever is still there gets his twin back by what it is and where, and the others go a little later.
       this.series = letters.series
-      this.fromMap.clear()
-      for (const { id, look, x, y } of this.byName.values()) {
-        const it = logic.findObjectByID(id)
-        if (it) this.fromMap.set(this.keyAt(look, x, y), it)
-      }
+      this.late = []
+      this.early = []
+      this.orphans.push(...[...this.byName.values()].map(puppet => ({ puppet, until: now + LEAVES })))
+      for (const all of [this.byName, this.byId, this.moving, this.turning, this.riders]) all.clear()
     }
 
-    const gone = out.later(), ended = letters.takeEnded()
+    const gone = out.later()
     let count = 0
-    for (const [name, puppet] of this.byName) {
-      const shown = guest.shown.get(name)
-      if (shown && !ended.has(name) && puppet.look === shown.row[F.LOOK]) continue
+    const forget = (puppet: Puppet): void => {
+      for (const all of [this.moving, this.turning, this.riders]) all.delete(puppet)
+      out.int(puppet.id)
+      count++
+    }
+    for (const name of new Set([...ended, ...told])) {
+      const puppet = this.byName.get(name), shown = guest.shown.get(name)
+      if (!puppet || (shown && !ended.has(name) && puppet.look === shown.row[F.LOOK])) continue
       this.byName.delete(name)
       this.byId.delete(puppet.id)
-      if (!shown && this.hasLeft(puppet)) {
-        this.leaving.push({ puppet, until: now + LEAVES })
-        continue
-      }
-      out.int(puppet.id)
-      count++
+      if (!shown && this.hasLeft(puppet)) this.leaving.push({ puppet, until: now + LEAVES })
+      else forget(puppet)
     }
-    for (const { puppet } of this.leaving.filter(({ until }) => until <= now)) {
-      out.int(puppet.id)
-      count++
+    for (const list of [this.leaving, this.orphans]) {
+      for (const { puppet } of list.filter(({ until }) => until <= now)) forget(puppet)
+      if (list.length > 0) list.splice(0, list.length, ...list.filter(({ until }) => until > now))
     }
-    this.leaving = this.leaving.filter(({ until }) => until > now)
     gone(count)
 
     const things = out.later(), local = G.ThePlayerList!.getLocalPlayer()!
     count = 0
-    const riders: Puppet[] = []
-    for (const shown of guest.shown.values()) {
-      const before = this.byName.get(shown.name), puppet = before ?? this.meet(shown)
-      if (this.tell(puppet, shown, now, !before, local)) count++
-      const inside = shown.row[F.HOLDER]!
-      if (inside !== puppet.inside) riders.push(puppet)
+    // Only of whom something was told, and who is on his way: whoever has lost has five thousand here, and most of them stand.
+    const names = new Set([...this.late.splice(0), ...told])
+    for (const { name } of this.moving) names.add(name)
+    let made = 0
+    for (const name of names) {
+      const shown = guest.shown.get(name)
+      if (!shown) continue
+      const before = this.byName.get(name)
+      if (!before && hasBegun && ++made > MADE) {
+        this.late.push(name)
+        continue
+      }
+      const puppet = before ?? this.meet(shown)
+      if (this.tell(puppet, shown, now, !before, local, !before || told.has(name))) count++
+      if (puppet.isMoving) this.moving.add(puppet)
+      else this.moving.delete(puppet)
+      if (shown.row[F.HOLDER]! !== puppet.inside) this.riders.add(puppet)
     }
     for (const { puppet } of this.leaving) if (puppet.isMoving) {
       const at = out.length
@@ -241,10 +270,12 @@ export class LetterTwins {
       if (mask === 0) out.length = at
       else count++
     }
-    for (const puppet of riders) {
-      const holder = this.byName.get(puppet.shown!.row[F.HOLDER]! - 1)
-      if (!holder && puppet.shown!.row[F.HOLDER]! !== 0) continue // He comes with a later letter.
-      puppet.inside = puppet.shown!.row[F.HOLDER]!
+    for (const puppet of this.riders) {
+      const inside = puppet.shown!.row[F.HOLDER]!, holder = this.byName.get(inside - 1)
+      if (!holder && inside !== 0) continue // He comes with a later letter.
+      this.riders.delete(puppet)
+      if (inside === puppet.inside) continue
+      puppet.inside = inside
       out.int(puppet.id)
       out.int(INSIDE)
       out.int(holder?.id ?? 0)
@@ -276,8 +307,25 @@ export class LetterTwins {
     this.fog()
   }
 
+  /** Who is not in his place yet, and who sits elsewhere than his twin does. */
+  private readonly moving = new Set<Puppet>()
+  private readonly riders = new Set<Puppet>()
+  /** Names that wait for their twins. */
+  private late: number[] = []
+
   /** Who goes into the dark is seen for a moment yet, on the way that he had, as in the original. Whoever ends where somebody looks is gone: he is dead, or sits in something. */
-  private leaving: { puppet: Puppet; until: number }[] = []
+  private readonly leaving: { puppet: Puppet; until: number }[] = []
+  /** Twins whose names are no longer good. */
+  private readonly orphans: { puppet: Puppet; until: number }[] = []
+  private adopt(look: number, owner: number, x: number, y: number): Puppet | null {
+    let best = -1, far = BESIDE
+    for (const [at, { puppet }] of this.orphans.entries()) {
+      const off = puppet.look === look && puppet.owner === owner ? Math.hypot(puppet.x - x, puppet.y - y) : Infinity
+      if (off < far) [best, far] = [at, off]
+    }
+    return best < 0 ? null : this.orphans.splice(best, 1)[0]!.puppet
+  }
+
   private hasLeft({ x, y, shown }: Puppet): boolean {
     const { m_cellSize: size, m_cellCountX: wide } = G.ThePartitionManager!, cell = Math.floor(y / size) * wide + Math.floor(x / size)
     return !(shown!.row[F.MARKS]! & (M.DEAD | M.SHOT | M.BUILDING)) && this.letters.guest!.cells[cell] !== 2
@@ -291,14 +339,14 @@ export class LetterTwins {
       known = this.fromMap.get(key)
       if (known) this.fromMap.delete(key)
     }
-    const at = known?.getPosition()
+    const at = known?.getPosition(), old = this.orphans.length > 0 ? this.adopt(look, row[F.OWNER]!, x, y) : null
     const puppet: Puppet = {
-      id: known?.getID() ?? this.nextId++, name, look, owner: -1, shown: null, x: at?.x ?? x, y: at?.y ?? y, z: at?.z ?? 0, offX: 0, offY: 0, offZ: 0, angle: row[F.ANGLE]! * TURNS / TURN, went: [0, 0, row[F.ANGLE]! * TURNS / TURN], goes: false, guns: [0, 0, 0, 0],
-      isSet: at !== undefined && at !== null && (row[F.MARKS]! & M.BUILDING) !== 0, isMoving: false, notes: [], inside: 0,
+      id: old?.id ?? known?.getID() ?? this.nextId++, name, look, owner: -1, shown: null, x: at?.x ?? x, y: at?.y ?? y, z: at?.z ?? 0, offX: old ? old.x - x : 0, offY: old ? old.y - y : 0, offZ: 0, angle: row[F.ANGLE]! * TURNS / TURN, went: [0, 0, row[F.ANGLE]! * TURNS / TURN],
+      goes: false, guns: old?.guns ?? [0, 0, 0, 0], isSet: old?.isSet ?? (at !== undefined && at !== null && (row[F.MARKS]! & M.BUILDING) !== 0), isMoving: false, notes: [], inside: old ? -1 : 0,
     }
     this.byName.set(name, puppet)
     this.byId.set(puppet.id, puppet)
-    if (row[F.MARKS]! & M.BUILDING && !puppet.isSet && row[F.BUILT]! > 100) this.finished.push(puppet)
+    if (row[F.MARKS]! & M.BUILDING && !old && !puppet.isSet && row[F.BUILT]! > 100) this.finished.push(puppet)
     return puppet
   }
 
@@ -307,18 +355,20 @@ export class LetterTwins {
     return (owner === NOBODY || owner >= players.getPlayerCount() ? null : players.getNthPlayer(owner)) ?? players.getNeutralPlayer()!
   }
   private team(owner: number): void {
-    const team = this.playerOf(owner).getDefaultTeam()!
-    this.out.int(team.getID())
-    this.out.int(team.getPrototype()!.getID())
+    const player = this.playerOf(owner)
+    this.out.all(wordsOfTeam(player.getDefaultTeam()!, player))
   }
 
   /** False: there is nothing new about it. */
-  private tell(puppet: Puppet, shown: Shown, now: number, isNew: boolean, local: Player): boolean {
+  private tell(puppet: Puppet, shown: Shown, now: number, isNew: boolean, local: Player, isNews: boolean): boolean {
     const { out } = this, { row } = shown, was = puppet.shown, isTold = was !== null && was.letter === shown.letter, from = out.length
     let isNoted = false
-    for (const kind of OF_THINGS) {
-      const words = this.letters.guest!.notes.get(keyOf({ kind, about: puppet.name, isOfThing: true }))?.words ?? null
-      if ((puppet.notes[kind] ?? null) !== words) isNoted = true
+    if (isNews) {
+      this.turning.add(puppet)
+      for (const kind of OF_THINGS) {
+        const words = this.letters.guest!.notes.get(keyOf({ kind, about: puppet.name, isOfThing: true }))?.words ?? null
+        if ((puppet.notes[kind] ?? null) !== words) isNoted = true
+      }
     }
     if (isTold && !puppet.isMoving && !isNoted) return false
     const before = was?.row ?? null, owner = row[F.OWNER]!, isOwn = this.isOnHisSide(owner, local)
@@ -466,10 +516,10 @@ export class LetterTwins {
   /** Where it is in this frame: on from what was told last, and what was shown wrong is put right little by little. */
   private place(puppet: Puppet, shown: Shown, now: number, isNew: boolean): number {
     const { out } = this, { row } = shown, was = puppet.shown, terrain = G.TheTerrainLogic!
-    const x = ahead(row, now - shown.frame, 0) / PLACE, y = ahead(row, now - shown.frame, 1) / PLACE, high = ahead(row, now - shown.frame, 2)
+    const to = this.letters.known(now), x = ahead(row, to - shown.frame, 0) / PLACE, y = ahead(row, to - shown.frame, 1) / PLACE, high = ahead(row, to - shown.frame, 2)
     if (!isNew && was !== null && was !== shown) {
       // Where he would be seen now if nothing had come.
-      const after = now - was.frame
+      const after = to - was.frame
       puppet.offX += ahead(was.row, after, 0) / PLACE - x
       puppet.offY += ahead(was.row, after, 1) / PLACE - y
       puppet.offZ += ahead(was.row, after, 2) - high
@@ -488,6 +538,7 @@ export class LetterTwins {
     puppet.z = toZ
     puppet.isMoving = row[F.SPEED] !== 0 || row[F.CLIMB] !== 0 || puppet.offX !== 0 || puppet.offY !== 0 || puppet.offZ !== 0 || !isTurned
     puppet.goes ||= puppet.isMoving
+    if (puppet.goes) this.turning.add(puppet)
     if (!isMoved) return 0
 
     const way = angle + row[F.DRIFT]! * TURNS / DRIFT, speed = row[F.SPEED]! / SPEEDS, climb = row[F.CLIMB]! / CLIMBS, { matrix } = this

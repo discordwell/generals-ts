@@ -2,7 +2,7 @@
 
 import { G, type GameLogic, type GameMessage, GameMessage_Type, isSameEngine, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
 import type { LineEvent, States } from '../net/line.ts'
-import { Bytes, type Words } from './words.ts'
+import { Bytes, type Head } from './words.ts'
 
 /** In the head of a recording and in what a page says of itself in a room, with the build behind it: the order within a frame (docs/fast-order.md). */
 const ENGINE = 'rust1'
@@ -108,9 +108,9 @@ export class Together {
   /** Whether this machine bears 60 steps a second: the relay lets all go on with 30 if somebody's does not. */
   bears(isFull: boolean): void { (G.TheNetwork!.m_line as Partial<States>).bears?.(isFull) }
 
-  /** The head of the rows behind a frame (`Play::tell` in rust/engine/src/play.rs), from its fourth word on. */
-  hear(words: Words): void {
-    const how = words.int, step = words.int, sums = Array.from({ length: words.int }, () => ({ frame: words.int, sum: words.int >>> 0 })), last = sums.at(-1)
+  /** What stands in front of the rows behind a frame. */
+  hear({ healing: how, healedFrom: step, sums }: Head): void {
+    const last = sums.at(-1)
     if (last) this.sum = last.sum
     for (const { frame, sum } of sums) this.rust.says(frame, sum)
     const network = G.TheNetwork

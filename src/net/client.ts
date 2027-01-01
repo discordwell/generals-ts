@@ -22,7 +22,8 @@ export interface Transport {
 }
 export interface TransportEvents {
   opened(): void
-  packet(bytes: Uint8Array): void
+  /** `cameAt`: of performance.now(), when that is known better than by now. */
+  packet(bytes: Uint8Array, cameAt?: number): void
   closed(): void
 }
 export type Connect = (events: TransportEvents) => Transport

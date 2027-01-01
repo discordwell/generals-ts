@@ -13,7 +13,8 @@ const FEW = 12, LONGEST = 4000
 
 /** What the host is told of what is here. */
 export interface Answers {
-  confirm(newest: number, before: readonly boolean[]): void
+  /** `cameAt`: the newest one */
+  confirm(newest: number, before: readonly boolean[], cameAt: number): void
   again(): void
 }
 export interface MapSize { across: number; cells: number }
@@ -27,12 +28,18 @@ export class Letters {
   /** Since somebody took them. */
   private events: Heard[] = []
   /** Names that have ended: who has one of them now is somebody else. */
-  private readonly ended = new Set<number>()
+  private ended = new Set<number>()
+  /** Names of which something has been told. */
+  private told = new Set<number>()
   private cells: number[] = []
+  /** The match has been decided, and the clock of the host stands still. Time goes on here, so that the end is shown as in any game. */
+  isOver = false
+  private ownClock: { from: number; ran: number } | null = null
   /** Counts on when what was known is no longer so. */
   series = 0
   private pace = new Pace()
   private since = 0
+  private newestAt = 0
   private isSettled = false
   /** For whom they are. It counts from the next ones that begin anew. */
   player: number
@@ -60,10 +67,12 @@ export class Letters {
       return this.answers.again()
     }
     if (!letter) return
-    this.answers.confirm(...guest.confirmation())
+    if (letter.number === guest.newest) this.newestAt = cameAt
+    this.answers.confirm(...guest.confirmation(), this.newestAt)
     this.events.push(...letter.events)
     for (const cell of letter.cells) this.cells.push(cell)
-    for (const { name, kind } of letter.listed) if (kind === GONE) this.ended.add(name)
+    for (const { name, kind } of letter.listed) (kind === GONE ? this.ended : this.told).add(name)
+    for (const { about, isOfThing } of letter.notes) if (isOfThing) this.told.add(about)
     if (this.since === 0) this.since = now
     // He stays at his own place in time when only the letters have begun anew.
     if (this.ran === 0) this.before = guest.frame - 1
@@ -76,6 +85,7 @@ export class Letters {
     this.events = []
     this.cells = []
     this.ended.clear()
+    this.told.clear()
     this.series++
   }
 
@@ -87,10 +97,16 @@ export class Letters {
 
   /** So many frames shall run now. */
   due(now: number, most: number): number {
+    if (this.isOver) {
+      const { from, ran } = this.ownClock ??= { from: now, ran: this.ran }
+      return Math.max(0, Math.min(most, ran + Math.floor((now - from) / PERIOD) - this.ran))
+    }
     const inTime = Math.min(this.have, this.pace.frame(now)), alone = Math.min(this.have + ALONE, Math.floor(this.pace.time(now)))
     return Math.max(0, Math.min(most, Math.max(inTime, this.have > 0 ? alone : 0) - this.ran))
   }
   time(now: number): number { return this.pace.time(now) }
+  /** For which frame of the host it is known where everybody is: nobody goes on for longer without a letter. */
+  known(frame: number): number { return Math.min(frame, this.guest!.frame + ALONE) }
   wait(now: number): number { return this.have > this.ran ? this.pace.until(this.ran + 1, now) : PERIOD }
   get cushion(): number { return this.pace.cushion }
 
@@ -102,9 +118,14 @@ export class Letters {
     return events
   }
   takeEnded(): Set<number> {
-    const ended = new Set(this.ended)
-    this.ended.clear()
+    const { ended } = this
+    this.ended = new Set()
     return ended
+  }
+  takeTold(): Set<number> {
+    const { told } = this
+    this.told = new Set()
+    return told
   }
   /** Pairs of a cell and what it is now. */
   takeCells(): number[] {

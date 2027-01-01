@@ -18,6 +18,9 @@ export class Signs {
   /** Who has hit something of the player's, and when: he bears his number for a moment. */
   private readonly attackers = new Map<number, number>()
 
+  /** They are drawn no more. */
+  readonly end: () => void
+
   /** `placeOf`: where his base is, if the one who sits here may know it. */
   constructor(tally: Tally, placeOf: (member: Member) => { x: number; y: number } | null) {
     this.tally = tally
@@ -29,6 +32,10 @@ export class Signs {
       if (thing) signs.onThing(this, thing)
     }
     const radar = G.TheRadar as W3DRadar, { drawIcons } = radar
+    this.end = () => {
+      Drawable.prototype.drawIconUI = drawIconUI
+      radar.drawIcons = drawIcons
+    }
     radar.drawIcons = (x, y, width, height) => {
       drawIcons.call(radar, x, y, width, height)
       this.onRadar(radar, x, y, width, height)

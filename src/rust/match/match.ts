@@ -70,10 +70,27 @@ export class Match {
     return new Match(places.length, link, logic)
   }
 
-  private constructor(count: number, link: Link, logic: RustLogic) {
+  /** Beside a match that another machine plays, and that this page only shows (src/guest). `names`: of the people in it, by their slots. */
+  static beside(count: number, names: ReadonlyMap<number, string>, link: Link, logic: RustLogic): Match {
+    return new Match(count, link, logic, names)
+  }
+  /** It is over, and so are its list and its numbers. */
+  end(): void {
+    this.signs?.end()
+    this.logic.onFight = this.logic.onLaunch = this.logic.onHit = null
+    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, frame: 0 } satisfies ToList)
+    this.hasEnded = true
+  }
+  private hasEnded = false
+  private signs: Signs | null = null
+  /** Null: this page has begun it itself. */
+  private readonly names: ReadonlyMap<number, string> | null
+
+  private constructor(count: number, link: Link, logic: RustLogic, names: ReadonlyMap<number, string> | null = null) {
     this.count = count
     this.link = link
     this.logic = logic
+    this.names = names
     link.on<FromList>('match', ({ look }) => {
       const member = this.tally?.members.find(it => it.number === look)
       const place = member && this.placeOf(member)
@@ -89,7 +106,7 @@ export class Match {
   /** Before each picture, and between two of them */
   step(): void {
     const logic = G.TheGameLogic!
-    if (!logic.isInSkirmishGame() || logic.isLoadingMap() || logic.getFrame() < 2) return
+    if (this.hasEnded || !(this.names ? logic.isInGame() && !logic.isInShellGame() : logic.isInSkirmishGame()) || logic.isLoadingMap() || logic.getFrame() < 2) return
     if (!this.tally) this.start()
     // Who plays looks where he likes. Who is out watches the others.
     if (!this.camera && !this.tally!.me) this.watch()
@@ -135,7 +152,7 @@ export class Match {
   }
 
   private start(): void {
-    const tally = (this.tally = new Tally(this.count)), signs = new Signs(tally, member => this.placeOf(member))
+    const tally = (this.tally = new Tally(this.count, this.names)), signs = (this.signs = new Signs(tally, member => this.placeOf(member)))
     // Some shoot thirty times a second and others once: it is how many fight that counts.
     const shot = new Map<number, number>()
     this.logic.onFight = (at, who) => {

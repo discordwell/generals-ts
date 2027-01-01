@@ -94,3 +94,12 @@ export class Words {
     return flags
   }
 }
+
+/** What stands in front of the rows behind each frame, in this order (`Play::tell` in rust/engine/src/play.rs). src/guest/twins.ts writes it out of the same list, so nobody can forget it there when a word comes to it here. */
+const HEAD = ['how', 'frame', 'steps', 'healing', 'healedFrom'] as const
+export type Head = Record<(typeof HEAD)[number], number> & { sums: { frame: number; sum: number }[] }
+export const readHead = (words: Words): Head => ({
+  ...Object.fromEntries(HEAD.map(name => [name, words.int])) as Record<(typeof HEAD)[number], number>,
+  sums: Array.from({ length: words.int }, () => ({ frame: words.int, sum: words.int >>> 0 })),
+})
+export const wordsOfHead = (head: Head): number[] => [...HEAD.map(name => head[name]), head.sums.length, ...head.sums.flatMap(({ frame, sum }) => [frame, sum])]

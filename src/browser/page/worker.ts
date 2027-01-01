@@ -3,7 +3,7 @@
 import './many.ts'
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MapUtilFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
   lookAtPlayer, timeOfFrame, signOf,
@@ -38,6 +38,7 @@ import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import { type GameFile, inShort } from './folders.ts'
 import { nameOfMod, opened } from './mods.ts'
+import { aside } from './lineaside.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
@@ -323,8 +324,9 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
   if (match) {
-    guest = GuestMatch.at(match.addresses, match.ticket, runDue)
+    guest = GuestMatch.at(match.addresses, match.ticket, runDue, null, aside)
     starting.m_logicElsewhere = guest.logic
+    besideMatch(guest)
     // Without the map behind the menu, which he does not see.
     words = [...words, '-quickstart', '-noshellmap']
     if (DEVELOPMENT) {
@@ -367,6 +369,13 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   if (isDivided) ownRound()
 }
 
+/** With more than eight a match has a list beside the picture, and everybody a number. */
+function besideMatch(guest: GuestMatch): void {
+  guest.onBegin = (slots, names) => {
+    many?.end()
+    many = slots > ROWS ? Match.beside(slots, names, link, guest.logic) : null
+  }
+}
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
@@ -391,12 +400,15 @@ function openLines(rooms: Rooms): void {
   LANRoomFile.showMatch = ({ match, ticket }, room) => {
     const running = engine!, usual = guest ? guest.before : running.m_logicElsewhere
     guest?.end()
-    const own = guest = GuestMatch.at([lineOf(G.TheLAN!.m_lobby.room!.code).replace(/line$/, `play/${match}`)], ticket, runDue, room)
+    const own = guest = GuestMatch.at([lineOf(G.TheLAN!.m_lobby.room!.code).replace(/line$/, `play/${match}`)], ticket, runDue, room, aside)
     own.before = usual
+    besideMatch(own)
     running.m_logicElsewhere = own.logic
     own.onEnd = () => {
       if (guest !== own) return
       guest = null
+      many?.end()
+      many = null
       running.m_logicElsewhere = usual
     }
     if (DEVELOPMENT) Object.assign(self, { guest: own })

@@ -17,8 +17,8 @@ function small(): World {
   return world
 }
 
-/** A host sends a letter each thirtieth of a second. So long is the way, in milliseconds, or the letter is lost: null. Gives of each round of the page, 60 a second, how many frames have run by then. */
-function play(seconds: number, way: (letter: number) => number | null, pause: (time: number) => boolean = () => false): { ran: number[]; letters: Letters } {
+/** `over`: when the match is decided, in milliseconds. A host sends a letter each thirtieth of a second. So long is the way, in milliseconds, or the letter is lost: null. Gives of each round of the page, 60 a second, how many frames have run by then. */
+function play(seconds: number, way: (letter: number) => number | null, pause: (time: number) => boolean = () => false, over = Infinity): { ran: number[]; letters: Letters } {
   const world = small(), viewer = new Viewer(0, SETTINGS), coming: { at: number; due: number; bytes: Uint8Array }[] = [], ran: number[] = []
   let isAnew = true, clock = 0
   const letters = new Letters(0, { across: 400, cells: CELLS }, { confirm: (newest, before) => viewer.confirm(newest, before), again: () => assert.fail('a letter did not fit') })
@@ -39,6 +39,7 @@ function play(seconds: number, way: (letter: number) => number | null, pause: (t
       isAnew = false
     }
     coming.splice(0, coming.length, ...coming.filter(({ at }) => at > time))
+    letters.isOver = time >= over
     if (time % 16 !== 0) continue
     for (let left = letters.isReady ? letters.due(time, 1000) : 0; left > 0; left--) letters.next()
     ran.push(letters.ran)
@@ -78,4 +79,9 @@ test('while the clock of the match stands still the page does too', () => {
   const at = (second: number): number => ran[Math.floor(second * 1000 / 16)]!
   assert.ok(at(14.5) - at(10.5) <= 7, `${at(14.5) - at(10.5)} frames in the pause`)
   assert.ok(at(29) - at(16) > 380)
+})
+
+test('when the match is decided no more letters come, and time goes on for the end and the score', () => {
+  const { ran } = play(20, n => (n < 300 ? 75 : null), () => false, 10_000)
+  assert.ok(Math.abs(ran.at(-1)! - 20 * 30) < 8, `${ran.at(-1)} frames`)
 })

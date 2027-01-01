@@ -6,9 +6,11 @@
  * --lines 150/2,40/0   of each his line: milliseconds there and back, and of 100 packets so many lost on each way. Linux with sudo (tools/netns.ts). Without it all of them are on this machine
  * --idle 62            so many people more, whom a program makes: they read their letters and give orders (rust/host/src/robots.rs)
  * --still 1            so many of the pages have nobody at the mouse: they look at their base
+ * --lose 120           after so many seconds all of the pages give up, and watch the others from then on. It says what that costs, and which functions take the time
+ * --tell 60            how each page stands, every so many seconds, and what it does when it does not answer
  * --again 60           after so many seconds the first of those loads his page again, twice
  * --program FILE       the host, built before. Without it this builds it
- * --pictures           draws, and keeps a picture of each page every minute in --out .audit/hosted. Without it nothing is drawn, which takes a tenth of the time where there is no graphics card
+ * --pictures 60        draws, and keeps a picture of each page every so many seconds in --out .audit/hosted. Without it nothing is drawn, which takes a tenth of the time where there is no graphics card
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -19,18 +21,18 @@ import { withOurMaps } from '../judge/ourmaps.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { makeEyes } from './eyes.ts'
 import { Network } from './netns.ts'
-import { type Game, matchOf, openGame } from './play.ts'
+import { describeProfile, type Game, matchOf, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, level: { type: 'string', default: 'M' }, map: { type: 'string', default: 'Tournament Desert' }, side: { type: 'string', default: '-1' }, seed: { type: 'string', default: '3' }, minutes: { type: 'string', default: '5' },
-  lines: { type: 'string', default: '' }, idle: { type: 'string', default: '0' }, still: { type: 'string', default: '0' }, again: { type: 'string', default: '0' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, threads: { type: 'string', default: '3' }, cash: { type: 'string', default: '10000' },
+  lines: { type: 'string', default: '' }, idle: { type: 'string', default: '0' }, still: { type: 'string', default: '0' }, again: { type: 'string', default: '0' }, lose: { type: 'string', default: '0' }, tell: { type: 'string', default: '0' }, program: { type: 'string' }, pictures: { type: 'string', default: '0' }, threads: { type: 'string', default: '3' }, cash: { type: 'string', default: '10000' },
   size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hosted' },
 } })
 if (!given) throw new Error('usage: node tools/hosted.ts <folder of Zero Hour> [--people 2] [--computers 0] [--lines 150/2,40/0], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
 mkdirSync(out, { recursive: true })
-const people = Number(values.people), idle = Number(values.idle), lines = values.lines.split(',').filter(Boolean).map(line => line.split('/').map(Number))
+const everySeconds = Number(values.pictures), people = Number(values.people), idle = Number(values.idle), lines = values.lines.split(',').filter(Boolean).map(line => line.split('/').map(Number))
 const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', THREADS: values.threads, FAST: '1' }
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds)), minutes = Number(values.minutes)
 
@@ -112,7 +114,7 @@ async function until(evaluate: (code: string) => Promise<unknown>, code: string)
 async function come(i: number): Promise<Person> {
   const began = performance.now(), isStill = i < Number(values.still), said = new Map<string, number>()
   const game = await openGame(folder, {
-    width, height, match: matchOf(`${addressOf(i)},${tickets[i]}`), words: ['-nologo'], settings: { ...BEST, graphics: 'original' }, isForMany: people + idle + Number(values.computers) > 8, isCardIdle: !values.pictures,
+    width, height, match: matchOf(`${addressOf(i)},${tickets[i]}`), words: ['-nologo'], settings: { ...BEST, graphics: 'original' }, isForMany: people + idle + Number(values.computers) > 8, isCardIdle: everySeconds === 0,
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)
@@ -153,11 +155,41 @@ async function loadAgain({ game, number }: Person): Promise<void> {
   }
 }
 
+/** What everybody has to look at then is a hundred times what he had. */
+async function lose({ game, number }: Person): Promise<void> {
+  console.log(`${number}: before he gives up\n  ${await game.ask(tell)}`)
+  await game.ask(() => Engine.G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_SELF_DESTRUCT).appendBooleanArgument(true))
+  await sleep(20_000)
+  await game.ask(() => {
+    for (const list of [shown.steps, shown.off, times.logic, times.frames]) list.length = 0
+  })
+  const profile = await game.profile(10)
+  console.log(`${number}: 30 seconds after he has given up\n  ${await game.ask(tell)}`)
+  if (profile) console.log(describeProfile(profile, 10, 30))
+}
+
+const began = performance.now()
+async function look({ game, number }: Person): Promise<void> {
+  const now = `${number}, second ${((performance.now() - began) / 1000).toFixed(0)}`
+  const told = await Promise.race([game.ask(tell).catch(String), sleep(20_000).then(() => null)])
+  if (told) {
+    const memory = await game.memory().catch(() => null)
+    return console.log(`${now}: ${memory ? `${memory.objects} MB of objects and ${memory.buffers} of buffers\n  ` : ''}${told}`)
+  }
+  const profile = await game.profile(5)
+  console.log(`${now}: NO ANSWER FOR 20 SECONDS. It does this:\n${profile ? describeProfile(profile, 5, 25) : ''}`)
+}
+
 let hasFailed = false
 try {
   const all = await Promise.all(Array.from({ length: people }, (_, i) => come(i)))
-  const pictures = values.pictures ? setInterval(() => void Promise.all(all.map(({ game, number }, i) => i < Number(values.still) ? null : game.shot(join(out, `${number}-${Math.round(performance.now() / 1000)}.png`)).catch(() => {}))), 60_000) : undefined
+  const pictures = everySeconds > 0 ? setInterval(() => void Promise.all(all.map(({ game, number }, i) => i < Number(values.still) ? null : game.shot(join(out, `${number}-${Math.round(performance.now() / 1000)}.png`)).catch(() => {}))), everySeconds * 1000) : undefined
   const again = Number(values.again) > 0 && Number(values.still) > 0 ? sleep(Number(values.again) * 1000).then(() => loadAgain(all[0]!)) : null
+  if (Number(values.lose) > 0) {
+    await sleep(Number(values.lose) * 1000)
+    for (const person of all) await lose(person)
+  }
+  const tells = Number(values.tell) > 0 ? setInterval(() => void Promise.all(all.map(look)).catch(error => console.log(String(error))), Number(values.tell) * 1000) : undefined
   for (const { number, end, game, robot } of all) {
     console.log(`${number}: ${await end}`)
     if (again && number === 1) {
@@ -168,13 +200,14 @@ try {
     const memory = await game.memory().catch(() => null), traffic = network?.traffic(number - 1)
     if (memory) console.log(`  megabytes: ${memory.objects + memory.buffers} in the engine's worker (${memory.objects} of objects), ${memory.page} in the page`)
     if (traffic) console.log(`  over the line: ${(traffic.down / 1e6).toFixed(2)} MB to him, ${(traffic.up / 1e6).toFixed(2)} from him`)
-    if (values.pictures) await game.shot(join(out, `${number}-end.png`)).catch(() => {})
+    if (everySeconds > 0) await game.shot(join(out, `${number}-end.png`)).catch(() => {})
     if (robot && robot.faults.size > 0) {
       for (const [what, { count, first }] of robot.faults) console.log(`  ${count} times: ${what} (first: ${first})`)
     }
     hasFailed ||= (robot?.faults.size ?? 0) > 0
   }
   clearInterval(pictures)
+  clearInterval(tells)
   await Promise.all(all.map(({ game }) => game.close()))
 } finally {
   for (const child of children) child.kill()

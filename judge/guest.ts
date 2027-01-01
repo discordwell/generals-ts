@@ -4,8 +4,11 @@
  *   node judge/guest.ts <folder of Zero Hour, with Generals in ZH_Generals> [--computers 3] [--map "Tournament Desert"] [--level M] [--seconds 120] [--line 150/2] [--program FILE] [--seed 3]
  *
  * --line 150/2   milliseconds there and back, and of 100 packets so many lost: what comes behind a lost one on the same of the three lines waits for it, as with TCP
+ * --many         for a match of more than eight: room for 64
+ * --lose 60      after so many seconds he gives up, and from then on he watches the others with the whole map open
  * The guest gives orders too: his units go about the map, so that he sees others.
  */
+import './formany.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { connect, createServer, type Socket } from 'node:net'
 import { createInterface } from 'node:readline'
@@ -24,10 +27,10 @@ import { mountMaps } from './maps.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  computers: { type: 'string', default: '3' }, map: { type: 'string', default: 'Tournament Desert' }, level: { type: 'string', default: 'M' }, seconds: { type: 'string', default: '120' }, line: { type: 'string', default: '0/0' }, program: { type: 'string' }, seed: { type: 'string', default: '3' },
+  computers: { type: 'string', default: '3' }, map: { type: 'string', default: 'Tournament Desert' }, level: { type: 'string', default: 'M' }, seconds: { type: 'string', default: '120' }, line: { type: 'string', default: '0/0' }, program: { type: 'string' }, seed: { type: 'string', default: '3' }, lose: { type: 'string', default: '0' }, threads: { type: 'string', default: '2' }, many: { type: 'boolean', default: false },
 } })
 if (!given) throw new Error('usage: node judge/guest.ts <folder of Zero Hour> [--computers 3] [--line 150/2], see the head of this file')
-const root = resolve(import.meta.dirname, '..'), game = resolve(given), folder = withOurMaps(given), env = { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals'), FAST: '1', THREADS: '2' }
+const root = resolve(import.meta.dirname, '..'), game = resolve(given), folder = withOurMaps(given), env = { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals'), FAST: '1', THREADS: values.threads }
 const [delay, loss] = values.line.split('/').map(Number) as [number, number], dice = new Dice(Number(values.seed)), LATE = 200
 
 const program = values.program ? resolve(values.program) : spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).stdout.trim().split('\n').at(-1)!
@@ -106,8 +109,9 @@ function compare(): void {
   let own = 0
   for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) {
     const name = guest.twins.nameOf(it.getID())
-    if (name < 0) continue
-    const mine = guest.letters!.guest!.shown.get(name)!.row, pos = it.getPosition()!
+    // Of his own view to the whole map the names are others, and the next frame knows them.
+    const mine = name < 0 ? undefined : guest.letters!.guest!.shown.get(name)?.row, pos = it.getPosition()!
+    if (!mine) continue
     if (it.getControllingPlayer() === me) own++
     if (mine[F.MARKS]! & (M.BUILDING | M.SHOT)) continue
     counts.twins++
@@ -141,10 +145,24 @@ function send(): void {
   G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_DO_MOVETO).appendLocationArgument(place)
 }
 
+/** What a frame takes, and the longest that nothing ran. */
+function tellPace(): void {
+  const all = times.splice(0)
+  console.log(`${guest.twins.count} things: a frame takes ${part(all, 0.5)} ms, 95 of 100 ${part(all, 0.95)}, ${part(all, 1)} at most; the longest pause between two frames was ${stood.toFixed(0)} ms`)
+  stood = 0
+}
+const part = (list: number[], of: number): string => (list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(of * list.length))] ?? NaN).toFixed(2)
+
 const began = performance.now(), end = began + Number(values.seconds) * 1000
-let ranAt = 0, stood = 0, sentAt = 0
+let ranAt = 0, stood = 0, sentAt = 0, losesAt = Number(values.lose) > 0 ? began + Number(values.lose) * 1000 : Infinity
 while (performance.now() < end) {
   const now = performance.now()
+  if (now > losesAt && G.TheNetwork?.isInGame()) {
+    losesAt = Infinity
+    tellPace()
+    G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_SELF_DESTRUCT).appendBooleanArgument(true)
+    console.log('he gives up, and watches from now on')
+  }
   watch(now)
   guest.update(now)
   const network = G.TheNetwork
@@ -173,9 +191,9 @@ while (performance.now() < end) {
   }
   await new Promise(done => setTimeout(done, 4))
 }
-const part = (list: number[], of: number): string => (list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(of * list.length))] ?? NaN).toFixed(2)
 console.log(`${guest.letters?.ran ?? 0} frames, compared ${counts.frames} times; ${counts.twins} twins of units: ${counts.lost} are nowhere near one of their kind, beside their place by ${part(counts.far, 0.5)}, 95 of 100 ${part(counts.far, 0.95)}, 99 ${part(counts.far, 0.99)} units; ${counts.health} with another health`)
-console.log(`of his own ${counts.own} things ${counts.missing} are not here; a frame takes ${part(times, 0.5)} ms, 95 of 100 ${part(times, 0.95)}, ${part(times, 1)} at most; the longest pause between two frames was ${stood.toFixed(0)} ms`)
+console.log(`of his own ${counts.own} things ${counts.missing} are not here`)
+tellPace()
 const isGood = counts.frames > 50 && counts.twins > 100 && counts.lost < 0.01 * counts.twins && counts.missing < 0.01 * counts.own
 console.log(isGood ? 'yes' : 'NO')
 process.exit(isGood ? 0 : 1)

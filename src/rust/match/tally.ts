@@ -44,11 +44,12 @@ export class Tally {
   readonly members: Member[] = []
   private readonly byPlayer = new Map<Player | null, Member>()
 
-  constructor(count: number) {
+  /** `names`: of people. A computer is called after its army. */
+  constructor(count: number, names: ReadonlyMap<number, string> | null = null) {
     for (let at = 0; at < count; at++) {
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${at}`))
       if (!player) continue
-      const member = { number: at + 1, colour: player.getPlayerColor() & 0xffffff, army: player.getPlayerTemplate()!.getDisplayName(), units: 0, buildings: 0, beaten: 0, isAlive: true, isSeen: false, isMine: player.isLocalPlayer(), isAttacking: false, player, x: 0, y: 0, sign: 0, near: 0, sites: 0 }
+      const member = { number: at + 1, colour: player.getPlayerColor() & 0xffffff, army: names?.get(at) || player.getPlayerTemplate()!.getDisplayName(), units: 0, buildings: 0, beaten: 0, isAlive: true, isSeen: false, isMine: player.isLocalPlayer(), isAttacking: false, player, x: 0, y: 0, sign: 0, near: 0, sites: 0 }
       this.members.push(member)
       this.byPlayer.set(player, member)
     }
