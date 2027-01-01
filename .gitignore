@@ -30,6 +30,7 @@ oldpad.md
 *.TGA
 # The small pictures of our own maps.
 !/maps/*/*.tga
+!/packs/*/maps/*/*.tga
 *.pal
 *.PAL
 *.iso

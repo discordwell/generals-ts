@@ -14,6 +14,8 @@ const FLAG_ROAD_POINT1 = 2, FLAG_ROAD_POINT2 = 4, FLAG_ROAD_CORNER_ANGLED = 8, F
 export interface MapPlan {
   name: string
   players: number
+  /** False: no computer player will find his way here, and none of the areas that he would ask for lies over those of the map's own events. */
+  hasComputers?: boolean
   /** Cells in a row of the part that is played on. An even number. */
   size: number
   seed: number

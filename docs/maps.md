@@ -21,6 +21,8 @@ Which starts belong together when 2, 4, 8 or more teams play is written in the f
 
 The order of the calls counts: ground, water, starts, roads and towns, woods. What is flat for a base, a road or a town pulls the ground beside it up or down.
 
+**For a pack:** the two small maps of the example packs have their plans in `tools/maps/packs/`, and `--to packs/NAME/maps` writes them there. `hasComputers: false` in a plan leaves out the areas and ways for computer players, where a map has events of its own and nobody of them plays.
+
 ## A landscape
 
 The six large maps are made with `tools/maps/scape`, which knows turns by any angle, mirrors, and maps that are not square. Places are units of the world from the middle, 10 for a cell. A plan has `make()`, which builds a `Scene`, and `look()`, which

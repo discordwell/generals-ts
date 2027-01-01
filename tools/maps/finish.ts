@@ -32,7 +32,8 @@ export function make(plan: MapPlan): MapFile {
   }
   const { look } = plan, roles = look.layers.map(({ role }) => role), kinds = chooseTextures(maker, heights, (role: Role) => roles.indexOf(role)), { width, border } = land
   const starts = maker.starts.map(({ number, at, front }): MapStart => ({ number, at: maker.units(at), front: maker.units(front) }))
-  const ways = waysFor({ width, height: width, border, heights, areas: maker.areas, things, starts })
+  const all = waysFor({ width, height: width, border, heights, areas: maker.areas, things, starts })
+  const ways = plan.hasComputers === false ? { things: all.things.filter(({ properties }) => /^Player_\d+_Start$/.test(String(properties.waypointName))), areas: [], links: [] } : all
   return {
     width, height: width, border, heights, kinds, textures: look.layers, things: [...ways.things, ...things, ...trees], areas: [...maker.areas, ...ways.areas], links: ways.links, starts,
     ...(plan.teams && { teams: plan.teams }), world: { weather: look.isSnowing ? 1 : 0, compression: 1 },
