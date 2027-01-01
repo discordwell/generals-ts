@@ -10,7 +10,7 @@ import type { Card, Look, Tape, ToEngine } from '../d3d8tape.ts'
 import { type Order, paintHere } from '../ownpaint.ts'
 import { linkTo } from '../link.ts'
 import { Camera, Turns } from '../pictureclock.ts'
-import { type Chosen, Graphics, isWeak } from './graphics.ts'
+import { type Chosen, Graphics, hasLittleMemory, isWeak } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
 
@@ -77,7 +77,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     return engine.send('card', null)
   }
   const card = describe(player, canvas)
-  isLittle = isWeak(card.name)
+  isLittle = isWeak(card.name) || hasLittleMemory
   const graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne), enhance => player.prepare(enhance), DEVELOPMENT ? milliseconds => keep(times.card, milliseconds) : null)
 
   /** What the clocks of the engine's worker and of the page are behind the one here: the letter that came the soonest says it best. */

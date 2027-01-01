@@ -32,8 +32,10 @@ function guess(card: string, points: number): number {
   return isWeak(card) ? (isLarge ? 0x100 : 0x110) : 0xff0
 }
 
-/** The browser says how much memory the machine has, in gigabytes, 8 at most, or nothing. Many cards have no other than that. */
+/** The browser says how much memory the machine has, in gigabytes, or nothing. Many cards have no other than that. Older ones say 8 for all that have more. */
 const { deviceMemory = 8 } = navigator as { deviceMemory?: number }
+/** The net takes several hundred megabytes while it works, on the card too: that is too much beside a game where both share 8 GB. */
+export const hasLittleMemory = (navigator as { deviceMemory?: number }).deviceMemory !== undefined && deviceMemory <= 8
 const picturesFor = deviceMemory >= 8 ? 15 : deviceMemory >= 4 ? 2 : 1
 
 const STEADY = 20_000
