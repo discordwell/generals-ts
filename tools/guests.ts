@@ -112,9 +112,9 @@ const link = await host.says(/Link in this house:\s+http:\/\/([^/\s]+)\/(\w+)/, 
 code = link?.[2] ?? ''
 await opener.next(first)
 /** One more page with the games. */
-const ticket = async (): Promise<string> => {
+const ticket = async (key: 'p' | 'y' = 'p'): Promise<string> => {
   const before = opener.count
-  host.press('p')
+  host.press(key)
   return await opener.next(before) ?? ''
 }
 const house = Object.values(networkInterfaces()).flat().find(address => address?.family === 'IPv4' && !address.internal)?.address
@@ -151,6 +151,16 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
         await browser.picture(join(out, `${kind}-empty${engine && '-rust'}.png`))
       }
 
+      await browser.go(await ticket('y'))
+      const asks = `return !document.querySelector('.check') || document.getElementById('games').hidden ? null : document.getElementById('play').innerText`
+      const check = await browser.until<string>(asks, 30)
+      say(check === 'Check my computer', `the key Y opens the check: ${check ?? 'nothing'}`)
+      if (check) {
+        await browser.click('#play')
+        const verdict = await browser.until<string>(`const box = document.querySelector('.check'); return /Not yet|You are ready/.test(box.innerText) ? box.innerText.replace(/\\n+/g, ' ') : null`, 90)
+        say(verdict?.startsWith('Not yet.') === true && verdict.includes('Damaged'), `of files that are empty it says: ${verdict?.slice(0, 400) ?? 'nothing'}`)
+        await browser.picture(join(out, `${kind}-check.png`))
+      }
       if (!house) return say(null, 'no network here, so no page of a guest')
       await browser.go(`http://${house}:${PORT}/${code}`)
       const guest = await browser.until<Shown>(SHOWN, 30)

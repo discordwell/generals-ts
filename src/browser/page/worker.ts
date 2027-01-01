@@ -289,7 +289,7 @@ async function start({ isGenerals = false, withMods = false, width, height, word
     const threads = asked.get('threads') === 'auto' ? null : Number(asked.get('threads')) || 1
     starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names))
     if (EYES) Object.assign(self, { rust: starting.m_logicElsewhere })
-    if (DEVELOPMENT || trial) measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
+    if (EYES || trial) measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
   }
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
