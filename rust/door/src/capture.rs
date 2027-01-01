@@ -87,6 +87,7 @@ impl Door {
     pub fn look(&mut self, w: &mut World) {
         let shown = std::mem::take(&mut w.the_mut::<Shown>().0);
         let passed = (frameOf(w) - self.world.frame).max(1);
+        self.world.turn();
         self.world.frame = frameOf(w);
         self.sides(w);
         self.sight(w.the_mut::<PartitionManager>());
@@ -195,8 +196,6 @@ impl Door {
     fn things(&mut self, w: &W, passed: i32) {
         let objects = &w.the::<GameLogic>().objects;
         let (rules, partition) = (rules(w), w.the::<PartitionManager>());
-        self.world.things.clear();
-        self.world.cells.clear();
         self.heard.gone.clear();
         self.round += 1;
         for it in objects {

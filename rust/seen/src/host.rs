@@ -59,21 +59,45 @@ pub(crate) struct Known {
     pub(crate) name: u16,
     /// Row in the World of this frame
     pub(crate) at: Option<u32>,
-    /// The last row that was sent, and when.
-    pub(crate) sent: Option<Row>,
+    /// The last row that was sent, and when. Rows lie elsewhere, since every letter goes over all that somebody knows, and hardly ever needs one.
+    pub(crate) sent: Option<Box<Row>>,
+    /// By that row it does not move.
+    isStill: bool,
     sentFrame: i32,
     sentLetter: i32,
+    /// Which World that was: `Changes`
+    sentWorld: u32,
     /// Letter of the row with which it got its name
     pub(crate) since: i32,
     /// What he was told last of a building that he does not see now, for whoever comes back
-    pub(crate) memory: Option<Row>,
+    pub(crate) memory: Option<Box<Row>>,
     /// For a building: the cells on which it stood when he saw it last
     cells: Vec<u32>,
     pub(crate) isBuilding: bool,
 }
 impl Known {
     fn new(id: u32, name: u16) -> Known {
-        Known { id, name, at: None, sent: None, sentFrame: -1, sentLetter: -1, since: -1, memory: None, cells: Vec::new(), isBuilding: false }
+        Known {
+            id,
+            name,
+            at: None,
+            sent: None,
+            isStill: false,
+            sentFrame: -1,
+            sentLetter: -1,
+            sentWorld: 0,
+            since: -1,
+            memory: None,
+            cells: Vec::new(),
+            isBuilding: false,
+        }
+    }
+    pub(crate) fn isTold(&mut self, row: &Row) {
+        match &mut self.sent {
+            Some(sent) => **sent = *row,
+            sent => *sent = Some(Box::new(*row)),
+        }
+        self.isStill = row[F::SPEED] == 0 && row[F::CLIMB] == 0
     }
 }
 /// An event that must not get lost, until he has it.
@@ -89,7 +113,16 @@ struct Kept {
     words: Option<Vec<i32>>,
     letter: i32,
     round: u32,
+    /// In this World it has said just that: `Changes`.
+    world: u32,
 }
+impl Kept {
+    fn new() -> Kept {
+        Kept { words: None, letter: UNSAID, round: 0, world: 0 }
+    }
+}
+/// The row has no name for him.
+const NAMELESS: u16 = u16::MAX;
 
 pub struct Viewer {
     pub player: u8,
@@ -98,6 +131,10 @@ pub struct Viewer {
     /// By name, and the names by the numbers of the things
     pub(crate) known: Vec<Option<Known>>,
     pub(crate) byId: BTreeMap<u32, u16>,
+    /// The names by the rows of this World, NAMELESS for whom he does not see
+    byRow: Vec<u16>,
+    /// The last World that he has looked at
+    world: u32,
     /// Names whose end he has not confirmed, each with the letter that said it.
     pub(crate) ending: BTreeMap<u16, i32>,
     number: i32,
@@ -115,8 +152,9 @@ pub struct Viewer {
     pub(crate) waiting: Vec<Heard>,
     pub(crate) sure: Vec<Sure>,
     serial: u16,
-    /// With the names of things
+    /// Of players by their keys, and of things by their names and kinds
     notes: BTreeMap<Key, Kept>,
+    notesOf: Vec<Vec<(u8, Kept)>>,
     round: u32,
     /// His number of each name of the World, and of these numbers the texts, with the letter that has said it first and is not lost
     numbers: BTreeMap<u32, u16>,
@@ -141,6 +179,8 @@ impl Viewer {
             memory: Memory::default(),
             known: Vec::new(),
             byId: BTreeMap::new(),
+            byRow: Vec::new(),
+            world: 0,
             ending: BTreeMap::new(),
             number: 0,
             base: -1,
@@ -155,6 +195,7 @@ impl Viewer {
             sure: Vec::new(),
             serial: 0,
             notes: BTreeMap::new(),
+            notesOf: Vec::new(),
             round: 0,
             numbers: BTreeMap::new(),
             texts: Vec::new(),
@@ -208,6 +249,7 @@ impl Viewer {
         self.number = 0;
         self.ending.clear();
         self.notes.clear();
+        self.notesOf.clear();
         self.isAnew = true;
         self.isAsleep = false;
         self.texts.iter_mut().for_each(|it| it.1 = UNSAID);
@@ -218,8 +260,7 @@ impl Viewer {
             }
         }
         for known in self.known.iter_mut().flatten() {
-            known.memory = known.sent.or(known.memory);
-            known.sent = None;
+            known.memory = known.sent.take().or(known.memory.take());
             known.since = -1
         }
     }
@@ -240,7 +281,7 @@ impl Viewer {
         for (at, name) in self.named(places.len()).into_iter().enumerate().map(|(i, name)| (places[i] as usize, name)) {
             let it = &past.things[at];
             self.byId.insert(it.id, name);
-            let memory = Some(rowOf(past, at, self.player, 0));
+            let memory = Some(Box::new(rowOf(past, at, self.player, 0)));
             self.known[name as usize] = Some(Known { memory, cells: past.cellsOf(it).to_vec(), isBuilding: true, at: None, ..Known::new(it.id, name) })
         }
     }
@@ -284,7 +325,7 @@ impl Viewer {
         all.sort_by(|(_, (a, ofA)), (_, (b, ofB))| a.kind.cmp(&b.kind).then_with(|| name(ofA).cmp(name(ofB))).then_with(|| order(a, b)));
         for (isSure, (mut heard, event)) in all {
             if NAMED.contains(&heard.kind) {
-                heard.number = self.numberOf(world, heard.number as u32)
+                heard.number = numberOf(&mut self.numbers, &mut self.texts, world, heard.number as u32)
             }
             if isSure {
                 heard.serial = Some(self.serial);
@@ -300,12 +341,6 @@ impl Viewer {
             self.waiting.clear();
             self.sure.drain(..self.sure.len().saturating_sub(MOST_SURE));
         }
-    }
-    fn numberOf(&mut self, world: &World, name: u32) -> u16 {
-        *self.numbers.entry(name).or_insert_with(|| {
-            self.texts.push((wordsOf(&world.names[name as usize]), UNSAID));
-            self.texts.len() as u16 - 1
-        })
     }
     fn hear(&self, world: &World, event: &Event) -> Heard {
         let Event { kind, number, at, things, end, more, to, .. } = event;
@@ -400,44 +435,60 @@ impl Viewer {
 
     /// Who comes into his sight gets a name, and who has left it loses it. What stands for ever stays until its place is seen without it. It gives the rows of who has come.
     fn meet(&mut self, world: &World) -> Vec<u32> {
-        let set: Players = 1 << self.player;
-        self.known.iter_mut().flatten().for_each(|known| known.at = None);
-        let mut strangers: Vec<u32> = Vec::new();
-        for (i, _) in world.seenBy.iter().enumerate().filter(|(_, seenBy)| **seenBy & set != 0) {
-            match self.byId.get(&world.things[i].id).and_then(|name| self.known[*name as usize].as_mut()) {
-                Some(known) => known.at = Some(i as u32),
-                None => strangers.push(i as u32),
-            }
-        }
+        let (set, changes): (Players, _) = (1 << self.player, &world.changes);
+        // Whoever has looked at the World before knows everybody whom he saw there.
+        let isNext = self.world + 1 == changes.world;
+        self.world = changes.world;
+        self.byRow.clear();
+        self.byRow.resize(world.things.len(), NAMELESS);
+        let seesMore = !isNext || world.turned.iter().any(|cell| world.clear[*cell as usize] & set != 0);
         for slot in &mut self.known {
             let Some(known) = slot else { continue };
-            let isRemembered =
-                known.isBuilding && known.sent.or(known.memory).is_some() && !known.cells.iter().any(|cell| world.clear[*cell as usize] & set != 0);
-            if known.at.is_some() || isRemembered {
+            let wasSeen = known.at.is_some();
+            known.at = changes.rowOf(known.id).filter(|row| world.seenBy[*row as usize] & set != 0);
+            if let Some(at) = known.at {
+                self.byRow[at as usize] = known.name;
+                if known.isBuilding && !(wasSeen && isNext && changes.since(at) != changes.world) {
+                    known.cells.clear();
+                    known.cells.extend(world.cellsOf(&world.things[at as usize]))
+                }
+                continue;
+            }
+            // Out of sight it stays as it was, until he sees its place without it.
+            let isRemembered = known.isBuilding
+                && (known.sent.is_some() || known.memory.is_some())
+                && !((wasSeen || seesMore) && known.cells.iter().any(|cell| world.clear[*cell as usize] & set != 0));
+            if isRemembered {
                 continue;
             }
             self.byId.remove(&known.id);
             if !self.isAsleep {
                 self.ending.insert(known.name, UNSAID);
             }
-            for kind in 0..16 {
-                self.notes.remove(&Key { kind, isOfThing: true, about: known.name });
+            if let Some(notes) = self.notesOf.get_mut(known.name as usize) {
+                notes.clear()
             }
             *slot = None
         }
+        let mut strangers: Vec<u32> = if isNext {
+            changes.metBy(self.player).collect()
+        } else {
+            (0..world.things.len() as u32).filter(|row| world.seenBy[*row as usize] & set != 0).collect()
+        };
+        strangers.retain(|row| self.byRow[*row as usize] == NAMELESS);
         let strangers = self.placesIn(world, strangers);
-        for (at, name) in strangers.iter().zip(self.named(strangers.len())) {
+        let names = self.named(strangers.len());
+        if names.len() < strangers.len() {
+            // Whoever has got none is looked for again.
+            self.world = 0
+        }
+        for (at, name) in strangers.iter().zip(names) {
             let it = &world.things[*at as usize];
             self.byId.insert(it.id, name);
-            self.known[name as usize] = Some(Known { at: Some(*at), isBuilding: it.marks & M::BUILDING != 0, ..Known::new(it.id, name) })
-        }
-        for known in self.known.iter_mut().flatten().filter(|known| known.isBuilding) {
-            if let Some(at) = known.at {
-                let cells = world.cellsOf(&world.things[at as usize]);
-                if known.cells != cells {
-                    known.cells = cells.to_vec()
-                }
-            }
+            self.byRow[*at as usize] = name;
+            let isBuilding = it.marks & M::BUILDING != 0;
+            let cells = if isBuilding { world.cellsOf(it).to_vec() } else { Vec::new() };
+            self.known[name as usize] = Some(Known { at: Some(*at), isBuilding, cells, ..Known::new(it.id, name) })
         }
         strangers
     }
@@ -475,14 +526,19 @@ impl Viewer {
             !isOver
         });
         for known in self.known.iter().flatten() {
-            let isLost = lost.contains(&known.sentLetter);
+            let isLost = !lost.is_empty() && lost.contains(&known.sentLetter);
             let Some(at) = known.at else {
                 // Nothing new: he only has to have what he has seen.
-                if let Some(row) = known.sent.or(known.memory).filter(|_| known.sent.is_none() || isLost) {
-                    wanted.push((if zoneOf(&row, view) == 0 { 1e4 } else { PAST }, known.name, Listed::New(row)))
+                if let Some(row) = known.sent.as_ref().or(known.memory.as_ref()).filter(|_| known.sent.is_none() || isLost) {
+                    wanted.push((if zoneOf(row, view) == 0 { 1e4 } else { PAST }, known.name, Listed::New(**row)))
                 }
                 continue;
             };
+            // Most things stand where they stood, and nothing of them is another than when it was told.
+            let stands = known.isStill && known.sentWorld >= world.changes.since(at) && world.things[at as usize].holder.is_none();
+            if stands && !isLost && known.sent.is_some() {
+                continue;
+            }
             let holder = world.things[at as usize].holder.map_or(0, |row| 1 + self.byId.get(&world.things[row as usize].id).map_or(-1, |name| *name as i32));
             let row = rowOf(world, at as usize, self.player, holder);
             // Of a lost row nobody knows whether he has it, so it is told again in any case.
@@ -508,7 +564,7 @@ impl Viewer {
             // He has seen it, and is told so later, also when it is out of sight by then.
             for (_, name, listed) in wanted.drain(room..) {
                 if let Some(known) = self.known[name as usize].as_mut().filter(|known| known.isBuilding && known.sent.is_none()) {
-                    known.memory = listed.row().copied()
+                    known.memory = listed.row().map(|row| Box::new(*row))
                 }
             }
         }
@@ -522,8 +578,9 @@ impl Viewer {
                 if known.since < 0 {
                     known.since = self.number
                 }
-                known.sent = Some(*row);
+                known.isTold(row);
                 known.sentFrame = frame;
+                known.sentWorld = world.changes.world;
                 known.sentLetter = self.number
             }
         }
@@ -535,51 +592,100 @@ impl Viewer {
         let mut due: Vec<(i32, Key, Option<Vec<i32>>)> = Vec::new();
         let mut names: BTreeSet<u16> = events.iter().filter(|it| NAMED.contains(&it.kind)).map(|it| it.number).collect();
         self.round += 1;
-        let keyOf = |note: &Note| {
-            let (isOfThing, about) = match note.about {
-                About::Thing(row) => (true, self.nameOf(world.things[row as usize].id)),
-                About::Player(player) => (false, player as i32),
-            };
-            (about >= 0).then_some(Key { kind: note.kind, isOfThing, about: about as u16 })
+        let (round, player, now) = (self.round, self.player, world.changes.world);
+        let (byRow, confirmed, lost) = (&self.byRow, &self.confirmed, &self.lost);
+        let nameOf = |row: &Option<u32>| row.map_or(0, |row| (byRow[row as usize].wrapping_add(1)) as i32);
+        // He has it just so. Of the things in it he may have got other names since.
+        let isTold = |kept: &Kept, note: &Note, since: u32| {
+            kept.letter >= 0
+                && since <= kept.world
+                && kept.words.as_ref().is_some_and(|words| note.things.iter().zip(&words[note.words.len()..]).all(|(row, name)| nameOf(row) == *name))
+                && !(!lost.is_empty() && lost.contains(&kept.letter))
         };
-        let his = world.notes.iter().filter(|note| world.mayRead(note, self.player));
         // By their keys, since in the order of the engine new names would tell who else is there.
-        let mut his: Vec<(Key, &Note)> = his.filter_map(|note| Some((keyOf(note)?, note))).collect();
+        let mut his: Vec<(Key, &Note)> = Vec::new();
+        self.notesOf.resize_with(self.known.len(), Vec::new);
+        for known in self.known.iter().flatten() {
+            let Some(at) = known.at else { continue };
+            for (place, since) in world.changes.notesOf(at as usize) {
+                let note = &world.notes[place as usize];
+                if !world.mayRead(note, player) {
+                    continue;
+                }
+                match self.notesOf[known.name as usize].iter_mut().find(|it| it.0 == note.kind) {
+                    Some((_, kept)) if isTold(kept, note, since) => kept.round = round,
+                    _ => his.push((Key { kind: note.kind, isOfThing: true, about: known.name }, note)),
+                }
+            }
+        }
+        for (place, since) in world.changes.notesOf(world.things.len()) {
+            let note = &world.notes[place as usize];
+            let About::Player(about) = note.about else { continue };
+            let key = Key { kind: note.kind, isOfThing: false, about: about as u16 };
+            if !world.mayRead(note, player) {
+                continue;
+            }
+            match self.notes.get_mut(&key) {
+                Some(kept) if isTold(kept, note, since) => kept.round = round,
+                _ => his.push((key, note)),
+            }
+        }
         his.sort_by_key(|it| it.0);
         for (key, note) in his {
             let first = note.words.len() + note.things.len();
-            let things = note.things.iter().map(|row| 1 + row.map_or(-1, |row| self.nameOf(world.things[row as usize].id)));
+            let things = note.things.iter().map(nameOf);
             let mut words: Cow<[i32]> = if note.things.is_empty() { (&note.words).into() } else { note.words.iter().copied().chain(things).collect() };
             for name in &note.names {
-                let number = self.numberOf(world, *name);
+                let number = numberOf(&mut self.numbers, &mut self.texts, world, *name);
                 words.to_mut().push(number as i32)
             }
-            let kept = self.notes.entry(key).or_insert(Kept { words: None, letter: UNSAID, round: 0 });
-            kept.round = self.round;
-            if kept.letter < 0 || self.lost.contains(&kept.letter) || kept.words.as_deref() != Some(&words) {
+            let kept = if key.isOfThing {
+                let all = &mut self.notesOf[key.about as usize];
+                let place = all.iter().position(|it| it.0 == key.kind).unwrap_or_else(|| {
+                    all.push((key.kind, Kept::new()));
+                    all.len() - 1
+                });
+                &mut all[place].1
+            } else {
+                self.notes.entry(key).or_insert_with(Kept::new)
+            };
+            kept.round = round;
+            if kept.letter < 0 || lost.contains(&kept.letter) || kept.words.as_deref() != Some(&words) {
                 names.extend(words[first..].iter().map(|number| *number as u16));
                 due.push((kept.letter, key, Some(words.into_owned())))
+            } else {
+                kept.world = now
             }
         }
-        let (round, confirmed, lost) = (self.round, &self.confirmed, &self.lost);
-        self.notes.retain(|key, kept| {
+        // Whoever is not there any more, or out of his sight
+        let mut stays = |key: Key, kept: &Kept| {
             if kept.round == round {
                 return true;
             }
             let isOver = kept.words.is_none() && confirmed.contains(&kept.letter);
             if !isOver && (kept.words.is_some() || kept.letter < 0 || lost.contains(&kept.letter)) {
-                due.push((kept.letter, *key, None))
+                due.push((kept.letter, key, None))
             }
             !isOver
-        });
+        };
+        self.notes.retain(|key, kept| stays(*key, kept));
+        for (name, all) in self.notesOf.iter_mut().enumerate().filter(|(_, all)| !all.is_empty()) {
+            all.retain(|(kind, kept)| stays(Key { kind: *kind, isOfThing: true, about: name as u16 }, kept))
+        }
         if due.len() > room {
             due.sort_by_key(|(letter, key, _)| (key.isOfThing, *letter, *key));
             due.truncate(room)
         }
         for (_, key, words) in &due {
-            if let Some(kept) = self.notes.get_mut(key) {
+            let kept = if key.isOfThing {
+                self.notesOf[key.about as usize].iter_mut().find(|it| it.0 == key.kind).map(|it| &mut it.1)
+            } else {
+                self.notes.get_mut(key)
+            };
+            if let Some(kept) = kept {
                 kept.words.clone_from(words);
-                kept.letter = self.number
+                kept.letter = self.number;
+                kept.world = now
             }
         }
         // Until he has a name for sure each letter that uses it says it.
@@ -653,6 +759,13 @@ impl Viewer {
     }
 }
 
+/// His number of this name of the World
+fn numberOf(numbers: &mut BTreeMap<u32, u16>, texts: &mut Vec<(Vec<i32>, i32)>, world: &World, name: u32) -> u16 {
+    *numbers.entry(name).or_insert_with(|| {
+        texts.push((wordsOf(&world.names[name as usize]), UNSAID));
+        texts.len() as u16 - 1
+    })
+}
 /// So many bits has a place on a map of this size.
 pub(crate) fn bitsOfPlace(across: f32) -> u32 {
     32 - ((larger(across as f64, 1.0) * PLACE as f64) as u32).leading_zeros()

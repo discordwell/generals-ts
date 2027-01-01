@@ -98,6 +98,60 @@ pub struct World {
     /// What has happened to a thing and goes on: whoever comes to see it is told it then. By row, each row once.
     pub lasting: Vec<(u32, Vec<Event>)>,
     pub notes: Vec<Note>,
+    /// Against the World before: `see` works it out.
+    pub changes: Changes,
+}
+
+/// What has changed since the World before, worked out once for all players, so that each of them only looks at that. Most of what is on a map stands still, and of the rest most is out of sight for most.
+#[derive(Default)]
+pub struct Changes {
+    /// Counts the Worlds from 1 on.
+    pub(crate) world: u32,
+    /// By the number of a thing: 1 + its row, or 0
+    rows: Vec<u32>,
+    /// Of each row since which World nothing of it is another: what it says, its cells, and what carries it
+    since: Vec<u32>,
+    /// Rows that somebody sees now who did not in the World before
+    met: Vec<(u32, Players)>,
+    /// The notes by what they are about: those of row i are `notes[notesFrom[i]..notesFrom[i + 1]]`, and behind the last row come those of players.
+    notes: Vec<u32>,
+    notesFrom: Vec<u32>,
+    /// Of each note since which World it is the same. Who carries what name with whom is another matter.
+    noteSince: Vec<u32>,
+    before: Before,
+    /// `before` is the World of the last `see`.
+    isTurned: bool,
+}
+/// The World before
+#[derive(Default)]
+struct Before {
+    things: Vec<Thing>,
+    cells: Vec<u32>,
+    seenBy: Vec<Players>,
+    allies: Vec<Players>,
+    notes: Vec<Note>,
+    notesOf: Vec<u32>,
+    notesFrom: Vec<u32>,
+    noteSince: Vec<u32>,
+    since: Vec<u32>,
+}
+impl Changes {
+    /// The row of the thing with this number
+    pub(crate) fn rowOf(&self, id: u32) -> Option<u32> {
+        self.rows.get(id as usize)?.checked_sub(1)
+    }
+    pub(crate) fn since(&self, row: u32) -> u32 {
+        self.since[row as usize]
+    }
+    /// The rows that this player has not seen in the World before
+    pub(crate) fn metBy(&self, player: u8) -> impl Iterator<Item = u32> {
+        self.met.iter().filter(move |(_, who)| has(*who, player)).map(|(row, _)| *row)
+    }
+    /// The places of the notes about this row, or behind the last one of those about players, each with the World since which it is the same
+    pub(crate) fn notesOf(&self, row: usize) -> impl ExactSizeIterator<Item = (u32, u32)> {
+        let all = self.notesFrom.get(row..row + 2).map_or(&[][..], |it| &self.notes[it[0] as usize..it[1] as usize]);
+        all.iter().map(|note| (*note, self.noteSince[*note as usize]))
+    }
 }
 
 /// For whom something is that can be seen or heard and is no thing.
@@ -207,6 +261,101 @@ impl World {
                 self.seenBy[i] = self.seenBy[on as usize] | sides[it.owner as usize]
             }
         }
+        self.compare()
+    }
+
+    /// Before it is filled anew: what stands in it is from now on the World before, and there are no things and no notes. Without that everything counts as another, which is no fault and takes longer.
+    pub fn turn(&mut self) {
+        let Changes { since, notes, notesFrom, noteSince, before, isTurned, .. } = &mut self.changes;
+        std::mem::swap(&mut self.things, &mut before.things);
+        std::mem::swap(&mut self.cells, &mut before.cells);
+        std::mem::swap(&mut self.seenBy, &mut before.seenBy);
+        std::mem::swap(&mut self.notes, &mut before.notes);
+        before.allies.clone_from(&self.allies);
+        std::mem::swap(since, &mut before.since);
+        std::mem::swap(notes, &mut before.notesOf);
+        std::mem::swap(notesFrom, &mut before.notesFrom);
+        std::mem::swap(noteSince, &mut before.noteSince);
+        self.things.clear();
+        self.cells.clear();
+        self.notes.clear();
+        *isTurned = true
+    }
+    /// What is another than in the World before: once for all players
+    fn compare(&mut self) {
+        let World { things, cells, seenBy, allies, notes, changes, .. } = self;
+        let Changes { world, rows, since, met, notes: list, notesFrom, noteSince, before, isTurned } = changes;
+        *world += 1;
+        if !std::mem::take(isTurned) {
+            *before = Before::default();
+            rows.clear()
+        }
+        // Another side sees another owner and another health.
+        let isSameSides = before.allies == *allies;
+        since.clear();
+        met.clear();
+        let old = |rows: &[u32], id: u32| rows.get(id as usize).and_then(|row| row.checked_sub(1)).map(|row| row as usize);
+        let idOf = |things: &[Thing], row: Option<u32>| row.map(|row| things[row as usize].id);
+        for (i, it) in things.iter().enumerate() {
+            let was = old(rows, it.id);
+            let isSame = was.is_some_and(|was| {
+                let then = &before.things[was];
+                let (ofNow, ofThen) = (&cells[it.cells[0] as usize..it.cells[1] as usize], &before.cells[then.cells[0] as usize..then.cells[1] as usize]);
+                isSameSides
+                    && idOf(things, it.holder) == idOf(&before.things, then.holder)
+                    && ofNow == ofThen
+                    && Thing { holder: None, cells: [0; 2], ..then.clone() } == Thing { holder: None, cells: [0; 2], ..it.clone() }
+            });
+            since.push(if isSame { was.map_or(*world, |was| before.since[was]) } else { *world });
+            let new = seenBy[i] & !was.map_or(0, |was| before.seenBy[was]);
+            if new != 0 {
+                met.push((i as u32, new))
+            }
+        }
+
+        // The notes by their rows, in the order in which they lie.
+        let placeOf = |note: &Note| match note.about {
+            About::Thing(row) => row as usize,
+            About::Player(_) => things.len(),
+        };
+        notesFrom.clear();
+        notesFrom.resize(things.len() + 2, 0);
+        notes.iter().for_each(|note| notesFrom[placeOf(note) + 1] += 1);
+        for i in 1..notesFrom.len() {
+            notesFrom[i] += notesFrom[i - 1]
+        }
+        let mut next = notesFrom.clone();
+        list.clear();
+        list.resize(notes.len(), 0);
+        for (i, note) in notes.iter().enumerate() {
+            let place = &mut next[placeOf(note)];
+            list[*place as usize] = i as u32;
+            *place += 1
+        }
+        noteSince.clear();
+        for note in notes.iter() {
+            let was = match note.about {
+                About::Thing(row) => old(rows, things[row as usize].id),
+                About::Player(_) => Some(before.things.len()),
+            };
+            let places = was.and_then(|was| before.notesFrom.get(was..was + 2)).map_or(0..0, |it| it[0] as usize..it[1] as usize);
+            let isSame = |then: &Note| {
+                let isSamePlayer = matches!(note.about, About::Thing(_)) || note.about == then.about;
+                (note.kind, note.to) == (then.kind, then.to)
+                    && isSamePlayer
+                    && (&note.words, &note.names) == (&then.words, &then.names)
+                    && note.things.len() == then.things.len()
+                    && note.things.iter().zip(&then.things).all(|(now, then)| idOf(things, *now) == idOf(&before.things, *then))
+            };
+            let then = before.notesOf[places].iter().find(|then| isSame(&before.notes[**then as usize]));
+            noteSince.push(then.map_or(*world, |then| before.noteSince[*then as usize]))
+        }
+
+        before.things.iter().for_each(|it| rows[it.id as usize] = 0);
+        if let Some(most) = things.iter().map(|it| it.id as usize).max().filter(|most| *most >= rows.len()) {
+            rows.resize(2 * most + 1, 0)
+        }
+        things.iter().enumerate().for_each(|(i, it)| rows[it.id as usize] = 1 + i as u32)
     }
 
     /// The longest side of a cell

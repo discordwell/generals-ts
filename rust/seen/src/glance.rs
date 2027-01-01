@@ -46,8 +46,8 @@ impl Viewer {
         for known in self.known.iter().flatten() {
             let row = match known.at {
                 Some(at) => rowOf(world, at as usize, self.player, world.things[at as usize].holder.map_or(0, holders)),
-                None => match known.sent.or(known.memory) {
-                    Some(row) => row,
+                None => match known.sent.as_ref().or(known.memory.as_ref()) {
+                    Some(row) => **row,
                     None => continue,
                 },
             };
@@ -59,7 +59,7 @@ impl Viewer {
             if let Some(known) = self.known[*name as usize].as_mut() {
                 known.since = 0;
                 if known.isBuilding {
-                    known.sent = Some(*row)
+                    known.isTold(row)
                 }
             }
         }

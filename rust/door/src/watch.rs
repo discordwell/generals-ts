@@ -77,7 +77,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
     };
     let (mut out, mut names) = (Vec::new(), 0);
     let [mut logic, mut reading, mut writing] = [0.0; 3];
-    let mut frames = 0;
+    let (mut frames, mut all) = (0, 0xcbf2_9ce4_8422_2325_u64);
     while door.world.frame < last {
         let frame = door.world.frame;
         for seat in &mut seats {
@@ -135,6 +135,9 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
                 out.extend([newest, before as i32, (before >> 32) as i32, letter.len() as i32]);
                 out.extend(letter.chunks(4).map(|four| four.iter().rev().fold(0, |word, byte| word << 8 | *byte as i32)))
             }
+            for byte in &letter {
+                all = (all ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3)
+            }
             (seat.bytes, seat.most) = (seat.bytes + letter.len(), seat.most.max(letter.len()));
             seat.counts.letters += 1;
             if chance(100) < lost {
@@ -166,6 +169,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
         per(reading),
         per(writing)
     );
+    println!("all letters: {all:016x}");
     for seat in &seats {
         let seconds = frames as f64 / 30.0;
         println!(

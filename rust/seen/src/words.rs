@@ -100,6 +100,7 @@ impl World {
             return None;
         }
         let from = &mut Words(from);
+        self.turn();
         self.frame = from.next();
         let count = from.next();
         (self.cellsWide, self.cellsHigh, self.across) = (from.next() as u32, from.next() as u32, from.float());
@@ -113,8 +114,6 @@ impl World {
             cell as u32
         });
         self.allies = from.list(Words::set);
-        self.things.clear();
-        self.cells.clear();
         for _ in 0..count {
             let [id, marks, owner, look, seemsLook, seemsOwner, built, level, task, load, progress, holder] = std::array::from_fn(|_| from.next());
             let [x, y, high, angle, turret, pitch, speed, drift, climb, health] = std::array::from_fn(|_| from.float());

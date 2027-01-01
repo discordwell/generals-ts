@@ -121,6 +121,8 @@ pub const GUESSES: usize = G::ALL;
 pub struct Memory {
     /// Of each name
     pub(crate) versions: Vec<Vec<Version<Row>>>,
+    /// Of each name 1 + what `stateOf` says, when that stays so until another row is sent: the only one that he has is older than the window. Or 0
+    quiet: Vec<u8>,
     facts: Vec<Version<Vec<i32>>>,
     pub(crate) notes: BTreeMap<Key, Vec<Version<Vec<i32>>>>,
     pub(crate) guesses: BTreeMap<i32, Guesses>,
@@ -154,6 +156,20 @@ impl<T> Version<T> {
     }
 }
 impl Memory {
+    /// What he has of this name: 0 nothing, 1 somebody who stands, 2 somebody who moves. Every letter asks for all names.
+    fn stateOf(&mut self, name: usize, head: &Head) -> usize {
+        if head.base >= 0 && self.quiet[name] > 0 {
+            return self.quiet[name] as usize - 1;
+        }
+        let Some(versions) = self.versions.get_mut(name) else { return 0 };
+        let Some(last) = confirmed(versions, head) else { return 0 };
+        let isOld = head.base - last.letter > WINDOW;
+        let state = last.row.as_ref().map_or(0, |row| if row[F::SPEED] == 0 { 1 } else { 2 });
+        if isOld && versions.len() == 1 {
+            self.quiet[name] = 1 + state as u8
+        }
+        state
+    }
     /// Who reads and who writes may hold different letters for lost. So what a letter has said that was not confirmed while this could still be said goes on both sides, and what is older than the window was confirmed.
     pub(crate) fn settle(&mut self, head: &Head) {
         if head.base < 0 {
@@ -179,6 +195,9 @@ impl Memory {
             let name = *name as usize;
             if self.versions.len() <= name {
                 self.versions.resize_with(name + 1, Vec::new)
+            }
+            if let Some(quiet) = self.quiet.get_mut(name) {
+                *quiet = 0
             }
             put(&mut self.versions[name], version(listed.row().copied()))
         }
@@ -244,15 +263,16 @@ pub(crate) fn sayLetter<C: Coder>(c: &mut C, letter: &mut Letter, memory: &mut M
     letter.frame = baseFrame + whole(c, G::FRAME, letter.frame - baseFrame)?;
     letter.names = upTo(c, G::NAMES, letter.names, most::NAMES)?;
 
+    memory.quiet.resize(memory.quiet.len().max(letter.names as usize), 0);
     let mut next = 0;
     for name in 0..letter.names as u16 {
-        let last = memory.versions.get_mut(name as usize).and_then(|versions| confirmed(versions, &head));
-        let was = last.and_then(|last| last.row.as_ref().map(|row| (row, last.frame)));
-        let state = was.map_or(0, |(row, _)| if row[F::SPEED] == 0 { 1 } else { 2 });
         let isListed = letter.listed.get(next).is_some_and(|listed| listed.0 == name);
+        let state = memory.stateOf(name as usize, &head);
         if !c.bit(LISTED + state, isListed) {
             continue;
         }
+        let last = memory.versions.get_mut(name as usize).and_then(|versions| confirmed(versions, &head));
+        let was = last.and_then(|last| last.row.as_ref().map(|row| (row, last.frame)));
         if C::IS_READER {
             letter.listed.push((name, Listed::Changed([0; FIELDS])))
         }
